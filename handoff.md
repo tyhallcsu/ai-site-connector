@@ -1,5 +1,15 @@
 # Handoff — AI Site Connector
 
+## Status 2026-12-03
+
+Facts from `origin/main`, `gh pr list` and `gh issue list` on 2026-12-03. Everything below this section is unchanged from the 2026-10-09 checkpoint.
+
+- **Code:** unchanged since v0.14.0. No release newer than the one recorded below was found in the log; no code commits landed after #174.
+- **Merged since the checkpoint:** #175 (2026-10-19) preserved a local branch holding dev-audit and autonomous-development prompt docs; #176 (2026-11-27) gitignored local session state (fleet reconcile 2026-11-26).
+- **Open PRs / issues:** none (checked 2026-12-03).
+- **Still PAUSED.** The "Next actions" below still apply; the primary checkout path and session worktree named below are historical.
+- **Inferred:** the Docker-hang note and dev-site state below were not re-verified in this refresh.
+
 **Updated:** 2026-10-09 (America/Denver) · **State:** v0.14.0 released, verified and on the dev site. No open issues and no open PRs. **PAUSED.** · **Session:** `asc-dev-audit-ship`
 **Repo:** tyhallcsu/ai-site-connector (public). The parent `ess-custom-plugins` directory is not a repo.
 **Primary checkout:** `/Users/tylerhall/Documents/GitHub/ess-custom-plugins/ai-site-connector`. Its local `main` is `16f5816`, far behind `origin/main`; fast-forward it before use. This session did not modify it.

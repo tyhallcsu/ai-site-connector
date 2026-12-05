@@ -21,6 +21,8 @@
  * connection is pinned to the IP the guard approved (CURLOPT_RESOLVE via the
  * http_api_curl hook) so a short-TTL DNS record cannot pass the check and
  * then resolve to an internal address at connect time (DNS rebinding).
+ * A hostname fetch that cannot be pinned (no cURL, an HTTP proxy, or the
+ * hook never firing) is refused rather than sent unpinned (SEC2-04).
  *
  * Operators with legitimate internal-host needs (intranet upload sources,
  * private webhook receivers) can override per-host via the
@@ -72,6 +74,13 @@ class AI_Site_Connector_Url_Guard {
 	 * @var array|null { host, port, ip }
 	 */
 	private static $pin = null;
+
+	/**
+	 * Whether pin_curl_handle() applied the active pin to a cURL handle.
+	 *
+	 * @var bool
+	 */
+	private static $pin_applied = false;
 
 	/**
 	 * Verify that a URL is safe to fetch from this server.
@@ -328,20 +337,97 @@ class AI_Site_Connector_Url_Guard {
 
 		$pinned = false;
 		if ( ! empty( $check['ips'] ) && ! filter_var( $check['host'], FILTER_VALIDATE_IP ) ) {
-			self::$pin = array(
+			// SEC2-04: the pin only works when cURL opens the connection
+			// itself. Without cURL, or through an HTTP proxy, the hostname
+			// would be resolved again at connect time, so refuse instead of
+			// fetching unpinned.
+			$unavailable = self::pinning_unavailable_reason( $url );
+			if ( '' !== $unavailable ) {
+				return self::pin_error( $unavailable, $check['host'], $context );
+			}
+			self::$pin         = array(
 				'host' => $check['host'],
 				'port' => (int) $check['port'],
 				'ip'   => self::preferred_ip( $check['ips'] ),
 			);
+			self::$pin_applied = false;
 			add_action( 'http_api_curl', array( __CLASS__, 'pin_curl_handle' ), 10, 3 );
 			$pinned = true;
 		}
 		$response = wp_remote_request( $url, $args );
 		if ( $pinned ) {
 			remove_action( 'http_api_curl', array( __CLASS__, 'pin_curl_handle' ), 10 );
-			self::$pin = null;
+			$applied           = self::pin_applied();
+			self::$pin         = null;
+			self::$pin_applied = false;
+			if ( ! $applied ) {
+				// The transport never reached the http_api_curl hook (another
+				// transport was picked, or a core change dropped the hook), so
+				// the connection was not pinned: discard whatever came back.
+				return self::pin_error( 'pin_not_applied', $check['host'], $context );
+			}
 		}
 		return $response;
+	}
+
+	/**
+	 * Why a hostname fetch to $url cannot be pinned, or '' when it can.
+	 *
+	 * @param string $url URL about to be fetched.
+	 * @return string '', 'no_curl' or 'proxy'.
+	 */
+	public static function pinning_unavailable_reason( $url ) {
+		$reason = '';
+		if ( ! function_exists( 'curl_init' ) || ! function_exists( 'curl_exec' ) || ! defined( 'CURLOPT_RESOLVE' ) ) {
+			$reason = 'no_curl';
+		} elseif ( class_exists( 'WP_HTTP_Proxy' ) ) {
+			$proxy = new WP_HTTP_Proxy();
+			if ( $proxy->is_enabled() && $proxy->send_through_proxy( $url ) ) {
+				$reason = 'proxy';
+			}
+		}
+		/**
+		 * Filter why a guarded fetch cannot pin its connection ('' = it can).
+		 *
+		 * Returning '' for a 'no_curl' or 'proxy' reason sends the request
+		 * unpinned, which gives up DNS-rebinding protection. The response is
+		 * still discarded when the pin was not applied.
+		 *
+		 * @param string $reason '', 'no_curl' or 'proxy'.
+		 * @param string $url    URL about to be fetched.
+		 */
+		return (string) apply_filters( 'ai_site_connector_url_guard_pinning_unavailable', $reason, $url );
+	}
+
+	/**
+	 * Error for a fetch whose connection cannot be pinned.
+	 *
+	 * @param string $reason  'no_curl', 'proxy' or 'pin_not_applied'.
+	 * @param string $host    Host being fetched.
+	 * @param string $context Short caller label.
+	 * @return WP_Error
+	 */
+	private static function pin_error( $reason, $host, $context ) {
+		switch ( $reason ) {
+			case 'proxy':
+				$message = __( 'Refusing to fetch through an HTTP proxy: the connection cannot be pinned to the checked IP address.', 'ai-site-connector' );
+				break;
+			case 'pin_not_applied':
+				$message = __( 'The HTTP request did not go through cURL, so the connection was not pinned to the checked IP address; the response was discarded.', 'ai-site-connector' );
+				break;
+			default:
+				$message = __( 'Refusing to fetch by hostname without the PHP cURL extension: the connection cannot be pinned to the checked IP address.', 'ai-site-connector' );
+		}
+		return new WP_Error(
+			'asc_url_pin_unavailable',
+			$message,
+			array(
+				'status'  => 502,
+				'context' => $context,
+				'host'    => $host,
+				'reason'  => $reason,
+			)
+		);
 	}
 
 	/**
@@ -432,7 +518,10 @@ class AI_Site_Connector_Url_Guard {
 			return;
 		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
-		curl_setopt( $handle, CURLOPT_RESOLVE, array( self::curl_resolve_entry( self::$pin['host'], self::$pin['port'], self::$pin['ip'] ) ) );
+		if ( ! curl_setopt( $handle, CURLOPT_RESOLVE, array( self::curl_resolve_entry( self::$pin['host'], self::$pin['port'], self::$pin['ip'] ) ) ) ) {
+			return;
+		}
+		self::$pin_applied = true;
 		// Never let curl itself follow redirects or switch protocols.
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
 		curl_setopt( $handle, CURLOPT_FOLLOWLOCATION, false );
@@ -465,6 +554,15 @@ class AI_Site_Connector_Url_Guard {
 	 */
 	public static function current_pin() {
 		return self::$pin;
+	}
+
+	/**
+	 * Whether the active pin has been applied to a cURL handle (tests).
+	 *
+	 * @return bool
+	 */
+	public static function pin_applied() {
+		return self::$pin_applied;
 	}
 
 	/**

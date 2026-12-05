@@ -271,4 +271,49 @@ asc_it(
 	}
 );
 
+asc_it(
+	'redirects write: with Rank Math and Redirection both active, deleting an id from the export never removes the other plugin\'s redirect (review D1)',
+	function () {
+		asc_it_redirect_tables();
+		try {
+			asc_it_redirects_as(
+				array( 'rankmath', 'redirection' ),
+				function () {
+					global $wpdb;
+					$now = current_time( 'mysql' );
+					$wpdb->insert(
+						"{$wpdb->prefix}rank_math_redirections",
+						array( 'sources' => maybe_serialize( array( array( 'pattern' => 'rm-only', 'comparison' => 'exact' ) ) ), 'url_to' => '/rm-target', 'header_code' => 301, 'status' => 'active', 'created' => $now, 'updated' => $now )
+					);
+					$wpdb->insert(
+						"{$wpdb->prefix}redirection_items",
+						array( 'url' => '/redirection-only', 'action_type' => 'url', 'action_code' => 301, 'action_data' => '/red-target', 'match_type' => 'url', 'group_id' => 2 )
+					);
+
+					// The agent reads ids from wp_redirects (the export) ...
+					$export = AI_Site_Connector_Diagnostics::redirects();
+					asc_assert_same( 1, count( $export['redirects'] ), 'export rows' );
+					$listed = $export['redirects'][0];
+
+					// ... and passes that id to wp_delete_redirect without a plugin.
+					$res = asc_it_with_permissions(
+						array( 'manage_redirects' => true ),
+						function () use ( $listed ) {
+							return asc_it_rest( 'POST', '/redirects/delete', array( 'id' => $listed['id'], 'dry_run' => false ) );
+						}
+					);
+					$data = $res->get_data();
+					if ( 200 === $res->get_status() ) {
+						asc_assert_same( $listed['plugin'], $data['plugin'], 'deleted from a different plugin than the export listed: ' . wp_json_encode( $data ) );
+						asc_assert_same( $listed['source'], $data['redirect']['source'], 'deleted a different redirect than the export listed' );
+					}
+					asc_assert_same( $listed['plugin'] === 'redirection' ? 0 : 1, asc_it_redirect_count( 'redirection_items' ), 'unlisted Redirection redirect was deleted' );
+				}
+			);
+		} finally {
+			asc_it_drop_redirect_tables();
+		}
+	}
+);
+
 // phpcs:enable

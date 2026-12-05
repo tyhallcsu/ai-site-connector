@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
+# Build the plugin ZIP and print its path.
+#
+#   bin/build-release-zip.sh [VERSION]          GitHub release ZIP (build/ai-site-connector-vX.Y.Z.zip)
+#   bin/build-release-zip.sh --wporg [VERSION]  WordPress.org variant (build/wporg/ai-site-connector-wporg-vX.Y.Z.zip)
+#
+# The WordPress.org variant leaves out the GitHub self-updater and the
+# backup/rollback manager: directory guideline 8 forbids plugins that update
+# themselves from outside WordPress.org. The plugin loads both files only
+# when present, so the rest of the plugin works unchanged without them.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WPORG=0
+if [ "${1:-}" = "--wporg" ]; then
+	WPORG=1
+	shift
+fi
 VERSION="${1:-}"
 
 if [ -z "$VERSION" ]; then
@@ -19,8 +33,15 @@ if [ -z "$VERSION" ]; then
 fi
 
 BUILD_DIR="$ROOT_DIR/build"
+ZIP_NAME="ai-site-connector-v${VERSION}.zip"
+VARIANT_EXCLUDES=()
+if [ "$WPORG" -eq 1 ]; then
+	BUILD_DIR="$ROOT_DIR/build/wporg"
+	ZIP_NAME="ai-site-connector-wporg-v${VERSION}.zip"
+	VARIANT_EXCLUDES=(--exclude='/includes/class-updater.php' --exclude='/includes/class-backup-manager.php')
+fi
 STAGE_DIR="$BUILD_DIR/ai-site-connector"
-ZIP_PATH="$BUILD_DIR/ai-site-connector-v${VERSION}.zip"
+ZIP_PATH="$BUILD_DIR/$ZIP_NAME"
 
 rm -rf "$STAGE_DIR" "$ZIP_PATH"
 mkdir -p "$STAGE_DIR"
@@ -69,6 +90,7 @@ rsync -a \
 	--exclude='/progress.json' \
 	--exclude='/.review/' \
 	--exclude='/docs/development/' \
+	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
 
 # Byte-reproducible archive (#101): the same commit gives the same sha256 on

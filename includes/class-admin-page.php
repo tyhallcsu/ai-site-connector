@@ -870,13 +870,19 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	private static function render_updates_card() {
-		// Defensive: bail cleanly if the updater class isn't loaded (e.g. an upgrade
-		// in flight, or a host that surgically disables the file).
+		// The WordPress.org build ships without the GitHub updater (and a host may
+		// remove the file): updates then come through Dashboard → Updates.
 		if ( ! class_exists( 'AI_Site_Connector_Updater' ) ) {
 			?>
 			<div class="asc-card">
 				<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
-				<p class="description"><?php esc_html_e( 'Update checker is not loaded. Reinstall the plugin if this persists.', 'ai-site-connector' ); ?></p>
+				<table class="asc-kv">
+					<tr>
+						<th><?php esc_html_e( 'Installed version', 'ai-site-connector' ); ?></th>
+						<td><code><?php echo esc_html( AI_SITE_CONNECTOR_VERSION ); ?></code></td>
+					</tr>
+				</table>
+				<p class="description"><?php esc_html_e( 'This copy does not include the GitHub self-updater. WordPress offers updates under Dashboard → Updates.', 'ai-site-connector' ); ?></p>
 			</div>
 			<?php
 			return;
@@ -971,7 +977,7 @@ class AI_Site_Connector_Admin_Page {
 						</form>
 					<?php endif; ?>
 				</div>
-				<?php $backups = AI_Site_Connector_Backup_Manager::available_backups(); ?>
+				<?php $backups = class_exists( 'AI_Site_Connector_Backup_Manager' ) ? AI_Site_Connector_Backup_Manager::available_backups() : array(); ?>
 				<?php if ( ! empty( $backups ) ) : ?>
 					<details class="asc-rollback">
 						<summary><?php

@@ -14,7 +14,9 @@
  * replacement before the installed plugin is touched, then swaps directories
  * by rename and restores the original if the swap fails.
  *
- * Keeps the last 3 backups, prunes older.
+ * Keeps the last 3 backups and at most 50 MB of them, prunes older (OPS-21).
+ * Skips the backup when the disk lacks room for it and the update (OPS-21).
+ * The backup directory is kept out of web reach (OPS-06).
  *
  * @package AI_Site_Connector
  */
@@ -27,6 +29,15 @@ class AI_Site_Connector_Backup_Manager {
 
 	const KEEP_BACKUPS = 3;
 
+	/** Retention cap on the combined size of kept backups (OPS-21). */
+	const MAX_BACKUP_BYTES = 52428800;
+
+	/**
+	 * Free space needed per byte backed up: the copy itself, then room for
+	 * the update download and its unpacked files (OPS-21).
+	 */
+	const SPACE_FACTOR = 3;
+
 	/** Written into each verified backup; lists every file's sha256. */
 	const MANIFEST = '.asc-backup-manifest.json';
 
@@ -37,6 +48,35 @@ class AI_Site_Connector_Backup_Manager {
 
 	public static function backup_base_dir() {
 		return trailingslashit( WP_CONTENT_DIR ) . 'upgrade-backups/ai-site-connector';
+	}
+
+	/**
+	 * Keep backups out of web reach (OPS-06): an index.php in the shared
+	 * upgrade-backups directory and in ours, and an Apache deny-all rule for
+	 * ours. Existing files are never overwritten. Nginx ignores .htaccess;
+	 * docs/RECOVERY.md has the equivalent location block.
+	 *
+	 * @return bool True when every protection file exists afterwards.
+	 */
+	public static function protect_backup_dir() {
+		$base   = self::backup_base_dir();
+		$parent = dirname( $base );
+		$files  = array(
+			$parent . '/index.php' => "<?php\n// Silence is golden.\n",
+			$base . '/index.php'   => "<?php\n// Silence is golden.\n",
+			$base . '/.htaccess'   => "# AI Site Connector plugin backups: not web content.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder allow,deny\n\tDeny from all\n</IfModule>\n",
+		);
+		$ok = true;
+		foreach ( $files as $file => $contents ) {
+			if ( file_exists( $file ) ) {
+				continue;
+			}
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Same direct filesystem access copy_dir() and file_hashes() rely on here.
+			if ( ! is_dir( dirname( $file ) ) || false === @file_put_contents( $file, $contents ) ) {
+				$ok = false;
+			}
+		}
+		return $ok;
 	}
 
 	/**
@@ -100,10 +140,34 @@ class AI_Site_Connector_Backup_Manager {
 		if ( ! $fs->exists( $base ) && ! wp_mkdir_p( $base ) ) {
 			return self::backup_failed( $version, __( 'Could not create the backup directory.', 'ai-site-connector' ) );
 		}
+		self::protect_backup_dir();
 
 		$expected = self::file_hashes( $src );
 		if ( empty( $expected ) ) {
 			return self::backup_failed( $version, __( 'The source directory has no readable files.', 'ai-site-connector' ) );
+		}
+
+		// OPS-21: on a quota-limited host a copy that runs out of space
+		// wastes what the update itself needs next. Skip the backup instead.
+		$bytes = self::dir_size( $src );
+		$free  = function_exists( 'disk_free_space' ) ? @disk_free_space( $base ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Disabled on some hosts; false means unknown.
+		/**
+		 * Filters the free disk space (bytes) seen before a backup; false = unknown.
+		 *
+		 * @param float|false $free Free bytes on the backup volume.
+		 * @param string      $base Backup directory.
+		 */
+		$free = apply_filters( 'ai_site_connector_backup_free_space', $free, $base );
+		if ( ! self::has_room_for_backup( $bytes, $free ) ) {
+			return self::backup_failed(
+				$version,
+				sprintf(
+					/* translators: 1: free space, 2: space needed. */
+					__( 'Not enough free disk space for a backup (%1$s free, %2$s needed for the backup and the update). The backup was skipped so the update itself has room.', 'ai-site-connector' ),
+					size_format( (float) $free ),
+					size_format( $bytes * self::SPACE_FACTOR )
+				)
+			);
 		}
 
 		$staging = trailingslashit( $base ) . '.partial-' . $version . '-' . wp_generate_password( 8, false );
@@ -298,22 +362,84 @@ class AI_Site_Connector_Backup_Manager {
 	}
 
 	private static function prune_old_backups() {
-		// The currently-installed version's backup (if any) counts toward
-		// retention but is never deleted.
-		$fs   = self::filesystem();
-		$kept = 0;
-		foreach ( self::backup_dirs() as $entry ) {
-			$kept++;
-			if ( $kept <= self::KEEP_BACKUPS ) {
+		$fs = self::filesystem();
+		if ( ! $fs ) {
+			return;
+		}
+		$entries = self::backup_dirs();
+		foreach ( $entries as $i => $entry ) {
+			$entries[ $i ]['bytes'] = self::dir_size( $entry['path'] );
+		}
+		foreach ( self::backups_to_prune( $entries, AI_SITE_CONNECTOR_VERSION, self::KEEP_BACKUPS, self::MAX_BACKUP_BYTES ) as $path ) {
+			$fs->delete( $path, true );
+		}
+	}
+
+	/**
+	 * Which backups to delete (OPS-21). Newest first, a backup is kept while
+	 * both the count and the combined size stay within the limits. The
+	 * newest backup and the installed version's backup are always kept.
+	 *
+	 * @param array  $entries   backup_dirs() rows, newest first, each with 'bytes'.
+	 * @param string $installed Installed version.
+	 * @param int    $keep      Maximum number of backups.
+	 * @param int    $max_bytes Maximum combined size.
+	 * @return string[] Paths to delete.
+	 */
+	public static function backups_to_prune( array $entries, $installed, $keep, $max_bytes ) {
+		$prune = array();
+		$count = 0;
+		$bytes = 0;
+		foreach ( array_values( $entries ) as $i => $entry ) {
+			$size   = isset( $entry['bytes'] ) ? (int) $entry['bytes'] : 0;
+			$always = 0 === $i || (string) $installed === (string) $entry['version'];
+			if ( $always || ( $count < $keep && $bytes + $size <= $max_bytes ) ) {
+				++$count;
+				$bytes += $size;
 				continue;
 			}
-			if ( AI_SITE_CONNECTOR_VERSION === $entry['version'] ) {
-				continue;
-			}
-			if ( $fs ) {
-				$fs->delete( $entry['path'], true );
+			$prune[] = $entry['path'];
+		}
+		return $prune;
+	}
+
+	/**
+	 * Whether $free bytes leave room for backing up $bytes and then updating.
+	 * Unknown free space (false) does not block the backup.
+	 *
+	 * @param int         $bytes Size of the plugin directory.
+	 * @param float|false $free  Free bytes, or false when unknown.
+	 * @return bool
+	 */
+	public static function has_room_for_backup( $bytes, $free ) {
+		if ( false === $free || null === $free || ! is_numeric( $free ) ) {
+			return true;
+		}
+		return (float) $free >= (float) $bytes * self::SPACE_FACTOR;
+	}
+
+	/**
+	 * Total size in bytes of the files under $dir.
+	 *
+	 * @param string $dir Directory.
+	 * @return int
+	 */
+	public static function dir_size( $dir ) {
+		$dir = untrailingslashit( (string) $dir );
+		if ( ! is_dir( $dir ) ) {
+			return 0;
+		}
+		$total = 0;
+		$files = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ),
+			RecursiveIteratorIterator::LEAVES_ONLY
+		);
+		foreach ( $files as $file ) {
+			if ( $file->isFile() ) {
+				$total += (int) $file->getSize();
 			}
 		}
+		return $total;
 	}
 
 	public static function handle_rollback() {

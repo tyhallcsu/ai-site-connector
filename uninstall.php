@@ -15,6 +15,10 @@
  * On multisite, the toggle applies only to the site where it is saved. The
  * wp-config.php constant opts in every site. Sites without opt-in retain data.
  *
+ * A wipe also removes the pre-update plugin backups under
+ * wp-content/upgrade-backups/ai-site-connector (network-wide, so only with the
+ * constant on multisite).
+ *
  * Even when opted in, this script intentionally does NOT delete:
  *   - The dedicated AI user (may own content; deletion is the operator's call)
  *   - Application Passwords (managed by WP core; revoke via `wp user
@@ -146,6 +150,37 @@ if ( is_multisite() ) {
 if ( $ai_site_connector_wipe_all ) {
 	delete_site_transient( 'ai_site_connector_openapi_cache' ); // Network-wide copy written before 0.12.5.
 	delete_site_transient( 'ai_site_connector_remote_release' );
+
+	// Pre-update plugin backups (OPS-06): old copies of the plugin code. They
+	// belong to the network, so only a global wipe (or the opted-in single
+	// site) removes them. Symbolic links are unlinked, never followed.
+	if ( defined( 'WP_CONTENT_DIR' ) ) {
+		$ai_site_connector_backups = rtrim( WP_CONTENT_DIR, '/\\' ) . '/upgrade-backups/ai-site-connector';
+		if ( is_link( $ai_site_connector_backups ) ) {
+			unlink( $ai_site_connector_backups ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		} elseif ( is_dir( $ai_site_connector_backups ) ) {
+			$ai_site_connector_items = new RecursiveIteratorIterator(
+				new RecursiveDirectoryIterator( $ai_site_connector_backups, FilesystemIterator::SKIP_DOTS ),
+				RecursiveIteratorIterator::CHILD_FIRST
+			);
+			foreach ( $ai_site_connector_items as $ai_site_connector_item ) {
+				$ai_site_connector_path = $ai_site_connector_item->getPathname();
+				if ( $ai_site_connector_item->isDir() && ! $ai_site_connector_item->isLink() ) {
+					@rmdir( $ai_site_connector_path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+				} else {
+					@unlink( $ai_site_connector_path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink
+				}
+			}
+			@rmdir( $ai_site_connector_backups ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
+		// Remove the shared parent only when nothing but our index.php is left.
+		$ai_site_connector_parent = dirname( $ai_site_connector_backups );
+		$ai_site_connector_left   = is_dir( $ai_site_connector_parent ) ? array_diff( (array) scandir( $ai_site_connector_parent ), array( '.', '..', 'index.php' ) ) : array( 'x' );
+		if ( array() === $ai_site_connector_left ) {
+			@unlink( $ai_site_connector_parent . '/index.php' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink
+			@rmdir( $ai_site_connector_parent ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
+	}
 }
 
 unset(
@@ -153,5 +188,11 @@ unset(
 	$ai_site_connector_wipe_site,
 	$ai_site_connector_offset,
 	$ai_site_connector_sites,
-	$ai_site_connector_site_id
+	$ai_site_connector_site_id,
+	$ai_site_connector_backups,
+	$ai_site_connector_items,
+	$ai_site_connector_item,
+	$ai_site_connector_path,
+	$ai_site_connector_parent,
+	$ai_site_connector_left
 );

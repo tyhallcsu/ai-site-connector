@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T07:22:43+00:00\n"
+"POT-Creation-Date: 2026-12-05T07:26:19+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -534,10 +534,10 @@ msgstr ""
 msgid "Updates"
 msgstr ""
 
-msgid "Update checker is not loaded. Reinstall the plugin if this persists."
+msgid "Installed version"
 msgstr ""
 
-msgid "Installed version"
+msgid "This copy does not include the GitHub self-updater. WordPress offers updates under Dashboard → Updates."
 msgstr ""
 
 msgid "Status"
@@ -1981,6 +1981,34 @@ msgstr ""
 msgid "Could not rename plugin folder to ai-site-connector after download."
 msgstr ""
 
+msgid "The downloaded AI Site Connector package does not match the SHA-256 checksum published with the release. The update was stopped and nothing was installed."
+msgstr ""
+
+#. translators: %s: SHA-256 hex digest.
+#, php-format
+msgid "Update package matches the published SHA-256 (%s)."
+msgstr ""
+
+msgid "The release checksum is not a SHA-256 digest."
+msgstr ""
+
+msgid "The release has no published SHA-256 checksum, so the update package cannot be verified."
+msgstr ""
+
+msgid "Could not download the release SHA-256 checksum from GitHub, so the update package cannot be verified. Try again later."
+msgstr ""
+
+msgid "The release checksum file is not in sha256sum format."
+msgstr ""
+
+msgid "The release checksum file names a different package."
+msgstr ""
+
+#. translators: 1: error code, 2: error message.
+#, php-format
+msgid "Update package refused (%1$s): %2$s"
+msgstr ""
+
 msgid "Insufficient permissions to check for plugin updates."
 msgstr ""
 
@@ -2062,6 +2090,16 @@ msgstr ""
 #. translators: 1: from version, 2: to version.
 #, php-format
 msgid "Updated AI Site Connector from %1$s to %2$s."
+msgstr ""
+
+#. translators: 1: new version, 2: required PHP version, 3: running PHP version.
+#, php-format
+msgid "AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed."
+msgstr ""
+
+#. translators: 1: new version, 2: required WordPress version, 3: running WordPress version.
+#, php-format
+msgid "AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed."
 msgstr ""
 
 msgid "GitHub API rate limit reached during update check."

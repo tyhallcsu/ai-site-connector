@@ -122,8 +122,10 @@ See [Create an AI user](#create-an-ai-user), [Generate a connection pack](#gener
 
 | Your tool | Connection path |
 | --- | --- |
-| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The documented `mcp-remote` bridge needs Node.js 18+ and package access on first use. [MCP setup](#mcp--claude-desktop--cursor) |
-| Codex, Claude Code, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
+| Claude Code (CLI) | Run the connection pack's `claude mcp add --transport http …` command. No Node.js needed. [Guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-code-cli) |
+| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The documented `mcp-remote` bridge needs Node.js 18+ and package access on first use. Windows notes are in the [guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config). [MCP setup](#mcp--claude-desktop--cursor) |
+| ChatGPT connectors, claude.ai custom connectors | Not supported yet: they need OAuth. [Why, and what to use instead](docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors) |
+| Codex, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
 | n8n, Make.com, or Zapier | Use the connection pack's platform-specific Basic Auth instructions with the platform's HTTP request action. |
 | Developers maintaining their own MCP bridge | Use the [bundled Node.js stdio adapter](examples/mcp-server/README.md). |
 
@@ -172,7 +174,8 @@ wp ai-connector create-user --username=ai-agent --role=ai_site_operator
 2. Pick the AI user.
 3. Click **Generate Connection Pack**.
 4. Pick the tab for the tool you're wiring up — each one gives you a ready-to-paste snippet:
-   * **Claude Desktop (MCP)** — `claude_desktop_config.json` block driving `npx -y mcp-remote` against this site's HTTP MCP endpoint, with the Basic Auth header pre-baked. No path placeholder, no `npm install`.
+   * **Claude Desktop (MCP)** — `claude_desktop_config.json` block driving `npx -y mcp-remote` against this site's HTTP MCP endpoint, with the Basic Auth header in `env` (`AUTH_HEADER`). No path placeholder, no `npm install`.
+   * **Claude Code (CLI)** — one `claude mcp add --transport http` command; Claude Code talks to the HTTP endpoint directly.
    * **Cursor / VS Code (MCP)** — same shape for `.cursor/mcp.json` (or any IDE that speaks MCP).
    * **n8n / Make.com / Zapier** — plain-text Basic Auth credential instructions for the three most common no-code automation platforms.
    * **curl / Python (requests) / Node.js (fetch)** — quick sanity-check snippets.
@@ -273,7 +276,9 @@ Do not commit this password to git.
 
 ### MCP — Claude Desktop / Cursor
 
-The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`, no env vars. Requires Node 18+ on the machine running Claude Desktop / Cursor.
+The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`. The Authorization value sits in the server's `env` block so Windows clients do not split it. Requires Node 18+ on the machine running Claude Desktop / Cursor. Windows `npx` notes: [connection guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config).
+
+Claude Code users can skip Node entirely with the **Claude Code (CLI)** tab: `claude mcp add --transport http <name> <mcp-url> --header "Authorization: Basic …"`.
 
 For air-gapped / debugging / hand-modified workflows the plugin also ships a Node 18+ stdio MCP bridge at [**examples/mcp-server/**](examples/mcp-server/) — the same job as `mcp-remote` but with the source in-tree so you can clone, modify, and run it locally. See [examples/mcp-server/README.md](examples/mcp-server/README.md).
 

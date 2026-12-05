@@ -7,6 +7,8 @@
 # previous-version defaults to the latest published GitHub release that is
 # not the new version. Requires: php, wp, mysql client, curl, unzip, jq.
 # Env: WP_DB_NAME WP_DB_USER WP_DB_PASSWORD WP_DB_HOST (host[:port]) WP_VERSION.
+# Optional WPORG_ZIP: the WordPress.org variant (bin/build-release-zip.sh
+# --wporg) is also installed clean and must work without the self-updater.
 set -Eeuo pipefail
 
 NEW_ZIP="${1:?usage: tests/zip-upgrade-smoke.sh <new-zip> [previous-version]}"
@@ -99,7 +101,8 @@ assert_active_version "$PREV_VERSION"
 wp_cli ai-connector create-user --username=zip-smoke-agent --quiet >/dev/null
 before_rows="$(wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log" --skip-column-names)"
 # Real update path: seed the previous release's updater cache with the new
-# ZIP (a local path, which WP_Upgrader::download_package accepts), let its
+# ZIP (a local path, which WP_Upgrader::download_package accepts) and its
+# SHA-256 (checked by the updater's upgrader_pre_download hook), let its
 # pre_set_site_transient_update_plugins hook inject the update, then run
 # Plugin_Upgrader through `wp plugin update`.
 NEW_ZIP_ABS="$(cd "$(dirname "$NEW_ZIP")" && pwd)/$(basename "$NEW_ZIP")"
@@ -110,6 +113,7 @@ ASC_NEW_VERSION="$NEW_VERSION" ASC_NEW_ZIP="$NEW_ZIP_ABS" wp_cli eval '
 			"version"       => getenv( "ASC_NEW_VERSION" ),
 			"zip_url"       => getenv( "ASC_NEW_ZIP" ),
 			"asset_name"    => basename( getenv( "ASC_NEW_ZIP" ) ),
+			"sha256"        => hash_file( "sha256", getenv( "ASC_NEW_ZIP" ) ),
 			"body"          => "",
 			"published_at"  => gmdate( "c" ),
 			"is_prerelease" => false,
@@ -132,5 +136,91 @@ wp_cli user get zip-smoke-agent --field=user_login >/dev/null || { echo "AI user
 after_rows="$(wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log" --skip-column-names)"
 [ "${after_rows:-0}" -ge "${before_rows:-0}" ] || { echo "audit log rows lost on upgrade ($before_rows -> $after_rows)" >&2; exit 1; }
 
+# In-plugin "Update now" (admin-post handle_run_update) on a single site:
+# the plugin must come back active after the swap (#44), and the
+# package must match its SHA-256 and the release's Requires PHP before any
+# file is touched. The target is the new ZIP re-stamped as 99.0.0.
+log "In-plugin Update now: v$NEW_VERSION -> 99.0.0 via handle_run_update."
+BUMP_DIR="$WORK/bump"
+BUMP_ZIP="$WORK/ai-site-connector-v99.0.0.zip"
+mkdir -p "$BUMP_DIR"
+unzip -q "$NEW_ZIP" -d "$BUMP_DIR"
+sed -i.bak -E "s/^([[:space:]]*\*[[:space:]]*Version:[[:space:]]*).*/\199.0.0/; s/(define\( 'AI_SITE_CONNECTOR_VERSION', )'[^']+'/\1'99.0.0'/" "$BUMP_DIR/ai-site-connector/ai-site-connector.php"
+rm -f "$BUMP_DIR/ai-site-connector/ai-site-connector.php.bak"
+grep -q "'AI_SITE_CONNECTOR_VERSION', '99.0.0'" "$BUMP_DIR/ai-site-connector/ai-site-connector.php" || { echo "could not re-stamp the test ZIP" >&2; exit 1; }
+(cd "$BUMP_DIR" && zip -q -r -X "$BUMP_ZIP" ai-site-connector)
+
+audit_count() {
+	wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log WHERE action = '$1'" --skip-column-names
+}
+
+# seed_and_run <sha256> <requires_php>: seed the release cache with the
+# re-stamped ZIP, then call the admin-post handler as the admin with a
+# valid nonce, exactly as the "Update now" button does.
+seed_and_run() {
+	ASC_ZIP="$BUMP_ZIP" ASC_SHA="$1" ASC_REQ_PHP="$2" wp_cli eval '
+		set_site_transient(
+			"ai_site_connector_remote_release",
+			array(
+				"version"       => "99.0.0",
+				"tag"           => "v99.0.0",
+				"zip_url"       => getenv( "ASC_ZIP" ),
+				"asset_name"    => basename( getenv( "ASC_ZIP" ) ),
+				"sha256"        => getenv( "ASC_SHA" ),
+				"requires"      => "",
+				"tested"        => "",
+				"requires_php"  => getenv( "ASC_REQ_PHP" ),
+				"body"          => "",
+				"published_at"  => gmdate( "c" ),
+				"is_prerelease" => false,
+				"html_url"      => "",
+			),
+			HOUR_IN_SECONDS
+		);
+		$_REQUEST["_wpnonce"] = wp_create_nonce( "ai_site_connector_run_update" );
+		AI_Site_Connector_Updater::handle_run_update();
+	' --user=admin
+}
+
+GOOD_SHA="$(php -r 'echo hash_file("sha256", $argv[1]);' "$BUMP_ZIP")"
+BAD_SHA="$(php -r 'echo hash("sha256", "not the package");')"
+
+seed_and_run "$BAD_SHA" ""
+assert_active_version "$NEW_VERSION"
+[ "$(audit_count update_checksum_failed)" -ge 1 ] || { echo "checksum mismatch was not refused/audited" >&2; exit 1; }
+
+failed_before="$(audit_count update_failed)"
+checks_before="$(audit_count update_checksum_verified)"
+seed_and_run "$GOOD_SHA" "99.0"
+assert_active_version "$NEW_VERSION"
+[ "$(audit_count update_failed)" -gt "$failed_before" ] || { echo "incompatible Requires PHP was not refused/audited" >&2; exit 1; }
+[ "$(audit_count update_checksum_verified)" -eq "$checks_before" ] || { echo "incompatible release was downloaded" >&2; exit 1; }
+
+seed_and_run "$GOOD_SHA" ""
+assert_active_version "99.0.0"
+[ "$(audit_count update_checksum_verified)" -ge 1 ] || { echo "package checksum was not verified" >&2; exit 1; }
+[ "$(audit_count update_completed)" -ge 1 ] || { echo "update_completed not audited" >&2; exit 1; }
+[ "$(audit_count update_reactivated)" -ge 1 ] || { echo "plugin was not re-activated by handle_run_update (#44)" >&2; exit 1; }
+
+if [ -n "${WPORG_ZIP:-}" ]; then
+	log "Clean install of the WordPress.org variant (no self-updater, no backup manager)."
+	fresh_site
+	wp_cli plugin install "$WPORG_ZIP" --activate --quiet
+	assert_active_version "$NEW_VERSION"
+	wp_cli eval '
+		foreach ( array( "AI_Site_Connector_Updater", "AI_Site_Connector_Backup_Manager" ) as $c ) {
+			if ( class_exists( $c ) ) { fwrite( STDERR, "$c is loaded in the WordPress.org build\n" ); exit( 1 ); }
+		}
+		if ( wp_next_scheduled( "ai_site_connector_update_check" ) ) { fwrite( STDERR, "update-check cron scheduled\n" ); exit( 1 ); }
+		$_GET["tab"] = "overview";
+		ob_start();
+		AI_Site_Connector_Admin_Page::render_page();
+		$html = (string) ob_get_clean();
+		if ( false === strpos( $html, "does not include the GitHub self-updater" ) ) { fwrite( STDERR, "Updates card did not render the WordPress.org state\n" ); exit( 1 ); }
+	' --user=admin
+	wp_cli ai-connector mcp-self-test --user=admin --format=json | jq -e '.overall != "fail"' >/dev/null \
+		|| { echo "mcp-self-test failed on the WordPress.org build" >&2; exit 1; }
+fi
+
 mysql "${mysql_args[@]}" -e "DROP DATABASE IF EXISTS \`${WP_DB_NAME}\`;" 2>/dev/null
-log "ZIP install + upgrade smoke passed (v$PREV_VERSION -> v$NEW_VERSION)."
+log "ZIP install + upgrade smoke passed (v$PREV_VERSION -> v$NEW_VERSION, Update now -> 99.0.0)."

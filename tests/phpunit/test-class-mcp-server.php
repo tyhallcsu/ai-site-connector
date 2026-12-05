@@ -18,7 +18,7 @@ class MCPServerTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		// tools/list is built from the REST tools catalog (API-09).
-		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 	}
@@ -246,7 +246,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media' );
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_purge_cache', 'wp_upload_media' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
@@ -261,7 +261,7 @@ class MCPServerTest extends TestCase {
 			}
 		}
 		// Tools that can overwrite existing content must ask for confirmation.
-		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content' ) as $name ) {
+		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content' ) as $name ) {
 			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );

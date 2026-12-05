@@ -15,6 +15,7 @@ class ContentSnapshotRetentionTest extends TestCase {
 	private $snapshots = array();
 	private $deleted_indexes = array();
 	private $previous_wpdb;
+	private $prepared = array();
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
@@ -23,8 +24,12 @@ class ContentSnapshotRetentionTest extends TestCase {
 		$GLOBALS['wpdb'] = \Mockery::mock();
 		$GLOBALS['wpdb']->options = 'wp_options';
 		$GLOBALS['wpdb']->last_error = '';
+		$this->prepared = array();
 		$GLOBALS['wpdb']->shouldReceive( 'prepare' )->andReturnUsing(
-			static function ( $query ) { return $query; }
+			function ( ...$args ) {
+				$this->prepared[] = $args;
+				return $args[0];
+			}
 		);
 		$GLOBALS['wpdb']->shouldReceive( 'esc_like' )->andReturnUsing(
 			static function ( $value ) { return addcslashes( $value, '_%\\' ); }
@@ -52,7 +57,7 @@ class ContentSnapshotRetentionTest extends TestCase {
 	}
 
 	private function allow_cleanup( $deletion_succeeds = true ): void {
-		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, 0)' )->once()->andReturn( '1' );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->once()->andReturn( '1' );
 		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT RELEASE_LOCK(%s)' )->once()->andReturn( '1' );
 		$GLOBALS['wpdb']->shouldReceive( 'get_col' )->with( \Mockery::on( static function ( $query ) {
 			return false !== strpos( $query, 'SELECT option_name FROM' ) && false === strpos( $query, 'option_value' );
@@ -113,7 +118,7 @@ class ContentSnapshotRetentionTest extends TestCase {
 	}
 
 	public function test_query_failure_releases_lock_and_fails_closed(): void {
-		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, 0)' )->once()->andReturn( '1' );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->once()->andReturn( '1' );
 		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT RELEASE_LOCK(%s)' )->once()->andReturn( '1' );
 		$GLOBALS['wpdb']->shouldReceive( 'get_col' )->once()->andReturnUsing( function () {
 			$GLOBALS['wpdb']->last_error = 'TEST_FAKE_DATABASE_FAILURE';
@@ -123,7 +128,75 @@ class ContentSnapshotRetentionTest extends TestCase {
 	}
 
 	public function test_busy_lock_never_prunes_another_requests_snapshots(): void {
-		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, 0)' )->once()->andReturn( '0' );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->once()->andReturn( '0' );
+		$GLOBALS['wpdb']->shouldNotReceive( 'get_col' );
+		$this->assertFalse( \AI_Site_Connector_Content_Update::prune_snapshots() );
+	}
+
+	/**
+	 * SEC2-11: GET_LOCK waits instead of failing at once (two agents updating
+	 * different posts must not get a spurious 503).
+	 */
+	public function test_mysql_lock_waits_instead_of_failing_immediately(): void {
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->once()->andReturn( '0' );
+		$this->assertFalse( \AI_Site_Connector_Content_Update::prune_snapshots() );
+		$this->assertSame( 'SELECT GET_LOCK(%s, %d)', $this->prepared[0][0] );
+		$this->assertGreaterThan( 0, $this->prepared[0][2], 'GET_LOCK must wait, not fail at once' );
+	}
+
+	/**
+	 * SEC2-11: without GET_LOCK (SQLite integration returns NULL) an option
+	 * row is the lock, and only this request's row is released.
+	 */
+	public function test_sqlite_without_get_lock_falls_back_to_option_lock(): void {
+		$queries = array();
+		WP_Mock::userFunction( 'wp_generate_password', array( 'return' => 'TESTFAKETOKN' ) );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->once()->andReturn( null );
+		$GLOBALS['wpdb']->shouldNotReceive( 'get_var' )->with( 'SELECT RELEASE_LOCK(%s)' );
+		$GLOBALS['wpdb']->shouldReceive( 'query' )->andReturnUsing(
+			static function ( $query ) use ( &$queries ) {
+				$queries[] = $query;
+				return 1;
+			}
+		);
+		$GLOBALS['wpdb']->shouldReceive( 'get_col' )->once()->andReturn( array() );
+		$this->assertTrue( \AI_Site_Connector_Content_Update::prune_snapshots() );
+		$this->assertCount( 2, $queries );
+		$this->assertStringStartsWith( 'INSERT IGNORE INTO wp_options', $queries[0] );
+		$this->assertStringStartsWith( 'DELETE FROM wp_options WHERE option_name = %s AND option_value = %s', $queries[1] );
+	}
+
+	/** SEC2-11: an abandoned option lock (past its expiry) is taken over. */
+	public function test_expired_option_lock_is_taken_over(): void {
+		$inserts = 0;
+		$deleted = array();
+		WP_Mock::userFunction( 'wp_generate_password', array( 'return' => 'TESTFAKETOKN' ) );
+		WP_Mock::onFilter( 'ai_site_connector_snapshot_lock_wait' )->with( \AI_Site_Connector_Content_Update::LOCK_WAIT )->reply( 0 );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->once()->andReturn( null );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT option_value FROM wp_options WHERE option_name = %s' )->once()->andReturn( '1000:TESTFAKEOLD0' );
+		$GLOBALS['wpdb']->shouldReceive( 'query' )->andReturnUsing(
+			static function ( $query ) use ( &$inserts, &$deleted ) {
+				if ( 0 === strpos( $query, 'INSERT IGNORE' ) ) {
+					return 1 === ++$inserts ? 0 : 1;
+				}
+				$deleted[] = $query;
+				return 1;
+			}
+		);
+		$GLOBALS['wpdb']->shouldReceive( 'get_col' )->once()->andReturn( array() );
+		$this->assertTrue( \AI_Site_Connector_Content_Update::prune_snapshots() );
+		$this->assertSame( 2, $inserts );
+		$this->assertCount( 2, $deleted, 'stale row removed, then own row released' );
+	}
+
+	/** SEC2-11: a live option lock held by another request is respected. */
+	public function test_live_option_lock_is_respected(): void {
+		WP_Mock::userFunction( 'wp_generate_password', array( 'return' => 'TESTFAKETOKN' ) );
+		WP_Mock::onFilter( 'ai_site_connector_snapshot_lock_wait' )->with( \AI_Site_Connector_Content_Update::LOCK_WAIT )->reply( 0 );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->once()->andReturn( null );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT option_value FROM wp_options WHERE option_name = %s' )->andReturn( ( time() + 60 ) . ':TESTFAKEOTHR' );
+		$GLOBALS['wpdb']->shouldReceive( 'query' )->with( \Mockery::pattern( '/^INSERT IGNORE/' ) )->andReturn( 0 );
+		$GLOBALS['wpdb']->shouldNotReceive( 'query' )->with( \Mockery::pattern( '/^DELETE/' ) );
 		$GLOBALS['wpdb']->shouldNotReceive( 'get_col' );
 		$this->assertFalse( \AI_Site_Connector_Content_Update::prune_snapshots() );
 	}

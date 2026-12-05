@@ -371,7 +371,9 @@ asc_it(
 				array( array( 'featured_image' => $pdf ), 'asc_invalid_featured_image' ),
 				array( array( 'featured_image' => 999999999 ), 'asc_invalid_featured_image' ),
 				array( array( 'status' => 'trash' ), 'asc_invalid_status' ),
-				array( array( 'status' => 'future' ), 'asc_invalid_status' ),
+				array( array( 'status' => 'future' ), 'asc_schedule_date' ),
+				array( array( 'date_gmt' => 'not a date' ), 'asc_invalid_date' ),
+				array( array( 'meta' => array( 'asc_it_unregistered_meta' => 'x' ) ), 'asc_meta_not_allowed' ),
 				array( array( 'bogus' => 'x' ), 'asc_unknown_field' ),
 				array( array(), 'asc_no_changes' ),
 			);
@@ -473,9 +475,10 @@ asc_it(
 			asc_assert_same( 'conflict', $rb['reason'], 'side-column edit not detected' );
 			asc_assert_same( 'human-chosen-slug', get_post_field( 'post_name', $draft ), 'human slug overwritten' );
 
-			// 2.5: scheduled posts cannot change status (rollback could not restore it).
+			// 2.5: scheduled posts can change status now that rollback restores
+			// the schedule (FEAT-02).
 			$f = asc_it_cu( $future, array( 'status' => 'draft' ) );
-			asc_assert( is_wp_error( $f ) && 'asc_unsupported_transition' === $f->get_error_code(), 'future status change accepted' );
+			asc_assert( ! is_wp_error( $f ) && 'dry_run' === $f['reason'], 'future -> draft dry run refused: ' . ( is_wp_error( $f ) ? $f->get_error_code() : '' ) );
 
 			// 1.6: size cap.
 			$big = asc_it_cu( $gone, array( 'content' => str_repeat( 'a', AI_Site_Connector_Content_Update::MAX_CONTENT + 1 ) ) );

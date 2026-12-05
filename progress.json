@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 00:23 MST",
-  "state": "Tyler picked P0+P1 then all Tier 1-4 (100 items). Wave 1: 10 lanes running (7 Claude workers, 3 Codex). Wave 2 (formats, surface) starts after wave 1 merges. Items needing Tyler are skipped and listed as questions. No release is tagged or published.",
+  "updated": "2026-12-05 00:29 MST",
+  "state": "Autonomous run: 6 of 12 lanes merged (ssrf, access, admin, updater, mcp; webhook pending conflicts). main CI went red after #188 (updater test isolation); hotfix lane asc-mainfix running, merges paused until main is green. No release tagged.",
   "lanes": [
     {
       "id": "asc-auth",
@@ -50,7 +50,7 @@
       "what": "Wave 1: Hot-path perf + audit log (PERF-01, PERF-08, PERF-06, COMPAT-02, PERF-12, SEC-17, PERF-09, PERF-11, PERF-03, PERF-07)",
       "account": "Codex",
       "status": "running",
-      "result": "PR #189 in review gate"
+      "result": "PR #189 (Codex, 10/10, CI green) in review gate"
     },
     {
       "id": "asc-ci",
@@ -63,8 +63,8 @@
       "id": "asc-compat",
       "what": "Wave 1: Cache adapters + host compat (COMPAT-04, COMPAT-03, COMPAT-05, SEC-14, COMPAT-07)",
       "account": "Codex",
-      "status": "running",
-      "result": "PR #187 in review gate"
+      "status": "blocked",
+      "result": "PR #187 (Codex, 5/5): CI red only from main's updater test failure; re-run after main hotfix"
     },
     {
       "id": "asc-admin",
@@ -78,7 +78,7 @@
       "what": "Wave 2: Formats, a11y, i18n, connection docs (UX-10, UX-08, UX-09, UX-31, UX-21, UX-07, UX-06, UX-35, UX-11)",
       "account": "Claude worker",
       "status": "running",
-      "result": "started after #185"
+      "result": "PR #190 opened"
     },
     {
       "id": "asc-surface",
@@ -2762,6 +2762,11 @@
       "when": "2026-12-05",
       "what": "PR #186 merged: MCP notifications get 202, protocolVersion negotiation, correct JSON-RPC errors, inputSchema validation, Throwable safety, pagination, raw block content, tool annotations, structuredContent, conformance + tools/call suites (API-02..08, API-11, API-12, API-37, QA-16).",
       "evidence": "merge 21220a2 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "Detected main red at f4e08cd (UpdaterTest tampered-package case fails only in combination with #180/#182/#185). Hotfix lane launched; remaining merges wait for green main.",
+      "evidence": "gh run list --branch main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

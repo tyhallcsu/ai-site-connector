@@ -457,12 +457,6 @@ parameters:
 			path: ../../includes/class-usage-tracker.php
 
 		-
-			message: '#^Offset ''uuid'' does not exist on array\{user_id\: int, route\: string, requests\: int\<1, max\>, errors\: int\}\.$#'
-			identifier: offsetAccess.notFound
-			count: 1
-			path: ../../includes/class-usage-tracker.php
-
-		-
 			message: '#^Static property AI_Site_Connector_Usage_Tracker\:\:\$flushed is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1

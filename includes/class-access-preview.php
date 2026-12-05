@@ -40,8 +40,9 @@ class AI_Site_Connector_Access_Preview {
 	 * (permissions always checked), apply_tools (checked only when changes
 	 * are applied), seo (update_seo is checked when SEO fields change) and
 	 * object (content: the safe-update rules; edit_post: the post must be
-	 * editable). The MCP list mirrors AI_Site_Connector_MCP_Server's
-	 * dispatch_tool(); a test fails when a tool is missing here.
+	 * editable). MCP tools backed by the tools catalog are derived from it;
+	 * the core /wp/v2 proxies are listed here, and a test fails when an MCP
+	 * tool is missing.
 	 *
 	 * @return array
 	 */
@@ -53,49 +54,27 @@ class AI_Site_Connector_Access_Preview {
 			'seo'         => true,
 			'object'      => 'content',
 		);
-		$diag    = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ) );
-		$export  = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST ) );
 		$write   = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ) );
-		$bundle  = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ) );
 		$read    = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ) );
 
+		// Core /wp/v2 proxies (AI_Site_Connector_MCP_Server::core_tools()).
+		// Every other MCP tool is a catalog entry and inherits its route
+		// and permissions below, so the two cannot drift (API-09).
 		$mcp = array(
-			'wp_health'                 => array( 'GET', $ns . '/health', array() ),
-			'wp_site_info'              => array( 'GET', $ns . '/site-info', $read ),
-			'wp_list_posts'             => array( 'GET', '{base}', $read ),
-			'wp_list_pages'             => array( 'GET', '{base}', array_merge( $read, array( 'post_type' => 'page' ) ) ),
-			'wp_get_post'               => array( 'GET', '{base}/{post}', $read ),
-			'wp_create_post'            => array( 'POST', '{base}', $write ),
-			'wp_update_post'            => array( 'POST', '{base}/{post}', $write ),
-			'wp_list_plugins'           => array( 'GET', $ns . '/plugins', $read ),
-			'wp_list_themes'            => array( 'GET', $ns . '/themes', $read ),
-			'wp_self_test'              => array( 'GET', $ns . '/diagnostics/self-test', $diag ),
-			'wp_rest_routes'            => array( 'GET', $ns . '/diagnostics/rest-routes', $diag ),
-			'wp_page_builder'           => array( 'GET', $ns . '/diagnostics/page-builder', $diag ),
-			'wp_content_inventory'      => array( 'GET', $ns . '/export/content-inventory', $export ),
-			'wp_media_audit'            => array( 'GET', $ns . '/media/audit', $export ),
-			'wp_media_duplicates'       => array( 'GET', $ns . '/media/duplicates', $export ),
-			'wp_broken_links'           => array( 'GET', $ns . '/content/broken-links', $export ),
-			'wp_export_bundle'          => array( 'GET', $ns . '/export/bundle', $bundle ),
-			'wp_update_content'         => array( 'POST', $ns . '/content/update', $content ),
-			'wp_list_content_snapshots' => array(
-				'GET',
-				$ns . '/content/snapshots/{post}',
-				array(
-					'tools'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
-					'object' => 'content',
-				),
-			),
-			'wp_rollback_content'       => array( 'POST', $ns . '/content/rollback', $content ),
-			'wp_redirects'              => array( 'GET', $ns . '/diagnostics/redirects', $diag ),
+			'wp_list_posts'  => array( 'GET', '{base}', $read ),
+			'wp_list_pages'  => array( 'GET', '{base}', array_merge( $read, array( 'post_type' => 'page' ) ) ),
+			'wp_get_post'    => array( 'GET', '{base}/{post}', $read ),
+			'wp_create_post' => array( 'POST', '{base}', $write ),
+			'wp_update_post' => array( 'POST', '{base}/{post}', $write ),
 		);
 
-		// REST tools take method, route and permission from the tools catalog.
+		// Catalog tools take method, route and permissions from the tools
+		// catalog; these add the object-level rules their routes apply.
 		$rest = array(
-			'update_content'      => $content,
-			'rollback_content'    => $content,
-			'export_bundle'       => $bundle,
-			'export_page_content' => array( 'object' => 'edit_post' ),
+			'update_content'         => $content,
+			'rollback_content'       => $content,
+			'export_page_content'    => array( 'object' => 'edit_post' ),
+			'list_content_snapshots' => array( 'object' => 'content' ),
 		);
 
 		$ops = array();
@@ -103,11 +82,16 @@ class AI_Site_Connector_Access_Preview {
 			$ops[ 'mcp:' . $name ] = self::operation( 'mcp', $name, $def[0], $def[1], $def[2] );
 		}
 		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
-			$extra = array_merge( array( 'tools' => array( $tool['permission'] ) ), isset( $rest[ $tool['name'] ] ) ? $rest[ $tool['name'] ] : array() );
+			$perms = array_merge( array( (string) $tool['permission'] ), isset( $tool['extra_permissions'] ) ? (array) $tool['extra_permissions'] : array() );
+			$extra = array_merge( array( 'tools' => array_values( array_filter( $perms ) ) ), isset( $rest[ $tool['name'] ] ) ? $rest[ $tool['name'] ] : array() );
 			$route = $ns . str_replace( '<id>', '{post}', $tool['route'] );
 
 			$ops[ 'rest:' . $tool['name'] ] = self::operation( 'rest', $tool['name'], $tool['method'], $route, $extra );
+			if ( ! empty( $tool['mcp']['name'] ) ) {
+				$ops[ 'mcp:' . $tool['mcp']['name'] ] = self::operation( 'mcp', $tool['mcp']['name'], $tool['method'], $route, $extra );
+			}
 		}
+		ksort( $ops );
 		return $ops;
 	}
 

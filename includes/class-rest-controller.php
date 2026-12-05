@@ -142,15 +142,6 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	/**
-	 * Catalog of MCP-style tools this plugin exposes. Drives the
-	 * `/tools` route and the Connection Test admin page.
-	 *
-	 * Each entry carries the original (name, permission, method, route,
-	 * description) plus tool-metadata layer (risk_level, read_only,
-	 * supports_dry_run, input_schema, output_schema) so callers can plan
-	 * before invoking. `risk_level` ∈ {read, low, medium, high, destructive}.
-	 */
-	/**
 	 * Input schema of a tool that takes no arguments. An empty PHP array
 	 * would encode as JSON [], which is not a JSON Schema object (API-13).
 	 *
@@ -164,8 +155,102 @@ class AI_Site_Connector_REST_Controller {
 		);
 	}
 
+	/**
+	 * The single source of truth for every tool this plugin exposes (API-09).
+	 * Drives GET /tools, MCP tools/list and tools/call (each entry with an
+	 * `mcp` key becomes an MCP tool), the access preview, the OpenAPI
+	 * operation metadata and the REST/MCP/WP-CLI parity test.
+	 *
+	 * Each entry: name, permission (tool-permission slug; '' when only
+	 * sign-in is needed), method, route (relative to the plugin namespace;
+	 * <id> is a path variable), description, risk_level ∈ {read, low,
+	 * medium, high, destructive}, read_only, supports_dry_run, input_schema,
+	 * output_schema. Optional:
+	 *  - extra_permissions: further tool permissions the route also checks.
+	 *  - mcp: { name, title, description (default: description),
+	 *          input_schema (default: input_schema), path_args
+	 *          ({ path variable: MCP argument }) }.
+	 *  - cli: the `wp ai-connector` subcommand backed by the same service.
+	 *
+	 * @return array[]
+	 */
 	public static function tools_catalog() {
 		return array(
+			array(
+				'name'             => 'health',
+				'permission'       => '',
+				'method'           => 'GET',
+				'route'            => '/health',
+				'description'      => 'Plugin health check: plugin version, HTTPS, REST and Application Password status; WordPress/PHP versions and the calling user when authenticated.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => self::no_arguments_schema(),
+				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_health',
+					'title'       => 'Plugin health check',
+					'description' => 'Plugin health check: returns role, HTTPS, REST, and App Passwords status.',
+				),
+				'cli'              => 'health',
+			),
+			array(
+				'name'             => 'site_info',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/site-info',
+				'description'      => 'Site name, URL, language, WordPress and PHP versions, active theme and multisite flag. admin_email is included for administrators only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => self::no_arguments_schema(),
+				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_site_info',
+					'title'       => 'Site info',
+					'description' => 'Site name, URL, WordPress version, PHP version, active theme.',
+				),
+			),
+			array(
+				'name'             => 'list_plugins',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/plugins',
+				'description'      => 'Installed plugins with name, version, author, description and active flag. Admin only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => self::no_arguments_schema(),
+				'output_schema'    => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'object' ),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_list_plugins',
+					'title'       => 'List plugins',
+					'description' => 'List installed plugins (via the plugin REST endpoint).',
+				),
+			),
+			array(
+				'name'             => 'list_themes',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/themes',
+				'description'      => 'Installed themes with stylesheet, name, version, parent and active flag. Admin only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => self::no_arguments_schema(),
+				'output_schema'    => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'object' ),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_list_themes',
+					'title'       => 'List themes',
+					'description' => 'List installed themes (via the plugin REST endpoint).',
+				),
+			),
 			array(
 				'name'             => 'site_capability_report',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
@@ -326,6 +411,12 @@ class AI_Site_Connector_REST_Controller {
 						'csv'         => array( 'type' => 'string' ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_content_inventory',
+					'title'       => 'Content inventory',
+					'description' => 'Paginated inventory of posts, pages and custom post types with taxonomy terms and SEO fields. Optional: post_type and status (comma-separated), modified_after/modified_before (UTC), limit (1-500, default 100), offset, include_terms, include_seo, format (json|csv). Returns total and next_offset. Read-only.',
+				),
+				'cli'              => 'content-inventory',
 			),
 			array(
 				'name'             => 'media_seo_audit',
@@ -355,6 +446,12 @@ class AI_Site_Connector_REST_Controller {
 						'items'       => array( 'type' => 'array' ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_media_audit',
+					'title'       => 'Media SEO audit',
+					'description' => 'Audit media for missing alt/title/caption/description, unattached, oversized dimensions or bytes, suspicious filenames, missing files. Optional: limit (1-500), offset, mime (image|all), only_issues (default true), max_dimension, max_bytes. Read-only.',
+				),
+				'cli'              => 'media-audit',
 			),
 			array(
 				'name'             => 'duplicate_media',
@@ -382,6 +479,12 @@ class AI_Site_Connector_REST_Controller {
 						'next_after_id' => array( 'type' => array( 'integer', 'null' ) ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_media_duplicates',
+					'title'       => 'Find duplicate media',
+					'description' => 'Find duplicate media across the whole library by filename and SHA-256 content hash. Resumable and bounded per call: repeat with the returned scan_id until complete is true; groups are reported only when complete. Never deletes. Optional: max_scan (attachments per call, 1-20000, default 5000), scan_id, max_file_bytes. Read-only.',
+				),
+				'cli'              => 'media-duplicates',
 			),
 			array(
 				'name'             => 'broken_internal_links',
@@ -411,24 +514,31 @@ class AI_Site_Connector_REST_Controller {
 						'items'       => array( 'type' => 'array' ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_broken_links',
+					'title'       => 'Broken internal links',
+					'description' => 'Find broken internal links in post/page/CPT content, resolved offline (no HTTP requests; external links ignored). Optional: post_type, status (default publish), limit (posts, 1-200, default 50), offset, max_links (1-5000), only_broken (default true). Returns next_offset. Read-only.',
+				),
+				'cli'              => 'broken-links',
 			),
 			array(
-				'name'             => 'export_bundle',
-				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
-				'method'           => 'GET',
-				'route'            => '/export/bundle',
-				'description'      => 'One-call bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. No secrets. Admin only; also requires view_diagnostics. Read-only.',
-				'risk_level'       => 'read',
-				'read_only'        => true,
-				'supports_dry_run' => false,
-				'input_schema'     => array(
+				'name'              => 'export_bundle',
+				'permission'        => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
+				'extra_permissions' => array( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ),
+				'method'            => 'GET',
+				'route'             => '/export/bundle',
+				'description'       => 'One-call bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. No secrets. Admin only; also requires view_diagnostics. Read-only.',
+				'risk_level'        => 'read',
+				'read_only'         => true,
+				'supports_dry_run'  => false,
+				'input_schema'      => array(
 					'type'       => 'object',
 					'properties' => array(
 						'max_items' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS ),
 						'sections'  => array( 'type' => 'string' ),
 					),
 				),
-				'output_schema'    => array(
+				'output_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
 						'index'          => array( 'type' => 'object' ),
@@ -436,6 +546,12 @@ class AI_Site_Connector_REST_Controller {
 						'files'          => array( 'type' => 'object' ),
 					),
 				),
+				'mcp'               => array(
+					'name'        => 'wp_export_bundle',
+					'title'       => 'Export manifest bundle',
+					'description' => 'Deterministic, GitHub-ready manifest bundle (site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test) plus manifest_index with sha256 per file. Optional: max_items (per section, 1-5000, default 1000), sections (comma-separated file names). Commit the files yourself; WordPress never pushes anywhere. Read-only; admin only.',
+				),
+				'cli'               => 'export',
 			),
 			array(
 				'name'             => 'update_content',
@@ -450,10 +566,11 @@ class AI_Site_Connector_REST_Controller {
 					'type'       => 'object',
 					'required'   => array( 'post_id', 'changes' ),
 					'properties' => array(
-						'post_id'               => array( 'type' => 'integer' ),
+						'post_id'               => array( 'type' => 'integer', 'minimum' => 1 ),
 						'changes'               => array( 'type' => 'object' ),
 						'dry_run'               => array( 'type' => 'boolean', 'default' => true ),
 						'expected_modified_gmt' => array( 'type' => 'string' ),
+						'text_diff'             => array( 'type' => 'boolean' ),
 					),
 				),
 				'output_schema'    => array(
@@ -464,6 +581,43 @@ class AI_Site_Connector_REST_Controller {
 						'diff'        => array( 'type' => 'object' ),
 						'snapshot_id' => array( 'type' => 'string' ),
 					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_update_content',
+					'title'       => 'Update content (dry run by default)',
+					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}). DRY-RUN BY DEFAULT — returns the before/after diff. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes.',
+				),
+				'cli'              => 'update-content',
+			),
+			array(
+				'name'             => 'list_content_snapshots',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/content/snapshots/<id>',
+				'description'      => 'List one post\'s rollback snapshots, newest first: snapshot_id, created_gmt, user_id, state and the fields each update touched. Values are never returned. Requires edit access to the post. Read-only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'id' ),
+					'properties' => array(
+						'id' => array( 'type' => 'integer', 'minimum' => 1 ),
+					),
+				),
+				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'         => 'wp_list_content_snapshots',
+					'title'        => 'List rollback snapshots',
+					'description'  => 'List one post\'s rollback snapshots, newest first: snapshot_id, created_gmt, user_id, state (applied, rolled_back, ...) and the fields each update touched. Values are never returned. To undo an update: pick a snapshot_id, call wp_rollback_content (dry run by default) to review, then repeat with dry_run=false. Read-only.',
+					'input_schema' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'post_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+						),
+						'required'   => array( 'post_id' ),
+					),
+					'path_args'    => array( 'id' => 'post_id' ),
 				),
 			),
 			array(
@@ -479,12 +633,18 @@ class AI_Site_Connector_REST_Controller {
 					'type'       => 'object',
 					'required'   => array( 'post_id', 'snapshot_id' ),
 					'properties' => array(
-						'post_id'     => array( 'type' => 'integer' ),
+						'post_id'     => array( 'type' => 'integer', 'minimum' => 1 ),
 						'snapshot_id' => array( 'type' => 'string' ),
 						'dry_run'     => array( 'type' => 'boolean', 'default' => true ),
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_rollback_content',
+					'title'       => 'Roll back content update',
+					'description' => 'Roll back an update made with wp_update_content using its snapshot_id. Dry-run by default; refuses with reason=conflict if any of those fields changed since, so later edits are never overwritten.',
+				),
+				'cli'              => 'rollback-content',
 			),
 			array(
 				'name'             => 'mcp_self_test',
@@ -504,6 +664,12 @@ class AI_Site_Connector_REST_Controller {
 						'summary' => array( 'type' => 'object' ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_self_test',
+					'title'       => 'MCP self-test',
+					'description' => 'Structured pass/warn/fail self-test of this MCP surface (REST, MCP route, caller capabilities, writable dirs, SEO/page-builder detection, audit log, SEO dry-run invariant). Read-only; admin only.',
+				),
+				'cli'              => 'mcp-self-test',
 			),
 			array(
 				'name'             => 'rest_route_inventory',
@@ -528,6 +694,12 @@ class AI_Site_Connector_REST_Controller {
 						'routes'      => array( 'type' => 'array' ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_rest_routes',
+					'title'       => 'REST route inventory',
+					'description' => 'Inventory of registered REST routes with methods, argument metadata and permission-callback presence. Optional: namespace (exact, e.g. wp/v2). Read-only; admin only.',
+				),
+				'cli'              => 'routes',
 			),
 			array(
 				'name'             => 'page_builder_detect',
@@ -541,7 +713,11 @@ class AI_Site_Connector_REST_Controller {
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
-						'post_ids' => array( 'type' => 'array', 'items' => array( 'type' => 'integer' ) ),
+						'post_ids' => array(
+							'type'     => 'array',
+							'items'    => array( 'type' => 'integer' ),
+							'maxItems' => AI_Site_Connector_Diagnostics::PAGE_BUILDER_MAX_POSTS,
+						),
 					),
 				),
 				'output_schema'    => array(
@@ -551,6 +727,12 @@ class AI_Site_Connector_REST_Controller {
 						'per_post' => array( 'type' => 'object' ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_page_builder',
+					'title'       => 'Page builder detection',
+					'description' => 'Detect page builders site-wide, plus per-post evidence for up to 100 post_ids. Read-only; admin only.',
+				),
+				'cli'              => 'page-builder',
 			),
 			array(
 				'name'             => 'redirect_export',
@@ -564,8 +746,8 @@ class AI_Site_Connector_REST_Controller {
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
-						'limit'  => array( 'type' => 'integer' ),
-						'offset' => array( 'type' => 'integer' ),
+						'limit'  => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT ),
+						'offset' => array( 'type' => 'integer', 'minimum' => 0 ),
 					),
 				),
 				'output_schema'    => array(
@@ -578,6 +760,12 @@ class AI_Site_Connector_REST_Controller {
 						'redirects'       => array( 'type' => 'array' ),
 					),
 				),
+				'mcp'              => array(
+					'name'        => 'wp_redirects',
+					'title'       => 'Redirects export',
+					'description' => 'Detect redirect plugins (Rank Math, Redirection, AIOSEO, Yoast Premium) and export their redirects. Optional: limit (1-1000, default 500), offset. Read-only; admin only.',
+				),
+				'cli'              => 'redirects',
 			),
 		);
 	}
@@ -1186,7 +1374,17 @@ class AI_Site_Connector_REST_Controller {
 		$catalog = self::tools_catalog();
 		// Reflect each tool's current allow state for the calling user.
 		foreach ( $catalog as &$tool ) {
-			$tool['allowed'] = AI_Site_Connector_Permissions::can( (string) $tool['permission'] );
+			$tool['allowed'] = self::tool_permitted( $tool );
+			// The same tool on the other surfaces (API-09).
+			$mcp = isset( $tool['mcp']['name'] ) ? (string) $tool['mcp']['name'] : '';
+			$cli = isset( $tool['cli'] ) ? (string) $tool['cli'] : '';
+			unset( $tool['mcp'], $tool['cli'] );
+			if ( '' !== $mcp ) {
+				$tool['mcp_tool'] = $mcp;
+			}
+			if ( '' !== $cli ) {
+				$tool['cli_command'] = 'wp ai-connector ' . $cli;
+			}
 		}
 		unset( $tool );
 		return rest_ensure_response(
@@ -1196,6 +1394,27 @@ class AI_Site_Connector_REST_Controller {
 				'last_successful_request' => (string) get_option( self::LAST_REQUEST_OPTION, '' ),
 			)
 		);
+	}
+
+	/**
+	 * Whether the current user passes a catalog tool's permission gates:
+	 * its tool permission plus any extra_permissions. Tools with no
+	 * permission only need the connector to be enabled.
+	 *
+	 * @param array $tool Catalog entry.
+	 * @return bool
+	 */
+	public static function tool_permitted( array $tool ) {
+		if ( AI_Site_Connector_Permissions::is_disabled() ) {
+			return false;
+		}
+		$perms = array_merge( array( (string) $tool['permission'] ), isset( $tool['extra_permissions'] ) ? (array) $tool['extra_permissions'] : array() );
+		foreach ( array_filter( $perms ) as $perm ) {
+			if ( ! AI_Site_Connector_Permissions::can( $perm ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public static function route_site_report( WP_REST_Request $request ) {

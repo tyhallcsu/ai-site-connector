@@ -38,3 +38,41 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'audit log: pruning uses bounded batches and preserves the floor and recent rows',
+	function () {
+		global $wpdb;
+		$table   = AI_Site_Connector_Audit_Log::table_name();
+		$marker  = 'asc_it_prune';
+		$queries = array();
+		$watch   = static function ( $sql ) use ( &$queries, $table ) {
+			if ( 0 === strpos( $sql, "DELETE FROM {$table} WHERE id <" ) ) {
+				$queries[] = $sql;
+			}
+			return $sql;
+		};
+		try {
+			// Two full batches plus a partial batch, with 100 old rows protected.
+			for ( $i = 0; $i < 11; ++$i ) {
+				$values = array_fill( 0, 1000, "('2000-01-01 00:00:00', 'asc_it_prune', '')" );
+				$wpdb->query( "INSERT INTO {$table} (created_at, action, message) VALUES " . implode( ',', $values ) );
+			}
+			$wpdb->insert( $table, array( 'action' => $marker, 'message' => '', 'created_at' => gmdate( 'Y-m-d H:i:s' ) ) );
+			$recent_id = (int) $wpdb->insert_id;
+			add_filter( 'query', $watch );
+			$deleted = AI_Site_Connector_Audit_Log::prune();
+			remove_filter( 'query', $watch );
+			asc_assert( $deleted >= 10901, 'old rows pruned across batches' );
+			asc_assert( count( $queries ) >= 3, 'multiple bounded delete statements expected' );
+			foreach ( $queries as $query ) {
+				asc_assert( false !== strpos( $query, 'LIMIT 5000' ), 'unbounded prune statement' );
+			}
+			asc_assert_same( 100, (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE action = %s", $marker ) ), 'minimum recent rows preserved' );
+			asc_assert( null !== AI_Site_Connector_Audit_Log::get_row( $recent_id ), 'recent row deleted' );
+		} finally {
+			remove_filter( 'query', $watch );
+			$wpdb->delete( $table, array( 'action' => $marker ) );
+		}
+	}
+);

@@ -101,19 +101,22 @@ class AI_Site_Connector_Audit_Log {
 
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( $days * DAY_IN_SECONDS ) );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- Maintenance query, no caching.
-		$deleted = $wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE id < %d AND created_at < %s",
-				(int) $floor_id,
-				$cutoff
-			)
-		);
-
-		if ( false === $deleted ) {
-			return false;
-		}
-		$deleted = (int) $deleted;
+		$deleted = 0;
+		do {
+			// Separate bounded statements release row locks between batches.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- Maintenance query, no caching.
+			$batch = $wpdb->query(
+				$wpdb->prepare(
+					"DELETE FROM {$table} WHERE id < %d AND created_at < %s ORDER BY id ASC LIMIT 5000",
+					(int) $floor_id,
+					$cutoff
+				)
+			);
+			if ( false === $batch ) {
+				return false;
+			}
+			$deleted += (int) $batch;
+		} while ( 5000 === (int) $batch );
 
 		if ( $deleted > 0 ) {
 			self::record(

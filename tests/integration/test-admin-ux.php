@@ -1,0 +1,225 @@
+<?php
+/**
+ * Admin UX regressions from the 2026-12 admin review (UX-xx items).
+ * Uses asc_it_render_admin_tab() from test-admin-ui.php.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+asc_it(
+	'admin ux: explorer preselects GET and gives templated routes path inputs (UX-04, UX-05)',
+	function () {
+		$html = asc_it_render_admin_tab( 'api' );
+		preg_match_all( '/<select class="asc-try-method"[^>]*>\s*<option value="([A-Z]+)"/', $html, $first );
+		asc_assert( count( $first[1] ) > 0, 'no method pickers rendered' );
+		foreach ( $first[1] as $method ) {
+			// A write method may only be first when the route has no GET.
+			asc_assert( in_array( $method, AI_Site_Connector_API_Explorer::METHODS, true ), 'unknown method ' . $method );
+		}
+		asc_assert( false !== strpos( $html, 'data-route="/ai-site-connector/v1/health"' ), 'health route missing' );
+		asc_assert( 1 === preg_match( '#data-route="/ai-site-connector/v1/health".*?<select class="asc-try-method"[^>]*>\s*<option value="GET"#s', $html ), 'GET is not preselected for /health' );
+		asc_assert( 1 === preg_match( '#data-route="/ai-site-connector/v1/export/page/\(\?P&lt;id&gt;[^"]*".*?class="small-text asc-try-param" data-param="id"#s', $html ), 'no id input for /export/page/(?P<id>)' );
+		asc_assert( false !== strpos( $html, 'id="asc-try-body"' ), 'no JSON body textarea' );
+	}
+);
+
+asc_it(
+	'admin ux: wizard success lands on Credentials with the new user selected (UX-16)',
+	function () {
+		$user = asc_it_user( 'editor' );
+		$url  = AI_Site_Connector_Admin_Page::tab_url( 'credentials', array( 'ai_user' => $user ) );
+		asc_assert( false !== strpos( $url, 'tab=credentials' ) && false !== strpos( $url, 'ai_user=' . $user ), 'redirect URL ' . $url );
+		$_GET['ai_user'] = (string) $user;
+		try {
+			$html = asc_it_render_admin_tab( 'credentials' );
+		} finally {
+			unset( $_GET['ai_user'] );
+			asc_it_delete_user( $user );
+		}
+		asc_assert( 1 === preg_match( '#<select id="ai_user_id".*?<option value="' . $user . '"\s+selected#s', $html ), 'new user is not preselected' );
+		asc_assert( 1 === preg_match_all( '#<select id="ai_user_id".*?</select>#s', $html, $sel ) && 1 === substr_count( $sel[0][0], "selected='selected'" ), 'exactly one user should be selected' );
+	}
+);
+
+asc_it(
+	'admin ux: onboarding counts wizard users of any role and any of their passwords (UX-12)',
+	function () {
+		// An operator user with no password, plus a wizard-created Editor with one:
+		// the old check looked only at the first Operator user.
+		$operator = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		$editor   = AI_Site_Connector_User_Manager::create_user(
+			array(
+				'username' => 'asc_it_wizard_' . wp_generate_password( 6, false ),
+				'email'    => 'asc-it-wizard-' . wp_generate_password( 6, false ) . '@example.test',
+				'role'     => 'editor',
+			)
+		);
+		try {
+			asc_assert( is_int( $editor ), 'wizard user not created' );
+			$ids = AI_Site_Connector_Onboarding::ai_user_ids();
+			asc_assert( in_array( $editor, $ids, true ), 'wizard-created Editor is not an AI user' );
+			asc_assert( in_array( $operator, $ids, true ), 'Operator user is not an AI user' );
+
+			$before = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( true === $before['has_ai_user'], 'has_ai_user' );
+
+			WP_Application_Passwords::create_new_application_password( $editor, array( 'name' => 'asc-it-onboarding' ) );
+			$after = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( true === $after['has_password'], 'a password on the wizard Editor does not count' );
+		} finally {
+			asc_it_delete_user( $operator );
+			if ( is_int( $editor ) ) {
+				asc_it_delete_user( $editor );
+			}
+		}
+	}
+);
+
+asc_it(
+	'admin ux: onboarding step 5 completes on the first successful agent request (UX-13)',
+	function () {
+		$key  = AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION;
+		$prev = get_option( $key, null );
+		try {
+			delete_option( $key );
+			$progress = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( false === $progress['has_first_request'], 'no request yet must not complete step 5' );
+
+			// A successful signed-in plugin request stamps the option.
+			$res = asc_it_rest( 'GET', '/health' );
+			asc_assert( $res->get_status() < 400, 'health request failed: ' . $res->get_status() );
+			$progress = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( true === $progress['has_first_request'], 'a successful request did not complete step 5' );
+			asc_assert( '' !== $progress['last_request'], 'last_request is empty' );
+		} finally {
+			if ( null === $prev ) {
+				delete_option( $key );
+			} else {
+				update_option( $key, $prev, false );
+			}
+		}
+	}
+);
+
+asc_it(
+	'admin ux: rotate gets the same pre-flight check and one-time URL as generate (UX-17)',
+	function () {
+		$user = asc_it_user( 'editor' );
+		try {
+			$minted = AI_Site_Connector_Application_Passwords::create_for_user( $user, 'asc-it-rotate' );
+			asc_assert( is_array( $minted ), 'could not mint' );
+			$rotated = AI_Site_Connector_Application_Passwords::rotate( $user, $minted['uuid'] );
+			asc_assert( is_array( $rotated ) && ! empty( $rotated['password'] ), 'rotate failed' );
+
+			// Skip the HTTP loopback; a "skipped" result still proves the check ran.
+			$extras = asc_it_with_filter(
+				'ai_site_connector_skip_preflight',
+				'__return_true',
+				function () use ( $user, $rotated ) {
+					return AI_Site_Connector_Admin_Page::connection_pack_extras( $user, $rotated );
+				}
+			);
+			asc_assert_same( $rotated['password'], $extras['connection_pack']['application_password'], 'pack carries the new password' );
+			asc_assert( is_array( $extras['preflight'] ) && 'skipped' === $extras['preflight']['status'], 'pre-flight did not run' );
+			asc_assert( is_string( $extras['download_url'] ) && '' !== $extras['download_url'], 'no one-time download URL' );
+			asc_assert( $extras['download_ttl'] > 0, 'download TTL' );
+		} finally {
+			asc_it_delete_user( $user );
+		}
+	}
+);
+
+asc_it(
+	'admin ux: overview never calls GitHub while rendering (UX-23)',
+	function () {
+		$key    = AI_Site_Connector_Updater::TRANSIENT_KEY;
+		$cached = get_site_transient( $key );
+		delete_site_transient( $key );
+		$urls  = array();
+		$block = function ( $pre, $args, $url ) use ( &$urls ) {
+			unset( $pre, $args );
+			$urls[] = $url;
+			return new WP_Error( 'asc_it_offline', 'HTTP blocked by the test.' );
+		};
+		$before = time();
+		try {
+			$html = asc_it_with_filter(
+				'pre_http_request',
+				$block,
+				function () {
+					return asc_it_render_admin_tab( 'overview' );
+				},
+				10,
+				3
+			);
+		} finally {
+			foreach ( (array) _get_cron_array() as $ts => $hooks ) {
+				if ( $ts >= $before - 1 && $ts <= time() + 1 && isset( $hooks[ AI_Site_Connector_Updater::CRON_HOOK ] ) ) {
+					wp_unschedule_event( $ts, AI_Site_Connector_Updater::CRON_HOOK );
+				}
+			}
+			if ( false !== $cached ) {
+				set_site_transient( $key, $cached, AI_Site_Connector_Updater::TRANSIENT_TTL );
+			}
+		}
+		foreach ( $urls as $url ) {
+			asc_assert( false === strpos( $url, 'github' ), 'overview requested ' . $url . ' while rendering' );
+		}
+		if ( ! AI_Site_Connector_Updater::is_disabled() ) {
+			asc_assert( false !== strpos( $html, 'Checking in the background' ), 'no queued-check status on the Updates card' );
+		}
+	}
+);
+
+asc_it(
+	'admin ux: admin-perspective results are labelled and link to Access Preview (UX-28)',
+	function () {
+		$preview = 'tab=credentials#asc-access-preview';
+		$api     = asc_it_render_admin_tab( 'api' );
+		asc_assert( false !== strpos( $api, 'Try it runs as your administrator account, not as the AI user.' ), 'API Explorer does not say it runs as the admin' );
+		asc_assert( false !== strpos( $api, $preview ), 'API Explorer does not link to Access Preview' );
+
+		$conn = asc_it_with_filter(
+			'pre_http_request',
+			function () {
+				return new WP_Error( 'asc_it_offline', 'HTTP blocked by the test.' );
+			},
+			function () {
+				return asc_it_render_admin_tab( 'connection' );
+			}
+		);
+		asc_assert( false === strpos( $conn, 'Status for you' ), 'old ambiguous column label is still shown' );
+		asc_assert( false !== strpos( $conn, 'Allowed for you (admin, not the AI user)' ), 'tool status column is not labelled as the admin view' );
+		asc_assert( false !== strpos( $conn, 'asc_op=rest%3Apurge_cache' ) || false !== strpos( $conn, 'asc_op=rest:purge_cache' ), 'no per-tool Access Preview link' );
+	}
+);
+
+asc_it(
+	'admin ux: credentials table shows scopes, IP allowlist and expiry (UX-18)',
+	function () {
+		$user = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		try {
+			list( , $item ) = WP_Application_Passwords::create_new_application_password( $user, array( 'name' => 'asc-it-restricted' ) );
+			$expires        = time() + 2 * DAY_IN_SECONDS;
+			AI_Site_Connector_App_Password_Meta::set_extras(
+				$user,
+				$item['uuid'],
+				array(
+					'scopes'       => array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ),
+					'ip_allowlist' => array( '192.0.2.0/24' ),
+					'expires_at'   => $expires,
+				)
+			);
+			$html = asc_it_render_admin_tab( 'credentials' );
+		} finally {
+			asc_it_delete_user( $user );
+		}
+		asc_assert( false !== strpos( $html, '<th>Route scopes</th>' ), 'no Route scopes column' );
+		asc_assert( false !== strpos( $html, '<th>IP allowlist</th>' ), 'no IP allowlist column' );
+		asc_assert( false !== strpos( $html, '<th>Expires</th>' ), 'no Expires column' );
+		asc_assert( false !== strpos( $html, '<code>GET /wp/v2/posts</code>' ), 'scope not shown' );
+		asc_assert( false !== strpos( $html, '<code>192.0.2.0/24</code>' ), 'CIDR not shown' );
+		asc_assert( false !== strpos( $html, esc_html( wp_date( 'Y-m-d H:i T', $expires ) ) ), 'expiry not shown in site time' );
+		asc_assert( false !== strpos( $html, 'Expires soon' ), 'expiring password not flagged' );
+	}
+);

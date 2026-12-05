@@ -48,7 +48,20 @@ asc_it(
 				array( 'write_content' => false ),
 				function () use ( $uuid ) {
 					$before = asc_it_audit_count( 'mcp_tool_denied' );
-					$res    = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'Refused', 'content' => 'x' ) );
+					// The suite has already spent this actor's SEC-18 denial
+					// budget; switch the throttle off for this one assertion.
+					$res = asc_it_with_filter(
+						'ai_site_connector_audit_denial_limits',
+						static function () {
+							return array(
+								'dedupe_seconds'       => 0,
+								'per_actor_per_minute' => 0,
+							);
+						},
+						static function () {
+							return asc_it_mcp_call( 'wp_create_post', array( 'title' => 'Refused', 'content' => 'x' ) );
+						}
+					);
 					asc_assert( $res['is_error'], 'write was not refused' );
 					asc_assert_same( $before + 1, asc_it_audit_count( 'mcp_tool_denied' ), 'denied call not audited' );
 					$row = asc_it_mcp_last_audit( 'mcp_tool_denied' );

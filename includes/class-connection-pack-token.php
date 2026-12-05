@@ -85,8 +85,13 @@ class AI_Site_Connector_Connection_Pack_Token {
 		if ( ! is_array( $data ) || empty( $data['pack'] ) ) {
 			return new WP_Error( 'pack_token_invalid', __( 'This download link has expired or already been used.', 'ai-site-connector' ), array( 'status' => 410 ) );
 		}
-		// Single-use: delete BEFORE returning so a network retry can't reread.
-		delete_site_transient( $key );
+		// Single-use claim: only the request whose delete actually removed the
+		// stored pack may return it. Two concurrent requests can both read the
+		// transient above, but the option/sitemeta DELETE (or the object-cache
+		// delete) succeeds for exactly one of them (QA-13).
+		if ( ! delete_site_transient( $key ) ) {
+			return new WP_Error( 'pack_token_invalid', __( 'This download link has expired or already been used.', 'ai-site-connector' ), array( 'status' => 410 ) );
+		}
 
 		AI_Site_Connector_Audit_Log::record(
 			'connection_pack_downloaded',

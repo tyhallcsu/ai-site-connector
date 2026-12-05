@@ -252,6 +252,27 @@ jobs:
           cmp /tmp/asc-first.zip "$second"
           sha256sum "$second"
 
+  plugin-check:
+    name: Official Plugin Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rsync zip unzip
+
+      - name: Build the release plugin
+        run: bin/build-release-zip.sh
+
+      # Check exactly the shipped files, including all default PCP checks.
+      - name: Run official WordPress Plugin Check
+        uses: wordpress/plugin-check-action@v1
+        with:
+          build-dir: ./build/ai-site-connector
+
   zip-install-upgrade:
     # Installs the built ZIP into a fresh site, then upgrades the previous
     # published release ZIP to it — catches packaging and upgrade breakage
@@ -485,6 +506,7 @@ jobs:
       - assets
       - security-grep
       - package-smoke
+      - plugin-check
       - zip-install-upgrade
       - wordpress-runtime
       - wordpress-version-compat

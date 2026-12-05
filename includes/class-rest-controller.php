@@ -155,7 +155,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_PURGE_CACHE,
 				'method'           => 'POST',
 				'route'            => '/cache/purge',
-				'description'      => 'Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare.',
+				'description'      => 'Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine.',
 				'risk_level'       => 'medium',
 				'read_only'        => false,
 				'supports_dry_run' => false,
@@ -169,6 +169,12 @@ class AI_Site_Connector_REST_Controller {
 						'w3tc'       => array( 'type' => 'boolean' ),
 						'elementor'  => array( 'type' => 'boolean' ),
 						'cloudflare' => array( 'type' => 'boolean' ),
+						'siteground' => array( 'type' => 'boolean', 'default' => true ),
+						'super_cache' => array( 'type' => 'boolean', 'default' => true ),
+						'breeze' => array( 'type' => 'boolean', 'default' => true ),
+						'nginx_helper' => array( 'type' => 'boolean', 'default' => true ),
+						'kinsta' => array( 'type' => 'boolean', 'default' => true ),
+						'wp_engine' => array( 'type' => 'boolean', 'default' => true ),
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
@@ -665,6 +671,12 @@ class AI_Site_Connector_REST_Controller {
 					'w3tc'       => array( 'type' => 'boolean', 'default' => true ),
 					'elementor'  => array( 'type' => 'boolean', 'default' => true ),
 					'cloudflare' => array( 'type' => 'boolean', 'default' => true ),
+					'siteground' => array( 'type' => 'boolean', 'default' => true ),
+					'super_cache' => array( 'type' => 'boolean', 'default' => true ),
+					'breeze' => array( 'type' => 'boolean', 'default' => true ),
+					'nginx_helper' => array( 'type' => 'boolean', 'default' => true ),
+					'kinsta' => array( 'type' => 'boolean', 'default' => true ),
+					'wp_engine' => array( 'type' => 'boolean', 'default' => true ),
 				),
 			)
 		);
@@ -1202,6 +1214,12 @@ class AI_Site_Connector_REST_Controller {
 			'w3tc'       => (bool) $request->get_param( 'w3tc' ),
 			'elementor'  => (bool) $request->get_param( 'elementor' ),
 			'cloudflare' => (bool) $request->get_param( 'cloudflare' ),
+			'siteground' => (bool) $request->get_param( 'siteground' ),
+			'super_cache' => (bool) $request->get_param( 'super_cache' ),
+			'breeze' => (bool) $request->get_param( 'breeze' ),
+			'nginx_helper' => (bool) $request->get_param( 'nginx_helper' ),
+			'kinsta' => (bool) $request->get_param( 'kinsta' ),
+			'wp_engine' => (bool) $request->get_param( 'wp_engine' ),
 		);
 		return rest_ensure_response( AI_Site_Connector_Cache::purge( $opts ) );
 	}

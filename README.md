@@ -321,7 +321,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `POST /content/update`                | Authenticated, `edit_posts`; real writes need `write_content` (+ `update_seo` for SEO) | **Dry-run by default.** Safe update of one post's title, excerpt, content, slug, status, featured image, terms, SEO fields; returns a before/after diff and a `snapshot_id`. See [Safe content updates](#safe-content-updates). |
 | `POST /content/rollback`              | As above                                                        | Dry-run by default. Rolls back a `snapshot_id`; refuses on conflicts with later edits. |
 | `GET /content/snapshots/<id>`         | Authenticated, `edit_post` on the post                          | Snapshot summaries (no stored values). |
-| `POST /cache/purge`                   | Authenticated, `manage_options` + `purge_cache` permission       | Clears runtime object cache (persistent entries are preserved unless `object_global: true` explicitly allows a shared-backend flush), WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare (when configured). Returns `{success, purged[], skipped[], warnings[]}`. |
+| `POST /cache/purge`                   | Authenticated, `manage_options` + `purge_cache` permission       | Clears runtime object cache (persistent entries are preserved unless `object_global: true` explicitly allows a shared-backend flush), WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare (when configured), SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta and WP Engine page caches. Returns `{success, purged[], skipped[], warnings[]}`. |
 | `POST /media/sideload`                | Authenticated, `upload_files` + `upload_media` permission        | URL-sideload only (no base64, no multipart). Validates mime via `wp_handle_sideload`, blocks internal/loopback/link-local hosts (v0.9.0+). Sets title/alt/caption/description, optional featured image and Yoast/Rank Math social-image meta. |
 | `POST /credentials/rotate-password`   | Authenticated, `manage_options`                                  | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
 
@@ -578,6 +578,8 @@ If you want a clean wipe of the data this plugin owns when it is deleted, opt in
    define( 'AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL', true );
    ```
    The constant LOCKS the option ON; the admin checkbox becomes read-only.
+
+   On multisite, each site's checkbox authorizes wiping only that site's data. The configuration constant authorizes wiping every site in the installation. Sites without either opt-in keep their data.
 
 When opted in, `wp plugin delete ai-site-connector` will:
 

@@ -32,6 +32,12 @@ class AI_Site_Connector_Cache {
 	 *     @type bool $litespeed Try LiteSpeed (default true).
 	 *     @type bool $w3tc    Try W3 Total Cache (default true).
 	 *     @type bool $elementor Try Elementor file cache (default true).
+	 *     @type bool $siteground Try SiteGround Speed Optimizer (default true).
+	 *     @type bool $super_cache Try WP Super Cache (default true).
+	 *     @type bool $breeze Try Breeze page/minification/Varnish caches (default true).
+	 *     @type bool $nginx_helper Try Nginx Helper (default true).
+	 *     @type bool $kinsta Try Kinsta page cache (default true).
+	 *     @type bool $wp_engine Try WP Engine page cache (default true).
 	 *     @type bool $cloudflare Try Cloudflare (default true — but only fires when zone/token configured).
 	 * }
 	 * @return array { success, purged, skipped, warnings }
@@ -47,6 +53,12 @@ class AI_Site_Connector_Cache {
 				'w3tc'       => true,
 				'elementor'  => true,
 				'cloudflare' => true,
+				'siteground' => true,
+				'super_cache' => true,
+				'breeze' => true,
+				'nginx_helper' => true,
+				'kinsta' => true,
+				'wp_engine' => true,
 			)
 		);
 
@@ -133,6 +145,45 @@ class AI_Site_Connector_Cache {
 			$report[ $done ? 'purged' : 'skipped' ][] = 'elementor';
 		}
 
+		if ( $opts['siteground'] ) {
+			self::purge_adapter( 'siteground', 'sg_cachepress_purge_cache', array(), $report );
+		}
+		if ( $opts['super_cache'] ) {
+			self::purge_adapter( 'wp_super_cache', 'wp_cache_clear_cache', array( is_multisite() ? get_current_blog_id() : 0 ), $report );
+		}
+		if ( $opts['breeze'] ) {
+			// Breeze's all-cache hook also flushes shared object storage. Use its
+			// page/minification APIs and Varnish hook without that side effect.
+			$callback = is_callable( array( 'Breeze_PurgeCache', 'breeze_cache_flush' ) ) ? static function () {
+				$result = Breeze_PurgeCache::breeze_cache_flush( true, false, true );
+				if ( false === $result || is_wp_error( $result ) ) {
+					return $result;
+				}
+				if ( is_callable( array( 'Breeze_MinificationCache', 'clear_minification' ) ) ) {
+					Breeze_MinificationCache::clear_minification( is_multisite() ? get_current_blog_id() : null );
+				}
+				if ( false !== has_action( 'breeze_clear_varnish' ) ) {
+					do_action( 'breeze_clear_varnish' );
+				}
+				return $result;
+			} : null;
+			self::purge_adapter( 'breeze', $callback, array(), $report );
+		}
+		if ( $opts['nginx_helper'] ) {
+			$callback = false !== has_action( 'rt_nginx_helper_purge_all' ) ? static function () {
+				do_action( 'rt_nginx_helper_purge_all' );
+			} : null;
+			self::purge_adapter( 'nginx_helper', $callback, array(), $report );
+		}
+		if ( $opts['kinsta'] ) {
+			// purge_complete_caches() also flushes Redis; request only page cache.
+			$purger = $GLOBALS['kinsta_cache']->kinsta_cache_purge ?? null;
+			self::purge_adapter( 'kinsta', array( $purger, 'purge_complete_site_cache' ), array(), $report );
+		}
+		if ( $opts['wp_engine'] ) {
+			self::purge_adapter( 'wp_engine', array( 'WpeCommon', 'purge_varnish_cache' ), array(), $report );
+		}
+
 		if ( $opts['cloudflare'] ) {
 			$cf = self::purge_cloudflare();
 			if ( null === $cf ) {
@@ -161,6 +212,32 @@ class AI_Site_Connector_Cache {
 		);
 
 		return $report;
+	}
+
+	/**
+	 * Invoke an installed host adapter and retain explicit failures in the report.
+	 * Void APIs and action hooks acknowledge dispatch, not edge-cache freshness.
+	 */
+	private static function purge_adapter( $layer, $callback, $args, &$report ) {
+		if ( ! is_callable( $callback ) ) {
+			$report['skipped'][] = $layer;
+			return;
+		}
+		try {
+			$result = call_user_func_array( $callback, $args );
+			if ( false === $result || is_wp_error( $result ) ) {
+				throw new \RuntimeException( 'Purge API reported failure.' );
+			}
+			if ( is_array( $result ) && isset( $result['response']['code'] ) && ( $result['response']['code'] < 200 || $result['response']['code'] >= 300 ) ) {
+				throw new \RuntimeException( 'Purge API returned a non-success HTTP status.' );
+			}
+			$report['purged'][] = $layer;
+		} catch ( \Throwable $e ) {
+			// Third-party exception messages may contain credentials or paths.
+			$report['success']    = false;
+			$report['skipped'][]  = $layer;
+			$report['warnings'][] = $layer . ': purge failed; check the cache provider logs.';
+		}
 	}
 
 	/**

@@ -31,7 +31,7 @@ class CacheTest extends TestCase {
 	private function purge( $opts = array() ) {
 		return \AI_Site_Connector_Cache::purge(
 			array_merge(
-				array( 'object' => true, 'rocket' => false, 'litespeed' => false, 'w3tc' => false, 'elementor' => false, 'cloudflare' => false ),
+				array( 'object' => true, 'rocket' => false, 'litespeed' => false, 'w3tc' => false, 'elementor' => false, 'cloudflare' => false, 'siteground' => false, 'super_cache' => false, 'breeze' => false, 'nginx_helper' => false, 'kinsta' => false, 'wp_engine' => false ),
 				$opts
 			)
 		);
@@ -84,4 +84,93 @@ class CacheTest extends TestCase {
 		$this->assertContains( 'object_cache_runtime', $result['skipped'] );
 		$this->assertContains( 'Runtime object cache flush returned false.', $result['warnings'] );
 	}
+	public function test_missing_host_apis_are_skipped(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		WP_Mock::userFunction( 'has_action', array( 'return' => false ) );
+		$result = $this->purge( array( 'object' => false, 'siteground' => true, 'super_cache' => true, 'breeze' => true, 'nginx_helper' => true, 'kinsta' => true, 'wp_engine' => true ) );
+		$this->assertSame( array(), $result['purged'] );
+		foreach ( array( 'siteground', 'wp_super_cache', 'breeze', 'nginx_helper', 'kinsta', 'wp_engine' ) as $layer ) {
+			$this->assertContains( $layer, $result['skipped'] );
+		}
+	}
+
+	public function test_siteground_public_api_is_invoked(): void {
+		WP_Mock::userFunction( 'sg_cachepress_purge_cache', array( 'times' => 1, 'return' => null ) );
+		$this->assertSame( array( 'siteground' ), $this->purge( array( 'object' => false, 'siteground' => true ) )['purged'] );
+	}
+
+	public function test_siteground_opt_out_does_not_invoke_api(): void {
+		WP_Mock::userFunction( 'sg_cachepress_purge_cache', array( 'times' => 0 ) );
+		$this->assertSame( array(), $this->purge( array( 'object' => false ) )['purged'] );
+	}
+
+	public function test_super_cache_targets_current_multisite_blog(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 7 ) );
+		WP_Mock::userFunction( 'wp_cache_clear_cache', array( 'times' => 1, 'args' => array( 7 ), 'return' => null ) );
+		$this->assertSame( array( 'wp_super_cache' ), $this->purge( array( 'object' => false, 'super_cache' => true ) )['purged'] );
+	}
+
+	public function test_breeze_clears_page_minification_and_varnish_without_global_object_flush(): void {
+		$breeze = \Mockery::mock( 'alias:Breeze_PurgeCache' );
+		$breeze->shouldReceive( 'breeze_cache_flush' )->once()->with( true, false, true )->andReturnNull();
+		$breeze->shouldNotReceive( '__flush_object_cache' );
+		$minification = \Mockery::mock( 'alias:Breeze_MinificationCache' );
+		$minification->shouldReceive( 'clear_minification' )->once()->with( 7 );
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 7 ) );
+		WP_Mock::userFunction( 'has_action', array( 'args' => array( 'breeze_clear_varnish' ), 'return' => 0 ) );
+		WP_Mock::userFunction( 'wp_cache_flush', array( 'times' => 0 ) );
+		WP_Mock::expectAction( 'breeze_clear_varnish' );
+		$result = $this->purge( array( 'object' => false, 'breeze' => true ) );
+		$this->assertSame( array( 'breeze' ), $result['purged'] );
+
+	}
+
+	public function test_nginx_helper_dispatches_even_with_priority_zero_listener(): void {
+		WP_Mock::userFunction( 'has_action', array( 'args' => array( 'rt_nginx_helper_purge_all' ), 'return' => 0 ) );
+		WP_Mock::expectAction( 'rt_nginx_helper_purge_all' );
+		$this->assertSame( array( 'nginx_helper' ), $this->purge( array( 'object' => false, 'nginx_helper' => true ) )['purged'] );
+
+	}
+
+	public function test_kinsta_uses_page_api_without_object_flush(): void {
+		$purger = \Mockery::mock();
+		$purger->shouldReceive( 'purge_complete_site_cache' )->once()->andReturn( array( 'response' => array( 'code' => 200 ) ) );
+		$purger->shouldNotReceive( 'purge_complete_caches' );
+		$purger->shouldNotReceive( 'purge_complete_object_cache' );
+		$GLOBALS['kinsta_cache'] = (object) array( 'kinsta_cache_purge' => $purger );
+		$this->assertSame( array( 'kinsta' ), $this->purge( array( 'object' => false, 'kinsta' => true ) )['purged'] );
+		unset( $GLOBALS['kinsta_cache'] );
+	}
+
+	public function test_wp_engine_uses_page_api_without_memcached_flush(): void {
+		$wpe = \Mockery::mock( 'alias:WpeCommon' );
+		$wpe->shouldReceive( 'purge_varnish_cache' )->once()->withNoArgs()->andReturnNull();
+		$wpe->shouldNotReceive( 'purge_memcached' );
+		$this->assertSame( array( 'wp_engine' ), $this->purge( array( 'object' => false, 'wp_engine' => true ) )['purged'] );
+	}
+
+	/** @dataProvider adapter_failures */
+	public function test_adapter_failures_are_not_reported_as_purged( $failure ): void {
+		WP_Mock::userFunction( 'sg_cachepress_purge_cache', array( 'times' => 1, 'return' => static function () use ( $failure ) {
+			if ( 'exception' === $failure ) {
+				throw new \RuntimeException( 'TEST_FAKE_KEY' );
+			}
+			if ( 'error' === $failure ) {
+				return new \WP_Error( 'purge_failed', 'TEST_FAKE_KEY' );
+			}
+			return $failure;
+		} ) );
+		$result = $this->purge( array( 'object' => false, 'siteground' => true ) );
+		$this->assertFalse( $result['success'] );
+		$this->assertSame( array(), $result['purged'] );
+		$this->assertContains( 'siteground', $result['skipped'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', implode( ' ', $result['warnings'] ) );
+	}
+
+	public static function adapter_failures(): array {
+		return array( array( false ), array( 'error' ), array( 'exception' ), array( array( 'response' => array( 'code' => 503 ) ) ) );
+	}
+
 }

@@ -67,6 +67,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-audit-digest.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-permissions.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rate-limiter.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-diagnostics.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-site-health.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-seo-abstraction.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-inventory.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media-audit.php';

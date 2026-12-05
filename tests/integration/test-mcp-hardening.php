@@ -200,7 +200,8 @@ asc_it(
 asc_it(
 	'mcp hardening: POST /media/sideload with an Idempotency-Key downloads once across retries (FEAT-23)',
 	function () {
-		$png    = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' );
+		// A 1x1 PNG.
+		$png    = hex2bin( '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da636460f85f0f0002870180eb47ba920000000049454e44ae426082' );
 		$url    = 'http://93.184.216.34/asc-it-idem.png';
 		$seen   = array();
 		$script = asc_it_http_script( array( $url => array( 200, array( 'content-type' => 'image/png' ), $png ) ), $seen );

@@ -376,6 +376,7 @@ class AI_Site_Connector_Media_Audit {
 		}
 		++$state['calls'];
 		$state['time_exhausted'] = false;
+		$state['call_files']     = 0;
 
 		if ( 'stat' === $state['phase'] ) {
 			$more = self::scan_stat_window( $state, $max_scan );
@@ -468,6 +469,7 @@ class AI_Site_Connector_Media_Audit {
 			$call_bytes            += $size;
 			$state['hashed_b']     += $size;
 		}
+		$state['call_files'] = $call_files;
 		if ( $state['qpos'] < $qlen ) {
 			$saved = self::save_scan( $scan_id, $state );
 			return is_wp_error( $saved ) ? $saved : self::scan_response( $scan_id, $state, false );
@@ -705,6 +707,7 @@ class AI_Site_Connector_Media_Audit {
 			'hashed_bytes'          => (int) $state['hashed_b'],
 			'hash_budget_exhausted' => ! $complete && 'hash' === $state['phase'],
 			'time_budget_exhausted' => ! empty( $state['time_exhausted'] ),
+			'files_this_call'       => isset( $state['call_files'] ) ? (int) $state['call_files'] : 0,
 			'unhashed_count'        => $pending_count,
 			'unhashed'              => array(),
 			'skipped_large'         => $large,

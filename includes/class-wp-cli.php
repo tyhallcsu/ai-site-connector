@@ -736,6 +736,28 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * Whether a time-limited duplicate-scan call moved the hash queue forward.
+	 *
+	 * Prefers the per-call file count; otherwise compares the pending count
+	 * with the previous call. The first call of a resumed scan has no
+	 * previous count, so any hashed file counts as progress; a stuck file is
+	 * then caught by the next call's pending comparison.
+	 *
+	 * @param array    $result  Duplicate scan response.
+	 * @param int|null $pending Pending count after the previous hash call.
+	 * @return bool
+	 */
+	private static function duplicate_call_progressed( $result, $pending ) {
+		if ( isset( $result['files_this_call'] ) ) {
+			return (int) $result['files_this_call'] > 0;
+		}
+		if ( null !== $pending ) {
+			return (int) $result['unhashed_count'] < $pending;
+		}
+		return ! empty( $result['hashed_files'] );
+	}
+
+	/**
 	 * Find duplicate media by filename and content hash. Read-only; never deletes.
 	 *
 	 * ## OPTIONS
@@ -774,7 +796,7 @@ class AI_Site_Connector_CLI {
 				WP_CLI::error( $result->get_error_message() );
 			}
 			$scan_id = $result['scan_id'];
-			if ( ! $result['complete'] && ! empty( $result['time_budget_exhausted'] ) && ( null === $pending || $result['unhashed_count'] >= $pending ) ) {
+			if ( ! $result['complete'] && ! empty( $result['time_budget_exhausted'] ) && ! self::duplicate_call_progressed( $result, $pending ) ) {
 				// A file that cannot finish within one deadline would otherwise
 				// be retried up to 1000 times. Keep state for an explicit retry.
 				WP_CLI::error( sprintf( 'Duplicate scan paused at the hash time limit. Resume with --scan_id=%s using the same --user after checking storage performance.', $scan_id ) );

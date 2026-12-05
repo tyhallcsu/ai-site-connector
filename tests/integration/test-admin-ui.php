@@ -97,6 +97,10 @@ asc_it(
 			$is_disabled = false !== strpos( $m[0], "disabled='disabled'" );
 			asc_assert_same( $row['reserved'], $is_disabled, 'disabled state for ' . $key );
 		}
-		asc_assert( substr_count( $html, 'asc-perm-reserved' ) === 2, 'expected two reserved badges' );
+		// update_options is the only reserved key; destructive_operations is live since FEAT-03 trash checks it.
+		$perms = AI_Site_Connector_Permissions::get_all();
+		asc_assert( $perms['update_options']['reserved'], 'update_options stays reserved' );
+		asc_assert( ! $perms['destructive_operations']['reserved'], 'destructive_operations is a live switch (FEAT-03)' );
+		asc_assert( substr_count( $html, 'asc-perm-reserved' ) === 1, 'expected one reserved badge' );
 	}
 );

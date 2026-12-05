@@ -70,6 +70,7 @@ require_file 'ai-site-connector/scripts/diagnose-hosting-auth.sh'
 require_file 'ai-site-connector/readme.txt'
 require_file 'ai-site-connector/README.md'
 require_file 'ai-site-connector/LICENSE'
+require_file 'ai-site-connector/languages/ai-site-connector\.pot'
 
 forbid_path 'ai-site-connector/\.git'
 forbid_path 'ai-site-connector/\.github/'
@@ -93,7 +94,7 @@ forbid_path 'ai-site-connector/\.review/'
 # Allowlist of top-level entries: anything else (stray scratch files, logs,
 # local directories) fails the build.
 unexpected="$(awk -F/ 'NF >= 2 && $2 != "" { print $2 }' "$LISTING" | sort -u \
-	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|README\.md|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|scripts' || true)"
+	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|README\.md|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|languages|scripts' || true)"
 if [ -n "$unexpected" ]; then
 	echo "Release ZIP contains unexpected top-level entries:" >&2
 	printf '%s\n' "$unexpected" >&2

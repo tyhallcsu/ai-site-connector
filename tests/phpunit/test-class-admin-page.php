@@ -91,4 +91,40 @@ class AdminPageTest extends TestCase {
 		$this->assertSame( array(), $empty['scopes'] );
 		$this->assertSame( array(), $empty['ips'] );
 	}
+
+	/**
+	 * UX-07 / UX-21: every key admin.js reads is localized and translatable.
+	 */
+	public function test_script_strings_cover_admin_js_keys(): void {
+		$strings = \AI_Site_Connector_Admin_Page::script_strings();
+		$js      = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/admin.js' );
+		preg_match_all( "/\\bt\\('([a-zA-Z]+)'/", $js, $m );
+		$this->assertNotEmpty( $m[1], 'admin.js has no t() lookups' );
+		foreach ( array_unique( $m[1] ) as $key ) {
+			$this->assertArrayHasKey( $key, $strings, "admin.js string {$key} is not localized" );
+			$this->assertNotSame( '', $strings[ $key ] );
+		}
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-admin-page.php' );
+		$this->assertStringContainsString( "wp_localize_script( 'ai-site-connector-admin', 'aiSiteConnectorAdmin'", $src );
+	}
+
+	/**
+	 * UX-07: stored slugs map to labels; unknown slugs stay out.
+	 */
+	public function test_status_and_webhook_labels_cover_stored_slugs(): void {
+		$this->assertSame( array( 'success', 'failure', 'denied', 'info' ), array_keys( \AI_Site_Connector_Admin_Page::audit_status_labels() ) );
+		$this->assertSame( array( 'auto', 'generic', 'slack', 'discord', 'datadog' ), array_keys( \AI_Site_Connector_Admin_Page::webhook_format_labels() ) );
+	}
+
+	/**
+	 * UX-06: the header names the languages folder and the POT ships.
+	 */
+	public function test_domain_path_and_pot_exist(): void {
+		$root   = dirname( __DIR__, 2 );
+		$header = (string) file_get_contents( $root . '/ai-site-connector.php', false, null, 0, 2048 );
+		$this->assertMatchesRegularExpression( '/^\s*\*\s*Domain Path:\s*\/languages\s*$/m', $header );
+		$pot = $root . '/languages/ai-site-connector.pot';
+		$this->assertFileExists( $pot );
+		$this->assertStringContainsString( '"X-Domain: ai-site-connector\n"', (string) file_get_contents( $pot ) );
+	}
 }

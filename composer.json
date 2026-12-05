@@ -43,6 +43,9 @@
         ],
         "phpstan": [
             "phpstan analyse --configuration tests/phpstan/phpstan.neon --memory-limit=1G --no-progress"
+        ],
+        "make-pot": [
+            "bin/make-pot.sh"
         ]
     },
     "config": {

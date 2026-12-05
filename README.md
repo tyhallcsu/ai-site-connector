@@ -122,8 +122,10 @@ See [Create an AI user](#create-an-ai-user), [Generate a connection pack](#gener
 
 | Your tool | Connection path |
 | --- | --- |
-| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The documented `mcp-remote` bridge needs Node.js 18+ and package access on first use. [MCP setup](#mcp--claude-desktop--cursor) |
-| Codex, Claude Code, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
+| Claude Code (CLI) | Run the connection pack's `claude mcp add --transport http …` command. No Node.js needed. [Guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-code-cli) |
+| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The documented `mcp-remote` bridge needs Node.js 18+ and package access on first use. Windows notes are in the [guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config). [MCP setup](#mcp--claude-desktop--cursor) |
+| ChatGPT connectors, claude.ai custom connectors | Not supported yet: they need OAuth. [Why, and what to use instead](docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors) |
+| Codex, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
 | n8n, Make.com, or Zapier | Use the connection pack's platform-specific Basic Auth instructions with the platform's HTTP request action. |
 | Developers maintaining their own MCP bridge | Use the [bundled Node.js stdio adapter](examples/mcp-server/README.md). |
 
@@ -172,7 +174,8 @@ wp ai-connector create-user --username=ai-agent --role=ai_site_operator
 2. Pick the AI user.
 3. Click **Generate Connection Pack**.
 4. Pick the tab for the tool you're wiring up — each one gives you a ready-to-paste snippet:
-   * **Claude Desktop (MCP)** — `claude_desktop_config.json` block driving `npx -y mcp-remote` against this site's HTTP MCP endpoint, with the Basic Auth header pre-baked. No path placeholder, no `npm install`.
+   * **Claude Desktop (MCP)** — `claude_desktop_config.json` block driving `npx -y mcp-remote` against this site's HTTP MCP endpoint, with the Basic Auth header in `env` (`AUTH_HEADER`). No path placeholder, no `npm install`.
+   * **Claude Code (CLI)** — one `claude mcp add --transport http` command; Claude Code talks to the HTTP endpoint directly.
    * **Cursor / VS Code (MCP)** — same shape for `.cursor/mcp.json` (or any IDE that speaks MCP).
    * **n8n / Make.com / Zapier** — plain-text Basic Auth credential instructions for the three most common no-code automation platforms.
    * **curl / Python (requests) / Node.js (fetch)** — quick sanity-check snippets.
@@ -273,7 +276,9 @@ Do not commit this password to git.
 
 ### MCP — Claude Desktop / Cursor
 
-The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`, no env vars. Requires Node 18+ on the machine running Claude Desktop / Cursor.
+The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`. The Authorization value sits in the server's `env` block so Windows clients do not split it. Requires Node 18+ on the machine running Claude Desktop / Cursor. Windows `npx` notes: [connection guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config).
+
+Claude Code users can skip Node entirely with the **Claude Code (CLI)** tab: `claude mcp add --transport http <name> <mcp-url> --header "Authorization: Basic …"`.
 
 For air-gapped / debugging / hand-modified workflows the plugin also ships a Node 18+ stdio MCP bridge at [**examples/mcp-server/**](examples/mcp-server/) — the same job as `mcp-remote` but with the source in-tree so you can clone, modify, and run it locally. See [examples/mcp-server/README.md](examples/mcp-server/README.md).
 
@@ -330,7 +335,7 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | `GET /content/snapshots/<id>`         | Authenticated, `edit_post` on the post                          | Snapshot summaries (no stored values). |
 | `POST /cache/purge`                   | Authenticated, `manage_options` + `purge_cache` permission       | Flushes WP object cache, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare (when configured). Returns `{success, purged[], skipped[], warnings[]}`. |
 | `POST /media/sideload`                | Authenticated, `upload_files` + `upload_media` permission        | URL-sideload only (no base64, no multipart). Validates mime via `wp_handle_sideload`, blocks internal/loopback/link-local hosts (v0.9.0+). Sets title/alt/caption/description, optional featured image and Yoast/Rank Math social-image meta. |
-| `POST /credentials/rotate-password`   | Authenticated, `manage_options`                                  | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
+| `POST /credentials/rotate-password`   | Authenticated, `manage_options` + `edit_user` on the target; refused for Application Password auth and in read-only mode | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
 
 ### MCP, discovery, and connection-pack download
 
@@ -338,7 +343,8 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | ----------------------------------------- | ------------------------------------------------- | ------- |
 | `POST /mcp`                               | Authenticated; per-tool permission gates apply (incl. `write_content` for `wp_create_post` / `wp_update_post`) | JSON-RPC 2.0 MCP transport (`initialize`, `tools/list`, `tools/call`, `ping`). Disable with `define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true )`. See [`examples/mcp-server/`](examples/mcp-server/) for the bundled stdio adapter. |
 | `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry. 1-hour cache, busted on plugin version change. |
-| `GET /connection-pack/<token>`            | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first read). |
+| `GET /connection-pack/<token>`            | Public (shows no secret)                          | HTML landing page with a Download button. Never consumes the token, so chat link previews (Slack, Teams, iMessage) can't use it up. |
+| `POST /connection-pack/<token>`           | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first download). |
 
 A separate public discovery file is served at `/.well-known/ai-site-connector.json` — see [docs/DISCOVERY.md](docs/DISCOVERY.md). The OpenAPI spec is the source of truth for shapes.
 
@@ -457,7 +463,7 @@ Use a dedicated account and confirm its capabilities before requesting changes. 
 
 ## Security best practices
 
-- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` or `WP_DEBUG` is true (for local dev only).
+- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` (for local dev only). `WP_DEBUG` does not relax this check.
 - **Use the AI Site Operator role**, not Administrator.
 - Treat connection packs like passwords: store in 1Password / Bitwarden / Vault, **never** in git.
 - Rotate Application Passwords on a schedule. The plugin makes revoke easy.

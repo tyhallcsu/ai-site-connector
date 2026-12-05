@@ -69,6 +69,16 @@ jobs:
       - name: Run WordPress coding standards
         run: composer phpcs
 
+      # The committed POT must match the source strings (UX-06).
+      # WP-CLI is pinned: make-pot output (header order, which translators
+      # comments it keeps) changes between WP-CLI builds, so an unpinned phar
+      # flags a current POT as stale. Bump together with a POT regeneration.
+      - name: Translation template is current
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
+          chmod +x /tmp/wp
+          WP_BIN=/tmp/wp bin/make-pot.sh --check
+
   static-analysis:
     name: PHPStan (level 5)
     runs-on: ubuntu-latest
@@ -155,6 +165,7 @@ jobs:
             includes/class-diagnostics.php \
             assets/admin.css \
             assets/admin.js \
+            languages/ai-site-connector.pot \
             assets/ai-site-connector-mark-128.png \
             assets/brand/ai-site-connector-mark.svg \
             assets/brand/ai-site-connector-logo.svg \
@@ -578,6 +589,8 @@ jobs:
           wp plugin activate ai-site-connector --network --path="$WP_DIR"
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/activation.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/openapi.php" --path="$WP_DIR" --user=admin
+          wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/app-passwords.php" --path="$WP_DIR" --user=admin
+          wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/pack-token.php" --path="$WP_DIR" --user=admin
           wp plugin list --path="$WP_DIR" --fields=name,status --format=csv | grep -x 'ai-site-connector,active-network'
 
   # The one check `main` requires (#99): it passes only when every job listed

@@ -76,28 +76,56 @@ if ( ! function_exists( 'remove_action' ) ) {
 		return true;
 	}
 }
+// Records every path in $GLOBALS['__asc_deleted_files'] so tests can assert
+// on deletions; WP_Mock can still redefine it per test (Patchwork).
 if ( ! function_exists( 'wp_delete_file' ) ) {
 	function wp_delete_file( $file ) {
-		// Tests read deletions from this list (see UpdaterTest).
-		$GLOBALS['ai_site_connector_test_deleted_files'][] = $file;
+		$GLOBALS['__asc_deleted_files'][] = $file;
 		if ( is_file( $file ) ) {
 			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		}
 	}
 }
+// Tiny in-memory cron fake: $GLOBALS['__asc_cron'][ $hook ] = list of
+// array( timestamp, args ). Empty by default, so wp_next_scheduled() is
+// false unless a test schedules something.
 if ( ! function_exists( 'wp_next_scheduled' ) ) {
-	function wp_next_scheduled( $hook ) {
+	function wp_next_scheduled( $hook, $args = array() ) {
+		foreach ( isset( $GLOBALS['__asc_cron'][ $hook ] ) ? $GLOBALS['__asc_cron'][ $hook ] : array() as $event ) {
+			if ( $event[1] === $args ) {
+				return $event[0];
+			}
+		}
 		return false;
+	}
+}
+if ( ! function_exists( 'wp_schedule_single_event' ) ) {
+	function wp_schedule_single_event( $ts, $hook, $args = array() ) {
+		$GLOBALS['__asc_cron'][ $hook ][] = array( $ts, $args );
+		return true;
 	}
 }
 if ( ! function_exists( 'wp_schedule_event' ) ) {
 	function wp_schedule_event( $ts, $recurrence, $hook ) {}
 }
 if ( ! function_exists( 'wp_unschedule_event' ) ) {
-	function wp_unschedule_event( $ts, $hook ) {}
+	function wp_unschedule_event( $ts, $hook, $args = array() ) {
+		if ( empty( $GLOBALS['__asc_cron'][ $hook ] ) ) {
+			return true;
+		}
+		foreach ( $GLOBALS['__asc_cron'][ $hook ] as $i => $event ) {
+			if ( $event[0] === $ts && $event[1] === $args ) {
+				unset( $GLOBALS['__asc_cron'][ $hook ][ $i ] );
+			}
+		}
+		$GLOBALS['__asc_cron'][ $hook ] = array_values( $GLOBALS['__asc_cron'][ $hook ] );
+		return true;
+	}
 }
 if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
-	function wp_clear_scheduled_hook( $hook ) {}
+	function wp_clear_scheduled_hook( $hook ) {
+		unset( $GLOBALS['__asc_cron'][ $hook ] );
+	}
 }
 if ( ! function_exists( 'get_user_meta' ) ) {
 	function get_user_meta( $user_id, $key, $single = false ) {
@@ -123,8 +151,15 @@ if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 }
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 	class AI_Site_Connector_Audit_Log {
-		public static function record( $action, $args = array() ) {}
+		public static $recorded = array();
+		public static $rows     = array();
+		public static function record( $action, $args = array() ) {
+			self::$recorded[] = array( $action, $args );
+		}
 		public static function hash_ip( $ip ) { return ''; }
+		public static function get_row( $id ) {
+			return isset( self::$rows[ $id ] ) ? self::$rows[ $id ] : null;
+		}
 	}
 }
 if ( ! class_exists( 'WP_Application_Passwords' ) ) {
@@ -219,3 +254,4 @@ if ( ! function_exists( 'esc_html' ) ) {
 
 // Reset between tests via the testCase tearDown wherever needed.
 $GLOBALS['__did_actions'] = array();
+$GLOBALS['__asc_cron']     = array();

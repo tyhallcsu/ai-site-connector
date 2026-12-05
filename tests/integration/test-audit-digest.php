@@ -1,0 +1,282 @@
+<?php
+/**
+ * Audit digest email (QAL-12): cadence and cron scheduling, recipient
+ * parsing, the empty-window skip, the email itself and the admin-post
+ * handlers. Mail never leaves the container: $phpmailer is swapped for a
+ * capture double whose send() records the message (works on WP 5.6+,
+ * which predates the pre_wp_mail filter).
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.Security.NonceVerification
+
+/**
+ * Stops an admin-post handler at its redirect, before exit().
+ */
+class ASC_IT_Digest_Redirect extends Exception {}
+
+/**
+ * Run $fn with digest options set and outgoing mail captured.
+ *
+ * $fn receives an ArrayObject of sent messages, each
+ * array( to, subject, body, from ).
+ *
+ * @param array    $options Option name => value (null deletes).
+ * @param callable $fn      Test body.
+ */
+function asc_it_with_digest( array $options, $fn ) {
+	require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
+	require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+	require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
+
+	$names = array( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, 'admin_email' );
+	$prev  = array();
+	foreach ( array_unique( array_merge( $names, array_keys( $options ) ) ) as $name ) {
+		$prev[ $name ] = get_option( $name, null );
+	}
+	$defaults = array(
+		AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => null,
+		AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => null,
+		'admin_email'                                     => 'admin@example.org',
+	);
+	foreach ( array_merge( $defaults, $options ) as $name => $value ) {
+		if ( null === $value ) {
+			delete_option( $name );
+		} else {
+			update_option( $name, $value );
+		}
+	}
+	wp_clear_scheduled_hook( AI_Site_Connector_Audit_Digest::CRON_HOOK );
+
+	$sent         = new ArrayObject();
+	$prev_mailer  = isset( $GLOBALS['phpmailer'] ) ? $GLOBALS['phpmailer'] : null;
+	$GLOBALS['phpmailer'] = new class( $sent ) extends PHPMailer\PHPMailer\PHPMailer {
+		private $asc_sent;
+		public function __construct( $sent ) {
+			parent::__construct( true );
+			$this->asc_sent = $sent;
+		}
+		public function send() {
+			$to = array();
+			foreach ( $this->getToAddresses() as $address ) {
+				$to[] = $address[0];
+			}
+			$this->asc_sent[] = array( implode( ',', $to ), $this->Subject, $this->Body, $this->From );
+			return true;
+		}
+	};
+	try {
+		return $fn( $sent );
+	} finally {
+		$GLOBALS['phpmailer'] = $prev_mailer;
+		foreach ( $prev as $name => $value ) {
+			if ( null === $value ) {
+				delete_option( $name );
+			} else {
+				update_option( $name, $value );
+			}
+		}
+		wp_clear_scheduled_hook( AI_Site_Connector_Audit_Digest::CRON_HOOK );
+		AI_Site_Connector_Audit_Digest::maybe_schedule_cron();
+	}
+}
+
+/**
+ * Run a digest admin-post handler; returns the flash transient.
+ *
+ * @param callable $handler Handler.
+ * @param array    $post    Unslashed form fields.
+ * @return array|false
+ */
+function asc_it_digest_admin_post( $handler, array $post ) {
+	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION );
+	$saved_post    = $_POST;
+	$saved_request = $_REQUEST;
+	$_POST         = wp_slash( $post );
+	$_REQUEST      = $_POST;
+	$flash_key     = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+	delete_transient( $flash_key );
+	$stop = static function () {
+		throw new ASC_IT_Digest_Redirect();
+	};
+	add_filter( 'wp_redirect', $stop, 1 );
+	try {
+		call_user_func( $handler );
+		asc_assert( false, 'handler did not redirect' );
+	} catch ( ASC_IT_Digest_Redirect $e ) {
+		unset( $e );
+	} finally {
+		remove_filter( 'wp_redirect', $stop, 1 );
+		$_POST    = $saved_post;
+		$_REQUEST = $saved_request;
+	}
+	$flash = get_transient( $flash_key );
+	delete_transient( $flash_key );
+	return $flash;
+}
+
+/**
+ * Hide every audit row so the digest window starts empty; returns a
+ * restore callable. Rows are moved back in time, not deleted.
+ */
+function asc_it_digest_empty_window() {
+	global $wpdb;
+	$table = AI_Site_Connector_Audit_Log::table_name();
+	$moved = $wpdb->get_results( $wpdb->prepare( "SELECT id, created_at FROM {$table} WHERE created_at >= %s", gmdate( 'Y-m-d H:i:s', time() - 8 * DAY_IN_SECONDS ) ) );
+	$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET created_at = %s WHERE created_at >= %s", '2001-01-01 00:00:00', gmdate( 'Y-m-d H:i:s', time() - 8 * DAY_IN_SECONDS ) ) );
+	return static function () use ( $wpdb, $table, $moved ) {
+		foreach ( (array) $moved as $row ) {
+			$wpdb->update( $table, array( 'created_at' => $row->created_at ), array( 'id' => (int) $row->id ) );
+		}
+	};
+}
+
+asc_it(
+	'digest: cadence falls back to off and recipients drop invalid addresses (QAL-12)',
+	function () {
+		asc_it_with_digest(
+			array(),
+			function () {
+				asc_assert_same( 'off', AI_Site_Connector_Audit_Digest::cadence(), 'default cadence' );
+				update_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, 'hourly' );
+				asc_assert_same( 'off', AI_Site_Connector_Audit_Digest::cadence(), 'unknown cadence accepted' );
+				update_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, 'weekly' );
+				asc_assert_same( 'weekly', AI_Site_Connector_Audit_Digest::cadence(), 'weekly cadence' );
+
+				asc_assert_same( array( 'admin@example.org' ), AI_Site_Connector_Audit_Digest::recipients(), 'empty list falls back to admin email' );
+				update_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, ' ops@example.org, not-an-email ,, sec@example.com ' );
+				asc_assert_same( array( 'ops@example.org', 'sec@example.com' ), AI_Site_Connector_Audit_Digest::recipients(), 'parsed recipients' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: cron follows the cadence — daily, weekly, and off unschedules (QAL-12)',
+	function () {
+		asc_it_with_digest(
+			array(),
+			function () {
+				AI_Site_Connector_Audit_Digest::maybe_schedule_cron();
+				asc_assert_same( false, wp_next_scheduled( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'off schedules nothing' );
+
+				update_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, 'daily' );
+				AI_Site_Connector_Audit_Digest::maybe_schedule_cron();
+				AI_Site_Connector_Audit_Digest::maybe_schedule_cron(); // Idempotent.
+				asc_assert( false !== wp_next_scheduled( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'daily not scheduled' );
+				asc_assert_same( 'daily', wp_get_schedule( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'daily recurrence' );
+				$count = 0;
+				foreach ( (array) _get_cron_array() as $hooks ) {
+					$count += isset( $hooks[ AI_Site_Connector_Audit_Digest::CRON_HOOK ] ) ? count( $hooks[ AI_Site_Connector_Audit_Digest::CRON_HOOK ] ) : 0;
+				}
+				asc_assert_same( 1, $count, 'exactly one digest event' );
+
+				AI_Site_Connector_Audit_Digest::unschedule_cron();
+				update_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, 'weekly' );
+				AI_Site_Connector_Audit_Digest::maybe_schedule_cron();
+				asc_assert_same( 'weekly', wp_get_schedule( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'weekly recurrence' );
+
+				update_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, 'off' );
+				AI_Site_Connector_Audit_Digest::maybe_schedule_cron();
+				asc_assert_same( false, wp_next_scheduled( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'off did not unschedule' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: the scheduled run skips an empty window and is a no-op when off (QAL-12)',
+	function () {
+		asc_it_with_digest(
+			array( AI_Site_Connector_Audit_Digest::CADENCE_OPTION => 'daily' ),
+			function ( $sent ) {
+				$restore = asc_it_digest_empty_window();
+				try {
+					AI_Site_Connector_Audit_Digest::run_digest();
+					asc_assert_same( 0, count( $sent ), 'empty digest was mailed' );
+				} finally {
+					$restore();
+				}
+
+				AI_Site_Connector_Audit_Log::record( 'asc_it_digest_event', array( 'message' => 'Synthetic digest row.' ) );
+				update_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, 'off' );
+				AI_Site_Connector_Audit_Digest::run_digest();
+				asc_assert_same( 0, count( $sent ), 'cadence off still mailed' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: a scheduled run mails each recipient a grouped, escaped summary and records digest_sent (QAL-12)',
+	function () {
+		asc_it_with_digest(
+			array(
+				AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+				AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org, sec@example.com',
+			),
+			function ( $sent ) {
+				global $wpdb;
+				$table = AI_Site_Connector_Audit_Log::table_name();
+				AI_Site_Connector_Audit_Log::record( 'application_password_rotated', array( 'message' => 'Rotated <b>x</b> & <script>alert(1)</script>' ) );
+				AI_Site_Connector_Audit_Log::record( 'update_completed', array( 'message' => 'Synthetic update row.' ) );
+				$before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+
+				AI_Site_Connector_Audit_Digest::run_digest();
+
+				asc_assert_same( 2, count( $sent ), 'one message per recipient' );
+				asc_assert_same( array( 'ops@example.org', 'sec@example.com' ), array( $sent[0][0], $sent[1][0] ), 'recipients' );
+				list( , $subject, $body, $from ) = $sent[0];
+				asc_assert( false !== strpos( $subject, 'audit digest' ), 'subject' );
+				asc_assert( 0 !== strpos( $subject, '[TEST]' ), 'scheduled digest marked as test' );
+				asc_assert_same( 'admin@example.org', $from, 'from address' );
+				asc_assert( false !== strpos( $body, 'Credentials (' ), 'credentials group missing' );
+				asc_assert( false !== strpos( $body, 'Updates (' ), 'updates group missing' );
+				asc_assert( false !== strpos( $body, 'application_password_rotated' ), 'event missing' );
+				asc_assert( false === strpos( $body, '<script' ), 'row message not escaped' );
+
+				$logged = $wpdb->get_var( $wpdb->prepare( "SELECT message FROM {$table} WHERE action = 'digest_sent' AND id > %d ORDER BY id DESC LIMIT 1", $before ) );
+				asc_assert( is_string( $logged ) && false !== strpos( $logged, '2/2' ), 'digest_sent row missing: ' . var_export( $logged, true ) );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: saving settings sanitizes recipients and reschedules; the test send mails even an empty window (QAL-12)',
+	function () {
+		asc_it_with_digest(
+			array(),
+			function ( $sent ) {
+				$flash = asc_it_digest_admin_post(
+					array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' ),
+					array(
+						'digest_cadence'    => 'weekly',
+						'digest_recipients' => 'ops@example.org, <b>bad</b>, sec@example.com',
+					)
+				);
+				asc_assert_same( 'success', $flash['type'], 'save flash' );
+				asc_assert_same( 'weekly', get_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION ), 'cadence saved' );
+				asc_assert_same( 'ops@example.org, sec@example.com', get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION ), 'recipients sanitized' );
+				asc_assert_same( 'weekly', wp_get_schedule( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'rescheduled weekly' );
+
+				asc_it_digest_admin_post( array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' ), array( 'digest_cadence' => 'bogus' ) );
+				asc_assert_same( 'off', get_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION ), 'bogus cadence stored' );
+				asc_assert_same( false, wp_next_scheduled( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'off left an event' );
+
+				update_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, 'ops@example.org' );
+				$restore = asc_it_digest_empty_window();
+				try {
+					$flash = asc_it_digest_admin_post( array( 'AI_Site_Connector_Audit_Digest', 'handle_send_test' ), array() );
+				} finally {
+					$restore();
+				}
+				asc_assert_same( 'success', $flash['type'], 'test send flash' );
+				asc_assert_same( 1, count( $sent ), 'test digest not mailed' );
+				asc_assert_same( 0, strpos( $sent[0][1], '[TEST] ' ), 'test subject prefix' );
+				asc_assert( false !== strpos( $sent[0][2], 'All quiet' ), 'empty-window body' );
+			}
+		);
+	}
+);

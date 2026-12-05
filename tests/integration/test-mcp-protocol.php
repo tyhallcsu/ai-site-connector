@@ -161,11 +161,15 @@ asc_it(
 );
 
 asc_it(
-	'mcp protocol: wp_get_post returns raw block markup to editors and view context to readers (API-12)',
+	'mcp protocol: wp_get_post returns raw block markup to editors and view context to readers (API-12, SEC-04)',
 	function () {
 		$markup = "<!-- wp:paragraph -->\n<p>Raw body [gallery ids=\"1\"]</p>\n<!-- /wp:paragraph -->";
 		$post   = asc_it_post( array( 'post_title' => 'Raw content', 'post_content' => $markup ) );
-		$sub    = asc_it_user( 'subscriber' );
+		// A contributor passes the read_content gate (edit_posts, SEC-04) but
+		// cannot edit another author's post, so it gets view context. A
+		// subscriber stays below the gate and is refused.
+		$reader_id = asc_it_user( 'contributor' );
+		$sub       = asc_it_user( 'subscriber' );
 		try {
 			$res = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
 			asc_assert( ! $res['is_error'], 'admin get failed: ' . wp_json_encode( $res['data'] ) );
@@ -174,16 +178,25 @@ asc_it(
 			asc_assert_same( 'Raw content', $res['data']['title']['raw'], 'raw title' );
 
 			$reader = asc_it_as_user(
+				$reader_id,
+				function () use ( $post ) {
+					return asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
+				}
+			);
+			asc_assert( ! $reader['is_error'], 'contributor could not read a published post: ' . wp_json_encode( $reader['data'] ) );
+			asc_assert( ! isset( $reader['data']['content']['raw'] ), 'contributor got raw content of a post it cannot edit' );
+			asc_assert( isset( $reader['data']['content']['rendered'] ), 'contributor got no rendered content' );
+
+			$denied = asc_it_as_user(
 				$sub,
 				function () use ( $post ) {
 					return asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
 				}
 			);
-			asc_assert( ! $reader['is_error'], 'subscriber could not read a published post: ' . wp_json_encode( $reader['data'] ) );
-			asc_assert( ! isset( $reader['data']['content']['raw'] ), 'subscriber got raw content' );
-			asc_assert( isset( $reader['data']['content']['rendered'] ), 'subscriber got no rendered content' );
+			asc_assert( $denied['is_error'], 'subscriber passed the read_content gate' );
 		} finally {
 			wp_delete_post( $post, true );
+			asc_it_delete_user( $reader_id );
 			asc_it_delete_user( $sub );
 		}
 	}

@@ -25,6 +25,9 @@ if ( ! defined( 'AI_SITE_CONNECTOR_FILE' ) ) {
 	define( 'AI_SITE_CONNECTOR_FILE', dirname( __DIR__, 2 ) . '/ai-site-connector.php' );
 }
 
+// Loaded up front: the class constants below refer to the updater's own.
+require_once dirname( __DIR__, 2 ) . '/includes/class-updater.php';
+
 class UpdaterTest extends TestCase {
 
 	const DL = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
@@ -46,6 +49,9 @@ class UpdaterTest extends TestCase {
 
 	/** @var string[] Files passed to wp_delete_file(). */
 	private $deleted = array();
+
+	/** @var array<int, array{0:string,1:mixed,2:int}> set_site_transient() calls. */
+	private $stored = array();
 
 	/** @var string[] Temp files to remove after each test. */
 	private $temp_files = array();
@@ -93,6 +99,17 @@ class UpdaterTest extends TestCase {
 			array(
 				'return' => function () {
 					return $this->transient;
+				},
+			)
+		);
+		$this->stored = array();
+		WP_Mock::userFunction(
+			'set_site_transient',
+			array(
+				'return' => function ( $key, $value, $ttl ) {
+					$this->stored[] = array( $key, $value, $ttl );
+					$this->transient = $value;
+					return true;
 				},
 			)
 		);
@@ -373,5 +390,81 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( '/already/handled.zip', \AI_Site_Connector_Updater::verify_package( '/already/handled.zip', self::ZIP ) );
 		$this->assertSame( array(), $this->requests );
 		$this->assertSame( array(), $this->downloads );
+	}
+
+	/* ------------------------------------- QA-03 requirements of the new release */
+
+	const LATEST = \AI_Site_Connector_Updater::API_BASE . 'releases/latest';
+	const README = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/v1.2.3/readme.txt';
+
+	private static function readme( $requires_php = '8.1', $requires = '6.3', $tested = '7.2' ) {
+		return "=== AI Site Connector ===\nContributors: sharmanhall\nRequires at least: {$requires}\nTested up to: {$tested}\nRequires PHP: {$requires_php}\nStable tag: 1.2.3\n\nShort.\n\n== Description ==\nBody.\n";
+	}
+
+	public function test_newer_release_reports_requirements_from_its_own_readme(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::README, 200, self::readme() );
+
+		$remote = self::call( 'get_remote_release' );
+		$this->assertSame( '8.1', $remote['requires_php'], 'local readme (7.4) was used instead of the release readme' );
+		$this->assertSame( '6.3', $remote['requires'] );
+		$this->assertSame( '7.2', $remote['tested'] );
+		$this->assertSame( array( self::LATEST, self::README ), array_column( $this->requests, 0 ) );
+
+		$transient = \AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$offer     = $transient->response[ AI_SITE_CONNECTOR_BASENAME ];
+		$this->assertSame( '8.1', $offer->requires_php );
+		$this->assertSame( '6.3', $offer->requires );
+		$this->assertSame( '7.2', $offer->tested );
+		$this->assertSame( self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip', $offer->package );
+	}
+
+	public function test_release_is_not_offered_when_its_readme_cannot_be_read(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		foreach ( array( array( 404, 'Not Found' ), array( 200, '<html>not a readme</html>' ) ) as $response ) {
+			$this->transient = false;
+			$this->stored    = array();
+			$this->respond( self::README, $response[0], $response[1] );
+			$this->assertFalse( self::call( 'get_remote_release' ) );
+			$this->assertSame( 'readme_unavailable', $this->stored[0][1]['error'] );
+			$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
+		}
+	}
+
+	public function test_requirement_values_that_are_not_versions_are_dropped(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::README, 200, self::readme( '8.1<script>', '6.3', 'latest' ) );
+		$remote = self::call( 'get_remote_release' );
+		$this->assertSame( '', $remote['requires_php'] );
+		$this->assertSame( '', $remote['tested'] );
+		$this->assertSame( '6.3', $remote['requires'] );
+	}
+
+	public function test_release_that_is_not_newer_skips_the_readme_fetch(): void {
+		$release             = self::release( array( 'tag_name' => 'v0.9.0' ) );
+		$release['assets'][0] = array(
+			'name'                 => 'ai-site-connector-v0.9.0.zip',
+			'browser_download_url' => self::DL . 'v0.9.0/ai-site-connector-v0.9.0.zip',
+		);
+		$release['assets'][1] = array(
+			'name'                 => 'ai-site-connector-v0.9.0.zip.sha256',
+			'browser_download_url' => self::DL . 'v0.9.0/ai-site-connector-v0.9.0.zip.sha256',
+		);
+		$this->respond( self::LATEST, 200, $release );
+		$remote = self::call( 'get_remote_release' );
+		$this->assertSame( '0.9.0', $remote['version'] );
+		$this->assertCount( 1, $this->requests );
+	}
+
+	public function test_readme_parser_reads_headers_below_the_plugin_name_line(): void {
+		$parsed = self::call( 'parse_readme', self::readme() );
+		$this->assertSame( '8.1', $parsed['headers']['requires_php'] );
+		$this->assertSame( '7.2', $parsed['headers']['tested_up_to'] );
+		$this->assertSame( '6.3', $parsed['headers']['requires_at_least'] );
+		$this->assertSame( 'Body.', $parsed['sections']['description'] );
+
+		$local = self::call( 'parse_readme', file_get_contents( AI_SITE_CONNECTOR_DIR . 'readme.txt' ) );
+		$this->assertArrayHasKey( 'stable_tag', $local['headers'] );
+		$this->assertArrayHasKey( 'description', $local['sections'] );
 	}
 }

@@ -35,6 +35,7 @@ class AI_Site_Connector_Updater {
 	const API_BASE         = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/';
 	const DOWNLOAD_BASE    = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
 	const CHECKSUM_SUFFIX  = '.sha256';
+	const RAW_BASE         = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/';
 
 	/**
 	 * Memoized readme.txt parse result. NULL = not parsed yet, false = unreadable.
@@ -212,8 +213,11 @@ class AI_Site_Connector_Updater {
 			'icons'          => self::asset_icons(),
 			'banners'        => self::asset_banners(),
 			'banners_rtl'    => array(),
-			'tested'         => self::readme_field( 'tested', '' ),
-			'requires_php'   => self::readme_field( 'requires_php', '' ),
+			// Requirements of the release being offered, not of the installed
+			// copy: WordPress uses these to refuse incompatible updates.
+			'requires'       => isset( $remote['requires'] ) ? $remote['requires'] : '',
+			'tested'         => isset( $remote['tested'] ) ? $remote['tested'] : '',
+			'requires_php'   => isset( $remote['requires_php'] ) ? $remote['requires_php'] : '',
 			'compatibility'  => new stdClass(),
 		);
 
@@ -586,6 +590,13 @@ class AI_Site_Connector_Updater {
 			self::redirect_back();
 		}
 
+		$incompatible = self::incompatibility( $remote );
+		if ( '' !== $incompatible ) {
+			AI_Site_Connector_Audit_Log::record( 'update_failed', array( 'message' => $incompatible ) );
+			self::flash( $incompatible, 'error' );
+			self::redirect_back();
+		}
+
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/misc.php';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -787,8 +798,92 @@ class AI_Site_Connector_Updater {
 			return false;
 		}
 
+		// A newer release is offered with its own requirements, read from the
+		// readme.txt at its tag; the installed readme describes the old code.
+		if ( version_compare( $parsed['version'], AI_SITE_CONNECTOR_VERSION, '>' ) ) {
+			$requirements = self::fetch_release_requirements( $parsed['tag'] );
+			if ( is_wp_error( $requirements ) ) {
+				set_site_transient(
+					self::TRANSIENT_KEY,
+					array(
+						'error'     => $requirements->get_error_code(),
+						'cached_at' => time(),
+					),
+					self::ERROR_TTL
+				);
+				return false;
+			}
+			$parsed = array_merge( $parsed, $requirements );
+		}
+
 		set_site_transient( self::TRANSIENT_KEY, $parsed, self::TRANSIENT_TTL );
 		return $parsed;
+	}
+
+	/**
+	 * Read Requires at least / Tested up to / Requires PHP from the readme.txt
+	 * of a release tag. Fails closed: without them WordPress would offer the
+	 * update to sites the release no longer supports.
+	 *
+	 * @param string $tag Release tag (already validated by parse_release()).
+	 * @return array|WP_Error { requires, tested, requires_php }
+	 */
+	private static function fetch_release_requirements( $tag ) {
+		$response = wp_remote_get(
+			self::RAW_BASE . rawurlencode( (string) $tag ) . '/readme.txt',
+			array(
+				'timeout'             => 10,
+				'sslverify'           => true,
+				'user-agent'          => self::user_agent(),
+				'limit_response_size' => 262144,
+			)
+		);
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return new WP_Error( 'readme_unavailable', 'readme_unavailable' );
+		}
+		$headers = self::parse_readme( (string) wp_remote_retrieve_body( $response ) )['headers'];
+		if ( empty( $headers['stable_tag'] ) ) {
+			return new WP_Error( 'readme_unavailable', 'readme_unavailable' );
+		}
+		$out = array();
+		foreach ( array(
+			'requires'     => 'requires_at_least',
+			'tested'       => 'tested_up_to',
+			'requires_php' => 'requires_php',
+		) as $field => $key ) {
+			$value         = isset( $headers[ $key ] ) ? trim( (string) $headers[ $key ] ) : '';
+			$out[ $field ] = preg_match( '/^\d+(\.\d+){0,2}$/', $value ) ? $value : '';
+		}
+		return $out;
+	}
+
+	/**
+	 * Why the cached release cannot run on this site, or '' when it can.
+	 *
+	 * @param array $remote Cached release.
+	 * @return string
+	 */
+	private static function incompatibility( array $remote ) {
+		if ( ! empty( $remote['requires_php'] ) && version_compare( PHP_VERSION, $remote['requires_php'], '<' ) ) {
+			return sprintf(
+				/* translators: 1: new version, 2: required PHP version, 3: running PHP version. */
+				__( 'AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed.', 'ai-site-connector' ),
+				$remote['version'],
+				$remote['requires_php'],
+				PHP_VERSION
+			);
+		}
+		$wp_version = get_bloginfo( 'version' );
+		if ( ! empty( $remote['requires'] ) && version_compare( $wp_version, $remote['requires'], '<' ) ) {
+			return sprintf(
+				/* translators: 1: new version, 2: required WordPress version, 3: running WordPress version. */
+				__( 'AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed.', 'ai-site-connector' ),
+				$remote['version'],
+				$remote['requires'],
+				$wp_version
+			);
+		}
+		return '';
 	}
 
 	/**
@@ -961,9 +1056,9 @@ class AI_Site_Connector_Updater {
 		$info->homepage          = isset( $header['PluginURI'] ) ? $header['PluginURI'] : ( 'https://github.com/' . self::GITHUB_OWNER . '/' . self::GITHUB_REPO );
 		$info->download_link     = $remote['zip_url'];
 		$info->trunk             = $remote['zip_url'];
-		$info->requires          = self::readme_field( 'requires_at_least', '5.6' );
-		$info->tested            = self::readme_field( 'tested', '6.5' );
-		$info->requires_php      = self::readme_field( 'requires_php', '7.4' );
+		$info->requires          = ! empty( $remote['requires'] ) ? $remote['requires'] : self::readme_field( 'requires_at_least', '5.6' );
+		$info->tested            = ! empty( $remote['tested'] ) ? $remote['tested'] : self::readme_field( 'tested_up_to', '' );
+		$info->requires_php      = ! empty( $remote['requires_php'] ) ? $remote['requires_php'] : self::readme_field( 'requires_php', '7.4' );
 		$info->last_updated      = $remote['published_at'];
 		$info->added             = '';
 		$info->banners           = self::asset_banners();
@@ -1024,13 +1119,30 @@ class AI_Site_Connector_Updater {
 			return array();
 		}
 
+		$parsed = self::parse_readme( $raw );
+
+		self::$readme_cache = $parsed;
+		return $parsed;
+	}
+
+	/**
+	 * Parse a WordPress readme.txt into header fields and sections. Header
+	 * keys are lower-cased with spaces as underscores ("Tested up to" is
+	 * tested_up_to).
+	 *
+	 * @param string $raw readme.txt contents.
+	 * @return array { headers: array, sections: array }
+	 */
+	private static function parse_readme( $raw ) {
 		$parsed = array(
 			'headers'  => array(),
 			'sections' => array(),
 		);
 
-		// Header block: lines like `Stable tag: 0.1.0` before the first `==` section heading.
-		$parts = preg_split( '/^==\s*(.+?)\s*==\s*$/m', $raw, -1, PREG_SPLIT_DELIM_CAPTURE );
+		// Header block: lines like `Stable tag: 0.1.0` before the first `== Section ==`
+		// heading. The title must not start with "=", or the `=== Plugin Name ===`
+		// line would itself split off as a section and leave no headers.
+		$parts = preg_split( '/^==\s*([^=\s].*?)\s*==\s*$/m', (string) $raw, -1, PREG_SPLIT_DELIM_CAPTURE );
 		if ( is_array( $parts ) && count( $parts ) >= 1 ) {
 			$header_block = $parts[0];
 			if ( preg_match_all( '/^([A-Za-z][A-Za-z0-9 _]+):\s*(.+)$/m', $header_block, $matches, PREG_SET_ORDER ) ) {
@@ -1048,7 +1160,6 @@ class AI_Site_Connector_Updater {
 			}
 		}
 
-		self::$readme_cache = $parsed;
 		return $parsed;
 	}
 

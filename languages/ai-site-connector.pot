@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T15:31:23+00:00\n"
+"POT-Creation-Date: 2026-12-05T16:07:43+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -754,6 +754,16 @@ msgstr[1] ""
 #. translators: %s: sampling rate percentage, e.g. "10".
 #, php-format
 msgid "(sampled at %s%%)"
+msgstr ""
+
+#. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
+#, php-format
+msgid "Avg %1$s ms; slowest %2$s (%3$s ms)"
+msgstr ""
+
+#. translators: %s: average milliseconds.
+#, php-format
+msgid "Avg %s ms"
 msgstr ""
 
 msgid "Any route"
@@ -1567,6 +1577,14 @@ msgid "%1$d event in the last %2$d day."
 msgid_plural "%1$d events in the last %2$d days."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
+msgstr ""
+
+#. translators: %d: maximum length in bytes.
+#, php-format
+msgid "Webhook secret not saved: it is longer than %d bytes."
+msgstr ""
 
 #. translators: %s: guard error message.
 #, php-format

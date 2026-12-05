@@ -933,4 +933,25 @@ class UpdaterTest extends TestCase {
 		$this->assertArrayNotHasKey( AI_SITE_CONNECTOR_BASENAME, $transient->response, 'a release chosen under other rollout settings (e.g. outside a newly set pin) is still offered in wp-admin' );
 		$this->assertFalse( \AI_Site_Connector_Updater::update_available(), 'the Updates card still reports the out-of-policy release as available' );
 	}
+
+	/* -------- Review r2 D2: a policy-mismatched cache never queues the refetch */
+
+	public function test_review_r2_d2_policy_mismatched_cache_queues_a_background_check(): void {
+		// The cache was written under other rollout settings, or by the
+		// previously installed version (policy_key() includes the version, so
+		// every update through Dashboard -> Updates / wp plugin update leaves
+		// such a cache). cached_release() now ignores it, so the Updates card
+		// says "Not checked yet" and inject_update() asks for a background
+		// check -- which schedule_background_check() refuses because the
+		// transient still holds a version. Nothing refreshes until the 6h TTL
+		// or the daily cron.
+		$this->context['admin']    = true;
+		$this->transient           = self::call( 'parse_release', self::release() );
+		$this->transient['policy'] = 'chosen-by-the-previous-version-or-settings';
+
+		\AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$this->assertNull( \AI_Site_Connector_Updater::cached_release(), 'precondition: the mismatched cache is ignored' );
+		$this->assertSame( array( \AI_Site_Connector_Updater::CRON_HOOK ), $this->scheduled, 'no background check queued for a cache the updater itself ignores' );
+		$this->assertTrue( \AI_Site_Connector_Updater::schedule_background_check(), 'Updates card: no check queued, card stays "Not checked yet"' );
+	}
 }

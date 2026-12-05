@@ -105,8 +105,14 @@ if ( ! function_exists( 'remove_action' ) ) {
 		return true;
 	}
 }
+// Defers to a WP_Mock::userFunction() handler when a test registers one
+// (Patchwork is off, so WP_Mock cannot redefine this already-defined stub);
+// otherwise it really deletes, which the URL-guard fetch tests rely on.
 if ( ! function_exists( 'wp_delete_file' ) ) {
 	function wp_delete_file( $file ) {
+		if ( \WP_Mock\Functions\Handler::handlerExists( 'wp_delete_file' ) ) {
+			return \WP_Mock\Functions\Handler::handleFunction( 'wp_delete_file', array( $file ) );
+		}
 		if ( is_file( $file ) ) {
 			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		}

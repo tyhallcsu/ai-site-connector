@@ -12,12 +12,16 @@ use WP_Mock;
 
 class MediaAuditTest extends TestCase {
 
+	private $previous_wpdb;
+
 	protected function setUp(): void {
+		$this->previous_wpdb = $GLOBALS['wpdb'] ?? null;
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-media-audit.php';
 	}
 
 	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->previous_wpdb;
 		WP_Mock::tearDown();
 	}
 
@@ -86,6 +90,206 @@ class MediaAuditTest extends TestCase {
 			$read->setAccessible( true );
 		}
 		$this->assertCount( 502, $read->invoke( null, $scan_id, $state, 'names' ) );
+	}
+
+	public function test_hash_queue_resumes_across_the_250_entry_chunk_boundary(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-export.php';
+		$class   = \AI_Site_Connector_Media_Audit::class;
+		$scan_id = '20990101000000-abcdefgh-u1';
+		$key     = $class::DUP_STATE_PREFIX . $scan_id;
+		$state   = $this->scan_metadata();
+		$queue   = array();
+		for ( $id = 1; $id <= 251; ++$id ) {
+			// Mock stat results use 2 MB to exhaust the 500 MB budget after
+			// exactly 250 entries; each ID shares the tiny on-disk fixture.
+			$queue[] = array( $id, 2097152 );
+		}
+		$state['chunks']['queue'] = 2;
+		$state['counts']['queue'] = 251;
+		$options = array(
+			$key => $state,
+			$key . '_queue_0' => array_slice( $queue, 0, 250 ),
+			$key . '_queue_1' => array_slice( $queue, 250 ),
+		);
+		$this->mock_scan_options( $options );
+		$this->mock_scan_caller();
+		WP_Mock::userFunction( '_prime_post_caches', array( 'return' => null ) );
+		WP_Mock::userFunction( 'get_post', array( 'return' => static function ( $id ) {
+			return (object) array( 'ID' => $id, 'post_type' => 'attachment', 'post_parent' => 0 );
+		} ) );
+		$file = tmpfile();
+		try {
+			fwrite( $file, 'TEST_FAKE_CHUNK_BYTES' );
+			$path    = stream_get_meta_data( $file )['uri'];
+			$visited = array();
+			WP_Mock::userFunction( 'get_attached_file', array( 'return' => static function ( $id ) use ( $path, &$visited ) {
+				$visited[] = $id;
+				return $path;
+			} ) );
+			WP_Mock::userFunction( 'wp_upload_dir', array( 'return' => array( 'basedir' => dirname( $path ) ) ) );
+			WP_Mock::userFunction( 'wp_normalize_path', array( 'return' => static function ( $value ) {
+				return str_replace( '\\', '/', $value );
+			} ) );
+			WP_Mock::userFunction( 'trailingslashit', array( 'return' => static function ( $value ) {
+				return rtrim( $value, '/\\' ) . '/';
+			} ) );
+			$first = $class::duplicates( array( 'scan_id' => $scan_id ) );
+			$this->assertIsArray( $first );
+			$this->assertFalse( $first['complete'] );
+			$this->assertSame( $scan_id, $first['scan_id'] );
+			$this->assertSame( 250, $first['hashed_files'] );
+			$this->assertSame( 1, $first['unhashed_count'] );
+			$this->assertSame( 250, $options[ $key ]['qpos'] );
+			$this->assertSame( 1, $options[ $key ]['qchunk'] );
+			$this->assertSame( 0, $options[ $key ]['qoffset'] );
+			$this->assertCount( 250, $options[ $key . '_hashes_0' ] );
+			$done = $class::duplicates( array( 'scan_id' => $scan_id ) );
+			$this->assertTrue( $done['complete'] );
+			$this->assertSame( 251, $done['hashed_files'] );
+			$this->assertSame( 0, $done['unhashed_count'] );
+			$this->assertSame( range( 1, 251 ), $visited, 'Queue boundary skipped or repeated an attachment.' );
+			$this->assertCount( 1, $done['by_hash'] );
+			$this->assertSame( range( 1, 251 ), $done['by_hash'][0]['attachment_ids'] );
+			$this->assertSame( hash( 'sha256', 'TEST_FAKE_CHUNK_BYTES' ), $done['by_hash'][0]['sha256'] );
+			$this->assertSame( array(), $options, 'Completed scan left chunk rows behind.' );
+		} finally {
+			fclose( $file );
+		}
+	}
+
+	/** @dataProvider failed_scan_writes */
+	public function test_failed_writes_remove_metadata_and_all_scan_chunks( $failure ): void {
+		$class   = \AI_Site_Connector_Media_Audit::class;
+		$scan_id = '20990101000000-abcdefgh-u1';
+		$key     = $class::DUP_STATE_PREFIX . $scan_id;
+		$options = array(
+			'other_scan' => 'TEST_FAKE_UNRELATED',
+			$key . '_hashes_9' => array( 'orphaned interrupted write' ),
+		);
+		if ( 'metadata_update' === $failure ) {
+			$options[ $key ] = $this->scan_metadata();
+		}
+		$fail_key = 'chunk' === $failure ? $key . '_names_1' : $key;
+		$this->mock_scan_options( $options, $fail_key );
+		$state = $this->scan_metadata();
+		foreach ( $class::DUP_CHUNK_FIELDS as $field ) {
+			$state[ $field ] = array();
+		}
+		$state['names'] = array_fill( 1, 251, 'example.jpg' );
+		$save = new \ReflectionMethod( $class, 'save_scan' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$save->setAccessible( true );
+		}
+		$result = $save->invokeArgs( null, array( $scan_id, &$state ) );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'asc_scan_state_failed', $result->get_error_code() );
+		$this->assertSame( array( 'other_scan' => 'TEST_FAKE_UNRELATED' ), $options, 'Failed write left partial scan state.' );
+	}
+
+	public static function failed_scan_writes(): array {
+		return array(
+			'chunk insert' => array( 'chunk' ),
+			'metadata insert' => array( 'metadata_insert' ),
+			'metadata update' => array( 'metadata_update' ),
+		);
+	}
+
+	/** @dataProvider missing_scan_chunks */
+	public function test_missing_chunks_fail_closed_and_remove_the_scan( $missing_field ): void {
+		$class   = \AI_Site_Connector_Media_Audit::class;
+		$scan_id = '20990101000000-abcdefgh-u1';
+		$key     = $class::DUP_STATE_PREFIX . $scan_id;
+		$state   = $this->scan_metadata();
+		$state['chunks'][ $missing_field ] = 1;
+		$state['counts'][ $missing_field ] = 1;
+		$options = array(
+			$key => $state,
+			$key . '_unread_9' => array( 123 => 'orphaned interrupted write' ),
+			'other_scan' => 'TEST_FAKE_UNRELATED',
+		);
+		$this->mock_scan_options( $options );
+		$this->mock_scan_caller();
+		$result = $class::duplicates( array( 'scan_id' => $scan_id ) );
+		$this->assertInstanceOf( \WP_Error::class, $result, 'Missing chunk produced partial success.' );
+		$this->assertSame( 'asc_scan_state_failed', $result->get_error_code() );
+		$this->assertSame( array( 'other_scan' => 'TEST_FAKE_UNRELATED' ), $options );
+	}
+
+	public static function missing_scan_chunks(): array {
+		return array(
+			'pending hash queue' => array( 'queue' ),
+			'completed result index' => array( 'names' ),
+		);
+	}
+
+	/** Compact persisted metadata for a scan entering the hash phase. */
+	private function scan_metadata(): array {
+		$class = \AI_Site_Connector_Media_Audit::class;
+		return array(
+			'format' => 2,
+			'chunks' => array_fill_keys( $class::DUP_CHUNK_FIELDS, 0 ),
+			'counts' => array_fill_keys( $class::DUP_CHUNK_FIELDS, 0 ),
+			'qchunk' => 0,
+			'qoffset' => 0,
+			'qpos' => 0,
+			'user_id' => 1,
+			'created' => time(),
+			'max_file' => $class::DUP_MAX_FILE_BYTES,
+			'phase' => 'hash',
+			'last_id' => 251,
+			'scanned' => 251,
+			'omitted' => 0,
+			'hashed_b' => 0,
+			'calls' => 1,
+		);
+	}
+
+	private function mock_scan_caller(): void {
+		WP_Mock::userFunction( 'wp_parse_args', array( 'return' => static function ( $args, $defaults ) {
+			return array_merge( $defaults, $args );
+		} ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+	}
+
+	/** In-memory option storage with targeted failures and cleanup queries. */
+	private function mock_scan_options( array &$options, $fail_key = '' ): void {
+		WP_Mock::userFunction( 'get_option', array( 'return' => static function ( $key, $default = false ) use ( &$options ) {
+			return $options[ $key ] ?? $default;
+		} ) );
+		WP_Mock::userFunction( 'add_option', array( 'return' => static function ( $key, $value ) use ( &$options, $fail_key ) {
+			if ( $fail_key === $key || isset( $options[ $key ] ) ) {
+				return false;
+			}
+			$options[ $key ] = $value;
+			return true;
+		} ) );
+		WP_Mock::userFunction( 'update_option', array( 'return' => static function ( $key, $value ) use ( &$options, $fail_key ) {
+			if ( $fail_key === $key ) {
+				return false;
+			}
+			$options[ $key ] = $value;
+			return true;
+		} ) );
+		WP_Mock::userFunction( 'delete_option', array( 'return' => static function ( $key ) use ( &$options ) {
+			unset( $options[ $key ] );
+			return true;
+		} ) );
+		$wpdb = \Mockery::mock();
+		$wpdb->options = 'wp_options';
+		$wpdb->shouldReceive( 'esc_like' )->andReturnUsing( static function ( $value ) {
+			return $value;
+		} );
+		$wpdb->shouldReceive( 'prepare' )->andReturnUsing( static function ( $sql, $like ) {
+			return $like;
+		} );
+		$wpdb->shouldReceive( 'get_col' )->andReturnUsing( static function ( $like ) use ( &$options ) {
+			$prefix = substr( $like, 0, -1 );
+			return array_values( array_filter( array_keys( $options ), static function ( $key ) use ( $prefix ) {
+				return 0 === strpos( $key, $prefix );
+			} ) );
+		} );
+		$GLOBALS['wpdb'] = $wpdb;
 	}
 
 	public function test_deadline_hash_matches_sha256_and_rejects_expired_work(): void {

@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-04 23:58 MST",
-  "state": "v0.14.0 released. 5 review lanes done: 177 candidates (2 P0, 32 P1), top 100 starred. Waiting on Tyler to pick items; nothing is being built yet.",
+  "updated": "2026-12-04 23:55 MST",
+  "state": "v0.14.0 released. Review done: 177 candidates (2 P0, 32 P1), top 100 starred. Dashboard PR #178 merged. Waiting on Tyler to pick items; nothing is being built yet.",
   "lanes": [
     {
       "id": "asc-rev-SEC",
@@ -64,6 +64,11 @@
       "id": "Q5",
       "q": "Every merge needs a 'subagent review' pass. Keep that gate for docs-only PRs like this dashboard?",
       "suggest": "Keep it; one short review lane per PR."
+    },
+    {
+      "id": "Q6",
+      "q": "Worker-account emails reached the PR #178 branch commits before the reviewer caught them. main is clean (squash-merge); the old commits stay visible under the closed PR. Leave as is?",
+      "suggest": "Leave it. They are your own work addresses, and purging PR refs needs GitHub support."
     }
   ],
   "review_summaries": {
@@ -2573,6 +2578,11 @@
       "when": "2026-12-04",
       "what": "Opened PR #178 (dashboard, progress.json, handoff); closed superseded #177.",
       "evidence": "https://github.com/tyhallcsu/ai-site-connector/pull/178"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #178 squash-merged after review gate (round 1 caught worker emails in progress.json; fixed and masked in build.py) and 21/21 CI. Release ZIP now excludes progress.json and .review/.",
+      "evidence": "merge commit 2fe8c19 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

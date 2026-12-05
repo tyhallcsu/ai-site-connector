@@ -170,3 +170,26 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'admin ux: admin-perspective results are labelled and link to Access Preview (UX-28)',
+	function () {
+		$preview = 'tab=credentials#asc-access-preview';
+		$api     = asc_it_render_admin_tab( 'api' );
+		asc_assert( false !== strpos( $api, 'Try it runs as your administrator account, not as the AI user.' ), 'API Explorer does not say it runs as the admin' );
+		asc_assert( false !== strpos( $api, $preview ), 'API Explorer does not link to Access Preview' );
+
+		$conn = asc_it_with_filter(
+			'pre_http_request',
+			function () {
+				return new WP_Error( 'asc_it_offline', 'HTTP blocked by the test.' );
+			},
+			function () {
+				return asc_it_render_admin_tab( 'connection' );
+			}
+		);
+		asc_assert( false === strpos( $conn, 'Status for you' ), 'old ambiguous column label is still shown' );
+		asc_assert( false !== strpos( $conn, 'Allowed for you (admin, not the AI user)' ), 'tool status column is not labelled as the admin view' );
+		asc_assert( false !== strpos( $conn, 'asc_op=rest%3Apurge_cache' ) || false !== strpos( $conn, 'asc_op=rest:purge_cache' ), 'no per-tool Access Preview link' );
+	}
+);

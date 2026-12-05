@@ -1371,6 +1371,13 @@ class AI_Site_Connector_Admin_Page {
 				<?php esc_html_e( 'Browse the REST routes most relevant to AI tools and "Try it" inline. Requests are dispatched in-process via rest_do_request() — no HTTP loopback, so WAF / SSL / Authorization-stripping issues never apply here.', 'ai-site-connector' ); ?>
 			</p>
 			<p class="description"><?php esc_html_e( 'GET is selected by default. Any other method runs a real action and asks you to confirm first.', 'ai-site-connector' ); ?></p>
+			<div class="notice notice-info inline asc-admin-perspective">
+				<p>
+					<strong><?php esc_html_e( 'Try it runs as your administrator account, not as the AI user.', 'ai-site-connector' ); ?></strong>
+					<?php esc_html_e( 'A response here does not mean an AI credential gets the same result: its role, route scopes, IP allowlist and expiry still apply.', 'ai-site-connector' ); ?>
+					<a href="<?php echo esc_url( self::tab_url( 'credentials' ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check an AI credential in Effective access preview', 'ai-site-connector' ); ?></a>
+				</p>
+			</div>
 			<table class="widefat striped asc-explorer-table">
 				<thead>
 					<tr>
@@ -2113,6 +2120,11 @@ class AI_Site_Connector_Admin_Page {
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Available tools', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Allow / deny state is per the Permissions tab. WP capability checks still apply on top.', 'ai-site-connector' ); ?></p>
+			<p class="description asc-admin-perspective">
+				<strong><?php esc_html_e( 'This column shows what your own administrator account may run, not the AI user.', 'ai-site-connector' ); ?></strong>
+				<?php esc_html_e( 'An AI credential can have a smaller role, route scopes, an IP allowlist or an expiry.', 'ai-site-connector' ); ?>
+				<a href="<?php echo esc_url( self::tab_url( 'credentials' ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check an AI credential in Effective access preview', 'ai-site-connector' ); ?></a>
+			</p>
 			<table class="widefat striped">
 				<thead>
 					<tr>
@@ -2120,7 +2132,7 @@ class AI_Site_Connector_Admin_Page {
 						<th><?php esc_html_e( 'Method', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Route', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Permission key', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Status for you', 'ai-site-connector' ); ?></th>
+						<th><?php esc_html_e( 'Allowed for you (admin, not the AI user)', 'ai-site-connector' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -2131,7 +2143,10 @@ class AI_Site_Connector_Admin_Page {
 							<td><code><?php echo esc_html( $t['method'] ); ?></code></td>
 							<td><code><?php echo esc_html( $base . $t['route'] ); ?></code></td>
 							<td><code><?php echo esc_html( $t['permission'] ); ?></code></td>
-							<td><?php echo wp_kses_post( self::status_badge( (bool) $allowed, __( 'Allowed', 'ai-site-connector' ), __( 'Denied', 'ai-site-connector' ) ) ); ?></td>
+							<td>
+								<?php echo wp_kses_post( self::status_badge( (bool) $allowed, __( 'Allowed', 'ai-site-connector' ), __( 'Denied', 'ai-site-connector' ) ) ); ?>
+								<br /><a href="<?php echo esc_url( self::tab_url( 'credentials', array( 'asc_op' => 'rest:' . $t['name'] ) ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check for an AI credential', 'ai-site-connector' ); ?></a>
+							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>

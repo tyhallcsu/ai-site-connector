@@ -261,7 +261,7 @@ parameters:
 		-
 			message: '#^Parameter \#4 \$autoload of function add_option expects bool\|null, string given\.$#'
 			identifier: argument.type
-			count: 1
+			count: 2
 			path: ../../includes/class-media-audit.php
 
 		-

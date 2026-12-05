@@ -82,6 +82,8 @@ class MCPServerTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_MCP_Server::serve_accepted( false, new \WP_REST_Response( null, 202 ), $mcp ) );
 		$this->assertFalse( \AI_Site_Connector_MCP_Server::serve_accepted( false, new \WP_REST_Response( null, 202 ), $other ) );
 		$this->assertFalse( \AI_Site_Connector_MCP_Server::serve_accepted( false, new \WP_REST_Response( array( 'x' => 1 ), 200 ), $mcp ) );
+		$upper = new \WP_REST_Request( 'POST', '/AI-Site-Connector/v1/MCP/' );
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::serve_accepted( false, new \WP_REST_Response( null, 202 ), $upper ) );
 	}
 
 	public function test_parse_error_and_invalid_request_codes(): void {

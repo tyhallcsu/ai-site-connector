@@ -113,7 +113,8 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	private static function is_mcp_route( $route ) {
-		return '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' === untrailingslashit( (string) $route );
+		// WordPress matches routes case-insensitively; so must this check.
+		return strtolower( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ) === strtolower( untrailingslashit( (string) $route ) );
 	}
 
 	public static function register_route() {

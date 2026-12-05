@@ -125,22 +125,23 @@ asc_it(
 asc_it(
 	'mcp protocol: a PHP Error in a tool is a JSON-RPC -32603 and is audit-logged (API-06)',
 	function () {
-		$health = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/health';
-		$boom   = function ( $result, $server, $request ) use ( $health ) {
-			if ( $health === $request->get_route() ) {
+		// Thrown from inside the tool (sanitize_key on post_type), not from a
+		// nested rest_do_request(), so the REST server's dispatch stack stays clean.
+		$boom   = function ( $sanitized, $raw ) {
+			if ( 'asc-it-type-error' === $raw ) {
 				throw new TypeError( 'synthetic type error' );
 			}
-			return $result;
+			return $sanitized;
 		};
 		$before = asc_it_audit_count( 'mcp_tool_failed' );
 		$res    = asc_it_with_filter(
-			'rest_pre_dispatch',
+			'sanitize_key',
 			$boom,
 			function () {
-				return asc_it_mcp( 'tools/call', array( 'name' => 'wp_health', 'arguments' => (object) array() ) );
+				return asc_it_mcp( 'tools/call', array( 'name' => 'wp_get_post', 'arguments' => (object) array( 'id' => 1, 'post_type' => 'asc-it-type-error' ) ) );
 			},
 			10,
-			3
+			2
 		);
 		asc_assert_same( -32603, $res['error']['code'], 'TypeError not mapped to -32603: ' . wp_json_encode( $res ) );
 		asc_assert( false === strpos( $res['error']['message'], 'synthetic type error' ), 'Error message leaked to the client' );
@@ -204,7 +205,7 @@ asc_it(
 	function () {
 		$ids = array();
 		for ( $i = 1; $i <= 5; $i++ ) {
-			$ids[] = asc_it_post( array( 'post_title' => 'ASC paging ' . $i, 'post_status' => 'draft' ) );
+			$ids[] = asc_it_post( array( 'post_title' => 'ASC paging ' . $i, 'post_status' => 'draft', 'post_date' => '2020-01-0' . $i . ' 10:00:00' ) );
 		}
 		try {
 			$args  = array( 'status' => 'draft', 'search' => 'ASC paging', 'per_page' => 2 );

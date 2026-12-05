@@ -680,7 +680,7 @@ class AI_Site_Connector_Permissions {
 			);
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'permissions' );
 		}
-		wp_safe_redirect( admin_url( 'tools.php?page=' . AI_Site_Connector_Admin_Page::PAGE_SLUG . '&tab=permissions' ) );
+		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'permissions' ) );
 		exit;
 	}
 }

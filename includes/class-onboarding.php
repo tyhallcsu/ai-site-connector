@@ -112,10 +112,7 @@ class AI_Site_Connector_Onboarding {
 			return;
 		}
 		// phpcs:enable
-		$start_url = add_query_arg(
-			array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'onboarding' ),
-			admin_url( 'tools.php' )
-		);
+		$start_url = AI_Site_Connector_Admin_Page::tab_url( 'onboarding' );
 		$dismiss_url = wp_nonce_url(
 			add_query_arg( array( 'action' => 'ai_site_connector_dismiss_onboarding' ), admin_url( 'admin-post.php' ) ),
 			'ai_site_connector_dismiss_onboarding'
@@ -141,10 +138,7 @@ class AI_Site_Connector_Onboarding {
 		check_admin_referer( 'ai_site_connector_dismiss_onboarding' );
 		self::mark_completed();
 		wp_safe_redirect(
-			add_query_arg(
-				array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'overview' ),
-				admin_url( 'tools.php' )
-			)
+			AI_Site_Connector_Admin_Page::tab_url( 'overview' )
 		);
 		exit;
 	}
@@ -240,7 +234,7 @@ class AI_Site_Connector_Onboarding {
 							<strong><?php echo esc_html( $step['label'] ); ?></strong>
 							<p class="description"><?php echo esc_html( $step['hint'] ); ?></p>
 							<?php if ( ! empty( $step['cta'] ) && ! empty( $step['tab'] ) ) : ?>
-								<a href="<?php echo esc_url( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => $step['tab'] ), admin_url( 'tools.php' ) ) ); ?>" class="button button-secondary"><?php echo esc_html( $step['cta'] ); ?></a>
+								<a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( $step['tab'] ) ); ?>" class="button button-secondary"><?php echo esc_html( $step['cta'] ); ?></a>
 							<?php endif; ?>
 						</div>
 					</li>

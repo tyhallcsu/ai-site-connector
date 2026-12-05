@@ -15,6 +15,7 @@ class AI_Site_Connector_Admin_Page {
 	const NONCE_ACTION = 'ai_site_connector_action';
 	const NONCE_FIELD  = 'ai_site_connector_nonce';
 	const FLASH_OPTION = 'ai_site_connector_flash';
+	const PARENT_FILE  = 'tools.php';
 
 	/** GitHub base for documentation links. */
 	const DOCS_BASE = 'https://github.com/tyhallcsu/ai-site-connector/blob/main/';
@@ -43,6 +44,17 @@ class AI_Site_Connector_Admin_Page {
 	 */
 	public static function flash_public( $msg, $type = 'success', $extra = array() ) {
 		self::flash( $msg, $type, $extra );
+	}
+
+	/**
+	 * Public alias for {@see consume_flash()}: read and delete the current
+	 * user's flash. For screens outside this page that show its notices
+	 * (the Installed Plugins update check).
+	 *
+	 * @return array|null {msg, type, extra} or null when there is none.
+	 */
+	public static function consume_flash_public() {
+		return self::consume_flash();
 	}
 
 	/** Public alias for {@see redirect_back()}. */
@@ -171,8 +183,19 @@ class AI_Site_Connector_Admin_Page {
 					'tab'  => sanitize_key( $tab ),
 				)
 			),
-			admin_url( 'tools.php' )
+			self::page_base_url()
 		);
+	}
+
+	/**
+	 * Admin screen this page hangs off (add_management_page() puts it under
+	 * Tools). GET forms post here with a hidden page field; every link to a
+	 * tab goes through {@see tab_url()} instead (QAL-06).
+	 *
+	 * @return string
+	 */
+	public static function page_base_url() {
+		return admin_url( self::PARENT_FILE );
 	}
 
 	const ADMIN_CONFIRM_PHRASE = 'I UNDERSTAND THIS GRANTS FULL SITE ACCESS';
@@ -798,7 +821,7 @@ class AI_Site_Connector_Admin_Page {
 
 			<h2 class="nav-tab-wrapper">
 				<?php foreach ( $tabs as $key => $label ) : ?>
-					<a href="<?php echo esc_url( add_query_arg( array( 'page' => self::PAGE_SLUG, 'tab' => $key ), admin_url( 'tools.php' ) ) ); ?>" class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>"><?php echo esc_html( $label ); ?></a>
+					<a href="<?php echo esc_url( self::tab_url( $key ) ); ?>" class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>"><?php echo esc_html( $label ); ?></a>
 				<?php endforeach; ?>
 			</h2>
 
@@ -1379,7 +1402,7 @@ class AI_Site_Connector_Admin_Page {
 		<div class="asc-card" id="asc-access-preview">
 			<h2><?php esc_html_e( 'Effective access preview', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Explains whether a credential can run an operation and which check would refuse it. Nothing is sent, changed or run, and no password is shown.', 'ai-site-connector' ); ?></p>
-			<form method="get" action="<?php echo esc_url( admin_url( 'tools.php' ) . '#asc-access-preview' ); ?>">
+			<form method="get" action="<?php echo esc_url( self::page_base_url() . '#asc-access-preview' ); ?>">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE_SLUG ); ?>" />
 				<input type="hidden" name="tab" value="credentials" />
 				<table class="form-table">
@@ -2084,7 +2107,7 @@ class AI_Site_Connector_Admin_Page {
 		</div>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Filter & export', 'ai-site-connector' ); ?></h2>
-			<form method="get" action="<?php echo esc_url( admin_url( 'tools.php' ) ); ?>" class="asc-filter-form">
+			<form method="get" action="<?php echo esc_url( self::page_base_url() ); ?>" class="asc-filter-form">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE_SLUG ); ?>" />
 				<input type="hidden" name="tab" value="audit" />
 				<label>
@@ -2122,7 +2145,7 @@ class AI_Site_Connector_Admin_Page {
 					<input type="text" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" placeholder="<?php esc_attr_e( 'free-text in message / summary / tool / action', 'ai-site-connector' ); ?>" />
 				</label>
 				<button type="submit" class="button"><?php esc_html_e( 'Filter', 'ai-site-connector' ); ?></button>
-				<a class="button" href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::PAGE_SLUG . '&tab=audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
+				<a class="button" href="<?php echo esc_url( self::tab_url( 'audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
 			</form>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:8px">
 				<?php self::nonce_field(); ?>
@@ -2196,8 +2219,6 @@ class AI_Site_Connector_Admin_Page {
 					<?php
 					$base_args = array_filter(
 						array(
-							'page'           => self::PAGE_SLUG,
-							'tab'            => 'audit',
 							'filter_action'  => $filters['action'],
 							'filter_tool'    => $filters['tool'],
 							'filter_status'  => $filters['status'],
@@ -2210,12 +2231,12 @@ class AI_Site_Connector_Admin_Page {
 						}
 					);
 					if ( $paged > 1 ) :
-						$prev_url = add_query_arg( array_merge( $base_args, array( 'paged' => $paged - 1 ) ), admin_url( 'tools.php' ) );
+						$prev_url = self::tab_url( 'audit', array_merge( $base_args, array( 'paged' => $paged - 1 ) ) );
 						?>
 						<a href="<?php echo esc_url( $prev_url ); ?>" class="button"><?php esc_html_e( '« Previous', 'ai-site-connector' ); ?></a>
 					<?php endif; ?>
 					<?php if ( $paged < $total_pages ) :
-						$next_url = add_query_arg( array_merge( $base_args, array( 'paged' => $paged + 1 ) ), admin_url( 'tools.php' ) );
+						$next_url = self::tab_url( 'audit', array_merge( $base_args, array( 'paged' => $paged + 1 ) ) );
 						?>
 						<a href="<?php echo esc_url( $next_url ); ?>" class="button"><?php esc_html_e( 'Next »', 'ai-site-connector' ); ?></a>
 					<?php endif; ?>

@@ -570,20 +570,15 @@ class AI_Site_Connector_Audit_Webhook {
 		if ( '' !== $url ) {
 			$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_save' );
 			if ( is_wp_error( $guard ) ) {
-				set_transient(
-					AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
-					array(
-						'msg'   => sprintf(
-							/* translators: %s: guard error message. */
-							__( 'Webhook URL rejected: %s', 'ai-site-connector' ),
-							$guard->get_error_message()
-						),
-						'type'  => 'error',
-						'extra' => array(),
+				AI_Site_Connector_Admin_Page::flash_public(
+					sprintf(
+						/* translators: %s: guard error message. */
+						__( 'Webhook URL rejected: %s', 'ai-site-connector' ),
+						$guard->get_error_message()
 					),
-					60
+					'error'
 				);
-				wp_safe_redirect( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'audit' ), admin_url( 'tools.php' ) ) );
+				wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 				exit;
 			}
 		}
@@ -602,12 +597,8 @@ class AI_Site_Connector_Audit_Webhook {
 			)
 		);
 
-		set_transient(
-			AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
-			array( 'msg' => __( 'Webhook settings saved.', 'ai-site-connector' ), 'type' => 'success', 'extra' => array() ),
-			60
-		);
-		wp_safe_redirect( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'audit' ), admin_url( 'tools.php' ) ) );
+		AI_Site_Connector_Admin_Page::flash_public( __( 'Webhook settings saved.', 'ai-site-connector' ), 'success' );
+		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}
 
@@ -628,16 +619,8 @@ class AI_Site_Connector_Audit_Webhook {
 			)
 		);
 
-		set_transient(
-			AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
-			array(
-				'msg'   => __( 'Test event recorded. The webhook is delivered asynchronously by WP-Cron — check your receiver in 30–60 seconds.', 'ai-site-connector' ),
-				'type'  => 'success',
-				'extra' => array(),
-			),
-			60
-		);
-		wp_safe_redirect( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'audit' ), admin_url( 'tools.php' ) ) );
+		AI_Site_Connector_Admin_Page::flash_public( __( 'Test event recorded. The webhook is delivered asynchronously by WP-Cron — check your receiver in 30–60 seconds.', 'ai-site-connector' ), 'success' );
+		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}
 }

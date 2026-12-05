@@ -1199,15 +1199,7 @@ class AI_Site_Connector_Updater {
 	 * ------------------------------------------------------------------ */
 
 	private static function flash( $msg, $type = 'success' ) {
-		set_transient(
-			AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
-			array(
-				'msg'   => (string) $msg,
-				'type'  => (string) $type,
-				'extra' => array(),
-			),
-			60
-		);
+		AI_Site_Connector_Admin_Page::flash_public( (string) $msg, (string) $type );
 	}
 
 	private static function redirect_back() {
@@ -1218,13 +1210,7 @@ class AI_Site_Connector_Updater {
 			exit;
 		}
 		wp_safe_redirect(
-			add_query_arg(
-				array(
-					'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG,
-					'tab'  => 'overview',
-				),
-				admin_url( 'tools.php' )
-			)
+			AI_Site_Connector_Admin_Page::tab_url( 'overview' )
 		);
 		exit;
 	}
@@ -1325,12 +1311,10 @@ class AI_Site_Connector_Updater {
 		if ( ! $screen || 0 !== strpos( (string) $screen->id, 'plugins' ) ) {
 			return;
 		}
-		$key   = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
-		$flash = get_transient( $key );
+		$flash = AI_Site_Connector_Admin_Page::consume_flash_public();
 		if ( ! is_array( $flash ) || empty( $flash['msg'] ) ) {
 			return;
 		}
-		delete_transient( $key );
 		printf(
 			'<div class="notice notice-%1$s is-dismissible"><p><strong>%2$s</strong> %3$s</p></div>',
 			'success' === $flash['type'] ? 'success' : 'error',

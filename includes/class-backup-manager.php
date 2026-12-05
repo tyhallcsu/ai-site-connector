@@ -539,20 +539,9 @@ class AI_Site_Connector_Backup_Manager {
 	}
 
 	private static function redirect_with_flash( $msg, $type ) {
-		set_transient(
-			AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
-			array(
-				'msg'   => (string) $msg,
-				'type'  => (string) $type,
-				'extra' => array(),
-			),
-			60
-		);
+		AI_Site_Connector_Admin_Page::flash_public( (string) $msg, (string) $type );
 		wp_safe_redirect(
-			add_query_arg(
-				array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'overview' ),
-				admin_url( 'tools.php' )
-			)
+			AI_Site_Connector_Admin_Page::tab_url( 'overview' )
 		);
 		exit;
 	}

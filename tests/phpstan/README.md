@@ -15,7 +15,12 @@ This is a gate against additional findings, not a claim that all existing
 code is free of type issues. Merging main after #180, #182, #185, #186 and
 #188 added 15 findings from code that landed while this gate was in review,
 mostly defensive type checks on filter and callback inputs in the permission,
-URL guard, updater and MCP handlers; the baseline now records 98.
+URL guard, updater and MCP handlers. Merging main after #187 removed two
+LiteSpeed entries (the adapter now uses is_callable()) and added 10 findings:
+the W3TC flush callables and the guarded Breeze, Solid Security and
+SiteGround Security static calls, whose plugin classes are not available to
+the analyzer. Declaring stubs for them makes the runtime guards report as
+always true, so they stay in the baseline. The baseline now records 107.
 Every baseline entry matches an exact message, file, and count. Resolved or changed entries fail the check until removed.
 
 When fixing a finding, remove or reduce its matching baseline entry and rerun

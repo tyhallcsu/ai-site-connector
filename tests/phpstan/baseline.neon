@@ -97,14 +97,20 @@ parameters:
 			path: ../../includes/class-backup-manager.php
 
 		-
-			message: '#^Call to function method_exists\(\) with ''LiteSpeed_Cache_API'' and ''purge_all'' will always evaluate to false\.$#'
+			message: '#^Call to function is_callable\(\) with ''w3tc_flush_all''\|''w3tc_flush_posts'' will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1
 			path: ../../includes/class-cache.php
 
 		-
-			message: '#^Call to function method_exists\(\) with ''\\\\LiteSpeed\\\\Purge'' and ''purge_all'' will always evaluate to false\.$#'
-			identifier: function.impossibleType
+			message: '#^Call to static method breeze_cache_flush\(\) on an unknown class Breeze_PurgeCache\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-cache.php
+
+		-
+			message: '#^Call to static method clear_minification\(\) on an unknown class Breeze_MinificationCache\.$#'
+			identifier: class.notFound
 			count: 1
 			path: ../../includes/class-cache.php
 
@@ -345,6 +351,36 @@ parameters:
 		-
 			message: '#^Call to AI_Site_Connector_SEO\:\:register_hooks\(\) on a separate line has no effect\.$#'
 			identifier: staticMethod.resultUnused
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method for_user\(\) on an unknown class iThemesSecurity\\User_Groups\\Match_Target\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method get_container\(\) on an unknown class ITSEC_Modules\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method get_setting\(\) on an unknown class ITSEC_Modules\.$#'
+			identifier: class.notFound
+			count: 2
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method is_active\(\) on an unknown class ITSEC_Modules\.$#'
+			identifier: class.notFound
+			count: 2
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method is_enabled\(\) on an unknown class SG_Security\\Options_Service\\Options_Service\.$#'
+			identifier: class.notFound
 			count: 1
 			path: ../../includes/class-plugin.php
 

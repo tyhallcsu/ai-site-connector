@@ -76,3 +76,37 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'audit log: CSV uses explicit RFC-compatible escaping without PHP deprecations',
+	function () {
+		global $wpdb;
+		$table   = AI_Site_Connector_Audit_Log::table_name();
+		$message = "Slash before quote: \\\" then, comma\nand newline";
+		$wpdb->insert( $table, array( 'action' => 'asc_it_csv', 'message' => $message ) );
+		$deprecations = array();
+		set_error_handler( static function ( $severity, $message ) use ( &$deprecations ) {
+			if ( E_DEPRECATED === $severity && false !== strpos( $message, 'fputcsv' ) ) {
+				$deprecations[] = $message;
+				return true;
+			}
+			return false;
+		} );
+		try {
+			$csv = AI_Site_Connector_Audit_Log::export_csv( array( 'action' => 'asc_it_csv' ) );
+			asc_assert_same( array(), $deprecations, 'implicit escape deprecated on PHP 8.4+' );
+			$fh = fopen( 'php://temp', 'r+' );
+			fwrite( $fh, $csv );
+			rewind( $fh );
+			$header = fgetcsv( $fh, 0, ',', '"', '' );
+			$row    = fgetcsv( $fh, 0, ',', '"', '' );
+			fclose( $fh );
+			asc_assert_same( 13, count( $header ), 'CSV header' );
+			asc_assert_same( count( $header ), count( $row ), 'CSV row width' );
+			asc_assert_same( $message, $row[12], 'slashes, quotes, commas and newlines must round-trip' );
+		} finally {
+			restore_error_handler();
+			$wpdb->delete( $table, array( 'action' => 'asc_it_csv' ) );
+		}
+	}
+);

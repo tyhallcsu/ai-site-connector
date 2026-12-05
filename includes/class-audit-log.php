@@ -456,7 +456,7 @@ class AI_Site_Connector_Audit_Log {
 		if ( false === $fh ) {
 			return '';
 		}
-		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message' ) );
+		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message' ), ',', '"', '' );
 		foreach ( $rows as $r ) {
 			fputcsv(
 				$fh,
@@ -474,7 +474,10 @@ class AI_Site_Connector_Audit_Log {
 					$r->user_agent,
 					$r->summary,
 					$r->message,
-				)
+				),
+				',',
+				'"',
+				''
 			);
 		}
 		rewind( $fh );

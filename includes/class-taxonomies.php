@@ -199,7 +199,14 @@ class AI_Site_Connector_Taxonomies {
 		} else {
 			$parts = explode( ',', (string) $value );
 		}
-		return array_values( array_filter( array_map( 'trim', array_map( 'strval', $parts ) ), 'strlen' ) );
+		return array_values(
+			array_filter(
+				array_map( 'trim', array_map( 'strval', $parts ) ),
+				static function ( $part ) {
+					return '' !== $part;
+				}
+			)
+		);
 	}
 
 	private static function invalid( $param, $message ) {

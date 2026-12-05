@@ -17,8 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 8.5 lands here once shivammathur/setup-php ships a stable image (issue #51).
-        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4']
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
     steps:
       - uses: actions/checkout@v4
 
@@ -104,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.4', '8.1', '8.4']
+        php: ['7.4', '8.1', '8.4', '8.5']
     steps:
       - uses: actions/checkout@v4
 
@@ -489,6 +488,9 @@ jobs:
           # Exercise the declared WordPress and PHP minimum together.
           - wp: '5.6'
             php: '7.4'
+          # PHP 8.5 GA is supported by setup-php; exercise WordPress 7.x.
+          - wp: '7.1'
+            php: '8.5'
     services:
       mysql:
         image: mysql:8.0

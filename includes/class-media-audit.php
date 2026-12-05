@@ -423,15 +423,24 @@ class AI_Site_Connector_Media_Audit {
 	 */
 	public static function image_position( $content, $id, $relative ) {
 		$markers = array( 'wp-image-' . $id . '"', 'wp-image-' . $id . ' ', '"id":' . $id . ',', '"id":' . $id . '}' );
-		$stem    = '' !== $relative ? (string) preg_replace( '/\.[a-z0-9]+$/i', '', $relative ) : '';
-		if ( '' !== $stem ) {
-			$markers[] = $stem;
-		}
-		$at = false;
+		$at      = false;
 		foreach ( $markers as $marker ) {
 			$found = strpos( $content, $marker );
 			if ( false !== $found && ( false === $at || $found < $at ) ) {
 				$at = $found;
+			}
+		}
+		// The stored file, or one of its generated sizes (-300x200), edits
+		// (-e123) or -scaled/-rotated originals; anchored at both ends so a
+		// sibling upload such as image-1.png never matches image.png.
+		$stem = '' !== $relative ? (string) preg_replace( '/(?:-(?:scaled|rotated))?\.[a-z0-9]+$/i', '', $relative ) : '';
+		if ( '' !== $stem ) {
+			$pattern = '~(?<![A-Za-z0-9_.-])' . preg_quote( $stem, '~' ) . '(?:-(?:scaled|rotated))?(?:-e\d+)?(?:-\d+x\d+)?\.[a-z0-9]+(?![A-Za-z0-9_-])~i';
+			if ( preg_match( $pattern, $content, $match, PREG_OFFSET_CAPTURE ) ) {
+				$found = (int) $match[0][1];
+				if ( false === $at || $found < $at ) {
+					$at = $found;
+				}
 			}
 		}
 		if ( false === $at ) {

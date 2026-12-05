@@ -18,7 +18,7 @@ class MCPServerTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		// tools/list is built from the REST tools catalog (API-09).
-		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 	}
@@ -246,7 +246,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media' );
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
@@ -268,6 +268,8 @@ class MCPServerTest extends TestCase {
 		// Purging caches and adding media write, but never overwrite content.
 		$this->assertFalse( $this->tools()['wp_purge_cache']['annotations']['destructiveHint'] );
 		$this->assertFalse( $this->tools()['wp_upload_media']['annotations']['destructiveHint'] );
+		$this->assertFalse( $this->tools()['wp_upload_media_inline']['annotations']['destructiveHint'] );
+		$this->assertFalse( $this->tools()['wp_update_media_metadata']['annotations']['destructiveHint'] );
 	}
 
 	public function test_mcp_tools_are_built_from_the_rest_catalog(): void {

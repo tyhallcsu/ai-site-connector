@@ -821,12 +821,19 @@ class AI_Site_Connector_CLI {
 	 * [--all-items]
 	 * : Include attachments without issues.
 	 *
+	 * [--issue=<code>]
+	 * : Only list attachments with this issue, e.g. missing_alt.
+	 *
+	 * [--include-context]
+	 * : Add alt_context (image URLs, parent post, text around the image) to missing_alt items. Use with --format=json.
+	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *   wp ai-connector media-audit --user=admin --format=csv > media-audit.csv
+	 *   wp ai-connector media-audit --user=admin --issue=missing_alt --include-context --format=json
 	 */
 	public function media_audit( $args, $assoc ) {
 		self::require_user_context();
@@ -837,7 +844,9 @@ class AI_Site_Connector_CLI {
 				'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
 				'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 				'mime'        => isset( $assoc['mime'] ) ? (string) $assoc['mime'] : 'image',
-				'only_issues' => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-items', false ),
+				'only_issues'     => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-items', false ),
+				'issue'           => isset( $assoc['issue'] ) ? (string) $assoc['issue'] : '',
+				'include_context' => (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'include-context', false ),
 			)
 		);
 		if ( is_wp_error( $result ) ) {
@@ -1311,6 +1320,79 @@ class AI_Site_Connector_CLI {
 				'dry_run'               => empty( $assoc['apply'] ),
 				'expected_modified_gmt' => isset( $assoc['expected-modified-gmt'] ) ? (string) $assoc['expected-modified-gmt'] : '',
 				'text_diff'             => ! empty( $assoc['text-diff'] ),
+			)
+		);
+		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * Update alt text, title, caption or description of existing media.
+	 * Dry run by default; same service as POST /media/metadata and the
+	 * wp_update_media_metadata MCP tool.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<attachment_id>]
+	 * : Attachment ID (or use --items-file for many).
+	 *
+	 * [--alt=<text>]
+	 * : New alt text ("" removes it).
+	 *
+	 * [--title=<title>]
+	 * : New title.
+	 *
+	 * [--caption=<caption>]
+	 * : New caption.
+	 *
+	 * [--description=<description>]
+	 * : New description.
+	 *
+	 * [--items-file=<path>]
+	 * : JSON array of {attachment_id, alt_text?, title?, caption?, description?} (up to 100); "-" reads STDIN.
+	 *
+	 * [--apply]
+	 * : Write the change. Without it nothing is written.
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector update-media 123 --user=editor --alt="Red bicycle against a brick wall"
+	 *   wp ai-connector update-media --items-file=alt-text.json --user=editor --apply
+	 */
+	public function update_media( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		if ( isset( $assoc['items-file'] ) ) {
+			if ( isset( $args[0] ) ) {
+				WP_CLI::error( 'Use either <attachment_id> or --items-file, not both.' );
+			}
+			$path  = (string) $assoc['items-file'];
+			$raw   = '-' === $path ? file_get_contents( 'php://stdin' ) : ( is_readable( $path ) ? file_get_contents( $path ) : false ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file or STDIN chosen by the operator.
+			$items = false === $raw ? null : json_decode( (string) $raw, true );
+			if ( ! is_array( $items ) ) {
+				WP_CLI::error( sprintf( 'Cannot read a JSON array from --items-file %s.', $path ) );
+			}
+		} else {
+			$params = array( 'attachment_id' => isset( $args[0] ) ? (int) $args[0] : 0 );
+			$map    = array(
+				'alt'         => 'alt_text',
+				'title'       => 'title',
+				'caption'     => 'caption',
+				'description' => 'description',
+			);
+			foreach ( $map as $flag => $field ) {
+				if ( isset( $assoc[ $flag ] ) ) {
+					$params[ $field ] = (string) $assoc[ $flag ];
+				}
+			}
+			$items = AI_Site_Connector_REST_Controller::media_metadata_items( $params );
+		}
+		$result = AI_Site_Connector_Media::update_metadata(
+			array(
+				'items'   => $items,
+				'dry_run' => empty( $assoc['apply'] ),
 			)
 		);
 		self::print_content_result( $result, $format );

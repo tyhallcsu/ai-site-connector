@@ -60,7 +60,7 @@ asc_it(
 		$no_cli = array(
 			'export_media_manifest', 'export_page_content', 'export_recent_changes', 'export_site_manifest',
 			'list_plugins', 'list_themes', 'purge_cache', 'site_capability_report', 'site_info',
-			'upload_media', 'whoami',
+			'upload_media', 'upload_media_inline', 'whoami',
 		);
 		// WP-CLI commands for operators that are not agent tools.
 		$operator_cli = array(

@@ -89,8 +89,14 @@ class AI_Site_Connector_URL_Resolver {
 			return self::result( $input, (int) $page->ID, 'path' );
 		}
 
+		// Fall back to the last segment as a slug only when it can be the
+		// whole URL. A deeper path (a tag or category archive such as
+		// /tag/roofing/, or parents that do not exist) shows no single post,
+		// so a slug match there must also live at exactly that path, or an
+		// unrelated post sharing the last segment would be reported as found.
 		$segments = explode( '/', $path );
-		return self::by_slug( $input, (string) end( $segments ), 'slug' );
+		$require  = count( $segments ) > 1 ? $path : '';
+		return self::by_slug( $input, (string) end( $segments ), 'slug', $require );
 	}
 
 	/**
@@ -143,9 +149,11 @@ class AI_Site_Connector_URL_Resolver {
 	 * @param string $input      Original input.
 	 * @param string $slug       Slug.
 	 * @param string $matched_by How the slug was obtained.
+	 * @param string $at_path    When set, keep only posts whose permalink
+	 *                           path (relative to home) is exactly this.
 	 * @return array
 	 */
-	private static function by_slug( $input, $slug, $matched_by ) {
+	private static function by_slug( $input, $slug, $matched_by, $at_path = '' ) {
 		$slug = sanitize_title( rawurldecode( $slug ) );
 		if ( '' === $slug ) {
 			return self::not_found( $input, 'no_match' );
@@ -167,9 +175,13 @@ class AI_Site_Connector_URL_Resolver {
 		);
 		$readable = array();
 		foreach ( $ids as $id ) {
-			if ( self::can_read( (int) $id ) ) {
-				$readable[] = (int) $id;
+			if ( ! self::can_read( (int) $id ) ) {
+				continue;
 			}
+			if ( '' !== $at_path && self::site_path( (string) get_permalink( (int) $id ) ) !== $at_path ) {
+				continue;
+			}
+			$readable[] = (int) $id;
 		}
 		if ( ! $readable ) {
 			return self::not_found( $input, 'no_match' );

@@ -434,3 +434,16 @@ asc_it(
 		asc_assert_same( 400, $call['data']['status'], 'status' );
 	}
 );
+
+asc_it(
+	'self-test: WP_TRUSTED_PROXIES=true warns that X-Forwarded-For can be spoofed (SEC2-09)',
+	function () {
+		$names = array_column( AI_Site_Connector_Diagnostics::self_test()['checks'], 'name' );
+		asc_assert( in_array( 'trusted_proxies', $names, true ), 'trusted_proxies check missing from self-test' );
+		$any = AI_Site_Connector_Diagnostics::trusted_proxies_check( true );
+		asc_assert_same( 'warn', $any['status'], 'true must warn' );
+		asc_assert( false !== strpos( $any['message'], 'comma-separated list' ), 'warning does not recommend a named list' );
+		asc_assert_same( 'pass', AI_Site_Connector_Diagnostics::trusted_proxies_check( '10.0.0.1,10.0.0.2' )['status'], 'named list' );
+		asc_assert_same( 'pass', AI_Site_Connector_Diagnostics::trusted_proxies_check( null )['status'], 'undefined' );
+	}
+);

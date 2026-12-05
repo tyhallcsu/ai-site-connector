@@ -239,4 +239,19 @@ class PermissionsTest extends TestCase {
 		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['update_options']['reserved'] );
 		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['destructive_operations']['reserved'] );
 	}
+
+	/** SEC2-09: a bare true is the spoofable "any peer" mode. */
+	public function test_trusted_proxies_mode(): void {
+		$mode = array( \AI_Site_Connector_Permissions::class, 'trusted_proxies_mode' );
+		$this->assertSame( 'off', $mode( null ) );
+		$this->assertSame( 'off', $mode( false ) );
+		$this->assertSame( 'off', $mode( '' ) );
+		$this->assertSame( 'any', $mode( true ) );
+		$this->assertSame( 'any', $mode( 1 ) );
+		$this->assertSame( 'any', $mode( 'true' ) );
+		$this->assertSame( 'any', $mode( ' Yes ' ) );
+		$this->assertSame( 'named', $mode( '10.0.0.1, 10.0.0.0/8' ) );
+		$this->assertSame( 'named', $mode( array( '203.0.113.7' ) ) );
+		$this->assertSame( 'off', $mode( ' , ' ) );
+	}
 }

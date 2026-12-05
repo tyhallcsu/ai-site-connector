@@ -27,9 +27,9 @@ class AI_Site_Connector_App_Password_Resolver {
 	/**
 	 * Per-request cache. Reset on each request via PHP's normal globals lifecycle.
 	 *
-	 * @var array{resolved:bool, uuid:?string}
+	 * @var array{resolved:bool, uuid:?string, app_id:string}
 	 */
-	private static $cache = array( 'resolved' => false, 'uuid' => null );
+	private static $cache = array( 'resolved' => false, 'uuid' => null, 'app_id' => '' );
 
 	public static function register_hooks() {
 		add_action( 'application_password_did_authenticate', array( __CLASS__, 'capture_uuid' ), 10, 2 );
@@ -41,7 +41,11 @@ class AI_Site_Connector_App_Password_Resolver {
 	public static function capture_uuid( $user, $item ) {
 		unset( $user );
 		if ( is_array( $item ) && ! empty( $item['uuid'] ) ) {
-			self::$cache = array( 'resolved' => true, 'uuid' => (string) $item['uuid'] );
+			self::$cache = array(
+				'resolved' => true,
+				'uuid'     => (string) $item['uuid'],
+				'app_id'   => isset( $item['app_id'] ) ? (string) $item['app_id'] : '',
+			);
 		}
 	}
 
@@ -62,9 +66,20 @@ class AI_Site_Connector_App_Password_Resolver {
 	}
 
 	/**
+	 * app_id of the Application Password used for this request ('' when none
+	 * or when the password has no app_id). Plugin-minted passwords carry
+	 * 'ai-site-connector'.
+	 *
+	 * @return string
+	 */
+	public static function current_app_id() {
+		return null === self::current_uuid() ? '' : (string) self::$cache['app_id'];
+	}
+
+	/**
 	 * For tests and the daily sweep cron — clear the per-request cache.
 	 */
 	public static function reset_cache() {
-		self::$cache = array( 'resolved' => false, 'uuid' => null );
+		self::$cache = array( 'resolved' => false, 'uuid' => null, 'app_id' => '' );
 	}
 }

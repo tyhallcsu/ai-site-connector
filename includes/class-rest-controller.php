@@ -101,6 +101,14 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
+		// Kill switch / read-only mode for AI credentials on core routes (SEC2-01).
+		$check = AI_Site_Connector_Permissions::require_core_switches(
+			(string) $request->get_route(),
+			(string) $request->get_method()
+		);
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		return $result;
 	}
 

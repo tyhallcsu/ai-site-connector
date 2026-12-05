@@ -104,6 +104,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify advertised WordPress compatibility
+        run: |
+          python -m pip install -r tests/ci/requirements.txt
+          python tests/ci/check-tested-wordpress.py
+
       - name: Required files exist
         run: |
           set -e
@@ -353,7 +362,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        wp: ['5.6', '6.5', '6.8', '6.9', '7.0']
+        wp: ['5.6', '6.5', '6.8', '6.9', '7.0', '7.1']
         php: ['8.0']
         include:
           # Exercise the declared WordPress and PHP minimum together.

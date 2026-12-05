@@ -11,6 +11,11 @@
  *           of the plugin.
  *
  * Supported MCP methods: `initialize`, `tools/list`, `tools/call`, `ping`.
+ * GET (an SSE stream) and DELETE (session termination) get 405 with
+ * Allow: POST, as Streamable HTTP asks of servers without them. A request
+ * whose Origin header is not this site (or an origin added with the
+ * ai_site_connector_mcp_allowed_origins filter) gets 403, against DNS
+ * rebinding (API-28).
  * Notifications (messages without an id, e.g. notifications/initialized)
  * and client responses are acknowledged with 202 Accepted and no body.
  * The protocol version requested in `initialize` is echoed back when it is
@@ -112,15 +117,104 @@ class AI_Site_Connector_MCP_Server {
 					// We just require an authenticated user with REST access.
 					'permission_callback' => array( __CLASS__, 'permission' ),
 				),
+				array(
+					// No server-to-client SSE stream and no sessions to end.
+					'methods'             => array( 'GET', 'DELETE' ),
+					'callback'            => array( __CLASS__, 'method_not_allowed' ),
+					'permission_callback' => array( __CLASS__, 'permission' ),
+					'summary'             => 'Not supported: 405 (no SSE stream, no sessions)',
+				),
 			)
 		);
 	}
 
-	public static function permission() {
+	/**
+	 * GET and DELETE on the MCP endpoint: 405 with Allow: POST.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function method_not_allowed() {
+		$res = new WP_REST_Response(
+			array(
+				'code'    => 'asc_mcp_method_not_allowed',
+				'message' => 'This MCP endpoint accepts POST only: it offers no SSE stream (GET) and no sessions to terminate (DELETE).',
+				'data'    => array( 'status' => 405 ),
+			),
+			405
+		);
+		$res->header( 'Allow', 'POST' );
+		return $res;
+	}
+
+	/**
+	 * Whether a request's Origin header may reach the MCP endpoint: absent
+	 * (non-browser clients), or one of this site's own origins, or one added
+	 * with the ai_site_connector_mcp_allowed_origins filter.
+	 *
+	 * @param string|null $origin Origin header value.
+	 * @return bool
+	 */
+	public static function origin_allowed( $origin ) {
+		if ( null === $origin || '' === trim( (string) $origin ) ) {
+			return true;
+		}
+		$wanted = self::normalize_origin( $origin );
+		if ( '' === $wanted ) {
+			// "null" (sandboxed frames, file://) and anything unparsable.
+			return false;
+		}
+		$allowed = array();
+		foreach ( array( home_url(), site_url() ) as $url ) {
+			$allowed[] = self::normalize_origin( $url );
+		}
+		/**
+		 * Extra browser origins allowed to call the MCP endpoint, e.g. a
+		 * web-based MCP client on another host. Requests without an Origin
+		 * header (desktop and server clients) are never affected.
+		 *
+		 * @param string[] $origins Origins such as https://client.example.com.
+		 */
+		foreach ( (array) apply_filters( 'ai_site_connector_mcp_allowed_origins', array() ) as $extra ) {
+			$allowed[] = self::normalize_origin( $extra );
+		}
+		return in_array( $wanted, array_filter( $allowed ), true );
+	}
+
+	/**
+	 * scheme://host[:port] in lowercase, with the default port dropped;
+	 * '' when the value has no http(s) scheme and host.
+	 *
+	 * @param mixed $url URL or origin.
+	 * @return string
+	 */
+	private static function normalize_origin( $url ) {
+		$parts = is_string( $url ) ? wp_parse_url( trim( $url ) ) : false;
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+			return '';
+		}
+		$scheme = strtolower( $parts['scheme'] );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true ) ) {
+			return '';
+		}
+		$port = isset( $parts['port'] ) ? (int) $parts['port'] : 0;
+		if ( ( 'http' === $scheme && 80 === $port ) || ( 'https' === $scheme && 443 === $port ) ) {
+			$port = 0;
+		}
+		return $scheme . '://' . strtolower( $parts['host'] ) . ( $port ? ':' . $port : '' );
+	}
+
+	/**
+	 * @param WP_REST_Request|null $request Request (null in older callers).
+	 * @return true|WP_Error
+	 */
+	public static function permission( $request = null ) {
 		// Defence in depth behind the REST gate: several MCP tools dispatch
 		// straight to core /wp/v2 routes.
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
 			return new WP_Error( 'ai_site_connector_disabled', __( 'AI Site Connector is disabled on this site by an administrator.', 'ai-site-connector' ), array( 'status' => 503 ) );
+		}
+		if ( $request instanceof WP_REST_Request && ! self::origin_allowed( $request->get_header( 'origin' ) ) ) {
+			return new WP_Error( 'asc_mcp_origin_forbidden', __( 'This Origin may not call the MCP endpoint.', 'ai-site-connector' ), array( 'status' => 403 ) );
 		}
 		if ( ! is_user_logged_in() ) {
 			return new WP_Error( 'rest_forbidden', __( 'MCP requires authentication (Basic Auth with an Application Password).', 'ai-site-connector' ), array( 'status' => 401 ) );
@@ -219,8 +313,40 @@ class AI_Site_Connector_MCP_Server {
 			'capabilities'    => array(
 				'tools' => array( 'listChanged' => false ),
 			),
-			'instructions'    => 'WordPress site exposed via AI Site Connector. Use tools/list to discover available operations.',
+			'instructions'    => self::instructions(),
 		);
+	}
+
+	/**
+	 * initialize instructions (API-35): which site this is, whether this
+	 * credential can write at all, and the dry-run-then-apply flow, so an
+	 * agent does not have to discover them by trial and error.
+	 *
+	 * @return string
+	 */
+	public static function instructions() {
+		$lines = array();
+		$name  = function_exists( 'get_bloginfo' ) ? html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' ) : '';
+		$name  = trim( (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $name ) );
+		$name  = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
+		$url   = function_exists( 'home_url' ) ? home_url( '/' ) : '';
+		if ( '' !== $name || '' !== $url ) {
+			$lines[] = trim( sprintf( 'WordPress site "%s" %s', '' !== $name ? $name : $url, '' !== $name && '' !== $url ? '(' . $url . ')' : '' ) ) . ', exposed via AI Site Connector.';
+		} else {
+			$lines[] = 'WordPress site exposed via AI Site Connector.';
+		}
+		$lines[] = 'Use tools/list to discover operations; a tool this credential cannot use is marked UNAVAILABLE (or DRY RUNS ONLY) in its description and _meta.';
+		if ( class_exists( 'AI_Site_Connector_Permissions' ) && function_exists( 'rest_get_server' ) ) {
+			if ( AI_Site_Connector_Permissions::is_read_only() ) {
+				$lines[] = 'READ-ONLY MODE is on for this site: every write tool is refused and content updates only dry-run. Do not retry writes; an administrator must turn read-only mode off.';
+			} elseif ( ! AI_Site_Connector_Permissions::can( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ) ) {
+				$lines[] = 'Content writes are off for this credential (write_content permission): wp_update_content and wp_rollback_content only dry-run, and wp_create_post and wp_update_post are refused.';
+			}
+		}
+		$lines[] = 'Safe edit flow: read with wp_get_post (content.raw keeps block markup); preview with wp_update_content, whose dry_run defaults to true and returns a diff; apply by repeating the same call with dry_run=false, which returns a snapshot_id; undo with wp_rollback_content. Prefer wp_update_content to the legacy wp_update_post. Look up term ids with wp_list_terms rather than guessing.';
+		$lines[] = 'Writes that create something (wp_create_post, wp_upload_media) accept an idempotency_key: send a fresh UUID per intended write and reuse it when retrying a timed-out call, so the retry cannot create a duplicate.';
+		$lines[] = 'Errors come back as isError results with status, code, message and, when known, data naming the field that failed.';
+		return implode( "\n", $lines );
 	}
 
 	/**
@@ -404,14 +530,18 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_create_post',
 				'title'        => 'Create post',
-				'description'  => 'Create a post. Required: title, content. Optional: status (default draft), post_type (default post; any REST-enabled type; unknown types are rejected). Writes immediately (no dry run). Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
+				'description'  => 'Create a post. Required: title, content. Optional: status (default draft), post_type (default post; any REST-enabled type; unknown types are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
 						'title'     => array( 'type' => 'string' ),
 						'content'   => array( 'type' => 'string' ),
-						'status'    => array( 'type' => 'string' ),
-						'post_type' => array( 'type' => 'string' ),
+						'status'          => array( 'type' => 'string' ),
+						'post_type'       => array( 'type' => 'string' ),
+						'idempotency_key' => array(
+							'type'      => 'string',
+							'maxLength' => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						),
 					),
 					'required'   => array( 'title', 'content' ),
 				),
@@ -492,7 +622,9 @@ class AI_Site_Connector_MCP_Server {
 			$content = self::dispatch_tool( $tool, $args );
 		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 			// Tool-level failure (denied, invalid input): per the MCP spec this
-			// is a successful JSON-RPC result carrying isError=true.
+			// is a successful JSON-RPC result carrying isError=true. Audited
+			// too, so repeated refused attempts are visible (API-31).
+			self::audit_tool_error( $name, $args, $e->payload );
 			return new WP_REST_Response(
 				self::jsonrpc_result(
 					$id,
@@ -515,29 +647,105 @@ class AI_Site_Connector_MCP_Server {
 			// service must still produce a JSON-RPC response and an audit row.
 			AI_Site_Connector_Audit_Log::record(
 				'mcp_tool_failed',
-				array( 'message' => sprintf(
-					/* translators: 1: tool name, 2: error. */
-					__( 'MCP tool %1$s failed: %2$s', 'ai-site-connector' ),
-					$name,
-					get_class( $e ) . ': ' . $e->getMessage()
-				) )
+				array(
+					'message' => sprintf(
+						/* translators: 1: tool name, 2: error. */
+						__( 'MCP tool %1$s failed: %2$s', 'ai-site-connector' ),
+						$name,
+						get_class( $e ) . ': ' . $e->getMessage()
+					),
+					'tool'    => $name,
+					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				)
 			);
 			// PHP Errors can carry paths and internals; only Exceptions keep their message.
 			$message = $e instanceof Exception ? $e->getMessage() : 'internal error (' . get_class( $e ) . ')';
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'Tool error: ' . $message ), 200 );
 		}
 
+		$target = self::audit_target( $args, $content );
 		AI_Site_Connector_Audit_Log::record(
 			'mcp_tool_called',
-			array( 'message' => sprintf(
-				/* translators: 1: tool name, 2: arg count. */
-				__( 'MCP tool %1$s called with %2$d args.', 'ai-site-connector' ),
-				$name,
-				count( $args )
-			) )
+			array(
+				'message'     => sprintf(
+					/* translators: 1: tool name, 2: arg count. */
+					__( 'MCP tool %1$s called with %2$d args.', 'ai-site-connector' ),
+					$name,
+					count( $args )
+				),
+				'tool'        => $name,
+				'status'      => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
+				'target_type' => $target[0],
+				'target_id'   => $target[1],
+			)
 		);
 
 		return new WP_REST_Response( self::jsonrpc_result( $id, self::tool_result( $content ) ), 200 );
+	}
+
+	/**
+	 * Audit a tool call that ended in an isError result: refusals
+	 * (401/403) as mcp_tool_denied, anything else as mcp_tool_error.
+	 * Argument values are not stored, only their names.
+	 *
+	 * @param string $name    Tool name.
+	 * @param array  $args    Arguments as received.
+	 * @param array  $payload Tool error payload {status, code, message, ...}.
+	 */
+	private static function audit_tool_error( $name, array $args, array $payload ) {
+		$status = isset( $payload['status'] ) ? (int) $payload['status'] : 0;
+		$code   = isset( $payload['code'] ) ? (string) $payload['code'] : 'error';
+		$denied = in_array( $status, array( 401, 403 ), true );
+		$target = self::audit_target( $args, null );
+		AI_Site_Connector_Audit_Log::record(
+			$denied ? 'mcp_tool_denied' : 'mcp_tool_error',
+			array(
+				'message'     => sprintf(
+					/* translators: 1: tool name, 2: error code, 3: HTTP status. */
+					__( 'MCP tool %1$s returned an error: %2$s (%3$d).', 'ai-site-connector' ),
+					$name,
+					$code,
+					$status
+				),
+				'summary'     => isset( $payload['message'] ) ? (string) $payload['message'] : '',
+				'tool'        => $name,
+				'status'      => $denied ? AI_Site_Connector_Audit_Log::STATUS_DENIED : AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				'target_type' => $target[0],
+				'target_id'   => $target[1],
+				'meta'        => array(
+					'code'      => $code,
+					'http'      => $status,
+					'reason'    => isset( $payload['reason'] ) ? (string) $payload['reason'] : '',
+					'arguments' => array_map( 'sanitize_key', array_slice( array_map( 'strval', array_keys( $args ) ), 0, 50 ) ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * The post an MCP call acted on, for the audit row: the id / post_id
+	 * argument, or the id a write tool created (wp_create_post,
+	 * wp_upload_media).
+	 *
+	 * @param array $args    Arguments.
+	 * @param mixed $content Tool result, or null.
+	 * @return array{0:string,1:int} target_type, target_id ('' and 0 when none).
+	 */
+	private static function audit_target( array $args, $content ) {
+		foreach ( array( 'id', 'post_id' ) as $key ) {
+			if ( isset( $args[ $key ] ) && is_scalar( $args[ $key ] ) && (int) $args[ $key ] > 0 ) {
+				return array( 'post', (int) $args[ $key ] );
+			}
+		}
+		if ( is_array( $content ) ) {
+			if ( isset( $content['attachment_id'] ) && (int) $content['attachment_id'] > 0 ) {
+				return array( 'attachment', (int) $content['attachment_id'] );
+			}
+			if ( isset( $content['id'] ) && is_int( $content['id'] ) && $content['id'] > 0 ) {
+				return array( 'post', $content['id'] );
+			}
+		}
+		return array( '', 0 );
 	}
 
 	/**
@@ -659,16 +867,23 @@ class AI_Site_Connector_MCP_Server {
 				return self::get_post( self::post_type_route( $pt ) . '/' . $id );
 			case 'wp_create_post':
 				self::require_write_content();
-				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
-				return self::dispatch(
-					'POST',
-					self::post_type_route( $pt ),
-					array(
-						'title'   => isset( $args['title'] ) ? (string) $args['title'] : '',
-						'content' => isset( $args['content'] ) ? (string) $args['content'] : '',
-						'status'  => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'draft',
-					)
+				$pt    = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
+				$route = self::post_type_route( $pt );
+				$body  = array(
+					'title'   => isset( $args['title'] ) ? (string) $args['title'] : '',
+					'content' => isset( $args['content'] ) ? (string) $args['content'] : '',
+					'status'  => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'draft',
 				);
+				// A retried call with the same key returns the first post (FEAT-23).
+				$created = AI_Site_Connector_Idempotency::run(
+					'mcp:wp_create_post',
+					isset( $args['idempotency_key'] ) ? (string) $args['idempotency_key'] : '',
+					array_merge( $body, array( 'route' => $route ) ),
+					function () use ( $route, $body ) {
+						return self::dispatch( 'POST', $route, $body );
+					}
+				);
+				return is_wp_error( $created ) ? self::checked_data( $created ) : $created;
 			case 'wp_update_post':
 				self::require_write_content();
 				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
@@ -875,23 +1090,44 @@ class AI_Site_Connector_MCP_Server {
 				array(
 					'code'    => $resp->get_error_code(),
 					'message' => $resp->get_error_message(),
+					'data'    => $err_data,
 				),
 				is_array( $err_data ) && isset( $err_data['status'] ) ? (int) $err_data['status'] : 500
 			);
 		}
 		$data = $resp->get_data();
 		if ( $resp->get_status() >= 400 ) {
+			$payload = array(
+				'status'  => (int) $resp->get_status(),
+				'code'    => is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : 'error',
+				'message' => is_array( $data ) && isset( $data['message'] ) ? (string) $data['message'] : 'Request failed.',
+			);
+			$detail  = is_array( $data ) ? self::error_detail( isset( $data['data'] ) ? $data['data'] : null ) : array();
+			if ( $detail ) {
+				// Which field failed and why (param, params, details, reason, ...),
+				// as REST and WP-CLI already show it (QAL-03).
+				$payload['data'] = $detail;
+			}
 			// The payload is JSON-encoded into the MCP result, never echoed as HTML.
 			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
-			throw new AI_Site_Connector_MCP_Tool_Error(
-				array(
-					'status'  => (int) $resp->get_status(),
-					'code'    => is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : 'error',
-					'message' => is_array( $data ) && isset( $data['message'] ) ? (string) $data['message'] : 'Request failed.',
-				)
-			);
+			throw new AI_Site_Connector_MCP_Tool_Error( $payload );
 			// phpcs:enable
 		}
+		return $data;
+	}
+
+	/**
+	 * The detail of a REST error's `data` member, without the status that
+	 * the payload already carries.
+	 *
+	 * @param mixed $data WP_Error data / REST error `data`.
+	 * @return array Empty when there is nothing beyond the status.
+	 */
+	public static function error_detail( $data ) {
+		if ( ! is_array( $data ) ) {
+			return array();
+		}
+		unset( $data['status'] );
 		return $data;
 	}
 

@@ -18,7 +18,7 @@ class MCPServerTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		// tools/list is built from the REST tools catalog (API-09).
-		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 	}
@@ -314,5 +314,80 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( $invalid, \AI_Site_Connector_MCP_Server::allow_invalid_json( $invalid, array(), $other ) );
 		$forbidden = new \WP_Error( 'rest_forbidden', 'No.' );
 		$this->assertSame( $forbidden, \AI_Site_Connector_MCP_Server::allow_invalid_json( $forbidden, array(), $mcp ) );
+	}
+	/**
+	 * @param \WP_REST_Response|\WP_Error $resp Route result.
+	 * @return array Tool error payload.
+	 */
+	private function tool_error_payload( $resp ): array {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'checked_data' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		try {
+			$m->invoke( null, $resp );
+		} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+			return $e->payload;
+		}
+		$this->fail( 'no tool error was thrown' );
+	}
+
+	public function test_tool_errors_keep_the_rest_error_detail(): void {
+		// rest_invalid_param from core argument validation (QAL-03).
+		$core = $this->tool_error_payload(
+			new \WP_REST_Response(
+				array(
+					'code'    => 'rest_invalid_param',
+					'message' => 'Invalid parameter(s): limit',
+					'data'    => array( 'status' => 400, 'params' => array( 'limit' => 'limit must be between 1 and 200.' ) ),
+				),
+				400
+			)
+		);
+		$this->assertSame( 400, $core['status'] );
+		$this->assertSame( 'rest_invalid_param', $core['code'] );
+		$this->assertSame( array( 'params' => array( 'limit' => 'limit must be between 1 and 200.' ) ), $core['data'] );
+
+		// A plugin service WP_Error returned unconverted (WordPress < 5.7 path).
+		$plugin = $this->tool_error_payload( new \WP_Error( 'asc_invalid_param', 'Unsupported post_type: nope.', array( 'status' => 400, 'param' => 'post_type' ) ) );
+		$this->assertSame( 'asc_invalid_param', $plugin['code'] );
+		$this->assertSame( array( 'param' => 'post_type' ), $plugin['data'] );
+
+		// Nothing beyond the status: no empty data member.
+		$plain = $this->tool_error_payload( new \WP_REST_Response( array( 'code' => 'rest_post_invalid_id', 'message' => 'Invalid post ID.', 'data' => array( 'status' => 404 ) ), 404 ) );
+		$this->assertArrayNotHasKey( 'data', $plain );
+	}
+	public function test_get_and_delete_answer_405_with_allow_post(): void {
+		$res = \AI_Site_Connector_MCP_Server::method_not_allowed();
+		$this->assertSame( 405, $res->get_status() );
+		$this->assertSame( 'POST', $res->headers['Allow'] );
+		$this->assertSame( 'asc_mcp_method_not_allowed', $res->get_data()['code'] );
+	}
+
+	public function test_origin_is_checked_against_the_site_and_the_allow_filter(): void {
+		WP_Mock::userFunction( 'site_url', array( 'return' => 'https://example.com/wp' ) );
+		WP_Mock::onFilter( 'ai_site_connector_mcp_allowed_origins' )->with( array() )->reply( array( 'https://client.example.org:8443' ) );
+
+		// No Origin: desktop and server clients.
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( null ) );
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( '' ) );
+		// The site itself, any case, default port spelled out.
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://example.com' ) );
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( 'HTTPS://Example.COM:443' ) );
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://client.example.org:8443' ) );
+		// DNS rebinding and other foreign pages.
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'http://example.com' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://example.com:8443' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://attacker.example.net' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://example.com.attacker.example.net' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://client.example.org' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'null' ) );
+	}
+	public function test_initialize_instructions_name_the_site_and_the_safe_write_flow(): void {
+		$text = $this->request( 'initialize', array( 'protocolVersion' => '2025-06-18' ) )->get_data()['result']['instructions'];
+		$this->assertStringContainsString( 'https://example.com/', $text );
+		$this->assertStringContainsString( 'dry_run=false', $text );
+		$this->assertStringContainsString( 'wp_rollback_content', $text );
+		$this->assertStringContainsString( 'UNAVAILABLE', $text );
 	}
 }

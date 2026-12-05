@@ -105,27 +105,31 @@ class AI_Site_Connector_Cache {
 		}
 
 		if ( $opts['litespeed'] ) {
-			$done = false;
-			if ( class_exists( 'LiteSpeed_Cache_API' ) && method_exists( 'LiteSpeed_Cache_API', 'purge_all' ) ) {
-				LiteSpeed_Cache_API::purge_all();
-				$done = true;
-			} elseif ( class_exists( '\LiteSpeed\Purge' ) && method_exists( '\LiteSpeed\Purge', 'purge_all' ) ) {
-				\LiteSpeed\Purge::purge_all();
-				$done = true;
-			} elseif ( has_action( 'litespeed_purge_all' ) ) {
-				do_action( 'litespeed_purge_all' );
-				$done = true;
+			// The broad purge_all API can also flush shared Redis/Memcached.
+			$callback = array( '\\LiteSpeed\\Purge', 'purge_all_lscache' );
+			if ( $opts['object'] && true === $opts['object_global'] ) {
+				if ( is_callable( array( 'LiteSpeed_Cache_API', 'purge_all' ) ) ) {
+					$callback = array( 'LiteSpeed_Cache_API', 'purge_all' );
+				} elseif ( is_callable( array( '\\LiteSpeed\\Purge', 'purge_all' ) ) ) {
+					$callback = array( '\\LiteSpeed\\Purge', 'purge_all' );
+				} elseif ( false !== has_action( 'litespeed_purge_all' ) ) {
+					$callback = static function () { do_action( 'litespeed_purge_all' ); };
+				}
 			}
-			$report[ $done ? 'purged' : 'skipped' ][] = 'litespeed';
+			if ( ! is_callable( $callback ) && ( class_exists( 'LiteSpeed_Cache_API' ) || false !== has_action( 'litespeed_purge_all' ) ) ) {
+				$report['warnings'][] = 'LiteSpeed purge skipped: this version has no safe page-cache API. A broad purge requires object=true and object_global=true.';
+			}
+			self::purge_adapter( 'litespeed', $callback, array(), $report );
 		}
 
 		if ( $opts['w3tc'] ) {
-			if ( function_exists( 'w3tc_flush_all' ) ) {
-				w3tc_flush_all();
-				$report['purged'][] = 'w3_total_cache';
-			} else {
-				$report['skipped'][] = 'w3_total_cache';
+			// Keep object storage under the object_global opt-in, even when W3TC
+			// is installed. Its flush_all routine also clears object/database caches.
+			$callback = $opts['object'] && true === $opts['object_global'] ? 'w3tc_flush_all' : 'w3tc_flush_posts';
+			if ( ! is_callable( $callback ) && 'w3tc_flush_posts' === $callback ) {
+				$callback = 'w3tc_pgcache_flush';
 			}
+			self::purge_adapter( 'w3_total_cache', $callback, array(), $report );
 		}
 
 		if ( $opts['elementor'] ) {

@@ -173,4 +173,36 @@ class CacheTest extends TestCase {
 		return array( array( false ), array( 'error' ), array( 'exception' ), array( array( 'response' => array( 'code' => 503 ) ) ) );
 	}
 
+	public function test_litespeed_defaults_to_page_only_even_when_object_layer_disabled(): void {
+		$cache = \Mockery::mock( 'alias:LiteSpeed\\Purge' );
+		$cache->shouldReceive( 'purge_all_lscache' )->once()->withNoArgs()->andReturnNull();
+		$cache->shouldNotReceive( 'purge_all' );
+		$this->assertSame( array( 'litespeed' ), $this->purge( array( 'object' => false, 'litespeed' => true ) )['purged'] );
+	}
+
+	public function test_legacy_litespeed_cannot_bypass_object_cache_opt_in(): void {
+		$cache = \Mockery::mock( 'alias:LiteSpeed_Cache_API' );
+		$cache->shouldNotReceive( 'purge_all' );
+		WP_Mock::userFunction( 'has_action', array( 'return' => 10 ) );
+		$result = $this->purge( array( 'object' => false, 'litespeed' => true ) );
+		$this->assertSame( array(), $result['purged'] );
+		$this->assertContains( 'litespeed', $result['skipped'] );
+		$this->assertNotEmpty( $result['warnings'] );
+	}
+
+	public function test_w3tc_defaults_to_page_only(): void {
+		WP_Mock::userFunction( 'w3tc_flush_posts', array( 'times' => 1, 'return' => true ) );
+		WP_Mock::userFunction( 'w3tc_flush_all', array( 'times' => 0 ) );
+		$this->assertSame( array( 'w3_total_cache' ), $this->purge( array( 'object' => false, 'w3tc' => true ) )['purged'] );
+	}
+
+	public function test_broad_plugin_purges_require_explicit_global_opt_in(): void {
+		$cache = \Mockery::mock( 'alias:LiteSpeed_Cache_API' );
+		$cache->shouldReceive( 'purge_all' )->once()->withNoArgs()->andReturnNull();
+		WP_Mock::userFunction( 'wp_cache_flush', array( 'times' => 1, 'return' => true ) );
+		WP_Mock::userFunction( 'w3tc_flush_all', array( 'times' => 1, 'return' => true ) );
+		$result = $this->purge( array( 'object_global' => true, 'litespeed' => true, 'w3tc' => true ) );
+		$this->assertSame( array( 'object_cache', 'litespeed', 'w3_total_cache' ), $result['purged'] );
+	}
+
 }

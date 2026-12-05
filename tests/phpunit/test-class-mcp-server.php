@@ -357,4 +357,30 @@ class MCPServerTest extends TestCase {
 		$plain = $this->tool_error_payload( new \WP_REST_Response( array( 'code' => 'rest_post_invalid_id', 'message' => 'Invalid post ID.', 'data' => array( 'status' => 404 ) ), 404 ) );
 		$this->assertArrayNotHasKey( 'data', $plain );
 	}
+	public function test_get_and_delete_answer_405_with_allow_post(): void {
+		$res = \AI_Site_Connector_MCP_Server::method_not_allowed();
+		$this->assertSame( 405, $res->get_status() );
+		$this->assertSame( 'POST', $res->headers['Allow'] );
+		$this->assertSame( 'asc_mcp_method_not_allowed', $res->get_data()['code'] );
+	}
+
+	public function test_origin_is_checked_against_the_site_and_the_allow_filter(): void {
+		WP_Mock::userFunction( 'site_url', array( 'return' => 'https://example.com/wp' ) );
+		WP_Mock::onFilter( 'ai_site_connector_mcp_allowed_origins' )->with( array() )->reply( array( 'https://client.example.org:8443' ) );
+
+		// No Origin: desktop and server clients.
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( null ) );
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( '' ) );
+		// The site itself, any case, default port spelled out.
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://example.com' ) );
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( 'HTTPS://Example.COM:443' ) );
+		$this->assertTrue( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://client.example.org:8443' ) );
+		// DNS rebinding and other foreign pages.
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'http://example.com' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://example.com:8443' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://attacker.example.net' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://example.com.attacker.example.net' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://client.example.org' ) );
+		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'null' ) );
+	}
 }

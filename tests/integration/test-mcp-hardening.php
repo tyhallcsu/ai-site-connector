@@ -79,3 +79,37 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp hardening: GET and DELETE get 405 with Allow: POST; a foreign Origin gets 403 (API-28)',
+	function () {
+		foreach ( array( 'GET', 'DELETE' ) as $method ) {
+			$res = asc_it_response( rest_do_request( new WP_REST_Request( $method, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ) ) );
+			asc_assert_same( 405, $res->get_status(), $method . ' status' );
+			$headers = $res->get_headers();
+			asc_assert_same( 'POST', isset( $headers['Allow'] ) ? $headers['Allow'] : null, $method . ' Allow header' );
+		}
+
+		$ping = array( 'jsonrpc' => '2.0', 'id' => 'o1', 'method' => 'ping' );
+		$evil = asc_it_mcp_raw( $ping, array( 'Origin' => 'https://rebind.example.net' ) );
+		asc_assert_same( 403, $evil->get_status(), 'foreign origin status' );
+		asc_assert_same( 'asc_mcp_origin_forbidden', $evil->get_data()['code'], 'foreign origin code' );
+
+		$parts = wp_parse_url( home_url() );
+		$own   = $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+		asc_assert_same( 200, asc_it_mcp_raw( $ping, array( 'Origin' => $own ) )->get_status(), 'own origin refused' );
+		asc_assert_same( 200, asc_it_mcp_raw( $ping )->get_status(), 'request without Origin refused' );
+
+		$extra = function () {
+			return array( 'https://client.example.org' );
+		};
+		$res = asc_it_with_filter(
+			'ai_site_connector_mcp_allowed_origins',
+			$extra,
+			function () use ( $ping ) {
+				return asc_it_mcp_raw( $ping, array( 'Origin' => 'https://client.example.org' ) );
+			}
+		);
+		asc_assert_same( 200, $res->get_status(), 'filter-allowed origin refused' );
+	}
+);

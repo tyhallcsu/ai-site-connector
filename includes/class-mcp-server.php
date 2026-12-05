@@ -11,6 +11,11 @@
  *           of the plugin.
  *
  * Supported MCP methods: `initialize`, `tools/list`, `tools/call`, `ping`.
+ * GET (an SSE stream) and DELETE (session termination) get 405 with
+ * Allow: POST, as Streamable HTTP asks of servers without them. A request
+ * whose Origin header is not this site (or an origin added with the
+ * ai_site_connector_mcp_allowed_origins filter) gets 403, against DNS
+ * rebinding (API-28).
  * Notifications (messages without an id, e.g. notifications/initialized)
  * and client responses are acknowledged with 202 Accepted and no body.
  * The protocol version requested in `initialize` is echoed back when it is
@@ -112,15 +117,104 @@ class AI_Site_Connector_MCP_Server {
 					// We just require an authenticated user with REST access.
 					'permission_callback' => array( __CLASS__, 'permission' ),
 				),
+				array(
+					// No server-to-client SSE stream and no sessions to end.
+					'methods'             => array( 'GET', 'DELETE' ),
+					'callback'            => array( __CLASS__, 'method_not_allowed' ),
+					'permission_callback' => array( __CLASS__, 'permission' ),
+					'summary'             => 'Not supported: 405 (no SSE stream, no sessions)',
+				),
 			)
 		);
 	}
 
-	public static function permission() {
+	/**
+	 * GET and DELETE on the MCP endpoint: 405 with Allow: POST.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function method_not_allowed() {
+		$res = new WP_REST_Response(
+			array(
+				'code'    => 'asc_mcp_method_not_allowed',
+				'message' => 'This MCP endpoint accepts POST only: it offers no SSE stream (GET) and no sessions to terminate (DELETE).',
+				'data'    => array( 'status' => 405 ),
+			),
+			405
+		);
+		$res->header( 'Allow', 'POST' );
+		return $res;
+	}
+
+	/**
+	 * Whether a request's Origin header may reach the MCP endpoint: absent
+	 * (non-browser clients), or one of this site's own origins, or one added
+	 * with the ai_site_connector_mcp_allowed_origins filter.
+	 *
+	 * @param string|null $origin Origin header value.
+	 * @return bool
+	 */
+	public static function origin_allowed( $origin ) {
+		if ( null === $origin || '' === trim( (string) $origin ) ) {
+			return true;
+		}
+		$wanted = self::normalize_origin( $origin );
+		if ( '' === $wanted ) {
+			// "null" (sandboxed frames, file://) and anything unparsable.
+			return false;
+		}
+		$allowed = array();
+		foreach ( array( home_url(), site_url() ) as $url ) {
+			$allowed[] = self::normalize_origin( $url );
+		}
+		/**
+		 * Extra browser origins allowed to call the MCP endpoint, e.g. a
+		 * web-based MCP client on another host. Requests without an Origin
+		 * header (desktop and server clients) are never affected.
+		 *
+		 * @param string[] $origins Origins such as https://client.example.com.
+		 */
+		foreach ( (array) apply_filters( 'ai_site_connector_mcp_allowed_origins', array() ) as $extra ) {
+			$allowed[] = self::normalize_origin( $extra );
+		}
+		return in_array( $wanted, array_filter( $allowed ), true );
+	}
+
+	/**
+	 * scheme://host[:port] in lowercase, with the default port dropped;
+	 * '' when the value has no http(s) scheme and host.
+	 *
+	 * @param mixed $url URL or origin.
+	 * @return string
+	 */
+	private static function normalize_origin( $url ) {
+		$parts = is_string( $url ) ? wp_parse_url( trim( $url ) ) : false;
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+			return '';
+		}
+		$scheme = strtolower( $parts['scheme'] );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true ) ) {
+			return '';
+		}
+		$port = isset( $parts['port'] ) ? (int) $parts['port'] : 0;
+		if ( ( 'http' === $scheme && 80 === $port ) || ( 'https' === $scheme && 443 === $port ) ) {
+			$port = 0;
+		}
+		return $scheme . '://' . strtolower( $parts['host'] ) . ( $port ? ':' . $port : '' );
+	}
+
+	/**
+	 * @param WP_REST_Request|null $request Request (null in older callers).
+	 * @return true|WP_Error
+	 */
+	public static function permission( $request = null ) {
 		// Defence in depth behind the REST gate: several MCP tools dispatch
 		// straight to core /wp/v2 routes.
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
 			return new WP_Error( 'ai_site_connector_disabled', __( 'AI Site Connector is disabled on this site by an administrator.', 'ai-site-connector' ), array( 'status' => 503 ) );
+		}
+		if ( $request instanceof WP_REST_Request && ! self::origin_allowed( $request->get_header( 'origin' ) ) ) {
+			return new WP_Error( 'asc_mcp_origin_forbidden', __( 'This Origin may not call the MCP endpoint.', 'ai-site-connector' ), array( 'status' => 403 ) );
 		}
 		if ( ! is_user_logged_in() ) {
 			return new WP_Error( 'rest_forbidden', __( 'MCP requires authentication (Basic Auth with an Application Password).', 'ai-site-connector' ), array( 'status' => 401 ) );

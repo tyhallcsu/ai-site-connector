@@ -6,35 +6,35 @@
     {
       "id": "asc-rev-SEC",
       "what": "Security review",
-      "account": "tyler@essremodel.com",
+      "account": "worker-a",
       "status": "done",
       "result": "32 items"
     },
     {
       "id": "asc-rev-API",
       "what": "REST / MCP / WP-CLI surface",
-      "account": "tyler2@tylerhalltech.com",
+      "account": "worker-b",
       "status": "done",
       "result": "38 items"
     },
     {
       "id": "asc-rev-UX",
       "what": "Admin UX, onboarding, a11y, i18n",
-      "account": "tyler@essremodel.com",
+      "account": "worker-a",
       "status": "done",
       "result": "36 items"
     },
     {
       "id": "asc-rev-QA",
       "what": "Tests, CI, release",
-      "account": "tyler@essremodel.com",
+      "account": "worker-a",
       "status": "done",
       "result": "36 items"
     },
     {
       "id": "asc-rev-PERF",
       "what": "Performance, compat, WP.org, docs",
-      "account": "tyler@essremodel.com",
+      "account": "worker-a",
       "status": "done",
       "result": "35 items"
     }

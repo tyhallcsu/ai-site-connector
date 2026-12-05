@@ -66,11 +66,17 @@ cat_bars = "".join(
     for k, v in sorted(cats.items(), key=lambda kv: -kv[1])
 )
 
+def _account_label(v):
+    """Never render a raw email address (public repo): mask anything with an @."""
+    v = str(v or "")
+    return "worker (redacted)" if "@" in v else v
+
+
 lanes = "".join(
     "<tr>"
     f'<td>{STATUS_EMOJI.get(l.get("status"), "")} {E(l.get("status", ""))}</td>'
     f'<td><b>{E(l["id"])}</b></td><td>{E(l.get("what", ""))}</td>'
-    f'<td>{E(l.get("account", ""))}</td><td>{E(l.get("result", ""))}</td>'
+    f'<td>{E(_account_label(l.get("account", "")))}</td><td>{E(l.get("result", ""))}</td>'
     "</tr>"
     for l in d.get("lanes", [])
 )

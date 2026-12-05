@@ -42,10 +42,10 @@ class AI_Site_Connector_Taxonomies {
 	/**
 	 * List taxonomies.
 	 *
-	 * @param array $args {
+	 * @param array<string,mixed> $args {
 	 *   @type string $post_type Only taxonomies registered for this post type.
 	 * }
-	 * @return array|WP_Error
+	 * @return array{post_type: string, count: int, items: list<array{name: string, label: string, hierarchical: bool, public: bool, object_types: list<string>, rest_base: string, term_count: int, can_assign: bool}>}|WP_Error
 	 */
 	public static function list_taxonomies( $args = array() ) {
 		$args      = wp_parse_args( $args, array( 'post_type' => '' ) );
@@ -86,7 +86,7 @@ class AI_Site_Connector_Taxonomies {
 	/**
 	 * List or look up terms of one taxonomy, ordered by term ID.
 	 *
-	 * @param array $args {
+	 * @param array<string,mixed> $args {
 	 *   @type string     $taxonomy   Required.
 	 *   @type string     $search     Name/slug substring.
 	 *   @type string|array $slug     Exact slug(s), comma-separated or list.
@@ -96,7 +96,7 @@ class AI_Site_Connector_Taxonomies {
 	 *   @type int        $limit      1..500, default 100.
 	 *   @type int        $offset     >= 0.
 	 * }
-	 * @return array|WP_Error
+	 * @return array{taxonomy: string, total: int, count: int, limit: int, offset: int, next_offset: int|null, items: list<array{id: int, name: string, slug: string, parent: int, count: int, description: string}>}|WP_Error
 	 */
 	public static function list_terms( $args = array() ) {
 		$args = wp_parse_args(

@@ -1,0 +1,20 @@
+includes:
+	- ../../vendor/szepeviktor/phpstan-wordpress/extension.neon
+	- baseline.neon
+
+parameters:
+	level: 6
+	phpVersion: 70400
+	# The full level-5 pass still rejects stale baseline entries. This pass
+	# checks only the listed paths, so unrelated baseline entries cannot match.
+	reportUnmatchedIgnoredErrors: false
+	paths:
+		- ../../includes/class-errors.php
+		- ../../includes/class-params.php
+		- ../../includes/class-taxonomies.php
+		- ../../includes/class-url-guard.php
+	scanFiles:
+		- ../../vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
+	bootstrapFiles:
+		- bootstrap.php
+	tmpDir: ../../vendor/.cache/phpstan-level6

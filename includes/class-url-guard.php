@@ -69,7 +69,7 @@ class AI_Site_Connector_Url_Guard {
 	/**
 	 * Active connection pin for the http_api_curl hook, or null.
 	 *
-	 * @var array|null { host, port, ip }
+	 * @var array{host: string, port: int, ip: string}|null
 	 */
 	private static $pin = null;
 
@@ -91,8 +91,8 @@ class AI_Site_Connector_Url_Guard {
 	 *
 	 * @param string $url
 	 * @param string $context
-	 * @return array|WP_Error { host, port, scheme, ips[] } — ips is empty when
-	 *                        the host was allowed by the operator filter.
+	 * @return array{host: string, port: int, scheme: string, ips: string[]}|WP_Error
+	 *         The IP list is empty when the host was allowed by the operator filter.
 	 */
 	public static function inspect( $url, $context = '' ) {
 		$url    = (string) $url;
@@ -311,11 +311,11 @@ class AI_Site_Connector_Url_Guard {
 	 * One guarded HTTP request. Redirects are never followed here; the
 	 * connection is pinned to the IP the guard approved.
 	 *
-	 * @param string $method  'GET', 'POST', ...
-	 * @param string $url
-	 * @param array  $args    wp_remote_request() args. 'redirection' is forced to 0.
-	 * @param string $context Short caller label.
-	 * @return array|WP_Error wp_remote_request() response, or a guard WP_Error.
+	 * @param string              $method  'GET', 'POST', ...
+	 * @param string              $url
+	 * @param array<string,mixed> $args    wp_remote_request() args. 'redirection' is forced to 0.
+	 * @param string              $context Short caller label.
+	 * @return array<string,mixed>|WP_Error wp_remote_request() response, or a guard WP_Error.
 	 */
 	public static function request( $method, $url, $args = array(), $context = '' ) {
 		$check = self::inspect( $url, $context );
@@ -419,8 +419,9 @@ class AI_Site_Connector_Url_Guard {
 	 * http_api_curl callback: pin the request's host to the approved IP.
 	 *
 	 * @param resource|CurlHandle $handle
-	 * @param array               $parsed_args
+	 * @param array<string,mixed> $parsed_args
 	 * @param string              $url
+	 * @return void
 	 */
 	public static function pin_curl_handle( $handle, $parsed_args = array(), $url = '' ) {
 		unset( $parsed_args );
@@ -461,7 +462,7 @@ class AI_Site_Connector_Url_Guard {
 	/**
 	 * The currently active pin (tests / diagnostics).
 	 *
-	 * @return array|null
+	 * @return array{host: string, port: int, ip: string}|null
 	 */
 	public static function current_pin() {
 		return self::$pin;
@@ -512,6 +513,12 @@ class AI_Site_Connector_Url_Guard {
 		return (string) reset( $ips );
 	}
 
+	/**
+	 * Remove a temporary download, if it exists.
+	 *
+	 * @param mixed $file Temporary file path (validated before deleting).
+	 * @return void
+	 */
 	private static function unlink_quietly( $file ) {
 		if ( is_string( $file ) && '' !== $file && file_exists( $file ) ) {
 			wp_delete_file( $file );

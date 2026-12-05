@@ -54,8 +54,28 @@ SOURCE_DIR="$ROOT_DIR"
 if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 	TRACKED_DIR="$(mktemp -d)"
 	trap 'rm -rf "$TRACKED_DIR"' EXIT
-	git -C "$ROOT_DIR" ls-files -z \
-		| rsync -a --from0 --files-from=- "$ROOT_DIR/" "$TRACKED_DIR/"
+	# Sparse checkouts mark some tracked files skip-worktree and leave them
+	# off disk. Copy the files that are present from the working copy, then
+	# fill skip-worktree files that are absent from the index, so a sparse
+	# checkout still builds the full ZIP.
+	PRESENT_LIST="$TRACKED_DIR.present"
+	SPARSE_LIST="$TRACKED_DIR.sparse"
+	trap 'rm -rf "$TRACKED_DIR" "$PRESENT_LIST" "$SPARSE_LIST"' EXIT
+	: > "$PRESENT_LIST"
+	: > "$SPARSE_LIST"
+	while IFS= read -r -d '' entry; do
+		tag="${entry%% *}"
+		file="${entry#* }"
+		if [ "$tag" = "S" ] && [ ! -e "$ROOT_DIR/$file" ] && [ ! -L "$ROOT_DIR/$file" ]; then
+			printf '%s\0' "$file" >> "$SPARSE_LIST"
+		else
+			printf '%s\0' "$file" >> "$PRESENT_LIST"
+		fi
+	done < <(git -C "$ROOT_DIR" ls-files -z -t)
+	rsync -a --from0 --files-from="$PRESENT_LIST" "$ROOT_DIR/" "$TRACKED_DIR/"
+	if [ -s "$SPARSE_LIST" ]; then
+		git -C "$ROOT_DIR" checkout-index --ignore-skip-worktree-bits -z --stdin --prefix="$TRACKED_DIR/" < "$SPARSE_LIST"
+	fi
 	SOURCE_DIR="$TRACKED_DIR"
 fi
 

@@ -93,7 +93,7 @@ class UpdaterTest extends TestCase {
 		);
 		$this->transient = false;
 		$this->downloads = array();
-		// The bootstrap's wp_delete_file() stub records every deletion here.
+		// The wp_delete_file() stub (tests/phpunit/stubs.php) records every deletion here.
 		$GLOBALS['ai_site_connector_test_deleted_files'] = array();
 		$this->deleted = &$GLOBALS['ai_site_connector_test_deleted_files'];
 		WP_Mock::userFunction(

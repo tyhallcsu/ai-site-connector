@@ -652,6 +652,7 @@ $seeded = array(
 	"ai_site_connector_webhook_secret"       => "synthetic-secret",
 	"ai_site_connector_digest_recipients"    => "ops@example.invalid",
 	"ai_site_connector_onboarding_completed" => 1,
+	"ai_site_connector_operator_caps_hash" => "TEST_FAKE_CAPS_HASH",
 );
 foreach ( $seeded as $name => $value ) { update_option( $name, $value ); }
 if ( ! defined( "WP_UNINSTALL_PLUGIN" ) ) { define( "WP_UNINSTALL_PLUGIN", true ); }

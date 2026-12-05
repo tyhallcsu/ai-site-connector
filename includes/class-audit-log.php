@@ -101,19 +101,22 @@ class AI_Site_Connector_Audit_Log {
 
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( $days * DAY_IN_SECONDS ) );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- Maintenance query, no caching.
-		$deleted = $wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE id < %d AND created_at < %s",
-				(int) $floor_id,
-				$cutoff
-			)
-		);
-
-		if ( false === $deleted ) {
-			return false;
-		}
-		$deleted = (int) $deleted;
+		$deleted = 0;
+		do {
+			// Separate bounded statements release row locks between batches.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- Maintenance query, no caching.
+			$batch = $wpdb->query(
+				$wpdb->prepare(
+					"DELETE FROM {$table} WHERE id < %d AND created_at < %s ORDER BY id ASC LIMIT 5000",
+					(int) $floor_id,
+					$cutoff
+				)
+			);
+			if ( false === $batch ) {
+				return false;
+			}
+			$deleted += (int) $batch;
+		} while ( 5000 === (int) $batch );
 
 		if ( $deleted > 0 ) {
 			self::record(
@@ -140,17 +143,24 @@ class AI_Site_Connector_Audit_Log {
 	public static function maybe_upgrade() {
 		global $wpdb;
 		$version_ok = get_option( self::DB_VERSION_OPTION ) === self::DB_VERSION;
+		if ( ! $version_ok ) {
+			self::install_table();
+			return;
+		}
+		if ( ! is_admin() && ! wp_doing_cron() ) {
+			return;
+		}
 
-		// Self-heal: verify the audit table actually exists, not just that
+		// Self-heal on admin/cron requests: verify the table exists, not just that
 		// the version option is set. The option can drift if a previous
 		// dbDelta run failed silently (some MySQL strict-mode configurations
 		// reject schema variants), or if the database was restored from a
 		// backup that predates plugin activation. Without this check, the
 		// audit log silently disappears.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time install/upgrade check.
-		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', self::table_name() ) );
+		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table_name() ) ) );
 
-		if ( ! $version_ok || ! $table_exists ) {
+		if ( ! $table_exists ) {
 			self::install_table();
 		}
 	}
@@ -201,7 +211,7 @@ class AI_Site_Connector_Audit_Log {
 		// dbDelta returns silently on failure under some MySQL configurations;
 		// gating the version bump on real existence keeps maybe_upgrade() honest.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time install/upgrade check.
-		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
+		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
 		if ( $table_exists ) {
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 		}
@@ -446,11 +456,11 @@ class AI_Site_Connector_Audit_Log {
 		if ( false === $fh ) {
 			return '';
 		}
-		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message' ) );
+		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message' ), ',', '"', '' );
 		foreach ( $rows as $r ) {
 			fputcsv(
 				$fh,
-				array(
+				array_map( array( __CLASS__, 'csv_cell' ), array(
 					$r->id,
 					$r->created_at,
 					$r->action,
@@ -464,13 +474,22 @@ class AI_Site_Connector_Audit_Log {
 					$r->user_agent,
 					$r->summary,
 					$r->message,
-				)
+				) ),
+				',',
+				'"',
+				''
 			);
 		}
 		rewind( $fh );
 		$csv = stream_get_contents( $fh );
 		fclose( $fh );
 		return is_string( $csv ) ? $csv : '';
+	}
+
+	/** Neutralize spreadsheet formulas, including whitespace-prefixed input. */
+	private static function csv_cell( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[\x00-\x20]*[=+@-]|^[\t\r\n]/', $value ) ? "'" . $value : $value;
 	}
 
 	/**

@@ -743,6 +743,9 @@ class AI_Site_Connector_CLI {
 	 * [--max_scan=<n>]
 	 * : Attachments to scan, 1-20000. Default: 5000.
 	 *
+	 * [--scan_id=<id>]
+	 * : Resume a duplicate scan paused at its hashing time limit.
+	 *
 	 * [--format=<format>]
 	 * : table|json. Default: table.
 	 *
@@ -753,8 +756,9 @@ class AI_Site_Connector_CLI {
 	public function media_duplicates( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'json' ) );
-		$scan_id = '';
+		$scan_id = isset( $assoc['scan_id'] ) ? (string) $assoc['scan_id'] : '';
 		$calls   = 0;
+		$pending = null;
 		do {
 			if ( ++$calls > 1000 ) {
 				AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
@@ -770,6 +774,12 @@ class AI_Site_Connector_CLI {
 				WP_CLI::error( $result->get_error_message() );
 			}
 			$scan_id = $result['scan_id'];
+			if ( ! $result['complete'] && ! empty( $result['time_budget_exhausted'] ) && ( null === $pending || $result['unhashed_count'] >= $pending ) ) {
+				// A file that cannot finish within one deadline would otherwise
+				// be retried up to 1000 times. Keep state for an explicit retry.
+				WP_CLI::error( sprintf( 'Duplicate scan paused at the hash time limit. Resume with --scan_id=%s using the same --user after checking storage performance.', $scan_id ) );
+			}
+			$pending = 'hash' === $result['phase'] ? (int) $result['unhashed_count'] : null;
 		} while ( ! $result['complete'] );
 		if ( 'json' === $format ) {
 			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );

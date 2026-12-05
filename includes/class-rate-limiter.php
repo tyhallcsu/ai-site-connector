@@ -151,7 +151,7 @@ class AI_Site_Connector_Rate_Limiter {
 	 *
 	 * @param mixed           $result  Short-circuit value.
 	 * @param WP_REST_Server  $server  Server.
-	 * @param WP_REST_Request $request Request.
+	 * @param mixed           $request Request (WP_REST_Request when dispatched by core).
 	 * @return mixed
 	 */
 	public static function enforce( $result, $server, $request ) {

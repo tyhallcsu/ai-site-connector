@@ -440,7 +440,7 @@ class AI_Site_Connector_Permissions {
 			return '';
 		}
 		$item = WP_Application_Passwords::get_user_application_password( (int) $user_id, (string) $uuid );
-		return is_array( $item ) && isset( $item['app_id'] ) ? (string) $item['app_id'] : '';
+		return is_array( $item ) ? (string) $item['app_id'] : '';
 	}
 
 	/**
@@ -533,7 +533,7 @@ class AI_Site_Connector_Permissions {
 		}
 		$uuid = AI_Site_Connector_App_Password_Resolver::current_uuid();
 		$user = wp_get_current_user();
-		if ( ! $uuid || ! $user || ! $user->ID ) {
+		if ( ! $uuid || ! $user->ID ) {
 			return null;
 		}
 		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
@@ -724,7 +724,12 @@ class AI_Site_Connector_Permissions {
 		}
 		if ( is_array( $trusted ) || is_string( $trusted ) ) {
 			$list = is_array( $trusted ) ? $trusted : explode( ',', $trusted );
-			$list = array_filter( array_map( 'trim', array_map( 'strval', $list ) ), 'strlen' );
+			$list = array_filter(
+				array_map( 'trim', array_map( 'strval', $list ) ),
+				static function ( $v ) {
+					return '' !== $v;
+				}
+			);
 			return empty( $list ) ? 'off' : 'named';
 		}
 		return 'any';

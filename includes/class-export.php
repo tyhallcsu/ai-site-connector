@@ -206,7 +206,7 @@ class AI_Site_Connector_Export {
 				'post_types' => array( 'post', 'page' ),
 			)
 		);
-		$types = array_values( array_unique( array_filter( array_map( 'sanitize_key', array_map( 'strval', (array) $args['post_types'] ) ), 'strlen' ) ) );
+		$types = array_values( array_unique( array_filter( array_map( 'sanitize_key', array_map( 'strval', (array) $args['post_types'] ) ) ) ) );
 		if ( empty( $types ) ) {
 			$types = array( 'post', 'page' );
 		}

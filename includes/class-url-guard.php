@@ -357,7 +357,7 @@ class AI_Site_Connector_Url_Guard {
 		$response = wp_remote_request( $url, $args );
 		if ( $pinned ) {
 			remove_action( 'http_api_curl', array( __CLASS__, 'pin_curl_handle' ), 10 );
-			$applied           = self::$pin_applied;
+			$applied           = self::pin_applied();
 			self::$pin         = null;
 			self::$pin_applied = false;
 			if ( ! $applied ) {

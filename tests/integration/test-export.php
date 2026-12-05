@@ -159,3 +159,27 @@ asc_it(
 		asc_assert_same( $before, glob( $pattern ), 'no public export or Apache config created' );
 	}
 );
+
+asc_it(
+	'export: recent-changes refuses internal post types (SEC2-12)',
+	function () {
+		$block = asc_it_post( array( 'post_type' => 'wp_block', 'post_title' => 'ASC IT reusable block' ) );
+		try {
+			foreach ( array( 'wp_block', 'wp_template', 'wp_navigation', 'customize_changeset', 'revision' ) as $type ) {
+				$res = asc_it_rest( 'GET', '/export/recent-changes', array( 'post_types' => array( 'post', $type ) ) );
+				asc_assert_same( 400, $res->get_status(), $type . ' status' );
+				$data = $res->get_data();
+				asc_assert_same( 'rest_invalid_param', $data['code'], $type . ' code' );
+			}
+			$direct = AI_Site_Connector_Export::recent_changes( array( 'post_types' => array( 'wp_block' ) ) );
+			asc_assert( is_wp_error( $direct ), 'service accepted wp_block' );
+
+			$ok = asc_it_rest( 'GET', '/export/recent-changes', array( 'post_types' => array( 'post', 'page' ), 'limit' => 500 ) );
+			asc_assert_same( 200, $ok->get_status(), 'post,page status' );
+			$types = array_unique( array_column( $ok->get_data()['items'], 'type' ) );
+			asc_assert( ! in_array( 'wp_block', $types, true ), 'wp_block listed' );
+		} finally {
+			wp_delete_post( $block, true );
+		}
+	}
+);

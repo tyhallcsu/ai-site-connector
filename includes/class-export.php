@@ -189,9 +189,11 @@ class AI_Site_Connector_Export {
 	 * @param array $args {
 	 *   @type int $limit  default 50, cap 500
 	 *   @type string $since  ISO-8601 datetime (UTC). When set, only newer rows.
-	 *   @type string[] $post_types  default ['post','page']
+	 *   @type string[] $post_types  default ['post','page']. Must be content
+	 *                               types the inventory exports (no wp_block,
+	 *                               wp_template, wp_navigation, changesets...).
 	 * }
-	 * @return array
+	 * @return array|WP_Error WP_Error (400) for an unsupported post type.
 	 */
 	public static function recent_changes( $args = array() ) {
 		$args = wp_parse_args(
@@ -202,8 +204,29 @@ class AI_Site_Connector_Export {
 				'post_types' => array( 'post', 'page' ),
 			)
 		);
+		$types = array_values( array_unique( array_filter( array_map( 'sanitize_key', array_map( 'strval', (array) $args['post_types'] ) ) ) ) );
+		if ( empty( $types ) ) {
+			$types = array( 'post', 'page' );
+		}
+		// Same allowlist as the content inventory (SEC2-12): internal types
+		// such as wp_block, wp_template, wp_navigation or customize_changeset
+		// are never listed.
+		$allowed = AI_Site_Connector_Content_Inventory::allowed_post_types();
+		$bad     = array_diff( $types, $allowed );
+		if ( ! empty( $bad ) ) {
+			return new WP_Error(
+				'rest_invalid_param',
+				sprintf(
+					/* translators: 1: rejected post types, 2: allowed post types. */
+					__( 'Unsupported post_types: %1$s. Allowed: %2$s.', 'ai-site-connector' ),
+					implode( ',', $bad ),
+					implode( ',', $allowed )
+				),
+				array( 'status' => 400, 'param' => 'post_types' )
+			);
+		}
 		$query_args = array(
-			'post_type'      => (array) $args['post_types'],
+			'post_type'      => $types,
 			'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
 			'posts_per_page' => max( 1, min( 500, (int) $args['limit'] ) ),
 			'orderby'        => 'modified',

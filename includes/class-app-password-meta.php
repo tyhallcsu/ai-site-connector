@@ -423,7 +423,10 @@ class AI_Site_Connector_App_Password_Meta {
 	/**
 	 * Route allow-list matcher. Each scope entry is { method, route }.
 	 * Method '*' matches any HTTP method. Route may end in '*' for prefix
-	 * match (e.g. '/wp/v2/posts/*'); otherwise it's an exact match.
+	 * match (e.g. '/wp/v2/posts/*' matches '/wp/v2/posts' and
+	 * '/wp/v2/posts/123'); the prefix only matches on a '/' boundary, so it
+	 * never reaches a sibling route such as '/wp/v2/posts-evil'. Otherwise
+	 * it's an exact match.
 	 *
 	 * @param string $method  HTTP method of the current request.
 	 * @param string $route   REST route of the current request (e.g. '/wp/v2/posts').
@@ -447,8 +450,11 @@ class AI_Site_Connector_App_Password_Meta {
 				continue;
 			}
 			if ( '*' === substr( $scope_route, -1 ) ) {
+				// Prefix match on a path-segment boundary: '/wp/v2/posts/*'
+				// (or '/wp/v2/posts*') covers '/wp/v2/posts' and anything
+				// below it, never '/wp/v2/posts-evil' or '/wp/v2/post-types'.
 				$prefix = rtrim( substr( $scope_route, 0, -1 ), '/' );
-				if ( '' === $prefix || 0 === strpos( $route, $prefix ) ) {
+				if ( '' === $prefix || $route === $prefix || 0 === strpos( $route, $prefix . '/' ) ) {
 					return true;
 				}
 			} elseif ( $scope_route === $route ) {

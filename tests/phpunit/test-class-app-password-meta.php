@@ -57,4 +57,26 @@ class AppPasswordMetaTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'DELETE', '/wp/v2/posts/123', $scopes ) );
 		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/pages', $scopes ) );
 	}
+
+	public function test_route_matches_scopes_wildcard_covers_collection_root(): void {
+		$scopes = array( array( 'method' => 'POST', 'route' => '/wp/v2/posts/*' ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'POST', '/wp/v2/posts', $scopes ) );
+	}
+
+	public function test_route_matches_scopes_wildcard_respects_path_boundary(): void {
+		$scopes = array(
+			array( 'method' => '*', 'route' => '/wp/v2/post/*' ),
+			array( 'method' => '*', 'route' => '/wp/v2/posts*' ),
+		);
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/posts', $scopes ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/posts/7', $scopes ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/posts-evil', $scopes ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/post-types', $scopes ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/postsX/1', $scopes ) );
+	}
+
+	public function test_route_matches_scopes_bare_star_allows_everything(): void {
+		$scopes = array( array( 'method' => 'GET', 'route' => '/*' ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/users', $scopes ) );
+	}
 }

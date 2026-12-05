@@ -5,8 +5,13 @@
  * @package AI_Site_Connector_Tests
  */
 
+class AI_Site_Connector_Test_Request_Screen {
+	public $admin = false;
+	public function in_admin() { return $this->admin; }
+}
+
 asc_it(
-	'audit log: current schema avoids table probes on frontend but checks during cron',
+	'audit log: current schema avoids frontend probes but checks during admin and cron',
 	function () {
 		$queries = array();
 		$watch   = static function ( $sql ) use ( &$queries ) {
@@ -16,16 +21,20 @@ asc_it(
 			return $sql;
 		};
 		$screen = isset( $GLOBALS['current_screen'] ) ? $GLOBALS['current_screen'] : null;
-		// WP-CLI loads the frontend environment, as do ordinary page views.
-		unset( $GLOBALS['current_screen'] );
+		// Explicitly model frontend/admin contexts regardless of WP-CLI defaults.
+		$GLOBALS['current_screen'] = new AI_Site_Connector_Test_Request_Screen();
 		add_filter( 'query', $watch );
 		try {
 			AI_Site_Connector_Audit_Log::maybe_upgrade();
 			asc_assert_same( array(), $queries, 'frontend must not probe audit table' );
+			$GLOBALS['current_screen']->admin = true;
+			AI_Site_Connector_Audit_Log::maybe_upgrade();
+			asc_assert_same( 1, count( $queries ), 'admin must retain self-heal check' );
+			$GLOBALS['current_screen']->admin = false;
 			asc_it_with_filter( 'wp_doing_cron', '__return_true', function () {
 				AI_Site_Connector_Audit_Log::maybe_upgrade();
 			} );
-			asc_assert_same( 1, count( $queries ), 'cron must retain self-heal check' );
+			asc_assert_same( 2, count( $queries ), 'cron must retain self-heal check' );
 			$queries = array();
 			update_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION, '0' );
 			AI_Site_Connector_Audit_Log::maybe_upgrade();

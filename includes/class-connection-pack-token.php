@@ -70,6 +70,34 @@ class AI_Site_Connector_Connection_Pack_Token {
 	}
 
 	/**
+	 * Delete every stored pack token (each holds a plaintext Application
+	 * Password). Used by uninstall.php (SEC-10).
+	 *
+	 * set_site_transient() stores '_site_transient_*' rows in the options
+	 * table on single site and in sitemeta on multisite, so both are swept.
+	 * Legacy '_transient_*' rows from older versions are removed too. Tokens
+	 * kept in a persistent object cache expire on their own within the TTL.
+	 *
+	 * @return int Rows deleted.
+	 */
+	public static function purge_all() {
+		global $wpdb;
+		$patterns = array(
+			$wpdb->esc_like( '_site_transient_' . self::TRANSIENT_PRE ) . '%',
+			$wpdb->esc_like( '_site_transient_timeout_' . self::TRANSIENT_PRE ) . '%',
+			$wpdb->esc_like( '_transient_' . self::TRANSIENT_PRE ) . '%',
+			$wpdb->esc_like( '_transient_timeout_' . self::TRANSIENT_PRE ) . '%',
+		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of our own rows.
+		$deleted = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $patterns ) );
+		if ( is_multisite() && ! empty( $wpdb->sitemeta ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of our own rows.
+			$deleted += (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s OR meta_key LIKE %s", $patterns[0], $patterns[1] ) );
+		}
+		return $deleted;
+	}
+
+	/**
 	 * Build the download URL for a freshly-minted token.
 	 */
 	public static function build_url( $token ) {

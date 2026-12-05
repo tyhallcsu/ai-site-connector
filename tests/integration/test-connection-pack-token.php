@@ -101,3 +101,27 @@ asc_it(
 		asc_assert_same( 404, asc_it_pack_request( 'POST', 'not-a-token!' )->get_status(), 'malformed token does not match the route' );
 	}
 );
+
+asc_it(
+	'connection-pack token: purge_all removes stored packs and their timeouts (SEC-10)',
+	function () {
+		global $wpdb;
+		$count = static function () use ( $wpdb ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( AI_Site_Connector_Connection_Pack_Token::TRANSIENT_PRE ) . '%' ) );
+			if ( is_multisite() ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$n += (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s", '%' . $wpdb->esc_like( AI_Site_Connector_Connection_Pack_Token::TRANSIENT_PRE ) . '%' ) );
+			}
+			return $n;
+		};
+		$token = AI_Site_Connector_Connection_Pack_Token::mint( 1, 'uuid-asc-it-sec10', asc_it_pack_fixture() );
+		asc_assert( $count() >= 2, 'fixture: pack and timeout rows stored' );
+		asc_assert( AI_Site_Connector_Connection_Pack_Token::purge_all() >= 2, 'purge_all reported no deletions' );
+		asc_assert_same( 0, $count(), 'pack token rows left after purge_all' );
+		wp_cache_delete( '_site_transient_' . AI_Site_Connector_Connection_Pack_Token::TRANSIENT_PRE . hash( 'sha256', $token ), 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		asc_assert_same( 410, asc_it_pack_request( 'POST', $token )->get_status(), 'purged token still downloads' );
+	}
+);

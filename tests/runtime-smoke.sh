@@ -654,9 +654,15 @@ $seeded = array(
 	"ai_site_connector_onboarding_completed" => 1,
 );
 foreach ( $seeded as $name => $value ) { update_option( $name, $value ); }
+AI_Site_Connector_Connection_Pack_Token::mint( 1, "uuid-smoke", array( "application_password" => "TEST_FAKE_KEY" ) );
+global $wpdb;
+$pack_rows = static function () use ( $wpdb ) {
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", "%" . $wpdb->esc_like( "ai_site_connector_pack_token_" ) . "%" ) );
+};
+if ( $pack_rows() < 1 ) { fwrite( STDERR, "fixture: pack token row not stored in options\n" ); exit( 1 ); }
 if ( ! defined( "WP_UNINSTALL_PLUGIN" ) ) { define( "WP_UNINSTALL_PLUGIN", true ); }
 require_once WP_PLUGIN_DIR . "/ai-site-connector/uninstall.php";
-global $wpdb;
+if ( 0 !== $pack_rows() ) { fwrite( STDERR, "uninstall.php kept a connection-pack token (plaintext password)\n" ); exit( 1 ); }
 $table_still = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->prefix . "ai_site_connector_log" ) );
 $role_still  = (bool) get_role( "ai_site_operator" );
 if ( $table_still ) { fwrite( STDERR, "uninstall.php did not drop the audit table\n" ); exit( 1 ); }

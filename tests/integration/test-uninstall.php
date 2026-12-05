@@ -56,7 +56,7 @@ asc_it(
 
 		try {
 			asc_assert_same( false, wp_installing(), 'uninstall fixtures require normal runtime context' );
-			asc_assert_same( false, wp_using_ext_object_cache(), 'database transient assertions require the CI core object cache' );
+			asc_assert_same( false, (bool) wp_using_ext_object_cache(), 'database transient assertions require the CI core object cache' );
 			for ( $i = 0; $i < 2; ++$i ) {
 				$was_installing = wp_installing();
 				try {

@@ -1067,6 +1067,8 @@ class AI_Site_Connector_Content_Update {
 			if ( $n <= self::MAX_SNAPSHOTS ) {
 				break;
 			}
+			// As with global retention, respect pins written by other requests.
+			wp_cache_delete( self::OPTION_PREFIX . $old, 'options' );
 			$snap = self::load_snapshot( $old );
 			if ( $snap && in_array( $snap['state'], array( 'pending', 'revert_incomplete' ), true ) ) {
 				continue; // Only record needed to recover an interrupted update.

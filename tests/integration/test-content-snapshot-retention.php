@@ -165,3 +165,32 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'content-update: per-post pruning respects a concurrent rollback pin despite stale cache',
+	function () {
+		global $wpdb;
+		$post = asc_it_post( array( 'post_title' => 'Before' ) );
+		try {
+			$ids = array();
+			for ( $i = 1; $i <= 10; ++$i ) {
+				$ids[] = asc_it_cu_retention_fixture( $post, $i, 'applied', time() - DAY_IN_SECONDS );
+			}
+			$key = AI_Site_Connector_Content_Update::OPTION_PREFIX . $ids[0];
+			$cached = get_option( $key );
+			$pinned = $cached;
+			$pinned['state'] = 'revert_incomplete';
+			$wpdb->update( $wpdb->options, array( 'option_value' => maybe_serialize( $pinned ) ), array( 'option_name' => $key ) );
+			wp_cache_set( $key, $cached, 'options' );
+			$result = asc_it_with_write( function () use ( $post ) {
+				return asc_it_cu( $post, array( 'title' => 'After' ), array( 'dry_run' => false ) );
+			} );
+			asc_assert( ! is_wp_error( $result ) && $result['applied'], 'content update failed' );
+			asc_assert( false !== get_option( $key ), 'per-post pruning deleted a pinned rollback' );
+			asc_assert_same( 'revert_incomplete', get_option( $key )['state'], 'recovery state lost' );
+			asc_assert_same( false, get_option( AI_Site_Connector_Content_Update::OPTION_PREFIX . $ids[1] ), 'next eligible snapshot was not evicted' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);

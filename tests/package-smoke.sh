@@ -87,6 +87,8 @@ forbid_path 'ai-site-connector/assets/brand/'
 forbid_path 'ai-site-connector/(connection-pack\.json|[^/]+-connection-pack\.json|.*\.connection-pack\.json)$'
 forbid_path 'ai-site-connector/\.env'
 forbid_path 'ai-site-connector/handoff\.md$'
+forbid_path 'ai-site-connector/progress\.json$'
+forbid_path 'ai-site-connector/\.review/'
 
 # Allowlist of top-level entries: anything else (stray scratch files, logs,
 # local directories) fails the build.

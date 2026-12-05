@@ -21,13 +21,21 @@ class AI_Site_Connector_Usage_Tracker {
 	/**
 	 * In-memory accumulator flushed on shutdown OR every N increments.
 	 *
-	 * @var array<string, array{user_id:int, uuid:string, route:string, tool:string, requests:int, errors:int}>
+	 * @var array<string, array{user_id:int, uuid:string, route:string, tool:string, requests:int, errors:int, ms?:int, timed?:int, max_ms?:int, status?:array<string,int>}>
 	 */
 	private static $buffer = array();
+
+	/**
+	 * Handler start times (microtime) keyed by spl_object_id of the request.
+	 *
+	 * @var array<int, float>
+	 */
+	private static $started = array();
 	private static $flushed = false;
 	const FLUSH_EVERY = 50;
 
 	public static function register_hooks() {
+		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'start_timer' ), 10, 3 );
 		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'observe_request' ), 10, 3 );
 		add_action( 'shutdown', array( __CLASS__, 'flush_buffer' ) );
 	}
@@ -52,6 +60,27 @@ class AI_Site_Connector_Usage_Tracker {
 		}
 		// Normalize the random sample to the same inclusive 0–1 range.
 		return ( wp_rand( 0, mt_getrandmax() ) / mt_getrandmax() ) < $rate;
+	}
+
+	/**
+	 * rest_request_before_callbacks: note when the handler starts, so the
+	 * after-callbacks observer can record its latency (FEAT-20). Each
+	 * sub-request of a batch is its own request object and is timed alone.
+	 *
+	 * @param mixed $response Pre-callback response (returned untouched).
+	 * @param array $handler  Route handler.
+	 * @param mixed $request  Request (a WP_REST_Request from core).
+	 * @return mixed
+	 */
+	public static function start_timer( $response, $handler, $request ) {
+		unset( $handler );
+		if ( is_object( $request ) ) {
+			if ( count( self::$started ) > 1000 ) {
+				self::$started = array(); // Bound memory in long-running processes.
+			}
+			self::$started[ spl_object_id( $request ) ] = microtime( true );
+		}
+		return $response;
 	}
 
 	/**
@@ -84,6 +113,8 @@ class AI_Site_Connector_Usage_Tracker {
 
 		$status = self::extract_status( $response );
 		$is_err = $status >= 400;
+		$ms     = self::elapsed_ms( $request );
+		$class  = self::status_class( $status );
 
 		$route = self::canonical_route( (string) $request->get_route() );
 		$tool  = self::mcp_tool( $request );
@@ -96,12 +127,22 @@ class AI_Site_Connector_Usage_Tracker {
 				'tool'     => $tool,
 				'requests' => 0,
 				'errors'   => 0,
+				'ms'       => 0,
+				'timed'    => 0,
+				'max_ms'   => 0,
+				'status'   => array(),
 			);
 		}
 		self::$buffer[ $key ]['requests']++;
 		if ( $is_err ) {
 			self::$buffer[ $key ]['errors']++;
 		}
+		if ( null !== $ms ) {
+			self::$buffer[ $key ]['ms']    += $ms;
+			self::$buffer[ $key ]['timed']++;
+			self::$buffer[ $key ]['max_ms'] = max( self::$buffer[ $key ]['max_ms'], $ms );
+		}
+		self::$buffer[ $key ]['status'][ $class ] = ( isset( self::$buffer[ $key ]['status'][ $class ] ) ? self::$buffer[ $key ]['status'][ $class ] : 0 ) + 1;
 
 		if ( count( self::$buffer ) >= self::FLUSH_EVERY ) {
 			self::flush_buffer();
@@ -134,12 +175,27 @@ class AI_Site_Connector_Usage_Tracker {
 					'errors'   => 0,
 					'by_route' => array(),
 					'by_tool'  => array(),
+					'timing'   => array( 'latency_by_route' => array(), 'status' => array() ),
 				);
 			}
 			$batches[ $key ]['requests'] += $row['requests'];
 			$batches[ $key ]['errors']   += $row['errors'];
 			if ( '' !== $row['route'] ) {
 				$batches[ $key ]['by_route'][ $row['route'] ] = ( isset( $batches[ $key ]['by_route'][ $row['route'] ] ) ? $batches[ $key ]['by_route'][ $row['route'] ] : 0 ) + $row['requests'];
+				if ( ! empty( $row['timed'] ) ) {
+					// Several buffer rows share a route when MCP calls are split by tool.
+					$prev = isset( $batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] ) ? $batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] : array( 'ms' => 0, 'n' => 0, 'max' => 0 );
+					$batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] = array(
+						'ms'  => $prev['ms'] + (int) $row['ms'],
+						'n'   => $prev['n'] + (int) $row['timed'],
+						'max' => max( $prev['max'], (int) $row['max_ms'] ),
+					);
+				}
+			}
+			if ( ! empty( $row['status'] ) ) {
+				foreach ( $row['status'] as $class => $hits ) {
+					$batches[ $key ]['timing']['status'][ $class ] = ( isset( $batches[ $key ]['timing']['status'][ $class ] ) ? $batches[ $key ]['timing']['status'][ $class ] : 0 ) + (int) $hits;
+				}
 			}
 			if ( ! empty( $row['tool'] ) ) {
 				$batches[ $key ]['by_tool'][ $row['tool'] ] = ( isset( $batches[ $key ]['by_tool'][ $row['tool'] ] ) ? $batches[ $key ]['by_tool'][ $row['tool'] ] : 0 ) + $row['requests'];
@@ -147,7 +203,7 @@ class AI_Site_Connector_Usage_Tracker {
 		}
 		self::$buffer = array();
 		foreach ( $batches as $batch ) {
-			AI_Site_Connector_App_Password_Meta::add_usage( $batch['user_id'], $batch['uuid'], $batch['requests'], $batch['errors'], $batch['by_route'], $batch['by_tool'] );
+			AI_Site_Connector_App_Password_Meta::add_usage( $batch['user_id'], $batch['uuid'], $batch['requests'], $batch['errors'], $batch['by_route'], $batch['timing'], $batch['by_tool'] );
 		}
 		self::$flushed = true;
 	}
@@ -156,11 +212,11 @@ class AI_Site_Connector_Usage_Tracker {
 	 * Compute a 7-day rollup for a single password from the stored counters.
 	 * Returns aggregate totals, top routes, all MCP tools and sampling-aware multipliers.
 	 *
-	 * @return array{requests:int, errors:int, by_route:array, by_tool:array, days:array, sampled:bool, rate:float}
+	 * @return array{requests:int, errors:int, by_route:array, by_tool:array, days:array, sampled:bool, rate:float, avg_ms:int|null, max_ms:int|null, slow_routes:array, status:array}
 	 */
 	public static function rollup_for( $user_id, $uuid, $days = 7 ) {
 		if ( ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
-			return array( 'requests' => 0, 'errors' => 0, 'by_route' => array(), 'by_tool' => array(), 'days' => array(), 'sampled' => false, 'rate' => 1.0 );
+			return array( 'requests' => 0, 'errors' => 0, 'by_route' => array(), 'by_tool' => array(), 'days' => array(), 'sampled' => false, 'rate' => 1.0, 'avg_ms' => null, 'max_ms' => null, 'slow_routes' => array(), 'status' => array() );
 		}
 		$extras = AI_Site_Connector_App_Password_Meta::get_extras( $user_id, $uuid );
 		$counters = isset( $extras['usage_counters'] ) && is_array( $extras['usage_counters'] ) ? $extras['usage_counters'] : array();
@@ -173,9 +229,35 @@ class AI_Site_Connector_Usage_Tracker {
 		$by_route = array();
 		$by_tool  = array();
 		$by_day   = array();
+		$lat      = array( 'ms' => 0, 'n' => 0, 'max' => 0 );
+		$lat_by   = array();
+		$statuses = array();
 		foreach ( $counters as $day => $row ) {
 			if ( $day < $cutoff ) {
 				continue;
+			}
+			if ( ! empty( $row['latency']['n'] ) ) {
+				$lat['ms']  += (int) $row['latency']['ms'];
+				$lat['n']   += (int) $row['latency']['n'];
+				$lat['max']  = max( $lat['max'], (int) $row['latency']['max'] );
+			}
+			if ( ! empty( $row['latency_by_route'] ) && is_array( $row['latency_by_route'] ) ) {
+				foreach ( $row['latency_by_route'] as $route => $r ) {
+					if ( empty( $r['n'] ) ) {
+						continue;
+					}
+					if ( ! isset( $lat_by[ $route ] ) ) {
+						$lat_by[ $route ] = array( 'ms' => 0, 'n' => 0, 'max' => 0 );
+					}
+					$lat_by[ $route ]['ms']  += (int) $r['ms'];
+					$lat_by[ $route ]['n']   += (int) $r['n'];
+					$lat_by[ $route ]['max']  = max( $lat_by[ $route ]['max'], (int) $r['max'] );
+				}
+			}
+			if ( ! empty( $row['status'] ) && is_array( $row['status'] ) ) {
+				foreach ( $row['status'] as $class => $hits ) {
+					$statuses[ $class ] = ( isset( $statuses[ $class ] ) ? $statuses[ $class ] : 0 ) + (int) $hits;
+				}
 			}
 			$d_req  = isset( $row['requests'] ) ? (int) $row['requests'] : 0;
 			$d_err  = isset( $row['errors'] ) ? (int) $row['errors'] : 0;
@@ -210,15 +292,67 @@ class AI_Site_Connector_Usage_Tracker {
 		}
 		arsort( $by_route );
 		arsort( $by_tool );
-		return array(
-			'requests' => $requests,
-			'errors'   => $errors,
-			'by_route' => array_slice( $by_route, 0, 5, true ),
-			'by_tool'  => $by_tool,
-			'days'     => $by_day,
-			'sampled'  => $rate < 1.0,
-			'rate'     => $rate,
+		foreach ( $statuses as $class => $hits ) {
+			$statuses[ $class ] = (int) round( $hits * $multiply );
+		}
+		ksort( $statuses );
+		// Latency is an average over the timed requests, so sampling does
+		// not scale it.
+		$slow = array();
+		foreach ( $lat_by as $route => $r ) {
+			$slow[ $route ] = array(
+				'avg_ms' => (int) round( $r['ms'] / $r['n'] ),
+				'max_ms' => (int) $r['max'],
+				'calls'  => (int) $r['n'],
+			);
+		}
+		uasort(
+			$slow,
+			static function ( $a, $b ) {
+				return $b['avg_ms'] <=> $a['avg_ms'];
+			}
 		);
+		return array(
+			'requests'    => $requests,
+			'errors'      => $errors,
+			'by_route'    => array_slice( $by_route, 0, 5, true ),
+			'by_tool'     => $by_tool,
+			'days'        => $by_day,
+			'sampled'     => $rate < 1.0,
+			'rate'        => $rate,
+			'avg_ms'      => $lat['n'] > 0 ? (int) round( $lat['ms'] / $lat['n'] ) : null,
+			'max_ms'      => $lat['n'] > 0 ? (int) $lat['max'] : null,
+			'slow_routes' => array_slice( $slow, 0, 5, true ),
+			'status'      => $statuses,
+		);
+	}
+
+	/**
+	 * Milliseconds since start_timer() saw this request, or null when it
+	 * was not timed. Forgets the start time.
+	 *
+	 * @param object $request Request.
+	 * @return int|null
+	 */
+	private static function elapsed_ms( $request ) {
+		$id = spl_object_id( $request );
+		if ( ! isset( self::$started[ $id ] ) ) {
+			return null;
+		}
+		$ms = (int) round( ( microtime( true ) - self::$started[ $id ] ) * 1000 );
+		unset( self::$started[ $id ] );
+		return max( 0, $ms );
+	}
+
+	/**
+	 * '2xx' … '5xx' for an HTTP status.
+	 *
+	 * @param int $status HTTP status.
+	 * @return string
+	 */
+	private static function status_class( $status ) {
+		$status = (int) $status;
+		return ( $status >= 100 && $status < 600 ) ? floor( $status / 100 ) . 'xx' : '5xx';
 	}
 
 	/**

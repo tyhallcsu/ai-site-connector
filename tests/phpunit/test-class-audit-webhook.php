@@ -19,7 +19,7 @@ class AuditWebhookTest extends TestCase {
 	const URL = 'https://93.184.216.34/hook';
 
 	/** @var array Options returned by the get_option mock. */
-	private $options = array();
+	public $options = array();
 
 	/** @var array Each wp_remote_request call: array( url, args ). */
 	private $posts = array();
@@ -95,15 +95,28 @@ class AuditWebhookTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
 		WP_Mock::tearDown();
 	}
 
+	/** @var string[] Ordered lock / queue read / queue write events. */
+	public $events = array();
+
 	public function option( $name, $fallback ) {
+		if ( 'ai_site_connector_webhook_queue' === $name ) {
+			$this->events[] = 'read';
+		}
 		return array_key_exists( $name, $this->options ) ? $this->options[ $name ] : $fallback;
 	}
 
+	/** @var callable|null Called inside each fake HTTP request. */
+	public $on_send = null;
+
 	public function fake_post( $url, $args ) {
 		$this->posts[] = array( $url, $args );
+		if ( $this->on_send ) {
+			call_user_func( $this->on_send );
+		}
 		if ( 0 === $this->status ) {
 			return new \WP_Error( 'http_request_failed', 'TEST_FAKE timeout' );
 		}
@@ -189,6 +202,9 @@ class AuditWebhookTest extends TestCase {
 	}
 
 	public function set_option( $name, $value ) {
+		if ( 'ai_site_connector_webhook_queue' === $name ) {
+			$this->events[] = 'write';
+		}
 		if ( null === $value ) {
 			unset( $this->options[ $name ] );
 		} else {
@@ -347,5 +363,141 @@ class AuditWebhookTest extends TestCase {
 		$this->assertSame( 120, \AI_Site_Connector_Audit_Webhook::retry_delay( 2 ) );
 		$this->assertSame( 240, \AI_Site_Connector_Audit_Webhook::retry_delay( 3 ) );
 		$this->assertSame( 3600, \AI_Site_Connector_Audit_Webhook::retry_delay( 20 ) );
+	}
+
+	// --- SEC2-05: chat payloads carry audit text inert --------------------
+
+	private function hostile_row() {
+		$row          = $this->row( 7 );
+		$row->action  = 'route_scope_denied';
+		$row->message = 'Scope denied: route=/x <!channel> <https://evil.example.org|re-login> [re-login](https://evil.example.org) @everyone & more';
+		return $row;
+	}
+
+	public function test_slack_payload_escapes_control_sequences(): void {
+		$this->options['ai_site_connector_webhook_format'] = 'slack';
+		\AI_Site_Connector_Audit_Log::$rows[7]            = $this->hostile_row();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$all  = $body['text'] . $body['attachments'][0]['fallback'] . implode( '', array_column( $body['attachments'][0]['fields'], 'value' ) );
+		$this->assertStringNotContainsString( '<', $all );
+		$this->assertStringNotContainsString( '>', $all );
+		$this->assertStringContainsString( '&lt;!channel&gt;', $body['text'] );
+		$this->assertStringContainsString( '&lt;https://evil.example.org|re-login&gt;', $body['attachments'][0]['fields'][4]['value'] );
+		$this->assertStringContainsString( '&amp; more', $body['text'] );
+	}
+
+	public function test_discord_payload_disables_mentions_and_masked_links(): void {
+		$this->options['ai_site_connector_webhook_format'] = 'discord';
+		\AI_Site_Connector_Audit_Log::$rows[7]            = $this->hostile_row();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$this->assertSame( array( 'parse' => array() ), $body['allowed_mentions'] );
+		$this->assertStringNotContainsString( '[re-login](', $body['content'] );
+		$this->assertStringContainsString( '\\[re-login\\]\\(https\\://evil.example.org\\)', $body['content'] );
+		$this->assertStringContainsString( '\\@everyone', $body['content'] );
+	}
+
+	public function test_generic_payload_keeps_raw_text(): void {
+		\AI_Site_Connector_Audit_Log::$rows[7] = $this->hostile_row();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$this->assertSame( $this->hostile_row()->message, $body['row']['message'], 'generic JSON is data, not chat markup' );
+	}
+
+	// --- SEC2-06: secret stored verbatim ----------------------------------
+
+	public function test_posted_secret_is_kept_byte_for_byte(): void {
+		foreach ( array( 'TEST_FAKE_%41%zz', 'TEST<FAKE>key', 'TEST  FAKE  KEY', ' TEST_FAKE ', 'TEST_FAKE\\slash"quote\'' ) as $secret ) {
+			$this->assertSame( $secret, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ) );
+			\AI_Site_Connector_Audit_Webhook::apply_posted_secret( \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ), false );
+			$this->assertSame( $secret, $this->options['ai_site_connector_webhook_secret'] );
+		}
+	}
+
+	public function test_posted_secret_with_control_characters_is_rejected(): void {
+		foreach ( array( "TEST_FAKE\n", "TEST\tFAKE", "TEST\x00FAKE", "TEST\x7FFAKE" ) as $secret ) {
+			$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ) );
+		}
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( str_repeat( 'a', 1025 ) ) );
+		$this->assertSame( '', \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( array( 'x' ) ) );
+	}
+
+	// --- SEC2-07: the test button always delivers -------------------------
+
+	public function test_test_event_bypasses_the_event_filter(): void {
+		// No filter option stored: the default "critical events" list applies.
+		$this->assertNotContains( 'webhook_test_event', \AI_Site_Connector_Audit_Webhook::default_filter_list() );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'webhook_test_event' );
+		$this->options['ai_site_connector_webhook_event_filter'] = array( 'update_failed' );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 8, 'webhook_test_event' );
+		$this->assertSame( array( 7, 8 ), array_column( $this->queue(), 'id' ) );
+		$this->assertCount( 1, $this->cron( 'ai_site_connector_webhook_drain' ) );
+	}
+
+	// --- SEC2-08: queue writes are serialized -----------------------------
+
+	/**
+	 * Install a fake $wpdb whose GET_LOCK answers come from $answers
+	 * (keyed 'queue' / 'drain'); every lock call is logged in $this->events.
+	 */
+	private function fake_locks( array $answers = array() ) {
+		$self            = $this;
+		$GLOBALS['wpdb'] = new class( $self, $answers ) {
+			public $prefix = 'wp_';
+			private $test;
+			private $answers;
+			public function __construct( $test, $answers ) {
+				$this->test    = $test;
+				$this->answers = $answers;
+			}
+			public function prepare( $query, ...$args ) {
+				return array( $query, $args );
+			}
+			public function get_var( $prepared ) {
+				list( $query, $args ) = $prepared;
+				$which                = false !== strpos( $args[0], '_queue_' ) ? 'queue' : 'drain';
+				if ( 0 === strpos( $query, 'SELECT GET_LOCK' ) ) {
+					$this->test->events[] = 'lock:' . $which;
+					return isset( $this->answers[ $which ] ) ? $this->answers[ $which ] : '1';
+				}
+				$this->test->events[] = 'unlock:' . $which;
+				return '1';
+			}
+		};
+	}
+
+	public function test_enqueue_reads_and_writes_the_queue_under_the_lock(): void {
+		$this->fake_locks();
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'update_failed' );
+		$this->assertSame( array( 'lock:queue', 'read', 'write', 'unlock:queue' ), $this->events );
+	}
+
+	public function test_drain_merges_under_the_lock_but_sends_without_it(): void {
+		$this->options['ai_site_connector_webhook_queue'] = array( array( 'id' => 7, 'attempts' => 0, 'next' => 0 ) );
+		$this->fake_locks();
+		$self          = $this;
+		$in_send       = array();
+		$this->on_send = function () use ( $self, &$in_send ) {
+			$in_send = $self->events;
+			// Another request queues row 9 while the HTTP call is in flight.
+			$self->options['ai_site_connector_webhook_queue'][] = array( 'id' => 9, 'attempts' => 0, 'next' => 0 );
+		};
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( array( 'lock:drain', 'read' ), $in_send, 'queue lock must not be held across HTTP' );
+		$tail = array_slice( $this->events, 2 );
+		$this->assertSame( array( 'lock:queue', 'read', 'write', 'unlock:queue' ), array_slice( $tail, 0, 4 ) );
+		$this->assertSame( 'unlock:drain', end( $this->events ) );
+		$this->assertSame( array( 9 ), array_column( $this->queue(), 'id' ), 'row queued during send survived' );
+	}
+
+	public function test_concurrent_drain_backs_off_without_sending(): void {
+		$this->enqueue_three();
+		$this->fake_locks( array( 'drain' => '0' ) );
+		$this->events = array();
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( array(), $this->posts );
+		$this->assertSame( array( 'lock:drain' ), $this->events );
+		$this->assertSame( array( 7, 8, 9 ), array_column( $this->queue(), 'id' ) );
 	}
 }

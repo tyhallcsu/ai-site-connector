@@ -279,7 +279,7 @@ class UsageTrackerTest extends TestCase {
 
 	public function test_empty_rollup_and_legacy_rows_without_optional_counters(): void {
 		$empty = \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID );
-		$this->assertSame( array( 'requests' => 0, 'errors' => 0, 'by_route' => array(), 'by_tool' => array(), 'days' => array(), 'sampled' => false, 'rate' => 1.0 ), $empty );
+		$this->assertSame( array( 'requests' => 0, 'errors' => 0, 'by_route' => array(), 'by_tool' => array(), 'days' => array(), 'sampled' => false, 'rate' => 1.0, 'avg_ms' => null, 'max_ms' => null, 'slow_routes' => array(), 'status' => array() ), $empty );
 		\AI_Site_Connector_App_Password_Meta::set_extras( 7, self::UUID, array( 'usage_counters' => array( gmdate( 'Y-m-d' ) => array( 'requests' => 2 ) ) ) );
 		$rollup = \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID );
 		$this->assertSame( 2, $rollup['requests'] );
@@ -350,8 +350,8 @@ class UsageTrackerTest extends TestCase {
 		$day = gmdate( 'Y-m-d' );
 		\AI_Site_Connector_App_Password_Meta::set_extras( 7, self::UUID, array( 'usage_counters' => array( $day => array( 'requests' => 3, 'errors' => 0, 'by_route' => array( '/mcp' => 3 ) ) ) ) );
 		$tools = array( 'wp_health' => 7, 'wp_list_posts' => 6, 'wp_get_post' => 5, 'wp_list_pages' => 4, 'wp_list_media' => 3, 'wp_export_bundle' => 2 );
-		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 27, 0, array( '/mcp' => 27 ), $tools );
-		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 1, 0, array( '/mcp' => 1 ), array( 'wp_health' => 1 ) );
+		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 27, 0, array( '/mcp' => 27 ), array(), $tools );
+		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 1, 0, array( '/mcp' => 1 ), array(), array( 'wp_health' => 1 ) );
 		$tools['wp_health']++;
 		$rollup = \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID );
 		$this->assertSame( 31, $rollup['requests'] );
@@ -368,5 +368,82 @@ class UsageTrackerTest extends TestCase {
 		$this->assertStringStartsWith( "SELECT RELEASE_LOCK('asc_usage_", $db->log[1] );
 		$this->assertStringEndsWith( '@writes=1', $db->log[1] );
 		$this->assertLessThanOrEqual( 64, strlen( explode( "'", $db->log[0] )[1] ), 'MySQL lock names are at most 64 characters' );
+	}
+
+	// --- FEAT-20: latency and status per call -----------------------------
+
+	private function observe( $route, $status, $sleep_us ) {
+		$request = new \WP_REST_Request( 'GET', $route );
+		\AI_Site_Connector_Usage_Tracker::start_timer( null, array(), $request );
+		usleep( $sleep_us );
+		$response = new \WP_REST_Response( array(), $status );
+		$this->assertSame( $response, \AI_Site_Connector_Usage_Tracker::observe_request( $response, array(), $request ) );
+	}
+
+	public function test_calls_record_latency_and_status_class(): void {
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
+
+		$this->observe( '/ai-site-connector/v1/media/duplicates', 200, 30000 );
+		$this->observe( '/ai-site-connector/v1/media/duplicates', 503, 10000 );
+		$this->observe( '/wp/v2/posts/5', 404, 0 );
+		\AI_Site_Connector_Usage_Tracker::flush_buffer();
+
+		$day = $this->today();
+		$this->assertSame( 3, $day['requests'] );
+		$this->assertSame( 3, $day['latency']['n'] );
+		$this->assertGreaterThanOrEqual( 40, $day['latency']['ms'] );
+		$this->assertGreaterThanOrEqual( 30, $day['latency']['max'] );
+		$dup = $day['latency_by_route']['/ai-site-connector/v1/media/duplicates'];
+		$this->assertSame( 2, $dup['n'] );
+		$this->assertGreaterThanOrEqual( 30, $dup['max'] );
+		$this->assertSame( 1, $day['latency_by_route']['/wp/v2/posts/{id}']['n'] );
+		$this->assertSame( array( '2xx' => 1, '5xx' => 1, '4xx' => 1 ), $day['status'] );
+
+		$rollup = \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID, 7 );
+		$this->assertGreaterThanOrEqual( 13, $rollup['avg_ms'] );
+		$this->assertGreaterThanOrEqual( 30, $rollup['max_ms'] );
+		$this->assertSame( '/ai-site-connector/v1/media/duplicates', array_key_first( $rollup['slow_routes'] ), 'slowest route first' );
+		$this->assertSame( 2, $rollup['slow_routes']['/ai-site-connector/v1/media/duplicates']['calls'] );
+		$this->assertSame( array( '2xx' => 1, '4xx' => 1, '5xx' => 1 ), $rollup['status'] );
+	}
+
+	public function test_mcp_latency_sums_across_tool_rows(): void {
+		$this->load_mcp_catalog();
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
+		foreach ( array( 'wp_list_posts' => 20000, 'wp_get_post' => 1000 ) as $name => $sleep_us ) {
+			$request = $this->mcp_request( $name );
+			\AI_Site_Connector_Usage_Tracker::start_timer( null, array(), $request );
+			usleep( $sleep_us );
+			\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response( array(), 200 ), array(), $request );
+		}
+		\AI_Site_Connector_Usage_Tracker::flush_buffer();
+		$mcp = $this->today()['latency_by_route']['/ai-site-connector/v1/mcp'];
+		$this->assertSame( 2, $mcp['n'], 'both tool calls timed under one route' );
+		$this->assertGreaterThanOrEqual( 20, $mcp['max'], 'slower tool call kept as max' );
+		$this->assertGreaterThanOrEqual( 21, $mcp['ms'] );
+	}
+
+	public function test_untimed_calls_count_without_latency(): void {
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response( array(), 200 ), array(), new \WP_REST_Request( 'GET', '/wp/v2/pages' ) );
+		\AI_Site_Connector_Usage_Tracker::flush_buffer();
+		$day = $this->today();
+		$this->assertSame( 1, $day['requests'] );
+		$this->assertArrayNotHasKey( 'latency', $day );
+		$this->assertSame( array( '2xx' => 1 ), $day['status'] );
+		$rollup = \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID, 7 );
+		$this->assertNull( $rollup['avg_ms'] );
+		$this->assertSame( array(), $rollup['slow_routes'] );
+	}
+
+	public function test_old_counters_without_timing_still_roll_up(): void {
+		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 4, 1, array( '/wp/v2/posts' => 4 ) );
+		$rollup = \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID, 7 );
+		$this->assertSame( 4, $rollup['requests'] );
+		$this->assertNull( $rollup['avg_ms'] );
+		$this->assertSame( array(), $rollup['status'] );
 	}
 }

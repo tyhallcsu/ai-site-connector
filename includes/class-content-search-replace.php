@@ -16,6 +16,9 @@
  *    post_title, post_excerpt and post_content are searched and changed:
  *    never post meta, options or serialized data.
  *  - Real writes need the write_content tool permission.
+ *  - Only posts the caller can edit are searched: others' posts are never
+ *    listed and never affect has_more/next_after_id, so the search string
+ *    cannot probe drafts or private posts the caller may not read.
  *
  * @package AI_Site_Connector
  */
@@ -36,6 +39,7 @@ class AI_Site_Connector_Content_Search_Replace {
 	const MAX_STRING    = 1000;
 	const MAX_LIMIT     = 50;
 	const DEFAULT_LIMIT = 20;
+	const MAX_ROUNDS    = 20;
 
 	/**
 	 * Preview (default) or apply a search and replace.
@@ -62,23 +66,9 @@ class AI_Site_Connector_Content_Search_Replace {
 		}
 		$dry_run = rest_sanitize_boolean( isset( $args['dry_run'] ) ? $args['dry_run'] : true );
 
-		$ids      = self::find( $opts );
-		$has_more = count( $ids ) > $opts['limit'];
-		$ids      = array_slice( $ids, 0, $opts['limit'] );
-		$items    = array();
-		$skipped  = array();
-		foreach ( $ids as $id ) {
-			$post = get_post( (int) $id );
-			if ( ! $post ) {
-				continue;
-			}
-			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
-				$skipped[] = array(
-					'post_id' => (int) $post->ID,
-					'reason'  => 'forbidden',
-				);
-				continue;
-			}
+		list( $posts, $has_more, $next_after_id ) = self::find_editable( $opts );
+		$items = array();
+		foreach ( $posts as $post ) {
 			$changes     = array();
 			$occurrences = 0;
 			$current     = array();
@@ -120,9 +110,9 @@ class AI_Site_Connector_Content_Search_Replace {
 			'matched'       => count( $items ),
 			'occurrences'   => array_sum( wp_list_pluck( $items, 'occurrences' ) ),
 			'items'         => array(),
-			'skipped'       => $skipped,
+			'skipped'       => array(),
 			'has_more'      => $has_more,
-			'next_after_id' => $has_more && $ids ? (int) end( $ids ) : null,
+			'next_after_id' => $next_after_id,
 			'plan_token'    => '',
 		);
 
@@ -277,12 +267,58 @@ class AI_Site_Connector_Content_Search_Replace {
 	}
 
 	/**
-	 * Candidate post IDs (limit + 1, to tell whether more remain). The LIKE
-	 * pre-filter follows the column collation; exact matching is in PHP.
+	 * The first limit + 1 matching posts the caller can edit, after after_id.
+	 *
+	 * Posts the caller cannot edit are dropped silently: they are not listed,
+	 * do not count towards has_more and do not move next_after_id, so the
+	 * search string cannot be used to probe other users' drafts or private
+	 * posts. The scan is bounded (MAX_ROUNDS queries); when the bound is hit
+	 * the cursor resumes after the last scanned row.
+	 *
+	 * @return array{0: WP_Post[], 1: bool, 2: int|null} Posts (at most limit), has_more, next_after_id.
+	 */
+	private static function find_editable( array $opts ) {
+		$batch     = $opts['limit'] + 1;
+		$after     = $opts['after_id'];
+		$found     = array();
+		$exhausted = false;
+		for ( $round = 0; $round < self::MAX_ROUNDS && count( $found ) <= $opts['limit']; $round++ ) {
+			$ids = self::find( $opts, $after, $batch );
+			foreach ( $ids as $id ) {
+				$after = max( $after, (int) $id );
+				$post  = get_post( (int) $id );
+				if ( $post && current_user_can( 'edit_post', $post->ID ) ) {
+					$found[] = $post;
+					if ( count( $found ) > $opts['limit'] ) {
+						break;
+					}
+				}
+			}
+			if ( count( $ids ) < $batch ) {
+				$exhausted = true;
+				break;
+			}
+		}
+		if ( count( $found ) > $opts['limit'] ) {
+			$found = array_slice( $found, 0, $opts['limit'] );
+			$last  = end( $found );
+			return array( $found, true, (int) $last->ID );
+		}
+		if ( ! $exhausted ) {
+			return array( $found, true, (int) $after );
+		}
+		return array( $found, false, null );
+	}
+
+	/**
+	 * Candidate post IDs (at most $batch). The LIKE pre-filter follows the
+	 * column collation; exact matching is in PHP. Post types the caller
+	 * cannot edit others' posts of are limited to the caller's own posts, and
+	 * others' private posts are left out unless the caller may edit them.
 	 *
 	 * @return int[]
 	 */
-	private static function find( array $opts ) {
+	private static function find( array $opts, $after_id, $batch ) {
 		global $wpdb;
 		$like   = '%' . $wpdb->esc_like( $opts['search'] ) . '%';
 		$where  = array();
@@ -291,13 +327,47 @@ class AI_Site_Connector_Content_Search_Replace {
 			$where[]  = self::COLUMNS[ $field ] . ' LIKE %s';
 			$params[] = $like;
 		}
-		$types  = implode( ',', array_fill( 0, count( $opts['post_types'] ), '%s' ) );
+		$user   = (int) get_current_user_id();
+		$scopes = array();
+		$scoped = array();
+		foreach ( $opts['post_types'] as $type ) {
+			$cap = self::type_caps( $type );
+			if ( ! $cap['edit_others_posts'] ) {
+				$scopes[] = '(post_type = %s AND post_author = %d)';
+				$scoped[] = $type;
+				$scoped[] = $user;
+			} elseif ( ! $cap['edit_private_posts'] ) {
+				$scopes[] = "(post_type = %s AND (post_status <> 'private' OR post_author = %d))";
+				$scoped[] = $type;
+				$scoped[] = $user;
+			} else {
+				$scopes[] = '(post_type = %s)';
+				$scoped[] = $type;
+			}
+		}
 		$status = implode( ',', array_fill( 0, count( $opts['statuses'] ), '%s' ) );
-		$sql    = "SELECT ID FROM {$wpdb->posts} WHERE post_type IN ({$types}) AND post_status IN ({$status}) AND ID > %d AND (" . implode( ' OR ', $where ) . ') ORDER BY ID ASC LIMIT %d';
-		$params = array_merge( $opts['post_types'], $opts['statuses'], array( $opts['after_id'] ), $params, array( $opts['limit'] + 1 ) );
+		$sql    = "SELECT ID FROM {$wpdb->posts} WHERE (" . implode( ' OR ', $scopes ) . ") AND post_status IN ({$status}) AND ID > %d AND (" . implode( ' OR ', $where ) . ') ORDER BY ID ASC LIMIT %d';
+		$params = array_merge( $scoped, $opts['statuses'], array( (int) $after_id ), $params, array( (int) $batch ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Placeholders only; columns come from a fixed map.
 		$ids = $wpdb->get_col( $wpdb->prepare( $sql, $params ) );
 		return array_map( 'intval', (array) $ids );
+	}
+
+	/**
+	 * Whether the caller holds the type's edit_others_posts and
+	 * edit_private_posts capabilities (false when the type does not say).
+	 *
+	 * @return array{edit_others_posts: bool, edit_private_posts: bool}
+	 */
+	private static function type_caps( $type ) {
+		$obj  = get_post_type_object( $type );
+		$vars = $obj ? get_object_vars( $obj ) : array();
+		$caps = isset( $vars['cap'] ) && is_object( $vars['cap'] ) ? get_object_vars( $vars['cap'] ) : array();
+		$out  = array();
+		foreach ( array( 'edit_others_posts', 'edit_private_posts' ) as $name ) {
+			$out[ $name ] = ! empty( $caps[ $name ] ) && is_string( $caps[ $name ] ) && current_user_can( $caps[ $name ] );
+		}
+		return $out;
 	}
 
 	/**

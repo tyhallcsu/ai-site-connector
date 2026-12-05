@@ -145,7 +145,9 @@ asc_it(
 				}
 			);
 			asc_assert_same( 0, $as_contrib['matched'], 'contributor matched others\' posts' );
-			asc_assert_same( 3, count( $as_contrib['skipped'] ), 'others\' posts reported as skipped' );
+			asc_assert_same( array(), $as_contrib['skipped'], 'others\' posts are not disclosed' );
+			asc_assert_same( false, $as_contrib['has_more'], 'others\' posts do not count towards has_more' );
+			asc_assert_same( null, $as_contrib['next_after_id'], 'others\' posts do not move the cursor' );
 
 			$rest = asc_it_rest( 'POST', '/content/search-replace', array( 'search' => 'asc-sr-page-token', 'replace' => 'x' ) );
 			asc_assert_same( 200, $rest->get_status(), 'REST status' );

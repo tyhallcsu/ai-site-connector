@@ -825,7 +825,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'method'           => 'POST',
 				'route'            => '/content/search-replace',
-				'description'      => 'Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.',
+				'description'      => 'Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.',
 				'risk_level'       => 'high',
 				'read_only'        => false,
 				'supports_dry_run' => true,

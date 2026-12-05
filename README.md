@@ -304,6 +304,8 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /pages`                   | Authenticated, `edit_pages`                | First 200 pages (id/title/slug/status) |
 | `GET /posts`                   | Authenticated, `edit_posts`                | Up to 50 most recent posts |
 | `GET /tools`                   | Any authenticated user                     | MCP tool catalog: name, method, route, permission slug, per-tool allow state for the calling user, last successful MCP request timestamp. |
+| `GET /taxonomies`              | Authenticated, `edit_posts` + `read_content` | Public/admin-visible taxonomies, term counts, supported post types and assign permissions; optional `post_type`. |
+| `GET /terms`                   | Authenticated, `edit_posts` + `read_content`; private taxonomies also require assign/manage permission | Existing terms in a taxonomy; filter by search, slug, include, parent and hide_empty, with bounded limit/offset paging. |
 | `GET /diagnostics/site-report` | Authenticated, `manage_options`            | Capability report: WP/PHP versions, theme, active plugins, page-builder / SEO / cache plugin detection, REST routes, current-user caps, env limits, cron health, uploads writability. |
 | `GET /diagnostics/self-test`   | Authenticated, `manage_options`            | Pass/warn/fail MCP-surface checks (see [Diagnostics tool surface](#diagnostics-tool-surface)). |
 | `GET /diagnostics/rest-routes` | Authenticated, `manage_options`            | REST route inventory; optional `?namespace=`. |

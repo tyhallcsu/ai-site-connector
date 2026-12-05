@@ -138,8 +138,15 @@ if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 }
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 	class AI_Site_Connector_Audit_Log {
-		public static function record( $action, $args = array() ) {}
+		public static $recorded = array();
+		public static $rows     = array();
+		public static function record( $action, $args = array() ) {
+			self::$recorded[] = array( $action, $args );
+		}
 		public static function hash_ip( $ip ) { return ''; }
+		public static function get_row( $id ) {
+			return isset( self::$rows[ $id ] ) ? self::$rows[ $id ] : null;
+		}
 	}
 }
 if ( ! class_exists( 'WP_Application_Passwords' ) ) {

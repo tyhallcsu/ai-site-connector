@@ -143,12 +143,17 @@ class AI_Site_Connector_Audit_Webhook {
 			$headers['X-AISC-Signature'] = 'sha256=' . hash_hmac( 'sha256', $body, $secret );
 		}
 
+		// Redirects are never followed: the URL guard above only vetted this
+		// host, and a 30x Location could point at an internal or metadata IP
+		// that the guard never saw (SSRF bypass). Receivers that move must be
+		// re-saved by an admin, which re-runs the guard.
 		$response = wp_remote_post(
 			$url,
 			array(
-				'timeout' => 5,
-				'headers' => $headers,
-				'body'    => $body,
+				'timeout'     => 5,
+				'redirection' => 0,
+				'headers'     => $headers,
+				'body'        => $body,
 			)
 		);
 
@@ -157,10 +162,11 @@ class AI_Site_Connector_Audit_Webhook {
 			return;
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
-		if ( $status >= 200 && $status < 400 ) {
+		if ( $status >= 200 && $status < 300 ) {
 			return; // Success — no audit row (would create infinite loop on every event).
 		}
-		self::log_delivery_failure( $url, 'http_' . $status, '' );
+		$detail = ( $status >= 300 && $status < 400 ) ? 'redirect not followed' : '';
+		self::log_delivery_failure( $url, 'http_' . $status, $detail );
 	}
 
 	private static function log_delivery_failure( $url, $code, $detail ) {

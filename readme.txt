@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.14.0
+Stable tag: 0.15.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 

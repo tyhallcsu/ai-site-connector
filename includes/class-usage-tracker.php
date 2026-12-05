@@ -67,9 +67,9 @@ class AI_Site_Connector_Usage_Tracker {
 	 * after-callbacks observer can record its latency (FEAT-20). Each
 	 * sub-request of a batch is its own request object and is timed alone.
 	 *
-	 * @param mixed           $response Pre-callback response (returned untouched).
-	 * @param array           $handler  Route handler.
-	 * @param WP_REST_Request $request  Request.
+	 * @param mixed $response Pre-callback response (returned untouched).
+	 * @param array $handler  Route handler.
+	 * @param mixed $request  Request (a WP_REST_Request from core).
 	 * @return mixed
 	 */
 	public static function start_timer( $response, $handler, $request ) {

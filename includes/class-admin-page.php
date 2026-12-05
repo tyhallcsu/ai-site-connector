@@ -1224,7 +1224,7 @@ class AI_Site_Connector_Admin_Page {
 										?>
 										<br><span class="description"><?php echo esc_html( implode( ', ', $top_routes ) ); ?></span>
 									<?php endif; ?>
-									<?php if ( isset( $usage['avg_ms'] ) && null !== $usage['avg_ms'] ) : ?>
+									<?php if ( isset( $usage['avg_ms'] ) ) : ?>
 										<br><span class="description asc-cred-latency">
 										<?php
 										$slowest = ! empty( $usage['slow_routes'] ) ? array_key_first( $usage['slow_routes'] ) : '';

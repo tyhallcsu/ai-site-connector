@@ -409,24 +409,30 @@ jobs:
           WPORG_ZIP="$(bin/build-release-zip.sh --wporg | tail -n 1)" tests/zip-upgrade-smoke.sh "$zip_path"
 
   wordpress-runtime:
-    name: WordPress runtime smoke (PHP ${{ matrix.php }})
+    name: WordPress runtime smoke (PHP ${{ matrix.php }}, ${{ matrix.database }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.3', '8.4']
+        include:
+          - php: '8.3'
+            database: mysql:8.0
+          - php: '8.4'
+            database: mysql:8.0
+          - php: '8.5'
+            database: mariadb:11.4
     env:
       OPENAPI_OUTPUT: /tmp/asc-openapi.json
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: asc_runtime_smoke
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-cmd="sh -c 'if command -v healthcheck.sh >/dev/null; then healthcheck.sh --connect --innodb_initialized; else mysqladmin ping -h 127.0.0.1 -uroot -proot --silent; fi'"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10

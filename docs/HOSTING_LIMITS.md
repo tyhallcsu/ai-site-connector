@@ -1,9 +1,9 @@
 # Hosting limits: timeouts, budgets and filters for large sites
 
 Every AI Site Connector call runs inside one PHP request. On shared hosting
-(SiteGround, Bluehost, ...) or behind a proxy (Cloudflare closes a request
-after 100 seconds with a 524), a scan that is fine on a small site can time
-out on a large one. This page lists every bound the plugin applies, and how
+(SiteGround, Bluehost, ...) or behind a proxy, a scan that is fine on a
+small site can time out on a large one. Cloudflare returns a 524 when the
+origin exceeds its [proxy timeout](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-524/). This page lists every bound the plugin applies, and how
 to tune it.
 
 Start by reading your real limits: `GET /diagnostics/site-report` (MCP
@@ -14,8 +14,8 @@ Start by reading your real limits: `GET /diagnostics/site-report` (MCP
 
 - **Keep each call well under the shortest timeout in the chain.** That is
   the lowest of PHP `max_execution_time`, the web server or PHP-FPM request
-  timeout, and the proxy timeout (Cloudflare: 100 s on most plans). Aim for
-  calls that finish in under 30 s.
+  timeout, and the proxy timeout configured for the site. Aim for calls that
+  finish in under 30 s.
 - **Page instead of asking for more.** Every list endpoint is paginated. On
   large sites prefer keyset paging: pass the previous page's
   `next_after_id` as `after_id`. It costs the same at any depth and never
@@ -88,3 +88,101 @@ add_filter( 'ai_site_connector_duplicate_hash_budget', function () {
 | `export/bundle` times out | All sections run in one request. | Use `wp ai-connector export`, or fetch `sections` a few at a time. |
 | `Fatal error: Allowed memory size exhausted` on an export | Large pages held in memory. | Smaller `limit` / `max_items`; raise `WP_MEMORY_LIMIT` if the host allows. |
 | HTTP 429 | A security plugin, WAF or the host rate-limits the API. | Slow the agent down; allowlist the agent's IP in the WAF if appropriate. The plugin itself does not rate-limit. |
+
+## Host-specific authentication playbooks
+
+A working public `/health` proves reachability, not authentication. Use
+`/wp-json/wp/v2/users/me` with the intended Application Password to establish
+whether WordPress recognizes the caller, then test the connector endpoint.
+The [hosting-auth diagnostic](../scripts/diagnose-hosting-auth.sh) performs
+these probes and a small JSON POST; use its environment-variable input mode
+and redact credentials, cookies and personal data before sharing results.
+
+Record the failing URL/method, UTC time, HTTP status, response content type,
+and any request/ray/rule ID. A WordPress JSON error and a host-branded HTML
+block page need different fixes. Apply a narrow exception only after the
+matching security event identifies the responsible layer, then repeat the
+same request. Include `/wp-json/ai-site-connector/v1/` and only the specific
+core `/wp-json/wp/v2/` routes the workflow uses; sites with plain permalinks
+may instead use `?rest_route=...`.
+
+### SiteGround: SG Security / Security Optimizer
+
+1. Open Security Optimizer's Activity Log and correlate the request time and
+   source IP. Check both Unknown and Blocked entries; review an accidental IP
+   block there. Login Access controls access to `wp-admin`, so an admin login
+   failure does not establish that REST is disabled. See SiteGround's
+   [Activity Log](https://www.siteground.com/tutorials/wordpress/security-optimizer/activity-log)
+   and [Login Security](https://www.siteground.com/tutorials/wordpress/security-optimizer/login-security)
+   instructions.
+2. Read the connector's Diagnostics security restrictions. Its SiteGround
+   detection distinguishes User Enumeration Protection (anonymous users
+   listings/numeric user routes) from authenticated REST access; authenticated
+   requests and `/wp/v2/users/me` are exempt. A detected restriction alone is
+   not a failed Application Password test.
+3. If the request is blocked before WordPress and the plugin log has no
+   matching entry, send the sanitized request details to SiteGround support
+   to check the hosting WAF and Authorization-header forwarding. Keep
+   XML-RPC disabled if it is unused: the connector uses REST, and changing
+   SiteGround's [XML-RPC setting](https://www.siteground.com/tutorials/wordpress/security-optimizer/site-security)
+   does not repair REST authentication.
+
+### Cloudflare: WAF, Bot Fight Mode and challenges
+
+1. Find the request in Security Events using the Ray ID, time and path.
+   Identify whether a custom rule, managed rule, rate limit or bot feature
+   blocked it. A browser challenge cannot be completed by the connector's
+   ordinary JSON API client.
+2. For a managed-rule false positive, skip the identified rule for the
+   required API paths and trusted source IPs where available. For Super Bot
+   Fight Mode, use a narrowly scoped Skip rule selecting that feature.
+   **Bot Fight Mode cannot be bypassed with a WAF Skip rule.** If it is the
+   cause, the site owner must choose to disable that feature or use bot
+   protection with supported exceptions. Cloudflare documents these
+   differences in [security feature interoperability](https://developers.cloudflare.com/waf/feature-interoperability/).
+3. A 524 is a timeout, not a rejected password. Reduce scan page sizes or use
+   WP-CLI; changing an authentication exception will not extend the origin's
+   PHP or proxy deadline. Check the current [524 guidance](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-524/)
+   rather than assuming every account has the same timeout.
+
+### WP Engine (WPE)
+
+1. Check the environment's Password Protection setting when every request
+   returns 401 or a browser login prompt. WP Engine uses an outer HTTP Basic
+   Auth layer, and transferable environments cannot disable it until unlocked
+   or transferred. The connector also uses Basic Auth for WordPress
+   Application Passwords, so two different credential pairs cannot simply
+   occupy the same Authorization header. Arrange a supported access path with
+   the site owner/host; do not substitute WP Engine account/API credentials
+   for the WordPress password. See [Password Protection](https://wpengine.com/support/password-protecting-wp-engine-site/).
+2. For 403/challenge responses, review the environment's Web Rules and Global
+   Edge Security settings, if enabled. Ask WP Engine support to inspect the
+   request when its platform firewall blocked legitimate traffic. WP Engine
+   documents [Web Rules](https://wpengine.com/support/web-rules-engine/) and
+   [platform security](https://wpengine.com/support/wp-engines-security-environment/).
+3. Use the portal or support for server rules: WP Engine no longer processes
+   `.htaccess`, so adding Apache Authorization rewrites is ineffective there.
+   See its [.htaccess migration guidance](https://wpengine.com/support/htaccess-deprecation/).
+
+### Kinsta
+
+1. Distinguish a WordPress JSON 401 from site-wide password protection.
+   MyKinsta's [htpasswd protection](https://kinsta.com/docs/wordpress-hosting/mykinsta-tools/htpasswd/)
+   protects the whole site, so its outer Basic Auth credentials can conflict
+   with the connector's Application Password header just as on WP Engine.
+2. In MyKinsta Bot protection, check the protection level and existing
+   exceptions. When automation is blocked, test Allow typical WordPress
+   automations or an exception scoped to the necessary source/path. These
+   exceptions do not override Vulnerability protection or platform security;
+   see [Bot Protection](https://kinsta.com/docs/wordpress-hosting/mykinsta-tools/wordpress-tools-bot-protection/).
+3. Match the error page to Kinsta's [client-error guide](https://kinsta.com/docs/wordpress-hosting/wordpress-troubleshooting/wordpress-client-errors/).
+   Send support the request time, URL and any firewall rule ID if the
+   managed layer still blocks it. If you also operate a separate Cloudflare
+   account, check that layer as well: requests it blocks never reach Kinsta.
+   Kinsta advises against stacking its bot protection with external WAF/bot
+   protection rules.
+
+After an exception, confirm the intended authenticated call succeeds and an
+anonymous call to the same protected connector route still fails. WAF
+exceptions change network filtering; WordPress capabilities and connector
+tool permissions must still enforce access.

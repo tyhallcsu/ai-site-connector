@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
   "updated": "2026-12-05 00:42 MST",
-  "state": "Autonomous run: 6 of 12 lanes merged (ssrf, access, admin, updater, mcp; webhook pending conflicts). main CI went red after #188 (updater test isolation); hotfix lane asc-mainfix running, merges paused until main is green. No release tagged.",
+  "state": "Autonomous run: main green. Merged #180 #182 #185 #188 #186 #191. Landing the rest one at a time (resolve conflicts → review → CI → merge) because parallel gates kept racing main: queue #183 ci, #181 webhook, #189 perf, #184 auth, #187 compat, #190 formats, then surface. No release tagged.",
   "lanes": [
     {
       "id": "asc-auth",

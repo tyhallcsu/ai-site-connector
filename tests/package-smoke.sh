@@ -99,15 +99,13 @@ if ! grep -q "Stable tag: ${VERSION}" "$ROOT_DIR/readme.txt"; then
 fi
 
 # WordPress.org variant (directory guideline 8): the same package minus the
-# GitHub self-updater and the backup/rollback manager, with no code path
-# that updates the plugin from outside WordPress.org.
+# GitHub self-updater, backup/rollback manager and development documentation.
+# It must have no code path that updates from outside WordPress.org.
 WPORG_ZIP="$("$ROOT_DIR/bin/build-release-zip.sh" --wporg "${1:-}")"
 WPORG_LISTING="$(mktemp)"
-WPORG_LISTING=""
-trap 'rm -f "$LISTING" "${WPORG_LISTING:-}"' EXIT
 unzip -Z1 "$WPORG_ZIP" > "$WPORG_LISTING"
-if ! diff <(grep -vxE 'ai-site-connector/includes/class-(updater|backup-manager)\.php' "$LISTING") "$WPORG_LISTING" >&2; then
-	echo "WordPress.org ZIP must equal the release ZIP minus class-updater.php and class-backup-manager.php." >&2
+if ! diff <(grep -vE '^ai-site-connector/(includes/class-(updater|backup-manager)\.php$|(scripts|docs|examples)/|(README|CHANGELOG|SECURITY)\.md$)' "$LISTING") "$WPORG_LISTING" >&2; then
+	echo "WordPress.org ZIP differs from the expected release files after its variant exclusions." >&2
 	exit 1
 fi
 if grep -qxE 'ai-site-connector/includes/class-(updater|backup-manager)\.php' "$WPORG_LISTING"; then

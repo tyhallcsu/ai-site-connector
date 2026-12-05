@@ -35,6 +35,7 @@ require_file 'ai-site-connector/includes/class-app-password-resolver.php'
 require_file 'ai-site-connector/includes/class-connection-pack-token.php'
 require_file 'ai-site-connector/includes/class-usage-tracker.php'
 require_file 'ai-site-connector/includes/class-audit-webhook.php'
+require_file 'ai-site-connector/includes/class-rate-limiter.php'
 require_file 'ai-site-connector/includes/class-openapi.php'
 require_file 'ai-site-connector/includes/class-discovery.php'
 require_file 'ai-site-connector/examples/mcp-server/package.json'
@@ -105,10 +106,12 @@ forbid_path 'ai-site-connector/docs/development/'
 # Per-release notes stay on GitHub; CHANGELOG.md ships instead (size budget).
 forbid_path 'ai-site-connector/docs/RELEASE_NOTES_'
 
-# Size budget (#125): brand sources once made the ZIP 4x larger.
+# Size budget (#125): brand sources once made the ZIP 4x larger. Raised from
+# 400 KiB to 512 KiB when the integrations lane (#208) met main's security lane:
+# runtime code alone passed 400 KiB, while a 4x blow-up still fails here.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
-if [ "$ZIP_BYTES" -gt 409600 ]; then
-	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 400 KiB (#125)." >&2
+if [ "$ZIP_BYTES" -gt 524288 ]; then
+	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 512 KiB (#125)." >&2
 	exit 1
 fi
 MARK_BYTES="$(unzip -p "$ZIP_PATH" ai-site-connector/assets/ai-site-connector-mark-128.png | wc -c | tr -d '[:space:]')"

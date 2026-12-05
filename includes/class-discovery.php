@@ -52,8 +52,10 @@ class AI_Site_Connector_Discovery {
 	 */
 	public static function oauth_authorization_servers() {
 		$servers = array();
-		if ( defined( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS' ) && is_string( AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS ) ) {
-			$servers = explode( ',', AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS );
+		// wp-config.php may define any type; only a string is used.
+		$configured = defined( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS' ) ? constant( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS' ) : null;
+		if ( is_string( $configured ) && '' !== $configured ) {
+			$servers = explode( ',', $configured );
 		}
 		/**
 		 * OAuth 2.0 authorization servers (issuer URLs) whose access tokens
@@ -62,7 +64,7 @@ class AI_Site_Connector_Discovery {
 		 * tokens on this site. The connector advertises them; it does not
 		 * validate tokens itself.
 		 *
-		 * @param string[] $servers Issuer URLs.
+		 * @param array $servers Issuer URLs (strings; anything else is ignored).
 		 */
 		$servers = apply_filters( 'ai_site_connector_oauth_authorization_servers', $servers );
 		$out     = array();

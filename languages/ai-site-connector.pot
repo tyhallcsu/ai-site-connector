@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T16:07:43+00:00\n"
+"POT-Creation-Date: 2026-12-05T18:05:16+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -583,6 +583,28 @@ msgstr ""
 msgid "Pre-release channel"
 msgstr ""
 
+msgid "Installed release"
+msgstr ""
+
+msgid "Withdrawn by the maintainer"
+msgstr ""
+
+msgid "Update to a newer release, or roll back to a backup below."
+msgstr ""
+
+msgid "Rollout"
+msgstr ""
+
+#. translators: %s: pinned version line, e.g. 0.15.
+#, php-format
+msgid "Pinned to %s (AI_SITE_CONNECTOR_UPDATE_PIN)"
+msgstr ""
+
+#. translators: %d: hours.
+#, php-format
+msgid "Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)"
+msgstr ""
+
 msgid "Latest release"
 msgstr ""
 
@@ -754,6 +776,9 @@ msgstr[1] ""
 #. translators: %s: sampling rate percentage, e.g. "10".
 #, php-format
 msgid "(sampled at %s%%)"
+msgstr ""
+
+msgid "MCP tool calls"
 msgstr ""
 
 #. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
@@ -1611,6 +1636,11 @@ msgstr ""
 msgid "The source directory has no readable files."
 msgstr ""
 
+#. translators: 1: free space, 2: space needed.
+#, php-format
+msgid "Not enough free disk space for a backup (%1$s free, %2$s needed for the backup and the update). The backup was skipped so the update itself has room."
+msgstr ""
+
 msgid "Could not create a staging directory."
 msgstr ""
 
@@ -2102,6 +2132,60 @@ msgstr ""
 msgid "AI Site Operator"
 msgstr ""
 
+msgid "Local connector settings and scheduled events. No credentials or telemetry are included."
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "MCP transport"
+msgstr ""
+
+msgid "Page-load WP-Cron disabled"
+msgstr ""
+
+msgid "Plugin scheduled events (UTC)"
+msgstr ""
+
+msgid "AI Site Connector authentication"
+msgstr ""
+
+msgid "AI Site Connector scheduled events"
+msgstr ""
+
+msgid "AI Site Connector authentication is available"
+msgstr ""
+
+msgid "AI Site Connector authentication needs attention"
+msgstr ""
+
+msgid "HTTPS and WordPress Application Passwords are available."
+msgstr ""
+
+msgid "Enable HTTPS and WordPress Application Passwords to allow secure connector authentication. Review security plugin restrictions if Application Passwords are unavailable."
+msgstr ""
+
+msgid "Required plugin events are scheduled and none are more than five minutes overdue."
+msgstr ""
+
+msgid "Some plugin events are missing or more than five minutes overdue. Check the site scheduler so audit pruning, credential expiry and queued webhooks can run."
+msgstr ""
+
+msgid "Page-load WP-Cron is disabled; a system scheduler must run WordPress cron."
+msgstr ""
+
+msgid "AI Site Connector scheduled events are healthy"
+msgstr ""
+
+msgid "AI Site Connector scheduled events need attention"
+msgstr ""
+
+msgid "Open connector diagnostics"
+msgstr ""
+
 msgid "Release notes:"
 msgstr ""
 
@@ -2123,6 +2207,24 @@ msgid "The release has no published SHA-256 checksum, so the update package cann
 msgstr ""
 
 msgid "Could not download the release SHA-256 checksum from GitHub, so the update package cannot be verified. Try again later."
+msgstr ""
+
+msgid "The release has no signature, so the update package cannot be verified."
+msgstr ""
+
+msgid "Could not download the release signature from GitHub, so the update package cannot be verified. Try again later."
+msgstr ""
+
+msgid "The release signature is not an Ed25519 signature."
+msgstr ""
+
+msgid "This server cannot check Ed25519 signatures, so the update package cannot be verified."
+msgstr ""
+
+msgid "The update package could not be read for signature verification."
+msgstr ""
+
+msgid "The update package is not signed by a trusted AI Site Connector release key. The update was stopped and nothing was installed."
 msgstr ""
 
 msgid "The release checksum file is not in sha256sum format."
@@ -2219,6 +2321,44 @@ msgstr ""
 msgid "Updated AI Site Connector from %1$s to %2$s."
 msgstr ""
 
+#. translators: %s: error message.
+#, php-format
+msgid "the plugin could not be re-activated (%s)"
+msgstr ""
+
+#. translators: %s: error code.
+#, php-format
+msgid "the site did not answer the health check after the update (%s)"
+msgstr ""
+
+#. translators: 1: version that answered, 2: expected version.
+#, php-format
+msgid "the site still runs v%1$s instead of v%2$s"
+msgstr ""
+
+#. translators: 1: new version, 2: reason.
+#, php-format
+msgid "Health check after the update to v%1$s failed: %2$s."
+msgstr ""
+
+msgid "The backup manager is not installed."
+msgstr ""
+
+#. translators: 1: new version, 2: reason, 3: rollback error.
+#, php-format
+msgid "AI Site Connector v%1$s failed its health check (%2$s) and the automatic rollback did not complete: %3$s See docs/RECOVERY.md for manual recovery."
+msgstr ""
+
+#. translators: 1: failed version, 2: restored version.
+#, php-format
+msgid "Rolled back automatically from v%1$s to v%2$s after a failed health check."
+msgstr ""
+
+#. translators: 1: new version, 2: reason, 3: restored version.
+#, php-format
+msgid "AI Site Connector v%1$s failed its health check (%2$s), so v%3$s was restored automatically."
+msgstr ""
+
 #. translators: 1: new version, 2: required PHP version, 3: running PHP version.
 #, php-format
 msgid "AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed."
@@ -2262,6 +2402,9 @@ msgid "Up to date (v%s)"
 msgstr ""
 
 msgid "Update status not checked yet"
+msgstr ""
+
+msgid "This version was withdrawn by the maintainer; update or roll back"
 msgstr ""
 
 msgid "Changelog"

@@ -119,8 +119,14 @@ rsync -a \
 
 # WordPress.org supplies translations and updates itself. Transform the staging
 # tree only, so the GitHub release keeps its translation loader and update docs.
+# The GitHub build also declares "Update URI" so WordPress 5.8+ never asks
+# WordPress.org about this slug (OPS-02). WordPress.org rejects plugins that
+# carry the header, so the directory build drops that one line.
 if [ "$WPORG" -eq 1 ]; then
 	python3 "$ROOT_DIR/bin/prepare-wporg.py" "$STAGE_DIR"
+	MAIN_FILE="$STAGE_DIR/ai-site-connector.php"
+	grep -v '^[[:space:]]*\*[[:space:]]*Update URI:' "$MAIN_FILE" > "$MAIN_FILE.tmp"
+	mv "$MAIN_FILE.tmp" "$MAIN_FILE"
 fi
 
 # Byte-reproducible archive (#101): the same commit gives the same sha256 on

@@ -211,3 +211,71 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'rollback: the automatic post-update rollback names the failed version and keeps no copy of it (OPS-03)',
+	function () {
+		$base     = AI_Site_Connector_Backup_Manager::backup_base_dir();
+		$plugin   = asc_it_plugin_dir();
+		$current  = $base . '/' . AI_SITE_CONNECTOR_VERSION;
+		$had_curr = file_exists( $current );
+		$before   = AI_Site_Connector_Backup_Manager::file_hashes( $plugin );
+		try {
+			// The pre_install backup of the running version, as an update leaves it.
+			if ( ! $had_curr ) {
+				asc_assert_same( true, AI_Site_Connector_Backup_Manager::create_backup( $plugin, AI_SITE_CONNECTOR_VERSION ), 'backup of the running version' );
+			}
+			$result = AI_Site_Connector_Backup_Manager::rollback_to(
+				AI_SITE_CONNECTOR_VERSION,
+				null,
+				array(
+					'installed'    => '0.0.10',
+					'save_current' => false,
+				)
+			);
+			asc_assert( ! is_wp_error( $result ), 'automatic rollback failed: ' . ( is_wp_error( $result ) ? $result->get_error_message() : '' ) );
+			asc_assert_same( array( 'from' => '0.0.10', 'to' => AI_SITE_CONNECTOR_VERSION ), $result, 'rollback result names the failed version' );
+			asc_assert( ! file_exists( $base . '/0.0.10' ), 'a copy of the failed version was kept as a rollback target' );
+			asc_assert_same( $before, AI_Site_Connector_Backup_Manager::file_hashes( $plugin ), 'installed files are the backup' );
+			asc_assert( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'plugin inactive after automatic rollback' );
+			asc_assert_same( array(), asc_it_leftovers( WP_PLUGIN_DIR, '.ai-site-connector-' ), 'staging left in plugins dir' );
+		} finally {
+			asc_it_rmtree( $base . '/0.0.10' );
+			if ( ! $had_curr ) {
+				asc_it_rmtree( $current );
+			}
+		}
+	}
+);
+
+asc_it(
+	'backup: the backup directory is kept out of web reach and a low disk skips the backup (OPS-06, OPS-21)',
+	function () {
+		$base = AI_Site_Connector_Backup_Manager::backup_base_dir();
+		$src  = trailingslashit( get_temp_dir() ) . 'asc-it-src-' . wp_generate_password( 6, false );
+		$dest = $base . '/0.0.11';
+		$low  = static function () {
+			return 1024;
+		};
+		try {
+			asc_it_copy_plugin_as( $src, '0.0.11' );
+
+			add_filter( 'ai_site_connector_backup_free_space', $low );
+			$result = AI_Site_Connector_Backup_Manager::create_backup( $src, '0.0.11' );
+			remove_filter( 'ai_site_connector_backup_free_space', $low );
+			asc_assert( is_wp_error( $result ), 'backup ran on a full disk' );
+			asc_assert( false !== strpos( $result->get_error_message(), 'disk space' ), 'reason names the disk space: ' . $result->get_error_message() );
+			asc_assert( ! file_exists( $dest ), 'a skipped backup left a directory' );
+			asc_assert_same( array(), asc_it_leftovers( $base, '.partial-0.0.11' ), 'a skipped backup left staging' );
+
+			asc_assert_same( true, AI_Site_Connector_Backup_Manager::create_backup( $src, '0.0.11' ), 'backup with room' );
+			asc_assert( file_exists( $base . '/index.php' ), 'no index.php in the backup directory' );
+			asc_assert( file_exists( dirname( $base ) . '/index.php' ), 'no index.php in upgrade-backups' );
+			asc_assert( false !== strpos( (string) file_get_contents( $base . '/.htaccess' ), 'Require all denied' ), 'no deny rule in the backup directory' );
+			asc_assert_same( array( '0.0.11' ), asc_it_fixture_backups(), 'protection files listed as backups' );
+		} finally {
+			asc_it_rmtree( $src );
+			asc_it_rmtree( $dest );
+		}
+	}
+);

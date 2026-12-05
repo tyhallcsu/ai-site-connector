@@ -33,6 +33,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_App_Password_Meta {
 
 	const META_KEY       = 'ai_site_connector_app_password_extras';
+	/** Seconds to wait for the usage-counter lock before writing anyway. */
+	const USAGE_LOCK_WAIT = 2;
 	const CRON_HOOK      = 'ai_site_connector_app_password_sweep';
 	const REMINDER_DAYS  = 7;
 
@@ -280,9 +282,7 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Bump usage counter for today on a password. Used by the per-request
-	 * tracker (PR β feature #19) — defined here so the schema lives in one
-	 * place.
+	 * Bump usage counter for today on a password by one request.
 	 *
 	 * @param int    $user_id
 	 * @param string $uuid
@@ -290,31 +290,89 @@ class AI_Site_Connector_App_Password_Meta {
 	 * @param bool   $is_error Whether the status code was 4xx/5xx.
 	 */
 	public static function increment_usage( $user_id, $uuid, $route, $is_error = false ) {
-		$user_id = (int) $user_id;
-		$uuid    = (string) $uuid;
-		if ( ! $user_id || '' === $uuid ) {
+		$route_key = self::canonicalize_route( $route );
+		self::add_usage( $user_id, $uuid, 1, $is_error ? 1 : 0, '' === $route_key ? array() : array( $route_key => 1 ) );
+	}
+
+	/**
+	 * Add a batch of requests to today's counters of one password in a
+	 * single write (PERF-04). The read-modify-write runs under a MySQL named
+	 * lock on a fresh (uncached) read, so concurrent requests flushing their
+	 * counts at the same time no longer overwrite each other's increments.
+	 * Without the lock (timeout, or a database without GET_LOCK) it still
+	 * writes once, best effort.
+	 *
+	 * @param int            $user_id
+	 * @param string         $uuid
+	 * @param int            $requests Requests to add.
+	 * @param int            $errors   Of which failed (4xx/5xx).
+	 * @param array<string,int> $by_route Route => requests to add (routes are canonicalized).
+	 */
+	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array() ) {
+		$user_id  = (int) $user_id;
+		$uuid     = (string) $uuid;
+		$requests = max( 0, (int) $requests );
+		$errors   = max( 0, min( $requests, (int) $errors ) );
+		if ( ! $user_id || '' === $uuid || 0 === $requests ) {
 			return;
 		}
-		$extras = self::get_extras( $user_id, $uuid );
-		$day    = gmdate( 'Y-m-d' );
-		if ( ! isset( $extras['usage_counters'] ) || ! is_array( $extras['usage_counters'] ) ) {
-			$extras['usage_counters'] = array();
-		}
-		if ( ! isset( $extras['usage_counters'][ $day ] ) ) {
-			$extras['usage_counters'][ $day ] = array( 'requests' => 0, 'errors' => 0, 'by_route' => array() );
-		}
-		$extras['usage_counters'][ $day ]['requests']++;
-		if ( $is_error ) {
-			$extras['usage_counters'][ $day ]['errors']++;
-		}
-		$route_key = self::canonicalize_route( $route );
-		if ( '' !== $route_key ) {
-			if ( ! isset( $extras['usage_counters'][ $day ]['by_route'][ $route_key ] ) ) {
-				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] = 0;
+		$lock = self::usage_lock( $user_id );
+		try {
+			// Another process may have written since this request cached the blob.
+			if ( function_exists( 'wp_cache_delete' ) ) {
+				wp_cache_delete( $user_id, 'user_meta' );
 			}
-			$extras['usage_counters'][ $day ]['by_route'][ $route_key ]++;
+			$extras = self::get_extras( $user_id, $uuid );
+			$day    = gmdate( 'Y-m-d' );
+			if ( ! isset( $extras['usage_counters'] ) || ! is_array( $extras['usage_counters'] ) ) {
+				$extras['usage_counters'] = array();
+			}
+			if ( ! isset( $extras['usage_counters'][ $day ] ) ) {
+				$extras['usage_counters'][ $day ] = array( 'requests' => 0, 'errors' => 0, 'by_route' => array() );
+			}
+			$extras['usage_counters'][ $day ]['requests'] += $requests;
+			$extras['usage_counters'][ $day ]['errors']   += $errors;
+			foreach ( $by_route as $route => $hits ) {
+				$route_key = self::canonicalize_route( $route );
+				if ( '' === $route_key || (int) $hits <= 0 ) {
+					continue;
+				}
+				if ( ! isset( $extras['usage_counters'][ $day ]['by_route'][ $route_key ] ) ) {
+					$extras['usage_counters'][ $day ]['by_route'][ $route_key ] = 0;
+				}
+				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] += (int) $hits;
+			}
+			self::set_extras( $user_id, $uuid, $extras );
+		} finally {
+			self::usage_unlock( $lock );
 		}
-		self::set_extras( $user_id, $uuid, $extras );
+	}
+
+	/**
+	 * Take the per-user usage-counter lock.
+	 *
+	 * @param int $user_id User.
+	 * @return string Lock name when held, '' otherwise.
+	 */
+	private static function usage_lock( $user_id ) {
+		global $wpdb;
+		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+			return '';
+		}
+		// Named locks are server-wide: scope the name to this database and table prefix (max 64 chars).
+		$name = 'asc_usage_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->prefix . '|' . (int) $user_id );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, self::USAGE_LOCK_WAIT ) );
+		return '1' === (string) $got ? $name : '';
+	}
+
+	private static function usage_unlock( $name ) {
+		global $wpdb;
+		if ( '' === $name ) {
+			return;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
 	}
 
 	/**

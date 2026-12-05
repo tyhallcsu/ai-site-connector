@@ -85,6 +85,7 @@ if ( ! function_exists( 'do_action' ) ) {
 		array_shift( $args );
 		if ( ! isset( $GLOBALS['__did_actions'] ) ) {
 			$GLOBALS['__did_actions'] = array();
+$GLOBALS['__asc_cron']     = array();
 		}
 		$GLOBALS['__did_actions'][ $tag ][] = $args;
 	}
@@ -100,19 +101,46 @@ if ( ! function_exists( 'add_action' ) ) {
 if ( ! function_exists( 'add_filter' ) ) {
 	function add_filter( $tag, $cb = null, $priority = 10, $accepted_args = 1 ) {}
 }
+// Tiny in-memory cron fake: $GLOBALS['__asc_cron'][ $hook ] = list of
+// array( timestamp, args ). Empty by default, so wp_next_scheduled() is
+// false unless a test schedules something.
 if ( ! function_exists( 'wp_next_scheduled' ) ) {
-	function wp_next_scheduled( $hook ) {
+	function wp_next_scheduled( $hook, $args = array() ) {
+		foreach ( isset( $GLOBALS['__asc_cron'][ $hook ] ) ? $GLOBALS['__asc_cron'][ $hook ] : array() as $event ) {
+			if ( $event[1] === $args ) {
+				return $event[0];
+			}
+		}
 		return false;
+	}
+}
+if ( ! function_exists( 'wp_schedule_single_event' ) ) {
+	function wp_schedule_single_event( $ts, $hook, $args = array() ) {
+		$GLOBALS['__asc_cron'][ $hook ][] = array( $ts, $args );
+		return true;
 	}
 }
 if ( ! function_exists( 'wp_schedule_event' ) ) {
 	function wp_schedule_event( $ts, $recurrence, $hook ) {}
 }
 if ( ! function_exists( 'wp_unschedule_event' ) ) {
-	function wp_unschedule_event( $ts, $hook ) {}
+	function wp_unschedule_event( $ts, $hook, $args = array() ) {
+		if ( empty( $GLOBALS['__asc_cron'][ $hook ] ) ) {
+			return true;
+		}
+		foreach ( $GLOBALS['__asc_cron'][ $hook ] as $i => $event ) {
+			if ( $event[0] === $ts && $event[1] === $args ) {
+				unset( $GLOBALS['__asc_cron'][ $hook ][ $i ] );
+			}
+		}
+		$GLOBALS['__asc_cron'][ $hook ] = array_values( $GLOBALS['__asc_cron'][ $hook ] );
+		return true;
+	}
 }
 if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
-	function wp_clear_scheduled_hook( $hook ) {}
+	function wp_clear_scheduled_hook( $hook ) {
+		unset( $GLOBALS['__asc_cron'][ $hook ] );
+	}
 }
 if ( ! function_exists( 'get_user_meta' ) ) {
 	function get_user_meta( $user_id, $key, $single = false ) {
@@ -179,3 +207,4 @@ if ( ! function_exists( 'is_wp_error' ) ) {
 
 // Reset between tests via the testCase tearDown wherever needed.
 $GLOBALS['__did_actions'] = array();
+$GLOBALS['__asc_cron']     = array();

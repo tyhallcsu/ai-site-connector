@@ -4,9 +4,10 @@
  *
  * Optional outbound delivery of every audit_log row to a configured
  * webhook URL (Slack / Discord / Datadog / generic JSON POST). Delivery
- * is always non-blocking — scheduled via wp_schedule_single_event so it
- * fires after the originating request has returned. A misconfigured
- * receiver never blocks audit writes or REST traffic.
+ * is always non-blocking — row ids are queued in a non-autoloaded option
+ * and drained in batches by one WP-Cron event, with retry and backoff for
+ * transient failures. A misconfigured receiver never blocks audit writes
+ * or REST traffic.
  *
  * @package AI_Site_Connector
  */
@@ -21,7 +22,13 @@ class AI_Site_Connector_Audit_Webhook {
 	const SECRET_OPTION = 'ai_site_connector_webhook_secret';
 	const FORMAT_OPTION = 'ai_site_connector_webhook_format';
 	const FILTER_OPTION = 'ai_site_connector_webhook_event_filter';
-	const DELIVERY_HOOK = 'ai_site_connector_webhook_deliver';
+	const DELIVERY_HOOK = 'ai_site_connector_webhook_deliver'; // Legacy per-row event (pre-queue).
+	const DRAIN_HOOK    = 'ai_site_connector_webhook_drain';
+	const QUEUE_OPTION  = 'ai_site_connector_webhook_queue';
+	const BATCH_SIZE    = 20;
+	const MAX_ATTEMPTS  = 4;
+	const RETRY_BASE    = 60;
+	const QUEUE_MAX     = 500;
 
 	/**
 	 * Default event filter — "critical" events forwarded out of the box.
@@ -46,6 +53,7 @@ class AI_Site_Connector_Audit_Webhook {
 	public static function register_hooks() {
 		add_action( 'ai_site_connector_audit_recorded', array( __CLASS__, 'maybe_enqueue' ), 10, 2 );
 		add_action( self::DELIVERY_HOOK, array( __CLASS__, 'deliver' ), 10, 1 );
+		add_action( self::DRAIN_HOOK, array( __CLASS__, 'drain_queue' ) );
 		add_action( 'admin_post_ai_site_connector_save_webhook', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_test_webhook', array( __CLASS__, 'handle_test' ) );
 	}
@@ -164,20 +172,128 @@ class AI_Site_Connector_Audit_Webhook {
 	}
 
 	public static function maybe_enqueue( $row_id, $action ) {
-		$url = self::configured_url();
-		if ( '' === $url ) {
+		$row_id = (int) $row_id;
+		if ( $row_id <= 0 || '' === self::configured_url() ) {
+			return;
+		}
+		// Never forward our own delivery failures: with an empty filter
+		// ("all events") a dead receiver would feed itself forever.
+		if ( 'webhook_delivery_failed' === $action ) {
 			return;
 		}
 		$filter = self::configured_filter();
 		if ( ! empty( $filter ) && ! in_array( $action, $filter, true ) ) {
 			return;
 		}
-		// Schedule single-event so delivery runs out-of-band from the
-		// originating request. A failed receiver never blocks the audit
-		// write itself.
-		wp_schedule_single_event( time(), self::DELIVERY_HOOK, array( (int) $row_id ) );
+		// Queue the row id and make sure exactly one drain event exists.
+		// Delivery runs out-of-band from the originating request, and a
+		// burst of audit rows costs one cron entry instead of one each
+		// (every cron entry rewrites the autoloaded 'cron' option, and with
+		// DISABLE_WP_CRON per-row events pile up between system-cron runs).
+		self::queue_push( $row_id );
+		self::schedule_drain( time() );
 	}
 
+	/**
+	 * Cron callback: deliver due queued rows in one batch.
+	 *
+	 * Transient failures (network errors, 408/425/429, 5xx) are retried with
+	 * exponential backoff up to MAX_ATTEMPTS; the first transient failure in
+	 * a batch defers the rest of the batch so a dead receiver costs one
+	 * timeout per run, not one per row. Permanent failures (url guard, 3xx,
+	 * other 4xx) are logged and dropped.
+	 */
+	public static function drain_queue() {
+		$url = self::configured_url();
+		if ( '' === $url ) {
+			delete_option( self::QUEUE_OPTION );
+			return;
+		}
+		$queue = self::get_queue();
+		if ( empty( $queue ) ) {
+			return;
+		}
+		$now = time();
+		$due = array();
+		foreach ( $queue as $entry ) {
+			if ( $entry['next'] <= $now ) {
+				$due[] = $entry;
+				if ( count( $due ) >= self::BATCH_SIZE ) {
+					break;
+				}
+			}
+		}
+
+		$outcomes = array();
+		if ( ! empty( $due ) ) {
+			// Re-check the URL at delivery time, not just at save time (DNS
+			// rebinding defence). One check covers the whole batch.
+			$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_delivery' );
+			if ( is_wp_error( $guard ) ) {
+				self::log_delivery_failure( $url, 'url_guard_' . $guard->get_error_code(), $guard->get_error_message() );
+				foreach ( $due as $entry ) {
+					$outcomes[ $entry['id'] ] = 'drop';
+				}
+			} else {
+				$deferring = false;
+				foreach ( $due as $entry ) {
+					if ( $deferring ) {
+						$outcomes[ $entry['id'] ] = 'defer';
+						continue;
+					}
+					$result = self::send_row( $url, $entry['id'] );
+					if ( 'fail' === $result['result'] ) {
+						self::log_delivery_failure( $url, $result['code'], $result['detail'] );
+					}
+					if ( 'retry' === $result['result'] ) {
+						$deferring = true;
+					}
+					$outcomes[ $entry['id'] ] = $result;
+				}
+			}
+		}
+
+		// Merge into a fresh read so rows queued while we were sending survive.
+		wp_cache_delete( self::QUEUE_OPTION, 'options' );
+		$keep = array();
+		foreach ( self::get_queue() as $entry ) {
+			$id = $entry['id'];
+			if ( ! isset( $outcomes[ $id ] ) ) {
+				$keep[] = $entry;
+				continue;
+			}
+			$outcome = $outcomes[ $id ];
+			if ( 'defer' === $outcome ) {
+				$entry['next'] = $now + self::retry_delay( max( 1, $entry['attempts'] ) );
+				$keep[]        = $entry;
+				continue;
+			}
+			if ( ! is_array( $outcome ) || 'retry' !== $outcome['result'] ) {
+				continue; // Delivered, dropped, or permanently failed.
+			}
+			$attempts = $entry['attempts'] + 1;
+			if ( $attempts >= self::MAX_ATTEMPTS ) {
+				self::log_delivery_failure( $url, $outcome['code'], trim( $outcome['detail'] . ' (gave up after ' . $attempts . ' attempts)' ) );
+				continue;
+			}
+			$keep[] = array(
+				'id'       => $id,
+				'attempts' => $attempts,
+				'next'     => $now + self::retry_delay( $attempts ),
+			);
+		}
+		self::save_queue( $keep );
+		if ( ! empty( $keep ) ) {
+			self::schedule_drain( max( time(), min( array_column( $keep, 'next' ) ) ) );
+		}
+	}
+
+	/**
+	 * Legacy single-row delivery. Kept so per-row events scheduled by
+	 * versions before the batched queue still deliver after an upgrade.
+	 *
+	 * @param int $row_id Audit row id.
+	 */
 	public static function deliver( $row_id ) {
 		$url = self::configured_url();
 		if ( '' === $url ) {
@@ -192,9 +308,24 @@ class AI_Site_Connector_Audit_Webhook {
 			self::log_delivery_failure( $url, 'url_guard_' . $guard->get_error_code(), $guard->get_error_message() );
 			return;
 		}
+		$result = self::send_row( $url, (int) $row_id );
+		if ( 'fail' === $result['result'] || 'retry' === $result['result'] ) {
+			self::log_delivery_failure( $url, $result['code'], $result['detail'] );
+		}
+	}
+
+	/**
+	 * POST one audit row. The caller has already run the URL guard.
+	 *
+	 * @param string $url    Guarded receiver URL.
+	 * @param int    $row_id Audit row id.
+	 * @return array{result:string,code:string,detail:string} result is
+	 *         'ok' | 'skip' (row gone) | 'retry' (transient) | 'fail' (permanent).
+	 */
+	private static function send_row( $url, $row_id ) {
 		$row = AI_Site_Connector_Audit_Log::get_row( (int) $row_id );
 		if ( ! $row ) {
-			return;
+			return array( 'result' => 'skip', 'code' => '', 'detail' => '' );
 		}
 		$format  = self::configured_format();
 		$payload = self::format_payload( $row, self::resolve_format( $format, $url ) );
@@ -206,9 +337,9 @@ class AI_Site_Connector_Audit_Webhook {
 			$headers['X-AISC-Signature'] = 'sha256=' . hash_hmac( 'sha256', $body, $secret );
 		}
 
-		// Redirects are never followed: the URL guard above only vetted this
-		// host, and a 30x Location could point at an internal or metadata IP
-		// that the guard never saw (SSRF bypass). Receivers that move must be
+		// Redirects are never followed: the URL guard only vetted this host,
+		// and a 30x Location could point at an internal or metadata IP that
+		// the guard never saw (SSRF bypass). Receivers that move must be
 		// re-saved by an admin, which re-runs the guard.
 		$response = wp_remote_post(
 			$url,
@@ -221,15 +352,99 @@ class AI_Site_Connector_Audit_Webhook {
 		);
 
 		if ( is_wp_error( $response ) ) {
-			self::log_delivery_failure( $url, 'wp_error', $response->get_error_message() );
-			return;
+			return array( 'result' => 'retry', 'code' => 'wp_error', 'detail' => (string) $response->get_error_message() );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
+		$code   = 'http_' . $status;
 		if ( $status >= 200 && $status < 300 ) {
-			return; // Success — no audit row (would create infinite loop on every event).
+			// Success — no audit row (would create a row per forwarded event).
+			return array( 'result' => 'ok', 'code' => $code, 'detail' => '' );
 		}
-		$detail = ( $status >= 300 && $status < 400 ) ? 'redirect not followed' : '';
-		self::log_delivery_failure( $url, 'http_' . $status, $detail );
+		if ( $status >= 300 && $status < 400 ) {
+			return array( 'result' => 'fail', 'code' => $code, 'detail' => 'redirect not followed' );
+		}
+		if ( in_array( $status, array( 408, 425, 429 ), true ) || $status >= 500 || 0 === $status ) {
+			return array( 'result' => 'retry', 'code' => $code, 'detail' => '' );
+		}
+		return array( 'result' => 'fail', 'code' => $code, 'detail' => '' );
+	}
+
+	/**
+	 * Seconds to wait before the given retry attempt (1-based): 60, 120, 240 …
+	 * capped at one hour.
+	 *
+	 * @param int $attempts Failed attempts so far.
+	 * @return int
+	 */
+	public static function retry_delay( $attempts ) {
+		$attempts = max( 1, (int) $attempts );
+		return (int) min( 3600, self::RETRY_BASE * pow( 2, $attempts - 1 ) );
+	}
+
+	/**
+	 * Pending deliveries: list of array( id, attempts, next ).
+	 *
+	 * @return array[]
+	 */
+	public static function get_queue() {
+		$raw = get_option( self::QUEUE_OPTION, array() );
+		$out = array();
+		if ( ! is_array( $raw ) ) {
+			return $out;
+		}
+		foreach ( $raw as $entry ) {
+			if ( ! is_array( $entry ) || empty( $entry['id'] ) || (int) $entry['id'] <= 0 ) {
+				continue;
+			}
+			$out[] = array(
+				'id'       => (int) $entry['id'],
+				'attempts' => isset( $entry['attempts'] ) ? max( 0, (int) $entry['attempts'] ) : 0,
+				'next'     => isset( $entry['next'] ) ? (int) $entry['next'] : 0,
+			);
+		}
+		return $out;
+	}
+
+	private static function save_queue( array $queue ) {
+		if ( empty( $queue ) ) {
+			delete_option( self::QUEUE_OPTION );
+			return;
+		}
+		// Not autoloaded: the queue is only read by the drain event.
+		update_option( self::QUEUE_OPTION, array_values( $queue ), false );
+	}
+
+	private static function queue_push( $row_id ) {
+		$queue = self::get_queue();
+		foreach ( $queue as $entry ) {
+			if ( $entry['id'] === $row_id ) {
+				return;
+			}
+		}
+		$queue[] = array( 'id' => $row_id, 'attempts' => 0, 'next' => 0 );
+		if ( count( $queue ) > self::QUEUE_MAX ) {
+			// Bounded: a long receiver outage drops the oldest rows rather
+			// than growing the option without limit. The rows stay in the
+			// audit log itself.
+			$queue = array_slice( $queue, -self::QUEUE_MAX );
+		}
+		self::save_queue( $queue );
+	}
+
+	/**
+	 * Ensure one drain event exists at or before $timestamp.
+	 *
+	 * @param int $timestamp Unix time.
+	 */
+	private static function schedule_drain( $timestamp ) {
+		$next = wp_next_scheduled( self::DRAIN_HOOK );
+		if ( false !== $next && (int) $next <= $timestamp ) {
+			return;
+		}
+		if ( false !== $next ) {
+			wp_unschedule_event( $next, self::DRAIN_HOOK );
+		}
+		wp_schedule_single_event( $timestamp, self::DRAIN_HOOK );
 	}
 
 	private static function log_delivery_failure( $url, $code, $detail ) {

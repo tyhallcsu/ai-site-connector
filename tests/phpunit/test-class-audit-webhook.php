@@ -33,7 +33,11 @@ class AuditWebhookTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-audit-webhook.php';
 
 		\AI_Site_Connector_Audit_Log::$recorded = array();
-		\AI_Site_Connector_Audit_Log::$rows     = array( 7 => $this->row( 7 ) );
+		\AI_Site_Connector_Audit_Log::$rows     = array(
+			7 => $this->row( 7 ),
+			8 => $this->row( 8 ),
+			9 => $this->row( 9 ),
+		);
 
 		$this->options = array(
 			'ai_site_connector_webhook_url'    => self::URL,
@@ -68,6 +72,9 @@ class AuditWebhookTest extends TestCase {
 				},
 			)
 		);
+		$this->mock_option_writes();
+		WP_Mock::userFunction( 'wp_cache_delete', array( 'return' => true ) );
+		$GLOBALS['__asc_cron'] = array();
 		WP_Mock::userFunction( 'get_bloginfo', array( 'return' => 'Example Site' ) );
 		WP_Mock::userFunction(
 			'wp_specialchars_decode',
@@ -97,6 +104,9 @@ class AuditWebhookTest extends TestCase {
 
 	public function fake_post( $url, $args ) {
 		$this->posts[] = array( $url, $args );
+		if ( 0 === $this->status ) {
+			return new \WP_Error( 'http_request_failed', 'TEST_FAKE timeout' );
+		}
 		return array( 'response' => array( 'code' => $this->status ) );
 	}
 
@@ -187,13 +197,11 @@ class AuditWebhookTest extends TestCase {
 	}
 
 	public function test_blank_secret_field_keeps_stored_secret(): void {
-		$this->mock_option_writes();
 		$this->assertSame( 'kept', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', false ) );
 		$this->assertSame( 'TEST_FAKE_SECRET', $this->options['ai_site_connector_webhook_secret'] );
 	}
 
 	public function test_new_secret_replaces_and_clear_removes(): void {
-		$this->mock_option_writes();
 		$this->assertSame( 'updated', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( 'TEST_FAKE_NEW', false ) );
 		$this->assertSame( 'TEST_FAKE_NEW', $this->options['ai_site_connector_webhook_secret'] );
 		$this->assertSame( 'cleared', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( 'ignored', true ) );
@@ -212,7 +220,6 @@ class AuditWebhookTest extends TestCase {
 	 */
 	public function test_constant_secret_is_locked_and_never_copied_to_db(): void {
 		define( 'AI_SITE_CONNECTOR_WEBHOOK_SECRET', 'TEST_FAKE_CONSTANT' );
-		$this->mock_option_writes();
 
 		$state = \AI_Site_Connector_Audit_Webhook::secret_field_state();
 		$this->assertSame( array( 'source' => 'constant', 'has_secret' => true, 'editable' => false ), $state );
@@ -230,5 +237,115 @@ class AuditWebhookTest extends TestCase {
 		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
 		$args = $this->posts[0][1];
 		$this->assertSame( 'sha256=' . hash_hmac( 'sha256', $args['body'], 'TEST_FAKE_CONSTANT' ), $args['headers']['X-AISC-Signature'] );
+	}
+
+	// --- PERF-05: batched queue -------------------------------------------
+
+	private function queue() {
+		return isset( $this->options['ai_site_connector_webhook_queue'] ) ? $this->options['ai_site_connector_webhook_queue'] : array();
+	}
+
+	private function cron( $hook ) {
+		return isset( $GLOBALS['__asc_cron'][ $hook ] ) ? $GLOBALS['__asc_cron'][ $hook ] : array();
+	}
+
+	private function enqueue_three() {
+		foreach ( array( 7, 8, 9 ) as $id ) {
+			\AI_Site_Connector_Audit_Webhook::maybe_enqueue( $id, 'update_failed' );
+		}
+	}
+
+	public function test_burst_of_rows_queues_ids_and_schedules_one_event(): void {
+		$this->enqueue_three();
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 8, 'update_failed' ); // duplicate ignored
+		$this->assertSame( array( 7, 8, 9 ), array_column( $this->queue(), 'id' ) );
+		$this->assertCount( 1, $this->cron( 'ai_site_connector_webhook_drain' ) );
+		$this->assertSame( array(), $this->cron( 'ai_site_connector_webhook_deliver' ), 'no per-row events' );
+		$this->assertSame( array(), $this->posts, 'enqueue never does network I/O' );
+	}
+
+	public function test_filtered_and_self_failure_events_are_not_queued(): void {
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'webhook_delivery_failed' );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 8, 'post_viewed' );
+		$this->options['ai_site_connector_webhook_event_filter'] = array();
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9, 'webhook_delivery_failed' );
+		$this->assertSame( array(), $this->queue() );
+		$this->assertSame( array(), $this->cron( 'ai_site_connector_webhook_drain' ) );
+	}
+
+	public function test_drain_delivers_batch_and_clears_queue(): void {
+		$this->enqueue_three();
+		$GLOBALS['__asc_cron'] = array();
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertCount( 3, $this->posts );
+		foreach ( $this->posts as $post ) {
+			$this->assertSame( 0, $post[1]['redirection'] );
+		}
+		$this->assertArrayNotHasKey( 'ai_site_connector_webhook_queue', $this->options );
+		$this->assertSame( array(), $this->cron( 'ai_site_connector_webhook_drain' ) );
+		$this->assertSame( array(), $this->failure_codes() );
+	}
+
+	public function test_transient_failure_backs_off_and_defers_rest_of_batch(): void {
+		$this->enqueue_three();
+		$GLOBALS['__asc_cron'] = array();
+		$this->status          = 503;
+		$before                = time();
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+
+		$this->assertCount( 1, $this->posts, 'a dead receiver costs one request per run' );
+		$queue = $this->queue();
+		$this->assertSame( array( 7, 8, 9 ), array_column( $queue, 'id' ) );
+		$this->assertSame( 1, $queue[0]['attempts'] );
+		$this->assertSame( 0, $queue[1]['attempts'], 'deferred rows keep their attempt count' );
+		$this->assertGreaterThanOrEqual( $before + 60, $queue[0]['next'] );
+		$this->assertSame( array(), $this->failure_codes(), 'no failure row until retries are exhausted' );
+		$this->assertCount( 1, $this->cron( 'ai_site_connector_webhook_drain' ) );
+		$this->assertGreaterThanOrEqual( $before + 60, $this->cron( 'ai_site_connector_webhook_drain' )[0][0] );
+	}
+
+	public function test_gives_up_after_max_attempts_with_failure_row(): void {
+		$this->options['ai_site_connector_webhook_queue'] = array(
+			array( 'id' => 7, 'attempts' => \AI_Site_Connector_Audit_Webhook::MAX_ATTEMPTS - 1, 'next' => 0 ),
+		);
+		$this->status = 0; // WP_Error.
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( array( 'wp_error' ), $this->failure_codes() );
+		$this->assertArrayNotHasKey( 'ai_site_connector_webhook_queue', $this->options );
+	}
+
+	public function test_permanent_failure_is_logged_once_and_dropped(): void {
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'update_failed' );
+		$this->status = 404;
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( array( 'http_404' ), $this->failure_codes() );
+		$this->assertArrayNotHasKey( 'ai_site_connector_webhook_queue', $this->options );
+	}
+
+	public function test_drain_refuses_internal_url_without_request(): void {
+		$this->enqueue_three();
+		$this->options['ai_site_connector_webhook_url'] = 'http://127.0.0.1/hook';
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( array(), $this->posts );
+		$this->assertSame( array( 'url_guard_asc_url_internal' ), $this->failure_codes() );
+		$this->assertArrayNotHasKey( 'ai_site_connector_webhook_queue', $this->options );
+	}
+
+	public function test_not_yet_due_rows_are_left_alone(): void {
+		$future = time() + 600;
+		$this->options['ai_site_connector_webhook_queue'] = array(
+			array( 'id' => 7, 'attempts' => 1, 'next' => $future ),
+		);
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( array(), $this->posts );
+		$this->assertSame( 1, $this->queue()[0]['attempts'] );
+		$this->assertSame( $future, $this->cron( 'ai_site_connector_webhook_drain' )[0][0] );
+	}
+
+	public function test_retry_delay_is_exponential_and_capped(): void {
+		$this->assertSame( 60, \AI_Site_Connector_Audit_Webhook::retry_delay( 1 ) );
+		$this->assertSame( 120, \AI_Site_Connector_Audit_Webhook::retry_delay( 2 ) );
+		$this->assertSame( 240, \AI_Site_Connector_Audit_Webhook::retry_delay( 3 ) );
+		$this->assertSame( 3600, \AI_Site_Connector_Audit_Webhook::retry_delay( 20 ) );
 	}
 }

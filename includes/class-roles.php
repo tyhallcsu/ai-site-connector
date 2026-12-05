@@ -11,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class AI_Site_Connector_Roles {
 
+	const CAPS_HASH_OPTION = 'ai_site_connector_operator_caps_hash';
+
 	public static function register_hooks() {
 		add_action( 'init', array( __CLASS__, 'ensure_role' ) );
 	}
@@ -77,10 +79,19 @@ class AI_Site_Connector_Roles {
 
 	public static function ensure_role() {
 		$caps = self::default_caps();
+		$caps = array_map( 'boolval', $caps );
+		ksort( $caps );
+		$hash = hash( 'sha256', serialize( $caps ) );
 		$role = get_role( AI_SITE_CONNECTOR_OPERATOR_ROLE );
 
 		if ( ! $role ) {
-			add_role( AI_SITE_CONNECTOR_OPERATOR_ROLE, __( 'AI Site Operator', 'ai-site-connector' ), $caps );
+			$role = add_role( AI_SITE_CONNECTOR_OPERATOR_ROLE, __( 'AI Site Operator', 'ai-site-connector' ), $caps );
+			if ( $role ) {
+				update_option( self::CAPS_HASH_OPTION, $hash, false );
+			}
+			return;
+		}
+		if ( get_option( self::CAPS_HASH_OPTION ) === $hash ) {
 			return;
 		}
 
@@ -91,5 +102,6 @@ class AI_Site_Connector_Roles {
 				$role->remove_cap( $cap );
 			}
 		}
+		update_option( self::CAPS_HASH_OPTION, $hash, false );
 	}
 }

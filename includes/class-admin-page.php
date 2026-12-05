@@ -1411,6 +1411,13 @@ class AI_Site_Connector_Admin_Page {
 										?>
 										<br><span class="description"><?php echo esc_html( implode( ', ', $top_routes ) ); ?></span>
 									<?php endif; ?>
+									<?php if ( ! empty( $usage['by_tool'] ) ) : ?>
+										<details><summary><?php esc_html_e( 'MCP tool calls', 'ai-site-connector' ); ?></summary><ul>
+										<?php foreach ( $usage['by_tool'] as $tool_name => $tool_calls ) : ?>
+											<li><code><?php echo esc_html( $tool_name ); ?></code>: <?php echo esc_html( number_format_i18n( $tool_calls ) ); ?></li>
+										<?php endforeach; ?>
+										</ul></details>
+									<?php endif; ?>
 									<?php if ( isset( $usage['avg_ms'] ) ) : ?>
 										<br><span class="description asc-cred-latency">
 										<?php

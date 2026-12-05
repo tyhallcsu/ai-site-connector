@@ -15,6 +15,7 @@ parameters:
 		- ../../includes/class-url-guard.php
 	scanFiles:
 		- ../../vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
+		- ../../ai-site-connector.php
 	bootstrapFiles:
 		- bootstrap.php
 	tmpDir: ../../vendor/.cache/phpstan-level6

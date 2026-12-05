@@ -132,7 +132,7 @@ class AI_Site_Connector_Taxonomies {
 
 		$query = array(
 			'taxonomy'   => $name,
-			'hide_empty' => rest_sanitize_boolean( $args['hide_empty'] ),
+			'hide_empty' => wp_validate_boolean( $args['hide_empty'] ),
 		);
 		$search = trim( (string) $args['search'] );
 		if ( '' !== $search ) {

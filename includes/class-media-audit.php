@@ -70,10 +70,10 @@ class AI_Site_Connector_Media_Audit {
 		$limit  = (int) $args['limit'];
 		$offset = (int) $args['offset'];
 		if ( $limit < 1 || $limit > self::MAX_LIMIT ) {
-			return self::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
+			return AI_Site_Connector_Params::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
 		}
 		if ( $offset < 0 ) {
-			return self::invalid( 'offset', 'offset must be >= 0.' );
+			return AI_Site_Connector_Params::invalid( 'offset', 'offset must be >= 0.' );
 		}
 		$after_id = (int) $args['after_id'];
 		$keyset   = AI_Site_Connector_Content_Inventory::check_after_id( $after_id, $offset );
@@ -81,7 +81,7 @@ class AI_Site_Connector_Media_Audit {
 			return $keyset;
 		}
 		if ( ! in_array( $args['mime'], array( 'image', 'all' ), true ) ) {
-			return self::invalid( 'mime', 'mime must be "image" or "all".' );
+			return AI_Site_Connector_Params::invalid( 'mime', 'mime must be "image" or "all".' );
 		}
 		$max_dim   = max( 0, (int) $args['max_dimension'] );
 		$max_bytes = max( 0, (int) $args['max_bytes'] );
@@ -346,13 +346,13 @@ class AI_Site_Connector_Media_Audit {
 		$max_scan = (int) $args['max_scan'];
 		$max_file = (int) $args['max_file_bytes'];
 		if ( (int) $args['after_id'] > 0 ) {
-			return self::invalid( 'after_id', 'after_id is no longer supported: duplicate scans are library-wide; continue with scan_id.' );
+			return AI_Site_Connector_Params::invalid( 'after_id', 'after_id is no longer supported: duplicate scans are library-wide; continue with scan_id.' );
 		}
 		if ( $max_scan < 1 || $max_scan > $scan_cap ) {
-			return self::invalid( 'max_scan', sprintf( 'max_scan must be between 1 and %d.', $scan_cap ) );
+			return AI_Site_Connector_Params::invalid( 'max_scan', sprintf( 'max_scan must be between 1 and %d.', $scan_cap ) );
 		}
 		if ( $max_file < 1 || $max_file > self::DUP_MAX_FILE_BYTES ) {
-			return self::invalid( 'max_file_bytes', sprintf( 'max_file_bytes must be between 1 and %d.', self::DUP_MAX_FILE_BYTES ) );
+			return AI_Site_Connector_Params::invalid( 'max_file_bytes', sprintf( 'max_file_bytes must be between 1 and %d.', self::DUP_MAX_FILE_BYTES ) );
 		}
 
 		$scan_id = (string) $args['scan_id'];
@@ -563,7 +563,7 @@ class AI_Site_Connector_Media_Audit {
 			array_pop( $rows );
 		}
 		if ( $state['scanned'] + count( $rows ) > self::DUP_MAX_LIBRARY ) {
-			return self::invalid( 'max_scan', sprintf( 'Libraries above %d attachments are not supported by this scan.', self::DUP_MAX_LIBRARY ) );
+			return AI_Site_Connector_Params::invalid( 'max_scan', sprintf( 'Libraries above %d attachments are not supported by this scan.', self::DUP_MAX_LIBRARY ) );
 		}
 		$prime = array();
 		foreach ( $rows as $row ) {
@@ -740,7 +740,7 @@ class AI_Site_Connector_Media_Audit {
 	 */
 	private static function load_scan( $scan_id ) {
 		if ( ! preg_match( '/^[0-9]{14}-[A-Za-z0-9]{8}-u[0-9]+$/', $scan_id ) ) {
-			return self::invalid( 'scan_id', 'Invalid scan_id.' );
+			return AI_Site_Connector_Params::invalid( 'scan_id', 'Invalid scan_id.' );
 		}
 		$state = get_option( self::DUP_STATE_PREFIX . $scan_id, null );
 		if ( ! is_array( $state ) ) {
@@ -877,14 +877,4 @@ class AI_Site_Connector_Media_Audit {
 		return $a['attachment_ids'][0] - $b['attachment_ids'][0];
 	}
 
-	private static function invalid( $param, $message ) {
-		return new WP_Error(
-			'asc_invalid_param',
-			$message,
-			array(
-				'status' => 400,
-				'param'  => $param,
-			)
-		);
-	}
 }

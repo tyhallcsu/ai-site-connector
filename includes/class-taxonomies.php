@@ -51,7 +51,7 @@ class AI_Site_Connector_Taxonomies {
 		$args      = wp_parse_args( $args, array( 'post_type' => '' ) );
 		$post_type = sanitize_key( (string) $args['post_type'] );
 		if ( '' !== $post_type && ! post_type_exists( $post_type ) ) {
-			return self::invalid( 'post_type', sprintf( 'Unknown post_type: %s.', $post_type ) );
+			return AI_Site_Connector_Params::invalid( 'post_type', sprintf( 'Unknown post_type: %s.', $post_type ) );
 		}
 		$items = array();
 		foreach ( self::visible() as $name => $tax ) {
@@ -115,7 +115,7 @@ class AI_Site_Connector_Taxonomies {
 		$name    = sanitize_key( (string) $args['taxonomy'] );
 		$visible = self::visible();
 		if ( '' === $name || ! isset( $visible[ $name ] ) ) {
-			return self::invalid( 'taxonomy', sprintf( 'Unknown taxonomy: %s. Known: %s.', $name, implode( ',', array_keys( $visible ) ) ) );
+			return AI_Site_Connector_Params::invalid( 'taxonomy', sprintf( 'Unknown taxonomy: %s. Known: %s.', $name, implode( ',', array_keys( $visible ) ) ) );
 		}
 		$tax = $visible[ $name ];
 		if ( empty( $tax->public ) && ! current_user_can( $tax->cap->assign_terms ) && ! current_user_can( $tax->cap->manage_terms ) ) {
@@ -124,10 +124,10 @@ class AI_Site_Connector_Taxonomies {
 		$limit  = (int) $args['limit'];
 		$offset = (int) $args['offset'];
 		if ( $limit < 1 || $limit > self::MAX_LIMIT ) {
-			return self::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
+			return AI_Site_Connector_Params::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
 		}
 		if ( $offset < 0 ) {
-			return self::invalid( 'offset', 'offset must be >= 0.' );
+			return AI_Site_Connector_Params::invalid( 'offset', 'offset must be >= 0.' );
 		}
 
 		$query = array(
@@ -138,11 +138,11 @@ class AI_Site_Connector_Taxonomies {
 		if ( '' !== $search ) {
 			$query['search'] = $search;
 		}
-		$slugs = array_values( array_filter( array_map( 'sanitize_title', self::list_arg( $args['slug'] ) ) ) );
+		$slugs = AI_Site_Connector_Params::list_arg( $args['slug'], 'sanitize_title' );
 		if ( $slugs ) {
 			$query['slug'] = $slugs;
 		}
-		$ids = array_values( array_filter( array_map( 'absint', self::list_arg( $args['include'] ) ) ) );
+		$ids = array_values( array_filter( array_map( 'absint', AI_Site_Connector_Params::list_arg( $args['include'], 'trim' ) ) ) );
 		if ( $ids ) {
 			$query['include'] = $ids;
 		}
@@ -189,34 +189,4 @@ class AI_Site_Connector_Taxonomies {
 		);
 	}
 
-	/**
-	 * @param mixed $value Comma-separated string or list.
-	 * @return string[]
-	 */
-	private static function list_arg( $value ) {
-		if ( is_array( $value ) ) {
-			$parts = $value;
-		} else {
-			$parts = explode( ',', (string) $value );
-		}
-		return array_values(
-			array_filter(
-				array_map( 'trim', array_map( 'strval', $parts ) ),
-				static function ( $part ) {
-					return '' !== $part;
-				}
-			)
-		);
-	}
-
-	private static function invalid( $param, $message ) {
-		return new WP_Error(
-			'asc_invalid_param',
-			$message,
-			array(
-				'status' => 400,
-				'param'  => $param,
-			)
-		);
-	}
 }

@@ -48,3 +48,4 @@ WP_Mock::bootstrap();
 // Stubs live in their own file, loaded after Patchwork, so they are
 // instrumented and redefinable (see stubs.php).
 require_once __DIR__ . '/stubs.php';
+require_once dirname( __DIR__, 2 ) . '/includes/class-params.php';

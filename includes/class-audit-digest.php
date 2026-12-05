@@ -133,16 +133,8 @@ class AI_Site_Connector_Audit_Digest {
 			)
 		);
 
-		set_transient(
-			AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
-			array(
-				'msg'   => __( 'Audit digest settings saved.', 'ai-site-connector' ),
-				'type'  => 'success',
-				'extra' => array(),
-			),
-			60
-		);
-		wp_safe_redirect( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'audit' ), admin_url( 'tools.php' ) ) );
+		AI_Site_Connector_Admin_Page::flash_public( __( 'Audit digest settings saved.', 'ai-site-connector' ), 'success' );
+		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}
 
@@ -164,16 +156,8 @@ class AI_Site_Connector_Audit_Digest {
 				? __( 'No recipients configured.', 'ai-site-connector' )
 				: __( 'Test digest could not be sent. Check the server mail config.', 'ai-site-connector' ) );
 
-		set_transient(
-			AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
-			array(
-				'msg'   => $msg,
-				'type'  => $result['sent'] ? 'success' : 'error',
-				'extra' => array(),
-			),
-			60
-		);
-		wp_safe_redirect( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'audit' ), admin_url( 'tools.php' ) ) );
+		AI_Site_Connector_Admin_Page::flash_public( $msg, $result['sent'] ? 'success' : 'error' );
+		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}
 
@@ -302,7 +286,7 @@ class AI_Site_Connector_Audit_Digest {
 			}
 		}
 
-		$html .= '<p style="font-size: 12px; color: #757575; margin-top: 24px;">View full log: ' . esc_url( admin_url( 'tools.php?page=' . AI_Site_Connector_Admin_Page::PAGE_SLUG . '&tab=audit' ) ) . '</p>';
+		$html .= '<p style="font-size: 12px; color: #757575; margin-top: 24px;">View full log: ' . esc_url( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) ) . '</p>';
 		$html .= '</div>';
 
 		return array( $html, $plain );

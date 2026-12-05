@@ -143,21 +143,52 @@ class AI_Site_Connector_Onboarding {
 		exit;
 	}
 
+	/**
+	 * State of step 1 (Connectivity).
+	 *
+	 * Plain HTTP with AI_SITE_CONNECTOR_ALLOW_HTTP defined is a supported
+	 * local-development setup, so it counts as done with a warning rather
+	 * than blocking the step forever (UX-14).
+	 *
+	 * @param bool $is_https     Request is over HTTPS.
+	 * @param bool $http_allowed Plain HTTP explicitly allowed.
+	 * @param bool $rest_ok      REST API reachable.
+	 * @param bool $apps_ok      Application Passwords available.
+	 * @return string 'done', 'warn' or 'todo'.
+	 */
+	public static function connectivity_state( $is_https, $http_allowed, $rest_ok, $apps_ok ) {
+		if ( ! $rest_ok || ! $apps_ok ) {
+			return 'todo';
+		}
+		if ( $is_https ) {
+			return 'done';
+		}
+		return $http_allowed ? 'warn' : 'todo';
+	}
+
 	public static function render_view() {
 		$progress = self::detect_progress();
 		$is_https = AI_Site_Connector_Plugin::is_https();
 		$rest_ok  = AI_Site_Connector_Plugin::rest_reachable();
 		$apps_ok  = AI_Site_Connector_Plugin::app_passwords_available();
+		$conn     = self::connectivity_state( $is_https, AI_Site_Connector_Plugin::require_https(), $rest_ok, $apps_ok );
+
+		if ( 'done' === $conn ) {
+			$conn_hint = __( 'HTTPS, REST API, and Application Passwords all look healthy.', 'ai-site-connector' );
+		} elseif ( 'warn' === $conn ) {
+			$conn_hint = __( 'REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site.', 'ai-site-connector' );
+		} elseif ( ! $apps_ok && AI_Site_Connector_Plugin::app_passwords_blocker() ) {
+			$conn_hint = AI_Site_Connector_Plugin::app_passwords_blocker()['message'] . ' ' . AI_Site_Connector_Plugin::app_passwords_blocker()['fix'];
+		} else {
+			$conn_hint = __( 'One or more connectivity checks failed. Open the Overview tab to investigate.', 'ai-site-connector' );
+		}
 
 		$steps = array(
 			array(
 				'label' => __( '1. Connectivity', 'ai-site-connector' ),
-				'done'  => $is_https && $rest_ok && $apps_ok,
-				'hint'  => $is_https && $rest_ok && $apps_ok
-					? __( 'HTTPS, REST API, and Application Passwords all look healthy.', 'ai-site-connector' )
-					: ( ( ! $apps_ok && AI_Site_Connector_Plugin::app_passwords_blocker() )
-						? AI_Site_Connector_Plugin::app_passwords_blocker()['message'] . ' ' . AI_Site_Connector_Plugin::app_passwords_blocker()['fix']
-						: __( 'One or more connectivity checks failed. Open the Overview tab to investigate.', 'ai-site-connector' ) ),
+				'done'  => 'todo' !== $conn,
+				'warn'  => 'warn' === $conn,
+				'hint'  => $conn_hint,
 				'cta'   => __( 'Review on Overview', 'ai-site-connector' ),
 				'tab'   => 'overview',
 			),
@@ -228,8 +259,24 @@ class AI_Site_Connector_Onboarding {
 			</p>
 			<ol class="asc-onboarding-steps">
 				<?php foreach ( $steps as $step ) : ?>
-					<li class="asc-onboarding-step <?php echo ! empty( $step['done'] ) ? 'asc-step-done' : 'asc-step-todo'; ?>">
-						<span class="asc-onboarding-marker"><?php echo ! empty( $step['done'] ) ? '✓' : '○'; ?></span>
+					<?php
+					if ( ! empty( $step['warn'] ) ) {
+						$step_class  = 'asc-step-warn';
+						$step_marker = '!';
+						$step_status = __( 'Done, with a warning', 'ai-site-connector' );
+					} elseif ( ! empty( $step['done'] ) ) {
+						$step_class  = 'asc-step-done';
+						$step_marker = '✓';
+						$step_status = __( 'Done', 'ai-site-connector' );
+					} else {
+						$step_class  = 'asc-step-todo';
+						$step_marker = '○';
+						$step_status = __( 'Not done yet', 'ai-site-connector' );
+					}
+					?>
+					<li class="asc-onboarding-step <?php echo esc_attr( $step_class ); ?>">
+						<span class="asc-onboarding-marker" aria-hidden="true"><?php echo esc_html( $step_marker ); ?></span>
+						<span class="screen-reader-text"><?php echo esc_html( $step_status ); ?></span>
 						<div>
 							<strong><?php echo esc_html( $step['label'] ); ?></strong>
 							<p class="description"><?php echo esc_html( $step['hint'] ); ?></p>

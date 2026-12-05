@@ -27,6 +27,7 @@
 .ai-site-connector-wrap .asc-onboarding-marker { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; flex: 0 0 28px; }
 .ai-site-connector-wrap .asc-step-done .asc-onboarding-marker { background: #e6f4ea; color: #137333; }
 .ai-site-connector-wrap .asc-step-todo .asc-onboarding-marker { background: #fef7e0; color: #8a6d00; }
+.ai-site-connector-wrap .asc-step-warn .asc-onboarding-marker { background: #fcf0f1; color: #b26200; border: 1px solid #dba617; }
 .ai-site-connector-wrap .asc-onboarding-step > div { flex: 1; }
 .ai-site-connector-wrap .asc-onboarding-step .description { margin: 4px 0 8px; }
 .ai-site-connector-wrap .asc-codeblock { background: #1d2327; color: #f0f0f1; padding: 12px; border-radius: 4px; overflow-x: auto; white-space: pre; font-family: Menlo, Consolas, monospace; font-size: 12px; }

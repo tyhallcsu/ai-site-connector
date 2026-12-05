@@ -68,7 +68,8 @@ class AI_Site_Connector_Redirects {
 	 *   @type string $source      Path on this site (or a URL on this host), e.g. /old-page.
 	 *   @type string $target      Path on this site or an absolute http(s) URL.
 	 *   @type int    $status_code 301 (default), 302, 307 or 308.
-	 *   @type string $plugin      redirection|rankmath. Default: the first writable one.
+	 *   @type string $plugin      redirection|rankmath. Default: the plugin the redirects
+	 *                             export lists, else the first writable one.
 	 *   @type bool   $dry_run     Default true.
 	 * }
 	 * @return array|WP_Error
@@ -238,6 +239,15 @@ class AI_Site_Connector_Redirects {
 	private static function pick_plugin( $requested ) {
 		$writable = self::writable_plugins();
 		if ( '' === $requested ) {
+			if ( count( $writable ) > 1 ) {
+				// Several writable plugins: default to the one the redirects
+				// export (wp_redirects) lists, so an id read from the export
+				// always addresses that plugin's row, never another plugin's.
+				$export = AI_Site_Connector_Diagnostics::redirects( array( 'limit' => 1 ) );
+				if ( isset( $export['plugin_detected'] ) && in_array( $export['plugin_detected'], $writable, true ) ) {
+					return $export['plugin_detected'];
+				}
+			}
 			return $writable ? $writable[0] : self::error( 'asc_redirect_no_plugin', 'No supported redirect plugin is active (Redirection or Rank Math with its redirections module).', 409, array( 'supported' => self::WRITABLE ) );
 		}
 		if ( ! in_array( $requested, self::WRITABLE, true ) ) {

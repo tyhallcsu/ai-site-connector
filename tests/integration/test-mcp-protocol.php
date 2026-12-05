@@ -176,3 +176,25 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp protocol: tool results carry structuredContent that matches outputSchema (API-08)',
+	function () {
+		$res = asc_it_mcp( 'tools/call', array( 'name' => 'wp_health', 'arguments' => (object) array() ) );
+		asc_assert( isset( $res['result']['structuredContent'] ), 'no structuredContent: ' . wp_json_encode( $res ) );
+		asc_assert_same( json_decode( $res['result']['content'][0]['text'], true ), $res['result']['structuredContent'], 'structuredContent differs from the text block' );
+
+		$plugins = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_plugins', 'arguments' => (object) array() ) );
+		$items   = $plugins['result']['structuredContent']['items'];
+		asc_assert( is_array( $items ) && count( $items ) > 0, 'plugin list not wrapped in items' );
+		asc_assert_same( json_decode( $plugins['result']['content'][0]['text'], true ), $items, 'plugin text block changed shape' );
+
+		$missing = asc_it_mcp( 'tools/call', array( 'name' => 'wp_get_post', 'arguments' => (object) array( 'id' => 987654321 ) ) );
+		asc_assert( ! empty( $missing['result']['isError'] ), 'missing post not an error' );
+		asc_assert_same( 404, $missing['result']['structuredContent']['status'], 'error structuredContent' );
+
+		foreach ( asc_it_mcp( 'tools/list' )['result']['tools'] as $tool ) {
+			asc_assert_same( 'object', $tool['outputSchema']['type'], $tool['name'] . ' outputSchema' );
+		}
+	}
+);

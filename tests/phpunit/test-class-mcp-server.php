@@ -198,4 +198,31 @@ class MCPServerTest extends TestCase {
 			$this->assertSame( 'object', $tool['inputSchema']['type'], $name );
 		}
 	}
+
+	public function test_tool_result_carries_structured_content_matching_the_text(): void {
+		$object = \AI_Site_Connector_MCP_Server::tool_result( array( 'status' => 'ok', 'n' => 2 ) );
+		$this->assertFalse( $object['isError'] );
+		$this->assertSame( array( 'status' => 'ok', 'n' => 2 ), $object['structuredContent'] );
+		$this->assertSame( $object['structuredContent'], json_decode( $object['content'][0]['text'], true ) );
+
+		// Lists keep their JSON-array text for older clients; structuredContent must be an object.
+		$list = \AI_Site_Connector_MCP_Server::tool_result( array( array( 'a' => 1 ), array( 'a' => 2 ) ) );
+		$this->assertSame( array( 'items' => array( array( 'a' => 1 ), array( 'a' => 2 ) ) ), $list['structuredContent'] );
+		$this->assertSame( array( array( 'a' => 1 ), array( 'a' => 2 ) ), json_decode( $list['content'][0]['text'], true ) );
+
+		$empty = \AI_Site_Connector_MCP_Server::tool_result( array() );
+		$this->assertSame( '{"items":[]}', json_encode( $empty['structuredContent'] ) );
+
+		$text = \AI_Site_Connector_MCP_Server::tool_result( 'id,title' );
+		$this->assertSame( 'id,title', $text['content'][0]['text'] );
+		$this->assertSame( array( 'value' => 'id,title' ), $text['structuredContent'] );
+	}
+
+	public function test_every_tool_declares_an_object_output_schema(): void {
+		foreach ( $this->tools() as $name => $tool ) {
+			$this->assertArrayHasKey( 'outputSchema', $tool, $name );
+			$this->assertSame( 'object', $tool['outputSchema']['type'], $name );
+		}
+		$this->assertSame( 'array', $this->tools()['wp_list_plugins']['outputSchema']['properties']['items']['type'] );
+	}
 }

@@ -219,7 +219,21 @@ class AI_Site_Connector_MCP_Server {
 		);
 	}
 
+	/**
+	 * tools/list entries: the base descriptors plus result metadata.
+	 *
+	 * @return array
+	 */
 	private static function tools_descriptors() {
+		$tools = array();
+		foreach ( self::base_descriptors() as $tool ) {
+			$tool['outputSchema'] = self::output_schema( $tool['name'] );
+			$tools[]              = $tool;
+		}
+		return $tools;
+	}
+
+	private static function base_descriptors() {
 		return array(
 			array(
 				'name'        => 'wp_health',
@@ -513,7 +527,9 @@ class AI_Site_Connector_MCP_Server {
 								'text' => (string) wp_json_encode( $e->payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
 							),
 						),
-						'isError' => true,
+						// An object, so it also satisfies every tool's outputSchema.
+						'structuredContent' => $e->payload,
+						'isError'           => true,
 					)
 				),
 				200
@@ -545,22 +561,65 @@ class AI_Site_Connector_MCP_Server {
 			) )
 		);
 
-		// MCP tools/call response shape: { content: [{ type: 'text', text: '...' }], isError: false }
-		return new WP_REST_Response(
-			self::jsonrpc_result(
-				$id,
+		return new WP_REST_Response( self::jsonrpc_result( $id, self::tool_result( $content ) ), 200 );
+	}
+
+	/**
+	 * MCP tools/call result: the JSON text block (unchanged for older
+	 * clients) plus structuredContent, which always matches the tool's
+	 * outputSchema (an object; lists are wrapped as {items}). Error results
+	 * carry their {status, code, message} payload the same way.
+	 *
+	 * @param mixed $content Tool output.
+	 * @return array
+	 */
+	public static function tool_result( $content ) {
+		$text = is_string( $content ) ? $content : (string) wp_json_encode( $content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+		return array(
+			'content'           => array(
 				array(
-					'content' => array(
-						array(
-							'type' => 'text',
-							'text' => is_string( $content ) ? $content : (string) wp_json_encode( $content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
-						),
-					),
-					'isError' => false,
-				)
+					'type' => 'text',
+					'text' => $text,
+				),
 			),
-			200
+			'structuredContent' => self::structured( $content ),
+			'isError'           => false,
 		);
+	}
+
+	/**
+	 * @param mixed $content Tool output.
+	 * @return array|object JSON object.
+	 */
+	private static function structured( $content ) {
+		if ( is_object( $content ) ) {
+			return $content;
+		}
+		if ( is_array( $content ) ) {
+			return self::is_list( $content ) ? array( 'items' => $content ) : $content;
+		}
+		return array( 'value' => $content );
+	}
+
+	/**
+	 * Declared result shape per tool. Every tool returns a JSON object in
+	 * structuredContent; tools whose REST route returns a list get {items}.
+	 *
+	 * @param string $name Tool name.
+	 * @return array
+	 */
+	private static function output_schema( $name ) {
+		switch ( $name ) {
+			case 'wp_list_plugins':
+			case 'wp_list_themes':
+				return array(
+					'type'       => 'object',
+					'properties' => array(
+						'items' => array( 'type' => 'array' ),
+					),
+				);
+		}
+		return array( 'type' => 'object' );
 	}
 
 	/**

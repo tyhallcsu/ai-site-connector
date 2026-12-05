@@ -313,78 +313,67 @@ jobs:
     name: Official Plugin Check
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Report-only for the GitHub build, which intentionally ships a self-updater.
-    # Make this blocking and add it to CI gate once the DIST-03 WP.org variant exists.
-    continue-on-error: true
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: asc_plugin_check
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install packaging tools
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          coverage: none
+          tools: none
+
+      - name: Install tools and official Plugin Check
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rsync zip unzip
+          sudo apt-get install -y --no-install-recommends default-mysql-client rsync zip unzip
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
+          chmod +x /tmp/wp
+          sudo mv /tmp/wp /usr/local/bin/wp
+          wp core download --path="$RUNNER_TEMP/plugin-check-wp"
+          wp config create --path="$RUNNER_TEMP/plugin-check-wp" --dbname=asc_plugin_check --dbuser=root --dbpass=root --dbhost=127.0.0.1
+          wp core install --path="$RUNNER_TEMP/plugin-check-wp" --url=http://localhost --title='Plugin Check' --admin_user=admin --admin_password=plugin-check-ci-only --admin_email=admin@example.org --skip-email
+          wp plugin install plugin-check --version=2.2.0 --activate --path="$RUNNER_TEMP/plugin-check-wp"
 
-      - name: Build the release plugin
-        run: bin/build-release-zip.sh
-
-      # Check exactly the shipped files, including all default PCP checks.
-      - name: Run official WordPress Plugin Check
-        id: plugin-check
-        continue-on-error: true
-        uses: wordpress/plugin-check-action@v1
-        with:
-          build-dir: ./build/ai-site-connector
-          # Results stay in check annotations; the workflow has read-only access.
-          repo-token: ''
-
-      # The action uploads plugin-check-results even when it reports findings.
-      - name: Summarize Plugin Check findings
-        if: always()
-        env:
-          PLUGIN_CHECK_OUTCOME: ${{ steps.plugin-check.outcome }}
+      - name: Build and install the WordPress.org variant
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          from collections import Counter
-          from pathlib import Path
+          zip_path="$(bin/build-release-zip.sh --wporg)"
+          wp plugin install "$zip_path" --activate --path="$RUNNER_TEMP/plugin-check-wp"
 
-          outcome = os.environ['PLUGIN_CHECK_OUTCOME']
-          report = Path(os.environ['RUNNER_TEMP']) / 'plugin-check-results.txt'
-          summary = [
-              '## Official Plugin Check (report-only)',
-              '',
-              'The GitHub build includes its self-updater. This check becomes blocking '
-              'once the DIST-03 WordPress.org build variant exists.',
-              '',
-              f'Action outcome: `{outcome}`. Full results: `plugin-check-results` artifact.',
-              '',
-          ]
-          try:
-              # PCP emits a FILE header followed by one JSON array per file.
-              findings = [
-                  finding
-                  for line in report.read_text().splitlines()
-                  if line.lstrip().startswith('[')
-                  for finding in json.loads(line)
-              ]
-              if not findings and outcome != 'success':
-                  raise ValueError('the check did not complete with usable results')
-              totals = Counter(finding['type'] for finding in findings)
-              counts = Counter((finding['type'], finding['code']) for finding in findings)
-              summary += [
-                  f"**Errors: {totals['ERROR']} · Warnings: {totals['WARNING']}**",
-                  '',
-                  '| Type | Code | Count |',
-                  '| --- | --- | ---: |',
-              ]
-              summary += [f'| {kind} | `{code}` | {count} |'
-                          for (kind, code), count in sorted(counts.items())]
-          except (OSError, ValueError, KeyError, TypeError) as error:
-              summary.append(f'**Counts unavailable:** {error}. Inspect the action logs.')
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
-              output.write('\n'.join(summary) + '\n')
-          PY
+      # PCP reports findings with exit 0; infrastructure errors fail this step.
+      # The next step enforces exact per-file/code/message counts for both errors
+      # and warnings. No blanket exclusions or continue-on-error hide failures.
+      - name: Run official WordPress Plugin Check
+        run: |
+          wp plugin check ai-site-connector --format=json --path="$RUNNER_TEMP/plugin-check-wp" \
+            --require="$RUNNER_TEMP/plugin-check-wp/wp-content/plugins/plugin-check/cli.php" \
+            > "$RUNNER_TEMP/plugin-check-results.txt"
+          cat "$RUNNER_TEMP/plugin-check-results.txt"
+
+      - name: Block findings outside the reviewed baseline
+        run: python3 bin/check-plugin-check.py "$RUNNER_TEMP/plugin-check-results.txt"
+
+      - name: Upload Plugin Check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-check-results
+          path: ${{ runner.temp }}/plugin-check-results.txt
+          if-no-files-found: error
 
   zip-install-upgrade:
     # Installs the built ZIP into a fresh site, then upgrades the previous
@@ -684,8 +673,8 @@ jobs:
           ASC_IT_FILTER='uninstall multisite:' wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/integration/run.php" --path="$WP_DIR" --user=admin
 
   # The one check `main` requires (#99): it passes only when every job listed
-  # in `needs` succeeded. Add blocking jobs to `needs`; Plugin Check is report-only
-  # until the DIST-03 WP.org build exists. Matrix entries need no settings change.
+  # in `needs` succeeded, including the WP.org Plugin Check baseline.
+  # Matrix entries need no settings change.
   # It runs even when a job fails or is cancelled,
   # and then fails itself. That includes every WP compat row (#170).
   ci-gate:
@@ -700,6 +689,7 @@ jobs:
       - assets
       - security-grep
       - package-smoke
+      - plugin-check
       - zip-install-upgrade
       - wordpress-runtime
       - wordpress-version-compat

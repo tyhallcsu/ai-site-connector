@@ -1315,6 +1315,48 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * List a post's rollback snapshots, newest first, so an operator can find
+	 * the snapshot_id for rollback-content without the original update
+	 * output (API-22). Same service as REST /content/snapshots/<id> and MCP
+	 * wp_list_content_snapshots: values are never printed, and the --user
+	 * must be able to edit the post. Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <post_id>
+	 * : Post ID.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json|yaml. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector list-snapshots 42 --user=editor
+	 *   wp ai-connector rollback-content 42 <snapshot_id> --user=editor --apply
+	 */
+	public function list_snapshots( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Content_Update::snapshots( isset( $args[0] ) ? (int) $args[0] : 0 );
+		if ( in_array( $format, array( 'json', 'yaml' ), true ) ) {
+			self::print_content_result( $result, $format );
+			return;
+		}
+		if ( is_wp_error( $result ) ) {
+			self::print_content_result( $result, 'json' );
+		}
+		if ( empty( $result['snapshots'] ) ) {
+			WP_CLI::log( sprintf( 'No snapshots for post %d.', $result['post_id'] ) );
+			return;
+		}
+		$rows = array();
+		foreach ( $result['snapshots'] as $snap ) {
+			$rows[] = array_merge( $snap, array( 'fields' => implode( ',', $snap['fields'] ) ) );
+		}
+		\WP_CLI\Utils\format_items( $format, $rows, array( 'snapshot_id', 'created_gmt', 'user_id', 'state', 'fields' ) );
+	}
+
+	/**
 	 * Explain whether a user, optionally through one of their Application
 	 * Passwords, could run an operation, and which check would refuse it
 	 * (#167): Credentials → Effective access preview (#124) on the command

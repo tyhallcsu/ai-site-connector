@@ -477,6 +477,16 @@ CU_SNAPSHOT="$(wp_cli ai-connector update-content "$CU_POST" --title='CLI applie
 	|| { echo "update-content --apply did not write" >&2; exit 1; }
 { [ -n "$CU_SNAPSHOT" ] && [ "$CU_SNAPSHOT" != "null" ]; } \
 	|| { echo "update-content --apply returned no snapshot_id" >&2; exit 1; }
+# list-snapshots finds the snapshot_id without the update output (API-22).
+wp_cli ai-connector list-snapshots "$CU_POST" --format=json --user=admin --path="$WP_DIR" \
+	| jq -e --arg id "$CU_SNAPSHOT" '.snapshots[0].snapshot_id == $id and .snapshots[0].state == "applied" and (.snapshots[0].fields | index("title"))' >/dev/null \
+	|| { echo "list-snapshots did not list the new snapshot first" >&2; exit 1; }
+LS_TABLE="$(wp_cli ai-connector list-snapshots "$CU_POST" --user=admin --path="$WP_DIR")"
+grep -q "$CU_SNAPSHOT" <<< "$LS_TABLE" || { echo "list-snapshots table lacks the snapshot_id: $LS_TABLE" >&2; exit 1; }
+if wp_cli ai-connector list-snapshots "$CU_POST" --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "list-snapshots ran without --user" >&2
+	exit 1
+fi
 wp_cli ai-connector rollback-content "$CU_POST" "$CU_SNAPSHOT" --user=admin --path="$WP_DIR" | jq -e '.dry_run == true' >/dev/null \
 	|| { echo "rollback-content without --apply was not a dry run" >&2; exit 1; }
 wp_cli ai-connector rollback-content "$CU_POST" "$CU_SNAPSHOT" --apply --user=admin --path="$WP_DIR" >/dev/null

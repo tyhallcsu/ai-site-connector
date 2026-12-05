@@ -735,6 +735,7 @@ class AI_Site_Connector_REST_Controller {
 					),
 					'path_args'    => array( 'id' => 'post_id' ),
 				),
+				'cli'              => 'list-snapshots',
 			),
 			array(
 				'name'             => 'rollback_content',

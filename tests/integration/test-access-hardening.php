@@ -153,3 +153,59 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'xml-rpc: expired, scoped and off-allowlist Application Passwords cannot sign in outside REST (SEC-07)',
+	function () {
+		$editor = asc_it_user( 'editor' );
+		$login  = get_userdata( $editor )->user_login;
+		list( $plain, $item ) = WP_Application_Passwords::create_new_application_password( $editor, array( 'name' => 'asc-it-xmlrpc' ) );
+		$uuid        = $item['uuid'];
+		$prev_remote = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : null;
+		// Core only accepts Application Passwords on API requests; XML-RPC
+		// sets XMLRPC_REQUEST, which cannot be defined inside this run.
+		$api    = static function () {
+			return true;
+		};
+		$signin = static function () use ( $login, $plain ) {
+			return wp_authenticate( $login, $plain );
+		};
+		$code   = static function ( $res ) {
+			return is_wp_error( $res ) ? $res->get_error_code() : 'ok';
+		};
+		try {
+			asc_it_with_filter(
+				'application_password_is_api_request',
+				$api,
+				function () use ( $editor, $uuid, $signin, $code ) {
+					$_SERVER['REMOTE_ADDR'] = '192.0.2.10';
+					asc_assert_same( 'ok', $code( $signin() ), 'unrestricted password' );
+
+					AI_Site_Connector_App_Password_Meta::set_extras( $editor, $uuid, array( 'expires_at' => time() - 60 ) );
+					asc_assert_same( 'rest_application_password_expired', $code( $signin() ), 'expired password' );
+
+					AI_Site_Connector_App_Password_Meta::set_extras( $editor, $uuid, array( 'scopes' => array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ) ) );
+					asc_assert_same( 'rest_forbidden_scope', $code( $signin() ), 'REST-scoped password' );
+
+					AI_Site_Connector_App_Password_Meta::set_extras( $editor, $uuid, array( 'scopes' => array( array( 'method' => '*', 'route' => '/*' ) ) ) );
+					asc_assert_same( 'ok', $code( $signin() ), 'password scoped to everything' );
+
+					AI_Site_Connector_App_Password_Meta::set_extras( $editor, $uuid, array( 'ip_allowlist' => array( '198.51.100.0/24' ) ) );
+					asc_assert_same( 'rest_forbidden_ip', $code( $signin() ), 'off-allowlist IP' );
+					$_SERVER['REMOTE_ADDR'] = '198.51.100.20';
+					asc_assert_same( 'ok', $code( $signin() ), 'on-allowlist IP' );
+				}
+			);
+		} finally {
+			if ( null === $prev_remote ) {
+				unset( $_SERVER['REMOTE_ADDR'] );
+			} else {
+				$_SERVER['REMOTE_ADDR'] = $prev_remote;
+			}
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			WP_Application_Passwords::delete_application_password( $editor, $uuid );
+			AI_Site_Connector_App_Password_Meta::delete_extras( $editor, $uuid );
+			asc_it_delete_user( $editor );
+		}
+	}
+);

@@ -35,6 +35,10 @@ class AI_Site_Connector_Permissions {
 
 	public static function register_hooks() {
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'block_when_disabled' ), 5, 3 );
+		// Application Passwords also sign in over XML-RPC (core accepts them
+		// whenever XMLRPC_REQUEST or REST_REQUEST is set), where
+		// rest_pre_dispatch never runs. Enforce the per-password extras there.
+		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'enforce_app_password_extras_outside_rest' ), 10, 4 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 	}
 
@@ -359,13 +363,30 @@ class AI_Site_Connector_Permissions {
 		if ( ! $user_id ) {
 			return null;
 		}
+		return self::check_app_password_extras( $user_id, $uuid, $route, $method, 'rest' );
+	}
+
+	/**
+	 * Expiry, route scopes and IP allowlist for one Application Password.
+	 * Shared by the REST gate and the XML-RPC (non-REST) sign-in gate.
+	 *
+	 * @param int    $user_id User the password belongs to.
+	 * @param string $uuid    Application Password UUID.
+	 * @param string $route   Route being called ('/xmlrpc.php' outside REST).
+	 * @param string $method  HTTP method.
+	 * @param string $channel Audit label: 'rest' or 'xmlrpc'.
+	 * @return true|WP_Error
+	 */
+	public static function check_app_password_extras( $user_id, $uuid, $route, $method, $channel = 'rest' ) {
+		$user_id = (int) $user_id;
+		$uuid    = (string) $uuid;
 
 		// 1. Expiry check (defense in depth alongside the daily sweep cron).
 		if ( AI_Site_Connector_App_Password_Meta::is_expired( $user_id, $uuid ) ) {
 			AI_Site_Connector_Audit_Log::record(
 				'application_password_expired_use',
 				array(
-					'tool'    => 'rest',
+					'tool'    => $channel,
 					'status'  => 'denied',
 					'message' => sprintf( 'Expired Application Password used: uuid=%s, route=%s.', $uuid, $route ),
 					'meta'    => array( 'uuid' => $uuid, 'route' => $route ),
@@ -384,7 +405,7 @@ class AI_Site_Connector_Permissions {
 			AI_Site_Connector_Audit_Log::record(
 				'route_scope_denied',
 				array(
-					'tool'    => 'rest',
+					'tool'    => $channel,
 					'status'  => 'denied',
 					'message' => sprintf( 'Scope denied: method=%s route=%s uuid=%s.', $method, $route, $uuid ),
 					'meta'    => array( 'route' => $route, 'method' => $method, 'uuid' => $uuid ),
@@ -408,7 +429,7 @@ class AI_Site_Connector_Permissions {
 				AI_Site_Connector_Audit_Log::record(
 					'ip_allowlist_denied',
 					array(
-						'tool'    => 'rest',
+						'tool'    => $channel,
 						'status'  => 'denied',
 						'message' => sprintf( 'IP allowlist denied: route=%s uuid=%s.', $route, $uuid ),
 						'meta'    => array( 'uuid' => $uuid, 'route' => $route, 'ip_hash' => AI_Site_Connector_Audit_Log::hash_ip( $client_ip ) ),
@@ -423,6 +444,37 @@ class AI_Site_Connector_Permissions {
 		}
 
 		return true;
+	}
+
+	/**
+	 * wp_authenticate_application_password_errors callback: refuse an
+	 * expired, out-of-scope or off-allowlist Application Password when it is
+	 * used outside the REST API (XML-RPC). REST requests are skipped because
+	 * the route is not known yet; rest_pre_dispatch checks them per route.
+	 *
+	 * Scopes are REST route allowlists, so a scoped password only works over
+	 * XML-RPC when one of its scopes is a bare '/*' (method * or POST).
+	 *
+	 * @param WP_Error $error    Errors core will return when non-empty.
+	 * @param WP_User  $user     User being authenticated.
+	 * @param array    $item     Matched Application Password record.
+	 * @param string   $password Plain password (unused).
+	 */
+	public static function enforce_app_password_extras_outside_rest( $error, $user, $item, $password = '' ) {
+		unset( $password );
+		if ( ! ( $error instanceof WP_Error ) || ! ( $user instanceof WP_User ) || ! is_array( $item ) || empty( $item['uuid'] ) ) {
+			return;
+		}
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+			return;
+		}
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			return;
+		}
+		$check = self::check_app_password_extras( $user->ID, (string) $item['uuid'], '/xmlrpc.php', 'POST', 'xmlrpc' );
+		if ( is_wp_error( $check ) ) {
+			$error->add( $check->get_error_code(), $check->get_error_message(), $check->get_error_data() );
+		}
 	}
 
 	/**

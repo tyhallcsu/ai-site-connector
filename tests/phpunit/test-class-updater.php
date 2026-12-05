@@ -45,7 +45,7 @@ class UpdaterTest extends TestCase {
 	private $files = array();
 
 	/** @var string[] URLs passed to download_url(). */
-
+	private $downloads = array();
 
 	/** @var array<int, array{0:string,1:mixed,2:int}> set_site_transient() calls. */
 	private $stored = array();
@@ -124,7 +124,7 @@ class UpdaterTest extends TestCase {
 				},
 			)
 		);
-		// wp_delete_file() is the bootstrap stub (not mockable); it records paths.
+		// The wp_delete_file() stub (stubs.php) records each deleted path here.
 		$GLOBALS['__asc_deleted_files'] = array();
 		WP_Mock::userFunction(
 			'wp_remote_retrieve_body',

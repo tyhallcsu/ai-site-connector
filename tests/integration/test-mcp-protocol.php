@@ -164,12 +164,12 @@ asc_it(
 	'mcp protocol: wp_get_post returns raw block markup to editors and view context to readers (API-12, SEC-04)',
 	function () {
 		$markup = "<!-- wp:paragraph -->\n<p>Raw body [gallery ids=\"1\"]</p>\n<!-- /wp:paragraph -->";
-		$post   = asc_it_post( array( 'post_title' => 'Raw content', 'post_content' => $markup ) );
-		// A contributor passes the read_content gate (edit_posts, SEC-04) but
-		// cannot edit another author's post, so it gets view context. A
-		// subscriber stays below the gate and is refused.
-		$reader_id = asc_it_user( 'contributor' );
-		$sub       = asc_it_user( 'subscriber' );
+		// Authored by the admin running the suite, so the contributor below can read it but not edit it.
+		$post = asc_it_post( array( 'post_title' => 'Raw content', 'post_content' => $markup, 'post_author' => get_current_user_id() ) );
+		// read_content needs edit_posts (SEC-04): a contributor passes the tool gate
+		// but cannot edit another user's published post, so gets the view context.
+		$contrib = asc_it_user( 'contributor' );
+		$sub     = asc_it_user( 'subscriber' );
 		try {
 			$res = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
 			asc_assert( ! $res['is_error'], 'admin get failed: ' . wp_json_encode( $res['data'] ) );
@@ -178,25 +178,31 @@ asc_it(
 			asc_assert_same( 'Raw content', $res['data']['title']['raw'], 'raw title' );
 
 			$reader = asc_it_as_user(
-				$reader_id,
+				$contrib,
 				function () use ( $post ) {
+					asc_assert( current_user_can( 'edit_posts' ) && ! current_user_can( 'edit_post', $post ), 'contributor fixture has the wrong capabilities' );
 					return asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
 				}
 			);
 			asc_assert( ! $reader['is_error'], 'contributor could not read a published post: ' . wp_json_encode( $reader['data'] ) );
-			asc_assert( ! isset( $reader['data']['content']['raw'] ), 'contributor got raw content of a post it cannot edit' );
+			asc_assert( ! isset( $reader['data']['content']['raw'] ), 'contributor got raw content of a post they cannot edit' );
+			asc_assert( ! isset( $reader['data']['title']['raw'] ), 'contributor got the raw title of a post they cannot edit' );
 			asc_assert( isset( $reader['data']['content']['rendered'] ), 'contributor got no rendered content' );
 
+			// A subscriber lacks edit_posts, so the read_content tool itself is refused (SEC-04).
 			$denied = asc_it_as_user(
 				$sub,
 				function () use ( $post ) {
 					return asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
 				}
 			);
-			asc_assert( $denied['is_error'], 'subscriber passed the read_content gate' );
+			asc_assert( $denied['is_error'], 'subscriber was allowed to use wp_get_post: ' . wp_json_encode( $denied['data'] ) );
+			asc_assert_same( 'rest_forbidden_tool', $denied['data']['code'], 'subscriber refusal code' );
+			asc_assert_same( 403, $denied['data']['status'], 'subscriber refusal status' );
+			asc_assert( false === strpos( wp_json_encode( $denied ), 'Raw body' ), 'post content leaked to a subscriber' );
 		} finally {
 			wp_delete_post( $post, true );
-			asc_it_delete_user( $reader_id );
+			asc_it_delete_user( $contrib );
 			asc_it_delete_user( $sub );
 		}
 	}

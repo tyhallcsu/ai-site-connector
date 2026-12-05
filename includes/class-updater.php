@@ -149,11 +149,11 @@ class AI_Site_Connector_Updater {
 		if ( self::is_disabled() ) {
 			return null;
 		}
-		$cached = get_site_transient( self::TRANSIENT_KEY );
-		if ( is_array( $cached ) && ! empty( $cached['version'] ) ) {
+		$cached = self::cached_release();
+		if ( $cached ) {
 			return $cached;
 		}
-		if ( is_array( $cached ) && ! empty( $cached['error'] ) ) {
+		if ( self::cached_error() ) {
 			// Recent failure — don't re-hammer GitHub. Caller can show error state.
 			return null;
 		}
@@ -163,7 +163,7 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
-	 * Queue a one-off background check when nothing is cached yet, so the
+	 * Queue a one-off background check when nothing usable is cached yet, so the
 	 * admin page never waits on GitHub while it renders (UX-23). The
 	 * next WP-Cron run fills the cache; reloading the page shows it.
 	 *
@@ -173,8 +173,10 @@ class AI_Site_Connector_Updater {
 		if ( self::is_disabled() ) {
 			return false;
 		}
-		$cached = get_site_transient( self::TRANSIENT_KEY );
-		if ( is_array( $cached ) && ( ! empty( $cached['version'] ) || ! empty( $cached['error'] ) ) ) {
+		// A release cached under other rollout settings, or by the previously
+		// installed version, counts as no cache (see cached_release()), so it
+		// still queues the refetch instead of waiting out the TTL.
+		if ( self::cached_release() || self::cached_error() ) {
 			return false;
 		}
 		$next = wp_next_scheduled( self::CRON_HOOK );

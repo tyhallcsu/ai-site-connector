@@ -18,7 +18,7 @@ class VersionRequirementsTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         for name in (
             "bin/check-version.sh", "ai-site-connector.php", "readme.txt",
-            "examples/mcp-server/package.json", "composer.json", "composer.lock", "phpcs.xml.dist",
+            "examples/mcp-server/package.json", "composer.json", "phpcs.xml.dist",
             "tests/phpstan/phpstan.neon", ".github/workflows/ci.yml",
         ):
             target = self.root / name
@@ -31,7 +31,8 @@ class VersionRequirementsTest(unittest.TestCase):
             text=True, capture_output=True,
         )
 
-    def test_consistent_metadata_passes(self):
+    def test_consistent_metadata_without_untracked_composer_lock_passes(self):
+        self.assertFalse((self.root / "composer.lock").exists())
         self.assertEqual(0, self.check().returncode)
 
     def test_each_configuration_mismatch_fails(self):
@@ -39,7 +40,6 @@ class VersionRequirementsTest(unittest.TestCase):
             ("readme.txt", r"Requires at least: [^\n]+", "Requires at least: 99.0", "Requires at least"),
             ("readme.txt", r"Requires PHP: [^\n]+", "Requires PHP: 99.0", "Requires PHP"),
             ("composer.json", r'"php": "[^"]+"', '"php": ">=99.0"', "require.php"),
-            ("composer.lock", r'("platform": \{\s*)"php": "[^"]+"', r'\g<1>"php": ">=99.0"', "platform.php"),
             ("phpcs.xml.dist", r'name="minimum_supported_wp_version" value="[^"]+"',
              'name="minimum_supported_wp_version" value="99.0"', "minimum_supported_wp_version"),
             ("phpcs.xml.dist", r'name="testVersion" value="[^"]+"',

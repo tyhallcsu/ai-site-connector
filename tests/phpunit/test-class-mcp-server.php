@@ -138,4 +138,64 @@ class MCPServerTest extends TestCase {
 		$init = $this->request( 'initialize', array( 'protocolVersion' => '2025-06-18' ), array( 'MCP-Protocol-Version' => '1999-01-01' ) );
 		$this->assertSame( 200, $init->get_status() );
 	}
+
+	private function tools(): array {
+		$tools = array();
+		foreach ( $this->request( 'tools/list' )->get_data()['result']['tools'] as $tool ) {
+			$tools[ $tool['name'] ] = $tool;
+		}
+		return $tools;
+	}
+
+	private function errors( $tool, array $args ): array {
+		return \AI_Site_Connector_MCP_Server::validate_arguments( $this->tools()[ $tool ]['inputSchema'], $args );
+	}
+
+	public function test_unknown_tool_is_invalid_params_not_internal_error(): void {
+		$res = $this->request( 'tools/call', array( 'name' => 'wp_no_such_tool', 'arguments' => (object) array() ) )->get_data();
+		$this->assertSame( -32602, $res['error']['code'] );
+		$this->assertStringContainsString( 'wp_no_such_tool', $res['error']['message'] );
+
+		$missing = $this->request( 'tools/call', array( 'arguments' => (object) array() ) )->get_data();
+		$this->assertSame( -32602, $missing['error']['code'] );
+	}
+
+	public function test_validation_rejects_wrong_types_that_used_to_be_cast(): void {
+		// (int) array(5) is 1: the old code acted on post 1.
+		$this->assertNotEmpty( $this->errors( 'wp_get_post', array( 'id' => array( 5 ) ) ) );
+		// (string) array() is "Array": the old code created a post titled "Array".
+		$this->assertNotEmpty( $this->errors( 'wp_create_post', array( 'title' => array( 'x' ), 'content' => 'body' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_update_post', array( 'id' => 'five' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_update_post', array( 'id' => true ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_update_content', array( 'post_id' => 1, 'changes' => array( 'a', 'b' ) ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_update_content', array( 'post_id' => 1, 'changes' => array(), 'dry_run' => 'maybe' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_content_inventory', array( 'format' => 'xml' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_page_builder', array( 'post_ids' => array( 1, 'two' ) ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_page_builder', array( 'post_ids' => range( 1, 101 ) ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_health', array( 'unexpected' => 1 ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_get_post', array( 'id' => 0 ) ) );
+	}
+
+	public function test_validation_requires_required_arguments(): void {
+		$this->assertSame( array( 'id is required' ), $this->errors( 'wp_get_post', array() ) );
+		$this->assertSame( array( 'id is required' ), $this->errors( 'wp_get_post', array( 'id' => null ) ) );
+		$this->assertCount( 2, $this->errors( 'wp_rollback_content', array() ) );
+	}
+
+	public function test_validation_accepts_well_formed_and_lenient_scalars(): void {
+		$this->assertSame( array(), $this->errors( 'wp_get_post', array( 'id' => 5 ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_get_post', array( 'id' => '5', 'post_type' => 'page' ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_get_post', array( 'id' => 5.0 ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_update_content', array( 'post_id' => 3, 'changes' => array( 'title' => 'x' ), 'dry_run' => false ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_update_content', array( 'post_id' => 3, 'changes' => array(), 'dry_run' => 'false' ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_page_builder', array( 'post_ids' => array( 1, 2 ) ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_list_posts', array( 'status' => 'draft', 'unknown_but_allowed' => 1 ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_health', array() ) );
+	}
+
+	public function test_every_tool_schema_is_an_object_schema(): void {
+		foreach ( $this->tools() as $name => $tool ) {
+			$this->assertSame( 'object', $tool['inputSchema']['type'], $name );
+		}
+	}
 }

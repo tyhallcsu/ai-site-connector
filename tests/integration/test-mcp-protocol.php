@@ -62,3 +62,88 @@ asc_it(
 		asc_assert_same( 400, $bad->get_status(), 'unsupported header' );
 	}
 );
+
+/**
+ * Count audit-log rows for one action.
+ */
+function asc_it_audit_count( $action ) {
+	global $wpdb;
+	$table = AI_Site_Connector_Audit_Log::table_name();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE action = %s", $action ) );
+}
+
+asc_it(
+	'mcp protocol: unknown tool is -32602, bad arguments are an isError result (API-04)',
+	function () {
+		$res = asc_it_mcp( 'tools/call', array( 'name' => 'wp_no_such_tool', 'arguments' => (object) array() ) );
+		asc_assert_same( -32602, $res['error']['code'], 'unknown tool code' );
+
+		$bad = asc_it_mcp_call( 'wp_get_post', array( 'id' => 'not-a-number' ) );
+		asc_assert( $bad['is_error'], 'bad id was not a tool error' );
+		asc_assert_same( 'asc_invalid_arguments', $bad['data']['code'], 'bad id code' );
+		asc_assert_same( 400, $bad['data']['status'], 'bad id status' );
+
+		$missing = asc_it_mcp_call( 'wp_list_content_snapshots', array() );
+		asc_assert( $missing['is_error'] && 'asc_invalid_arguments' === $missing['data']['code'], 'missing post_id: ' . wp_json_encode( $missing['data'] ) );
+	}
+);
+
+asc_it(
+	'mcp protocol: arguments are validated against inputSchema before acting (API-05)',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'Validation target' ) );
+		try {
+			// Before: (int) array(5) === 1, so this fetched post 1.
+			$arr = asc_it_mcp_call( 'wp_get_post', array( 'id' => array( $post ) ) );
+			asc_assert( $arr['is_error'] && 'asc_invalid_arguments' === $arr['data']['code'], 'array id accepted: ' . wp_json_encode( $arr['data'] ) );
+
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post ) {
+					$before = asc_it_db_fingerprint();
+					// Before: (string) array() === "Array" became the post title.
+					$create = asc_it_mcp_call( 'wp_create_post', array( 'title' => array( 'x' ), 'content' => 'body' ) );
+					asc_assert( $create['is_error'] && 'asc_invalid_arguments' === $create['data']['code'], 'array title accepted' );
+					$update = asc_it_mcp_call( 'wp_update_post', array( 'id' => $post, 'title' => array( 'x' ) ) );
+					asc_assert( $update['is_error'], 'array title accepted on update' );
+					$content = asc_it_mcp_call( 'wp_update_content', array( 'post_id' => $post, 'changes' => array( 'a', 'b' ), 'dry_run' => false ) );
+					asc_assert( $content['is_error'] && 'asc_invalid_arguments' === $content['data']['code'], 'list changes accepted' );
+					asc_assert_same( $before, asc_it_db_fingerprint(), 'rejected arguments mutated the DB' );
+				}
+			);
+			asc_assert_same( 'Validation target', get_post_field( 'post_title', $post ), 'post title changed' );
+
+			$ok = asc_it_mcp_call( 'wp_get_post', array( 'id' => (string) $post ) );
+			asc_assert( ! $ok['is_error'] && $post === $ok['data']['id'], 'numeric-string id rejected' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'mcp protocol: a PHP Error in a tool is a JSON-RPC -32603 and is audit-logged (API-06)',
+	function () {
+		$health = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/health';
+		$boom   = function ( $result, $server, $request ) use ( $health ) {
+			if ( $health === $request->get_route() ) {
+				throw new TypeError( 'synthetic type error' );
+			}
+			return $result;
+		};
+		$before = asc_it_audit_count( 'mcp_tool_failed' );
+		$res    = asc_it_with_filter(
+			'rest_pre_dispatch',
+			$boom,
+			function () {
+				return asc_it_mcp( 'tools/call', array( 'name' => 'wp_health', 'arguments' => (object) array() ) );
+			},
+			10,
+			3
+		);
+		asc_assert_same( -32603, $res['error']['code'], 'TypeError not mapped to -32603: ' . wp_json_encode( $res ) );
+		asc_assert( false === strpos( $res['error']['message'], 'synthetic type error' ), 'Error message leaked to the client' );
+		asc_assert_same( $before + 1, asc_it_audit_count( 'mcp_tool_failed' ), 'failure not audit-logged' );
+	}
+);

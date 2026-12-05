@@ -250,7 +250,7 @@ class AI_Site_Connector_MCP_Server {
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'        => array( 'type' => 'integer' ),
+						'id'        => array( 'type' => 'integer', 'minimum' => 1 ),
 						'post_type' => array( 'type' => 'string' ),
 					),
 					'required' => array( 'id' ),
@@ -276,7 +276,7 @@ class AI_Site_Connector_MCP_Server {
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'        => array( 'type' => 'integer' ),
+						'id'        => array( 'type' => 'integer', 'minimum' => 1 ),
 						'title'     => array( 'type' => 'string' ),
 						'content'   => array( 'type' => 'string' ),
 						'status'    => array( 'type' => 'string' ),
@@ -420,7 +420,7 @@ class AI_Site_Connector_MCP_Server {
 					'type'       => 'object',
 					'required'   => array( 'post_id', 'changes' ),
 					'properties' => array(
-						'post_id'               => array( 'type' => 'integer' ),
+						'post_id'               => array( 'type' => 'integer', 'minimum' => 1 ),
 						'changes'               => array( 'type' => 'object' ),
 						'dry_run'               => array(
 							'type'    => 'boolean',
@@ -437,7 +437,7 @@ class AI_Site_Connector_MCP_Server {
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
-						'post_id' => array( 'type' => 'integer' ),
+						'post_id' => array( 'type' => 'integer', 'minimum' => 1 ),
 					),
 					'required'   => array( 'post_id' ),
 				),
@@ -449,7 +449,7 @@ class AI_Site_Connector_MCP_Server {
 					'type'       => 'object',
 					'required'   => array( 'post_id', 'snapshot_id' ),
 					'properties' => array(
-						'post_id'     => array( 'type' => 'integer' ),
+						'post_id'     => array( 'type' => 'integer', 'minimum' => 1 ),
 						'snapshot_id' => array( 'type' => 'string' ),
 						'dry_run'     => array(
 							'type'    => 'boolean',
@@ -473,16 +473,32 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	private static function handle_tool_call( $id, $params ) {
-		$name = isset( $params['name'] ) ? (string) $params['name'] : '';
-		$args = isset( $params['arguments'] ) && is_array( $params['arguments'] ) ? $params['arguments'] : array();
+		$name = isset( $params['name'] ) && is_string( $params['name'] ) ? $params['name'] : '';
 		if ( '' === $name ) {
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, 'Missing tool name' ), 200 );
+		}
+		$tool = self::descriptor( $name );
+		if ( null === $tool ) {
+			// Per the MCP spec an unknown tool is a protocol error (-32602).
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, 'Unknown tool: ' . sanitize_text_field( $name ) ), 200 );
 		}
 
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'AI Site Connector is disabled on this site.' ), 503 );
 		}
+
+		$args = array();
 		try {
+			if ( isset( $params['arguments'] ) ) {
+				if ( ! is_array( $params['arguments'] ) || ( array() !== $params['arguments'] && self::is_list( $params['arguments'] ) ) ) {
+					throw self::invalid_arguments( array( 'arguments must be an object' ) );
+				}
+				$args = $params['arguments'];
+			}
+			$errors = self::validate_arguments( $tool['inputSchema'], $args );
+			if ( $errors ) {
+				throw self::invalid_arguments( $errors );
+			}
 			$content = self::dispatch_tool( $name, $args );
 		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 			// Tool-level failure (denied, invalid input): per the MCP spec this
@@ -502,17 +518,21 @@ class AI_Site_Connector_MCP_Server {
 				),
 				200
 			);
-		} catch ( Exception $e ) {
+		} catch ( Throwable $e ) {
+			// Throwable, not Exception: a PHP Error (TypeError, ...) in a
+			// service must still produce a JSON-RPC response and an audit row.
 			AI_Site_Connector_Audit_Log::record(
 				'mcp_tool_failed',
 				array( 'message' => sprintf(
 					/* translators: 1: tool name, 2: error. */
 					__( 'MCP tool %1$s failed: %2$s', 'ai-site-connector' ),
 					$name,
-					$e->getMessage()
+					get_class( $e ) . ': ' . $e->getMessage()
 				) )
 			);
-			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'Tool error: ' . $e->getMessage() ), 200 );
+			// PHP Errors can carry paths and internals; only Exceptions keep their message.
+			$message = $e instanceof Exception ? $e->getMessage() : 'internal error (' . get_class( $e ) . ')';
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'Tool error: ' . $message ), 200 );
 		}
 
 		AI_Site_Connector_Audit_Log::record(
@@ -573,7 +593,7 @@ class AI_Site_Connector_MCP_Server {
 				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
 				$id = isset( $args['id'] ) ? (int) $args['id'] : 0;
 				if ( $id <= 0 ) {
-					throw new InvalidArgumentException( 'id required' );
+					throw self::invalid_arguments( array( 'id must be a positive integer' ) );
 				}
 				return self::dispatch( 'GET', self::post_type_route( $pt ) . '/' . $id );
 			case 'wp_create_post':
@@ -593,7 +613,7 @@ class AI_Site_Connector_MCP_Server {
 				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
 				$id = isset( $args['id'] ) ? (int) $args['id'] : 0;
 				if ( $id <= 0 ) {
-					throw new InvalidArgumentException( 'id required' );
+					throw self::invalid_arguments( array( 'id must be a positive integer' ) );
 				}
 				$body = array();
 				foreach ( array( 'title', 'content', 'status' ) as $k ) {
@@ -623,7 +643,7 @@ class AI_Site_Connector_MCP_Server {
 			case 'wp_list_content_snapshots':
 				$post_id = isset( $args['post_id'] ) ? (int) $args['post_id'] : 0;
 				if ( $post_id <= 0 ) {
-					throw new InvalidArgumentException( 'post_id required' );
+					throw self::invalid_arguments( array( 'post_id must be a positive integer' ) );
 				}
 				// Same route, permissions and disable switch as REST (#123).
 				return self::dispatch_checked( 'GET', '/content/snapshots/' . $post_id );
@@ -632,8 +652,152 @@ class AI_Site_Connector_MCP_Server {
 			case 'wp_redirects':
 				return self::dispatch_checked( 'GET', '/diagnostics/redirects', self::pick( $args, array( 'limit', 'offset' ) ) );
 			default:
-				throw new InvalidArgumentException( 'Unknown tool: ' . esc_html( $name ) );
+				// Unreachable: handle_tool_call() rejects names without a descriptor.
+				throw new LogicException( 'No dispatcher for tool ' . esc_html( $name ) );
 		}
+	}
+
+	/**
+	 * The tools/list descriptor for a tool name, or null when unknown.
+	 *
+	 * @param string $name Tool name.
+	 * @return array|null
+	 */
+	private static function descriptor( $name ) {
+		foreach ( self::tools_descriptors() as $tool ) {
+			if ( $tool['name'] === $name ) {
+				return $tool;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Tool error for arguments that do not match the tool's inputSchema.
+	 *
+	 * @param string[] $errors Validation messages.
+	 * @return AI_Site_Connector_MCP_Tool_Error
+	 */
+	private static function invalid_arguments( array $errors ) {
+		return new AI_Site_Connector_MCP_Tool_Error(
+			array(
+				'status'  => 400,
+				'code'    => 'asc_invalid_arguments',
+				'message' => 'Invalid arguments: ' . implode( '; ', $errors ),
+				'errors'  => array_values( $errors ),
+			)
+		);
+	}
+
+	/**
+	 * Validate tools/call arguments against a tool's inputSchema.
+	 *
+	 * Implements the JSON Schema subset the descriptors use (type, enum,
+	 * required, properties, additionalProperties: false, items, maxItems,
+	 * minimum, maximum) identically on every supported WordPress version.
+	 * null counts as "not provided". Integers may arrive as integral floats
+	 * or digit strings; booleans as true/false, "true"/"false", 1/0.
+	 *
+	 * @param array $schema Object schema.
+	 * @param array $args   Decoded arguments.
+	 * @return string[] Error messages; empty when valid.
+	 */
+	public static function validate_arguments( array $schema, array $args ) {
+		$errors = array();
+		$props  = isset( $schema['properties'] ) && is_array( $schema['properties'] ) ? $schema['properties'] : array();
+		foreach ( isset( $schema['required'] ) ? (array) $schema['required'] : array() as $key ) {
+			if ( ! isset( $args[ $key ] ) ) {
+				$errors[] = $key . ' is required';
+			}
+		}
+		foreach ( $args as $key => $value ) {
+			if ( null === $value ) {
+				continue;
+			}
+			if ( ! isset( $props[ $key ] ) ) {
+				if ( isset( $schema['additionalProperties'] ) && false === $schema['additionalProperties'] ) {
+					$errors[] = $key . ' is not a known argument';
+				}
+				continue;
+			}
+			$error = self::validate_value( $props[ $key ], $value, (string) $key );
+			if ( null !== $error ) {
+				$errors[] = $error;
+			}
+		}
+		return $errors;
+	}
+
+	/**
+	 * @param array  $schema Property schema.
+	 * @param mixed  $value  Value (not null).
+	 * @param string $label  Name used in the message.
+	 * @return string|null Error message, or null when valid.
+	 */
+	private static function validate_value( array $schema, $value, $label ) {
+		$type = isset( $schema['type'] ) ? $schema['type'] : null;
+		switch ( $type ) {
+			case 'integer':
+				$ok = is_int( $value )
+					|| ( is_float( $value ) && floor( $value ) === $value && abs( $value ) < PHP_INT_MAX )
+					|| ( is_string( $value ) && 1 === preg_match( '/^-?[0-9]{1,18}$/', $value ) );
+				if ( ! $ok ) {
+					return $label . ' must be an integer';
+				}
+				$num = (int) $value;
+				if ( isset( $schema['minimum'] ) && $num < $schema['minimum'] ) {
+					return $label . ' must be >= ' . $schema['minimum'];
+				}
+				if ( isset( $schema['maximum'] ) && $num > $schema['maximum'] ) {
+					return $label . ' must be <= ' . $schema['maximum'];
+				}
+				break;
+			case 'string':
+				if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) ) {
+					return $label . ' must be a string';
+				}
+				break;
+			case 'boolean':
+				if ( ! is_bool( $value ) && ! in_array( $value, array( 'true', 'false', '1', '0', 1, 0 ), true ) ) {
+					return $label . ' must be a boolean';
+				}
+				break;
+			case 'object':
+				if ( ! is_array( $value ) || ( array() !== $value && self::is_list( $value ) ) ) {
+					return $label . ' must be an object';
+				}
+				break;
+			case 'array':
+				if ( ! is_array( $value ) || ! self::is_list( $value ) ) {
+					return $label . ' must be an array';
+				}
+				if ( isset( $schema['maxItems'] ) && count( $value ) > $schema['maxItems'] ) {
+					return $label . ' must have at most ' . $schema['maxItems'] . ' items';
+				}
+				if ( isset( $schema['items'] ) && is_array( $schema['items'] ) ) {
+					foreach ( $value as $i => $item ) {
+						$error = null === $item ? $label . '[' . $i . '] must not be null' : self::validate_value( $schema['items'], $item, $label . '[' . $i . ']' );
+						if ( null !== $error ) {
+							return $error;
+						}
+					}
+				}
+				break;
+		}
+		if ( isset( $schema['enum'] ) && ! in_array( $value, $schema['enum'], true ) ) {
+			return $label . ' must be one of: ' . implode( ', ', $schema['enum'] );
+		}
+		return null;
+	}
+
+	/**
+	 * Whether an array is a JSON list (sequential 0..n-1 keys).
+	 *
+	 * @param array $value Array.
+	 * @return bool
+	 */
+	private static function is_list( array $value ) {
+		return array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 );
 	}
 
 	private static function pick( array $args, array $keys ) {

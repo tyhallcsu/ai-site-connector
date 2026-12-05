@@ -22,3 +22,21 @@ asc_it(
 		asc_assert( false !== strpos( $html, 'id="asc-try-body"' ), 'no JSON body textarea' );
 	}
 );
+
+asc_it(
+	'admin ux: wizard success lands on Credentials with the new user selected (UX-16)',
+	function () {
+		$user = asc_it_user( 'editor' );
+		$url  = AI_Site_Connector_Admin_Page::tab_url( 'credentials', array( 'ai_user' => $user ) );
+		asc_assert( false !== strpos( $url, 'tab=credentials' ) && false !== strpos( $url, 'ai_user=' . $user ), 'redirect URL ' . $url );
+		$_GET['ai_user'] = (string) $user;
+		try {
+			$html = asc_it_render_admin_tab( 'credentials' );
+		} finally {
+			unset( $_GET['ai_user'] );
+			asc_it_delete_user( $user );
+		}
+		asc_assert( 1 === preg_match( '#<select id="ai_user_id".*?<option value="' . $user . '"\s+selected#s', $html ), 'new user is not preselected' );
+		asc_assert( 1 === preg_match_all( '#<select id="ai_user_id".*?</select>#s', $html, $sel ) && 1 === substr_count( $sel[0][0], "selected='selected'" ), 'exactly one user should be selected' );
+	}
+);

@@ -129,17 +129,33 @@ class AI_Site_Connector_Admin_Page {
 		return null;
 	}
 
-	private static function redirect_back( $tab = 'overview' ) {
-		wp_safe_redirect(
-			add_query_arg(
+	/**
+	 * @param string $tab   Tab to land on.
+	 * @param array  $extra Extra query args, e.g. array( 'ai_user' => 12 ).
+	 */
+	private static function redirect_back( $tab = 'overview', array $extra = array() ) {
+		wp_safe_redirect( self::tab_url( $tab, $extra ) );
+		exit;
+	}
+
+	/**
+	 * Admin URL for one tab of this page.
+	 *
+	 * @param string $tab   Tab key.
+	 * @param array  $extra Extra query args.
+	 * @return string
+	 */
+	public static function tab_url( $tab, array $extra = array() ) {
+		return add_query_arg(
+			array_merge(
+				$extra,
 				array(
 					'page' => self::PAGE_SLUG,
 					'tab'  => sanitize_key( $tab ),
-				),
-				admin_url( 'tools.php' )
-			)
+				)
+			),
+			admin_url( 'tools.php' )
 		);
-		exit;
 	}
 
 	const ADMIN_CONFIRM_PHRASE = 'I UNDERSTAND THIS GRANTS FULL SITE ACCESS';
@@ -184,16 +200,17 @@ class AI_Site_Connector_Admin_Page {
 		);
 		if ( is_wp_error( $result ) ) {
 			self::flash( $result->get_error_message(), 'error' );
-		} else {
-			$message = sprintf(
-				/* translators: 1: AI username, 2: WordPress user ID. */
-				__( 'AI user "%1$s" (id=%2$d) created.', 'ai-site-connector' ),
-				$username,
-				$result
-			);
-			self::flash( $message, 'success' );
+			self::redirect_back( 'wizard' );
 		}
-		self::redirect_back( 'wizard' );
+		$message = sprintf(
+			/* translators: 1: AI username, 2: WordPress user ID. */
+			__( 'AI user "%1$s" (id=%2$d) created. Next, generate an Application Password for it below.', 'ai-site-connector' ),
+			$username,
+			$result
+		);
+		self::flash( $message, 'success' );
+		// Land on Credentials with the new user already chosen (UX-16).
+		self::redirect_back( 'credentials', array( 'ai_user' => (int) $result ) );
 	}
 
 	public static function handle_generate_password() {
@@ -1019,6 +1036,9 @@ class AI_Site_Connector_Admin_Page {
 
 	private static function render_credentials() {
 		$users = AI_Site_Connector_User_Manager::list_candidate_users();
+		// Set by the Setup Wizard after it creates a user (UX-16).
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only preselection.
+		$preselect = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
@@ -1037,7 +1057,7 @@ class AI_Site_Connector_Admin_Page {
 							<select id="ai_user_id" name="ai_user_id" required>
 								<option value=""><?php esc_html_e( '— Select a user —', 'ai-site-connector' ); ?></option>
 								<?php foreach ( $users as $u ) : ?>
-									<option value="<?php echo esc_attr( $u->ID ); ?>"><?php echo esc_html( sprintf( '%s (id=%d, %s)', $u->user_login, $u->ID, $u->user_email ) ); ?></option>
+									<option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( $preselect, (int) $u->ID ); ?>><?php echo esc_html( sprintf( '%s (id=%d, %s)', $u->user_login, $u->ID, $u->user_email ) ); ?></option>
 								<?php endforeach; ?>
 							</select>
 						</td></tr>

@@ -1511,8 +1511,8 @@ class AI_Site_Connector_Admin_Page {
 				sprintf(
 					/* translators: %d: minutes until expiry. */
 					_n(
-						'this signed URL returns the pack JSON exactly once and self-revokes after %d minute. DM it to a teammate without pasting the password into chat.',
-						'this signed URL returns the pack JSON exactly once and self-revokes after %d minutes. DM it to a teammate without pasting the password into chat.',
+						'this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minute. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.',
+						'this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minutes. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.',
 						$minutes,
 						'ai-site-connector'
 					),

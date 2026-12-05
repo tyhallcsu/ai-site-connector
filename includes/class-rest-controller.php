@@ -33,7 +33,8 @@
  *  - GET  /content/snapshots/<id>    (auth, edit_post + read_content)
  *
  * One-time-token endpoint
- *  - GET  /connection-pack/<token>   (token IS the credential; 5-min single-use)
+ *  - GET  /connection-pack/<token>   (landing page only; never consumes the token)
+ *  - POST /connection-pack/<token>   (token IS the credential; 5-min single-use)
  *
  * Sibling controllers register two more routes in the same namespace:
  *  - POST /mcp                       (class-mcp-server.php; JSON-RPC 2.0 MCP transport)
@@ -59,6 +60,8 @@ class AI_Site_Connector_REST_Controller {
 		// request for the Connection Test page. Runs after permission
 		// checks and the route callback, so only real successes count (#121).
 		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'maybe_stamp_last_request' ), 10, 3 );
+		// Serve the one-time pack link's GET landing page as HTML (SEC-05).
+		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_pack_landing_html' ), 10, 2 );
 	}
 
 	/**
@@ -1028,16 +1031,28 @@ class AI_Site_Connector_REST_Controller {
 
 		// One-time-token connection-pack download. Public on purpose: the
 		// token IS the credential. 5-minute single-use TTL enforced by the
-		// transient. Captured tokens that have already been consumed get 410.
+		// transient. GET only shows a landing page (link-preview bots fetch
+		// DMed URLs); POST consumes the token and returns the pack (SEC-05).
+		// Captured tokens that have already been consumed get 410.
 		register_rest_route(
 			$ns,
 			'/connection-pack/(?P<token>[A-Za-z0-9]+)',
 			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_consume_pack_token' ),
-				'permission_callback' => '__return_true',
-				'args'                => array(
-					'token' => array( 'type' => 'string', 'required' => true ),
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'route_pack_token_landing' ),
+					'permission_callback' => '__return_true',
+					'args'                => array(
+						'token' => array( 'type' => 'string', 'required' => true ),
+					),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( __CLASS__, 'route_consume_pack_token' ),
+					'permission_callback' => '__return_true',
+					'args'                => array(
+						'token' => array( 'type' => 'string', 'required' => true ),
+					),
 				),
 			)
 		);
@@ -1114,6 +1129,56 @@ class AI_Site_Connector_REST_Controller {
 		);
 	}
 
+	/**
+	 * GET /connection-pack/<token>: a landing page with a Download button.
+	 * Never consumes the token, so a chat app's link preview can't burn it.
+	 */
+	public static function route_pack_token_landing( WP_REST_Request $request ) {
+		$token   = (string) $request->get_param( 'token' );
+		$pending = AI_Site_Connector_Connection_Pack_Token::is_pending( $token );
+		$data    = array(
+			'status' => $pending ? 'ready' : 'expired',
+			'method' => 'POST',
+			'html'   => AI_Site_Connector_Connection_Pack_Token::landing_html( $token, $pending ),
+		);
+		$response = new WP_REST_Response( $data, $pending ? 200 : 410 );
+		$response->header( AI_Site_Connector_Connection_Pack_Token::LANDING_HEADER, '1' );
+		$response->header( 'Content-Type', 'text/html; charset=utf-8' );
+		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+		$response->header( 'Pragma', 'no-cache' );
+		$response->header( 'Referrer-Policy', 'no-referrer' );
+		$response->header( 'X-Robots-Tag', 'noindex, nofollow' );
+		$response->header( 'X-Content-Type-Options', 'nosniff' );
+		$response->header( 'Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" );
+		return $response;
+	}
+
+	/**
+	 * Print the connection-pack landing page as HTML instead of JSON.
+	 * Hooked on rest_pre_serve_request; only acts on responses marked by
+	 * route_pack_token_landing() (the headers, incl. Content-Type, are
+	 * already sent by the time this filter runs).
+	 *
+	 * @param bool             $served
+	 * @param WP_HTTP_Response $result
+	 * @return bool
+	 */
+	public static function serve_pack_landing_html( $served, $result ) {
+		if ( $served || ! ( $result instanceof WP_HTTP_Response ) ) {
+			return $served;
+		}
+		$headers = $result->get_headers();
+		$data    = $result->get_data();
+		if ( empty( $headers[ AI_Site_Connector_Connection_Pack_Token::LANDING_HEADER ] ) || ! is_array( $data ) || ! isset( $data['html'] ) ) {
+			return $served;
+		}
+		echo $data['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts in landing_html().
+		return true;
+	}
+
+	/**
+	 * POST /connection-pack/<token>: consume the token and return the pack.
+	 */
 	public static function route_consume_pack_token( WP_REST_Request $request ) {
 		$token = (string) $request->get_param( 'token' );
 		$pack  = AI_Site_Connector_Connection_Pack_Token::consume( $token );

@@ -10,11 +10,19 @@
  *
  * Instead, mint a single-use signed URL the admin can DM:
  *
- *   GET /wp-json/ai-site-connector/v1/connection-pack/{token}
+ *   GET  /wp-json/ai-site-connector/v1/connection-pack/{token}
+ *        → a small HTML page with a "Download" button. Never consumes.
+ *   POST /wp-json/ai-site-connector/v1/connection-pack/{token}
+ *        → consumes the token and returns the pack as a JSON download.
+ *
+ * Splitting GET from POST matters because Slack, Teams, iMessage and other
+ * chat apps fetch DMed URLs to build link previews (SEC-05). If GET released
+ * the pack, the preview bot would receive the plaintext password and the
+ * real recipient would get a 410.
  *
  * The token validates a 5-minute site-transient holding the user_id and
- * App Password UUID. On first read, the transient is deleted and the
- * pack returns as a downloadable JSON file; subsequent reads return 410.
+ * App Password UUID. On the first successful POST, the transient is deleted
+ * and the pack is returned; later requests return 410.
  *
  * @package AI_Site_Connector
  */
@@ -66,6 +74,53 @@ class AI_Site_Connector_Connection_Pack_Token {
 	 */
 	public static function build_url( $token ) {
 		return rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/connection-pack/' . rawurlencode( $token ) );
+	}
+
+	/**
+	 * Response header that marks a landing-page response so the REST server
+	 * filter prints it as HTML instead of JSON.
+	 */
+	const LANDING_HEADER = 'X-AI-Site-Connector-Pack-Landing';
+
+	/**
+	 * Whether a token still holds an unclaimed pack. Read-only: never
+	 * consumes the token, so it is safe for link-preview GETs.
+	 *
+	 * @param string $token
+	 * @return bool
+	 */
+	public static function is_pending( $token ) {
+		$token = (string) $token;
+		if ( '' === $token ) {
+			return false;
+		}
+		$data = get_site_transient( self::TRANSIENT_PRE . hash( 'sha256', $token ) );
+		return is_array( $data ) && ! empty( $data['pack'] );
+	}
+
+	/**
+	 * HTML for the GET landing page. Contains no secret: the button POSTs
+	 * back to the same URL, which is what releases the pack.
+	 *
+	 * @param string $token
+	 * @param bool   $pending Whether the token still holds a pack.
+	 * @return string
+	 */
+	public static function landing_html( $token, $pending ) {
+		$title = __( 'AI Site Connector connection pack', 'ai-site-connector' );
+		if ( $pending ) {
+			$body = '<p>' . esc_html__( 'This one-time link holds a connection pack with an Application Password. It can be downloaded once; after that the link stops working.', 'ai-site-connector' ) . '</p>'
+				. '<form method="post" action="' . esc_url( self::build_url( $token ) ) . '">'
+				. '<button type="submit">' . esc_html__( 'Download connection pack', 'ai-site-connector' ) . '</button>'
+				. '</form>';
+		} else {
+			$body = '<p>' . esc_html__( 'This download link has expired or already been used. Ask the site administrator for a new one.', 'ai-site-connector' ) . '</p>';
+		}
+		return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">'
+			. '<meta name="viewport" content="width=device-width, initial-scale=1">'
+			. '<title>' . esc_html( $title ) . '</title>'
+			. '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5}button{font-size:1rem;padding:.6rem 1.2rem;cursor:pointer}</style>'
+			. '</head><body><h1>' . esc_html( $title ) . '</h1>' . $body . '</body></html>';
 	}
 
 	/**

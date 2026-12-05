@@ -31,7 +31,7 @@ class AI_Site_Connector_Export {
 	 * @param array $args {
 	 *   @type int $limit    Max attachments (default 1000, hard cap 5000).
 	 *   @type int $offset   Skip first N.
-	 *   @type bool $include_sha256 Compute SHA-256 of local file (default true; skipped for remote-hosted media).
+	 *   @type bool $include_sha256 Compute SHA-256 of local file (default false; skipped for remote-hosted media).
 	 * }
 	 * @return array
 	 */
@@ -41,13 +41,13 @@ class AI_Site_Connector_Export {
 			array(
 				'limit'          => 1000,
 				'offset'         => 0,
-				'include_sha256' => true,
+				'include_sha256' => false,
 			)
 		);
 		$limit  = max( 1, min( 5000, (int) $args['limit'] ) );
 		$offset = max( 0, (int) $args['offset'] );
 
-		$attachments = get_posts(
+		$query = new WP_Query(
 			array(
 				'post_type'      => 'attachment',
 				'post_status'    => 'inherit',
@@ -55,26 +55,33 @@ class AI_Site_Connector_Export {
 				'offset'         => $offset,
 				'orderby'        => 'ID',
 				'order'          => 'ASC',
+				'no_found_rows'  => false,
+				'suppress_filters' => true,
+				'ignore_sticky_posts' => true,
 			)
 		);
 
 		$items   = array();
 		$omitted = 0;
-		foreach ( $attachments as $att ) {
+		foreach ( $query->posts as $att ) {
 			if ( ! self::can_read_attachment( $att ) ) {
 				++$omitted;
 				continue;
 			}
 			$items[] = self::build_media_item( $att, (bool) $args['include_sha256'] );
 		}
+		$scanned = count( $query->posts );
+		$total   = (int) $query->found_posts;
 
 		return array(
 			'generated_at'      => gmdate( 'c' ),
 			'site_url'          => home_url(),
 			'count'             => count( $items ),
+			'total'             => $total,
 			'omitted_forbidden' => $omitted,
 			'limit'             => $limit,
 			'offset'            => $offset,
+			'next_offset'       => $offset + $scanned < $total ? $offset + $scanned : null,
 			'items'             => $items,
 		);
 	}

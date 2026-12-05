@@ -406,4 +406,16 @@ class AuditWebhookTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( str_repeat( 'a', 1025 ) ) );
 		$this->assertSame( '', \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( array( 'x' ) ) );
 	}
+
+	// --- SEC2-07: the test button always delivers -------------------------
+
+	public function test_test_event_bypasses_the_event_filter(): void {
+		// No filter option stored: the default "critical events" list applies.
+		$this->assertNotContains( 'webhook_test_event', \AI_Site_Connector_Audit_Webhook::default_filter_list() );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'webhook_test_event' );
+		$this->options['ai_site_connector_webhook_event_filter'] = array( 'update_failed' );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 8, 'webhook_test_event' );
+		$this->assertSame( array( 7, 8 ), array_column( $this->queue(), 'id' ) );
+		$this->assertCount( 1, $this->cron( 'ai_site_connector_webhook_drain' ) );
+	}
 }

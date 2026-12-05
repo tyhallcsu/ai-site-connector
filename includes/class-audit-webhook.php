@@ -30,6 +30,7 @@ class AI_Site_Connector_Audit_Webhook {
 	const RETRY_BASE    = 60;
 	const QUEUE_MAX     = 500;
 	const SECRET_MAX_LENGTH = 1024;
+	const TEST_ACTION   = 'webhook_test_event';
 
 	/**
 	 * Default event filter — "critical" events forwarded out of the box.
@@ -211,8 +212,10 @@ class AI_Site_Connector_Audit_Webhook {
 		if ( 'webhook_delivery_failed' === $action ) {
 			return;
 		}
+		// The admin's "Send test webhook" button must always deliver, or a
+		// filtered-out test reads as a broken (or working) receiver.
 		$filter = self::configured_filter();
-		if ( ! empty( $filter ) && ! in_array( $action, $filter, true ) ) {
+		if ( self::TEST_ACTION !== $action && ! empty( $filter ) && ! in_array( $action, $filter, true ) ) {
 			return;
 		}
 		// Queue the row id and make sure exactly one drain event exists.
@@ -700,7 +703,7 @@ class AI_Site_Connector_Audit_Webhook {
 		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		AI_Site_Connector_Audit_Log::record(
-			'webhook_test_event',
+			self::TEST_ACTION,
 			array(
 				'tool'    => 'webhook',
 				'status'  => 'info',

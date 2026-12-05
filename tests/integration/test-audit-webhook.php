@@ -298,3 +298,21 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'webhook: "Send test webhook" is queued with the default event filter (SEC2-07)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				delete_option( AI_Site_Connector_Audit_Webhook::FILTER_OPTION ); // Default filter.
+				asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_test' ), array() );
+				asc_assert_same( 1, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'test event not queued' );
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( 1, count( $http->requests ), 'test event not delivered' );
+				$body = json_decode( $http->requests[0][1]['body'], true );
+				asc_assert_same( 'webhook_test_event', $body['row']['action'], 'delivered action' );
+			}
+		);
+	}
+);

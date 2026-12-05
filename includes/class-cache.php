@@ -46,19 +46,19 @@ class AI_Site_Connector_Cache {
 		$opts = wp_parse_args(
 			$opts,
 			array(
-				'object'     => true,
-				'object_global' => false,
-				'rocket'     => true,
-				'litespeed'  => true,
-				'w3tc'       => true,
-				'elementor'  => true,
-				'cloudflare' => true,
-				'siteground' => true,
-				'super_cache' => true,
-				'breeze' => true,
-				'nginx_helper' => true,
-				'kinsta' => true,
-				'wp_engine' => true,
+				'object'         => true,
+				'object_global'  => false,
+				'rocket'         => true,
+				'litespeed'      => true,
+				'w3tc'           => true,
+				'elementor'      => true,
+				'cloudflare'     => true,
+				'siteground'     => true,
+				'super_cache'    => true,
+				'breeze'         => true,
+				'nginx_helper'   => true,
+				'kinsta'         => true,
+				'wp_engine'      => true,
 			)
 		);
 
@@ -157,7 +157,7 @@ class AI_Site_Connector_Cache {
 		}
 		if ( $opts['breeze'] ) {
 			// Breeze's all-cache hook also flushes shared object storage. Use its
-			// page/minification APIs and Varnish hook without that side effect.
+			// page/minification and Varnish APIs without that side effect.
 			$callback = is_callable( array( 'Breeze_PurgeCache', 'breeze_cache_flush' ) ) ? static function () {
 				$result = Breeze_PurgeCache::breeze_cache_flush( true, false, true );
 				if ( false === $result || is_wp_error( $result ) ) {
@@ -166,8 +166,11 @@ class AI_Site_Connector_Cache {
 				if ( is_callable( array( 'Breeze_MinificationCache', 'clear_minification' ) ) ) {
 					Breeze_MinificationCache::clear_minification( is_multisite() ? get_current_blog_id() : null );
 				}
-				if ( false !== has_action( 'breeze_clear_varnish' ) ) {
-					do_action( 'breeze_clear_varnish' );
+				if ( class_exists( 'Breeze_PurgeVarnish' ) ) {
+					$varnish = new Breeze_PurgeVarnish();
+					if ( is_callable( array( $varnish, 'purge_cache' ) ) ) {
+						return $varnish->purge_cache( home_url( '/?breeze' ) );
+					}
 				}
 				return $result;
 			} : null;

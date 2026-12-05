@@ -119,9 +119,9 @@ class CacheTest extends TestCase {
 		$minification->shouldReceive( 'clear_minification' )->once()->with( 7 );
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
 		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 7 ) );
-		WP_Mock::userFunction( 'has_action', array( 'args' => array( 'breeze_clear_varnish' ), 'return' => 0 ) );
+		$varnish = \Mockery::mock( 'overload:Breeze_PurgeVarnish' );
+		$varnish->shouldReceive( 'purge_cache' )->once()->with( 'https://example.com/?breeze' )->andReturn( array( 'response' => array( 'code' => 200 ) ) );
 		WP_Mock::userFunction( 'wp_cache_flush', array( 'times' => 0 ) );
-		WP_Mock::expectAction( 'breeze_clear_varnish' );
 		$result = $this->purge( array( 'object' => false, 'breeze' => true ) );
 		$this->assertSame( array( 'breeze' ), $result['purged'] );
 
@@ -203,6 +203,18 @@ class CacheTest extends TestCase {
 		WP_Mock::userFunction( 'w3tc_flush_all', array( 'times' => 1, 'return' => true ) );
 		$result = $this->purge( array( 'object_global' => true, 'litespeed' => true, 'w3tc' => true ) );
 		$this->assertSame( array( 'object_cache', 'litespeed', 'w3_total_cache' ), $result['purged'] );
+	}
+
+	public function test_breeze_varnish_failure_is_not_hidden_by_successful_page_purge(): void {
+		$breeze = \Mockery::mock( 'alias:Breeze_PurgeCache' );
+		$breeze->shouldReceive( 'breeze_cache_flush' )->once()->with( true, false, true )->andReturnNull();
+		$varnish = \Mockery::mock( 'overload:Breeze_PurgeVarnish' );
+		$varnish->shouldReceive( 'purge_cache' )->once()->with( 'https://example.com/?breeze' )->andReturn( new \WP_Error( 'http_request_failed', 'TEST_FAKE_KEY' ) );
+		$result = $this->purge( array( 'object' => false, 'breeze' => true ) );
+		$this->assertFalse( $result['success'] );
+		$this->assertSame( array(), $result['purged'] );
+		$this->assertContains( 'breeze', $result['skipped'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', implode( ' ', $result['warnings'] ) );
 	}
 
 }

@@ -150,6 +150,20 @@ class AI_Site_Connector_REST_Controller {
 	 * supports_dry_run, input_schema, output_schema) so callers can plan
 	 * before invoking. `risk_level` ∈ {read, low, medium, high, destructive}.
 	 */
+	/**
+	 * Input schema of a tool that takes no arguments. An empty PHP array
+	 * would encode as JSON [], which is not a JSON Schema object (API-13).
+	 *
+	 * @return array
+	 */
+	public static function no_arguments_schema() {
+		return array(
+			'type'                 => 'object',
+			'properties'           => new stdClass(),
+			'additionalProperties' => false,
+		);
+	}
+
 	public static function tools_catalog() {
 		return array(
 			array(
@@ -161,7 +175,7 @@ class AI_Site_Connector_REST_Controller {
 				'risk_level'       => 'read',
 				'read_only'        => true,
 				'supports_dry_run' => false,
-				'input_schema'     => array(),
+				'input_schema'     => self::no_arguments_schema(),
 				'output_schema'    => array( 'type' => 'object' ),
 			),
 			array(
@@ -277,7 +291,7 @@ class AI_Site_Connector_REST_Controller {
 				'risk_level'       => 'read',
 				'read_only'        => true,
 				'supports_dry_run' => false,
-				'input_schema'     => array(),
+				'input_schema'     => self::no_arguments_schema(),
 				'output_schema'    => array( 'type' => 'object' ),
 			),
 			array(
@@ -481,7 +495,7 @@ class AI_Site_Connector_REST_Controller {
 				'risk_level'       => 'read',
 				'read_only'        => true,
 				'supports_dry_run' => false,
-				'input_schema'     => array(),
+				'input_schema'     => self::no_arguments_schema(),
 				'output_schema'    => array(
 					'type'       => 'object',
 					'properties' => array(

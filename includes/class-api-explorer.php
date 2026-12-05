@@ -103,6 +103,60 @@ class AI_Site_Connector_API_Explorer {
 		return $out;
 	}
 
+	/**
+	 * Methods the explorer will dispatch.
+	 *
+	 * @var string[]
+	 */
+	const METHODS = array( 'GET', 'POST', 'PUT', 'PATCH', 'DELETE' );
+
+	/**
+	 * Validate one Try-it request before dispatch.
+	 *
+	 * Anything other than GET runs a real action as the signed-in admin
+	 * (a cache purge, a sideload, a content update), so it is refused
+	 * unless the admin explicitly confirmed it in the browser (UX-04).
+	 *
+	 * @param string $method    Upper-case HTTP method.
+	 * @param string $route     Concrete route, e.g. /wp/v2/posts.
+	 * @param bool   $confirmed Whether the admin confirmed a non-GET request.
+	 * @return true|WP_Error
+	 */
+	public static function check_request( $method, $route, $confirmed ) {
+		$method = strtoupper( (string) $method );
+		$route  = (string) $route;
+		if ( '' === $route || '/' !== substr( $route, 0, 1 ) ) {
+			return new WP_Error( 'asc_explorer_invalid_route', __( 'Invalid route.', 'ai-site-connector' ) );
+		}
+		if ( ! in_array( $method, self::METHODS, true ) ) {
+			return new WP_Error( 'asc_explorer_invalid_method', __( 'Invalid HTTP method.', 'ai-site-connector' ) );
+		}
+
+		// Confine to known namespaces/allowlist to avoid being a generic REST proxy.
+		$allowed = 0 === strpos( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE );
+		foreach ( self::$core_allowlist as $allow_prefix ) {
+			if ( 0 === strpos( $route, $allow_prefix ) ) {
+				$allowed = true;
+				break;
+			}
+		}
+		if ( ! $allowed ) {
+			return new WP_Error( 'asc_explorer_not_allowed', __( 'Route is not in the explorer allowlist.', 'ai-site-connector' ) );
+		}
+
+		if ( 'GET' !== $method && ! $confirmed ) {
+			return new WP_Error(
+				'asc_explorer_unconfirmed_write',
+				sprintf(
+					/* translators: %s: HTTP method. */
+					__( '%s requests run a real action as your account. Confirm the request in the explorer to send it.', 'ai-site-connector' ),
+					$method
+				)
+			);
+		}
+		return true;
+	}
+
 	public static function handle_ajax() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'ai-site-connector' ) ), 403 );
@@ -116,26 +170,10 @@ class AI_Site_Connector_API_Explorer {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$body = isset( $_POST['body'] ) ? wp_unslash( $_POST['body'] ) : '';
 
-		if ( '' === $route || '/' !== substr( $route, 0, 1 ) ) {
-			wp_send_json_error( array( 'message' => __( 'Invalid route.', 'ai-site-connector' ) ), 400 );
-		}
-		if ( ! in_array( $method, array( 'GET', 'POST', 'PUT', 'DELETE', 'PATCH' ), true ) ) {
-			wp_send_json_error( array( 'message' => __( 'Invalid HTTP method.', 'ai-site-connector' ) ), 400 );
-		}
-
-		// Confine to known namespaces/allowlist to avoid being a generic REST proxy.
-		$allowed = false;
-		if ( 0 === strpos( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE ) ) {
-			$allowed = true;
-		}
-		foreach ( self::$core_allowlist as $allow_prefix ) {
-			if ( 0 === strpos( $route, $allow_prefix ) ) {
-				$allowed = true;
-				break;
-			}
-		}
-		if ( ! $allowed ) {
-			wp_send_json_error( array( 'message' => __( 'Route is not in the explorer allowlist.', 'ai-site-connector' ) ), 400 );
+		$confirmed = ! empty( $_POST['confirm_write'] );
+		$check     = self::check_request( $method, $route, $confirmed );
+		if ( is_wp_error( $check ) ) {
+			wp_send_json_error( array( 'message' => $check->get_error_message(), 'code' => $check->get_error_code() ), 400 );
 		}
 
 		$request = new WP_REST_Request( $method, $route );

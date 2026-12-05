@@ -1338,6 +1338,7 @@ class AI_Site_Connector_Admin_Page {
 			<p class="description">
 				<?php esc_html_e( 'Browse the REST routes most relevant to AI tools and "Try it" inline. Requests are dispatched in-process via rest_do_request() — no HTTP loopback, so WAF / SSL / Authorization-stripping issues never apply here.', 'ai-site-connector' ); ?>
 			</p>
+			<p class="description"><?php esc_html_e( 'GET is selected by default. Any other method runs a real action and asks you to confirm first.', 'ai-site-connector' ); ?></p>
 			<table class="widefat striped asc-explorer-table">
 				<thead>
 					<tr>
@@ -1353,7 +1354,20 @@ class AI_Site_Connector_Admin_Page {
 							<td><span class="asc-badge <?php echo 'ai-site-connector' === $row['namespace'] ? 'asc-ok' : ''; ?>"><?php echo esc_html( $row['namespace'] ); ?></span></td>
 							<td><code><?php echo esc_html( implode( ' ', $row['methods'] ) ); ?></code></td>
 							<td><code><?php echo esc_html( $row['route'] ); ?></code><?php if ( ! empty( $row['description'] ) ) : ?><br><span class="description"><?php echo esc_html( $row['description'] ); ?></span><?php endif; ?></td>
-							<td><button type="button" class="button button-secondary asc-try-it"><?php esc_html_e( 'Try it', 'ai-site-connector' ); ?></button></td>
+							<td class="asc-try-cell">
+								<?php
+								// GET first and preselected: a write method is never the default (UX-04).
+								$try_methods = array_values( array_intersect( AI_Site_Connector_API_Explorer::METHODS, $row['methods'] ) );
+								?>
+								<?php if ( $try_methods ) : ?>
+									<select class="asc-try-method" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: REST route. */ __( 'HTTP method for %s', 'ai-site-connector' ), $row['route'] ) ); ?>">
+										<?php foreach ( $try_methods as $m ) : ?>
+											<option value="<?php echo esc_attr( $m ); ?>"><?php echo esc_html( $m ); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<button type="button" class="button button-secondary asc-try-it"><?php esc_html_e( 'Try it', 'ai-site-connector' ); ?></button>
+								<?php endif; ?>
+							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
@@ -1368,13 +1382,22 @@ class AI_Site_Connector_Admin_Page {
 				var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 				var nonce   = <?php echo wp_json_encode( wp_create_nonce( AI_Site_Connector_API_Explorer::NONCE ) ); ?>;
 				var action  = <?php echo wp_json_encode( AI_Site_Connector_API_Explorer::AJAX_ACTION ); ?>;
+				var confirmText = <?php
+					/* translators: 1: HTTP method, 2: REST route. */
+					echo wp_json_encode( __( 'Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content.', 'ai-site-connector' ) );
+				?>;
 
 				document.querySelectorAll('.asc-try-it').forEach(function (btn) {
 					btn.addEventListener('click', function () {
-						var row     = btn.closest('.asc-explorer-row');
-						var route   = row.dataset.route;
-						var methods = (row.dataset.methods || 'GET').split(',');
-						var method  = methods.indexOf('GET') !== -1 ? 'GET' : methods[0];
+						var row    = btn.closest('.asc-explorer-row');
+						var route  = row.dataset.route;
+						var picker = row.querySelector('.asc-try-method');
+						var method = picker ? picker.value : 'GET';
+						var confirmWrite = method !== 'GET';
+						// Non-GET requests run a real action as this admin: ask first (UX-04).
+						if (confirmWrite && ! window.confirm(confirmText.replace('%1$s', method).replace('%2$s', route))) {
+							return;
+						}
 
 						var meta = document.getElementById('asc-try-it-meta');
 						var body = document.getElementById('asc-try-it-body');
@@ -1388,6 +1411,9 @@ class AI_Site_Connector_Admin_Page {
 						form.append('nonce', nonce);
 						form.append('method', method);
 						form.append('route', route);
+						if (confirmWrite) {
+							form.append('confirm_write', '1');
+						}
 
 						fetch(ajaxUrl, { method: 'POST', body: form, credentials: 'same-origin' })
 							.then(function (r) { return r.json(); })

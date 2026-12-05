@@ -58,3 +58,46 @@ asc_it(
 		asc_assert( false !== strpos( (string) $post->get_headers()['Content-Disposition'], 'attachment' ), 'POST is not a download' );
 	}
 );
+
+asc_it(
+	'connection-pack token: single use, 410 after use and after expiry, audit rows (QA-12)',
+	function () {
+		$uuid  = 'uuid-asc-it-qa12-' . wp_generate_password( 6, false );
+		$token = AI_Site_Connector_Connection_Pack_Token::mint( 1, $uuid, asc_it_pack_fixture() );
+		asc_assert( (bool) preg_match( '/^[A-Za-z0-9]{48}$/', $token ), 'token shape' );
+		asc_assert_same( 1, asc_it_pack_audit_count( 'pack_download_token_minted', $uuid ), 'mint audit row' );
+
+		// Only a hash of the token is stored.
+		global $wpdb;
+		$key = AI_Site_Connector_Connection_Pack_Token::TRANSIENT_PRE . hash( 'sha256', $token );
+		asc_assert( false !== get_site_transient( $key ), 'pack stored under the hashed key' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$raw = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( $token ) . '%' ) );
+		asc_assert_same( 0, $raw, 'plaintext token stored in an option name' );
+
+		$first = AI_Site_Connector_Connection_Pack_Token::consume( $token );
+		asc_assert_same( asc_it_pack_fixture(), $first, 'first consume returns the pack' );
+		asc_assert_same( 1, asc_it_pack_audit_count( 'connection_pack_downloaded', $uuid ), 'download audit row' );
+		asc_assert( false === get_site_transient( $key ), 'transient survived consume' );
+
+		$again = asc_it_pack_request( 'POST', $token );
+		asc_assert_same( 410, $again->get_status(), 'second POST' );
+		asc_assert_same( 'pack_token_invalid', $again->get_data()['code'], 'second POST error code' );
+		asc_assert_same( 410, asc_it_pack_request( 'GET', $token )->get_status(), 'GET after use' );
+		asc_assert_same( 1, asc_it_pack_audit_count( 'connection_pack_downloaded', $uuid ), 'a refused POST wrote a download row' );
+
+		// Expiry: push the transient timeout into the past.
+		$expired_uuid  = $uuid . '-expired';
+		$expired_token = AI_Site_Connector_Connection_Pack_Token::mint( 1, $expired_uuid, asc_it_pack_fixture() );
+		$expired_key   = AI_Site_Connector_Connection_Pack_Token::TRANSIENT_PRE . hash( 'sha256', $expired_token );
+		update_site_option( '_site_transient_timeout_' . $expired_key, time() - 10 );
+		asc_assert( ! AI_Site_Connector_Connection_Pack_Token::is_pending( $expired_token ), 'expired token still pending' );
+		asc_assert_same( 410, asc_it_pack_request( 'GET', $expired_token )->get_status(), 'GET on an expired token' );
+		asc_assert_same( 410, asc_it_pack_request( 'POST', $expired_token )->get_status(), 'POST on an expired token' );
+		asc_assert_same( 0, asc_it_pack_audit_count( 'connection_pack_downloaded', $expired_uuid ), 'expired token logged a download' );
+
+		// Unknown and malformed tokens.
+		asc_assert_same( 410, asc_it_pack_request( 'POST', str_repeat( 'A', 48 ) )->get_status(), 'unknown token' );
+		asc_assert_same( 404, asc_it_pack_request( 'POST', 'not-a-token!' )->get_status(), 'malformed token does not match the route' );
+	}
+);

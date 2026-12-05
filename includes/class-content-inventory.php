@@ -175,10 +175,14 @@ class AI_Site_Connector_Content_Inventory {
 				'ignore_sticky_posts'    => true,
 				'suppress_filters'       => true,
 				'no_found_rows'          => false,
-				'update_post_meta_cache' => $include_seo,
+				'update_post_meta_cache' => true,
 				'update_post_term_cache' => $include_terms,
 			)
 		);
+
+		// Featured images need post meta even when SEO is omitted. Prime their
+		// attachment objects and meta once instead of fetching each row lazily.
+		update_post_thumbnail_cache( $query );
 
 		$seo_plugin = $include_seo ? AI_Site_Connector_SEO::detect_seo_plugin() : '';
 		$items      = array();

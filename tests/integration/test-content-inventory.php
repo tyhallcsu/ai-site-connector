@@ -301,3 +301,53 @@ asc_it(
 		asc_assert_same( true, $bad['is_error'], 'invalid input is a tool error' );
 	}
 );
+
+asc_it(
+	'inventory: featured image queries stay bounded with SEO disabled',
+	function () {
+		asc_it_with_cpt( function () {
+			global $wpdb;
+			$posts  = array();
+			$images = array();
+			try {
+				for ( $i = 0; $i < 20; ++$i ) {
+					$post  = asc_it_post( array( 'post_type' => ASC_IT_CPT ) );
+					$image = wp_insert_attachment( array( 'post_title' => 'ASC IT thumbnail', 'post_mime_type' => 'image/jpeg', 'post_status' => 'inherit' ) );
+					update_post_meta( $image, '_wp_attached_file', 'asc-it-thumb-' . $i . '.jpg' );
+					update_post_meta( $post, '_thumbnail_id', $image );
+					$posts[]  = $post;
+					$images[] = (int) $image;
+				}
+				foreach ( array_merge( $posts, $images ) as $id ) {
+					clean_post_cache( $id );
+				}
+				$meta_queries = 0;
+				$watch = static function ( $sql ) use ( &$meta_queries, $wpdb ) {
+					if ( 0 === strpos( $sql, 'SELECT' ) && false !== strpos( $sql, $wpdb->postmeta ) ) {
+						++$meta_queries;
+					}
+					return $sql;
+				};
+				add_filter( 'query', $watch );
+				try {
+					$res = asc_it_inventory( array( 'post_type' => ASC_IT_CPT, 'limit' => 500, 'include_seo' => false, 'include_terms' => false ) );
+				} finally {
+					remove_filter( 'query', $watch );
+				}
+				asc_assert_same( 20, $res['count'], 'fixture count' );
+				asc_assert( $meta_queries <= 3, 'thumbnail metadata query count grew per item: ' . $meta_queries );
+				foreach ( $res['items'] as $i => $item ) {
+					asc_assert_same( $images[ $i ], $item['featured_image']['id'], 'thumbnail id' );
+					asc_assert( false !== strpos( $item['featured_image']['url'], 'asc-it-thumb-' . $i . '.jpg' ), 'thumbnail URL' );
+				}
+			} finally {
+				foreach ( $posts as $id ) {
+					wp_delete_post( $id, true );
+				}
+				foreach ( $images as $id ) {
+					wp_delete_attachment( $id, true );
+				}
+			}
+		} );
+	}
+);

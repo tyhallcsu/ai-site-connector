@@ -735,12 +735,37 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * Whether a time-limited duplicate-scan call moved the hash queue forward.
+	 *
+	 * Prefers the per-call file count; otherwise compares the pending count
+	 * with the previous call. The first call of a resumed scan has no
+	 * previous count, so any hashed file counts as progress; a stuck file is
+	 * then caught by the next call's pending comparison.
+	 *
+	 * @param array    $result  Duplicate scan response.
+	 * @param int|null $pending Pending count after the previous hash call.
+	 * @return bool
+	 */
+	private static function duplicate_call_progressed( $result, $pending ) {
+		if ( isset( $result['files_this_call'] ) ) {
+			return (int) $result['files_this_call'] > 0;
+		}
+		if ( null !== $pending ) {
+			return (int) $result['unhashed_count'] < $pending;
+		}
+		return ! empty( $result['hashed_files'] );
+	}
+
+	/**
 	 * Find duplicate media by filename and content hash. Read-only; never deletes.
 	 *
 	 * ## OPTIONS
 	 *
 	 * [--max_scan=<n>]
 	 * : Attachments to scan, 1-20000. Default: 5000.
+	 *
+	 * [--scan_id=<id>]
+	 * : Resume a duplicate scan paused at its hashing time limit.
 	 *
 	 * [--format=<format>]
 	 * : table|json. Default: table.
@@ -752,8 +777,9 @@ class AI_Site_Connector_CLI {
 	public function media_duplicates( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'json' ) );
-		$scan_id = '';
+		$scan_id = isset( $assoc['scan_id'] ) ? (string) $assoc['scan_id'] : '';
 		$calls   = 0;
+		$pending = null;
 		do {
 			if ( ++$calls > 1000 ) {
 				AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
@@ -769,6 +795,12 @@ class AI_Site_Connector_CLI {
 				WP_CLI::error( $result->get_error_message() );
 			}
 			$scan_id = $result['scan_id'];
+			if ( ! $result['complete'] && ! empty( $result['time_budget_exhausted'] ) && ! self::duplicate_call_progressed( $result, $pending ) ) {
+				// A file that cannot finish within one deadline would otherwise
+				// be retried up to 1000 times. Keep state for an explicit retry.
+				WP_CLI::error( sprintf( 'Duplicate scan paused at the hash time limit. Resume with --scan_id=%s using the same --user after checking storage performance.', $scan_id ) );
+			}
+			$pending = 'hash' === $result['phase'] ? (int) $result['unhashed_count'] : null;
 		} while ( ! $result['complete'] );
 		if ( 'json' === $format ) {
 			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );

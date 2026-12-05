@@ -405,3 +405,99 @@ asc_it(
 		}
 	}
 );
+
+
+asc_it(
+	'duplicates PERF-07: compact metadata, chunk cleanup, and expired scans',
+	function () {
+		global $wpdb;
+		$ids = array(
+			asc_it_attachment( 'chunk-a.jpg', 'CHUNK-SAME' ),
+			asc_it_attachment( 'chunk-b.jpg', 'CHUNK-SAME' ),
+			asc_it_attachment( 'chunk-c.jpg', 'CHUNK-SAME' ),
+		);
+		$scan_id = '';
+		try {
+			$first = AI_Site_Connector_Media_Audit::duplicates( array( 'max_scan' => 1 ) );
+			asc_assert( ! is_wp_error( $first ), 'initial chunked scan failed' );
+			$scan_id = $first['scan_id'];
+			$key = AI_Site_Connector_Media_Audit::DUP_STATE_PREFIX . $scan_id;
+			$metadata = get_option( $key );
+			asc_assert_same( 2, $metadata['format'] ?? null, 'scan still uses unbounded state format' );
+			foreach ( AI_Site_Connector_Media_Audit::DUP_CHUNK_FIELDS as $field ) {
+				asc_assert( ! isset( $metadata[ $field ] ), 'library index stored in metadata: ' . $field );
+			}
+			asc_assert( strlen( serialize( $metadata ) ) < 2048, 'metadata is not compact' );
+			$prefix = $wpdb->esc_like( $key . '_' ) . '%';
+			$chunks = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $prefix ) );
+			asc_assert( count( $chunks ) > 0, 'scan did not persist any chunks' );
+			foreach ( $chunks as $chunk ) {
+				asc_assert( count( get_option( $chunk ) ) <= 250, 'oversized chunk' );
+			}
+			$metadata['created'] = time() - AI_Site_Connector_Media_Audit::DUP_STATE_TTL - 1;
+			update_option( $key, $metadata, false );
+			$expired = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) );
+			asc_assert( is_wp_error( $expired ) && 'asc_scan_expired' === $expired->get_error_code(), 'expired scan resumed' );
+			asc_assert_same( false, get_option( $key ), 'expired metadata retained' );
+			asc_assert_same( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $prefix ) ), 'expired chunks retained' );
+
+			$scan = AI_Site_Connector_Media_Audit::duplicates();
+			asc_assert( ! is_wp_error( $scan ), 'new scan failed' );
+			$scan_id = $scan['scan_id'];
+			$scan_prefix = AI_Site_Connector_Media_Audit::DUP_STATE_PREFIX . $scan_id;
+			$done = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) );
+			asc_assert( ! is_wp_error( $done ) && $done['complete'], 'chunked scan did not finish' );
+			asc_assert_same( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $scan_prefix ) . '%' ) ), 'completed chunks retained' );
+		} finally {
+			AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
+			asc_it_cleanup_attachments( $ids );
+		}
+	}
+);
+
+
+asc_it(
+	'duplicates PERF-08: timed-out hashing preserves the cursor and resumes',
+	function () {
+		$ids = array(
+			asc_it_attachment( 'deadline-a.jpg', 'DEADLINE-SAME' ),
+			asc_it_attachment( 'deadline-b.jpg', 'DEADLINE-SAME' ),
+		);
+		$tiny = static function () {
+			// safe_path deliberately bypasses get_attached_file filters. Elapse
+			// the deadline here so even fast local storage pauses deterministically.
+			usleep( 5000 );
+			return 0.001;
+		};
+		$scan_id = '';
+		try {
+			$stat = AI_Site_Connector_Media_Audit::duplicates();
+			asc_assert( ! is_wp_error( $stat ) && 'hash' === $stat['phase'], 'fixture did not enter hashing' );
+			$scan_id = $stat['scan_id'];
+			$key = AI_Site_Connector_Media_Audit::DUP_STATE_PREFIX . $scan_id;
+			$before = get_option( $key );
+			add_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
+			$paused = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) );
+			remove_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
+			asc_assert( ! is_wp_error( $paused ), 'timed-out scan failed' );
+			asc_assert_same( false, $paused['complete'], 'time budget ignored' );
+			asc_assert_same( true, $paused['time_budget_exhausted'], 'timeout not reported' );
+			asc_assert_same( $scan_id, $paused['scan_id'], 'resume token changed' );
+			asc_assert_same( $before['qpos'], get_option( $key )['qpos'], 'timed-out file was consumed' );
+			$done = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) );
+			asc_assert( ! is_wp_error( $done ) && $done['complete'], 'scan did not resume' );
+			asc_assert_same( false, $done['time_budget_exhausted'], 'timeout carried over to successful request' );
+			$matched = false;
+			foreach ( $done['by_hash'] as $group ) {
+				if ( ! array_diff( $ids, $group['attachment_ids'] ) ) {
+					$matched = true;
+				}
+			}
+			asc_assert( $matched, 'resumed scan lost duplicate pair' );
+		} finally {
+			remove_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
+			AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
+			asc_it_cleanup_attachments( $ids );
+		}
+	}
+);

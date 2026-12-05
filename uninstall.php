@@ -66,6 +66,7 @@ foreach ( array(
 	'ai_site_connector_digest_recipients',
 	'ai_site_connector_onboarding_completed',
 	'ai_site_connector_last_request_at',
+	'ai_site_connector_operator_caps_hash',
 	'ai_site_connector_cloudflare_api_token',
 	'ai_site_connector_cloudflare_zone_id',
 ) as $ai_site_connector_option ) {

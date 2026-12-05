@@ -14,7 +14,8 @@
  *  - Exact-match sources only (no regex), relative to this site; the site
  *    root and wp-admin / wp-login.php / REST paths are refused so a
  *    redirect cannot lock anyone out. A source that already has a
- *    redirect is refused (409) instead of shadowing it.
+ *    redirect in any writable plugin is refused (409) instead of
+ *    shadowing it.
  *  - Uses the plugin's own API when it is loaded, so its caches and hooks
  *    stay consistent; otherwise writes its table directly. Every write is
  *    read back before it is reported as applied.
@@ -99,9 +100,15 @@ class AI_Site_Connector_Redirects {
 		if ( ! in_array( $code, self::CODES, true ) ) {
 			return self::error( 'asc_redirect_invalid_code', 'status_code must be one of 301, 302, 307, 308.', 400 );
 		}
-		$existing = self::find_by_source( $plugin, $source );
-		if ( null !== $existing ) {
-			return self::error( 'asc_redirect_exists', 'A redirect for this source already exists; delete it first.', 409, array( 'redirect' => $existing ) );
+		// Every writable plugin is checked, not just the chosen one: with two
+		// redirect plugins active, a rule in either would shadow (or be
+		// shadowed by) the new one.
+		$check_plugins = array_unique( array_merge( array( $plugin ), self::writable_plugins() ) );
+		foreach ( $check_plugins as $other ) {
+			$existing = self::find_by_source( $other, $source );
+			if ( null !== $existing ) {
+				return self::error( 'asc_redirect_exists', sprintf( 'A %s redirect for this source already exists; delete it first.', $other ), 409, array( 'redirect' => $existing ) );
+			}
 		}
 
 		$redirect = array(

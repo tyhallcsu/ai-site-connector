@@ -45,7 +45,7 @@ class UpdaterTest extends TestCase {
 	private $files = array();
 
 	/** @var string[] URLs passed to download_url(). */
-
+	private $downloads = array();
 
 	/** @var array<int, array{0:string,1:mixed,2:int}> set_site_transient() calls. */
 	private $stored = array();

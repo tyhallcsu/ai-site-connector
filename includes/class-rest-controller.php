@@ -17,6 +17,8 @@
  *  - GET  /pages                     (auth, edit_pages + read_content)
  *  - GET  /posts                     (auth, edit_posts + read_content)
  *  - GET  /tools                     (auth; MCP tool catalog with per-tool allow state)
+ *  - GET  /taxonomies                (auth, edit_posts + read_content)
+ *  - GET  /terms                     (auth, edit_posts + read_content)
  *  - GET  /diagnostics/site-report   (auth, manage_options)
  *  - GET  /export/media-manifest     (auth, edit_posts)
  *  - GET  /export/recent-changes     (auth, edit_posts)
@@ -601,6 +603,73 @@ class AI_Site_Connector_REST_Controller {
 				'cli'               => 'export',
 			),
 			array(
+				'name'             => 'list_taxonomies',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/taxonomies',
+				'description'      => 'Public and admin-visible taxonomies: name, label, hierarchical, object types, REST base, term count and whether the caller may assign terms. Optional post_type filter. Read-only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'post_type' => array( 'type' => 'string' ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'count' => array( 'type' => 'integer' ),
+						'items' => array( 'type' => 'array' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_list_taxonomies',
+					'title'       => 'List taxonomies',
+					'description' => 'List taxonomies (category, post_tag, custom ones) with label, hierarchical, the post types they apply to, term_count and can_assign (whether you may set them via wp_update_content). Optional: post_type (e.g. post) to list only its taxonomies. Next: wp_list_terms to get term ids/slugs. Read-only.',
+				),
+				'cli'              => 'taxonomies',
+			),
+			array(
+				'name'             => 'list_terms',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/terms',
+				'description'      => 'Terms of one taxonomy ordered by ID, or a lookup by search, slug or ID: id, name, slug, parent, count, description. Paginated with limit/offset. Read-only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'taxonomy' ),
+					'properties' => array(
+						'taxonomy'   => array( 'type' => 'string' ),
+						'search'     => array( 'type' => 'string' ),
+						'slug'       => array( 'type' => 'string' ),
+						'include'    => array( 'type' => 'string' ),
+						'parent'     => array( 'type' => 'integer', 'minimum' => -1 ),
+						'hide_empty' => array( 'type' => 'boolean' ),
+						'limit'      => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Taxonomies::MAX_LIMIT ),
+						'offset'     => array( 'type' => 'integer', 'minimum' => 0 ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'total'       => array( 'type' => 'integer' ),
+						'next_offset' => array( 'type' => array( 'integer', 'null' ) ),
+						'items'       => array( 'type' => 'array' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_list_terms',
+					'title'       => 'List or find terms',
+					'description' => 'List or look up existing terms of one taxonomy so you can pass real ids/slugs to wp_update_content terms. Required: taxonomy (e.g. category, post_tag). Optional: search (name/slug substring), slug (comma-separated exact slugs), include (comma-separated term ids), parent (direct children of a term id), hide_empty (default false), limit (1-500, default 100), offset. Returns total and next_offset. Read-only.',
+				),
+				'cli'              => 'terms',
+			),
+			array(
 				'name'             => 'update_content',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'method'           => 'POST',
@@ -1097,6 +1166,75 @@ class AI_Site_Connector_REST_Controller {
 					'only_broken' => array(
 						'type'    => 'boolean',
 						'default' => true,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/taxonomies',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'route_taxonomies' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'post_type' => array(
+						'type'        => 'string',
+						'description' => 'Only taxonomies registered for this post type.',
+						'default'     => '',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/terms',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'route_terms' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'taxonomy'   => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+					'search'     => array(
+						'type'        => 'string',
+						'description' => 'Name or slug substring.',
+						'default'     => '',
+					),
+					'slug'       => array(
+						'type'        => 'string',
+						'description' => 'Comma-separated exact slugs.',
+						'default'     => '',
+					),
+					'include'    => array(
+						'type'        => 'string',
+						'description' => 'Comma-separated term IDs.',
+						'default'     => '',
+					),
+					'parent'     => array(
+						'type'        => 'integer',
+						'minimum'     => -1,
+						'default'     => -1,
+						'description' => 'Direct children of this term ID; -1 for any.',
+					),
+					'hide_empty' => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
+					'limit'      => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => AI_Site_Connector_Taxonomies::MAX_LIMIT,
+						'default' => AI_Site_Connector_Taxonomies::DEFAULT_LIMIT,
+					),
+					'offset'     => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
 					),
 				),
 			)
@@ -1604,6 +1742,35 @@ class AI_Site_Connector_REST_Controller {
 				'offset'      => (int) $request->get_param( 'offset' ),
 				'max_links'   => (int) $request->get_param( 'max_links' ),
 				'only_broken' => (bool) $request->get_param( 'only_broken' ),
+			)
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_taxonomies( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$res = AI_Site_Connector_Taxonomies::list_taxonomies( array( 'post_type' => (string) $request->get_param( 'post_type' ) ) );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_terms( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$res = AI_Site_Connector_Taxonomies::list_terms(
+			array(
+				'taxonomy'   => (string) $request->get_param( 'taxonomy' ),
+				'search'     => (string) $request->get_param( 'search' ),
+				'slug'       => (string) $request->get_param( 'slug' ),
+				'include'    => (string) $request->get_param( 'include' ),
+				'parent'     => (int) $request->get_param( 'parent' ),
+				'hide_empty' => (bool) $request->get_param( 'hide_empty' ),
+				'limit'      => (int) $request->get_param( 'limit' ),
+				'offset'     => (int) $request->get_param( 'offset' ),
 			)
 		);
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );

@@ -582,6 +582,112 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * List taxonomies (same service as REST /taxonomies and MCP
+	 * wp_list_taxonomies). Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--post_type=<type>]
+	 * : Only taxonomies registered for this post type.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector taxonomies --post_type=post --user=editor
+	 */
+	public function taxonomies( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		$result = AI_Site_Connector_Taxonomies::list_taxonomies( array( 'post_type' => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '' ) );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		$rows = array();
+		foreach ( $result['items'] as $item ) {
+			$rows[] = array_merge(
+				$item,
+				array(
+					'object_types' => implode( ',', $item['object_types'] ),
+					'hierarchical' => $item['hierarchical'] ? 'yes' : 'no',
+					'can_assign'   => $item['can_assign'] ? 'yes' : 'no',
+				)
+			);
+		}
+		\WP_CLI\Utils\format_items( $format, $rows, array( 'name', 'label', 'hierarchical', 'object_types', 'term_count', 'can_assign' ) );
+	}
+
+	/**
+	 * List or look up terms of one taxonomy (same service as REST /terms and
+	 * MCP wp_list_terms). Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <taxonomy>
+	 * : Taxonomy name, e.g. category or post_tag.
+	 *
+	 * [--search=<text>]
+	 * : Name or slug substring.
+	 *
+	 * [--slug=<slugs>]
+	 * : Comma-separated exact slugs.
+	 *
+	 * [--include=<ids>]
+	 * : Comma-separated term IDs.
+	 *
+	 * [--parent=<id>]
+	 * : Direct children of this term ID.
+	 *
+	 * [--hide_empty]
+	 * : Skip terms with no posts.
+	 *
+	 * [--limit=<n>]
+	 * : 1-500. Default: 100.
+	 *
+	 * [--offset=<n>]
+	 * : Default: 0.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector terms category --search=news --user=editor
+	 */
+	public function terms( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		$result = AI_Site_Connector_Taxonomies::list_terms(
+			array(
+				'taxonomy'   => isset( $args[0] ) ? (string) $args[0] : '',
+				'search'     => isset( $assoc['search'] ) ? (string) $assoc['search'] : '',
+				'slug'       => isset( $assoc['slug'] ) ? (string) $assoc['slug'] : '',
+				'include'    => isset( $assoc['include'] ) ? (string) $assoc['include'] : '',
+				'parent'     => isset( $assoc['parent'] ) ? (int) $assoc['parent'] : -1,
+				'hide_empty' => ! empty( $assoc['hide_empty'] ),
+				'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Taxonomies::DEFAULT_LIMIT,
+				'offset'     => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		if ( 'table' === $format ) {
+			WP_CLI::log( sprintf( 'taxonomy=%s total=%d next_offset=%s', $result['taxonomy'], $result['total'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
+		}
+		\WP_CLI\Utils\format_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
+	}
+
+	/**
 	 * Export the content inventory. Read-only.
 	 *
 	 * Runs as the --user given (posts that user cannot edit are omitted).

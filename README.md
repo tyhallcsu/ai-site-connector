@@ -356,6 +356,8 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 
 Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
 
+Term lookups for content updates (`read_content` permission, `edit_posts`): `GET /taxonomies` · MCP `wp_list_taxonomies` · `wp ai-connector taxonomies` lists public and admin-visible taxonomies with `term_count` and `can_assign`; `GET /terms?taxonomy=category` · MCP `wp_list_terms` · `wp ai-connector terms <taxonomy>` lists or finds terms (`search`, `slug`, `include`, `parent`, `hide_empty`, `limit` 1–500, `offset`) so agents pass existing ids/slugs to `wp_update_content` instead of guessing. Terms of a non-public taxonomy are listed only to users who may assign or manage them.
+
 MCP tool errors (denied, invalid input) are returned as `isError: true` results with `{status, code, message}`.
 
 MCP protocol behaviour of `POST /mcp`:

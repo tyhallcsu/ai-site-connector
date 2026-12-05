@@ -180,3 +180,107 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'taxonomies and terms: list, look up by slug/search/id, page, and feed wp_update_content (API-24)',
+	function () {
+		$cat  = wp_insert_term( 'ASC IT Category', 'category', array( 'slug' => 'asc-it-category' ) );
+		$cat2 = wp_insert_term( 'ASC IT Other', 'category', array( 'slug' => 'asc-it-other' ) );
+		asc_assert( ! is_wp_error( $cat ) && ! is_wp_error( $cat2 ), 'could not create term fixtures' );
+		$post = asc_it_post();
+		try {
+			$taxes = asc_it_mcp_call( 'wp_list_taxonomies', array( 'post_type' => 'post' ) );
+			asc_assert( ! $taxes['is_error'], 'wp_list_taxonomies failed: ' . wp_json_encode( $taxes['data'] ) );
+			$by_name = array();
+			foreach ( $taxes['data']['items'] as $item ) {
+				$by_name[ $item['name'] ] = $item;
+			}
+			asc_assert( isset( $by_name['category'], $by_name['post_tag'] ), 'post taxonomies missing' );
+			asc_assert( in_array( 'post', $by_name['category']['object_types'], true ), 'category object_types' );
+			asc_assert_same( true, $by_name['category']['hierarchical'], 'category hierarchical' );
+			asc_assert_same( true, $by_name['category']['can_assign'], 'admin can assign categories' );
+			asc_assert_same( $taxes['data'], asc_it_rest( 'GET', '/taxonomies', array( 'post_type' => 'post' ) )->get_data(), 'wp_list_taxonomies differs from REST' );
+
+			$pages = asc_it_rest( 'GET', '/taxonomies', array( 'post_type' => 'page' ) )->get_data();
+			asc_assert( ! in_array( 'category', wp_list_pluck( $pages['items'], 'name' ), true ), 'post_type filter ignored' );
+			asc_assert_same( 400, asc_it_rest( 'GET', '/taxonomies', array( 'post_type' => 'no_such_type' ) )->get_status(), 'unknown post_type' );
+
+			$by_slug = asc_it_mcp_call( 'wp_list_terms', array( 'taxonomy' => 'category', 'slug' => 'asc-it-category' ) );
+			asc_assert( ! $by_slug['is_error'], 'wp_list_terms failed: ' . wp_json_encode( $by_slug['data'] ) );
+			asc_assert_same( 1, $by_slug['data']['total'], 'slug lookup total' );
+			asc_assert_same( (int) $cat['term_id'], $by_slug['data']['items'][0]['id'], 'slug lookup id' );
+
+			$search = asc_it_mcp_call( 'wp_list_terms', array( 'taxonomy' => 'category', 'search' => 'ASC IT' ) );
+			asc_assert_same( 2, $search['data']['total'], 'search total' );
+
+			$page1 = asc_it_mcp_call( 'wp_list_terms', array( 'taxonomy' => 'category', 'search' => 'ASC IT', 'limit' => 1 ) );
+			asc_assert_same( 1, $page1['data']['next_offset'], 'first page next_offset' );
+			$page2 = asc_it_mcp_call( 'wp_list_terms', array( 'taxonomy' => 'category', 'search' => 'ASC IT', 'limit' => 1, 'offset' => 1 ) );
+			asc_assert_same( null, $page2['data']['next_offset'], 'last page next_offset' );
+			asc_assert( $page1['data']['items'][0]['id'] < $page2['data']['items'][0]['id'], 'terms are not ordered by id' );
+
+			$by_id = asc_it_rest( 'GET', '/terms', array( 'taxonomy' => 'category', 'include' => (string) $cat2['term_id'] ) )->get_data();
+			asc_assert_same( array( 'asc-it-other' ), wp_list_pluck( $by_id['items'], 'slug' ), 'include lookup' );
+
+			$unknown = asc_it_mcp_call( 'wp_list_terms', array( 'taxonomy' => 'no_such_tax' ) );
+			asc_assert( $unknown['is_error'] && 400 === $unknown['data']['status'], 'unknown taxonomy accepted' );
+			$missing = asc_it_mcp_call( 'wp_list_terms', array() );
+			asc_assert( $missing['is_error'] && 'asc_invalid_arguments' === $missing['data']['code'], 'taxonomy is not required' );
+
+			// The slug it found is accepted by a content update.
+			$plan = asc_it_mcp_call(
+				'wp_update_content',
+				array(
+					'post_id' => $post,
+					'changes' => array( 'terms' => array( 'category' => array( $by_slug['data']['items'][0]['slug'] ) ) ),
+				)
+			);
+			asc_assert( ! $plan['is_error'], 'dry run with the looked-up slug failed: ' . wp_json_encode( $plan['data'] ) );
+		} finally {
+			wp_delete_post( $post, true );
+			wp_delete_term( (int) $cat['term_id'], 'category' );
+			wp_delete_term( (int) $cat2['term_id'], 'category' );
+		}
+	}
+);
+
+asc_it(
+	'terms: a non-public taxonomy is listed only to users who may assign or manage its terms (API-24)',
+	function () {
+		register_taxonomy(
+			'asc_it_private',
+			'post',
+			array(
+				'public'       => false,
+				'show_ui'      => true,
+				'capabilities' => array(
+					'manage_terms' => 'manage_options',
+					'edit_terms'   => 'manage_options',
+					'delete_terms' => 'manage_options',
+					'assign_terms' => 'manage_options',
+				),
+			)
+		);
+		$contributor = asc_it_user( 'contributor' );
+		try {
+			asc_assert_same( 200, asc_it_rest( 'GET', '/terms', array( 'taxonomy' => 'asc_it_private' ) )->get_status(), 'admin cannot list private terms' );
+			$denied = asc_it_as_user(
+				$contributor,
+				function () {
+					return asc_it_rest( 'GET', '/terms', array( 'taxonomy' => 'asc_it_private' ) );
+				}
+			);
+			asc_assert_same( 403, $denied->get_status(), 'contributor listed private terms' );
+			$public = asc_it_as_user(
+				$contributor,
+				function () {
+					return asc_it_rest( 'GET', '/terms', array( 'taxonomy' => 'category' ) );
+				}
+			);
+			asc_assert_same( 200, $public->get_status(), 'contributor cannot list categories' );
+		} finally {
+			unregister_taxonomy( 'asc_it_private' );
+			asc_it_delete_user( $contributor );
+		}
+	}
+);

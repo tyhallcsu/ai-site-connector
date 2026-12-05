@@ -211,3 +211,52 @@ asc_it(
 		asc_assert( $upgrade > $boot, 'maybe_upgrade at priority ' . var_export( $upgrade, true ) . ' never runs after boot at ' . var_export( $boot, true ) );
 	}
 );
+
+asc_it(
+	'audit log: schema install is serialized across requests and skipped after a rollback (OPS-16)',
+	function () {
+		global $wpdb;
+		$option = AI_Site_Connector_Audit_Log::DB_VERSION_OPTION;
+		$lock   = AI_Site_Connector_Audit_Log::upgrade_lock_name();
+		$alters = 0;
+		$watch  = static function ( $sql ) use ( &$alters ) {
+			if ( 0 === stripos( ltrim( $sql ), 'ALTER TABLE' ) || 0 === stripos( ltrim( $sql ), 'CREATE TABLE' ) || 0 === stripos( ltrim( $sql ), 'DESCRIBE' ) ) {
+				++$alters;
+			}
+			return $sql;
+		};
+		$other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		try {
+			asc_assert( strlen( $lock ) <= 64, 'lock name exceeds 64 chars' );
+
+			// Another request (second connection) is mid-install: this one skips.
+			update_option( $option, '1' );
+			asc_assert_same( '1', (string) $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) ), 'could not take install lock on second connection' );
+			add_filter( 'query', $watch );
+			AI_Site_Connector_Audit_Log::maybe_upgrade();
+			remove_filter( 'query', $watch );
+			asc_assert_same( 0, $alters, 'install ran while another request held the lock' );
+			asc_assert_same( '1', get_option( $option ), 'version bumped without installing' );
+
+			// Lock released: the next request installs and bumps the version.
+			$other->get_var( $other->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+			AI_Site_Connector_Audit_Log::maybe_upgrade();
+			asc_assert_same( AI_Site_Connector_Audit_Log::DB_VERSION, get_option( $option ), 'install did not run once the lock was free' );
+			asc_assert_same( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK(%s)', $lock ) ), 'install lock left held' );
+
+			// Rolled back to an older plugin: a newer stored schema is left alone.
+			update_option( $option, '99' );
+			$alters = 0;
+			add_filter( 'query', $watch );
+			AI_Site_Connector_Audit_Log::maybe_upgrade();
+			remove_filter( 'query', $watch );
+			asc_assert_same( 0, $alters, 'dbDelta re-ran against a newer schema' );
+			asc_assert_same( '99', get_option( $option ), 'newer schema version was downgraded' );
+		} finally {
+			remove_filter( 'query', $watch );
+			$other->get_var( $other->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+			$other->close();
+			update_option( $option, AI_Site_Connector_Audit_Log::DB_VERSION );
+		}
+	}
+);

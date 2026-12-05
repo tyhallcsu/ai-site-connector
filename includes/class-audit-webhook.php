@@ -29,6 +29,9 @@ class AI_Site_Connector_Audit_Webhook {
 	const MAX_ATTEMPTS  = 4;
 	const RETRY_BASE    = 60;
 	const QUEUE_MAX     = 500;
+	const SECRET_MAX_LENGTH = 1024;
+	const TEST_ACTION   = 'webhook_test_event';
+	const QUEUE_LOCK_WAIT = 5;
 
 	/**
 	 * Default event filter — "critical" events forwarded out of the box.
@@ -144,6 +147,35 @@ class AI_Site_Connector_Audit_Webhook {
 	}
 
 	/**
+	 * Validate a submitted webhook secret (already unslashed) without
+	 * altering it. The HMAC key must reach the database byte-for-byte, so
+	 * nothing is trimmed or stripped: values with control characters (or
+	 * longer than SECRET_MAX_LENGTH bytes) are rejected instead.
+	 *
+	 * @param mixed $raw Unslashed POST value.
+	 * @return string|WP_Error The secret, or an error to show the admin.
+	 */
+	public static function normalize_posted_secret( $raw ) {
+		if ( ! is_string( $raw ) ) {
+			return '';
+		}
+		if ( preg_match( '/[\x00-\x1F\x7F]/', $raw ) ) {
+			return new WP_Error( 'asc_webhook_secret_invalid', __( 'Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line.', 'ai-site-connector' ) );
+		}
+		if ( strlen( $raw ) > self::SECRET_MAX_LENGTH ) {
+			return new WP_Error(
+				'asc_webhook_secret_invalid',
+				sprintf(
+					/* translators: %d: maximum length in bytes. */
+					__( 'Webhook secret not saved: it is longer than %d bytes.', 'ai-site-connector' ),
+					self::SECRET_MAX_LENGTH
+				)
+			);
+		}
+		return $raw;
+	}
+
+	/**
 	 * Where is the active webhook secret coming from? Used by the admin UI to
 	 * tell the operator whether they're storing the secret in the database or
 	 * in wp-config.php.
@@ -181,8 +213,10 @@ class AI_Site_Connector_Audit_Webhook {
 		if ( 'webhook_delivery_failed' === $action ) {
 			return;
 		}
+		// The admin's "Send test webhook" button must always deliver, or a
+		// filtered-out test reads as a broken (or working) receiver.
 		$filter = self::configured_filter();
-		if ( ! empty( $filter ) && ! in_array( $action, $filter, true ) ) {
+		if ( self::TEST_ACTION !== $action && ! empty( $filter ) && ! in_array( $action, $filter, true ) ) {
 			return;
 		}
 		// Queue the row id and make sure exactly one drain event exists.
@@ -204,13 +238,34 @@ class AI_Site_Connector_Audit_Webhook {
 	 * other 4xx) are logged and dropped.
 	 */
 	public static function drain_queue() {
+		// One drain at a time: a second concurrent run (duplicate cron
+		// event, overlapping system cron) would send the same rows twice.
+		$drain_lock = self::lock( self::lock_name( 'drain' ), 0 );
+		if ( false === $drain_lock ) {
+			return; // The running drain reschedules when it finishes.
+		}
+		try {
+			self::drain_queue_locked();
+		} finally {
+			self::unlock( $drain_lock );
+		}
+	}
+
+	/**
+	 * Body of drain_queue(), run while holding the drain lock.
+	 */
+	private static function drain_queue_locked() {
 		$url = self::configured_url();
 		if ( '' === $url ) {
-			delete_option( self::QUEUE_OPTION );
+			self::with_queue_lock(
+				static function () {
+					delete_option( self::QUEUE_OPTION );
+				}
+			);
 			wp_clear_scheduled_hook( self::DRAIN_HOOK );
 			return;
 		}
-		$queue = self::get_queue();
+		$queue = self::fresh_queue();
 		if ( empty( $queue ) ) {
 			wp_clear_scheduled_hook( self::DRAIN_HOOK );
 			return;
@@ -255,10 +310,27 @@ class AI_Site_Connector_Audit_Webhook {
 			}
 		}
 
-		// Merge into a fresh read so rows queued while we were sending survive.
-		wp_cache_delete( self::QUEUE_OPTION, 'options' );
+		// Merge into a fresh read, under the queue lock, so rows queued by
+		// other requests while we were sending survive. The lock is not held
+		// across the HTTP calls above.
+		self::with_queue_lock(
+			static function () use ( $outcomes, $now, $url ) {
+				self::merge_outcomes( $outcomes, $now, $url );
+			}
+		);
+		self::reschedule_drain();
+	}
+
+	/**
+	 * Apply delivery outcomes to the current queue. Caller holds the queue lock.
+	 *
+	 * @param array  $outcomes Row id => 'defer' | 'drop' | send_row() result.
+	 * @param int    $now      Drain start time.
+	 * @param string $url      Receiver URL (for failure rows).
+	 */
+	private static function merge_outcomes( array $outcomes, $now, $url ) {
 		$keep = array();
-		foreach ( self::get_queue() as $entry ) {
+		foreach ( self::fresh_queue() as $entry ) {
 			$id = $entry['id'];
 			if ( ! isset( $outcomes[ $id ] ) ) {
 				$keep[] = $entry;
@@ -285,7 +357,6 @@ class AI_Site_Connector_Audit_Webhook {
 			);
 		}
 		self::save_queue( $keep );
-		self::reschedule_drain();
 	}
 
 	/**
@@ -437,8 +508,93 @@ class AI_Site_Connector_Audit_Webhook {
 		update_option( self::QUEUE_OPTION, array_values( $queue ), false );
 	}
 
+	/**
+	 * The queue as stored in the database right now, bypassing this
+	 * request's (possibly stale) option cache.
+	 *
+	 * @return array[]
+	 */
+	private static function fresh_queue() {
+		wp_cache_delete( self::QUEUE_OPTION, 'options' );
+		return self::get_queue();
+	}
+
+	/**
+	 * MySQL named-lock name, scoped to this database and table prefix
+	 * (named locks are server-wide; max 64 characters).
+	 *
+	 * @param string $which 'queue' or 'drain'.
+	 * @return string
+	 */
+	public static function lock_name( $which ) {
+		global $wpdb;
+		$prefix = isset( $wpdb ) && is_object( $wpdb ) && isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+		return 'asc_webhook_' . $which . '_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $prefix );
+	}
+
+	/**
+	 * Take a MySQL named lock.
+	 *
+	 * @param string $name Lock name.
+	 * @param int    $wait Seconds to wait.
+	 * @return string|false|null Lock name when held; false when another
+	 *                           connection holds it; null when named locks
+	 *                           are unavailable (non-MySQL drop-ins).
+	 */
+	private static function lock( $name, $wait ) {
+		global $wpdb;
+		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+			return null;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, (int) $wait ) );
+		if ( '1' === (string) $got ) {
+			return $name;
+		}
+		return '0' === (string) $got ? false : null;
+	}
+
+	/**
+	 * Release a lock taken by lock(). No-op for false/null.
+	 *
+	 * @param string|false|null $name Lock name.
+	 */
+	private static function unlock( $name ) {
+		global $wpdb;
+		if ( ! is_string( $name ) || '' === $name ) {
+			return;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
+	}
+
+	/**
+	 * Run a queue read-modify-write under the queue lock so concurrent
+	 * requests cannot overwrite each other's entries. If the lock cannot be
+	 * had within QUEUE_LOCK_WAIT seconds the write still happens (losing a
+	 * race is better than dropping the alert outright).
+	 *
+	 * @param callable $fn Work to do.
+	 */
+	private static function with_queue_lock( $fn ) {
+		$lock = self::lock( self::lock_name( 'queue' ), self::QUEUE_LOCK_WAIT );
+		try {
+			$fn();
+		} finally {
+			self::unlock( $lock );
+		}
+	}
+
 	private static function queue_push( $row_id ) {
-		$queue = self::get_queue();
+		self::with_queue_lock(
+			static function () use ( $row_id ) {
+				self::queue_push_locked( $row_id );
+			}
+		);
+	}
+
+	private static function queue_push_locked( $row_id ) {
+		$queue = self::fresh_queue();
 		foreach ( $queue as $entry ) {
 			if ( $entry['id'] === $row_id ) {
 				return;
@@ -525,17 +681,27 @@ class AI_Site_Connector_Audit_Webhook {
 			$row->status ? $row->status : 'info',
 			$row->summary ? $row->summary : $row->message
 		);
+		// Audit rows carry caller-controlled text (e.g. the route a scoped
+		// credential was denied on). Chat receivers parse control syntax in
+		// that text: Slack turns <!channel> into a broadcast and <url|label>
+		// into a disguised link; Discord pings @everyone and renders
+		// [label](url) as a masked link. Escape it so it arrives inert.
 		switch ( $format ) {
 			case 'slack':
+				$text = self::slack_escape( $text );
 				return array( 'text' => $text, 'attachments' => array( array( 'fallback' => $text, 'fields' => array(
-					array( 'title' => 'Action',  'value' => $row->action,  'short' => true ),
-					array( 'title' => 'Status',  'value' => $row->status,  'short' => true ),
-					array( 'title' => 'Tool',    'value' => $row->tool,    'short' => true ),
-					array( 'title' => 'Site',    'value' => home_url(),    'short' => true ),
-					array( 'title' => 'Message', 'value' => $row->message ),
+					array( 'title' => 'Action',  'value' => self::slack_escape( $row->action ),  'short' => true ),
+					array( 'title' => 'Status',  'value' => self::slack_escape( $row->status ),  'short' => true ),
+					array( 'title' => 'Tool',    'value' => self::slack_escape( $row->tool ),    'short' => true ),
+					array( 'title' => 'Site',    'value' => self::slack_escape( home_url() ),    'short' => true ),
+					array( 'title' => 'Message', 'value' => self::slack_escape( $row->message ) ),
 				) ) ) );
 			case 'discord':
-				return array( 'content' => $text );
+				return array(
+					'content'          => self::discord_escape( $text ),
+					// Never ping anyone, whatever the content says.
+					'allowed_mentions' => array( 'parse' => array() ),
+				);
 			case 'datadog':
 				return array(
 					'ddsource'  => 'ai-site-connector',
@@ -551,6 +717,30 @@ class AI_Site_Connector_Audit_Webhook {
 		}
 	}
 
+	/**
+	 * Escape text for a Slack message: Slack's only control characters are
+	 * &, < and >, and escaping them disables <!channel>, <@user> and
+	 * <url|label> sequences.
+	 *
+	 * @param mixed $text Untrusted text.
+	 * @return string
+	 */
+	public static function slack_escape( $text ) {
+		return str_replace( array( '&', '<', '>' ), array( '&amp;', '&lt;', '&gt;' ), (string) $text );
+	}
+
+	/**
+	 * Escape text for a Discord message: backslash-escape Markdown so
+	 * [label](url) masked links, code spans and spoilers render literally.
+	 * Mentions are disabled separately with allowed_mentions.
+	 *
+	 * @param mixed $text Untrusted text.
+	 * @return string
+	 */
+	public static function discord_escape( $text ) {
+		return (string) preg_replace( '/([\\\\*_~`|\[\]()<>#@:])/', '\\\\$1', (string) $text );
+	}
+
 	public static function handle_save() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -558,12 +748,30 @@ class AI_Site_Connector_Audit_Webhook {
 		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$url    = isset( $_POST['webhook_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['webhook_url'] ) ) : '';
-		$secret = isset( $_POST['webhook_secret'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['webhook_secret'] ) ) : '';
+		// Not sanitize_text_field(): it strips %XX octets, <...> runs and
+		// inner whitespace, silently changing random secrets so receiver
+		// signatures never match. Only control characters are refused.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by normalize_posted_secret(); stored verbatim on purpose.
+		$secret = isset( $_POST['webhook_secret'] ) ? self::normalize_posted_secret( wp_unslash( $_POST['webhook_secret'] ) ) : '';
 		$clear  = ! empty( $_POST['webhook_secret_clear'] );
 		$format = isset( $_POST['webhook_format'] ) ? sanitize_key( wp_unslash( (string) $_POST['webhook_format'] ) ) : 'auto';
 		$events = isset( $_POST['webhook_events'] ) && is_array( $_POST['webhook_events'] )
 			? array_filter( array_map( 'sanitize_key', wp_unslash( $_POST['webhook_events'] ) ) )
 			: array();
+
+		if ( is_wp_error( $secret ) ) {
+			set_transient(
+				AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
+				array(
+					'msg'   => $secret->get_error_message(),
+					'type'  => 'error',
+					'extra' => array(),
+				),
+				60
+			);
+			wp_safe_redirect( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'audit' ), admin_url( 'tools.php' ) ) );
+			exit;
+		}
 
 		// SSRF guard at save time gives operators a clear inline error instead
 		// of a silent delivery failure later. Empty URL is fine (disables the
@@ -619,7 +827,7 @@ class AI_Site_Connector_Audit_Webhook {
 		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		AI_Site_Connector_Audit_Log::record(
-			'webhook_test_event',
+			self::TEST_ACTION,
 			array(
 				'tool'    => 'webhook',
 				'status'  => 'info',

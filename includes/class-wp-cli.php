@@ -743,18 +743,30 @@ class AI_Site_Connector_CLI {
 			$query['after_id'] = 0;
 		}
 
-		$items  = array();
-		$result = null;
+		$items   = array();
+		$result  = null;
+		$total   = null;
+		$omitted = 0;
 		do {
 			$result = AI_Site_Connector_Content_Inventory::query( $query );
 			if ( is_wp_error( $result ) ) {
 				WP_CLI::error( $result->get_error_message() );
 			}
-			$items = array_merge( $items, $result['items'] );
+			// With after_id, a page's total counts only the rows after it: keep the first page's.
+			if ( null === $total ) {
+				$total = (int) $result['total'];
+			}
+			$omitted += (int) $result['omitted_forbidden'];
+			$items    = array_merge( $items, $result['items'] );
 			// Walk by ID (PERF-10): constant cost per page, no skipped or repeated rows.
 			$query['offset']   = 0;
 			$query['after_id'] = $result['next_after_id'];
 		} while ( $all && null !== $result['next_after_id'] );
+
+		if ( $all ) {
+			$result['total']             = $total;
+			$result['omitted_forbidden'] = $omitted;
+		}
 
 		if ( 'json' === $format ) {
 			$result['items'] = $items;
@@ -992,6 +1004,10 @@ class AI_Site_Connector_CLI {
 			$result = AI_Site_Connector_Link_Scanner::scan( $query );
 			if ( is_wp_error( $result ) ) {
 				WP_CLI::error( $result->get_error_message() );
+			}
+			// With after_id, a page's total_posts counts only the posts after it: keep the first page's.
+			if ( ! isset( $totals['total_posts'] ) ) {
+				$totals['total_posts'] = (int) $result['total_posts'];
 			}
 			$items = array_merge( $items, $result['items'] );
 			foreach ( $result['summary'] as $k => $v ) {

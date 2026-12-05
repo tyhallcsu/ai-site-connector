@@ -142,9 +142,16 @@ class AI_Site_Connector_Audit_Log {
 
 	public static function maybe_upgrade() {
 		global $wpdb;
-		$version_ok = get_option( self::DB_VERSION_OPTION ) === self::DB_VERSION;
-		if ( ! $version_ok ) {
-			self::install_table();
+		$stored     = get_option( self::DB_VERSION_OPTION );
+		$version_ok = self::DB_VERSION === $stored;
+		// After a rollback to an older plugin the stored schema version is
+		// newer than this code's. That schema is a superset of ours, so
+		// re-running dbDelta on every request would only churn (and could
+		// try to undo newer columns); fall through to the cheap self-heal
+		// check instead.
+		$newer = is_scalar( $stored ) && '' !== (string) $stored && version_compare( (string) $stored, self::DB_VERSION, '>' );
+		if ( ! $version_ok && ! $newer ) {
+			self::install_table_serialized();
 			return;
 		}
 		if ( ! is_admin() && ! wp_doing_cron() ) {
@@ -161,8 +168,66 @@ class AI_Site_Connector_Audit_Log {
 		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table_name() ) ) );
 
 		if ( ! $table_exists ) {
-			self::install_table();
+			self::install_table_serialized();
 		}
+	}
+
+	/**
+	 * Run install_table() in at most one request at a time.
+	 *
+	 * Right after an update, every concurrent request sees the old schema
+	 * version until the first install finishes; without this they would all
+	 * run dbDelta / ALTER TABLE at once. Requests that lose the race skip
+	 * the install (the winner bumps the version option for everyone).
+	 *
+	 * @return bool Whether this request ran the install.
+	 */
+	public static function install_table_serialized() {
+		global $wpdb;
+		$lock = '';
+		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) ) {
+			$lock = self::upgrade_lock_name();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+			$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) );
+			if ( '0' === (string) $got ) {
+				return false; // Another request is installing right now.
+			}
+			if ( '1' !== (string) $got ) {
+				$lock = ''; // Named locks unavailable (non-MySQL drop-in): install unserialized.
+			}
+		}
+		try {
+			// Another request may have finished the install while this one
+			// was starting up; skip a redundant dbDelta in that case.
+			wp_cache_delete( self::DB_VERSION_OPTION, 'options' );
+			if ( '' !== $lock && self::DB_VERSION === get_option( self::DB_VERSION_OPTION ) && self::table_exists() ) {
+				return false;
+			}
+			self::install_table();
+			return true;
+		} finally {
+			if ( '' !== $lock ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+			}
+		}
+	}
+
+	/**
+	 * Server-wide MySQL lock name for the schema install, scoped to this
+	 * database and table prefix (max 64 characters).
+	 *
+	 * @return string
+	 */
+	public static function upgrade_lock_name() {
+		global $wpdb;
+		return 'asc_audit_install_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->prefix );
+	}
+
+	private static function table_exists() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Schema check.
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table_name() ) ) );
 	}
 
 	public static function install_table() {

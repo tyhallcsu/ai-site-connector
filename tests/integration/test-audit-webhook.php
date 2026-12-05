@@ -8,7 +8,7 @@
  * @package AI_Site_Connector_Tests
  */
 
-// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.Security.NonceVerification
 
 /**
  * Run $fn with webhook settings applied and outbound HTTP captured.

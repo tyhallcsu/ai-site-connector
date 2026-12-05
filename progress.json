@@ -1,42 +1,42 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 09:38 MST",
-  "state": "v0.15.0 released (verified: latest, ZIP + .sha256 for GitHub and WP.org builds). Round 2: 4 review lanes found 111 new items; with 75 leftovers that is 186 open, top 100 starred and running in 13 lanes (9 Claude, 4 Codex).",
+  "updated": "2026-12-05 10:34 MST",
+  "state": "Round 2: 1 of 13 lanes merged (#204). 9 PRs open and waiting on review; ci/dx/health resuming after Codex usage limit. Blocked on machine load 150-400 from other sessions (worker cap is 40).",
   "lanes": [
     {
       "id": "asc2-mcptools",
       "what": "Round 2: MCP read tools: compact lists, filters, resolve URL, previews, resources (FEAT-07, FEAT-08, FEAT-09, FEAT-10, FEAT-13, FEAT-11, API-32)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #200 waiting on review gate (load)"
     },
     {
       "id": "asc2-mcpproto",
       "what": "Round 2: MCP protocol, errors, audit, idempotency (API-28, API-31, API-35, SEC-30, QAL-03, SEC-24, FEAT-23)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #205 waiting on review gate (load)"
     },
     {
       "id": "asc2-content",
       "what": "Round 2: Content writes: scheduling, trash/restore, meta, search-replace (FEAT-02, FEAT-03, FEAT-14, FEAT-18, SEC2-11, FEAT-06)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #201 waiting on review gate (load)"
     },
     {
       "id": "asc2-media",
       "what": "Round 2: Media metadata, alt-text workflow, inline upload, offload (FEAT-04, FEAT-05, FEAT-24, OPS-08, QAL-04)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #202 waiting on review gate (load)"
     },
     {
       "id": "asc2-updater",
       "what": "Round 2: Updater: Update URI, signing, health-check rollback, rollout, yank (OPS-02, OPS-01, OPS-03, OPS-04, OPS-13, OPS-14, OPS-19, QA-22, QA-23, OPS-06, OPS-21)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #206 waiting on review gate (load)"
     },
     {
       "id": "asc2-security",
@@ -50,21 +50,21 @@
       "what": "Round 2: Webhook + audit: escaping, secret, queue races, digest tests, audit tool (SEC2-05, SEC2-06, SEC2-07, SEC2-08, SEC-26, QAL-12, OPS-16, FEAT-21, FEAT-20)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #207 waiting on review gate (load)"
     },
     {
       "id": "asc2-admin",
       "what": "Round 2: Admin UX + pack secrets (QAL-05, QAL-06, UX-19, UX-26, UX-14, UX-22, SEC-11, QAL-29)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #203 waiting on review gate (load)"
     },
     {
       "id": "asc2-integrations",
       "what": "Round 2: SEO, redirects, OAuth metadata, Abilities API, multisite (FEAT-15, FEAT-17, API-29, FEAT-26, COMPAT-06, SEC-28)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #208 waiting on review gate (load)"
     },
     {
       "id": "asc2-ci",
@@ -92,7 +92,7 @@
       "what": "Round 2: Large-library perf fixtures (TEST-01)",
       "account": "Codex",
       "status": "running",
-      "result": ""
+      "result": "PR #199 waiting on review gate (load)"
     }
   ],
   "questions": [
@@ -115,6 +115,11 @@
       "id": "Q9",
       "q": "OPS-01 / OPS-02 may need decisions: a release-signing key (or use GitHub artifact attestations, no key needed) and claiming the WordPress.org slug. Workers will use attestations and skip the slug claim.",
       "suggest": "Attestations now; claim the WP.org slug yourself when ready to submit."
+    },
+    {
+      "id": "Q10",
+      "q": "Machine load from other sessions (454 node processes, Playwright/Chrome) keeps review workers from starting (cap 40). Close some sessions/browsers, or allow --force past the load cap for this run?",
+      "suggest": "Close idle Playwright/Chrome sessions; keep the cap."
     }
   ],
   "review_summaries": {

@@ -361,6 +361,7 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 | `/diagnostics/rest-routes` | `wp_rest_routes` | `wp ai-connector routes` | Route inventory: `namespace`, `route`, `methods[]`, `args` (type/required/enum/description), `has_permission_callback`, `public` (open or ungated endpoint). Optional `?namespace=wp/v2`. Never serialises callables or arg defaults. |
 | `/diagnostics/page-builder` | `wp_page_builder` | `wp ai-connector page-builder` | Site-level evidence (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor) plus per-post evidence for up to 100 `?post_ids=1,2,3`. |
 | `/diagnostics/redirects` | `wp_redirects` | `wp ai-connector redirects` | Exports redirects from Rank Math, Redirection, AIOSEO, or Yoast Premium — one row per stored redirect (`id, source, target, status_code, match_type, enabled, plugin, additional_sources[]`). `?limit=1..1000&offset=`; `total`/`next_offset` count stored redirects. An empty plugin table never hides another plugin's data; falls back to `plugin_detected:"none"`. |
+| `/diagnostics/audit-log` | `wp_audit_log` | `wp ai-connector audit-log` | The plugin audit log, newest first, so an agent can answer "what did the AI change yesterday?". Filters `tool`, `action`, `status`, `actor` (user id, login or email), `since`/`until` (UTC date, ISO 8601, or `30m`/`24h`/`7d`), `search`; `limit` 1–200 (default 50), `offset`; `total`/`next_offset`. Rows carry `actor_login`, target, message and decoded `meta`, never IPs or user agents. |
 
 Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
 
@@ -471,7 +472,7 @@ Agents should use `wp_update_content` for edits. The older `wp_update_post` stil
 | --- | --- |
 | **WordPress user role** | Sets the user's underlying capabilities. The default AI Site Operator can edit its own content; it cannot manage plugins, site options, or other authors' content. |
 | **Plugin tool permissions** | Add an allow/deny check to the tools that consult the plugin's permission guard. Non-read tools default to off. |
-| **Read-only mode** | Denies non-read tools through that guard. It is **not a universal read-only switch for every WordPress REST route**. |
+| **Read-only mode** | Denies non-read tools through that guard. For AI credentials (plugin-minted passwords and AI Site Operator users) it also refuses non-read core REST routes and XML-RPC sign-in while “apply everywhere” is on (default). Other credentials can still write through core routes. |
 | **Application Password** | Authenticates as its associated user. Revoke it to stop that credential's access; uninstalling this plugin alone does not revoke it. |
 | **Connection pack** | Contains a real secret. The admin flash uses a 60-second transient; the generated download link uses a five-minute site transient, deleted on consumption. Transients may reside in the database or object cache. Do not interpret “shown once” as “never stored in plaintext.” |
 
@@ -542,7 +543,7 @@ For a WordPress.org submission, `bin/build-release-zip.sh --wporg` builds `build
 
 - Open **Tools → AI Site Connector → Credentials**, click **Revoke** on the row.
 - Or `wp ai-connector revoke-password --username=ai-agent --uuid=<uuid>`.
-- To cut off every AI client at once without touching credentials: `wp ai-connector disable --user=admin`. Every route in this plugin's REST namespace except `/health` — including the MCP endpoint — returns `503` until `wp ai-connector enable --user=admin`. `/health` reports `"enabled": false`, `wp ai-connector status` shows the state, and both changes are audit-logged. Application Passwords keep working for core `/wp/v2` routes, so revoke them as well if the goal is to remove access entirely.
+- To cut off every AI client at once without touching credentials: `wp ai-connector disable --user=admin`. Every route in this plugin's REST namespace except `/health` — including the MCP endpoint — returns `503` until `wp ai-connector enable --user=admin`. `/health` reports `"enabled": false`, `wp ai-connector status` shows the state, and both changes are audit-logged. AI credentials (passwords minted by this plugin and those of AI Site Operator users) are also refused on core `/wp/v2` routes and XML-RPC while the Permissions tab setting “apply everywhere” is on (default). Other Application Passwords keep working for core routes, so revoke them as well if the goal is to remove access entirely.
 - Or open the user's profile in `/wp-admin/users.php` and revoke from the **Application Passwords** section. Both UIs operate on the same WP core data.
 
 ## Troubleshooting

@@ -101,6 +101,14 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
+		// Kill switch / read-only mode for AI credentials on core routes (SEC2-01).
+		$check = AI_Site_Connector_Permissions::require_core_switches(
+			(string) $request->get_route(),
+			(string) $request->get_method()
+		);
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		return $result;
 	}
 
@@ -984,6 +992,45 @@ class AI_Site_Connector_REST_Controller {
 				),
 				'cli'              => 'redirects',
 			),
+			array(
+				'name'             => 'audit_log_read',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
+				'method'           => 'GET',
+				'route'            => '/diagnostics/audit-log',
+				'description'      => 'Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset. Rows never include IPs or user agents. Read-only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'tool'   => array( 'type' => 'string', 'description' => 'Exact tool slug, e.g. content_update.' ),
+						'action' => array( 'type' => 'string', 'description' => 'Exact action slug, e.g. route_scope_denied.' ),
+						'status' => array( 'type' => 'string', 'enum' => array( 'success', 'failure', 'denied', 'info' ) ),
+						'actor'  => array( 'type' => 'string', 'description' => 'User id, login or email.' ),
+						'since'  => array( 'type' => 'string', 'description' => 'UTC lower bound: Y-m-d, Y-m-d H:i:s, ISO 8601, or 30m / 24h / 7d ago.' ),
+						'until'  => array( 'type' => 'string', 'description' => 'UTC upper bound, same formats as since.' ),
+						'search' => array( 'type' => 'string', 'description' => 'Substring of message, summary, tool or action.' ),
+						'limit'  => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ),
+						'offset' => array( 'type' => 'integer', 'minimum' => 0 ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'total'       => array( 'type' => 'integer' ),
+						'count'       => array( 'type' => 'integer' ),
+						'next_offset' => array( 'type' => array( 'integer', 'null' ) ),
+						'rows'        => array( 'type' => 'array' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_audit_log',
+					'title'       => 'Audit log',
+					'description' => 'Read the plugin audit log (newest first) to answer "what did the AI change yesterday?". Optional: tool, action, status, actor (user id/login/email), since/until (UTC date, ISO 8601, or 30m/24h/7d), search, limit (1-200, default 50), offset. No IPs or user agents. Read-only; admin only.',
+				),
+				'cli'              => 'audit-log',
+			),
 		);
 	}
 
@@ -1159,7 +1206,11 @@ class AI_Site_Connector_REST_Controller {
 				'args'                => array(
 					'limit'      => array( 'type' => 'integer', 'default' => 50 ),
 					'since'      => array( 'type' => 'string' ),
-					'post_types' => array( 'type' => 'array', 'default' => array( 'post', 'page' ) ),
+					'post_types' => array(
+						'type'    => 'array',
+						'items'   => array( 'type' => 'string' ),
+						'default' => array( 'post', 'page' ),
+					),
 				),
 			)
 		);
@@ -1723,6 +1774,40 @@ class AI_Site_Connector_REST_Controller {
 			)
 		);
 
+		$audit_string = array( 'type' => 'string', 'maxLength' => 200 );
+		register_rest_route(
+			$ns,
+			'/diagnostics/audit-log',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'route_audit_log' ),
+				'permission_callback' => array( __CLASS__, 'auth_admin' ),
+				'args'                => array(
+					'tool'   => $audit_string + array( 'description' => 'Exact tool slug.' ),
+					'action' => $audit_string + array( 'description' => 'Exact action slug.' ),
+					'status' => array(
+						'type' => 'string',
+						'enum' => array( 'success', 'failure', 'denied', 'info' ),
+					),
+					'actor'  => $audit_string + array( 'description' => 'User id, login or email.' ),
+					'since'  => $audit_string + array( 'description' => 'UTC lower bound: Y-m-d, Y-m-d H:i:s, ISO 8601, or 30m / 24h / 7d.' ),
+					'until'  => $audit_string + array( 'description' => 'UTC upper bound, same formats as since.' ),
+					'search' => $audit_string + array( 'description' => 'Substring of message, summary, tool or action.' ),
+					'limit'  => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT,
+						'default' => AI_Site_Connector_Audit_Log::TOOL_DEFAULT_LIMIT,
+					),
+					'offset' => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
+					),
+				),
+			)
+		);
+
 		register_rest_route(
 			$ns,
 			'/diagnostics/redirects',
@@ -2093,7 +2178,8 @@ class AI_Site_Connector_REST_Controller {
 			'since'      => (string) $request->get_param( 'since' ),
 			'post_types' => (array) $request->get_param( 'post_types' ),
 		);
-		return rest_ensure_response( AI_Site_Connector_Export::recent_changes( $args ) );
+		$res = AI_Site_Connector_Export::recent_changes( $args );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 
 	public static function route_media_audit( WP_REST_Request $request ) {
@@ -2350,6 +2436,22 @@ class AI_Site_Connector_REST_Controller {
 			return $check;
 		}
 		$res = AI_Site_Connector_Diagnostics::page_builder( array( 'post_ids' => (array) $request->get_param( 'post_ids' ) ) );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_audit_log( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$args = array();
+		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search', 'limit', 'offset' ) as $key ) {
+			$value = $request->get_param( $key );
+			if ( null !== $value ) {
+				$args[ $key ] = $value;
+			}
+		}
+		$res = AI_Site_Connector_Audit_Log::tool_query( $args );
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 

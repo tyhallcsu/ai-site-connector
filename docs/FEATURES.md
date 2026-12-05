@@ -54,8 +54,10 @@ Keys and defaults:
 | `upload_media`             | off     | `upload_files`  | write       |
 | `update_seo`               | off     | `edit_posts`    | write       |
 | `purge_cache`              | off     | `manage_options`| write       |
-| `update_options`           | off     | `manage_options`| admin       |
+| `update_options`           | off     | `manage_options`| admin (reserved) |
 | `destructive_operations`   | off     | `manage_options`| destructive |
+
+`update_options` is reserved: no tool checks it yet, so the admin screen shows it read-only. Future tools that change `wp_options` values will require it. `destructive_operations` gates trashing (`wp_trash_content`) on top of `write_content`.
 
 Filter override:
 

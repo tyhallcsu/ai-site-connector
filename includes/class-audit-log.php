@@ -17,6 +17,8 @@ class AI_Site_Connector_Audit_Log {
 	const DEFAULT_RETENTION    = 90;
 	const MIN_KEEP_ROWS        = 100;
 	const CRON_HOOK            = 'ai_site_connector_audit_log_prune';
+	const TOOL_DEFAULT_LIMIT   = 50;
+	const TOOL_MAX_LIMIT       = 200;
 
 	const STATUS_SUCCESS = 'success';
 	const STATUS_FAILURE = 'failure';
@@ -142,9 +144,16 @@ class AI_Site_Connector_Audit_Log {
 
 	public static function maybe_upgrade() {
 		global $wpdb;
-		$version_ok = get_option( self::DB_VERSION_OPTION ) === self::DB_VERSION;
-		if ( ! $version_ok ) {
-			self::install_table();
+		$stored     = get_option( self::DB_VERSION_OPTION );
+		$version_ok = self::DB_VERSION === $stored;
+		// After a rollback to an older plugin the stored schema version is
+		// newer than this code's. That schema is a superset of ours, so
+		// re-running dbDelta on every request would only churn (and could
+		// try to undo newer columns); fall through to the cheap self-heal
+		// check instead.
+		$newer = is_scalar( $stored ) && '' !== (string) $stored && version_compare( (string) $stored, self::DB_VERSION, '>' );
+		if ( ! $version_ok && ! $newer ) {
+			self::install_table_serialized();
 			return;
 		}
 		if ( ! is_admin() && ! wp_doing_cron() ) {
@@ -161,8 +170,66 @@ class AI_Site_Connector_Audit_Log {
 		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table_name() ) ) );
 
 		if ( ! $table_exists ) {
-			self::install_table();
+			self::install_table_serialized();
 		}
+	}
+
+	/**
+	 * Run install_table() in at most one request at a time.
+	 *
+	 * Right after an update, every concurrent request sees the old schema
+	 * version until the first install finishes; without this they would all
+	 * run dbDelta / ALTER TABLE at once. Requests that lose the race skip
+	 * the install (the winner bumps the version option for everyone).
+	 *
+	 * @return bool Whether this request ran the install.
+	 */
+	public static function install_table_serialized() {
+		global $wpdb;
+		$lock = '';
+		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) ) {
+			$lock = self::upgrade_lock_name();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+			$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) );
+			if ( '0' === (string) $got ) {
+				return false; // Another request is installing right now.
+			}
+			if ( '1' !== (string) $got ) {
+				$lock = ''; // Named locks unavailable (non-MySQL drop-in): install unserialized.
+			}
+		}
+		try {
+			// Another request may have finished the install while this one
+			// was starting up; skip a redundant dbDelta in that case.
+			wp_cache_delete( self::DB_VERSION_OPTION, 'options' );
+			if ( '' !== $lock && self::DB_VERSION === get_option( self::DB_VERSION_OPTION ) && self::table_exists() ) {
+				return false;
+			}
+			self::install_table();
+			return true;
+		} finally {
+			if ( '' !== $lock ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+			}
+		}
+	}
+
+	/**
+	 * Server-wide MySQL lock name for the schema install, scoped to this
+	 * database and table prefix (max 64 characters).
+	 *
+	 * @return string
+	 */
+	public static function upgrade_lock_name() {
+		global $wpdb;
+		return 'asc_audit_install_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->prefix );
+	}
+
+	private static function table_exists() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Schema check.
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table_name() ) ) );
 	}
 
 	public static function install_table() {
@@ -273,6 +340,10 @@ class AI_Site_Connector_Audit_Log {
 		$user_agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? substr( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ), 0, 255 ) : '';
 		$ip_hash    = self::hash_ip( $ip );
 
+		if ( 'denied' === $args['status'] && self::suppress_denial( $action, $args, $ip_hash ) ) {
+			return;
+		}
+
 		// Backward compat: by default we keep the raw IP for old admin
 		// callers that pre-date the hash column. Sites that want stricter
 		// privacy can filter to '' to store only the hash.
@@ -332,6 +403,56 @@ class AI_Site_Connector_Audit_Log {
 			 */
 			do_action( 'ai_site_connector_audit_recorded', $row_id, sanitize_key( $action ) );
 		}
+	}
+
+	/**
+	 * Bound denial rows (SEC-18): any logged-in user can trigger a denial on
+	 * every request, and each row costs an insert plus a webhook queue entry.
+	 * Within one minute, the same denial (action, tool, actor, IP, detail) is
+	 * recorded once, and one actor+IP gets at most `per_actor_per_minute`
+	 * denial rows. Filter `ai_site_connector_audit_denial_limits`.
+	 *
+	 * @param string $action  Action slug.
+	 * @param array  $args    record() args.
+	 * @param string $ip_hash Hashed client IP.
+	 * @return bool True when the row should be skipped.
+	 */
+	private static function suppress_denial( $action, array $args, $ip_hash ) {
+		if ( ! class_exists( 'AI_Site_Connector_Rate_Limiter' ) ) {
+			return false;
+		}
+		/**
+		 * Filter the denial-row limits. 0 turns a limit off.
+		 *
+		 * @param array $limits { dedupe_seconds: int, per_actor_per_minute: int }
+		 */
+		$limits = array_merge(
+			array(
+				'dedupe_seconds'       => 60,
+				'per_actor_per_minute' => 30,
+			),
+			(array) apply_filters(
+				'ai_site_connector_audit_denial_limits',
+				array(
+					'dedupe_seconds'       => 60,
+					'per_actor_per_minute' => 30,
+				)
+			)
+		);
+		$actor = (int) $args['actor_user_id'] . '|' . (string) $ip_hash;
+
+		if ( (int) $limits['dedupe_seconds'] > 0 ) {
+			$meta      = is_string( $args['meta'] ) ? $args['meta'] : wp_json_encode( $args['meta'] );
+			$signature = implode( '|', array( 'deny', $action, (string) $args['tool'], $actor, (string) $args['summary'], (string) $args['message'], (string) $meta ) );
+			if ( AI_Site_Connector_Rate_Limiter::hit( $signature, (int) $limits['dedupe_seconds'] ) > 1 ) {
+				return true;
+			}
+		}
+		if ( (int) $limits['per_actor_per_minute'] > 0
+			&& AI_Site_Connector_Rate_Limiter::hit( 'deny-actor|' . $actor, 60 ) > (int) $limits['per_actor_per_minute'] ) {
+			return true;
+		}
+		return false;
 	}
 
 	/**
@@ -490,6 +611,154 @@ class AI_Site_Connector_Audit_Log {
 	private static function csv_cell( $value ) {
 		$value = (string) $value;
 		return preg_match( '/^[\x00-\x20]*[=+@-]|^[\t\r\n]/', $value ) ? "'" . $value : $value;
+	}
+
+	/**
+	 * Read the audit log for agents and operators (REST
+	 * /diagnostics/audit-log, MCP wp_audit_log, WP-CLI audit-log).
+	 * Read-only; newest first.
+	 *
+	 * Filters: tool, action, status (exact slugs), actor (user id, login or
+	 * email), since / until (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a
+	 * relative window such as 30m, 24h, 7d meaning "that long ago"),
+	 * search (substring of message, summary, tool or action), limit
+	 * (1-200, default 50), offset.
+	 *
+	 * Rows never include the raw IP, IP hash or user agent.
+	 *
+	 * @param array $args Filters.
+	 * @return array|WP_Error
+	 */
+	public static function tool_query( $args = array() ) {
+		$limit   = isset( $args['limit'] ) && '' !== $args['limit'] ? (int) $args['limit'] : self::TOOL_DEFAULT_LIMIT;
+		$limit   = max( 1, min( self::TOOL_MAX_LIMIT, $limit ) );
+		$offset  = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
+		$filters = array();
+		foreach ( array( 'tool', 'action', 'status' ) as $key ) {
+			if ( isset( $args[ $key ] ) && '' !== (string) $args[ $key ] ) {
+				$filters[ $key ] = sanitize_key( (string) $args[ $key ] );
+			}
+		}
+		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
+			$filters['search'] = substr( trim( (string) $args['search'] ), 0, 200 );
+		}
+		if ( isset( $args['actor'] ) && '' !== trim( (string) $args['actor'] ) ) {
+			$actor = self::resolve_actor( trim( (string) $args['actor'] ) );
+			if ( is_wp_error( $actor ) ) {
+				return $actor;
+			}
+			$filters['actor_user_id'] = $actor;
+		}
+		foreach ( array( 'since', 'until' ) as $key ) {
+			if ( isset( $args[ $key ] ) && '' !== trim( (string) $args[ $key ] ) ) {
+				$when = self::parse_time_filter( trim( (string) $args[ $key ] ) );
+				if ( null === $when ) {
+					return new WP_Error(
+						'asc_audit_bad_time',
+						sprintf( '%s must be a UTC date (Y-m-d), datetime (Y-m-d H:i:s or ISO 8601) or a relative window such as 30m, 24h or 7d.', $key ),
+						array( 'status' => 400 )
+					);
+				}
+				$filters[ $key ] = $when;
+			}
+		}
+
+		$total = self::count( $filters );
+		$rows  = self::recent( $limit, $filters + array( 'offset' => $offset ) );
+		$out   = array();
+		$users = array();
+		foreach ( (array) $rows as $row ) {
+			$out[] = self::public_row( $row, $users );
+		}
+		$next = $offset + count( $out );
+		return array(
+			'total'       => (int) $total,
+			'count'       => count( $out ),
+			'limit'       => $limit,
+			'offset'      => $offset,
+			'next_offset' => $next < $total ? $next : null,
+			'filters'     => $filters,
+			'rows'        => $out,
+		);
+	}
+
+	/**
+	 * Resolve an actor filter (id, login or email) to a user id.
+	 *
+	 * @param string $actor Raw filter.
+	 * @return int|WP_Error
+	 */
+	private static function resolve_actor( $actor ) {
+		if ( ctype_digit( $actor ) ) {
+			return (int) $actor;
+		}
+		$user = get_user_by( 'login', $actor );
+		if ( ! $user && is_email( $actor ) ) {
+			$user = get_user_by( 'email', $actor );
+		}
+		if ( ! $user ) {
+			return new WP_Error( 'asc_audit_unknown_actor', 'actor must be a user id, login or email of an existing user.', array( 'status' => 400 ) );
+		}
+		return (int) $user->ID;
+	}
+
+	/**
+	 * Normalize a since/until filter to 'Y-m-d H:i:s' UTC.
+	 *
+	 * @param string $value Raw filter.
+	 * @return string|null Null when unparseable.
+	 */
+	public static function parse_time_filter( $value ) {
+		if ( preg_match( '/^(\d{1,6})\s*([mhdw])$/i', $value, $m ) ) {
+			$unit = array(
+				'm' => MINUTE_IN_SECONDS,
+				'h' => HOUR_IN_SECONDS,
+				'd' => DAY_IN_SECONDS,
+				'w' => WEEK_IN_SECONDS,
+			);
+			return gmdate( 'Y-m-d H:i:s', time() - (int) $m[1] * $unit[ strtolower( $m[2] ) ] );
+		}
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/', $value ) ) {
+			return null;
+		}
+		$has_zone = (bool) preg_match( '/(Z|[+-]\d{2}:?\d{2})$/', $value );
+		$ts       = strtotime( $has_zone ? $value : $value . ' UTC' );
+		return false === $ts ? null : gmdate( 'Y-m-d H:i:s', $ts );
+	}
+
+	/**
+	 * Agent-facing shape of one row: no raw IP, IP hash or user agent.
+	 *
+	 * @param object $row   Table row.
+	 * @param array  $users Login cache, user id => login (by reference).
+	 * @return array
+	 */
+	private static function public_row( $row, array &$users ) {
+		$actor = (int) $row->actor_user_id;
+		if ( $actor > 0 && ! array_key_exists( $actor, $users ) ) {
+			$user            = get_userdata( $actor );
+			$users[ $actor ] = $user ? (string) $user->user_login : '';
+		}
+		$meta = null;
+		if ( isset( $row->meta ) && is_string( $row->meta ) && '' !== $row->meta ) {
+			$decoded = json_decode( $row->meta, true );
+			$meta    = null === $decoded ? $row->meta : $decoded;
+		}
+		return array(
+			'id'             => (int) $row->id,
+			'created_at'     => (string) $row->created_at,
+			'action'         => (string) $row->action,
+			'tool'           => (string) $row->tool,
+			'status'         => (string) $row->status,
+			'actor_user_id'  => $actor,
+			'actor_login'    => $actor > 0 ? $users[ $actor ] : '',
+			'target_type'    => (string) $row->target_type,
+			'target_id'      => (int) $row->target_id,
+			'target_user_id' => (int) $row->target_user_id,
+			'summary'        => (string) $row->summary,
+			'message'        => (string) $row->message,
+			'meta'           => $meta,
+		);
 	}
 
 	/**

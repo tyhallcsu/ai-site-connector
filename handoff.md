@@ -3,26 +3,38 @@
 <!-- autonomous-run:start -->
 ## Autonomous run 2026-12-05 (Tyler asleep): P0+P1, then Tier 1-4
 
-**Coordinator:** desktop session; dashboard worktree `.claude/worktrees/asc-dashboard` (draft PR #179 carries progress.json + dashboard). **Dashboard:** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY
+**Coordinator:** desktop session. Dashboard worktree `.claude/worktrees/asc-dashboard`; draft PR #179 carries progress.json + dashboard + this file. **Dashboard:** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY
 
-| Wave | Lane | Engine | Worktree / branch | Items |
-|---|---|---|---|---|
-| 1 | auth | Claude worker | asc-auth / fix/asc-auth | SEC-01 SEC-08 SEC-05 QA-12 QA-13 SEC-10 SEC-15 |
-| 1 | access | Claude worker | asc-access / fix/asc-access | API-01 SEC-04 SEC-07 SEC-09 SEC-16 PERF-02 UX-01 |
-| 1 | ssrf | Claude worker | asc-ssrf / fix/asc-ssrf | SEC-02 SEC-06 SEC-03 SEC-22 SEC-23 SEC-31 |
-| 1 | webhook | Claude worker | asc-webhook / fix/asc-webhook | QA-04 UX-03 PERF-05 QA-14 |
-| 1 | mcp | Claude worker | asc-mcp / fix/asc-mcp | API-02..08, API-11 API-12 API-37 QA-16 |
-| 1 | updater | Claude worker | asc-updater / fix/asc-updater | QA-01..06 DIST-01..04 COMPAT-11 |
-| 1 | admin | Claude worker | asc-admin / fix/asc-admin | UX-02 UX-04 UX-05 UX-12 UX-13 UX-16 UX-17 UX-18 UX-23 UX-28 |
-| 1 | perf | Codex | asc-perf / fix/asc-perf | PERF-01 PERF-03 PERF-06..09 PERF-11 PERF-12 COMPAT-02 SEC-17 |
-| 1 | ci | Codex | asc-ci / fix/asc-ci | COMPAT-01 QA-07..10 DIST-05 API-17 |
-| 1 | compat | Codex | asc-compat / fix/asc-compat | COMPAT-03 COMPAT-04 COMPAT-05 COMPAT-07 SEC-14 |
-| 2 | formats | Claude worker | (after wave 1) | UX-06..11 UX-21 UX-31 UX-35 |
-| 2 | surface | Claude worker | (after wave 1) | API-09 API-10 API-13..15 API-18..22 API-24 PERF-04 PERF-10 DOCS-02 |
+### Merged to main (review gate pass + CI gate green each)
 
-**Rules for this run:** every PR gets `subagent review <url> --gate ...` and green CI before squash-merge; lanes rebase on main as earlier ones land. Items needing Tyler are SKIPPED and become dashboard questions. **No tag/release is published** (self-updater would push it to live sites); a release PR is prepared at the end for Tyler.
+| PR | Lane | Items |
+|---|---|---|
+| #180 | ssrf | SEC-02 SEC-03 SEC-06 SEC-22 SEC-23 (SEC-31 partial) |
+| #182 | access | API-01 SEC-04 SEC-07 SEC-09 SEC-16 PERF-02 UX-01 |
+| #185 | admin | UX-02 UX-04 UX-05 UX-12 UX-13 UX-16 UX-17 UX-18 UX-23 UX-28 |
+| #188 | updater | QA-01..03 QA-05 QA-06 DIST-01..04 COMPAT-11 |
+| #186 | mcp | API-02..08 API-11 API-12 API-37 QA-16 |
+| #191 | main hotfix | WP_Mock Patchwork (updater test isolation); API-12 reader test vs SEC-04 |
+| #189 | perf (Codex) | PERF-01 PERF-03 PERF-06..09 PERF-11 PERF-12 COMPAT-02 SEC-17 |
+| #181 | webhook | QA-04 UX-03 PERF-05 QA-14 |
+| #184 | auth | SEC-01 SEC-05 SEC-08 SEC-10 SEC-15 QA-12 QA-13 |
+| #190 | formats | UX-06..11 UX-21 UX-31 UX-35 |
 
-**Resume:** `subagent list | grep asc-` · `pgrep -fl 'codex exec'` · Codex logs in the session scratchpad `lanes/codex-<lane>.log` · `gh pr list -R tyhallcsu/ai-site-connector`.
+### Still landing (serial: resolve conflicts → review → CI → merge)
+- #183 ci (Codex): COMPAT-01 QA-07..10 DIST-05 API-17. Plugin Check is report-only (15 errors / 27 warnings, mostly the GitHub updater by design).
+- #187 compat (Codex): COMPAT-03..05 COMPAT-07 SEC-14.
+- #193 surface: API-09 API-10 API-13..15 API-18..22 API-24 PERF-04 PERF-10 DOCS-02.
+
+### Lessons from this run
+- Lanes tested alone can break main together: #188 + #180 broke the updater unit test; #186 + #182 broke an integration test. Check main CI after every merge.
+- Parallel review gates race main; land one PR at a time once reviews are done.
+- `subagent` refuses new workers when the 1-min load is over 40 (other sessions' Next/Playwright); scripts wait for load < 35.
+
+### Not done / needs Tyler
+- No tag or release published (the self-updater would push it to live sites). The next release must attach the `.sha256` beside the ZIP (QA-01).
+- `/refresh-client-context` not run: public repo, no client config.
+
+**Resume:** `gh pr list -R tyhallcsu/ai-site-connector` · `subagent list | grep -E 'asc-|rv-ai'` · lander scripts in the session scratchpad `lanes/` (serial.sh, lowload.sh, ready.sh).
 
 <!-- autonomous-run:end -->
 

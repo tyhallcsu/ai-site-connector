@@ -99,7 +99,8 @@ assert_active_version "$PREV_VERSION"
 wp_cli ai-connector create-user --username=zip-smoke-agent --quiet >/dev/null
 before_rows="$(wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log" --skip-column-names)"
 # Real update path: seed the previous release's updater cache with the new
-# ZIP (a local path, which WP_Upgrader::download_package accepts), let its
+# ZIP (a local path, which WP_Upgrader::download_package accepts) and its
+# SHA-256 (checked by the updater's upgrader_pre_download hook), let its
 # pre_set_site_transient_update_plugins hook inject the update, then run
 # Plugin_Upgrader through `wp plugin update`.
 NEW_ZIP_ABS="$(cd "$(dirname "$NEW_ZIP")" && pwd)/$(basename "$NEW_ZIP")"
@@ -110,6 +111,7 @@ ASC_NEW_VERSION="$NEW_VERSION" ASC_NEW_ZIP="$NEW_ZIP_ABS" wp_cli eval '
 			"version"       => getenv( "ASC_NEW_VERSION" ),
 			"zip_url"       => getenv( "ASC_NEW_ZIP" ),
 			"asset_name"    => basename( getenv( "ASC_NEW_ZIP" ) ),
+			"sha256"        => hash_file( "sha256", getenv( "ASC_NEW_ZIP" ) ),
 			"body"          => "",
 			"published_at"  => gmdate( "c" ),
 			"is_prerelease" => false,

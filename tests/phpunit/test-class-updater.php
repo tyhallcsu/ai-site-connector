@@ -35,6 +35,21 @@ class UpdaterTest extends TestCase {
 	/** @var array<int, array{0:string,1:array}> Recorded requests. */
 	private $requests = array();
 
+	/** @var mixed Value get_site_transient() returns. */
+	private $transient = false;
+
+	/** @var array<string, string> URL => body served by download_url(). */
+	private $files = array();
+
+	/** @var string[] URLs passed to download_url(). */
+	private $downloads = array();
+
+	/** @var string[] Files passed to wp_delete_file(). */
+	private $deleted = array();
+
+	/** @var string[] Temp files to remove after each test. */
+	private $temp_files = array();
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-updater.php';
@@ -70,6 +85,41 @@ class UpdaterTest extends TestCase {
 				},
 			)
 		);
+		$this->transient = false;
+		$this->downloads = array();
+		$this->deleted   = array();
+		WP_Mock::userFunction(
+			'get_site_transient',
+			array(
+				'return' => function () {
+					return $this->transient;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'download_url',
+			array(
+				'return' => function ( $url ) {
+					$this->downloads[] = $url;
+					if ( ! isset( $this->files[ $url ] ) ) {
+						return new \WP_Error( 'http_404', 'Not Found' );
+					}
+					$tmp = tempnam( sys_get_temp_dir(), 'asc-ut-' );
+					file_put_contents( $tmp, $this->files[ $url ] );
+					$this->temp_files[] = $tmp;
+					return $tmp;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_delete_file',
+			array(
+				'return' => function ( $file ) {
+					$this->deleted[] = $file;
+					@unlink( $file );
+				},
+			)
+		);
 		WP_Mock::userFunction(
 			'wp_remote_retrieve_body',
 			array(
@@ -81,6 +131,13 @@ class UpdaterTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		foreach ( $this->temp_files as $f ) {
+			if ( file_exists( $f ) ) {
+				unlink( $f );
+			}
+		}
+		$this->temp_files = array();
+		$this->files      = array();
 		WP_Mock::tearDown();
 	}
 
@@ -218,5 +275,103 @@ class UpdaterTest extends TestCase {
 		foreach ( array( 'ai-site-connector-v0.14.0.zip.sha256', 'ai-site-connector.zip', 'ai-site-connector-0.14.0.zip', 'x-ai-site-connector-v1.zip' ) as $name ) {
 			$this->assertSame( 0, preg_match( $p, $name ), $name );
 		}
+	}
+
+	/* -------------------------------------------------------- QA-01 checksums */
+
+	const ZIP = self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip';
+
+	public function test_parse_release_requires_the_published_checksum_asset(): void {
+		$release = self::release();
+		unset( $release['assets'][1] );
+		$parsed = self::call( 'parse_release', $release );
+		$this->assertInstanceOf( \WP_Error::class, $parsed );
+		$this->assertSame( 'no_release_checksum', $parsed->get_error_code() );
+
+		$parsed = self::call( 'parse_release', self::release() );
+		$this->assertSame( self::ZIP . '.sha256', $parsed['sha256_url'] );
+	}
+
+	private function cache_release() {
+		$this->transient = self::call( 'parse_release', self::release() );
+	}
+
+	public function test_verify_package_accepts_a_package_matching_the_published_sha256(): void {
+		$this->cache_release();
+		$this->files[ self::ZIP ] = 'PK fake release zip';
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK fake release zip' ) . "  ai-site-connector-v1.2.3.zip\n" );
+
+		$file = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertIsString( $file );
+		$this->assertSame( 'PK fake release zip', file_get_contents( $file ) );
+		$this->assertSame( array( self::ZIP ), $this->downloads );
+		$this->assertSame( array(), $this->deleted );
+	}
+
+	public function test_verify_package_refuses_and_deletes_a_tampered_package(): void {
+		$this->cache_release();
+		$this->files[ self::ZIP ] = 'PK tampered';
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK original' ) . "  ai-site-connector-v1.2.3.zip\n" );
+
+		$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'ai_site_connector_checksum_mismatch', $result->get_error_code() );
+		$this->assertCount( 1, $this->deleted );
+		$this->assertFileDoesNotExist( $this->deleted[0] );
+	}
+
+	public function test_verify_package_fails_closed_when_the_checksum_is_unavailable_or_malformed(): void {
+		$this->cache_release();
+		$this->files[ self::ZIP ] = 'PK fake release zip';
+		$cases = array(
+			'ai_site_connector_checksum_unavailable' => array( 404, 'Not Found' ),
+			'ai_site_connector_checksum_invalid'     => array( 200, 'not a checksum' ),
+		);
+		foreach ( $cases as $code => $response ) {
+			$this->respond( self::ZIP . '.sha256', $response[0], $response[1] );
+			$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+			$this->assertInstanceOf( \WP_Error::class, $result, $code );
+			$this->assertSame( $code, $result->get_error_code() );
+		}
+		// A checksum line for some other file is not this package's checksum.
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK fake release zip' ) . "  ai-site-connector-v9.9.9.zip\n" );
+		$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertSame( 'ai_site_connector_checksum_invalid', $result->get_error_code() );
+		$this->assertSame( array(), $this->downloads, 'package downloaded before its checksum was known' );
+	}
+
+	public function test_verify_package_checks_release_downloads_even_without_a_cached_release(): void {
+		$this->transient          = false;
+		$this->files[ self::ZIP ] = 'PK tampered';
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK original' ) . "  ai-site-connector-v1.2.3.zip\n" );
+		$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'ai_site_connector_checksum_mismatch', $result->get_error_code() );
+	}
+
+	public function test_verify_package_verifies_a_cached_local_package_without_deleting_it(): void {
+		$local = tempnam( sys_get_temp_dir(), 'asc-ut-' );
+		file_put_contents( $local, 'PK local zip' );
+		$this->temp_files[] = $local;
+		$this->transient    = array(
+			'version' => '1.2.3',
+			'zip_url' => $local,
+			'sha256'  => hash( 'sha256', 'PK local zip' ),
+		);
+		$this->assertSame( $local, \AI_Site_Connector_Updater::verify_package( false, $local ) );
+
+		$this->transient['sha256'] = hash( 'sha256', 'something else' );
+		$result = \AI_Site_Connector_Updater::verify_package( false, $local );
+		$this->assertSame( 'ai_site_connector_checksum_mismatch', $result->get_error_code() );
+		$this->assertFileExists( $local, 'a local package was deleted' );
+		$this->assertSame( array(), $this->downloads );
+	}
+
+	public function test_verify_package_leaves_other_packages_and_earlier_replies_alone(): void {
+		$this->cache_release();
+		$this->assertFalse( \AI_Site_Connector_Updater::verify_package( false, 'https://downloads.wordpress.org/plugin/hello-dolly.zip' ) );
+		$this->assertSame( '/already/handled.zip', \AI_Site_Connector_Updater::verify_package( '/already/handled.zip', self::ZIP ) );
+		$this->assertSame( array(), $this->requests );
+		$this->assertSame( array(), $this->downloads );
 	}
 }

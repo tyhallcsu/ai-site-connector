@@ -1360,6 +1360,9 @@ class AI_Site_Connector_Admin_Page {
 								$try_methods = array_values( array_intersect( AI_Site_Connector_API_Explorer::METHODS, $row['methods'] ) );
 								?>
 								<?php if ( $try_methods ) : ?>
+									<?php foreach ( AI_Site_Connector_API_Explorer::route_params( $row['route'] ) as $param ) : ?>
+										<input type="text" class="small-text asc-try-param" data-param="<?php echo esc_attr( $param ); ?>" placeholder="<?php echo esc_attr( $param ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: path parameter name, 2: REST route. */ __( 'Path parameter %1$s for %2$s', 'ai-site-connector' ), $param, $row['route'] ) ); ?>" />
+									<?php endforeach; ?>
 									<select class="asc-try-method" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: REST route. */ __( 'HTTP method for %s', 'ai-site-connector' ), $row['route'] ) ); ?>">
 										<?php foreach ( $try_methods as $m ) : ?>
 											<option value="<?php echo esc_attr( $m ); ?>"><?php echo esc_html( $m ); ?></option>
@@ -1372,6 +1375,11 @@ class AI_Site_Connector_Admin_Page {
 					<?php endforeach; ?>
 				</tbody>
 			</table>
+			<p>
+				<label for="asc-try-body"><strong><?php esc_html_e( 'JSON body for POST, PUT and PATCH (optional)', 'ai-site-connector' ); ?></strong></label><br />
+				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
+				<span class="description"><?php esc_html_e( 'Sent with any non-GET Try it. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it.', 'ai-site-connector' ); ?></span>
+			</p>
 			<div id="asc-try-it-result" class="asc-try-it-result" hidden>
 				<h3><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
 				<p class="description"><span id="asc-try-it-meta"></span></p>
@@ -1382,6 +1390,10 @@ class AI_Site_Connector_Admin_Page {
 				var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 				var nonce   = <?php echo wp_json_encode( wp_create_nonce( AI_Site_Connector_API_Explorer::NONCE ) ); ?>;
 				var action  = <?php echo wp_json_encode( AI_Site_Connector_API_Explorer::AJAX_ACTION ); ?>;
+				var missingText = <?php
+					/* translators: %s: path parameter name. */
+					echo wp_json_encode( __( 'Enter a value for the path parameter "%s" first.', 'ai-site-connector' ) );
+				?>;
 				var confirmText = <?php
 					/* translators: 1: HTTP method, 2: REST route. */
 					echo wp_json_encode( __( 'Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content.', 'ai-site-connector' ) );
@@ -1399,6 +1411,21 @@ class AI_Site_Connector_Admin_Page {
 							return;
 						}
 
+						var params = {};
+						var missing = '';
+						row.querySelectorAll('.asc-try-param').forEach(function (input) {
+							params[input.dataset.param] = input.value.trim();
+							if (! missing && params[input.dataset.param] === '') {
+								missing = input.dataset.param;
+							}
+						});
+						if (missing) {
+							window.alert(missingText.replace('%s', missing));
+							row.querySelector('.asc-try-param[data-param="' + missing + '"]').focus();
+							return;
+						}
+						var bodyText = document.getElementById('asc-try-body').value.trim();
+
 						var meta = document.getElementById('asc-try-it-meta');
 						var body = document.getElementById('asc-try-it-body');
 						var wrap = document.getElementById('asc-try-it-result');
@@ -1413,7 +1440,13 @@ class AI_Site_Connector_Admin_Page {
 						form.append('route', route);
 						if (confirmWrite) {
 							form.append('confirm_write', '1');
+							if (bodyText !== '') {
+								form.append('body', bodyText);
+							}
 						}
+						Object.keys(params).forEach(function (name) {
+							form.append('params[' + name + ']', params[name]);
+						});
 
 						fetch(ajaxUrl, { method: 'POST', body: form, credentials: 'same-origin' })
 							.then(function (r) { return r.json(); })

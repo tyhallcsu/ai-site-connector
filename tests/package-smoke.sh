@@ -4,12 +4,14 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ZIP_PATH="$("$ROOT_DIR/bin/build-release-zip.sh" "${1:-}")"
 LISTING="$(mktemp)"
+WPORG_LISTING=""
+trap 'rm -f "$LISTING" "${WPORG_LISTING:-}"' EXIT
 
 unzip -Z1 "$ZIP_PATH" > "$LISTING"
 
 require_file() {
 	local path="$1"
-	if ! grep -Eq "^${path}$" "$LISTING"; then
+	if ! grep -Fxq "$path" "$LISTING"; then
 		echo "Release ZIP missing required file: $path" >&2
 		exit 1
 	fi
@@ -26,44 +28,13 @@ forbid_path() {
 
 require_file 'ai-site-connector/ai-site-connector.php'
 require_file 'ai-site-connector/uninstall.php'
-require_file 'ai-site-connector/includes/class-plugin.php'
-require_file 'ai-site-connector/includes/class-roles.php'
-require_file 'ai-site-connector/includes/class-user-manager.php'
-require_file 'ai-site-connector/includes/class-application-passwords.php'
-require_file 'ai-site-connector/includes/class-app-password-meta.php'
-require_file 'ai-site-connector/includes/class-app-password-resolver.php'
-require_file 'ai-site-connector/includes/class-connection-pack-token.php'
-require_file 'ai-site-connector/includes/class-usage-tracker.php'
-require_file 'ai-site-connector/includes/class-audit-webhook.php'
-require_file 'ai-site-connector/includes/class-openapi.php'
-require_file 'ai-site-connector/includes/class-discovery.php'
+# New implementation files must automatically join the completeness check.
+while IFS= read -r -d '' file; do
+	require_file "ai-site-connector/${file#"$ROOT_DIR/"}"
+done < <(find "$ROOT_DIR/includes" -type f -name '*.php' -print0)
 require_file 'ai-site-connector/examples/mcp-server/package.json'
 require_file 'ai-site-connector/examples/mcp-server/index.mjs'
 require_file 'ai-site-connector/examples/mcp-server/README.md'
-require_file 'ai-site-connector/includes/class-rest-controller.php'
-require_file 'ai-site-connector/includes/class-audit-log.php'
-require_file 'ai-site-connector/includes/class-audit-digest.php'
-require_file 'ai-site-connector/includes/class-permissions.php'
-require_file 'ai-site-connector/includes/class-diagnostics.php'
-require_file 'ai-site-connector/includes/class-seo-abstraction.php'
-require_file 'ai-site-connector/includes/class-content-inventory.php'
-require_file 'ai-site-connector/includes/class-media-audit.php'
-require_file 'ai-site-connector/includes/class-link-scanner.php'
-require_file 'ai-site-connector/includes/class-export-bundle.php'
-require_file 'ai-site-connector/includes/class-content-update.php'
-require_file 'ai-site-connector/includes/class-taxonomies.php'
-require_file 'ai-site-connector/includes/class-cache.php'
-require_file 'ai-site-connector/includes/class-media.php'
-require_file 'ai-site-connector/includes/class-export.php'
-require_file 'ai-site-connector/includes/class-admin-page.php'
-require_file 'ai-site-connector/includes/class-connection-formats.php'
-require_file 'ai-site-connector/includes/class-updater.php'
-require_file 'ai-site-connector/includes/class-backup-manager.php'
-require_file 'ai-site-connector/includes/class-api-explorer.php'
-require_file 'ai-site-connector/includes/class-onboarding.php'
-require_file 'ai-site-connector/includes/class-access-preview.php'
-require_file 'ai-site-connector/includes/class-mcp-server.php'
-require_file 'ai-site-connector/includes/class-wp-cli.php'
 require_file 'ai-site-connector/assets/admin.css'
 require_file 'ai-site-connector/assets/admin.js'
 require_file 'ai-site-connector/assets/ai-site-connector-mark-128.png'
@@ -71,7 +42,7 @@ require_file 'ai-site-connector/scripts/diagnose-hosting-auth.sh'
 require_file 'ai-site-connector/readme.txt'
 require_file 'ai-site-connector/README.md'
 require_file 'ai-site-connector/LICENSE'
-require_file 'ai-site-connector/languages/ai-site-connector\.pot'
+require_file 'ai-site-connector/languages/ai-site-connector.pot'
 
 forbid_path 'ai-site-connector/\.git'
 forbid_path 'ai-site-connector/\.github/'
@@ -132,6 +103,8 @@ fi
 # that updates the plugin from outside WordPress.org.
 WPORG_ZIP="$("$ROOT_DIR/bin/build-release-zip.sh" --wporg "${1:-}")"
 WPORG_LISTING="$(mktemp)"
+WPORG_LISTING=""
+trap 'rm -f "$LISTING" "${WPORG_LISTING:-}"' EXIT
 unzip -Z1 "$WPORG_ZIP" > "$WPORG_LISTING"
 if ! diff <(grep -vxE 'ai-site-connector/includes/class-(updater|backup-manager)\.php' "$LISTING") "$WPORG_LISTING" >&2; then
 	echo "WordPress.org ZIP must equal the release ZIP minus class-updater.php and class-backup-manager.php." >&2

@@ -653,7 +653,7 @@ class AI_Site_Connector_Content_Update {
 			$value = str_replace( ' ', 'T', $value ) . ( empty( $m[1] ) ? ':00' : '' ) . 'Z';
 		}
 		$ts = rest_parse_date( $value );
-		if ( false === $ts || null === $ts ) {
+		if ( false === $ts ) {
 			return self::error( 'asc_invalid_date', 'date_gmt must be a UTC date like 2030-01-31 09:00:00 or RFC 3339.', 400 );
 		}
 		return gmdate( 'Y-m-d H:i:s', (int) $ts );
@@ -711,8 +711,7 @@ class AI_Site_Connector_Content_Update {
 		 * @param array   $out  key => registration args.
 		 * @param WP_Post $post Target post.
 		 */
-		$filtered = apply_filters( 'ai_site_connector_writable_meta_keys', $out, $post );
-		return is_array( $filtered ) ? array_intersect_key( $out, $filtered ) : $out;
+		return array_intersect_key( $out, (array) apply_filters( 'ai_site_connector_writable_meta_keys', $out, $post ) );
 	}
 
 	/**
@@ -751,7 +750,7 @@ class AI_Site_Connector_Content_Update {
 			$type = isset( $allowed[ $key ]['type'] ) ? $allowed[ $key ]['type'] : 'string';
 			$ok   = ( 'string' === $type && is_string( $value ) )
 				|| ( 'integer' === $type && ( is_int( $value ) || ( is_string( $value ) && preg_match( '/^-?\d+$/', $value ) ) ) )
-				|| ( 'number' === $type && is_numeric( $value ) && ! is_bool( $value ) )
+				|| ( 'number' === $type && is_numeric( $value ) )
 				|| ( 'boolean' === $type && is_bool( $value ) );
 			if ( ! $ok ) {
 				return self::error( 'asc_invalid_meta', sprintf( 'Meta key %s must be a %s (or null to delete).', $key, $type ), 400 );

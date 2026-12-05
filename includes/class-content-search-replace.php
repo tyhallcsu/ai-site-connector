@@ -258,7 +258,14 @@ class AI_Site_Connector_Content_Search_Replace {
 		if ( ! is_array( $value ) ) {
 			return new WP_Error( 'invalid', 'must be a list.' );
 		}
-		$value = array_values( array_filter( array_map( 'strval', $value ), 'strlen' ) );
+		$value = array_values(
+			array_filter(
+				array_map( 'strval', $value ),
+				static function ( $item ) {
+					return '' !== $item;
+				}
+			)
+		);
 		if ( ! $value ) {
 			return array_values( $allowed );
 		}

@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 10:34 MST",
+  "updated": "2026-12-05 10:46 MST",
   "state": "Round 2: 1 of 13 lanes merged (#204). 9 PRs open and waiting on review; ci/dx/health resuming after Codex usage limit. Blocked on machine load 150-400 from other sessions (worker cap is 40).",
   "lanes": [
     {
@@ -49,8 +49,8 @@
       "id": "asc2-webhook",
       "what": "Round 2: Webhook + audit: escaping, secret, queue races, digest tests, audit tool (SEC2-05, SEC2-06, SEC2-07, SEC2-08, SEC-26, QAL-12, OPS-16, FEAT-21, FEAT-20)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #207 waiting on review gate (load)"
+      "status": "done",
+      "result": "PR #207 merged (a34aeb3); SEC-26 not-a-bug"
     },
     {
       "id": "asc2-admin",
@@ -559,7 +559,7 @@
       "value": 4,
       "evidence": "includes/class-audit-webhook.php:520-537 puts raw $row->message/summary into Slack 'text' and Discord 'content'; route_scope_denied message embeds the caller-supplied route (class-permissions.php:444)",
       "why": "A holder of a scoped or stolen credential can make default-filter alerts carry <!channel>, @everyone or <https://evil|re-login> phishing links. Escape &<> for Slack and send allowed_mentions:{parse:[]} for Discord.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 27,
       "score": 39,
@@ -575,7 +575,7 @@
       "value": 4,
       "evidence": "includes/class-audit-webhook.php:560 runs sanitize_text_field on webhook_secret, which strips %XX octets, <...> sequences and inner whitespace",
       "why": "Some random secrets are silently altered before storage, so HMAC signatures never match the receiver and operators may turn off verification. Store the raw unslashed string, rejecting only control characters.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 28,
       "score": 39,
@@ -735,7 +735,7 @@
       "value": 4,
       "evidence": "grep finds no Audit_Digest references in tests/phpunit or tests/integration; class-audit-digest.php has cron scheduling, recipient parsing, wp_mail send, admin handlers",
       "why": "Cadence changes, recipient sanitizing and the empty-window skip all ship untested; use pre_wp_mail or a phpmailer_init capture.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 38,
       "score": 34,
@@ -767,7 +767,7 @@
       "value": 3,
       "evidence": "no audit REST route among register_routes (class-rest-controller.php:908-1578)",
       "why": "Agents (and humans via an agent) can't answer 'what did the AI change yesterday?' without wp-admin.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 40,
       "score": 33,
@@ -799,7 +799,7 @@
       "value": 3,
       "evidence": "class-audit-log.php:143-148 runs install_table() on every request until the option flips",
       "why": "Right after an update on a busy site, many concurrent requests run dbDelta/ALTER at once; it also re-runs after a rollback downgrades DB_VERSION.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 42,
       "score": 33,
@@ -895,7 +895,7 @@
       "value": 3,
       "evidence": "includes/class-audit-webhook.php:37-51 default filter lacks 'webhook_test_event'; maybe_enqueue drops it (line 185); handle_test records it (line 620) and tells the admin to check the receiver",
       "why": "Operators conclude delivery is broken, or worse, that it works, when the test was simply filtered out. Always enqueue the test event.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 48,
       "score": 33,
@@ -1151,7 +1151,7 @@
       "value": 3,
       "evidence": "includes/class-audit-webhook.php:440-455 (queue_push get/save with no lock) and 259-288 (drain re-reads, then saves later; pushes in between are overwritten)",
       "why": "During bursts, which is exactly when denial or expiry alerts fire, concurrent requests overwrite each other's queue entries and alerts are never forwarded. Use a pending-delivery column or table with atomic SQL, or a GET_LOCK.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 64,
       "score": 28,
@@ -1359,7 +1359,7 @@
       "value": 3,
       "evidence": "class-usage-tracker.php:24 tracks requests/errors only; audit schema (class-audit-log.php:180-196) has no duration column",
       "why": "Slow tools (dup scan, link scan) on shared hosts are invisible without timing data.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 77,
       "score": 23,
@@ -1663,7 +1663,7 @@
       "value": 3,
       "evidence": "class-admin-page.php:1389 type=text value=esc_attr($secret); class-audit-webhook.php:253,284 blank POST overwrites the secret",
       "why": "The secret is visible on screen and in page source, and re-saving the form can silently clear signing.",
-      "status": "running",
+      "status": "not-a-bug",
       "rank": 96,
       "score": 23,
       "star": true,
@@ -4790,6 +4790,11 @@
       "when": "2026-12-05",
       "what": "Codex usage limit reached mid-lane (ci, dx, health had 18/15/7 local commits). Lanes resumed on Claude workers from the same worktrees.",
       "evidence": "codex exec logs"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #207 merged: Webhook + audit hardening, audit-log tool, call latency (SEC2-05, SEC2-06, SEC2-07, SEC2-08, SEC-26, QAL-12, OPS-16, FEAT-21, FEAT-20)",
+      "evidence": "merge a34aeb3 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

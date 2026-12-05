@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T17:58:24+00:00\n"
+"POT-Creation-Date: 2026-12-05T18:50:42+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -754,6 +754,9 @@ msgstr[1] ""
 #. translators: %s: sampling rate percentage, e.g. "10".
 #, php-format
 msgid "(sampled at %s%%)"
+msgstr ""
+
+msgid "MCP tool calls"
 msgstr ""
 
 #. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
@@ -2119,6 +2122,60 @@ msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or 
 msgstr ""
 
 msgid "AI Site Operator"
+msgstr ""
+
+msgid "Local connector settings and scheduled events. No credentials or telemetry are included."
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "MCP transport"
+msgstr ""
+
+msgid "Page-load WP-Cron disabled"
+msgstr ""
+
+msgid "Plugin scheduled events (UTC)"
+msgstr ""
+
+msgid "AI Site Connector authentication"
+msgstr ""
+
+msgid "AI Site Connector scheduled events"
+msgstr ""
+
+msgid "AI Site Connector authentication is available"
+msgstr ""
+
+msgid "AI Site Connector authentication needs attention"
+msgstr ""
+
+msgid "HTTPS and WordPress Application Passwords are available."
+msgstr ""
+
+msgid "Enable HTTPS and WordPress Application Passwords to allow secure connector authentication. Review security plugin restrictions if Application Passwords are unavailable."
+msgstr ""
+
+msgid "Required plugin events are scheduled and none are more than five minutes overdue."
+msgstr ""
+
+msgid "Some plugin events are missing or more than five minutes overdue. Check the site scheduler so audit pruning, credential expiry and queued webhooks can run."
+msgstr ""
+
+msgid "Page-load WP-Cron is disabled; a system scheduler must run WordPress cron."
+msgstr ""
+
+msgid "AI Site Connector scheduled events are healthy"
+msgstr ""
+
+msgid "AI Site Connector scheduled events need attention"
+msgstr ""
+
+msgid "Open connector diagnostics"
 msgstr ""
 
 msgid "Release notes:"

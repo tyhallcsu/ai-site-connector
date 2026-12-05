@@ -87,3 +87,16 @@ asc_it(
 		asc_assert( is_array( $size ) && 128 === $size[0] && 128 === $size[1], 'header mark is not 128x128' );
 	}
 );
+
+asc_it(
+	'admin ui: reserved permissions render read-only with a badge (FEAT-01)',
+	function () {
+		$html = asc_it_render_admin_tab( 'permissions' );
+		foreach ( AI_Site_Connector_Permissions::get_all() as $key => $row ) {
+			asc_assert( preg_match( '/<input type="checkbox" id="asc-perm-' . preg_quote( $key, '/' ) . '"[^>]*>/', $html, $m ), 'checkbox missing for ' . $key );
+			$is_disabled = false !== strpos( $m[0], "disabled='disabled'" );
+			asc_assert_same( $row['reserved'], $is_disabled, 'disabled state for ' . $key );
+		}
+		asc_assert( substr_count( $html, 'asc-perm-reserved' ) === 2, 'expected two reserved badges' );
+	}
+);

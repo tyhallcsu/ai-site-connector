@@ -95,7 +95,7 @@ class AI_Site_Connector_Test_CLI {
 		throw new \RuntimeException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test double catches the original CLI error text.
 	}
 
-	public static function log( $message ) {
+	public static function line( $message ) {
 		self::$output[] = $message;
 	}
 }

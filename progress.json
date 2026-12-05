@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 00:47 MST",
+  "updated": "2026-12-05 00:51 MST",
   "state": "Autonomous run: main green. Merged #180 #182 #185 #188 #186 #191. Landing the rest one at a time (resolve conflicts → review → CI → merge) because parallel gates kept racing main: queue #183 ci, #181 webhook, #189 perf, #184 auth, #187 compat, #190 formats, then surface. No release tagged.",
   "lanes": [
     {
@@ -28,8 +28,8 @@
       "id": "asc-webhook",
       "what": "Wave 1: Audit webhook hardening + batching (QA-04, UX-03, PERF-05, QA-14)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #181 review passed; resolving merge conflicts with main"
+      "status": "done",
+      "result": "PR #181 merged (a1da70a), 4/4 done"
     },
     {
       "id": "asc-mcp",
@@ -85,7 +85,7 @@
       "what": "Wave 2: REST/MCP/CLI/OpenAPI surface parity (API-21, API-13, API-18, API-19, API-20, API-24, API-22, API-14, API-15, API-10, API-09, PERF-04, PERF-10, DOCS-02)",
       "account": "Claude worker",
       "status": "running",
-      "result": "started after #186"
+      "result": "PR #193 opened"
     }
   ],
   "questions": [
@@ -242,7 +242,7 @@
       "value": 5,
       "evidence": "includes/class-audit-webhook.php:127 checks the URL, then :146 wp_remote_post with the default redirection=5",
       "why": "A guarded public host can 30x-redirect to an internal or metadata IP and get past the SSRF guard.",
-      "status": "running",
+      "status": "done",
       "rank": 8,
       "score": 60,
       "star": true,
@@ -302,7 +302,7 @@
       "value": 5,
       "evidence": "includes/class-admin-page.php:1374,1389 value=configured_secret(); class-audit-webhook.php:68-72 returns the constant; :253,:284 update_option(SECRET_OPTION, posted secret)",
       "why": "Leaks the secret to the screen and page source, and saving the form persists it in wp_options, defeating the purpose of the constant; use a password field, mask the value, and lock the field when source=constant.",
-      "status": "running",
+      "status": "done",
       "rank": 12,
       "score": 60,
       "star": true,
@@ -557,7 +557,7 @@
       "value": 4,
       "evidence": "includes/class-audit-webhook.php:115 wp_schedule_single_event per row; no retry",
       "why": "Each audit row rewrites the autoloaded 'cron' option, and with DISABLE_WP_CRON (common on SiteGround) events pile up. Queue row ids and drain them in one event, with retry and backoff.",
-      "status": "running",
+      "status": "done",
       "rank": 29,
       "score": 49,
       "star": true,
@@ -1052,7 +1052,7 @@
       "value": 4,
       "evidence": "includes/class-audit-webhook.php:118-164 only touched by runtime-smoke uninstall option list (tests/runtime-smoke.sh:651)",
       "why": "Signature format, the delivery-time guard and failure audit rows are integration contracts with no test.",
-      "status": "running",
+      "status": "done",
       "rank": 62,
       "score": 34,
       "star": true,
@@ -2772,6 +2772,11 @@
       "when": "2026-12-05",
       "what": "PR #189 merged (Codex): no SHOW TABLES per request, hash time budgets, snapshot quota/TTL, batched prune, CSV formula neutralising + PHP 8.4 fputcsv, manifest pagination, inventory cache priming, roles caps hash, chunked dup-scan state (PERF-01, -03, -06..09, -11, -12, COMPAT-02, SEC-17).",
       "evidence": "merge 1456c3f on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #181 merged: webhook never follows redirects, wp-config secret no longer rendered or copied to DB, batched delivery queue with backoff, cron behaviour fixed on WP 5.6/6.5 (QA-04, UX-03, PERF-05, QA-14).",
+      "evidence": "merge a1da70a on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

@@ -396,7 +396,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           zip_path="$(bin/build-release-zip.sh | tail -n 1)"
-          tests/zip-upgrade-smoke.sh "$zip_path"
+          WPORG_ZIP="$(bin/build-release-zip.sh --wporg | tail -n 1)" tests/zip-upgrade-smoke.sh "$zip_path"
 
   wordpress-runtime:
     name: WordPress runtime smoke (PHP ${{ matrix.php }})

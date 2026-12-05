@@ -11,11 +11,11 @@
  * Read endpoints
  *  - GET  /health                    (public, MINIMAL summary; richer when authed)
  *  - GET  /me/capabilities           (auth; returns ONLY the calling user's caps)
- *  - GET  /site-info                 (auth, edit_posts)
- *  - GET  /plugins                   (auth, manage_options)
- *  - GET  /themes                    (auth, manage_options)
- *  - GET  /pages                     (auth, edit_pages)
- *  - GET  /posts                     (auth, edit_posts)
+ *  - GET  /site-info                 (auth, edit_posts + read_content)
+ *  - GET  /plugins                   (auth, manage_options + read_content)
+ *  - GET  /themes                    (auth, manage_options + read_content)
+ *  - GET  /pages                     (auth, edit_pages + read_content)
+ *  - GET  /posts                     (auth, edit_posts + read_content)
  *  - GET  /tools                     (auth; MCP tool catalog with per-tool allow state)
  *  - GET  /diagnostics/site-report   (auth, manage_options)
  *  - GET  /export/media-manifest     (auth, edit_posts)
@@ -49,6 +49,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_REST_Controller {
 
 	const LAST_REQUEST_OPTION = 'ai_site_connector_last_request_at';
+
+	/**
+	 * Minimum age (seconds) of the stored last-request stamp before it is
+	 * rewritten, so a busy agent does not cost one options-table write (and
+	 * object-cache invalidation) per call.
+	 */
+	const LAST_REQUEST_THROTTLE = 60;
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
@@ -96,6 +103,7 @@ class AI_Site_Connector_REST_Controller {
 	 * Stamp LAST_REQUEST_OPTION after a successful plugin-namespace request.
 	 * Failures (WP_Error, HTTP >= 400) never count, and neither do MCP
 	 * JSON-RPC errors or tool results with isError, which travel as HTTP 200.
+	 * The stamp is rewritten at most once per LAST_REQUEST_THROTTLE seconds.
 	 *
 	 * @param mixed           $response Callback result: WP_REST_Response, WP_Error or raw data.
 	 * @param array           $handler  Route handler (unused).
@@ -120,10 +128,16 @@ class AI_Site_Connector_REST_Controller {
 			$data = $response;
 		}
 		if ( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' === $route
-			&& ( ! is_array( $data ) || isset( $data['error'] ) || ! empty( $data['result']['isError'] ) ) ) {
+			// ping answers with result {} (a stdClass): only index arrays.
+			&& ( ! is_array( $data ) || isset( $data['error'] ) || ( isset( $data['result'] ) && is_array( $data['result'] ) && ! empty( $data['result']['isError'] ) ) ) ) {
 			return $response;
 		}
-		update_option( self::LAST_REQUEST_OPTION, gmdate( 'c' ), false );
+		$previous = strtotime( (string) get_option( self::LAST_REQUEST_OPTION, '' ) );
+		$now      = time();
+		if ( false !== $previous && $previous <= $now && $now - $previous < self::LAST_REQUEST_THROTTLE ) {
+			return $response;
+		}
+		update_option( self::LAST_REQUEST_OPTION, gmdate( 'c', $now ), false );
 		return $response;
 	}
 
@@ -1625,6 +1639,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_site_info( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$theme = wp_get_theme();
 		return rest_ensure_response(
 			array(
@@ -1645,6 +1663,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_plugins( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
@@ -1666,6 +1688,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_themes( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$themes = wp_get_themes();
 		$active = wp_get_theme();
 		$out    = array();
@@ -1682,6 +1708,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_pages( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$pages = get_pages(
 			array(
 				'sort_column' => 'post_title',
@@ -1704,6 +1734,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_posts( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$posts = get_posts(
 			array(
 				'posts_per_page' => 50,
@@ -1714,6 +1748,12 @@ class AI_Site_Connector_REST_Controller {
 		);
 		$out = array();
 		foreach ( $posts as $p ) {
+			// Unpublished posts are listed only to users who may edit them,
+			// so a Contributor cannot enumerate other authors' drafts and
+			// private posts (same rule as the export routes).
+			if ( 'publish' !== $p->post_status && ! current_user_can( 'edit_post', $p->ID ) ) {
+				continue;
+			}
 			$out[] = array(
 				'id'     => (int) $p->ID,
 				'title'  => $p->post_title,

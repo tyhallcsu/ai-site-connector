@@ -57,4 +57,44 @@ class AppPasswordMetaTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'DELETE', '/wp/v2/posts/123', $scopes ) );
 		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/pages', $scopes ) );
 	}
+
+	public function test_route_matches_scopes_wildcard_covers_collection_root(): void {
+		$scopes = array( array( 'method' => 'POST', 'route' => '/wp/v2/posts/*' ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'POST', '/wp/v2/posts', $scopes ) );
+	}
+
+	public function test_route_matches_scopes_wildcard_respects_path_boundary(): void {
+		$scopes = array(
+			array( 'method' => '*', 'route' => '/wp/v2/post/*' ),
+			array( 'method' => '*', 'route' => '/wp/v2/posts*' ),
+		);
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/posts', $scopes ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/posts/7', $scopes ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/posts-evil', $scopes ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/post-types', $scopes ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/postsX/1', $scopes ) );
+	}
+
+	public function test_route_matches_scopes_bare_star_allows_everything(): void {
+		$scopes = array( array( 'method' => 'GET', 'route' => '/*' ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', '/wp/v2/users', $scopes ) );
+	}
+
+	public function test_is_valid_cidr_rejects_bad_masks_and_hostnames(): void {
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '192.0.2.0/24' ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '192.0.2.1' ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '2001:db8::/128' ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '10.0.0.1/' ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '10.0.0.0/99' ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '10.0.0.0/33' ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '2001:db8::/129' ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( 'office.example.com' ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::is_valid_cidr( '10.0.0.0/-1' ) );
+	}
+
+	public function test_validate_cidrs_reports_invalid_lines(): void {
+		$result = \AI_Site_Connector_App_Password_Meta::validate_cidrs( array( '192.0.2.0/24', ' ', '10.0.0.1/', 'office.example.com', '192.0.2.0/24' ) );
+		$this->assertSame( array( '192.0.2.0/24' ), $result['valid'] );
+		$this->assertSame( array( '10.0.0.1/', 'office.example.com' ), $result['invalid'] );
+	}
 }

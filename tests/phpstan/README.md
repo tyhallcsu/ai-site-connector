@@ -12,8 +12,11 @@ compatibility checks that look redundant against current WordPress stubs;
 others need follow-up investigation (including an undefined admin-page
 variable and array-shape mismatches in content updates and usage tracking).
 This is a gate against additional findings, not a claim that all existing
-code is free of type issues. Every baseline entry matches an exact message,
-file, and count. Resolved or changed entries fail the check until removed.
+code is free of type issues. Merging main after #180, #182, #185, #186 and
+#188 added 15 findings from code that landed while this gate was in review,
+mostly defensive type checks on filter and callback inputs in the permission,
+URL guard, updater and MCP handlers; the baseline now records 98.
+Every baseline entry matches an exact message, file, and count. Resolved or changed entries fail the check until removed.
 
 When fixing a finding, remove or reduce its matching baseline entry and rerun
 `composer phpstan`. Do not regenerate the baseline to accept new errors.

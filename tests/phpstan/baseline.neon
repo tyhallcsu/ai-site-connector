@@ -235,6 +235,24 @@ parameters:
 			path: ../../includes/class-link-scanner.php
 
 		-
+			message: '#^Instanceof between WP_HTTP_Response and WP_HTTP_Response will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-mcp-server.php
+
+		-
+			message: '#^Instanceof between WP_REST_Request and WP_REST_Request will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 2
+			path: ../../includes/class-mcp-server.php
+
+		-
+			message: '#^Instanceof between WP_REST_Response and WP_HTTP_Response will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-mcp-server.php
+
+		-
 			message: '#^Offset ''basedir'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
 			identifier: isset.offset
 			count: 1
@@ -265,10 +283,46 @@ parameters:
 			path: ../../includes/class-media.php
 
 		-
-			message: '#^Offset ''tab'' on array\{label\: string, done\: bool, hint\: string, cta\: non\-falsy\-string, tab\: ''credentials''\|''overview''\|''wizard''\} in empty\(\) always exists and is not falsy\.$#'
+			message: '#^Offset ''tab'' on array\{label\: string, done\: bool, hint\: string, cta\: non\-falsy\-string, tab\: ''connection''\|''credentials''\|''overview''\|''wizard''\} in empty\(\) always exists and is not falsy\.$#'
 			identifier: empty.offset
 			count: 1
 			path: ../../includes/class-onboarding.php
+
+		-
+			message: '#^Parameter \#1 \$args of function get_users expects array\{blog_id\?\: int, role\?\: array\<string\>\|string, role__in\?\: array\<string\>, role__not_in\?\: array\<string\>, meta_key\?\: array\<string\>\|string, meta_value\?\: array\<string\>\|string, meta_compare\?\: string, meta_compare_key\?\: string, \.\.\.\}, array\{meta_key\: ''ai_site_connector…'', meta_value\: 1, number\: 200, fields\: ''ID''\} given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../includes/class-onboarding.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Instanceof between WP_Error and WP_Error will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Instanceof between WP_User and WP_User will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(string\)\: bool\)\|null, ''strlen'' given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Result of \|\| is always false\.$#'
+			identifier: booleanOr.alwaysFalse
+			count: 2
+			path: ../../includes/class-permissions.php
 
 		-
 			message: '#^Call to AI_Site_Connector_Diagnostics\:\:register_hooks\(\) on a separate line has no effect\.$#'
@@ -325,6 +379,12 @@ parameters:
 			path: ../../includes/class-updater.php
 
 		-
+			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-updater.php
+
+		-
 			message: '#^Call to function method_exists\(\) with Automatic_Upgrader_Skin and ''get_errors'' will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1
@@ -337,8 +397,20 @@ parameters:
 			path: ../../includes/class-updater.php
 
 		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-url-guard.php
+
+		-
 			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-url-guard.php
+
+		-
+			message: '#^Parameter \$handle of method AI_Site_Connector_Url_Guard\:\:pin_curl_handle\(\) has invalid type CurlHandle\.$#'
+			identifier: class.notFound
 			count: 1
 			path: ../../includes/class-url-guard.php
 

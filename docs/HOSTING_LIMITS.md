@@ -45,6 +45,9 @@ Start by reading your real limits: `GET /diagnostics/site-report` (MCP
 | `GET /terms` (`wp_list_terms`, `terms`) | `limit` terms | 100 | 500 | |
 | `POST /content/update` | text fields | — | 1 MB each | `text_diff` previews skip sides over 200 KB and stop after 400 lines. Each post keeps its 10 newest snapshots. |
 | `POST /media/sideload` (`wp_upload_media`) | download size, time | `wp_max_upload_size()` | filter | 30 s per hop, at most 5 redirects; private, loopback and metadata addresses are refused. |
+| `POST /media/upload` (`wp_upload_media_inline`) | decoded size | `wp_max_upload_size()` | `ai_site_connector_sideload_max_bytes` | The base64 length is checked before decoding. The request body also has to fit the server's POST limits (`post_max_size`, proxy body limits); base64 adds a third. |
+| `POST /media/metadata` (`wp_update_media_metadata`) | items per call | 100 | — | Dry run by default. |
+| Admin "Download export" (media manifest) | items, time | 50 000 items, 20 s | `ai_site_connector_media_export_max_items` | Walks every page; a stop at either limit downloads a partial manifest (`complete: false`, `next_after_id`) and sets an `X-ASC-Export-Partial` header with the `after_id` to resume from. |
 | `POST /cache/purge` (`wp_purge_cache`) | Cloudflare API call | — | 12 s | Skip a slow layer with e.g. `cloudflare=false`. |
 
 ## Filters

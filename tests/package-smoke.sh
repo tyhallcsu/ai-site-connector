@@ -37,6 +37,7 @@ require_file 'ai-site-connector/includes/class-usage-tracker.php'
 require_file 'ai-site-connector/includes/class-audit-webhook.php'
 require_file 'ai-site-connector/includes/class-rate-limiter.php'
 require_file 'ai-site-connector/includes/class-openapi.php'
+require_file 'ai-site-connector/includes/class-idempotency.php'
 require_file 'ai-site-connector/includes/class-discovery.php'
 require_file 'ai-site-connector/examples/mcp-server/package.json'
 require_file 'ai-site-connector/examples/mcp-server/index.mjs'
@@ -152,6 +153,22 @@ if grep -qxE 'ai-site-connector/includes/class-(updater|backup-manager)\.php' "$
 fi
 if unzip -p "$WPORG_ZIP" 'ai-site-connector/*.php' | grep -nE "pre_set_site_transient_update_plugins|upgrader_pre_download|upgrader_pre_install|api\.github\.com/repos|/releases/download/" >&2; then
 	echo "WordPress.org ZIP still contains self-update code." >&2
+	exit 1
+fi
+
+# OPS-02: the GitHub build pins updates to this repository; the
+# WordPress.org build must not carry the header (the directory rejects it).
+UPDATE_URI_RE='^[[:space:]]*\*[[:space:]]*Update URI:[[:space:]]*https://github\.com/tyhallcsu/ai-site-connector$'
+if ! unzip -p "$ZIP_PATH" ai-site-connector/ai-site-connector.php | grep -qE "$UPDATE_URI_RE"; then
+	echo "Release ZIP main file has no 'Update URI: https://github.com/tyhallcsu/ai-site-connector' header." >&2
+	exit 1
+fi
+if unzip -p "$WPORG_ZIP" ai-site-connector/ai-site-connector.php | grep -q 'Update URI:'; then
+	echo "WordPress.org ZIP main file still declares an Update URI header." >&2
+	exit 1
+fi
+if ! unzip -p "$WPORG_ZIP" ai-site-connector/ai-site-connector.php | grep -qE '^[[:space:]]*\*[[:space:]]*Version:'; then
+	echo "WordPress.org ZIP main file lost its plugin header." >&2
 	exit 1
 fi
 

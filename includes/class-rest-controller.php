@@ -376,14 +376,103 @@ class AI_Site_Connector_REST_Controller {
 						'set_featured_image' => array( 'type' => 'boolean' ),
 						'seo_social_image'   => array( 'type' => 'boolean' ),
 						'filename_override'  => array( 'type' => 'string' ),
+						'idempotency_key'    => array(
+							'type'      => 'string',
+							'maxLength' => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						),
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
 				'mcp'              => array(
 					'name'        => 'wp_upload_media',
 					'title'       => 'Upload media from URL',
-					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override. Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
+					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override, idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of downloading a duplicate). Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
 				),
+			),
+			array(
+				'name'             => 'upload_media_inline',
+				'title'            => 'Upload media from base64',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+				'method'           => 'POST',
+				'route'            => '/media/upload',
+				'description'      => 'Upload a file sent inline as base64 (for images with no public URL, e.g. generated in a chat) into the Media Library with title/alt/caption/description; optionally attach it to a post and set it as featured or social image. Same type, size and permission checks as /media/sideload.',
+				'risk_level'       => 'medium',
+				'read_only'        => false,
+				'supports_dry_run' => false,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'data', 'filename' ),
+					'properties' => array(
+						'data'               => array( 'type' => 'string' ),
+						'filename'           => array( 'type' => 'string' ),
+						'title'              => array( 'type' => 'string' ),
+						'alt_text'           => array( 'type' => 'string' ),
+						'caption'            => array( 'type' => 'string' ),
+						'description'        => array( 'type' => 'string' ),
+						'post_id'            => array( 'type' => 'integer', 'minimum' => 0 ),
+						'set_featured_image' => array( 'type' => 'boolean' ),
+						'seo_social_image'   => array( 'type' => 'boolean' ),
+					),
+				),
+				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_upload_media_inline',
+					'title'       => 'Upload media from base64',
+					'description' => 'Upload an image or file you have as bytes but no public URL (e.g. one you generated): send it base64-encoded. Required: data (base64; a data: URI prefix is fine), filename (with extension, e.g. hero.png; the type must match the bytes). Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image, seo_social_image. Size limit: the site upload limit. Returns the attachment id and URL. Prefer wp_upload_media when the file has a public URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
+				),
+			),
+			array(
+				'name'             => 'update_media_metadata',
+				'title'            => 'Update media alt text and metadata',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+				'method'           => 'POST',
+				'route'            => '/media/metadata',
+				'description'      => 'Update alt text, title, caption and/or description of existing attachments (up to 100 per call). DRY-RUN BY DEFAULT: returns the before/after diff per attachment. Real writes need dry_run=false plus the upload_media permission; each attachment needs edit access. Invalid items are reported and skipped. Never touches files.',
+				'risk_level'       => 'medium',
+				'read_only'        => false,
+				'supports_dry_run' => true,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'items'         => array(
+							'type'     => 'array',
+							'maxItems' => AI_Site_Connector_Media::METADATA_MAX_ITEMS,
+							'items'    => array(
+								'type'       => 'object',
+								'required'   => array( 'attachment_id' ),
+								'properties' => array(
+									'attachment_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+									'alt_text'      => array( 'type' => 'string' ),
+									'title'         => array( 'type' => 'string' ),
+									'caption'       => array( 'type' => 'string' ),
+									'description'   => array( 'type' => 'string' ),
+								),
+							),
+						),
+						'attachment_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+						'alt_text'      => array( 'type' => 'string' ),
+						'title'         => array( 'type' => 'string' ),
+						'caption'       => array( 'type' => 'string' ),
+						'description'   => array( 'type' => 'string' ),
+						'dry_run'       => array( 'type' => 'boolean', 'default' => true ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'dry_run' => array( 'type' => 'boolean' ),
+						'applied' => array( 'type' => 'boolean' ),
+						'reason'  => array( 'type' => 'string' ),
+						'summary' => array( 'type' => 'object' ),
+						'items'   => array( 'type' => 'array' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_update_media_metadata',
+					'title'       => 'Update media alt text (dry run by default)',
+					'description' => 'Write alt text, title, caption or description on existing media. Either items: [{attachment_id, alt_text?, title?, caption?, description?}] (up to 100, e.g. every missing_alt item from wp_media_audit with include_context=true) or a single attachment_id plus fields. DRY-RUN BY DEFAULT — returns the before/after diff per attachment; repeat with dry_run=false to write (requires the upload_media permission and edit access to each attachment). Invalid items are reported and skipped. An empty alt_text removes the alt text. Never touches files.',
+				),
+				'cli'              => 'update-media',
 			),
 			array(
 				'name'             => 'export_media_manifest',
@@ -509,8 +598,10 @@ class AI_Site_Connector_REST_Controller {
 					'properties' => self::paging_args( AI_Site_Connector_Media_Audit::DEFAULT_LIMIT, AI_Site_Connector_Media_Audit::MAX_LIMIT ) + array(
 						'mime'          => array( 'type' => 'string', 'enum' => array( 'image', 'all' ) ),
 						'only_issues'   => array( 'type' => 'boolean' ),
-						'max_dimension' => array( 'type' => 'integer', 'minimum' => 0 ),
-						'max_bytes'     => array( 'type' => 'integer', 'minimum' => 0 ),
+						'max_dimension'   => array( 'type' => 'integer', 'minimum' => 0 ),
+						'max_bytes'       => array( 'type' => 'integer', 'minimum' => 0 ),
+						'issue'           => array( 'type' => 'string', 'enum' => AI_Site_Connector_Media_Audit::ISSUES ),
+						'include_context' => array( 'type' => 'boolean' ),
 					),
 				),
 				'output_schema'    => array(
@@ -524,7 +615,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_media_audit',
 					'title'       => 'Media SEO audit',
-					'description' => 'Audit media for missing alt/title/caption/description, unattached, oversized dimensions or bytes, suspicious filenames, missing files. Optional: limit (1-500), offset or after_id (keyset: the previous next_after_id), mime (image|all), only_issues (default true), max_dimension, max_bytes. Read-only.',
+					'description' => 'Audit media for missing alt/title/caption/description, unattached, oversized dimensions or bytes, suspicious filenames, missing files (offloaded S3/CDN media is storage=offloaded, not missing). Optional: limit (1-500), offset or after_id (keyset: the previous next_after_id), mime (image|all), only_issues (default true), max_dimension, max_bytes, issue (only items with this code, e.g. missing_alt), include_context (adds alt_context to missing_alt items: image_url to look at, parent post title/permalink and the page text before/after the image). To fix alt text in bulk: issue=missing_alt + include_context=true, write alt text for each image, then wp_update_media_metadata with items. Read-only.',
 				),
 				'cli'              => 'media-audit',
 			),
@@ -1113,6 +1204,56 @@ class AI_Site_Connector_REST_Controller {
 					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
 					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
 					'filename_override'  => array( 'type' => 'string' ),
+					'idempotency_key'    => array(
+						'type'        => 'string',
+						'maxLength'   => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						'description' => 'Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result.',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/media/upload',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_media_upload_inline' ),
+				'permission_callback' => array( __CLASS__, 'auth_upload' ),
+				'args'                => array(
+					'data'               => array( 'type' => 'string', 'required' => true ),
+					'filename'           => array( 'type' => 'string', 'required' => true ),
+					'title'              => array( 'type' => 'string' ),
+					'alt_text'           => array( 'type' => 'string' ),
+					'caption'            => array( 'type' => 'string' ),
+					'description'        => array( 'type' => 'string' ),
+					'post_id'            => array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 ),
+					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
+					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/media/metadata',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_media_metadata' ),
+				'permission_callback' => array( __CLASS__, 'auth_upload' ),
+				'args'                => array(
+					'items'         => array(
+						'type'        => 'array',
+						'maxItems'    => AI_Site_Connector_Media::METADATA_MAX_ITEMS,
+						'items'       => array( 'type' => 'object' ),
+						'description' => 'Attachments to update: [{attachment_id, alt_text?, title?, caption?, description?}].',
+					),
+					'attachment_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+					'alt_text'      => array( 'type' => 'string' ),
+					'title'         => array( 'type' => 'string' ),
+					'caption'       => array( 'type' => 'string' ),
+					'description'   => array( 'type' => 'string' ),
+					'dry_run'       => array( 'type' => 'boolean', 'default' => true ),
 				),
 			)
 		);
@@ -1174,6 +1315,17 @@ class AI_Site_Connector_REST_Controller {
 						'type'        => 'integer',
 						'minimum'     => 0,
 						'description' => 'Flag images larger than this many bytes. Default 1048576. 0 disables.',
+					),
+					'issue'           => array(
+						'type'        => 'string',
+						'enum'        => array_merge( array( '' ), AI_Site_Connector_Media_Audit::ISSUES ),
+						'default'     => '',
+						'description' => 'Only return items with this issue code (summary still counts every issue).',
+					),
+					'include_context' => array(
+						'type'        => 'boolean',
+						'default'     => false,
+						'description' => 'Add alt_context (image URLs, parent post, text around the image) to missing_alt items, for writing alt text.',
 					),
 				),
 			)
@@ -1915,7 +2067,23 @@ class AI_Site_Connector_REST_Controller {
 			'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
 			'filename_override'  => (string) $request->get_param( 'filename_override' ),
 		);
-		$res = AI_Site_Connector_Media::sideload( $args );
+		// Client retries must not download the file twice (FEAT-23).
+		$key = (string) $request->get_header( 'idempotency_key' );
+		if ( '' === $key && null !== $request->get_param( 'idempotency_key' ) ) {
+			$key = (string) $request->get_param( 'idempotency_key' );
+		}
+		$res = AI_Site_Connector_Idempotency::run(
+			'rest:media_sideload',
+			$key,
+			$args,
+			function () use ( $args ) {
+				return AI_Site_Connector_Media::sideload( $args );
+			}
+		);
+		if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true ) ) {
+			// Nothing was attempted: not a failed upload.
+			return $res;
+		}
 		if ( is_wp_error( $res ) ) {
 			AI_Site_Connector_Audit_Log::record(
 				'media_upload_failed',
@@ -1928,7 +2096,79 @@ class AI_Site_Connector_REST_Controller {
 			);
 			return $res;
 		}
+		$response = rest_ensure_response( $res );
+		if ( AI_Site_Connector_Idempotency::last_replayed() ) {
+			$response->header( 'Idempotent-Replayed', 'true' );
+		}
+		return $response;
+	}
+
+	public static function route_media_upload_inline( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$res = AI_Site_Connector_Media::upload_inline(
+			array(
+				'data'               => (string) $request->get_param( 'data' ),
+				'filename'           => (string) $request->get_param( 'filename' ),
+				'title'              => (string) $request->get_param( 'title' ),
+				'alt_text'           => (string) $request->get_param( 'alt_text' ),
+				'caption'            => (string) $request->get_param( 'caption' ),
+				'description'        => (string) $request->get_param( 'description' ),
+				'post_id'            => (int) $request->get_param( 'post_id' ),
+				'set_featured_image' => (bool) $request->get_param( 'set_featured_image' ),
+				'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
+			)
+		);
+		if ( is_wp_error( $res ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'media_upload_failed',
+				array(
+					'tool'    => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+					'summary' => 'Inline media upload failed: ' . $res->get_error_message(),
+					'meta'    => array( 'source' => 'inline' ),
+				)
+			);
+			return $res;
+		}
 		return rest_ensure_response( $res );
+	}
+
+	public static function route_media_metadata( WP_REST_Request $request ) {
+		// The tool permission for real writes is enforced inside the service,
+		// so dry runs stay available to anyone who can upload files.
+		$res = AI_Site_Connector_Media::update_metadata(
+			array(
+				'items'   => self::media_metadata_items( $request->get_params() ),
+				'dry_run' => (bool) $request->get_param( 'dry_run' ),
+			)
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	/**
+	 * The items of a media metadata update: the items list, or one item
+	 * built from attachment_id plus top-level fields.
+	 *
+	 * @param array $params Request parameters.
+	 * @return array
+	 */
+	public static function media_metadata_items( array $params ) {
+		if ( ! empty( $params['items'] ) && is_array( $params['items'] ) ) {
+			return array_values( $params['items'] );
+		}
+		if ( empty( $params['attachment_id'] ) ) {
+			return array();
+		}
+		$item = array( 'attachment_id' => (int) $params['attachment_id'] );
+		foreach ( AI_Site_Connector_Media::METADATA_FIELDS as $field ) {
+			if ( isset( $params[ $field ] ) ) {
+				$item[ $field ] = $params[ $field ];
+			}
+		}
+		return array( $item );
 	}
 
 	public static function route_export_media_manifest( WP_REST_Request $request ) {
@@ -1970,7 +2210,9 @@ class AI_Site_Connector_REST_Controller {
 			'offset'      => (int) $request->get_param( 'offset' ),
 			'after_id'    => (int) $request->get_param( 'after_id' ),
 			'mime'        => (string) $request->get_param( 'mime' ),
-			'only_issues' => (bool) $request->get_param( 'only_issues' ),
+			'only_issues'     => (bool) $request->get_param( 'only_issues' ),
+			'issue'           => (string) $request->get_param( 'issue' ),
+			'include_context' => (bool) $request->get_param( 'include_context' ),
 		);
 		foreach ( array( 'max_dimension', 'max_bytes' ) as $k ) {
 			if ( null !== $request->get_param( $k ) ) {

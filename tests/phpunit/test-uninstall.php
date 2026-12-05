@@ -46,6 +46,7 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 	private $shared_transients = array();
 	private $site_queries = array();
 	private $previous_db;
+	private $backup_fixture = '';
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
@@ -78,6 +79,16 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		if ( '' !== $this->backup_fixture && is_dir( $this->backup_fixture ) ) {
+			$items = new \RecursiveIteratorIterator(
+				new \RecursiveDirectoryIterator( $this->backup_fixture, \FilesystemIterator::SKIP_DOTS ),
+				\RecursiveIteratorIterator::CHILD_FIRST
+			);
+			foreach ( $items as $item ) {
+				$item->isDir() ? rmdir( $item->getPathname() ) : unlink( $item->getPathname() );
+			}
+			rmdir( $this->backup_fixture );
+		}
 		$GLOBALS['wpdb'] = $this->previous_db;
 		WP_Mock::tearDown();
 	}
@@ -175,5 +186,47 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		$this->assertSame( array(), $this->options[1] );
 		$this->assertSame( array( 'ai_site_connector_openapi_cache', 'ai_site_connector_remote_release' ), $this->shared_transients );
 		$this->assertSame( array(), $this->site_queries );
+	}
+
+	/**
+	 * Our backups beside another tool's, under WP_Mock's WP_CONTENT_DIR
+	 * (a dummy directory inside vendor/). Removed again in tearDown().
+	 */
+	private function fake_backups(): string {
+		$dir = WP_CONTENT_DIR . '/upgrade-backups';
+		$this->assertDirectoryDoesNotExist( $dir, 'leftover fixture from an earlier run' );
+		$this->backup_fixture = $dir;
+		mkdir( $dir . '/ai-site-connector/0.14.0/includes', 0777, true );
+		file_put_contents( $dir . '/ai-site-connector/0.14.0/ai-site-connector.php', '<?php // TEST_FAKE' );
+		file_put_contents( $dir . '/ai-site-connector/0.14.0/includes/x.php', '<?php // TEST_FAKE' );
+		file_put_contents( $dir . '/ai-site-connector/.htaccess', 'Require all denied' );
+		file_put_contents( $dir . '/index.php', '<?php' );
+		return $dir;
+	}
+
+	public function test_wipe_removes_plugin_backups_but_not_other_tools_backups(): void {
+		$dir = $this->fake_backups();
+		mkdir( $dir . '/other-plugin' );
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertDirectoryDoesNotExist( $dir . '/ai-site-connector' );
+		$this->assertDirectoryExists( $dir . '/other-plugin', 'another tool\'s backups were removed' );
+		$this->assertFileExists( $dir . '/index.php' );
+	}
+
+	public function test_wipe_removes_the_emptied_shared_backup_dir(): void {
+		$dir = $this->fake_backups();
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertDirectoryDoesNotExist( $dir );
+	}
+
+	public function test_default_uninstall_keeps_plugin_backups(): void {
+		$dir = $this->fake_backups();
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->run_uninstall();
+		$this->assertFileExists( $dir . '/ai-site-connector/0.14.0/ai-site-connector.php' );
 	}
 }

@@ -118,6 +118,15 @@ rsync -a \
 	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
 
+# The GitHub build declares "Update URI" so WordPress 5.8+ never asks
+# WordPress.org about this slug (OPS-02). WordPress.org rejects plugins that
+# carry the header, so the directory build drops that one line.
+if [ "$WPORG" -eq 1 ]; then
+	MAIN_FILE="$STAGE_DIR/ai-site-connector.php"
+	grep -v '^[[:space:]]*\*[[:space:]]*Update URI:' "$MAIN_FILE" > "$MAIN_FILE.tmp"
+	mv "$MAIN_FILE.tmp" "$MAIN_FILE"
+fi
+
 # Byte-reproducible archive (#101): the same commit gives the same sha256 on
 # any machine, so a published asset can be checked by rebuilding its tag.
 # Every entry gets the commit time, normalised modes, a fixed (C-locale)

@@ -118,6 +118,92 @@ class AI_Site_Connector_Export {
 		);
 	}
 
+	/** Defaults for media_manifest_all(). */
+	const FULL_MANIFEST_PAGE_SIZE = 1000;
+	const FULL_MANIFEST_MAX_ITEMS = 50000;
+	const FULL_MANIFEST_SECONDS   = 20.0;
+
+	/**
+	 * The whole media manifest in one array, for writing to disk (QAL-04):
+	 * walks media_manifest() pages with keyset paging until the library is
+	 * done, the item cap or the time budget is reached. When it stops early
+	 * `complete` is false and `next_after_id` says where to resume, so the
+	 * caller can warn instead of silently saving a partial manifest.
+	 *
+	 * @param array $args {
+	 *   @type int   $page_size Attachments per page (1..5000, default 1000).
+	 *   @type int   $max_items Stop after this many items (default 50000; filterable).
+	 *   @type float $seconds   Wall-clock budget (default 20).
+	 * }
+	 * @return array|WP_Error media_manifest() shape plus complete, truncated_reason, pages.
+	 */
+	public static function media_manifest_all( $args = array() ) {
+		$started = microtime( true );
+		$args    = wp_parse_args(
+			$args,
+			array(
+				'page_size' => self::FULL_MANIFEST_PAGE_SIZE,
+				/** Filter the most media items an admin "Download export" includes. */
+				'max_items' => (int) apply_filters( 'ai_site_connector_media_export_max_items', self::FULL_MANIFEST_MAX_ITEMS ),
+				'seconds'   => self::FULL_MANIFEST_SECONDS,
+			)
+		);
+		$page_size = max( 1, min( 5000, (int) $args['page_size'] ) );
+		$max_items = max( 1, (int) $args['max_items'] );
+		$seconds   = max( 0.001, (float) $args['seconds'] );
+
+		$items    = array();
+		$omitted  = 0;
+		$after_id = 0;
+		$pages    = 0;
+		$total    = null;
+		$reason   = '';
+		while ( true ) {
+			$page = self::media_manifest(
+				array(
+					'limit'    => min( $page_size, $max_items - count( $items ) ),
+					'after_id' => $after_id,
+				)
+			);
+			if ( is_wp_error( $page ) ) {
+				return $page;
+			}
+			++$pages;
+			if ( null === $total ) {
+				// The first page counts the whole library.
+				$total = (int) $page['total'];
+			}
+			$items    = array_merge( $items, $page['items'] );
+			$omitted += (int) $page['omitted_forbidden'];
+			$next     = $page['next_after_id'];
+			if ( null === $next ) {
+				break;
+			}
+			$after_id = (int) $next;
+			if ( count( $items ) >= $max_items ) {
+				$reason = 'max_items';
+				break;
+			}
+			if ( microtime( true ) - $started >= $seconds ) {
+				$reason = 'time_budget';
+				break;
+			}
+		}
+
+		return array(
+			'generated_at'      => gmdate( 'c' ),
+			'site_url'          => home_url(),
+			'count'             => count( $items ),
+			'total'             => (int) $total,
+			'omitted_forbidden' => $omitted,
+			'complete'          => '' === $reason,
+			'truncated_reason'  => $reason,
+			'next_after_id'     => '' === $reason ? null : $after_id,
+			'pages'             => $pages,
+			'items'             => $items,
+		);
+	}
+
 	private static function build_media_item( $att, $include_sha256, $deadline ) {
 		$id       = (int) $att->ID;
 		$url      = (string) wp_get_attachment_url( $id );

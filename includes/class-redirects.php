@@ -196,7 +196,7 @@ class AI_Site_Connector_Redirects {
 	 *
 	 * @param WP_Post|null $post     Post before the change.
 	 * @param string  $new_slug Slug after the change.
-	 * @return array|null { source, target, status_code, writable_plugins }
+	 * @return array|null { source, target, status_code, writable_plugins (administrators only) }
 	 */
 	public static function suggestion_for_slug_change( $post, $new_slug ) {
 		if ( ! ( $post instanceof WP_Post ) || 'publish' !== $post->post_status || '' === (string) $new_slug || $new_slug === $post->post_name ) {
@@ -210,12 +210,17 @@ class AI_Site_Connector_Redirects {
 			return null; // Permalink does not end with the slug (plain or custom structure).
 		}
 		$new_path = substr( $base, 0, -strlen( $suffix ) ) . '/' . $new_slug . ( $trailing ? '/' : '' );
-		return array(
-			'source'           => $old_path,
-			'target'           => $new_path,
-			'status_code'      => 301,
-			'writable_plugins' => self::writable_plugins(),
+		$suggestion = array(
+			'source'      => $old_path,
+			'target'      => $new_path,
+			'status_code' => 301,
 		);
+		// Only administrators can create redirects, so only they see which
+		// redirect plugins are writable.
+		if ( current_user_can( 'manage_options' ) ) {
+			$suggestion['writable_plugins'] = self::writable_plugins();
+		}
+		return $suggestion;
 	}
 
 	// --- validation -----------------------------------------------------------

@@ -20,9 +20,12 @@
  * the pack, the preview bot would receive the plaintext password and the
  * real recipient would get a 410.
  *
- * The token validates a 5-minute site-transient holding the user_id and
- * App Password UUID. On the first successful POST, the transient is deleted
- * and the pack is returned; later requests return 410.
+ * The token validates a 5-minute site-transient holding the user_id, the
+ * App Password UUID and the pack sealed with AI_Site_Connector_Secret_Box
+ * under a key bound to the token (SEC-11). Only the token's hash is stored,
+ * so the stored pack cannot be decrypted from a database or object-cache
+ * copy without the URL. On the first successful POST, the transient is
+ * deleted and the pack is returned; later requests return 410.
  *
  * @package AI_Site_Connector
  */
@@ -38,23 +41,28 @@ class AI_Site_Connector_Connection_Pack_Token {
 
 	/**
 	 * Mint a new token for the given pack. The pack itself is stored in the
-	 * transient (not just a reference) so we don't have to re-derive it
-	 * (which would require the user to know the plaintext password — which
-	 * is by design only available at creation time).
+	 * transient (not just a reference) because it cannot be re-derived: the
+	 * plaintext password exists only at creation time. It is stored sealed
+	 * with a key bound to the token, never in plaintext (SEC-11).
 	 *
 	 * @param int    $user_id
 	 * @param string $uuid
 	 * @param array  $pack   Full connection pack JSON-able array.
-	 * @return string Plain token (caller assembles into the URL).
+	 * @return string Plain token (caller assembles into the URL), or '' when
+	 *                the pack could not be encrypted (nothing is stored).
 	 */
 	public static function mint( $user_id, $uuid, array $pack ) {
-		$token = wp_generate_password( 48, false, false );
+		$token  = wp_generate_password( 48, false, false );
+		$sealed = AI_Site_Connector_Secret_Box::seal( $pack, self::seal_context( $token ) );
+		if ( '' === $sealed ) {
+			return '';
+		}
 		$key   = self::TRANSIENT_PRE . hash( 'sha256', $token );
 		$value = array(
-			'user_id'   => (int) $user_id,
-			'uuid'      => (string) $uuid,
-			'pack'      => $pack,
-			'minted_at' => time(),
+			'user_id'     => (int) $user_id,
+			'uuid'        => (string) $uuid,
+			'pack_sealed' => $sealed,
+			'minted_at'   => time(),
 		);
 		set_site_transient( $key, $value, self::TTL_SECONDS );
 
@@ -70,8 +78,19 @@ class AI_Site_Connector_Connection_Pack_Token {
 	}
 
 	/**
-	 * Delete every stored pack token (each holds a plaintext Application
-	 * Password). Used by uninstall.php (SEC-10).
+	 * Secret_Box context for one token's pack.
+	 *
+	 * @param string $token Plain token.
+	 * @return string
+	 */
+	private static function seal_context( $token ) {
+		return 'pack-token|' . (string) $token;
+	}
+
+	/**
+	 * Delete every stored pack token (each holds an encrypted Application
+	 * Password; rows from versions before SEC-11 hold it in plaintext).
+	 * Used by uninstall.php (SEC-10).
 	 *
 	 * set_site_transient() stores '_site_transient_*' rows in the options
 	 * table on single site and in sitemeta on multisite, so both are swept.
@@ -123,7 +142,7 @@ class AI_Site_Connector_Connection_Pack_Token {
 			return false;
 		}
 		$data = get_site_transient( self::TRANSIENT_PRE . hash( 'sha256', $token ) );
-		return is_array( $data ) && ! empty( $data['pack'] );
+		return is_array( $data ) && ! empty( $data['pack_sealed'] );
 	}
 
 	/**
@@ -165,7 +184,11 @@ class AI_Site_Connector_Connection_Pack_Token {
 		}
 		$key  = self::TRANSIENT_PRE . hash( 'sha256', $token );
 		$data = get_site_transient( $key );
-		if ( ! is_array( $data ) || empty( $data['pack'] ) ) {
+		if ( ! is_array( $data ) || empty( $data['pack_sealed'] ) ) {
+			return new WP_Error( 'pack_token_invalid', __( 'This download link has expired or already been used.', 'ai-site-connector' ), array( 'status' => 410 ) );
+		}
+		$pack = AI_Site_Connector_Secret_Box::open( $data['pack_sealed'], self::seal_context( $token ) );
+		if ( ! is_array( $pack ) ) {
 			return new WP_Error( 'pack_token_invalid', __( 'This download link has expired or already been used.', 'ai-site-connector' ), array( 'status' => 410 ) );
 		}
 		// Single-use claim: only the request whose delete actually removed the
@@ -184,6 +207,6 @@ class AI_Site_Connector_Connection_Pack_Token {
 				'meta'           => array( 'uuid' => isset( $data['uuid'] ) ? $data['uuid'] : '' ),
 			)
 		);
-		return $data['pack'];
+		return $pack;
 	}
 }

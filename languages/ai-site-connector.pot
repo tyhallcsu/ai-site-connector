@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T19:28:45+00:00\n"
+"POT-Creation-Date: 2026-12-05T22:07:39+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1509,6 +1509,11 @@ msgstr ""
 msgid "Export written: %1$s (%2$d bytes)."
 msgstr ""
 
+#. translators: 1: items written, 2: total attachments, 3: bytes written, 4: attachment ID to resume after.
+#, php-format
+msgid "Partial export written: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
+msgstr ""
+
 msgid "Invalid route."
 msgstr ""
 
@@ -1938,10 +1943,38 @@ msgstr ""
 msgid "A \"url\" parameter is required."
 msgstr ""
 
+msgid "A \"filename\" with an extension (e.g. hero.png) is required."
+msgstr ""
+
+msgid "Could not write the uploaded file to a temporary location."
+msgstr ""
+
+msgid "A \"data\" parameter with base64 file content is required."
+msgstr ""
+
+#. translators: %d: maximum size in bytes
+#, php-format
+msgid "The file is larger than the %d-byte upload limit."
+msgstr ""
+
+msgid "This server cannot decode base64 uploads (sodium is unavailable). Upload from a URL instead."
+msgstr ""
+
+msgid "\"data\" is not valid base64."
+msgstr ""
+
 msgid "Invalid \"post_id\"."
 msgstr ""
 
 msgid "You are not allowed to attach media to this post."
+msgstr ""
+
+msgid "Pass \"items\" (or \"attachment_id\" plus at least one field)."
+msgstr ""
+
+#. translators: %d: maximum number of items
+#, php-format
+msgid "At most %d items per call."
 msgstr ""
 
 msgid "First-run onboarding marked complete."

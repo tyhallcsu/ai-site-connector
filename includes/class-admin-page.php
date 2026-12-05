@@ -910,7 +910,7 @@ class AI_Site_Connector_Admin_Page {
 			<hr class="wp-header-end">
 
 			<?php if ( $flash ) : ?>
-				<div class="notice notice-<?php echo esc_attr( 'success' === $flash['type'] ? 'success' : 'error' ); ?>">
+				<div class="notice notice-<?php echo esc_attr( in_array( $flash['type'], array( 'success', 'warning' ), true ) ? $flash['type'] : 'error' ); ?>">
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
@@ -2952,7 +2952,8 @@ Do not commit the Application Password to git.</pre>
 		$kind = isset( $_POST['export_kind'] ) ? sanitize_key( wp_unslash( $_POST['export_kind'] ) ) : '';
 		switch ( $kind ) {
 			case 'media-manifest':
-				$data = AI_Site_Connector_Export::media_manifest();
+				// Every page, not just the first 1000 attachments (QAL-04).
+				$data = AI_Site_Connector_Export::media_manifest_all();
 				break;
 			case 'recent-changes':
 				$data = AI_Site_Connector_Export::recent_changes();
@@ -2965,9 +2966,16 @@ Do not commit the Application Password to git.</pre>
 				self::redirect_back( 'export' );
 		}
 
+		if ( is_wp_error( $data ) ) {
+			self::flash( $data->get_error_message(), 'error' );
+			self::redirect_back( 'export' );
+		}
+
 		$res = AI_Site_Connector_Export::write_to_disk( $kind, $data );
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
+		} elseif ( is_array( $data ) && isset( $data['complete'] ) && ! $data['complete'] ) {
+			self::flash( self::partial_export_message( $data, (int) $res['bytes'] ), 'warning', array( 'export_result' => $res ) );
 		} else {
 			self::flash(
 				sprintf(
@@ -2981,6 +2989,25 @@ Do not commit the Application Password to git.</pre>
 			);
 		}
 		self::redirect_back( 'export' );
+	}
+
+	/**
+	 * Flash text for a media manifest that stopped before the end of the
+	 * library (QAL-04).
+	 *
+	 * @param array $data  media_manifest_all() result.
+	 * @param int   $bytes Bytes written.
+	 * @return string
+	 */
+	public static function partial_export_message( array $data, $bytes ) {
+		return sprintf(
+			/* translators: 1: items written, 2: total attachments, 3: bytes written, 4: attachment ID to resume after. */
+			__( 'Partial export written: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d.', 'ai-site-connector' ),
+			(int) $data['count'],
+			(int) $data['total'],
+			(int) $bytes,
+			(int) $data['next_after_id']
+		);
 	}
 
 	public static function handle_export_audit_csv() {

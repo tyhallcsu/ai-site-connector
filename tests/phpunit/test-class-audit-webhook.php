@@ -348,4 +348,44 @@ class AuditWebhookTest extends TestCase {
 		$this->assertSame( 240, \AI_Site_Connector_Audit_Webhook::retry_delay( 3 ) );
 		$this->assertSame( 3600, \AI_Site_Connector_Audit_Webhook::retry_delay( 20 ) );
 	}
+
+	// --- SEC2-05: chat payloads carry audit text inert --------------------
+
+	private function hostile_row() {
+		$row          = $this->row( 7 );
+		$row->action  = 'route_scope_denied';
+		$row->message = 'Scope denied: route=/x <!channel> <https://evil.example.org|re-login> [re-login](https://evil.example.org) @everyone & more';
+		return $row;
+	}
+
+	public function test_slack_payload_escapes_control_sequences(): void {
+		$this->options['ai_site_connector_webhook_format'] = 'slack';
+		\AI_Site_Connector_Audit_Log::$rows[7]            = $this->hostile_row();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$all  = $body['text'] . $body['attachments'][0]['fallback'] . implode( '', array_column( $body['attachments'][0]['fields'], 'value' ) );
+		$this->assertStringNotContainsString( '<', $all );
+		$this->assertStringNotContainsString( '>', $all );
+		$this->assertStringContainsString( '&lt;!channel&gt;', $body['text'] );
+		$this->assertStringContainsString( '&lt;https://evil.example.org|re-login&gt;', $body['attachments'][0]['fields'][4]['value'] );
+		$this->assertStringContainsString( '&amp; more', $body['text'] );
+	}
+
+	public function test_discord_payload_disables_mentions_and_masked_links(): void {
+		$this->options['ai_site_connector_webhook_format'] = 'discord';
+		\AI_Site_Connector_Audit_Log::$rows[7]            = $this->hostile_row();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$this->assertSame( array( 'parse' => array() ), $body['allowed_mentions'] );
+		$this->assertStringNotContainsString( '[re-login](', $body['content'] );
+		$this->assertStringContainsString( '\\[re-login\\]\\(https\\://evil.example.org\\)', $body['content'] );
+		$this->assertStringContainsString( '\\@everyone', $body['content'] );
+	}
+
+	public function test_generic_payload_keeps_raw_text(): void {
+		\AI_Site_Connector_Audit_Log::$rows[7] = $this->hostile_row();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$this->assertSame( $this->hostile_row()->message, $body['row']['message'], 'generic JSON is data, not chat markup' );
+	}
 }

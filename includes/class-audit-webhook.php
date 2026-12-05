@@ -524,17 +524,27 @@ class AI_Site_Connector_Audit_Webhook {
 			$row->status ? $row->status : 'info',
 			$row->summary ? $row->summary : $row->message
 		);
+		// Audit rows carry caller-controlled text (e.g. the route a scoped
+		// credential was denied on). Chat receivers parse control syntax in
+		// that text: Slack turns <!channel> into a broadcast and <url|label>
+		// into a disguised link; Discord pings @everyone and renders
+		// [label](url) as a masked link. Escape it so it arrives inert.
 		switch ( $format ) {
 			case 'slack':
+				$text = self::slack_escape( $text );
 				return array( 'text' => $text, 'attachments' => array( array( 'fallback' => $text, 'fields' => array(
-					array( 'title' => 'Action',  'value' => $row->action,  'short' => true ),
-					array( 'title' => 'Status',  'value' => $row->status,  'short' => true ),
-					array( 'title' => 'Tool',    'value' => $row->tool,    'short' => true ),
-					array( 'title' => 'Site',    'value' => home_url(),    'short' => true ),
-					array( 'title' => 'Message', 'value' => $row->message ),
+					array( 'title' => 'Action',  'value' => self::slack_escape( $row->action ),  'short' => true ),
+					array( 'title' => 'Status',  'value' => self::slack_escape( $row->status ),  'short' => true ),
+					array( 'title' => 'Tool',    'value' => self::slack_escape( $row->tool ),    'short' => true ),
+					array( 'title' => 'Site',    'value' => self::slack_escape( home_url() ),    'short' => true ),
+					array( 'title' => 'Message', 'value' => self::slack_escape( $row->message ) ),
 				) ) ) );
 			case 'discord':
-				return array( 'content' => $text );
+				return array(
+					'content'          => self::discord_escape( $text ),
+					// Never ping anyone, whatever the content says.
+					'allowed_mentions' => array( 'parse' => array() ),
+				);
 			case 'datadog':
 				return array(
 					'ddsource'  => 'ai-site-connector',
@@ -548,6 +558,30 @@ class AI_Site_Connector_Audit_Webhook {
 			default:
 				return $base;
 		}
+	}
+
+	/**
+	 * Escape text for a Slack message: Slack's only control characters are
+	 * &, < and >, and escaping them disables <!channel>, <@user> and
+	 * <url|label> sequences.
+	 *
+	 * @param mixed $text Untrusted text.
+	 * @return string
+	 */
+	public static function slack_escape( $text ) {
+		return str_replace( array( '&', '<', '>' ), array( '&amp;', '&lt;', '&gt;' ), (string) $text );
+	}
+
+	/**
+	 * Escape text for a Discord message: backslash-escape Markdown so
+	 * [label](url) masked links, code spans and spoilers render literally.
+	 * Mentions are disabled separately with allowed_mentions.
+	 *
+	 * @param mixed $text Untrusted text.
+	 * @return string
+	 */
+	public static function discord_escape( $text ) {
+		return (string) preg_replace( '/([\\\\*_~`|\[\]()<>#@:])/', '\\\\$1', (string) $text );
 	}
 
 	public static function handle_save() {

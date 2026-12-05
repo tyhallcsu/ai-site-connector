@@ -1,14 +1,14 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 00:51 MST",
+  "updated": "2026-12-05 00:55 MST",
   "state": "Autonomous run: main green. Merged #180 #182 #185 #188 #186 #191. Landing the rest one at a time (resolve conflicts → review → CI → merge) because parallel gates kept racing main: queue #183 ci, #181 webhook, #189 perf, #184 auth, #187 compat, #190 formats, then surface. No release tagged.",
   "lanes": [
     {
       "id": "asc-auth",
       "what": "Wave 1: App Password + pack-token hardening (SEC-01, SEC-08, SEC-05, QA-12, QA-13, SEC-10, SEC-15)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #184 in review gate"
+      "status": "done",
+      "result": "PR #184 merged (69b3785), 7/7 done"
     },
     {
       "id": "asc-access",
@@ -137,7 +137,7 @@
       "value": 5,
       "evidence": "includes/class-admin-page.php:205 (ai_user_id from POST, only manage_options checked); includes/class-application-passwords.php:23 create_for_user and :120 rotate have no current_user_can('edit_user',$user_id); REST /credentials/rotate-password auth_admin only (class-rest-controller.php:1131)",
       "why": "On multisite a site admin has manage_options but not edit_user on the super admin, so they can mint or rotate the super admin's password and get it in plain text.",
-      "status": "running",
+      "status": "done",
       "rank": 1,
       "score": 70,
       "star": true,
@@ -407,7 +407,7 @@
       "value": 5,
       "evidence": "includes/class-connection-pack-token.php:79 consume() deletes on first GET; class-rest-controller.php:1117 route is GET __return_true",
       "why": "Slack/Teams/iMessage previews GET the URL when it's DMed, so the bot receives the plaintext password and the real recipient gets 410.",
-      "status": "running",
+      "status": "done",
       "rank": 19,
       "score": 55,
       "star": true,
@@ -497,7 +497,7 @@
       "value": 4,
       "evidence": "class-rest-controller.php:1131 route_rotate_password: no require_permission, no is_read_only, no check of current App Password uuid",
       "why": "A leaked admin agent credential can rotate the admin's other passwords (lockout) and mint new ones that outlive revocation of the original; read-only mode doesn't stop it.",
-      "status": "running",
+      "status": "done",
       "rank": 25,
       "score": 54,
       "star": true,
@@ -812,7 +812,7 @@
       "value": 4,
       "evidence": "includes/class-connection-pack-token.php:42-100 has no references in tests/",
       "why": "This public route hands out credentials; single-use, 410 and audit rows need regression coverage.",
-      "status": "running",
+      "status": "done",
       "rank": 46,
       "score": 39,
       "star": true,
@@ -1427,7 +1427,7 @@
       "value": 3,
       "evidence": "includes/class-connection-pack-token.php:84-89 get_site_transient then delete_site_transient is not atomic",
       "why": "Two concurrent requests can both read the pack before the delete, so the token is not strictly single-use.",
-      "status": "running",
+      "status": "done",
       "rank": 87,
       "score": 33,
       "star": true,
@@ -1442,7 +1442,7 @@
       "value": 3,
       "evidence": "connection-pack-token.php:52 uses set_site_transient (option '_site_transient_…' or sitemeta on multisite); uninstall.php:79 deletes only '_transient_ai_site_connector_pack_token_%'",
       "why": "Unused packs, which hold plaintext App Passwords, survive a wipe-on-uninstall.",
-      "status": "running",
+      "status": "done",
       "rank": 88,
       "score": 33,
       "star": true,
@@ -1457,7 +1457,7 @@
       "value": 3,
       "evidence": "class-plugin.php:138 require_https returns true when WP_DEBUG",
       "why": "Many production sites run WP_DEBUG; only the explicit AI_SITE_CONNECTOR_ALLOW_HTTP should allow HTTP.",
-      "status": "running",
+      "status": "done",
       "rank": 89,
       "score": 33,
       "star": true,
@@ -2777,6 +2777,11 @@
       "when": "2026-12-05",
       "what": "PR #181 merged: webhook never follows redirects, wp-config secret no longer rendered or copied to DB, batched delivery queue with backoff, cron behaviour fixed on WP 5.6/6.5 (QA-04, UX-03, PERF-05, QA-14).",
       "evidence": "merge a1da70a on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #184 merged: edit_user required on the target before mint/rotate/revoke, REST rotate refused when called with an App Password, link-preview-safe one-time pack links, atomic token consume, uninstall clears site-transient tokens, WP_DEBUG no longer allows HTTP minting (SEC-01, SEC-05, SEC-08, SEC-10, SEC-15, QA-12, QA-13).",
+      "evidence": "merge 69b3785 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

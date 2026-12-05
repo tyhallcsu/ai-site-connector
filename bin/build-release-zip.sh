@@ -38,7 +38,11 @@ VARIANT_EXCLUDES=()
 if [ "$WPORG" -eq 1 ]; then
 	BUILD_DIR="$ROOT_DIR/build/wporg"
 	ZIP_NAME="ai-site-connector-wporg-v${VERSION}.zip"
-	VARIANT_EXCLUDES=(--exclude='/includes/class-updater.php' --exclude='/includes/class-backup-manager.php')
+	VARIANT_EXCLUDES=(
+		--exclude='/includes/class-updater.php' --exclude='/includes/class-backup-manager.php'
+		--exclude='/scripts/' --exclude='/examples/' --exclude='/docs/'
+		--exclude='/README.md' --exclude='/CHANGELOG.md' --exclude='/SECURITY.md'
+	)
 fi
 STAGE_DIR="$BUILD_DIR/ai-site-connector"
 ZIP_PATH="$BUILD_DIR/$ZIP_NAME"
@@ -112,6 +116,12 @@ rsync -a \
 	--exclude='/docs/development/' \
 	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
+
+# WordPress.org supplies translations and updates itself. Transform the staging
+# tree only, so the GitHub release keeps its translation loader and update docs.
+if [ "$WPORG" -eq 1 ]; then
+	python3 "$ROOT_DIR/bin/prepare-wporg.py" "$STAGE_DIR"
+fi
 
 # Byte-reproducible archive (#101): the same commit gives the same sha256 on
 # any machine, so a published asset can be checked by rebuilding its tag.

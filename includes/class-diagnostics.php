@@ -848,14 +848,21 @@ class AI_Site_Connector_Diagnostics {
 	 *     additional_sources: [{ source, match_type }] }
 	 * `total`, `limit`, `offset`, `next_offset` all count stored redirects.
 	 *
-	 * @param array $args { limit?: int (1..1000, default 500), offset?: int }
-	 * @return array
+	 * Pass after_id=0 to start keyset paging without COUNT/OFFSET queries;
+	 * continue with next_after_id. In this mode total and next_offset are null.
+	 *
+	 * @param array $args { limit?: int (1..1000, default 500), offset?: int, after_id?: int }
+	 * @return array|WP_Error
 	 */
 	public static function redirects( $args = array() ) {
 		global $wpdb;
 
-		$limit  = isset( $args['limit'] ) && (int) $args['limit'] > 0 ? min( self::REDIRECTS_MAX_LIMIT, (int) $args['limit'] ) : 500;
-		$offset = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
+		$limit    = isset( $args['limit'] ) && (int) $args['limit'] > 0 ? min( self::REDIRECTS_MAX_LIMIT, (int) $args['limit'] ) : 500;
+		$offset   = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
+		$after_id = isset( $args['after_id'] ) ? (int) $args['after_id'] : null;
+		if ( null !== $after_id && ( $after_id < 0 || $offset > 0 ) ) {
+			return new WP_Error( 'ai_site_connector_invalid_pagination', 'after_id must be nonnegative and cannot be combined with offset.', array( 'status' => 400 ) );
+		}
 
 		$by_slug = array_flip( array_map( array( __CLASS__, 'slug_from_file' ), self::active_plugin_files() ) );
 
@@ -875,22 +882,23 @@ class AI_Site_Connector_Diagnostics {
 
 		$detected    = 'none';
 		$rows        = array();
-		$total       = 0;
+		$total       = null === $after_id ? 0 : null;
+		$has_more    = false;
 		$unavailable = array();
 		$fallback    = null;
 		foreach ( $present as $plugin ) {
 			switch ( $plugin ) {
 				case 'rankmath':
-					$res = self::redirects_rankmath( $wpdb, $limit, $offset );
+					$res = self::redirects_rankmath( $wpdb, $limit, $offset, $after_id );
 					break;
 				case 'redirection':
-					$res = self::redirects_redirection( $wpdb, $limit, $offset );
+					$res = self::redirects_redirection( $wpdb, $limit, $offset, $after_id );
 					break;
 				case 'aioseo':
-					$res = self::redirects_aioseo( $wpdb, $limit, $offset );
+					$res = self::redirects_aioseo( $wpdb, $limit, $offset, $after_id );
 					break;
 				case 'yoast_premium':
-					$res = self::redirects_yoast_premium( $limit, $offset );
+					$res = self::redirects_yoast_premium( $limit, $offset, $after_id );
 					break;
 				default:
 					$res = null;
@@ -899,7 +907,7 @@ class AI_Site_Connector_Diagnostics {
 				$unavailable[] = $plugin;
 				continue;
 			}
-			if ( 0 === $res['total'] ) {
+			if ( ! $res['has_rows'] ) {
 				// An empty leftover table must not hide another plugin's data.
 				if ( null === $fallback ) {
 					$fallback = array( $plugin, $res );
@@ -913,7 +921,9 @@ class AI_Site_Connector_Diagnostics {
 			list( $detected, $res ) = $fallback;
 			$rows                   = $res['rows'];
 			$total                  = $res['total'];
+			$has_more               = $res['has_more'];
 		}
+		$last = $rows ? end( $rows ) : null;
 
 		return array(
 			'generated_at'     => gmdate( 'c' ),
@@ -924,7 +934,9 @@ class AI_Site_Connector_Diagnostics {
 			'count'            => count( $rows ),
 			'limit'            => $limit,
 			'offset'           => $offset,
-			'next_offset'      => $offset + count( $rows ) < $total ? $offset + count( $rows ) : null,
+			'next_offset'      => null === $after_id && $has_more ? $offset + count( $rows ) : null,
+			'after_id'         => $after_id,
+			'next_after_id'    => $has_more && $last ? $last['id'] : null,
 			'redirects'        => $rows,
 		);
 	}
@@ -947,20 +959,45 @@ class AI_Site_Connector_Diagnostics {
 		);
 	}
 
-	private static function redirects_rankmath( $wpdb, $limit, $offset ) {
+	/**
+	 * Read a bounded page from a known plugin table. Columns are fixed by the
+	 * adapters below, never supplied by request input.
+	 */
+	private static function redirects_table_page( $wpdb, $table, $columns, $limit, $offset, $after_id ) {
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( null !== $after_id ) {
+			$rows = (array) $wpdb->get_results(
+				$wpdb->prepare( "SELECT {$columns} FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d", $after_id, $limit + 1 ),
+				ARRAY_A
+			);
+			// An exhausted cursor must stay on its plugin rather than falling
+			// through to a different populated plugin. This indexed probe also
+			// distinguishes an empty leftover table without counting every row.
+			$has_rows = ! empty( $rows ) || null !== $wpdb->get_var( "SELECT id FROM {$table} ORDER BY id ASC LIMIT 1" );
+			$total    = null;
+			$has_more = count( $rows ) > $limit;
+			$rows     = array_slice( $rows, 0, $limit );
+		} else {
+			$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+			$rows  = (array) $wpdb->get_results(
+				$wpdb->prepare( "SELECT {$columns} FROM {$table} ORDER BY id ASC LIMIT %d OFFSET %d", $limit, $offset ),
+				ARRAY_A
+			);
+			$has_rows = $total > 0;
+			$has_more = $offset + count( $rows ) < $total;
+		}
+		// phpcs:enable
+		return array( 'rows' => $rows, 'total' => $total, 'has_rows' => $has_rows, 'has_more' => $has_more );
+	}
+
+	private static function redirects_rankmath( $wpdb, $limit, $offset, $after_id ) {
 		$table = $wpdb->prefix . 'rank_math_redirections';
 		if ( ! self::table_exists( $wpdb, $table ) ) {
 			return null;
 		}
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
-		$rows  = $wpdb->get_results(
-			$wpdb->prepare( "SELECT id, sources, url_to, header_code, status FROM {$table} ORDER BY id ASC LIMIT %d OFFSET %d", $limit, $offset ),
-			ARRAY_A
-		);
-		// phpcs:enable
+		$page = self::redirects_table_page( $wpdb, $table, 'id, sources, url_to, header_code, status', $limit, $offset, $after_id );
 		$out = array();
-		foreach ( (array) $rows as $row ) {
+		foreach ( $page['rows'] as $row ) {
 			// `sources` is a serialized list of { pattern, comparison }. The
 			// first is the primary source; the rest go in additional_sources
 			// so one stored redirect stays one row (pagination stays exact).
@@ -989,26 +1026,18 @@ class AI_Site_Connector_Diagnostics {
 				$parsed
 			);
 		}
-		return array(
-			'rows'  => $out,
-			'total' => $total,
-		);
+		$page['rows'] = $out;
+		return $page;
 	}
 
-	private static function redirects_redirection( $wpdb, $limit, $offset ) {
+	private static function redirects_redirection( $wpdb, $limit, $offset, $after_id ) {
 		$table = $wpdb->prefix . 'redirection_items';
 		if ( ! self::table_exists( $wpdb, $table ) ) {
 			return null;
 		}
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
-		$rows  = $wpdb->get_results(
-			$wpdb->prepare( "SELECT * FROM {$table} ORDER BY id ASC LIMIT %d OFFSET %d", $limit, $offset ),
-			ARRAY_A
-		);
-		// phpcs:enable
+		$page = self::redirects_table_page( $wpdb, $table, 'id, url, action_data, action_code, regex, match_type, status', $limit, $offset, $after_id );
 		$out = array();
-		foreach ( (array) $rows as $row ) {
+		foreach ( $page['rows'] as $row ) {
 			$out[] = self::redirect_row(
 				$row['id'],
 				isset( $row['url'] ) ? $row['url'] : '',
@@ -1021,26 +1050,18 @@ class AI_Site_Connector_Diagnostics {
 				'redirection'
 			);
 		}
-		return array(
-			'rows'  => $out,
-			'total' => $total,
-		);
+		$page['rows'] = $out;
+		return $page;
 	}
 
-	private static function redirects_aioseo( $wpdb, $limit, $offset ) {
+	private static function redirects_aioseo( $wpdb, $limit, $offset, $after_id ) {
 		$table = $wpdb->prefix . 'aioseo_redirects';
 		if ( ! self::table_exists( $wpdb, $table ) ) {
 			return null;
 		}
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
-		$rows  = $wpdb->get_results(
-			$wpdb->prepare( "SELECT * FROM {$table} ORDER BY id ASC LIMIT %d OFFSET %d", $limit, $offset ),
-			ARRAY_A
-		);
-		// phpcs:enable
+		$page = self::redirects_table_page( $wpdb, $table, 'id, source_url, target_url, type, regex, enabled', $limit, $offset, $after_id );
 		$out = array();
-		foreach ( (array) $rows as $row ) {
+		foreach ( $page['rows'] as $row ) {
 			$out[] = self::redirect_row(
 				isset( $row['id'] ) ? $row['id'] : 0,
 				isset( $row['source_url'] ) ? $row['source_url'] : '',
@@ -1051,13 +1072,11 @@ class AI_Site_Connector_Diagnostics {
 				'aioseo'
 			);
 		}
-		return array(
-			'rows'  => $out,
-			'total' => $total,
-		);
+		$page['rows'] = $out;
+		return $page;
 	}
 
-	private static function redirects_yoast_premium( $limit, $offset ) {
+	private static function redirects_yoast_premium( $limit, $offset, $after_id ) {
 		// Yoast Premium keeps redirects in wp_options keyed by origin. The
 		// shape is undocumented and varies by version; return null (try the
 		// next plugin) rather than misrepresent an unrecognised shape.
@@ -1082,9 +1101,12 @@ class AI_Site_Connector_Diagnostics {
 				'yoast_premium'
 			);
 		}
+		$start = null === $after_id ? $offset : $after_id;
 		return array(
-			'rows'  => array_slice( $all, $offset, $limit ),
-			'total' => count( $all ),
+			'rows'     => array_slice( $all, $start, $limit ),
+			'total'    => null === $after_id ? count( $all ) : null,
+			'has_rows' => ! empty( $all ),
+			'has_more' => $start + $limit < count( $all ),
 		);
 	}
 

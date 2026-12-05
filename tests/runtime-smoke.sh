@@ -674,8 +674,8 @@ $table_still = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $wp
 $role_still  = (bool) get_role( "ai_site_operator" );
 if ( $table_still ) { fwrite( STDERR, "uninstall.php did not drop the audit table\n" ); exit( 1 ); }
 if ( $role_still )  { fwrite( STDERR, "uninstall.php did not remove the operator role\n" ); exit( 1 ); }
-// WP < 6.x leaves a stale alloptions copy when update_option() flips an
-// option from autoload yes to no (the webhook queue does), so read fresh.
+// WP < 6.x keeps a stale alloptions copy when update_option() turns
+// autoload off (mint() re-queues the webhook row), so read the database.
 wp_cache_delete( "alloptions", "options" );
 foreach ( array_keys( $seeded ) as $name ) {
 	wp_cache_delete( $name, "options" );

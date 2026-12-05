@@ -26,11 +26,18 @@ class AI_Site_Connector_Cache {
 	 * Run the multi-layer purge. Safe to call from REST, CLI, admin-post.
 	 *
 	 * @param array $opts {
-	 *     @type bool $object  Flush WP object cache (default true).
+	 *     @type bool $object  Clear safe WP object cache scope (default true).
+	 *     @type bool $object_global Explicitly allow a full persistent object-cache flush (default false).
 	 *     @type bool $rocket  Try WP Rocket (default true).
 	 *     @type bool $litespeed Try LiteSpeed (default true).
 	 *     @type bool $w3tc    Try W3 Total Cache (default true).
 	 *     @type bool $elementor Try Elementor file cache (default true).
+	 *     @type bool $siteground Try SiteGround Speed Optimizer (default true).
+	 *     @type bool $super_cache Try WP Super Cache (default true).
+	 *     @type bool $breeze Try Breeze page/minification/Varnish caches (default true).
+	 *     @type bool $nginx_helper Try Nginx Helper (default true).
+	 *     @type bool $kinsta Try Kinsta page cache (default true).
+	 *     @type bool $wp_engine Try WP Engine page cache (default true).
 	 *     @type bool $cloudflare Try Cloudflare (default true — but only fires when zone/token configured).
 	 * }
 	 * @return array { success, purged, skipped, warnings }
@@ -39,12 +46,19 @@ class AI_Site_Connector_Cache {
 		$opts = wp_parse_args(
 			$opts,
 			array(
-				'object'     => true,
-				'rocket'     => true,
-				'litespeed'  => true,
-				'w3tc'       => true,
-				'elementor'  => true,
-				'cloudflare' => true,
+				'object'         => true,
+				'object_global'  => false,
+				'rocket'         => true,
+				'litespeed'      => true,
+				'w3tc'           => true,
+				'elementor'      => true,
+				'cloudflare'     => true,
+				'siteground'     => true,
+				'super_cache'    => true,
+				'breeze'         => true,
+				'nginx_helper'   => true,
+				'kinsta'         => true,
+				'wp_engine'      => true,
 			)
 		);
 
@@ -56,18 +70,23 @@ class AI_Site_Connector_Cache {
 		);
 
 		if ( $opts['object'] ) {
-			$ok = false;
-			if ( function_exists( 'wp_cache_flush' ) ) {
-				$ok = (bool) wp_cache_flush();
-			}
-			if ( $ok ) {
-				$report['purged'][] = 'object_cache';
+			$ok    = false;
+			$layer = 'object_cache';
+			if ( true === $opts['object_global'] || ! wp_using_ext_object_cache() ) {
+				$ok = wp_cache_flush();
+			} elseif ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_runtime' ) && function_exists( 'wp_cache_flush_runtime' ) ) {
+				// Core polyfills may flush everything: the feature check is essential.
+				$layer = 'object_cache_runtime';
+				$ok    = wp_cache_flush_runtime();
+				$report['warnings'][] = 'Only runtime object cache was cleared; persistent entries were preserved. Set object_global=true only if flushing every site sharing this cache is intended.';
 			} else {
-				// Built-in WP object cache flush always returns true on a
-				// healthy install; failures here usually mean a persistent
-				// object cache (Redis/Memcached) wasn't reachable.
-				$report['skipped'][] = 'object_cache';
-				$report['warnings'][] = 'wp_cache_flush() returned false — persistent object cache may not be reachable.';
+				$report['warnings'][] = 'Persistent object cache was preserved because a safe runtime flush is unavailable. Set object_global=true only if flushing every site sharing this cache is intended.';
+			}
+			$report[ $ok ? 'purged' : 'skipped' ][] = $layer;
+			if ( ! $ok && empty( $report['warnings'] ) ) {
+				$report['warnings'][] = 'Object cache flush returned false.';
+			} elseif ( ! $ok && 'object_cache_runtime' === $layer ) {
+				$report['warnings'][] = 'Runtime object cache flush returned false.';
 			}
 		} else {
 			$report['skipped'][] = 'object_cache';
@@ -86,27 +105,31 @@ class AI_Site_Connector_Cache {
 		}
 
 		if ( $opts['litespeed'] ) {
-			$done = false;
-			if ( class_exists( 'LiteSpeed_Cache_API' ) && method_exists( 'LiteSpeed_Cache_API', 'purge_all' ) ) {
-				LiteSpeed_Cache_API::purge_all();
-				$done = true;
-			} elseif ( class_exists( '\LiteSpeed\Purge' ) && method_exists( '\LiteSpeed\Purge', 'purge_all' ) ) {
-				\LiteSpeed\Purge::purge_all();
-				$done = true;
-			} elseif ( has_action( 'litespeed_purge_all' ) ) {
-				do_action( 'litespeed_purge_all' );
-				$done = true;
+			// The broad purge_all API can also flush shared Redis/Memcached.
+			$callback = array( '\\LiteSpeed\\Purge', 'purge_all_lscache' );
+			if ( $opts['object'] && true === $opts['object_global'] ) {
+				if ( is_callable( array( 'LiteSpeed_Cache_API', 'purge_all' ) ) ) {
+					$callback = array( 'LiteSpeed_Cache_API', 'purge_all' );
+				} elseif ( is_callable( array( '\\LiteSpeed\\Purge', 'purge_all' ) ) ) {
+					$callback = array( '\\LiteSpeed\\Purge', 'purge_all' );
+				} elseif ( false !== has_action( 'litespeed_purge_all' ) ) {
+					$callback = static function () { do_action( 'litespeed_purge_all' ); };
+				}
 			}
-			$report[ $done ? 'purged' : 'skipped' ][] = 'litespeed';
+			if ( ! is_callable( $callback ) && ( class_exists( 'LiteSpeed_Cache_API' ) || false !== has_action( 'litespeed_purge_all' ) ) ) {
+				$report['warnings'][] = 'LiteSpeed purge skipped: this version has no safe page-cache API. A broad purge requires object=true and object_global=true.';
+			}
+			self::purge_adapter( 'litespeed', $callback, array(), $report );
 		}
 
 		if ( $opts['w3tc'] ) {
-			if ( function_exists( 'w3tc_flush_all' ) ) {
-				w3tc_flush_all();
-				$report['purged'][] = 'w3_total_cache';
-			} else {
-				$report['skipped'][] = 'w3_total_cache';
+			// Keep object storage under the object_global opt-in, even when W3TC
+			// is installed. Its flush_all routine also clears object/database caches.
+			$callback = $opts['object'] && true === $opts['object_global'] ? 'w3tc_flush_all' : 'w3tc_flush_posts';
+			if ( ! is_callable( $callback ) && 'w3tc_flush_posts' === $callback ) {
+				$callback = 'w3tc_pgcache_flush';
 			}
+			self::purge_adapter( 'w3_total_cache', $callback, array(), $report );
 		}
 
 		if ( $opts['elementor'] ) {
@@ -124,6 +147,48 @@ class AI_Site_Connector_Cache {
 				}
 			}
 			$report[ $done ? 'purged' : 'skipped' ][] = 'elementor';
+		}
+
+		if ( $opts['siteground'] ) {
+			self::purge_adapter( 'siteground', 'sg_cachepress_purge_cache', array(), $report );
+		}
+		if ( $opts['super_cache'] ) {
+			self::purge_adapter( 'wp_super_cache', 'wp_cache_clear_cache', array( is_multisite() ? get_current_blog_id() : 0 ), $report );
+		}
+		if ( $opts['breeze'] ) {
+			// Breeze's all-cache hook also flushes shared object storage. Use its
+			// page/minification and Varnish APIs without that side effect.
+			$callback = is_callable( array( 'Breeze_PurgeCache', 'breeze_cache_flush' ) ) ? static function () {
+				$result = Breeze_PurgeCache::breeze_cache_flush( true, false, true );
+				if ( false === $result || is_wp_error( $result ) ) {
+					return $result;
+				}
+				if ( is_callable( array( 'Breeze_MinificationCache', 'clear_minification' ) ) ) {
+					Breeze_MinificationCache::clear_minification( is_multisite() ? get_current_blog_id() : null );
+				}
+				if ( class_exists( 'Breeze_PurgeVarnish' ) ) {
+					$varnish = new Breeze_PurgeVarnish();
+					if ( is_callable( array( $varnish, 'purge_cache' ) ) ) {
+						return $varnish->purge_cache( home_url( '/?breeze' ) );
+					}
+				}
+				return $result;
+			} : null;
+			self::purge_adapter( 'breeze', $callback, array(), $report );
+		}
+		if ( $opts['nginx_helper'] ) {
+			$callback = false !== has_action( 'rt_nginx_helper_purge_all' ) ? static function () {
+				do_action( 'rt_nginx_helper_purge_all' );
+			} : null;
+			self::purge_adapter( 'nginx_helper', $callback, array(), $report );
+		}
+		if ( $opts['kinsta'] ) {
+			// purge_complete_caches() also flushes Redis; request only page cache.
+			$purger = $GLOBALS['kinsta_cache']->kinsta_cache_purge ?? null;
+			self::purge_adapter( 'kinsta', array( $purger, 'purge_complete_site_cache' ), array(), $report );
+		}
+		if ( $opts['wp_engine'] ) {
+			self::purge_adapter( 'wp_engine', array( 'WpeCommon', 'purge_varnish_cache' ), array(), $report );
 		}
 
 		if ( $opts['cloudflare'] ) {
@@ -154,6 +219,32 @@ class AI_Site_Connector_Cache {
 		);
 
 		return $report;
+	}
+
+	/**
+	 * Invoke an installed host adapter and retain explicit failures in the report.
+	 * Void APIs and action hooks acknowledge dispatch, not edge-cache freshness.
+	 */
+	private static function purge_adapter( $layer, $callback, $args, &$report ) {
+		if ( ! is_callable( $callback ) ) {
+			$report['skipped'][] = $layer;
+			return;
+		}
+		try {
+			$result = call_user_func_array( $callback, $args );
+			if ( false === $result || is_wp_error( $result ) ) {
+				throw new \RuntimeException( 'Purge API reported failure.' );
+			}
+			if ( is_array( $result ) && isset( $result['response']['code'] ) && ( $result['response']['code'] < 200 || $result['response']['code'] >= 300 ) ) {
+				throw new \RuntimeException( 'Purge API returned a non-success HTTP status.' );
+			}
+			$report['purged'][] = $layer;
+		} catch ( \Throwable $e ) {
+			// Third-party exception messages may contain credentials or paths.
+			$report['success']    = false;
+			$report['skipped'][]  = $layer;
+			$report['warnings'][] = $layer . ': purge failed; check the cache provider logs.';
+		}
 	}
 
 	/**

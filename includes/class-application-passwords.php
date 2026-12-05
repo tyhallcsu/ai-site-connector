@@ -105,6 +105,9 @@ class AI_Site_Connector_Application_Passwords {
 		if ( ! $user ) {
 			return new WP_Error( 'invalid_user', __( 'User not found.', 'ai-site-connector' ) );
 		}
+		if ( function_exists( 'wp_is_application_passwords_available_for_user' ) && ! wp_is_application_passwords_available_for_user( $user ) ) {
+			return self::unavailable_error( $user );
+		}
 		$app_name = sanitize_text_field( $app_name );
 		if ( empty( $app_name ) ) {
 			return new WP_Error( 'invalid_name', __( 'Application Password name is required.', 'ai-site-connector' ) );
@@ -279,13 +282,14 @@ class AI_Site_Connector_Application_Passwords {
 	 * Application Passwords are unavailable: name the confirmed cause and
 	 * its fix when known (#133), otherwise the generic message.
 	 *
+	 * @param WP_User|null $user Optional target for per-user restrictions.
 	 * @return WP_Error
 	 */
-	private static function unavailable_error() {
-		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker();
+	private static function unavailable_error( $user = null ) {
+		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker( $user );
 		if ( $blocker ) {
 			return new WP_Error( 'app_passwords_unavailable', $blocker['message'] . ' ' . $blocker['fix'], array( 'blocked_by' => $blocker['source'] ) );
 		}
-		return new WP_Error( 'app_passwords_unavailable', __( 'Application Passwords are not available on this site.', 'ai-site-connector' ) );
+		return new WP_Error( 'app_passwords_unavailable', $user ? __( 'Application Passwords are not available for this user.', 'ai-site-connector' ) : __( 'Application Passwords are not available on this site.', 'ai-site-connector' ) );
 	}
 }

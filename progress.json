@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 00:17 MST",
+  "updated": "2026-12-05 00:18 MST",
   "state": "Tyler picked P0+P1 then all Tier 1-4 (100 items). Wave 1: 10 lanes running (7 Claude workers, 3 Codex). Wave 2 (formats, surface) starts after wave 1 merges. Items needing Tyler are skipped and listed as questions. No release is tagged or published.",
   "lanes": [
     {
@@ -57,7 +57,7 @@
       "what": "Wave 1: CI matrix, PHPStan, Plugin Check (COMPAT-01, QA-07, QA-08, QA-09, QA-10, DIST-05, API-17)",
       "account": "Codex",
       "status": "running",
-      "result": "PR #183 (Codex) in review gate"
+      "result": "PR #183: Plugin Check job red; Codex making it report-only + fixing cheap findings"
     },
     {
       "id": "asc-compat",
@@ -70,8 +70,8 @@
       "id": "asc-admin",
       "what": "Wave 1: Admin UX + API Explorer (UX-02, UX-04, UX-16, UX-12, UX-17, UX-23, UX-28, UX-18, UX-05, UX-13)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #185 in review gate"
+      "status": "done",
+      "result": "PR #185 merged (2599989), 10/10 done"
     },
     {
       "id": "asc-formats",
@@ -282,7 +282,7 @@
       "value": 5,
       "evidence": "includes/class-admin-page.php:403 strtotime($raw) under WP's forced UTC default tz; field at :1008 has no timezone hint",
       "why": "On a UTC-7 site a password set to expire at 17:00 actually expires at 10:00 local; parse with wp_timezone() (DateTimeImmutable) and show the timezone next to the field.",
-      "status": "running",
+      "status": "done",
       "rank": 11,
       "score": 60,
       "star": true,
@@ -612,7 +612,7 @@
       "value": 4,
       "evidence": "includes/class-admin-page.php:1331 picks methods[0] when GET is absent (e.g. /cache/purge, /content/update, /mcp); no confirmation; class-api-explorer.php:122 allows DELETE/PUT/PATCH",
       "why": "One click on a POST-only plugin route runs a real action (cache purge, sideload) as the admin; default to GET-only, or require a method picker plus a confirm for non-GET.",
-      "status": "running",
+      "status": "done",
       "rank": 33,
       "score": 49,
       "star": true,
@@ -837,7 +837,7 @@
       "value": 4,
       "evidence": "includes/class-onboarding.php:44-56 only queries role=AI Site Operator and checks the first user's passwords only",
       "why": "A user created via the Wizard as Editor or Author never counts as done, so the checklist sticks at 2/5; use list_candidate_users() and check any password.",
-      "status": "running",
+      "status": "done",
       "rank": 48,
       "score": 39,
       "star": true,
@@ -852,7 +852,7 @@
       "value": 4,
       "evidence": "includes/class-admin-page.php:194-196 redirect_back('wizard'); credentials select at :997-1002 has no preselection",
       "why": "Saves a step and a wrong-user mistake in the core setup flow.",
-      "status": "running",
+      "status": "done",
       "rank": 49,
       "score": 39,
       "star": true,
@@ -1092,7 +1092,7 @@
       "value": 4,
       "evidence": "includes/class-api-explorer.php:52-95 lists routes like /export/page/(?P<id>[\\d]+); admin-page.php:1329 sends the raw pattern",
       "why": "Every parameterised route returns rest_no_route; add path-param inputs (and the body textarea the ajax handler already supports at :117) or hide Try-it for templated routes.",
-      "status": "running",
+      "status": "done",
       "rank": 65,
       "score": 34,
       "star": true,
@@ -1152,7 +1152,7 @@
       "value": 4,
       "evidence": "includes/class-onboarding.php:157-171 step 5 done = has_password, same as step 4; LAST_REQUEST_OPTION exists (admin-page.php:1878)",
       "why": "Make the final step 'first successful agent request received' (from last_request) so onboarding confirms an actual end-to-end connection.",
-      "status": "running",
+      "status": "done",
       "rank": 69,
       "score": 34,
       "star": true,
@@ -1167,7 +1167,7 @@
       "value": 4,
       "evidence": "includes/class-admin-page.php:1052 columns: Name/UUID/Created/Last used/Usage/Action only",
       "why": "Admins can't see which passwords are restricted or about to expire without running Access Preview one password at a time.",
-      "status": "running",
+      "status": "done",
       "rank": 70,
       "score": 34,
       "star": true,
@@ -1557,7 +1557,7 @@
       "value": 3,
       "evidence": "includes/class-admin-page.php:466-479 vs 249-268",
       "why": "Inconsistent: a rotated password is never verified and can't be handed off via the single-use link; reuse the same post-mint path.",
-      "status": "running",
+      "status": "done",
       "rank": 96,
       "score": 33,
       "star": true,
@@ -1587,7 +1587,7 @@
       "value": 3,
       "evidence": "includes/class-admin-page.php:807 AI_Site_Connector_Updater::ensure_check() before output",
       "why": "A slow or blocked GitHub API stalls the plugin's landing page; defer it to async/AJAX or rely on cron.",
-      "status": "running",
+      "status": "done",
       "rank": 98,
       "score": 33,
       "star": true,
@@ -1602,7 +1602,7 @@
       "value": 3,
       "evidence": "includes/class-admin-page.php:1991 Permissions::can() for the current user; class-api-explorer.php:151 dispatches as the admin",
       "why": "Admins misread 'Allowed' as what the agent can do; label it clearly and link to Access Preview for a chosen credential.",
-      "status": "running",
+      "status": "done",
       "rank": 99,
       "score": 33,
       "star": true,
@@ -2742,6 +2742,11 @@
       "when": "2026-12-05",
       "what": "PR #182 merged: contributors no longer see others' drafts; Read content switch enforced on REST + MCP reads; App Password scopes/IP/expiry enforced over XML-RPC; scope path boundary; XFF rightmost hop; last_request_at throttled; invalid CIDRs rejected (API-01, SEC-04, SEC-07, SEC-09, SEC-16, PERF-02, UX-01).",
       "evidence": "merge 2a534ad on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #185 merged: expiry in site timezone, API Explorer confirms writes and fills regex routes, wizard/onboarding fixes, rotate pre-flight, no GitHub call on Overview render, credentials show scopes/IP/expiry (UX-02, UX-04, UX-05, UX-12, UX-13, UX-16, UX-17, UX-18, UX-23, UX-28).",
+      "evidence": "merge 2599989 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

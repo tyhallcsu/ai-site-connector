@@ -29,21 +29,29 @@ for path in sys.argv[1:]:
         prev = old.get(it["id"], {})
         it["status"] = prev.get("status", "proposed")
         items[it["id"]] = it
-    s = re.search(r"SUMMARY:\s*(.+?)(?:\n\s*\n|\n\d\.|\n```)", text, re.S)
+    s = re.search(r"SUMMARY:\s*(.+?)```json", text, re.S)
     lane = re.sub(r"-\d+$", "", next(iter(json.loads(m.group(1))))["id"])
     if s:
-        data.setdefault("review_summaries", {})[lane] = " ".join(s.group(1).split())
+        data.setdefault("review_summaries", {})[lane] = " ".join(s.group(1).split())[:1200]
 
 
 def score(i):
     return SEV.get(i.get("severity"), 0) + 6 * int(i.get("value", 0)) - EFF.get(i.get("effort"), 5)
 
 
-ranked = sorted(items.values(), key=lambda i: (-score(i), i["id"]))
+dups = data.get("duplicates", {})  # {"dup_id": "kept_id"}
+for dup, kept in dups.items():
+    if dup in items:
+        items[dup]["status"] = "duplicate"
+        if not items[dup].get("why", "").startswith("Duplicate"):
+            items[dup]["why"] = f"Duplicate of {kept}. " + items[dup].get("why", "")
+live = sorted((i for i in items.values() if i.get("status") != "duplicate"),
+              key=lambda i: (-score(i), i["id"]))
+ranked = live + [i for i in items.values() if i.get("status") == "duplicate"]
 for n, i in enumerate(ranked, 1):
-    i["rank"] = n
+    i["rank"] = n if i.get("status") != "duplicate" else ""
     i["score"] = score(i)
-    i["star"] = n <= 100
+    i["star"] = i.get("status") != "duplicate" and n <= 100
 data["backlog"] = ranked
 P.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 print(f"{len(ranked)} items, {sum(i['star'] for i in ranked)} starred")

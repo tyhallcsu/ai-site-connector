@@ -255,6 +255,13 @@ class AI_Site_Connector_URL_Resolver {
 		if ( ! in_array( $post->post_type, self::post_types(), true ) ) {
 			return false;
 		}
+		// An attached file is only as readable as its parent (core REST and
+		// AI_Site_Connector_Export::can_read_attachment): an attachment of a
+		// draft the caller cannot read must not leak its title, link or parent ID.
+		$parent = (int) $post->post_parent;
+		if ( 'attachment' === $post->post_type && $parent > 0 && get_post( $parent ) ) {
+			return current_user_can( 'read_post', $parent );
+		}
 		if ( 'publish' === $post->post_status || ( 'inherit' === $post->post_status && 'attachment' === $post->post_type ) ) {
 			$type = get_post_type_object( $post->post_type );
 			if ( $type && ! empty( $type->public ) && '' === $post->post_password ) {

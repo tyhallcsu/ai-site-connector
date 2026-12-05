@@ -330,7 +330,7 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | `GET /content/snapshots/<id>`         | Authenticated, `edit_post` on the post                          | Snapshot summaries (no stored values). |
 | `POST /cache/purge`                   | Authenticated, `manage_options` + `purge_cache` permission       | Flushes WP object cache, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare (when configured). Returns `{success, purged[], skipped[], warnings[]}`. |
 | `POST /media/sideload`                | Authenticated, `upload_files` + `upload_media` permission        | URL-sideload only (no base64, no multipart). Validates mime via `wp_handle_sideload`, blocks internal/loopback/link-local hosts (v0.9.0+). Sets title/alt/caption/description, optional featured image and Yoast/Rank Math social-image meta. |
-| `POST /credentials/rotate-password`   | Authenticated, `manage_options`                                  | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
+| `POST /credentials/rotate-password`   | Authenticated, `manage_options` + `edit_user` on the target; refused for Application Password auth and in read-only mode | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
 
 ### MCP, discovery, and connection-pack download
 
@@ -338,7 +338,8 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | ----------------------------------------- | ------------------------------------------------- | ------- |
 | `POST /mcp`                               | Authenticated; per-tool permission gates apply (incl. `write_content` for `wp_create_post` / `wp_update_post`) | JSON-RPC 2.0 MCP transport (`initialize`, `tools/list`, `tools/call`, `ping`). Disable with `define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true )`. See [`examples/mcp-server/`](examples/mcp-server/) for the bundled stdio adapter. |
 | `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry. 1-hour cache, busted on plugin version change. |
-| `GET /connection-pack/<token>`            | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first read). |
+| `GET /connection-pack/<token>`            | Public (shows no secret)                          | HTML landing page with a Download button. Never consumes the token, so chat link previews (Slack, Teams, iMessage) can't use it up. |
+| `POST /connection-pack/<token>`           | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first download). |
 
 A separate public discovery file is served at `/.well-known/ai-site-connector.json` — see [docs/DISCOVERY.md](docs/DISCOVERY.md). The OpenAPI spec is the source of truth for shapes.
 
@@ -457,7 +458,7 @@ Use a dedicated account and confirm its capabilities before requesting changes. 
 
 ## Security best practices
 
-- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` or `WP_DEBUG` is true (for local dev only).
+- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` (for local dev only). `WP_DEBUG` does not relax this check.
 - **Use the AI Site Operator role**, not Administrator.
 - Treat connection packs like passwords: store in 1Password / Bitwarden / Vault, **never** in git.
 - Rotate Application Passwords on a schedule. The plugin makes revoke easy.

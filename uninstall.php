@@ -76,9 +76,11 @@ foreach ( array(
 delete_transient( 'ai_site_connector_openapi_cache' );
 delete_site_transient( 'ai_site_connector_openapi_cache' ); // Network-wide copy written before 0.12.5.
 delete_site_transient( 'ai_site_connector_remote_release' );
-// Unused one-time connection-pack download tokens.
-// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_ai_site_connector_pack_token_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_pack_token_' ) . '%' ) );
+// Unused one-time connection-pack download tokens (each holds a plaintext
+// Application Password). They are site transients: options on single site,
+// sitemeta on multisite (SEC-10).
+require_once __DIR__ . '/includes/class-connection-pack-token.php';
+AI_Site_Connector_Connection_Pack_Token::purge_all();
 // Content-update rollback snapshots (copies of post content) and their index rows.
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'ai_site_connector_snapshot_' ) . '%' ) );

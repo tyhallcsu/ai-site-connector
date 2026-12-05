@@ -244,6 +244,12 @@ class AI_Site_Connector_Admin_Page {
 			self::redirect_back( 'credentials' );
 		}
 
+		$authorized = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		if ( is_wp_error( $authorized ) ) {
+			self::flash( $authorized->get_error_message(), 'error' );
+			self::redirect_back( 'credentials' );
+		}
+
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user_id, $app_name );
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
@@ -522,7 +528,10 @@ class AI_Site_Connector_Admin_Page {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
 
-		$res = AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid );
+		$res = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		if ( true === $res ) {
+			$res = AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid );
+		}
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
 		} else {
@@ -540,7 +549,10 @@ class AI_Site_Connector_Admin_Page {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
 
-		$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );
+		$res = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		if ( true === $res ) {
+			$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );
+		}
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
 			self::redirect_back( 'credentials' );
@@ -661,6 +673,9 @@ class AI_Site_Connector_Admin_Page {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$allowed = wp_list_pluck( AI_Site_Connector_User_Manager::list_candidate_users(), 'ID' );
 		$user    = in_array( $user_id, array_map( 'intval', $allowed ), true ) ? get_userdata( $user_id ) : false;
+		if ( $user && is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $user_id ) ) ) {
+			$user = false;
+		}
 		if ( ! $user ) {
 			self::flash( __( 'Choose a user for the live sign-in check.', 'ai-site-connector' ), 'error' );
 			self::redirect_back( 'connection' );
@@ -1076,7 +1091,7 @@ class AI_Site_Connector_Admin_Page {
 				<?php self::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?>
 			<?php endif; ?>
 			<?php if ( ! AI_Site_Connector_Plugin::require_https() ) : ?>
-				<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed only if WP_DEBUG or AI_SITE_CONNECTOR_ALLOW_HTTP is true.', 'ai-site-connector' ); ?></p>
+				<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only).', 'ai-site-connector' ); ?></p>
 			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php self::nonce_field(); ?>
@@ -1755,8 +1770,8 @@ class AI_Site_Connector_Admin_Page {
 				sprintf(
 					/* translators: %d: minutes until expiry. */
 					_n(
-						'this signed URL returns the pack JSON exactly once and self-revokes after %d minute. DM it to a teammate without pasting the password into chat.',
-						'this signed URL returns the pack JSON exactly once and self-revokes after %d minutes. DM it to a teammate without pasting the password into chat.',
+						'this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minute. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.',
+						'this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minutes. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.',
 						$minutes,
 						'ai-site-connector'
 					),

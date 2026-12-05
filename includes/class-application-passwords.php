@@ -14,6 +14,80 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Application_Passwords {
 
 	/**
+	 * Object-level check for interactive callers (admin screens, REST):
+	 * may the current user manage Application Passwords for $user_id?
+	 *
+	 * manage_options alone is not enough. On multisite a site admin has
+	 * manage_options but not edit_user on a super admin, and must not be
+	 * able to mint, rotate, or revoke that account's passwords (SEC-01).
+	 * WP-CLI and the expiry sweep run without an interactive user and
+	 * keep calling the service methods directly.
+	 *
+	 * @param int $user_id Target WP user ID.
+	 * @return true|WP_Error WP_Error with status 403 when refused.
+	 */
+	public static function authorize_target( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id > 0 && current_user_can( 'edit_user', $user_id ) ) {
+			return true;
+		}
+		if ( $user_id > 0 && self::site_admin_may_manage_operator( $user_id ) ) {
+			return true;
+		}
+		AI_Site_Connector_Audit_Log::record(
+			'application_password_target_denied',
+			array(
+				'status'         => 'denied',
+				'target_user_id' => $user_id,
+				'message'        => sprintf( 'Refused to manage Application Passwords for user id %d: the current user cannot edit that user.', $user_id ),
+			)
+		);
+		return new WP_Error(
+			'rest_forbidden_target_user',
+			__( 'You are not allowed to manage Application Passwords for this user.', 'ai-site-connector' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * Multisite carve-out: may a site administrator manage the AI operator
+	 * user's Application Passwords on their own site?
+	 *
+	 * Core denies edit_user on any other user to everyone but super admins on
+	 * multisite, which would lock site admins out of the plugin's own operator
+	 * account. Application Passwords are network-wide per user, so the carve-out
+	 * only applies when the target can do nothing beyond this site's operator
+	 * role: not a super admin, a member of this site only, and holding exactly
+	 * the AI operator role here. Anyone else still needs edit_user.
+	 *
+	 * @param int $user_id Target WP user ID.
+	 * @return bool
+	 */
+	private static function site_admin_may_manage_operator( $user_id ) {
+		if ( ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return false;
+		}
+		if ( ! current_user_can( 'manage_options' ) || is_super_admin( $user_id ) ) {
+			return false;
+		}
+		$blog_id = get_current_blog_id();
+		$blogs   = array_map( 'intval', array_keys( (array) get_blogs_of_user( $user_id, true ) ) );
+		if ( array( $blog_id ) !== $blogs ) {
+			return false;
+		}
+		$user = get_userdata( $user_id );
+		if ( ! $user ) {
+			return false;
+		}
+		// The stored grants on this site must be exactly the operator role:
+		// no other role and no per-user capability on top. Read the raw
+		// meta-backed caps, not ->roles, which drops roles not yet registered
+		// on this site.
+		$granted = array_keys( array_filter( (array) $user->caps ) );
+		return array( AI_SITE_CONNECTOR_OPERATOR_ROLE ) === $granted;
+	}
+
+	/**
 	 * Generate an Application Password for a user.
 	 *
 	 * @param int    $user_id Target WP user ID.

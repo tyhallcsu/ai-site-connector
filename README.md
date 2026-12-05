@@ -323,7 +323,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /content/snapshots/<id>`         | Authenticated, `edit_post` on the post                          | Snapshot summaries (no stored values). |
 | `POST /cache/purge`                   | Authenticated, `manage_options` + `purge_cache` permission       | Flushes WP object cache, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare (when configured). Returns `{success, purged[], skipped[], warnings[]}`. |
 | `POST /media/sideload`                | Authenticated, `upload_files` + `upload_media` permission        | URL-sideload only (no base64, no multipart). Validates mime via `wp_handle_sideload`, blocks internal/loopback/link-local hosts (v0.9.0+). Sets title/alt/caption/description, optional featured image and Yoast/Rank Math social-image meta. |
-| `POST /credentials/rotate-password`   | Authenticated, `manage_options`                                  | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
+| `POST /credentials/rotate-password`   | Authenticated, `manage_options` + `edit_user` on the target; refused for Application Password auth and in read-only mode | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
 
 ### MCP, discovery, and connection-pack download
 

@@ -26,7 +26,7 @@
  * Write endpoints (added in v0.4.0; each requires its own permission slug)
  *  - POST /cache/purge               (auth, manage_options + purge_cache)
  *  - POST /media/sideload            (auth, upload_files + upload_media)
- *  - POST /credentials/rotate-password (auth, manage_options)
+ *  - POST /credentials/rotate-password (auth, manage_options + edit_user on target; refused for App Password auth and in read-only mode)
  *  - POST /content/update            (auth, edit_posts; real writes need write_content,
  *                                     SEO fields also update_seo; dry-run by default)
  *  - POST /content/rollback          (as above; dry-run by default)
@@ -1129,6 +1129,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_rotate_password( WP_REST_Request $request ) {
+		$guard = self::rotate_password_guard();
+		if ( is_wp_error( $guard ) ) {
+			return $guard;
+		}
 		$user_id = (int) $request->get_param( 'user_id' );
 		$uuid    = (string) $request->get_param( 'uuid' );
 		$name    = $request->get_param( 'name' );
@@ -1141,6 +1145,43 @@ class AI_Site_Connector_REST_Controller {
 			return $res;
 		}
 		return rest_ensure_response( $res );
+	}
+
+	/**
+	 * Request-level gate for POST /credentials/rotate-password (SEC-08).
+	 *
+	 * Rotation mints a new credential, so it is refused when:
+	 *  - the request authenticated with an Application Password. A leaked
+	 *    agent credential must not rotate the user's other passwords (lockout)
+	 *    or mint a replacement that outlives revocation of the original.
+	 *    Rotate from wp-admin or WP-CLI instead.
+	 *  - read-only mode is on.
+	 *
+	 * @return true|WP_Error
+	 */
+	private static function rotate_password_guard() {
+		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) && AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
+			AI_Site_Connector_Audit_Log::record(
+				'application_password_rotation_refused',
+				array(
+					'status'  => 'denied',
+					'message' => 'REST rotate-password refused: the request authenticated with an Application Password.',
+				)
+			);
+			return new WP_Error(
+				'rest_forbidden_app_password_auth',
+				__( 'Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI.', 'ai-site-connector' ),
+				array( 'status' => 403, 'reason' => 'app_password_auth' )
+			);
+		}
+		if ( AI_Site_Connector_Permissions::is_read_only() ) {
+			return new WP_Error(
+				'rest_forbidden_read_only',
+				AI_Site_Connector_Permissions::gate_message( 'read_only_mode' ),
+				array( 'status' => 403, 'reason' => 'read_only_mode' )
+			);
+		}
+		return true;
 	}
 
 	public static function auth_upload() {

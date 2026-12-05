@@ -68,3 +68,53 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'rotate-password REST: refused for App Password auth and in read-only mode (SEC-08)',
+	function () {
+		$actor   = asc_it_user( 'administrator' );
+		$target  = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		$ro_key  = AI_Site_Connector_Permissions::READ_ONLY_OPTION;
+		$ro_prev = get_option( $ro_key, null );
+		try {
+			$own    = asc_it_core_password( $actor, 'ASC IT agent credential' );
+			$uuid   = asc_it_core_password( $target );
+			$rotate = static function () use ( $actor, $target, $uuid ) {
+				return asc_it_as_user(
+					$actor,
+					static function () use ( $target, $uuid ) {
+						return asc_it_rest( 'POST', '/credentials/rotate-password', array( 'user_id' => $target, 'uuid' => $uuid ) );
+					}
+				);
+			};
+
+			// Authenticated with the actor's own Application Password.
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Resolver::capture_uuid( get_userdata( $actor ), array( 'uuid' => $own ) );
+			try {
+				$res = $rotate();
+			} finally {
+				AI_Site_Connector_App_Password_Resolver::reset_cache();
+			}
+			asc_assert_same( 403, $res->get_status(), 'rotate with App Password auth' );
+			asc_assert_same( 'rest_forbidden_app_password_auth', $res->get_data()['code'], 'App Password auth error code' );
+			asc_assert_same( array( $uuid ), asc_it_password_uuids( $target ), 'App Password auth rotated anyway' );
+
+			// Read-only mode.
+			update_option( $ro_key, 1 );
+			$res = $rotate();
+			asc_assert_same( 403, $res->get_status(), 'rotate in read-only mode' );
+			asc_assert_same( 'rest_forbidden_read_only', $res->get_data()['code'], 'read-only error code' );
+			asc_assert_same( array( $uuid ), asc_it_password_uuids( $target ), 'read-only mode rotated anyway' );
+		} finally {
+			if ( null === $ro_prev ) {
+				delete_option( $ro_key );
+			} else {
+				update_option( $ro_key, $ro_prev );
+			}
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			asc_it_delete_user( $target );
+			asc_it_delete_user( $actor );
+		}
+	}
+);

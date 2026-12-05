@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 10:46 MST",
+  "updated": "2026-12-05 10:51 MST",
   "state": "Round 2: 1 of 13 lanes merged (#204). 9 PRs open and waiting on review; ci/dx/health resuming after Codex usage limit. Blocked on machine load 150-400 from other sessions (worker cap is 40).",
   "lanes": [
     {
@@ -91,8 +91,8 @@
       "id": "asc2-perfx",
       "what": "Round 2: Large-library perf fixtures (TEST-01)",
       "account": "Codex",
-      "status": "running",
-      "result": "PR #199 waiting on review gate (load)"
+      "status": "done",
+      "result": "PR #199 merged (c1690ca); all done"
     }
   ],
   "questions": [
@@ -1263,7 +1263,7 @@
       "value": 4,
       "evidence": "tests/integration and runtime-smoke use small fixtures; no query-count or timing assertions anywhere",
       "why": "Catches N+1 and per-request-write regressions (PERF-01/02/11) before release.",
-      "status": "running",
+      "status": "done",
       "rank": 71,
       "score": 27,
       "star": true,
@@ -4795,6 +4795,11 @@
       "when": "2026-12-05",
       "what": "PR #207 merged: Webhook + audit hardening, audit-log tool, call latency (SEC2-05, SEC2-06, SEC2-07, SEC2-08, SEC-26, QAL-12, OPS-16, FEAT-21, FEAT-20)",
       "evidence": "merge a34aeb3 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #199 merged: Add large-library performance fixtures (TEST-01)",
+      "evidence": "merge c1690ca on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

@@ -246,7 +246,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content' );
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
@@ -265,6 +265,9 @@ class MCPServerTest extends TestCase {
 			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
+		// Purging caches and adding media write, but never overwrite content.
+		$this->assertFalse( $this->tools()['wp_purge_cache']['annotations']['destructiveHint'] );
+		$this->assertFalse( $this->tools()['wp_upload_media']['annotations']['destructiveHint'] );
 	}
 
 	public function test_mcp_tools_are_built_from_the_rest_catalog(): void {

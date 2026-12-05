@@ -289,6 +289,11 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => self::no_arguments_schema(),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_site_report',
+					'title'       => 'Site capability report',
+					'description' => 'Structured capability report: WordPress/PHP versions, active plugins and theme, page builders, SEO and cache plugins detected, REST/MCP status, your capabilities, PHP limits (memory, max execution time, upload size) and cron. Read-only; admin only (view_diagnostics).',
+				),
 			),
 			array(
 				'name'             => 'purge_cache',
@@ -311,6 +316,11 @@ class AI_Site_Connector_REST_Controller {
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_purge_cache',
+					'title'       => 'Purge caches',
+					'description' => 'Purge cache layers after edits so changes show up: object cache, WP Rocket, LiteSpeed, W3 Total Cache, Elementor CSS and Cloudflare (when configured). Each layer defaults to true; pass false to skip one. Returns purged, skipped and warnings. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
+				),
 			),
 			array(
 				'name'             => 'upload_media',
@@ -337,6 +347,11 @@ class AI_Site_Connector_REST_Controller {
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_upload_media',
+					'title'       => 'Upload media from URL',
+					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override. Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
+				),
 			),
 			array(
 				'name'             => 'export_media_manifest',
@@ -375,6 +390,11 @@ class AI_Site_Connector_REST_Controller {
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_recent_changes',
+					'title'       => 'Recently changed content',
+					'description' => 'Posts and pages modified since a UTC date/time, newest first, with a content hash for diffing. Optional: since (UTC, e.g. 2026-01-31T00:00:00Z; omit for the most recent changes overall), limit (1-500, default 50), post_types (array, default [post, page]). Only content you can edit is listed. Read-only.',
+				),
 			),
 			array(
 				'name'             => 'export_page_content',

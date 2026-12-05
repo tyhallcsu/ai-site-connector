@@ -65,31 +65,46 @@ class AI_Site_Connector_Plugin {
 			// so we map each hyphenated subcommand to its underscore method
 			// explicitly. WP-CLI auto-synthesizes the parent help block from
 			// the registered subcommands.
-			WP_CLI::add_command( 'ai-connector status', array( 'AI_Site_Connector_CLI', 'status' ) );
-			WP_CLI::add_command( 'ai-connector health', array( 'AI_Site_Connector_CLI', 'health' ) );
-			WP_CLI::add_command( 'ai-connector self-test', array( 'AI_Site_Connector_CLI', 'self_test' ) );
-			WP_CLI::add_command( 'ai-connector create-user', array( 'AI_Site_Connector_CLI', 'create_user' ) );
-			WP_CLI::add_command( 'ai-connector generate-password', array( 'AI_Site_Connector_CLI', 'generate_password' ) );
-			WP_CLI::add_command( 'ai-connector revoke-password', array( 'AI_Site_Connector_CLI', 'revoke_password' ) );
-			WP_CLI::add_command( 'ai-connector rotate-password', array( 'AI_Site_Connector_CLI', 'rotate_password' ) );
-			WP_CLI::add_command( 'ai-connector mcp-self-test', array( 'AI_Site_Connector_CLI', 'mcp_self_test' ) );
-			WP_CLI::add_command( 'ai-connector routes', array( 'AI_Site_Connector_CLI', 'routes' ) );
-			WP_CLI::add_command( 'ai-connector page-builder', array( 'AI_Site_Connector_CLI', 'page_builder' ) );
-			WP_CLI::add_command( 'ai-connector redirects', array( 'AI_Site_Connector_CLI', 'redirects' ) );
-			WP_CLI::add_command( 'ai-connector content-inventory', array( 'AI_Site_Connector_CLI', 'content_inventory' ) );
-			WP_CLI::add_command( 'ai-connector media-audit', array( 'AI_Site_Connector_CLI', 'media_audit' ) );
-			WP_CLI::add_command( 'ai-connector media-duplicates', array( 'AI_Site_Connector_CLI', 'media_duplicates' ) );
-			WP_CLI::add_command( 'ai-connector broken-links', array( 'AI_Site_Connector_CLI', 'broken_links' ) );
-			WP_CLI::add_command( 'ai-connector export', array( 'AI_Site_Connector_CLI', 'export' ) );
-			WP_CLI::add_command( 'ai-connector disable', array( 'AI_Site_Connector_CLI', 'disable' ) );
-			WP_CLI::add_command( 'ai-connector enable', array( 'AI_Site_Connector_CLI', 'enable' ) );
-			WP_CLI::add_command( 'ai-connector update-content', array( 'AI_Site_Connector_CLI', 'update_content' ) );
-			WP_CLI::add_command( 'ai-connector rollback-content', array( 'AI_Site_Connector_CLI', 'rollback_content' ) );
-			WP_CLI::add_command( 'ai-connector list-snapshots', array( 'AI_Site_Connector_CLI', 'list_snapshots' ) );
-			WP_CLI::add_command( 'ai-connector access-preview', array( 'AI_Site_Connector_CLI', 'access_preview' ) );
-			WP_CLI::add_command( 'ai-connector taxonomies', array( 'AI_Site_Connector_CLI', 'taxonomies' ) );
-			WP_CLI::add_command( 'ai-connector terms', array( 'AI_Site_Connector_CLI', 'terms' ) );
+			foreach ( self::cli_commands() as $command => $method ) {
+				WP_CLI::add_command( 'ai-connector ' . $command, array( 'AI_Site_Connector_CLI', $method ) );
+			}
 		}
+	}
+
+	/**
+	 * The `wp ai-connector` subcommands, mapped to AI_Site_Connector_CLI
+	 * methods. Listed here (not discovered) so the REST/MCP/WP-CLI parity
+	 * test can compare them with the tools catalog (API-10).
+	 *
+	 * @return array<string, string> Subcommand => method.
+	 */
+	public static function cli_commands() {
+		return array(
+			'status'            => 'status',
+			'health'            => 'health',
+			'self-test'         => 'self_test',
+			'create-user'       => 'create_user',
+			'generate-password' => 'generate_password',
+			'revoke-password'   => 'revoke_password',
+			'rotate-password'   => 'rotate_password',
+			'mcp-self-test'     => 'mcp_self_test',
+			'routes'            => 'routes',
+			'page-builder'      => 'page_builder',
+			'redirects'         => 'redirects',
+			'content-inventory' => 'content_inventory',
+			'media-audit'       => 'media_audit',
+			'media-duplicates'  => 'media_duplicates',
+			'broken-links'      => 'broken_links',
+			'export'            => 'export',
+			'disable'           => 'disable',
+			'enable'            => 'enable',
+			'update-content'    => 'update_content',
+			'rollback-content'  => 'rollback_content',
+			'list-snapshots'    => 'list_snapshots',
+			'access-preview'    => 'access_preview',
+			'taxonomies'        => 'taxonomies',
+			'terms'             => 'terms',
+		);
 	}
 
 	public static function activate() {

@@ -74,3 +74,29 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'admin ux: onboarding step 5 completes on the first successful agent request (UX-13)',
+	function () {
+		$key  = AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION;
+		$prev = get_option( $key, null );
+		try {
+			delete_option( $key );
+			$progress = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( false === $progress['has_first_request'], 'no request yet must not complete step 5' );
+
+			// A successful signed-in plugin request stamps the option.
+			$res = asc_it_rest( 'GET', '/health' );
+			asc_assert( $res->get_status() < 400, 'health request failed: ' . $res->get_status() );
+			$progress = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( true === $progress['has_first_request'], 'a successful request did not complete step 5' );
+			asc_assert( '' !== $progress['last_request'], 'last_request is empty' );
+		} finally {
+			if ( null === $prev ) {
+				delete_option( $key );
+			} else {
+				update_option( $key, $prev, false );
+			}
+		}
+	}
+);

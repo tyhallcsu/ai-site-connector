@@ -65,7 +65,7 @@ class AI_Site_Connector_Onboarding {
 	/**
 	 * Best-effort heuristics for the auto-detect step badges.
 	 *
-	 * @return array{has_role:bool, has_ai_user:bool, has_password:bool}
+	 * @return array{has_role:bool, has_ai_user:bool, has_password:bool, has_first_request:bool, last_request:string}
 	 */
 	public static function detect_progress() {
 		$has_role     = get_role( AI_SITE_CONNECTOR_OPERATOR_ROLE ) instanceof WP_Role;
@@ -81,10 +81,16 @@ class AI_Site_Connector_Onboarding {
 				}
 			}
 		}
+		// Stamped only by a successful signed-in plugin API request (UX-13).
+		$last_request = class_exists( 'AI_Site_Connector_REST_Controller' )
+			? (string) get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' )
+			: '';
 		return array(
-			'has_role'     => $has_role,
-			'has_ai_user'  => $has_ai_user,
-			'has_password' => $has_password,
+			'has_role'          => $has_role,
+			'has_ai_user'       => $has_ai_user,
+			'has_password'      => $has_password,
+			'has_first_request' => '' !== $last_request,
+			'last_request'      => $last_request,
 		);
 	}
 
@@ -184,16 +190,22 @@ class AI_Site_Connector_Onboarding {
 				'done'  => $progress['has_password'],
 				'hint'  => $progress['has_password']
 					? __( 'At least one Application Password exists for the AI user. You can generate more on the Credentials tab.', 'ai-site-connector' )
-					: __( 'On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works before you copy it.', 'ai-site-connector' ),
+					: __( 'On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works, and the tabbed picker gives ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python and Node.', 'ai-site-connector' ),
 				'cta'   => __( 'Open Credentials', 'ai-site-connector' ),
 				'tab'   => 'credentials',
 			),
 			array(
-				'label' => __( '5. Pick a destination', 'ai-site-connector' ),
-				'done'  => $progress['has_password'],
-				'hint'  => __( 'When you generate the pack, the tabbed picker emits ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python, and Node.', 'ai-site-connector' ),
-				'cta'   => __( 'Open Credentials', 'ai-site-connector' ),
-				'tab'   => 'credentials',
+				'label' => __( '5. Connect your AI tool', 'ai-site-connector' ),
+				'done'  => $progress['has_first_request'],
+				'hint'  => $progress['has_first_request']
+					? sprintf(
+						/* translators: %s: ISO 8601 time of the last successful request. */
+						__( 'Your AI tool is connected: the last successful signed-in plugin API request arrived at %s.', 'ai-site-connector' ),
+						$progress['last_request']
+					)
+					: __( 'Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives.', 'ai-site-connector' ),
+				'cta'   => __( 'Open Connection Test', 'ai-site-connector' ),
+				'tab'   => 'connection',
 			),
 		);
 

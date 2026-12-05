@@ -1384,8 +1384,8 @@ class AI_Site_Connector_Content_Update {
 	 * Take the site snapshot lock, waiting up to LOCK_WAIT seconds (SEC2-11).
 	 *
 	 * MySQL/MariaDB: a named GET_LOCK (released with the connection). Where
-	 * GET_LOCK is unavailable (the SQLite integration used by Playground and
-	 * some dev hosts returns NULL), an option row inserted with INSERT IGNORE
+	 * GET_LOCK is unavailable (some dev hosts return NULL; the SQLite
+	 * integration used by Playground returns a dummy '1=1'), an option row inserted with INSERT IGNORE
 	 * acts as the lock; it carries an expiry so a crashed request cannot hold
 	 * it for longer than LOCK_TTL seconds.
 	 *
@@ -1396,8 +1396,14 @@ class AI_Site_Connector_Content_Update {
 		self::$lock_token = '';
 		$wait             = max( 0, (int) apply_filters( 'ai_site_connector_snapshot_lock_wait', self::LOCK_WAIT ) );
 		$got              = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::snapshot_lock_name(), $wait ) );
-		if ( null !== $got ) {
-			return '1' === (string) $got;
+		// MySQL/MariaDB answer 1 (acquired) or 0 (timed out). Anything else
+		// means named locks are unsupported: NULL on some hosts, and the
+		// SQLite Database Integration (Playground) returns a dummy '1=1'.
+		if ( null !== $got && '1' === (string) $got ) {
+			return true;
+		}
+		if ( null !== $got && '0' === (string) $got ) {
+			return false;
 		}
 		// No named locks on this database: fall back to an option row.
 		// Bounded: one attempt per 200 ms of the wait, plus a stale-lock retry.

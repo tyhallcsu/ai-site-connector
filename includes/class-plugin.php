@@ -39,8 +39,13 @@ class AI_Site_Connector_Plugin {
 		AI_Site_Connector_REST_Controller::register_hooks();
 		AI_Site_Connector_OpenAPI::register_hooks();
 		AI_Site_Connector_Discovery::register_hooks();
-		AI_Site_Connector_Updater::register_hooks();
-		AI_Site_Connector_Backup_Manager::register_hooks();
+		// Absent from the WordPress.org build (bin/build-release-zip.sh --wporg).
+		if ( class_exists( 'AI_Site_Connector_Updater' ) ) {
+			AI_Site_Connector_Updater::register_hooks();
+		}
+		if ( class_exists( 'AI_Site_Connector_Backup_Manager' ) ) {
+			AI_Site_Connector_Backup_Manager::register_hooks();
+		}
 		AI_Site_Connector_API_Explorer::register_hooks();
 		AI_Site_Connector_MCP_Server::register_hooks();
 

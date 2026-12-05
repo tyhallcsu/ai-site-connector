@@ -7,6 +7,8 @@
 # previous-version defaults to the latest published GitHub release that is
 # not the new version. Requires: php, wp, mysql client, curl, unzip, jq.
 # Env: WP_DB_NAME WP_DB_USER WP_DB_PASSWORD WP_DB_HOST (host[:port]) WP_VERSION.
+# Optional WPORG_ZIP: the WordPress.org variant (bin/build-release-zip.sh
+# --wporg) is also installed clean and must work without the self-updater.
 set -Eeuo pipefail
 
 NEW_ZIP="${1:?usage: tests/zip-upgrade-smoke.sh <new-zip> [previous-version]}"
@@ -199,6 +201,26 @@ assert_active_version "99.0.0"
 [ "$(audit_count update_checksum_verified)" -ge 1 ] || { echo "package checksum was not verified" >&2; exit 1; }
 [ "$(audit_count update_completed)" -ge 1 ] || { echo "update_completed not audited" >&2; exit 1; }
 [ "$(audit_count update_reactivated)" -ge 1 ] || { echo "plugin was not re-activated by handle_run_update (#44)" >&2; exit 1; }
+
+if [ -n "${WPORG_ZIP:-}" ]; then
+	log "Clean install of the WordPress.org variant (no self-updater, no backup manager)."
+	fresh_site
+	wp_cli plugin install "$WPORG_ZIP" --activate --quiet
+	assert_active_version "$NEW_VERSION"
+	wp_cli eval '
+		foreach ( array( "AI_Site_Connector_Updater", "AI_Site_Connector_Backup_Manager" ) as $c ) {
+			if ( class_exists( $c ) ) { fwrite( STDERR, "$c is loaded in the WordPress.org build\n" ); exit( 1 ); }
+		}
+		if ( wp_next_scheduled( "ai_site_connector_update_check" ) ) { fwrite( STDERR, "update-check cron scheduled\n" ); exit( 1 ); }
+		$_GET["tab"] = "overview";
+		ob_start();
+		AI_Site_Connector_Admin_Page::render_page();
+		$html = (string) ob_get_clean();
+		if ( false === strpos( $html, "does not include the GitHub self-updater" ) ) { fwrite( STDERR, "Updates card did not render the WordPress.org state\n" ); exit( 1 ); }
+	' --user=admin
+	wp_cli ai-connector mcp-self-test --user=admin --format=json | jq -e '.overall != "fail"' >/dev/null \
+		|| { echo "mcp-self-test failed on the WordPress.org build" >&2; exit 1; }
+fi
 
 mysql "${mysql_args[@]}" -e "DROP DATABASE IF EXISTS \`${WP_DB_NAME}\`;" 2>/dev/null
 log "ZIP install + upgrade smoke passed (v$PREV_VERSION -> v$NEW_VERSION, Update now -> 99.0.0)."

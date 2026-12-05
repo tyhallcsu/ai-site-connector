@@ -161,7 +161,7 @@ asc_it(
 		$login  = get_userdata( $editor )->user_login;
 		list( $plain, $item ) = WP_Application_Passwords::create_new_application_password( $editor, array( 'name' => 'asc-it-xmlrpc' ) );
 		$uuid        = $item['uuid'];
-		$prev_remote = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : null;
+		$prev_remote = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Saved verbatim and restored in finally.
 		// Core only accepts Application Passwords on API requests; XML-RPC
 		// sets XMLRPC_REQUEST, which cannot be defined inside this run.
 		$api    = static function () {

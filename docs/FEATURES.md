@@ -265,12 +265,16 @@ every body.
 `GET /export/page/<id>` and `GET /export/site-manifest` — see source for
 exact shape.
 
-### Disk exports
+### Admin downloads
 
-The admin "Export" tab writes the same payloads to
-`wp-content/uploads/ai-site-connector/exports/<kind>-<timestamp>.json`
-with a one-time `.htaccess` drop (`Options -Indexes`, `X-Robots-Tag:
-noindex, nofollow`). The flash message includes a clickable URL.
+The admin "Export" tab downloads the same JSON payloads through an
+authenticated, nonce-protected request with private/no-store caching. It does
+not write export files or `.htaccess` directives under uploads. The same
+payloads remain available through authenticated REST routes.
+
+After upgrading from older versions, remove retained JSON snapshots from
+`wp-content/uploads/ai-site-connector/exports/`; those historical files may
+contain private content and remain publicly accessible until removed.
 
 ---
 

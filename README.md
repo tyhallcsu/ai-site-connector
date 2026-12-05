@@ -292,7 +292,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | Endpoint                       | Auth                                       | Returns |
 | ------------------------------ | ------------------------------------------ | ------- |
 | `GET /health`                  | Public (minimal payload; richer if authenticated) | Plugin version, site URL, REST URL, HTTPS, timestamp. Authenticated callers also see WP/PHP versions, theme, plugin count, multisite flag, and current user. |
-| `GET /me/capabilities`         | Any authenticated user                     | Calling user's `user_id`, `login`, `roles`, `capabilities` map, `operator_role_active`. Never reveals another user's permissions. Extend the cap list via the `ai_site_connector_introspection_caps` filter. |
+| `GET /me/capabilities`         | Any authenticated user                     | Calling user's `user_id`, `login`, `roles`, `capabilities` map, `operator_role_active`, `connector_enabled`, `read_only_mode`, `tool_permissions`. MCP: `wp_whoami`. Never reveals another user's permissions. Extend the cap list via the `ai_site_connector_introspection_caps` filter. |
 | `GET /site-info`               | Authenticated, `edit_posts`                | Site name, URL, language, theme, multisite flag |
 | `GET /plugins`                 | Authenticated, `manage_options`            | List of installed plugins (read-only) |
 | `GET /themes`                  | Authenticated, `manage_options`            | List of installed themes (read-only) |

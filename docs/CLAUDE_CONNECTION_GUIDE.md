@@ -58,7 +58,7 @@ WordPress accepts the password with or without the spaces — both `xxxx xxxx xx
      'https://example.com/wp-json/ai-site-connector/v1/me/capabilities'
    ```
 
-   Returns the calling user's `user_id`, `login`, `roles`, an `operator_role_active` flag, and a `capabilities` map of curated WP capabilities to booleans. Use it to branch logic before attempting writes.
+   Returns the calling user's `user_id`, `login`, `roles`, an `operator_role_active` flag, a `capabilities` map of curated WP capabilities to booleans, `connector_enabled`, `read_only_mode`, and `tool_permissions` (which plugin tool permissions this credential may use right now). Use it to branch logic before attempting writes. MCP clients get the same answer from the `wp_whoami` tool.
 
 4. **Site summary**:
 

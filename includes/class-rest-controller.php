@@ -195,6 +195,33 @@ class AI_Site_Connector_REST_Controller {
 				'cli'              => 'health',
 			),
 			array(
+				'name'             => 'whoami',
+				'permission'       => '',
+				'method'           => 'GET',
+				'route'            => '/me/capabilities',
+				'description'      => 'The calling user only: id, login, roles, a curated WordPress capability map, whether the connector is enabled, whether read-only mode is on, and which tool permissions this user may use right now. Call it first to avoid trial-and-error 403s.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => self::no_arguments_schema(),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'user_id'           => array( 'type' => 'integer' ),
+						'roles'             => array( 'type' => 'array' ),
+						'capabilities'      => array( 'type' => 'object' ),
+						'connector_enabled' => array( 'type' => 'boolean' ),
+						'read_only_mode'    => array( 'type' => 'boolean' ),
+						'tool_permissions'  => array( 'type' => 'object' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_whoami',
+					'title'       => 'Who am I',
+					'description' => 'Your own identity and access on this site: user id, login, roles, a WordPress capability map (edit_posts, publish_posts, upload_files, manage_options, ...), connector_enabled, read_only_mode, and tool_permissions (read_content, write_content, upload_media, update_seo, purge_cache, export_manifest, view_diagnostics: true when you may use them now). Call this first to plan around what you cannot do. Read-only.',
+				),
+			),
+			array(
 				'name'             => 'site_info',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 				'method'           => 'GET',
@@ -1860,6 +1887,13 @@ class AI_Site_Connector_REST_Controller {
 			$capabilities[ $cap ] = (bool) user_can( $user, $cap );
 		}
 
+		// Which tool permissions this user may use right now, so an agent
+		// can plan before calling (API-21). Same check as every route gate.
+		$tools = array();
+		foreach ( array_keys( AI_Site_Connector_Permissions::catalog() ) as $tool ) {
+			$tools[ $tool ] = AI_Site_Connector_Permissions::can( $tool );
+		}
+
 		return rest_ensure_response(
 			array(
 				'user_id'              => (int) $user->ID,
@@ -1867,6 +1901,9 @@ class AI_Site_Connector_REST_Controller {
 				'roles'                => array_values( (array) $user->roles ),
 				'capabilities'         => $capabilities,
 				'operator_role_active' => in_array( AI_SITE_CONNECTOR_OPERATOR_ROLE, (array) $user->roles, true ),
+				'connector_enabled'    => ! AI_Site_Connector_Permissions::is_disabled(),
+				'read_only_mode'       => AI_Site_Connector_Permissions::is_read_only(),
+				'tool_permissions'     => $tools,
 			)
 		);
 	}

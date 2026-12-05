@@ -212,7 +212,8 @@ class AI_Site_Connector_Plugin {
 			rest_url( 'wp/v2' ),
 			array(
 				'timeout'   => 5,
-				'sslverify' => false,
+				// Same explicit TLS override as the credentialed diagnostics probe.
+				'sslverify' => (bool) apply_filters( 'ai_site_connector_loopback_sslverify', true ),
 			)
 		);
 		if ( is_wp_error( $response ) ) {

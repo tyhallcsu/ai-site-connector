@@ -1070,11 +1070,20 @@ class AI_Site_Connector_Diagnostics {
 			);
 		}
 
+		/**
+		 * Whether loopback diagnostics verify the server's TLS certificate.
+		 * Disabling verification is an explicit opt-in for trusted development
+		 * environments only: this request carries an Application Password.
+		 * A failed certificate check is never retried without verification.
+		 *
+		 * @param bool $verify Default true.
+		 */
+		$sslverify = (bool) apply_filters( 'ai_site_connector_loopback_sslverify', true );
 		$response = wp_remote_get(
 			rest_url( 'wp/v2/users/me' ),
 			array(
 				'timeout'   => 10,
-				'sslverify' => false,
+				'sslverify' => $sslverify,
 				'headers'   => array(
 					'Authorization' => 'Basic ' . base64_encode( $username . ':' . $password ),
 				),

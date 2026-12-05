@@ -38,7 +38,7 @@ asc_it(
 			$response = asc_it_rest(
 				'GET',
 				'/export/content-inventory',
-				array( 'post_status' => 'draft', 'after_id' => $id - 1, 'limit' => 1 )
+				array( 'status' => 'draft', 'after_id' => $id - 1, 'limit' => 1 )
 			);
 			asc_assert_same( 200, $response->get_status(), 'inventory status' );
 			$data = $response->get_data();

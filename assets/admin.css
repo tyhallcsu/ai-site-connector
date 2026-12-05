@@ -67,3 +67,9 @@
 	.ai-site-connector-wrap .asc-kv th, .ai-site-connector-wrap .asc-kv td { display: block; width: auto; padding: 4px 0; }
 	.ai-site-connector-wrap .asc-card input:not([type="checkbox"]):not([type="radio"]), .ai-site-connector-wrap .asc-card select, .ai-site-connector-wrap .asc-card textarea { max-width: 100%; }
 }
+
+/* Grouped page tabs (UX-26). */
+.ai-site-connector-wrap .asc-nav { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 6px; }
+.ai-site-connector-wrap .asc-nav-group { display: inline-flex; align-items: flex-end; margin-right: 12px; }
+.ai-site-connector-wrap .asc-nav-group-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #646970; padding: 0 6px 8px 0; }
+.ai-site-connector-wrap .asc-nav .nav-tab { float: none; }

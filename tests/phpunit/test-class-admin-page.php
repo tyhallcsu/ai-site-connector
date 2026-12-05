@@ -153,6 +153,29 @@ class AdminPageTest extends TestCase {
 		$this->assertSame( 'not a date', \AI_Site_Connector_Admin_Page::format_local_mysql( 'not a date' ) );
 	}
 
+	/**
+	 * UX-26: tabs come in labelled groups, every tab key appears exactly
+	 * once, and Get Started only while onboarding is open.
+	 */
+	public function test_nav_groups_cover_every_tab_once(): void {
+		$keys = function ( array $groups ): array {
+			$out = array();
+			foreach ( $groups as $group ) {
+				$this->assertNotSame( '', $group['label'] );
+				$out = array_merge( $out, array_keys( $group['tabs'] ) );
+			}
+			return $out;
+		};
+		$with    = $keys( \AI_Site_Connector_Admin_Page::nav_groups( true ) );
+		$without = $keys( \AI_Site_Connector_Admin_Page::nav_groups( false ) );
+		$this->assertCount( 3, \AI_Site_Connector_Admin_Page::nav_groups( false ) );
+		$this->assertSame( $with, array_unique( $with ) );
+		$this->assertSame( 'onboarding', $with[0] );
+		$this->assertNotContains( 'onboarding', $without );
+		$expected = array( 'overview', 'wizard', 'credentials', 'connection', 'permissions', 'audit', 'api', 'diagnostics', 'export', 'docs' );
+		$this->assertSame( $expected, $without );
+	}
+
 	public function test_expiry_blank_is_null(): void {
 		$this->assertNull( \AI_Site_Connector_Admin_Page::parse_expires_input( '  ', new \DateTimeZone( 'UTC' ) ) );
 	}

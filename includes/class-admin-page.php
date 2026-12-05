@@ -897,21 +897,7 @@ class AI_Site_Connector_Admin_Page {
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'overview';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$flash = self::consume_flash();
-		$tabs  = array();
-		// Onboarding tab is only present until the operator dismisses it.
-		if ( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() ) {
-			$tabs['onboarding'] = __( 'Get Started', 'ai-site-connector' );
-		}
-		$tabs['overview']    = __( 'Overview', 'ai-site-connector' );
-		$tabs['connection']  = __( 'Connection Test', 'ai-site-connector' );
-		$tabs['wizard']      = __( 'Setup Wizard', 'ai-site-connector' );
-		$tabs['credentials'] = __( 'Credentials', 'ai-site-connector' );
-		$tabs['permissions'] = __( 'Permissions', 'ai-site-connector' );
-		$tabs['audit']       = __( 'Audit Log', 'ai-site-connector' );
-		$tabs['api']         = __( 'API Explorer', 'ai-site-connector' );
-		$tabs['diagnostics'] = __( 'Diagnostics', 'ai-site-connector' );
-		$tabs['export']      = __( 'Export', 'ai-site-connector' );
-		$tabs['docs']        = __( 'Docs', 'ai-site-connector' );
+		$nav   = self::nav_groups( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() );
 		?>
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
@@ -948,11 +934,20 @@ class AI_Site_Connector_Admin_Page {
 				</div>
 			<?php endif; ?>
 
-			<h2 class="nav-tab-wrapper">
-				<?php foreach ( $tabs as $key => $label ) : ?>
-					<a href="<?php echo esc_url( self::tab_url( $key ) ); ?>" class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>"><?php echo esc_html( $label ); ?></a>
+			<nav class="nav-tab-wrapper asc-nav" aria-label="<?php esc_attr_e( 'AI Site Connector sections', 'ai-site-connector' ); ?>">
+				<?php foreach ( $nav as $group ) : ?>
+					<span class="asc-nav-group" role="group" aria-label="<?php echo esc_attr( $group['label'] ); ?>">
+						<span class="asc-nav-group-label" aria-hidden="true"><?php echo esc_html( $group['label'] ); ?></span>
+						<?php foreach ( $group['tabs'] as $key => $label ) : ?>
+							<?php if ( $tab === $key ) : ?>
+								<a href="<?php echo esc_url( self::tab_url( $key ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php echo esc_html( $label ); ?></a>
+							<?php else : ?>
+								<a href="<?php echo esc_url( self::tab_url( $key ) ); ?>" class="nav-tab"><?php echo esc_html( $label ); ?></a>
+							<?php endif; ?>
+						<?php endforeach; ?>
+					</span>
 				<?php endforeach; ?>
-			</h2>
+			</nav>
 
 			<?php
 			switch ( $tab ) {
@@ -998,6 +993,47 @@ class AI_Site_Connector_Admin_Page {
 			?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Page tabs in labelled groups (UX-26): setting a connection up,
+	 * controlling what it may do, and tools for working with it. Tab keys
+	 * are unchanged so existing links keep working.
+	 *
+	 * @param bool $with_onboarding Include the Get Started tab.
+	 * @return array<int, array{label:string, tabs:array<string, string>}>
+	 */
+	public static function nav_groups( $with_onboarding ) {
+		$setup = array();
+		if ( $with_onboarding ) {
+			$setup['onboarding'] = __( 'Get Started', 'ai-site-connector' );
+		}
+		$setup['overview']    = __( 'Overview', 'ai-site-connector' );
+		$setup['wizard']      = __( 'Setup Wizard', 'ai-site-connector' );
+		$setup['credentials'] = __( 'Credentials', 'ai-site-connector' );
+		$setup['connection']  = __( 'Connection Test', 'ai-site-connector' );
+		return array(
+			array(
+				'label' => __( 'Set up', 'ai-site-connector' ),
+				'tabs'  => $setup,
+			),
+			array(
+				'label' => __( 'Control', 'ai-site-connector' ),
+				'tabs'  => array(
+					'permissions' => __( 'Permissions', 'ai-site-connector' ),
+					'audit'       => __( 'Audit Log', 'ai-site-connector' ),
+				),
+			),
+			array(
+				'label' => __( 'Tools', 'ai-site-connector' ),
+				'tabs'  => array(
+					'api'         => __( 'API Explorer', 'ai-site-connector' ),
+					'diagnostics' => __( 'Diagnostics', 'ai-site-connector' ),
+					'export'      => __( 'Export', 'ai-site-connector' ),
+					'docs'        => __( 'Docs', 'ai-site-connector' ),
+				),
+			),
+		);
 	}
 
 	private static function status_badge( $ok, $label_ok, $label_bad ) {

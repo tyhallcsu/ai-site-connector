@@ -268,3 +268,15 @@ asc_it(
 		asc_assert( 1 === preg_match( '#<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"#', $html ), 'audit rows lack a machine-readable UTC datetime' );
 	}
 );
+
+asc_it(
+	'admin ux: grouped tab nav marks only the current tab with aria-current (UX-26)',
+	function () {
+		$html = asc_it_render_admin_tab( 'audit' );
+		asc_assert( false !== strpos( $html, '<nav class="nav-tab-wrapper asc-nav"' ), 'tab nav is not a nav landmark' );
+		asc_assert( false === strpos( $html, '<h2 class="nav-tab-wrapper">' ), 'old h2 tab strip still rendered' );
+		asc_assert_same( 1, substr_count( $html, 'aria-current="page"' ), 'exactly one tab should carry aria-current' );
+		asc_assert( 1 === preg_match( '#<a href="[^"]*tab=audit[^"]*" class="nav-tab nav-tab-active" aria-current="page">#', $html ), 'Audit Log tab is not the current page' );
+		asc_assert_same( 3, substr_count( $html, 'class="asc-nav-group"' ), 'expected three labelled tab groups' );
+	}
+);

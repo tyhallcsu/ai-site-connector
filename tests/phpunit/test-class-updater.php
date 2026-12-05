@@ -467,4 +467,63 @@ class UpdaterTest extends TestCase {
 		$this->assertArrayHasKey( 'stable_tag', $local['headers'] );
 		$this->assertArrayHasKey( 'description', $local['sections'] );
 	}
+
+	/* ------------------------------------ QA-05 fetch_from_github + error cache */
+
+	public function test_fetch_maps_github_failures_to_error_codes(): void {
+		$cases = array(
+			'rate_limited'     => array( 403, '{}', array( 'x-ratelimit-remaining' => '0' ) ),
+			'http_403'         => array( 403, '{}', array( 'x-ratelimit-remaining' => '12' ) ),
+			'http_404'         => array( 404, '{}', array() ),
+			'http_500'         => array( 500, '', array() ),
+			'json_decode'      => array( 200, 'not json', array() ),
+			'no_release'       => array( 200, '{"message":"x"}', array() ),
+		);
+		foreach ( $cases as $code => $r ) {
+			$this->respond( self::LATEST, $r[0], $r[1], $r[2] );
+			$result = self::call( 'fetch_from_github', false );
+			$this->assertInstanceOf( \WP_Error::class, $result, $code );
+			$this->assertSame( $code, $result->get_error_code() );
+		}
+		unset( $this->responses[ self::LATEST ] );
+		$this->assertSame( 'http_error', self::call( 'fetch_from_github', false )->get_error_code() );
+	}
+
+	public function test_prerelease_listing_returns_the_first_release_with_a_valid_tag(): void {
+		$list = \AI_Site_Connector_Updater::API_BASE . 'releases?per_page=10';
+		$this->respond( $list, 200, array( array( 'tag_name' => 'nightly' ), 'junk', self::release( array( 'tag_name' => 'v1.3.0-beta.1' ) ), self::release() ) );
+		$this->assertSame( 'v1.3.0-beta.1', self::call( 'fetch_from_github', true )['tag_name'] );
+
+		$this->respond( $list, 200, array( array( 'tag_name' => 'nightly' ) ) );
+		$this->assertSame( 'no_valid_release', self::call( 'fetch_from_github', true )->get_error_code() );
+	}
+
+	public function test_failed_check_is_cached_for_error_ttl_and_not_retried(): void {
+		$this->respond( self::LATEST, 500, '' );
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$this->assertCount( 1, $this->stored );
+		$this->assertSame( \AI_Site_Connector_Updater::TRANSIENT_KEY, $this->stored[0][0] );
+		$this->assertSame( 'http_500', $this->stored[0][1]['error'] );
+		$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
+
+		// Second call is served from the error sentinel: no new request.
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$this->assertCount( 1, $this->requests );
+
+		// An unusable release (no ZIP asset) is cached the same way, with its reason.
+		$this->transient = false;
+		$this->stored    = array();
+		$this->respond( self::LATEST, 200, self::release( array( 'assets' => array() ) ) );
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$this->assertSame( 'no_release_zip', $this->stored[0][1]['error'] );
+		$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
+	}
+
+	public function test_successful_check_is_cached_for_transient_ttl(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::README, 200, self::readme() );
+		self::call( 'get_remote_release' );
+		$this->assertSame( \AI_Site_Connector_Updater::TRANSIENT_TTL, $this->stored[0][2] );
+		$this->assertSame( '1.2.3', $this->stored[0][1]['version'] );
+	}
 }

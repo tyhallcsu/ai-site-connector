@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Audit_Log {
 
 	const DB_VERSION_OPTION    = 'ai_site_connector_db_version';
-	const DB_VERSION           = '2';
+	const DB_VERSION           = '3';
 	const RETENTION_OPTION     = 'ai_site_connector_log_retention_days';
 	const DEFAULT_RETENTION    = 90;
 	const MIN_KEEP_ROWS        = 100;
@@ -177,6 +177,9 @@ class AI_Site_Connector_Audit_Log {
 		// summary, request_hash, ip_hash, meta columns to support per-tool
 		// audit attribution. dbDelta will ALTER the existing v1 table in
 		// place — pre-existing rows get default values for the new columns.
+		// Schema v3 (Dec 2026): app_password_uuid, the Application Password
+		// that made the request, so one of a user's N credentials can be
+		// told apart from the others (SEC-30).
 		$sql = "CREATE TABLE {$table} (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -186,6 +189,7 @@ class AI_Site_Connector_Audit_Log {
 			target_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			status VARCHAR(32) NOT NULL DEFAULT '',
 			actor_user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			app_password_uuid VARCHAR(36) NOT NULL DEFAULT '',
 			target_user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			ip VARCHAR(64) NOT NULL DEFAULT '',
 			ip_hash VARCHAR(64) NOT NULL DEFAULT '',
@@ -199,6 +203,7 @@ class AI_Site_Connector_Audit_Log {
 			KEY idx_tool (tool),
 			KEY idx_status (status),
 			KEY idx_actor (actor_user_id),
+			KEY idx_app_password (app_password_uuid),
 			KEY idx_target (target_user_id),
 			KEY idx_target_obj (target_type, target_id),
 			KEY idx_created (created_at)
@@ -239,7 +244,9 @@ class AI_Site_Connector_Audit_Log {
 	 *
 	 * Accepts both the legacy v1 args ({ actor_user_id, target_user_id,
 	 * message }) and the v2 tool-attribution args ({ tool, target_type,
-	 * target_id, status, summary, request_hash, meta }). Unknown args are
+	 * target_id, status, summary, request_hash, meta }). app_password_uuid
+	 * defaults to the Application Password that authenticated the current
+	 * request ('' for cookie, CLI and cron). Unknown args are
 	 * silently ignored — forward-compatible callers can pass extra keys
 	 * without checking the running plugin version.
 	 *
@@ -256,16 +263,17 @@ class AI_Site_Connector_Audit_Log {
 		$args = wp_parse_args(
 			$args,
 			array(
-				'actor_user_id'  => get_current_user_id(),
-				'target_user_id' => 0,
-				'message'        => '',
-				'tool'           => '',
-				'target_type'    => '',
-				'target_id'      => 0,
-				'status'         => '',
-				'summary'        => '',
-				'request_hash'   => '',
-				'meta'           => null,
+				'actor_user_id'     => get_current_user_id(),
+				'app_password_uuid' => null,
+				'target_user_id'    => 0,
+				'message'           => '',
+				'tool'              => '',
+				'target_type'       => '',
+				'target_id'         => 0,
+				'status'            => '',
+				'summary'           => '',
+				'request_hash'      => '',
+				'meta'              => null,
 			)
 		);
 
@@ -288,6 +296,11 @@ class AI_Site_Connector_Audit_Log {
 		 */
 		$ip = (string) apply_filters( 'ai_site_connector_log_raw_ip', $ip, $action );
 
+		$uuid = $args['app_password_uuid'];
+		if ( null === $uuid ) {
+			$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+		}
+
 		$meta = $args['meta'];
 		if ( null !== $meta && ! is_string( $meta ) ) {
 			$encoded = wp_json_encode( $meta );
@@ -302,23 +315,24 @@ class AI_Site_Connector_Audit_Log {
 		$wpdb->insert(
 			self::table_name(),
 			array(
-				'created_at'     => current_time( 'mysql', true ),
-				'action'         => substr( sanitize_key( $action ), 0, 64 ),
-				'tool'           => substr( sanitize_key( (string) $args['tool'] ), 0, 64 ),
-				'target_type'    => substr( sanitize_key( (string) $args['target_type'] ), 0, 64 ),
-				'target_id'      => (int) $args['target_id'],
-				'status'         => substr( sanitize_key( (string) $args['status'] ), 0, 32 ),
-				'actor_user_id'  => (int) $args['actor_user_id'],
-				'target_user_id' => (int) $args['target_user_id'],
-				'ip'             => $ip,
-				'ip_hash'        => $ip_hash,
-				'user_agent'     => $user_agent,
-				'message'        => wp_kses_post( (string) $args['message'] ),
-				'summary'        => wp_kses_post( (string) $args['summary'] ),
-				'request_hash'   => substr( preg_replace( '/[^a-f0-9]/i', '', (string) $args['request_hash'] ), 0, 64 ),
-				'meta'           => $meta,
+				'created_at'        => current_time( 'mysql', true ),
+				'action'            => substr( sanitize_key( $action ), 0, 64 ),
+				'tool'              => substr( sanitize_key( (string) $args['tool'] ), 0, 64 ),
+				'target_type'       => substr( sanitize_key( (string) $args['target_type'] ), 0, 64 ),
+				'target_id'         => (int) $args['target_id'],
+				'status'            => substr( sanitize_key( (string) $args['status'] ), 0, 32 ),
+				'actor_user_id'     => (int) $args['actor_user_id'],
+				'app_password_uuid' => self::sanitize_uuid( $uuid ),
+				'target_user_id'    => (int) $args['target_user_id'],
+				'ip'                => $ip,
+				'ip_hash'           => $ip_hash,
+				'user_agent'        => $user_agent,
+				'message'           => wp_kses_post( (string) $args['message'] ),
+				'summary'           => wp_kses_post( (string) $args['summary'] ),
+				'request_hash'      => substr( preg_replace( '/[^a-f0-9]/i', '', (string) $args['request_hash'] ), 0, 64 ),
+				'meta'              => $meta,
 			),
-			array( '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 		$row_id = (int) $wpdb->insert_id;
 		if ( $row_id > 0 ) {
@@ -332,6 +346,18 @@ class AI_Site_Connector_Audit_Log {
 			 */
 			do_action( 'ai_site_connector_audit_recorded', $row_id, sanitize_key( $action ) );
 		}
+	}
+
+	/**
+	 * An Application Password UUID as stored: lowercase hex and dashes,
+	 * at most 36 characters; anything else becomes ''.
+	 *
+	 * @param mixed $uuid UUID.
+	 * @return string
+	 */
+	public static function sanitize_uuid( $uuid ) {
+		$uuid = strtolower( is_scalar( $uuid ) ? (string) $uuid : '' );
+		return 1 === preg_match( '/^[a-f0-9-]{1,36}$/', $uuid ) ? $uuid : '';
 	}
 
 	/**
@@ -384,6 +410,7 @@ class AI_Site_Connector_Audit_Log {
 	/**
 	 * Build the WHERE clause + prepared-statement values shared by recent()
 	 * and count(). Supports filters: action, tool, status, actor_user_id,
+	 * app_password_uuid,
 	 * since (Y-m-d or Y-m-d H:i:s UTC), until (same), search (LIKE on
 	 * message+summary+tool+action).
 	 *
@@ -407,6 +434,10 @@ class AI_Site_Connector_Audit_Log {
 		if ( ! empty( $filters['actor_user_id'] ) ) {
 			$where[]   = 'actor_user_id = %d';
 			$prepare[] = (int) $filters['actor_user_id'];
+		}
+		if ( ! empty( $filters['app_password_uuid'] ) ) {
+			$where[]   = 'app_password_uuid = %s';
+			$prepare[] = self::sanitize_uuid( $filters['app_password_uuid'] );
 		}
 		if ( ! empty( $filters['since'] ) ) {
 			$where[]   = 'created_at >= %s';
@@ -456,7 +487,7 @@ class AI_Site_Connector_Audit_Log {
 		if ( false === $fh ) {
 			return '';
 		}
-		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message' ), ',', '"', '' );
+		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'app_password_uuid', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message' ), ',', '"', '' );
 		foreach ( $rows as $r ) {
 			fputcsv(
 				$fh,
@@ -467,6 +498,7 @@ class AI_Site_Connector_Audit_Log {
 					$r->tool,
 					$r->status,
 					$r->actor_user_id,
+					isset( $r->app_password_uuid ) ? $r->app_password_uuid : '',
 					$r->target_type,
 					$r->target_id,
 					$r->target_user_id,

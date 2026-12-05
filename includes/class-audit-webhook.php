@@ -513,6 +513,7 @@ class AI_Site_Connector_Audit_Webhook {
 				'tool'          => (string) $row->tool,
 				'status'        => (string) $row->status,
 				'actor_user_id' => (int) $row->actor_user_id,
+				'app_password_uuid' => isset( $row->app_password_uuid ) ? (string) $row->app_password_uuid : '',
 				'message'       => (string) $row->message,
 				'summary'       => (string) $row->summary,
 			),

@@ -424,6 +424,7 @@ class AI_Site_Connector_Permissions {
 					'status'  => 'denied',
 					'message' => sprintf( 'Expired Application Password used: uuid=%s, route=%s.', $uuid, $route ),
 					'meta'    => array( 'uuid' => $uuid, 'route' => $route ),
+					'app_password_uuid' => $uuid,
 				)
 			);
 			return new WP_Error(
@@ -443,6 +444,7 @@ class AI_Site_Connector_Permissions {
 					'status'  => 'denied',
 					'message' => sprintf( 'Scope denied: method=%s route=%s uuid=%s.', $method, $route, $uuid ),
 					'meta'    => array( 'route' => $route, 'method' => $method, 'uuid' => $uuid ),
+					'app_password_uuid' => $uuid,
 				)
 			);
 			return new WP_Error(
@@ -467,6 +469,7 @@ class AI_Site_Connector_Permissions {
 						'status'  => 'denied',
 						'message' => sprintf( 'IP allowlist denied: route=%s uuid=%s.', $route, $uuid ),
 						'meta'    => array( 'uuid' => $uuid, 'route' => $route, 'ip_hash' => AI_Site_Connector_Audit_Log::hash_ip( $client_ip ) ),
+						'app_password_uuid' => $uuid,
 					)
 				);
 				return new WP_Error(

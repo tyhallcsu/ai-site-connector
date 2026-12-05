@@ -148,3 +148,52 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'audit log: rows record the Application Password that made the request (SEC-30)',
+	function () {
+		global $wpdb;
+		$table  = AI_Site_Connector_Audit_Log::table_name();
+		$uuid   = '0b5e7c2a-1111-4222-8333-944455556666';
+		$latest = static function ( $action ) use ( $wpdb, $table ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE action = %s ORDER BY id DESC LIMIT 1", $action ) );
+		};
+		try {
+			// A v2 table (no column) is upgraded in place.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( "ALTER TABLE {$table} DROP COLUMN app_password_uuid" );
+			update_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION, '2' );
+			AI_Site_Connector_Audit_Log::maybe_upgrade();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			asc_assert( null !== $wpdb->get_var( "SHOW COLUMNS FROM {$table} LIKE 'app_password_uuid'" ), 'v2 table not upgraded' );
+			asc_assert_same( '3', get_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION ), 'schema version' );
+
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Resolver::capture_uuid( wp_get_current_user(), array( 'uuid' => $uuid ) );
+			AI_Site_Connector_Audit_Log::record( 'asc_it_uuid_default', array( 'message' => 'x' ) );
+			asc_assert_same( $uuid, $latest( 'asc_it_uuid_default' )->app_password_uuid, 'current credential not recorded' );
+
+			AI_Site_Connector_Audit_Log::record( 'asc_it_uuid_explicit', array( 'app_password_uuid' => 'ABCDEF01-2222', 'message' => 'x' ) );
+			asc_assert_same( 'abcdef01-2222', $latest( 'asc_it_uuid_explicit' )->app_password_uuid, 'explicit uuid' );
+			AI_Site_Connector_Audit_Log::record( 'asc_it_uuid_explicit', array( 'app_password_uuid' => "x' OR 1=1", 'message' => 'x' ) );
+			asc_assert_same( '', $latest( 'asc_it_uuid_explicit' )->app_password_uuid, 'junk uuid stored' );
+
+			asc_assert_same( 1, AI_Site_Connector_Audit_Log::count( array( 'action' => 'asc_it_uuid_default', 'app_password_uuid' => $uuid ) ), 'filter by credential' );
+			asc_assert_same( 0, AI_Site_Connector_Audit_Log::count( array( 'action' => 'asc_it_uuid_default', 'app_password_uuid' => 'abcdef01-2222' ) ), 'filter by another credential' );
+			asc_assert( false !== strpos( AI_Site_Connector_Audit_Log::export_csv( array( 'action' => 'asc_it_uuid_default' ) ), $uuid ), 'uuid missing from CSV' );
+
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_Audit_Log::record( 'asc_it_uuid_none', array( 'message' => 'x' ) );
+			asc_assert_same( '', $latest( 'asc_it_uuid_none' )->app_password_uuid, 'cookie/CLI rows carry a uuid' );
+
+			asc_assert_same( '', AI_Site_Connector_Admin_Page::audit_credential_label( get_current_user_id(), '' ), 'label without credential' );
+			asc_assert_same( '0b5e7c2a', AI_Site_Connector_Admin_Page::audit_credential_label( get_current_user_id(), $uuid ), 'label of a revoked credential' );
+		} finally {
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			update_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION, AI_Site_Connector_Audit_Log::DB_VERSION );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DELETE FROM {$table} WHERE action LIKE 'asc\\_it\\_uuid\\_%'" );
+		}
+	}
+);

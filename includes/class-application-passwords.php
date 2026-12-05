@@ -14,6 +14,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Application_Passwords {
 
 	/**
+	 * Object-level check for interactive callers (admin screens, REST):
+	 * may the current user manage Application Passwords for $user_id?
+	 *
+	 * manage_options alone is not enough. On multisite a site admin has
+	 * manage_options but not edit_user on a super admin, and must not be
+	 * able to mint, rotate, or revoke that account's passwords (SEC-01).
+	 * WP-CLI and the expiry sweep run without an interactive user and
+	 * keep calling the service methods directly.
+	 *
+	 * @param int $user_id Target WP user ID.
+	 * @return true|WP_Error WP_Error with status 403 when refused.
+	 */
+	public static function authorize_target( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id > 0 && current_user_can( 'edit_user', $user_id ) ) {
+			return true;
+		}
+		AI_Site_Connector_Audit_Log::record(
+			'application_password_target_denied',
+			array(
+				'status'         => 'denied',
+				'target_user_id' => $user_id,
+				'message'        => sprintf( 'Refused to manage Application Passwords for user id %d: the current user cannot edit that user.', $user_id ),
+			)
+		);
+		return new WP_Error(
+			'rest_forbidden_target_user',
+			__( 'You are not allowed to manage Application Passwords for this user.', 'ai-site-connector' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
 	 * Generate an Application Password for a user.
 	 *
 	 * @param int    $user_id Target WP user ID.

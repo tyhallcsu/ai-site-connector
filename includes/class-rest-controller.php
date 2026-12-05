@@ -1132,7 +1132,11 @@ class AI_Site_Connector_REST_Controller {
 		$user_id = (int) $request->get_param( 'user_id' );
 		$uuid    = (string) $request->get_param( 'uuid' );
 		$name    = $request->get_param( 'name' );
-		$res     = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid, $name );
+		$allowed = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
+		}
+		$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid, $name );
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}

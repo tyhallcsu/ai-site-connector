@@ -38,4 +38,34 @@ class ApplicationPasswordsTest extends TestCase {
 		$this->assertTrue( $res );
 		$this->assertSame( array( 42, 'uuid-abc' ), \WP_Application_Passwords::$deleted_with );
 	}
+
+	public function test_authorize_target_requires_edit_user_on_the_target(): void {
+		// SEC-01: manage_options is not enough; the caller needs edit_user on
+		// the target (a multisite site admin lacks it for a super admin).
+		WP_Mock::userFunction(
+			'current_user_can',
+			array(
+				'args'   => array( 'edit_user', 7 ),
+				'return' => false,
+			)
+		);
+		$res = \AI_Site_Connector_Application_Passwords::authorize_target( 7 );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_forbidden_target_user', $res->get_error_code() );
+	}
+
+	public function test_authorize_target_allows_an_editable_user(): void {
+		WP_Mock::userFunction(
+			'current_user_can',
+			array(
+				'args'   => array( 'edit_user', 7 ),
+				'return' => true,
+			)
+		);
+		$this->assertTrue( \AI_Site_Connector_Application_Passwords::authorize_target( 7 ) );
+	}
+
+	public function test_authorize_target_refuses_user_zero(): void {
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Application_Passwords::authorize_target( 0 ) );
+	}
 }

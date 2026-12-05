@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 01:48 MST",
-  "state": "Autonomous run: main green. Merged #180 #182 #185 #188 #186 #191. Landing the rest one at a time (resolve conflicts → review → CI → merge) because parallel gates kept racing main: queue #183 ci, #181 webhook, #189 perf, #184 auth, #187 compat, #190 formats, then surface. No release tagged.",
+  "updated": "2026-12-05 01:49 MST",
+  "state": "Autonomous run: 11 lane PRs merged (all but ci #183 and surface #193). main CI red again on WP 5.6 runtime smoke + PHPCS after #184/#190 combined; hotfix lane asc-mainfix3 queued (machine load from other sessions is ~130, workers wait for <35). No release tagged.",
   "lanes": [
     {
       "id": "asc-auth",
@@ -2792,6 +2792,11 @@
       "when": "2026-12-05",
       "what": "PR #187 merged (Codex): purge adapters for SiteGround, Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine; multisite-safe object cache purge; more security-plugin blocker detection; TLS verify on auth probe; multisite uninstall (COMPAT-03, -04, -05, -07, SEC-14).",
       "evidence": "merge 4ff5a1f on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "Detected main red at 69b3785/149754c (WP 5.6 runtime-smoke WP-CLI step; PHPCS). Hotfix lane asc-mainfix3 queued.",
+      "evidence": "CI runs 47496438048, 47496514549"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

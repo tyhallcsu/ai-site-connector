@@ -1241,7 +1241,13 @@ class AI_Site_Connector_CLI {
 	 * : New slug.
 	 *
 	 * [--status=<status>]
-	 * : draft, pending, publish or private.
+	 * : draft, pending, publish, private or future (future needs --date-gmt).
+	 *
+	 * [--date-gmt=<datetime>]
+	 * : Publishing date in UTC (e.g. "2030-01-31 09:00:00" or RFC 3339).
+	 *
+	 * [--meta=<json>]
+	 * : JSON object of registered (show_in_rest) meta key => value; null deletes.
 	 *
 	 * [--featured-image=<id>]
 	 * : Attachment ID; 0 removes the featured image.
@@ -1277,6 +1283,9 @@ class AI_Site_Connector_CLI {
 				$changes[ $field ] = (string) $assoc[ $field ];
 			}
 		}
+		if ( isset( $assoc['date-gmt'] ) ) {
+			$changes['date_gmt'] = (string) $assoc['date-gmt'];
+		}
 		if ( isset( $assoc['content-file'] ) ) {
 			if ( isset( $changes['content'] ) ) {
 				WP_CLI::error( 'Use either --content or --content-file, not both.' );
@@ -1291,7 +1300,7 @@ class AI_Site_Connector_CLI {
 		if ( isset( $assoc['featured-image'] ) ) {
 			$changes['featured_image'] = (int) $assoc['featured-image'];
 		}
-		foreach ( array( 'terms', 'seo' ) as $field ) {
+		foreach ( array( 'terms', 'seo', 'meta' ) as $field ) {
 			if ( isset( $assoc[ $field ] ) ) {
 				$decoded = json_decode( (string) $assoc[ $field ], true );
 				if ( ! is_array( $decoded ) ) {

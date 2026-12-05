@@ -692,7 +692,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'method'           => 'POST',
 				'route'            => '/content/update',
-				'description'      => 'Safely update title, excerpt, content, slug, status (draft/pending/publish/private), featured image, taxonomy terms and SEO fields of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, slug conflicts, taxonomies and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.',
+				'description'      => 'Safely update title, excerpt, content, slug, status (draft/pending/publish/private/future), publishing date (date_gmt; status future + date_gmt schedules), featured image, taxonomy terms, SEO fields and registered post meta (show_in_rest, single, scalar) of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing, plus a redirect_suggestion when a published slug changes. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, schedules, slug conflicts, taxonomies, meta keys and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.',
 				'risk_level'       => 'high',
 				'read_only'        => false,
 				'supports_dry_run' => true,
@@ -719,7 +719,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_update_content',
 					'title'       => 'Update content (dry run by default)',
-					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}). DRY-RUN BY DEFAULT — returns the before/after diff. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes.',
+					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff, and a redirect_suggestion (301 from/to) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
 				),
 				'cli'              => 'update-content',
 			),

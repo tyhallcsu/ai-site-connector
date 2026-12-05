@@ -10,12 +10,15 @@
         "php": ">=7.4"
     },
     "require-dev": {
-        "squizlabs/php_codesniffer": "^3.7",
-        "wp-coding-standards/wpcs": "^3.0",
-        "phpcompatibility/phpcompatibility-wp": "^2.1",
+        "10up/wp_mock": "^1.0",
         "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+        "php-stubs/wp-cli-stubs": "^2.12",
+        "phpcompatibility/phpcompatibility-wp": "^2.1",
+        "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^9.6",
-        "10up/wp_mock": "^1.0"
+        "squizlabs/php_codesniffer": "^3.7",
+        "szepeviktor/phpstan-wordpress": "^2.0",
+        "wp-coding-standards/wpcs": "^3.0"
     },
     "autoload-dev": {
         "psr-4": {
@@ -37,6 +40,9 @@
         ],
         "test": [
             "phpunit --configuration tests/phpunit/phpunit.xml"
+        ],
+        "phpstan": [
+            "phpstan analyse --configuration tests/phpstan/phpstan.neon --memory-limit=1G --no-progress"
         ],
         "make-pot": [
             "bin/make-pot.sh"

@@ -1187,8 +1187,8 @@ class AI_Site_Connector_REST_Controller {
 	 * route_pack_token_landing() (the headers, incl. Content-Type, are
 	 * already sent by the time this filter runs).
 	 *
-	 * @param bool             $served
-	 * @param WP_HTTP_Response $result
+	 * @param bool  $served
+	 * @param mixed $result Usually a WP_HTTP_Response; other filters may pass anything.
 	 * @return bool
 	 */
 	public static function serve_pack_landing_html( $served, $result ) {

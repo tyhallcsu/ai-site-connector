@@ -50,8 +50,8 @@ class AI_Site_Connector_Usage_Tracker {
 		if ( $rate <= 0.0 ) {
 			return false;
 		}
-		// mt_rand floor-divides nicely; PHP_INT_MAX as denominator gives high resolution.
-		return ( mt_rand() / mt_getrandmax() ) < $rate;
+		// Normalize the random sample to the same inclusive 0–1 range.
+		return ( wp_rand( 0, mt_getrandmax() ) / mt_getrandmax() ) < $rate;
 	}
 
 	/**

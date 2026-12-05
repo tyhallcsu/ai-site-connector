@@ -96,10 +96,10 @@ class AI_Site_Connector_Plugin {
 	 * downloads language packs for it; WP_LANG_DIR/plugins/ still wins
 	 * when a site provides its own .mo there.
 	 *
-	 * @return bool Whether a translation file was loaded.
+	 * @return void
 	 */
 	public static function load_textdomain() {
-		return load_plugin_textdomain( 'ai-site-connector', false, dirname( plugin_basename( AI_SITE_CONNECTOR_FILE ) ) . '/languages' );
+		load_plugin_textdomain( 'ai-site-connector', false, dirname( plugin_basename( AI_SITE_CONNECTOR_FILE ) ) . '/languages' );
 	}
 
 	public static function activate() {

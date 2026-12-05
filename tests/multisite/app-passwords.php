@@ -1,0 +1,65 @@
+<?php
+/**
+ * Multisite Application Password authorization (SEC-01): a site admin has
+ * manage_options on their site but not edit_user on the super admin, so
+ * they must not be able to rotate (and read) the super admin's password.
+ *
+ * Run by the CI "Multisite activation" job with `wp eval-file` on a
+ * two-site network. Fixtures are removed at the end.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
+	return;
+}
+if ( ! is_multisite() ) {
+	WP_CLI::error( 'Run this against a multisite install.' );
+}
+
+$asc_ms_check = static function ( $condition, $message ) {
+	if ( ! $condition ) {
+		WP_CLI::error( 'FAIL ' . $message );
+	}
+	WP_CLI::log( 'ok   ' . $message );
+};
+
+$asc_ms_sites = get_sites( array( 'number' => 2, 'orderby' => 'id' ) );
+if ( count( $asc_ms_sites ) < 2 ) {
+	WP_CLI::error( 'Needs two sites.' );
+}
+$asc_ms_blog  = (int) $asc_ms_sites[1]->blog_id;
+$asc_ms_super = (int) get_user_by( 'login', 'admin' )->ID;
+$asc_ms_check( is_super_admin( $asc_ms_super ), 'fixture: admin is a super admin' );
+
+$asc_ms_site_admin = wpmu_create_user( 'asc_ms_site_admin', wp_generate_password( 24 ), 'asc-ms-site-admin@example.invalid' );
+$asc_ms_check( is_int( $asc_ms_site_admin ) && $asc_ms_site_admin > 0, 'fixture: site admin created' );
+add_user_to_blog( $asc_ms_blog, $asc_ms_site_admin, 'administrator' );
+
+$asc_ms_created = WP_Application_Passwords::create_new_application_password( $asc_ms_super, array( 'name' => 'ASC multisite fixture' ) );
+$asc_ms_check( ! is_wp_error( $asc_ms_created ), 'fixture: super admin password minted' );
+$asc_ms_uuid = (string) $asc_ms_created[1]['uuid'];
+
+$asc_ms_prev = get_current_user_id();
+switch_to_blog( $asc_ms_blog );
+wp_set_current_user( $asc_ms_site_admin );
+$asc_ms_check( current_user_can( 'manage_options' ), 'site admin has manage_options on their site' );
+$asc_ms_check( ! current_user_can( 'edit_user', $asc_ms_super ), 'site admin cannot edit the super admin' );
+$asc_ms_check( is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $asc_ms_super ) ), 'authorize_target() refuses the super admin' );
+
+$asc_ms_req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/credentials/rotate-password' );
+$asc_ms_req->set_body_params( array( 'user_id' => $asc_ms_super, 'uuid' => $asc_ms_uuid ) );
+$asc_ms_res = rest_do_request( $asc_ms_req );
+$asc_ms_res = is_wp_error( $asc_ms_res ) ? $asc_ms_res : $asc_ms_res->as_error();
+$asc_ms_check( is_wp_error( $asc_ms_res ) && 'rest_forbidden_target_user' === $asc_ms_res->get_error_code(), 'REST rotate of the super admin password is refused' );
+restore_current_blog();
+wp_set_current_user( $asc_ms_prev );
+
+$asc_ms_left = wp_list_pluck( (array) WP_Application_Passwords::get_user_application_passwords( $asc_ms_super ), 'uuid' );
+$asc_ms_check( in_array( $asc_ms_uuid, $asc_ms_left, true ) && 1 === count( $asc_ms_left ), 'super admin passwords unchanged' );
+
+WP_Application_Passwords::delete_application_password( $asc_ms_super, $asc_ms_uuid );
+require_once ABSPATH . 'wp-admin/includes/ms.php';
+wpmu_delete_user( $asc_ms_site_admin );
+
+WP_CLI::success( 'Site admins cannot manage a super admin\'s Application Passwords.' );

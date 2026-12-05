@@ -44,25 +44,37 @@ class AI_Site_Connector_Connection_Formats {
 
 		return array(
 			self::claude_desktop_mcp( $server_name, $mcp_url, $user, $pass ),
+			self::claude_code_cli( $server_name, $mcp_url, $user, $pass ),
 			self::cursor_mcp( $server_name, $mcp_url, $user, $pass ),
 			self::n8n_instructions( $site_url, $user, $pass ),
 			self::curl_snippet( $rest_base, $user, $pass ),
 			self::python_snippet( $rest_base, $user, $pass ),
 			self::node_snippet( $rest_base, $user, $pass ),
 			self::generic_json( $pack ),
-			self::claude_code_instructions( $rest_base, $user, $health_url ),
+			self::agent_instructions( $rest_base, $user, $health_url ),
 		);
 	}
 
 	/* ---------------------------------------------------------------------
 	 * MCP — Claude Desktop & Cursor share the same JSON shape.
 	 *
-	 * The snippet drives `npx -y mcp-remote <url> --header Authorization:Basic <b64>`,
-	 * which proxies the plugin's HTTP MCP endpoint over stdio. No local install,
-	 * no path placeholder, no env vars — paste and restart. The bundled stdio
-	 * bridge in examples/mcp-server/ is still available for air-gapped use; see
-	 * examples/mcp-server/README.md.
+	 * The snippet drives `npx -y mcp-remote <url> --header Authorization:${AUTH_HEADER}`
+	 * with AUTH_HEADER set in the server's "env" block. mcp-remote proxies the
+	 * plugin's HTTP MCP endpoint over stdio. Keeping the space of "Basic <b64>"
+	 * out of args avoids the Windows quoting bug where Claude Desktop and Cursor
+	 * split an argument that contains a space (UX-31). No local install, no
+	 * path placeholder. The bundled stdio bridge in examples/mcp-server/ is
+	 * still available for air-gapped use; see examples/mcp-server/README.md.
 	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Shared Windows note for the JSON MCP snippets (UX-31).
+	 *
+	 * @return string
+	 */
+	private static function windows_mcp_hint() {
+		return __( 'Windows: if the server fails to start with "spawn npx ENOENT", set "command" to "cmd" and put "/c", "npx" at the start of "args". Keep the Authorization value in "env" as shown: an argument that contains a space is split on Windows.', 'ai-site-connector' );
+	}
 
 	private static function claude_desktop_mcp( $server_name, $mcp_url, $user, $pass ) {
 		$config = self::mcp_config_shape( $server_name, $mcp_url, $user, $pass );
@@ -75,7 +87,7 @@ class AI_Site_Connector_Connection_Formats {
 			'hint'     => __(
 				'Paste into Claude Desktop\'s MCP config and restart the app — no other setup. The snippet uses npm\'s mcp-remote package to proxy this site\'s HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there\'s no path to fill in and no npm install step. Requires Node 18+ on the machine running Claude Desktop. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json.',
 				'ai-site-connector'
-			),
+			) . ' ' . self::windows_mcp_hint(),
 			'code'     => $code,
 		);
 	}
@@ -91,7 +103,7 @@ class AI_Site_Connector_Connection_Formats {
 			'hint'     => __(
 				'Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm\'s mcp-remote package to proxy this site\'s HTTP MCP endpoint — no path placeholder, no npm install. Requires Node 18+.',
 				'ai-site-connector'
-			),
+			) . ' ' . self::windows_mcp_hint(),
 			'code'     => $code,
 		);
 	}
@@ -114,8 +126,6 @@ class AI_Site_Connector_Connection_Formats {
 	}
 
 	private static function mcp_config_shape( $server_name, $mcp_url, $user, $pass ) {
-		$basic_auth = 'Basic ' . base64_encode( $user . ':' . $pass );
-
 		return array(
 			'mcpServers' => array(
 				$server_name => array(
@@ -125,10 +135,53 @@ class AI_Site_Connector_Connection_Formats {
 						'mcp-remote',
 						$mcp_url,
 						'--header',
-						'Authorization:' . $basic_auth,
+						// mcp-remote expands ${AUTH_HEADER} from env (UX-31).
+						'Authorization:${AUTH_HEADER}',
+					),
+					'env'     => array(
+						'AUTH_HEADER' => self::basic_auth( $user, $pass ),
 					),
 				),
 			),
+		);
+	}
+
+	/**
+	 * "Basic <base64(user:pass)>" header value.
+	 *
+	 * @param string $user Username.
+	 * @param string $pass Application Password.
+	 * @return string
+	 */
+	private static function basic_auth( $user, $pass ) {
+		return 'Basic ' . base64_encode( $user . ':' . $pass );
+	}
+
+	/**
+	 * Claude Code CLI: register the HTTP MCP endpoint natively, no npx or
+	 * mcp-remote needed (UX-10).
+	 *
+	 * @param string $server_name MCP server name.
+	 * @param string $mcp_url     MCP endpoint URL.
+	 * @param string $user        Username.
+	 * @param string $pass        Application Password.
+	 * @return array
+	 */
+	private static function claude_code_cli( $server_name, $mcp_url, $user, $pass ) {
+		// Double quotes work in bash, zsh, PowerShell and cmd. None of the
+		// values can contain a double quote: the name is sanitized, the URL
+		// comes from rest_url() and the header is base64.
+		$code = 'claude mcp add --transport http --scope user "' . $server_name . '" "' . $mcp_url . '" --header "Authorization: ' . self::basic_auth( $user, $pass ) . '"';
+
+		return array(
+			'id'       => 'claude_code_cli',
+			'label'    => __( 'Claude Code (CLI)', 'ai-site-connector' ),
+			'language' => 'bash',
+			'hint'     => __(
+				'Run once in a terminal. Claude Code connects to this site\'s HTTP MCP endpoint directly: no Node, npx or mcp-remote. --scope user makes the server available in every project; use --scope project to write it to .mcp.json instead (do not commit that file, it holds the password). Check it with "claude mcp list" or /mcp inside Claude Code. The command is saved in your shell history, so clear that entry if others share the machine.',
+				'ai-site-connector'
+			),
+			'code'     => $code,
 		);
 	}
 
@@ -244,7 +297,7 @@ class AI_Site_Connector_Connection_Formats {
 		);
 	}
 
-	private static function claude_code_instructions( $rest_base, $user, $health_url ) {
+	private static function agent_instructions( $rest_base, $user, $health_url ) {
 		$lines = array(
 			'You can authenticate to this WordPress site over the REST API using HTTP Basic Auth.',
 			'',

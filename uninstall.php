@@ -78,9 +78,13 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 		delete_option( $ai_site_connector_option );
 	}
 	delete_transient( 'ai_site_connector_openapi_cache' );
-	// Unused one-time connection-pack download tokens.
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_ai_site_connector_pack_token_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_pack_token_' ) . '%' ) );
+	// Unused one-time connection-pack download tokens (each holds a plaintext
+	// Application Password). They are site transients: options on single site,
+	// sitemeta on multisite (SEC-10). Legacy per-site rows live in this site's
+	// options. The network rows are credentials, not shared cache, and cannot
+	// be redeemed once the plugin is removed, so any opt-in clears them.
+	require_once __DIR__ . '/includes/class-connection-pack-token.php';
+	AI_Site_Connector_Connection_Pack_Token::purge_all();
 	// Content-update rollback snapshots (copies of post content) and their index rows.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'ai_site_connector_snapshot_' ) . '%' ) );

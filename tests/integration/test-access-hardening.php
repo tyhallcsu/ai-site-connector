@@ -67,3 +67,42 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'posts route: contributors see published posts and their own drafts, never other authors\' drafts or private posts (API-01)',
+	function () {
+		$admin_id    = get_current_user_id();
+		$contributor = asc_it_user( 'contributor' );
+		$ids         = array();
+		try {
+			$ids['published']     = asc_it_post( array( 'post_title' => 'ASC IT api01 published', 'post_author' => $admin_id ) );
+			$ids['other_draft']   = asc_it_post( array( 'post_title' => 'ASC IT api01 other draft', 'post_status' => 'draft', 'post_author' => $admin_id ) );
+			$ids['other_private'] = asc_it_post( array( 'post_title' => 'ASC IT api01 other private', 'post_status' => 'private', 'post_author' => $admin_id ) );
+			$ids['other_pending'] = asc_it_post( array( 'post_title' => 'ASC IT api01 other pending', 'post_status' => 'pending', 'post_author' => $admin_id ) );
+			$ids['own_draft']     = asc_it_post( array( 'post_title' => 'ASC IT api01 own draft', 'post_status' => 'draft', 'post_author' => $contributor ) );
+
+			$listed = static function () {
+				$res = asc_it_rest( 'GET', '/posts' );
+				asc_assert_same( 200, $res->get_status(), 'posts status' );
+				return array_map( 'intval', wp_list_pluck( (array) $res->get_data(), 'id' ) );
+			};
+
+			$as_contributor = asc_it_as_user( $contributor, $listed );
+			asc_assert( in_array( $ids['published'], $as_contributor, true ), 'published post missing for contributor' );
+			asc_assert( in_array( $ids['own_draft'], $as_contributor, true ), 'own draft missing for contributor' );
+			foreach ( array( 'other_draft', 'other_private', 'other_pending' ) as $hidden ) {
+				asc_assert( ! in_array( $ids[ $hidden ], $as_contributor, true ), "contributor can list {$hidden}" );
+			}
+
+			$as_admin = $listed();
+			foreach ( $ids as $label => $id ) {
+				asc_assert( in_array( $id, $as_admin, true ), "admin cannot list {$label}" );
+			}
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+			asc_it_delete_user( $contributor );
+		}
+	}
+);

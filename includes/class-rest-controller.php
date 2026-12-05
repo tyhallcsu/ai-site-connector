@@ -1727,6 +1727,12 @@ class AI_Site_Connector_REST_Controller {
 		);
 		$out = array();
 		foreach ( $posts as $p ) {
+			// Unpublished posts are listed only to users who may edit them,
+			// so a Contributor cannot enumerate other authors' drafts and
+			// private posts (same rule as the export routes).
+			if ( 'publish' !== $p->post_status && ! current_user_can( 'edit_post', $p->ID ) ) {
+				continue;
+			}
 			$out[] = array(
 				'id'     => (int) $p->ID,
 				'title'  => $p->post_title,

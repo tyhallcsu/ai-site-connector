@@ -18,7 +18,7 @@ class MCPServerTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		// tools/list is built from the REST tools catalog (API-09).
-		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 	}

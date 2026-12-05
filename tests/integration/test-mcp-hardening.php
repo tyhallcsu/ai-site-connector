@@ -152,3 +152,99 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp hardening: wp_create_post with an idempotency_key creates one post across retries (FEAT-23)',
+	function () {
+		$key     = 'asc-it-' . wp_generate_password( 12, false );
+		$created = array();
+		asc_it_with_permissions(
+			array( 'write_content' => true ),
+			function () use ( $key, &$created ) {
+				$args  = array( 'title' => 'ASC IT idempotent', 'content' => 'Body.', 'idempotency_key' => $key );
+				$first = asc_it_mcp_call( 'wp_create_post', $args );
+				asc_assert( ! $first['is_error'], 'create failed: ' . wp_json_encode( $first['data'] ) );
+				$created[] = (int) $first['data']['id'];
+
+				$retry = asc_it_mcp_call( 'wp_create_post', $args );
+				asc_assert( ! $retry['is_error'], 'retry failed: ' . wp_json_encode( $retry['data'] ) );
+				$created[] = (int) $retry['data']['id'];
+				asc_assert_same( $created[0], $created[1], 'retry created a second post' );
+
+				$reused = asc_it_mcp_call( 'wp_create_post', array_merge( $args, array( 'title' => 'Different' ) ) );
+				asc_assert( $reused['is_error'], 'key reused with other arguments was accepted' );
+				asc_assert_same( 'asc_idempotency_key_reused', $reused['data']['code'], 'reuse code' );
+				asc_assert_same( 422, $reused['data']['status'], 'reuse status' );
+
+				$bad = asc_it_mcp_call( 'wp_create_post', array_merge( $args, array( 'idempotency_key' => 'has spaces' ) ) );
+				asc_assert( $bad['is_error'] && 'asc_invalid_idempotency_key' === $bad['data']['code'], 'invalid key accepted: ' . wp_json_encode( $bad['data'] ) );
+
+				// Without a key every call creates a post, as before.
+				$plain = array( 'title' => 'ASC IT idempotent', 'content' => 'Body.' );
+				foreach ( array( 1, 2 ) as $i ) {
+					$res = asc_it_mcp_call( 'wp_create_post', $plain );
+					asc_assert( ! $res['is_error'], 'plain create ' . $i . ' failed' );
+					$created[] = (int) $res['data']['id'];
+				}
+				asc_assert( $created[2] !== $created[3], 'calls without a key were deduplicated' );
+			}
+		);
+		$found = get_posts( array( 'title' => 'Different', 'post_status' => 'any', 'fields' => 'ids' ) );
+		foreach ( array_unique( $created ) as $id ) {
+			wp_delete_post( $id, true );
+		}
+		asc_assert_same( array(), $found, 'reused key created a post' );
+	}
+);
+
+asc_it(
+	'mcp hardening: POST /media/sideload with an Idempotency-Key downloads once across retries (FEAT-23)',
+	function () {
+		$png    = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' );
+		$url    = 'http://93.184.216.34/asc-it-idem.png';
+		$seen   = array();
+		$script = asc_it_http_script( array( $url => array( 200, array( 'content-type' => 'image/png' ), $png ) ), $seen );
+		$key    = 'asc-it-' . wp_generate_password( 12, false );
+		$send   = static function ( array $params ) use ( $key ) {
+			$req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/media/sideload' );
+			$req->set_header( 'Idempotency-Key', $key );
+			$req->set_body_params( $params );
+			return asc_it_response( rest_do_request( $req ) );
+		};
+		$ids = array();
+		try {
+			asc_it_with_permissions(
+				array( 'upload_media' => true ),
+				function () use ( $script, $send, $url, &$seen, &$ids ) {
+					asc_it_with_filter(
+						'pre_http_request',
+						$script,
+						function () use ( $send, $url, &$seen, &$ids ) {
+							$first = $send( array( 'url' => $url, 'title' => 'ASC IT idem' ) );
+							asc_assert_same( 200, $first->get_status(), 'sideload failed: ' . wp_json_encode( $first->get_data() ) );
+							$ids[] = (int) $first->get_data()['attachment_id'];
+
+							$retry = $send( array( 'url' => $url, 'title' => 'ASC IT idem' ) );
+							asc_assert_same( 200, $retry->get_status(), 'retry failed: ' . wp_json_encode( $retry->get_data() ) );
+							$ids[]   = (int) $retry->get_data()['attachment_id'];
+							$headers = $retry->get_headers();
+							asc_assert_same( $ids[0], $ids[1], 'retry sideloaded a second attachment' );
+							asc_assert_same( 1, count( $seen ), 'retry downloaded the file again' );
+							asc_assert_same( 'true', isset( $headers['Idempotent-Replayed'] ) ? $headers['Idempotent-Replayed'] : null, 'replay not flagged' );
+
+							$other = $send( array( 'url' => $url, 'title' => 'Another title' ) );
+							asc_assert_same( 422, $other->get_status(), 'key reused with other arguments' );
+							asc_assert_same( 1, count( $seen ), 'reused key downloaded' );
+						},
+						10,
+						3
+					);
+				}
+			);
+		} finally {
+			foreach ( array_unique( array_filter( $ids ) ) as $id ) {
+				wp_delete_attachment( $id, true );
+			}
+		}
+	}
+);

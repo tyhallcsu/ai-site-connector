@@ -326,7 +326,8 @@ class AI_Site_Connector_MCP_Server {
 	 */
 	public static function instructions() {
 		$lines = array();
-		$name  = function_exists( 'get_bloginfo' ) ? trim( wp_strip_all_tags( wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ) ) ) : '';
+		$name  = function_exists( 'get_bloginfo' ) ? html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' ) : '';
+		$name  = trim( (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $name ) );
 		$name  = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
 		$url   = function_exists( 'home_url' ) ? home_url( '/' ) : '';
 		if ( '' !== $name || '' !== $url ) {
@@ -343,6 +344,7 @@ class AI_Site_Connector_MCP_Server {
 			}
 		}
 		$lines[] = 'Safe edit flow: read with wp_get_post (content.raw keeps block markup); preview with wp_update_content, whose dry_run defaults to true and returns a diff; apply by repeating the same call with dry_run=false, which returns a snapshot_id; undo with wp_rollback_content. Prefer wp_update_content to the legacy wp_update_post. Look up term ids with wp_list_terms rather than guessing.';
+		$lines[] = 'Writes that create something (wp_create_post, wp_upload_media) accept an idempotency_key: send a fresh UUID per intended write and reuse it when retrying a timed-out call, so the retry cannot create a duplicate.';
 		$lines[] = 'Errors come back as isError results with status, code, message and, when known, data naming the field that failed.';
 		return implode( "\n", $lines );
 	}
@@ -528,14 +530,18 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_create_post',
 				'title'        => 'Create post',
-				'description'  => 'Create a post. Required: title, content. Optional: status (default draft), post_type (default post; any REST-enabled type; unknown types are rejected). Writes immediately (no dry run). Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
+				'description'  => 'Create a post. Required: title, content. Optional: status (default draft), post_type (default post; any REST-enabled type; unknown types are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
 						'title'     => array( 'type' => 'string' ),
 						'content'   => array( 'type' => 'string' ),
-						'status'    => array( 'type' => 'string' ),
-						'post_type' => array( 'type' => 'string' ),
+						'status'          => array( 'type' => 'string' ),
+						'post_type'       => array( 'type' => 'string' ),
+						'idempotency_key' => array(
+							'type'      => 'string',
+							'maxLength' => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						),
 					),
 					'required'   => array( 'title', 'content' ),
 				),
@@ -861,16 +867,23 @@ class AI_Site_Connector_MCP_Server {
 				return self::get_post( self::post_type_route( $pt ) . '/' . $id );
 			case 'wp_create_post':
 				self::require_write_content();
-				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
-				return self::dispatch(
-					'POST',
-					self::post_type_route( $pt ),
-					array(
-						'title'   => isset( $args['title'] ) ? (string) $args['title'] : '',
-						'content' => isset( $args['content'] ) ? (string) $args['content'] : '',
-						'status'  => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'draft',
-					)
+				$pt    = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
+				$route = self::post_type_route( $pt );
+				$body  = array(
+					'title'   => isset( $args['title'] ) ? (string) $args['title'] : '',
+					'content' => isset( $args['content'] ) ? (string) $args['content'] : '',
+					'status'  => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'draft',
 				);
+				// A retried call with the same key returns the first post (FEAT-23).
+				$created = AI_Site_Connector_Idempotency::run(
+					'mcp:wp_create_post',
+					isset( $args['idempotency_key'] ) ? (string) $args['idempotency_key'] : '',
+					array_merge( $body, array( 'route' => $route ) ),
+					function () use ( $route, $body ) {
+						return self::dispatch( 'POST', $route, $body );
+					}
+				);
+				return is_wp_error( $created ) ? self::checked_data( $created ) : $created;
 			case 'wp_update_post':
 				self::require_write_content();
 				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';

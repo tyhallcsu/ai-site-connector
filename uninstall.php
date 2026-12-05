@@ -93,6 +93,9 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 	// Unfinished duplicate-scan states (attachment IDs and filenames).
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'ai_site_connector_dupscan_' ) . '%' ) );
+	// Stored idempotency-key results (FEAT-23): copies of tool results.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_ai_site_connector_idem_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_idem_' ) . '%' ) );
 
 	// 4. Unschedule the daily prune (deactivation already did this, but if
 	// uninstall is called without prior deactivation — possible via wp-cli's

@@ -357,13 +357,17 @@ class AI_Site_Connector_REST_Controller {
 						'set_featured_image' => array( 'type' => 'boolean' ),
 						'seo_social_image'   => array( 'type' => 'boolean' ),
 						'filename_override'  => array( 'type' => 'string' ),
+						'idempotency_key'    => array(
+							'type'      => 'string',
+							'maxLength' => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						),
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
 				'mcp'              => array(
 					'name'        => 'wp_upload_media',
 					'title'       => 'Upload media from URL',
-					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override. Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
+					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override, idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of downloading a duplicate). Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
 				),
 			),
 			array(
@@ -1042,6 +1046,11 @@ class AI_Site_Connector_REST_Controller {
 					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
 					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
 					'filename_override'  => array( 'type' => 'string' ),
+					'idempotency_key'    => array(
+						'type'        => 'string',
+						'maxLength'   => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						'description' => 'Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result.',
+					),
 				),
 			)
 		);
@@ -1882,7 +1891,23 @@ class AI_Site_Connector_REST_Controller {
 			'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
 			'filename_override'  => (string) $request->get_param( 'filename_override' ),
 		);
-		$res = AI_Site_Connector_Media::sideload( $args );
+		// Client retries must not download the file twice (FEAT-23).
+		$key = (string) $request->get_header( 'idempotency_key' );
+		if ( '' === $key && null !== $request->get_param( 'idempotency_key' ) ) {
+			$key = (string) $request->get_param( 'idempotency_key' );
+		}
+		$res = AI_Site_Connector_Idempotency::run(
+			'rest:media_sideload',
+			$key,
+			$args,
+			function () use ( $args ) {
+				return AI_Site_Connector_Media::sideload( $args );
+			}
+		);
+		if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true ) ) {
+			// Nothing was attempted: not a failed upload.
+			return $res;
+		}
 		if ( is_wp_error( $res ) ) {
 			AI_Site_Connector_Audit_Log::record(
 				'media_upload_failed',
@@ -1895,7 +1920,11 @@ class AI_Site_Connector_REST_Controller {
 			);
 			return $res;
 		}
-		return rest_ensure_response( $res );
+		$response = rest_ensure_response( $res );
+		if ( AI_Site_Connector_Idempotency::last_replayed() ) {
+			$response->header( 'Idempotent-Replayed', 'true' );
+		}
+		return $response;
 	}
 
 	public static function route_export_media_manifest( WP_REST_Request $request ) {

@@ -79,7 +79,9 @@ class AI_Site_Connector_URL_Resolver {
 
 		$path = self::site_path( $url );
 		if ( '' === $path ) {
-			$front = (int) get_option( 'page_on_front' );
+			// The home URL shows a single page only while a static front page
+			// is set; with show_on_front = posts, page_on_front may be stale.
+			$front = 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_on_front' ) : 0;
 			return $front > 0 ? self::result( $input, $front, 'front_page' ) : self::not_found( $input, 'no_match' );
 		}
 

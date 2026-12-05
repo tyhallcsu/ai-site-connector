@@ -294,8 +294,12 @@ jobs:
           tests/zip-upgrade-smoke.sh "$zip_path"
 
   wordpress-runtime:
-    name: WordPress runtime smoke
+    name: WordPress runtime smoke (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
     services:
       mysql:
         image: mysql:8.0
@@ -315,7 +319,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: ${{ matrix.php }}
           coverage: none
           extensions: mysqli, curl, json
           tools: none
@@ -344,12 +348,17 @@ jobs:
   wordpress-version-compat:
     # Every row must pass. They have been stable since #52, and CI gate
     # counts them (#170).
-    name: WP ${{ matrix.wp }} compat
+    name: WP ${{ matrix.wp }} / PHP ${{ matrix.php }} compat
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         wp: ['5.6', '6.5', '6.8', '6.9', '7.0']
+        php: ['8.0']
+        include:
+          # Exercise the declared WordPress and PHP minimum together.
+          - wp: '5.6'
+            php: '7.4'
     services:
       mysql:
         image: mysql:8.0
@@ -369,9 +378,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          # WP 5.6 is the lowest declared support and requires PHP 8.0 or older
-          # for guaranteed bootability; 8.0 covers both rows here.
-          php-version: '8.0'
+          php-version: ${{ matrix.php }}
           coverage: none
           extensions: mysqli, curl, json
           tools: none

@@ -47,6 +47,17 @@ asc_it(
 );
 
 asc_it(
+	'mcp protocol: ping returns an empty result object (API-37)',
+	function () {
+		$res = asc_it_mcp_raw( array( 'jsonrpc' => '2.0', 'id' => 'p1', 'method' => 'ping' ) );
+		asc_assert_same( 200, $res->get_status(), 'ping status' );
+		$data = $res->get_data();
+		asc_assert_same( 'p1', $data['id'], 'ping id' );
+		asc_assert_same( '{}', wp_json_encode( $data['result'] ), 'ping result' );
+	}
+);
+
+asc_it(
 	'mcp protocol: initialize negotiates the version and checks MCP-Protocol-Version (API-03)',
 	function () {
 		foreach ( array( '2025-03-26', '2025-06-18', '2025-11-25' ) as $version ) {

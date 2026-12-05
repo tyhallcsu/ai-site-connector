@@ -55,6 +55,42 @@ The updater installs only `ai-site-connector-vX.Y.Z.zip`, and only when it
 matches its published `.sha256`; a release without that checksum is never
 installed.
 
+### Release signing (OPS-01)
+
+When the repository secret `ASC_RELEASE_SIGNING_KEY` holds an Ed25519
+private key (PEM), the workflow also attaches
+`ai-site-connector-vX.Y.Z.zip.sig`: a base64 Ed25519 signature over the ZIP
+bytes. The updater checks it only against the public keys pinned in
+`AI_Site_Connector_Updater::SIGNING_KEYS`; while that list is empty, sites
+install on the SHA-256 checksum alone. Once a key is pinned, sites running
+that version refuse any later package without a valid signature, and the
+workflow refuses to publish without a matching secret.
+
+Create and pin a key (offline machine; keep the private key in a password
+manager, never in the repository):
+
+```bash
+openssl genpkey -algorithm ed25519 -out asc-release-signing.pem
+openssl pkey -in asc-release-signing.pem -pubout -outform DER | tail -c 32 | base64   # public key
+gh secret set ASC_RELEASE_SIGNING_KEY -R tyhallcsu/ai-site-connector < asc-release-signing.pem
+```
+
+Then add the base64 public key to `SIGNING_KEYS` in a normal PR and release
+it. To rotate, pin the new key beside the old one, release, switch the
+secret, release again, and only then drop the old key. Losing the private
+key with no second key pinned means sites on a pinned version can no longer
+update in place: they need a manual install (docs/RECOVERY.md).
+
+Verify a published signature:
+
+```bash
+printf '%s' "<base64 public key>" | base64 -d > pub.raw
+# Wrap the raw key as SubjectPublicKeyInfo DER for openssl:
+( printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; cat pub.raw ) > pub.der
+base64 -d < ai-site-connector-vX.Y.Z.zip.sig > sig.bin
+openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey pub.der -in ai-site-connector-vX.Y.Z.zip -sigfile sig.bin
+```
+
 ## 3. Verify the published release
 
 ```bash

@@ -44,12 +44,23 @@ class AI_Site_Connector_Updater {
 	const API_BASE         = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/';
 	const DOWNLOAD_BASE    = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
 	const CHECKSUM_SUFFIX  = '.sha256';
+	const SIGNATURE_SUFFIX = '.sig';
 	const RAW_BASE         = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/';
 	const RELEASES_URL     = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/releases?per_page=20';
 	const WITHDRAWN_MARKER = '/ai-site-connector:[ \t]*withdrawn\b[ \t:\-]*([^\r\n]*)/i';
 	const API_TIMEOUT      = 8;
 	const HEALTH_ACTION    = 'ai_site_connector_health';
 	const HEALTH_TOKEN     = 'ai_site_connector_health_token';
+
+	/**
+	 * Base64 Ed25519 public keys that sign release ZIPs (OPS-01). While this
+	 * list is empty no signature is required (the SHA-256 checksum still is).
+	 * Once a key is pinned, every package must carry `<zip>.sig`, a base64
+	 * Ed25519 signature over the ZIP bytes made by one of these keys, so a
+	 * release published without the private key is never installed.
+	 * docs/RELEASE_CHECKLIST.md describes creating and rotating the key.
+	 */
+	const SIGNING_KEYS = array();
 	const README_TIMEOUT   = 5;
 
 	/**
@@ -543,6 +554,14 @@ class AI_Site_Connector_Updater {
 			);
 		}
 
+		$signed = self::verify_release_signature( $file, $package, $remote && ! empty( $remote['zip_url'] ) && $package === $remote['zip_url'] ? $remote : array(), self::signing_keys() );
+		if ( is_wp_error( $signed ) ) {
+			if ( ! $is_local ) {
+				wp_delete_file( $file );
+			}
+			return self::checksum_failed( $signed );
+		}
+
 		AI_Site_Connector_Audit_Log::record(
 			'update_checksum_verified',
 			array(
@@ -589,6 +608,86 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'ai_site_connector_checksum_unavailable', __( 'Could not download the release SHA-256 checksum from GitHub, so the update package cannot be verified. Try again later.', 'ai-site-connector' ) );
 		}
 		return self::parse_sha256_file( (string) wp_remote_retrieve_body( $response ), $package );
+	}
+
+	/**
+	 * Pinned release signing keys (OPS-01).
+	 *
+	 * @return string[]
+	 */
+	public static function signing_keys() {
+		$keys = self::SIGNING_KEYS;
+		return is_array( $keys ) ? array_values( array_filter( $keys, 'is_string' ) ) : array();
+	}
+
+	/**
+	 * Check the package's Ed25519 signature against the pinned keys (OPS-01).
+	 * Nothing to check while no key is pinned. Fails closed otherwise: a
+	 * missing, unreadable or non-matching signature stops the update.
+	 *
+	 * @param string   $file    Downloaded package path.
+	 * @param string   $package Package URL or path.
+	 * @param array    $remote  Cached release for this package ({ signature?, sig_url? }), or empty.
+	 * @param string[] $keys    Base64 Ed25519 public keys.
+	 * @return true|WP_Error
+	 */
+	public static function verify_release_signature( $file, $package, array $remote, array $keys ) {
+		if ( empty( $keys ) ) {
+			return true;
+		}
+		if ( ! empty( $remote['signature'] ) ) {
+			$signature = (string) $remote['signature'];
+		} else {
+			$sig_url = ! empty( $remote['sig_url'] ) ? (string) $remote['sig_url'] : ( self::is_release_download_url( $package . self::SIGNATURE_SUFFIX ) ? $package . self::SIGNATURE_SUFFIX : '' );
+			if ( '' === $sig_url || ! self::is_release_download_url( $sig_url ) ) {
+				return new WP_Error( 'ai_site_connector_signature_missing', __( 'The release has no signature, so the update package cannot be verified.', 'ai-site-connector' ) );
+			}
+			$response = wp_remote_get(
+				$sig_url,
+				array(
+					'timeout'             => 10,
+					'sslverify'           => true,
+					'user-agent'          => self::user_agent(),
+					'limit_response_size' => 4096,
+				)
+			);
+			if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+				return new WP_Error( 'ai_site_connector_signature_missing', __( 'Could not download the release signature from GitHub, so the update package cannot be verified. Try again later.', 'ai-site-connector' ) );
+			}
+			$signature = (string) wp_remote_retrieve_body( $response );
+		}
+
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Signature and keys are base64 by format.
+		$raw_sig = base64_decode( trim( $signature ), true );
+		if ( false === $raw_sig || 64 !== strlen( $raw_sig ) ) {
+			return new WP_Error( 'ai_site_connector_signature_invalid', __( 'The release signature is not an Ed25519 signature.', 'ai-site-connector' ) );
+		}
+		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) && defined( 'ABSPATH' ) && defined( 'WPINC' ) && file_exists( ABSPATH . WPINC . '/sodium_compat/autoload.php' ) ) {
+			require_once ABSPATH . WPINC . '/sodium_compat/autoload.php';
+		}
+		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) ) {
+			return new WP_Error( 'ai_site_connector_signature_unsupported', __( 'This server cannot check Ed25519 signatures, so the update package cannot be verified.', 'ai-site-connector' ) );
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local package file; at most a few hundred KB.
+		$bytes = file_get_contents( $file );
+		if ( false === $bytes ) {
+			return new WP_Error( 'ai_site_connector_signature_invalid', __( 'The update package could not be read for signature verification.', 'ai-site-connector' ) );
+		}
+		foreach ( $keys as $key ) {
+			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Signature and keys are base64 by format.
+			$raw_key = base64_decode( (string) $key, true );
+			if ( false === $raw_key || 32 !== strlen( $raw_key ) ) {
+				continue;
+			}
+			try {
+				if ( sodium_crypto_sign_verify_detached( $raw_sig, $bytes, $raw_key ) ) {
+					return true;
+				}
+			} catch ( Exception $e ) {
+				continue;
+			}
+		}
+		return new WP_Error( 'ai_site_connector_signature_mismatch', __( 'The update package is not signed by a trusted AI Site Connector release key. The update was stopped and nothing was installed.', 'ai-site-connector' ) );
 	}
 
 	/**
@@ -1453,12 +1552,25 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'invalid_asset_url', 'invalid_asset_url' );
 		}
 
+		// Ed25519 signature (OPS-01), required only once a key is pinned.
+		$sig_url = '';
+		foreach ( $release['assets'] as $asset ) {
+			if ( is_array( $asset ) && isset( $asset['name'], $asset['browser_download_url'] ) && $asset_name . self::SIGNATURE_SUFFIX === $asset['name'] && self::is_release_download_url( (string) $asset['browser_download_url'] ) ) {
+				$sig_url = (string) $asset['browser_download_url'];
+				break;
+			}
+		}
+		if ( '' === $sig_url && array() !== self::signing_keys() ) {
+			return new WP_Error( 'no_release_signature', 'no_release_signature' );
+		}
+
 		return array(
 			'version'       => $version,
 			'tag'           => (string) $release['tag_name'],
 			'zip_url'       => $asset_url,
 			'asset_name'    => $asset_name,
 			'sha256_url'    => $sha256_url,
+			'sig_url'       => $sig_url,
 			'body'          => isset( $release['body'] ) ? (string) $release['body'] : '',
 			'published_at'  => isset( $release['published_at'] ) ? (string) $release['published_at'] : '',
 			'is_prerelease' => ! empty( $release['prerelease'] ),

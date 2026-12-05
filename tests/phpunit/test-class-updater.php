@@ -839,4 +839,66 @@ class UpdaterTest extends TestCase {
 		// The loopback never worked on this host: no rollback on loopback evidence.
 		$this->assertSame( '', $failed( $down, null, array( $down, $down ) ) );
 	}
+
+	/* ----------------------------------------------- OPS-01 release signing */
+
+	private function signed_package( $contents ) {
+		if ( ! function_exists( 'sodium_crypto_sign_keypair' ) ) {
+			$this->markTestSkipped( 'sodium is not available' );
+		}
+		$pair = sodium_crypto_sign_keypair();
+		$file = tempnam( sys_get_temp_dir(), 'asc-ut-' );
+		file_put_contents( $file, $contents );
+		$this->temp_files[] = $file;
+		return array(
+			'file' => $file,
+			'key'  => base64_encode( sodium_crypto_sign_publickey( $pair ) ),
+			'sig'  => base64_encode( sodium_crypto_sign_detached( $contents, sodium_crypto_sign_secretkey( $pair ) ) ),
+		);
+	}
+
+	public function test_no_pinned_key_means_no_signature_is_required(): void {
+		$this->assertSame( array(), \AI_Site_Connector_Updater::signing_keys(), 'a key is pinned: update this test and the release checklist' );
+		$this->assertTrue( \AI_Site_Connector_Updater::verify_release_signature( __FILE__, self::ZIP, array(), array() ) );
+		$this->assertSame( array(), $this->requests );
+	}
+
+	public function test_signature_from_the_release_must_match_a_pinned_key(): void {
+		$p = $this->signed_package( 'PK signed release zip' );
+		$this->respond( self::ZIP . '.sig', 200, $p['sig'] . "\n" );
+		$this->assertTrue( \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) ) );
+		$this->assertSame( array( self::ZIP . '.sig' ), array_column( $this->requests, 0 ) );
+
+		// Signed by another key (a release published without the private key).
+		$other = $this->signed_package( 'PK signed release zip' );
+		$this->respond( self::ZIP . '.sig', 200, $other['sig'] );
+		$result = \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) );
+		$this->assertSame( 'ai_site_connector_signature_mismatch', $result->get_error_code() );
+
+		// Same key, different bytes.
+		file_put_contents( $p['file'], 'PK tampered' );
+		$this->respond( self::ZIP . '.sig', 200, $p['sig'] );
+		$result = \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) );
+		$this->assertSame( 'ai_site_connector_signature_mismatch', $result->get_error_code() );
+	}
+
+	public function test_missing_or_malformed_signature_fails_closed_once_a_key_is_pinned(): void {
+		$p = $this->signed_package( 'PK signed release zip' );
+		$this->assertSame( 'ai_site_connector_signature_missing', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) )->get_error_code() );
+		$this->respond( self::ZIP . '.sig', 200, 'not base64 !!' );
+		$this->assertSame( 'ai_site_connector_signature_invalid', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) )->get_error_code() );
+		// A local package can only be checked with a signature known up front.
+		$this->assertSame( 'ai_site_connector_signature_missing', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], $p['file'], array(), array( $p['key'] ) )->get_error_code() );
+		$this->assertTrue( \AI_Site_Connector_Updater::verify_release_signature( $p['file'], $p['file'], array( 'signature' => $p['sig'] ), array( $p['key'] ) ) );
+	}
+
+	public function test_parse_release_records_the_signature_asset(): void {
+		$release             = self::release();
+		$release['assets'][] = array(
+			'name'                 => 'ai-site-connector-v1.2.3.zip.sig',
+			'browser_download_url' => self::ZIP . '.sig',
+		);
+		$this->assertSame( self::ZIP . '.sig', self::call( 'parse_release', $release )['sig_url'] );
+		$this->assertSame( '', self::call( 'parse_release', self::release() )['sig_url'] );
+	}
 }

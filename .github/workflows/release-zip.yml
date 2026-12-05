@@ -2,7 +2,8 @@ name: Build release ZIP
 
 # Sole release publisher. A pushed v* tag publishes a GitHub Release with the
 # plugin ZIP + SHA-256 checksum, and the WordPress.org variant ZIP (no
-# self-updater, DIST-03) + its checksum; workflow_dispatch only builds an
+# self-updater, DIST-03) + its checksum, and an Ed25519 .sig of the plugin ZIP
+# when the signing secret is set (OPS-01); workflow_dispatch only builds an
 # artifact. The updater (QA-01) refuses a release ZIP without its .sha256.
 # Do not also run `gh release create` for the same tag (see docs/RELEASE_CHECKLIST.md).
 
@@ -162,6 +163,46 @@ jobs:
             echo "**Rollback:** reinstall the previous release ZIP from the Releases page; data and settings are preserved."
           } >> build/release-notes.md
 
+      # OPS-01: Ed25519 signature over the release ZIP, made with the
+      # ASC_RELEASE_SIGNING_KEY secret (PEM private key). Optional while the
+      # plugin pins no key (AI_Site_Connector_Updater::SIGNING_KEYS); once a
+      # key is pinned, a release without a matching signature is refused here
+      # because every updated site would refuse it too.
+      - name: Sign release ZIP
+        id: sign
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          SIGNING_KEY: ${{ secrets.ASC_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          zip="build/ai-site-connector-v${VERSION}.zip"
+          pinned="$(php -r 'define("ABSPATH", "/"); define("HOUR_IN_SECONDS", 3600); define("MINUTE_IN_SECONDS", 60); require "includes/class-updater.php"; echo implode("\n", AI_Site_Connector_Updater::SIGNING_KEYS);')"
+          if [ -z "$SIGNING_KEY" ]; then
+            if [ -n "$pinned" ]; then
+              echo "The plugin pins a release signing key but ASC_RELEASE_SIGNING_KEY is not set; sites would refuse this release."
+              exit 1
+            fi
+            echo "::warning::ASC_RELEASE_SIGNING_KEY is not set; the release ZIP is not signed."
+            echo "sig=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/asc-signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in "$zip" -out "$RUNNER_TEMP/asc.sig.bin"
+          openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/asc-pub.pem"
+          openssl pkeyutl -verify -rawin -pubin -inkey "$RUNNER_TEMP/asc-pub.pem" -in "$zip" -sigfile "$RUNNER_TEMP/asc.sig.bin"
+          pub="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64 -w0)"
+          echo "Signing key (base64 Ed25519 public key): $pub"
+          if [ -n "$pinned" ] && ! printf '%s\n' "$pinned" | grep -qxF "$pub"; then
+            echo "ASC_RELEASE_SIGNING_KEY does not match a key pinned in AI_Site_Connector_Updater::SIGNING_KEYS."
+            exit 1
+          fi
+          base64 -w0 "$RUNNER_TEMP/asc.sig.bin" > "$zip.sig"
+          echo >> "$zip.sig"
+          echo "sig=$zip.sig" >> "$GITHUB_OUTPUT"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -182,6 +223,7 @@ jobs:
             build/ai-site-connector-v${{ steps.ver.outputs.version }}.zip.sha256
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip.sha256
+            ${{ steps.sign.outputs.sig }}
           body_path: build/release-notes.md
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}

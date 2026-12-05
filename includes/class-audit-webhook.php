@@ -207,10 +207,12 @@ class AI_Site_Connector_Audit_Webhook {
 		$url = self::configured_url();
 		if ( '' === $url ) {
 			delete_option( self::QUEUE_OPTION );
+			wp_clear_scheduled_hook( self::DRAIN_HOOK );
 			return;
 		}
 		$queue = self::get_queue();
 		if ( empty( $queue ) ) {
+			wp_clear_scheduled_hook( self::DRAIN_HOOK );
 			return;
 		}
 		$now = time();
@@ -283,9 +285,28 @@ class AI_Site_Connector_Audit_Webhook {
 			);
 		}
 		self::save_queue( $keep );
-		if ( ! empty( $keep ) ) {
-			self::schedule_drain( max( time(), min( array_column( $keep, 'next' ) ) ) );
+		self::reschedule_drain();
+	}
+
+	/**
+	 * Replace every pending drain event with one at the earliest due entry,
+	 * or none when the queue is empty.
+	 *
+	 * WP-Cron unschedules an event before running it, but a drain can also
+	 * run outside cron (direct call, or a duplicate event left by a race).
+	 * A leftover event due earlier than the backoff time would otherwise
+	 * make schedule_drain() keep it and retry before the backoff expires.
+	 * The queue is re-read after clearing so a row enqueued concurrently
+	 * (whose drain event the clear just removed) is still covered.
+	 */
+	private static function reschedule_drain() {
+		wp_clear_scheduled_hook( self::DRAIN_HOOK );
+		wp_cache_delete( self::QUEUE_OPTION, 'options' );
+		$queue = self::get_queue();
+		if ( empty( $queue ) ) {
+			return;
 		}
+		wp_schedule_single_event( max( time(), min( array_column( $queue, 'next' ) ) ), self::DRAIN_HOOK );
 	}
 
 	/**

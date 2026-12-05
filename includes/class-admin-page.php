@@ -776,7 +776,7 @@ class AI_Site_Connector_Admin_Page {
 			<hr class="wp-header-end">
 
 			<?php if ( $flash ) : ?>
-				<div class="notice notice-<?php echo esc_attr( 'success' === $flash['type'] ? 'success' : 'error' ); ?>">
+				<div class="notice notice-<?php echo esc_attr( in_array( $flash['type'], array( 'success', 'warning' ), true ) ? $flash['type'] : 'error' ); ?>">
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
@@ -928,6 +928,8 @@ class AI_Site_Connector_Admin_Page {
 		$prerelease  = AI_Site_Connector_Updater::include_prerelease();
 		$can_update  = current_user_can( 'update_plugins' );
 		$available   = AI_Site_Connector_Updater::update_available();
+		$rollout     = AI_Site_Connector_Updater::rollout_policy();
+		$withdrawn   = AI_Site_Connector_Updater::installed_withdrawn();
 		?>
 		<div class="asc-card">
 			<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
@@ -973,6 +975,35 @@ class AI_Site_Connector_Admin_Page {
 						<?php endif; ?>
 					</td>
 				</tr>
+				<?php if ( null !== $withdrawn ) : ?>
+				<tr>
+					<th><?php esc_html_e( 'Installed release', 'ai-site-connector' ); ?></th>
+					<td>
+						<span class="asc-badge asc-bad"><?php esc_html_e( 'Withdrawn by the maintainer', 'ai-site-connector' ); ?></span>
+						<?php if ( '' !== $withdrawn ) : ?>
+							<br /><?php echo esc_html( $withdrawn ); ?>
+						<?php endif; ?>
+						<br /><span class="description"><?php esc_html_e( 'Update to a newer release, or roll back to a backup below.', 'ai-site-connector' ); ?></span>
+					</td>
+				</tr>
+				<?php endif; ?>
+				<?php if ( '' !== $rollout['pin'] || $rollout['min_age_hours'] > 0 ) : ?>
+				<tr>
+					<th><?php esc_html_e( 'Rollout', 'ai-site-connector' ); ?></th>
+					<td>
+						<?php
+						if ( '' !== $rollout['pin'] ) {
+							/* translators: %s: pinned version line, e.g. 0.15. */
+							echo esc_html( sprintf( __( 'Pinned to %s (AI_SITE_CONNECTOR_UPDATE_PIN)', 'ai-site-connector' ), $rollout['pin'] ) ) . '<br />';
+						}
+						if ( $rollout['min_age_hours'] > 0 ) {
+							/* translators: %d: hours. */
+							echo esc_html( sprintf( __( 'Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)', 'ai-site-connector' ), $rollout['min_age_hours'] ) );
+						}
+						?>
+					</td>
+				</tr>
+				<?php endif; ?>
 				<?php if ( $remote && ! empty( $remote['published_at'] ) ) : ?>
 				<tr>
 					<th><?php esc_html_e( 'Latest release', 'ai-site-connector' ); ?></th>
@@ -1224,6 +1255,13 @@ class AI_Site_Connector_Admin_Page {
 										?>
 										<br><span class="description"><?php echo esc_html( implode( ', ', $top_routes ) ); ?></span>
 									<?php endif; ?>
+									<?php if ( ! empty( $usage['by_tool'] ) ) : ?>
+										<details><summary><?php esc_html_e( 'MCP tool calls', 'ai-site-connector' ); ?></summary><ul>
+										<?php foreach ( $usage['by_tool'] as $tool_name => $tool_calls ) : ?>
+											<li><code><?php echo esc_html( $tool_name ); ?></code>: <?php echo esc_html( number_format_i18n( $tool_calls ) ); ?></li>
+										<?php endforeach; ?>
+										</ul></details>
+									<?php endif; ?>
 									<?php if ( isset( $usage['avg_ms'] ) ) : ?>
 										<br><span class="description asc-cred-latency">
 										<?php
@@ -1342,6 +1380,29 @@ class AI_Site_Connector_Admin_Page {
 			'expires_at'   => $expires_at,
 			'expiry_state' => $state,
 		);
+	}
+
+	/**
+	 * Which of the actor's Application Passwords an audit row came from
+	 * (SEC-30): its name when it still exists, otherwise the first 8
+	 * characters of the UUID (revoked or rotated credentials).
+	 *
+	 * @param int    $user_id Actor.
+	 * @param string $uuid    Recorded app_password_uuid; '' when not an Application Password.
+	 * @return string '' when the row has no credential.
+	 */
+	public static function audit_credential_label( $user_id, $uuid ) {
+		$uuid = (string) $uuid;
+		if ( '' === $uuid ) {
+			return '';
+		}
+		if ( $user_id > 0 && class_exists( 'WP_Application_Passwords' ) ) {
+			$item = WP_Application_Passwords::get_user_application_password( (int) $user_id, $uuid );
+			if ( is_array( $item ) && ! empty( $item['name'] ) ) {
+				return (string) $item['name'];
+			}
+		}
+		return substr( $uuid, 0, 8 );
 	}
 
 	/**
@@ -2179,6 +2240,7 @@ class AI_Site_Connector_Admin_Page {
 					<?php foreach ( $rows as $r ) : ?>
 						<?php
 						$actor_user  = $r->actor_user_id ? get_userdata( $r->actor_user_id ) : null;
+						$credential  = self::audit_credential_label( (int) $r->actor_user_id, isset( $r->app_password_uuid ) ? (string) $r->app_password_uuid : '' );
 						$summary     = '' !== (string) ( isset( $r->summary ) ? $r->summary : '' ) ? $r->summary : $r->message;
 						$target_lbl  = '';
 						if ( ! empty( $r->target_type ) && ! empty( $r->target_id ) ) {
@@ -2193,7 +2255,7 @@ class AI_Site_Connector_Admin_Page {
 							<td><code><?php echo esc_html( $r->action ); ?></code></td>
 							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
 							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
-							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?></td>
+							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?><?php echo $credential ? '<br /><code>' . esc_html( $credential ) . '</code>' : ''; ?></td>
 							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
 							<td><?php echo esc_html( $summary ); ?></td>
 						</tr>
@@ -2699,7 +2761,8 @@ Do not commit the Application Password to git.</pre>
 		$kind = isset( $_POST['export_kind'] ) ? sanitize_key( wp_unslash( $_POST['export_kind'] ) ) : '';
 		switch ( $kind ) {
 			case 'media-manifest':
-				$data = AI_Site_Connector_Export::media_manifest();
+				// Every page, not just the first 1000 attachments (QAL-04).
+				$data = AI_Site_Connector_Export::media_manifest_all();
 				break;
 			case 'recent-changes':
 				$data = AI_Site_Connector_Export::recent_changes();
@@ -2712,9 +2775,16 @@ Do not commit the Application Password to git.</pre>
 				self::redirect_back( 'export' );
 		}
 
+		if ( is_wp_error( $data ) ) {
+			self::flash( $data->get_error_message(), 'error' );
+			self::redirect_back( 'export' );
+		}
+
 		$res = AI_Site_Connector_Export::write_to_disk( $kind, $data );
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
+		} elseif ( is_array( $data ) && isset( $data['complete'] ) && ! $data['complete'] ) {
+			self::flash( self::partial_export_message( $data, (int) $res['bytes'] ), 'warning', array( 'export_result' => $res ) );
 		} else {
 			self::flash(
 				sprintf(
@@ -2728,6 +2798,25 @@ Do not commit the Application Password to git.</pre>
 			);
 		}
 		self::redirect_back( 'export' );
+	}
+
+	/**
+	 * Flash text for a media manifest that stopped before the end of the
+	 * library (QAL-04).
+	 *
+	 * @param array $data  media_manifest_all() result.
+	 * @param int   $bytes Bytes written.
+	 * @return string
+	 */
+	public static function partial_export_message( array $data, $bytes ) {
+		return sprintf(
+			/* translators: 1: items written, 2: total attachments, 3: bytes written, 4: attachment ID to resume after. */
+			__( 'Partial export written: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d.', 'ai-site-connector' ),
+			(int) $data['count'],
+			(int) $data['total'],
+			(int) $bytes,
+			(int) $data['next_after_id']
+		);
 	}
 
 	public static function handle_export_audit_csv() {

@@ -18,7 +18,7 @@ The illustrated README now uses three generated PNGs documented in [README artwo
 - `assets/brand/ai-site-connector-logo-256.png` — optional 256px PNG export of the compact mark. Repo display only; excluded from the plugin install ZIP.
 - `assets/brand/ai-site-connector-banner.png` — optional PNG export of the README banner. Repo display only; excluded from the plugin install ZIP.
 
-The release ZIP build script (`bin/build-release-zip.sh`) excludes all of `assets/brand/` (#125). Each SVG embeds a 512px PNG (about 375 KB), not resolution-independent vector artwork, so shipping them made the ZIP four times larger. `tests/package-smoke.sh` enforces a 512 KiB ZIP budget (400 KiB until #208) and a 20 KiB header mark.
+The release ZIP build script (`bin/build-release-zip.sh`) excludes all of `assets/brand/` (#125). Each SVG embeds a 512px PNG (about 375 KB), not resolution-independent vector artwork, so shipping them made the ZIP four times larger. `tests/package-smoke.sh` enforces a 512 KiB ZIP budget (400 KiB until the 0.15.x security and updater work) and a 20 KiB header mark.
 
 ## Usage Notes
 

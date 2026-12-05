@@ -41,6 +41,8 @@ asc_it(
 					'ai_site_connector_dupscan_TEST_FAKE_KEY',
 					'_transient_ai_site_connector_pack_token_TEST_FAKE_KEY',
 					'_transient_timeout_ai_site_connector_pack_token_TEST_FAKE_KEY',
+					'_transient_ai_site_connector_idem_TEST_FAKE_KEY',
+					'_transient_timeout_ai_site_connector_idem_TEST_FAKE_KEY',
 				) as $option_name ) {
 					$rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s", $option_name ) );
 					asc_assert_same( $wiped ? 0 : 1, $rows, $phase . ': row ' . $option_name . ' for site ' . $site_id );
@@ -78,6 +80,7 @@ asc_it(
 					asc_assert_same( true, add_option( 'ai_site_connector_snapshot_TEST_FAKE_KEY', array( 'content' => 'TEST_FAKE_CONTENT' ), '', false ), 'seed snapshot row' );
 					asc_assert_same( true, add_option( 'ai_site_connector_dupscan_TEST_FAKE_KEY', array( 123 ), '', false ), 'seed scan row' );
 					asc_assert_same( true, set_transient( 'ai_site_connector_pack_token_TEST_FAKE_KEY', 'TEST_FAKE_TOKEN', HOUR_IN_SECONDS ), 'seed token transient' );
+					asc_assert_same( true, set_transient( 'ai_site_connector_idem_TEST_FAKE_KEY', array( 'result' => array( 'id' => 1 ) ), HOUR_IN_SECONDS ), 'seed idempotency transient' );
 					asc_assert_same( true, set_transient( 'ai_site_connector_flash_' . $user_id, 'TEST_FAKE_FLASH', HOUR_IN_SECONDS ), 'seed flash transient' );
 					// Network activation already schedules the daily prune on every
 					// site (COMPAT-06); replace it so the seed is not a rejected duplicate.

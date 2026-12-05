@@ -24,7 +24,9 @@ asc_it(
 			$report = asc_it_rest( 'POST', '/cache/purge', $params )->get_data();
 			asc_assert( in_array( 'object_cache', $report['purged'], true ), 'explicit full-flush opt-in ignored' );
 		} finally {
-			wp_using_ext_object_cache( $previous );
+			// WP < 6.1 leaves the global null without a drop-in, and passing
+			// null is a no-op; a stuck true disables WP_Query result caching.
+			wp_using_ext_object_cache( (bool) $previous );
 			update_option( 'ai_site_connector_tool_permissions', $permissions );
 		}
 	}

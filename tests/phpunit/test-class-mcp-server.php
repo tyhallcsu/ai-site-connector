@@ -17,7 +17,10 @@ class MCPServerTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
+		// tools/list is built from the REST tools catalog (API-09).
+		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
 	}
 
 	protected function tearDown(): void {
@@ -243,7 +246,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content' );
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
@@ -262,6 +265,45 @@ class MCPServerTest extends TestCase {
 			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
+		// Purging caches and adding media write, but never overwrite content.
+		$this->assertFalse( $this->tools()['wp_purge_cache']['annotations']['destructiveHint'] );
+		$this->assertFalse( $this->tools()['wp_upload_media']['annotations']['destructiveHint'] );
+	}
+
+	public function test_mcp_tools_are_built_from_the_rest_catalog(): void {
+		$tools   = $this->tools();
+		$catalog = \AI_Site_Connector_REST_Controller::tools_catalog();
+		$core    = array_column( \AI_Site_Connector_MCP_Server::core_tools(), 'name' );
+		$names   = array_column( $catalog, 'name' );
+		$this->assertSame( array_unique( $names ), $names, 'catalog names are unique' );
+
+		$backed = array();
+		foreach ( $catalog as $entry ) {
+			if ( empty( $entry['mcp'] ) ) {
+				continue;
+			}
+			$name = $entry['mcp']['name'];
+			$this->assertArrayHasKey( $name, $tools, $entry['name'] . ' has no MCP tool' );
+			$expected = isset( $entry['mcp']['input_schema'] ) ? $entry['mcp']['input_schema'] : $entry['input_schema'];
+			$this->assertEquals( $expected, $tools[ $name ]['inputSchema'], $name . ' inputSchema differs from the catalog' );
+			$this->assertSame( $entry['read_only'], $tools[ $name ]['annotations']['readOnlyHint'], $name );
+			$backed[] = $name;
+		}
+		$this->assertSame( array(), array_intersect( $core, $backed ), 'a core proxy is also a catalog tool' );
+		$listed = array_keys( $tools );
+		sort( $listed );
+		$expected = array_merge( $core, $backed );
+		sort( $expected );
+		$this->assertSame( $expected, $listed, 'tools/list is exactly the core proxies plus the catalog MCP tools' );
+	}
+
+	public function test_no_argument_schemas_encode_as_json_objects(): void {
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $entry ) {
+			$json = json_encode( $entry['input_schema'] );
+			$this->assertSame( '{', $json[0], $entry['name'] . ' input_schema encodes as ' . $json );
+			$this->assertSame( 'object', $entry['input_schema']['type'], $entry['name'] );
+		}
+		$this->assertSame( '{"type":"object","properties":{},"additionalProperties":false}', json_encode( \AI_Site_Connector_REST_Controller::no_arguments_schema() ) );
 	}
 
 	public function test_invalid_json_reaches_the_handler_only_on_the_mcp_route(): void {

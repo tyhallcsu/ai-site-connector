@@ -1,0 +1,142 @@
+<?php
+/**
+ * REST / MCP / WP-CLI parity (API-10). The tools catalog is the single
+ * source of truth (API-09); this fails when a surface drifts from it:
+ * a route without a catalog entry, an MCP tool or CLI command nobody
+ * catalogued, or a catalog entry whose route, MCP tool or CLI command does
+ * not exist. The deliberate gaps are frozen below, so closing or opening
+ * one is a visible change.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+/**
+ * Plugin REST routes as "METHOD /route" with path variables as <name>.
+ *
+ * @return string[]
+ */
+function asc_it_plugin_route_methods() {
+	$ns  = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+	$out = array();
+	foreach ( rest_get_server()->get_routes() as $pattern => $handlers ) {
+		if ( 0 !== strpos( $pattern, $ns . '/' ) ) {
+			continue;
+		}
+		$route = preg_replace( '#\(\?P<([^>]+)>[^)]+\)#', '<$1>', substr( $pattern, strlen( $ns ) ) );
+		foreach ( $handlers as $handler ) {
+			foreach ( array_keys( array_filter( (array) $handler['methods'] ) ) as $method ) {
+				$out[] = $method . ' ' . $route;
+			}
+		}
+	}
+	$out = array_values( array_unique( $out ) );
+	sort( $out );
+	return $out;
+}
+
+asc_it(
+	'surface parity: REST routes, GET /tools, MCP tools/list and WP-CLI commands agree with the tools catalog (API-10)',
+	function () {
+		$catalog = AI_Site_Connector_REST_Controller::tools_catalog();
+		$names   = array_column( $catalog, 'name' );
+		asc_assert_same( array_values( array_unique( $names ) ), $names, 'catalog names are unique' );
+
+		// Plugin routes that are deliberately not tools: transport, spec,
+		// the catalog itself, credential plumbing and the legacy list routes
+		// MCP replaces with the core /wp/v2 proxies.
+		$infrastructure = array(
+			'GET /connection-pack/<token>',
+			'GET /openapi.json',
+			'GET /pages',
+			'GET /posts',
+			'GET /tools',
+			'POST /connection-pack/<token>',
+			'POST /credentials/rotate-password',
+			'POST /mcp',
+		);
+		// Catalog tools with no MCP tool (wp_get_post and wp_export_bundle cover them).
+		$rest_only = array( 'export_media_manifest', 'export_page_content', 'export_site_manifest' );
+		// Catalog tools with no WP-CLI command.
+		$no_cli = array(
+			'export_media_manifest', 'export_page_content', 'export_recent_changes', 'export_site_manifest',
+			'list_plugins', 'list_themes', 'purge_cache', 'site_capability_report', 'site_info',
+			'upload_media', 'whoami',
+		);
+		// WP-CLI commands for operators that are not agent tools.
+		$operator_cli = array(
+			'access-preview', 'create-user', 'disable', 'enable', 'generate-password',
+			'revoke-password', 'rotate-password', 'self-test', 'status',
+		);
+
+		// 1. Every plugin route is a catalog tool or listed infrastructure.
+		$routes   = asc_it_plugin_route_methods();
+		$tool_ops = array();
+		foreach ( $catalog as $tool ) {
+			$tool_ops[] = $tool['method'] . ' ' . $tool['route'];
+		}
+		foreach ( $tool_ops as $op ) {
+			asc_assert( in_array( $op, $routes, true ), "catalog route {$op} is not registered" );
+		}
+		$uncatalogued = array_values( array_diff( $routes, $tool_ops ) );
+		sort( $uncatalogued );
+		asc_assert_same( $infrastructure, $uncatalogued, 'plugin routes missing from the tools catalog' );
+
+		// 2. GET /tools lists exactly the catalog, with each tool's MCP name.
+		$rest = asc_it_rest( 'GET', '/tools' )->get_data();
+		asc_assert_same( $names, array_column( $rest['tools'], 'name' ), 'GET /tools names' );
+
+		// 3. MCP tools/list is the catalog's MCP tools plus the core proxies.
+		$list = asc_it_mcp( 'tools/list' );
+		$mcp  = array();
+		foreach ( $list['result']['tools'] as $descriptor ) {
+			$mcp[ $descriptor['name'] ] = $descriptor;
+		}
+		$expected = array_column( AI_Site_Connector_MCP_Server::core_tools(), 'name' );
+		$missing  = array();
+		foreach ( $catalog as $tool ) {
+			if ( empty( $tool['mcp']['name'] ) ) {
+				$missing[] = $tool['name'];
+				continue;
+			}
+			$expected[] = $tool['mcp']['name'];
+			$schema     = isset( $tool['mcp']['input_schema'] ) ? $tool['mcp']['input_schema'] : $tool['input_schema'];
+			asc_assert( isset( $mcp[ $tool['mcp']['name'] ] ), "MCP tool {$tool['mcp']['name']} ({$tool['name']}) is not listed" );
+			asc_assert_same( wp_json_encode( $schema ), wp_json_encode( $mcp[ $tool['mcp']['name'] ]['inputSchema'] ), "{$tool['mcp']['name']}: inputSchema differs from the catalog" );
+			asc_assert_same( $tool['read_only'], $mcp[ $tool['mcp']['name'] ]['annotations']['readOnlyHint'], "{$tool['mcp']['name']}: readOnlyHint" );
+		}
+		$listed = array_keys( $mcp );
+		sort( $listed );
+		sort( $expected );
+		asc_assert_same( $expected, $listed, 'MCP tools/list' );
+		sort( $missing );
+		asc_assert_same( $rest_only, $missing, 'catalog tools without an MCP tool' );
+		foreach ( $rest['tools'] as $tool ) {
+			if ( isset( $tool['mcp_tool'] ) ) {
+				asc_assert( isset( $mcp[ $tool['mcp_tool'] ] ), "GET /tools names unknown MCP tool {$tool['mcp_tool']}" );
+			}
+		}
+
+		// 4. WP-CLI: catalog commands exist; the rest are operator commands.
+		$cli     = AI_Site_Connector_Plugin::cli_commands();
+		$backed  = array();
+		$without = array();
+		foreach ( $catalog as $tool ) {
+			if ( empty( $tool['cli'] ) ) {
+				$without[] = $tool['name'];
+				continue;
+			}
+			asc_assert( isset( $cli[ $tool['cli'] ] ), "{$tool['name']}: WP-CLI command {$tool['cli']} is not registered" );
+			$backed[] = $tool['cli'];
+		}
+		sort( $without );
+		asc_assert_same( $no_cli, $without, 'catalog tools without a WP-CLI command' );
+		$other = array_values( array_diff( array_keys( $cli ), $backed ) );
+		sort( $other );
+		asc_assert_same( $operator_cli, $other, 'WP-CLI commands that are neither tools nor operator commands' );
+		if ( class_exists( 'AI_Site_Connector_CLI' ) ) {
+			foreach ( $cli as $command => $method ) {
+				asc_assert( method_exists( 'AI_Site_Connector_CLI', $method ), "wp ai-connector {$command}: no method {$method}" );
+			}
+		}
+	}
+);

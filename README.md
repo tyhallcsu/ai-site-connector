@@ -297,7 +297,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | Endpoint                       | Auth                                       | Returns |
 | ------------------------------ | ------------------------------------------ | ------- |
 | `GET /health`                  | Public (minimal payload; richer if authenticated) | Plugin version, site URL, REST URL, HTTPS, timestamp. Authenticated callers also see WP/PHP versions, theme, plugin count, multisite flag, and current user. |
-| `GET /me/capabilities`         | Any authenticated user                     | Calling user's `user_id`, `login`, `roles`, `capabilities` map, `operator_role_active`. Never reveals another user's permissions. Extend the cap list via the `ai_site_connector_introspection_caps` filter. |
+| `GET /me/capabilities`         | Any authenticated user                     | Calling user's `user_id`, `login`, `roles`, `capabilities` map, `operator_role_active`, `connector_enabled`, `read_only_mode`, `tool_permissions`. MCP: `wp_whoami`. Never reveals another user's permissions. Extend the cap list via the `ai_site_connector_introspection_caps` filter. |
 | `GET /site-info`               | Authenticated, `edit_posts`                | Site name, URL, language, theme, multisite flag |
 | `GET /plugins`                 | Authenticated, `manage_options`            | List of installed plugins (read-only) |
 | `GET /themes`                  | Authenticated, `manage_options`            | List of installed themes (read-only) |
@@ -342,9 +342,11 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | Endpoint                                  | Auth                                              | Returns |
 | ----------------------------------------- | ------------------------------------------------- | ------- |
 | `POST /mcp`                               | Authenticated; per-tool permission gates apply (incl. `write_content` for `wp_create_post` / `wp_update_post`) | JSON-RPC 2.0 MCP transport (`initialize`, `tools/list`, `tools/call`, `ping`). Disable with `define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true )`. See [`examples/mcp-server/`](examples/mcp-server/) for the bundled stdio adapter. |
-| `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry. 1-hour cache, busted on plugin version change. |
+| `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry: GET arguments are query parameters, POST arguments a JSON `requestBody`; every operation has an `operationId` (the tools-catalog name, e.g. `update_content`), a summary, a 200 schema for catalog tools and shared 400/401/403/404/429/503 responses. 1-hour cache, busted on plugin version change. |
 | `GET /connection-pack/<token>`            | Public (shows no secret)                          | HTML landing page with a Download button. Never consumes the token, so chat link previews (Slack, Teams, iMessage) can't use it up. |
 | `POST /connection-pack/<token>`           | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first download). |
+
+Large site, shared hosting or Cloudflare in front? [docs/HOSTING_LIMITS.md](docs/HOSTING_LIMITS.md) lists every per-call bound, budget, filter and timeout and how to tune them.
 
 A separate public discovery file is served at `/.well-known/ai-site-connector.json` — see [docs/DISCOVERY.md](docs/DISCOVERY.md). The OpenAPI spec is the source of truth for shapes.
 
@@ -354,11 +356,15 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 
 | REST endpoint | MCP tool | WP-CLI | Returns |
 | --- | --- | --- | --- |
-| `/diagnostics/site-report` | — | — | Broad capability snapshot (WP/PHP, plugins, builders, SEO/cache detection, REST status, caps, ini limits, cron). |
+| `/diagnostics/site-report` | `wp_site_report` | — | Broad capability snapshot (WP/PHP, plugins, builders, SEO/cache detection, REST status, caps, ini limits, cron). |
 | `/diagnostics/self-test` | `wp_self_test` | `wp ai-connector mcp-self-test` | Pass/warn/fail checks: plugin loaded, REST reachable, MCP route registered, caller capabilities, uploads/export/temp dirs writable, SEO/page-builder detection, audit log, SEO dry-run invariant. `{overall, checks:[…], summary:{pass,warn,fail}}`. Records one audit-log row per REST/MCP call. |
 | `/diagnostics/rest-routes` | `wp_rest_routes` | `wp ai-connector routes` | Route inventory: `namespace`, `route`, `methods[]`, `args` (type/required/enum/description), `has_permission_callback`, `public` (open or ungated endpoint). Optional `?namespace=wp/v2`. Never serialises callables or arg defaults. |
 | `/diagnostics/page-builder` | `wp_page_builder` | `wp ai-connector page-builder` | Site-level evidence (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor) plus per-post evidence for up to 100 `?post_ids=1,2,3`. |
 | `/diagnostics/redirects` | `wp_redirects` | `wp ai-connector redirects` | Exports redirects from Rank Math, Redirection, AIOSEO, or Yoast Premium — one row per stored redirect (`id, source, target, status_code, match_type, enabled, plugin, additional_sources[]`). `?limit=1..1000&offset=`; `total`/`next_offset` count stored redirects. An empty plugin table never hides another plugin's data; falls back to `plugin_detected:"none"`. |
+
+Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
+
+Term lookups for content updates (`read_content` permission, `edit_posts`): `GET /taxonomies` · MCP `wp_list_taxonomies` · `wp ai-connector taxonomies` lists public and admin-visible taxonomies with `term_count` and `can_assign`; `GET /terms?taxonomy=category` · MCP `wp_list_terms` · `wp ai-connector terms <taxonomy>` lists or finds terms (`search`, `slug`, `include`, `parent`, `hide_empty`, `limit` 1–500, `offset`) so agents pass existing ids/slugs to `wp_update_content` instead of guessing. Terms of a non-public taxonomy are listed only to users who may assign or manage them.
 
 MCP tool errors (denied, invalid input) are returned as `isError: true` results with `{status, code, message}`.
 
@@ -367,6 +373,7 @@ MCP protocol behaviour of `POST /mcp`:
 - **Versions:** `initialize` echoes the client's `protocolVersion` when it is `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`, and offers `2025-11-25` otherwise. Later requests may send `MCP-Protocol-Version`; an unsupported value gets HTTP 400.
 - **Notifications** (no `id`, e.g. `notifications/initialized`) and client responses get `202 Accepted` with no body.
 - **Errors:** unparsable JSON is `-32700`, a malformed message `-32600`, an unknown method `-32601`, an unknown tool or a missing tool name `-32602`. Arguments are validated against the tool's `inputSchema` before anything runs; invalid ones return an `isError` result with code `asc_invalid_arguments`. An unexpected PHP error inside a tool is `-32603` and is audit-logged as `mcp_tool_failed`.
+- **Availability:** `tools/list` flags every tool for the calling credential in `_meta` (`ai-site-connector/allowed`, `ai-site-connector/reason`, `ai-site-connector/dry_run_only`) and prefixes the description of a tool that will be refused with `UNAVAILABLE to this credential (<reason>)` (or `DRY RUNS ONLY` for update/rollback without `write_content`), using the same route capability and tool-permission checks as `tools/call`. Per-password route scopes and IP allowlists are not reflected. To omit unusable tools instead: `add_filter( 'ai_site_connector_mcp_list_unavailable_tools', '__return_false' );` (`tools/call` still recognises them).
 - **Results:** every tool lists a `title`, an `outputSchema` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint: false`). Results carry `structuredContent` next to the JSON text block; list results are wrapped as `{items}`.
 - **Paging:** `wp_list_posts` and `wp_list_pages` take `page` or `offset` and report `total`, `total_pages`, `has_more` and `next_page`/`next_offset` (from `X-WP-Total`) in `structuredContent` and in a second text block. The first text block is still the bare item array.
 - **Raw content:** `wp_get_post` uses the `edit` context when the caller can edit the post, so `content.raw` keeps block markup and shortcodes for `wp_update_content`.
@@ -377,7 +384,7 @@ MCP protocol behaviour of `POST /mcp`:
 
 - One row per post/page/CPT item: `id, post_type, title, slug, status, author_id, created_gmt, modified_gmt, permalink, excerpt, featured_image{id,url}, parent_id, menu_order, terms{taxonomy:[{id,slug,name}]}, seo{title,description,canonical,noindex}`.
 - Filters: `post_type` and `status` (comma-separated; default all admin-visible types except attachments, status `any`), `modified_after` / `modified_before` (UTC, exclusive), `limit` 1–500 (default 100), `offset`, `include_terms`, `include_seo`.
-- Ordered by ID; `total` and `next_offset` for paging (`--all` in WP-CLI walks every page).
+- Ordered by ID; `total` and `next_offset` for paging, or keyset paging with `after_id` (pass the previous page's `next_after_id`): constant cost at any depth and no rows skipped or repeated when content changes between pages. With `after_id`, `total` counts the rows after it. `/media/audit`, `/content/broken-links` and `/export/media-manifest` (and their MCP/CLI twins) accept `after_id` too; `--all` in WP-CLI walks by ID.
 - `format=csv` returns `{format:"csv", csv:"…"}` with the same pagination fields; cells starting with `= + - @` are prefixed with `'` to block spreadsheet formula injection.
 - Only items the caller can `edit_post` are listed; the rest are counted in `omitted_forbidden`.
 
@@ -434,7 +441,7 @@ Used by `/content/update` (the `seo` field), the content inventory and the diagn
 
 ## Safe content updates
 
-`POST /content/update` · MCP `wp_update_content` · WP-CLI `wp ai-connector update-content` — and `POST /content/rollback` · MCP `wp_rollback_content` · WP-CLI `wp ai-connector rollback-content`. The CLI commands are dry runs unless you pass `--apply`, and need `--user=<login>` (e.g. `wp ai-connector update-content 42 --user=editor --title="New" --apply`).
+`POST /content/update` · MCP `wp_update_content` · WP-CLI `wp ai-connector update-content` — and `POST /content/rollback` · MCP `wp_rollback_content` · WP-CLI `wp ai-connector rollback-content`. The CLI commands are dry runs unless you pass `--apply`, and need `--user=<login>` (e.g. `wp ai-connector update-content 42 --user=editor --title="New" --apply`). To find a snapshot_id later: `GET /content/snapshots/<id>` · MCP `wp_list_content_snapshots` · WP-CLI `wp ai-connector list-snapshots 42 --user=editor`.
 
 **Effective access preview.** Tools → AI Site Connector → Credentials explains, check by check, whether a credential can run an MCP tool, a REST tool or any REST route, and which check would refuse it. The same check runs on the command line, for example `wp ai-connector access-preview ai-agent --operation=mcp:wp_update_content --post=42 --user=admin`. Add `--uuid=<uuid>` to evaluate one Application Password and `--format=json` for scripts. The command needs an administrator `--user`. It exits 0 when the operation is allowed, 1 when it is denied, and 2 when the result depends on the request. Nothing is sent or written, and no password is shown.
 

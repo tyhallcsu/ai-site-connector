@@ -3,10 +3,10 @@
  * OpenAPI 3 spec generator for /wp-json/ai-site-connector/v1/*.
  *
  * Walks the live REST route registry instead of being hand-maintained,
- * so the spec stays accurate as new routes are added. Each generated
- * operation pulls method, parameters, and an optional `summary` /
- * `description` from the existing args declarations in
- * class-rest-controller.php.
+ * so the spec stays accurate as new routes are added. Parameters come from
+ * each route's args (query for GET, a JSON requestBody for POST/PUT/PATCH);
+ * operationId, summary, description and the 200 response schema come from
+ * the tools catalog (AI_Site_Connector_REST_Controller::tools_catalog()).
  *
  * @package AI_Site_Connector
  */
@@ -19,6 +19,8 @@ class AI_Site_Connector_OpenAPI {
 
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
+	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
+	const SPEC_REVISION   = 2;
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -42,17 +44,18 @@ class AI_Site_Connector_OpenAPI {
 		// Multisite site another site's URL (#129).
 		$server = self::server_url();
 		$cached = get_transient( self::CACHE_TRANSIENT );
-		if ( is_array( $cached ) && isset( $cached['version'], $cached['server'], $cached['spec'] )
-			&& AI_SITE_CONNECTOR_VERSION === $cached['version'] && $server === $cached['server'] ) {
+		if ( is_array( $cached ) && isset( $cached['version'], $cached['server'], $cached['spec'], $cached['revision'] )
+			&& AI_SITE_CONNECTOR_VERSION === $cached['version'] && $server === $cached['server'] && self::SPEC_REVISION === $cached['revision'] ) {
 			$response = new WP_REST_Response( $cached['spec'], 200 );
 		} else {
 			$spec = self::generate();
 			set_transient(
 				self::CACHE_TRANSIENT,
 				array(
-					'version' => AI_SITE_CONNECTOR_VERSION,
-					'server'  => $server,
-					'spec'    => $spec,
+					'version'  => AI_SITE_CONNECTOR_VERSION,
+					'revision' => self::SPEC_REVISION,
+					'server'   => $server,
+					'spec'     => $spec,
 				),
 				self::CACHE_TTL
 			);
@@ -73,18 +76,30 @@ class AI_Site_Connector_OpenAPI {
 		$paths     = array();
 
 		if ( function_exists( 'rest_get_server' ) ) {
+			// Tool metadata (operationId, summary, response shape) comes from
+			// the tools catalog, keyed the way paths are (API-15).
+			$catalog = array();
+			foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+				$catalog[ $tool['method'] . ' ' . preg_replace( '/<([a-z_]+)>/', '{$1}', $tool['route'] ) ] = $tool;
+			}
+			$used   = array();
 			$routes = rest_get_server()->get_routes();
+			ksort( $routes );
 			foreach ( $routes as $route => $handlers ) {
 				if ( 0 !== strpos( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/' ) ) {
 					continue;
 				}
-				preg_match_all( '#\(\?P<([^>]+)>#', $route, $captures );
-				$operations = self::collect_operations( $handlers, $captures[1] );
+				preg_match_all( '#\(\?P<([^>]+)>([^)]+)\)#', $route, $captures );
+				$path_types = array();
+				foreach ( $captures[1] as $i => $var ) {
+					$path_types[ $var ] = '\\d+' === $captures[2][ $i ] ? 'integer' : 'string';
+				}
+				$path       = self::route_to_openapi_path( substr( $route, strlen( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE ) ) );
+				$operations = self::collect_operations( $handlers, $path_types, $path, $catalog, $used );
 				if ( empty( $operations ) ) {
 					continue;
 				}
-				$path                  = self::route_to_openapi_path( substr( $route, strlen( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE ) ) );
-				$paths[ $path ]        = $operations;
+				$paths[ $path ] = $operations;
 			}
 		}
 		ksort( $paths );
@@ -105,6 +120,23 @@ class AI_Site_Connector_OpenAPI {
 				),
 			),
 			'components' => array(
+				'schemas'         => array(
+					'Error' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'code'    => array( 'type' => 'string' ),
+							'message' => array( 'type' => 'string' ),
+							'data'    => array(
+								'type'       => 'object',
+								'properties' => array(
+									'status' => array( 'type' => 'integer' ),
+									'reason' => array( 'type' => 'string' ),
+								),
+							),
+						),
+					),
+				),
+				'responses'       => self::error_responses(),
 				'securitySchemes' => array(
 					'basicAuth' => array(
 						'type'        => 'http',
@@ -118,6 +150,35 @@ class AI_Site_Connector_OpenAPI {
 		);
 	}
 
+	/** Shared error responses, by status code. */
+	const ERROR_RESPONSES = array(
+		'400' => 'BadRequest',
+		'401' => 'Unauthorized',
+		'403' => 'Forbidden',
+		'404' => 'NotFound',
+		'429' => 'TooManyRequests',
+		'503' => 'Unavailable',
+	);
+
+	private static function error_responses() {
+		$descriptions = array(
+			'BadRequest'      => 'Invalid or missing argument (code rest_invalid_param, asc_invalid_param, ...).',
+			'Unauthorized'    => 'Authentication required: HTTP Basic Auth with an Application Password.',
+			'Forbidden'       => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
+			'NotFound'        => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
+			'TooManyRequests' => 'Rate limited by the host, a security plugin or a proxy in front of WordPress; retry later.',
+			'Unavailable'     => 'The connector is disabled on this site by an administrator (ai_site_connector_disabled), or the site is in maintenance.',
+		);
+		$out = array();
+		foreach ( $descriptions as $name => $text ) {
+			$out[ $name ] = array(
+				'description' => $text,
+				'content'     => array( 'application/json' => array( 'schema' => array( '$ref' => '#/components/schemas/Error' ) ) ),
+			);
+		}
+		return $out;
+	}
+
 	/** This site's plugin REST base, as advertised in `servers`. */
 	private static function server_url() {
 		return trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE;
@@ -125,9 +186,12 @@ class AI_Site_Connector_OpenAPI {
 
 	/**
 	 * @param array    $handlers  Route handlers.
-	 * @param string[] $path_vars Names captured in the route pattern (#120).
+	 * @param string[] $path_vars Path variable => integer|string, captured from the route pattern (#120).
+	 * @param string   $path      OpenAPI path, e.g. /content/snapshots/{id}.
+	 * @param array    $catalog   Tools catalog keyed by "METHOD /path".
+	 * @param array    $used_ids  operationIds already taken (updated).
 	 */
-	private static function collect_operations( $handlers, array $path_vars = array() ) {
+	private static function collect_operations( $handlers, array $path_vars, $path, array $catalog, array &$used_ids ) {
 		$ops = array();
 		foreach ( $handlers as $h ) {
 			if ( ! is_array( $h ) ) {
@@ -141,71 +205,153 @@ class AI_Site_Connector_OpenAPI {
 					}
 				}
 			}
-			$summary     = isset( $h['summary'] ) ? (string) $h['summary'] : '';
-			$description = isset( $h['description'] ) ? (string) $h['description'] : '';
-			$parameters  = self::args_to_parameters( isset( $h['args'] ) && is_array( $h['args'] ) ? $h['args'] : array(), $methods, $path_vars );
-			$op_body     = array(
-				'summary'     => $summary,
-				'description' => $description,
-				'responses'   => array(
-					'200' => array( 'description' => 'OK' ),
-					'401' => array( 'description' => 'Authentication required' ),
-					'403' => array( 'description' => 'Forbidden (scope / IP / capability)' ),
-				),
-			);
-			if ( ! empty( $parameters ) ) {
-				$op_body['parameters'] = $parameters;
-			}
+			$args = isset( $h['args'] ) && is_array( $h['args'] ) ? $h['args'] : array();
 			foreach ( array_keys( $methods ) as $method ) {
-				$ops[ $method ] = $op_body;
+				$tool = isset( $catalog[ strtoupper( $method ) . ' ' . $path ] ) ? $catalog[ strtoupper( $method ) . ' ' . $path ] : null;
+				$op   = array(
+					'operationId' => self::operation_id( $method, $path, $tool, $used_ids ),
+					'summary'     => self::summary( $h, $method, $path, $tool ),
+					'description' => self::description( $h, $tool ),
+					'tags'        => array( self::tag( $path ) ),
+				);
+				$body = in_array( $method, array( 'post', 'put', 'patch' ), true );
+				list( $parameters, $request_body ) = self::args_to_parameters( $args, $body, $path_vars );
+				if ( ! empty( $parameters ) ) {
+					$op['parameters'] = $parameters;
+				}
+				if ( null !== $request_body ) {
+					$op['requestBody'] = $request_body;
+				}
+				$op['responses'] = self::responses( $tool );
+				if ( isset( $h['permission_callback'] ) && '__return_true' === $h['permission_callback'] ) {
+					// Public route: no credentials needed.
+					$op['security'] = array();
+				}
+				$ops[ $method ] = $op;
 			}
 		}
 		return $ops;
 	}
 
 	/**
-	 * Convert args declarations into OpenAPI parameter objects. Arguments
-	 * captured by the route pattern are required `path` parameters (every
-	 * template variable gets one, #120); the rest go in `query` (existing
-	 * routes use inline args, no request bodies).
+	 * Stable, unique operationId: the tools-catalog name when the route is a
+	 * tool (e.g. update_content), else method + path (e.g. get_openapi_json).
+	 */
+	private static function operation_id( $method, $path, $tool, array &$used ) {
+		$id = $tool ? (string) $tool['name'] : $method . '_' . trim( (string) preg_replace( '/[^a-z0-9]+/', '_', strtolower( $path ) ), '_' );
+		if ( isset( $used[ $id ] ) ) {
+			$id .= '_' . $method;
+		}
+		$used[ $id ] = true;
+		return $id;
+	}
+
+	private static function summary( array $h, $method, $path, $tool ) {
+		if ( ! empty( $h['summary'] ) ) {
+			return (string) $h['summary'];
+		}
+		if ( $tool && ! empty( $tool['title'] ) ) {
+			return (string) $tool['title'];
+		}
+		if ( $tool && ! empty( $tool['mcp']['title'] ) ) {
+			return (string) $tool['mcp']['title'];
+		}
+		if ( $tool ) {
+			$first = preg_split( '/(?<=\.)\s|:\s/', (string) $tool['description'], 2 );
+			return rtrim( (string) $first[0], '.' );
+		}
+		$known = array(
+			'/mcp'                          => 'MCP JSON-RPC endpoint',
+			'/openapi.json'                 => 'This OpenAPI document',
+			'/tools'                        => 'Tool catalog with per-tool allow state',
+			'/posts'                        => 'Recent posts (legacy list)',
+			'/pages'                        => 'Pages (legacy list)',
+			'/credentials/rotate-password'  => 'Rotate an Application Password',
+			'/connection-pack/{token}'      => 'One-time connection-pack download',
+		);
+		return isset( $known[ $path ] ) ? $known[ $path ] : strtoupper( $method ) . ' ' . $path;
+	}
+
+	private static function description( array $h, $tool ) {
+		if ( ! empty( $h['description'] ) ) {
+			return (string) $h['description'];
+		}
+		return $tool ? (string) $tool['description'] : '';
+	}
+
+	/** First path segment, e.g. /content/update => content. */
+	private static function tag( $path ) {
+		$parts = explode( '/', trim( $path, '/' ) );
+		return '' !== $parts[0] ? (string) preg_replace( '/\.json$/', '', $parts[0] ) : 'root';
+	}
+
+	/**
+	 * 200 with the tool's output schema when known, plus the error answers
+	 * every route can give.
+	 */
+	private static function responses( $tool ) {
+		$schema = $tool && ! empty( $tool['output_schema'] ) ? self::to_openapi_schema( $tool['output_schema'] ) : array();
+		$ok     = array( 'description' => 'OK' );
+		if ( $schema ) {
+			$ok['content'] = array( 'application/json' => array( 'schema' => $schema ) );
+		}
+		$out = array( '200' => $ok );
+		foreach ( array( '400', '401', '403', '404', '429', '503' ) as $code ) {
+			$out[ $code ] = array( '$ref' => '#/components/responses/' . self::ERROR_RESPONSES[ $code ] );
+		}
+		return $out;
+	}
+
+	/**
+	 * Convert args declarations. Arguments captured by the route pattern
+	 * are required `path` parameters (every template variable gets one,
+	 * #120). For POST/PUT/PATCH the rest form a JSON requestBody (API-14);
+	 * otherwise they are `query` parameters.
 	 *
 	 * @param array    $args      Route args.
-	 * @param array    $methods   Enabled methods (unused; kept for callers).
-	 * @param string[] $path_vars Names captured in the route pattern.
+	 * @param bool     $body      Whether the method carries a body.
+	 * @param string[] $path_vars Path variable => integer|string.
+	 * @return array { parameters[], requestBody|null }
 	 */
-	private static function args_to_parameters( array $args, array $methods, array $path_vars = array() ) {
-		unset( $methods );
-		$out  = array();
-		$seen = array();
+	private static function args_to_parameters( array $args, $body, array $path_vars = array() ) {
+		$path_types = $path_vars;
+		$path_vars  = array_map( 'strval', array_keys( $path_vars ) );
+		$out        = array();
+		$seen       = array();
+		$properties = array();
+		$required   = array();
 		foreach ( $args as $name => $spec ) {
 			if ( ! is_array( $spec ) ) {
 				continue;
 			}
-			$in    = in_array( (string) $name, $path_vars, true ) ? 'path' : 'query';
+			$name   = (string) $name;
+			$seen[] = $name;
+			$schema = self::arg_schema( $spec );
+			if ( ! in_array( $name, $path_vars, true ) && $body ) {
+				$properties[ $name ] = $schema;
+				if ( ! empty( $spec['required'] ) ) {
+					$required[] = $name;
+				}
+				continue;
+			}
+			$in    = in_array( $name, $path_vars, true ) ? 'path' : 'query';
 			$param = array(
-				'name'     => (string) $name,
+				'name'     => $name,
 				'in'       => $in,
 				'required' => 'path' === $in || ! empty( $spec['required'] ),
 			);
-			$seen[] = (string) $name;
-			$schema = array();
-			if ( isset( $spec['type'] ) ) {
-				$schema['type'] = is_array( $spec['type'] ) ? reset( $spec['type'] ) : (string) $spec['type'];
-			}
-			if ( isset( $spec['default'] ) ) {
-				$schema['default'] = $spec['default'];
-			}
-			if ( isset( $spec['enum'] ) ) {
-				$schema['enum'] = $spec['enum'];
-			}
-			if ( isset( $spec['items'] ) ) {
-				$schema['items'] = $spec['items'];
-			}
+			$description = isset( $schema['description'] ) ? $schema['description'] : '';
+			unset( $schema['description'] );
 			if ( ! empty( $schema ) ) {
 				$param['schema'] = $schema;
 			}
-			if ( ! empty( $spec['description'] ) ) {
-				$param['description'] = (string) $spec['description'];
+			if ( isset( $schema['type'] ) && 'array' === $schema['type'] ) {
+				// WordPress accepts ?a[]=1&a[]=2 and ?a=1,2; repeated keys are the closest standard form.
+				$param['style']   = 'form';
+				$param['explode'] = true;
+			}
+			if ( '' !== $description ) {
+				$param['description'] = $description;
 			}
 			$out[] = $param;
 		}
@@ -214,10 +360,65 @@ class AI_Site_Connector_OpenAPI {
 				'name'     => (string) $name,
 				'in'       => 'path',
 				'required' => true,
-				'schema'   => array( 'type' => 'string' ),
+				'schema'   => array( 'type' => $path_types[ $name ] ),
 			);
 		}
-		return $out;
+		$request_body = null;
+		if ( $body && $properties ) {
+			$schema = array(
+				'type'       => 'object',
+				'properties' => $properties,
+			);
+			if ( $required ) {
+				$schema['required'] = $required;
+			}
+			$request_body = array(
+				'required' => ! empty( $required ),
+				'content'  => array( 'application/json' => array( 'schema' => $schema ) ),
+			);
+		}
+		return array( $out, $request_body );
+	}
+
+	/**
+	 * OpenAPI schema of one REST arg declaration.
+	 */
+	private static function arg_schema( array $spec ) {
+		$schema = array();
+		foreach ( array( 'type', 'default', 'enum', 'items', 'minimum', 'maximum', 'pattern', 'maxItems', 'properties', 'description' ) as $key ) {
+			if ( isset( $spec[ $key ] ) ) {
+				$schema[ $key ] = $spec[ $key ];
+			}
+		}
+		return self::to_openapi_schema( $schema );
+	}
+
+	/**
+	 * JSON Schema (as used by WordPress and the tools catalog) to the
+	 * OpenAPI 3.0 dialect: a type list with null becomes nullable.
+	 *
+	 * @param array $schema Schema.
+	 * @return array
+	 */
+	private static function to_openapi_schema( array $schema ) {
+		if ( isset( $schema['type'] ) && is_array( $schema['type'] ) ) {
+			$types = array_values( array_diff( $schema['type'], array( 'null' ) ) );
+			if ( count( $types ) < count( $schema['type'] ) ) {
+				$schema['nullable'] = true;
+			}
+			$schema['type'] = $types ? $types[0] : 'string';
+		}
+		if ( isset( $schema['items'] ) && is_array( $schema['items'] ) ) {
+			$schema['items'] = self::to_openapi_schema( $schema['items'] );
+		}
+		if ( isset( $schema['properties'] ) && is_array( $schema['properties'] ) ) {
+			foreach ( $schema['properties'] as $key => $prop ) {
+				if ( is_array( $prop ) ) {
+					$schema['properties'][ $key ] = self::to_openapi_schema( $prop );
+				}
+			}
+		}
+		return $schema;
 	}
 
 	/**

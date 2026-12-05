@@ -582,6 +582,112 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * List taxonomies (same service as REST /taxonomies and MCP
+	 * wp_list_taxonomies). Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--post_type=<type>]
+	 * : Only taxonomies registered for this post type.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector taxonomies --post_type=post --user=editor
+	 */
+	public function taxonomies( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		$result = AI_Site_Connector_Taxonomies::list_taxonomies( array( 'post_type' => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '' ) );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		$rows = array();
+		foreach ( $result['items'] as $item ) {
+			$rows[] = array_merge(
+				$item,
+				array(
+					'object_types' => implode( ',', $item['object_types'] ),
+					'hierarchical' => $item['hierarchical'] ? 'yes' : 'no',
+					'can_assign'   => $item['can_assign'] ? 'yes' : 'no',
+				)
+			);
+		}
+		\WP_CLI\Utils\format_items( $format, $rows, array( 'name', 'label', 'hierarchical', 'object_types', 'term_count', 'can_assign' ) );
+	}
+
+	/**
+	 * List or look up terms of one taxonomy (same service as REST /terms and
+	 * MCP wp_list_terms). Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <taxonomy>
+	 * : Taxonomy name, e.g. category or post_tag.
+	 *
+	 * [--search=<text>]
+	 * : Name or slug substring.
+	 *
+	 * [--slug=<slugs>]
+	 * : Comma-separated exact slugs.
+	 *
+	 * [--include=<ids>]
+	 * : Comma-separated term IDs.
+	 *
+	 * [--parent=<id>]
+	 * : Direct children of this term ID.
+	 *
+	 * [--hide_empty]
+	 * : Skip terms with no posts.
+	 *
+	 * [--limit=<n>]
+	 * : 1-500. Default: 100.
+	 *
+	 * [--offset=<n>]
+	 * : Default: 0.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector terms category --search=news --user=editor
+	 */
+	public function terms( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		$result = AI_Site_Connector_Taxonomies::list_terms(
+			array(
+				'taxonomy'   => isset( $args[0] ) ? (string) $args[0] : '',
+				'search'     => isset( $assoc['search'] ) ? (string) $assoc['search'] : '',
+				'slug'       => isset( $assoc['slug'] ) ? (string) $assoc['slug'] : '',
+				'include'    => isset( $assoc['include'] ) ? (string) $assoc['include'] : '',
+				'parent'     => isset( $assoc['parent'] ) ? (int) $assoc['parent'] : -1,
+				'hide_empty' => ! empty( $assoc['hide_empty'] ),
+				'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Taxonomies::DEFAULT_LIMIT,
+				'offset'     => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		if ( 'table' === $format ) {
+			WP_CLI::log( sprintf( 'taxonomy=%s total=%d next_offset=%s', $result['taxonomy'], $result['total'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
+		}
+		\WP_CLI\Utils\format_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
+	}
+
+	/**
 	 * Export the content inventory. Read-only.
 	 *
 	 * Runs as the --user given (posts that user cannot edit are omitted).
@@ -606,8 +712,11 @@ class AI_Site_Connector_CLI {
 	 * [--offset=<n>]
 	 * : Default: 0.
 	 *
+	 * [--after_id=<id>]
+	 * : Keyset paging: continue after this ID (a previous next_after_id). Not with --offset.
+	 *
 	 * [--all]
-	 * : Page through every result (ignores --offset).
+	 * : Page through every result by ID (ignores --offset and --after_id).
 	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
@@ -626,29 +735,47 @@ class AI_Site_Connector_CLI {
 			'modified_before' => isset( $assoc['modified_before'] ) ? (string) $assoc['modified_before'] : '',
 			'limit'           => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT,
 			'offset'          => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+			'after_id'        => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 		);
 		$all    = \WP_CLI\Utils\get_flag_value( $assoc, 'all', false );
 		if ( $all ) {
-			$query['offset'] = 0;
+			$query['offset']   = 0;
+			$query['after_id'] = 0;
 		}
 
-		$items  = array();
-		$result = null;
+		$items   = array();
+		$result  = null;
+		$total   = null;
+		$omitted = 0;
 		do {
 			$result = AI_Site_Connector_Content_Inventory::query( $query );
 			if ( is_wp_error( $result ) ) {
 				WP_CLI::error( $result->get_error_message() );
 			}
-			$items           = array_merge( $items, $result['items'] );
-			$query['offset'] = $result['next_offset'];
-		} while ( $all && null !== $result['next_offset'] );
+			// With after_id, a page's total counts only the rows after it: keep the first page's.
+			if ( null === $total ) {
+				$total = (int) $result['total'];
+			}
+			$omitted += (int) $result['omitted_forbidden'];
+			$items    = array_merge( $items, $result['items'] );
+			// Walk by ID (PERF-10): constant cost per page, no skipped or repeated rows.
+			$query['offset']   = 0;
+			$query['after_id'] = $result['next_after_id'];
+		} while ( $all && null !== $result['next_after_id'] );
+
+		if ( $all ) {
+			$result['total']             = $total;
+			$result['omitted_forbidden'] = $omitted;
+		}
 
 		if ( 'json' === $format ) {
 			$result['items'] = $items;
 			$result['count'] = count( $items );
 			if ( $all ) {
-				$result['offset']      = 0;
-				$result['next_offset'] = null;
+				$result['offset']        = 0;
+				$result['next_offset']   = null;
+				$result['after_id']      = 0;
+				$result['next_after_id'] = null;
 			}
 			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
@@ -669,7 +796,7 @@ class AI_Site_Connector_CLI {
 			);
 		}
 		\WP_CLI\Utils\format_items( 'table', $rows, array( 'id', 'post_type', 'status', 'slug', 'title', 'modified_gmt' ) );
-		WP_CLI::log( sprintf( 'total=%d shown=%d omitted_forbidden=%d next_offset=%s', $result['total'], count( $items ), $result['omitted_forbidden'], null === $result['next_offset'] ? 'none' : $result['next_offset'] ) );
+		WP_CLI::log( sprintf( 'total=%d shown=%d omitted_forbidden=%d next_offset=%s next_after_id=%s', $result['total'], count( $items ), $result['omitted_forbidden'], null === $result['next_offset'] ? 'none' : $result['next_offset'], $all || null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 	}
 
 	/**
@@ -684,6 +811,9 @@ class AI_Site_Connector_CLI {
 	 *
 	 * [--offset=<n>]
 	 * : Default: 0.
+	 *
+	 * [--after_id=<id>]
+	 * : Keyset paging: continue after this ID (a previous next_after_id). Not with --offset.
 	 *
 	 * [--mime=<mime>]
 	 * : image|all. Default: image.
@@ -705,6 +835,7 @@ class AI_Site_Connector_CLI {
 			array(
 				'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Media_Audit::DEFAULT_LIMIT,
 				'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+				'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 				'mime'        => isset( $assoc['mime'] ) ? (string) $assoc['mime'] : 'image',
 				'only_issues' => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-items', false ),
 			)
@@ -730,7 +861,7 @@ class AI_Site_Connector_CLI {
 		}
 		\WP_CLI\Utils\format_items( $format, $rows, array( 'attachment_id', 'filename', 'mime_type', 'width', 'height', 'file_size', 'issues' ) );
 		if ( 'table' === $format ) {
-			WP_CLI::log( sprintf( 'total=%d scanned=%d clean=%d next_offset=%s', $result['total'], $result['scanned'], $result['clean'], null === $result['next_offset'] ? 'none' : $result['next_offset'] ) );
+			WP_CLI::log( sprintf( 'total=%d scanned=%d clean=%d next_offset=%s next_after_id=%s', $result['total'], $result['scanned'], $result['clean'], null === $result['next_offset'] ? 'none' : $result['next_offset'], null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
 	}
 
@@ -860,6 +991,7 @@ class AI_Site_Connector_CLI {
 			'status'      => isset( $assoc['status'] ) ? (string) $assoc['status'] : 'publish',
 			'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT,
 			'offset'      => 0,
+			'after_id'    => 0,
 			'only_broken' => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-links', false ),
 		);
 		$all     = \WP_CLI\Utils\get_flag_value( $assoc, 'all', false );
@@ -873,6 +1005,10 @@ class AI_Site_Connector_CLI {
 			if ( is_wp_error( $result ) ) {
 				WP_CLI::error( $result->get_error_message() );
 			}
+			// With after_id, a page's total_posts counts only the posts after it: keep the first page's.
+			if ( ! isset( $totals['total_posts'] ) ) {
+				$totals['total_posts'] = (int) $result['total_posts'];
+			}
 			$items = array_merge( $items, $result['items'] );
 			foreach ( $result['summary'] as $k => $v ) {
 				$summary[ $k ] += $v;
@@ -880,9 +1016,10 @@ class AI_Site_Connector_CLI {
 			foreach ( $counted as $k ) {
 				$totals[ $k ] = ( isset( $totals[ $k ] ) ? $totals[ $k ] : 0 ) + (int) $result[ $k ];
 			}
-			$partial         = array_merge( $partial, $result['partial_posts'] );
-			$query['offset'] = $result['next_offset'];
-		} while ( $all && null !== $result['next_offset'] );
+			$partial = array_merge( $partial, $result['partial_posts'] );
+			// Walk by ID (PERF-10): constant cost per page, no skipped or repeated posts.
+			$query['after_id'] = $result['next_after_id'];
+		} while ( $all && null !== $result['next_after_id'] );
 
 		if ( 'json' === $format ) {
 			$result['items']         = $items;
@@ -890,10 +1027,12 @@ class AI_Site_Connector_CLI {
 			$result['partial_posts'] = $partial;
 			if ( $all ) {
 				// Aggregate counters across pages so they match the items.
-				$result                = array_merge( $result, $totals );
-				$result['offset']      = 0;
-				$result['next_offset'] = null;
-				$result['truncated']   = ! empty( $partial );
+				$result                  = array_merge( $result, $totals );
+				$result['offset']        = 0;
+				$result['next_offset']   = null;
+				$result['after_id']      = 0;
+				$result['next_after_id'] = null;
+				$result['truncated']     = ! empty( $partial );
 			}
 			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
@@ -1206,6 +1345,48 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Update::rollback( (int) $args[0], (string) $args[1], empty( $assoc['apply'] ) );
 		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * List a post's rollback snapshots, newest first, so an operator can find
+	 * the snapshot_id for rollback-content without the original update
+	 * output (API-22). Same service as REST /content/snapshots/<id> and MCP
+	 * wp_list_content_snapshots: values are never printed, and the --user
+	 * must be able to edit the post. Read-only.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <post_id>
+	 * : Post ID.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json|yaml. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector list-snapshots 42 --user=editor
+	 *   wp ai-connector rollback-content 42 <snapshot_id> --user=editor --apply
+	 */
+	public function list_snapshots( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Content_Update::snapshots( isset( $args[0] ) ? (int) $args[0] : 0 );
+		if ( in_array( $format, array( 'json', 'yaml' ), true ) ) {
+			self::print_content_result( $result, $format );
+			return;
+		}
+		if ( is_wp_error( $result ) ) {
+			self::print_content_result( $result, 'json' );
+		}
+		if ( empty( $result['snapshots'] ) ) {
+			WP_CLI::log( sprintf( 'No snapshots for post %d.', $result['post_id'] ) );
+			return;
+		}
+		$rows = array();
+		foreach ( $result['snapshots'] as $snap ) {
+			$rows[] = array_merge( $snap, array( 'fields' => implode( ',', $snap['fields'] ) ) );
+		}
+		\WP_CLI\Utils\format_items( $format, $rows, array( 'snapshot_id', 'created_gmt', 'user_id', 'state', 'fields' ) );
 	}
 
 	/**

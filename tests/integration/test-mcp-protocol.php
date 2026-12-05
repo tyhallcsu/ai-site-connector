@@ -274,12 +274,29 @@ asc_it(
 asc_it(
 	'mcp protocol: readOnlyHint is false for every tool that needs write_content (API-07)',
 	function () {
-		$ops = AI_Site_Connector_Access_Preview::operations();
+		// A tool is read-only exactly when every permission it needs is in the
+		// 'read' category. write_content is a 'write' permission, so every
+		// tool that needs it must say readOnlyHint=false; so must the other
+		// write tools (purge_cache, upload_media), which an MCP client must
+		// never auto-approve as read-only.
+		$ops     = AI_Site_Connector_Access_Preview::operations();
+		$catalog = AI_Site_Connector_Permissions::catalog();
+		$saw     = false;
 		foreach ( asc_it_mcp( 'tools/list' )['result']['tools'] as $tool ) {
 			$op     = $ops[ 'mcp:' . $tool['name'] ];
-			$writes = in_array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT, array_merge( (array) $op['tools'], isset( $op['apply_tools'] ) ? (array) $op['apply_tools'] : array() ), true );
+			$perms  = array_merge( (array) $op['tools'], isset( $op['apply_tools'] ) ? (array) $op['apply_tools'] : array() );
+			$writes = false;
+			foreach ( $perms as $perm ) {
+				asc_assert( isset( $catalog[ $perm ] ), $tool['name'] . ' needs unknown permission ' . $perm );
+				$writes = $writes || 'read' !== $catalog[ $perm ]['category'];
+			}
+			if ( in_array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT, $perms, true ) ) {
+				$saw = true;
+				asc_assert_same( false, $tool['annotations']['readOnlyHint'], $tool['name'] . ' needs write_content but claims readOnlyHint' );
+			}
 			asc_assert( '' !== $tool['title'], $tool['name'] . ' has no title' );
 			asc_assert_same( ! $writes, $tool['annotations']['readOnlyHint'], $tool['name'] . ' readOnlyHint' );
 		}
+		asc_assert( $saw, 'no tool needs write_content' );
 	}
 );

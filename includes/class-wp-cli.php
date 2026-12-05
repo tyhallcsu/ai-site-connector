@@ -408,7 +408,7 @@ class AI_Site_Connector_CLI {
 		);
 
 		if ( 'json' === $format ) {
-			WP_CLI::log(
+			WP_CLI::line(
 				wp_json_encode(
 					array(
 						'ok'        => $ok,
@@ -644,7 +644,7 @@ class AI_Site_Connector_CLI {
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
@@ -853,7 +853,7 @@ class AI_Site_Connector_CLI {
 			return;
 		}
 		if ( 'csv' === $format ) {
-			WP_CLI::log( rtrim( AI_Site_Connector_Content_Inventory::to_csv( $items, $result['seo_plugin'] ), "\r\n" ) );
+			WP_CLI::line( rtrim( AI_Site_Connector_Content_Inventory::to_csv( $items, $result['seo_plugin'] ), "\r\n" ) );
 			return;
 		}
 		$rows = array();

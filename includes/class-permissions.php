@@ -53,6 +53,10 @@ class AI_Site_Connector_Permissions {
 	 *
 	 * Conservative defaults: read-only introspection on, everything that
 	 * mutates the site off until an operator opts in.
+	 *
+	 * 'reserved' => true marks a key no tool checks yet (FEAT-01). The admin
+	 * screen shows it read-only so the switch does not look like it does
+	 * something, and saving the form keeps its stored value.
 	 */
 	public static function catalog() {
 		return array(
@@ -107,17 +111,19 @@ class AI_Site_Connector_Permissions {
 			),
 			self::TOOL_UPDATE_OPTIONS        => array(
 				'label'       => __( 'Update site options', 'ai-site-connector' ),
-				'description' => __( 'Modify wp_options values via MCP tools (currently not exposed by core endpoints; reserved for future use).', 'ai-site-connector' ),
+				'description' => __( 'Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future tools that change wp_options values will require it.', 'ai-site-connector' ),
 				'default'     => false,
 				'category'    => 'admin',
 				'wp_cap'      => 'manage_options',
+				'reserved'    => true,
 			),
 			self::TOOL_DESTRUCTIVE_OPERATION => array(
 				'label'       => __( 'Destructive operations', 'ai-site-connector' ),
-				'description' => __( 'Allow deletion of posts, pages, attachments, users, or plugin/theme files. Independent of write_content; both are required for a destructive mutation.', 'ai-site-connector' ),
+				'description' => __( 'Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content.', 'ai-site-connector' ),
 				'default'     => false,
 				'category'    => 'destructive',
 				'wp_cap'      => 'manage_options',
+				'reserved'    => true,
 			),
 		);
 	}
@@ -142,6 +148,7 @@ class AI_Site_Connector_Permissions {
 				'wp_cap'      => $meta['wp_cap'],
 				'enabled'     => $enabled,
 				'default'     => (bool) $meta['default'],
+				'reserved'    => ! empty( $meta['reserved'] ),
 			);
 		}
 		return $out;
@@ -646,7 +653,13 @@ class AI_Site_Connector_Permissions {
 		$posted = isset( $_POST['ai_site_connector_perms'] ) && is_array( $_POST['ai_site_connector_perms'] )
 			? array_map( 'rest_sanitize_boolean', wp_unslash( $_POST['ai_site_connector_perms'] ) )
 			: array();
-		foreach ( $catalog as $key => $_meta ) {
+		$stored = (array) get_option( self::OPTION_KEY, array() );
+		foreach ( $catalog as $key => $meta ) {
+			if ( ! empty( $meta['reserved'] ) ) {
+				// Rendered disabled, so never posted: keep what was stored.
+				$update[ $key ] = array_key_exists( $key, $stored ) ? (bool) $stored[ $key ] : (bool) $meta['default'];
+				continue;
+			}
 			$update[ $key ] = isset( $posted[ $key ] ) ? (bool) $posted[ $key ] : false;
 		}
 		update_option( self::OPTION_KEY, $update );

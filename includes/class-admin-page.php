@@ -2445,9 +2445,13 @@ Do not commit the Application Password to git.</pre>
 					<tbody>
 						<?php foreach ( $perms as $key => $row ) : ?>
 							<tr>
-								<td><input type="checkbox" id="asc-perm-<?php echo esc_attr( $key ); ?>" name="ai_site_connector_perms[<?php echo esc_attr( $key ); ?>]" value="1" aria-describedby="asc-perm-desc-<?php echo esc_attr( $key ); ?>" <?php checked( $row['enabled'] ); ?> /></td>
+								<td><input type="checkbox" id="asc-perm-<?php echo esc_attr( $key ); ?>" name="ai_site_connector_perms[<?php echo esc_attr( $key ); ?>]" value="1" aria-describedby="asc-perm-desc-<?php echo esc_attr( $key ); ?>" <?php checked( $row['enabled'] ); ?> <?php disabled( ! empty( $row['reserved'] ) ); ?> /></td>
 								<td>
-									<label for="asc-perm-<?php echo esc_attr( $key ); ?>"><strong><?php echo esc_html( $row['label'] ); ?></strong></label> <code><?php echo esc_html( $key ); ?></code><br>
+									<label for="asc-perm-<?php echo esc_attr( $key ); ?>"><strong><?php echo esc_html( $row['label'] ); ?></strong></label> <code><?php echo esc_html( $key ); ?></code>
+									<?php if ( ! empty( $row['reserved'] ) ) : ?>
+										<span class="asc-badge asc-na asc-perm-reserved"><?php esc_html_e( 'Reserved, not used yet', 'ai-site-connector' ); ?></span>
+									<?php endif; ?>
+									<br>
 									<span class="description" id="asc-perm-desc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $row['description'] ); ?></span>
 								</td>
 								<td><code><?php echo esc_html( $row['category'] ); ?></code></td>

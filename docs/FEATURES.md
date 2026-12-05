@@ -54,8 +54,10 @@ Keys and defaults:
 | `upload_media`             | off     | `upload_files`  | write       |
 | `update_seo`               | off     | `edit_posts`    | write       |
 | `purge_cache`              | off     | `manage_options`| write       |
-| `update_options`           | off     | `manage_options`| admin       |
-| `destructive_operations`   | off     | `manage_options`| destructive |
+| `update_options`           | off     | `manage_options`| admin (reserved) |
+| `destructive_operations`   | off     | `manage_options`| destructive (reserved) |
+
+`update_options` and `destructive_operations` are reserved: no tool checks them yet, so the admin screen shows them read-only. Future options and delete/trash tools will require them.
 
 Filter override:
 

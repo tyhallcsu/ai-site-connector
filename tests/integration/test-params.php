@@ -24,22 +24,27 @@ asc_it(
 );
 
 asc_it(
-	'params: term list sanitization preserves encoded and zero slugs',
+	'params: term list sanitization preserves encoded slugs',
 	function () {
 		$taxonomy = 'asc_it_params';
 		register_taxonomy( $taxonomy, 'post', array( 'public' => true ) );
 		$ids = array();
 		try {
-			foreach ( array( '文', '0' ) as $slug ) {
+			// wp_insert_term() treats slug "0" as empty, so the zero case lives in
+			// the Params unit test; here "0" is passed only as noise.
+			foreach ( array( '文', 'asc-it-params-b' ) as $slug ) {
 				$created = wp_insert_term( 'Test term ' . $slug, $taxonomy, array( 'slug' => $slug ) );
 				asc_assert( ! is_wp_error( $created ), 'term fixture failed' );
 				$ids[] = (int) $created['term_id'];
 			}
 			$result = AI_Site_Connector_Taxonomies::list_terms(
-				array( 'taxonomy' => $taxonomy, 'slug' => ' 文,0,文,, ' )
+				array( 'taxonomy' => $taxonomy, 'slug' => ' 文,0,asc-it-params-b,文,, ' )
 			);
 			asc_assert( ! is_wp_error( $result ), 'term lookup failed' );
-			asc_assert_same( $ids, array_column( $result['items'], 'id' ), 'valid slugs were lost' );
+			$found = array_column( $result['items'], 'id' );
+			sort( $ids );
+			sort( $found );
+			asc_assert_same( $ids, $found, 'valid slugs were lost' );
 		} finally {
 			foreach ( $ids as $id ) {
 				wp_delete_term( $id, $taxonomy );

@@ -311,6 +311,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /diagnostics/rest-routes` | Authenticated, `manage_options`            | REST route inventory; optional `?namespace=`. |
 | `GET /diagnostics/page-builder`| Authenticated, `manage_options`            | Page builder evidence; optional `?post_ids=` (max 100). |
 | `GET /diagnostics/redirects`   | Authenticated, `manage_options`            | Redirect export; `?limit=1..1000&offset=`. |
+| `GET /diagnostics/audit-log`   | Authenticated, `manage_options`            | Plugin audit log, newest first; filters `tool`, `action`, `status`, `actor`, `since`, `until`, `search`; `?limit=1..200&offset=`. |
 
 ### Exports (read-only snapshots for repo sync)
 

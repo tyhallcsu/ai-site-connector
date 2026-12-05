@@ -71,15 +71,19 @@ asc_it(
 	'route documentation: a new undocumented operation fails each reference check',
 	function () {
 		$route = '/asc-it-undocumented/(?P<id>\d+)';
-		register_rest_route(
-			AI_SITE_CONNECTOR_REST_NAMESPACE,
-			$route,
-			array(
-				'methods'             => array( 'GET', 'POST', 'HEAD', 'OPTIONS' ),
-				'callback'            => '__return_empty_array',
-				'permission_callback' => '__return_true',
-			)
-		);
+		// A temporary rest_endpoints entry: WordPress has no unregister_rest_route(),
+		// and a leaked registration would break the surface-parity test.
+		$add = static function ( $endpoints ) use ( $route ) {
+			$endpoints[ '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . $route ] = array(
+				array(
+					'methods'             => 'GET, POST',
+					'callback'            => '__return_empty_array',
+					'permission_callback' => '__return_true',
+				),
+			);
+			return $endpoints;
+		};
+		add_filter( 'rest_endpoints', $add );
 		try {
 			$spec     = AI_Site_Connector_OpenAPI::generate();
 			$expected = array( 'GET /asc-it-undocumented/{id}', 'POST /asc-it-undocumented/{id}' );
@@ -91,7 +95,7 @@ asc_it(
 			$missing = asc_it_route_documentation_missing( $spec );
 			asc_assert_same( array( 'POST /asc-it-undocumented/{id}' ), $missing['OpenAPI'], 'OpenAPI method drift escaped detection' );
 		} finally {
-			unregister_rest_route( AI_SITE_CONNECTOR_REST_NAMESPACE, $route );
+			remove_filter( 'rest_endpoints', $add );
 		}
 	}
 );

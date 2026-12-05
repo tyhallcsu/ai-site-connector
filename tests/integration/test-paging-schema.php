@@ -23,12 +23,18 @@ asc_it(
 			$expected = AI_Site_Connector_REST_Controller::paging_args( ...$bounds );
 			$params   = array_column( $spec['paths'][ $route ]['get']['parameters'], null, 'name' );
 			foreach ( $expected as $name => $schema ) {
-				asc_assert_same( $schema, $catalog[ $route ]['input_schema']['properties'][ $name ], $route . ' MCP ' . $name );
+				$mcp = $catalog[ $route ]['input_schema']['properties'][ $name ];
+				ksort( $schema );
+				ksort( $mcp );
+				asc_assert_same( $schema, $mcp, $route . ' MCP ' . $name );
 				if ( isset( $schema['description'] ) ) {
 					asc_assert_same( $schema['description'], $params[ $name ]['description'], 'shared cursor description' );
 					unset( $schema['description'] );
 				}
-				asc_assert_same( $schema, $params[ $name ]['schema'], $route . ' OpenAPI ' . $name );
+				// OpenAPI may emit schema keywords in a different order.
+				$openapi = $params[ $name ]['schema'];
+				ksort( $openapi );
+				asc_assert_same( $schema, $openapi, $route . ' OpenAPI ' . $name );
 			}
 			foreach ( array( 0, $bounds[1] + 1 ) as $limit ) {
 				$params = array( 'limit' => $limit );

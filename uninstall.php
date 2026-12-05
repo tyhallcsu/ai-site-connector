@@ -66,6 +66,7 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 	foreach ( array(
 		'ai_site_connector_tool_permissions',
 		'ai_site_connector_read_only_mode',
+		'ai_site_connector_switches_cover_core',
 		'ai_site_connector_webhook_url',
 		'ai_site_connector_webhook_secret',
 		'ai_site_connector_webhook_format',

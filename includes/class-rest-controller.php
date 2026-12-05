@@ -101,6 +101,14 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
+		// Kill switch / read-only mode for AI credentials on core routes (SEC2-01).
+		$check = AI_Site_Connector_Permissions::require_core_switches(
+			(string) $request->get_route(),
+			(string) $request->get_method()
+		);
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		return $result;
 	}
 
@@ -1077,7 +1085,11 @@ class AI_Site_Connector_REST_Controller {
 				'args'                => array(
 					'limit'      => array( 'type' => 'integer', 'default' => 50 ),
 					'since'      => array( 'type' => 'string' ),
-					'post_types' => array( 'type' => 'array', 'default' => array( 'post', 'page' ) ),
+					'post_types' => array(
+						'type'    => 'array',
+						'items'   => array( 'type' => 'string' ),
+						'default' => array( 'post', 'page' ),
+					),
 				),
 			)
 		);
@@ -1923,7 +1935,8 @@ class AI_Site_Connector_REST_Controller {
 			'since'      => (string) $request->get_param( 'since' ),
 			'post_types' => (array) $request->get_param( 'post_types' ),
 		);
-		return rest_ensure_response( AI_Site_Connector_Export::recent_changes( $args ) );
+		$res = AI_Site_Connector_Export::recent_changes( $args );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 
 	public static function route_media_audit( WP_REST_Request $request ) {

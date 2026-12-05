@@ -21,7 +21,7 @@ class AI_Site_Connector_Usage_Tracker {
 	/**
 	 * In-memory accumulator flushed on shutdown OR every N increments.
 	 *
-	 * @var array<string, array{user_id:int, uuid:string, route:string, requests:int, errors:int, ms?:int, timed?:int, max_ms?:int, status?:array<string,int>}>
+	 * @var array<string, array{user_id:int, uuid:string, route:string, tool:string, requests:int, errors:int, ms?:int, timed?:int, max_ms?:int, status?:array<string,int>}>
 	 */
 	private static $buffer = array();
 
@@ -116,12 +116,15 @@ class AI_Site_Connector_Usage_Tracker {
 		$ms     = self::elapsed_ms( $request );
 		$class  = self::status_class( $status );
 
-		$key = $user_id . '|' . $uuid . '|' . self::canonical_route( (string) $request->get_route() );
+		$route = self::canonical_route( (string) $request->get_route() );
+		$tool  = self::mcp_tool( $request );
+		$key   = $user_id . '|' . $uuid . '|' . $route . '|' . $tool;
 		if ( ! isset( self::$buffer[ $key ] ) ) {
 			self::$buffer[ $key ] = array(
 				'user_id'  => $user_id,
 				'uuid'     => $uuid,
-				'route'    => self::canonical_route( (string) $request->get_route() ),
+				'route'    => $route,
+				'tool'     => $tool,
 				'requests' => 0,
 				'errors'   => 0,
 				'ms'       => 0,
@@ -171,6 +174,7 @@ class AI_Site_Connector_Usage_Tracker {
 					'requests' => 0,
 					'errors'   => 0,
 					'by_route' => array(),
+					'by_tool'  => array(),
 					'timing'   => array( 'latency_by_route' => array(), 'status' => array() ),
 				);
 			}
@@ -179,10 +183,12 @@ class AI_Site_Connector_Usage_Tracker {
 			if ( '' !== $row['route'] ) {
 				$batches[ $key ]['by_route'][ $row['route'] ] = ( isset( $batches[ $key ]['by_route'][ $row['route'] ] ) ? $batches[ $key ]['by_route'][ $row['route'] ] : 0 ) + $row['requests'];
 				if ( ! empty( $row['timed'] ) ) {
+					// Several buffer rows share a route when MCP calls are split by tool.
+					$prev = isset( $batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] ) ? $batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] : array( 'ms' => 0, 'n' => 0, 'max' => 0 );
 					$batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] = array(
-						'ms'  => (int) $row['ms'],
-						'n'   => (int) $row['timed'],
-						'max' => (int) $row['max_ms'],
+						'ms'  => $prev['ms'] + (int) $row['ms'],
+						'n'   => $prev['n'] + (int) $row['timed'],
+						'max' => max( $prev['max'], (int) $row['max_ms'] ),
 					);
 				}
 			}
@@ -191,23 +197,26 @@ class AI_Site_Connector_Usage_Tracker {
 					$batches[ $key ]['timing']['status'][ $class ] = ( isset( $batches[ $key ]['timing']['status'][ $class ] ) ? $batches[ $key ]['timing']['status'][ $class ] : 0 ) + (int) $hits;
 				}
 			}
+			if ( ! empty( $row['tool'] ) ) {
+				$batches[ $key ]['by_tool'][ $row['tool'] ] = ( isset( $batches[ $key ]['by_tool'][ $row['tool'] ] ) ? $batches[ $key ]['by_tool'][ $row['tool'] ] : 0 ) + $row['requests'];
+			}
 		}
 		self::$buffer = array();
 		foreach ( $batches as $batch ) {
-			AI_Site_Connector_App_Password_Meta::add_usage( $batch['user_id'], $batch['uuid'], $batch['requests'], $batch['errors'], $batch['by_route'], $batch['timing'] );
+			AI_Site_Connector_App_Password_Meta::add_usage( $batch['user_id'], $batch['uuid'], $batch['requests'], $batch['errors'], $batch['by_route'], $batch['timing'], $batch['by_tool'] );
 		}
 		self::$flushed = true;
 	}
 
 	/**
 	 * Compute a 7-day rollup for a single password from the stored counters.
-	 * Returns aggregate totals + top-N routes + sampling-aware multipliers.
+	 * Returns aggregate totals, top routes, all MCP tools and sampling-aware multipliers.
 	 *
-	 * @return array{requests:int, errors:int, by_route:array, days:array, sampled:bool, rate:float, avg_ms:int|null, max_ms:int|null, slow_routes:array, status:array}
+	 * @return array{requests:int, errors:int, by_route:array, by_tool:array, days:array, sampled:bool, rate:float, avg_ms:int|null, max_ms:int|null, slow_routes:array, status:array}
 	 */
 	public static function rollup_for( $user_id, $uuid, $days = 7 ) {
 		if ( ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
-			return array( 'requests' => 0, 'errors' => 0, 'by_route' => array(), 'days' => array(), 'sampled' => false, 'rate' => 1.0, 'avg_ms' => null, 'max_ms' => null, 'slow_routes' => array(), 'status' => array() );
+			return array( 'requests' => 0, 'errors' => 0, 'by_route' => array(), 'by_tool' => array(), 'days' => array(), 'sampled' => false, 'rate' => 1.0, 'avg_ms' => null, 'max_ms' => null, 'slow_routes' => array(), 'status' => array() );
 		}
 		$extras = AI_Site_Connector_App_Password_Meta::get_extras( $user_id, $uuid );
 		$counters = isset( $extras['usage_counters'] ) && is_array( $extras['usage_counters'] ) ? $extras['usage_counters'] : array();
@@ -218,6 +227,7 @@ class AI_Site_Connector_Usage_Tracker {
 		$requests = 0;
 		$errors   = 0;
 		$by_route = array();
+		$by_tool  = array();
 		$by_day   = array();
 		$lat      = array( 'ms' => 0, 'n' => 0, 'max' => 0 );
 		$lat_by   = array();
@@ -265,14 +275,23 @@ class AI_Site_Connector_Usage_Tracker {
 					$by_route[ $route ] += (int) $hits;
 				}
 			}
+			if ( ! empty( $row['by_tool'] ) && is_array( $row['by_tool'] ) ) {
+				foreach ( $row['by_tool'] as $tool => $hits ) {
+					$by_tool[ $tool ] = ( isset( $by_tool[ $tool ] ) ? $by_tool[ $tool ] : 0 ) + (int) $hits;
+				}
+			}
 		}
-		// Apply sampling multiplier for totals + top routes.
+		// Apply sampling multiplier for totals, routes and tools.
 		$requests = (int) round( $requests * $multiply );
 		$errors   = (int) round( $errors * $multiply );
 		foreach ( $by_route as $r => $hits ) {
 			$by_route[ $r ] = (int) round( $hits * $multiply );
 		}
+		foreach ( $by_tool as $tool => $hits ) {
+			$by_tool[ $tool ] = (int) round( $hits * $multiply );
+		}
 		arsort( $by_route );
+		arsort( $by_tool );
 		foreach ( $statuses as $class => $hits ) {
 			$statuses[ $class ] = (int) round( $hits * $multiply );
 		}
@@ -297,6 +316,7 @@ class AI_Site_Connector_Usage_Tracker {
 			'requests'    => $requests,
 			'errors'      => $errors,
 			'by_route'    => array_slice( $by_route, 0, 5, true ),
+			'by_tool'     => $by_tool,
 			'days'        => $by_day,
 			'sampled'     => $rate < 1.0,
 			'rate'        => $rate,
@@ -333,6 +353,26 @@ class AI_Site_Connector_Usage_Tracker {
 	private static function status_class( $status ) {
 		$status = (int) $status;
 		return ( $status >= 100 && $status < 600 ) ? floor( $status / 100 ) . 'xx' : '5xx';
+	}
+
+	/**
+	 * Attribute MCP calls only to catalogued tools. Never retain arguments or
+	 * arbitrary client names: the catalog bounds the stored counter keys.
+	 * Notifications and other protocol methods are not tool invocations.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return string Known tool name, or an empty string.
+	 */
+	private static function mcp_tool( $request ) {
+		if ( 'POST' !== $request->get_method() || strtolower( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ) !== strtolower( rtrim( $request->get_route(), '/' ) ) || ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
+			return '';
+		}
+		$msg = json_decode( $request->get_body(), true );
+		if ( ! is_array( $msg ) || ! isset( $msg['jsonrpc'], $msg['method'] ) || '2.0' !== $msg['jsonrpc'] || 'tools/call' !== $msg['method'] || ! array_key_exists( 'id', $msg ) || ! isset( $msg['params']['name'] ) || ! is_string( $msg['params']['name'] ) ) {
+			return '';
+		}
+		$tools = AI_Site_Connector_MCP_Server::tool_definitions();
+		return isset( $tools[ $msg['params']['name'] ] ) ? $msg['params']['name'] : '';
 	}
 
 	private static function extract_status( $response ) {

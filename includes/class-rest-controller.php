@@ -369,13 +369,17 @@ class AI_Site_Connector_REST_Controller {
 						'set_featured_image' => array( 'type' => 'boolean' ),
 						'seo_social_image'   => array( 'type' => 'boolean' ),
 						'filename_override'  => array( 'type' => 'string' ),
+						'idempotency_key'    => array(
+							'type'      => 'string',
+							'maxLength' => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						),
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
 				'mcp'              => array(
 					'name'        => 'wp_upload_media',
 					'title'       => 'Upload media from URL',
-					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override. Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
+					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override, idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of downloading a duplicate). Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
 				),
 			),
 			array(
@@ -946,8 +950,9 @@ class AI_Site_Connector_REST_Controller {
 				'input_schema'     => array(
 					'type'       => 'object',
 					'properties' => array(
-						'limit'  => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT ),
-						'offset' => array( 'type' => 'integer', 'minimum' => 0 ),
+						'limit'    => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT ),
+						'offset'   => array( 'type' => 'integer', 'minimum' => 0 ),
+						'after_id' => array( 'type' => 'integer', 'minimum' => 0 ),
 					),
 				),
 				'output_schema'    => array(
@@ -955,7 +960,8 @@ class AI_Site_Connector_REST_Controller {
 					'properties' => array(
 						'plugin_detected' => array( 'type' => 'string' ),
 						'plugins_present' => array( 'type' => 'array' ),
-						'total'           => array( 'type' => 'integer' ),
+						'total'           => array( 'type' => array( 'integer', 'null' ) ),
+						'next_after_id'   => array( 'type' => array( 'integer', 'null' ) ),
 						'count'           => array( 'type' => 'integer' ),
 						'redirects'       => array( 'type' => 'array' ),
 					),
@@ -963,7 +969,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_redirects',
 					'title'       => 'Redirects export',
-					'description' => 'Detect redirect plugins (Rank Math, Redirection, AIOSEO, Yoast Premium) and export their redirects. Optional: limit (1-1000, default 500), offset. Read-only; admin only.',
+					'description' => 'Detect redirect plugins (Rank Math, Redirection, AIOSEO, Yoast Premium) and export their redirects. Optional: limit (1-1000, default 500), offset or after_id. For large tables start with after_id=0, then pass next_after_id; this skips total counts and returns total=null. Read-only; admin only.',
 				),
 				'cli'              => 'redirects',
 			),
@@ -1148,6 +1154,11 @@ class AI_Site_Connector_REST_Controller {
 					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
 					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
 					'filename_override'  => array( 'type' => 'string' ),
+					'idempotency_key'    => array(
+						'type'        => 'string',
+						'maxLength'   => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						'description' => 'Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result.',
+					),
 				),
 			)
 		);
@@ -1722,16 +1733,21 @@ class AI_Site_Connector_REST_Controller {
 				'callback'            => array( __CLASS__, 'route_redirects' ),
 				'permission_callback' => array( __CLASS__, 'auth_admin' ),
 				'args'                => array(
-					'limit'  => array(
+					'limit'    => array(
 						'type'    => 'integer',
 						'minimum' => 1,
 						'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT,
 						'default' => 500,
 					),
-					'offset' => array(
+					'offset'   => array(
 						'type'    => 'integer',
 						'minimum' => 0,
 						'default' => 0,
+					),
+					'after_id' => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'description' => 'Keyset paging: start at 0, then pass next_after_id. Skips total counts. Do not combine with offset.',
 					),
 				),
 			)
@@ -2043,7 +2059,23 @@ class AI_Site_Connector_REST_Controller {
 			'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
 			'filename_override'  => (string) $request->get_param( 'filename_override' ),
 		);
-		$res = AI_Site_Connector_Media::sideload( $args );
+		// Client retries must not download the file twice (FEAT-23).
+		$key = (string) $request->get_header( 'idempotency_key' );
+		if ( '' === $key && null !== $request->get_param( 'idempotency_key' ) ) {
+			$key = (string) $request->get_param( 'idempotency_key' );
+		}
+		$res = AI_Site_Connector_Idempotency::run(
+			'rest:media_sideload',
+			$key,
+			$args,
+			function () use ( $args ) {
+				return AI_Site_Connector_Media::sideload( $args );
+			}
+		);
+		if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true ) ) {
+			// Nothing was attempted: not a failed upload.
+			return $res;
+		}
 		if ( is_wp_error( $res ) ) {
 			AI_Site_Connector_Audit_Log::record(
 				'media_upload_failed',
@@ -2056,7 +2088,11 @@ class AI_Site_Connector_REST_Controller {
 			);
 			return $res;
 		}
-		return rest_ensure_response( $res );
+		$response = rest_ensure_response( $res );
+		if ( AI_Site_Connector_Idempotency::last_replayed() ) {
+			$response->header( 'Idempotent-Replayed', 'true' );
+		}
+		return $response;
 	}
 
 	public static function route_export_media_manifest( WP_REST_Request $request ) {
@@ -2353,7 +2389,11 @@ class AI_Site_Connector_REST_Controller {
 			'limit'  => (int) $request->get_param( 'limit' ),
 			'offset' => (int) $request->get_param( 'offset' ),
 		);
-		return rest_ensure_response( AI_Site_Connector_Diagnostics::redirects( $args ) );
+		if ( null !== $request->get_param( 'after_id' ) ) {
+			$args['after_id'] = (int) $request->get_param( 'after_id' );
+		}
+		$result = AI_Site_Connector_Diagnostics::redirects( $args );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
 	public static function auth_admin() {

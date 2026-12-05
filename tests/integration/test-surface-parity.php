@@ -45,7 +45,9 @@ asc_it(
 		// the catalog itself, credential plumbing and the legacy list routes
 		// MCP replaces with the core /wp/v2 proxies.
 		$infrastructure = array(
+			'DELETE /mcp',
 			'GET /connection-pack/<token>',
+			'GET /mcp',
 			'GET /openapi.json',
 			'GET /pages',
 			'GET /posts',

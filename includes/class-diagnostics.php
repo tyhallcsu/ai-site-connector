@@ -128,12 +128,7 @@ class AI_Site_Connector_Diagnostics {
 				'roles'        => array_values( (array) $user->roles ),
 				'capabilities' => self::user_caps_snapshot( $user ),
 			),
-			'cron'          => array(
-				'disabled'         => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON,
-				'next_audit_prune' => wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK ),
-				'doing_cron'       => defined( 'DOING_CRON' ) && DOING_CRON,
-				'alternate_cron'   => defined( 'ALTERNATE_WP_CRON' ) && ALTERNATE_WP_CRON,
-			),
+			'cron'          => self::cron_health(),
 			'database'      => array(
 				'audit_log_table'   => AI_Site_Connector_Audit_Log::table_name(),
 				'audit_log_version' => (string) get_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION, '' ),
@@ -151,6 +146,57 @@ class AI_Site_Connector_Diagnostics {
 		 * @param array $report
 		 */
 		return (array) apply_filters( 'ai_site_connector_diagnostics_report', $report );
+	}
+
+	/**
+	 * Local scheduler state shared by REST, MCP, CLI and WordPress Site Health.
+	 * A disabled page-load runner may have a working system cron replacement;
+	 * report that setting separately from missing or overdue plugin events.
+	 *
+	 * @return array
+	 */
+	public static function cron_health() {
+		$required = array(
+			AI_Site_Connector_Audit_Log::CRON_HOOK         => true,
+			AI_Site_Connector_App_Password_Meta::CRON_HOOK => true,
+			AI_Site_Connector_Audit_Digest::CRON_HOOK      => 'off' !== AI_Site_Connector_Audit_Digest::cadence(),
+			AI_Site_Connector_Audit_Webhook::DRAIN_HOOK    => '' !== AI_Site_Connector_Audit_Webhook::configured_url()
+				&& ! empty( get_option( AI_Site_Connector_Audit_Webhook::QUEUE_OPTION, array() ) ),
+		);
+		// The WordPress.org distribution intentionally omits the updater.
+		if ( class_exists( 'AI_Site_Connector_Updater' ) ) {
+			$required[ AI_Site_Connector_Updater::CRON_HOOK ] = ! AI_Site_Connector_Updater::is_disabled();
+		}
+		$report = array(
+			'disabled'              => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON,
+			'next_audit_prune'      => false,
+			'doing_cron'            => defined( 'DOING_CRON' ) && DOING_CRON,
+			'alternate_cron'        => defined( 'ALTERNATE_WP_CRON' ) && ALTERNATE_WP_CRON,
+			'overdue_grace_seconds' => 5 * MINUTE_IN_SECONDS,
+			'events'                => array(),
+			'overdue_events'        => array(),
+			'missing_events'        => array(),
+		);
+		$now = time();
+		foreach ( $required as $hook => $expected ) {
+			$next = wp_next_scheduled( $hook );
+			$late = $next ? max( 0, $now - $next ) : 0;
+			$status = $next ? 'scheduled' : ( $expected ? 'missing' : 'not_required' );
+			if ( $next && $late > $report['overdue_grace_seconds'] ) {
+				$status = 'overdue';
+				$report['overdue_events'][] = $hook;
+			} elseif ( 'missing' === $status ) {
+				$report['missing_events'][] = $hook;
+			}
+			$report['events'][ $hook ] = array(
+				'required'        => $expected,
+				'next_run'        => $next,
+				'overdue_seconds' => $late,
+				'status'          => $status,
+			);
+		}
+		$report['next_audit_prune'] = $report['events'][ AI_Site_Connector_Audit_Log::CRON_HOOK ]['next_run'];
+		return $report;
 	}
 
 	private static function normalize_active_plugins( $all, $active ) {

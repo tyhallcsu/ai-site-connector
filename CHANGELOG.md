@@ -120,6 +120,8 @@ REST routes and WP-CLI commands; no database schema changes. Read
 - The IP allowlist rejects and names invalid entries (UX-01, #182).
 - WordPress is told each release's own Requires PHP / Requires at least / Tested up to; View details shows them (QA-03, #188).
 - Audit CSV export passes an explicit escape for PHP 8.4+ (COMPAT-02, #189).
+- A REST batch (`/batch/v1`) in which a check refuses one sub-request now returns that denial instead of a fatal HTTP 500; batch calls get the same scope, IP, expiry and permission checks as direct calls (SEC-31, #196).
+- PHPStan level 5 passes on the tool-catalog and usage-tracker code (#195).
 - Copy buttons report failures and announce results to screen readers (UX-21, #190).
 - Untranslatable admin and JS strings now use the text domain (UX-07, #190).
 - No-argument tools declare `input_schema` as a JSON object, not `[]` (API-13, #193).

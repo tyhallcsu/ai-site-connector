@@ -100,6 +100,18 @@ if ( ! function_exists( 'add_action' ) ) {
 if ( ! function_exists( 'add_filter' ) ) {
 	function add_filter( $tag, $cb = null, $priority = 10, $accepted_args = 1 ) {}
 }
+if ( ! function_exists( 'remove_action' ) ) {
+	function remove_action( $tag, $cb = null, $priority = 10 ) {
+		return true;
+	}
+}
+if ( ! function_exists( 'wp_delete_file' ) ) {
+	function wp_delete_file( $file ) {
+		if ( is_file( $file ) ) {
+			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+	}
+}
 if ( ! function_exists( 'wp_next_scheduled' ) ) {
 	function wp_next_scheduled( $hook ) {
 		return false;
@@ -157,13 +169,15 @@ if ( ! class_exists( 'WP_Application_Passwords' ) ) {
 }
 if ( ! class_exists( 'WP_Error' ) ) {
 	class WP_Error {
-		public $code, $message;
+		public $code, $message, $data;
 		public function __construct( $code = '', $message = '', $data = null ) {
 			$this->code    = $code;
 			$this->message = $message;
+			$this->data    = $data;
 		}
 		public function get_error_code() { return $this->code; }
 		public function get_error_message() { return $this->message; }
+		public function get_error_data() { return $this->data; }
 	}
 }
 if ( ! function_exists( 'is_wp_error' ) ) {

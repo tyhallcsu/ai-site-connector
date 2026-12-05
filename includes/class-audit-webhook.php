@@ -143,13 +143,17 @@ class AI_Site_Connector_Audit_Webhook {
 			$headers['X-AISC-Signature'] = 'sha256=' . hash_hmac( 'sha256', $body, $secret );
 		}
 
-		$response = wp_remote_post(
+		// Guarded request: re-checks the URL, pins the connection to the
+		// approved IP (DNS rebinding) and never follows redirects.
+		$response = AI_Site_Connector_Url_Guard::request(
+			'POST',
 			$url,
 			array(
 				'timeout' => 5,
 				'headers' => $headers,
 				'body'    => $body,
-			)
+			),
+			'webhook_delivery'
 		);
 
 		if ( is_wp_error( $response ) ) {

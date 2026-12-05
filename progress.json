@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 11:55 MST",
+  "updated": "2026-12-05 12:15 MST",
   "state": "Round 2: 1 of 13 lanes merged (#204). 9 PRs open and waiting on review; ci/dx/health resuming after Codex usage limit. Blocked on machine load 150-400 from other sessions (worker cap is 40).",
   "lanes": [
     {
@@ -14,8 +14,8 @@
       "id": "asc2-mcpproto",
       "what": "Round 2: MCP protocol, errors, audit, idempotency (API-28, API-31, API-35, SEC-30, QAL-03, SEC-24, FEAT-23)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #205 waiting on review gate (load)"
+      "status": "done",
+      "result": "PR #205 merged (f252e44); SEC-24 skipped"
     },
     {
       "id": "asc2-content",
@@ -120,6 +120,11 @@
       "id": "Q10",
       "q": "Machine load from other sessions (454 node processes, Playwright/Chrome) keeps review workers from starting (cap 40). Close some sessions/browsers, or allow --force past the load cap for this run?",
       "suggest": "Close idle Playwright/Chrome sessions; keep the cap."
+    },
+    {
+      "id": "Q11",
+      "q": "SEC-24 (scoped MCP-only passwords): Option 1: allowing POST /mcp authorizes every MCP tool (still limited by tool permissions, read-only mode and role); widens existing passwords. Option 2: keep the rule and add an 'MCP (all tools)' scope preset that also covers the routes tools call.",
+      "suggest": "Option 2: no silent widening of existing passwords."
     }
   ],
   "review_summaries": {
@@ -511,7 +516,7 @@
       "value": 4,
       "evidence": "includes/class-mcp-server.php:870-899 checked_data() rebuilds the error from code+message only; asc_invalid_param carries 'param' (class-link-scanner.php:466) and rest_invalid_param carries 'params'",
       "why": "Agents get 'Invalid parameter(s)' with no field name over MCP, while REST and WP-CLI (class-wp-cli.php:1503-1506) show the detail.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 24,
       "score": 39,
@@ -655,7 +660,7 @@
       "value": 4,
       "evidence": "wp_create_post writes immediately (class-mcp-server.php:660-671); no idempotency handling in includes/",
       "why": "MCP clients retry on timeout, so a slow create or sideload can produce duplicate posts or images.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 33,
       "score": 34,
@@ -1119,7 +1124,7 @@
       "value": 3,
       "evidence": "MCP dispatch uses rest_do_request (class-mcp-server.php:566,643,651), which re-runs rest_pre_dispatch scope checks against /wp/v2/* and plugin routes",
       "why": "Scoping a password to /ai-site-connector/v1/mcp denies every tool; scopes need tool-level semantics or an internal-dispatch exemption.",
-      "status": "running",
+      "status": "skipped",
       "rank": 62,
       "score": 28,
       "star": true,
@@ -1279,7 +1284,7 @@
       "value": 3,
       "evidence": "includes/class-mcp-server.php:71 POST only; GET gives a WP 404 rest_no_route",
       "why": "Clients probe GET for SSE and expect 405; the spec asks servers to validate Origin against DNS rebinding.",
-      "status": "running",
+      "status": "done",
       "rank": 72,
       "score": 23,
       "star": true,
@@ -1295,7 +1300,7 @@
       "value": 3,
       "evidence": "includes/class-mcp-server.php:403-420 returns isError without an audit record; only success (:434) and Exception (:422) are logged",
       "why": "Repeated denied write attempts by an agent are invisible to the site owner.",
-      "status": "running",
+      "status": "done",
       "rank": 73,
       "score": 23,
       "star": true,
@@ -1327,7 +1332,7 @@
       "value": 3,
       "evidence": "includes/class-mcp-server.php:134 static generic string",
       "why": "Instructions are the cheapest way to steer agents to dry-run then apply, and to tell them writes are off.",
-      "status": "running",
+      "status": "done",
       "rank": 75,
       "score": 23,
       "star": true,
@@ -1679,7 +1684,7 @@
       "value": 3,
       "evidence": "Audit rows carry actor_user_id only; mcp_tool_called (class-mcp-server.php:434) has no uuid/target",
       "why": "Incident response can't tell which of a user's N agent credentials did what.",
-      "status": "running",
+      "status": "done",
       "rank": 97,
       "score": 23,
       "star": true,
@@ -4810,6 +4815,11 @@
       "when": "2026-12-05",
       "what": "PR #206 merged: Updater: Update URI, signing, health-check rollback, rollout, yank (OPS-01, OPS-02, OPS-03, OPS-04, OPS-06, OPS-13, OPS-14, OPS-19, OPS-21, QA-22, QA-23)",
       "evidence": "merge b4f77ce on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #205 merged: MCP protocol, errors, audit and idempotency (API-28, API-31, API-35, SEC-30, QAL-03, FEAT-23, SEC-24)",
+      "evidence": "merge f252e44 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

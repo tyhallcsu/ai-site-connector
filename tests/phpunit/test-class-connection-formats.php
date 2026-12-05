@@ -19,11 +19,6 @@ class ConnectionFormatsTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		WP_Mock::userFunction( 'wp_json_encode' )->andReturnUsing(
-			function ( $data, $flags = 0 ) {
-				return json_encode( $data, $flags );
-			}
-		);
 		WP_Mock::userFunction( 'trailingslashit' )->andReturnUsing(
 			function ( $s ) {
 				return rtrim( (string) $s, '/\\' ) . '/';

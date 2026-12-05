@@ -11,7 +11,7 @@ import time
 REQUIRED_JOBS = (
     "CI gate", "PHPUnit", "Composer and PHPCS", "WordPress runtime smoke",
     "Release ZIP smoke test", "Release ZIP install + upgrade", "Plugin structure",
-    "Dangerous-pattern grep", "PHP 7.4 syntax", "WP 5.6 ",
+    "Dangerous-pattern grep", "PHP 7.4 syntax", "WP 5.6 ", "Official Plugin Check",
 )
 
 

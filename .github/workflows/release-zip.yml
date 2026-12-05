@@ -18,7 +18,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
@@ -29,6 +29,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,3 +172,34 @@ jobs:
           overwrite_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify-published:
+    name: Published release verification
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # A fresh checkout and rebuild must match the public bytes; an
+      # artifact passed from the publisher would not verify the tag.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Setup PHP for the actual updater parser
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: none
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rsync zip unzip
+
+      - name: Verify public metadata, checksums and rebuilt assets
+        run: python3 bin/verify-published-release.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_SHA"

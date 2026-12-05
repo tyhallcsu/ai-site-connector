@@ -127,10 +127,17 @@ add_filter( 'ai_site_connector_log_raw_ip', '__return_empty_string' );
 **Permission:** `upload_media` (default off — must be enabled in the
 Permissions tab before an agent can call it).
 
-URL-sideload only — `download_url()` → `wp_handle_sideload()` →
-`wp_insert_attachment()`. The implementation deliberately does not accept
-base64 (the project's `security-grep.sh` rejects `base64_decode`) or
-multipart form data.
+URL sideload — a guarded download → `wp_handle_sideload()` →
+`wp_insert_attachment()`. Files with no public URL (e.g. images generated
+in a chat) go to `POST /media/upload` (MCP `wp_upload_media_inline`) as
+base64 `data` plus a `filename`; they are decoded with
+`sodium_base642bin()` (the project's `security-grep.sh` rejects
+`base64_decode`) and then take the same `wp_handle_sideload()` path.
+Multipart form data is not accepted.
+
+Existing attachments' alt text, title, caption and description are edited
+with `POST /media/metadata` (MCP `wp_update_media_metadata`,
+`wp ai-connector update-media`), dry run by default.
 
 Request body:
 

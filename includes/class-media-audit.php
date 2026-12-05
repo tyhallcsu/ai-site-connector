@@ -51,6 +51,9 @@ class AI_Site_Connector_Media_Audit {
 	 *   @type bool   $only_issues    Default true: omit clean attachments from items.
 	 *   @type int    $max_dimension  px, default 2560 (WordPress big-image threshold).
 	 *   @type int    $max_bytes      default 1048576 (1 MB) for images.
+	 *   @type string $issue          Only return items with this issue code (summary still counts all).
+	 *   @type bool   $include_context Add alt_context (image URLs, parent post, surrounding text) to
+	 *                                 missing_alt items, for writing alt text with a vision model (FEAT-05).
 	 * }
 	 * @return array|WP_Error
 	 */
@@ -65,6 +68,8 @@ class AI_Site_Connector_Media_Audit {
 				'only_issues'   => true,
 				'max_dimension' => self::default_max_dimension(),
 				'max_bytes'     => 1048576,
+				'issue'           => '',
+				'include_context' => false,
 			)
 		);
 		$limit  = (int) $args['limit'];
@@ -83,6 +88,11 @@ class AI_Site_Connector_Media_Audit {
 		if ( ! in_array( $args['mime'], array( 'image', 'all' ), true ) ) {
 			return self::invalid( 'mime', 'mime must be "image" or "all".' );
 		}
+		$issue = (string) $args['issue'];
+		if ( '' !== $issue && ! in_array( $issue, self::ISSUES, true ) ) {
+			return self::invalid( 'issue', 'issue must be one of: ' . implode( ', ', self::ISSUES ) . '.' );
+		}
+		$context   = rest_sanitize_boolean( $args['include_context'] );
 		$max_dim   = max( 0, (int) $args['max_dimension'] );
 		$max_bytes = max( 0, (int) $args['max_bytes'] );
 		$only      = rest_sanitize_boolean( $args['only_issues'] );
@@ -107,8 +117,9 @@ class AI_Site_Connector_Media_Audit {
 
 		$items   = array();
 		$summary = array_fill_keys( self::ISSUES, 0 );
-		$omitted = 0;
-		$clean   = 0;
+		$omitted   = 0;
+		$clean     = 0;
+		$offloaded = 0;
 		foreach ( $query->posts as $att ) {
 			if ( ! AI_Site_Connector_Export::can_read_attachment( $att ) ) {
 				++$omitted;
@@ -118,11 +129,20 @@ class AI_Site_Connector_Media_Audit {
 			foreach ( $item['issues'] as $code ) {
 				++$summary[ $code ];
 			}
+			if ( 'offloaded' === $item['storage'] ) {
+				++$offloaded;
+			}
 			if ( empty( $item['issues'] ) ) {
 				++$clean;
 				if ( $only ) {
 					continue;
 				}
+			}
+			if ( '' !== $issue && ! in_array( $issue, $item['issues'], true ) ) {
+				continue;
+			}
+			if ( $context && in_array( 'missing_alt', $item['issues'], true ) ) {
+				$item['alt_context'] = self::alt_context( $att );
 			}
 			$items[] = $item;
 		}
@@ -142,6 +162,8 @@ class AI_Site_Connector_Media_Audit {
 			'scanned'           => $scanned,
 			'clean'             => $clean,
 			'omitted_forbidden' => $omitted,
+			'offloaded'         => $offloaded,
+			'issue_filter'      => $issue,
 			'limit'             => $limit,
 			'offset'            => $offset,
 			'next_offset'       => $more && 0 === $after_id ? $offset + $scanned : null,
@@ -174,6 +196,8 @@ class AI_Site_Connector_Media_Audit {
 		$path     = self::safe_path( $id );
 		$exists   = '' !== $path && is_file( $path );
 		$size     = isset( $meta['filesize'] ) ? (int) $meta['filesize'] : ( $exists ? (int) filesize( $path ) : 0 );
+		// Offloaded media (S3, CDN, stream wrappers) has no local copy by design (OPS-08).
+		$storage = $exists ? 'local' : ( self::is_offloaded( $id ) ? 'offloaded' : 'missing' );
 
 		$alt         = trim( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) );
 		$title       = trim( (string) $att->post_title );
@@ -226,7 +250,7 @@ class AI_Site_Connector_Media_Audit {
 				break;
 			}
 		}
-		if ( ! $exists ) {
+		if ( 'missing' === $storage ) {
 			$issues[] = 'missing_file';
 		}
 
@@ -244,6 +268,7 @@ class AI_Site_Connector_Media_Audit {
 			'has_title'        => '' !== $title,
 			'has_caption'      => '' !== $caption,
 			'has_description'  => '' !== $description,
+			'storage'          => $storage,
 			'issues'           => array_values( array_intersect( self::ISSUES, $issues ) ),
 		);
 	}
@@ -274,6 +299,179 @@ class AI_Site_Connector_Media_Audit {
 
 	private static function normalize_name( $s ) {
 		return trim( preg_replace( '/[^a-z0-9]+/', ' ', strtolower( (string) $s ) ) );
+	}
+
+	/**
+	 * Whether an attachment's file is stored off this server on purpose
+	 * (OPS-08): WP Offload Media, Media Cloud, an uploads directory on a
+	 * stream wrapper (S3 Uploads, s3://, gs://), or a file URL on another
+	 * host than the uploads URL (CDN offload). Hosts that fetch missing
+	 * files on demand without leaving a trace in WordPress (e.g. WP Engine
+	 * LargeFS) can declare it with the ai_site_connector_media_is_offloaded
+	 * filter.
+	 *
+	 * Only consulted when the local file is missing.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return bool
+	 */
+	public static function is_offloaded( $attachment_id ) {
+		$attachment_id = (int) $attachment_id;
+		$offloaded     = false;
+		$meta          = wp_get_attachment_metadata( $attachment_id );
+		$legacy_s3     = get_post_meta( $attachment_id, 'amazonS3_info', true );
+		if ( ! empty( $legacy_s3 ) ) {
+			// WP Offload Media before 2.3.
+			$offloaded = true;
+		} elseif ( is_array( $meta ) && ( ! empty( $meta['s3'] ) || ! empty( $meta['cloud'] ) ) ) {
+			// Media Cloud (ILAB).
+			$offloaded = true;
+		} else {
+			$item_class = 'DeliciousBrains\\WP_Offload_Media\\Items\\Media_Library_Item';
+			if ( class_exists( $item_class ) && is_callable( array( $item_class, 'get_by_source_id' ) ) ) {
+				// WP Offload Media 2.3+ keeps offload state in its own table.
+				$offloaded = (bool) call_user_func( array( $item_class, 'get_by_source_id' ), $attachment_id );
+			}
+		}
+		if ( ! $offloaded ) {
+			$uploads = wp_upload_dir( null, false );
+			$basedir = (string) $uploads['basedir'];
+			if ( '' !== $basedir && wp_is_stream( $basedir ) ) {
+				$offloaded = true;
+			} else {
+				$url_host = (string) wp_parse_url( (string) wp_get_attachment_url( $attachment_id ), PHP_URL_HOST );
+				$up_host  = (string) wp_parse_url( (string) $uploads['baseurl'], PHP_URL_HOST );
+				$offloaded = '' !== $url_host && '' !== $up_host && strtolower( $url_host ) !== strtolower( $up_host );
+			}
+		}
+		/**
+		 * Whether an attachment without a local file is offloaded (stored
+		 * remotely on purpose) rather than missing.
+		 *
+		 * @param bool $offloaded     Detected value.
+		 * @param int  $attachment_id Attachment ID.
+		 */
+		return (bool) apply_filters( 'ai_site_connector_media_is_offloaded', $offloaded, $attachment_id );
+	}
+
+	/** Characters of page text returned on each side of an image. */
+	const CONTEXT_CHARS = 300;
+
+	/**
+	 * What a vision model needs to write alt text for one image (FEAT-05):
+	 * image URLs, the existing title/caption/description, the parent post
+	 * (only when the caller can read it) and the text around the image in
+	 * that post. Bounded; never fetches anything.
+	 *
+	 * @param WP_Post $att Attachment.
+	 * @return array
+	 */
+	public static function alt_context( WP_Post $att ) {
+		$id      = (int) $att->ID;
+		$full    = (string) wp_get_attachment_url( $id );
+		$large   = wp_get_attachment_image_src( $id, 'large' );
+		$thumb   = wp_get_attachment_image_src( $id, 'medium' );
+		$context = array(
+			'image_url'       => is_array( $large ) && ! empty( $large[0] ) ? (string) $large[0] : $full,
+			'full_url'        => $full,
+			'thumbnail_url'   => is_array( $thumb ) && ! empty( $thumb[0] ) ? (string) $thumb[0] : $full,
+			'title'           => (string) $att->post_title,
+			'caption'         => (string) $att->post_excerpt,
+			'description'     => self::plain_text( (string) $att->post_content, self::CONTEXT_CHARS, false ),
+			'parent'          => null,
+			'text_before'     => '',
+			'text_after'      => '',
+		);
+		$parent_id = (int) $att->post_parent;
+		$parent    = $parent_id > 0 ? get_post( $parent_id ) : null;
+		if ( ! $parent || ! current_user_can( 'read_post', $parent_id ) ) {
+			return $context;
+		}
+		$context['parent'] = array(
+			'id'        => $parent_id,
+			'post_type' => (string) $parent->post_type,
+			'title'     => (string) get_the_title( $parent ),
+			'permalink' => (string) get_permalink( $parent ),
+		);
+		$content = (string) $parent->post_content;
+		$pos     = self::image_position( $content, $id, (string) get_post_meta( $id, '_wp_attached_file', true ) );
+		if ( null === $pos ) {
+			$context['parent']['excerpt'] = self::plain_text( $content, self::CONTEXT_CHARS, false );
+			return $context;
+		}
+		$context['text_before'] = self::plain_text( substr( $content, 0, $pos[0] ), self::CONTEXT_CHARS, true );
+		$context['text_after']  = self::plain_text( substr( $content, $pos[1] ), self::CONTEXT_CHARS, false );
+		return $context;
+	}
+
+	/**
+	 * Byte range of the tag that embeds an attachment in post content:
+	 * the block comment or element carrying wp-image-ID / "id":ID, or the
+	 * element whose URL contains the stored file path.
+	 *
+	 * @param string $content  Post content.
+	 * @param int    $id       Attachment ID.
+	 * @param string $relative Stored file path relative to uploads.
+	 * @return int[]|null [ start, end ) or null when not found.
+	 */
+	public static function image_position( $content, $id, $relative ) {
+		$markers = array( 'wp-image-' . $id . '"', 'wp-image-' . $id . ' ', '"id":' . $id . ',', '"id":' . $id . '}' );
+		$stem    = '' !== $relative ? (string) preg_replace( '/\.[a-z0-9]+$/i', '', $relative ) : '';
+		if ( '' !== $stem ) {
+			$markers[] = $stem;
+		}
+		$at = false;
+		foreach ( $markers as $marker ) {
+			$found = strpos( $content, $marker );
+			if ( false !== $found && ( false === $at || $found < $at ) ) {
+				$at = $found;
+			}
+		}
+		if ( false === $at ) {
+			return null;
+		}
+		$start = strrpos( substr( $content, 0, $at ), '<' );
+		$start = false === $start ? $at : $start;
+		$end   = strpos( $content, '>', $at );
+		$end   = false === $end ? strlen( $content ) : $end + 1;
+		// Skip the rest of a block (figure + caption) so text_after is page text.
+		if ( 0 === strpos( substr( $content, $start, 4 ), '<!--' ) ) {
+			$close = strpos( $content, '<!-- /wp:', $end );
+			if ( false !== $close ) {
+				$close_end = strpos( $content, '-->', $close );
+				$end       = false === $close_end ? $end : $close_end + 3;
+			}
+		}
+		return array( (int) $start, (int) $end );
+	}
+
+	/**
+	 * Visible text of an HTML fragment, whitespace-collapsed and cut to
+	 * $max characters at a word boundary, keeping the end ($tail) or start.
+	 *
+	 * @param string $html HTML.
+	 * @param int    $max  Characters.
+	 * @param bool   $tail Keep the end instead of the start.
+	 * @return string
+	 */
+	public static function plain_text( $html, $max, $tail ) {
+		$text = wp_strip_all_tags( strip_shortcodes( (string) $html ) );
+		$text = trim( (string) preg_replace( '/\s+/u', ' ', html_entity_decode( $text, ENT_QUOTES, 'UTF-8' ) ) );
+		$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $text, 'UTF-8' ) : strlen( $text );
+		if ( $len <= $max ) {
+			return $text;
+		}
+		if ( function_exists( 'mb_substr' ) ) {
+			$cut = $tail ? mb_substr( $text, $len - $max, null, 'UTF-8' ) : mb_substr( $text, 0, $max, 'UTF-8' );
+		} else {
+			$cut = $tail ? substr( $text, -$max ) : substr( $text, 0, $max );
+		}
+		if ( $tail ) {
+			$space = strpos( $cut, ' ' );
+			return '…' . ( false === $space ? $cut : substr( $cut, $space + 1 ) );
+		}
+		$space = strrpos( $cut, ' ' );
+		return ( false === $space ? $cut : substr( $cut, 0, $space ) ) . '…';
 	}
 
 	/**
@@ -592,7 +790,7 @@ class AI_Site_Connector_Media_Audit {
 			$state['names'][ $id ] = strtolower( wp_basename( $file ) );
 			$path                  = self::safe_path( $id );
 			if ( '' === $path || ! is_file( $path ) ) {
-				$state['unread'][ $id ] = 'missing_file';
+				$state['unread'][ $id ] = self::is_offloaded( $id ) ? 'offloaded' : 'missing_file';
 				continue;
 			}
 			if ( ! is_readable( $path ) ) {

@@ -8,10 +8,15 @@
  * separate permission) writes Rank Math / Yoast social-image meta on the
  * parent post.
  *
- * URL-sideload is the only upload path supported on purpose:
- *   - it avoids the forbidden `base64_decode` route
- *   - it sidesteps multipart parsing inside the REST framework
- *   - it gives wp_handle_sideload a real file on disk to mime-check
+ * Two upload paths, both ending in wp_handle_sideload() on a real file on
+ * disk so WordPress mime-checks the bytes:
+ *   - sideload(): download a public URL (SSRF-guarded).
+ *   - upload_inline(): base64 bytes sent in the request (FEAT-24), for
+ *     images an AI client generated that have no public URL. Decoded with
+ *     sodium_base642bin() (core polyfills it), never the PHP base64 decoder.
+ *
+ * update_metadata() (FEAT-04) edits alt text, title, caption and
+ * description of existing attachments; dry-run by default.
  *
  * @package AI_Site_Connector
  */
@@ -64,19 +69,9 @@ class AI_Site_Connector_Media {
 			return new WP_Error( 'rest_invalid_param', __( 'A "url" parameter is required.', 'ai-site-connector' ), array( 'status' => 400 ) );
 		}
 
-		// Attaching to a parent post, setting its featured image or writing its
-		// SEO social-image meta all modify that post — the caller must be
-		// allowed to edit it, not merely to upload files.
-		$post_id = (int) $args['post_id'];
-		if ( $post_id < 0 ) {
-			return new WP_Error( 'rest_invalid_param', __( 'Invalid "post_id".', 'ai-site-connector' ), array( 'status' => 400 ) );
-		}
-		if ( $post_id > 0 && ! current_user_can( 'edit_post', $post_id ) ) {
-			return new WP_Error(
-				'rest_cannot_edit',
-				__( 'You are not allowed to attach media to this post.', 'ai-site-connector' ),
-				array( 'status' => rest_authorization_required_code(), 'post_id' => $post_id )
-			);
+		$parent = self::check_parent( (int) $args['post_id'] );
+		if ( is_wp_error( $parent ) ) {
+			return $parent;
 		}
 
 		// SSRF guard — verifies scheme + that the host doesn't resolve to a
@@ -113,8 +108,173 @@ class AI_Site_Connector_Media {
 		if ( '' === $filename || '.' === $filename || strpos( $filename, '.' ) === false ) {
 			$filename = 'media-' . wp_generate_password( 8, false, false );
 		}
-		$filename = sanitize_file_name( $filename );
 
+		return self::insert_file(
+			$tmp,
+			$filename,
+			$args,
+			array(
+				'source'      => 'url',
+				'source_host' => (string) wp_parse_url( $url, PHP_URL_HOST ),
+			)
+		);
+	}
+
+	/**
+	 * Upload a file sent inline as base64 (FEAT-24). Same metadata, parent
+	 * post checks, mime validation and audit row as sideload().
+	 *
+	 * @param array $args {
+	 *   @type string $data               Base64 bytes; a data: URI prefix is allowed. Required.
+	 *   @type string $filename           File name with extension, e.g. hero.png. Required.
+	 *   @type string $title              Attachment title.
+	 *   @type string $alt_text           alt= text.
+	 *   @type string $caption            Caption.
+	 *   @type string $description        Description.
+	 *   @type int    $post_id            Parent post.
+	 *   @type bool   $set_featured_image Set as featured image of the parent post.
+	 *   @type bool   $seo_social_image   Set as SEO social image of the parent post.
+	 * }
+	 * @return array|WP_Error Same shape as sideload().
+	 */
+	public static function upload_inline( $args ) {
+		$args = wp_parse_args(
+			$args,
+			array(
+				'data'               => '',
+				'filename'           => '',
+				'title'              => '',
+				'alt_text'           => '',
+				'caption'            => '',
+				'description'        => '',
+				'post_id'            => 0,
+				'set_featured_image' => false,
+				'seo_social_image'   => false,
+			)
+		);
+
+		$filename = sanitize_file_name( wp_basename( (string) $args['filename'] ) );
+		if ( '' === $filename || false === strpos( $filename, '.' ) ) {
+			return new WP_Error( 'rest_invalid_param', __( 'A "filename" with an extension (e.g. hero.png) is required.', 'ai-site-connector' ), array( 'status' => 400 ) );
+		}
+		$parent = self::check_parent( (int) $args['post_id'] );
+		if ( is_wp_error( $parent ) ) {
+			return $parent;
+		}
+
+		$bytes = self::decode_base64( (string) $args['data'], self::max_download_bytes() );
+		if ( is_wp_error( $bytes ) ) {
+			return $bytes;
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+
+		$tmp = wp_tempnam( $filename );
+		if ( ! $tmp || strlen( $bytes ) !== file_put_contents( $tmp, $bytes ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- temp file handed to wp_handle_sideload().
+			if ( $tmp ) {
+				@unlink( $tmp );
+			}
+			return new WP_Error( 'rest_upload_failed', __( 'Could not write the uploaded file to a temporary location.', 'ai-site-connector' ), array( 'status' => 500 ) );
+		}
+
+		return self::insert_file(
+			$tmp,
+			$filename,
+			$args,
+			array(
+				'source'      => 'inline',
+				'source_host' => '',
+			)
+		);
+	}
+
+	/**
+	 * Decode base64 upload data without the PHP base64 decoder (forbidden by the
+	 * plugin's security grep). Accepts standard or URL-safe alphabets, with
+	 * or without padding, an optional data: URI prefix and whitespace.
+	 *
+	 * @param string $data      Encoded data.
+	 * @param int    $max_bytes Largest decoded size accepted.
+	 * @return string|WP_Error Decoded bytes.
+	 */
+	public static function decode_base64( $data, $max_bytes ) {
+		$data = (string) $data;
+		if ( 1 === preg_match( '#^data:[a-z0-9.+/-]*(;[a-z0-9=.+-]+)*;base64,#i', $data, $m ) ) {
+			$data = substr( $data, strlen( $m[0] ) );
+		}
+		$data = (string) preg_replace( '/\s+/', '', $data );
+		if ( '' === $data ) {
+			return new WP_Error( 'rest_invalid_param', __( 'A "data" parameter with base64 file content is required.', 'ai-site-connector' ), array( 'status' => 400 ) );
+		}
+		// Refuse before decoding: 4 encoded characters carry 3 bytes.
+		if ( strlen( $data ) > (int) ( ceil( $max_bytes / 3 ) * 4 ) ) {
+			return new WP_Error(
+				'asc_upload_too_large',
+				/* translators: %d: maximum size in bytes */
+				sprintf( __( 'The file is larger than the %d-byte upload limit.', 'ai-site-connector' ), (int) $max_bytes ),
+				array( 'status' => 413, 'max_bytes' => (int) $max_bytes )
+			);
+		}
+		if ( ! function_exists( 'sodium_base642bin' ) ) {
+			return new WP_Error( 'asc_base64_unavailable', __( 'This server cannot decode base64 uploads (sodium is unavailable). Upload from a URL instead.', 'ai-site-connector' ), array( 'status' => 501 ) );
+		}
+		// sodium variants: 1 original, 3 original unpadded, 5 URL-safe, 7 URL-safe unpadded.
+		$variant = ( false !== strpbrk( $data, '-_' ) ? 5 : 1 ) + ( '=' === substr( $data, -1 ) ? 0 : 2 );
+		try {
+			$bytes = sodium_base642bin( $data, $variant, '' );
+		} catch ( Throwable $e ) {
+			$bytes = false;
+		}
+		if ( ! is_string( $bytes ) || '' === $bytes ) {
+			return new WP_Error( 'rest_invalid_param', __( '"data" is not valid base64.', 'ai-site-connector' ), array( 'status' => 400 ) );
+		}
+		if ( strlen( $bytes ) > $max_bytes ) {
+			return new WP_Error(
+				'asc_upload_too_large',
+				/* translators: %d: maximum size in bytes */
+				sprintf( __( 'The file is larger than the %d-byte upload limit.', 'ai-site-connector' ), (int) $max_bytes ),
+				array( 'status' => 413, 'max_bytes' => (int) $max_bytes )
+			);
+		}
+		return $bytes;
+	}
+
+	/**
+	 * Attaching to a parent post, setting its featured image or writing its
+	 * SEO social-image meta all modify that post — the caller must be
+	 * allowed to edit it, not merely to upload files.
+	 *
+	 * @param int $post_id Parent post ID, 0 for none.
+	 * @return true|WP_Error
+	 */
+	private static function check_parent( $post_id ) {
+		if ( $post_id < 0 ) {
+			return new WP_Error( 'rest_invalid_param', __( 'Invalid "post_id".', 'ai-site-connector' ), array( 'status' => 400 ) );
+		}
+		if ( $post_id > 0 && ! current_user_can( 'edit_post', $post_id ) ) {
+			return new WP_Error(
+				'rest_cannot_edit',
+				__( 'You are not allowed to attach media to this post.', 'ai-site-connector' ),
+				array( 'status' => rest_authorization_required_code(), 'post_id' => $post_id )
+			);
+		}
+		return true;
+	}
+
+	/**
+	 * Move a temp file into uploads, create the attachment, apply metadata
+	 * and parent-post options, and write the audit row.
+	 *
+	 * @param string $tmp      Temp file (consumed).
+	 * @param string $filename Requested file name.
+	 * @param array  $args     Parsed sideload()/upload_inline() args.
+	 * @param array  $source   { source: url|inline, source_host }.
+	 * @return array|WP_Error
+	 */
+	private static function insert_file( $tmp, $filename, array $args, array $source ) {
+		$filename   = sanitize_file_name( $filename );
 		$file_array = array(
 			'name'     => $filename,
 			'tmp_name' => $tmp,
@@ -202,12 +362,259 @@ class AI_Site_Connector_Media {
 					'seo_social_image'   => (bool) $args['seo_social_image'],
 					'mime_type'          => (string) $attachment['post_mime_type'],
 					'warning_count'      => count( $warnings ),
-					'source_host'        => (string) wp_parse_url( $url, PHP_URL_HOST ),
+					'source'             => (string) $source['source'],
+					'source_host'        => (string) $source['source_host'],
 				),
 			)
 		);
 
 		return $result;
+	}
+
+	/** Most attachments one update_metadata() call accepts. */
+	const METADATA_MAX_ITEMS = 100;
+
+	/** Editable attachment fields: argument => storage. */
+	const METADATA_FIELDS = array( 'alt_text', 'title', 'caption', 'description' );
+
+	/**
+	 * Update alt text, title, caption and/or description of existing
+	 * attachments (FEAT-04). DRY-RUN BY DEFAULT: returns the before/after
+	 * diff per attachment without writing.
+	 *
+	 * Each item is checked on its own: the attachment must exist and the
+	 * caller must be able to edit it (edit_post). Invalid items are reported
+	 * and skipped; valid items are still applied. Real writes also need the
+	 * upload_media tool permission (and are refused in read-only mode).
+	 *
+	 * @param array $args {
+	 *   @type array $items   [{ attachment_id, alt_text?, title?, caption?, description? }], 1..100.
+	 *   @type bool  $dry_run Default true.
+	 * }
+	 * @return array|WP_Error { dry_run, applied, reason, summary, items[] }.
+	 */
+	public static function update_metadata( $args ) {
+		$args    = wp_parse_args(
+			$args,
+			array(
+				'items'   => array(),
+				'dry_run' => true,
+			)
+		);
+		$dry_run = rest_sanitize_boolean( $args['dry_run'] );
+		$items   = $args['items'];
+		if ( ! is_array( $items ) || empty( $items ) ) {
+			return new WP_Error( 'rest_invalid_param', __( 'Pass "items" (or "attachment_id" plus at least one field).', 'ai-site-connector' ), array( 'status' => 400 ) );
+		}
+		if ( count( $items ) > self::METADATA_MAX_ITEMS ) {
+			return new WP_Error(
+				'rest_invalid_param',
+				/* translators: %d: maximum number of items */
+				sprintf( __( 'At most %d items per call.', 'ai-site-connector' ), self::METADATA_MAX_ITEMS ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$planned = array();
+		$seen    = array();
+		foreach ( array_values( $items ) as $index => $item ) {
+			$row = self::plan_metadata_item( $item, $seen );
+			if ( isset( $row['attachment_id'] ) && $row['attachment_id'] > 0 ) {
+				$seen[ $row['attachment_id'] ] = true;
+			}
+			$row['index'] = $index;
+			$planned[]    = $row;
+		}
+
+		$would = 0;
+		foreach ( $planned as $row ) {
+			if ( 'would_update' === $row['status'] ) {
+				++$would;
+			}
+		}
+
+		if ( ! $dry_run && $would > 0 ) {
+			$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
+			if ( is_wp_error( $gate ) ) {
+				return $gate;
+			}
+		}
+
+		$out     = array();
+		$summary = array(
+			'updated'      => 0,
+			'would_update' => 0,
+			'no_op'        => 0,
+			'error'        => 0,
+		);
+		$written = array();
+		foreach ( $planned as $row ) {
+			if ( ! $dry_run && 'would_update' === $row['status'] ) {
+				$applied = self::apply_metadata_item( $row );
+				if ( is_wp_error( $applied ) ) {
+					$row['status'] = 'error';
+					$row['error']  = array(
+						'code'    => $applied->get_error_code(),
+						'message' => $applied->get_error_message(),
+					);
+				} else {
+					$row['status'] = 'updated';
+					$written[]     = $row['attachment_id'];
+				}
+			}
+			++$summary[ $row['status'] ];
+			unset( $row['plan'] );
+			$out[] = $row;
+		}
+
+		if ( ! empty( $written ) || ( ! $dry_run && $summary['error'] > 0 ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				empty( $written ) ? 'media_metadata_update_failed' : 'media_metadata_updated',
+				array(
+					'tool'        => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+					'status'      => $summary['error'] > 0 ? AI_Site_Connector_Audit_Log::STATUS_FAILURE : AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
+					'target_type' => 'attachment',
+					'target_id'   => 1 === count( $written ) ? (int) $written[0] : 0,
+					'summary'     => sprintf( 'Media metadata updated on %d attachment(s); %d error(s).', count( $written ), $summary['error'] ),
+					'meta'        => array(
+						'attachment_ids' => array_slice( $written, 0, self::METADATA_MAX_ITEMS ),
+						'error_count'    => $summary['error'],
+					),
+				)
+			);
+		}
+
+		if ( $dry_run ) {
+			$reason = $would > 0 ? 'dry_run' : ( $summary['error'] > 0 ? 'invalid' : 'no_op' );
+		} elseif ( $summary['updated'] > 0 ) {
+			$reason = $summary['error'] > 0 ? 'partial' : 'ok';
+		} else {
+			$reason = $summary['error'] > 0 ? 'invalid' : 'no_op';
+		}
+
+		return array(
+			'dry_run' => $dry_run,
+			'applied' => $summary['updated'] > 0,
+			'reason'  => $reason,
+			'summary' => $summary,
+			'items'   => $out,
+		);
+	}
+
+	/**
+	 * Validate one update_metadata() item and compute its diff.
+	 *
+	 * @param mixed $item Raw item.
+	 * @param array $seen Attachment IDs already in this call.
+	 * @return array { attachment_id, status: would_update|no_op|error, diff, error?, plan }.
+	 */
+	private static function plan_metadata_item( $item, array $seen ) {
+		$id  = is_array( $item ) && isset( $item['attachment_id'] ) && is_numeric( $item['attachment_id'] ) ? (int) $item['attachment_id'] : 0;
+		$row = array(
+			'attachment_id' => $id,
+			'status'        => 'error',
+			'diff'          => new stdClass(),
+		);
+		if ( ! is_array( $item ) || $id <= 0 ) {
+			return $row + array( 'error' => self::item_error( 'rest_invalid_param', 'attachment_id must be a positive integer.' ) );
+		}
+		if ( isset( $seen[ $id ] ) ) {
+			return $row + array( 'error' => self::item_error( 'rest_invalid_param', 'Duplicate attachment_id in this call.' ) );
+		}
+		$unknown = array_diff( array_keys( $item ), array_merge( array( 'attachment_id' ), self::METADATA_FIELDS ) );
+		if ( ! empty( $unknown ) ) {
+			return $row + array( 'error' => self::item_error( 'rest_invalid_param', 'Unknown field(s): ' . implode( ',', array_map( 'sanitize_key', $unknown ) ) . '.' ) );
+		}
+		$fields = array_intersect_key( $item, array_flip( self::METADATA_FIELDS ) );
+		if ( empty( $fields ) ) {
+			return $row + array( 'error' => self::item_error( 'rest_invalid_param', 'Give at least one of alt_text, title, caption, description.' ) );
+		}
+		foreach ( $fields as $key => $value ) {
+			if ( ! is_scalar( $value ) ) {
+				return $row + array( 'error' => self::item_error( 'rest_invalid_param', $key . ' must be a string.' ) );
+			}
+		}
+		$att = get_post( $id );
+		if ( ! $att || 'attachment' !== $att->post_type ) {
+			return $row + array( 'error' => self::item_error( 'rest_not_found', 'Attachment not found.', 404 ) );
+		}
+		if ( ! current_user_can( 'edit_post', $id ) ) {
+			return $row + array( 'error' => self::item_error( 'rest_cannot_edit', 'You are not allowed to edit this attachment.', rest_authorization_required_code() ) );
+		}
+
+		$before = array(
+			'alt_text'    => (string) get_post_meta( $id, '_wp_attachment_image_alt', true ),
+			'title'       => (string) $att->post_title,
+			'caption'     => (string) $att->post_excerpt,
+			'description' => (string) $att->post_content,
+		);
+		$diff   = array();
+		foreach ( $fields as $key => $value ) {
+			$after = 'description' === $key ? wp_kses_post( (string) $value ) : sanitize_text_field( (string) $value );
+			if ( $after !== $before[ $key ] ) {
+				$diff[ $key ] = array(
+					'before' => $before[ $key ],
+					'after'  => $after,
+				);
+			}
+		}
+		$row['diff']   = empty( $diff ) ? new stdClass() : $diff;
+		$row['status'] = empty( $diff ) ? 'no_op' : 'would_update';
+		$row['plan']   = $diff;
+		return $row;
+	}
+
+	/**
+	 * Write one planned item. Post fields go through wp_update_post() so
+	 * core hooks and caches run; alt text is post meta.
+	 *
+	 * @param array $row Planned row (status would_update).
+	 * @return true|WP_Error
+	 */
+	private static function apply_metadata_item( array $row ) {
+		$id      = (int) $row['attachment_id'];
+		$columns = array(
+			'title'       => 'post_title',
+			'caption'     => 'post_excerpt',
+			'description' => 'post_content',
+		);
+		$update  = array();
+		foreach ( $columns as $field => $column ) {
+			if ( isset( $row['plan'][ $field ] ) ) {
+				$update[ $column ] = $row['plan'][ $field ]['after'];
+			}
+		}
+		if ( ! empty( $update ) ) {
+			$update['ID'] = $id;
+			$res          = wp_update_post( wp_slash( $update ), true );
+			if ( is_wp_error( $res ) ) {
+				return $res;
+			}
+		}
+		if ( isset( $row['plan']['alt_text'] ) ) {
+			$alt = (string) $row['plan']['alt_text']['after'];
+			if ( '' === $alt ) {
+				delete_post_meta( $id, '_wp_attachment_image_alt' );
+			} else {
+				update_post_meta( $id, '_wp_attachment_image_alt', wp_slash( $alt ) );
+			}
+		}
+		clean_post_cache( $id );
+		return true;
+	}
+
+	/**
+	 * @param string $code    Error code.
+	 * @param string $message Message.
+	 * @param int    $status  HTTP-like status.
+	 * @return array
+	 */
+	private static function item_error( $code, $message, $status = 400 ) {
+		return array(
+			'code'    => $code,
+			'message' => $message,
+			'status'  => (int) $status,
+		);
 	}
 
 	/**

@@ -460,7 +460,7 @@ class AI_Site_Connector_Audit_Log {
 		foreach ( $rows as $r ) {
 			fputcsv(
 				$fh,
-				array(
+				array_map( array( __CLASS__, 'csv_cell' ), array(
 					$r->id,
 					$r->created_at,
 					$r->action,
@@ -474,7 +474,7 @@ class AI_Site_Connector_Audit_Log {
 					$r->user_agent,
 					$r->summary,
 					$r->message,
-				),
+				) ),
 				',',
 				'"',
 				''
@@ -484,6 +484,12 @@ class AI_Site_Connector_Audit_Log {
 		$csv = stream_get_contents( $fh );
 		fclose( $fh );
 		return is_string( $csv ) ? $csv : '';
+	}
+
+	/** Neutralize spreadsheet formulas, including whitespace-prefixed input. */
+	private static function csv_cell( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[\x00-\x20]*[=+@-]|^[\t\r\n]/', $value ) ? "'" . $value : $value;
 	}
 
 	/**

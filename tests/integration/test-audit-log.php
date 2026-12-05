@@ -110,3 +110,32 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'audit log: untrusted CSV fields cannot become spreadsheet formulas',
+	function () {
+		global $wpdb;
+		$table    = AI_Site_Connector_Audit_Log::table_name();
+		$payloads = array( '=1+1', '+SUM(1,2)', '-1+1', '@SUM(1,2)', "\t=1+1", "\r=1+1", "\n=1+1", '  =1+1', 'normal "quoted", text' );
+		try {
+			foreach ( $payloads as $payload ) {
+				$wpdb->insert( $table, array( 'action' => 'asc_it_csv_formula', 'user_agent' => $payload, 'summary' => $payload, 'message' => $payload, 'target_type' => $payload ) );
+			}
+			$fh = fopen( 'php://temp', 'r+' );
+			fwrite( $fh, AI_Site_Connector_Audit_Log::export_csv( array( 'action' => 'asc_it_csv_formula' ) ) );
+			rewind( $fh );
+			fgetcsv( $fh, 0, ',', '"', '' );
+			foreach ( array_reverse( $payloads ) as $i => $payload ) {
+				$row      = fgetcsv( $fh, 0, ',', '"', '' );
+				$expected = 0 === $i ? $payload : "'" . $payload;
+				foreach ( array( 6, 10, 11, 12 ) as $column ) {
+					asc_assert_same( $expected, $row[ $column ], 'untrusted CSV cell ' . $column );
+				}
+				asc_assert( ctype_digit( $row[0] ), 'numeric id unchanged' );
+			}
+			fclose( $fh );
+		} finally {
+			$wpdb->delete( $table, array( 'action' => 'asc_it_csv_formula' ) );
+		}
+	}
+);

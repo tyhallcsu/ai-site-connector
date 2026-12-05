@@ -286,6 +286,12 @@ For air-gapped / debugging / hand-modified workflows the plugin also ships a Nod
 
 AI tooling can detect the plugin and its sub-surfaces (MCP transport, OpenAPI spec, tools catalog) by fetching `https://<site>/.well-known/ai-site-connector.json`. The full payload schema and field reference are in [**docs/DISCOVERY.md**](docs/DISCOVERY.md). Disable with `define( 'AI_SITE_CONNECTOR_DISCOVERY_DISABLE', true )` in `wp-config.php`.
 
+MCP `401` responses carry a `WWW-Authenticate` challenge. If your site runs an OAuth server, set `AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS` and the plugin publishes RFC 9728 protected-resource metadata so remote MCP connectors can discover it; see [docs/DISCOVERY.md](docs/DISCOVERY.md#mcp-sign-in-challenge-and-oauth-metadata-rfc-9728). The plugin itself is not an OAuth server.
+
+### WordPress Abilities API and the official MCP adapter (WordPress 6.9+)
+
+On WordPress 6.9 and later every tool in `GET /tools` is also registered as a core ability named `ai-site-connector/<tool>` (for example `ai-site-connector/content-inventory`, `ai-site-connector/update-content`) in the `ai-site-connector` category, with `show_in_rest` and `mcp.public` set, so the official WordPress MCP adapter and other Abilities API clients can use them. An ability runs the tool's own REST route, so permissions, read-only mode, per-password restrictions and dry-run defaults are identical. Turn it off with `add_filter( 'ai_site_connector_register_abilities', '__return_false' )`; adjust or skip one ability with `ai_site_connector_ability_args`. Older WordPress versions register nothing.
+
 ---
 
 ## REST endpoints (added by this plugin)

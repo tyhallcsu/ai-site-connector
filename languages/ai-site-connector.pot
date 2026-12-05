@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T15:34:40+00:00\n"
+"POT-Creation-Date: 2026-12-05T15:38:29+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -32,6 +32,9 @@ msgstr ""
 
 #. Author URI of the plugin
 msgid "https://github.com/tyhallcsu"
+msgstr ""
+
+msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
 msgstr ""
 
 msgid "Choose an existing user."

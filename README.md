@@ -308,7 +308,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /diagnostics/self-test`   | Authenticated, `manage_options`            | Pass/warn/fail MCP-surface checks (see [Diagnostics tool surface](#diagnostics-tool-surface)). |
 | `GET /diagnostics/rest-routes` | Authenticated, `manage_options`            | REST route inventory; optional `?namespace=`. |
 | `GET /diagnostics/page-builder`| Authenticated, `manage_options`            | Page builder evidence; optional `?post_ids=` (max 100). |
-| `GET /diagnostics/redirects`   | Authenticated, `manage_options`            | Redirect export; `?limit=1..1000&offset=`. |
+| `GET /diagnostics/redirects`   | Authenticated, `manage_options`            | Redirect export; `?limit=1..1000&offset=` or `&after_id=0` for keyset paging without total counts. |
 
 ### Exports (read-only snapshots for repo sync)
 
@@ -362,7 +362,7 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 | `/diagnostics/self-test` | `wp_self_test` | `wp ai-connector mcp-self-test` | Pass/warn/fail checks: plugin loaded, REST reachable, MCP route registered, caller capabilities, uploads/export/temp dirs writable, SEO/page-builder detection, audit log, SEO dry-run invariant. `{overall, checks:[…], summary:{pass,warn,fail}}`. Records one audit-log row per REST/MCP call. |
 | `/diagnostics/rest-routes` | `wp_rest_routes` | `wp ai-connector routes` | Route inventory: `namespace`, `route`, `methods[]`, `args` (type/required/enum/description), `has_permission_callback`, `public` (open or ungated endpoint). Optional `?namespace=wp/v2`. Never serialises callables or arg defaults. |
 | `/diagnostics/page-builder` | `wp_page_builder` | `wp ai-connector page-builder` | Site-level evidence (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor) plus per-post evidence for up to 100 `?post_ids=1,2,3`. |
-| `/diagnostics/redirects` | `wp_redirects` | `wp ai-connector redirects` | Exports redirects from Rank Math, Redirection, AIOSEO, or Yoast Premium — one row per stored redirect (`id, source, target, status_code, match_type, enabled, plugin, additional_sources[]`). `?limit=1..1000&offset=`; `total`/`next_offset` count stored redirects. An empty plugin table never hides another plugin's data; falls back to `plugin_detected:"none"`. |
+| `/diagnostics/redirects` | `wp_redirects` | `wp ai-connector redirects` | Exports redirects from Rank Math, Redirection, AIOSEO, or Yoast Premium — one row per stored redirect (`id, source, target, status_code, match_type, enabled, plugin, additional_sources[]`). `?limit=1..1000&offset=` preserves total counts. For large tables, start with `after_id=0`, then pass `next_after_id` until null; this avoids COUNT/OFFSET queries and returns `total`/`next_offset` as null. Do not combine `after_id` with a nonzero `offset`. Yoast IDs are positions in its option value, so avoid changing that list during export. An empty plugin table never hides another plugin's data; falls back to `plugin_detected:"none"`. |
 | `/diagnostics/audit-log` | `wp_audit_log` | `wp ai-connector audit-log` | The plugin audit log, newest first, so an agent can answer "what did the AI change yesterday?". Filters `tool`, `action`, `status`, `actor` (user id, login or email), `since`/`until` (UTC date, ISO 8601, or `30m`/`24h`/`7d`), `search`; `limit` 1–200 (default 50), `offset`; `total`/`next_offset`. Rows carry `actor_login`, target, message and decoded `meta`, never IPs or user agents. |
 
 Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_upload_media_inline` (`POST /media/upload`, same gates), `wp_update_media_metadata` (`POST /media/metadata`, dry run by default; writes need `upload_media`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
@@ -577,7 +577,8 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
 | [Security model](docs/SECURITY_MODEL.md) · [Security policy](SECURITY.md) | Trust boundaries and private vulnerability reporting |
 | [Changelog](CHANGELOG.md) · [Releases](https://github.com/tyhallcsu/ai-site-connector/releases) | Version history and installable ZIPs |
 | [Testing checklist](TESTING_CHECKLIST.md) · [Runtime testing](docs/RUNTIME_TESTING_REQUIRED.md) | Manual verification and live WordPress testing requirements |
-| [Release checklist](docs/RELEASE_CHECKLIST.md) | Maintainer packaging and release checks |
+| [Release checklist](docs/RELEASE_CHECKLIST.md) | Maintainer packaging, release checks and withdrawing a broken release |
+| [Recovery](docs/RECOVERY.md) | Putting a previous version back over SFTP or WP-CLI when the plugin cannot load |
 | [Issues](https://github.com/tyhallcsu/ai-site-connector/issues) | Bugs and feature requests; never include a real connection pack |
 
 ## Brand assets
@@ -625,10 +626,14 @@ When opted in, `wp plugin delete ai-site-connector` will:
 - Delete the `ai_site_connector_db_version`, `ai_site_connector_log_retention_days`, and `ai_site_connector_wipe_on_uninstall` options.
 - Unschedule the daily prune cron.
 
+- Remove the pre-update plugin backups in `wp-content/upgrade-backups/ai-site-connector`.
+
 It will **NOT** delete:
 
 - The dedicated AI user — they may own posts, media, or comments. Remove with `wp user delete ai-agent --reassign=1` if you want them gone.
 - Application Passwords — managed by WordPress core. Revoke individually with `wp user application-password delete <user> <uuid>` or by deleting the user.
+
+If an update breaks the site and the plugin's own **Rollback** button is unavailable (fatal error, recovery mode), see [docs/RECOVERY.md](docs/RECOVERY.md) for restoring a backup over SFTP or reinstalling a previous release with WP-CLI.
 
 ---
 

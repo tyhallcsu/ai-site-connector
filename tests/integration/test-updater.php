@@ -92,7 +92,7 @@ asc_it(
 	'updater: a newer release is offered with its own readme requirements and no site URL is sent (QA-03, QA-05, COMPAT-11)',
 	function () {
 		$routes = array(
-			AI_Site_Connector_Updater::API_BASE . 'releases/latest' => array( 200, asc_it_fake_release( '99.0.0' ) ),
+			AI_Site_Connector_Updater::RELEASES_URL => array( 200, '[' . asc_it_fake_release( '99.0.0' ) . ']' ),
 			AI_Site_Connector_Updater::RAW_BASE . 'v99.0.0/readme.txt' => array( 200, "=== AI Site Connector ===\nRequires at least: 6.1\nTested up to: 7.9\nRequires PHP: 8.4\nStable tag: 99.0.0\n\n== Description ==\nx\n" ),
 		);
 		list( $result, $requests ) = asc_it_with_fake_github(
@@ -122,11 +122,11 @@ asc_it(
 asc_it(
 	'updater: failed checks are cached for ERROR_TTL with their reason and not retried (QA-02, QA-05)',
 	function () {
-		$latest = AI_Site_Connector_Updater::API_BASE . 'releases/latest';
+		$latest = AI_Site_Connector_Updater::RELEASES_URL;
 		$cases  = array(
 			'rate_limited'   => array( 403, '{"message":"API rate limit exceeded"}', array( 'x-ratelimit-remaining' => '0' ) ),
 			'http_500'       => array( 500, '' ),
-			'no_release_zip' => array( 200, asc_it_fake_release( '99.0.0', array() ) ),
+			'no_release_zip' => array( 200, '[' . asc_it_fake_release( '99.0.0', array() ) . ']' ),
 		);
 		foreach ( $cases as $code => $route ) {
 			list( $result, $requests ) = asc_it_with_fake_github(

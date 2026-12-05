@@ -33,6 +33,7 @@ class AI_Site_Connector_Plugin {
 		AI_Site_Connector_Permissions::register_hooks();
 		AI_Site_Connector_Rate_Limiter::register_hooks();
 		AI_Site_Connector_Diagnostics::register_hooks();
+		AI_Site_Connector_Site_Health::register_hooks();
 		AI_Site_Connector_SEO::register_hooks();
 		AI_Site_Connector_Content_Update::register_hooks();
 		AI_Site_Connector_Cache::register_hooks();
@@ -352,17 +353,35 @@ class AI_Site_Connector_Plugin {
 	}
 
 	public static function rest_reachable() {
+		$url       = rest_url( 'wp/v2' );
+		$sslverify = (bool) apply_filters( 'ai_site_connector_loopback_sslverify', true );
+		// Include the URL and TLS policy so site changes cannot reuse an old probe.
+		$key    = 'ai_site_connector_rest_reachable_' . md5( $url . '|' . (int) $sslverify );
+		$cached = get_transient( $key );
+		if ( is_array( $cached ) && isset( $cached['reachable'] ) ) {
+			return (bool) $cached['reachable'];
+		}
 		$response = wp_remote_get(
-			rest_url( 'wp/v2' ),
+			$url,
 			array(
 				'timeout'   => 5,
 				// Same explicit TLS override as the credentialed diagnostics probe.
-				'sslverify' => (bool) apply_filters( 'ai_site_connector_loopback_sslverify', true ),
+				'sslverify' => $sslverify,
 			)
 		);
-		if ( is_wp_error( $response ) ) {
-			return false;
+		$reachable = false;
+		if ( ! is_wp_error( $response ) ) {
+			$status = (int) wp_remote_retrieve_response_code( $response );
+			$body   = json_decode( wp_remote_retrieve_body( $response ), true );
+			// A WAF/login HTML page can return 200. Require the namespace index,
+			// not merely a non-server-error status, before declaring REST usable.
+			$reachable = $status >= 200 && $status < 300
+				&& 'challenge' !== wp_remote_retrieve_header( $response, 'cf-mitigated' )
+				&& is_array( $body ) && isset( $body['namespace'], $body['routes'] )
+				&& 'wp/v2' === $body['namespace'] && is_array( $body['routes'] );
 		}
-		return wp_remote_retrieve_response_code( $response ) < 500;
+		// Wrap false as data: get_transient() also uses false for a cache miss.
+		set_transient( $key, array( 'reachable' => $reachable ), 5 * MINUTE_IN_SECONDS );
+		return $reachable;
 	}
 }

@@ -928,6 +928,8 @@ class AI_Site_Connector_Admin_Page {
 		$prerelease  = AI_Site_Connector_Updater::include_prerelease();
 		$can_update  = current_user_can( 'update_plugins' );
 		$available   = AI_Site_Connector_Updater::update_available();
+		$rollout     = AI_Site_Connector_Updater::rollout_policy();
+		$withdrawn   = AI_Site_Connector_Updater::installed_withdrawn();
 		?>
 		<div class="asc-card">
 			<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
@@ -973,6 +975,35 @@ class AI_Site_Connector_Admin_Page {
 						<?php endif; ?>
 					</td>
 				</tr>
+				<?php if ( null !== $withdrawn ) : ?>
+				<tr>
+					<th><?php esc_html_e( 'Installed release', 'ai-site-connector' ); ?></th>
+					<td>
+						<span class="asc-badge asc-bad"><?php esc_html_e( 'Withdrawn by the maintainer', 'ai-site-connector' ); ?></span>
+						<?php if ( '' !== $withdrawn ) : ?>
+							<br /><?php echo esc_html( $withdrawn ); ?>
+						<?php endif; ?>
+						<br /><span class="description"><?php esc_html_e( 'Update to a newer release, or roll back to a backup below.', 'ai-site-connector' ); ?></span>
+					</td>
+				</tr>
+				<?php endif; ?>
+				<?php if ( '' !== $rollout['pin'] || $rollout['min_age_hours'] > 0 ) : ?>
+				<tr>
+					<th><?php esc_html_e( 'Rollout', 'ai-site-connector' ); ?></th>
+					<td>
+						<?php
+						if ( '' !== $rollout['pin'] ) {
+							/* translators: %s: pinned version line, e.g. 0.15. */
+							echo esc_html( sprintf( __( 'Pinned to %s (AI_SITE_CONNECTOR_UPDATE_PIN)', 'ai-site-connector' ), $rollout['pin'] ) ) . '<br />';
+						}
+						if ( $rollout['min_age_hours'] > 0 ) {
+							/* translators: %d: hours. */
+							echo esc_html( sprintf( __( 'Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)', 'ai-site-connector' ), $rollout['min_age_hours'] ) );
+						}
+						?>
+					</td>
+				</tr>
+				<?php endif; ?>
 				<?php if ( $remote && ! empty( $remote['published_at'] ) ) : ?>
 				<tr>
 					<th><?php esc_html_e( 'Latest release', 'ai-site-connector' ); ?></th>
@@ -1223,6 +1254,13 @@ class AI_Site_Connector_Admin_Page {
 										$top_routes = array_slice( array_keys( $usage['by_route'] ), 0, 3 );
 										?>
 										<br><span class="description"><?php echo esc_html( implode( ', ', $top_routes ) ); ?></span>
+									<?php endif; ?>
+									<?php if ( ! empty( $usage['by_tool'] ) ) : ?>
+										<details><summary><?php esc_html_e( 'MCP tool calls', 'ai-site-connector' ); ?></summary><ul>
+										<?php foreach ( $usage['by_tool'] as $tool_name => $tool_calls ) : ?>
+											<li><code><?php echo esc_html( $tool_name ); ?></code>: <?php echo esc_html( number_format_i18n( $tool_calls ) ); ?></li>
+										<?php endforeach; ?>
+										</ul></details>
 									<?php endif; ?>
 									<?php if ( isset( $usage['avg_ms'] ) ) : ?>
 										<br><span class="description asc-cred-latency">

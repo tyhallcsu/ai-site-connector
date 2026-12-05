@@ -12,11 +12,21 @@
  * License URI:       https://opensource.org/licenses/MIT
  * Text Domain:       ai-site-connector
  * Domain Path:       /languages
+ * Update URI:        https://github.com/tyhallcsu/ai-site-connector
  *
  * Optional wp-config.php constants:
  *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE (bool)
  *     When true, the self-updater considers GitHub pre-release tags
  *     (e.g. v0.2.0-beta.1). Default: false (stable releases only).
+ *   AI_SITE_CONNECTOR_UPDATE_PIN (string)
+ *     Only offer updates inside this version line: "0.15" offers 0.15.x,
+ *     "0.15.2" offers exactly 0.15.2. Default: unset (any newer release).
+ *   AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS (int)
+ *     Soak window: offer a release only once it has been published this
+ *     many hours. Default: 0.
+ *   AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK (bool)
+ *     When false, the in-plugin "Update now" button skips the post-update
+ *     loopback health check and automatic rollback. Default: true.
  *   AI_SITE_CONNECTOR_UPDATE_DISABLE (bool)
  *     Kill switch — when true, the self-updater registers no hooks and makes
  *     no network calls. Useful for managed hosts that handle updates
@@ -67,6 +77,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-audit-digest.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-permissions.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rate-limiter.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-diagnostics.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-site-health.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-seo-abstraction.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-inventory.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media-audit.php';

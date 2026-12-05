@@ -361,7 +361,7 @@ class AI_Site_Connector_Media_Audit {
 	 * What a vision model needs to write alt text for one image (FEAT-05):
 	 * image URLs, the existing title/caption/description, the parent post
 	 * (only when the caller can read it) and the text around the image in
-	 * that post. Bounded; never fetches anything.
+	 * that post (withheld for password-protected parents). Bounded; never fetches anything.
 	 *
 	 * @param WP_Post $att Attachment.
 	 * @return array
@@ -393,6 +393,13 @@ class AI_Site_Connector_Media_Audit {
 			'title'     => (string) get_the_title( $parent ),
 			'permalink' => (string) get_permalink( $parent ),
 		);
+		// read_post is granted on published password-protected posts to any
+		// logged-in user, so never echo their text unless the password has
+		// been supplied (core's own gate for showing protected content).
+		if ( '' !== (string) $parent->post_password && post_password_required( $parent ) ) {
+			$context['parent']['password_protected'] = true;
+			return $context;
+		}
 		$content = (string) $parent->post_content;
 		$pos     = self::image_position( $content, $id, (string) get_post_meta( $id, '_wp_attached_file', true ) );
 		if ( null === $pos ) {

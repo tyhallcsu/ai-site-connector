@@ -100,3 +100,31 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'admin ux: rotate gets the same pre-flight check and one-time URL as generate (UX-17)',
+	function () {
+		$user = asc_it_user( 'editor' );
+		try {
+			$minted = AI_Site_Connector_Application_Passwords::create_for_user( $user, 'asc-it-rotate' );
+			asc_assert( is_array( $minted ), 'could not mint' );
+			$rotated = AI_Site_Connector_Application_Passwords::rotate( $user, $minted['uuid'] );
+			asc_assert( is_array( $rotated ) && ! empty( $rotated['password'] ), 'rotate failed' );
+
+			// Skip the HTTP loopback; a "skipped" result still proves the check ran.
+			$extras = asc_it_with_filter(
+				'ai_site_connector_skip_preflight',
+				'__return_true',
+				function () use ( $user, $rotated ) {
+					return AI_Site_Connector_Admin_Page::connection_pack_extras( $user, $rotated );
+				}
+			);
+			asc_assert_same( $rotated['password'], $extras['connection_pack']['application_password'], 'pack carries the new password' );
+			asc_assert( is_array( $extras['preflight'] ) && 'skipped' === $extras['preflight']['status'], 'pre-flight did not run' );
+			asc_assert( is_string( $extras['download_url'] ) && '' !== $extras['download_url'], 'no one-time download URL' );
+			asc_assert( $extras['download_ttl'] > 0, 'download TTL' );
+		} finally {
+			asc_it_delete_user( $user );
+		}
+	}
+);

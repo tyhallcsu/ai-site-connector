@@ -263,26 +263,11 @@ class AI_Site_Connector_Admin_Page {
 			}
 		}
 
-		$pack      = self::build_connection_pack( $user_id, $res );
-		$preflight = self::run_preflight_check( $pack );
-
-		// Mint a one-time download token so the admin can DM a single-use
-		// URL instead of pasting the pack JSON into a chat.
-		$download_url = null;
-		if ( class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) ) {
-			$token        = AI_Site_Connector_Connection_Pack_Token::mint( $user_id, $res['uuid'], $pack );
-			$download_url = AI_Site_Connector_Connection_Pack_Token::build_url( $token );
-		}
-
+		$extras = self::connection_pack_extras( $user_id, $res );
 		self::flash(
 			__( 'Application Password generated. Copy it now — it will not be shown again.', 'ai-site-connector' ),
 			'success',
-			array(
-				'connection_pack' => $pack,
-				'preflight'       => $preflight,
-				'download_url'    => $download_url,
-				'download_ttl'    => AI_Site_Connector_Connection_Pack_Token::TTL_SECONDS,
-			)
+			$extras
 		);
 
 		AI_Site_Connector_Audit_Log::record(
@@ -292,22 +277,6 @@ class AI_Site_Connector_Admin_Page {
 				'message'        => sprintf( 'Connection pack generated for user id %d.', $user_id ),
 			)
 		);
-
-		if ( is_array( $preflight ) ) {
-			AI_Site_Connector_Audit_Log::record(
-				'pass' === $preflight['status'] ? 'pre_flight_passed' : 'pre_flight_failed',
-				array(
-					'target_user_id' => (int) $user_id,
-					'message'        => sprintf(
-						/* translators: 1: status, 2: HTTP code, 3: detail. */
-						__( 'Pre-flight %1$s (code %2$s): %3$s', 'ai-site-connector' ),
-						$preflight['status'],
-						(string) $preflight['code'],
-						$preflight['hint']
-					),
-				)
-			);
-		}
 
 		self::redirect_back( 'credentials' );
 	}
@@ -487,6 +456,51 @@ class AI_Site_Connector_Admin_Page {
 		return AI_Site_Connector_Diagnostics::auth_probe( $user, $pass, $pack );
 	}
 
+	/**
+	 * Everything shown after a password is minted, shared by Generate and
+	 * Rotate (UX-17): the connection pack, a pre-flight sign-in check
+	 * (recorded in the audit log) and a one-time download URL.
+	 *
+	 * @param int   $user_id User the password belongs to.
+	 * @param array $cred    Minted credential: uuid, password, name.
+	 * @return array Flash extras: connection_pack, preflight, download_url, download_ttl.
+	 */
+	public static function connection_pack_extras( $user_id, array $cred ) {
+		$pack      = self::build_connection_pack( $user_id, $cred );
+		$preflight = self::run_preflight_check( $pack );
+
+		// Mint a one-time download token so the admin can DM a single-use
+		// URL instead of pasting the pack JSON into a chat.
+		$download_url = null;
+		if ( class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) && ! empty( $cred['uuid'] ) ) {
+			$token        = AI_Site_Connector_Connection_Pack_Token::mint( $user_id, $cred['uuid'], $pack );
+			$download_url = AI_Site_Connector_Connection_Pack_Token::build_url( $token );
+		}
+
+		if ( is_array( $preflight ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'pass' === $preflight['status'] ? 'pre_flight_passed' : 'pre_flight_failed',
+				array(
+					'target_user_id' => (int) $user_id,
+					'message'        => sprintf(
+						/* translators: 1: status, 2: HTTP code, 3: detail. */
+						__( 'Pre-flight %1$s (code %2$s): %3$s', 'ai-site-connector' ),
+						$preflight['status'],
+						(string) $preflight['code'],
+						$preflight['hint']
+					),
+				)
+			);
+		}
+
+		return array(
+			'connection_pack' => $pack,
+			'preflight'       => $preflight,
+			'download_url'    => $download_url,
+			'download_ttl'    => class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) ? AI_Site_Connector_Connection_Pack_Token::TTL_SECONDS : 0,
+		);
+	}
+
 	public static function handle_revoke_password() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -520,9 +534,8 @@ class AI_Site_Connector_Admin_Page {
 			self::redirect_back( 'credentials' );
 		}
 
-		// Re-emit a full connection pack for the new password so the operator
-		// sees the same format-picker UI they got on initial creation.
-		$pack = self::build_connection_pack( $user_id, $res );
+		// Same post-mint path as Generate: pack, pre-flight check and
+		// one-time download URL for the new password (UX-17).
 		self::flash(
 			sprintf(
 				/* translators: %s: new UUID. */
@@ -530,9 +543,7 @@ class AI_Site_Connector_Admin_Page {
 				$res['uuid']
 			),
 			'success',
-			array(
-				'connection_pack' => $pack,
-			)
+			self::connection_pack_extras( $user_id, $res )
 		);
 		self::redirect_back( 'credentials' );
 	}

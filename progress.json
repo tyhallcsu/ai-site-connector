@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 03:39 MST",
-  "state": "All 100 starred items merged to main (16 PRs: #180-#191, #193, #195, #196). v0.15.0 release-prep PR #194 in progress; tagging is left to Tyler. 77 unstarred backlog items remain as roadmap.",
+  "updated": "2026-12-05 03:40 MST",
+  "state": "DONE: all 100 starred items merged to main across 15 PRs (#180-#191, #193, #195, #196). Release PR #194 (v0.15.0) is ready for Tyler to merge + tag. 77 unstarred items remain as roadmap.",
   "lanes": [
     {
       "id": "asc-auth",
@@ -118,6 +118,11 @@
       "id": "Q7",
       "q": "The updater now requires a published .sha256 beside each release ZIP (QA-01). No release is tagged during this run. When you cut the next release, confirm the release workflow attaches the .sha256.",
       "suggest": "I prepare a release PR at the end; you tag it."
+    },
+    {
+      "id": "Q8",
+      "q": "Release v0.15.0: merge PR #194, then run: git tag v0.15.0 <merge-sha> && git push origin v0.15.0. OK to do it, or should I?",
+      "suggest": "You tag it, so you control when live sites get the update."
     }
   ],
   "review_summaries": {

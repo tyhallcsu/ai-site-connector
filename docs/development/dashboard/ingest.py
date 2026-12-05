@@ -45,13 +45,18 @@ for dup, kept in dups.items():
         items[dup]["status"] = "duplicate"
         if not items[dup].get("why", "").startswith("Duplicate"):
             items[dup]["why"] = f"Duplicate of {kept}. " + items[dup].get("why", "")
-live = sorted((i for i in items.values() if i.get("status") != "duplicate"),
+ROUND = data.get("round", 1)
+for i in items.values():
+    i.setdefault("round", ROUND)
+CLOSED = ("duplicate", "done")
+live = sorted((i for i in items.values() if i.get("status") not in CLOSED),
               key=lambda i: (-score(i), i["id"]))
-ranked = live + [i for i in items.values() if i.get("status") == "duplicate"]
+done = sorted((i for i in items.values() if i.get("status") == "done"), key=lambda i: i["id"])
+ranked = live + done + [i for i in items.values() if i.get("status") == "duplicate"]
 for n, i in enumerate(ranked, 1):
-    i["rank"] = n if i.get("status") != "duplicate" else ""
+    i["rank"] = n if i.get("status") not in CLOSED else ""
     i["score"] = score(i)
-    i["star"] = i.get("status") != "duplicate" and n <= 100
+    i["star"] = i.get("status") not in CLOSED and n <= 100
 data["backlog"] = ranked
 P.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 print(f"{len(ranked)} items, {sum(i['star'] for i in ranked)} starred")

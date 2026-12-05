@@ -464,11 +464,10 @@ asc_it(
 			asc_it_attachment( 'deadline-b.jpg', 'DEADLINE-SAME' ),
 		);
 		$tiny = static function () {
-			return 0.001;
-		};
-		$slow = static function ( $path ) {
+			// safe_path deliberately bypasses get_attached_file filters. Elapse
+			// the deadline here so even fast local storage pauses deterministically.
 			usleep( 5000 );
-			return $path;
+			return 0.001;
 		};
 		$scan_id = '';
 		try {
@@ -478,9 +477,7 @@ asc_it(
 			$key = AI_Site_Connector_Media_Audit::DUP_STATE_PREFIX . $scan_id;
 			$before = get_option( $key );
 			add_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
-			add_filter( 'get_attached_file', $slow );
 			$paused = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) );
-			remove_filter( 'get_attached_file', $slow );
 			remove_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
 			asc_assert( ! is_wp_error( $paused ), 'timed-out scan failed' );
 			asc_assert_same( false, $paused['complete'], 'time budget ignored' );
@@ -498,7 +495,6 @@ asc_it(
 			}
 			asc_assert( $matched, 'resumed scan lost duplicate pair' );
 		} finally {
-			remove_filter( 'get_attached_file', $slow );
 			remove_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
 			AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
 			asc_it_cleanup_attachments( $ids );

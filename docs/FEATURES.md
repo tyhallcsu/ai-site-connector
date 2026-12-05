@@ -54,8 +54,10 @@ Keys and defaults:
 | `upload_media`             | off     | `upload_files`  | write       |
 | `update_seo`               | off     | `edit_posts`    | write       |
 | `purge_cache`              | off     | `manage_options`| write       |
-| `update_options`           | off     | `manage_options`| admin       |
-| `destructive_operations`   | off     | `manage_options`| destructive |
+| `update_options`           | off     | `manage_options`| admin (reserved) |
+| `destructive_operations`   | off     | `manage_options`| destructive (reserved) |
+
+`update_options` and `destructive_operations` are reserved: no tool checks them yet, so the admin screen shows them read-only. Future options and delete/trash tools will require them.
 
 Filter override:
 
@@ -127,10 +129,17 @@ add_filter( 'ai_site_connector_log_raw_ip', '__return_empty_string' );
 **Permission:** `upload_media` (default off — must be enabled in the
 Permissions tab before an agent can call it).
 
-URL-sideload only — `download_url()` → `wp_handle_sideload()` →
-`wp_insert_attachment()`. The implementation deliberately does not accept
-base64 (the project's `security-grep.sh` rejects `base64_decode`) or
-multipart form data.
+URL sideload — a guarded download → `wp_handle_sideload()` →
+`wp_insert_attachment()`. Files with no public URL (e.g. images generated
+in a chat) go to `POST /media/upload` (MCP `wp_upload_media_inline`) as
+base64 `data` plus a `filename`; they are decoded with
+`sodium_base642bin()` (the project's `security-grep.sh` rejects
+`base64_decode`) and then take the same `wp_handle_sideload()` path.
+Multipart form data is not accepted.
+
+Existing attachments' alt text, title, caption and description are edited
+with `POST /media/metadata` (MCP `wp_update_media_metadata`,
+`wp ai-connector update-media`), dry run by default.
 
 Request body:
 

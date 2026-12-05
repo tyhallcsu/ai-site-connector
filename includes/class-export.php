@@ -120,6 +120,92 @@ class AI_Site_Connector_Export {
 		);
 	}
 
+	/** Defaults for media_manifest_all(). */
+	const FULL_MANIFEST_PAGE_SIZE = 1000;
+	const FULL_MANIFEST_MAX_ITEMS = 50000;
+	const FULL_MANIFEST_SECONDS   = 20.0;
+
+	/**
+	 * The whole media manifest in one array, for writing to disk (QAL-04):
+	 * walks media_manifest() pages with keyset paging until the library is
+	 * done, the item cap or the time budget is reached. When it stops early
+	 * `complete` is false and `next_after_id` says where to resume, so the
+	 * caller can warn instead of silently saving a partial manifest.
+	 *
+	 * @param array $args {
+	 *   @type int   $page_size Attachments per page (1..5000, default 1000).
+	 *   @type int   $max_items Stop after this many items (default 50000; filterable).
+	 *   @type float $seconds   Wall-clock budget (default 20).
+	 * }
+	 * @return array|WP_Error media_manifest() shape plus complete, truncated_reason, pages.
+	 */
+	public static function media_manifest_all( $args = array() ) {
+		$started = microtime( true );
+		$args    = wp_parse_args(
+			$args,
+			array(
+				'page_size' => self::FULL_MANIFEST_PAGE_SIZE,
+				/** Filter the most media items an admin "Export to disk" writes. */
+				'max_items' => (int) apply_filters( 'ai_site_connector_media_export_max_items', self::FULL_MANIFEST_MAX_ITEMS ),
+				'seconds'   => self::FULL_MANIFEST_SECONDS,
+			)
+		);
+		$page_size = max( 1, min( 5000, (int) $args['page_size'] ) );
+		$max_items = max( 1, (int) $args['max_items'] );
+		$seconds   = max( 0.001, (float) $args['seconds'] );
+
+		$items    = array();
+		$omitted  = 0;
+		$after_id = 0;
+		$pages    = 0;
+		$total    = null;
+		$reason   = '';
+		while ( true ) {
+			$page = self::media_manifest(
+				array(
+					'limit'    => min( $page_size, $max_items - count( $items ) ),
+					'after_id' => $after_id,
+				)
+			);
+			if ( is_wp_error( $page ) ) {
+				return $page;
+			}
+			++$pages;
+			if ( null === $total ) {
+				// The first page counts the whole library.
+				$total = (int) $page['total'];
+			}
+			$items    = array_merge( $items, $page['items'] );
+			$omitted += (int) $page['omitted_forbidden'];
+			$next     = $page['next_after_id'];
+			if ( null === $next ) {
+				break;
+			}
+			$after_id = (int) $next;
+			if ( count( $items ) >= $max_items ) {
+				$reason = 'max_items';
+				break;
+			}
+			if ( microtime( true ) - $started >= $seconds ) {
+				$reason = 'time_budget';
+				break;
+			}
+		}
+
+		return array(
+			'generated_at'      => gmdate( 'c' ),
+			'site_url'          => home_url(),
+			'count'             => count( $items ),
+			'total'             => (int) $total,
+			'omitted_forbidden' => $omitted,
+			'complete'          => '' === $reason,
+			'truncated_reason'  => $reason,
+			'next_after_id'     => '' === $reason ? null : $after_id,
+			'pages'             => $pages,
+			'items'             => $items,
+		);
+	}
+
 	private static function build_media_item( $att, $include_sha256, $deadline ) {
 		$id       = (int) $att->ID;
 		$url      = (string) wp_get_attachment_url( $id );
@@ -191,9 +277,11 @@ class AI_Site_Connector_Export {
 	 * @param array $args {
 	 *   @type int $limit  default 50, cap 500
 	 *   @type string $since  ISO-8601 datetime (UTC). When set, only newer rows.
-	 *   @type string[] $post_types  default ['post','page']
+	 *   @type string[] $post_types  default ['post','page']. Must be content
+	 *                               types the inventory exports (no wp_block,
+	 *                               wp_template, wp_navigation, changesets...).
 	 * }
-	 * @return array
+	 * @return array|WP_Error WP_Error (400) for an unsupported post type.
 	 */
 	public static function recent_changes( $args = array() ) {
 		$args = wp_parse_args(
@@ -204,8 +292,29 @@ class AI_Site_Connector_Export {
 				'post_types' => array( 'post', 'page' ),
 			)
 		);
+		$types = array_values( array_unique( array_filter( array_map( 'sanitize_key', array_map( 'strval', (array) $args['post_types'] ) ) ) ) );
+		if ( empty( $types ) ) {
+			$types = array( 'post', 'page' );
+		}
+		// Same allowlist as the content inventory (SEC2-12): internal types
+		// such as wp_block, wp_template, wp_navigation or customize_changeset
+		// are never listed.
+		$allowed = AI_Site_Connector_Content_Inventory::allowed_post_types();
+		$bad     = array_diff( $types, $allowed );
+		if ( ! empty( $bad ) ) {
+			return new WP_Error(
+				'rest_invalid_param',
+				sprintf(
+					/* translators: 1: rejected post types, 2: allowed post types. */
+					__( 'Unsupported post_types: %1$s. Allowed: %2$s.', 'ai-site-connector' ),
+					implode( ',', $bad ),
+					implode( ',', $allowed )
+				),
+				array( 'status' => 400, 'param' => 'post_types' )
+			);
+		}
 		$query_args = array(
-			'post_type'      => (array) $args['post_types'],
+			'post_type'      => $types,
 			'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
 			'posts_per_page' => max( 1, min( 500, (int) $args['limit'] ) ),
 			'orderby'        => 'modified',

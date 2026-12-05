@@ -27,6 +27,7 @@
 .ai-site-connector-wrap .asc-onboarding-marker { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; flex: 0 0 28px; }
 .ai-site-connector-wrap .asc-step-done .asc-onboarding-marker { background: #e6f4ea; color: #137333; }
 .ai-site-connector-wrap .asc-step-todo .asc-onboarding-marker { background: #fef7e0; color: #8a6d00; }
+.ai-site-connector-wrap .asc-step-warn .asc-onboarding-marker { background: #fcf0f1; color: #b26200; border: 1px solid #dba617; }
 .ai-site-connector-wrap .asc-onboarding-step > div { flex: 1; }
 .ai-site-connector-wrap .asc-onboarding-step .description { margin: 4px 0 8px; }
 .ai-site-connector-wrap .asc-codeblock { background: #1d2327; color: #f0f0f1; padding: 12px; border-radius: 4px; overflow-x: auto; white-space: pre; font-family: Menlo, Consolas, monospace; font-size: 12px; }
@@ -66,3 +67,9 @@
 	.ai-site-connector-wrap .asc-kv th, .ai-site-connector-wrap .asc-kv td { display: block; width: auto; padding: 4px 0; }
 	.ai-site-connector-wrap .asc-card input:not([type="checkbox"]):not([type="radio"]), .ai-site-connector-wrap .asc-card select, .ai-site-connector-wrap .asc-card textarea { max-width: 100%; }
 }
+
+/* Grouped page tabs (UX-26). */
+.ai-site-connector-wrap .asc-nav { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 6px; }
+.ai-site-connector-wrap .asc-nav-group { display: inline-flex; align-items: flex-end; margin-right: 12px; }
+.ai-site-connector-wrap .asc-nav-group-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #646970; padding: 0 6px 8px 0; }
+.ai-site-connector-wrap .asc-nav .nav-tab { float: none; }

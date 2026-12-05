@@ -91,4 +91,60 @@ class MediaTest extends TestCase {
 		WP_Mock::onFilter( 'ai_site_connector_sideload_max_bytes' )->with( 2097152 )->reply( 1024 );
 		$this->assertSame( 1024, \AI_Site_Connector_Media::max_download_bytes() );
 	}
+
+	public function test_decode_base64_accepts_standard_data_uri_and_url_safe_unpadded(): void {
+		$png = "\x89PNG\r\n\x1a\n" . str_repeat( "\xfb\xff\x00", 7 );
+		$b64 = base64_encode( $png );
+		$this->assertSame( $png, \AI_Site_Connector_Media::decode_base64( $b64, 1024 ) );
+		$this->assertSame( $png, \AI_Site_Connector_Media::decode_base64( 'data:image/png;base64,' . chunk_split( $b64, 8, "\n" ), 1024 ) );
+		$this->assertSame( $png, \AI_Site_Connector_Media::decode_base64( rtrim( strtr( $b64, '+/', '-_' ), '=' ), 1024 ) );
+	}
+
+	public function test_decode_base64_rejects_invalid_empty_and_oversized_data(): void {
+		$bad = \AI_Site_Connector_Media::decode_base64( '%%% not base64 %%%', 1024 );
+		$this->assertInstanceOf( \WP_Error::class, $bad );
+		$this->assertSame( 400, $bad->get_error_data()['status'] );
+
+		$empty = \AI_Site_Connector_Media::decode_base64( "data:image/png;base64,\n", 1024 );
+		$this->assertInstanceOf( \WP_Error::class, $empty );
+		$this->assertSame( 400, $empty->get_error_data()['status'] );
+
+		// Refused from the encoded length, before decoding.
+		$big = \AI_Site_Connector_Media::decode_base64( str_repeat( 'QUFB', 100 ), 30 );
+		$this->assertInstanceOf( \WP_Error::class, $big );
+		$this->assertSame( 'asc_upload_too_large', $big->get_error_code() );
+		$this->assertSame( 413, $big->get_error_data()['status'] );
+
+		// Decoded size just over the limit.
+		$over = \AI_Site_Connector_Media::decode_base64( base64_encode( str_repeat( 'a', 31 ) ), 30 );
+		$this->assertInstanceOf( \WP_Error::class, $over );
+		$this->assertSame( 'asc_upload_too_large', $over->get_error_code() );
+	}
+
+	public function test_inline_upload_validates_filename_and_parent_before_decoding(): void {
+		WP_Mock::userFunction( 'sanitize_file_name', array( 'return' => static function ( $n ) {
+			return $n;
+		} ) );
+		WP_Mock::userFunction( 'wp_basename', array( 'return' => static function ( $n ) {
+			return basename( $n );
+		} ) );
+		WP_Mock::userFunction( 'wp_tempnam', array( 'times' => 0 ) );
+		$res = \AI_Site_Connector_Media::upload_inline( array( 'data' => 'QUFB', 'filename' => 'noextension' ) );
+		$this->assertSame( 'rest_invalid_param', $res->get_error_code() );
+
+		WP_Mock::userFunction( 'current_user_can', array( 'args' => array( 'edit_post', 42 ), 'return' => false ) );
+		$res = \AI_Site_Connector_Media::upload_inline( array( 'data' => 'QUFB', 'filename' => 'a.png', 'post_id' => 42 ) );
+		$this->assertSame( 'rest_cannot_edit', $res->get_error_code() );
+	}
+
+	public function test_update_metadata_rejects_empty_and_oversized_batches(): void {
+		WP_Mock::userFunction( 'rest_sanitize_boolean', array( 'return' => static function ( $v ) {
+			return (bool) $v;
+		} ) );
+		$res = \AI_Site_Connector_Media::update_metadata( array( 'items' => array() ) );
+		$this->assertSame( 'rest_invalid_param', $res->get_error_code() );
+		$items = array_fill( 0, \AI_Site_Connector_Media::METADATA_MAX_ITEMS + 1, array( 'attachment_id' => 1, 'alt_text' => 'x' ) );
+		$res   = \AI_Site_Connector_Media::update_metadata( array( 'items' => $items ) );
+		$this->assertSame( 'rest_invalid_param', $res->get_error_code() );
+	}
 }

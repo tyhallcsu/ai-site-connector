@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T10:23:22+00:00\n"
+"POT-Creation-Date: 2026-12-05T22:07:39+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -40,7 +40,7 @@ msgstr ""
 msgid "Choose an operation, or a method and a REST route that starts with /."
 msgstr ""
 
-msgid "Read-only mode and tool permissions apply only to this plugin's MCP tools and /ai-site-connector/v1 routes. The same credential can call WordPress core routes such as POST /wp/v2/posts directly; only its route scopes and the user's role limit those."
+msgid "Tool permissions apply only to this plugin's MCP tools and /ai-site-connector/v1 routes. The same credential can call WordPress core routes such as POST /wp/v2/posts directly; there only its route scopes, the user's role and, for AI credentials, the disable switch and read-only mode limit it."
 msgstr ""
 
 msgid "Security plugins, filters and server rules can still refuse a real request. To test the actual connection, run the live sign-in check on the Connection Test tab."
@@ -227,7 +227,22 @@ msgstr ""
 msgid "WordPress core: the user lacks %1$s on post #%2$d (403 %3$s)."
 msgstr ""
 
-msgid "Tool permissions and read-only mode"
+msgid "Disable switch and read-only mode"
+msgstr ""
+
+msgid "AI Site Connector is disabled, which also blocks this AI credential on WordPress core routes (503 ai_site_connector_disabled)."
+msgstr ""
+
+msgid "Read-only mode blocks this AI credential from changing content through WordPress core routes (403 ai_site_connector_read_only)."
+msgstr ""
+
+msgid "Not applied: this credential is not an AI credential (minted by this plugin or owned by an AI Site Operator), or the \"apply everywhere\" setting is off."
+msgstr ""
+
+msgid "Neither switch refuses this request."
+msgstr ""
+
+msgid "Tool permissions"
 msgstr ""
 
 msgid "Not applied: they cover only this plugin's MCP tools and /ai-site-connector/v1 routes. Route scopes and the user's role still limit this route."
@@ -243,9 +258,6 @@ msgid "AI Site Connector is disabled on this site, so its routes and MCP answer 
 msgstr ""
 
 msgid "Enabled."
-msgstr ""
-
-msgid "Tool permissions"
 msgstr ""
 
 msgid "Pick the matching tool from the operation list to check the tool permissions this route applies."
@@ -420,13 +432,19 @@ msgstr ""
 msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
 msgstr ""
 
+msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
+msgstr ""
+
+msgid "The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again."
+msgstr ""
+
+msgid "AI Site Connector sections"
+msgstr ""
+
 msgid "Get Started"
 msgstr ""
 
 msgid "Overview"
-msgstr ""
-
-msgid "Connection Test"
 msgstr ""
 
 msgid "Setup Wizard"
@@ -435,10 +453,22 @@ msgstr ""
 msgid "Credentials"
 msgstr ""
 
+msgid "Connection Test"
+msgstr ""
+
+msgid "Set up"
+msgstr ""
+
+msgid "Control"
+msgstr ""
+
 msgid "Permissions"
 msgstr ""
 
 msgid "Audit Log"
+msgstr ""
+
+msgid "Tools"
 msgstr ""
 
 msgid "API Explorer"
@@ -451,9 +481,6 @@ msgid "Export"
 msgstr ""
 
 msgid "Docs"
-msgstr ""
-
-msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
 msgstr ""
 
 msgid "Site"
@@ -569,6 +596,28 @@ msgid "Source"
 msgstr ""
 
 msgid "Pre-release channel"
+msgstr ""
+
+msgid "Installed release"
+msgstr ""
+
+msgid "Withdrawn by the maintainer"
+msgstr ""
+
+msgid "Update to a newer release, or roll back to a backup below."
+msgstr ""
+
+msgid "Rollout"
+msgstr ""
+
+#. translators: %s: pinned version line, e.g. 0.15.
+#, php-format
+msgid "Pinned to %s (AI_SITE_CONNECTOR_UPDATE_PIN)"
+msgstr ""
+
+#. translators: %d: hours.
+#, php-format
+msgid "Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)"
 msgstr ""
 
 msgid "Latest release"
@@ -742,6 +791,19 @@ msgstr[1] ""
 #. translators: %s: sampling rate percentage, e.g. "10".
 #, php-format
 msgid "(sampled at %s%%)"
+msgstr ""
+
+msgid "MCP tool calls"
+msgstr ""
+
+#. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
+#, php-format
+msgid "Avg %1$s ms; slowest %2$s (%3$s ms)"
+msgstr ""
+
+#. translators: %s: average milliseconds.
+#, php-format
+msgid "Avg %s ms"
 msgstr ""
 
 msgid "Any route"
@@ -1142,6 +1204,11 @@ msgstr ""
 msgid "Filter & export"
 msgstr ""
 
+#. translators: %s: site timezone, e.g. America/Denver.
+#, php-format
+msgid "Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC."
+msgstr ""
+
 msgid "e.g. cache_purged"
 msgstr ""
 
@@ -1325,6 +1392,12 @@ msgstr ""
 msgid "when on, every non-read tool is denied regardless of the per-tool settings below."
 msgstr ""
 
+msgid "Apply the disable switch and read-only mode to AI credentials everywhere"
+msgstr ""
+
+msgid "Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused."
+msgstr ""
+
 msgid "Category"
 msgstr ""
 
@@ -1332,6 +1405,9 @@ msgid "WP capability required"
 msgstr ""
 
 msgid "Default"
+msgstr ""
+
+msgid "Reserved, not used yet"
 msgstr ""
 
 msgid "on"
@@ -1431,6 +1507,11 @@ msgstr ""
 #. translators: 1: kind, 2: bytes
 #, php-format
 msgid "Export written: %1$s (%2$d bytes)."
+msgstr ""
+
+#. translators: 1: items written, 2: total attachments, 3: bytes written, 4: attachment ID to resume after.
+#, php-format
+msgid "Partial export written: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
 msgstr ""
 
 msgid "Invalid route."
@@ -1547,6 +1628,14 @@ msgid_plural "%1$d events in the last %2$d days."
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
+msgstr ""
+
+#. translators: %d: maximum length in bytes.
+#, php-format
+msgid "Webhook secret not saved: it is longer than %d bytes."
+msgstr ""
+
 #. translators: %s: guard error message.
 #, php-format
 msgid "Webhook URL rejected: %s"
@@ -1570,6 +1659,11 @@ msgid "Could not create the backup directory."
 msgstr ""
 
 msgid "The source directory has no readable files."
+msgstr ""
+
+#. translators: 1: free space, 2: space needed.
+#, php-format
+msgid "Not enough free disk space for a backup (%1$s free, %2$s needed for the backup and the update). The backup was skipped so the update itself has room."
 msgstr ""
 
 msgid "Could not create a staging directory."
@@ -1791,6 +1885,11 @@ msgstr ""
 msgid "Application Passwords are not available on this site (HTTPS, environment type, or a security plugin disabled them)."
 msgstr ""
 
+#. translators: 1: rejected post types, 2: allowed post types.
+#, php-format
+msgid "Unsupported post_types: %1$s. Allowed: %2$s."
+msgstr ""
+
 msgid "Post not found."
 msgstr ""
 
@@ -1806,7 +1905,21 @@ msgstr ""
 msgid "Could not write export file."
 msgstr ""
 
+#. translators: %d: maximum key length.
+#, php-format
+msgid "idempotency_key must be 1-%d printable ASCII characters without spaces, e.g. a UUID."
+msgstr ""
+
+msgid "A request with this idempotency_key is still running. Retry in a few seconds to get its result."
+msgstr ""
+
+msgid "This idempotency_key was already used with different arguments. Use a new key for a new request."
+msgstr ""
+
 msgid "AI Site Connector is disabled on this site by an administrator."
+msgstr ""
+
+msgid "This Origin may not call the MCP endpoint."
 msgstr ""
 
 msgid "MCP requires authentication (Basic Auth with an Application Password)."
@@ -1822,13 +1935,46 @@ msgstr ""
 msgid "MCP tool %1$s called with %2$d args."
 msgstr ""
 
+#. translators: 1: tool name, 2: error code, 3: HTTP status.
+#, php-format
+msgid "MCP tool %1$s returned an error: %2$s (%3$d)."
+msgstr ""
+
 msgid "A \"url\" parameter is required."
+msgstr ""
+
+msgid "A \"filename\" with an extension (e.g. hero.png) is required."
+msgstr ""
+
+msgid "Could not write the uploaded file to a temporary location."
+msgstr ""
+
+msgid "A \"data\" parameter with base64 file content is required."
+msgstr ""
+
+#. translators: %d: maximum size in bytes
+#, php-format
+msgid "The file is larger than the %d-byte upload limit."
+msgstr ""
+
+msgid "This server cannot decode base64 uploads (sodium is unavailable). Upload from a URL instead."
+msgstr ""
+
+msgid "\"data\" is not valid base64."
 msgstr ""
 
 msgid "Invalid \"post_id\"."
 msgstr ""
 
 msgid "You are not allowed to attach media to this post."
+msgstr ""
+
+msgid "Pass \"items\" (or \"attachment_id\" plus at least one field)."
+msgstr ""
+
+#. translators: %d: maximum number of items
+#, php-format
+msgid "At most %d items per call."
 msgstr ""
 
 msgid "First-run onboarding marked complete."
@@ -1846,13 +1992,16 @@ msgstr ""
 msgid "Skip — I know what I'm doing"
 msgstr ""
 
-msgid "1. Connectivity"
-msgstr ""
-
 msgid "HTTPS, REST API, and Application Passwords all look healthy."
 msgstr ""
 
+msgid "REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site."
+msgstr ""
+
 msgid "One or more connectivity checks failed. Open the Overview tab to investigate."
+msgstr ""
+
+msgid "1. Connectivity"
 msgstr ""
 
 msgid "Review on Overview"
@@ -1913,6 +2062,15 @@ msgstr ""
 msgid "%1$d of %2$d steps complete. Each step links to the tab that does the work."
 msgstr ""
 
+msgid "Done, with a warning"
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Not done yet"
+msgstr ""
+
 msgid "Mark setup complete"
 msgstr ""
 
@@ -1961,13 +2119,13 @@ msgstr ""
 msgid "Update site options"
 msgstr ""
 
-msgid "Modify wp_options values via MCP tools (currently not exposed by core endpoints; reserved for future use)."
+msgid "Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future tools that change wp_options values will require it."
 msgstr ""
 
 msgid "Destructive operations"
 msgstr ""
 
-msgid "Allow deletion of posts, pages, attachments, users, or plugin/theme files. Independent of write_content; both are required for a destructive mutation."
+msgid "Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content."
 msgstr ""
 
 #. translators: %s: tool slug
@@ -1985,6 +2143,12 @@ msgid "Authenticated user lacks the WordPress capability for this tool."
 msgstr ""
 
 msgid "This tool is disabled in the AI Site Connector permission settings."
+msgstr ""
+
+msgid "AI Site Connector is disabled on this site by an administrator, which also blocks this AI credential on WordPress core routes and XML-RPC."
+msgstr ""
+
+msgid "Site is in read-only mode for AI tools, which also blocks this AI credential from changing content through WordPress core routes and XML-RPC."
 msgstr ""
 
 msgid "This Application Password has expired."
@@ -2041,10 +2205,69 @@ msgstr ""
 msgid "In Settings → Disable REST API, select the connector user role and choose \"Allow Full REST API Access\" or allow its required routes, including /wp/v2/users/me and ai-site-connector/v1 routes."
 msgstr ""
 
+#. translators: 1: limit per minute, 2: seconds to wait.
+#, php-format
+msgid "Rate limit exceeded for this credential (%1$d requests per minute). Retry in %2$d seconds."
+msgstr ""
+
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."
 msgstr ""
 
 msgid "AI Site Operator"
+msgstr ""
+
+msgid "Local connector settings and scheduled events. No credentials or telemetry are included."
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "MCP transport"
+msgstr ""
+
+msgid "Page-load WP-Cron disabled"
+msgstr ""
+
+msgid "Plugin scheduled events (UTC)"
+msgstr ""
+
+msgid "AI Site Connector authentication"
+msgstr ""
+
+msgid "AI Site Connector scheduled events"
+msgstr ""
+
+msgid "AI Site Connector authentication is available"
+msgstr ""
+
+msgid "AI Site Connector authentication needs attention"
+msgstr ""
+
+msgid "HTTPS and WordPress Application Passwords are available."
+msgstr ""
+
+msgid "Enable HTTPS and WordPress Application Passwords to allow secure connector authentication. Review security plugin restrictions if Application Passwords are unavailable."
+msgstr ""
+
+msgid "Required plugin events are scheduled and none are more than five minutes overdue."
+msgstr ""
+
+msgid "Some plugin events are missing or more than five minutes overdue. Check the site scheduler so audit pruning, credential expiry and queued webhooks can run."
+msgstr ""
+
+msgid "Page-load WP-Cron is disabled; a system scheduler must run WordPress cron."
+msgstr ""
+
+msgid "AI Site Connector scheduled events are healthy"
+msgstr ""
+
+msgid "AI Site Connector scheduled events need attention"
+msgstr ""
+
+msgid "Open connector diagnostics"
 msgstr ""
 
 msgid "Release notes:"
@@ -2068,6 +2291,24 @@ msgid "The release has no published SHA-256 checksum, so the update package cann
 msgstr ""
 
 msgid "Could not download the release SHA-256 checksum from GitHub, so the update package cannot be verified. Try again later."
+msgstr ""
+
+msgid "The release has no signature, so the update package cannot be verified."
+msgstr ""
+
+msgid "Could not download the release signature from GitHub, so the update package cannot be verified. Try again later."
+msgstr ""
+
+msgid "The release signature is not an Ed25519 signature."
+msgstr ""
+
+msgid "This server cannot check Ed25519 signatures, so the update package cannot be verified."
+msgstr ""
+
+msgid "The update package could not be read for signature verification."
+msgstr ""
+
+msgid "The update package is not signed by a trusted AI Site Connector release key. The update was stopped and nothing was installed."
 msgstr ""
 
 msgid "The release checksum file is not in sha256sum format."
@@ -2164,6 +2405,44 @@ msgstr ""
 msgid "Updated AI Site Connector from %1$s to %2$s."
 msgstr ""
 
+#. translators: %s: error message.
+#, php-format
+msgid "the plugin could not be re-activated (%s)"
+msgstr ""
+
+#. translators: %s: error code.
+#, php-format
+msgid "the site did not answer the health check after the update (%s)"
+msgstr ""
+
+#. translators: 1: version that answered, 2: expected version.
+#, php-format
+msgid "the site still runs v%1$s instead of v%2$s"
+msgstr ""
+
+#. translators: 1: new version, 2: reason.
+#, php-format
+msgid "Health check after the update to v%1$s failed: %2$s."
+msgstr ""
+
+msgid "The backup manager is not installed."
+msgstr ""
+
+#. translators: 1: new version, 2: reason, 3: rollback error.
+#, php-format
+msgid "AI Site Connector v%1$s failed its health check (%2$s) and the automatic rollback did not complete: %3$s See docs/RECOVERY.md for manual recovery."
+msgstr ""
+
+#. translators: 1: failed version, 2: restored version.
+#, php-format
+msgid "Rolled back automatically from v%1$s to v%2$s after a failed health check."
+msgstr ""
+
+#. translators: 1: new version, 2: reason, 3: restored version.
+#, php-format
+msgid "AI Site Connector v%1$s failed its health check (%2$s), so v%3$s was restored automatically."
+msgstr ""
+
 #. translators: 1: new version, 2: required PHP version, 3: running PHP version.
 #, php-format
 msgid "AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed."
@@ -2209,6 +2488,9 @@ msgstr ""
 msgid "Update status not checked yet"
 msgstr ""
 
+msgid "This version was withdrawn by the maintainer; update or roll back"
+msgstr ""
+
 msgid "Changelog"
 msgstr ""
 
@@ -2228,6 +2510,15 @@ msgid "URL host did not resolve to any IP address."
 msgstr ""
 
 msgid "URL host resolves to a private, loopback, link-local, or reserved IP and is not allowed."
+msgstr ""
+
+msgid "Refusing to fetch through an HTTP proxy: the connection cannot be pinned to the checked IP address."
+msgstr ""
+
+msgid "The HTTP request did not go through cURL, so the connection was not pinned to the checked IP address; the response was discarded."
+msgstr ""
+
+msgid "Refusing to fetch by hostname without the PHP cURL extension: the connection cannot be pinned to the checked IP address."
 msgstr ""
 
 msgid "Could not create a temporary file."

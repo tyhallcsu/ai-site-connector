@@ -164,6 +164,9 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 	class AI_Site_Connector_Audit_Log {
 		const STATUS_SUCCESS = 'success';
 		const STATUS_INFO = 'info';
+		// Mirrors of the real class's constants that the tools catalog reads.
+		const TOOL_DEFAULT_LIMIT = 50;
+		const TOOL_MAX_LIMIT     = 200;
 		public static $recorded = array();
 		public static $rows     = array();
 		public static function record( $action, $args = array() ) {

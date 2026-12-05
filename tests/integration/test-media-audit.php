@@ -90,7 +90,7 @@ asc_it(
 			asc_assert_same( array( 6000, 4000 ), array( $by[ $huge ]['width'], $by[ $huge ]['height'] ), 'dimensions' );
 			asc_assert( in_array( 'suspicious_filename', $by[ $cam ]['issues'], true ), 'suspicious filename' );
 			asc_assert( in_array( 'title_is_filename', $by[ $cam ]['issues'], true ), 'title is filename' );
-			$keys = array( 'attachment_id', 'url', 'filename', 'mime_type', 'file_size', 'width', 'height', 'uploaded_gmt', 'attached_post_id', 'has_alt', 'has_title', 'has_caption', 'has_description', 'issues' );
+			$keys = array( 'attachment_id', 'url', 'filename', 'mime_type', 'file_size', 'width', 'height', 'uploaded_gmt', 'attached_post_id', 'has_alt', 'has_title', 'has_caption', 'has_description', 'storage', 'issues' );
 			asc_assert_same( $keys, array_keys( $by[ $clean ] ), 'item schema' );
 			asc_assert( false === strpos( wp_json_encode( $res ), WP_CONTENT_DIR ), 'server path leaked' );
 

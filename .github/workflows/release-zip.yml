@@ -2,7 +2,8 @@ name: Build release ZIP
 
 # Sole release publisher. A pushed v* tag publishes a GitHub Release with the
 # plugin ZIP + SHA-256 checksum, and the WordPress.org variant ZIP (no
-# self-updater, DIST-03) + its checksum; workflow_dispatch only builds an
+# self-updater, DIST-03) + its checksum, and an Ed25519 .sig of the plugin ZIP
+# when the signing secret is set (OPS-01); workflow_dispatch only builds an
 # artifact. The updater (QA-01) refuses a release ZIP without its .sha256.
 # Do not also run `gh release create` for the same tag (see docs/RELEASE_CHECKLIST.md).
 
@@ -18,8 +19,8 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
-  checks: read
+  contents: read
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -28,9 +29,12 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -74,34 +78,14 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on main. Tag only merged, tested commits."; exit 1; }
 
-      # Every CI check run for the tagged SHA must be `success` — including
-      # the PHP syntax and WordPress compat matrices — and the key jobs must
-      # be present so an absent CI run cannot pass vacuously. The file lives
-      # in RUNNER_TEMP so it can never be packaged into the ZIP.
+      # A tag can arrive before the main CI run finishes. Wait up to 20
+      # minutes for that run, then require every matrix job and key check.
+      # Selecting the CI workflow avoids waiting on this release itself.
       - name: CI passed for the tagged commit
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          checks="$RUNNER_TEMP/checks.tsv"
-          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
-            --jq '.check_runs[] | select(.name != "build") | [.name, (.conclusion // .status)] | @tsv' > "$checks"
-          cat "$checks"
-          fail=0
-          if awk -F'\t' '$2 != "success" { bad = 1; print "Not successful: " $1 " (" $2 ")" } END { exit !bad }' "$checks"; then
-            fail=1
-          fi
-          # Each entry is a name prefix: matrix jobs carry suffixes such as
-          # "PHPUnit (PHP 8.4)" or "WP 5.6 / PHP 7.4 compat" (#183). Every job
-          # whose name starts with the prefix must succeed, and at least one must exist.
-          for required in "CI gate" "PHPUnit" "Composer and PHPCS" "WordPress runtime smoke" "Release ZIP smoke test" "Release ZIP install + upgrade" "Plugin structure" "Dangerous-pattern grep" "PHP 7.4 syntax" "WP 5.6 "; do
-            if ! awk -F'\t' -v n="$required" 'index($1, n) == 1 { seen = 1; if ($2 != "success") bad = 1 } END { exit !(seen && !bad) }' "$checks"; then
-              echo "Required check '$required' is missing or not successful for $GITHUB_SHA."
-              fail=1
-            fi
-          done
-          exit $fail
+        run: python3 bin/wait-for-release-ci.py "$GITHUB_REPOSITORY" "$GITHUB_SHA"
 
       - name: Refuse to replace an existing release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -162,8 +146,48 @@ jobs:
             echo "**Rollback:** reinstall the previous release ZIP from the Releases page; data and settings are preserved."
           } >> build/release-notes.md
 
+      # OPS-01: Ed25519 signature over the release ZIP, made with the
+      # ASC_RELEASE_SIGNING_KEY secret (PEM private key). Optional while the
+      # plugin pins no key (AI_Site_Connector_Updater::SIGNING_KEYS); once a
+      # key is pinned, a release without a matching signature is refused here
+      # because every updated site would refuse it too.
+      - name: Sign release ZIP
+        id: sign
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          SIGNING_KEY: ${{ secrets.ASC_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          zip="build/ai-site-connector-v${VERSION}.zip"
+          pinned="$(php -r 'define("ABSPATH", "/"); define("HOUR_IN_SECONDS", 3600); define("MINUTE_IN_SECONDS", 60); require "includes/class-updater.php"; echo implode("\n", AI_Site_Connector_Updater::SIGNING_KEYS);')"
+          if [ -z "$SIGNING_KEY" ]; then
+            if [ -n "$pinned" ]; then
+              echo "The plugin pins a release signing key but ASC_RELEASE_SIGNING_KEY is not set; sites would refuse this release."
+              exit 1
+            fi
+            echo "::warning::ASC_RELEASE_SIGNING_KEY is not set; the release ZIP is not signed."
+            echo "sig=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/asc-signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in "$zip" -out "$RUNNER_TEMP/asc.sig.bin"
+          openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/asc-pub.pem"
+          openssl pkeyutl -verify -rawin -pubin -inkey "$RUNNER_TEMP/asc-pub.pem" -in "$zip" -sigfile "$RUNNER_TEMP/asc.sig.bin"
+          pub="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n')"
+          echo "Signing key (hex Ed25519 public key): $pub"
+          if [ -n "$pinned" ] && ! printf '%s\n' "$pinned" | grep -qxF "$pub"; then
+            echo "ASC_RELEASE_SIGNING_KEY does not match a key pinned in AI_Site_Connector_Updater::SIGNING_KEYS."
+            exit 1
+          fi
+          od -An -v -tx1 "$RUNNER_TEMP/asc.sig.bin" | tr -d ' \n' > "$zip.sig"
+          echo >> "$zip.sig"
+          echo "sig=$zip.sig" >> "$GITHUB_OUTPUT"
+
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ai-site-connector-v${{ steps.ver.outputs.version }}
           path: |
@@ -175,13 +199,14 @@ jobs:
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             build/ai-site-connector-v${{ steps.ver.outputs.version }}.zip
             build/ai-site-connector-v${{ steps.ver.outputs.version }}.zip.sha256
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip.sha256
+            ${{ steps.sign.outputs.sig }}
           body_path: build/release-notes.md
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -189,3 +214,34 @@ jobs:
           overwrite_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify-published:
+    name: Published release verification
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # A fresh checkout and rebuild must match the public bytes; an
+      # artifact passed from the publisher would not verify the tag.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Setup PHP for the actual updater parser
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: none
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rsync zip unzip
+
+      - name: Verify public metadata, checksums and rebuilt assets
+        run: python3 bin/verify-published-release.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_SHA"

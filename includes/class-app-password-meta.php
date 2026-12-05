@@ -19,7 +19,9 @@
  *       'expires_at'     => 1735689600,                 // unix ts, nullable
  *       'created_by'     => 7,                          // admin user id who minted
  *       'reminder_sent'  => false,                      // expiry reminder flag
- *       'usage_counters' => [ 'YYYY-MM-DD' => [ 'requests' => N, 'errors' => N, 'by_route' => [...] ] ],
+ *       'usage_counters' => [ 'YYYY-MM-DD' => [ 'requests' => N, 'errors' => N, 'by_route' => [...], 'by_tool' => [...],
+ *                             'latency' => [ 'ms' => N, 'n' => N, 'max' => N ], 'latency_by_route' => [...],
+ *                             'status' => [ '2xx' => N, ... ] ] ],
  *     ],
  *   ]
  *
@@ -307,8 +309,13 @@ class AI_Site_Connector_App_Password_Meta {
 	 * @param int            $requests Requests to add.
 	 * @param int            $errors   Of which failed (4xx/5xx).
 	 * @param array<string,int> $by_route Route => requests to add (routes are canonicalized).
+	 * @param array          $timing   Optional (FEAT-20): 'latency_by_route' => route =>
+	 *                                 array( ms, n, max ) — summed handler milliseconds, timed
+	 *                                 requests and slowest request — and 'status' => class
+	 *                                 ('2xx', '3xx', '4xx', '5xx') => requests.
+	 * @param array<array-key,int> $by_tool MCP tool name => calls to add (numeric-looking names arrive as int keys).
 	 */
-	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array() ) {
+	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array(), array $timing = array(), array $by_tool = array() ) {
 		$user_id  = (int) $user_id;
 		$uuid     = (string) $uuid;
 		$requests = max( 0, (int) $requests );
@@ -342,10 +349,76 @@ class AI_Site_Connector_App_Password_Meta {
 				}
 				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] += (int) $hits;
 			}
+			foreach ( $by_tool as $tool => $hits ) {
+				$tool = (string) $tool;
+				if ( ! preg_match( '/^[a-zA-Z0-9_.-]{1,128}$/D', $tool ) || (int) $hits <= 0 ) {
+					continue;
+				}
+				if ( ! isset( $extras['usage_counters'][ $day ]['by_tool'][ $tool ] ) ) {
+					$extras['usage_counters'][ $day ]['by_tool'][ $tool ] = 0;
+				}
+				$extras['usage_counters'][ $day ]['by_tool'][ $tool ] += (int) $hits;
+			}
+			$extras['usage_counters'][ $day ] = self::merge_timing( $extras['usage_counters'][ $day ], $timing );
 			self::set_extras( $user_id, $uuid, $extras );
 		} finally {
 			self::usage_unlock( $lock );
 		}
+	}
+
+	/**
+	 * Fold per-call latency and status counts into one day's counters.
+	 *
+	 * Day keys: 'latency' => array( ms, n, max ) over all timed requests,
+	 * 'latency_by_route' => route => array( ms, n, max ), and 'status' =>
+	 * class => requests.
+	 *
+	 * @param array $counters One day's counters.
+	 * @param array $timing   See add_usage().
+	 * @return array
+	 */
+	private static function merge_timing( array $counters, array $timing ) {
+		if ( ! empty( $timing['latency_by_route'] ) && is_array( $timing['latency_by_route'] ) ) {
+			foreach ( $timing['latency_by_route'] as $route => $lat ) {
+				$route_key = self::canonicalize_route( $route );
+				$n         = isset( $lat['n'] ) ? max( 0, (int) $lat['n'] ) : 0;
+				if ( '' === $route_key || 0 === $n ) {
+					continue;
+				}
+				$add = array(
+					'ms'  => isset( $lat['ms'] ) ? max( 0, (int) $lat['ms'] ) : 0,
+					'n'   => $n,
+					'max' => isset( $lat['max'] ) ? max( 0, (int) $lat['max'] ) : 0,
+				);
+				$counters['latency']                        = self::sum_latency( isset( $counters['latency'] ) ? $counters['latency'] : null, $add );
+				$counters['latency_by_route'][ $route_key ] = self::sum_latency( isset( $counters['latency_by_route'][ $route_key ] ) ? $counters['latency_by_route'][ $route_key ] : null, $add );
+			}
+		}
+		if ( ! empty( $timing['status'] ) && is_array( $timing['status'] ) ) {
+			foreach ( $timing['status'] as $class => $hits ) {
+				if ( ! in_array( $class, array( '1xx', '2xx', '3xx', '4xx', '5xx' ), true ) || (int) $hits <= 0 ) {
+					continue;
+				}
+				$counters['status'][ $class ] = ( isset( $counters['status'][ $class ] ) ? (int) $counters['status'][ $class ] : 0 ) + (int) $hits;
+			}
+		}
+		return $counters;
+	}
+
+	/**
+	 * Add one latency triple to another.
+	 *
+	 * @param mixed $cur Stored array( ms, n, max ) or null.
+	 * @param array $add Triple to add.
+	 * @return array{ms:int,n:int,max:int}
+	 */
+	private static function sum_latency( $cur, array $add ) {
+		$cur = is_array( $cur ) ? $cur : array();
+		return array(
+			'ms'  => ( isset( $cur['ms'] ) ? (int) $cur['ms'] : 0 ) + $add['ms'],
+			'n'   => ( isset( $cur['n'] ) ? (int) $cur['n'] : 0 ) + $add['n'],
+			'max' => max( isset( $cur['max'] ) ? (int) $cur['max'] : 0, $add['max'] ),
+		);
 	}
 
 	/**

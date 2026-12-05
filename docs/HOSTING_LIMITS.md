@@ -39,11 +39,15 @@ Start by reading your real limits: `GET /diagnostics/site-report` (MCP
 | `GET /content/broken-links` (`wp_broken_links`, `broken-links`) | `limit` posts, `max_links` links | 50 posts, 5,000 links | 200 posts, 5,000 links | Offline: no HTTP requests. A page stops early (`truncated: true`) when it reaches `max_links`; continue from `next_offset`/`next_after_id`. |
 | `GET /export/media-manifest` | `limit` attachments | 1,000 | 5,000 | `include_sha256=true` hashes each local file up to 200 MB; set it to `false` on large libraries or page with a small `limit`. |
 | `GET /export/bundle` (`wp_export_bundle`, `export`) | `max_items` per section | 1,000 | 5,000 | Runs every section in one request, and drives the duplicate scan for at most 20 calls or 20 seconds. On a large site use WP-CLI `export`, or request a few `sections` at a time. A section that fails is reported, not fatal. |
-| `GET /diagnostics/redirects` (`wp_redirects`, `redirects`) | `limit` redirects | 500 | 1,000 | |
+| `GET /diagnostics/redirects` (`wp_redirects`, `redirects`) | `limit` redirects | 500 | 1,000 | Use `after_id=0`, then `next_after_id`, to avoid total counts and deep OFFSET scans on plugin tables. |
+| `GET /diagnostics/audit-log` (`wp_audit_log`, `audit-log`) | `limit` rows | 50 | 200 | Indexed filters (`tool`, `action`, `status`, `actor`, `since`); `search` is a `LIKE` scan, so narrow it with `since` on large logs. |
 | `GET /diagnostics/page-builder` | `post_ids` | — | 100 | |
 | `GET /terms` (`wp_list_terms`, `terms`) | `limit` terms | 100 | 500 | |
 | `POST /content/update` | text fields | — | 1 MB each | `text_diff` previews skip sides over 200 KB and stop after 400 lines. Each post keeps its 10 newest snapshots. |
 | `POST /media/sideload` (`wp_upload_media`) | download size, time | `wp_max_upload_size()` | filter | 30 s per hop, at most 5 redirects; private, loopback and metadata addresses are refused. |
+| `POST /media/upload` (`wp_upload_media_inline`) | decoded size | `wp_max_upload_size()` | `ai_site_connector_sideload_max_bytes` | The base64 length is checked before decoding. The request body also has to fit the server's POST limits (`post_max_size`, proxy body limits); base64 adds a third. |
+| `POST /media/metadata` (`wp_update_media_metadata`) | items per call | 100 | — | Dry run by default. |
+| Admin "Export to disk" (media manifest) | items, time | 50 000 items, 20 s | `ai_site_connector_media_export_max_items` | Walks every page; a stop at either limit is reported as a partial export with the `after_id` to resume from. |
 | `POST /cache/purge` (`wp_purge_cache`) | Cloudflare API call | — | 12 s | Skip a slow layer with e.g. `cloudflare=false`. |
 
 ## Filters

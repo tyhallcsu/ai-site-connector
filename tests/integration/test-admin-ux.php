@@ -223,3 +223,60 @@ asc_it(
 		asc_assert( false !== strpos( $html, 'Expires soon' ), 'expiring password not flagged' );
 	}
 );
+
+asc_it(
+	'admin ux: the connection-pack flash is stored encrypted and still renders once (UX-19, SEC-11)',
+	function () {
+		$key   = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+		$extra = array(
+			'connection_pack' => array(
+				'username'             => 'asc_it_flash_user',
+				'application_password' => 'TEST_FAKE_KEY',
+			),
+		);
+		AI_Site_Connector_Admin_Page::flash_public( 'Application Password generated.', 'success', $extra );
+		$stored = get_transient( $key );
+		asc_assert( is_array( $stored ) && ! isset( $stored['extra'] ) && ! empty( $stored['extra_sealed'] ), 'flash extras are not sealed' );
+		asc_assert( false === strpos( serialize( $stored ), 'TEST_FAKE_KEY' ), 'plaintext password in the flash transient' );
+
+		$html = asc_it_render_admin_tab( 'docs' );
+		asc_assert( false !== strpos( $html, 'TEST_FAKE_KEY' ), 'pack not rendered after the redirect' );
+		asc_assert( false === get_transient( $key ), 'flash survived its first render' );
+	}
+);
+
+asc_it(
+	'admin ux: audit times and Since/Until days use the site timezone (UX-22)',
+	function () {
+		$old_tz = get_option( 'timezone_string' );
+		update_option( 'timezone_string', 'Pacific/Kiritimati' ); // UTC+14: the local day differs from the UTC day.
+		$marker = 'asc_it_ux22_' . strtolower( wp_generate_password( 6, false ) );
+		AI_Site_Connector_Audit_Log::record( $marker, array( 'message' => 'UX-22 fixture' ) );
+		$today_local = wp_date( 'Y-m-d' );
+		$_GET['filter_action'] = $marker;
+		$_GET['filter_since']  = $today_local;
+		$_GET['filter_until']  = $today_local;
+		try {
+			$html = asc_it_render_admin_tab( 'audit' );
+		} finally {
+			unset( $_GET['filter_action'], $_GET['filter_since'], $_GET['filter_until'] );
+			update_option( 'timezone_string', $old_tz );
+		}
+		asc_assert( false !== strpos( $html, '<code>' . $marker . '</code>' ), 'a row from today (site time) is missing from today\'s Since/Until filter' );
+		asc_assert( false !== strpos( $html, 'Pacific/Kiritimati' ), 'site timezone not named on the audit screen' );
+		asc_assert( false === strpos( $html, ' UTC</td>' ), 'audit rows still print raw UTC' );
+		asc_assert( 1 === preg_match( '#<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"#', $html ), 'audit rows lack a machine-readable UTC datetime' );
+	}
+);
+
+asc_it(
+	'admin ux: grouped tab nav marks only the current tab with aria-current (UX-26)',
+	function () {
+		$html = asc_it_render_admin_tab( 'audit' );
+		asc_assert( false !== strpos( $html, '<nav class="nav-tab-wrapper asc-nav"' ), 'tab nav is not a nav landmark' );
+		asc_assert( false === strpos( $html, '<h2 class="nav-tab-wrapper">' ), 'old h2 tab strip still rendered' );
+		asc_assert_same( 1, substr_count( $html, 'aria-current="page"' ), 'exactly one tab should carry aria-current' );
+		asc_assert( 1 === preg_match( '#<a href="[^"]*tab=audit[^"]*" class="nav-tab nav-tab-active" aria-current="page">#', $html ), 'Audit Log tab is not the current page' );
+		asc_assert_same( 3, substr_count( $html, 'class="asc-nav-group"' ), 'expected three labelled tab groups' );
+	}
+);

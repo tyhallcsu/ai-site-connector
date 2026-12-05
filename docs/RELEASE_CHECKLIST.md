@@ -39,8 +39,11 @@ git push origin vX.Y.Z
 
 Tag a resolved SHA on `main`, never a feature branch. Pre-releases use a
 hyphenated tag (`vX.Y.Z-rc.1`) and are published with `prerelease: true`;
-the plugin's updater only offers them when the prerelease channel is enabled
-(stable sites read `/releases/latest`, which excludes pre-releases).
+the plugin's updater only offers them when the prerelease channel is enabled.
+The updater reads the newest 20 releases, skips drafts, pre-releases (unless
+opted in) and withdrawn releases, and offers the highest remaining version.
+Sites can hold back with `AI_SITE_CONNECTOR_UPDATE_PIN` (a version line) and
+`AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS` (a soak window).
 
 The workflow then refuses to publish unless: version fields equal the tag,
 the tag is on `main`, the required CI checks succeeded for that SHA, and no
@@ -51,6 +54,42 @@ WordPress.org variant `ai-site-connector-wporg-vX.Y.Z.zip` + `.zip.sha256`
 The updater installs only `ai-site-connector-vX.Y.Z.zip`, and only when it
 matches its published `.sha256`; a release without that checksum is never
 installed.
+
+### Release signing (OPS-01)
+
+When the repository secret `ASC_RELEASE_SIGNING_KEY` holds an Ed25519
+private key (PEM), the workflow also attaches
+`ai-site-connector-vX.Y.Z.zip.sig`: a hex Ed25519 signature over the ZIP
+bytes. The updater checks it only against the public keys pinned in
+`AI_Site_Connector_Updater::SIGNING_KEYS`; while that list is empty, sites
+install on the SHA-256 checksum alone. Once a key is pinned, sites running
+that version refuse any later package without a valid signature, and the
+workflow refuses to publish without a matching secret.
+
+Create and pin a key (offline machine; keep the private key in a password
+manager, never in the repository):
+
+```bash
+openssl genpkey -algorithm ed25519 -out asc-release-signing.pem
+openssl pkey -in asc-release-signing.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'   # public key (hex)
+gh secret set ASC_RELEASE_SIGNING_KEY -R tyhallcsu/ai-site-connector < asc-release-signing.pem
+```
+
+Then add the hex public key to `SIGNING_KEYS` in a normal PR and release
+it. To rotate, pin the new key beside the old one, release, switch the
+secret, release again, and only then drop the old key. Losing the private
+key with no second key pinned means sites on a pinned version can no longer
+update in place: they need a manual install (docs/RECOVERY.md).
+
+Verify a published signature:
+
+```bash
+printf '%s' "<hex public key>" | xxd -r -p > pub.raw
+# Wrap the raw key as SubjectPublicKeyInfo DER for openssl:
+( printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; cat pub.raw ) > pub.der
+xxd -r -p ai-site-connector-vX.Y.Z.zip.sig > sig.bin
+openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey pub.der -in ai-site-connector-vX.Y.Z.zip -sigfile sig.bin
+```
 
 ## 3. Verify the published release
 
@@ -75,6 +114,50 @@ unzip -p ai-site-connector-vX.Y.Z.zip ai-site-connector/ai-site-connector.php | 
 
 Never force-move a published tag or replace a release asset with different
 code. If something is wrong, ship `X.Y.(Z+1)`.
+
+## 4. Withdraw ("yank") a broken release
+
+Use this when a published release breaks sites. It stops the release from
+spreading and tells the sites already running it. It never deletes the tag
+or its assets: sites and agencies may still need the files to diagnose or
+roll back.
+
+1. **Stop the spread.** Add this line to the release notes on GitHub
+   (Releases → vX.Y.Z → Edit), keeping the rest of the notes:
+
+   ```
+   ai-site-connector: withdrawn <one-line reason>
+   ```
+
+   or from a terminal:
+
+   ```bash
+   gh release view vX.Y.Z -R tyhallcsu/ai-site-connector --json body --jq .body > /tmp/notes.md
+   printf '\n\nai-site-connector: withdrawn <one-line reason>\n' >> /tmp/notes.md
+   gh release edit vX.Y.Z -R tyhallcsu/ai-site-connector --notes-file /tmp/notes.md
+   ```
+
+   Sites pick this up at their next check (at most 6 hours, or at once
+   with **Check for updates now**). From then on the updater never offers
+   vX.Y.Z and offers the highest release that is not withdrawn instead.
+   Do **not** turn the release into a draft or delete it: a draft disappears
+   from the API, so the sites running it would never learn it was withdrawn.
+   The line may also be wrapped in an HTML comment
+   (`<!-- ai-site-connector: withdrawn <reason> -->`) to hide it from the
+   rendered notes.
+2. **Tell the sites running it.** Those sites show "Withdrawn by the
+   maintainer" with the reason on the Updates card and the Installed
+   Plugins row, pointing the operator to update or roll back.
+3. **Fix forward.** Ship `X.Y.(Z+1)` with the fix (or a revert) through the
+   normal release-prep PR. Sites on the withdrawn version receive it as an
+   ordinary update. The updater never offers a downgrade on its own; until
+   the fix ships, operators roll back with the **Rollback** button or the
+   out-of-band steps in [`docs/RECOVERY.md`](RECOVERY.md).
+4. Record the withdrawal, its reason and the fix release in
+   `docs/development/WORK_LOG.md`, `handoff.md` and `CHANGELOG.md`, and
+   comment on the related issues.
+
+To un-withdraw a release, delete the line from its notes.
 
 Publishing a release does not install it anywhere; updating live sites is a
 separate, explicitly authorised step.

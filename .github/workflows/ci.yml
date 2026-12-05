@@ -23,10 +23,10 @@ jobs:
       matrix:
         php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
@@ -50,10 +50,10 @@ jobs:
     name: Composer and PHPCS
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
           coverage: none
@@ -65,7 +65,7 @@ jobs:
 
       # Cache downloads only; install still resolves and validates dependencies.
       - name: Cache Composer downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
           key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
@@ -97,10 +97,10 @@ jobs:
     name: PHPStan (level 5)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
           coverage: none
@@ -108,7 +108,7 @@ jobs:
 
       # Cache downloads only; install still resolves and validates dependencies.
       - name: Cache Composer downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
           key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
@@ -128,10 +128,10 @@ jobs:
       matrix:
         php: ['7.4', '8.1', '8.4', '8.5']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
@@ -140,7 +140,7 @@ jobs:
 
       # Cache downloads only; install still resolves and validates dependencies.
       - name: Cache Composer downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
           key: ${{ runner.os }}-composer-${{ matrix.php }}-${{ hashFiles('composer.json') }}
@@ -161,9 +161,9 @@ jobs:
     name: Plugin structure
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -237,7 +237,7 @@ jobs:
     name: JS and SVG assets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install SVG tools
         run: |
@@ -271,7 +271,7 @@ jobs:
     name: Dangerous-pattern grep
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Forbidden functions and credential patterns
         run: tests/security-grep.sh
@@ -280,7 +280,7 @@ jobs:
     name: Release ZIP smoke test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install packaging tools
         run: |
@@ -323,10 +323,10 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
           extensions: mysqli
@@ -365,7 +365,7 @@ jobs:
 
       - name: Upload Plugin Check report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: plugin-check-results
           path: ${{ runner.temp }}/plugin-check-results.txt
@@ -391,7 +391,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # WP-CLI caches immutable core archives by resolved version. Never cache
       # installed sites, wp-config.php, database files or credentials.
@@ -400,14 +400,14 @@ jobs:
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Cache WordPress core downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
           key: ${{ runner.os }}-wp-core-latest-${{ steps.wp-cache-date.outputs.day }}
           restore-keys: ${{ runner.os }}-wp-core-latest-
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
           coverage: none
@@ -463,7 +463,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # WP-CLI caches immutable core archives by resolved version. Never cache
       # installed sites, wp-config.php, database files or credentials.
@@ -472,14 +472,14 @@ jobs:
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Cache WordPress core downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
           key: ${{ runner.os }}-wp-core-latest-${{ steps.wp-cache-date.outputs.day }}
           restore-keys: ${{ runner.os }}-wp-core-latest-
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
@@ -496,7 +496,7 @@ jobs:
           chmod +x /tmp/wp
           sudo mv /tmp/wp /usr/local/bin/wp
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -550,7 +550,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # WP-CLI caches immutable core archives by resolved version. Never cache
       # installed sites, wp-config.php, database files or credentials.
@@ -559,14 +559,14 @@ jobs:
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Cache WordPress core downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
           key: ${{ runner.os }}-wp-core-${{ matrix.wp }}-${{ steps.wp-cache-date.outputs.day }}
           restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp }}-
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php }}
           coverage: none
@@ -614,7 +614,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # WP-CLI caches immutable core archives by resolved version. Never cache
       # installed sites, wp-config.php, database files or credentials.
@@ -623,14 +623,14 @@ jobs:
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Cache WordPress core downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
           key: ${{ runner.os }}-wp-core-latest-${{ steps.wp-cache-date.outputs.day }}
           restore-keys: ${{ runner.os }}-wp-core-latest-
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
           coverage: none

@@ -39,6 +39,12 @@ class AI_Site_Connector_Permissions {
 		// whenever XMLRPC_REQUEST or REST_REQUEST is set), where
 		// rest_pre_dispatch never runs. Enforce the per-password extras there.
 		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'enforce_app_password_extras_outside_rest' ), 10, 4 );
+		// Core's batch route (POST /batch/v1) runs rest_pre_dispatch once per
+		// sub-request but hands a WP_Error from it to rest_post_dispatch
+		// unconverted, where core's own rest_send_allow_header() calls a
+		// response method on it and fatals. Convert first so a denied
+		// sub-request comes back as its own 4xx envelope (SEC-31).
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'error_to_rest_response' ), PHP_INT_MIN, 1 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 	}
 
@@ -207,6 +213,34 @@ class AI_Site_Connector_Permissions {
 			'ai_site_connector_disabled',
 			__( 'AI Site Connector is disabled on this site by an administrator.', 'ai-site-connector' ),
 			array( 'status' => 503 )
+		);
+	}
+
+	/**
+	 * rest_post_dispatch filter: turn a WP_Error into the WP_REST_Response
+	 * core's dispatch() would have built from it. Outside the batch route
+	 * the value is always a response already, so this changes nothing.
+	 *
+	 * @param mixed $result Response, or a WP_Error from a batch sub-request's rest_pre_dispatch.
+	 * @return mixed
+	 */
+	public static function error_to_rest_response( $result ) {
+		if ( ! is_wp_error( $result ) ) {
+			return $result;
+		}
+		if ( function_exists( 'rest_convert_error_to_response' ) ) {
+			return rest_convert_error_to_response( $result );
+		}
+		// WordPress 5.6 has no public converter; mirror its error envelope.
+		$data   = $result->get_error_data();
+		$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 500;
+		return new WP_REST_Response(
+			array(
+				'code'    => $result->get_error_code(),
+				'message' => $result->get_error_message(),
+				'data'    => $data,
+			),
+			$status
 		);
 	}
 

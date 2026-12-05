@@ -134,17 +134,17 @@
       "file": "includes/class-diagnostics.php",
       "type": "WARNING",
       "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $table used in $wpdb->get_results()\\n$table assigned unsafely at line <n>.",
-      "count": 3,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
+      "message": "Unescaped parameter $columns used in $wpdb->get_results()\\n$columns used without escaping.",
+      "count": 2,
+      "reason": "Main #210 moved the redirect-table queries into redirects_table_page(); $table is $wpdb->prefix plus a literal table name and $columns is a literal column list, so the SQL is not user-controlled. Re-baselined from PR #209 CI run 47559994801."
     },
     {
       "file": "includes/class-diagnostics.php",
       "type": "WARNING",
       "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $table used in $wpdb->get_var()\\n$table assigned unsafely at line <n>.",
-      "count": 3,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
+      "message": "Unescaped parameter $table used in $wpdb->get_var()",
+      "count": 2,
+      "reason": "Main #210 moved the redirect-table queries into redirects_table_page(); $table is $wpdb->prefix plus a literal table name and $columns is a literal column list, so the SQL is not user-controlled. Re-baselined from PR #209 CI run 47559994801."
     },
     {
       "file": "includes/class-export.php",

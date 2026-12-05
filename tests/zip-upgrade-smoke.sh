@@ -11,6 +11,7 @@
 # --wporg) is also installed clean and must work without the self-updater.
 set -Eeuo pipefail
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NEW_ZIP="${1:?usage: tests/zip-upgrade-smoke.sh <new-zip> [previous-version]}"
 PREV_VERSION="${2:-}"
 REPO="${GITHUB_REPOSITORY:-tyhallcsu/ai-site-connector}"
@@ -135,6 +136,19 @@ assert_active_version "$NEW_VERSION"
 wp_cli user get zip-smoke-agent --field=user_login >/dev/null || { echo "AI user lost on upgrade" >&2; exit 1; }
 after_rows="$(wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log" --skip-column-names)"
 [ "${after_rows:-0}" -ge "${before_rows:-0}" ] || { echo "audit log rows lost on upgrade ($before_rows -> $after_rows)" >&2; exit 1; }
+
+# Exercise the migrated database/options against the installed release bytes.
+# The ZIP intentionally excludes tests. Add only the test harness so relative
+# references (including uninstall.php) still resolve to the installed plugin.
+log "Checking MCP and the integration suite after the previous-release upgrade."
+wp_cli ai-connector mcp-self-test --user=admin --format=json | jq -e '.overall != "fail"' >/dev/null \
+	|| { echo "mcp-self-test failed after upgrade" >&2; exit 1; }
+UPGRADED_PLUGIN="$WORK/wp/wp-content/plugins/ai-site-connector"
+mkdir -p "$UPGRADED_PLUGIN/tests"
+cp -R "$ROOT_DIR/tests/integration" "$UPGRADED_PLUGIN/tests/integration"
+wp_cli eval-file "$UPGRADED_PLUGIN/tests/integration/run.php" --user=admin
+rm -rf "$UPGRADED_PLUGIN/tests"
+assert_active_version "$NEW_VERSION"
 
 # In-plugin "Update now" (admin-post handle_run_update) on a single site:
 # the plugin must come back active after the swap (#44), and the

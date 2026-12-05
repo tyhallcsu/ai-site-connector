@@ -1383,6 +1383,29 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
+	 * Which of the actor's Application Passwords an audit row came from
+	 * (SEC-30): its name when it still exists, otherwise the first 8
+	 * characters of the UUID (revoked or rotated credentials).
+	 *
+	 * @param int    $user_id Actor.
+	 * @param string $uuid    Recorded app_password_uuid; '' when not an Application Password.
+	 * @return string '' when the row has no credential.
+	 */
+	public static function audit_credential_label( $user_id, $uuid ) {
+		$uuid = (string) $uuid;
+		if ( '' === $uuid ) {
+			return '';
+		}
+		if ( $user_id > 0 && class_exists( 'WP_Application_Passwords' ) ) {
+			$item = WP_Application_Passwords::get_user_application_password( (int) $user_id, $uuid );
+			if ( is_array( $item ) && ! empty( $item['name'] ) ) {
+				return (string) $item['name'];
+			}
+		}
+		return substr( $uuid, 0, 8 );
+	}
+
+	/**
 	 * Print a short list with a "+N more" tail; the full list is in the title.
 	 *
 	 * @param string[] $items Items.
@@ -2217,6 +2240,7 @@ class AI_Site_Connector_Admin_Page {
 					<?php foreach ( $rows as $r ) : ?>
 						<?php
 						$actor_user  = $r->actor_user_id ? get_userdata( $r->actor_user_id ) : null;
+						$credential  = self::audit_credential_label( (int) $r->actor_user_id, isset( $r->app_password_uuid ) ? (string) $r->app_password_uuid : '' );
 						$summary     = '' !== (string) ( isset( $r->summary ) ? $r->summary : '' ) ? $r->summary : $r->message;
 						$target_lbl  = '';
 						if ( ! empty( $r->target_type ) && ! empty( $r->target_id ) ) {
@@ -2231,7 +2255,7 @@ class AI_Site_Connector_Admin_Page {
 							<td><code><?php echo esc_html( $r->action ); ?></code></td>
 							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
 							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
-							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?></td>
+							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?><?php echo $credential ? '<br /><code>' . esc_html( $credential ) . '</code>' : ''; ?></td>
 							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
 							<td><?php echo esc_html( $summary ); ?></td>
 						</tr>

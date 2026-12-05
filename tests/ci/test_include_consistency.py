@@ -41,6 +41,21 @@ class IncludeConsistencyTest(unittest.TestCase):
         self.main.write_text("<?php\n// " + self.statement)
         self.assertNotEqual(0, self.check().returncode)
 
+    def test_block_commented_require_does_not_cover_a_file(self):
+        self.main.write_text("<?php\n/*\n" + self.statement + "*/\n")
+        self.assertNotEqual(0, self.check().returncode)
+
+    def test_require_inside_a_string_does_not_cover_a_file(self):
+        self.main.write_text('<?php\n$example = "\n' + self.statement + '";\n')
+        self.assertNotEqual(0, self.check().returncode)
+
+    def test_multiline_require_with_comments_is_counted(self):
+        self.main.write_text(
+            "<?php\nrequire_once /* implementation */\nAI_SITE_CONNECTOR_DIR\n"
+            ". 'includes/class-example.php';\n"
+        )
+        self.assertEqual(0, self.check().returncode)
+
     def test_duplicate_require_fails(self):
         self.main.write_text("<?php\n" + self.statement * 2)
         self.assertNotEqual(0, self.check().returncode)

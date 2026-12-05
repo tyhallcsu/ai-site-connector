@@ -1532,11 +1532,6 @@ class AI_Site_Connector_Admin_Page {
 						var picker = row.querySelector('.asc-try-method');
 						var method = picker ? picker.value : 'GET';
 						var confirmWrite = method !== 'GET';
-						// Non-GET requests run a real action as this admin: ask first (UX-04).
-						if (confirmWrite && ! window.confirm(confirmText.replace('%1$s', method).replace('%2$s', route))) {
-							return;
-						}
-
 						var params = {};
 						var missing = '';
 						row.querySelectorAll('.asc-try-param').forEach(function (input) {
@@ -1551,6 +1546,10 @@ class AI_Site_Connector_Admin_Page {
 							return;
 						}
 						var bodyText = document.getElementById('asc-try-body').value.trim();
+						// Non-GET requests run a real action as this admin: ask first (UX-04).
+						if (confirmWrite && ! window.confirm(confirmText.replace('%1$s', method).replace('%2$s', route))) {
+							return;
+						}
 
 						var meta = document.getElementById('asc-try-it-meta');
 						var body = document.getElementById('asc-try-it-body');

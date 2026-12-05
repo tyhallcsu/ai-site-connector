@@ -90,11 +90,6 @@
   ],
   "questions": [
     {
-      "id": "Q2",
-      "q": "Ship SEC-01 (App Password mint/rotate/revoke without edit_user on the target) and SEC-02 (sideload SSRF via redirects) as an immediate v0.14.1 hotfix before anything else?",
-      "suggest": "Yes. Both are small and security-relevant."
-    },
-    {
       "id": "Q3",
       "q": "Distribution: target the WordPress.org plugin directory, or stay GitHub-distributed? The bundled self-updater and the daily GitHub call are not allowed in the directory.",
       "suggest": "Stay on GitHub for now; keep DIST items unstarred until you decide."
@@ -103,11 +98,6 @@
       "id": "Q4",
       "q": "/refresh-client-context: this plugin repo is public and has no client sync config. Which client's texts/calls (if any) should feed it?",
       "suggest": "None. Client trails belong in the private client repos."
-    },
-    {
-      "id": "Q5",
-      "q": "Every merge needs a 'subagent review' pass. Keep that gate for docs-only PRs like this dashboard?",
-      "suggest": "Keep it; one short review lane per PR."
     },
     {
       "id": "Q6",

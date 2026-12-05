@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 08:14 MST",
+  "updated": "2026-12-05 09:06 MST",
   "state": "v0.15.0 released (verified: latest, ZIP + .sha256 for GitHub and WP.org builds). Round 2: 4 review lanes found 111 new items; with 75 leftovers that is 186 open, top 100 starred and running in 13 lanes (9 Claude, 4 Codex).",
   "lanes": [
     {
@@ -42,8 +42,8 @@
       "id": "asc2-security",
       "what": "Round 2: Kill switch on all auth paths, permissions, proxies, rate limits (SEC2-01, FEAT-01, SEC2-09, SEC2-04, SEC2-25, SEC-19, SEC-18, SEC2-12)",
       "account": "Claude worker",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #204 merged (2491ad3); all done"
     },
     {
       "id": "asc2-webhook",
@@ -250,7 +250,7 @@
       "value": 5,
       "evidence": "includes/class-permissions.php:201-217 (disabled gate only matches plugin namespace); is_read_only() only consulted in can()/gate_reason(); docs/SECURITY_MODEL.md:42 admits read-only is not universal",
       "why": "An operator who hits 'disable' or read-only during an incident still has an AI credential that can create, edit and upload through core REST and XML-RPC; offer an opt-in (default on for AI Operator users and plugin-minted passwords) that applies both switches in maybe_enforce_app_password_extras and wp_authenticate_application_password_errors.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 8,
       "score": 55,
@@ -266,7 +266,7 @@
       "value": 4,
       "evidence": "class-permissions.php:108-121 define both; grep shows no require_permission/can() call for TOOL_UPDATE_OPTIONS or TOOL_DESTRUCTIVE_OPERATION anywhere in includes/",
       "why": "Admins see toggles that change nothing; either mark them 'reserved' in the UI or gate the upcoming trash/options tools on them.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 9,
       "score": 54,
@@ -538,7 +538,7 @@
       "value": 4,
       "evidence": "includes/class-url-guard.php:330-343 pins only via the http_api_curl action; nothing checks the transport or WP_PROXY_HOST, and dns_get_record (line 193) skips /etc/hosts while fsockopen honours it",
       "why": "On hosts without ext-curl, or with a proxy configured, DNS-rebinding protection (SEC-03) is gone with no signal. Fail closed, or connect by IP with a Host header, when the request will not go through cURL directly.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 26,
       "score": 39,
@@ -906,7 +906,7 @@
       "value": 3,
       "evidence": "includes/class-permissions.php:574-577 returns the rightmost XFF hop without checking that REMOTE_ADDR is a proxy",
       "why": "If the origin IP is reachable, an attacker with a leaked password sends X-Forwarded-For set to an allowed IP and bypasses the per-password allowlist. Warn in diagnostics and recommend, or require, a named proxy list.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 49,
       "score": 33,
@@ -1082,7 +1082,7 @@
       "value": 3,
       "evidence": "Permissions::denied (class-permissions.php:466) and route_scope_denied record a row per request; maybe_enqueue schedules a cron event per row (class-audit-webhook.php:116); mcp_tool_called logged on every call",
       "why": "Any logged-in user can flood the audit table, the cron option and the webhook receiver; there is no rate limiting anywhere in includes/.",
-      "status": "running",
+      "status": "done",
       "rank": 60,
       "score": 28,
       "star": true,
@@ -1098,7 +1098,7 @@
       "value": 3,
       "evidence": "grep rate_limit/throttle/429 in includes/ finds only updater",
       "why": "A leaked agent credential can run expensive endpoints (media duplicates hashing, broken-link scans, bundles) without limit.",
-      "status": "running",
+      "status": "done",
       "rank": 61,
       "score": 28,
       "star": true,
@@ -1162,7 +1162,7 @@
       "value": 3,
       "evidence": "tests/phpunit/test-class-url-guard-fetch.php exercises current_pin()/pin_curl_handle with stubs; no integration test that http_api_curl fires under WP 6.2+ Requests 2, or covering a non-cURL transport",
       "why": "The DNS-rebinding fix depends on a core hook firing; a WordPress or Requests change could silently disable it.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 65,
       "score": 28,
@@ -1690,7 +1690,7 @@
       "value": 3,
       "evidence": "includes/class-export.php:207-211 passes (array)$args['post_types'] straight to get_posts; REST arg at class-rest-controller.php:1080 has no enum or validation",
       "why": "An agent can list titles and metadata of wp_block, wp_template, wp_navigation, customize_changeset and similar types. Restrict to show_in_rest content types, as content inventory does.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 98,
       "score": 23,
@@ -4775,6 +4775,11 @@
       "when": "2026-12-05",
       "what": "Round 2 review: 4 read-only lanes (SEC2, FEAT, QUAL, OPS) → 111 new items; 2 duplicates; top 100 of 186 open starred; 13 lanes launched.",
       "evidence": "progress.json backlog round=2"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #204 merged: Security lane 2: kill switch on all auth paths, permissions, proxies, rate limits (SEC2-01, FEAT-01, SEC2-09, SEC2-04, SEC2-25, SEC-19, SEC-18, SEC2-12)",
+      "evidence": "merge 2491ad3 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

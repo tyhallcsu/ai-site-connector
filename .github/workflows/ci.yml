@@ -275,6 +275,9 @@ jobs:
     name: Official Plugin Check
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Report-only for the GitHub build, which intentionally ships a self-updater.
+    # Make this blocking and add it to CI gate once the DIST-03 WP.org variant exists.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -288,11 +291,62 @@ jobs:
 
       # Check exactly the shipped files, including all default PCP checks.
       - name: Run official WordPress Plugin Check
+        id: plugin-check
+        continue-on-error: true
         uses: wordpress/plugin-check-action@v1
         with:
           build-dir: ./build/ai-site-connector
           # Results stay in check annotations; the workflow has read-only access.
           repo-token: ''
+
+      # The action uploads plugin-check-results even when it reports findings.
+      - name: Summarize Plugin Check findings
+        if: always()
+        env:
+          PLUGIN_CHECK_OUTCOME: ${{ steps.plugin-check.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          outcome = os.environ['PLUGIN_CHECK_OUTCOME']
+          report = Path(os.environ['RUNNER_TEMP']) / 'plugin-check-results.txt'
+          summary = [
+              '## Official Plugin Check (report-only)',
+              '',
+              'The GitHub build includes its self-updater. This check becomes blocking '
+              'once the DIST-03 WordPress.org build variant exists.',
+              '',
+              f'Action outcome: `{outcome}`. Full results: `plugin-check-results` artifact.',
+              '',
+          ]
+          try:
+              # PCP emits a FILE header followed by one JSON array per file.
+              findings = [
+                  finding
+                  for line in report.read_text().splitlines()
+                  if line.lstrip().startswith('[')
+                  for finding in json.loads(line)
+              ]
+              if not findings and outcome != 'success':
+                  raise ValueError('the check did not complete with usable results')
+              totals = Counter(finding['type'] for finding in findings)
+              counts = Counter((finding['type'], finding['code']) for finding in findings)
+              summary += [
+                  f"**Errors: {totals['ERROR']} · Warnings: {totals['WARNING']}**",
+                  '',
+                  '| Type | Code | Count |',
+                  '| --- | --- | ---: |',
+              ]
+              summary += [f'| {kind} | `{code}` | {count} |'
+                          for (kind, code), count in sorted(counts.items())]
+          except (OSError, ValueError, KeyError, TypeError) as error:
+              summary.append(f'**Counts unavailable:** {error}. Inspect the action logs.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+              output.write('\n'.join(summary) + '\n')
+          PY
 
   zip-install-upgrade:
     # Installs the built ZIP into a fresh site, then upgrades the previous
@@ -527,8 +581,9 @@ jobs:
           wp plugin list --path="$WP_DIR" --fields=name,status --format=csv | grep -x 'ai-site-connector,active-network'
 
   # The one check `main` requires (#99): it passes only when every job listed
-  # in `needs` succeeded. Add new jobs to `needs`; matrix entries and new jobs
-  # need no settings change. It runs even when a job fails or is cancelled,
+  # in `needs` succeeded. Add blocking jobs to `needs`; Plugin Check is report-only
+  # until the DIST-03 WP.org build exists. Matrix entries need no settings change.
+  # It runs even when a job fails or is cancelled,
   # and then fails itself. That includes every WP compat row (#170).
   ci-gate:
     name: CI gate
@@ -542,7 +597,6 @@ jobs:
       - assets
       - security-grep
       - package-smoke
-      - plugin-check
       - zip-install-upgrade
       - wordpress-runtime
       - wordpress-version-compat

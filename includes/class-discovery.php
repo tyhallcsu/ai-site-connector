@@ -6,6 +6,16 @@
  * OpenAPI URL, and supported auth methods without trial-and-error
  * probing. Modeled on the OAuth well-known pattern.
  *
+ * Also serves OAuth 2.0 Protected Resource Metadata (RFC 9728) at
+ * /.well-known/oauth-protected-resource[/<resource path>] for the MCP
+ * endpoint, but only when an OAuth authorization server is configured
+ * (API-29). This plugin is not an authorization server: an OAuth server
+ * plugin (or an external identity provider) must issue the tokens and
+ * authenticate Bearer requests through WordPress's determine_current_user.
+ * Configure the issuer URL(s) with the AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS
+ * constant (comma-separated) or the ai_site_connector_oauth_authorization_servers
+ * filter.
+ *
  * Disable via constant AI_SITE_CONNECTOR_DISCOVERY_DISABLE.
  *
  * @package AI_Site_Connector
@@ -19,6 +29,9 @@ class AI_Site_Connector_Discovery {
 
 	const QUERY_VAR = 'ai_site_connector_wellknown';
 
+	/** RFC 9728 well-known path prefix. */
+	const PROTECTED_RESOURCE_PATH = '/.well-known/oauth-protected-resource';
+
 	public static function register_hooks() {
 		if ( defined( 'AI_SITE_CONNECTOR_DISCOVERY_DISABLE' ) && AI_SITE_CONNECTOR_DISCOVERY_DISABLE ) {
 			return;
@@ -26,6 +39,158 @@ class AI_Site_Connector_Discovery {
 		add_action( 'init', array( __CLASS__, 'register_rewrite' ) );
 		add_filter( 'query_vars', array( __CLASS__, 'register_query_var' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_serve' ) );
+		// No rewrite rule: matched on the raw path so upgrades need no flush
+		// and it answers before WordPress resolves a query.
+		add_action( 'parse_request', array( __CLASS__, 'maybe_serve_protected_resource' ), 0 );
+	}
+
+	/**
+	 * OAuth authorization server issuer URLs that protect the MCP endpoint.
+	 * Empty (the default) means Application Passwords only.
+	 *
+	 * @return string[] Absolute https:// issuer URLs (http:// only for localhost).
+	 */
+	public static function oauth_authorization_servers() {
+		$servers = array();
+		if ( defined( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS' ) && is_string( AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS ) ) {
+			$servers = explode( ',', AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS );
+		}
+		/**
+		 * OAuth 2.0 authorization servers (issuer URLs) whose access tokens
+		 * this site accepts for the MCP endpoint. Return the issuer(s) of the
+		 * OAuth server plugin or identity provider that authenticates Bearer
+		 * tokens on this site. The connector advertises them; it does not
+		 * validate tokens itself.
+		 *
+		 * @param string[] $servers Issuer URLs.
+		 */
+		$servers = apply_filters( 'ai_site_connector_oauth_authorization_servers', $servers );
+		$out     = array();
+		foreach ( (array) $servers as $server ) {
+			$server = is_string( $server ) ? trim( $server ) : '';
+			if ( self::is_valid_issuer( $server ) && ! in_array( $server, $out, true ) ) {
+				$out[] = $server;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * RFC 8414 issuers: https, no query or fragment. http is accepted only
+	 * for a loopback host (local development).
+	 */
+	private static function is_valid_issuer( $url ) {
+		$parts = '' === $url ? false : wp_parse_url( $url );
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) || isset( $parts['query'] ) || isset( $parts['fragment'] ) ) {
+			return false;
+		}
+		$scheme = strtolower( $parts['scheme'] );
+		if ( 'https' === $scheme ) {
+			return true;
+		}
+		return 'http' === $scheme && in_array( strtolower( $parts['host'] ), array( 'localhost', '127.0.0.1', '[::1]' ), true );
+	}
+
+	/**
+	 * The MCP endpoint URL, the protected resource identifier.
+	 */
+	public static function mcp_resource_url() {
+		return rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
+	}
+
+	/**
+	 * RFC 9728 metadata URL for the MCP resource: the well-known prefix is
+	 * inserted between the host and the resource's path.
+	 */
+	public static function protected_resource_metadata_url() {
+		$resource = (string) wp_parse_url( self::mcp_resource_url(), PHP_URL_PATH );
+		return home_url( self::PROTECTED_RESOURCE_PATH . '/' . ltrim( $resource, '/' ) );
+	}
+
+	/**
+	 * RFC 9728 protected resource metadata, or null when no authorization
+	 * server is configured.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function protected_resource_metadata() {
+		$servers = self::oauth_authorization_servers();
+		if ( empty( $servers ) ) {
+			return null;
+		}
+		return array(
+			'resource'                 => self::mcp_resource_url(),
+			'authorization_servers'    => $servers,
+			'bearer_methods_supported' => array( 'header' ),
+			'resource_name'            => 'AI Site Connector MCP',
+			'resource_documentation'   => 'https://github.com/tyhallcsu/ai-site-connector/blob/main/docs/DISCOVERY.md',
+		);
+	}
+
+	/**
+	 * The WWW-Authenticate value for a 401 from the MCP endpoint: always the
+	 * Basic (Application Password) challenge, preceded by a Bearer challenge
+	 * pointing at the resource metadata when OAuth is configured (RFC 9728
+	 * section 5.1), so remote MCP clients can discover how to sign in.
+	 *
+	 * @return string
+	 */
+	public static function www_authenticate_header() {
+		$basic = 'Basic realm="' . self::quote( wp_parse_url( home_url(), PHP_URL_HOST ) ) . '", charset="UTF-8"';
+		$served = ! ( defined( 'AI_SITE_CONNECTOR_DISCOVERY_DISABLE' ) && AI_SITE_CONNECTOR_DISCOVERY_DISABLE );
+		if ( ! $served || empty( self::oauth_authorization_servers() ) ) {
+			return $basic;
+		}
+		return 'Bearer resource_metadata="' . self::quote( self::protected_resource_metadata_url() ) . '", ' . $basic;
+	}
+
+	/** Escape a quoted-string parameter value (RFC 9110 section 5.6.4). */
+	private static function quote( $value ) {
+		return addcslashes( (string) $value, '"\\' );
+	}
+
+	/**
+	 * Whether a request path addresses the protected resource metadata,
+	 * either the root form or the MCP-path form.
+	 *
+	 * @param string $path Request path relative to the site root, no query.
+	 * @return bool
+	 */
+	public static function is_protected_resource_path( $path ) {
+		$path = '/' . trim( (string) $path, '/' );
+		if ( self::PROTECTED_RESOURCE_PATH === $path ) {
+			return true;
+		}
+		$resource = '/' . trim( (string) wp_parse_url( self::mcp_resource_url(), PHP_URL_PATH ), '/' );
+		return strtolower( self::PROTECTED_RESOURCE_PATH . $resource ) === strtolower( $path );
+	}
+
+	/**
+	 * Serve the RFC 9728 document. 404 (nothing echoed by us) when OAuth is
+	 * not configured, so sites without it look exactly as before.
+	 *
+	 * @return void
+	 */
+	public static function maybe_serve_protected_resource() {
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Compared, never output.
+		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+		$home = (string) wp_parse_url( home_url(), PHP_URL_PATH );
+		if ( '' !== $home && '/' !== $home && 0 === strpos( $path, rtrim( $home, '/' ) . '/' ) ) {
+			$path = substr( $path, strlen( rtrim( $home, '/' ) ) );
+		}
+		if ( false === strpos( $path, '/.well-known/' ) || ! self::is_protected_resource_path( $path ) ) {
+			return;
+		}
+		$metadata = self::protected_resource_metadata();
+		if ( null === $metadata ) {
+			return;
+		}
+		nocache_headers();
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Cache-Control: public, max-age=300' );
+		header( 'Access-Control-Allow-Origin: *' );
+		echo wp_json_encode( $metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+		exit;
 	}
 
 	public static function register_rewrite() {
@@ -64,9 +229,25 @@ class AI_Site_Connector_Discovery {
 			'mcp'               => array(
 				'http' => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ),
 			),
-			'auth_methods'      => array( 'basic_auth_application_password' ),
+			// RFC 9728 metadata URL, or null when OAuth is not configured.
+			'oauth_protected_resource' => empty( self::oauth_authorization_servers() ) ? null : self::protected_resource_metadata_url(),
+			'auth_methods'      => self::auth_methods(),
 			'status'            => class_exists( 'AI_Site_Connector_Permissions' ) && AI_Site_Connector_Permissions::is_disabled() ? 'disabled' : 'active',
 		);
+	}
+
+	/**
+	 * Auth schemes the MCP and REST endpoints accept. `oauth2_bearer` is
+	 * listed only when an authorization server is configured.
+	 *
+	 * @return string[]
+	 */
+	public static function auth_methods() {
+		$methods = array( 'basic_auth_application_password' );
+		if ( ! empty( self::oauth_authorization_servers() ) ) {
+			$methods[] = 'oauth2_bearer';
+		}
+		return $methods;
 	}
 
 	public static function maybe_serve() {

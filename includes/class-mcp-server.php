@@ -53,6 +53,31 @@ class AI_Site_Connector_MCP_Server {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
 		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_accepted' ), 10, 3 );
 		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'allow_invalid_json' ), 10, 3 );
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'add_auth_challenge' ), 10, 3 );
+	}
+
+	/**
+	 * A 401 from the MCP route carries a WWW-Authenticate challenge (RFC 9110
+	 * section 11.6.1), so MCP clients learn how to sign in: Basic with an
+	 * Application Password, plus a Bearer challenge with the RFC 9728
+	 * resource_metadata URL when OAuth is configured (API-29). Covers both
+	 * the route's own 401 and core's failed-credential 401s.
+	 *
+	 * @param WP_HTTP_Response|mixed $response Response about to be served.
+	 * @param WP_REST_Server|mixed   $server   Server.
+	 * @param WP_REST_Request|mixed  $request  Request.
+	 * @return WP_HTTP_Response|mixed
+	 */
+	public static function add_auth_challenge( $response, $server, $request ) {
+		unset( $server );
+		if ( ! ( $response instanceof WP_HTTP_Response ) || ! ( $request instanceof WP_REST_Request ) ) {
+			return $response;
+		}
+		if ( 401 !== (int) $response->get_status() || ! self::is_mcp_route( $request->get_route() ) ) {
+			return $response;
+		}
+		$response->header( 'WWW-Authenticate', AI_Site_Connector_Discovery::www_authenticate_header() );
+		return $response;
 	}
 
 	/**

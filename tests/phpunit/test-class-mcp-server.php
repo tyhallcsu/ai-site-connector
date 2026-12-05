@@ -315,4 +315,26 @@ class MCPServerTest extends TestCase {
 		$forbidden = new \WP_Error( 'rest_forbidden', 'No.' );
 		$this->assertSame( $forbidden, \AI_Site_Connector_MCP_Server::allow_invalid_json( $forbidden, array(), $mcp ) );
 	}
+
+	public function test_mcp_401_carries_a_www_authenticate_challenge(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		WP_Mock::userFunction(
+			'rest_url',
+			array(
+				'return' => function ( $path = '' ) {
+					return 'https://example.com/wp-json/' . ltrim( (string) $path, '/' );
+				},
+			)
+		);
+		$mcp    = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$other  = new \WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$denied = new \WP_REST_Response( array( 'code' => 'rest_forbidden' ), 401 );
+		$out    = \AI_Site_Connector_MCP_Server::add_auth_challenge( $denied, null, $mcp );
+		$this->assertSame( 'Basic realm="example.com", charset="UTF-8"', $out->get_headers()['WWW-Authenticate'] );
+
+		$elsewhere = new \WP_REST_Response( array(), 401 );
+		$this->assertArrayNotHasKey( 'WWW-Authenticate', \AI_Site_Connector_MCP_Server::add_auth_challenge( $elsewhere, null, $other )->get_headers() );
+		$ok = new \WP_REST_Response( array(), 200 );
+		$this->assertArrayNotHasKey( 'WWW-Authenticate', \AI_Site_Connector_MCP_Server::add_auth_challenge( $ok, null, $mcp )->get_headers() );
+	}
 }

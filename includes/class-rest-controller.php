@@ -24,6 +24,7 @@
  *  - GET  /diagnostics/rest-routes   (auth, manage_options)
  *  - GET  /diagnostics/page-builder  (auth, manage_options)
  *  - GET  /diagnostics/redirects     (auth, manage_options)
+ *  - GET  /diagnostics/audit-log     (auth, manage_options)
  *  - GET  /export/media-manifest     (auth, edit_posts)
  *  - GET  /export/recent-changes     (auth, edit_posts)
  *  - GET  /export/page/<id>          (auth, edit_posts)

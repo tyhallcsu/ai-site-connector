@@ -398,9 +398,9 @@ class AI_Site_Connector_Permissions {
 		}
 
 		// 3. IP allowlist check (per-password). Source IP is REMOTE_ADDR by
-		// default; XFF only honored when WP_TRUSTED_PROXIES is true (admin
-		// opt-in for sites behind a reverse proxy that's been configured to
-		// not forward arbitrary client-supplied headers).
+		// default; XFF only honored when WP_TRUSTED_PROXIES is set (admin
+		// opt-in for sites behind a reverse proxy), and then only the
+		// right-most untrusted hop is used.
 		$cidrs = AI_Site_Connector_App_Password_Meta::get_ip_allowlist( $user_id, $uuid );
 		if ( ! empty( $cidrs ) ) {
 			$client_ip = self::resolve_client_ip();
@@ -428,17 +428,15 @@ class AI_Site_Connector_Permissions {
 	/**
 	 * Resolve the client IP for allowlist matching. Default is REMOTE_ADDR;
 	 * X-Forwarded-For is only honored if the WP_TRUSTED_PROXIES constant is
-	 * defined and true (operator opt-in for reverse-proxy setups).
+	 * defined and truthy (operator opt-in for reverse-proxy setups). See
+	 * pick_forwarded_ip() for which hop is used.
 	 */
 	private static function resolve_client_ip() {
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 		if ( defined( 'WP_TRUSTED_PROXIES' ) && WP_TRUSTED_PROXIES
 			&& ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-			$xff   = sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) );
-			$first = trim( strtok( $xff, ',' ) );
-			if ( '' !== $first ) {
-				$ip = $first;
-			}
+			$xff = sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) );
+			$ip  = self::pick_forwarded_ip( $ip, $xff, WP_TRUSTED_PROXIES );
 		}
 		/**
 		 * Filter the resolved client IP used for per-password allowlist
@@ -447,6 +445,65 @@ class AI_Site_Connector_Permissions {
 		 * @param string $ip
 		 */
 		return (string) apply_filters( 'ai_site_connector_request_ip', $ip );
+	}
+
+	/**
+	 * Pick the client IP from an X-Forwarded-For chain.
+	 *
+	 * The left-most entries are whatever the client sent, so they are never
+	 * trusted. Each trusted proxy appends the address it received the request
+	 * from, so the right-most entry that is not itself a trusted proxy is the
+	 * real client.
+	 *
+	 * $trusted is the WP_TRUSTED_PROXIES value: true means "one proxy in
+	 * front of WordPress" (use the right-most entry); an array or
+	 * comma-separated string of IPs/CIDRs names the proxies, in which case
+	 * XFF is only honored when REMOTE_ADDR is one of them and trusted hops are
+	 * skipped from the right. Anything unparseable falls back to REMOTE_ADDR.
+	 *
+	 * @param string            $remote_addr REMOTE_ADDR.
+	 * @param string            $xff         Raw X-Forwarded-For header.
+	 * @param bool|string|array $trusted     WP_TRUSTED_PROXIES value.
+	 * @return string
+	 */
+	public static function pick_forwarded_ip( $remote_addr, $xff, $trusted ) {
+		$hops = array_values(
+			array_filter(
+				array_map( 'trim', explode( ',', (string) $xff ) ),
+				'strlen'
+			)
+		);
+		if ( empty( $hops ) ) {
+			return $remote_addr;
+		}
+
+		$proxies = array();
+		if ( is_array( $trusted ) ) {
+			$proxies = $trusted;
+		} elseif ( is_string( $trusted ) && ! in_array( strtolower( trim( $trusted ) ), array( '1', 'true', 'yes', 'on' ), true ) ) {
+			$proxies = explode( ',', $trusted );
+		}
+		$proxies = array_values( array_filter( array_map( 'trim', array_map( 'strval', $proxies ) ), 'strlen' ) );
+
+		if ( empty( $proxies ) ) {
+			$candidate = end( $hops );
+			return false !== filter_var( $candidate, FILTER_VALIDATE_IP ) ? $candidate : $remote_addr;
+		}
+
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Meta' )
+			|| ! AI_Site_Connector_App_Password_Meta::ip_matches_cidr( $remote_addr, $proxies ) ) {
+			// The request did not come through a named proxy: XFF is client-controlled.
+			return $remote_addr;
+		}
+		for ( $i = count( $hops ) - 1; $i >= 0; $i-- ) {
+			if ( false === filter_var( $hops[ $i ], FILTER_VALIDATE_IP ) ) {
+				return $remote_addr;
+			}
+			if ( ! AI_Site_Connector_App_Password_Meta::ip_matches_cidr( $hops[ $i ], $proxies ) ) {
+				return $hops[ $i ];
+			}
+		}
+		return $remote_addr;
 	}
 
 	private static function denied( $tool, $reason, $message ) {

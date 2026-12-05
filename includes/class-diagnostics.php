@@ -110,6 +110,7 @@ class AI_Site_Connector_Diagnostics {
 				'namespace'           => AI_SITE_CONNECTOR_REST_NAMESPACE,
 				'health_endpoint'     => trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE . '/health',
 				'rest_reachable'      => AI_Site_Connector_Plugin::rest_reachable(),
+				'security_restrictions' => AI_Site_Connector_Plugin::rest_api_restrictions(),
 				'registered_routes'   => self::registered_plugin_routes(),
 				'read_only_mode'      => class_exists( 'AI_Site_Connector_Permissions' ) ? AI_Site_Connector_Permissions::is_read_only() : false,
 				'tool_permissions'    => class_exists( 'AI_Site_Connector_Permissions' )
@@ -1115,10 +1116,25 @@ class AI_Site_Connector_Diagnostics {
 			404 => __( 'The REST API may be disabled, or pretty permalinks are off. Settings → Permalinks → save without changes.', 'ai-site-connector' ),
 			500 => __( 'WordPress returned a server error. Check the PHP error log.', 'ai-site-connector' ),
 		);
+		$hint = isset( $hints[ $code ] ) ? $hints[ $code ] : __( 'Unexpected response. Review the server log and security plugin settings.', 'ai-site-connector' );
+		if ( in_array( $code, array( 401, 403 ), true ) ) {
+			$body    = json_decode( wp_remote_retrieve_body( $response ), true );
+			$sources = array(
+				'itsec_rest_api_access_restricted' => 'solid_security',
+				'rest_cannot_access' => 'disable_rest_api',
+			);
+			$source  = isset( $body['code'] ) && is_string( $body['code'] ) && isset( $sources[ $body['code'] ] ) ? $sources[ $body['code'] ] : null;
+			foreach ( AI_Site_Connector_Plugin::rest_api_restrictions() as $restriction ) {
+				if ( $source === $restriction['source'] ) {
+					$hint = $restriction['message'] . ' ' . $restriction['fix'];
+					break;
+				}
+			}
+		}
 		return array(
 			'status' => 'fail',
 			'code'   => $code,
-			'hint'   => isset( $hints[ $code ] ) ? $hints[ $code ] : __( 'Unexpected response. Review the server log and security plugin settings.', 'ai-site-connector' ),
+			'hint'   => $hint,
 		);
 	}
 
@@ -1144,11 +1160,11 @@ class AI_Site_Connector_Diagnostics {
 				'hint'   => __( 'Pre-flight check skipped by ai_site_connector_skip_preflight filter.', 'ai-site-connector' ),
 			);
 		}
-		if ( ! AI_Site_Connector_Plugin::app_passwords_available() ) {
+		if ( ! AI_Site_Connector_Plugin::app_passwords_available() || ( function_exists( 'wp_is_application_passwords_available_for_user' ) && ! wp_is_application_passwords_available_for_user( $user ) ) ) {
 			return array(
 				'status' => 'fail',
 				'code'   => 'app_passwords_unavailable',
-				'hint'   => self::app_passwords_unavailable_hint(),
+				'hint'   => self::app_passwords_unavailable_hint( $user ),
 			);
 		}
 		$created = AI_Site_Connector_Application_Passwords::create_for_user( $user->ID, 'AI Site Connector live check - ' . gmdate( 'Y-m-d H:i:s' ) );
@@ -1197,8 +1213,8 @@ class AI_Site_Connector_Diagnostics {
 	}
 
 	/** Why Application Passwords are unavailable, with the fix when known (#133). */
-	private static function app_passwords_unavailable_hint() {
-		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker();
+	private static function app_passwords_unavailable_hint( $user = null ) {
+		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker( $user );
 		return $blocker
 			? $blocker['message'] . ' ' . $blocker['fix']
 			: __( 'Application Passwords are not available on this site (HTTPS, environment type, or a security plugin disabled them).', 'ai-site-connector' );

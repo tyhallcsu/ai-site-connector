@@ -47,6 +47,13 @@ class ReadmeTest extends TestCase {
 		$this->assertStringNotContainsString( 'external services are NOT required', $this->readme );
 	}
 
+	public function test_description_covers_current_features(): void {
+		$description = $this->section( 'Description' );
+		foreach ( array( 'MCP', 'WP-CLI', 'Content inventory', 'audit', 'cache purge', 'rolled back', 'Effective access preview' ) as $needle ) {
+			$this->assertStringContainsStringIgnoringCase( $needle, $description );
+		}
+	}
+
 	public function test_changelog_is_short_and_links_to_changelog_md(): void {
 		$changelog = $this->section( 'Changelog' );
 		$this->assertLessThanOrEqual( 5, preg_match_all( '/^= [0-9][^=]* =$/m', $changelog ), 'keep only recent releases in readme.txt' );

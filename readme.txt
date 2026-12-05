@@ -8,33 +8,72 @@ Stable tag: 0.14.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
-Connect Claude / Codex / AI coding agents to a self-hosted WordPress site over the REST API using Application Passwords. No WordPress.com required.
+Connect Claude, Codex and other AI agents to a self-hosted WordPress site over REST and MCP, with scoped Application Passwords and an audit log.
 
 == Description ==
-AI Site Connector adds a Tools → AI Site Connector admin page that helps you:
+AI Site Connector lets an AI agent (Claude, Codex, Cursor, n8n or your own scripts) work on a self-hosted WordPress site through WordPress core Application Passwords. WordPress.com and Jetpack are not required.
 
-* Create a dedicated AI/service user with a least-privilege "AI Site Operator" role
-* Generate WordPress Application Passwords for that user
-* Copy a "connection pack" that Claude / Codex / scripts can use over HTTP Basic Auth
-* Audit credential creation and revocation
-* Diagnose REST API / HTTPS / Application Passwords availability
+Everything lives under Tools → AI Site Connector.
 
-This plugin uses WordPress core APIs. WordPress.com and Jetpack are not required, and no outside service is needed to use it; the optional ones are listed under External services.
+**Credentials you control**
+
+* Create a dedicated AI user with the least-privilege "AI Site Operator" role.
+* Generate, rotate and revoke Application Passwords. Each one can have REST route scopes, an IP allowlist and an expiry date.
+* Copy a connection pack with ready-made setups for Claude Desktop, Cursor, VS Code, n8n, curl, Python and Node.js.
+* Effective access preview: shows whether a credential can run a given tool or route, and which check would refuse it.
+
+**Tools for agents (REST, MCP and WP-CLI)**
+
+Most tools are available three ways: as a REST route under /wp-json/ai-site-connector/v1/, as a tool on the built-in MCP endpoint, and as a `wp ai-connector` command.
+
+* Read-only diagnostics: site capability report, self-test, REST route inventory, page builder detection and redirect export.
+* Content inventory (JSON or CSV), media SEO audit, duplicate media detection, and an offline broken internal link scanner.
+* A deterministic export bundle of manifests for keeping a site snapshot in git.
+* SEO fields: read from Rank Math, Yoast, SEOPress and AIOSEO; updated (with permission) in Rank Math, Yoast and SEOPress.
+
+**Changes, off by default**
+
+Every tool that can change the site is off until an administrator turns it on.
+
+* Safe content updates: dry run by default. Real writes need the write_content permission. Each update is checked, snapshotted first and can be rolled back.
+* Media sideload, cache purge (WordPress object cache, WP Rocket, LiteSpeed, W3 Total Cache, Elementor and Cloudflare), and SEO field updates are each behind their own permission.
+* Read-only mode, and a site-wide switch (`wp ai-connector disable`) that turns off all AI access through this plugin.
+
+**Audit and monitoring**
+
+* Audit log of credential, tool and update events, with filters and CSV export.
+* Optional daily or weekly email digest, and an optional webhook to Slack, Discord, Datadog or any JSON endpoint.
+* Per-credential usage counts and a Connection Test tab.
+
+The plugin cannot edit theme, plugin or wp-config.php files, and the AI Site Operator role cannot manage plugins or site options.
 
 == Installation ==
-1. Upload the plugin to /wp-content/plugins/
-2. Activate "AI Site Connector"
-3. Go to Tools → AI Site Connector
+1. Upload the plugin ZIP under Plugins → Add New → Upload Plugin, or copy the folder to /wp-content/plugins/.
+2. Activate "AI Site Connector".
+3. Go to Tools → AI Site Connector and follow the Get Started steps: create the AI user, generate an Application Password and copy the connection pack into your AI tool.
+4. Use HTTPS. Application Passwords are refused over plain HTTP unless you allow it for local development.
 
 == Frequently Asked Questions ==
 = Does this work without Jetpack or WordPress.com? =
-Yes. The plugin uses WordPress core Application Passwords only.
+Yes. It uses WordPress core Application Passwords (WordPress 5.6 and later).
+
+= What can the AI agent change? =
+Only what the agent's WordPress user can do, and only through tools you have turned on. Tools that change the site are off by default. Content updates are a dry run unless the request asks for a real write and the write_content permission is on. The plugin never edits theme, plugin or configuration files.
+
+= Which AI tools work with it? =
+Any MCP client (Claude Desktop, Claude Code, Cursor, VS Code) through the built-in MCP endpoint, and anything that can make HTTP requests (Codex, n8n, Make, Zapier, curl, Python, Node.js) through the REST API. The connection pack contains setup snippets for each.
 
 = Where is the password stored? =
-The plugin stores ONLY metadata (uuid, name, created, last_used). The plaintext is shown once at creation time and never written by this plugin.
+WordPress stores only a hash. The plugin keeps metadata (name, scopes, IP allowlist, expiry, usage counts). The plaintext connection pack is held briefly so the administrator can copy it once, and an optional one-time download link expires after five minutes.
+
+= How do I stop the agent? =
+Revoke its Application Password on the Credentials tab, turn on read-only mode, or run `wp ai-connector disable` to switch off all AI access through this plugin. Deactivating the plugin does not revoke Application Passwords.
 
 = Can I extend the AI Site Operator role? =
-Yes — use the apply_filters( 'ai_site_connector_operator_caps', $caps ) filter.
+Yes. Use the `ai_site_connector_operator_caps` filter.
+
+= Does the plugin contact outside services? =
+Only the ones listed under External services below, and only in the situations described there.
 
 == External services ==
 The plugin works without any outside service. It contacts the services below only in the cases described.

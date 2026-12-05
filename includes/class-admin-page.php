@@ -2454,6 +2454,13 @@ Do not commit the Application Password to git.</pre>
 						<?php esc_html_e( 'when on, every non-read tool is denied regardless of the per-tool settings below.', 'ai-site-connector' ); ?>
 					</label>
 				</p>
+				<p>
+					<label>
+						<input type="checkbox" name="ai_site_connector_switches_cover_core" value="1" <?php checked( AI_Site_Connector_Permissions::switches_cover_core() ); ?> />
+						<strong><?php esc_html_e( 'Apply the disable switch and read-only mode to AI credentials everywhere', 'ai-site-connector' ); ?></strong> —
+						<?php esc_html_e( 'Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused.', 'ai-site-connector' ); ?>
+					</label>
+				</p>
 				<table class="widefat striped">
 					<thead>
 						<tr>
@@ -2467,9 +2474,13 @@ Do not commit the Application Password to git.</pre>
 					<tbody>
 						<?php foreach ( $perms as $key => $row ) : ?>
 							<tr>
-								<td><input type="checkbox" id="asc-perm-<?php echo esc_attr( $key ); ?>" name="ai_site_connector_perms[<?php echo esc_attr( $key ); ?>]" value="1" aria-describedby="asc-perm-desc-<?php echo esc_attr( $key ); ?>" <?php checked( $row['enabled'] ); ?> /></td>
+								<td><input type="checkbox" id="asc-perm-<?php echo esc_attr( $key ); ?>" name="ai_site_connector_perms[<?php echo esc_attr( $key ); ?>]" value="1" aria-describedby="asc-perm-desc-<?php echo esc_attr( $key ); ?>" <?php checked( $row['enabled'] ); ?> <?php disabled( ! empty( $row['reserved'] ) ); ?> /></td>
 								<td>
-									<label for="asc-perm-<?php echo esc_attr( $key ); ?>"><strong><?php echo esc_html( $row['label'] ); ?></strong></label> <code><?php echo esc_html( $key ); ?></code><br>
+									<label for="asc-perm-<?php echo esc_attr( $key ); ?>"><strong><?php echo esc_html( $row['label'] ); ?></strong></label> <code><?php echo esc_html( $key ); ?></code>
+									<?php if ( ! empty( $row['reserved'] ) ) : ?>
+										<span class="asc-badge asc-na asc-perm-reserved"><?php esc_html_e( 'Reserved, not used yet', 'ai-site-connector' ); ?></span>
+									<?php endif; ?>
+									<br>
 									<span class="description" id="asc-perm-desc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $row['description'] ); ?></span>
 								</td>
 								<td><code><?php echo esc_html( $row['category'] ); ?></code></td>

@@ -155,4 +155,80 @@ class AuditWebhookTest extends TestCase {
 		$this->assertSame( array(), $this->posts );
 		$this->assertSame( array( 'url_guard_asc_url_internal' ), $this->failure_codes() );
 	}
+
+	private function mock_option_writes() {
+		$self = $this;
+		WP_Mock::userFunction(
+			'update_option',
+			array(
+				'return' => function ( $name, $value ) use ( $self ) {
+					$self->set_option( $name, $value );
+					return true;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'delete_option',
+			array(
+				'return' => function ( $name ) use ( $self ) {
+					$self->set_option( $name, null );
+					return true;
+				},
+			)
+		);
+	}
+
+	public function set_option( $name, $value ) {
+		if ( null === $value ) {
+			unset( $this->options[ $name ] );
+		} else {
+			$this->options[ $name ] = $value;
+		}
+	}
+
+	public function test_blank_secret_field_keeps_stored_secret(): void {
+		$this->mock_option_writes();
+		$this->assertSame( 'kept', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', false ) );
+		$this->assertSame( 'TEST_FAKE_SECRET', $this->options['ai_site_connector_webhook_secret'] );
+	}
+
+	public function test_new_secret_replaces_and_clear_removes(): void {
+		$this->mock_option_writes();
+		$this->assertSame( 'updated', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( 'TEST_FAKE_NEW', false ) );
+		$this->assertSame( 'TEST_FAKE_NEW', $this->options['ai_site_connector_webhook_secret'] );
+		$this->assertSame( 'cleared', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( 'ignored', true ) );
+		$this->assertArrayNotHasKey( 'ai_site_connector_webhook_secret', $this->options );
+	}
+
+	public function test_field_state_never_exposes_the_secret(): void {
+		$state = \AI_Site_Connector_Audit_Webhook::secret_field_state();
+		$this->assertSame( array( 'source' => 'option', 'has_secret' => true, 'editable' => true ), $state );
+		$this->assertStringNotContainsString( 'TEST_FAKE_SECRET', var_export( $state, true ) );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_constant_secret_is_locked_and_never_copied_to_db(): void {
+		define( 'AI_SITE_CONNECTOR_WEBHOOK_SECRET', 'TEST_FAKE_CONSTANT' );
+		$this->mock_option_writes();
+
+		$state = \AI_Site_Connector_Audit_Webhook::secret_field_state();
+		$this->assertSame( array( 'source' => 'constant', 'has_secret' => true, 'editable' => false ), $state );
+
+		// Saving the form must never persist the posted (or constant) value.
+		$this->assertSame( 'constant', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( 'TEST_FAKE_CONSTANT', false ) );
+		$this->assertSame( 'TEST_FAKE_SECRET', $this->options['ai_site_connector_webhook_secret'] );
+
+		// A stored copy identical to the constant (leaked by older versions) is purged.
+		$this->options['ai_site_connector_webhook_secret'] = 'TEST_FAKE_CONSTANT';
+		\AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', false );
+		$this->assertArrayNotHasKey( 'ai_site_connector_webhook_secret', $this->options );
+
+		// Delivery still signs with the constant.
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$args = $this->posts[0][1];
+		$this->assertSame( 'sha256=' . hash_hmac( 'sha256', $args['body'], 'TEST_FAKE_CONSTANT' ), $args['headers']['X-AISC-Signature'] );
+	}
 }

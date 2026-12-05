@@ -66,10 +66,73 @@ class AI_Site_Connector_Audit_Webhook {
 	 * constant path.
 	 */
 	public static function configured_secret() {
+		$constant = self::constant_secret();
+		if ( '' !== $constant ) {
+			return $constant;
+		}
+		return (string) get_option( self::SECRET_OPTION, '' );
+	}
+
+	/**
+	 * The wp-config.php secret, or '' when the constant is absent or empty.
+	 *
+	 * @return string
+	 */
+	private static function constant_secret() {
 		if ( defined( 'AI_SITE_CONNECTOR_WEBHOOK_SECRET' ) && '' !== (string) AI_SITE_CONNECTOR_WEBHOOK_SECRET ) {
 			return (string) AI_SITE_CONNECTOR_WEBHOOK_SECRET;
 		}
-		return (string) get_option( self::SECRET_OPTION, '' );
+		return '';
+	}
+
+	/**
+	 * What the admin form may show about the secret. Never contains the
+	 * secret itself: the field is write-only and the value never reaches
+	 * HTML or page source.
+	 *
+	 * @return array{source:string,has_secret:bool,editable:bool}
+	 */
+	public static function secret_field_state() {
+		$source = self::secret_source();
+		return array(
+			'source'     => $source,
+			'has_secret' => 'none' !== $source,
+			'editable'   => 'constant' !== $source,
+		);
+	}
+
+	/**
+	 * Apply the secret field from the settings form.
+	 *
+	 * - Constant defined: the database copy is never written. A stored copy
+	 *   identical to the constant (left behind by older versions that echoed
+	 *   the constant into the form) is deleted.
+	 * - $clear: delete the stored secret.
+	 * - Non-empty $posted: store it (not autoloaded).
+	 * - Empty $posted: keep the stored secret (the field is write-only).
+	 *
+	 * @param string $posted Sanitized submitted value.
+	 * @param bool   $clear  Whether "remove stored secret" was ticked.
+	 * @return string 'constant' | 'cleared' | 'updated' | 'kept'
+	 */
+	public static function apply_posted_secret( $posted, $clear ) {
+		$constant = self::constant_secret();
+		if ( '' !== $constant ) {
+			if ( hash_equals( $constant, (string) get_option( self::SECRET_OPTION, '' ) ) ) {
+				delete_option( self::SECRET_OPTION );
+			}
+			return 'constant';
+		}
+		if ( $clear ) {
+			delete_option( self::SECRET_OPTION );
+			return 'cleared';
+		}
+		$posted = (string) $posted;
+		if ( '' !== $posted ) {
+			update_option( self::SECRET_OPTION, $posted, false );
+			return 'updated';
+		}
+		return 'kept';
 	}
 
 	/**
@@ -257,6 +320,7 @@ class AI_Site_Connector_Audit_Webhook {
 
 		$url    = isset( $_POST['webhook_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['webhook_url'] ) ) : '';
 		$secret = isset( $_POST['webhook_secret'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['webhook_secret'] ) ) : '';
+		$clear  = ! empty( $_POST['webhook_secret_clear'] );
 		$format = isset( $_POST['webhook_format'] ) ? sanitize_key( wp_unslash( (string) $_POST['webhook_format'] ) ) : 'auto';
 		$events = isset( $_POST['webhook_events'] ) && is_array( $_POST['webhook_events'] )
 			? array_filter( array_map( 'sanitize_key', wp_unslash( $_POST['webhook_events'] ) ) )
@@ -287,7 +351,7 @@ class AI_Site_Connector_Audit_Webhook {
 		}
 
 		update_option( self::URL_OPTION, $url, false );
-		update_option( self::SECRET_OPTION, $secret, false );
+		self::apply_posted_secret( $secret, $clear );
 		update_option( self::FORMAT_OPTION, $format );
 		update_option( self::FILTER_OPTION, $events );
 

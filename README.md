@@ -350,6 +350,8 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | `GET /connection-pack/<token>`            | Public (shows no secret)                          | HTML landing page with a Download button. Never consumes the token, so chat link previews (Slack, Teams, iMessage) can't use it up. |
 | `POST /connection-pack/<token>`           | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first download). |
 
+[REST error codes](docs/ERROR_CODES.md): legacy `code` values stay compatible; `data.canonical_code` provides the stable `ai_site_connector_` vocabulary, also published as OpenAPI `x-error-code-aliases`.
+
 Large site, shared hosting or Cloudflare in front? [docs/HOSTING_LIMITS.md](docs/HOSTING_LIMITS.md) lists every per-call bound, budget, filter and timeout and how to tune them.
 
 A separate public discovery file is served at `/.well-known/ai-site-connector.json` — see [docs/DISCOVERY.md](docs/DISCOVERY.md). The OpenAPI spec is the source of truth for shapes.

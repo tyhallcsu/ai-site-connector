@@ -49,3 +49,5 @@ WP_Mock::bootstrap();
 // instrumented and redefinable (see stubs.php).
 require_once __DIR__ . '/stubs.php';
 require_once dirname( __DIR__, 2 ) . '/includes/class-params.php';
+
+require_once dirname( __DIR__, 2 ) . '/includes/class-errors.php';

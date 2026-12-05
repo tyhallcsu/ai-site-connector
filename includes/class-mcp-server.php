@@ -874,6 +874,7 @@ class AI_Site_Connector_MCP_Server {
 			$resp     = new WP_REST_Response(
 				array(
 					'code'    => $resp->get_error_code(),
+					'data'    => $err_data,
 					'message' => $resp->get_error_message(),
 				),
 				is_array( $err_data ) && isset( $err_data['status'] ) ? (int) $err_data['status'] : 500
@@ -1082,6 +1083,9 @@ class AI_Site_Connector_MCP_Tool_Error extends Exception {
 
 	public function __construct( array $payload ) {
 		parent::__construct( isset( $payload['message'] ) ? (string) $payload['message'] : 'Tool error' );
+		if ( isset( $payload['code'] ) && is_string( $payload['code'] ) ) {
+			$payload['canonical_code'] = AI_Site_Connector_Errors::canonical_code( $payload['code'] );
+		}
 		$this->payload = $payload;
 	}
 }

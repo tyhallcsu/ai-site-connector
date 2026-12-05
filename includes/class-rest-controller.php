@@ -70,6 +70,7 @@ class AI_Site_Connector_REST_Controller {
 	const LAST_REQUEST_THROTTLE = 60;
 
 	public static function register_hooks() {
+		AI_Site_Connector_Errors::register_hooks();
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		// Enforce per-Application-Password scopes + IP allowlist + expiry on
 		// EVERY REST route (plugin namespace and core /wp/v2/*).

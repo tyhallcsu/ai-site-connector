@@ -140,17 +140,24 @@ class AI_Site_Connector_Audit_Log {
 	public static function maybe_upgrade() {
 		global $wpdb;
 		$version_ok = get_option( self::DB_VERSION_OPTION ) === self::DB_VERSION;
+		if ( ! $version_ok ) {
+			self::install_table();
+			return;
+		}
+		if ( ! is_admin() && ! wp_doing_cron() ) {
+			return;
+		}
 
-		// Self-heal: verify the audit table actually exists, not just that
+		// Self-heal on admin/cron requests: verify the table exists, not just that
 		// the version option is set. The option can drift if a previous
 		// dbDelta run failed silently (some MySQL strict-mode configurations
 		// reject schema variants), or if the database was restored from a
 		// backup that predates plugin activation. Without this check, the
 		// audit log silently disappears.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time install/upgrade check.
-		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', self::table_name() ) );
+		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table_name() ) ) );
 
-		if ( ! $version_ok || ! $table_exists ) {
+		if ( ! $table_exists ) {
 			self::install_table();
 		}
 	}
@@ -201,7 +208,7 @@ class AI_Site_Connector_Audit_Log {
 		// dbDelta returns silently on failure under some MySQL configurations;
 		// gating the version bump on real existence keeps maybe_upgrade() honest.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time install/upgrade check.
-		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
+		$table_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
 		if ( $table_exists ) {
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
 		}

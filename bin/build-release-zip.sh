@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
+# Build the plugin ZIP and print its path.
+#
+#   bin/build-release-zip.sh [VERSION]          GitHub release ZIP (build/ai-site-connector-vX.Y.Z.zip)
+#   bin/build-release-zip.sh --wporg [VERSION]  WordPress.org variant (build/wporg/ai-site-connector-wporg-vX.Y.Z.zip)
+#
+# The WordPress.org variant leaves out the GitHub self-updater and the
+# backup/rollback manager: directory guideline 8 forbids plugins that update
+# themselves from outside WordPress.org. The plugin loads both files only
+# when present, so the rest of the plugin works unchanged without them.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WPORG=0
+if [ "${1:-}" = "--wporg" ]; then
+	WPORG=1
+	shift
+fi
 VERSION="${1:-}"
 
 if [ -z "$VERSION" ]; then
@@ -19,8 +33,15 @@ if [ -z "$VERSION" ]; then
 fi
 
 BUILD_DIR="$ROOT_DIR/build"
+ZIP_NAME="ai-site-connector-v${VERSION}.zip"
+VARIANT_EXCLUDES=()
+if [ "$WPORG" -eq 1 ]; then
+	BUILD_DIR="$ROOT_DIR/build/wporg"
+	ZIP_NAME="ai-site-connector-wporg-v${VERSION}.zip"
+	VARIANT_EXCLUDES=(--exclude='/includes/class-updater.php' --exclude='/includes/class-backup-manager.php')
+fi
 STAGE_DIR="$BUILD_DIR/ai-site-connector"
-ZIP_PATH="$BUILD_DIR/ai-site-connector-v${VERSION}.zip"
+ZIP_PATH="$BUILD_DIR/$ZIP_NAME"
 
 rm -rf "$STAGE_DIR" "$ZIP_PATH"
 mkdir -p "$STAGE_DIR"
@@ -33,8 +54,28 @@ SOURCE_DIR="$ROOT_DIR"
 if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 	TRACKED_DIR="$(mktemp -d)"
 	trap 'rm -rf "$TRACKED_DIR"' EXIT
-	git -C "$ROOT_DIR" ls-files -z \
-		| rsync -a --from0 --files-from=- "$ROOT_DIR/" "$TRACKED_DIR/"
+	# Sparse checkouts mark some tracked files skip-worktree and leave them
+	# off disk. Copy the files that are present from the working copy, then
+	# fill skip-worktree files that are absent from the index, so a sparse
+	# checkout still builds the full ZIP.
+	PRESENT_LIST="$TRACKED_DIR.present"
+	SPARSE_LIST="$TRACKED_DIR.sparse"
+	trap 'rm -rf "$TRACKED_DIR" "$PRESENT_LIST" "$SPARSE_LIST"' EXIT
+	: > "$PRESENT_LIST"
+	: > "$SPARSE_LIST"
+	while IFS= read -r -d '' entry; do
+		tag="${entry%% *}"
+		file="${entry#* }"
+		if [ "$tag" = "S" ] && [ ! -e "$ROOT_DIR/$file" ] && [ ! -L "$ROOT_DIR/$file" ]; then
+			printf '%s\0' "$file" >> "$SPARSE_LIST"
+		else
+			printf '%s\0' "$file" >> "$PRESENT_LIST"
+		fi
+	done < <(git -C "$ROOT_DIR" ls-files -z -t)
+	rsync -a --from0 --files-from="$PRESENT_LIST" "$ROOT_DIR/" "$TRACKED_DIR/"
+	if [ -s "$SPARSE_LIST" ]; then
+		git -C "$ROOT_DIR" checkout-index --ignore-skip-worktree-bits -z --stdin --prefix="$TRACKED_DIR/" < "$SPARSE_LIST"
+	fi
 	SOURCE_DIR="$TRACKED_DIR"
 fi
 
@@ -69,6 +110,7 @@ rsync -a \
 	--exclude='/progress.json' \
 	--exclude='/.review/' \
 	--exclude='/docs/development/' \
+	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
 
 # Byte-reproducible archive (#101): the same commit gives the same sha256 on

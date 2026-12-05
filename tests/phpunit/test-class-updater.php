@@ -1,0 +1,529 @@
+<?php
+/**
+ * Unit tests for the GitHub self-updater: release parsing, version and
+ * asset validation, the GitHub fetch (status codes, rate limit, JSON) and
+ * what the updater sends to GitHub.
+ *
+ * HTTP is faked through WP_Mock user functions: $this->responses maps a
+ * URL to a response array, every request is recorded in $this->requests.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+if ( ! defined( 'AI_SITE_CONNECTOR_BASENAME' ) ) {
+	define( 'AI_SITE_CONNECTOR_BASENAME', 'ai-site-connector/ai-site-connector.php' );
+}
+if ( ! defined( 'AI_SITE_CONNECTOR_DIR' ) ) {
+	define( 'AI_SITE_CONNECTOR_DIR', dirname( __DIR__, 2 ) . '/' );
+}
+if ( ! defined( 'AI_SITE_CONNECTOR_FILE' ) ) {
+	define( 'AI_SITE_CONNECTOR_FILE', dirname( __DIR__, 2 ) . '/ai-site-connector.php' );
+}
+
+// Loaded up front: the class constants below refer to the updater's own.
+require_once dirname( __DIR__, 2 ) . '/includes/class-updater.php';
+
+class UpdaterTest extends TestCase {
+
+	const DL = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
+
+	/** @var array<string, array> URL => fake response. */
+	private $responses = array();
+
+	/** @var array<int, array{0:string,1:array}> Recorded requests. */
+	private $requests = array();
+
+	/** @var mixed Value get_site_transient() returns. */
+	private $transient = false;
+
+	/** @var array<string, string> URL => body served by download_url(). */
+	private $files = array();
+
+	/** @var string[] URLs passed to download_url(). */
+	private $downloads = array();
+
+	/** @var string[] Files passed to wp_delete_file(). */
+	private $deleted = array();
+
+	/** @var array<int, array{0:string,1:mixed,2:int}> set_site_transient() calls. */
+	private $stored = array();
+
+	/** @var string[] Temp files to remove after each test. */
+	private $temp_files = array();
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-updater.php';
+
+		$this->responses = array();
+		$this->requests  = array();
+
+		WP_Mock::userFunction(
+			'wp_remote_get',
+			array(
+				'return' => function ( $url, $args = array() ) {
+					$this->requests[] = array( $url, $args );
+					if ( isset( $this->responses[ $url ] ) ) {
+						return $this->responses[ $url ];
+					}
+					return new \WP_Error( 'http_request_failed', 'no fake response for ' . $url );
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_remote_retrieve_response_code',
+			array(
+				'return' => function ( $r ) {
+					return is_array( $r ) ? $r['code'] : '';
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_remote_retrieve_header',
+			array(
+				'return' => function ( $r, $name ) {
+					return is_array( $r ) && isset( $r['headers'][ $name ] ) ? $r['headers'][ $name ] : '';
+				},
+			)
+		);
+		$this->transient = false;
+		$this->downloads = array();
+		$this->deleted   = array();
+		WP_Mock::userFunction(
+			'get_site_transient',
+			array(
+				'return' => function () {
+					return $this->transient;
+				},
+			)
+		);
+		$this->stored = array();
+		WP_Mock::userFunction(
+			'set_site_transient',
+			array(
+				'return' => function ( $key, $value, $ttl ) {
+					$this->stored[] = array( $key, $value, $ttl );
+					$this->transient = $value;
+					return true;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'download_url',
+			array(
+				'return' => function ( $url ) {
+					$this->downloads[] = $url;
+					if ( ! isset( $this->files[ $url ] ) ) {
+						return new \WP_Error( 'http_404', 'Not Found' );
+					}
+					$tmp = tempnam( sys_get_temp_dir(), 'asc-ut-' );
+					file_put_contents( $tmp, $this->files[ $url ] );
+					$this->temp_files[] = $tmp;
+					return $tmp;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_delete_file',
+			array(
+				'return' => function ( $file ) {
+					$this->deleted[] = $file;
+					@unlink( $file );
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_remote_retrieve_body',
+			array(
+				'return' => function ( $r ) {
+					return is_array( $r ) ? $r['body'] : '';
+				},
+			)
+		);
+	}
+
+	protected function tearDown(): void {
+		foreach ( $this->temp_files as $f ) {
+			if ( file_exists( $f ) ) {
+				unlink( $f );
+			}
+		}
+		$this->temp_files = array();
+		$this->files      = array();
+		WP_Mock::tearDown();
+	}
+
+	private function respond( $url, $code, $body, $headers = array() ) {
+		$this->responses[ $url ] = array(
+			'code'    => $code,
+			'body'    => is_string( $body ) ? $body : json_encode( $body ),
+			'headers' => $headers,
+		);
+	}
+
+	private static function call( $method, ...$args ) {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_Updater', $method );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		return $m->invoke( null, ...$args );
+	}
+
+	/* ---------------------------------------------------------------- COMPAT-11 */
+
+	public function test_github_request_user_agent_does_not_contain_the_site_url(): void {
+		$this->respond( \AI_Site_Connector_Updater::API_BASE . 'releases/latest', 200, array( 'tag_name' => 'v1.0.0' ) );
+		self::call( 'fetch_from_github', false );
+		$this->assertCount( 1, $this->requests );
+		$ua = $this->requests[0][1]['user-agent'];
+		$this->assertSame( 'ai-site-connector/' . AI_SITE_CONNECTOR_VERSION, $ua );
+		$this->assertStringNotContainsString( 'example.com', $ua );
+	}
+
+	public function test_http_request_args_strips_site_url_only_for_this_repository(): void {
+		$default = array( 'user-agent' => 'WordPress/6.9; https://example.com/' );
+		foreach ( array(
+			self::DL . 'v1.0.0/ai-site-connector-v1.0.0.zip',
+			'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/v1.0.0/readme.txt',
+			\AI_Site_Connector_Updater::API_BASE . 'releases/latest',
+		) as $url ) {
+			$args = \AI_Site_Connector_Updater::http_request_args( $default, $url );
+			$this->assertSame( 'ai-site-connector/' . AI_SITE_CONNECTOR_VERSION, $args['user-agent'], $url );
+		}
+		foreach ( array( 'https://api.wordpress.org/plugins/update-check/1.1/', 'https://github.com/someone-else/repo/x.zip' ) as $url ) {
+			$this->assertSame( $default, \AI_Site_Connector_Updater::http_request_args( $default, $url ), $url );
+		}
+	}
+
+	/* ------------------------------------------------------------- parse_release */
+
+	private static function release( array $overrides = array() ) {
+		return array_merge(
+			array(
+				'tag_name'     => 'v1.2.3',
+				'body'         => 'Notes',
+				'published_at' => '2026-12-01T00:00:00Z',
+				'prerelease'   => false,
+				'html_url'     => 'https://github.com/tyhallcsu/ai-site-connector/releases/tag/v1.2.3',
+				'zipball_url'  => 'https://api.github.com/repos/tyhallcsu/ai-site-connector/zipball/v1.2.3',
+				'assets'       => array(
+					array(
+						'name'                 => 'ai-site-connector-v1.2.3.zip',
+						'browser_download_url' => self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip',
+					),
+					array(
+						'name'                 => 'ai-site-connector-v1.2.3.zip.sha256',
+						'browser_download_url' => self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip.sha256',
+					),
+				),
+			),
+			$overrides
+		);
+	}
+
+	public function test_parse_release_normalises_a_published_release(): void {
+		$parsed = self::call( 'parse_release', self::release() );
+		$this->assertIsArray( $parsed );
+		$this->assertSame( '1.2.3', $parsed['version'] );
+		$this->assertSame( 'v1.2.3', $parsed['tag'] );
+		$this->assertSame( self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip', $parsed['zip_url'] );
+		$this->assertSame( 'ai-site-connector-v1.2.3.zip', $parsed['asset_name'] );
+		$this->assertSame( 'Notes', $parsed['body'] );
+		$this->assertFalse( $parsed['is_prerelease'] );
+	}
+
+	public function test_parse_release_refuses_the_zipball_when_the_zip_asset_is_missing(): void {
+		foreach ( array(
+			'no assets'        => array(),
+			'only checksum'    => array( self::release()['assets'][1] ),
+			'wrong asset name' => array(
+				array(
+					'name'                 => 'source-code.zip',
+					'browser_download_url' => self::DL . 'v1.2.3/source-code.zip',
+				),
+			),
+		) as $label => $assets ) {
+			$parsed = self::call( 'parse_release', self::release( array( 'assets' => $assets ) ) );
+			$this->assertInstanceOf( \WP_Error::class, $parsed, $label );
+			$this->assertSame( 'no_release_zip', $parsed->get_error_code(), $label );
+		}
+	}
+
+	public function test_parse_release_refuses_assets_outside_this_repositorys_releases(): void {
+		foreach ( array(
+			'http://github.com/tyhallcsu/ai-site-connector/releases/download/v1.2.3/ai-site-connector-v1.2.3.zip',
+			'https://github.com/someone-else/ai-site-connector/releases/download/v1.2.3/ai-site-connector-v1.2.3.zip',
+			'https://example.com/ai-site-connector-v1.2.3.zip',
+		) as $url ) {
+			$release                                      = self::release();
+			$release['assets'][0]['browser_download_url'] = $url;
+			$parsed = self::call( 'parse_release', $release );
+			$this->assertInstanceOf( \WP_Error::class, $parsed, $url );
+			$this->assertSame( 'invalid_asset_url', $parsed->get_error_code(), $url );
+		}
+	}
+
+	public function test_parse_release_rejects_invalid_tags(): void {
+		foreach ( array( '', 'latest', 'v1', 'v1.2.3; rm -rf', 'release-1.2.3', 'v1.2.3-' ) as $tag ) {
+			$parsed = self::call( 'parse_release', self::release( array( 'tag_name' => $tag ) ) );
+			$this->assertInstanceOf( \WP_Error::class, $parsed, $tag );
+			$this->assertSame( 'invalid_release', $parsed->get_error_code(), $tag );
+		}
+	}
+
+	public function test_is_valid_version(): void {
+		foreach ( array( '1.2', '1.2.3', '0.14.0', '1.0.0-beta.1', '2.0.0-rc-1' ) as $ok ) {
+			$this->assertTrue( self::call( 'is_valid_version', $ok ), $ok );
+		}
+		foreach ( array( '', '1', 'v1.2.3', '1.2.3.4', '1.2.3-', '1.2.3 ', '1.2.3/../x', '1.2.3-beta_1' ) as $bad ) {
+			$this->assertFalse( self::call( 'is_valid_version', $bad ), $bad );
+		}
+	}
+
+	public function test_asset_pattern_matches_only_release_zips(): void {
+		$p = \AI_Site_Connector_Updater::ASSET_PATTERN;
+		$this->assertSame( 1, preg_match( $p, 'ai-site-connector-v0.14.0.zip' ) );
+		$this->assertSame( 1, preg_match( $p, 'ai-site-connector-v1.0.0-beta.1.zip' ) );
+		foreach ( array( 'ai-site-connector-v0.14.0.zip.sha256', 'ai-site-connector.zip', 'ai-site-connector-0.14.0.zip', 'x-ai-site-connector-v1.zip' ) as $name ) {
+			$this->assertSame( 0, preg_match( $p, $name ), $name );
+		}
+	}
+
+	/* -------------------------------------------------------- QA-01 checksums */
+
+	const ZIP = self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip';
+
+	public function test_parse_release_requires_the_published_checksum_asset(): void {
+		$release = self::release();
+		unset( $release['assets'][1] );
+		$parsed = self::call( 'parse_release', $release );
+		$this->assertInstanceOf( \WP_Error::class, $parsed );
+		$this->assertSame( 'no_release_checksum', $parsed->get_error_code() );
+
+		$parsed = self::call( 'parse_release', self::release() );
+		$this->assertSame( self::ZIP . '.sha256', $parsed['sha256_url'] );
+	}
+
+	private function cache_release() {
+		$this->transient = self::call( 'parse_release', self::release() );
+	}
+
+	public function test_verify_package_accepts_a_package_matching_the_published_sha256(): void {
+		$this->cache_release();
+		$this->files[ self::ZIP ] = 'PK fake release zip';
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK fake release zip' ) . "  ai-site-connector-v1.2.3.zip\n" );
+
+		$file = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertIsString( $file );
+		$this->assertSame( 'PK fake release zip', file_get_contents( $file ) );
+		$this->assertSame( array( self::ZIP ), $this->downloads );
+		$this->assertSame( array(), $this->deleted );
+	}
+
+	public function test_verify_package_refuses_and_deletes_a_tampered_package(): void {
+		$this->cache_release();
+		$this->files[ self::ZIP ] = 'PK tampered';
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK original' ) . "  ai-site-connector-v1.2.3.zip\n" );
+
+		$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'ai_site_connector_checksum_mismatch', $result->get_error_code() );
+		$this->assertCount( 1, $this->deleted );
+		$this->assertFileDoesNotExist( $this->deleted[0] );
+	}
+
+	public function test_verify_package_fails_closed_when_the_checksum_is_unavailable_or_malformed(): void {
+		$this->cache_release();
+		$this->files[ self::ZIP ] = 'PK fake release zip';
+		$cases = array(
+			'ai_site_connector_checksum_unavailable' => array( 404, 'Not Found' ),
+			'ai_site_connector_checksum_invalid'     => array( 200, 'not a checksum' ),
+		);
+		foreach ( $cases as $code => $response ) {
+			$this->respond( self::ZIP . '.sha256', $response[0], $response[1] );
+			$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+			$this->assertInstanceOf( \WP_Error::class, $result, $code );
+			$this->assertSame( $code, $result->get_error_code() );
+		}
+		// A checksum line for some other file is not this package's checksum.
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK fake release zip' ) . "  ai-site-connector-v9.9.9.zip\n" );
+		$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertSame( 'ai_site_connector_checksum_invalid', $result->get_error_code() );
+		$this->assertSame( array(), $this->downloads, 'package downloaded before its checksum was known' );
+	}
+
+	public function test_verify_package_checks_release_downloads_even_without_a_cached_release(): void {
+		$this->transient          = false;
+		$this->files[ self::ZIP ] = 'PK tampered';
+		$this->respond( self::ZIP . '.sha256', 200, hash( 'sha256', 'PK original' ) . "  ai-site-connector-v1.2.3.zip\n" );
+		$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'ai_site_connector_checksum_mismatch', $result->get_error_code() );
+	}
+
+	public function test_verify_package_verifies_a_cached_local_package_without_deleting_it(): void {
+		$local = tempnam( sys_get_temp_dir(), 'asc-ut-' );
+		file_put_contents( $local, 'PK local zip' );
+		$this->temp_files[] = $local;
+		$this->transient    = array(
+			'version' => '1.2.3',
+			'zip_url' => $local,
+			'sha256'  => hash( 'sha256', 'PK local zip' ),
+		);
+		$this->assertSame( $local, \AI_Site_Connector_Updater::verify_package( false, $local ) );
+
+		$this->transient['sha256'] = hash( 'sha256', 'something else' );
+		$result = \AI_Site_Connector_Updater::verify_package( false, $local );
+		$this->assertSame( 'ai_site_connector_checksum_mismatch', $result->get_error_code() );
+		$this->assertFileExists( $local, 'a local package was deleted' );
+		$this->assertSame( array(), $this->downloads );
+	}
+
+	public function test_verify_package_leaves_other_packages_and_earlier_replies_alone(): void {
+		$this->cache_release();
+		$this->assertFalse( \AI_Site_Connector_Updater::verify_package( false, 'https://downloads.wordpress.org/plugin/hello-dolly.zip' ) );
+		$this->assertSame( '/already/handled.zip', \AI_Site_Connector_Updater::verify_package( '/already/handled.zip', self::ZIP ) );
+		$this->assertSame( array(), $this->requests );
+		$this->assertSame( array(), $this->downloads );
+	}
+
+	/* ------------------------------------- QA-03 requirements of the new release */
+
+	const LATEST = \AI_Site_Connector_Updater::API_BASE . 'releases/latest';
+	const README = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/v1.2.3/readme.txt';
+
+	private static function readme( $requires_php = '8.1', $requires = '6.3', $tested = '7.2' ) {
+		return "=== AI Site Connector ===\nContributors: sharmanhall\nRequires at least: {$requires}\nTested up to: {$tested}\nRequires PHP: {$requires_php}\nStable tag: 1.2.3\n\nShort.\n\n== Description ==\nBody.\n";
+	}
+
+	public function test_newer_release_reports_requirements_from_its_own_readme(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::README, 200, self::readme() );
+
+		$remote = self::call( 'get_remote_release' );
+		$this->assertSame( '8.1', $remote['requires_php'], 'local readme (7.4) was used instead of the release readme' );
+		$this->assertSame( '6.3', $remote['requires'] );
+		$this->assertSame( '7.2', $remote['tested'] );
+		$this->assertSame( array( self::LATEST, self::README ), array_column( $this->requests, 0 ) );
+
+		$transient = \AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$offer     = $transient->response[ AI_SITE_CONNECTOR_BASENAME ];
+		$this->assertSame( '8.1', $offer->requires_php );
+		$this->assertSame( '6.3', $offer->requires );
+		$this->assertSame( '7.2', $offer->tested );
+		$this->assertSame( self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip', $offer->package );
+	}
+
+	public function test_release_is_not_offered_when_its_readme_cannot_be_read(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		foreach ( array( array( 404, 'Not Found' ), array( 200, '<html>not a readme</html>' ) ) as $response ) {
+			$this->transient = false;
+			$this->stored    = array();
+			$this->respond( self::README, $response[0], $response[1] );
+			$this->assertFalse( self::call( 'get_remote_release' ) );
+			$this->assertSame( 'readme_unavailable', $this->stored[0][1]['error'] );
+			$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
+		}
+	}
+
+	public function test_requirement_values_that_are_not_versions_are_dropped(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::README, 200, self::readme( '8.1<script>', '6.3', 'latest' ) );
+		$remote = self::call( 'get_remote_release' );
+		$this->assertSame( '', $remote['requires_php'] );
+		$this->assertSame( '', $remote['tested'] );
+		$this->assertSame( '6.3', $remote['requires'] );
+	}
+
+	public function test_release_that_is_not_newer_skips_the_readme_fetch(): void {
+		$release             = self::release( array( 'tag_name' => 'v0.9.0' ) );
+		$release['assets'][0] = array(
+			'name'                 => 'ai-site-connector-v0.9.0.zip',
+			'browser_download_url' => self::DL . 'v0.9.0/ai-site-connector-v0.9.0.zip',
+		);
+		$release['assets'][1] = array(
+			'name'                 => 'ai-site-connector-v0.9.0.zip.sha256',
+			'browser_download_url' => self::DL . 'v0.9.0/ai-site-connector-v0.9.0.zip.sha256',
+		);
+		$this->respond( self::LATEST, 200, $release );
+		$remote = self::call( 'get_remote_release' );
+		$this->assertSame( '0.9.0', $remote['version'] );
+		$this->assertCount( 1, $this->requests );
+	}
+
+	public function test_readme_parser_reads_headers_below_the_plugin_name_line(): void {
+		$parsed = self::call( 'parse_readme', self::readme() );
+		$this->assertSame( '8.1', $parsed['headers']['requires_php'] );
+		$this->assertSame( '7.2', $parsed['headers']['tested_up_to'] );
+		$this->assertSame( '6.3', $parsed['headers']['requires_at_least'] );
+		$this->assertSame( 'Body.', $parsed['sections']['description'] );
+
+		$local = self::call( 'parse_readme', file_get_contents( AI_SITE_CONNECTOR_DIR . 'readme.txt' ) );
+		$this->assertArrayHasKey( 'stable_tag', $local['headers'] );
+		$this->assertArrayHasKey( 'description', $local['sections'] );
+	}
+
+	/* ------------------------------------ QA-05 fetch_from_github + error cache */
+
+	public function test_fetch_maps_github_failures_to_error_codes(): void {
+		$cases = array(
+			'rate_limited'     => array( 403, '{}', array( 'x-ratelimit-remaining' => '0' ) ),
+			'http_403'         => array( 403, '{}', array( 'x-ratelimit-remaining' => '12' ) ),
+			'http_404'         => array( 404, '{}', array() ),
+			'http_500'         => array( 500, '', array() ),
+			'json_decode'      => array( 200, 'not json', array() ),
+			'no_release'       => array( 200, '{"message":"x"}', array() ),
+		);
+		foreach ( $cases as $code => $r ) {
+			$this->respond( self::LATEST, $r[0], $r[1], $r[2] );
+			$result = self::call( 'fetch_from_github', false );
+			$this->assertInstanceOf( \WP_Error::class, $result, $code );
+			$this->assertSame( $code, $result->get_error_code() );
+		}
+		unset( $this->responses[ self::LATEST ] );
+		$this->assertSame( 'http_error', self::call( 'fetch_from_github', false )->get_error_code() );
+	}
+
+	public function test_prerelease_listing_returns_the_first_release_with_a_valid_tag(): void {
+		$list = \AI_Site_Connector_Updater::API_BASE . 'releases?per_page=10';
+		$this->respond( $list, 200, array( array( 'tag_name' => 'nightly' ), 'junk', self::release( array( 'tag_name' => 'v1.3.0-beta.1' ) ), self::release() ) );
+		$this->assertSame( 'v1.3.0-beta.1', self::call( 'fetch_from_github', true )['tag_name'] );
+
+		$this->respond( $list, 200, array( array( 'tag_name' => 'nightly' ) ) );
+		$this->assertSame( 'no_valid_release', self::call( 'fetch_from_github', true )->get_error_code() );
+	}
+
+	public function test_failed_check_is_cached_for_error_ttl_and_not_retried(): void {
+		$this->respond( self::LATEST, 500, '' );
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$this->assertCount( 1, $this->stored );
+		$this->assertSame( \AI_Site_Connector_Updater::TRANSIENT_KEY, $this->stored[0][0] );
+		$this->assertSame( 'http_500', $this->stored[0][1]['error'] );
+		$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
+
+		// Second call is served from the error sentinel: no new request.
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$this->assertCount( 1, $this->requests );
+
+		// An unusable release (no ZIP asset) is cached the same way, with its reason.
+		$this->transient = false;
+		$this->stored    = array();
+		$this->respond( self::LATEST, 200, self::release( array( 'assets' => array() ) ) );
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$this->assertSame( 'no_release_zip', $this->stored[0][1]['error'] );
+		$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
+	}
+
+	public function test_successful_check_is_cached_for_transient_ttl(): void {
+		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::README, 200, self::readme() );
+		self::call( 'get_remote_release' );
+		$this->assertSame( \AI_Site_Connector_Updater::TRANSIENT_TTL, $this->stored[0][2] );
+		$this->assertSame( '1.2.3', $this->stored[0][1]['version'] );
+	}
+}

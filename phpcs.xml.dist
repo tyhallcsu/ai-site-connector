@@ -9,6 +9,7 @@
     <exclude-pattern>dist/*</exclude-pattern>
     <exclude-pattern>/\.github/*</exclude-pattern>
     <exclude-pattern>docs/*</exclude-pattern>
+    <exclude-pattern>/\.review/*</exclude-pattern>
 
     <arg value="sp"/>
     <arg name="colors"/>

@@ -143,12 +143,11 @@ class AI_Site_Connector_CLI {
 		}
 		$ip_allowlist = array();
 		if ( ! empty( $assoc['ip-allowlist'] ) ) {
-			foreach ( explode( ',', (string) $assoc['ip-allowlist'] ) as $cidr ) {
-				$cidr = trim( $cidr );
-				if ( '' !== $cidr ) {
-					$ip_allowlist[] = $cidr;
-				}
+			$checked = AI_Site_Connector_App_Password_Meta::validate_cidrs( explode( ',', (string) $assoc['ip-allowlist'] ) );
+			if ( ! empty( $checked['invalid'] ) ) {
+				WP_CLI::error( sprintf( '--ip-allowlist has invalid entries: %s. Use IPs or CIDR ranges such as 192.0.2.0/24.', implode( ', ', $checked['invalid'] ) ) );
 			}
+			$ip_allowlist = $checked['valid'];
 		}
 
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user->ID, $name );

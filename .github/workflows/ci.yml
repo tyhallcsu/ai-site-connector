@@ -291,6 +291,8 @@ jobs:
         uses: wordpress/plugin-check-action@v1
         with:
           build-dir: ./build/ai-site-connector
+          # Results stay in check annotations; the workflow has read-only access.
+          repo-token: ''
 
   zip-install-upgrade:
     # Installs the built ZIP into a fresh site, then upgrades the previous

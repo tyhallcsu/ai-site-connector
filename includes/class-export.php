@@ -36,6 +36,7 @@ class AI_Site_Connector_Export {
 	 * @return array
 	 */
 	public static function media_manifest( $args = array() ) {
+		$started = microtime( true );
 		$args = wp_parse_args(
 			$args,
 			array(
@@ -46,6 +47,9 @@ class AI_Site_Connector_Export {
 		);
 		$limit  = max( 1, min( 5000, (int) $args['limit'] ) );
 		$offset = max( 0, (int) $args['offset'] );
+		/** Filter the per-request hash time budget; at most 20 seconds. */
+		$seconds  = max( 0.001, min( 20.0, (float) apply_filters( 'ai_site_connector_media_manifest_time_budget', 20.0 ) ) );
+		$deadline = $started + $seconds;
 
 		$query = new WP_Query(
 			array(
@@ -63,14 +67,27 @@ class AI_Site_Connector_Export {
 
 		$items   = array();
 		$omitted = 0;
+		$scanned = 0;
+		$time_exhausted = false;
 		foreach ( $query->posts as $att ) {
+			if ( $args['include_sha256'] && microtime( true ) >= $deadline ) {
+				$time_exhausted = true;
+				break;
+			}
 			if ( ! self::can_read_attachment( $att ) ) {
 				++$omitted;
+				++$scanned;
 				continue;
 			}
-			$items[] = self::build_media_item( $att, (bool) $args['include_sha256'] );
+			$item = self::build_media_item( $att, (bool) $args['include_sha256'], $deadline );
+			if ( null === $item ) {
+				// Retry this attachment at next_offset; a partial hash is invalid.
+				$time_exhausted = true;
+				break;
+			}
+			$items[] = $item;
+			++$scanned;
 		}
-		$scanned = count( $query->posts );
 		$total   = (int) $query->found_posts;
 
 		return array(
@@ -82,11 +99,12 @@ class AI_Site_Connector_Export {
 			'limit'             => $limit,
 			'offset'            => $offset,
 			'next_offset'       => $offset + $scanned < $total ? $offset + $scanned : null,
+			'time_budget_exhausted' => $time_exhausted,
 			'items'             => $items,
 		);
 	}
 
-	private static function build_media_item( $att, $include_sha256 ) {
+	private static function build_media_item( $att, $include_sha256, $deadline ) {
 		$id       = (int) $att->ID;
 		$url      = (string) wp_get_attachment_url( $id );
 		$path     = (string) get_attached_file( $id );
@@ -99,7 +117,10 @@ class AI_Site_Connector_Export {
 			if ( $include_sha256 && $size > 0 && $size <= 200 * 1024 * 1024 ) {
 				// Skip very large files to avoid 30+ second hashing — the
 				// caller can request individual hashes via a follow-up if needed.
-				$h = @hash_file( 'sha256', $path );
+				$h = AI_Site_Connector_Media_Audit::hash_file_until( $path, $deadline );
+				if ( null === $h ) {
+					return null;
+				}
 				if ( is_string( $h ) ) {
 					$sha256 = $h;
 				}

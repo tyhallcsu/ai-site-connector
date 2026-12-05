@@ -109,3 +109,35 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'export: manifest hash deadline returns a retryable offset without dropping a file',
+	function () {
+		$upload = wp_upload_bits( 'asc-it-manifest-budget.txt', null, 'ASC manifest time budget' );
+		asc_assert( empty( $upload['error'] ), 'fixture upload' );
+		$id = (int) wp_insert_attachment( array( 'post_title' => 'ASC IT hash deadline', 'post_mime_type' => 'text/plain', 'post_status' => 'inherit' ), $upload['file'] );
+		try {
+			$all    = get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'posts_per_page' => -1, 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ids' ) );
+			$offset = array_search( $id, array_map( 'intval', $all ), true );
+			$budget = static function () {
+				// Elapse even the minimum budget before querying/hashing.
+				usleep( 5000 );
+				return 0.001;
+			};
+			$limited = asc_it_with_filter( 'ai_site_connector_media_manifest_time_budget', $budget, function () use ( $offset ) {
+				return AI_Site_Connector_Export::media_manifest( array( 'limit' => 1, 'offset' => $offset, 'include_sha256' => true ) );
+			} );
+			asc_assert_same( true, $limited['time_budget_exhausted'], 'elapsed deadline reported' );
+			asc_assert_same( array(), $limited['items'], 'no partial digest returned' );
+			asc_assert_same( $offset, $limited['next_offset'], 'timed out file retained at cursor' );
+			$resumed = AI_Site_Connector_Export::media_manifest( array( 'limit' => 1, 'offset' => $limited['next_offset'], 'include_sha256' => true ) );
+			asc_assert_same( $id, $resumed['items'][0]['attachment_id'], 'same file resumed' );
+			asc_assert_same( hash( 'sha256', 'ASC manifest time budget' ), $resumed['items'][0]['sha256'], 'complete hash on retry' );
+			asc_assert_same( false, $resumed['time_budget_exhausted'], 'normal budget' );
+			asc_assert_same( null, $resumed['next_offset'], 'resumed final page completes' );
+		} finally {
+			wp_delete_attachment( $id, true );
+			wp_delete_file( $upload['file'] );
+		}
+	}
+);

@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 00:00 MST",
+  "updated": "2026-12-05 00:16 MST",
   "state": "Tyler picked P0+P1 then all Tier 1-4 (100 items). Wave 1: 10 lanes running (7 Claude workers, 3 Codex). Wave 2 (formats, surface) starts after wave 1 merges. Items needing Tyler are skipped and listed as questions. No release is tagged or published.",
   "lanes": [
     {
@@ -8,28 +8,28 @@
       "what": "Wave 1: App Password + pack-token hardening (SEC-01, SEC-08, SEC-05, QA-12, QA-13, SEC-10, SEC-15)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #184 in review gate"
     },
     {
       "id": "asc-access",
       "what": "Wave 1: Read access, scopes, IP allowlist, XML-RPC (API-01, SEC-04, SEC-07, SEC-09, SEC-16, PERF-02, UX-01)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #182 in review gate"
     },
     {
       "id": "asc-ssrf",
       "what": "Wave 1: Sideload SSRF + URL guard (SEC-02, SEC-06, SEC-03, SEC-22, SEC-23, SEC-31)",
       "account": "Claude worker",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #180 merged (51bd4f9). SEC-31 partial: XML-RPC/batch/rotate tests belong to auth+access lanes"
     },
     {
       "id": "asc-webhook",
       "what": "Wave 1: Audit webhook hardening + batching (QA-04, UX-03, PERF-05, QA-14)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #181: review passed; CI red on WP 5.6/6.5 (cron behaviour) — fix lane asc-webhook-ci running"
     },
     {
       "id": "asc-mcp",
@@ -57,7 +57,7 @@
       "what": "Wave 1: CI matrix, PHPStan, Plugin Check (COMPAT-01, QA-07, QA-08, QA-09, QA-10, DIST-05, API-17)",
       "account": "Codex",
       "status": "running",
-      "result": ""
+      "result": "PR #183 (Codex) in review gate"
     },
     {
       "id": "asc-compat",
@@ -71,7 +71,7 @@
       "what": "Wave 1: Admin UX + API Explorer (UX-02, UX-04, UX-16, UX-12, UX-17, UX-23, UX-28, UX-18, UX-05, UX-13)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #185 in review gate"
     },
     {
       "id": "asc-formats",
@@ -147,7 +147,7 @@
       "value": 5,
       "evidence": "includes/class-media.php: check_outbound_safe($url) then download_url($url,30), which follows up to 5 redirects checked only by core's wp_http_validate_url (no 169.254/16 or IPv6 check)",
       "why": "An upload_files user can point at a public URL that redirects to http://169.254.169.254/... and, with filename_override=x.txt, save cloud credentials as a public media file.",
-      "status": "running",
+      "status": "done",
       "rank": 2,
       "score": 65,
       "star": true,
@@ -477,7 +477,7 @@
       "value": 4,
       "evidence": "includes/class-media.php: set_post_thumbnail((int)$args['post_id']) and apply_seo_social_image() write post meta with no current_user_can('edit_post',post_id)",
       "why": "An Author or AI Operator with upload_files can change the featured or OG image on any post, including admins' and others' published posts.",
-      "status": "running",
+      "status": "done",
       "rank": 24,
       "score": 54,
       "star": true,
@@ -582,7 +582,7 @@
       "value": 4,
       "evidence": "includes/class-url-guard.php:72 resolve_all() checks, then download_url/wp_remote_post resolve again on their own (class-media.php, class-audit-webhook.php:146)",
       "why": "A short-TTL DNS record can pass the guard and then resolve to an internal IP at connect time; pin via CURLOPT_RESOLVE or the http_api_curl hook.",
-      "status": "running",
+      "status": "done",
       "rank": 31,
       "score": 49,
       "star": true,
@@ -1497,7 +1497,7 @@
       "value": 3,
       "evidence": "class-media.php download_url($url,30) with no size cap before wp_handle_sideload",
       "why": "A huge remote file can fill the disk or temp space; add a HEAD/Content-Length check and a streamed limit.",
-      "status": "running",
+      "status": "done",
       "rank": 92,
       "score": 33,
       "star": true,
@@ -1512,7 +1512,7 @@
       "value": 3,
       "evidence": "class-url-guard.php:150 relies on FILTER_FLAG_NO_PRIV/RES_RANGE, which varies by PHP version for ::ffff:127.0.0.1 and doesn't cover 100.64.0.0/10; tests/phpunit/test-class-url-guard.php has no mapped/CGNAT cases",
       "why": "Version-dependent gaps let internal targets past the guard on some hosts.",
-      "status": "running",
+      "status": "done",
       "rank": 93,
       "score": 33,
       "star": true,
@@ -2732,6 +2732,11 @@
       "when": "2026-12-05",
       "what": "Tyler picked P0+P1, then all Tier 1-4. Split into 12 file-disjoint lanes; wave 1 launched (10 lanes).",
       "evidence": "subagent list; codex exec"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #180 merged: sideload SSRF fixed (per-hop URL guard, IP pinning, size cap), edit_post check on thumbnails, URL guard blocks mapped IPv6/CGNAT/0.0.0.0 (SEC-02, SEC-06, SEC-03, SEC-22, SEC-23).",
+      "evidence": "merge 51bd4f9 on origin/main; review pass + CI gate green"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

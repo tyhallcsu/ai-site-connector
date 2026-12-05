@@ -115,7 +115,7 @@ asc_it(
 				function () use ( &$calls, $flash_key ) {
 					$success = asc_it_cache_admin_request( wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ) );
 					asc_assert_same( 'redirect', $success['kind'], 'successful purge redirects' );
-					asc_assert( false !== strpos( $success['location'], 'tab=diagnostics' ), 'redirect targets diagnostics' );
+					asc_assert( false !== strpos( $success['location'], 'tab=diagnostics' ), 'redirect targets diagnostics, got ' . $success['location'] );
 					asc_assert_same( 1, $calls, 'one Cloudflare request' );
 					$flash = get_transient( $flash_key );
 					asc_assert_same( 'success', $flash['type'], 'success notice' );

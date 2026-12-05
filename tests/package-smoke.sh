@@ -103,6 +103,12 @@ if [ -n "$unexpected" ]; then
 	exit 1
 fi
 forbid_path 'ai-site-connector/docs/development/'
+# Maintainer-only docs stay in the repo; they cost ZIP budget (#125).
+forbid_path 'ai-site-connector/CONTRIBUTING.md'
+forbid_path 'ai-site-connector/docs/BRAND_ASSETS.md'
+forbid_path 'ai-site-connector/docs/ICON_ARTWORK.md'
+forbid_path 'ai-site-connector/docs/README_ARTWORK.md'
+forbid_path 'ai-site-connector/docs/RELEASE_CHECKLIST.md'
 
 # Size budget (#125): brand sources once made the ZIP 4x larger.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"

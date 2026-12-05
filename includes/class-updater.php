@@ -192,11 +192,16 @@ class AI_Site_Connector_Updater {
 	 * Return cached release info if present, else null. Does NOT trigger a
 	 * network fetch — safe to call from page renders.
 	 *
+	 * A release cached under other rollout settings (AI_SITE_CONNECTOR_UPDATE_PIN,
+	 * MIN_AGE_HOURS, PRERELEASE) counts as no cache, exactly as in
+	 * get_remote_release(), so wp-admin never offers a release outside the
+	 * current policy while it waits for the refetch.
+	 *
 	 * @return array|null { version, zip_url, asset_name, body, published_at, is_prerelease, html_url }
 	 */
 	public static function cached_release() {
 		$cached = get_site_transient( self::TRANSIENT_KEY );
-		if ( is_array( $cached ) && empty( $cached['error'] ) && ! empty( $cached['version'] ) ) {
+		if ( is_array( $cached ) && empty( $cached['error'] ) && ! empty( $cached['version'] ) && self::cache_matches_policy( $cached ) ) {
 			return $cached;
 		}
 		return null;

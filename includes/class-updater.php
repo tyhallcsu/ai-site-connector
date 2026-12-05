@@ -9,9 +9,18 @@
  *
  * No third-party libraries. Uses only core WordPress APIs.
  *
- * Two opt-in constants (define in wp-config.php):
- *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE  (bool) — include pre-release tags.
- *   AI_SITE_CONNECTOR_UPDATE_DISABLE     (bool) — kill switch; no hooks fire.
+ * Opt-in constants (define in wp-config.php):
+ *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE    (bool)   — include pre-release tags.
+ *   AI_SITE_CONNECTOR_UPDATE_DISABLE       (bool)   — kill switch; no hooks fire.
+ *   AI_SITE_CONNECTOR_UPDATE_PIN           (string) — only offer this version
+ *     line: "0.15" offers 0.15.x, "0.15.2" offers exactly 0.15.2 (OPS-13).
+ *   AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS (int)    — soak window: offer a
+ *     release only once it has been published this many hours (OPS-13).
+ *
+ * A maintainer withdraws a release by adding the line
+ * "ai-site-connector: withdrawn <reason>" to its GitHub release notes
+ * (docs/RELEASE_CHECKLIST.md). It is then never offered, and sites already
+ * running it are told so (OPS-14).
  *
  * @package AI_Site_Connector
  */
@@ -35,7 +44,24 @@ class AI_Site_Connector_Updater {
 	const API_BASE         = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/';
 	const DOWNLOAD_BASE    = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
 	const CHECKSUM_SUFFIX  = '.sha256';
+	const SIGNATURE_SUFFIX = '.sig';
 	const RAW_BASE         = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/';
+	const RELEASES_URL     = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/releases?per_page=20';
+	const WITHDRAWN_MARKER = '/ai-site-connector:[ \t]*withdrawn\b[ \t:\-]*([^\r\n]*)/i';
+	const API_TIMEOUT      = 8;
+	const HEALTH_ACTION    = 'ai_site_connector_health';
+	const HEALTH_TOKEN     = 'ai_site_connector_health_token';
+
+	/**
+	 * Hex Ed25519 public keys (64 hex digits) that sign release ZIPs (OPS-01). While this
+	 * list is empty no signature is required (the SHA-256 checksum still is).
+	 * Once a key is pinned, every package must carry `<zip>.sig`, a hex
+	 * Ed25519 signature over the ZIP bytes made by one of these keys, so a
+	 * release published without the private key is never installed.
+	 * docs/RELEASE_CHECKLIST.md describes creating and rotating the key.
+	 */
+	const SIGNING_KEYS = array();
+	const README_TIMEOUT   = 5;
 
 	/**
 	 * Memoized readme.txt parse result. NULL = not parsed yet, false = unreadable.
@@ -64,6 +90,9 @@ class AI_Site_Connector_Updater {
 
 		add_action( 'admin_post_ai_site_connector_check_updates', array( __CLASS__, 'handle_check_updates' ) );
 		add_action( 'admin_post_ai_site_connector_run_update', array( __CLASS__, 'handle_run_update' ) );
+		// Loopback health probe used right after "Update now" (OPS-03).
+		add_action( 'wp_ajax_' . self::HEALTH_ACTION, array( __CLASS__, 'handle_health' ) );
+		add_action( 'wp_ajax_nopriv_' . self::HEALTH_ACTION, array( __CLASS__, 'handle_health' ) );
 
 		// Daily background check so the Updates card always has fresh data
 		// without depending on WP's update_plugins schedule (which can lag
@@ -95,6 +124,14 @@ class AI_Site_Connector_Updater {
 		// will repopulate the transient as a side effect.
 		delete_site_transient( self::TRANSIENT_KEY );
 		self::get_remote_release();
+		// inject_update() never calls GitHub during an admin page load
+		// (OPS-19), so re-run it here with the fresh cache: a newer release
+		// reaches Dashboard → Updates without waiting for WordPress's own
+		// 12-hour check.
+		$plugins = get_site_transient( 'update_plugins' );
+		if ( is_object( $plugins ) ) {
+			set_site_transient( 'update_plugins', $plugins );
+		}
 	}
 
 	/**
@@ -112,11 +149,11 @@ class AI_Site_Connector_Updater {
 		if ( self::is_disabled() ) {
 			return null;
 		}
-		$cached = get_site_transient( self::TRANSIENT_KEY );
-		if ( is_array( $cached ) && ! empty( $cached['version'] ) ) {
+		$cached = self::cached_release();
+		if ( $cached ) {
 			return $cached;
 		}
-		if ( is_array( $cached ) && ! empty( $cached['error'] ) ) {
+		if ( self::cached_error() ) {
 			// Recent failure — don't re-hammer GitHub. Caller can show error state.
 			return null;
 		}
@@ -126,7 +163,7 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
-	 * Queue a one-off background check when nothing is cached yet, so the
+	 * Queue a one-off background check when nothing usable is cached yet, so the
 	 * admin page never waits on GitHub while it renders (UX-23). The
 	 * next WP-Cron run fills the cache; reloading the page shows it.
 	 *
@@ -136,8 +173,10 @@ class AI_Site_Connector_Updater {
 		if ( self::is_disabled() ) {
 			return false;
 		}
-		$cached = get_site_transient( self::TRANSIENT_KEY );
-		if ( is_array( $cached ) && ( ! empty( $cached['version'] ) || ! empty( $cached['error'] ) ) ) {
+		// A release cached under other rollout settings, or by the previously
+		// installed version, counts as no cache (see cached_release()), so it
+		// still queues the refetch instead of waiting out the TTL.
+		if ( self::cached_release() || self::cached_error() ) {
 			return false;
 		}
 		$next = wp_next_scheduled( self::CRON_HOOK );
@@ -155,11 +194,16 @@ class AI_Site_Connector_Updater {
 	 * Return cached release info if present, else null. Does NOT trigger a
 	 * network fetch — safe to call from page renders.
 	 *
+	 * A release cached under other rollout settings (AI_SITE_CONNECTOR_UPDATE_PIN,
+	 * MIN_AGE_HOURS, PRERELEASE) counts as no cache, exactly as in
+	 * get_remote_release(), so wp-admin never offers a release outside the
+	 * current policy while it waits for the refetch.
+	 *
 	 * @return array|null { version, zip_url, asset_name, body, published_at, is_prerelease, html_url }
 	 */
 	public static function cached_release() {
 		$cached = get_site_transient( self::TRANSIENT_KEY );
-		if ( is_array( $cached ) && empty( $cached['error'] ) && ! empty( $cached['version'] ) ) {
+		if ( is_array( $cached ) && empty( $cached['error'] ) && ! empty( $cached['version'] ) && self::cache_matches_policy( $cached ) ) {
 			return $cached;
 		}
 		return null;
@@ -184,6 +228,35 @@ class AI_Site_Connector_Updater {
 
 	public static function include_prerelease() {
 		return defined( 'AI_SITE_CONNECTOR_UPDATE_PRERELEASE' ) && AI_SITE_CONNECTOR_UPDATE_PRERELEASE;
+	}
+
+	/**
+	 * Rollout controls from wp-config.php (OPS-13).
+	 *
+	 * @return array{prerelease:bool, pin:string, min_age_hours:int}
+	 */
+	public static function rollout_policy() {
+		$pin = defined( 'AI_SITE_CONNECTOR_UPDATE_PIN' ) ? trim( (string) AI_SITE_CONNECTOR_UPDATE_PIN ) : '';
+		$age = defined( 'AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS' ) ? (int) AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS : 0;
+		return array(
+			'prerelease'    => self::include_prerelease(),
+			'pin'           => $pin,
+			'min_age_hours' => max( 0, $age ),
+		);
+	}
+
+	/**
+	 * Why the installed version was withdrawn, or null when it was not (OPS-14).
+	 * Reads the cached release check only.
+	 *
+	 * @return string|null Reason ('' when none was given).
+	 */
+	public static function installed_withdrawn() {
+		$remote = self::cached_release();
+		if ( ! $remote || ! isset( $remote['installed_withdrawn'] ) ) {
+			return null;
+		}
+		return (string) $remote['installed_withdrawn'];
 	}
 
 	public static function update_available() {
@@ -212,9 +285,18 @@ class AI_Site_Connector_Updater {
 			return $transient;
 		}
 
-		$remote = self::get_remote_release();
+		if ( self::may_call_github_now() ) {
+			$remote = self::get_remote_release();
+		} else {
+			// Admin page load: never wait on GitHub here (OPS-19). Use the
+			// cache, or queue a background check that re-runs this filter.
+			$remote = self::cached_release();
+			if ( ! $remote && ! self::cached_error() ) {
+				self::schedule_background_check();
+			}
+		}
 		if ( ! $remote ) {
-			return $transient;
+			return self::drop_foreign_offer( $transient );
 		}
 
 		if ( ! version_compare( $remote['version'], AI_SITE_CONNECTOR_VERSION, '>' ) ) {
@@ -248,6 +330,44 @@ class AI_Site_Connector_Updater {
 		}
 		$transient->response[ AI_SITE_CONNECTOR_BASENAME ] = $plugin_info;
 
+		return $transient;
+	}
+
+	/**
+	 * Whether inject_update() may call GitHub synchronously (OPS-19): yes in
+	 * WP-Cron, WP-CLI, AJAX (wp.updates), outside wp-admin and on an explicit
+	 * Dashboard → Updates "Check again"; not while an ordinary wp-admin page
+	 * renders, where up to two GitHub requests would delay the page.
+	 *
+	 * @return bool
+	 */
+	private static function may_call_github_now() {
+		if ( wp_doing_cron() || wp_doing_ajax() || ( defined( 'WP_CLI' ) && WP_CLI ) || ! is_admin() ) {
+			return true;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only switch; core's own force-check link.
+		return isset( $_GET['force-check'] );
+	}
+
+	/**
+	 * Remove an update offer for this plugin that does not point at this
+	 * repository's releases (OPS-02). WordPress 5.8+ honours the "Update URI"
+	 * header and never asks WordPress.org about the slug; on 5.6/5.7 a
+	 * WordPress.org plugin with the same slug could otherwise be offered
+	 * whenever the GitHub check fails.
+	 *
+	 * @param object $transient update_plugins transient.
+	 * @return object
+	 */
+	private static function drop_foreign_offer( $transient ) {
+		if ( ! isset( $transient->response ) || ! is_array( $transient->response ) || ! isset( $transient->response[ AI_SITE_CONNECTOR_BASENAME ] ) ) {
+			return $transient;
+		}
+		$offer   = $transient->response[ AI_SITE_CONNECTOR_BASENAME ];
+		$package = is_object( $offer ) && isset( $offer->package ) ? (string) $offer->package : '';
+		if ( ! self::is_release_download_url( $package ) ) {
+			unset( $transient->response[ AI_SITE_CONNECTOR_BASENAME ] );
+		}
 		return $transient;
 	}
 
@@ -441,6 +561,14 @@ class AI_Site_Connector_Updater {
 			);
 		}
 
+		$signed = self::verify_release_signature( $file, $package, $remote && ! empty( $remote['zip_url'] ) && $package === $remote['zip_url'] ? $remote : array(), self::signing_keys() );
+		if ( is_wp_error( $signed ) ) {
+			if ( ! $is_local ) {
+				wp_delete_file( $file );
+			}
+			return self::checksum_failed( $signed );
+		}
+
 		AI_Site_Connector_Audit_Log::record(
 			'update_checksum_verified',
 			array(
@@ -487,6 +615,85 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'ai_site_connector_checksum_unavailable', __( 'Could not download the release SHA-256 checksum from GitHub, so the update package cannot be verified. Try again later.', 'ai-site-connector' ) );
 		}
 		return self::parse_sha256_file( (string) wp_remote_retrieve_body( $response ), $package );
+	}
+
+	/**
+	 * Pinned release signing keys (OPS-01).
+	 *
+	 * @return string[]
+	 */
+	public static function signing_keys() {
+		return self::SIGNING_KEYS;
+	}
+
+	/**
+	 * Check the package's Ed25519 signature against the pinned keys (OPS-01).
+	 * Nothing to check while no key is pinned. Fails closed otherwise: a
+	 * missing, unreadable or non-matching signature stops the update.
+	 *
+	 * @param string   $file    Downloaded package path.
+	 * @param string   $package Package URL or path.
+	 * @param array    $remote  Cached release for this package ({ signature?, sig_url? }), or empty.
+	 * @param string[] $keys    Hex Ed25519 public keys.
+	 * @return true|WP_Error
+	 */
+	public static function verify_release_signature( $file, $package, array $remote, array $keys ) {
+		if ( empty( $keys ) ) {
+			return true;
+		}
+		if ( ! empty( $remote['signature'] ) ) {
+			$signature = (string) $remote['signature'];
+		} else {
+			$sig_url = ! empty( $remote['sig_url'] ) ? (string) $remote['sig_url'] : ( self::is_release_download_url( $package . self::SIGNATURE_SUFFIX ) ? $package . self::SIGNATURE_SUFFIX : '' );
+			if ( '' === $sig_url || ! self::is_release_download_url( $sig_url ) ) {
+				return new WP_Error( 'ai_site_connector_signature_missing', __( 'The release has no signature, so the update package cannot be verified.', 'ai-site-connector' ) );
+			}
+			$response = wp_remote_get(
+				$sig_url,
+				array(
+					'timeout'             => 10,
+					'sslverify'           => true,
+					'user-agent'          => self::user_agent(),
+					'limit_response_size' => 4096,
+				)
+			);
+			if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+				return new WP_Error( 'ai_site_connector_signature_missing', __( 'Could not download the release signature from GitHub, so the update package cannot be verified. Try again later.', 'ai-site-connector' ) );
+			}
+			$signature = (string) wp_remote_retrieve_body( $response );
+		}
+
+		$sig_hex = strtolower( trim( $signature ) );
+		$raw_sig = preg_match( '/^[a-f0-9]{128}$/', $sig_hex ) ? hex2bin( $sig_hex ) : false;
+		if ( false === $raw_sig ) {
+			return new WP_Error( 'ai_site_connector_signature_invalid', __( 'The release signature is not an Ed25519 signature.', 'ai-site-connector' ) );
+		}
+		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) && defined( 'ABSPATH' ) && defined( 'WPINC' ) && file_exists( ABSPATH . WPINC . '/sodium_compat/autoload.php' ) ) {
+			require_once ABSPATH . WPINC . '/sodium_compat/autoload.php';
+		}
+		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) ) {
+			return new WP_Error( 'ai_site_connector_signature_unsupported', __( 'This server cannot check Ed25519 signatures, so the update package cannot be verified.', 'ai-site-connector' ) );
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local package file; at most a few hundred KB.
+		$bytes = file_get_contents( $file );
+		if ( false === $bytes ) {
+			return new WP_Error( 'ai_site_connector_signature_invalid', __( 'The update package could not be read for signature verification.', 'ai-site-connector' ) );
+		}
+		foreach ( $keys as $key ) {
+			$key_hex = strtolower( trim( (string) $key ) );
+			$raw_key = preg_match( '/^[a-f0-9]{64}$/', $key_hex ) ? hex2bin( $key_hex ) : false;
+			if ( false === $raw_key ) {
+				continue;
+			}
+			try {
+				if ( sodium_crypto_sign_verify_detached( $raw_sig, $bytes, $raw_key ) ) {
+					return true;
+				}
+			} catch ( Exception $e ) {
+				continue;
+			}
+		}
+		return new WP_Error( 'ai_site_connector_signature_mismatch', __( 'The update package is not signed by a trusted AI Site Connector release key. The update was stopped and nothing was installed.', 'ai-site-connector' ) );
 	}
 
 	/**
@@ -641,6 +848,11 @@ class AI_Site_Connector_Updater {
 		$activation = AI_Site_Connector_Plugin::activation_state();
 		$was_active = $activation['active'];
 
+		// OPS-03: probe the site through a loopback before the update, so a
+		// failure afterwards is known to be caused by the new code rather
+		// than by a host that blocks loopback requests.
+		$baseline = $was_active && self::health_check_enabled() ? self::loopback_health() : null;
+
 		AI_Site_Connector_Audit_Log::record(
 			'update_started',
 			array(
@@ -713,6 +925,7 @@ class AI_Site_Connector_Updater {
 			// the single-plugin code path — only the bulk-upgrade path does.
 			// If the plugin wasn't active before the upgrade we leave it as-is.
 			$reactivation_failed = false;
+			$reactivation_error  = null;
 			if ( $was_active && ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
 				// activate_plugin( $plugin, $redirect, $network_wide, $silent )
 				// Silent=false so the plugin's activation hook runs (re-registers
@@ -720,6 +933,7 @@ class AI_Site_Connector_Updater {
 				$activate = AI_Site_Connector_Plugin::restore_activation( $activation, false );
 				if ( is_wp_error( $activate ) ) {
 					$reactivation_failed = true;
+					$reactivation_error  = $activate->get_error_message();
 					AI_Site_Connector_Audit_Log::record(
 						'update_reactivation_failed',
 						array(
@@ -742,6 +956,16 @@ class AI_Site_Connector_Updater {
 							),
 						)
 					);
+				}
+			}
+
+			// OPS-03: the new code must load. A failed re-activation, or a
+			// loopback that worked before the update and fails now, puts the
+			// previous version back automatically.
+			if ( null !== $baseline ) {
+				$reason = self::health_failure( $baseline, $reactivation_error, $to_version );
+				if ( '' !== $reason ) {
+					self::auto_rollback( $from_version, $to_version, $reason, $activation );
 				}
 			}
 
@@ -771,6 +995,224 @@ class AI_Site_Connector_Updater {
 	}
 
 	/* ---------------------------------------------------------------------
+	 * Post-update health check and automatic rollback (OPS-03).
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Whether "Update now" runs the post-update health check. On by default;
+	 * define AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK as false to skip it, or use
+	 * the ai_site_connector_update_health_check filter.
+	 *
+	 * @return bool
+	 */
+	public static function health_check_enabled() {
+		$enabled = ! defined( 'AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK' ) || AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK;
+		return (bool) apply_filters( 'ai_site_connector_update_health_check', $enabled );
+	}
+
+	/**
+	 * admin-ajax handler for the loopback probe. Answers only a request that
+	 * carries the one-time token loopback_health() stored, so it reveals
+	 * nothing (not even the version) to anyone else.
+	 */
+	public static function handle_health() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Authenticated by the one-time token; loopback requests carry no cookies.
+		$token   = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
+		$payload = self::health_payload( $token );
+		if ( is_wp_error( $payload ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		wp_send_json_success( $payload );
+	}
+
+	/**
+	 * What the health probe reports for $token.
+	 *
+	 * @param mixed $token Token sent by the loopback request.
+	 * @return array|WP_Error { version }
+	 */
+	public static function health_payload( $token ) {
+		$expected = get_site_transient( self::HEALTH_TOKEN );
+		if ( ! is_string( $expected ) || strlen( $expected ) < 32 || ! is_string( $token ) || ! hash_equals( $expected, $token ) ) {
+			return new WP_Error( 'forbidden', 'forbidden' );
+		}
+		return array( 'version' => AI_SITE_CONNECTOR_VERSION );
+	}
+
+	/**
+	 * Ask this site, through a loopback request, which plugin version loads.
+	 * A fatal error on load comes back as a 500 or a non-JSON body.
+	 *
+	 * @return array{ok:bool, version:string, error:string}
+	 */
+	public static function loopback_health() {
+		$token = wp_generate_password( 40, false );
+		set_site_transient( self::HEALTH_TOKEN, $token, 5 * MINUTE_IN_SECONDS );
+		$response = wp_remote_post(
+			admin_url( 'admin-ajax.php' ),
+			array(
+				'timeout'   => 15,
+				// Same rule WordPress uses for its own loopback requests.
+				'sslverify' => (bool) apply_filters( 'https_local_ssl_verify', false ),
+				'body'      => array(
+					'action' => self::HEALTH_ACTION,
+					'token'  => $token,
+				),
+			)
+		);
+		delete_site_transient( self::HEALTH_TOKEN );
+		return self::evaluate_health( $response );
+	}
+
+	/**
+	 * Interpret a loopback health response.
+	 *
+	 * @param array|WP_Error $response wp_remote_post() result.
+	 * @return array{ok:bool, version:string, error:string}
+	 */
+	public static function evaluate_health( $response ) {
+		$out = array(
+			'ok'      => false,
+			'version' => '',
+			'error'   => '',
+		);
+		if ( is_wp_error( $response ) ) {
+			$out['error'] = 'loopback_failed: ' . $response->get_error_message();
+			return $out;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( 200 !== $code || ! is_array( $data ) || empty( $data['success'] ) || ! isset( $data['data']['version'] ) || ! is_string( $data['data']['version'] ) ) {
+			$out['error'] = 'http_' . $code;
+			return $out;
+		}
+		$out['ok']      = true;
+		$out['version'] = $data['data']['version'];
+		return $out;
+	}
+
+	/**
+	 * Why the updated plugin is unhealthy, or '' when it is healthy or the
+	 * check cannot tell. A loopback that already failed before the update
+	 * (blocked by the host) never triggers a rollback.
+	 *
+	 * @param array         $baseline           evaluate_health() result from before the update.
+	 * @param string|null   $reactivation_error Re-activation error, null when it succeeded.
+	 * @param string        $to_version         Version that was installed.
+	 * @param callable|null $probe              Health probe (tests); defaults to loopback_health().
+	 * @param int           $retry_delay        Seconds before the single retry.
+	 * @return string
+	 */
+	public static function health_failure( array $baseline, $reactivation_error, $to_version, $probe = null, $retry_delay = 2 ) {
+		if ( null !== $reactivation_error ) {
+			return sprintf(
+				/* translators: %s: error message. */
+				__( 'the plugin could not be re-activated (%s)', 'ai-site-connector' ),
+				$reactivation_error
+			);
+		}
+		if ( empty( $baseline['ok'] ) ) {
+			return '';
+		}
+		$probe = $probe ? $probe : array( __CLASS__, 'loopback_health' );
+		$after = call_user_func( $probe );
+		if ( empty( $after['ok'] ) ) {
+			// One retry: a single slow or dropped request is not a fatal error.
+			if ( $retry_delay > 0 ) {
+				sleep( (int) $retry_delay );
+			}
+			$after = call_user_func( $probe );
+		}
+		if ( empty( $after['ok'] ) ) {
+			return sprintf(
+				/* translators: %s: error code. */
+				__( 'the site did not answer the health check after the update (%s)', 'ai-site-connector' ),
+				$after['error']
+			);
+		}
+		if ( (string) $after['version'] !== (string) $to_version ) {
+			return sprintf(
+				/* translators: 1: version that answered, 2: expected version. */
+				__( 'the site still runs v%1$s instead of v%2$s', 'ai-site-connector' ),
+				$after['version'],
+				$to_version
+			);
+		}
+		return '';
+	}
+
+	/**
+	 * Put $from_version back after a failed health check, then send the
+	 * operator to the Installed Plugins screen with the reason.
+	 *
+	 * @param string $from_version Version that was running before the update.
+	 * @param string $to_version   Version that failed.
+	 * @param string $reason       health_failure() text.
+	 * @param array  $activation   activation_state() from before the update.
+	 */
+	private static function auto_rollback( $from_version, $to_version, $reason, array $activation ) {
+		AI_Site_Connector_Audit_Log::record(
+			'update_health_failed',
+			array(
+				'message' => sprintf(
+					/* translators: 1: new version, 2: reason. */
+					__( 'Health check after the update to v%1$s failed: %2$s.', 'ai-site-connector' ),
+					$to_version,
+					$reason
+				),
+			)
+		);
+		$result = class_exists( 'AI_Site_Connector_Backup_Manager' )
+			? AI_Site_Connector_Backup_Manager::rollback_to(
+				$from_version,
+				null,
+				array(
+					'installed'    => $to_version,
+					'save_current' => false,
+				)
+			)
+			: new WP_Error( 'rollback_unavailable', __( 'The backup manager is not installed.', 'ai-site-connector' ) );
+
+		if ( is_wp_error( $result ) ) {
+			$message = sprintf(
+				/* translators: 1: new version, 2: reason, 3: rollback error. */
+				__( 'AI Site Connector v%1$s failed its health check (%2$s) and the automatic rollback did not complete: %3$s See docs/RECOVERY.md for manual recovery.', 'ai-site-connector' ),
+				$to_version,
+				$reason,
+				$result->get_error_message()
+			);
+		} else {
+			// A failed re-activation leaves the plugin inactive; the restored
+			// version takes back the activation scope recorded before the update.
+			if ( ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
+				AI_Site_Connector_Plugin::restore_activation( $activation, false );
+			}
+			AI_Site_Connector_Audit_Log::record(
+				'update_auto_rollback',
+				array(
+					'message' => sprintf(
+						/* translators: 1: failed version, 2: restored version. */
+						__( 'Rolled back automatically from v%1$s to v%2$s after a failed health check.', 'ai-site-connector' ),
+						$to_version,
+						$from_version
+					),
+				)
+			);
+			$message = sprintf(
+				/* translators: 1: new version, 2: reason, 3: restored version. */
+				__( 'AI Site Connector v%1$s failed its health check (%2$s), so v%3$s was restored automatically.', 'ai-site-connector' ),
+				$to_version,
+				$reason,
+				$from_version
+			);
+		}
+		self::flash( $message, 'error' );
+		delete_site_transient( self::TRANSIENT_KEY );
+		wp_safe_redirect( add_query_arg( 'asc_update_check', '1', self_admin_url( 'plugins.php' ) ) );
+		exit;
+	}
+
+	/* ---------------------------------------------------------------------
 	 * GitHub fetch + parse.
 	 * ------------------------------------------------------------------ */
 
@@ -789,7 +1231,10 @@ class AI_Site_Connector_Updater {
 			if ( ! empty( $cached['error'] ) ) {
 				return false; // Recent failure — don't hammer.
 			}
-			if ( ! empty( $cached['version'] ) ) {
+			// A cache written under other rollout settings is refetched. One
+			// written before rollout settings existed (no policy key) is still
+			// valid while none are configured.
+			if ( ! empty( $cached['version'] ) && self::cache_matches_policy( $cached ) ) {
 				return $cached;
 			}
 		}
@@ -808,6 +1253,10 @@ class AI_Site_Connector_Updater {
 		}
 
 		$parsed = self::parse_release( $release );
+		if ( ! is_wp_error( $parsed ) ) {
+			$parsed['policy']              = self::policy_key();
+			$parsed['installed_withdrawn'] = isset( $release['_installed_withdrawn'] ) ? $release['_installed_withdrawn'] : null;
+		}
 		if ( is_wp_error( $parsed ) ) {
 			set_site_transient(
 				self::TRANSIENT_KEY,
@@ -854,7 +1303,7 @@ class AI_Site_Connector_Updater {
 		$response = wp_remote_get(
 			self::RAW_BASE . rawurlencode( (string) $tag ) . '/readme.txt',
 			array(
-				'timeout'             => 10,
+				'timeout'             => self::README_TIMEOUT,
 				'sslverify'           => true,
 				'user-agent'          => self::user_agent(),
 				'limit_response_size' => 262144,
@@ -909,24 +1358,35 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
-	 * Hit the GitHub API.
+	 * Fetch the release list and pick the release to offer.
+	 *
+	 * One request to /releases (newest 20) for both channels: the highest
+	 * eligible version wins, not the first in API order (QA-22), and the same
+	 * list tells whether the installed version was withdrawn (OPS-14).
 	 *
 	 * @param bool $include_prerelease Whether to consider pre-release tags.
-	 * @return array|WP_Error The first valid release on success, WP_Error on failure.
+	 * @return array|WP_Error The selected raw release on success; its
+	 *                        `_installed_withdrawn` key holds the reason the
+	 *                        installed version was withdrawn, or null.
 	 */
 	private static function fetch_from_github( $include_prerelease ) {
-		$url = $include_prerelease ? self::API_BASE . 'releases?per_page=10' : self::API_BASE . 'releases/latest';
+		$policy               = self::rollout_policy();
+		$policy['prerelease'] = (bool) $include_prerelease;
+		if ( '' !== $policy['pin'] && ! preg_match( '/^\d+(\.\d+){0,2}$/', $policy['pin'] ) ) {
+			return new WP_Error( 'invalid_update_pin', 'invalid_update_pin' );
+		}
 
 		$args = array(
-			'timeout'    => 10,
-			'sslverify'  => true,
-			'user-agent' => self::user_agent(),
-			'headers'    => array(
+			'timeout'             => self::API_TIMEOUT,
+			'sslverify'           => true,
+			'user-agent'          => self::user_agent(),
+			'limit_response_size' => 2097152,
+			'headers'             => array(
 				'Accept' => 'application/vnd.github+json',
 			),
 		);
 
-		$response = wp_remote_get( $url, $args );
+		$response = wp_remote_get( self::RELEASES_URL, $args );
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error( 'http_error', $response->get_error_message() );
 		}
@@ -948,30 +1408,118 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'http_' . $code, 'github_status_' . $code );
 		}
 
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( $body, true );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $data ) ) {
 			return new WP_Error( 'json_decode', 'invalid_json' );
 		}
 
-		if ( $include_prerelease ) {
-			foreach ( $data as $release ) {
-				if ( ! is_array( $release ) || empty( $release['tag_name'] ) ) {
+		return self::select_release( $data, $policy, time() );
+	}
+
+	/**
+	 * Pick the release to offer from a GitHub release list.
+	 *
+	 * Skips drafts, invalid tags, pre-releases (unless opted in), withdrawn
+	 * releases, versions outside the pin and releases younger than the soak
+	 * window, then takes the highest remaining version.
+	 *
+	 * @param array $list   Decoded /releases response.
+	 * @param array $policy rollout_policy() shape.
+	 * @param int   $now    Current Unix time.
+	 * @return array|WP_Error Raw release plus `_installed_withdrawn`.
+	 */
+	private static function select_release( array $list, array $policy, $now ) {
+		$best      = null;
+		$withdrawn = null;
+		foreach ( $list as $release ) {
+			if ( ! is_array( $release ) || empty( $release['tag_name'] ) || ! is_string( $release['tag_name'] ) || ! empty( $release['draft'] ) ) {
+				continue;
+			}
+			$version = ltrim( $release['tag_name'], 'vV' );
+			if ( ! self::is_valid_version( $version ) ) {
+				continue;
+			}
+			$reason = self::withdrawn_reason( $release );
+			if ( null !== $reason ) {
+				if ( AI_SITE_CONNECTOR_VERSION === $version ) {
+					$withdrawn = $reason;
+				}
+				continue;
+			}
+			if ( ! empty( $release['prerelease'] ) && empty( $policy['prerelease'] ) ) {
+				continue;
+			}
+			if ( ! self::matches_pin( $version, (string) $policy['pin'] ) ) {
+				continue;
+			}
+			if ( ! empty( $policy['min_age_hours'] ) ) {
+				$published = isset( $release['published_at'] ) ? strtotime( (string) $release['published_at'] ) : false;
+				if ( ! $published || $now - $published < (int) $policy['min_age_hours'] * HOUR_IN_SECONDS ) {
 					continue;
 				}
-				$tag = ltrim( $release['tag_name'], 'vV' );
-				if ( self::is_valid_version( $tag ) ) {
-					return $release;
-				}
 			}
+			if ( null === $best || version_compare( $version, ltrim( $best['tag_name'], 'vV' ), '>' ) ) {
+				$best = $release;
+			}
+		}
+		if ( null === $best ) {
 			return new WP_Error( 'no_valid_release', 'no_valid_release' );
 		}
+		$best['_installed_withdrawn'] = $withdrawn;
+		return $best;
+	}
 
-		// /releases/latest — single object.
-		if ( empty( $data['tag_name'] ) ) {
-			return new WP_Error( 'no_release', 'no_release' );
+	/**
+	 * The reason given in a release's "ai-site-connector: withdrawn" line,
+	 * or null when the release is not withdrawn.
+	 *
+	 * @param array $release Raw GitHub release.
+	 * @return string|null
+	 */
+	private static function withdrawn_reason( array $release ) {
+		$body = isset( $release['body'] ) ? (string) $release['body'] : '';
+		if ( ! preg_match( self::WITHDRAWN_MARKER, $body, $m ) ) {
+			return null;
 		}
-		return $data;
+		$reason = trim( str_replace( '-->', '', $m[1] ) );
+		return substr( sanitize_text_field( $reason ), 0, 200 );
+	}
+
+	/**
+	 * Whether $version is inside the pinned line ("" pins nothing).
+	 *
+	 * @param string $version Release version.
+	 * @param string $pin     Pin: X, X.Y or X.Y.Z.
+	 * @return bool
+	 */
+	private static function matches_pin( $version, $pin ) {
+		if ( '' === $pin ) {
+			return true;
+		}
+		return $version === $pin || 0 === strpos( $version, $pin . '.' ) || 0 === strpos( $version, $pin . '-' );
+	}
+
+	/**
+	 * Whether a cached release was chosen under the current rollout settings.
+	 *
+	 * @param array $cached Cached release.
+	 * @return bool
+	 */
+	private static function cache_matches_policy( array $cached ) {
+		if ( isset( $cached['policy'] ) ) {
+			return self::policy_key() === $cached['policy'];
+		}
+		$policy = self::rollout_policy();
+		return '' === $policy['pin'] && 0 === $policy['min_age_hours'];
+	}
+
+	/**
+	 * Fingerprint of the rollout settings a cached release was chosen under.
+	 *
+	 * @return string
+	 */
+	private static function policy_key() {
+		return md5( (string) wp_json_encode( self::rollout_policy() ) . '|' . AI_SITE_CONNECTOR_VERSION );
 	}
 
 	/**
@@ -1032,12 +1580,25 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'invalid_asset_url', 'invalid_asset_url' );
 		}
 
+		// Ed25519 signature (OPS-01), required only once a key is pinned.
+		$sig_url = '';
+		foreach ( $release['assets'] as $asset ) {
+			if ( is_array( $asset ) && isset( $asset['name'], $asset['browser_download_url'] ) && $asset_name . self::SIGNATURE_SUFFIX === $asset['name'] && self::is_release_download_url( (string) $asset['browser_download_url'] ) ) {
+				$sig_url = (string) $asset['browser_download_url'];
+				break;
+			}
+		}
+		if ( '' === $sig_url && array() !== self::signing_keys() ) {
+			return new WP_Error( 'no_release_signature', 'no_release_signature' );
+		}
+
 		return array(
 			'version'       => $version,
 			'tag'           => (string) $release['tag_name'],
 			'zip_url'       => $asset_url,
 			'asset_name'    => $asset_name,
 			'sha256_url'    => $sha256_url,
+			'sig_url'       => $sig_url,
 			'body'          => isset( $release['body'] ) ? (string) $release['body'] : '',
 			'published_at'  => isset( $release['published_at'] ) ? (string) $release['published_at'] : '',
 			'is_prerelease' => ! empty( $release['prerelease'] ),
@@ -1052,7 +1613,15 @@ class AI_Site_Connector_Updater {
 	 * @return bool
 	 */
 	private static function is_release_download_url( $url ) {
-		return 0 === strpos( (string) $url, self::DOWNLOAD_BASE );
+		$url = (string) $url;
+		if ( 0 !== strpos( $url, self::DOWNLOAD_BASE ) ) {
+			return false;
+		}
+		// Only "<tag>/<asset>" may follow: no dot segments, encoded
+		// characters, backslashes, query or fragment that could make a
+		// client resolve the URL outside this repository's releases (QA-23).
+		return (bool) preg_match( '#^[A-Za-z0-9._+\-]+/[A-Za-z0-9._+\-]+$#', substr( $url, strlen( self::DOWNLOAD_BASE ) ) )
+			&& ! preg_match( '#(^|/)\.{1,2}(/|$)#', substr( $url, strlen( self::DOWNLOAD_BASE ) ) );
 	}
 
 	private static function is_valid_version( $version ) {
@@ -1288,6 +1857,9 @@ class AI_Site_Connector_Updater {
 				: esc_html( sprintf( __( 'Up to date (v%s)', 'ai-site-connector' ), AI_SITE_CONNECTOR_VERSION ) );
 		} else {
 			$meta[] = esc_html__( 'Update status not checked yet', 'ai-site-connector' );
+		}
+		if ( null !== self::installed_withdrawn() ) {
+			$meta[] = '<strong>' . esc_html__( 'This version was withdrawn by the maintainer; update or roll back', 'ai-site-connector' ) . '</strong>';
 		}
 		$changelog = self_admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . self::PLUGIN_SLUG . '&section=changelog&TB_iframe=true&width=772&height=600' );
 		$meta[]    = sprintf( '<a href="%1$s" class="thickbox open-plugin-details-modal">%2$s</a>', esc_url( $changelog ), esc_html__( 'Changelog', 'ai-site-connector' ) );

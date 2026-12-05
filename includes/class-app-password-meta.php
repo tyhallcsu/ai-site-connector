@@ -421,6 +421,58 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
+	 * Is $cidr a bare IPv4/IPv6 address or an address/prefix-length pair
+	 * whose prefix length fits the address family (0-32 or 0-128)?
+	 *
+	 * @param string $cidr Entry to check (already trimmed).
+	 * @return bool
+	 */
+	public static function is_valid_cidr( $cidr ) {
+		$cidr = (string) $cidr;
+		if ( '' === $cidr ) {
+			return false;
+		}
+		if ( false === strpos( $cidr, '/' ) ) {
+			return false !== @inet_pton( $cidr ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- inet_pton warns on bad input.
+		}
+		list( $subnet, $mask ) = explode( '/', $cidr, 2 );
+		$subnet_bin            = @inet_pton( $subnet ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- inet_pton warns on bad input.
+		if ( false === $subnet_bin || '' === $mask || ! ctype_digit( $mask ) || strlen( $mask ) > 3 ) {
+			return false;
+		}
+		return (int) $mask <= strlen( $subnet_bin ) * 8;
+	}
+
+	/**
+	 * Split admin/CLI IP allowlist input into valid entries and the lines
+	 * that are not valid IPs or CIDR ranges, so callers can refuse the input
+	 * instead of silently dropping entries (an all-invalid list would
+	 * otherwise leave the password with no IP restriction at all).
+	 *
+	 * @param string[] $lines Raw entries.
+	 * @return array{valid: string[], invalid: string[]}
+	 */
+	public static function validate_cidrs( array $lines ) {
+		$valid   = array();
+		$invalid = array();
+		foreach ( $lines as $line ) {
+			$line = trim( (string) $line );
+			if ( '' === $line ) {
+				continue;
+			}
+			if ( self::is_valid_cidr( $line ) ) {
+				$valid[] = $line;
+			} else {
+				$invalid[] = $line;
+			}
+		}
+		return array(
+			'valid'   => array_values( array_unique( $valid ) ),
+			'invalid' => $invalid,
+		);
+	}
+
+	/**
 	 * Route allow-list matcher. Each scope entry is { method, route }.
 	 * Method '*' matches any HTTP method. Route may end in '*' for prefix
 	 * match (e.g. '/wp/v2/posts/*' matches '/wp/v2/posts' and
@@ -524,18 +576,7 @@ class AI_Site_Connector_App_Password_Meta {
 		$out = array();
 		foreach ( $cidrs as $cidr ) {
 			$cidr = trim( sanitize_text_field( (string) $cidr ) );
-			if ( '' === $cidr ) {
-				continue;
-			}
-			// Cheap shape check; the IP-match function handles malformed entries by skipping.
-			if ( false === strpos( $cidr, '/' ) ) {
-				if ( @inet_pton( $cidr ) !== false ) {
-					$out[] = $cidr;
-				}
-				continue;
-			}
-			list( $subnet, $mask ) = explode( '/', $cidr, 2 );
-			if ( @inet_pton( $subnet ) !== false && ctype_digit( $mask ) ) {
+			if ( '' !== $cidr && self::is_valid_cidr( $cidr ) ) {
 				$out[] = $cidr;
 			}
 		}

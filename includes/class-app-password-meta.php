@@ -307,7 +307,7 @@ class AI_Site_Connector_App_Password_Meta {
 	 * @param int            $requests Requests to add.
 	 * @param int            $errors   Of which failed (4xx/5xx).
 	 * @param array<string,int> $by_route Route => requests to add (routes are canonicalized).
-	 * @param array<string,int> $by_tool  MCP tool name => calls to add.
+	 * @param array<array-key,int> $by_tool MCP tool name => calls to add (numeric-looking names arrive as int keys).
 	 */
 	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array(), array $by_tool = array() ) {
 		$user_id  = (int) $user_id;
@@ -344,7 +344,8 @@ class AI_Site_Connector_App_Password_Meta {
 				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] += (int) $hits;
 			}
 			foreach ( $by_tool as $tool => $hits ) {
-				if ( ! is_string( $tool ) || ! preg_match( '/^[a-zA-Z0-9_.-]{1,128}$/D', $tool ) || (int) $hits <= 0 ) {
+				$tool = (string) $tool;
+				if ( ! preg_match( '/^[a-zA-Z0-9_.-]{1,128}$/D', $tool ) || (int) $hits <= 0 ) {
 					continue;
 				}
 				if ( ! isset( $extras['usage_counters'][ $day ]['by_tool'][ $tool ] ) ) {

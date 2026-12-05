@@ -405,12 +405,11 @@ class AI_Site_Connector_Redirects {
 	 */
 	private static function rows( $plugin, $id ) {
 		global $wpdb;
-		$table = self::table( $plugin );
 		$where = $id > 0 ? $wpdb->prepare( 'WHERE id = %d', $id ) : '';
 		$out   = array();
 		if ( 'redirection' === $plugin ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- Table name is ours; $where is prepared.
-			$rows = $wpdb->get_results( "SELECT id, url, action_data, action_code, regex, status FROM {$table} {$where} ORDER BY id ASC LIMIT 5000", ARRAY_A );
+			$rows = $wpdb->get_results( "SELECT id, url, action_data, action_code, regex, status FROM {$wpdb->prefix}redirection_items {$where} ORDER BY id ASC LIMIT 5000", ARRAY_A );
 			foreach ( (array) $rows as $row ) {
 				if ( 0 === $id && ! empty( $row['regex'] ) ) {
 					continue;
@@ -429,7 +428,7 @@ class AI_Site_Connector_Redirects {
 			return $out;
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- Table name is ours; $where is prepared.
-		$rows = $wpdb->get_results( "SELECT id, sources, url_to, header_code, status FROM {$table} {$where} ORDER BY id ASC LIMIT 5000", ARRAY_A );
+		$rows = $wpdb->get_results( "SELECT id, sources, url_to, header_code, status FROM {$wpdb->prefix}rank_math_redirections {$where} ORDER BY id ASC LIMIT 5000", ARRAY_A );
 		foreach ( (array) $rows as $row ) {
 			$raw     = (string) $row['sources'];
 			$sources = is_serialized( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Third-party table; objects refused.
@@ -530,12 +529,11 @@ class AI_Site_Connector_Redirects {
 	/** First enabled Redirection group of the WordPress module, else 1. */
 	private static function redirection_group() {
 		global $wpdb;
-		$table = $wpdb->prefix . 'redirection_groups';
-		if ( ! self::table_exists( $table ) ) {
+		if ( ! self::table_exists( $wpdb->prefix . 'redirection_groups' ) ) {
 			return 1;
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$id = (int) $wpdb->get_var( "SELECT id FROM {$table} WHERE module_id = 1 AND status = 'enabled' ORDER BY id ASC LIMIT 1" );
+		$id = (int) $wpdb->get_var( "SELECT id FROM {$wpdb->prefix}redirection_groups WHERE module_id = 1 AND status = 'enabled' ORDER BY id ASC LIMIT 1" );
 		return $id > 0 ? $id : 1;
 	}
 

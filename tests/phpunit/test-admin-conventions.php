@@ -1,0 +1,196 @@
+<?php
+/**
+ * Static source checks for admin-side conventions.
+ *
+ * - QAL-29: every admin_post_* handler checks a capability and then the
+ *   nonce before doing anything else.
+ * - QAL-05: only the admin page writes or reads the flash transient; every
+ *   other class goes through Admin_Page::flash_public().
+ * - QAL-06: only the admin page knows the parent screen (tools.php); every
+ *   other link goes through Admin_Page::tab_url().
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+
+class AdminConventionsTest extends TestCase {
+
+	/**
+	 * Plugin PHP sources: includes/*.php plus the main plugin file.
+	 *
+	 * @return array<string, string> Relative path => source.
+	 */
+	private static function sources(): array {
+		$root  = dirname( __DIR__, 2 );
+		$files = glob( $root . '/includes/*.php' );
+		$files[] = $root . '/ai-site-connector.php';
+		$out = array();
+		foreach ( $files as $file ) {
+			$out[ substr( $file, strlen( $root ) + 1 ) ] = (string) file_get_contents( $file );
+		}
+		return $out;
+	}
+
+	/**
+	 * Every admin_post_* hook: hook name, file, and handler method name.
+	 *
+	 * @return array<int, array{hook:string, file:string, method:string|null}>
+	 */
+	private static function admin_post_hooks(): array {
+		$hooks = array();
+		foreach ( self::sources() as $file => $src ) {
+			preg_match_all( "/add_action\\(\\s*'(admin_post_(?:nopriv_)?[a-z0-9_]+)'\\s*,\\s*(.+?)\\)\\s*;/s", $src, $m, PREG_SET_ORDER );
+			foreach ( $m as $match ) {
+				$method = null;
+				if ( preg_match( "/^array\\(\\s*(?:__CLASS__|self::class|'[A-Za-z_]+')\\s*,\\s*'([a-z0-9_]+)'\\s*\\)$/i", trim( $match[2] ), $mm ) ) {
+					$method = $mm[1];
+				}
+				$hooks[] = array(
+					'hook'   => $match[1],
+					'file'   => $file,
+					'method' => $method,
+				);
+			}
+		}
+		return $hooks;
+	}
+
+	/**
+	 * First $count top-level statements of a method body, whitespace and
+	 * comments removed.
+	 *
+	 * @param string $src    File source.
+	 * @param string $method Method name.
+	 * @param int    $count  Statements to return.
+	 * @return string[]|null Null when the method is not found.
+	 */
+	private static function leading_statements( string $src, string $method, int $count ): ?array {
+		$tokens = token_get_all( $src );
+		$n      = count( $tokens );
+		for ( $i = 0; $i < $n; $i++ ) {
+			if ( ! is_array( $tokens[ $i ] ) || T_FUNCTION !== $tokens[ $i ][0] ) {
+				continue;
+			}
+			$j = $i + 1;
+			while ( $j < $n && is_array( $tokens[ $j ] ) && T_WHITESPACE === $tokens[ $j ][0] ) {
+				$j++;
+			}
+			if ( ! is_array( $tokens[ $j ] ) || T_STRING !== $tokens[ $j ][0] || $method !== $tokens[ $j ][1] ) {
+				continue;
+			}
+			while ( $j < $n && '{' !== $tokens[ $j ] ) {
+				$j++;
+			}
+			$statements = array();
+			$current    = '';
+			$depth      = 0;
+			for ( $k = $j + 1; $k < $n && count( $statements ) < $count; $k++ ) {
+				$t = $tokens[ $k ];
+				if ( is_array( $t ) ) {
+					if ( in_array( $t[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+						continue;
+					}
+					if ( in_array( $t[0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) {
+						$depth++;
+					}
+					$current .= $t[1];
+					continue;
+				}
+				if ( '{' === $t ) {
+					$depth++;
+				} elseif ( '}' === $t ) {
+					if ( 0 === $depth ) {
+						break; // End of the method body.
+					}
+					$depth--;
+					if ( 0 === $depth ) {
+						$current     .= $t;
+						$statements[] = $current;
+						$current      = '';
+						continue;
+					}
+				}
+				$current .= $t;
+				if ( ';' === $t && 0 === $depth ) {
+					$statements[] = $current;
+					$current      = '';
+				}
+			}
+			return $statements;
+		}
+		return null;
+	}
+
+	public function test_admin_post_hooks_are_found(): void {
+		// Guards the scan itself: a regex that stops matching must not
+		// turn the handler check below into a vacuous pass.
+		$this->assertGreaterThanOrEqual( 20, count( self::admin_post_hooks() ) );
+	}
+
+	/**
+	 * QAL-29: capability check first, nonce check second, in every
+	 * admin_post_* handler.
+	 */
+	public function test_every_admin_post_handler_checks_capability_then_nonce(): void {
+		$sources = self::sources();
+		foreach ( self::admin_post_hooks() as $hook ) {
+			$this->assertStringNotContainsString( 'nopriv', $hook['hook'], $hook['hook'] . ' in ' . $hook['file'] . ': unauthenticated admin-post hooks are not allowed' );
+			$this->assertNotNull( $hook['method'], $hook['hook'] . ' in ' . $hook['file'] . ' must use a named static method so its checks can be verified' );
+			$stmts = self::leading_statements( $sources[ $hook['file'] ], $hook['method'], 2 );
+			$this->assertNotNull( $stmts, $hook['method'] . ' not found in ' . $hook['file'] );
+			$this->assertCount( 2, $stmts, $hook['method'] . ' is too short to hold the capability and nonce checks' );
+			$this->assertMatchesRegularExpression(
+				'/^if\(!current_user_can\(\'[a-z_]+\'\)\)\{wp_die\(/',
+				$stmts[0],
+				$hook['file'] . '::' . $hook['method'] . ' must start with if ( ! current_user_can( ... ) ) { wp_die( ... ) }'
+			);
+			$this->assertMatchesRegularExpression(
+				'/^check_admin_referer\(/',
+				$stmts[1],
+				$hook['file'] . '::' . $hook['method'] . ' must call check_admin_referer() right after the capability check'
+			);
+		}
+	}
+
+	/**
+	 * The parser rejects a handler that does work before its checks.
+	 */
+	public function test_parser_flags_a_handler_without_a_leading_nonce_check(): void {
+		$src   = "<?php class X { public static function h() { if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'no' ); } update_option( 'a', 1 ); check_admin_referer( 'x' ); } }";
+		$stmts = self::leading_statements( $src, 'h', 2 );
+		$this->assertSame( "if(!current_user_can('manage_options')){wp_die('no');}", $stmts[0] );
+		$this->assertDoesNotMatchRegularExpression( '/^check_admin_referer\(/', $stmts[1] );
+	}
+
+	/**
+	 * QAL-05: the flash transient has one writer and one reader.
+	 */
+	public function test_only_the_admin_page_touches_the_flash_transient(): void {
+		foreach ( self::sources() as $file => $src ) {
+			if ( 'includes/class-admin-page.php' === $file ) {
+				continue;
+			}
+			$this->assertStringNotContainsString( 'FLASH_OPTION', $src, $file . ' must use AI_Site_Connector_Admin_Page::flash_public() / consume_flash_public()' );
+			$this->assertStringNotContainsString( 'ai_site_connector_flash', $src, $file . ' must not build the flash transient key by hand' );
+		}
+	}
+
+	/**
+	 * QAL-06: tab links go through tab_url(); only the admin page names
+	 * the parent screen.
+	 */
+	public function test_only_the_admin_page_names_the_parent_screen(): void {
+		foreach ( self::sources() as $file => $src ) {
+			$count = substr_count( $src, "'tools.php" );
+			if ( 'includes/class-admin-page.php' === $file ) {
+				$this->assertSame( 1, $count, 'class-admin-page.php should name tools.php only in PARENT_FILE' );
+				continue;
+			}
+			$this->assertSame( 0, $count, $file . ' must link to tabs with AI_Site_Connector_Admin_Page::tab_url()' );
+			$this->assertSame( 0, preg_match( "/'page'\\s*=>\\s*AI_Site_Connector_Admin_Page::PAGE_SLUG/", $src ), $file . ' builds a page URL by hand; use tab_url()' );
+		}
+	}
+}

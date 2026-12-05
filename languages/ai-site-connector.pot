@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T19:44:41+00:00\n"
+"POT-Creation-Date: 2026-12-05T22:07:39+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -435,13 +435,19 @@ msgstr ""
 msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
 msgstr ""
 
+msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
+msgstr ""
+
+msgid "The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again."
+msgstr ""
+
+msgid "AI Site Connector sections"
+msgstr ""
+
 msgid "Get Started"
 msgstr ""
 
 msgid "Overview"
-msgstr ""
-
-msgid "Connection Test"
 msgstr ""
 
 msgid "Setup Wizard"
@@ -450,10 +456,22 @@ msgstr ""
 msgid "Credentials"
 msgstr ""
 
+msgid "Connection Test"
+msgstr ""
+
+msgid "Set up"
+msgstr ""
+
+msgid "Control"
+msgstr ""
+
 msgid "Permissions"
 msgstr ""
 
 msgid "Audit Log"
+msgstr ""
+
+msgid "Tools"
 msgstr ""
 
 msgid "API Explorer"
@@ -466,9 +484,6 @@ msgid "Export"
 msgstr ""
 
 msgid "Docs"
-msgstr ""
-
-msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
 msgstr ""
 
 msgid "Site"
@@ -1190,6 +1205,11 @@ msgid "Save uninstall preference"
 msgstr ""
 
 msgid "Filter & export"
+msgstr ""
+
+#. translators: %s: site timezone, e.g. America/Denver.
+#, php-format
+msgid "Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC."
 msgstr ""
 
 msgid "e.g. cache_purged"
@@ -1975,13 +1995,16 @@ msgstr ""
 msgid "Skip — I know what I'm doing"
 msgstr ""
 
-msgid "1. Connectivity"
-msgstr ""
-
 msgid "HTTPS, REST API, and Application Passwords all look healthy."
 msgstr ""
 
+msgid "REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site."
+msgstr ""
+
 msgid "One or more connectivity checks failed. Open the Overview tab to investigate."
+msgstr ""
+
+msgid "1. Connectivity"
 msgstr ""
 
 msgid "Review on Overview"
@@ -2040,6 +2063,15 @@ msgstr ""
 #. translators: 1: done step count, 2: total steps.
 #, php-format
 msgid "%1$d of %2$d steps complete. Each step links to the tab that does the work."
+msgstr ""
+
+msgid "Done, with a warning"
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Not done yet"
 msgstr ""
 
 msgid "Mark setup complete"

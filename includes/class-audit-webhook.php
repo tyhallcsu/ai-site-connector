@@ -31,6 +31,7 @@ class AI_Site_Connector_Audit_Webhook {
 	const QUEUE_MAX     = 500;
 	const SECRET_MAX_LENGTH = 1024;
 	const TEST_ACTION   = 'webhook_test_event';
+	const QUEUE_LOCK_WAIT = 5;
 
 	/**
 	 * Default event filter — "critical" events forwarded out of the box.
@@ -237,13 +238,34 @@ class AI_Site_Connector_Audit_Webhook {
 	 * other 4xx) are logged and dropped.
 	 */
 	public static function drain_queue() {
+		// One drain at a time: a second concurrent run (duplicate cron
+		// event, overlapping system cron) would send the same rows twice.
+		$drain_lock = self::lock( self::lock_name( 'drain' ), 0 );
+		if ( false === $drain_lock ) {
+			return; // The running drain reschedules when it finishes.
+		}
+		try {
+			self::drain_queue_locked();
+		} finally {
+			self::unlock( $drain_lock );
+		}
+	}
+
+	/**
+	 * Body of drain_queue(), run while holding the drain lock.
+	 */
+	private static function drain_queue_locked() {
 		$url = self::configured_url();
 		if ( '' === $url ) {
-			delete_option( self::QUEUE_OPTION );
+			self::with_queue_lock(
+				static function () {
+					delete_option( self::QUEUE_OPTION );
+				}
+			);
 			wp_clear_scheduled_hook( self::DRAIN_HOOK );
 			return;
 		}
-		$queue = self::get_queue();
+		$queue = self::fresh_queue();
 		if ( empty( $queue ) ) {
 			wp_clear_scheduled_hook( self::DRAIN_HOOK );
 			return;
@@ -288,10 +310,27 @@ class AI_Site_Connector_Audit_Webhook {
 			}
 		}
 
-		// Merge into a fresh read so rows queued while we were sending survive.
-		wp_cache_delete( self::QUEUE_OPTION, 'options' );
+		// Merge into a fresh read, under the queue lock, so rows queued by
+		// other requests while we were sending survive. The lock is not held
+		// across the HTTP calls above.
+		self::with_queue_lock(
+			static function () use ( $outcomes, $now, $url ) {
+				self::merge_outcomes( $outcomes, $now, $url );
+			}
+		);
+		self::reschedule_drain();
+	}
+
+	/**
+	 * Apply delivery outcomes to the current queue. Caller holds the queue lock.
+	 *
+	 * @param array  $outcomes Row id => 'defer' | 'drop' | send_row() result.
+	 * @param int    $now      Drain start time.
+	 * @param string $url      Receiver URL (for failure rows).
+	 */
+	private static function merge_outcomes( array $outcomes, $now, $url ) {
 		$keep = array();
-		foreach ( self::get_queue() as $entry ) {
+		foreach ( self::fresh_queue() as $entry ) {
 			$id = $entry['id'];
 			if ( ! isset( $outcomes[ $id ] ) ) {
 				$keep[] = $entry;
@@ -318,7 +357,6 @@ class AI_Site_Connector_Audit_Webhook {
 			);
 		}
 		self::save_queue( $keep );
-		self::reschedule_drain();
 	}
 
 	/**
@@ -470,8 +508,93 @@ class AI_Site_Connector_Audit_Webhook {
 		update_option( self::QUEUE_OPTION, array_values( $queue ), false );
 	}
 
+	/**
+	 * The queue as stored in the database right now, bypassing this
+	 * request's (possibly stale) option cache.
+	 *
+	 * @return array[]
+	 */
+	private static function fresh_queue() {
+		wp_cache_delete( self::QUEUE_OPTION, 'options' );
+		return self::get_queue();
+	}
+
+	/**
+	 * MySQL named-lock name, scoped to this database and table prefix
+	 * (named locks are server-wide; max 64 characters).
+	 *
+	 * @param string $which 'queue' or 'drain'.
+	 * @return string
+	 */
+	public static function lock_name( $which ) {
+		global $wpdb;
+		$prefix = isset( $wpdb ) && is_object( $wpdb ) && isset( $wpdb->prefix ) ? (string) $wpdb->prefix : '';
+		return 'asc_webhook_' . $which . '_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $prefix );
+	}
+
+	/**
+	 * Take a MySQL named lock.
+	 *
+	 * @param string $name Lock name.
+	 * @param int    $wait Seconds to wait.
+	 * @return string|false|null Lock name when held; false when another
+	 *                           connection holds it; null when named locks
+	 *                           are unavailable (non-MySQL drop-ins).
+	 */
+	private static function lock( $name, $wait ) {
+		global $wpdb;
+		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+			return null;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, (int) $wait ) );
+		if ( '1' === (string) $got ) {
+			return $name;
+		}
+		return '0' === (string) $got ? false : null;
+	}
+
+	/**
+	 * Release a lock taken by lock(). No-op for false/null.
+	 *
+	 * @param string|false|null $name Lock name.
+	 */
+	private static function unlock( $name ) {
+		global $wpdb;
+		if ( ! is_string( $name ) || '' === $name ) {
+			return;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
+	}
+
+	/**
+	 * Run a queue read-modify-write under the queue lock so concurrent
+	 * requests cannot overwrite each other's entries. If the lock cannot be
+	 * had within QUEUE_LOCK_WAIT seconds the write still happens (losing a
+	 * race is better than dropping the alert outright).
+	 *
+	 * @param callable $fn Work to do.
+	 */
+	private static function with_queue_lock( $fn ) {
+		$lock = self::lock( self::lock_name( 'queue' ), self::QUEUE_LOCK_WAIT );
+		try {
+			$fn();
+		} finally {
+			self::unlock( $lock );
+		}
+	}
+
 	private static function queue_push( $row_id ) {
-		$queue = self::get_queue();
+		self::with_queue_lock(
+			static function () use ( $row_id ) {
+				self::queue_push_locked( $row_id );
+			}
+		);
+	}
+
+	private static function queue_push_locked( $row_id ) {
+		$queue = self::fresh_queue();
 		foreach ( $queue as $entry ) {
 			if ( $entry['id'] === $row_id ) {
 				return;

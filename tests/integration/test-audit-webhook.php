@@ -316,3 +316,37 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'webhook: queue and drain use MySQL named locks; a drain running elsewhere is not duplicated (SEC2-08)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				global $wpdb;
+				$queue_lock = AI_Site_Connector_Audit_Webhook::lock_name( 'queue' );
+				$drain_lock = AI_Site_Connector_Audit_Webhook::lock_name( 'drain' );
+				asc_assert( strlen( $queue_lock ) <= 64 && strlen( $drain_lock ) <= 64, 'lock names exceed 64 chars' );
+
+				asc_it_webhook_row();
+				asc_assert_same( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK(%s)', $queue_lock ) ), 'queue lock left held after enqueue' );
+
+				// A second connection plays a drain already running in another process.
+				$other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+				asc_assert_same( '1', (string) $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', $drain_lock ) ), 'could not take drain lock on second connection' );
+				try {
+					AI_Site_Connector_Audit_Webhook::drain_queue();
+					asc_assert_same( array(), $http->requests, 'concurrent drain sent rows' );
+					asc_assert_same( 1, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'concurrent drain touched the queue' );
+				} finally {
+					$other->get_var( $other->prepare( 'SELECT RELEASE_LOCK(%s)', $drain_lock ) );
+					$other->close();
+				}
+
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( 1, count( $http->requests ), 'drain after release did not send' );
+				asc_assert_same( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK(%s)', $drain_lock ) ), 'drain lock left held' );
+			}
+		);
+	}
+);

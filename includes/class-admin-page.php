@@ -1255,6 +1255,28 @@ class AI_Site_Connector_Admin_Page {
 										?>
 										<br><span class="description"><?php echo esc_html( implode( ', ', $top_routes ) ); ?></span>
 									<?php endif; ?>
+									<?php if ( isset( $usage['avg_ms'] ) ) : ?>
+										<br><span class="description asc-cred-latency">
+										<?php
+										$slowest = ! empty( $usage['slow_routes'] ) ? array_key_first( $usage['slow_routes'] ) : '';
+										echo esc_html(
+											'' !== $slowest
+												? sprintf(
+													/* translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds. */
+													__( 'Avg %1$s ms; slowest %2$s (%3$s ms)', 'ai-site-connector' ),
+													number_format_i18n( (int) $usage['avg_ms'] ),
+													$slowest,
+													number_format_i18n( (int) $usage['slow_routes'][ $slowest ]['avg_ms'] )
+												)
+												: sprintf(
+													/* translators: %s: average milliseconds. */
+													__( 'Avg %s ms', 'ai-site-connector' ),
+													number_format_i18n( (int) $usage['avg_ms'] )
+												)
+										);
+										?>
+										</span>
+									<?php endif; ?>
 								<?php else : ?>
 									<span class="description">—</span>
 								<?php endif; ?>

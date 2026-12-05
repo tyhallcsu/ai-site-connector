@@ -916,4 +916,21 @@ class UpdaterTest extends TestCase {
 		self::call( 'get_remote_release' );
 		$this->assertSame( self::LATEST, $this->requests[0][0] );
 	}
+
+	/* -------- Review D1: admin path ignores the rollout policy of the cache */
+
+	public function test_review_d1_admin_page_load_does_not_offer_a_release_chosen_under_other_rollout_settings(): void {
+		// A release cached before the operator set AI_SITE_CONNECTOR_UPDATE_PIN /
+		// MIN_AGE_HOURS (stamped with another policy). get_remote_release()
+		// refetches such a cache; the wp-admin path of inject_update() and the
+		// Updates card must not keep offering it for up to TRANSIENT_TTL.
+		$this->context['admin']    = true;
+		$this->transient           = self::call( 'parse_release', self::release() );
+		$this->transient['policy'] = 'chosen-under-other-settings';
+
+		$transient = \AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$this->assertSame( array(), $this->requests, 'GitHub was called while a wp-admin page rendered' );
+		$this->assertArrayNotHasKey( AI_SITE_CONNECTOR_BASENAME, $transient->response, 'a release chosen under other rollout settings (e.g. outside a newly set pin) is still offered in wp-admin' );
+		$this->assertFalse( \AI_Site_Connector_Updater::update_available(), 'the Updates card still reports the out-of-policy release as available' );
+	}
 }

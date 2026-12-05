@@ -286,6 +286,12 @@ For air-gapped / debugging / hand-modified workflows the plugin also ships a Nod
 
 AI tooling can detect the plugin and its sub-surfaces (MCP transport, OpenAPI spec, tools catalog) by fetching `https://<site>/.well-known/ai-site-connector.json`. The full payload schema and field reference are in [**docs/DISCOVERY.md**](docs/DISCOVERY.md). Disable with `define( 'AI_SITE_CONNECTOR_DISCOVERY_DISABLE', true )` in `wp-config.php`.
 
+MCP `401` responses carry a `WWW-Authenticate` challenge. If your site runs an OAuth server, set `AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS` and the plugin publishes RFC 9728 protected-resource metadata so remote MCP connectors can discover it; see [docs/DISCOVERY.md](docs/DISCOVERY.md#mcp-sign-in-challenge-and-oauth-metadata-rfc-9728). The plugin itself is not an OAuth server.
+
+### WordPress Abilities API and the official MCP adapter (WordPress 6.9+)
+
+On WordPress 6.9 and later every tool in `GET /tools` is also registered as a core ability named `ai-site-connector/<tool>` (for example `ai-site-connector/content-inventory`, `ai-site-connector/update-content`) in the `ai-site-connector` category, with `show_in_rest` and `mcp.public` set, so the official WordPress MCP adapter and other Abilities API clients can use them. An ability runs the tool's own REST route, so permissions, read-only mode, per-password restrictions and dry-run defaults are identical. Turn it off with `add_filter( 'ai_site_connector_register_abilities', '__return_false' )`; adjust or skip one ability with `ai_site_connector_ability_args`. Older WordPress versions register nothing.
+
 ---
 
 ## REST endpoints (added by this plugin)
@@ -309,6 +315,8 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /diagnostics/rest-routes` | Authenticated, `manage_options`            | REST route inventory; optional `?namespace=`. |
 | `GET /diagnostics/page-builder`| Authenticated, `manage_options`            | Page builder evidence; optional `?post_ids=` (max 100). |
 | `GET /diagnostics/redirects`   | Authenticated, `manage_options`            | Redirect export; `?limit=1..1000&offset=` or `&after_id=0` for keyset paging without total counts. |
+| `POST /redirects`              | Authenticated, `manage_options`; writes also `manage_redirects` | Create an exact-match redirect in Redirection or Rank Math. Dry run by default. |
+| `POST /redirects/delete`       | Authenticated, `manage_options`; writes also `manage_redirects` | Delete one Redirection or Rank Math redirect by id. Dry run by default. |
 
 ### Exports (read-only snapshots for repo sync)
 
@@ -363,6 +371,8 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 | `/diagnostics/rest-routes` | `wp_rest_routes` | `wp ai-connector routes` | Route inventory: `namespace`, `route`, `methods[]`, `args` (type/required/enum/description), `has_permission_callback`, `public` (open or ungated endpoint). Optional `?namespace=wp/v2`. Never serialises callables or arg defaults. |
 | `/diagnostics/page-builder` | `wp_page_builder` | `wp ai-connector page-builder` | Site-level evidence (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor) plus per-post evidence for up to 100 `?post_ids=1,2,3`. |
 | `/diagnostics/redirects` | `wp_redirects` | `wp ai-connector redirects` | Exports redirects from Rank Math, Redirection, AIOSEO, or Yoast Premium — one row per stored redirect (`id, source, target, status_code, match_type, enabled, plugin, additional_sources[]`). `?limit=1..1000&offset=` preserves total counts. For large tables, start with `after_id=0`, then pass `next_after_id` until null; this avoids COUNT/OFFSET queries and returns `total`/`next_offset` as null. Do not combine `after_id` with a nonzero `offset`. Yoast IDs are positions in its option value, so avoid changing that list during export. An empty plugin table never hides another plugin's data; falls back to `plugin_detected:"none"`. |
+| `/redirects` (POST) | `wp_create_redirect` | `wp ai-connector redirect-create` | Create an exact-match redirect in Redirection or Rank Math: `source` (path on this site), `target` (path or http(s) URL), `status_code` 301 (default)/302/307/308, optional `plugin`. **Dry run by default**; `dry_run=false` (CLI `--apply`) needs the `manage_redirects` permission (off by default). Refuses `/`, `wp-admin`, `wp-login.php`, REST paths, protocol-relative targets, loops and sources that already redirect (409). Uses the plugin's own API when loaded. `wp_update_content` returns a `redirect_suggestion` when a published post's slug changes. |
+| `/redirects/delete` (POST) | `wp_delete_redirect` | `wp ai-connector redirect-delete` | Delete one Redirection or Rank Math redirect by `id` (from the export). Dry run by default; deleting needs `manage_redirects`. |
 | `/diagnostics/audit-log` | `wp_audit_log` | `wp ai-connector audit-log` | The plugin audit log, newest first, so an agent can answer "what did the AI change yesterday?". Filters `tool`, `action`, `status`, `actor` (user id, login or email), `since`/`until` (UTC date, ISO 8601, or `30m`/`24h`/`7d`), `search`; `limit` 1–200 (default 50), `offset`; `total`/`next_offset`. Rows carry `actor_login`, target, message and decoded `meta`, never IPs or user agents. |
 
 Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_upload_media_inline` (`POST /media/upload`, same gates), `wp_update_media_metadata` (`POST /media/metadata`, dry run by default; writes need `upload_media`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
@@ -436,11 +446,12 @@ Used by `/content/update` (the `seo` field), the content inventory and the diagn
 
 | Plugin | Read | Write (guarded) |
 | --- | --- | --- |
-| Rank Math, Yoast, SEOPress | title, description, canonical, og_title/description/image, noindex | title, description, canonical, og_title/description/image |
-| AIOSEO 4 | from the `aioseo_posts` table (legacy `_aioseop_*` meta as fallback) | none — reported as `skipped: unsupported_field` |
+| Rank Math, Yoast, SEOPress | title, description, canonical, og_title/description/image, twitter_title/description/image, focus_keyword, noindex | every field except noindex |
+| AIOSEO 4 | from the `aioseo_posts` table (legacy `_aioseop_*` meta as fallback) | title, description, canonical, og_title/description, twitter_title/description, focus_keyword — written to the `aioseo_posts` table (row created when missing); images are reported as `skipped: unsupported_field` |
 | none | native title / excerpt / permalink | none |
 
 - `update_seo_meta($post_id, $data, $dry_run = true)` **defaults to dry-run** and returns a before/after diff. A real write requires `$dry_run = false`, the `update_seo` tool permission (default-OFF), and `edit_post` on the target post. `noindex` is read-only (each plugin encodes robots differently); invalid URLs and unknown fields are skipped, never written.
+- Writing a Twitter field on Rank Math or AIOSEO also turns off "use the Open Graph data for Twitter" for that post (listed as `twitter_use_og` in the diff); otherwise the plugin keeps rendering the OG values.
 - Detection can be overridden with the `ai_site_connector_seo_plugin` filter when several SEO plugins are active.
 
 ---

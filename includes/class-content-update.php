@@ -133,6 +133,14 @@ class AI_Site_Connector_Content_Update {
 			$response['reason'] = 'no_op';
 			return $response;
 		}
+		// A published post's URL changes with its slug: hand the agent the
+		// 301 to pass to wp_create_redirect (FEAT-17). Nothing is written here.
+		if ( isset( $plan['slug'] ) ) {
+			$suggestion = AI_Site_Connector_Redirects::suggestion_for_slug_change( $post, (string) $plan['slug']['after_raw'] );
+			if ( null !== $suggestion ) {
+				$response['redirect_suggestion'] = $suggestion;
+			}
+		}
 		if ( $dry_run ) {
 			$response['reason'] = 'dry_run';
 			// Opt-in readable preview of the content change (#122), built from
@@ -872,16 +880,10 @@ class AI_Site_Connector_Content_Update {
 				}
 				return true;
 			case 'seo':
+				// Post meta or the AIOSEO 4 table, per the storage key.
 				foreach ( (array) $value as $pair ) {
 					list( $key, $val ) = $pair;
-					if ( '' === (string) $val ) {
-						delete_post_meta( $post_id, $key );
-					} else {
-						update_post_meta( $post_id, $key, wp_slash( (string) $val ) );
-					}
-					wp_cache_delete( $post_id, 'post_meta' );
-					$now = get_post_meta( $post_id, $key, true );
-					if ( (string) ( is_scalar( $now ) ? $now : '' ) !== (string) $val ) {
+					if ( ! AI_Site_Connector_SEO::write_value( $post_id, (string) $key, (string) $val ) ) {
 						return false;
 					}
 				}
@@ -956,10 +958,8 @@ class AI_Site_Connector_Content_Update {
 				return $out;
 			case 'seo':
 				$out = array();
-				wp_cache_delete( $post_id, 'post_meta' );
 				foreach ( (array) $shape as $f => $pair ) {
-					$now       = get_post_meta( $post_id, $pair[0], true );
-					$out[ $f ] = array( $pair[0], is_scalar( $now ) ? (string) $now : '' );
+					$out[ $f ] = array( $pair[0], AI_Site_Connector_SEO::read_value( $post_id, (string) $pair[0] ) );
 				}
 				ksort( $out );
 				return $out;

@@ -82,6 +82,9 @@ asc_it(
 					asc_assert_same( true, set_transient( 'ai_site_connector_pack_token_TEST_FAKE_KEY', 'TEST_FAKE_TOKEN', HOUR_IN_SECONDS ), 'seed token transient' );
 					asc_assert_same( true, set_transient( 'ai_site_connector_idem_TEST_FAKE_KEY', array( 'result' => array( 'id' => 1 ) ), HOUR_IN_SECONDS ), 'seed idempotency transient' );
 					asc_assert_same( true, set_transient( 'ai_site_connector_flash_' . $user_id, 'TEST_FAKE_FLASH', HOUR_IN_SECONDS ), 'seed flash transient' );
+					// Network activation already schedules the daily prune on every
+					// site (COMPAT-06); replace it so the seed is not a rejected duplicate.
+					wp_clear_scheduled_hook( 'ai_site_connector_audit_log_prune' );
 					asc_assert_same( true, wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'ai_site_connector_audit_log_prune' ), 'seed prune event' );
 					$posts[ $site_id ] = asc_it_post();
 					asc_assert( false !== add_post_meta( $posts[ $site_id ], '_ai_site_connector_snapshot', 'TEST_FAKE_KEY' ), 'seed snapshot index' );

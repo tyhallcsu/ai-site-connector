@@ -18,7 +18,7 @@ class MCPServerTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		// tools/list is built from the REST tools catalog (API-09).
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'redirects', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 	}
@@ -246,7 +246,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata' );
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata', 'wp_create_redirect', 'wp_delete_redirect' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
@@ -261,7 +261,8 @@ class MCPServerTest extends TestCase {
 			}
 		}
 		// Tools that can overwrite existing content must ask for confirmation.
-		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content' ) as $name ) {
+		// A new redirect can shadow a live URL; deleting one removes site configuration.
+		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_create_redirect', 'wp_delete_redirect' ) as $name ) {
 			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
@@ -317,6 +318,29 @@ class MCPServerTest extends TestCase {
 		$forbidden = new \WP_Error( 'rest_forbidden', 'No.' );
 		$this->assertSame( $forbidden, \AI_Site_Connector_MCP_Server::allow_invalid_json( $forbidden, array(), $mcp ) );
 	}
+
+	public function test_mcp_401_carries_a_www_authenticate_challenge(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		WP_Mock::userFunction(
+			'rest_url',
+			array(
+				'return' => function ( $path = '' ) {
+					return 'https://example.com/wp-json/' . ltrim( (string) $path, '/' );
+				},
+			)
+		);
+		$mcp    = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$other  = new \WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$denied = new \WP_REST_Response( array( 'code' => 'rest_forbidden' ), 401 );
+		$out    = \AI_Site_Connector_MCP_Server::add_auth_challenge( $denied, null, $mcp );
+		$this->assertSame( 'Basic realm="example.com", charset="UTF-8"', $out->get_headers()['WWW-Authenticate'] );
+
+		$elsewhere = new \WP_REST_Response( array(), 401 );
+		$this->assertArrayNotHasKey( 'WWW-Authenticate', \AI_Site_Connector_MCP_Server::add_auth_challenge( $elsewhere, null, $other )->get_headers() );
+		$ok = new \WP_REST_Response( array(), 200 );
+		$this->assertArrayNotHasKey( 'WWW-Authenticate', \AI_Site_Connector_MCP_Server::add_auth_challenge( $ok, null, $mcp )->get_headers() );
+	}
+
 	/**
 	 * @param \WP_REST_Response|\WP_Error $resp Route result.
 	 * @return array Tool error payload.

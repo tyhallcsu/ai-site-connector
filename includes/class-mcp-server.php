@@ -11,6 +11,11 @@
  *           of the plugin.
  *
  * Supported MCP methods: `initialize`, `tools/list`, `tools/call`, `ping`.
+ * Notifications (messages without an id, e.g. notifications/initialized)
+ * and client responses are acknowledged with 202 Accepted and no body.
+ * The protocol version requested in `initialize` is echoed back when it is
+ * in SUPPORTED_PROTOCOL_VERSIONS; later requests may carry an
+ * MCP-Protocol-Version header, and an unsupported value gets HTTP 400.
  *
  * Tools exposed (call by name via tools/call):
  *   wp_health        — plugin health check
@@ -48,7 +53,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_MCP_Server {
 
 	const SERVER_NAME          = 'ai-site-connector';
+	/** @deprecated Kept for back-compat; see SUPPORTED_PROTOCOL_VERSIONS. */
 	const PROTOCOL_VERSION     = '2025-06-18';
+	/** Newest first; the first entry answers clients asking for an unknown version. */
+	const SUPPORTED_PROTOCOL_VERSIONS = array( '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05' );
 	const JSONRPC_PARSE_ERROR  = -32700;
 	const JSONRPC_INVALID_REQ  = -32600;
 	const JSONRPC_METHOD_NF    = -32601;
@@ -60,6 +68,32 @@ class AI_Site_Connector_MCP_Server {
 			return;
 		}
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
+		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_accepted' ), 10, 3 );
+	}
+
+	/**
+	 * Streamable HTTP: a 202 for a notification or client response has no
+	 * body. WordPress would otherwise print "null", so the MCP route's
+	 * 202 responses are marked served before the body is echoed (status and
+	 * headers have already been sent at this point).
+	 *
+	 * @param bool             $served  Whether the request was already served.
+	 * @param WP_HTTP_Response $result  Response about to be sent.
+	 * @param WP_REST_Request  $request Request being served.
+	 * @return bool
+	 */
+	public static function serve_accepted( $served, $result, $request ) {
+		if ( $served || ! ( $result instanceof WP_HTTP_Response ) || ! ( $request instanceof WP_REST_Request ) ) {
+			return $served;
+		}
+		if ( 202 === $result->get_status() && null === $result->get_data() && self::is_mcp_route( $request->get_route() ) ) {
+			return true;
+		}
+		return $served;
+	}
+
+	private static function is_mcp_route( $route ) {
+		return '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' === untrailingslashit( (string) $route );
 	}
 
 	public static function register_route() {
@@ -98,13 +132,41 @@ class AI_Site_Connector_MCP_Server {
 		}
 
 		// Optional: support batch arrays in a future iteration. For now, single objects.
-		$id = isset( $msg['id'] ) ? $msg['id'] : null;
-		if ( empty( $msg['jsonrpc'] ) || '2.0' !== $msg['jsonrpc'] || empty( $msg['method'] ) ) {
+		$has_id = array_key_exists( 'id', $msg );
+		$id     = $has_id ? $msg['id'] : null;
+		if ( empty( $msg['jsonrpc'] ) || '2.0' !== $msg['jsonrpc'] ) {
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_REQ, 'Invalid Request' ), 200 );
+		}
+		if ( empty( $msg['method'] ) ) {
+			// A client's response to a server request: nothing to answer.
+			if ( $has_id && ( array_key_exists( 'result', $msg ) || array_key_exists( 'error', $msg ) ) ) {
+				return self::accepted();
+			}
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_REQ, 'Invalid Request' ), 200 );
 		}
 
 		$method = (string) $msg['method'];
 		$params = isset( $msg['params'] ) && is_array( $msg['params'] ) ? $msg['params'] : array();
+
+		if ( 'initialize' !== $method ) {
+			$header = $request->get_header( 'mcp_protocol_version' );
+			if ( null !== $header && '' !== $header && ! in_array( (string) $header, self::SUPPORTED_PROTOCOL_VERSIONS, true ) ) {
+				return new WP_REST_Response(
+					self::jsonrpc_error(
+						$id,
+						self::JSONRPC_INVALID_REQ,
+						'Unsupported MCP-Protocol-Version: ' . sanitize_text_field( (string) $header ),
+						array( 'supported' => self::SUPPORTED_PROTOCOL_VERSIONS )
+					),
+					400
+				);
+			}
+		}
+
+		// Notifications (no id) never get a JSON-RPC response.
+		if ( ! $has_id ) {
+			return self::accepted();
+		}
 
 		switch ( $method ) {
 			case 'initialize':
@@ -120,10 +182,32 @@ class AI_Site_Connector_MCP_Server {
 		}
 	}
 
+	/**
+	 * 202 Accepted with no body, for notifications and client responses.
+	 *
+	 * @return WP_REST_Response
+	 */
+	private static function accepted() {
+		return new WP_REST_Response( null, 202 );
+	}
+
+	/**
+	 * The protocol version to answer an initialize request with: the
+	 * client's own when supported, otherwise the newest this server speaks.
+	 *
+	 * @param mixed $requested Client protocolVersion.
+	 * @return string
+	 */
+	public static function negotiate_protocol_version( $requested ) {
+		if ( is_string( $requested ) && in_array( $requested, self::SUPPORTED_PROTOCOL_VERSIONS, true ) ) {
+			return $requested;
+		}
+		return self::SUPPORTED_PROTOCOL_VERSIONS[0];
+	}
+
 	private static function initialize( $params ) {
-		unset( $params );
 		return array(
-			'protocolVersion' => self::PROTOCOL_VERSION,
+			'protocolVersion' => self::negotiate_protocol_version( isset( $params['protocolVersion'] ) ? $params['protocolVersion'] : null ),
 			'serverInfo'      => array(
 				'name'    => self::SERVER_NAME,
 				'version' => defined( 'AI_SITE_CONNECTOR_VERSION' ) ? AI_SITE_CONNECTOR_VERSION : '0',

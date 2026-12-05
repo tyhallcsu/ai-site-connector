@@ -492,7 +492,9 @@ class AI_Site_Connector_MCP_Server {
 			$content = self::dispatch_tool( $tool, $args );
 		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 			// Tool-level failure (denied, invalid input): per the MCP spec this
-			// is a successful JSON-RPC result carrying isError=true.
+			// is a successful JSON-RPC result carrying isError=true. Audited
+			// too, so repeated refused attempts are visible (API-31).
+			self::audit_tool_error( $name, $args, $e->payload );
 			return new WP_REST_Response(
 				self::jsonrpc_result(
 					$id,
@@ -515,29 +517,105 @@ class AI_Site_Connector_MCP_Server {
 			// service must still produce a JSON-RPC response and an audit row.
 			AI_Site_Connector_Audit_Log::record(
 				'mcp_tool_failed',
-				array( 'message' => sprintf(
-					/* translators: 1: tool name, 2: error. */
-					__( 'MCP tool %1$s failed: %2$s', 'ai-site-connector' ),
-					$name,
-					get_class( $e ) . ': ' . $e->getMessage()
-				) )
+				array(
+					'message' => sprintf(
+						/* translators: 1: tool name, 2: error. */
+						__( 'MCP tool %1$s failed: %2$s', 'ai-site-connector' ),
+						$name,
+						get_class( $e ) . ': ' . $e->getMessage()
+					),
+					'tool'    => $name,
+					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				)
 			);
 			// PHP Errors can carry paths and internals; only Exceptions keep their message.
 			$message = $e instanceof Exception ? $e->getMessage() : 'internal error (' . get_class( $e ) . ')';
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'Tool error: ' . $message ), 200 );
 		}
 
+		$target = self::audit_target( $args, $content );
 		AI_Site_Connector_Audit_Log::record(
 			'mcp_tool_called',
-			array( 'message' => sprintf(
-				/* translators: 1: tool name, 2: arg count. */
-				__( 'MCP tool %1$s called with %2$d args.', 'ai-site-connector' ),
-				$name,
-				count( $args )
-			) )
+			array(
+				'message'     => sprintf(
+					/* translators: 1: tool name, 2: arg count. */
+					__( 'MCP tool %1$s called with %2$d args.', 'ai-site-connector' ),
+					$name,
+					count( $args )
+				),
+				'tool'        => $name,
+				'status'      => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
+				'target_type' => $target[0],
+				'target_id'   => $target[1],
+			)
 		);
 
 		return new WP_REST_Response( self::jsonrpc_result( $id, self::tool_result( $content ) ), 200 );
+	}
+
+	/**
+	 * Audit a tool call that ended in an isError result: refusals
+	 * (401/403) as mcp_tool_denied, anything else as mcp_tool_error.
+	 * Argument values are not stored, only their names.
+	 *
+	 * @param string $name    Tool name.
+	 * @param array  $args    Arguments as received.
+	 * @param array  $payload Tool error payload {status, code, message, ...}.
+	 */
+	private static function audit_tool_error( $name, array $args, array $payload ) {
+		$status = isset( $payload['status'] ) ? (int) $payload['status'] : 0;
+		$code   = isset( $payload['code'] ) ? (string) $payload['code'] : 'error';
+		$denied = in_array( $status, array( 401, 403 ), true );
+		$target = self::audit_target( $args, null );
+		AI_Site_Connector_Audit_Log::record(
+			$denied ? 'mcp_tool_denied' : 'mcp_tool_error',
+			array(
+				'message'     => sprintf(
+					/* translators: 1: tool name, 2: error code, 3: HTTP status. */
+					__( 'MCP tool %1$s returned an error: %2$s (%3$d).', 'ai-site-connector' ),
+					$name,
+					$code,
+					$status
+				),
+				'summary'     => isset( $payload['message'] ) ? (string) $payload['message'] : '',
+				'tool'        => $name,
+				'status'      => $denied ? AI_Site_Connector_Audit_Log::STATUS_DENIED : AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				'target_type' => $target[0],
+				'target_id'   => $target[1],
+				'meta'        => array(
+					'code'      => $code,
+					'http'      => $status,
+					'reason'    => isset( $payload['reason'] ) ? (string) $payload['reason'] : '',
+					'arguments' => array_map( 'sanitize_key', array_slice( array_map( 'strval', array_keys( $args ) ), 0, 50 ) ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * The post an MCP call acted on, for the audit row: the id / post_id
+	 * argument, or the id a write tool created (wp_create_post,
+	 * wp_upload_media).
+	 *
+	 * @param array $args    Arguments.
+	 * @param mixed $content Tool result, or null.
+	 * @return array{0:string,1:int} target_type, target_id ('' and 0 when none).
+	 */
+	private static function audit_target( array $args, $content ) {
+		foreach ( array( 'id', 'post_id' ) as $key ) {
+			if ( isset( $args[ $key ] ) && is_scalar( $args[ $key ] ) && (int) $args[ $key ] > 0 ) {
+				return array( 'post', (int) $args[ $key ] );
+			}
+		}
+		if ( is_array( $content ) ) {
+			if ( isset( $content['attachment_id'] ) && (int) $content['attachment_id'] > 0 ) {
+				return array( 'attachment', (int) $content['attachment_id'] );
+			}
+			if ( isset( $content['id'] ) && is_int( $content['id'] ) && $content['id'] > 0 ) {
+				return array( 'post', $content['id'] );
+			}
+		}
+		return array( '', 0 );
 	}
 
 	/**

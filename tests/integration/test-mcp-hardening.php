@@ -22,3 +22,60 @@ asc_it(
 		asc_assert( ! isset( $res['data']['data']['status'] ), 'status repeated inside data' );
 	}
 );
+
+/**
+ * Newest audit row for an action, or null.
+ *
+ * @param string $action Action slug.
+ * @return object|null
+ */
+function asc_it_mcp_last_audit( $action ) {
+	global $wpdb;
+	$table = AI_Site_Connector_Audit_Log::table_name();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE action = %s ORDER BY id DESC LIMIT 1", $action ) );
+}
+
+asc_it(
+	'mcp hardening: denied and isError tool calls are audited with the credential (API-31, SEC-30)',
+	function () {
+		$uuid = '5a1d9e40-aaaa-4bbb-8ccc-0123456789ab';
+		$post = asc_it_post( array( 'post_title' => 'Audit target' ) );
+		AI_Site_Connector_App_Password_Resolver::reset_cache();
+		AI_Site_Connector_App_Password_Resolver::capture_uuid( wp_get_current_user(), array( 'uuid' => $uuid ) );
+		try {
+			asc_it_with_permissions(
+				array( 'write_content' => false ),
+				function () use ( $uuid ) {
+					$before = asc_it_audit_count( 'mcp_tool_denied' );
+					$res    = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'Refused', 'content' => 'x' ) );
+					asc_assert( $res['is_error'], 'write was not refused' );
+					asc_assert_same( $before + 1, asc_it_audit_count( 'mcp_tool_denied' ), 'denied call not audited' );
+					$row = asc_it_mcp_last_audit( 'mcp_tool_denied' );
+					asc_assert_same( 'wp_create_post', $row->tool, 'denied tool' );
+					asc_assert_same( AI_Site_Connector_Audit_Log::STATUS_DENIED, $row->status, 'denied status' );
+					asc_assert_same( $uuid, $row->app_password_uuid, 'denied credential' );
+					asc_assert( false === strpos( (string) $row->meta, 'Refused' ), 'argument values stored in the audit row' );
+				}
+			);
+
+			$before = asc_it_audit_count( 'mcp_tool_error' );
+			$bad    = asc_it_mcp_call( 'wp_get_post', array( 'id' => 'not-a-number' ) );
+			asc_assert( $bad['is_error'], 'bad argument accepted' );
+			asc_assert_same( $before + 1, asc_it_audit_count( 'mcp_tool_error' ), 'isError call not audited' );
+			asc_assert_same( AI_Site_Connector_Audit_Log::STATUS_FAILURE, asc_it_mcp_last_audit( 'mcp_tool_error' )->status, 'error status' );
+
+			$ok = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
+			asc_assert( ! $ok['is_error'], 'get failed: ' . wp_json_encode( $ok['data'] ) );
+			$row = asc_it_mcp_last_audit( 'mcp_tool_called' );
+			asc_assert_same( 'wp_get_post', $row->tool, 'success tool' );
+			asc_assert_same( AI_Site_Connector_Audit_Log::STATUS_SUCCESS, $row->status, 'success status' );
+			asc_assert_same( 'post', $row->target_type, 'success target type' );
+			asc_assert_same( (string) $post, (string) $row->target_id, 'success target id' );
+			asc_assert_same( $uuid, $row->app_password_uuid, 'success credential' );
+		} finally {
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			wp_delete_post( $post, true );
+		}
+	}
+);

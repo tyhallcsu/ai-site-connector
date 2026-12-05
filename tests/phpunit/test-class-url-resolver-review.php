@@ -23,10 +23,7 @@ class UrlResolverReviewTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		if ( ! class_exists( 'WP_Post' ) ) {
-			// phpcs:ignore Squiz.PHP.Eval.Discouraged
-			eval( 'class WP_Post { public $ID = 0; public $post_type = "post"; public $post_status = "publish"; public $post_name = ""; public $post_title = ""; public $post_parent = 0; public $post_password = ""; public $post_author = 0; public $post_modified = "2026-01-01 00:00:00"; public $post_modified_gmt = "2026-01-01 00:00:00"; }' );
-		}
+		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-url-resolver.php';
 
 		$draft              = new \WP_Post();

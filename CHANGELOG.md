@@ -6,6 +6,144 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-05
+
+Minor: a security and protocol-compliance release from the v0.14.0 review
+(2 P0, 32 P1 and about 65 P2 findings fixed in #180–#193). New MCP tools,
+REST routes and WP-CLI commands; no database schema changes. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- The self-updater installs a release only when its ZIP matches the
+  published `<zip>.sha256` asset. A release without that checksum is not
+  installed (#188).
+- With **Read content** off, `/posts`, `/pages`, `/site-info`, `/plugins`,
+  `/themes` and the MCP read tools now return 403. Before, the setting did
+  nothing (#182).
+- Scoped Application Passwords sign in over XML-RPC only with a bare `/*`
+  scope. An IP allowlist with an invalid entry is refused instead of being
+  silently trimmed (#182).
+- One-time connection-pack links show a download page on GET; only POST
+  releases the pack. Scripts must use `curl -X POST` (#184).
+- `WP_DEBUG` no longer allows minting Application Passwords over plain HTTP;
+  define `AI_SITE_CONNECTOR_ALLOW_HTTP` instead (#184).
+- REST `POST /credentials/rotate-password` refuses Application Password
+  auth and read-only mode; use wp-admin or WP-CLI (#184).
+- Object-cache purges no longer flush a shared persistent cache unless
+  the new global-flush option is on (#187).
+- Duplicate scans started before the upgrade return 410 and must be
+  restarted (#189).
+- Re-generate Claude Desktop / Cursor connection packs to get the
+  Windows-safe `AUTH_HEADER` form; old packs keep working on macOS and
+  Linux (#190).
+
+### Security
+
+- Media sideload re-checks every redirect hop against the SSRF guard, so a redirect to the cloud metadata endpoint is refused (SEC-02, #180).
+- Outbound fetches (sideload, audit webhook) are pinned to the IP the guard approved, blocking DNS rebinding (SEC-03, #180).
+- Media sideload needs `edit_post` on `post_id` before attaching, setting the featured image or writing SEO image meta (SEC-06, #180).
+- Sideload downloads are capped at the site upload limit; filter `ai_site_connector_sideload_max_bytes` (SEC-22, #180).
+- The URL guard blocks IPv4-mapped / NAT64 IPv6, CGNAT, `0.0.0.0/8` and other reserved ranges on every PHP version (SEC-23, #180).
+- Audit webhook delivery no longer follows redirects; a 3xx is logged as a failure (QA-04, #181).
+- The audit webhook secret is write-only in wp-admin and is never copied to the database when the constant is set (UX-03, #181).
+- `GET /posts` lists drafts, pending and private posts only to users who can edit them (API-01, #182).
+- The **Read content** permission is enforced on the read routes and MCP read tools (SEC-04, #182).
+- Application Password expiry, route scopes and IP allowlist apply to XML-RPC sign-ins (SEC-07, #182).
+- Wildcard route scopes match only on a path boundary (SEC-09, #182).
+- The IP allowlist uses the right-most untrusted `X-Forwarded-For` hop; `WP_TRUSTED_PROXIES` accepts a list of IPs/CIDRs (SEC-16, #182).
+- Managing another user's Application Passwords needs `edit_user` on that user; multisite site admins can no longer mint a super admin's password (SEC-01, #184).
+- `POST /credentials/rotate-password` is refused with Application Password auth and in read-only mode (SEC-08, #184).
+- Connection-pack links survive chat link previews: GET shows a page, POST downloads (SEC-05, #184).
+- Connection-pack tokens are strictly single-use under concurrent requests (QA-13, #184).
+- Uninstall with wipe enabled removes unused connection-pack site transients, on single site and multisite (SEC-10, #184).
+- Only `AI_SITE_CONNECTOR_ALLOW_HTTP` allows minting passwords over plain HTTP, not `WP_DEBUG` (SEC-15, #184).
+- Diagnostic loopback requests verify TLS by default and never retry insecurely (SEC-14, #187).
+- Self-updates install only the built release ZIP, never the source zipball, and only after it matches the published SHA-256 (QA-01, QA-02, #188).
+- Update checks and downloads no longer send the site URL to GitHub (COMPAT-11, #188).
+- Audit CSV exports neutralise spreadsheet formulas in every column (SEC-17, #189).
+- `/site-info` and `wp_site_info` return `admin_email` only to administrators (API-18, #193).
+
+### Added
+
+- MCP tools `wp_whoami`, `wp_purge_cache`, `wp_upload_media`, `wp_recent_changes`, `wp_site_report`, `wp_list_taxonomies` and `wp_list_terms` (API-20, API-21, API-24, #193).
+- REST `GET /taxonomies` and `GET /terms`; WP-CLI `taxonomies`, `terms` and `list-snapshots` (API-22, API-24, #193).
+- Keyset pagination (`after_id` / `next_after_id`) on content inventory, media audit, broken links and media manifest; WP-CLI `--after_id` (PERF-10, #193).
+- `/me/capabilities` returns `connector_enabled`, `read_only_mode` and `tool_permissions` (API-21, #193).
+- MCP `tools/list` flags tools the caller cannot use; filter `ai_site_connector_mcp_list_unavailable_tools` hides them (API-19, #193).
+- MCP `page`/`offset` and totals for `wp_list_posts` and `wp_list_pages` (API-11, #186).
+- MCP tool titles, annotations, `outputSchema` and `structuredContent` (API-07, API-08, #186).
+- Cache purge adapters for SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta and WP Engine (COMPAT-04, #187).
+- Host security diagnosis for AIOS, Solid Security and SiteGround Security, with the exact setting to change (COMPAT-05, #187).
+- Claude Code (CLI) connection-pack tab using `claude mcp add --transport http` (UX-10, #190).
+- Translation support: `Domain Path`, text-domain loading and `languages/ai-site-connector.pot` (UX-06, #190).
+- Connection guides for Claude Code, Windows clients and ChatGPT / claude.ai web connectors (UX-11, UX-31, #190).
+- `bin/build-release-zip.sh --wporg` builds a WordPress.org variant without the self-updater and rollback manager (DIST-03, #188).
+- readme.txt External services disclosure, current description and FAQ (DIST-01, DIST-02, #188).
+- `docs/HOSTING_LIMITS.md`: timeouts, budgets and filters for large sites and proxies (DOCS-02, #193).
+- Credentials table shows route scopes, IP allowlist and expiry for each password (UX-18, #185).
+
+### Changed
+
+- Audit webhook delivery is batched through one WP-Cron drain event with retry and backoff (PERF-05, #181).
+- `last_request_at` is written at most once a minute (PERF-02, #182).
+- Setup Wizard opens Credentials with the new user preselected (UX-16, #185).
+- Onboarding step 5 is "Connect your AI tool" and completes on the first agent request (UX-13, #185).
+- Object caching keeps shared persistent caches by default; a global flush is opt-in (COMPAT-03, #187).
+- Opt-in uninstall cleanup walks every site on multisite and honours each site's setting (COMPAT-07, #187).
+- The audit table is probed only on admin and cron requests, and role caps are synced only when they change (PERF-01, PERF-03, #189).
+- Audit pruning deletes in batches of 5,000 (PERF-12, #189).
+- Content snapshots have a 100-row site quota and a 30-day TTL, preserving interrupted-update recovery (PERF-06, #189).
+- Duplicate scans store progress in bounded chunks; SHA-256 work is time-limited and resumable (PERF-07, PERF-08, #189).
+- Media-manifest hashing is opt-in and paginated; inventory primes thumbnail caches (PERF-09, PERF-11, #189).
+- Claude Desktop / Cursor snippets put the Authorization value in `env` (`AUTH_HEADER`) (UX-31, #190).
+- The format picker is an accessible tab list with keyboard support and visible focus (UX-08, UX-09, #190).
+- MCP tools are generated from the REST tools catalog; `GET /tools` lists `mcp_tool` and `cli_command` (API-09, #193).
+- OpenAPI uses a JSON `requestBody` for writes, adds `operationId`, summaries, response schemas and shared error responses (API-14, API-15, #193).
+- Usage counters are written once per request under a database lock (PERF-04, #193).
+
+### Fixed
+
+- MCP notifications get `202 Accepted` with no body (API-02, #186).
+- MCP `initialize` negotiates `protocolVersion`; an unsupported `MCP-Protocol-Version` header gets 400 (API-03, #186).
+- MCP unknown tool is `-32602`; invalid arguments return an `isError` result (API-04, #186).
+- MCP `tools/call` arguments are validated against `inputSchema` (API-05, #186).
+- MCP PHP Errors inside a tool return `-32603` and are audit-logged; `ping` no longer crashes; bad JSON is `-32700` (API-06, #186).
+- MCP `wp_get_post` returns raw content to editors (API-12, #186).
+- Password expiry is read in the site timezone (UX-02, #185).
+- API Explorer defaults to GET and confirms other methods, enforced on the server (UX-04, #185).
+- API Explorer dispatches routes with path parameters (UX-05, #185).
+- Onboarding counts every wizard-created AI user (UX-12, #185).
+- Rotate runs the same pre-flight check and offers the same one-time URL as Generate (UX-17, #185).
+- The Overview no longer blocks on GitHub; the first update check runs in the background (UX-23, #185).
+- Connection Test and API Explorer say they reflect the signed-in admin and link to Effective access preview (UX-28, #185).
+- The IP allowlist rejects and names invalid entries (UX-01, #182).
+- WordPress is told each release's own Requires PHP / Requires at least / Tested up to; View details shows them (QA-03, #188).
+- Audit CSV export passes an explicit escape for PHP 8.4+ (COMPAT-02, #189).
+- Copy buttons report failures and announce results to screen readers (UX-21, #190).
+- Untranslatable admin and JS strings now use the text domain (UX-07, #190).
+- No-argument tools declare `input_schema` as a JSON object, not `[]` (API-13, #193).
+
+### Developer
+
+These are not shipped in the plugin ZIP.
+
+- Regression tests for redirect SSRF, size cap and sideload authorisation (SEC-31, #180).
+- Integration suite for the audit webhook (QA-14, #181).
+- Integration and multisite coverage for connection-pack tokens and App Password authorisation (QA-12, #184).
+- CI runtime matrix covers PHP 7.4 + WP 5.6 through PHP 8.4 + latest WP and WP 7.1 (COMPAT-01, QA-09, QA-10, #183).
+- PHPUnit runs on PHP 7.4, 8.1 and 8.4 (QA-08, #183).
+- Required PHPStan level 5 job with WordPress stubs (QA-07, #183).
+- Report-only Plugin Check scan of the release build (DIST-05, #183).
+- Offline OpenAPI 3.0 validation of the generated spec (API-17, #183).
+- MCP conformance suite and `tools/call` error-path tests (API-37, QA-16, #186).
+- Updater unit/integration tests and ZIP upgrade smoke for Update now and the WordPress.org ZIP (QA-05, QA-06, #188).
+- readme.txt rules: at most 5 tags and a short changelog (DIST-04, #188).
+- CI checks that the committed POT is current (UX-06, #190).
+- REST/MCP/CLI surface parity test (API-10, #193).
+- Fixed main CI: updater test isolation and API-12 reader case (#191).
+- The release workflow also publishes the WordPress.org ZIP and its `.sha256`.
+
 ## [0.14.0] - 2026-10-09
 
 Minor: a WP-CLI command for the effective-access preview. No REST, MCP or

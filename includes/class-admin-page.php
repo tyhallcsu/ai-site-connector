@@ -218,6 +218,10 @@ class AI_Site_Connector_Admin_Page {
 		$scopes_parsed  = self::parse_scopes_input( is_array( $scopes_raw ) ? $scopes_raw : array() );
 		$ip_parsed      = self::parse_ip_allowlist_input( $ip_raw );
 		$expires_parsed = self::parse_expires_input( $expires_raw );
+		if ( is_wp_error( $ip_parsed ) ) {
+			self::flash( $ip_parsed->get_error_message(), 'error' );
+			self::redirect_back( 'credentials' );
+		}
 		if ( is_wp_error( $expires_parsed ) ) {
 			self::flash( $expires_parsed->get_error_message(), 'error' );
 			self::redirect_back( 'credentials' );
@@ -375,18 +379,26 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Parse a textarea of CIDR ranges (one per line). Returns array of valid CIDRs.
+	 * Parse a textarea of IPs / CIDR ranges (one per line or comma-separated).
+	 *
+	 * @param string $raw Unsanitized textarea value.
+	 * @return string[]|WP_Error Valid entries, or a WP_Error naming every
+	 *                           invalid line (the whole form is refused).
 	 */
 	private static function parse_ip_allowlist_input( $raw ) {
-		$out = array();
-		foreach ( preg_split( '/[\r\n,]+/', (string) $raw ) as $line ) {
-			$line = trim( $line );
-			if ( '' === $line ) {
-				continue;
-			}
-			$out[] = $line;
+		$lines  = preg_split( '/[\r\n,]+/', (string) $raw );
+		$result = AI_Site_Connector_App_Password_Meta::validate_cidrs( array_map( 'sanitize_text_field', (array) $lines ) );
+		if ( ! empty( $result['invalid'] ) ) {
+			return new WP_Error(
+				'invalid_ip_allowlist',
+				sprintf(
+					/* translators: %s: comma-separated list of rejected entries. */
+					__( 'IP allowlist has invalid entries: %s. Use an IP address or a CIDR range such as 192.0.2.0/24 or 2001:db8::/32. No Application Password was created.', 'ai-site-connector' ),
+					implode( ', ', $result['invalid'] )
+				)
+			);
 		}
-		return $out;
+		return $result['valid'];
 	}
 
 	/**

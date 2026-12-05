@@ -57,17 +57,18 @@ class AI_Site_Connector_Access_Preview {
 		$export  = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST ) );
 		$write   = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ) );
 		$bundle  = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ) );
+		$read    = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ) );
 
 		$mcp = array(
 			'wp_health'                 => array( 'GET', $ns . '/health', array() ),
-			'wp_site_info'              => array( 'GET', $ns . '/site-info', array() ),
-			'wp_list_posts'             => array( 'GET', '{base}', array() ),
-			'wp_list_pages'             => array( 'GET', '{base}', array( 'post_type' => 'page' ) ),
-			'wp_get_post'               => array( 'GET', '{base}/{post}', array() ),
+			'wp_site_info'              => array( 'GET', $ns . '/site-info', $read ),
+			'wp_list_posts'             => array( 'GET', '{base}', $read ),
+			'wp_list_pages'             => array( 'GET', '{base}', array_merge( $read, array( 'post_type' => 'page' ) ) ),
+			'wp_get_post'               => array( 'GET', '{base}/{post}', $read ),
 			'wp_create_post'            => array( 'POST', '{base}', $write ),
 			'wp_update_post'            => array( 'POST', '{base}/{post}', $write ),
-			'wp_list_plugins'           => array( 'GET', $ns . '/plugins', array() ),
-			'wp_list_themes'            => array( 'GET', $ns . '/themes', array() ),
+			'wp_list_plugins'           => array( 'GET', $ns . '/plugins', $read ),
+			'wp_list_themes'            => array( 'GET', $ns . '/themes', $read ),
 			'wp_self_test'              => array( 'GET', $ns . '/diagnostics/self-test', $diag ),
 			'wp_rest_routes'            => array( 'GET', $ns . '/diagnostics/rest-routes', $diag ),
 			'wp_page_builder'           => array( 'GET', $ns . '/diagnostics/page-builder', $diag ),

@@ -38,6 +38,15 @@ class ReadmeTest extends TestCase {
 		$this->assertLessThanOrEqual( 150, strlen( $short ) );
 	}
 
+	public function test_external_services_are_disclosed_with_terms_links(): void {
+		$services = $this->section( 'External services' );
+		foreach ( array( 'api.github.com', 'raw.githubusercontent.com', 'github.com', 'api.cloudflare.com', 'webhook', 'AI_SITE_CONNECTOR_UPDATE_DISABLE' ) as $needle ) {
+			$this->assertStringContainsString( $needle, $services );
+		}
+		$this->assertGreaterThanOrEqual( 4, preg_match_all( '/https:\/\/\S+(terms|privacy)\S*/i', $services ), 'terms/privacy links' );
+		$this->assertStringNotContainsString( 'external services are NOT required', $this->readme );
+	}
+
 	public function test_changelog_is_short_and_links_to_changelog_md(): void {
 		$changelog = $this->section( 'Changelog' );
 		$this->assertLessThanOrEqual( 5, preg_match_all( '/^= [0-9][^=]* =$/m', $changelog ), 'keep only recent releases in readme.txt' );

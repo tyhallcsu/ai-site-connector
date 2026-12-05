@@ -19,7 +19,7 @@ AI Site Connector adds a Tools → AI Site Connector admin page that helps you:
 * Audit credential creation and revocation
 * Diagnose REST API / HTTPS / Application Passwords availability
 
-This plugin uses only WordPress core APIs. WordPress.com, Jetpack, and external services are NOT required.
+This plugin uses WordPress core APIs. WordPress.com and Jetpack are not required, and no outside service is needed to use it; the optional ones are listed under External services.
 
 == Installation ==
 1. Upload the plugin to /wp-content/plugins/
@@ -35,6 +35,41 @@ The plugin stores ONLY metadata (uuid, name, created, last_used). The plaintext 
 
 = Can I extend the AI Site Operator role? =
 Yes — use the apply_filters( 'ai_site_connector_operator_caps', $caps ) filter.
+
+== External services ==
+The plugin works without any outside service. It contacts the services below only in the cases described.
+
+**GitHub (plugin updates)**
+
+The release ZIP published on GitHub includes a self-updater; the WordPress.org build does not. The updater asks GitHub for the latest release once a day, when an administrator opens the plugin page or clicks "Check for updates", and when WordPress checks for plugin updates. Results are cached for 6 hours.
+
+* api.github.com: the latest release of this plugin.
+* raw.githubusercontent.com: the new release's readme.txt, for its PHP and WordPress requirements. The plugin icon and banner in the update details are also loaded from here, by the administrator's browser.
+* github.com: the release ZIP and its SHA-256 checksum, downloaded only when an administrator installs the update.
+
+Each request sends only the plugin name and version as its User-Agent; the site URL is not sent. GitHub also sees your server's IP address. Turn the updater off with `define( 'AI_SITE_CONNECTOR_UPDATE_DISABLE', true );` in wp-config.php.
+GitHub terms: https://docs.github.com/en/site-policy/github-terms/github-terms-of-service
+GitHub privacy statement: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
+
+**Cloudflare (optional cache purge)**
+
+Used only when an administrator has saved a Cloudflare API token and zone ID, and the cache purge tool (off by default) is run. The plugin sends a "purge everything" request for that zone to api.cloudflare.com, authenticated with the token.
+Cloudflare terms: https://www.cloudflare.com/website-terms/
+Cloudflare privacy policy: https://www.cloudflare.com/privacypolicy/
+
+**Audit-log webhook (optional)**
+
+Used only when an administrator enters a webhook URL. For each selected audit event the plugin sends the site URL and name, the plugin version, and the event's action, tool, status, acting user ID, message and summary to that URL. It is common to point it at one of these services:
+
+* Slack: terms https://slack.com/terms-of-service, privacy https://slack.com/trust/privacy/privacy-policy
+* Discord: terms https://discord.com/terms, privacy https://discord.com/privacy
+* Datadog: terms https://www.datadoghq.com/legal/terms/, privacy https://www.datadoghq.com/legal/privacy/
+
+**Media sideload (optional)**
+
+When an authorised agent uses the media sideload tool (off by default), the plugin downloads the image URL the agent supplies. Internal, loopback and cloud-metadata addresses are refused.
+
+The plugin also sends HTTP requests to your own site (the REST reachability check and the Connection Test sign-in check). Nothing in those requests goes to a third party.
 
 == Changelog ==
 = 0.14.0 =

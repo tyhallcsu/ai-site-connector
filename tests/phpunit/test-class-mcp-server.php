@@ -315,4 +315,46 @@ class MCPServerTest extends TestCase {
 		$forbidden = new \WP_Error( 'rest_forbidden', 'No.' );
 		$this->assertSame( $forbidden, \AI_Site_Connector_MCP_Server::allow_invalid_json( $forbidden, array(), $mcp ) );
 	}
+	/**
+	 * @param \WP_REST_Response|\WP_Error $resp Route result.
+	 * @return array Tool error payload.
+	 */
+	private function tool_error_payload( $resp ): array {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'checked_data' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		try {
+			$m->invoke( null, $resp );
+		} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+			return $e->payload;
+		}
+		$this->fail( 'no tool error was thrown' );
+	}
+
+	public function test_tool_errors_keep_the_rest_error_detail(): void {
+		// rest_invalid_param from core argument validation (QAL-03).
+		$core = $this->tool_error_payload(
+			new \WP_REST_Response(
+				array(
+					'code'    => 'rest_invalid_param',
+					'message' => 'Invalid parameter(s): limit',
+					'data'    => array( 'status' => 400, 'params' => array( 'limit' => 'limit must be between 1 and 200.' ) ),
+				),
+				400
+			)
+		);
+		$this->assertSame( 400, $core['status'] );
+		$this->assertSame( 'rest_invalid_param', $core['code'] );
+		$this->assertSame( array( 'params' => array( 'limit' => 'limit must be between 1 and 200.' ) ), $core['data'] );
+
+		// A plugin service WP_Error returned unconverted (WordPress < 5.7 path).
+		$plugin = $this->tool_error_payload( new \WP_Error( 'asc_invalid_param', 'Unsupported post_type: nope.', array( 'status' => 400, 'param' => 'post_type' ) ) );
+		$this->assertSame( 'asc_invalid_param', $plugin['code'] );
+		$this->assertSame( array( 'param' => 'post_type' ), $plugin['data'] );
+
+		// Nothing beyond the status: no empty data member.
+		$plain = $this->tool_error_payload( new \WP_REST_Response( array( 'code' => 'rest_post_invalid_id', 'message' => 'Invalid post ID.', 'data' => array( 'status' => 404 ) ), 404 ) );
+		$this->assertArrayNotHasKey( 'data', $plain );
+	}
 }

@@ -875,23 +875,44 @@ class AI_Site_Connector_MCP_Server {
 				array(
 					'code'    => $resp->get_error_code(),
 					'message' => $resp->get_error_message(),
+					'data'    => $err_data,
 				),
 				is_array( $err_data ) && isset( $err_data['status'] ) ? (int) $err_data['status'] : 500
 			);
 		}
 		$data = $resp->get_data();
 		if ( $resp->get_status() >= 400 ) {
+			$payload = array(
+				'status'  => (int) $resp->get_status(),
+				'code'    => is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : 'error',
+				'message' => is_array( $data ) && isset( $data['message'] ) ? (string) $data['message'] : 'Request failed.',
+			);
+			$detail  = is_array( $data ) ? self::error_detail( isset( $data['data'] ) ? $data['data'] : null ) : array();
+			if ( $detail ) {
+				// Which field failed and why (param, params, details, reason, ...),
+				// as REST and WP-CLI already show it (QAL-03).
+				$payload['data'] = $detail;
+			}
 			// The payload is JSON-encoded into the MCP result, never echoed as HTML.
 			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
-			throw new AI_Site_Connector_MCP_Tool_Error(
-				array(
-					'status'  => (int) $resp->get_status(),
-					'code'    => is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : 'error',
-					'message' => is_array( $data ) && isset( $data['message'] ) ? (string) $data['message'] : 'Request failed.',
-				)
-			);
+			throw new AI_Site_Connector_MCP_Tool_Error( $payload );
 			// phpcs:enable
 		}
+		return $data;
+	}
+
+	/**
+	 * The detail of a REST error's `data` member, without the status that
+	 * the payload already carries.
+	 *
+	 * @param mixed $data WP_Error data / REST error `data`.
+	 * @return array Empty when there is nothing beyond the status.
+	 */
+	public static function error_detail( $data ) {
+		if ( ! is_array( $data ) ) {
+			return array();
+		}
+		unset( $data['status'] );
 		return $data;
 	}
 

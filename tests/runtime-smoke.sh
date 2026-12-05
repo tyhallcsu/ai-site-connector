@@ -263,6 +263,11 @@ log "Checking public health endpoint."
 HEALTH_PUBLIC="$(curl -fsS "$WP_URL/wp-json/ai-site-connector/v1/health")"
 printf '%s' "$HEALTH_PUBLIC" | jq -e '.plugin == "ai-site-connector" and .authenticated == false and (has("wp_version") | not)' >/dev/null
 
+if [ -n "${OPENAPI_OUTPUT:-}" ]; then
+	log "Saving generated OpenAPI document for offline validation."
+	curl -fsS "$WP_URL/wp-json/ai-site-connector/v1/openapi.json" -o "$OPENAPI_OUTPUT"
+fi
+
 log "Checking /.well-known/ai-site-connector.json discovery payload (informational)."
 # PHP's built-in CLI server passes dot-paths through to the router script, and
 # WP's rewrite rule for /.well-known/ai-site-connector.json is registered on

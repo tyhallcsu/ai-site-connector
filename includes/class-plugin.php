@@ -131,11 +131,17 @@ class AI_Site_Connector_Plugin {
 		return is_ssl() || ( defined( 'FORCE_SSL_ADMIN' ) && FORCE_SSL_ADMIN );
 	}
 
+	/**
+	 * Whether minting an Application Password is allowed on this request.
+	 *
+	 * Plain HTTP is allowed only with the explicit AI_SITE_CONNECTOR_ALLOW_HTTP
+	 * constant. WP_DEBUG is deliberately NOT an opt-in: many production sites
+	 * run with it on, and it says nothing about transport security.
+	 *
+	 * @return bool
+	 */
 	public static function require_https() {
 		if ( self::is_https() ) {
-			return true;
-		}
-		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 			return true;
 		}
 		if ( defined( 'AI_SITE_CONNECTOR_ALLOW_HTTP' ) && AI_SITE_CONNECTOR_ALLOW_HTTP ) {

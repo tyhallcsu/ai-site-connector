@@ -440,7 +440,7 @@ Use a dedicated account and confirm its capabilities before requesting changes. 
 
 ## Security best practices
 
-- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` or `WP_DEBUG` is true (for local dev only).
+- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` (for local dev only). `WP_DEBUG` does not relax this check.
 - **Use the AI Site Operator role**, not Administrator.
 - Treat connection packs like passwords: store in 1Password / Bitwarden / Vault, **never** in git.
 - Rotate Application Passwords on a schedule. The plugin makes revoke easy.

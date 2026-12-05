@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 03:21 MST",
-  "state": "All 12 lanes merged (99 of 100 starred items done). Last: SEC-31 batch-route tests (lane asc-sec31), then a v0.15.0 release-prep PR left for Tyler to tag. No release tagged.",
+  "updated": "2026-12-05 03:39 MST",
+  "state": "All 100 starred items merged to main (16 PRs: #180-#191, #193, #195, #196). v0.15.0 release-prep PR #194 in progress; tagging is left to Tyler. 77 unstarred backlog items remain as roadmap.",
   "lanes": [
     {
       "id": "asc-auth",
@@ -22,7 +22,7 @@
       "what": "Wave 1: Sideload SSRF + URL guard (SEC-02, SEC-06, SEC-03, SEC-22, SEC-23, SEC-31)",
       "account": "Claude worker",
       "status": "done",
-      "result": "PR #180 merged (51bd4f9). SEC-31 partial: XML-RPC/batch/rotate tests belong to auth+access lanes"
+      "result": "PR #180 merged (51bd4f9); SEC-31 finished in #196"
     },
     {
       "id": "asc-webhook",
@@ -1082,7 +1082,7 @@
       "value": 4,
       "evidence": "tests/ has no xmlrpc, redirect, multisite-capability or pack-token tests (grep); test-class-url-guard.php covers literals only",
       "why": "These bypasses have no regression coverage; add cases for /batch/v1 with X-WP-Batch.",
-      "status": "running",
+      "status": "done",
       "rank": 64,
       "score": 34,
       "star": true,
@@ -2812,6 +2812,16 @@
       "when": "2026-12-05",
       "what": "PR #193 merged: MCP tools built from the REST catalog, parity tools (whoami, purge, sideload, recent changes, site report, taxonomies/terms), WP-CLI list-snapshots, OpenAPI requestBody/operationIds, keyset pagination, atomic usage counters, admin_email no longer exposed, hosting-limits doc (API-09, -10, -13..15, -18..22, -24, PERF-04, PERF-10, DOCS-02).",
       "evidence": "merge dc55c38 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #195 merged: PHPStan errors on main after #193 (phpdoc array shape; no behaviour bug).",
+      "evidence": "merge cc43851 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #196 merged: SEC-31 batch-route security tests; fixed a fatal (HTTP 500) when a check refused part of a REST batch. No bypass found.",
+      "evidence": "merge f3a8327 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

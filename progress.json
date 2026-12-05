@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 10:51 MST",
+  "updated": "2026-12-05 11:49 MST",
   "state": "Round 2: 1 of 13 lanes merged (#204). 9 PRs open and waiting on review; ci/dx/health resuming after Codex usage limit. Blocked on machine load 150-400 from other sessions (worker cap is 40).",
   "lanes": [
     {
@@ -84,8 +84,8 @@
       "id": "asc2-health",
       "what": "Round 2: Usage metrics, Site Health, cron health, diagnostics, cache tests (FEAT-19, QA-15, OPS-07, OPS-11, OPS-12, OPS-17, QA-18)",
       "account": "Codex",
-      "status": "running",
-      "result": "Codex hit its usage limit (resets Dec 10) with work committed locally; resumed on a Claude worker"
+      "status": "done",
+      "result": "PR #210 merged (bd4eed1); all done"
     },
     {
       "id": "asc2-perfx",
@@ -287,7 +287,7 @@
       "value": 4,
       "evidence": "class-usage-tracker.php:88 keys usage on canonical_route, so every MCP call aggregates under /mcp",
       "why": "Admins can't see which tools a credential uses, which is the key signal for least-privilege scoping.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 10,
       "score": 54,
@@ -447,7 +447,7 @@
       "value": 4,
       "evidence": "class-plugin.php:351-364 (uncached 5s loopback; code<500 counts as OK); called on Overview render class-admin-page.php:877 and every diagnostics call class-diagnostics.php:112",
       "why": "On SiteGround/Cloudflare, loopback is often blocked or challenged, so the page stalls 5s and still shows 'OK'.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 20,
       "score": 39,
@@ -479,7 +479,7 @@
       "value": 4,
       "evidence": "class-diagnostics.php:131-136 reports only next_audit_prune; webhook drain/update check/app-password sweep unchecked",
       "why": "With DISABLE_WP_CRON set or low traffic, webhooks and expiry sweeps silently stop firing.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 22,
       "score": 39,
@@ -703,7 +703,7 @@
       "value": 4,
       "evidence": "no site_status_tests/debug_information hooks in includes/",
       "why": "Gives a native, telemetry-free diagnostics surface hosts' support teams already know how to read.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 36,
       "score": 34,
@@ -991,7 +991,7 @@
       "value": 3,
       "evidence": "includes/class-usage-tracker.php:38-216; grep usage_tracker tests/ returns nothing",
       "why": "The per-request hook runs on every REST call; a regression here hits latency or crashes the API.",
-      "status": "running",
+      "status": "done",
       "rank": 54,
       "score": 28,
       "star": true,
@@ -1375,7 +1375,7 @@
       "value": 3,
       "evidence": "class-diagnostics.php:910-913,958-961,990-993 (COUNT(*) + SELECT * … OFFSET per page)",
       "why": "Redirection/AIOSEO tables reach 100k+ rows on large sites, and deep pages slow to timeouts.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 78,
       "score": 23,
@@ -1455,7 +1455,7 @@
       "value": 3,
       "evidence": "includes/class-cache.php:38-235 has no 'Cache::' reference in tests/",
       "why": "The outbound API call and the admin action are untested.",
-      "status": "running",
+      "status": "done",
       "rank": 83,
       "score": 23,
       "star": true,
@@ -4800,6 +4800,11 @@
       "when": "2026-12-05",
       "what": "PR #199 merged: Add large-library performance fixtures (TEST-01)",
       "evidence": "merge c1690ca on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #210 merged: Health lane: usage metrics, Site Health, cron health, diagnostics, cache tests (FEAT-19, QA-15, OPS-07, OPS-11, OPS-12, OPS-17, QA-18)",
+      "evidence": "merge bd4eed1 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

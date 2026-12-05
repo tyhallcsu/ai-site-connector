@@ -246,7 +246,7 @@ class AI_Site_Connector_MCP_Server {
 			),
 			array(
 				'name'        => 'wp_get_post',
-				'description' => 'Fetch a single post by ID. Required: id. Optional: post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected).',
+				'description' => 'Fetch a single post by ID. Required: id. Optional: post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). Uses the edit context when you can edit the post, so title/content/excerpt include raw (block markup and shortcodes intact) next to rendered; edit the raw value with wp_update_content.',
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -595,7 +595,7 @@ class AI_Site_Connector_MCP_Server {
 				if ( $id <= 0 ) {
 					throw self::invalid_arguments( array( 'id must be a positive integer' ) );
 				}
-				return self::dispatch( 'GET', self::post_type_route( $pt ) . '/' . $id );
+				return self::get_post( self::post_type_route( $pt ) . '/' . $id );
 			case 'wp_create_post':
 				self::require_write_content();
 				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
@@ -893,6 +893,39 @@ class AI_Site_Connector_MCP_Server {
 			$req->set_query_params( array_merge( $req->get_query_params(), array( $k => $v ) ) );
 		}
 		return self::checked_data( rest_do_request( $req ) );
+	}
+
+	/**
+	 * Fetch one post in the edit context, so content/title/excerpt carry
+	 * `raw` (block comments, shortcodes) alongside `rendered` and agents can
+	 * round-trip them through wp_update_content. Callers who may read but
+	 * not edit the post get the view context, as before.
+	 *
+	 * @param string $path Item route, e.g. /wp/v2/posts/5.
+	 * @return mixed
+	 */
+	private static function get_post( $path ) {
+		$req = new WP_REST_Request( 'GET', $path );
+		$req->set_query_params( array( 'context' => 'edit' ) );
+		$resp = rest_do_request( $req );
+		if ( 'rest_forbidden_context' === self::error_code( $resp ) ) {
+			$resp = rest_do_request( new WP_REST_Request( 'GET', $path ) );
+		}
+		return self::checked_data( $resp );
+	}
+
+	/**
+	 * Error code of a failed rest_do_request() result, or '' on success.
+	 *
+	 * @param WP_REST_Response|WP_Error $resp Result.
+	 * @return string
+	 */
+	private static function error_code( $resp ) {
+		if ( is_wp_error( $resp ) ) {
+			return (string) $resp->get_error_code();
+		}
+		$data = $resp->get_data();
+		return $resp->get_status() >= 400 && is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : '';
 	}
 
 	private static function dispatch( $method, $path, $body = null ) {

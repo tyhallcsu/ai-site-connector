@@ -147,3 +147,32 @@ asc_it(
 		asc_assert_same( $before + 1, asc_it_audit_count( 'mcp_tool_failed' ), 'failure not audit-logged' );
 	}
 );
+
+asc_it(
+	'mcp protocol: wp_get_post returns raw block markup to editors and view context to readers (API-12)',
+	function () {
+		$markup = "<!-- wp:paragraph -->\n<p>Raw body [gallery ids=\"1\"]</p>\n<!-- /wp:paragraph -->";
+		$post   = asc_it_post( array( 'post_title' => 'Raw content', 'post_content' => $markup ) );
+		$sub    = asc_it_user( 'subscriber' );
+		try {
+			$res = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
+			asc_assert( ! $res['is_error'], 'admin get failed: ' . wp_json_encode( $res['data'] ) );
+			asc_assert( isset( $res['data']['content']['raw'] ), 'edit context not used: no content.raw' );
+			asc_assert_same( $markup, $res['data']['content']['raw'], 'raw content' );
+			asc_assert_same( 'Raw content', $res['data']['title']['raw'], 'raw title' );
+
+			$reader = asc_it_as_user(
+				$sub,
+				function () use ( $post ) {
+					return asc_it_mcp_call( 'wp_get_post', array( 'id' => $post ) );
+				}
+			);
+			asc_assert( ! $reader['is_error'], 'subscriber could not read a published post: ' . wp_json_encode( $reader['data'] ) );
+			asc_assert( ! isset( $reader['data']['content']['raw'] ), 'subscriber got raw content' );
+			asc_assert( isset( $reader['data']['content']['rendered'] ), 'subscriber got no rendered content' );
+		} finally {
+			wp_delete_post( $post, true );
+			asc_it_delete_user( $sub );
+		}
+	}
+);

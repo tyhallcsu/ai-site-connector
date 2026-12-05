@@ -307,7 +307,7 @@ asc_it(
 									'focus_keyword'       => 'new kw',
 									'twitter_title'       => 'RM tw',
 									'twitter_description' => 'RM tw desc',
-									'twitter_image'       => 'not a url',
+									'twitter_image'       => 'javascript:alert(1)',
 								),
 								false
 							);

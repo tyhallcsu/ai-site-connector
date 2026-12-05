@@ -22,6 +22,7 @@ class AI_Site_Connector_Plugin {
 	}
 
 	private function boot() {
+		add_action( 'init', array( __CLASS__, 'load_textdomain' ) );
 		AI_Site_Connector_Roles::register_hooks();
 		AI_Site_Connector_App_Password_Meta::register_hooks();
 		AI_Site_Connector_App_Password_Resolver::register_hooks();
@@ -87,6 +88,18 @@ class AI_Site_Connector_Plugin {
 			WP_CLI::add_command( 'ai-connector rollback-content', array( 'AI_Site_Connector_CLI', 'rollback_content' ) );
 			WP_CLI::add_command( 'ai-connector access-preview', array( 'AI_Site_Connector_CLI', 'access_preview' ) );
 		}
+	}
+
+	/**
+	 * Load translations shipped in languages/ (UX-06). The plugin is
+	 * distributed from GitHub, not wordpress.org, so WordPress never
+	 * downloads language packs for it; WP_LANG_DIR/plugins/ still wins
+	 * when a site provides its own .mo there.
+	 *
+	 * @return bool Whether a translation file was loaded.
+	 */
+	public static function load_textdomain() {
+		return load_plugin_textdomain( 'ai-site-connector', false, dirname( plugin_basename( AI_SITE_CONNECTOR_FILE ) ) . '/languages' );
 	}
 
 	public static function activate() {

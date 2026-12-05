@@ -16,6 +16,9 @@ class AI_Site_Connector_Admin_Page {
 	const NONCE_FIELD  = 'ai_site_connector_nonce';
 	const FLASH_OPTION = 'ai_site_connector_flash';
 
+	/** GitHub base for documentation links. */
+	const DOCS_BASE = 'https://github.com/tyhallcsu/ai-site-connector/blob/main/';
+
 	public static function register_hooks() {
 		add_action( 'admin_menu', array( __CLASS__, 'register_menu' ) );
 		add_action( 'admin_post_ai_site_connector_create_user', array( __CLASS__, 'handle_create_user' ) );
@@ -63,6 +66,20 @@ class AI_Site_Connector_Admin_Page {
 		}
 		wp_enqueue_style( 'ai-site-connector-admin', AI_SITE_CONNECTOR_URL . 'assets/admin.css', array(), AI_SITE_CONNECTOR_VERSION );
 		wp_enqueue_script( 'ai-site-connector-admin', AI_SITE_CONNECTOR_URL . 'assets/admin.js', array(), AI_SITE_CONNECTOR_VERSION, true );
+		wp_localize_script( 'ai-site-connector-admin', 'aiSiteConnectorAdmin', array( 'i18n' => self::script_strings() ) );
+	}
+
+	/**
+	 * Translated strings for assets/admin.js (UX-07, UX-21).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function script_strings() {
+		return array(
+			'copied'       => __( 'Copied!', 'ai-site-connector' ),
+			'copiedStatus' => __( 'Copied to the clipboard.', 'ai-site-connector' ),
+			'copyFailed'   => __( 'Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac).', 'ai-site-connector' ),
+		);
 	}
 
 	/**
@@ -1174,13 +1191,33 @@ class AI_Site_Connector_Admin_Page {
 							<td><?php echo esc_html( ! empty( $p['last_used'] ) ? gmdate( 'Y-m-d H:i:s', (int) $p['last_used'] ) : '—' ); ?></td>
 							<td>
 								<?php if ( $usage && $usage['requests'] > 0 ) : ?>
-									<strong><?php echo esc_html( (string) $usage['requests'] ); ?></strong> req<?php
-										if ( $usage['errors'] > 0 ) {
-											echo ' / ' . esc_html( (string) $usage['errors'] ) . ' err';
-										}
-										if ( ! empty( $usage['sampled'] ) ) {
-											echo ' <span class="description">(sampled @ ' . esc_html( number_format( $usage['rate'] * 100, 0 ) ) . '%)</span>';
-										}
+									<?php
+									echo wp_kses(
+										sprintf(
+											/* translators: %s: request count (already formatted). */
+											_n( '%s request', '%s requests', (int) $usage['requests'], 'ai-site-connector' ),
+											'<strong>' . esc_html( number_format_i18n( (int) $usage['requests'] ) ) . '</strong>'
+										),
+										array( 'strong' => array() )
+									);
+									if ( $usage['errors'] > 0 ) {
+										echo ' / ' . esc_html(
+											sprintf(
+												/* translators: %s: error count. */
+												_n( '%s error', '%s errors', (int) $usage['errors'], 'ai-site-connector' ),
+												number_format_i18n( (int) $usage['errors'] )
+											)
+										);
+									}
+									if ( ! empty( $usage['sampled'] ) ) {
+										echo ' <span class="description">' . esc_html(
+											sprintf(
+												/* translators: %s: sampling rate percentage, e.g. "10". */
+												__( '(sampled at %s%%)', 'ai-site-connector' ),
+												number_format_i18n( $usage['rate'] * 100, 0 )
+											)
+										) . '</span>';
+									}
 									?>
 									<?php if ( ! empty( $usage['by_route'] ) ) :
 										$top_routes = array_slice( array_keys( $usage['by_route'] ), 0, 3 );
@@ -1664,11 +1701,11 @@ class AI_Site_Connector_Admin_Page {
 					<tr><th><label for="webhook_format"><?php esc_html_e( 'Format', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<select id="webhook_format" name="webhook_format">
-								<?php foreach ( array( 'auto', 'generic', 'slack', 'discord', 'datadog' ) as $f ) : ?>
-									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $format, $f ); ?>><?php echo esc_html( $f ); ?></option>
+								<?php foreach ( self::webhook_format_labels() as $f => $f_label ) : ?>
+									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $format, $f ); ?>><?php echo esc_html( $f_label ); ?></option>
 								<?php endforeach; ?>
 							</select>
-							<p class="description"><?php esc_html_e( '"auto" picks based on URL host.', 'ai-site-connector' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
 						<td>
@@ -1781,7 +1818,7 @@ class AI_Site_Connector_Admin_Page {
 			?>
 			<br />
 			<pre class="asc-codeblock" data-copy style="margin-top: 6px;"><?php echo esc_html( $download_url ); ?></pre>
-			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy download URL', 'ai-site-connector' ); ?></button>
+			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy download URL', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 		</div>
 		<?php
 	}
@@ -1816,57 +1853,118 @@ class AI_Site_Connector_Admin_Page {
 		if ( empty( $formats ) ) {
 			return;
 		}
-		// Unique radio-group name per render so multiple packs on one page don't collide.
+		// Unique id prefix per render so multiple packs on one page don't collide.
 		$group = 'asc-fmt-' . substr( md5( wp_json_encode( $pack ) . microtime( true ) ), 0, 8 );
 		?>
-		<div class="asc-pack asc-format-picker">
+		<div class="asc-pack asc-format-picker" data-asc-tabs>
 			<h3><?php esc_html_e( 'Connection pack — copy now, you will not see this password again', 'ai-site-connector' ); ?></h3>
 			<p class="description"><strong><?php esc_html_e( 'Save this in a password manager. Do not commit it to git.', 'ai-site-connector' ); ?></strong></p>
+			<p class="description"><?php self::render_web_connector_note(); ?></p>
 
 			<?php
-			// Radio inputs come first so the :checked ~ .panels selectors work without JS.
-			foreach ( $formats as $idx => $fmt ) :
-				$radio_id = $group . '-' . $fmt['id'];
-				?>
-				<input
-					type="radio"
-					name="<?php echo esc_attr( $group ); ?>"
-					id="<?php echo esc_attr( $radio_id ); ?>"
-					class="asc-fmt-radio asc-fmt-radio-<?php echo esc_attr( $fmt['id'] ); ?>"
-					<?php checked( 0, $idx ); ?>
-				/>
-			<?php endforeach; ?>
-
-			<div class="asc-fmt-tabs" role="tablist">
-				<?php foreach ( $formats as $fmt ) :
-					$radio_id = $group . '-' . $fmt['id'];
-					?>
-					<label
-						for="<?php echo esc_attr( $radio_id ); ?>"
-						class="asc-fmt-tab asc-fmt-tab-<?php echo esc_attr( $fmt['id'] ); ?>"
+			/*
+			 * WAI-ARIA tabs (UX-08). assets/admin.js wires up selection, arrow
+			 * keys and roving tabindex, then hides the inactive panels. Without
+			 * JS the tab strip stays hidden and every panel is shown with its
+			 * own heading, so the one-time password is never out of reach.
+			 * No per-format CSS: any format all() returns gets a working tab (UX-09).
+			 */
+			?>
+			<div class="asc-fmt-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Connection format', 'ai-site-connector' ); ?>" hidden>
+				<?php foreach ( $formats as $idx => $fmt ) : ?>
+					<button
+						type="button"
 						role="tab"
-					><?php echo esc_html( $fmt['label'] ); ?></label>
+						id="<?php echo esc_attr( $group . '-tab-' . $fmt['id'] ); ?>"
+						class="asc-fmt-tab"
+						aria-controls="<?php echo esc_attr( $group . '-panel-' . $fmt['id'] ); ?>"
+						aria-selected="<?php echo 0 === $idx ? 'true' : 'false'; ?>"
+						tabindex="<?php echo 0 === $idx ? '0' : '-1'; ?>"
+						data-asc-format="<?php echo esc_attr( $fmt['id'] ); ?>"
+					><?php echo esc_html( $fmt['label'] ); ?></button>
 				<?php endforeach; ?>
 			</div>
 
 			<div class="asc-fmt-panels">
 				<?php foreach ( $formats as $fmt ) : ?>
 					<section
-						class="asc-fmt-panel asc-fmt-panel-<?php echo esc_attr( $fmt['id'] ); ?>"
+						id="<?php echo esc_attr( $group . '-panel-' . $fmt['id'] ); ?>"
+						class="asc-fmt-panel"
 						role="tabpanel"
-						aria-label="<?php echo esc_attr( $fmt['label'] ); ?>"
+						aria-labelledby="<?php echo esc_attr( $group . '-tab-' . $fmt['id'] ); ?>"
+						tabindex="0"
+						data-asc-format="<?php echo esc_attr( $fmt['id'] ); ?>"
 					>
+						<h4 class="asc-fmt-panel-title"><?php echo esc_html( $fmt['label'] ); ?></h4>
 						<p class="description"><?php echo esc_html( $fmt['hint'] ); ?></p>
 						<pre class="asc-codeblock" data-copy><?php echo esc_html( $fmt['code'] ); ?></pre>
 						<button type="button" class="button" data-asc-copy="prev"><?php
 							/* translators: %s: format label, e.g. "Claude Desktop (MCP)". */
 							echo esc_html( sprintf( __( 'Copy %s', 'ai-site-connector' ), $fmt['label'] ) );
 						?></button>
+						<?php self::render_copy_status(); ?>
 					</section>
 				<?php endforeach; ?>
 			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Live region that follows a copy button and reports the outcome (UX-21).
+	 */
+	private static function render_copy_status() {
+		echo '<span class="asc-copy-status" role="status" aria-live="polite"></span>';
+	}
+
+	/**
+	 * Audit-log webhook formats: stored slug => translated label (UX-07).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function webhook_format_labels() {
+		return array(
+			'auto'    => __( 'Auto-detect', 'ai-site-connector' ),
+			'generic' => __( 'Generic JSON', 'ai-site-connector' ),
+			'slack'   => __( 'Slack', 'ai-site-connector' ),
+			'discord' => __( 'Discord', 'ai-site-connector' ),
+			'datadog' => __( 'Datadog', 'ai-site-connector' ),
+		);
+	}
+
+	/**
+	 * Audit-log statuses: stored slug => translated label (UX-07).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function audit_status_labels() {
+		return array(
+			'success' => __( 'Success', 'ai-site-connector' ),
+			'failure' => __( 'Failure', 'ai-site-connector' ),
+			'denied'  => __( 'Denied', 'ai-site-connector' ),
+			'info'    => __( 'Info', 'ai-site-connector' ),
+		);
+	}
+
+	/**
+	 * One-line pointer for ChatGPT and claude.ai web connectors, which cannot
+	 * use this pack (UX-11).
+	 */
+	private static function render_web_connector_note() {
+		printf(
+			wp_kses(
+				/* translators: %s: URL of the connection guide section. */
+				__( 'ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="%s" target="_blank" rel="noopener">Why, and what to use instead</a>.', 'ai-site-connector' ),
+				array(
+					'a' => array(
+						'href'   => true,
+						'target' => true,
+						'rel'    => true,
+					),
+				)
+			),
+			esc_url( self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' )
+		);
 	}
 
 	private static function render_audit() {
@@ -1897,6 +1995,7 @@ class AI_Site_Connector_Admin_Page {
 		$retention_days = AI_Site_Connector_Audit_Log::retention_days();
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
 		$tools          = AI_Site_Connector_Audit_Log::distinct_tools();
+		$status_labels  = self::audit_status_labels();
 		self::render_audit_digest_card();
 		self::render_audit_webhook_card();
 		?>
@@ -2005,8 +2104,8 @@ class AI_Site_Connector_Admin_Page {
 					<?php esc_html_e( 'Status', 'ai-site-connector' ); ?>
 					<select name="filter_status">
 						<option value=""><?php esc_html_e( '(any)', 'ai-site-connector' ); ?></option>
-						<?php foreach ( array( 'success', 'failure', 'denied', 'info' ) as $s ) : ?>
-							<option value="<?php echo esc_attr( $s ); ?>" <?php selected( $filters['status'], $s ); ?>><?php echo esc_html( $s ); ?></option>
+						<?php foreach ( self::audit_status_labels() as $s => $s_label ) : ?>
+							<option value="<?php echo esc_attr( $s ); ?>" <?php selected( $filters['status'], $s ); ?>><?php echo esc_html( $s_label ); ?></option>
 						<?php endforeach; ?>
 					</select>
 				</label>
@@ -2071,7 +2170,7 @@ class AI_Site_Connector_Admin_Page {
 							<td><?php echo esc_html( $r->created_at ); ?> UTC</td>
 							<td><code><?php echo esc_html( $r->action ); ?></code></td>
 							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
-							<td><?php echo $r->status ? '<code>' . esc_html( $r->status ) . '</code>' : '—'; ?></td>
+							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
 							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?></td>
 							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
 							<td><?php echo esc_html( $summary ); ?></td>
@@ -2127,15 +2226,21 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	private static function render_docs() {
+		$links = array(
+			self::DOCS_BASE . 'README.md'                        => __( 'README', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md' => __( 'Connection guide: Claude Code, Claude Desktop, Cursor, Codex', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' => __( 'ChatGPT and claude.ai web connectors (not supported yet)', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/SECURITY_MODEL.md'          => __( 'Security model', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/FEATURES.md'                => __( 'Features', 'ai-site-connector' ),
+			'https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/' => __( 'WordPress core: Application Passwords integration guide', 'ai-site-connector' ),
+		);
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Documentation', 'ai-site-connector' ); ?></h2>
 			<ul>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/README.md" target="_blank" rel="noopener">README</a></li>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/docs/CLAUDE_CONNECTION_GUIDE.md" target="_blank" rel="noopener">Claude / Codex connection guide</a></li>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/docs/SECURITY_MODEL.md" target="_blank" rel="noopener">Security model</a></li>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/docs/FEATURES.md" target="_blank" rel="noopener">Features</a></li>
-				<li><a href="https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/" target="_blank" rel="noopener">WordPress core: Application Passwords integration guide</a></li>
+				<?php foreach ( $links as $href => $label ) : ?>
+					<li><a href="<?php echo esc_url( $href ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $label ); ?></a></li>
+				<?php endforeach; ?>
 			</ul>
 		</div>
 		<?php
@@ -2300,7 +2405,7 @@ endforeach; ?>
 Probe the connection first by calling: GET <?php echo esc_html( $base ); ?>/tools
 
 Do not commit the Application Password to git.</pre>
-			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button>
+			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 		</div>
 		<?php
 	}
@@ -2383,7 +2488,7 @@ Do not commit the Application Password to git.</pre>
 			<details>
 				<summary><?php esc_html_e( 'Preview JSON', 'ai-site-connector' ); ?></summary>
 				<pre class="asc-codeblock" data-copy><?php echo esc_html( (string) wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
-				<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button>
+				<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 			</details>
 		</div>
 		<?php

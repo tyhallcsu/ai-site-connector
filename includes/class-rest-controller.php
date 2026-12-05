@@ -1042,7 +1042,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_create_redirect',
 					'title'       => 'Create redirect (dry run by default)',
-					'description' => 'Create an exact-match redirect in the Redirection or Rank Math plugin, e.g. after changing a slug (wp_update_content returns a redirect_suggestion you can pass straight in). Required: source (path on this site, e.g. /old-page), target (path or http(s) URL). Optional: status_code (301 default, 302, 307, 308), plugin (redirection|rankmath; default the active one). DRY-RUN BY DEFAULT; dry_run=false writes and needs the manage_redirects permission (off by default). Refuses /, wp-admin, wp-login.php, REST paths and sources that already redirect. Admin only.',
+					'description' => 'Create an exact-match redirect in the Redirection or Rank Math plugin, e.g. after changing a slug (wp_update_content returns a redirect_suggestion you can pass straight in). Required: source (path on this site, e.g. /old-page), target (path or http(s) URL). Optional: status_code (301 default, 302, 307, 308), plugin (redirection|rankmath; default the one wp_redirects lists). DRY-RUN BY DEFAULT; dry_run=false writes and needs the manage_redirects permission (off by default). Refuses /, wp-admin, wp-login.php, REST paths and sources that already redirect. Admin only.',
 				),
 				'cli'              => 'redirect-create',
 			),
@@ -1080,7 +1080,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_delete_redirect',
 					'title'       => 'Delete redirect (dry run by default)',
-					'description' => 'Delete one redirect from the Redirection or Rank Math plugin by id (ids from wp_redirects). Required: id. Optional: plugin (redirection|rankmath; default the active one). DRY-RUN BY DEFAULT: returns the redirect that would be removed; dry_run=false deletes and needs the manage_redirects permission (off by default). Admin only.',
+					'description' => 'Delete one redirect from the Redirection or Rank Math plugin by id (ids from wp_redirects). Required: id. Optional: plugin (redirection|rankmath; default the one wp_redirects lists). DRY-RUN BY DEFAULT: returns the redirect that would be removed; dry_run=false deletes and needs the manage_redirects permission (off by default). Admin only.',
 				),
 				'cli'              => 'redirect-delete',
 			),

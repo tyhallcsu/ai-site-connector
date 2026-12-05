@@ -23,10 +23,19 @@ class UrlGuardFetchTest extends TestCase {
 	/** @var string */
 	private $tmp_dir;
 
+	/**
+	 * Whether the mocked transport fires http_api_curl like core's cURL
+	 * transport does. False simulates a non-cURL transport.
+	 *
+	 * @var bool
+	 */
+	private $fires_curl_hook = true;
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-url-guard.php';
-		$this->calls   = array();
+		$this->calls           = array();
+		$this->fires_curl_hook = true;
 		$this->tmp_dir = dirname( __DIR__, 2 ) . '/.tmp/url-guard-fetch';
 		if ( ! is_dir( $this->tmp_dir ) ) {
 			mkdir( $this->tmp_dir, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions
@@ -72,14 +81,22 @@ class UrlGuardFetchTest extends TestCase {
 	 */
 	private function script( array $responses ): void {
 		$calls = &$this->calls;
+		$fires = &$this->fires_curl_hook;
 		WP_Mock::userFunction(
 			'wp_remote_request',
 			array(
-				'return' => function ( $url, $args ) use ( &$calls, &$responses ) {
+				'return' => function ( $url, $args ) use ( &$calls, &$responses, &$fires ) {
+					$applied = false;
+					if ( $fires && null !== \AI_Site_Connector_Url_Guard::current_pin() ) {
+						// What core's cURL transport does right before curl_exec().
+						\AI_Site_Connector_Url_Guard::pin_curl_handle( curl_init(), $args, $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init
+						$applied = \AI_Site_Connector_Url_Guard::pin_applied();
+					}
 					$calls[] = array(
-						'url'  => $url,
-						'args' => $args,
-						'pin'  => \AI_Site_Connector_Url_Guard::current_pin(),
+						'url'     => $url,
+						'args'    => $args,
+						'pin'     => \AI_Site_Connector_Url_Guard::current_pin(),
+						'applied' => $applied,
 					);
 					$next = array_shift( $responses );
 					if ( null === $next ) {
@@ -246,5 +263,69 @@ class UrlGuardFetchTest extends TestCase {
 		$this->assertSame( 'https://other.example.org/x', \AI_Site_Connector_Url_Guard::absolute_url( '//other.example.org/x', $base ) );
 		$this->assertSame( 'https://cdn.example.com:8443/root.png', \AI_Site_Connector_Url_Guard::absolute_url( '/root.png', $base ) );
 		$this->assertSame( 'https://cdn.example.com:8443/a/b/sib.png', \AI_Site_Connector_Url_Guard::absolute_url( 'sib.png', $base ) );
+	}
+
+	public function test_pin_is_applied_to_the_curl_handle(): void {
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array( array( 200, array(), '' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', 'https://cdn.example.com/a.png', array(), 'test' );
+		$this->assertIsArray( $res );
+		$this->assertTrue( $this->calls[0]['applied'] );
+		$this->assertFalse( \AI_Site_Connector_Url_Guard::pin_applied(), 'Pin state must be reset after the request.' );
+	}
+
+	public function test_response_is_discarded_when_the_transport_skips_the_curl_hook(): void {
+		// SEC2-04: a non-cURL transport (fsockopen/streams) never fires
+		// http_api_curl, so the connection was resolved again unpinned.
+		$this->fires_curl_hook = false;
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array( array( 200, array(), 'SECRET' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', 'https://cdn.example.com/a.png', array(), 'test' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_url_pin_unavailable', $res->get_error_code() );
+		$this->assertSame( 'pin_not_applied', $res->get_error_data()['reason'] );
+		$this->assertNull( \AI_Site_Connector_Url_Guard::current_pin() );
+	}
+
+	public function test_download_removes_tmp_when_pin_not_applied(): void {
+		$this->fires_curl_hook = false;
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array( array( 200, array(), 'BODY' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::download( 'https://cdn.example.com/a.png', 'test', 1000 );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( array(), glob( $this->tmp_dir . '/asc*' ), 'Temp file must be deleted.' );
+	}
+
+	public function test_hostname_fetch_is_refused_before_sending_when_pinning_is_unavailable(): void {
+		// SEC2-04: no cURL or an HTTP proxy → fail closed, nothing is sent.
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pinning_unavailable' )
+			->with( '', 'https://cdn.example.com/a.png' )
+			->reply( 'proxy' );
+		$this->script( array() );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', 'https://cdn.example.com/a.png', array(), 'test' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_url_pin_unavailable', $res->get_error_code() );
+		$this->assertSame( 'proxy', $res->get_error_data()['reason'] );
+		$this->assertCount( 0, $this->calls );
+	}
+
+	public function test_ip_literal_fetch_needs_no_pin_even_without_curl(): void {
+		$this->fires_curl_hook = false;
+		$this->script( array( array( 200, array(), '' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', 'http://93.184.216.34/a.png', array(), 'test' );
+		$this->assertIsArray( $res );
+	}
+
+	public function test_pinning_available_with_curl_and_no_proxy(): void {
+		$this->assertSame( '', \AI_Site_Connector_Url_Guard::pinning_unavailable_reason( 'https://cdn.example.com/a.png' ) );
 	}
 }

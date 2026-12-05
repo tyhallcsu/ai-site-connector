@@ -18,6 +18,12 @@
  *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE (bool)
  *     When true, the self-updater considers GitHub pre-release tags
  *     (e.g. v0.2.0-beta.1). Default: false (stable releases only).
+ *   AI_SITE_CONNECTOR_UPDATE_PIN (string)
+ *     Only offer updates inside this version line: "0.15" offers 0.15.x,
+ *     "0.15.2" offers exactly 0.15.2. Default: unset (any newer release).
+ *   AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS (int)
+ *     Soak window: offer a release only once it has been published this
+ *     many hours. Default: 0.
  *   AI_SITE_CONNECTOR_UPDATE_DISABLE (bool)
  *     Kill switch — when true, the self-updater registers no hooks and makes
  *     no network calls. Useful for managed hosts that handle updates

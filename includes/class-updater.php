@@ -9,9 +9,18 @@
  *
  * No third-party libraries. Uses only core WordPress APIs.
  *
- * Two opt-in constants (define in wp-config.php):
- *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE  (bool) — include pre-release tags.
- *   AI_SITE_CONNECTOR_UPDATE_DISABLE     (bool) — kill switch; no hooks fire.
+ * Opt-in constants (define in wp-config.php):
+ *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE    (bool)   — include pre-release tags.
+ *   AI_SITE_CONNECTOR_UPDATE_DISABLE       (bool)   — kill switch; no hooks fire.
+ *   AI_SITE_CONNECTOR_UPDATE_PIN           (string) — only offer this version
+ *     line: "0.15" offers 0.15.x, "0.15.2" offers exactly 0.15.2 (OPS-13).
+ *   AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS (int)    — soak window: offer a
+ *     release only once it has been published this many hours (OPS-13).
+ *
+ * A maintainer withdraws a release by adding the line
+ * "ai-site-connector: withdrawn <reason>" to its GitHub release notes
+ * (docs/RELEASE_CHECKLIST.md). It is then never offered, and sites already
+ * running it are told so (OPS-14).
  *
  * @package AI_Site_Connector
  */
@@ -36,6 +45,10 @@ class AI_Site_Connector_Updater {
 	const DOWNLOAD_BASE    = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
 	const CHECKSUM_SUFFIX  = '.sha256';
 	const RAW_BASE         = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/';
+	const RELEASES_URL     = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/releases?per_page=20';
+	const WITHDRAWN_MARKER = '/ai-site-connector:[ \t]*withdrawn\b[ \t:\-]*([^\r\n]*)/i';
+	const API_TIMEOUT      = 8;
+	const README_TIMEOUT   = 5;
 
 	/**
 	 * Memoized readme.txt parse result. NULL = not parsed yet, false = unreadable.
@@ -95,6 +108,14 @@ class AI_Site_Connector_Updater {
 		// will repopulate the transient as a side effect.
 		delete_site_transient( self::TRANSIENT_KEY );
 		self::get_remote_release();
+		// inject_update() never calls GitHub during an admin page load
+		// (OPS-19), so re-run it here with the fresh cache: a newer release
+		// reaches Dashboard → Updates without waiting for WordPress's own
+		// 12-hour check.
+		$plugins = get_site_transient( 'update_plugins' );
+		if ( is_object( $plugins ) ) {
+			set_site_transient( 'update_plugins', $plugins );
+		}
 	}
 
 	/**
@@ -186,6 +207,35 @@ class AI_Site_Connector_Updater {
 		return defined( 'AI_SITE_CONNECTOR_UPDATE_PRERELEASE' ) && AI_SITE_CONNECTOR_UPDATE_PRERELEASE;
 	}
 
+	/**
+	 * Rollout controls from wp-config.php (OPS-13).
+	 *
+	 * @return array{prerelease:bool, pin:string, min_age_hours:int}
+	 */
+	public static function rollout_policy() {
+		$pin = defined( 'AI_SITE_CONNECTOR_UPDATE_PIN' ) ? trim( (string) AI_SITE_CONNECTOR_UPDATE_PIN ) : '';
+		$age = defined( 'AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS' ) ? (int) AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS : 0;
+		return array(
+			'prerelease'    => self::include_prerelease(),
+			'pin'           => $pin,
+			'min_age_hours' => max( 0, $age ),
+		);
+	}
+
+	/**
+	 * Why the installed version was withdrawn, or null when it was not (OPS-14).
+	 * Reads the cached release check only.
+	 *
+	 * @return string|null Reason ('' when none was given).
+	 */
+	public static function installed_withdrawn() {
+		$remote = self::cached_release();
+		if ( ! $remote || ! isset( $remote['installed_withdrawn'] ) || null === $remote['installed_withdrawn'] ) {
+			return null;
+		}
+		return (string) $remote['installed_withdrawn'];
+	}
+
 	public static function update_available() {
 		$remote = self::cached_release();
 		if ( ! $remote ) {
@@ -212,7 +262,16 @@ class AI_Site_Connector_Updater {
 			return $transient;
 		}
 
-		$remote = self::get_remote_release();
+		if ( self::may_call_github_now() ) {
+			$remote = self::get_remote_release();
+		} else {
+			// Admin page load: never wait on GitHub here (OPS-19). Use the
+			// cache, or queue a background check that re-runs this filter.
+			$remote = self::cached_release();
+			if ( ! $remote && ! self::cached_error() ) {
+				self::schedule_background_check();
+			}
+		}
 		if ( ! $remote ) {
 			return self::drop_foreign_offer( $transient );
 		}
@@ -249,6 +308,22 @@ class AI_Site_Connector_Updater {
 		$transient->response[ AI_SITE_CONNECTOR_BASENAME ] = $plugin_info;
 
 		return $transient;
+	}
+
+	/**
+	 * Whether inject_update() may call GitHub synchronously (OPS-19): yes in
+	 * WP-Cron, WP-CLI, AJAX (wp.updates), outside wp-admin and on an explicit
+	 * Dashboard → Updates "Check again"; not while an ordinary wp-admin page
+	 * renders, where up to two GitHub requests would delay the page.
+	 *
+	 * @return bool
+	 */
+	private static function may_call_github_now() {
+		if ( wp_doing_cron() || wp_doing_ajax() || ( defined( 'WP_CLI' ) && WP_CLI ) || ! is_admin() ) {
+			return true;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only switch; core's own force-check link.
+		return isset( $_GET['force-check'] );
 	}
 
 	/**
@@ -811,7 +886,8 @@ class AI_Site_Connector_Updater {
 			if ( ! empty( $cached['error'] ) ) {
 				return false; // Recent failure — don't hammer.
 			}
-			if ( ! empty( $cached['version'] ) ) {
+			// A cache written under other rollout settings is refetched.
+			if ( ! empty( $cached['version'] ) && isset( $cached['policy'] ) && self::policy_key() === $cached['policy'] ) {
 				return $cached;
 			}
 		}
@@ -830,6 +906,10 @@ class AI_Site_Connector_Updater {
 		}
 
 		$parsed = self::parse_release( $release );
+		if ( ! is_wp_error( $parsed ) ) {
+			$parsed['policy']              = self::policy_key();
+			$parsed['installed_withdrawn'] = isset( $release['_installed_withdrawn'] ) ? $release['_installed_withdrawn'] : null;
+		}
 		if ( is_wp_error( $parsed ) ) {
 			set_site_transient(
 				self::TRANSIENT_KEY,
@@ -876,7 +956,7 @@ class AI_Site_Connector_Updater {
 		$response = wp_remote_get(
 			self::RAW_BASE . rawurlencode( (string) $tag ) . '/readme.txt',
 			array(
-				'timeout'             => 10,
+				'timeout'             => self::README_TIMEOUT,
 				'sslverify'           => true,
 				'user-agent'          => self::user_agent(),
 				'limit_response_size' => 262144,
@@ -931,24 +1011,35 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
-	 * Hit the GitHub API.
+	 * Fetch the release list and pick the release to offer.
+	 *
+	 * One request to /releases (newest 20) for both channels: the highest
+	 * eligible version wins, not the first in API order (QA-22), and the same
+	 * list tells whether the installed version was withdrawn (OPS-14).
 	 *
 	 * @param bool $include_prerelease Whether to consider pre-release tags.
-	 * @return array|WP_Error The first valid release on success, WP_Error on failure.
+	 * @return array|WP_Error The selected raw release on success; its
+	 *                        `_installed_withdrawn` key holds the reason the
+	 *                        installed version was withdrawn, or null.
 	 */
 	private static function fetch_from_github( $include_prerelease ) {
-		$url = $include_prerelease ? self::API_BASE . 'releases?per_page=10' : self::API_BASE . 'releases/latest';
+		$policy               = self::rollout_policy();
+		$policy['prerelease'] = (bool) $include_prerelease;
+		if ( '' !== $policy['pin'] && ! preg_match( '/^\d+(\.\d+){0,2}$/', $policy['pin'] ) ) {
+			return new WP_Error( 'invalid_update_pin', 'invalid_update_pin' );
+		}
 
 		$args = array(
-			'timeout'    => 10,
-			'sslverify'  => true,
-			'user-agent' => self::user_agent(),
-			'headers'    => array(
+			'timeout'             => self::API_TIMEOUT,
+			'sslverify'           => true,
+			'user-agent'          => self::user_agent(),
+			'limit_response_size' => 2097152,
+			'headers'             => array(
 				'Accept' => 'application/vnd.github+json',
 			),
 		);
 
-		$response = wp_remote_get( $url, $args );
+		$response = wp_remote_get( self::RELEASES_URL, $args );
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error( 'http_error', $response->get_error_message() );
 		}
@@ -970,30 +1061,104 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'http_' . $code, 'github_status_' . $code );
 		}
 
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( $body, true );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $data ) ) {
 			return new WP_Error( 'json_decode', 'invalid_json' );
 		}
 
-		if ( $include_prerelease ) {
-			foreach ( $data as $release ) {
-				if ( ! is_array( $release ) || empty( $release['tag_name'] ) ) {
+		return self::select_release( $data, $policy, time() );
+	}
+
+	/**
+	 * Pick the release to offer from a GitHub release list.
+	 *
+	 * Skips drafts, invalid tags, pre-releases (unless opted in), withdrawn
+	 * releases, versions outside the pin and releases younger than the soak
+	 * window, then takes the highest remaining version.
+	 *
+	 * @param array $list   Decoded /releases response.
+	 * @param array $policy rollout_policy() shape.
+	 * @param int   $now    Current Unix time.
+	 * @return array|WP_Error Raw release plus `_installed_withdrawn`.
+	 */
+	private static function select_release( array $list, array $policy, $now ) {
+		$best      = null;
+		$withdrawn = null;
+		foreach ( $list as $release ) {
+			if ( ! is_array( $release ) || empty( $release['tag_name'] ) || ! is_string( $release['tag_name'] ) || ! empty( $release['draft'] ) ) {
+				continue;
+			}
+			$version = ltrim( $release['tag_name'], 'vV' );
+			if ( ! self::is_valid_version( $version ) ) {
+				continue;
+			}
+			$reason = self::withdrawn_reason( $release );
+			if ( null !== $reason ) {
+				if ( AI_SITE_CONNECTOR_VERSION === $version ) {
+					$withdrawn = $reason;
+				}
+				continue;
+			}
+			if ( ! empty( $release['prerelease'] ) && empty( $policy['prerelease'] ) ) {
+				continue;
+			}
+			if ( ! self::matches_pin( $version, (string) $policy['pin'] ) ) {
+				continue;
+			}
+			if ( ! empty( $policy['min_age_hours'] ) ) {
+				$published = isset( $release['published_at'] ) ? strtotime( (string) $release['published_at'] ) : false;
+				if ( ! $published || $now - $published < (int) $policy['min_age_hours'] * HOUR_IN_SECONDS ) {
 					continue;
 				}
-				$tag = ltrim( $release['tag_name'], 'vV' );
-				if ( self::is_valid_version( $tag ) ) {
-					return $release;
-				}
 			}
+			if ( null === $best || version_compare( $version, ltrim( $best['tag_name'], 'vV' ), '>' ) ) {
+				$best = $release;
+			}
+		}
+		if ( null === $best ) {
 			return new WP_Error( 'no_valid_release', 'no_valid_release' );
 		}
+		$best['_installed_withdrawn'] = $withdrawn;
+		return $best;
+	}
 
-		// /releases/latest — single object.
-		if ( empty( $data['tag_name'] ) ) {
-			return new WP_Error( 'no_release', 'no_release' );
+	/**
+	 * The reason given in a release's "ai-site-connector: withdrawn" line,
+	 * or null when the release is not withdrawn.
+	 *
+	 * @param array $release Raw GitHub release.
+	 * @return string|null
+	 */
+	private static function withdrawn_reason( array $release ) {
+		$body = isset( $release['body'] ) ? (string) $release['body'] : '';
+		if ( ! preg_match( self::WITHDRAWN_MARKER, $body, $m ) ) {
+			return null;
 		}
-		return $data;
+		$reason = trim( str_replace( '-->', '', $m[1] ) );
+		return substr( sanitize_text_field( $reason ), 0, 200 );
+	}
+
+	/**
+	 * Whether $version is inside the pinned line ("" pins nothing).
+	 *
+	 * @param string $version Release version.
+	 * @param string $pin     Pin: X, X.Y or X.Y.Z.
+	 * @return bool
+	 */
+	private static function matches_pin( $version, $pin ) {
+		if ( '' === $pin ) {
+			return true;
+		}
+		return $version === $pin || 0 === strpos( $version, $pin . '.' ) || 0 === strpos( $version, $pin . '-' );
+	}
+
+	/**
+	 * Fingerprint of the rollout settings a cached release was chosen under.
+	 *
+	 * @return string
+	 */
+	private static function policy_key() {
+		return md5( (string) wp_json_encode( self::rollout_policy() ) . '|' . AI_SITE_CONNECTOR_VERSION );
 	}
 
 	/**
@@ -1074,7 +1239,15 @@ class AI_Site_Connector_Updater {
 	 * @return bool
 	 */
 	private static function is_release_download_url( $url ) {
-		return 0 === strpos( (string) $url, self::DOWNLOAD_BASE );
+		$url = (string) $url;
+		if ( 0 !== strpos( $url, self::DOWNLOAD_BASE ) ) {
+			return false;
+		}
+		// Only "<tag>/<asset>" may follow: no dot segments, encoded
+		// characters, backslashes, query or fragment that could make a
+		// client resolve the URL outside this repository's releases (QA-23).
+		return (bool) preg_match( '#^[A-Za-z0-9._+\-]+/[A-Za-z0-9._+\-]+$#', substr( $url, strlen( self::DOWNLOAD_BASE ) ) )
+			&& ! preg_match( '#(^|/)\.{1,2}(/|$)#', substr( $url, strlen( self::DOWNLOAD_BASE ) ) );
 	}
 
 	private static function is_valid_version( $version ) {
@@ -1324,6 +1497,9 @@ class AI_Site_Connector_Updater {
 				: esc_html( sprintf( __( 'Up to date (v%s)', 'ai-site-connector' ), AI_SITE_CONNECTOR_VERSION ) );
 		} else {
 			$meta[] = esc_html__( 'Update status not checked yet', 'ai-site-connector' );
+		}
+		if ( null !== self::installed_withdrawn() ) {
+			$meta[] = '<strong>' . esc_html__( 'This version was withdrawn by the maintainer; update or roll back', 'ai-site-connector' ) . '</strong>';
 		}
 		$changelog = self_admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . self::PLUGIN_SLUG . '&section=changelog&TB_iframe=true&width=772&height=600' );
 		$meta[]    = sprintf( '<a href="%1$s" class="thickbox open-plugin-details-modal">%2$s</a>', esc_url( $changelog ), esc_html__( 'Changelog', 'ai-site-connector' ) );

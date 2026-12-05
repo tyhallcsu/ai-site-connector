@@ -17,12 +17,13 @@ function asc_it_cache_admin_request( $nonce ) {
 			throw new RuntimeException( 'asc_cache_admin_response' );
 		};
 	};
-	$redirect = static function ( $location ) use ( &$result ) {
-		$result = array( 'kind' => 'redirect', 'location' => $location );
+	$redirect = static function ( $location, $status = 302 ) use ( &$result ) {
+		$result = array( 'kind' => 'redirect', 'location' => (string) $location, 'status' => (int) $status );
 		throw new RuntimeException( 'asc_cache_admin_response' );
 	};
 	add_filter( 'wp_die_handler', $die );
-	add_filter( 'wp_redirect', $redirect );
+	// Earliest priority: capture the handler's target before any other filter.
+	add_filter( 'wp_redirect', $redirect, PHP_INT_MIN, 2 );
 	try {
 		do_action( 'admin_post_ai_site_connector_purge_cache' );
 	} catch ( RuntimeException $error ) {
@@ -31,7 +32,7 @@ function asc_it_cache_admin_request( $nonce ) {
 		}
 	} finally {
 		remove_filter( 'wp_die_handler', $die );
-		remove_filter( 'wp_redirect', $redirect );
+		remove_filter( 'wp_redirect', $redirect, PHP_INT_MIN );
 		$_REQUEST = $previous;
 	}
 	return $result;
@@ -115,7 +116,7 @@ asc_it(
 				function () use ( &$calls, $flash_key ) {
 					$success = asc_it_cache_admin_request( wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ) );
 					asc_assert_same( 'redirect', $success['kind'], 'successful purge redirects' );
-					asc_assert( false !== strpos( $success['location'], 'tab=diagnostics' ), 'redirect targets diagnostics, got ' . $success['location'] );
+					asc_assert( false !== strpos( $success['location'], 'tab=diagnostics' ), 'redirect targets diagnostics, got ' . wp_json_encode( array( $success, admin_url(), home_url(), AI_Site_Connector_Admin_Page::tab_url( 'diagnostics' ) ) ) );
 					asc_assert_same( 1, $calls, 'one Cloudflare request' );
 					$flash = get_transient( $flash_key );
 					asc_assert_same( 'success', $flash['type'], 'success notice' );

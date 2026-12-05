@@ -324,6 +324,8 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /content/broken-links`       | Authenticated, `edit_posts`       | Offline broken internal link scan (no HTTP requests). See below. |
 | `GET /export/bundle`              | Authenticated, `manage_options`   | Deterministic GitHub-ready manifest bundle (8 files + index). See below. |
 
+**Admin downloads:** the Export tab streams JSON through an authenticated, nonce-protected request with private/no-store caching. It does not create files or `.htaccess` directives under uploads, so it works without Apache modules or overrides. After upgrading from older versions, delete any retained JSON snapshots in `wp-content/uploads/ai-site-connector/exports/`; those historical files may contain private content and remain public until removed.
+
 Media manifests default to `include_sha256=false`. Opt in with `include_sha256=true` when digests are needed. Follow `next_offset` until it is `null`; `total` counts matching attachment rows, including those omitted by access checks. Hashing has a 20-second budget: `time_budget_exhausted=true` returns the offset of the first unfinished file, without a partial digest. A single blocked filesystem read cannot be interrupted; a timed-out file starts hashing again on retry.
 
 ### Write and credential administration

@@ -790,9 +790,6 @@ class AI_Site_Connector_Admin_Page {
 					<?php if ( ! empty( $flash['extra']['cache_report'] ) ) : ?>
 						<?php self::render_cache_report( $flash['extra']['cache_report'] ); ?>
 					<?php endif; ?>
-					<?php if ( ! empty( $flash['extra']['export_result'] ) ) : ?>
-						<?php self::render_export_result( $flash['extra']['export_result'] ); ?>
-					<?php endif; ?>
 				</div>
 			<?php endif; ?>
 
@@ -2557,13 +2554,13 @@ Do not commit the Application Password to git.</pre>
 		exit;
 	}
 
-	/** Export tab — write JSON manifests to wp-content/uploads/ai-site-connector/exports/. */
+	/** Export tab — authenticated JSON downloads. */
 	private static function render_export() {
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Repo-sync exports', 'ai-site-connector' ); ?></h2>
 			<p class="description">
-				<?php esc_html_e( 'Each button writes a JSON snapshot under wp-content/uploads/ai-site-connector/exports/. The same data is available via REST under /export/* for an AI agent to fetch directly.', 'ai-site-connector' ); ?>
+				<?php esc_html_e( 'Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*.', 'ai-site-connector' ); ?>
 			</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php self::nonce_field(); ?>
@@ -2582,7 +2579,7 @@ Do not commit the Application Password to git.</pre>
 						<?php esc_html_e( 'Site manifest (counts + recent + detected plugins)', 'ai-site-connector' ); ?>
 					</label>
 				</p>
-				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Write export', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Download export', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 
@@ -2618,38 +2615,6 @@ Do not commit the Application Password to git.</pre>
 		<?php
 	}
 
-	/** Helper to render an export-result link on a flash $extra. */
-	private static function render_export_result( $r ) {
-		?>
-		<div class="asc-pack">
-			<h4><?php esc_html_e( 'Export written', 'ai-site-connector' ); ?></h4>
-			<p>
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: 1: export kind slug, 2: payload size in bytes. */
-						__( 'Kind: %1$s · Bytes: %2$d', 'ai-site-connector' ),
-						$r['kind'],
-						(int) $r['bytes']
-					)
-				);
-				?>
-			</p>
-			<p>
-				<?php esc_html_e( 'Disk path:', 'ai-site-connector' ); ?>
-				<code><?php echo esc_html( (string) $r['path'] ); ?></code>
-			</p>
-			<p>
-				<?php esc_html_e( 'URL:', 'ai-site-connector' ); ?>
-				<a href="<?php echo esc_url( (string) $r['url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( (string) $r['url'] ); ?></a>
-			</p>
-			<p class="description">
-				<?php esc_html_e( 'The exports directory is browsable on most hosts. A noindex .htaccess is dropped automatically; commit the file to your repo and delete it from the live server when no longer needed.', 'ai-site-connector' ); ?>
-			</p>
-		</div>
-		<?php
-	}
-
 	public static function handle_export_write() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -2679,22 +2644,28 @@ Do not commit the Application Password to git.</pre>
 				self::redirect_back( 'export' );
 		}
 
-		$res = AI_Site_Connector_Export::write_to_disk( $kind, $data );
+		$res = AI_Site_Connector_Export::prepare_download( $kind, $data );
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
-		} else {
-			self::flash(
-				sprintf(
-					/* translators: 1: kind, 2: bytes */
-					__( 'Export written: %1$s (%2$d bytes).', 'ai-site-connector' ),
-					$kind,
-					(int) $res['bytes']
-				),
-				'success',
-				array( 'export_result' => $res )
-			);
+			self::redirect_back( 'export' );
+			return;
 		}
-		self::redirect_back( 'export' );
+		AI_Site_Connector_Audit_Log::record(
+			'export_downloaded',
+			array(
+				'tool'   => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
+				'status' => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
+				'meta'   => array( 'kind' => $kind, 'bytes' => $res['bytes'] ),
+			)
+		);
+		nocache_headers();
+		header( 'Cache-Control: private, no-store, max-age=0' );
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $res['filename'] . '"' );
+		header( 'X-Content-Type-Options: nosniff' );
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON attachment, encoded by the shared export service.
+		echo $res['body'];
+		exit;
 	}
 
 	public static function handle_export_audit_csv() {

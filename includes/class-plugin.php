@@ -92,6 +92,7 @@ class AI_Site_Connector_Plugin {
 			'routes'            => 'routes',
 			'page-builder'      => 'page_builder',
 			'redirects'         => 'redirects',
+			'audit-log'         => 'audit_log',
 			'content-inventory' => 'content_inventory',
 			'media-audit'       => 'media_audit',
 			'media-duplicates'  => 'media_duplicates',

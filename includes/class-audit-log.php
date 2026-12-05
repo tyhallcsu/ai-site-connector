@@ -17,6 +17,8 @@ class AI_Site_Connector_Audit_Log {
 	const DEFAULT_RETENTION    = 90;
 	const MIN_KEEP_ROWS        = 100;
 	const CRON_HOOK            = 'ai_site_connector_audit_log_prune';
+	const TOOL_DEFAULT_LIMIT   = 50;
+	const TOOL_MAX_LIMIT       = 200;
 
 	const STATUS_SUCCESS = 'success';
 	const STATUS_FAILURE = 'failure';
@@ -555,6 +557,155 @@ class AI_Site_Connector_Audit_Log {
 	private static function csv_cell( $value ) {
 		$value = (string) $value;
 		return preg_match( '/^[\x00-\x20]*[=+@-]|^[\t\r\n]/', $value ) ? "'" . $value : $value;
+	}
+
+	/**
+	 * Read the audit log for agents and operators (REST
+	 * /diagnostics/audit-log, MCP wp_audit_log, WP-CLI audit-log).
+	 * Read-only; newest first.
+	 *
+	 * Filters: tool, action, status (exact slugs), actor (user id, login or
+	 * email), since / until (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a
+	 * relative window such as 30m, 24h, 7d meaning "that long ago"),
+	 * search (substring of message, summary, tool or action), limit
+	 * (1-200, default 50), offset.
+	 *
+	 * Rows never include the raw IP, IP hash or user agent.
+	 *
+	 * @param array $args Filters.
+	 * @return array|WP_Error
+	 */
+	public static function tool_query( $args = array() ) {
+		$args    = is_array( $args ) ? $args : array();
+		$limit   = isset( $args['limit'] ) && '' !== $args['limit'] && null !== $args['limit'] ? (int) $args['limit'] : self::TOOL_DEFAULT_LIMIT;
+		$limit   = max( 1, min( self::TOOL_MAX_LIMIT, $limit ) );
+		$offset  = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
+		$filters = array();
+		foreach ( array( 'tool', 'action', 'status' ) as $key ) {
+			if ( isset( $args[ $key ] ) && '' !== (string) $args[ $key ] ) {
+				$filters[ $key ] = sanitize_key( (string) $args[ $key ] );
+			}
+		}
+		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
+			$filters['search'] = substr( trim( (string) $args['search'] ), 0, 200 );
+		}
+		if ( isset( $args['actor'] ) && '' !== trim( (string) $args['actor'] ) ) {
+			$actor = self::resolve_actor( trim( (string) $args['actor'] ) );
+			if ( is_wp_error( $actor ) ) {
+				return $actor;
+			}
+			$filters['actor_user_id'] = $actor;
+		}
+		foreach ( array( 'since', 'until' ) as $key ) {
+			if ( isset( $args[ $key ] ) && '' !== trim( (string) $args[ $key ] ) ) {
+				$when = self::parse_time_filter( trim( (string) $args[ $key ] ) );
+				if ( null === $when ) {
+					return new WP_Error(
+						'asc_audit_bad_time',
+						sprintf( '%s must be a UTC date (Y-m-d), datetime (Y-m-d H:i:s or ISO 8601) or a relative window such as 30m, 24h or 7d.', $key ),
+						array( 'status' => 400 )
+					);
+				}
+				$filters[ $key ] = $when;
+			}
+		}
+
+		$total = self::count( $filters );
+		$rows  = self::recent( $limit, $filters + array( 'offset' => $offset ) );
+		$out   = array();
+		$users = array();
+		foreach ( (array) $rows as $row ) {
+			$out[] = self::public_row( $row, $users );
+		}
+		$next = $offset + count( $out );
+		return array(
+			'total'       => (int) $total,
+			'count'       => count( $out ),
+			'limit'       => $limit,
+			'offset'      => $offset,
+			'next_offset' => $next < $total ? $next : null,
+			'filters'     => $filters,
+			'rows'        => $out,
+		);
+	}
+
+	/**
+	 * Resolve an actor filter (id, login or email) to a user id.
+	 *
+	 * @param string $actor Raw filter.
+	 * @return int|WP_Error
+	 */
+	private static function resolve_actor( $actor ) {
+		if ( ctype_digit( $actor ) ) {
+			return (int) $actor;
+		}
+		$user = get_user_by( 'login', $actor );
+		if ( ! $user && is_email( $actor ) ) {
+			$user = get_user_by( 'email', $actor );
+		}
+		if ( ! $user ) {
+			return new WP_Error( 'asc_audit_unknown_actor', 'actor must be a user id, login or email of an existing user.', array( 'status' => 400 ) );
+		}
+		return (int) $user->ID;
+	}
+
+	/**
+	 * Normalize a since/until filter to 'Y-m-d H:i:s' UTC.
+	 *
+	 * @param string $value Raw filter.
+	 * @return string|null Null when unparseable.
+	 */
+	public static function parse_time_filter( $value ) {
+		if ( preg_match( '/^(\d{1,6})\s*([mhdw])$/i', $value, $m ) ) {
+			$unit = array(
+				'm' => MINUTE_IN_SECONDS,
+				'h' => HOUR_IN_SECONDS,
+				'd' => DAY_IN_SECONDS,
+				'w' => WEEK_IN_SECONDS,
+			);
+			return gmdate( 'Y-m-d H:i:s', time() - (int) $m[1] * $unit[ strtolower( $m[2] ) ] );
+		}
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/', $value ) ) {
+			return null;
+		}
+		$has_zone = (bool) preg_match( '/(Z|[+-]\d{2}:?\d{2})$/', $value );
+		$ts       = strtotime( $has_zone ? $value : $value . ' UTC' );
+		return false === $ts ? null : gmdate( 'Y-m-d H:i:s', $ts );
+	}
+
+	/**
+	 * Agent-facing shape of one row: no raw IP, IP hash or user agent.
+	 *
+	 * @param object $row   Table row.
+	 * @param array  $users Login cache, user id => login (by reference).
+	 * @return array
+	 */
+	private static function public_row( $row, array &$users ) {
+		$actor = (int) $row->actor_user_id;
+		if ( $actor > 0 && ! array_key_exists( $actor, $users ) ) {
+			$user            = get_userdata( $actor );
+			$users[ $actor ] = $user ? (string) $user->user_login : '';
+		}
+		$meta = null;
+		if ( isset( $row->meta ) && is_string( $row->meta ) && '' !== $row->meta ) {
+			$decoded = json_decode( $row->meta, true );
+			$meta    = null === $decoded ? $row->meta : $decoded;
+		}
+		return array(
+			'id'             => (int) $row->id,
+			'created_at'     => (string) $row->created_at,
+			'action'         => (string) $row->action,
+			'tool'           => (string) $row->tool,
+			'status'         => (string) $row->status,
+			'actor_user_id'  => $actor,
+			'actor_login'    => $actor > 0 ? $users[ $actor ] : '',
+			'target_type'    => (string) $row->target_type,
+			'target_id'      => (int) $row->target_id,
+			'target_user_id' => (int) $row->target_user_id,
+			'summary'        => (string) $row->summary,
+			'message'        => (string) $row->message,
+			'meta'           => $meta,
+		);
 	}
 
 	/**

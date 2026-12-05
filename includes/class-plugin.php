@@ -100,6 +100,7 @@ class AI_Site_Connector_Plugin {
 			'disable'           => 'disable',
 			'enable'            => 'enable',
 			'update-content'    => 'update_content',
+			'update-media'      => 'update_media',
 			'rollback-content'  => 'rollback_content',
 			'list-snapshots'    => 'list_snapshots',
 			'access-preview'    => 'access_preview',

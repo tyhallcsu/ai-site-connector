@@ -174,7 +174,7 @@ class AI_Site_Connector_Media {
 		$tmp = wp_tempnam( $filename );
 		if ( ! $tmp || strlen( $bytes ) !== file_put_contents( $tmp, $bytes ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- temp file handed to wp_handle_sideload().
 			if ( $tmp ) {
-				@unlink( $tmp );
+				wp_delete_file( $tmp );
 			}
 			return new WP_Error( 'rest_upload_failed', __( 'Could not write the uploaded file to a temporary location.', 'ai-site-connector' ), array( 'status' => 500 ) );
 		}

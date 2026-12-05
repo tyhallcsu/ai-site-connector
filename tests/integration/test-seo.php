@@ -96,15 +96,45 @@ asc_it(
 	}
 );
 
+/**
+ * Create a disposable AIOSEO 4 style aioseo_posts table (only the columns
+ * this plugin touches) and return its name.
+ */
+function asc_it_aioseo_table() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'aioseo_posts';
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
+	$wpdb->query( "CREATE TABLE {$table} (id bigint unsigned NOT NULL AUTO_INCREMENT, post_id bigint unsigned NOT NULL, title text, description text, keyphrases longtext, canonical_url text, og_title text, og_description text, og_image_custom_url text, twitter_use_og tinyint(1) DEFAULT 1, twitter_title text, twitter_description text, twitter_image_custom_url text, robots_noindex tinyint(1) DEFAULT 0, created datetime NOT NULL, updated datetime NOT NULL, PRIMARY KEY (id))" );
+	// phpcs:enable
+	return $table;
+}
+
+function asc_it_drop_aioseo_table() {
+	global $wpdb;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}aioseo_posts" );
+}
+
 asc_it(
-	'seo: aioseo reads from aioseo_posts table and refuses writes',
+	'seo: aioseo reads from aioseo_posts table, including focus keyphrase and twitter (FEAT-15)',
 	function () {
 		global $wpdb;
-		$table = $wpdb->prefix . 'aioseo_posts';
+		$table = asc_it_aioseo_table();
 		$post  = asc_it_post();
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( "CREATE TABLE {$table} (id bigint unsigned NOT NULL AUTO_INCREMENT, post_id bigint unsigned NOT NULL, title text, description text, canonical_url text, og_title text, og_description text, og_image_custom_url text, robots_noindex tinyint(1) DEFAULT 0, PRIMARY KEY (id))" );
-		$wpdb->insert( $table, array( 'post_id' => $post, 'title' => 'AIO title', 'description' => 'AIO desc', 'robots_noindex' => 1 ) );
+		$wpdb->insert(
+			$table,
+			array(
+				'post_id'        => $post,
+				'title'          => 'AIO title',
+				'description'    => 'AIO desc',
+				'robots_noindex' => 1,
+				'keyphrases'     => '{"focus":{"keyphrase":"blue widgets","score":40},"additional":[]}',
+				'twitter_title'  => 'AIO tw',
+				'created'        => '2026-01-01 00:00:00',
+				'updated'        => '2026-01-01 00:00:00',
+			)
+		);
 		try {
 			asc_it_as_seo_plugin(
 				'aioseo',
@@ -113,8 +143,114 @@ asc_it(
 					asc_assert_same( 'AIO title', $meta['fields']['title'], 'title' );
 					asc_assert_same( 'AIO desc', $meta['fields']['description'], 'description' );
 					asc_assert_same( '1', $meta['fields']['noindex'], 'noindex' );
+					asc_assert_same( 'blue widgets', $meta['fields']['focus_keyword'], 'focus keyphrase' );
+					asc_assert_same( 'AIO tw', $meta['fields']['twitter_title'], 'twitter title' );
 					asc_assert_same( 'aioseo_posts.title', $meta['source_meta_keys']['title'], 'source' );
+				}
+			);
+		} finally {
+			asc_it_drop_aioseo_table();
+			wp_delete_post( $post, true );
+		}
+	}
+);
 
+asc_it(
+	'seo: aioseo 4 writes go to the aioseo_posts table, keep other keyphrase data, roll back (FEAT-15)',
+	function () {
+		global $wpdb;
+		$table = asc_it_aioseo_table();
+		$post  = asc_it_post();
+		$fresh = asc_it_post();
+		$wpdb->insert(
+			$table,
+			array(
+				'post_id'    => $post,
+				'title'      => 'Old AIO',
+				'keyphrases' => '{"focus":{"keyphrase":"old kw","score":40},"additional":[{"keyphrase":"extra"}]}',
+				'created'    => '2026-01-01 00:00:00',
+				'updated'    => '2026-01-01 00:00:00',
+			)
+		);
+		try {
+			asc_it_as_seo_plugin(
+				'aioseo',
+				function () use ( $post, $fresh, $table, $wpdb ) {
+					$writable = AI_Site_Connector_SEO::writable_fields( 'aioseo' );
+					asc_assert( in_array( 'title', $writable, true ) && in_array( 'focus_keyword', $writable, true ), 'aioseo writable fields: ' . implode( ',', $writable ) );
+					asc_assert( ! in_array( 'og_image', $writable, true ) && ! in_array( 'noindex', $writable, true ), 'aioseo image/noindex must stay read-only' );
+
+					$before  = asc_it_db_fingerprint() . wp_json_encode( $wpdb->get_results( "SELECT * FROM {$table} ORDER BY id", ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$dry     = AI_Site_Connector_SEO::update_seo_meta( $post, array( 'title' => 'New AIO', 'focus_keyword' => 'new kw' ) );
+					asc_assert_same( 'dry_run', $dry['reason'], 'dry run' );
+					asc_assert_same( 'aioseo_posts.title', $dry['would_write']['title']['meta_key'], 'storage key' );
+					asc_assert_same( 'old kw', $dry['would_write']['focus_keyword']['old'], 'focus old' );
+					asc_assert_same( $before, asc_it_db_fingerprint() . wp_json_encode( $wpdb->get_results( "SELECT * FROM {$table} ORDER BY id", ARRAY_A ) ), 'aioseo dry run mutated DB' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+					$res = asc_it_with_permissions(
+						array( 'update_seo' => true ),
+						function () use ( $post, $fresh ) {
+							return array(
+								AI_Site_Connector_SEO::update_seo_meta( $post, array( 'title' => 'New AIO', 'focus_keyword' => 'new kw', 'twitter_title' => 'Tw' ), false ),
+								AI_Site_Connector_SEO::update_seo_meta( $fresh, array( 'description' => 'Fresh desc' ), false ),
+								AI_Site_Connector_SEO::update_seo_meta( $post, array( 'og_image' => 'https://example.org/x.jpg' ), false ),
+							);
+						}
+					);
+					asc_assert_same( true, $res[0]['applied'], 'aioseo write applied: ' . wp_json_encode( $res[0] ) );
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE post_id = %d", $post ), ARRAY_A );
+					asc_assert_same( 'New AIO', $row['title'], 'title column' );
+					$kp = json_decode( $row['keyphrases'], true );
+					asc_assert_same( 'new kw', $kp['focus']['keyphrase'], 'focus keyphrase written' );
+					asc_assert_same( 40, $kp['focus']['score'], 'other focus data kept' );
+					asc_assert_same( 'extra', $kp['additional'][0]['keyphrase'], 'additional keyphrases kept' );
+					asc_assert_same( 'Tw', $row['twitter_title'], 'twitter title column' );
+					asc_assert_same( '0', (string) $row['twitter_use_og'], 'twitter stops reusing OG' );
+					asc_assert_same( 'Old AIO', $res[0]['would_write']['title']['old'], 'diff old' );
+
+					asc_assert_same( true, $res[1]['applied'], 'row created for a post AIOSEO has not seen' );
+					asc_assert_same( 'Fresh desc', AI_Site_Connector_SEO::get_seo_meta( $fresh )['fields']['description'], 'fresh row readable' );
+
+					asc_assert_same( 'unsupported_field', $res[2]['skipped']['og_image'], 'aioseo og_image stays read-only' );
+
+					// Content updates share the store: snapshot + rollback restore the column.
+					$cu = asc_it_with_permissions(
+						array( 'write_content' => true, 'update_seo' => true ),
+						function () use ( $post ) {
+							return AI_Site_Connector_Content_Update::update( $post, array( 'seo' => array( 'title' => 'Via content update' ) ), array( 'dry_run' => false ) );
+						}
+					);
+					asc_assert( ! is_wp_error( $cu ) && true === $cu['applied'], 'content update via aioseo: ' . wp_json_encode( is_wp_error( $cu ) ? $cu->get_error_message() : $cu ) );
+					asc_assert_same( 'Via content update', AI_Site_Connector_SEO::read_value( $post, 'aioseo_posts.title' ), 'content update wrote the column' );
+					$rb = asc_it_with_permissions(
+						array( 'write_content' => true, 'update_seo' => true ),
+						function () use ( $post, $cu ) {
+							return AI_Site_Connector_Content_Update::rollback( $post, $cu['snapshot_id'], false );
+						}
+					);
+					asc_assert( ! is_wp_error( $rb ), 'rollback: ' . ( is_wp_error( $rb ) ? $rb->get_error_message() : 'ok' ) );
+					asc_assert_same( 'New AIO', AI_Site_Connector_SEO::read_value( $post, 'aioseo_posts.title' ), 'rollback restored the column' );
+				}
+			);
+		} finally {
+			asc_it_drop_aioseo_table();
+			wp_delete_post( $post, true );
+			wp_delete_post( $fresh, true );
+		}
+	}
+);
+
+asc_it(
+	'seo: aioseo without its v4 table is read-only (legacy 3.x meta)',
+	function () {
+		asc_it_drop_aioseo_table();
+		$post = asc_it_post();
+		try {
+			asc_it_as_seo_plugin(
+				'aioseo',
+				function () use ( $post ) {
+					asc_assert_same( array(), AI_Site_Connector_SEO::writable_fields( 'aioseo' ), 'legacy aioseo writable' );
 					$before = asc_it_db_fingerprint();
 					$res    = asc_it_with_permissions(
 						array( 'update_seo' => true ),
@@ -122,14 +258,70 @@ asc_it(
 							return AI_Site_Connector_SEO::update_seo_meta( $post, array( 'title' => 'new' ), false );
 						}
 					);
-					asc_assert_same( false, $res['applied'], 'aioseo write applied' );
-					asc_assert_same( 'unsupported_field', $res['skipped']['title'], 'aioseo skipped reason' );
-					asc_assert_same( $before, asc_it_db_fingerprint(), 'aioseo write attempt mutated DB' );
+					asc_assert_same( 'unsupported_field', $res['skipped']['title'], 'legacy aioseo skipped reason' );
+					asc_assert_same( $before, asc_it_db_fingerprint(), 'legacy aioseo write attempt mutated DB' );
 				}
 			);
 		} finally {
-			$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
-			// phpcs:enable
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'seo: focus keyword and twitter fields per plugin; twitter write turns off rank math OG reuse (FEAT-15)',
+	function () {
+		$post = asc_it_post();
+		update_post_meta( $post, 'rank_math_focus_keyword', 'rm kw' );
+		update_post_meta( $post, '_yoast_wpseo_focuskw', 'yoast kw' );
+		update_post_meta( $post, '_seopress_analysis_target_kw', 'sp kw' );
+		update_post_meta( $post, '_yoast_wpseo_twitter-title', 'Y tw' );
+		try {
+			foreach ( array( 'rankmath' => 'rm kw', 'yoast' => 'yoast kw', 'seopress' => 'sp kw' ) as $plugin => $kw ) {
+				asc_it_as_seo_plugin(
+					$plugin,
+					function () use ( $post, $kw, $plugin ) {
+						$meta = AI_Site_Connector_SEO::get_seo_meta( $post );
+						asc_assert_same( $kw, $meta['fields']['focus_keyword'], $plugin . ' focus keyword' );
+						foreach ( array( 'focus_keyword', 'twitter_title', 'twitter_description', 'twitter_image' ) as $f ) {
+							asc_assert( in_array( $f, AI_Site_Connector_SEO::writable_fields( $plugin ), true ), $plugin . ' cannot write ' . $f );
+						}
+					}
+				);
+			}
+			asc_it_as_seo_plugin(
+				'yoast',
+				function () use ( $post ) {
+					asc_assert_same( 'Y tw', AI_Site_Connector_SEO::get_seo_meta( $post )['fields']['twitter_title'], 'yoast twitter title' );
+				}
+			);
+			asc_it_as_seo_plugin(
+				'rankmath',
+				function () use ( $post ) {
+					$res = asc_it_with_permissions(
+						array( 'update_seo' => true ),
+						function () use ( $post ) {
+							return AI_Site_Connector_SEO::update_seo_meta(
+								$post,
+								array(
+									'focus_keyword'       => 'new kw',
+									'twitter_title'       => 'RM tw',
+									'twitter_description' => 'RM tw desc',
+									'twitter_image'       => 'not a url',
+								),
+								false
+							);
+						}
+					);
+					asc_assert_same( true, $res['applied'], 'applied' );
+					asc_assert_same( 'new kw', get_post_meta( $post, 'rank_math_focus_keyword', true ), 'focus keyword written' );
+					asc_assert_same( 'RM tw', get_post_meta( $post, 'rank_math_twitter_title', true ), 'twitter title written' );
+					asc_assert_same( 'off', get_post_meta( $post, 'rank_math_twitter_use_facebook', true ), 'use-facebook switched off' );
+					asc_assert_same( 'rank_math_twitter_use_facebook', $res['would_write']['twitter_use_og']['meta_key'], 'paired key in diff' );
+					asc_assert_same( 'invalid_url', $res['skipped']['twitter_image'], 'twitter image URL validated' );
+				}
+			);
+		} finally {
 			wp_delete_post( $post, true );
 		}
 	}

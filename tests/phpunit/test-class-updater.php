@@ -125,4 +125,98 @@ class UpdaterTest extends TestCase {
 			$this->assertSame( $default, \AI_Site_Connector_Updater::http_request_args( $default, $url ), $url );
 		}
 	}
+
+	/* ------------------------------------------------------------- parse_release */
+
+	private static function release( array $overrides = array() ) {
+		return array_merge(
+			array(
+				'tag_name'     => 'v1.2.3',
+				'body'         => 'Notes',
+				'published_at' => '2026-12-01T00:00:00Z',
+				'prerelease'   => false,
+				'html_url'     => 'https://github.com/tyhallcsu/ai-site-connector/releases/tag/v1.2.3',
+				'zipball_url'  => 'https://api.github.com/repos/tyhallcsu/ai-site-connector/zipball/v1.2.3',
+				'assets'       => array(
+					array(
+						'name'                 => 'ai-site-connector-v1.2.3.zip',
+						'browser_download_url' => self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip',
+					),
+					array(
+						'name'                 => 'ai-site-connector-v1.2.3.zip.sha256',
+						'browser_download_url' => self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip.sha256',
+					),
+				),
+			),
+			$overrides
+		);
+	}
+
+	public function test_parse_release_normalises_a_published_release(): void {
+		$parsed = self::call( 'parse_release', self::release() );
+		$this->assertIsArray( $parsed );
+		$this->assertSame( '1.2.3', $parsed['version'] );
+		$this->assertSame( 'v1.2.3', $parsed['tag'] );
+		$this->assertSame( self::DL . 'v1.2.3/ai-site-connector-v1.2.3.zip', $parsed['zip_url'] );
+		$this->assertSame( 'ai-site-connector-v1.2.3.zip', $parsed['asset_name'] );
+		$this->assertSame( 'Notes', $parsed['body'] );
+		$this->assertFalse( $parsed['is_prerelease'] );
+	}
+
+	public function test_parse_release_refuses_the_zipball_when_the_zip_asset_is_missing(): void {
+		foreach ( array(
+			'no assets'        => array(),
+			'only checksum'    => array( self::release()['assets'][1] ),
+			'wrong asset name' => array(
+				array(
+					'name'                 => 'source-code.zip',
+					'browser_download_url' => self::DL . 'v1.2.3/source-code.zip',
+				),
+			),
+		) as $label => $assets ) {
+			$parsed = self::call( 'parse_release', self::release( array( 'assets' => $assets ) ) );
+			$this->assertInstanceOf( \WP_Error::class, $parsed, $label );
+			$this->assertSame( 'no_release_zip', $parsed->get_error_code(), $label );
+		}
+	}
+
+	public function test_parse_release_refuses_assets_outside_this_repositorys_releases(): void {
+		foreach ( array(
+			'http://github.com/tyhallcsu/ai-site-connector/releases/download/v1.2.3/ai-site-connector-v1.2.3.zip',
+			'https://github.com/someone-else/ai-site-connector/releases/download/v1.2.3/ai-site-connector-v1.2.3.zip',
+			'https://example.com/ai-site-connector-v1.2.3.zip',
+		) as $url ) {
+			$release                                      = self::release();
+			$release['assets'][0]['browser_download_url'] = $url;
+			$parsed = self::call( 'parse_release', $release );
+			$this->assertInstanceOf( \WP_Error::class, $parsed, $url );
+			$this->assertSame( 'invalid_asset_url', $parsed->get_error_code(), $url );
+		}
+	}
+
+	public function test_parse_release_rejects_invalid_tags(): void {
+		foreach ( array( '', 'latest', 'v1', 'v1.2.3; rm -rf', 'release-1.2.3', 'v1.2.3-' ) as $tag ) {
+			$parsed = self::call( 'parse_release', self::release( array( 'tag_name' => $tag ) ) );
+			$this->assertInstanceOf( \WP_Error::class, $parsed, $tag );
+			$this->assertSame( 'invalid_release', $parsed->get_error_code(), $tag );
+		}
+	}
+
+	public function test_is_valid_version(): void {
+		foreach ( array( '1.2', '1.2.3', '0.14.0', '1.0.0-beta.1', '2.0.0-rc-1' ) as $ok ) {
+			$this->assertTrue( self::call( 'is_valid_version', $ok ), $ok );
+		}
+		foreach ( array( '', '1', 'v1.2.3', '1.2.3.4', '1.2.3-', '1.2.3 ', '1.2.3/../x', '1.2.3-beta_1' ) as $bad ) {
+			$this->assertFalse( self::call( 'is_valid_version', $bad ), $bad );
+		}
+	}
+
+	public function test_asset_pattern_matches_only_release_zips(): void {
+		$p = \AI_Site_Connector_Updater::ASSET_PATTERN;
+		$this->assertSame( 1, preg_match( $p, 'ai-site-connector-v0.14.0.zip' ) );
+		$this->assertSame( 1, preg_match( $p, 'ai-site-connector-v1.0.0-beta.1.zip' ) );
+		foreach ( array( 'ai-site-connector-v0.14.0.zip.sha256', 'ai-site-connector.zip', 'ai-site-connector-0.14.0.zip', 'x-ai-site-connector-v1.zip' ) as $name ) {
+			$this->assertSame( 0, preg_match( $p, $name ), $name );
+		}
+	}
 }

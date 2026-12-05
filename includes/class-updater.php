@@ -33,6 +33,7 @@ class AI_Site_Connector_Updater {
 	const VERSION_PATTERN  = '/^\d+\.\d+(\.\d+)?(-[A-Za-z0-9\.\-]+)?$/';
 	const RAW_BRAND_BASE   = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/main/assets/brand/';
 	const API_BASE         = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/';
+	const DOWNLOAD_BASE    = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
 
 	/**
 	 * Memoized readme.txt parse result. NULL = not parsed yet, false = unreadable.
@@ -269,9 +270,9 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
-	 * Defensive folder-rename hook. The release.zip extracts to `ai-site-connector/`
-	 * already, so this only matters when we fall back to GitHub's auto-zipball
-	 * (which extracts to `tyhallcsu-ai-site-connector-<sha>/`).
+	 * Defensive folder-rename hook. The release ZIP extracts to `ai-site-connector/`
+	 * already; this only matters if a package ever extracts to another folder
+	 * name. (GitHub's auto-zipball is never installed: see parse_release().)
 	 *
 	 * @param string      $source        Source dir.
 	 * @param string      $remote_source Parent dir.
@@ -435,7 +436,7 @@ class AI_Site_Connector_Updater {
 
 		$from_version = AI_SITE_CONNECTOR_VERSION;
 		$to_version   = $remote['version'];
-		$source       = ! empty( $remote['asset_name'] ) ? 'release_asset' : 'zipball';
+		$source       = ! empty( $remote['asset_name'] ) ? $remote['asset_name'] : 'release_asset';
 
 		// Remember whether the plugin was active before the upgrade.
 		// Plugin_Upgrader::upgrade() deactivates via upgrader_pre_install but
@@ -613,11 +614,11 @@ class AI_Site_Connector_Updater {
 		}
 
 		$parsed = self::parse_release( $release );
-		if ( ! $parsed ) {
+		if ( is_wp_error( $parsed ) ) {
 			set_site_transient(
 				self::TRANSIENT_KEY,
 				array(
-					'error'     => 'invalid_release',
+					'error'     => $parsed->get_error_code(),
 					'cached_at' => time(),
 				),
 				self::ERROR_TTL
@@ -698,16 +699,21 @@ class AI_Site_Connector_Updater {
 	/**
 	 * Validate & normalize a release into the cached shape.
 	 *
+	 * Only the built release ZIP attached by .github/workflows/release-zip.yml
+	 * is installable. GitHub's auto-generated zipball is the raw repository
+	 * (tests, bin, development docs), so a release whose ZIP upload failed is
+	 * refused rather than falling back to it.
+	 *
 	 * @param array $release Raw GitHub release object.
-	 * @return array|false { version, zip_url, asset_name, body, published_at, is_prerelease, html_url }
+	 * @return array|WP_Error { version, tag, zip_url, asset_name, body, published_at, is_prerelease, html_url }
 	 */
 	private static function parse_release( array $release ) {
-		if ( empty( $release['tag_name'] ) ) {
-			return false;
+		if ( empty( $release['tag_name'] ) || ! is_string( $release['tag_name'] ) ) {
+			return new WP_Error( 'invalid_release', 'invalid_release' );
 		}
 		$version = ltrim( $release['tag_name'], 'vV' );
 		if ( ! self::is_valid_version( $version ) ) {
-			return false;
+			return new WP_Error( 'invalid_release', 'invalid_release' );
 		}
 
 		$asset_url  = '';
@@ -717,24 +723,24 @@ class AI_Site_Connector_Updater {
 				if ( ! is_array( $asset ) || empty( $asset['name'] ) || empty( $asset['browser_download_url'] ) ) {
 					continue;
 				}
-				if ( preg_match( self::ASSET_PATTERN, $asset['name'] ) ) {
-					$asset_url  = $asset['browser_download_url'];
-					$asset_name = $asset['name'];
+				if ( preg_match( self::ASSET_PATTERN, (string) $asset['name'] ) ) {
+					$asset_url  = (string) $asset['browser_download_url'];
+					$asset_name = (string) $asset['name'];
 					break;
 				}
 			}
 		}
 
-		if ( ! $asset_url && ! empty( $release['zipball_url'] ) ) {
-			$asset_url = $release['zipball_url'];
+		if ( '' === $asset_url ) {
+			return new WP_Error( 'no_release_zip', 'no_release_zip' );
 		}
-
-		if ( ! $asset_url || 0 !== strpos( $asset_url, 'https://' ) ) {
-			return false;
+		if ( ! self::is_release_download_url( $asset_url ) ) {
+			return new WP_Error( 'invalid_asset_url', 'invalid_asset_url' );
 		}
 
 		return array(
 			'version'       => $version,
+			'tag'           => (string) $release['tag_name'],
 			'zip_url'       => $asset_url,
 			'asset_name'    => $asset_name,
 			'body'          => isset( $release['body'] ) ? (string) $release['body'] : '',
@@ -742,6 +748,16 @@ class AI_Site_Connector_Updater {
 			'is_prerelease' => ! empty( $release['prerelease'] ),
 			'html_url'      => isset( $release['html_url'] ) ? (string) $release['html_url'] : '',
 		);
+	}
+
+	/**
+	 * Whether a URL is an asset download from this plugin's own releases.
+	 *
+	 * @param string $url URL.
+	 * @return bool
+	 */
+	private static function is_release_download_url( $url ) {
+		return 0 === strpos( (string) $url, self::DOWNLOAD_BASE );
 	}
 
 	private static function is_valid_version( $version ) {

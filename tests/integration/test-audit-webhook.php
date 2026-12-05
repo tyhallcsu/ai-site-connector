@@ -1,0 +1,237 @@
+<?php
+/**
+ * Audit webhook delivery contracts (QA-14): queueing, HMAC signature,
+ * delivery-time URL guard, redirect refusal, failure audit rows, and the
+ * write-only secret field. HTTP is intercepted with pre_http_request, so
+ * nothing leaves the test container.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+/**
+ * Run $fn with webhook settings applied and outbound HTTP captured.
+ *
+ * $fn receives a stdClass with ->requests (array of array( url, args )) and
+ * ->status (response code the fake receiver returns; set before draining).
+ *
+ * @param array    $settings URL / secret / format / filter overrides.
+ * @param callable $fn       Test body.
+ */
+function asc_it_with_webhook( array $settings, $fn ) {
+	$options = array(
+		AI_Site_Connector_Audit_Webhook::URL_OPTION    => 'https://webhook.example.org/hook',
+		AI_Site_Connector_Audit_Webhook::SECRET_OPTION => 'TEST_FAKE_SECRET',
+		AI_Site_Connector_Audit_Webhook::FORMAT_OPTION => 'generic',
+		AI_Site_Connector_Audit_Webhook::FILTER_OPTION => array( 'webhook_it_event' ),
+	);
+	$options = array_merge( $options, $settings );
+	$prev    = array();
+	foreach ( $options as $name => $value ) {
+		$prev[ $name ] = get_option( $name, null );
+		update_option( $name, $value, false );
+	}
+	delete_option( AI_Site_Connector_Audit_Webhook::QUEUE_OPTION );
+	wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK );
+
+	$http           = new stdClass();
+	$http->requests = array();
+	$http->status   = 200;
+	$capture        = static function ( $preempt, $args, $url ) use ( $http ) {
+		$http->requests[] = array( $url, $args );
+		return array(
+			'headers'  => array(),
+			'body'     => '',
+			'response' => array( 'code' => $http->status, 'message' => '' ),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	};
+	$allow          = static function ( $allowed, $host ) {
+		return 'webhook.example.org' === $host ? true : $allowed;
+	};
+	add_filter( 'pre_http_request', $capture, 10, 3 );
+	add_filter( 'ai_site_connector_url_guard_allow_host', $allow, 10, 2 );
+	try {
+		return $fn( $http );
+	} finally {
+		remove_filter( 'pre_http_request', $capture, 10 );
+		remove_filter( 'ai_site_connector_url_guard_allow_host', $allow, 10 );
+		foreach ( $prev as $name => $value ) {
+			if ( null === $value ) {
+				delete_option( $name );
+			} else {
+				update_option( $name, $value, false );
+			}
+		}
+		delete_option( AI_Site_Connector_Audit_Webhook::QUEUE_OPTION );
+		wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK );
+	}
+}
+
+/**
+ * Record a synthetic audit row through the real logger; returns its id.
+ */
+function asc_it_webhook_row( $action = 'webhook_it_event' ) {
+	$id   = 0;
+	$grab = static function ( $row_id ) use ( &$id ) {
+		$id = (int) $row_id;
+	};
+	add_action( 'ai_site_connector_audit_recorded', $grab, 1 );
+	AI_Site_Connector_Audit_Log::record( $action, array( 'tool' => 'webhook', 'message' => 'Synthetic webhook IT row.' ) );
+	remove_action( 'ai_site_connector_audit_recorded', $grab, 1 );
+	asc_assert( $id > 0, 'audit row not recorded' );
+	return $id;
+}
+
+/**
+ * Failure codes of webhook_delivery_failed rows newer than $after_id.
+ */
+function asc_it_webhook_failures( $after_id ) {
+	global $wpdb;
+	$table = AI_Site_Connector_Audit_Log::table_name();
+	$metas = $wpdb->get_col( $wpdb->prepare( "SELECT meta FROM {$table} WHERE action = 'webhook_delivery_failed' AND id > %d ORDER BY id", $after_id ) );
+	return array_map(
+		static function ( $meta ) {
+			$decoded = json_decode( (string) $meta, true );
+			return is_array( $decoded ) && isset( $decoded['code'] ) ? $decoded['code'] : '';
+		},
+		$metas
+	);
+}
+
+function asc_it_webhook_drain_events() {
+	$count = 0;
+	foreach ( (array) _get_cron_array() as $hooks ) {
+		if ( isset( $hooks[ AI_Site_Connector_Audit_Webhook::DRAIN_HOOK ] ) ) {
+			$count += count( $hooks[ AI_Site_Connector_Audit_Webhook::DRAIN_HOOK ] );
+		}
+		asc_assert( ! isset( $hooks[ AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK ] ), 'per-row delivery event scheduled' );
+	}
+	return $count;
+}
+
+asc_it(
+	'webhook: a burst of audit rows queues ids behind one drain event (PERF-05)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				$ids = array( asc_it_webhook_row(), asc_it_webhook_row(), asc_it_webhook_row() );
+				asc_it_webhook_row( 'some_unfiltered_event' );
+				$queue = AI_Site_Connector_Audit_Webhook::get_queue();
+				asc_assert_same( $ids, array_column( $queue, 'id' ), 'queued ids' );
+				asc_assert_same( 1, asc_it_webhook_drain_events(), 'drain events' );
+				asc_assert_same( array(), $http->requests, 'enqueue made a request' );
+				global $wpdb;
+				$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", AI_Site_Connector_Audit_Webhook::QUEUE_OPTION ) );
+				asc_assert( in_array( $autoload, array( 'no', 'off', 'auto-off' ), true ), 'queue option is autoloaded: ' . var_export( $autoload, true ) );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: drain signs each body with HMAC-SHA256 and never follows redirects (QA-14, QA-04)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				$ids = array( asc_it_webhook_row(), asc_it_webhook_row() );
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( 2, count( $http->requests ), 'requests sent' );
+				foreach ( $http->requests as $i => $req ) {
+					list( $url, $args ) = $req;
+					asc_assert_same( 'https://webhook.example.org/hook', $url, 'receiver url' );
+					asc_assert_same( 0, $args['redirection'], 'redirects must be disabled' );
+					asc_assert_same( 'sha256=' . hash_hmac( 'sha256', $args['body'], 'TEST_FAKE_SECRET' ), $args['headers']['X-AISC-Signature'], 'signature header' );
+					$body = json_decode( $args['body'], true );
+					asc_assert_same( $ids[ $i ], $body['row']['id'], 'payload row id' );
+					asc_assert_same( 'ai-site-connector', $body['plugin'], 'payload plugin' );
+				}
+				asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), 'queue drained' );
+				asc_assert_same( 0, asc_it_webhook_drain_events(), 'no leftover drain event' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: delivery-time URL guard refuses internal hosts and logs a failure row (QA-14)',
+	function () {
+		asc_it_with_webhook(
+			// Stored directly, bypassing the save-time guard (e.g. DNS changed later).
+			array( AI_Site_Connector_Audit_Webhook::URL_OPTION => 'http://127.0.0.1/hook' ),
+			function ( $http ) {
+				$first = asc_it_webhook_row();
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( array(), $http->requests, 'request sent to an internal host' );
+				asc_assert_same( array( 'url_guard_asc_url_internal' ), asc_it_webhook_failures( $first ), 'failure rows' );
+				asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), 'queue cleared' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: 3xx is a logged failure, 5xx is retried with backoff (QA-14, QA-04, PERF-05)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				$first        = asc_it_webhook_row();
+				$http->status = 302;
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( array( 'http_302' ), asc_it_webhook_failures( $first ), 'redirect failure row' );
+				asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), '3xx not retried' );
+
+				$second       = asc_it_webhook_row();
+				$http->status = 503;
+				$before       = time();
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				$queue = AI_Site_Connector_Audit_Webhook::get_queue();
+				asc_assert_same( 1, count( $queue ), 'retry entry kept' );
+				asc_assert_same( 1, $queue[0]['attempts'], 'attempts' );
+				asc_assert( $queue[0]['next'] >= $before + 60, 'backoff applied' );
+				asc_assert_same( array(), asc_it_webhook_failures( $second ), 'no failure row before retries run out' );
+				$next = wp_next_scheduled( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK );
+				asc_assert( false !== $next && $next >= $before + 60, 'drain rescheduled at backoff time' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: delivery failures are never forwarded, even with an empty event filter (PERF-05)',
+	function () {
+		asc_it_with_webhook(
+			array( AI_Site_Connector_Audit_Webhook::FILTER_OPTION => array() ),
+			function () {
+				asc_it_webhook_row( 'webhook_delivery_failed' );
+				asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), 'failure row queued' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: secret field is write-only on the Audit tab (UX-03)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				$html = asc_it_render_admin_tab( 'audit' );
+				asc_assert( false === strpos( $html, 'TEST_FAKE_SECRET' ), 'stored secret rendered into HTML' );
+				asc_assert( 1 === preg_match( '/<input type="password" id="webhook_secret" name="webhook_secret"[^>]*value=""/', $html ), 'secret input is not an empty password field' );
+				asc_assert( false !== strpos( $html, 'name="webhook_secret_clear"' ), 'no remove-secret checkbox' );
+
+				// Blank submit keeps, explicit clear removes.
+				AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', false );
+				asc_assert_same( 'TEST_FAKE_SECRET', get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'blank submit wiped secret' );
+				AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', true );
+				asc_assert_same( false, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION, false ), 'clear did not remove secret' );
+			}
+		);
+	}
+);

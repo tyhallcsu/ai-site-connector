@@ -650,6 +650,7 @@ $seeded = array(
 	"ai_site_connector_read_only_mode"       => 1,
 	"ai_site_connector_webhook_url"          => "https://example.invalid/hook",
 	"ai_site_connector_webhook_secret"       => "synthetic-secret",
+	"ai_site_connector_webhook_queue"        => array( array( "id" => 1, "attempts" => 0, "next" => 0 ) ),
 	"ai_site_connector_digest_recipients"    => "ops@example.invalid",
 	"ai_site_connector_onboarding_completed" => 1,
 );

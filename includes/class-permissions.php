@@ -31,6 +31,7 @@ class AI_Site_Connector_Permissions {
 	const TOOL_EXPORT_MANIFEST       = 'export_manifest';
 	const TOOL_VIEW_DIAGNOSTICS      = 'view_diagnostics';
 	const TOOL_UPDATE_OPTIONS        = 'update_options';
+	const TOOL_MANAGE_REDIRECTS      = 'manage_redirects';
 	const TOOL_DESTRUCTIVE_OPERATION = 'destructive_operations';
 
 	public static function register_hooks() {
@@ -103,6 +104,13 @@ class AI_Site_Connector_Permissions {
 				'description' => __( 'Flush WP object cache and any supported cache plugin (WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare).', 'ai-site-connector' ),
 				'default'     => false,
 				'category'    => 'write',
+				'wp_cap'      => 'manage_options',
+			),
+			self::TOOL_MANAGE_REDIRECTS      => array(
+				'label'       => __( 'Manage redirects', 'ai-site-connector' ),
+				'description' => __( 'Create and delete redirects in the Redirection or Rank Math plugin (exact-match sources only). Dry runs do not need this permission.', 'ai-site-connector' ),
+				'default'     => false,
+				'category'    => 'admin',
 				'wp_cap'      => 'manage_options',
 			),
 			self::TOOL_UPDATE_OPTIONS        => array(

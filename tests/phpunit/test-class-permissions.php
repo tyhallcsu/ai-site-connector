@@ -53,7 +53,7 @@ class PermissionsTest extends TestCase {
 		$this->assertTrue( $catalog['view_diagnostics']['default'] );
 		$this->assertTrue( $catalog['export_manifest']['default'] );
 		// Every write/admin tool defaults off — operators opt in explicitly.
-		$write_keys = array( 'write_content', 'upload_media', 'update_seo', 'purge_cache', 'update_options', 'destructive_operations' );
+		$write_keys = array( 'write_content', 'upload_media', 'update_seo', 'purge_cache', 'update_options', 'manage_redirects', 'destructive_operations' );
 		foreach ( $write_keys as $k ) {
 			$this->assertFalse( $catalog[ $k ]['default'], "Tool '{$k}' must default to OFF." );
 		}

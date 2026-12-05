@@ -1317,6 +1317,89 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * Create an exact-match redirect in the Redirection or Rank Math plugin
+	 * (FEAT-17). Same service as REST POST /redirects and MCP
+	 * wp_create_redirect. Dry run unless --apply; writing also needs the
+	 * manage_redirects tool permission. Run as an administrator.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <source>
+	 * : Path on this site, e.g. /old-page.
+	 *
+	 * <target>
+	 * : Path on this site or an absolute http(s) URL.
+	 *
+	 * [--status-code=<code>]
+	 * : 301 (default), 302, 307 or 308.
+	 *
+	 * [--plugin=<plugin>]
+	 * : redirection or rankmath. Default: the active one.
+	 *
+	 * [--apply]
+	 * : Write the redirect. Without it nothing is written.
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector redirect-create /old-page /new-page --user=admin
+	 *   wp ai-connector redirect-create /old-page /new-page --user=admin --apply
+	 */
+	public function redirect_create( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Redirects::create(
+			array(
+				'source'      => isset( $args[0] ) ? (string) $args[0] : '',
+				'target'      => isset( $args[1] ) ? (string) $args[1] : '',
+				'status_code' => isset( $assoc['status-code'] ) ? (int) $assoc['status-code'] : 301,
+				'plugin'      => isset( $assoc['plugin'] ) ? (string) $assoc['plugin'] : '',
+				'dry_run'     => empty( $assoc['apply'] ),
+			)
+		);
+		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * Delete one Redirection or Rank Math redirect by id (FEAT-17); ids come
+	 * from `wp ai-connector redirects`. Same service as REST POST
+	 * /redirects/delete and MCP wp_delete_redirect. Dry run unless --apply;
+	 * deleting also needs the manage_redirects tool permission.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : Redirect id.
+	 *
+	 * [--plugin=<plugin>]
+	 * : redirection or rankmath. Default: the active one.
+	 *
+	 * [--apply]
+	 * : Delete. Without it nothing is written.
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector redirect-delete 12 --user=admin --apply
+	 */
+	public function redirect_delete( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Redirects::delete(
+			array(
+				'id'      => isset( $args[0] ) ? (int) $args[0] : 0,
+				'plugin'  => isset( $assoc['plugin'] ) ? (string) $assoc['plugin'] : '',
+				'dry_run' => empty( $assoc['apply'] ),
+			)
+		);
+		self::print_content_result( $result, $format );
+	}
+
+	/**
 	 * Roll back an update made with update-content, REST or MCP, by its
 	 * snapshot_id (#108). Dry run by default. Restores only the fields the
 	 * update touched and refuses (reason: conflict) if any of them changed

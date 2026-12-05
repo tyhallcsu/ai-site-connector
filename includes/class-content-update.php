@@ -133,6 +133,14 @@ class AI_Site_Connector_Content_Update {
 			$response['reason'] = 'no_op';
 			return $response;
 		}
+		// A published post's URL changes with its slug: hand the agent the
+		// 301 to pass to wp_create_redirect (FEAT-17). Nothing is written here.
+		if ( isset( $plan['slug'] ) ) {
+			$suggestion = AI_Site_Connector_Redirects::suggestion_for_slug_change( $post, (string) $plan['slug']['after_raw'] );
+			if ( null !== $suggestion ) {
+				$response['redirect_suggestion'] = $suggestion;
+			}
+		}
 		if ( $dry_run ) {
 			$response['reason'] = 'dry_run';
 			// Opt-in readable preview of the content change (#122), built from

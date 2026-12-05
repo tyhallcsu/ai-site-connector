@@ -811,21 +811,7 @@ class AI_Site_Connector_Diagnostics {
 		$limit  = isset( $args['limit'] ) && (int) $args['limit'] > 0 ? min( self::REDIRECTS_MAX_LIMIT, (int) $args['limit'] ) : 500;
 		$offset = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
 
-		$by_slug = array_flip( array_map( array( __CLASS__, 'slug_from_file' ), self::active_plugin_files() ) );
-
-		$candidates = array(
-			'rankmath'      => isset( $by_slug['seo-by-rank-math'] ) || isset( $by_slug['seo-by-rank-math-pro'] ),
-			'redirection'   => isset( $by_slug['redirection'] ),
-			'aioseo'        => isset( $by_slug['all-in-one-seo-pack'] ) || isset( $by_slug['all-in-one-seo-pack-pro'] ) || isset( $by_slug['aioseo-redirects'] ),
-			'yoast_premium' => isset( $by_slug['wordpress-seo-premium'] ),
-		);
-		/**
-		 * Filter which redirect plugins are considered active.
-		 *
-		 * @param array<string,bool> $candidates
-		 */
-		$candidates = (array) apply_filters( 'ai_site_connector_redirect_plugins', $candidates );
-		$present    = array_keys( array_filter( $candidates ) );
+		$present = self::redirect_plugins_present();
 
 		$detected    = 'none';
 		$rows        = array();
@@ -881,6 +867,30 @@ class AI_Site_Connector_Diagnostics {
 			'next_offset'      => $offset + count( $rows ) < $total ? $offset + count( $rows ) : null,
 			'redirects'        => $rows,
 		);
+	}
+
+	/**
+	 * Active redirect plugins (rankmath, redirection, aioseo, yoast_premium),
+	 * after the ai_site_connector_redirect_plugins filter.
+	 *
+	 * @return string[]
+	 */
+	public static function redirect_plugins_present() {
+		$by_slug = array_flip( array_map( array( __CLASS__, 'slug_from_file' ), self::active_plugin_files() ) );
+
+		$candidates = array(
+			'rankmath'      => isset( $by_slug['seo-by-rank-math'] ) || isset( $by_slug['seo-by-rank-math-pro'] ),
+			'redirection'   => isset( $by_slug['redirection'] ),
+			'aioseo'        => isset( $by_slug['all-in-one-seo-pack'] ) || isset( $by_slug['all-in-one-seo-pack-pro'] ) || isset( $by_slug['aioseo-redirects'] ),
+			'yoast_premium' => isset( $by_slug['wordpress-seo-premium'] ),
+		);
+		/**
+		 * Filter which redirect plugins are considered active.
+		 *
+		 * @param array<string,bool> $candidates
+		 */
+		$candidates = (array) apply_filters( 'ai_site_connector_redirect_plugins', $candidates );
+		return array_keys( array_filter( $candidates ) );
 	}
 
 	private static function table_exists( $wpdb, $table ) {

@@ -309,6 +309,8 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /diagnostics/rest-routes` | Authenticated, `manage_options`            | REST route inventory; optional `?namespace=`. |
 | `GET /diagnostics/page-builder`| Authenticated, `manage_options`            | Page builder evidence; optional `?post_ids=` (max 100). |
 | `GET /diagnostics/redirects`   | Authenticated, `manage_options`            | Redirect export; `?limit=1..1000&offset=`. |
+| `POST /redirects`              | Authenticated, `manage_options`; writes also `manage_redirects` | Create an exact-match redirect in Redirection or Rank Math. Dry run by default. |
+| `POST /redirects/delete`       | Authenticated, `manage_options`; writes also `manage_redirects` | Delete one Redirection or Rank Math redirect by id. Dry run by default. |
 
 ### Exports (read-only snapshots for repo sync)
 
@@ -361,6 +363,8 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 | `/diagnostics/rest-routes` | `wp_rest_routes` | `wp ai-connector routes` | Route inventory: `namespace`, `route`, `methods[]`, `args` (type/required/enum/description), `has_permission_callback`, `public` (open or ungated endpoint). Optional `?namespace=wp/v2`. Never serialises callables or arg defaults. |
 | `/diagnostics/page-builder` | `wp_page_builder` | `wp ai-connector page-builder` | Site-level evidence (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor) plus per-post evidence for up to 100 `?post_ids=1,2,3`. |
 | `/diagnostics/redirects` | `wp_redirects` | `wp ai-connector redirects` | Exports redirects from Rank Math, Redirection, AIOSEO, or Yoast Premium — one row per stored redirect (`id, source, target, status_code, match_type, enabled, plugin, additional_sources[]`). `?limit=1..1000&offset=`; `total`/`next_offset` count stored redirects. An empty plugin table never hides another plugin's data; falls back to `plugin_detected:"none"`. |
+| `/redirects` (POST) | `wp_create_redirect` | `wp ai-connector redirect-create` | Create an exact-match redirect in Redirection or Rank Math: `source` (path on this site), `target` (path or http(s) URL), `status_code` 301 (default)/302/307/308, optional `plugin`. **Dry run by default**; `dry_run=false` (CLI `--apply`) needs the `manage_redirects` permission (off by default). Refuses `/`, `wp-admin`, `wp-login.php`, REST paths, protocol-relative targets, loops and sources that already redirect (409). Uses the plugin's own API when loaded. `wp_update_content` returns a `redirect_suggestion` when a published post's slug changes. |
+| `/redirects/delete` (POST) | `wp_delete_redirect` | `wp ai-connector redirect-delete` | Delete one Redirection or Rank Math redirect by `id` (from the export). Dry run by default; deleting needs `manage_redirects`. |
 
 Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
 

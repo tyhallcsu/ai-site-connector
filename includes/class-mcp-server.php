@@ -481,11 +481,14 @@ class AI_Site_Connector_MCP_Server {
 			case 'wp_list_themes':
 				return self::dispatch( 'GET', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/themes' );
 			case 'wp_list_posts':
+				self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 				return self::list_posts( $args, 'post' );
 			case 'wp_list_pages':
+				self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 				$args['post_type'] = 'page';
 				return self::list_posts( $args, 'page' );
 			case 'wp_get_post':
+				self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
 				$id = isset( $args['id'] ) ? (int) $args['id'] : 0;
 				if ( $id <= 0 ) {
@@ -614,7 +617,18 @@ class AI_Site_Connector_MCP_Server {
 	 * @throws AI_Site_Connector_MCP_Tool_Error When writes are not allowed.
 	 */
 	private static function require_write_content() {
-		$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT );
+	}
+
+	/**
+	 * Apply a tool permission gate to MCP tools that call core /wp/v2
+	 * routes directly (plugin routes check their own gate).
+	 *
+	 * @param string $tool Tool slug from AI_Site_Connector_Permissions::catalog().
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the tool is not allowed.
+	 */
+	private static function require_tool( $tool ) {
+		$gate = AI_Site_Connector_Permissions::require_permission( $tool );
 		if ( is_wp_error( $gate ) ) {
 			$data = $gate->get_error_data();
 			// JSON-encoded into the MCP result, never echoed as HTML.

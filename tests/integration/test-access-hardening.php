@@ -106,3 +106,50 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'read_content: turning it off blocks the REST read routes and MCP read tools (SEC-04)',
+	function () {
+		$post   = asc_it_post( array( 'post_title' => 'ASC IT sec04' ) );
+		$routes = array( '/posts', '/pages', '/site-info', '/plugins', '/themes' );
+		$tools  = array(
+			'wp_list_posts'   => array(),
+			'wp_list_pages'   => array(),
+			'wp_get_post'     => array( 'id' => $post ),
+			'wp_site_info'    => array(),
+			'wp_list_plugins' => array(),
+			'wp_list_themes'  => array(),
+		);
+		try {
+			asc_it_with_permissions(
+				array( 'read_content' => false ),
+				function () use ( $routes, $tools ) {
+					foreach ( $routes as $route ) {
+						$res = asc_it_rest( 'GET', $route );
+						asc_assert_same( 403, $res->get_status(), "{$route} without read_content" );
+						$data = (array) $res->get_data();
+						asc_assert_same( 'rest_forbidden_tool', isset( $data['code'] ) ? $data['code'] : '', "{$route} error code" );
+					}
+					foreach ( $tools as $tool => $args ) {
+						$call = asc_it_mcp_call( $tool, $args );
+						asc_assert( $call['is_error'], "{$tool} ran without read_content" );
+					}
+				}
+			);
+			asc_it_with_permissions(
+				array( 'read_content' => true ),
+				function () use ( $routes, $tools ) {
+					foreach ( $routes as $route ) {
+						asc_assert_same( 200, asc_it_rest( 'GET', $route )->get_status(), "{$route} with read_content" );
+					}
+					foreach ( $tools as $tool => $args ) {
+						$call = asc_it_mcp_call( $tool, $args );
+						asc_assert( ! $call['is_error'], "{$tool} failed with read_content: " . wp_json_encode( $call['data'] ) );
+					}
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);

@@ -48,7 +48,7 @@ class AI_Site_Connector_Permissions {
 		return array(
 			self::TOOL_READ_CONTENT          => array(
 				'label'       => __( 'Read content', 'ai-site-connector' ),
-				'description' => __( 'Read posts, pages, plugin and theme metadata via /posts, /pages, /plugins, /themes, /site-info.', 'ai-site-connector' ),
+				'description' => __( 'Read posts, pages, plugin and theme metadata via /posts, /pages, /plugins, /themes, /site-info and the matching MCP read tools.', 'ai-site-connector' ),
 				'default'     => true,
 				'category'    => 'read',
 				'wp_cap'      => 'edit_posts',

@@ -11,11 +11,11 @@
  * Read endpoints
  *  - GET  /health                    (public, MINIMAL summary; richer when authed)
  *  - GET  /me/capabilities           (auth; returns ONLY the calling user's caps)
- *  - GET  /site-info                 (auth, edit_posts)
- *  - GET  /plugins                   (auth, manage_options)
- *  - GET  /themes                    (auth, manage_options)
- *  - GET  /pages                     (auth, edit_pages)
- *  - GET  /posts                     (auth, edit_posts)
+ *  - GET  /site-info                 (auth, edit_posts + read_content)
+ *  - GET  /plugins                   (auth, manage_options + read_content)
+ *  - GET  /themes                    (auth, manage_options + read_content)
+ *  - GET  /pages                     (auth, edit_pages + read_content)
+ *  - GET  /posts                     (auth, edit_posts + read_content)
  *  - GET  /tools                     (auth; MCP tool catalog with per-tool allow state)
  *  - GET  /diagnostics/site-report   (auth, manage_options)
  *  - GET  /export/media-manifest     (auth, edit_posts)
@@ -1638,6 +1638,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_site_info( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$theme = wp_get_theme();
 		return rest_ensure_response(
 			array(
@@ -1658,6 +1662,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_plugins( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
@@ -1679,6 +1687,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_themes( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$themes = wp_get_themes();
 		$active = wp_get_theme();
 		$out    = array();
@@ -1695,6 +1707,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_pages( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$pages = get_pages(
 			array(
 				'sort_column' => 'post_title',
@@ -1717,6 +1733,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	public static function route_posts( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		$posts = get_posts(
 			array(
 				'posts_per_page' => 50,

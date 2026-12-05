@@ -102,6 +102,8 @@ if [ -n "$unexpected" ]; then
 	exit 1
 fi
 forbid_path 'ai-site-connector/docs/development/'
+# Per-release notes stay on GitHub; CHANGELOG.md ships instead (size budget).
+forbid_path 'ai-site-connector/docs/RELEASE_NOTES_'
 
 # Size budget (#125): brand sources once made the ZIP 4x larger.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"

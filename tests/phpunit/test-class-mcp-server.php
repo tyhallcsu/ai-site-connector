@@ -261,4 +261,14 @@ class MCPServerTest extends TestCase {
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
 	}
+
+	public function test_invalid_json_reaches_the_handler_only_on_the_mcp_route(): void {
+		$mcp     = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$other   = new \WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$invalid = new \WP_Error( 'rest_invalid_json', 'Invalid JSON body passed.' );
+		$this->assertNull( \AI_Site_Connector_MCP_Server::allow_invalid_json( $invalid, array(), $mcp ) );
+		$this->assertSame( $invalid, \AI_Site_Connector_MCP_Server::allow_invalid_json( $invalid, array(), $other ) );
+		$forbidden = new \WP_Error( 'rest_forbidden', 'No.' );
+		$this->assertSame( $forbidden, \AI_Site_Connector_MCP_Server::allow_invalid_json( $forbidden, array(), $mcp ) );
+	}
 }

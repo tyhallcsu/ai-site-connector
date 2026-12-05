@@ -69,6 +69,26 @@ class AI_Site_Connector_MCP_Server {
 		}
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
 		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_accepted' ), 10, 3 );
+		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'allow_invalid_json' ), 10, 3 );
+	}
+
+	/**
+	 * WordPress rejects an application/json body it cannot parse with a
+	 * rest_invalid_json 400 before any callback runs. On the MCP route the
+	 * error is cleared so the permission callback still runs and handle()
+	 * answers with the JSON-RPC parse error (-32700) clients expect.
+	 *
+	 * @param WP_REST_Response|WP_Error|null $response Result so far.
+	 * @param array                          $handler  Route handler.
+	 * @param WP_REST_Request                $request  Request.
+	 * @return WP_REST_Response|WP_Error|null
+	 */
+	public static function allow_invalid_json( $response, $handler, $request ) {
+		unset( $handler );
+		if ( is_wp_error( $response ) && 'rest_invalid_json' === $response->get_error_code() && $request instanceof WP_REST_Request && self::is_mcp_route( $request->get_route() ) ) {
+			return null;
+		}
+		return $response;
 	}
 
 	/**

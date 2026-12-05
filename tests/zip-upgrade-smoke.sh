@@ -165,15 +165,15 @@ wp_cli option update home "$ZIP_SMOKE_URL" --quiet
 wp_cli option update siteurl "$ZIP_SMOKE_URL" --quiet
 wp_cli rewrite structure '/%postname%/' --quiet
 wp_cli rewrite flush --hard --quiet
-cat > "$WORK/router.php" <<'PHP'
+cat > "$WORK/wp/asc-router.php" <<'PHP'
 <?php
 $asc_path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
-if ( '/' !== $asc_path && file_exists( $_SERVER['DOCUMENT_ROOT'] . $asc_path ) ) {
+if ( '/' !== $asc_path && file_exists( __DIR__ . $asc_path ) ) {
 	return false;
 }
-require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
+require __DIR__ . '/index.php';
 PHP
-php -S "127.0.0.1:${ZIP_SMOKE_PORT}" "$WORK/router.php" -t "$WORK/wp" >"$WORK/server.log" 2>&1 &
+php -S "127.0.0.1:${ZIP_SMOKE_PORT}" "$WORK/wp/asc-router.php" -t "$WORK/wp" >"$WORK/server.log" 2>&1 &
 SERVER_PID="$!"
 for _ in $(seq 1 30); do
 	curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null 2>&1 && break
@@ -190,7 +190,7 @@ wp_cli option update home http://127.0.0.1 --quiet
 wp_cli option update siteurl http://127.0.0.1 --quiet
 wp_cli config delete WP_ENVIRONMENT_TYPE --quiet
 wp_cli config delete AI_SITE_CONNECTOR_ALLOW_HTTP --quiet
-rm -rf "$UPGRADED_PLUGIN/tests"
+rm -rf "$UPGRADED_PLUGIN/tests" "$WORK/wp/asc-router.php"
 assert_active_version "$NEW_VERSION"
 
 # In-plugin "Update now" (admin-post handle_run_update) on a single site:

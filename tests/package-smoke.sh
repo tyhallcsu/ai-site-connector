@@ -107,8 +107,8 @@ forbid_path 'ai-site-connector/docs/development/'
 forbid_path 'ai-site-connector/docs/RELEASE_NOTES_'
 
 # Size budget (#125): brand sources once made the ZIP 4x larger. Raised from
-# 400 KiB to 512 KiB when the integrations lane (#208) met main's security lane:
-# runtime code alone passed 400 KiB, while a 4x blow-up still fails here.
+# 400 KiB to 512 KiB once the security, updater and integrations lanes (#208)
+# took runtime code past 400 KiB; a 4x blow-up still fails here.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
 if [ "$ZIP_BYTES" -gt 524288 ]; then
 	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 512 KiB (#125)." >&2

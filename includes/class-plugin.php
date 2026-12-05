@@ -97,6 +97,7 @@ class AI_Site_Connector_Plugin {
 			'redirects'         => 'redirects',
 			'redirect-create'   => 'redirect_create',
 			'redirect-delete'   => 'redirect_delete',
+			'audit-log'         => 'audit_log',
 			'content-inventory' => 'content_inventory',
 			'media-audit'       => 'media_audit',
 			'media-duplicates'  => 'media_duplicates',

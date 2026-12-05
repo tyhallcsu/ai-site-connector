@@ -378,10 +378,7 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'          => array( 'type' => 'integer' ),
-						'offset'         => array( 'type' => 'integer' ),
-						'after_id'       => array( 'type' => 'integer', 'minimum' => 0 ),
+					'properties' => self::paging_args( 1000, 5000 ) + array(
 						'include_sha256' => array( 'type' => 'boolean' ),
 					),
 				),
@@ -398,8 +395,7 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'      => array( 'type' => 'integer' ),
+					'properties' => self::paging_args( 50, 500, false, false ) + array(
 						'since'      => array( 'type' => 'string' ),
 						'post_types' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
 					),
@@ -454,14 +450,11 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
+					'properties' => self::paging_args( AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT, AI_Site_Connector_Content_Inventory::MAX_LIMIT ) + array(
 						'post_type'       => array( 'type' => 'string' ),
 						'status'          => array( 'type' => 'string' ),
 						'modified_after'  => array( 'type' => 'string' ),
 						'modified_before' => array( 'type' => 'string' ),
-						'limit'           => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Content_Inventory::MAX_LIMIT ),
-						'offset'          => array( 'type' => 'integer', 'minimum' => 0 ),
-						'after_id'        => array( 'type' => 'integer', 'minimum' => 0 ),
 						'include_terms'   => array( 'type' => 'boolean' ),
 						'include_seo'     => array( 'type' => 'boolean' ),
 						'format'          => array( 'type' => 'string', 'enum' => array( 'json', 'csv' ) ),
@@ -494,10 +487,7 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'         => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Media_Audit::MAX_LIMIT ),
-						'offset'        => array( 'type' => 'integer', 'minimum' => 0 ),
-						'after_id'      => array( 'type' => 'integer', 'minimum' => 0 ),
+					'properties' => self::paging_args( AI_Site_Connector_Media_Audit::DEFAULT_LIMIT, AI_Site_Connector_Media_Audit::MAX_LIMIT ) + array(
 						'mime'          => array( 'type' => 'string', 'enum' => array( 'image', 'all' ) ),
 						'only_issues'   => array( 'type' => 'boolean' ),
 						'max_dimension' => array( 'type' => 'integer', 'minimum' => 0 ),
@@ -563,12 +553,9 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
+					'properties' => self::paging_args( AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT, AI_Site_Connector_Link_Scanner::MAX_LIMIT ) + array(
 						'post_type'   => array( 'type' => 'string' ),
 						'status'      => array( 'type' => 'string' ),
-						'limit'       => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Link_Scanner::MAX_LIMIT ),
-						'offset'      => array( 'type' => 'integer', 'minimum' => 0 ),
-						'after_id'    => array( 'type' => 'integer', 'minimum' => 0 ),
 						'max_links'   => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Link_Scanner::MAX_LINKS ),
 						'only_broken' => array( 'type' => 'boolean' ),
 					),
@@ -661,15 +648,13 @@ class AI_Site_Connector_REST_Controller {
 				'input_schema'     => array(
 					'type'       => 'object',
 					'required'   => array( 'taxonomy' ),
-					'properties' => array(
+					'properties' => self::paging_args( AI_Site_Connector_Taxonomies::DEFAULT_LIMIT, AI_Site_Connector_Taxonomies::MAX_LIMIT, false ) + array(
 						'taxonomy'   => array( 'type' => 'string' ),
 						'search'     => array( 'type' => 'string' ),
 						'slug'       => array( 'type' => 'string' ),
 						'include'    => array( 'type' => 'string' ),
 						'parent'     => array( 'type' => 'integer', 'minimum' => -1 ),
 						'hide_empty' => array( 'type' => 'boolean' ),
-						'limit'      => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Taxonomies::MAX_LIMIT ),
-						'offset'     => array( 'type' => 'integer', 'minimum' => 0 ),
 					),
 				),
 				'output_schema'    => array(
@@ -880,10 +865,7 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'  => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT ),
-						'offset' => array( 'type' => 'integer', 'minimum' => 0 ),
-					),
+					'properties' => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ),
 				),
 				'output_schema'    => array(
 					'type'       => 'object',
@@ -903,6 +885,33 @@ class AI_Site_Connector_REST_Controller {
 				'cli'              => 'redirects',
 			),
 		);
+	}
+
+	/**
+	 * Paging contract shared by REST registration and MCP tool input schemas.
+	 *
+	 * @param int  $default Default page size.
+	 * @param int  $maximum Maximum page size accepted by the service.
+	 * @param bool $keyset Whether the service supports after_id.
+	 * @param bool $offset Whether the service supports offset.
+	 * @return array<string, array<string, int|string>>
+	 */
+	public static function paging_args( $default, $maximum, $keyset = true, $offset = true ) {
+		$args = array(
+			'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => $maximum, 'default' => $default ),
+		);
+		if ( $offset ) {
+			$args['offset'] = array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 );
+		}
+		if ( $keyset ) {
+			$args['after_id'] = array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'default'     => 0,
+				'description' => 'Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset.',
+			);
+		}
+		return $args;
 	}
 
 	public static function register_routes() {
@@ -1053,15 +1062,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_export_media_manifest' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'limit'          => array( 'type' => 'integer', 'default' => 1000 ),
-					'offset'         => array( 'type' => 'integer', 'default' => 0 ),
-					'after_id'       => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: attachments with an ID above this (the previous page\'s next_after_id). Do not combine with offset.',
-					),
+				'args'                => self::paging_args( 1000, 5000 ) + array(
 					'include_sha256' => array( 'type' => 'boolean', 'default' => false ),
 				),
 			)
@@ -1074,8 +1075,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_export_recent_changes' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'limit'      => array( 'type' => 'integer', 'default' => 50 ),
+				'args'                => self::paging_args( 50, 500, false, false ) + array(
 					'since'      => array( 'type' => 'string' ),
 					'post_types' => array( 'type' => 'array', 'default' => array( 'post', 'page' ) ),
 				),
@@ -1089,24 +1089,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_media_audit' ),
 				'permission_callback' => array( __CLASS__, 'auth_upload' ),
-				'args'                => array(
-					'limit'         => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Media_Audit::MAX_LIMIT,
-						'default' => AI_Site_Connector_Media_Audit::DEFAULT_LIMIT,
-					),
-					'offset'        => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-					'after_id'      => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
-					),
+				'args'                => self::paging_args( AI_Site_Connector_Media_Audit::DEFAULT_LIMIT, AI_Site_Connector_Media_Audit::MAX_LIMIT ) + array(
 					'mime'          => array(
 						'type'    => 'string',
 						'enum'    => array( 'image', 'all' ),
@@ -1173,7 +1156,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_broken_links' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
+				'args'                => self::paging_args( AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT, AI_Site_Connector_Link_Scanner::MAX_LIMIT ) + array(
 					'post_type'   => array(
 						'type'        => 'string',
 						'description' => 'Comma-separated post types. Default: all content-inventory types.',
@@ -1183,23 +1166,6 @@ class AI_Site_Connector_REST_Controller {
 						'type'        => 'string',
 						'description' => 'Comma-separated statuses of the posts to scan, or "any". Default: publish.',
 						'default'     => 'publish',
-					),
-					'limit'       => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Link_Scanner::MAX_LIMIT,
-						'default' => AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT,
-					),
-					'offset'      => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-					'after_id'    => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
 					),
 					'max_links'   => array(
 						'type'    => 'integer',
@@ -1239,7 +1205,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_terms' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
+				'args'                => self::paging_args( AI_Site_Connector_Taxonomies::DEFAULT_LIMIT, AI_Site_Connector_Taxonomies::MAX_LIMIT, false ) + array(
 					'taxonomy'   => array(
 						'type'     => 'string',
 						'required' => true,
@@ -1268,17 +1234,6 @@ class AI_Site_Connector_REST_Controller {
 					'hide_empty' => array(
 						'type'    => 'boolean',
 						'default' => false,
-					),
-					'limit'      => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Taxonomies::MAX_LIMIT,
-						'default' => AI_Site_Connector_Taxonomies::DEFAULT_LIMIT,
-					),
-					'offset'     => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
 					),
 				),
 			)
@@ -1384,7 +1339,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_export_content_inventory' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
+				'args'                => self::paging_args( AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT, AI_Site_Connector_Content_Inventory::MAX_LIMIT ) + array(
 					'post_type'       => array(
 						'type'        => 'string',
 						'description' => 'Comma-separated post types. Default: all admin-visible types except attachments.',
@@ -1404,23 +1359,6 @@ class AI_Site_Connector_REST_Controller {
 						'type'        => 'string',
 						'description' => 'UTC date/time, exclusive.',
 						'default'     => '',
-					),
-					'limit'           => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Content_Inventory::MAX_LIMIT,
-						'default' => AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT,
-					),
-					'offset'          => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-					'after_id'        => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
 					),
 					'include_terms'   => array(
 						'type'    => 'boolean',
@@ -1560,19 +1498,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_redirects' ),
 				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'limit'  => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT,
-						'default' => 500,
-					),
-					'offset' => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-				),
+				'args'                => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ),
 			)
 		);
 	}

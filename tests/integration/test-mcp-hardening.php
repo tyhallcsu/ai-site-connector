@@ -113,3 +113,42 @@ asc_it(
 		asc_assert_same( 200, $res->get_status(), 'filter-allowed origin refused' );
 	}
 );
+
+asc_it(
+	'mcp hardening: initialize instructions name the site, read-only mode and the safe write flow (API-35)',
+	function () {
+		$text = static function () {
+			$res = asc_it_mcp( 'initialize', array( 'protocolVersion' => '2025-06-18' ) );
+			return (string) $res['result']['instructions'];
+		};
+		$prev = get_option( 'blogname' );
+		update_option( 'blogname', 'ASC IT Instructions Site' );
+		try {
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $text ) {
+					$on = $text();
+					asc_assert( false !== strpos( $on, 'ASC IT Instructions Site' ), 'site name missing: ' . $on );
+					asc_assert( false !== strpos( $on, 'dry_run=false' ), 'safe write flow missing' );
+					asc_assert( false === strpos( $on, 'READ-ONLY' ), 'read-only reported while off' );
+					asc_assert( false === strpos( $on, 'Content writes are off' ), 'writes reported off while on' );
+
+					update_option( AI_Site_Connector_Permissions::READ_ONLY_OPTION, 1 );
+					try {
+						asc_assert( false !== strpos( $text(), 'READ-ONLY MODE is on' ), 'read-only mode not reported' );
+					} finally {
+						delete_option( AI_Site_Connector_Permissions::READ_ONLY_OPTION );
+					}
+				}
+			);
+			asc_it_with_permissions(
+				array( 'write_content' => false ),
+				function () use ( $text ) {
+					asc_assert( false !== strpos( $text(), 'Content writes are off' ), 'write_content off not reported' );
+				}
+			);
+		} finally {
+			update_option( 'blogname', $prev );
+		}
+	}
+);

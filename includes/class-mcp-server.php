@@ -313,8 +313,38 @@ class AI_Site_Connector_MCP_Server {
 			'capabilities'    => array(
 				'tools' => array( 'listChanged' => false ),
 			),
-			'instructions'    => 'WordPress site exposed via AI Site Connector. Use tools/list to discover available operations.',
+			'instructions'    => self::instructions(),
 		);
+	}
+
+	/**
+	 * initialize instructions (API-35): which site this is, whether this
+	 * credential can write at all, and the dry-run-then-apply flow, so an
+	 * agent does not have to discover them by trial and error.
+	 *
+	 * @return string
+	 */
+	public static function instructions() {
+		$lines = array();
+		$name  = function_exists( 'get_bloginfo' ) ? trim( wp_strip_all_tags( wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ) ) ) : '';
+		$name  = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
+		$url   = function_exists( 'home_url' ) ? home_url( '/' ) : '';
+		if ( '' !== $name || '' !== $url ) {
+			$lines[] = trim( sprintf( 'WordPress site "%s" %s', '' !== $name ? $name : $url, '' !== $name && '' !== $url ? '(' . $url . ')' : '' ) ) . ', exposed via AI Site Connector.';
+		} else {
+			$lines[] = 'WordPress site exposed via AI Site Connector.';
+		}
+		$lines[] = 'Use tools/list to discover operations; a tool this credential cannot use is marked UNAVAILABLE (or DRY RUNS ONLY) in its description and _meta.';
+		if ( class_exists( 'AI_Site_Connector_Permissions' ) && function_exists( 'rest_get_server' ) ) {
+			if ( AI_Site_Connector_Permissions::is_read_only() ) {
+				$lines[] = 'READ-ONLY MODE is on for this site: every write tool is refused and content updates only dry-run. Do not retry writes; an administrator must turn read-only mode off.';
+			} elseif ( ! AI_Site_Connector_Permissions::can( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ) ) {
+				$lines[] = 'Content writes are off for this credential (write_content permission): wp_update_content and wp_rollback_content only dry-run, and wp_create_post and wp_update_post are refused.';
+			}
+		}
+		$lines[] = 'Safe edit flow: read with wp_get_post (content.raw keeps block markup); preview with wp_update_content, whose dry_run defaults to true and returns a diff; apply by repeating the same call with dry_run=false, which returns a snapshot_id; undo with wp_rollback_content. Prefer wp_update_content to the legacy wp_update_post. Look up term ids with wp_list_terms rather than guessing.';
+		$lines[] = 'Errors come back as isError results with status, code, message and, when known, data naming the field that failed.';
+		return implode( "\n", $lines );
 	}
 
 	/**

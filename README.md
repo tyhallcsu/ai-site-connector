@@ -370,6 +370,7 @@ MCP tool errors (denied, invalid input) are returned as `isError: true` results 
 
 MCP protocol behaviour of `POST /mcp`:
 
+- **Instructions:** the `initialize` result's `instructions` name the site, say when read-only mode is on or the credential lacks `write_content`, and describe the safe edit flow (read with `wp_get_post`, preview with `wp_update_content`, apply with `dry_run=false`, undo with `wp_rollback_content`).
 - **Versions:** `initialize` echoes the client's `protocolVersion` when it is `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`, and offers `2025-11-25` otherwise. Later requests may send `MCP-Protocol-Version`; an unsupported value gets HTTP 400.
 - **Notifications** (no `id`, e.g. `notifications/initialized`) and client responses get `202 Accepted` with no body.
 - **HTTP methods and Origin:** `GET` (an SSE stream) and `DELETE` (ending a session) get `405 Method Not Allowed` with `Allow: POST`. A request with an `Origin` header other than this site's own gets `403` (`asc_mcp_origin_forbidden`), against DNS rebinding; clients that send no `Origin` (desktop and server clients) are unaffected. Allow a browser-based client with `add_filter( 'ai_site_connector_mcp_allowed_origins', fn() => array( 'https://client.example.com' ) );`.

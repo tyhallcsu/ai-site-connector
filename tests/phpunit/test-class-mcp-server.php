@@ -383,4 +383,11 @@ class MCPServerTest extends TestCase {
 		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'https://client.example.org' ) );
 		$this->assertFalse( \AI_Site_Connector_MCP_Server::origin_allowed( 'null' ) );
 	}
+	public function test_initialize_instructions_name_the_site_and_the_safe_write_flow(): void {
+		$text = $this->request( 'initialize', array( 'protocolVersion' => '2025-06-18' ) )->get_data()['result']['instructions'];
+		$this->assertStringContainsString( 'https://example.com/', $text );
+		$this->assertStringContainsString( 'dry_run=false', $text );
+		$this->assertStringContainsString( 'wp_rollback_content', $text );
+		$this->assertStringContainsString( 'UNAVAILABLE', $text );
+	}
 }

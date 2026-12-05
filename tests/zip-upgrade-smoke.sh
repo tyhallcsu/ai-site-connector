@@ -23,7 +23,15 @@ WP_DB_HOST="${WP_DB_HOST:-127.0.0.1}"
 
 log() { printf '[zip-upgrade-smoke] %s\n' "$*"; }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/asc-zip.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+SERVER_PID=""
+cleanup() {
+	if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+		kill "$SERVER_PID"
+		wait "$SERVER_PID" 2>/dev/null || true
+	fi
+	rm -rf "$WORK"
+}
+trap cleanup EXIT
 
 WP_CLI_BIN="$(command -v wp)"
 wp_cli() { php -d "memory_limit=${WP_CLI_MEMORY_LIMIT:-512M}" "$WP_CLI_BIN" --path="$WORK/wp" "$@"; }
@@ -146,7 +154,42 @@ wp_cli ai-connector mcp-self-test --user=admin --format=json | jq -e '.overall !
 UPGRADED_PLUGIN="$WORK/wp/wp-content/plugins/ai-site-connector"
 mkdir -p "$UPGRADED_PLUGIN/tests"
 cp -R "$ROOT_DIR/tests/integration" "$UPGRADED_PLUGIN/tests/integration"
+# The suite needs the same site shape as runtime-smoke: Application Passwords
+# over plain HTTP (local environment), pretty permalinks and a live server for
+# the sign-in and link checks. Restore the site afterwards for the steps below.
+ZIP_SMOKE_PORT="${ZIP_SMOKE_PORT:-8766}"
+ZIP_SMOKE_URL="http://127.0.0.1:${ZIP_SMOKE_PORT}"
+wp_cli config set WP_ENVIRONMENT_TYPE local --type=constant --quiet
+wp_cli config set AI_SITE_CONNECTOR_ALLOW_HTTP true --raw --type=constant --quiet
+wp_cli option update home "$ZIP_SMOKE_URL" --quiet
+wp_cli option update siteurl "$ZIP_SMOKE_URL" --quiet
+wp_cli rewrite structure '/%postname%/' --quiet
+wp_cli rewrite flush --hard --quiet
+cat > "$WORK/router.php" <<'PHP'
+<?php
+$asc_path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
+if ( '/' !== $asc_path && file_exists( $_SERVER['DOCUMENT_ROOT'] . $asc_path ) ) {
+	return false;
+}
+require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
+PHP
+php -S "127.0.0.1:${ZIP_SMOKE_PORT}" "$WORK/router.php" -t "$WORK/wp" >"$WORK/server.log" 2>&1 &
+SERVER_PID="$!"
+for _ in $(seq 1 30); do
+	curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null 2>&1 && break
+	sleep 1
+done
+curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null \
+	|| { echo "local server did not answer health" >&2; cat "$WORK/server.log" >&2; exit 1; }
 wp_cli eval-file "$UPGRADED_PLUGIN/tests/integration/run.php" --user=admin
+kill "$SERVER_PID"
+wait "$SERVER_PID" 2>/dev/null || true
+SERVER_PID=""
+wp_cli ai-connector enable --yes --user=admin >/dev/null
+wp_cli option update home http://127.0.0.1 --quiet
+wp_cli option update siteurl http://127.0.0.1 --quiet
+wp_cli config delete WP_ENVIRONMENT_TYPE --quiet
+wp_cli config delete AI_SITE_CONNECTOR_ALLOW_HTTP --quiet
 rm -rf "$UPGRADED_PLUGIN/tests"
 assert_active_version "$NEW_VERSION"
 

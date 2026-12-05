@@ -388,4 +388,22 @@ class AuditWebhookTest extends TestCase {
 		$body = json_decode( $this->posts[0][1]['body'], true );
 		$this->assertSame( $this->hostile_row()->message, $body['row']['message'], 'generic JSON is data, not chat markup' );
 	}
+
+	// --- SEC2-06: secret stored verbatim ----------------------------------
+
+	public function test_posted_secret_is_kept_byte_for_byte(): void {
+		foreach ( array( 'TEST_FAKE_%41%zz', 'TEST<FAKE>key', 'TEST  FAKE  KEY', ' TEST_FAKE ', 'TEST_FAKE\\slash"quote\'' ) as $secret ) {
+			$this->assertSame( $secret, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ) );
+			\AI_Site_Connector_Audit_Webhook::apply_posted_secret( \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ), false );
+			$this->assertSame( $secret, $this->options['ai_site_connector_webhook_secret'] );
+		}
+	}
+
+	public function test_posted_secret_with_control_characters_is_rejected(): void {
+		foreach ( array( "TEST_FAKE\n", "TEST\tFAKE", "TEST\x00FAKE", "TEST\x7FFAKE" ) as $secret ) {
+			$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ) );
+		}
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( str_repeat( 'a', 1025 ) ) );
+		$this->assertSame( '', \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( array( 'x' ) ) );
+	}
 }

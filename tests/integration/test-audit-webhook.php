@@ -235,3 +235,66 @@ asc_it(
 		);
 	}
 );
+
+/**
+ * Stops an admin-post handler at its redirect, before exit().
+ */
+class ASC_IT_Webhook_Redirect extends Exception {}
+
+/**
+ * Run an admin-post handler with $post as the form body; returns the flash.
+ *
+ * @param callable $handler Handler callable.
+ * @param array    $post    Form fields (unslashed values; slashed here like core does).
+ * @return array|false Flash transient.
+ */
+function asc_it_webhook_admin_post( $handler, array $post ) {
+	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION );
+	$saved_post    = $_POST;
+	$saved_request = $_REQUEST;
+	$_POST         = wp_slash( $post );
+	$_REQUEST      = $_POST;
+	$flash_key     = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+	delete_transient( $flash_key );
+	$stop = static function () {
+		throw new ASC_IT_Webhook_Redirect();
+	};
+	add_filter( 'wp_redirect', $stop, 1 );
+	try {
+		call_user_func( $handler );
+		asc_assert( false, 'handler did not redirect' );
+	} catch ( ASC_IT_Webhook_Redirect $e ) {
+		unset( $e );
+	} finally {
+		remove_filter( 'wp_redirect', $stop, 1 );
+		$_POST    = $saved_post;
+		$_REQUEST = $saved_request;
+	}
+	$flash = get_transient( $flash_key );
+	delete_transient( $flash_key );
+	return $flash;
+}
+
+asc_it(
+	'webhook: saving the form stores the secret byte-for-byte and refuses control characters (SEC2-06)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				$form   = array(
+					'webhook_url'    => 'https://webhook.example.org/hook',
+					'webhook_format' => 'generic',
+					'webhook_events' => array( 'webhook_it_event' ),
+				);
+				$secret = 'TEST_FAKE_%41b<c>d  e\\f"g\'h';
+				$flash  = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => $secret ) );
+				asc_assert_same( 'success', $flash['type'], 'save flash' );
+				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'stored secret was altered' );
+
+				$flash = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => "TEST_FAKE\nline" ) );
+				asc_assert_same( 'error', $flash['type'], 'control characters accepted' );
+				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'rejected save changed the secret' );
+			}
+		);
+	}
+);

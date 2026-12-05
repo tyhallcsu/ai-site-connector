@@ -29,6 +29,7 @@ class AI_Site_Connector_Audit_Webhook {
 	const MAX_ATTEMPTS  = 4;
 	const RETRY_BASE    = 60;
 	const QUEUE_MAX     = 500;
+	const SECRET_MAX_LENGTH = 1024;
 
 	/**
 	 * Default event filter — "critical" events forwarded out of the box.
@@ -141,6 +142,35 @@ class AI_Site_Connector_Audit_Webhook {
 			return 'updated';
 		}
 		return 'kept';
+	}
+
+	/**
+	 * Validate a submitted webhook secret (already unslashed) without
+	 * altering it. The HMAC key must reach the database byte-for-byte, so
+	 * nothing is trimmed or stripped: values with control characters (or
+	 * longer than SECRET_MAX_LENGTH bytes) are rejected instead.
+	 *
+	 * @param mixed $raw Unslashed POST value.
+	 * @return string|WP_Error The secret, or an error to show the admin.
+	 */
+	public static function normalize_posted_secret( $raw ) {
+		if ( ! is_string( $raw ) ) {
+			return '';
+		}
+		if ( preg_match( '/[\x00-\x1F\x7F]/', $raw ) ) {
+			return new WP_Error( 'asc_webhook_secret_invalid', __( 'Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line.', 'ai-site-connector' ) );
+		}
+		if ( strlen( $raw ) > self::SECRET_MAX_LENGTH ) {
+			return new WP_Error(
+				'asc_webhook_secret_invalid',
+				sprintf(
+					/* translators: %d: maximum length in bytes. */
+					__( 'Webhook secret not saved: it is longer than %d bytes.', 'ai-site-connector' ),
+					self::SECRET_MAX_LENGTH
+				)
+			);
+		}
+		return $raw;
 	}
 
 	/**
@@ -591,12 +621,30 @@ class AI_Site_Connector_Audit_Webhook {
 		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$url    = isset( $_POST['webhook_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['webhook_url'] ) ) : '';
-		$secret = isset( $_POST['webhook_secret'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['webhook_secret'] ) ) : '';
+		// Not sanitize_text_field(): it strips %XX octets, <...> runs and
+		// inner whitespace, silently changing random secrets so receiver
+		// signatures never match. Only control characters are refused.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by normalize_posted_secret(); stored verbatim on purpose.
+		$secret = isset( $_POST['webhook_secret'] ) ? self::normalize_posted_secret( wp_unslash( $_POST['webhook_secret'] ) ) : '';
 		$clear  = ! empty( $_POST['webhook_secret_clear'] );
 		$format = isset( $_POST['webhook_format'] ) ? sanitize_key( wp_unslash( (string) $_POST['webhook_format'] ) ) : 'auto';
 		$events = isset( $_POST['webhook_events'] ) && is_array( $_POST['webhook_events'] )
 			? array_filter( array_map( 'sanitize_key', wp_unslash( $_POST['webhook_events'] ) ) )
 			: array();
+
+		if ( is_wp_error( $secret ) ) {
+			set_transient(
+				AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id(),
+				array(
+					'msg'   => $secret->get_error_message(),
+					'type'  => 'error',
+					'extra' => array(),
+				),
+				60
+			);
+			wp_safe_redirect( add_query_arg( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG, 'tab' => 'audit' ), admin_url( 'tools.php' ) ) );
+			exit;
+		}
 
 		// SSRF guard at save time gives operators a clear inline error instead
 		// of a silent delivery failure later. Empty URL is fine (disables the

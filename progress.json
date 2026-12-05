@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 01:49 MST",
-  "state": "Autonomous run: 11 lane PRs merged (all but ci #183 and surface #193). main CI red again on WP 5.6 runtime smoke + PHPCS after #184/#190 combined; hotfix lane asc-mainfix3 queued (machine load from other sessions is ~130, workers wait for <35). No release tagged.",
+  "updated": "2026-12-05 02:47 MST",
+  "state": "Autonomous run: 11 lane PRs merged; main green at 4ff5a1f (21/21 CI). Landing last two: #183 ci and #193 surface. No release tagged.",
   "lanes": [
     {
       "id": "asc-auth",
@@ -2797,6 +2797,11 @@
       "when": "2026-12-05",
       "what": "Detected main red at 69b3785/149754c (WP 5.6 runtime-smoke WP-CLI step; PHPCS). Hotfix lane asc-mainfix3 queued.",
       "evidence": "CI runs 47496438048, 47496514549"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "main green again at 4ff5a1f: #187 fixed the WP 5.6 uninstall-check cache issue and regenerated the .pot; hotfix 3 not needed.",
+      "evidence": "CI run 47500940178, 21/21 jobs"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

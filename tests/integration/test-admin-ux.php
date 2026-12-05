@@ -244,3 +244,27 @@ asc_it(
 		asc_assert( false === get_transient( $key ), 'flash survived its first render' );
 	}
 );
+
+asc_it(
+	'admin ux: audit times and Since/Until days use the site timezone (UX-22)',
+	function () {
+		$old_tz = get_option( 'timezone_string' );
+		update_option( 'timezone_string', 'Pacific/Kiritimati' ); // UTC+14: the local day differs from the UTC day.
+		$marker = 'asc_it_ux22_' . strtolower( wp_generate_password( 6, false ) );
+		AI_Site_Connector_Audit_Log::record( $marker, array( 'message' => 'UX-22 fixture' ) );
+		$today_local = wp_date( 'Y-m-d' );
+		$_GET['filter_action'] = $marker;
+		$_GET['filter_since']  = $today_local;
+		$_GET['filter_until']  = $today_local;
+		try {
+			$html = asc_it_render_admin_tab( 'audit' );
+		} finally {
+			unset( $_GET['filter_action'], $_GET['filter_since'], $_GET['filter_until'] );
+			update_option( 'timezone_string', $old_tz );
+		}
+		asc_assert( false !== strpos( $html, '<code>' . $marker . '</code>' ), 'a row from today (site time) is missing from today\'s Since/Until filter' );
+		asc_assert( false !== strpos( $html, 'Pacific/Kiritimati' ), 'site timezone not named on the audit screen' );
+		asc_assert( false === strpos( $html, ' UTC</td>' ), 'audit rows still print raw UTC' );
+		asc_assert( 1 === preg_match( '#<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"#', $html ), 'audit rows lack a machine-readable UTC datetime' );
+	}
+);

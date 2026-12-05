@@ -537,6 +537,77 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
+	 * A Unix time in the site timezone and the site's date/time formats
+	 * (UX-22). Admin screens used to print raw UTC.
+	 *
+	 * @param int  $timestamp Unix time.
+	 * @param bool $date_only Date without the time.
+	 * @return string
+	 */
+	public static function format_local_time( $timestamp, $date_only = false ) {
+		$format = (string) get_option( 'date_format', 'Y-m-d' );
+		if ( ! $date_only ) {
+			$format .= ' ' . (string) get_option( 'time_format', 'H:i' );
+		}
+		return (string) wp_date( $format, (int) $timestamp );
+	}
+
+	/**
+	 * format_local_time() for a UTC MySQL datetime, as stored in the audit
+	 * log's created_at column.
+	 *
+	 * @param string $utc_mysql 'Y-m-d H:i:s' in UTC.
+	 * @return string The input unchanged when it does not parse.
+	 */
+	public static function format_local_mysql( $utc_mysql ) {
+		$dt = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', (string) $utc_mysql, new DateTimeZone( 'UTC' ) );
+		return $dt ? self::format_local_time( $dt->getTimestamp() ) : (string) $utc_mysql;
+	}
+
+	/**
+	 * Turn an audit Since/Until date (Y-m-d from a date picker) into the
+	 * UTC bound the audit table is queried with. The admin means a day in
+	 * the site timezone, so Since is that day's local midnight and Until
+	 * the last second before the next local midnight (UX-22). Any other
+	 * value (an explicit 'Y-m-d H:i:s', documented as UTC) passes through.
+	 *
+	 * @param string            $value      Filter input.
+	 * @param bool              $end_of_day True for Until.
+	 * @param DateTimeZone|null $tz         Site timezone; defaults to wp_timezone().
+	 * @return string
+	 */
+	public static function audit_filter_bound( $value, $end_of_day, $tz = null ) {
+		$value = trim( (string) $value );
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value ) ) {
+			return $value;
+		}
+		if ( ! $tz instanceof DateTimeZone ) {
+			$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		}
+		$dt = DateTimeImmutable::createFromFormat( '!Y-m-d', $value, $tz );
+		if ( ! $dt || $dt->format( 'Y-m-d' ) !== $value ) {
+			return $value;
+		}
+		if ( $end_of_day ) {
+			// Next local midnight minus one second, so DST days stay whole.
+			$dt = $dt->modify( '+1 day' )->modify( '-1 second' );
+		}
+		return $dt->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+	}
+
+	/**
+	 * The audit filters with Since/Until converted to UTC query bounds.
+	 *
+	 * @param array $filters Filters as entered.
+	 * @return array
+	 */
+	private static function audit_query_filters( array $filters ) {
+		$filters['since'] = self::audit_filter_bound( $filters['since'], false );
+		$filters['until'] = self::audit_filter_bound( $filters['until'], true );
+		return $filters;
+	}
+
+	/**
 	 * Human label for the site timezone, shown next to the expiry field.
 	 *
 	 * @return string e.g. "America/Denver" or "UTC+05:30".
@@ -1061,7 +1132,7 @@ class AI_Site_Connector_Admin_Page {
 						<?php
 						$published = strtotime( $remote['published_at'] );
 						if ( $published ) {
-							echo esc_html( gmdate( 'Y-m-d', $published ) );
+							echo esc_html( self::format_local_time( $published, true ) );
 						}
 						?>
 						<?php if ( ! empty( $remote['html_url'] ) ) : ?>
@@ -1268,8 +1339,8 @@ class AI_Site_Connector_Admin_Page {
 						<tr>
 							<td><?php echo esc_html( isset( $p['name'] ) ? $p['name'] : '' ); ?></td>
 							<td><code><?php echo esc_html( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?></code></td>
-							<td><?php echo esc_html( isset( $p['created'] ) ? gmdate( 'Y-m-d H:i:s', (int) $p['created'] ) : '' ); ?></td>
-							<td><?php echo esc_html( ! empty( $p['last_used'] ) ? gmdate( 'Y-m-d H:i:s', (int) $p['last_used'] ) : '—' ); ?></td>
+							<td><?php echo esc_html( isset( $p['created'] ) ? self::format_local_time( (int) $p['created'] ) : '' ); ?></td>
+							<td><?php echo esc_html( ! empty( $p['last_used'] ) ? self::format_local_time( (int) $p['last_used'] ) : '—' ); ?></td>
 							<td>
 								<?php if ( $usage && $usage['requests'] > 0 ) : ?>
 									<?php
@@ -1852,7 +1923,7 @@ class AI_Site_Connector_Admin_Page {
 						<td>
 							<?php
 							echo esc_html(
-								human_time_diff( time(), (int) $next_send ) . ' (' . gmdate( 'Y-m-d H:i', (int) $next_send ) . ' UTC)'
+								human_time_diff( time(), (int) $next_send ) . ' (' . self::format_local_time( (int) $next_send ) . ')'
 							);
 							?>
 						</td>
@@ -2061,17 +2132,12 @@ class AI_Site_Connector_Admin_Page {
 		$paged    = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
 		$per_page = 50;
 		$filters['offset'] = ( $paged - 1 ) * $per_page;
-		// Normalize since/until to MySQL datetime: accept Y-m-d input (date pickers
-		// emit this) and expand to start/end of day so the range is inclusive.
-		if ( '' !== $filters['since'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['since'] ) ) {
-			$filters['since'] .= ' 00:00:00';
-		}
-		if ( '' !== $filters['until'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['until'] ) ) {
-			$filters['until'] .= ' 23:59:59';
-		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		$rows           = AI_Site_Connector_Audit_Log::recent( $per_page, $filters );
-		$total_rows     = AI_Site_Connector_Audit_Log::count( $filters );
+		// Since/Until are whole days in the site timezone; the form,
+		// pagination and CSV export keep the dates as entered (UX-22).
+		$query          = self::audit_query_filters( $filters );
+		$rows           = AI_Site_Connector_Audit_Log::recent( $per_page, $query );
+		$total_rows     = AI_Site_Connector_Audit_Log::count( $query );
 		$total_pages    = (int) ceil( $total_rows / $per_page );
 		$retention_days = AI_Site_Connector_Audit_Log::retention_days();
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
@@ -2103,7 +2169,7 @@ class AI_Site_Connector_Admin_Page {
 						sprintf(
 							/* translators: %s: human-readable time-from-now until next prune */
 							__( 'Next scheduled prune: %s.', 'ai-site-connector' ),
-							human_time_diff( time(), (int) $next_run ) . ' (' . gmdate( 'Y-m-d H:i', (int) $next_run ) . ' UTC)'
+							human_time_diff( time(), (int) $next_run ) . ' (' . self::format_local_time( (int) $next_run ) . ')'
 						)
 					);
 					?>
@@ -2165,6 +2231,17 @@ class AI_Site_Connector_Admin_Page {
 		</div>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Filter & export', 'ai-site-connector' ); ?></h2>
+			<p class="description">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %s: site timezone, e.g. America/Denver. */
+						__( 'Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC.', 'ai-site-connector' ),
+						self::site_timezone_label()
+					)
+				);
+				?>
+			</p>
 			<form method="get" action="<?php echo esc_url( self::page_base_url() ); ?>" class="asc-filter-form">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE_SLUG ); ?>" />
 				<input type="hidden" name="tab" value="audit" />
@@ -2248,7 +2325,7 @@ class AI_Site_Connector_Admin_Page {
 						}
 						?>
 						<tr>
-							<td><?php echo esc_html( $r->created_at ); ?> UTC</td>
+							<td><time datetime="<?php echo esc_attr( str_replace( ' ', 'T', (string) $r->created_at ) . 'Z' ); ?>" title="<?php echo esc_attr( $r->created_at . ' UTC' ); ?>"><?php echo esc_html( self::format_local_mysql( $r->created_at ) ); ?></time></td>
 							<td><code><?php echo esc_html( $r->action ); ?></code></td>
 							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
 							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
@@ -2280,8 +2357,8 @@ class AI_Site_Connector_Admin_Page {
 							'filter_action'  => $filters['action'],
 							'filter_tool'    => $filters['tool'],
 							'filter_status'  => $filters['status'],
-							'filter_since'   => substr( $filters['since'], 0, 10 ),
-							'filter_until'   => substr( $filters['until'], 0, 10 ),
+							'filter_since'   => $filters['since'],
+							'filter_until'   => $filters['until'],
 							'filter_search'  => $filters['search'],
 						),
 						static function ( $v ) {
@@ -2791,14 +2868,7 @@ Do not commit the Application Password to git.</pre>
 			'until'  => isset( $_POST['filter_until'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_until'] ) ) : '',
 			'search' => isset( $_POST['filter_search'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_search'] ) ) : '',
 		);
-		if ( '' !== $filters['since'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['since'] ) ) {
-			$filters['since'] .= ' 00:00:00';
-		}
-		if ( '' !== $filters['until'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['until'] ) ) {
-			$filters['until'] .= ' 23:59:59';
-		}
-
-		$csv = AI_Site_Connector_Audit_Log::export_csv( $filters );
+		$csv = AI_Site_Connector_Audit_Log::export_csv( self::audit_query_filters( $filters ) );
 		$filename = 'ai-site-connector-audit-' . gmdate( 'Ymd-His' ) . '.csv';
 
 		nocache_headers();

@@ -107,6 +107,52 @@ class AdminPageTest extends TestCase {
 		$this->assertSame( gmmktime( 0, 0, 0, 6, 2, 2030 ), $ts );
 	}
 
+	/**
+	 * UX-22: an audit Since/Until date is a whole day in the site timezone.
+	 * Denver is UTC-7 in December, so Dec 5 runs 07:00 UTC to 06:59:59 UTC
+	 * the next day, not 00:00-23:59 UTC.
+	 */
+	public function test_audit_day_filters_use_the_site_timezone(): void {
+		$tz = new \DateTimeZone( 'America/Denver' );
+		$this->assertSame( '2026-12-05 07:00:00', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-12-05', false, $tz ) );
+		$this->assertSame( '2026-12-06 06:59:59', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-12-05', true, $tz ) );
+	}
+
+	public function test_audit_day_filter_keeps_dst_days_whole(): void {
+		// 2026-03-08 is 23 hours long in Denver.
+		$tz = new \DateTimeZone( 'America/Denver' );
+		$this->assertSame( '2026-03-08 07:00:00', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-03-08', false, $tz ) );
+		$this->assertSame( '2026-03-09 05:59:59', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-03-08', true, $tz ) );
+	}
+
+	public function test_audit_filter_passes_explicit_datetimes_and_garbage_through(): void {
+		$tz = new \DateTimeZone( 'America/Denver' );
+		$this->assertSame( '2026-12-05 10:00:00', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-12-05 10:00:00', false, $tz ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_Page::audit_filter_bound( '', true, $tz ) );
+		$this->assertSame( '2026-02-31', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-02-31', true, $tz ) );
+	}
+
+	public function test_audit_rows_show_in_the_site_timezone_and_format(): void {
+		WP_Mock::userFunction(
+			'get_option',
+			array(
+				'return' => function ( $name ) {
+					return 'date_format' === $name ? 'Y-m-d' : 'H:i';
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_date',
+			array(
+				'return' => function ( $format, $ts ) {
+					return ( new \DateTimeImmutable( '@' . $ts ) )->setTimezone( new \DateTimeZone( 'America/Denver' ) )->format( $format );
+				},
+			)
+		);
+		$this->assertSame( '2026-12-04 17:30', \AI_Site_Connector_Admin_Page::format_local_mysql( '2026-12-05 00:30:00' ) );
+		$this->assertSame( 'not a date', \AI_Site_Connector_Admin_Page::format_local_mysql( 'not a date' ) );
+	}
+
 	public function test_expiry_blank_is_null(): void {
 		$this->assertNull( \AI_Site_Connector_Admin_Page::parse_expires_input( '  ', new \DateTimeZone( 'UTC' ) ) );
 	}

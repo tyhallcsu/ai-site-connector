@@ -358,18 +358,20 @@ class AI_Site_Connector_Audit_Webhook {
 			$headers['X-AISC-Signature'] = 'sha256=' . hash_hmac( 'sha256', $body, $secret );
 		}
 
-		// Redirects are never followed: the URL guard only vetted this host,
-		// and a 30x Location could point at an internal or metadata IP that
-		// the guard never saw (SSRF bypass). Receivers that move must be
-		// re-saved by an admin, which re-runs the guard.
-		$response = wp_remote_post(
+		// Guarded request: re-checks the URL, pins the connection to the
+		// approved IP (DNS rebinding) and never follows redirects
+		// (redirection is forced to 0): a 30x Location could point at an
+		// internal or metadata IP the guard never saw. Receivers that move
+		// must be re-saved by an admin, which re-runs the guard.
+		$response = AI_Site_Connector_Url_Guard::request(
+			'POST',
 			$url,
 			array(
-				'timeout'     => 5,
-				'redirection' => 0,
-				'headers'     => $headers,
-				'body'        => $body,
-			)
+				'timeout' => 5,
+				'headers' => $headers,
+				'body'    => $body,
+			),
+			'webhook_delivery'
 		);
 
 		if ( is_wp_error( $response ) ) {

@@ -148,6 +148,11 @@ define( 'AI_SITE_CONNECTOR_UPDATE_DISABLE', true );
 
 The updater queries `api.github.com` at most every 6 hours (anonymous, no token required) and caches failures for 30 minutes to stay under GitHub's rate limit. Every check, install, and failure is recorded in the plugin's audit log.
 
+* Only the built release ZIP is installed, never GitHub's source-code zipball; a release without the ZIP or its `.sha256` is not offered.
+* The downloaded ZIP must match the release's published SHA-256 before WordPress unpacks it, on every update path.
+* WordPress is told the new release's own `Requires PHP` / `Requires at least` / `Tested up to` (read from its `readme.txt` at the tag), so incompatible sites are not offered the update.
+* Requests to GitHub send only `ai-site-connector/<version>` as the User-Agent, never the site URL.
+
 ## Create an AI user
 
 1. Open **Tools → AI Site Connector → Setup Wizard**.
@@ -496,6 +501,8 @@ To build locally:
 bin/build-release-zip.sh
 tests/package-smoke.sh
 ```
+
+For a WordPress.org submission, `bin/build-release-zip.sh --wporg` builds `build/wporg/ai-site-connector-wporg-vX.Y.Z.zip`: the same package without the GitHub self-updater and the backup/rollback manager (directory guideline 8). `tests/package-smoke.sh` checks both ZIPs.
 
 ## How to revoke access
 

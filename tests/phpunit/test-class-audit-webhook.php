@@ -2,7 +2,7 @@
 /**
  * Unit tests for AI_Site_Connector_Audit_Webhook delivery.
  *
- * Network is never touched: wp_remote_post is replaced by a WP_Mock user
+ * Network is never touched: wp_remote_request (reached through the URL guard) is replaced by a WP_Mock user
  * function that records its arguments and returns a canned response. The
  * webhook URL is a public IP literal so the URL guard resolves it without DNS.
  *
@@ -21,7 +21,7 @@ class AuditWebhookTest extends TestCase {
 	/** @var array Options returned by the get_option mock. */
 	private $options = array();
 
-	/** @var array Each wp_remote_post call: array( url, args ). */
+	/** @var array Each wp_remote_request call: array( url, args ). */
 	private $posts = array();
 
 	/** @var int Status code the fake receiver answers with. */
@@ -57,7 +57,7 @@ class AuditWebhookTest extends TestCase {
 			)
 		);
 		WP_Mock::userFunction(
-			'wp_remote_post',
+			'wp_remote_request',
 			array(
 				'return' => function ( $url, $args ) use ( $self ) {
 					return $self->fake_post( $url, $args );

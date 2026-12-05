@@ -64,6 +64,21 @@ class AI_Site_Connector_Media {
 			return new WP_Error( 'rest_invalid_param', __( 'A "url" parameter is required.', 'ai-site-connector' ), array( 'status' => 400 ) );
 		}
 
+		// Attaching to a parent post, setting its featured image or writing its
+		// SEO social-image meta all modify that post — the caller must be
+		// allowed to edit it, not merely to upload files.
+		$post_id = (int) $args['post_id'];
+		if ( $post_id < 0 ) {
+			return new WP_Error( 'rest_invalid_param', __( 'Invalid "post_id".', 'ai-site-connector' ), array( 'status' => 400 ) );
+		}
+		if ( $post_id > 0 && ! current_user_can( 'edit_post', $post_id ) ) {
+			return new WP_Error(
+				'rest_cannot_edit',
+				__( 'You are not allowed to attach media to this post.', 'ai-site-connector' ),
+				array( 'status' => rest_authorization_required_code(), 'post_id' => $post_id )
+			);
+		}
+
 		// SSRF guard — verifies scheme + that the host doesn't resolve to a
 		// private, loopback, link-local, or reserved IP. See class-url-guard.php.
 		$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'media_sideload' );
@@ -75,9 +90,16 @@ class AI_Site_Connector_Media {
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 		require_once ABSPATH . 'wp-admin/includes/media.php';
 
-		$tmp = download_url( $url, 30 );
+		// Never download_url(): it lets the HTTP library follow redirects
+		// that only core's wp_http_validate_url() checks. The guarded
+		// download re-checks every hop, pins the approved IP and caps size.
+		$tmp = AI_Site_Connector_Url_Guard::download( $url, 'media_sideload', self::max_download_bytes(), 30 );
 		if ( is_wp_error( $tmp ) ) {
-			return new WP_Error( 'rest_download_failed', $tmp->get_error_message(), array( 'status' => 502 ) );
+			$data = $tmp->get_error_data();
+			if ( 0 === strpos( (string) $tmp->get_error_code(), 'asc_url_' ) || 'asc_download_too_large' === $tmp->get_error_code() ) {
+				return $tmp;
+			}
+			return new WP_Error( 'rest_download_failed', $tmp->get_error_message(), array( 'status' => is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 502 ) );
 		}
 
 		// Pick the filename: explicit override → URL path tail → fallback.
@@ -186,6 +208,25 @@ class AI_Site_Connector_Media {
 		);
 
 		return $result;
+	}
+
+	/**
+	 * Largest remote file sideload() will download, in bytes. Defaults to
+	 * the site's upload limit.
+	 *
+	 * @return int
+	 */
+	public static function max_download_bytes() {
+		$default = function_exists( 'wp_max_upload_size' ) ? (int) wp_max_upload_size() : 0;
+		if ( $default <= 0 ) {
+			$default = 64 * 1024 * 1024;
+		}
+		/**
+		 * Filter the maximum size of a remote file accepted by media sideload.
+		 *
+		 * @param int $bytes Default: wp_max_upload_size().
+		 */
+		return max( 1, (int) apply_filters( 'ai_site_connector_sideload_max_bytes', $default ) );
 	}
 
 	/**

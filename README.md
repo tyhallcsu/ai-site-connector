@@ -376,7 +376,7 @@ MCP protocol behaviour of `POST /mcp`:
 
 - One row per post/page/CPT item: `id, post_type, title, slug, status, author_id, created_gmt, modified_gmt, permalink, excerpt, featured_image{id,url}, parent_id, menu_order, terms{taxonomy:[{id,slug,name}]}, seo{title,description,canonical,noindex}`.
 - Filters: `post_type` and `status` (comma-separated; default all admin-visible types except attachments, status `any`), `modified_after` / `modified_before` (UTC, exclusive), `limit` 1–500 (default 100), `offset`, `include_terms`, `include_seo`.
-- Ordered by ID; `total` and `next_offset` for paging (`--all` in WP-CLI walks every page).
+- Ordered by ID; `total` and `next_offset` for paging, or keyset paging with `after_id` (pass the previous page's `next_after_id`): constant cost at any depth and no rows skipped or repeated when content changes between pages. With `after_id`, `total` counts the rows after it. `/media/audit`, `/content/broken-links` and `/export/media-manifest` (and their MCP/CLI twins) accept `after_id` too; `--all` in WP-CLI walks by ID.
 - `format=csv` returns `{format:"csv", csv:"…"}` with the same pagination fields; cells starting with `= + - @` are prefixed with `'` to block spreadsheet formula injection.
 - Only items the caller can `edit_post` are listed; the rest are counted in `omitted_forbidden`.
 

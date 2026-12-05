@@ -52,6 +52,7 @@ class AI_Site_Connector_Link_Scanner {
 				'status'      => 'publish',
 				'limit'       => self::DEFAULT_LIMIT,
 				'offset'      => 0,
+				'after_id'    => 0,
 				'max_links'   => self::MAX_LINKS,
 				'only_broken' => true,
 			)
@@ -65,6 +66,11 @@ class AI_Site_Connector_Link_Scanner {
 		}
 		if ( $offset < 0 ) {
 			return self::invalid( 'offset', 'offset must be >= 0.' );
+		}
+		$after_id = (int) $args['after_id'];
+		$keyset   = AI_Site_Connector_Content_Inventory::check_after_id( $after_id, $offset );
+		if ( is_wp_error( $keyset ) ) {
+			return $keyset;
 		}
 		if ( $max_links < 1 || $max_links > self::MAX_LINKS ) {
 			return self::invalid( 'max_links', sprintf( 'max_links must be between 1 and %d.', self::MAX_LINKS ) );
@@ -89,7 +95,7 @@ class AI_Site_Connector_Link_Scanner {
 		}
 		$only_broken = rest_sanitize_boolean( $args['only_broken'] );
 
-		$query = new WP_Query(
+		$query = AI_Site_Connector_Content_Inventory::id_query(
 			array(
 				'author__in'             => AI_Site_Connector_Content_Inventory::author_scope( $types ),
 				'post_type'              => $types,
@@ -102,8 +108,12 @@ class AI_Site_Connector_Link_Scanner {
 				'ignore_sticky_posts'    => true,
 				'update_post_meta_cache' => false,
 				'update_post_term_cache' => false,
-			)
+			),
+			$after_id
 		);
+		if ( is_wp_error( $query ) ) {
+			return $query;
+		}
 
 		self::$cache = array();
 		$summary     = array_fill_keys( self::STATUSES, 0 );
@@ -179,8 +189,10 @@ class AI_Site_Connector_Link_Scanner {
 			}
 		}
 
+		// With after_id, found_posts counts only the posts after it.
 		$total = (int) $query->found_posts;
-		$next  = $offset + $scanned < $total ? $offset + $scanned : null;
+		$more  = $after_id > 0 ? $scanned < $total : $offset + $scanned < $total;
+		$next  = $more && 0 === $after_id ? $offset + $scanned : null;
 
 		return array(
 			'generated_at'      => gmdate( 'c' ),
@@ -195,6 +207,9 @@ class AI_Site_Connector_Link_Scanner {
 			'limit'             => $limit,
 			'offset'            => $offset,
 			'next_offset'       => $next,
+			'after_id'          => $after_id,
+			// Posts scanned so far; a truncated page stops before the post it could not finish.
+			'next_after_id'     => AI_Site_Connector_Content_Inventory::next_after_id( array_slice( $query->posts, 0, $scanned ), $more ),
 			'summary'           => $summary,
 			'items'             => $items,
 		);

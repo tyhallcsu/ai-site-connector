@@ -371,6 +371,7 @@ class AI_Site_Connector_REST_Controller {
 					'properties' => array(
 						'limit'          => array( 'type' => 'integer' ),
 						'offset'         => array( 'type' => 'integer' ),
+						'after_id'       => array( 'type' => 'integer', 'minimum' => 0 ),
 						'include_sha256' => array( 'type' => 'boolean' ),
 					),
 				),
@@ -450,6 +451,7 @@ class AI_Site_Connector_REST_Controller {
 						'modified_before' => array( 'type' => 'string' ),
 						'limit'           => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Content_Inventory::MAX_LIMIT ),
 						'offset'          => array( 'type' => 'integer', 'minimum' => 0 ),
+						'after_id'        => array( 'type' => 'integer', 'minimum' => 0 ),
 						'include_terms'   => array( 'type' => 'boolean' ),
 						'include_seo'     => array( 'type' => 'boolean' ),
 						'format'          => array( 'type' => 'string', 'enum' => array( 'json', 'csv' ) ),
@@ -467,7 +469,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_content_inventory',
 					'title'       => 'Content inventory',
-					'description' => 'Paginated inventory of posts, pages and custom post types with taxonomy terms and SEO fields. Optional: post_type and status (comma-separated), modified_after/modified_before (UTC), limit (1-500, default 100), offset, include_terms, include_seo, format (json|csv). Returns total and next_offset. Read-only.',
+					'description' => 'Paginated inventory of posts, pages and custom post types with taxonomy terms and SEO fields. Optional: post_type and status (comma-separated), modified_after/modified_before (UTC), limit (1-500, default 100), offset or after_id (faster keyset paging: pass the previous next_after_id), include_terms, include_seo, format (json|csv). Returns total, next_offset and next_after_id. Read-only.',
 				),
 				'cli'              => 'content-inventory',
 			),
@@ -485,6 +487,7 @@ class AI_Site_Connector_REST_Controller {
 					'properties' => array(
 						'limit'         => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Media_Audit::MAX_LIMIT ),
 						'offset'        => array( 'type' => 'integer', 'minimum' => 0 ),
+						'after_id'      => array( 'type' => 'integer', 'minimum' => 0 ),
 						'mime'          => array( 'type' => 'string', 'enum' => array( 'image', 'all' ) ),
 						'only_issues'   => array( 'type' => 'boolean' ),
 						'max_dimension' => array( 'type' => 'integer', 'minimum' => 0 ),
@@ -502,7 +505,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_media_audit',
 					'title'       => 'Media SEO audit',
-					'description' => 'Audit media for missing alt/title/caption/description, unattached, oversized dimensions or bytes, suspicious filenames, missing files. Optional: limit (1-500), offset, mime (image|all), only_issues (default true), max_dimension, max_bytes. Read-only.',
+					'description' => 'Audit media for missing alt/title/caption/description, unattached, oversized dimensions or bytes, suspicious filenames, missing files. Optional: limit (1-500), offset or after_id (keyset: the previous next_after_id), mime (image|all), only_issues (default true), max_dimension, max_bytes. Read-only.',
 				),
 				'cli'              => 'media-audit',
 			),
@@ -555,6 +558,7 @@ class AI_Site_Connector_REST_Controller {
 						'status'      => array( 'type' => 'string' ),
 						'limit'       => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Link_Scanner::MAX_LIMIT ),
 						'offset'      => array( 'type' => 'integer', 'minimum' => 0 ),
+						'after_id'    => array( 'type' => 'integer', 'minimum' => 0 ),
 						'max_links'   => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Link_Scanner::MAX_LINKS ),
 						'only_broken' => array( 'type' => 'boolean' ),
 					),
@@ -570,7 +574,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_broken_links',
 					'title'       => 'Broken internal links',
-					'description' => 'Find broken internal links in post/page/CPT content, resolved offline (no HTTP requests; external links ignored). Optional: post_type, status (default publish), limit (posts, 1-200, default 50), offset, max_links (1-5000), only_broken (default true). Returns next_offset. Read-only.',
+					'description' => 'Find broken internal links in post/page/CPT content, resolved offline (no HTTP requests; external links ignored). Optional: post_type, status (default publish), limit (posts, 1-200, default 50), offset or after_id (keyset: the previous next_after_id), max_links (1-5000), only_broken (default true). Returns next_offset and next_after_id. Read-only.',
 				),
 				'cli'              => 'broken-links',
 			),
@@ -1035,6 +1039,12 @@ class AI_Site_Connector_REST_Controller {
 				'args'                => array(
 					'limit'          => array( 'type' => 'integer', 'default' => 1000 ),
 					'offset'         => array( 'type' => 'integer', 'default' => 0 ),
+					'after_id'       => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'default'     => 0,
+						'description' => 'Keyset paging: attachments with an ID above this (the previous page\'s next_after_id). Do not combine with offset.',
+					),
 					'include_sha256' => array( 'type' => 'boolean', 'default' => false ),
 				),
 			)
@@ -1073,6 +1083,12 @@ class AI_Site_Connector_REST_Controller {
 						'type'    => 'integer',
 						'minimum' => 0,
 						'default' => 0,
+					),
+					'after_id'      => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'default'     => 0,
+						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
 					),
 					'mime'          => array(
 						'type'    => 'string',
@@ -1161,6 +1177,12 @@ class AI_Site_Connector_REST_Controller {
 						'type'    => 'integer',
 						'minimum' => 0,
 						'default' => 0,
+					),
+					'after_id'    => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'default'     => 0,
+						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
 					),
 					'max_links'   => array(
 						'type'    => 'integer',
@@ -1376,6 +1398,12 @@ class AI_Site_Connector_REST_Controller {
 						'type'    => 'integer',
 						'minimum' => 0,
 						'default' => 0,
+					),
+					'after_id'        => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'default'     => 0,
+						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
 					),
 					'include_terms'   => array(
 						'type'    => 'boolean',
@@ -1747,9 +1775,11 @@ class AI_Site_Connector_REST_Controller {
 		$args = array(
 			'limit'          => (int) $request->get_param( 'limit' ),
 			'offset'         => (int) $request->get_param( 'offset' ),
+			'after_id'       => (int) $request->get_param( 'after_id' ),
 			'include_sha256' => (bool) $request->get_param( 'include_sha256' ),
 		);
-		return rest_ensure_response( AI_Site_Connector_Export::media_manifest( $args ) );
+		$res = AI_Site_Connector_Export::media_manifest( $args );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 
 	public static function route_export_recent_changes( WP_REST_Request $request ) {
@@ -1773,6 +1803,7 @@ class AI_Site_Connector_REST_Controller {
 		$args = array(
 			'limit'       => (int) $request->get_param( 'limit' ),
 			'offset'      => (int) $request->get_param( 'offset' ),
+			'after_id'    => (int) $request->get_param( 'after_id' ),
 			'mime'        => (string) $request->get_param( 'mime' ),
 			'only_issues' => (bool) $request->get_param( 'only_issues' ),
 		);
@@ -1812,6 +1843,7 @@ class AI_Site_Connector_REST_Controller {
 				'status'      => (string) $request->get_param( 'status' ),
 				'limit'       => (int) $request->get_param( 'limit' ),
 				'offset'      => (int) $request->get_param( 'offset' ),
+				'after_id'    => (int) $request->get_param( 'after_id' ),
 				'max_links'   => (int) $request->get_param( 'max_links' ),
 				'only_broken' => (bool) $request->get_param( 'only_broken' ),
 			)
@@ -1915,6 +1947,7 @@ class AI_Site_Connector_REST_Controller {
 				'modified_before' => (string) $request->get_param( 'modified_before' ),
 				'limit'           => (int) $request->get_param( 'limit' ),
 				'offset'          => (int) $request->get_param( 'offset' ),
+				'after_id'        => (int) $request->get_param( 'after_id' ),
 				'include_terms'   => (bool) $request->get_param( 'include_terms' ),
 				'include_seo'     => (bool) $request->get_param( 'include_seo' ),
 			)

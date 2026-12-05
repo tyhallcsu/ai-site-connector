@@ -46,6 +46,7 @@ class AI_Site_Connector_Media_Audit {
 	 * @param array $args {
 	 *   @type int    $limit          1..500, default 100.
 	 *   @type int    $offset         >= 0.
+	 *   @type int    $after_id       Resume after this attachment ID (keyset; not with offset).
 	 *   @type string $mime           'image' (default) | 'all'.
 	 *   @type bool   $only_issues    Default true: omit clean attachments from items.
 	 *   @type int    $max_dimension  px, default 2560 (WordPress big-image threshold).
@@ -59,6 +60,7 @@ class AI_Site_Connector_Media_Audit {
 			array(
 				'limit'         => self::DEFAULT_LIMIT,
 				'offset'        => 0,
+				'after_id'      => 0,
 				'mime'          => 'image',
 				'only_issues'   => true,
 				'max_dimension' => self::default_max_dimension(),
@@ -73,6 +75,11 @@ class AI_Site_Connector_Media_Audit {
 		if ( $offset < 0 ) {
 			return self::invalid( 'offset', 'offset must be >= 0.' );
 		}
+		$after_id = (int) $args['after_id'];
+		$keyset   = AI_Site_Connector_Content_Inventory::check_after_id( $after_id, $offset );
+		if ( is_wp_error( $keyset ) ) {
+			return $keyset;
+		}
 		if ( ! in_array( $args['mime'], array( 'image', 'all' ), true ) ) {
 			return self::invalid( 'mime', 'mime must be "image" or "all".' );
 		}
@@ -80,7 +87,7 @@ class AI_Site_Connector_Media_Audit {
 		$max_bytes = max( 0, (int) $args['max_bytes'] );
 		$only      = rest_sanitize_boolean( $args['only_issues'] );
 
-		$query = new WP_Query(
+		$query = AI_Site_Connector_Content_Inventory::id_query(
 			array(
 				'post_type'              => 'attachment',
 				'post_status'            => 'inherit',
@@ -91,8 +98,12 @@ class AI_Site_Connector_Media_Audit {
 				'order'                  => 'ASC',
 				'suppress_filters'       => true,
 				'update_post_term_cache' => false,
-			)
+			),
+			$after_id
 		);
+		if ( is_wp_error( $query ) ) {
+			return $query;
+		}
 
 		$items   = array();
 		$summary = array_fill_keys( self::ISSUES, 0 );
@@ -117,7 +128,9 @@ class AI_Site_Connector_Media_Audit {
 		}
 
 		$scanned = count( $query->posts );
-		$total   = (int) $query->found_posts;
+		// With after_id, found_posts counts only the rows after it.
+		$total = (int) $query->found_posts;
+		$more  = $after_id > 0 ? $scanned < $total : $offset + $scanned < $total;
 
 		return array(
 			'generated_at'      => gmdate( 'c' ),
@@ -131,7 +144,9 @@ class AI_Site_Connector_Media_Audit {
 			'omitted_forbidden' => $omitted,
 			'limit'             => $limit,
 			'offset'            => $offset,
-			'next_offset'       => $offset + $scanned < $total ? $offset + $scanned : null,
+			'next_offset'       => $more && 0 === $after_id ? $offset + $scanned : null,
+			'after_id'          => $after_id,
+			'next_after_id'     => AI_Site_Connector_Content_Inventory::next_after_id( $query->posts, $more ),
 			'summary'           => $summary,
 			'items'             => $items,
 		);

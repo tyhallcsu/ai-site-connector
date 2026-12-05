@@ -712,8 +712,11 @@ class AI_Site_Connector_CLI {
 	 * [--offset=<n>]
 	 * : Default: 0.
 	 *
+	 * [--after_id=<id>]
+	 * : Keyset paging: continue after this ID (a previous next_after_id). Not with --offset.
+	 *
 	 * [--all]
-	 * : Page through every result (ignores --offset).
+	 * : Page through every result by ID (ignores --offset and --after_id).
 	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
@@ -732,10 +735,12 @@ class AI_Site_Connector_CLI {
 			'modified_before' => isset( $assoc['modified_before'] ) ? (string) $assoc['modified_before'] : '',
 			'limit'           => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT,
 			'offset'          => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+			'after_id'        => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 		);
 		$all    = \WP_CLI\Utils\get_flag_value( $assoc, 'all', false );
 		if ( $all ) {
-			$query['offset'] = 0;
+			$query['offset']   = 0;
+			$query['after_id'] = 0;
 		}
 
 		$items  = array();
@@ -745,16 +750,20 @@ class AI_Site_Connector_CLI {
 			if ( is_wp_error( $result ) ) {
 				WP_CLI::error( $result->get_error_message() );
 			}
-			$items           = array_merge( $items, $result['items'] );
-			$query['offset'] = $result['next_offset'];
-		} while ( $all && null !== $result['next_offset'] );
+			$items = array_merge( $items, $result['items'] );
+			// Walk by ID (PERF-10): constant cost per page, no skipped or repeated rows.
+			$query['offset']   = 0;
+			$query['after_id'] = $result['next_after_id'];
+		} while ( $all && null !== $result['next_after_id'] );
 
 		if ( 'json' === $format ) {
 			$result['items'] = $items;
 			$result['count'] = count( $items );
 			if ( $all ) {
-				$result['offset']      = 0;
-				$result['next_offset'] = null;
+				$result['offset']        = 0;
+				$result['next_offset']   = null;
+				$result['after_id']      = 0;
+				$result['next_after_id'] = null;
 			}
 			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
@@ -775,7 +784,7 @@ class AI_Site_Connector_CLI {
 			);
 		}
 		\WP_CLI\Utils\format_items( 'table', $rows, array( 'id', 'post_type', 'status', 'slug', 'title', 'modified_gmt' ) );
-		WP_CLI::log( sprintf( 'total=%d shown=%d omitted_forbidden=%d next_offset=%s', $result['total'], count( $items ), $result['omitted_forbidden'], null === $result['next_offset'] ? 'none' : $result['next_offset'] ) );
+		WP_CLI::log( sprintf( 'total=%d shown=%d omitted_forbidden=%d next_offset=%s next_after_id=%s', $result['total'], count( $items ), $result['omitted_forbidden'], null === $result['next_offset'] ? 'none' : $result['next_offset'], $all || null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 	}
 
 	/**
@@ -790,6 +799,9 @@ class AI_Site_Connector_CLI {
 	 *
 	 * [--offset=<n>]
 	 * : Default: 0.
+	 *
+	 * [--after_id=<id>]
+	 * : Keyset paging: continue after this ID (a previous next_after_id). Not with --offset.
 	 *
 	 * [--mime=<mime>]
 	 * : image|all. Default: image.
@@ -811,6 +823,7 @@ class AI_Site_Connector_CLI {
 			array(
 				'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Media_Audit::DEFAULT_LIMIT,
 				'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+				'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 				'mime'        => isset( $assoc['mime'] ) ? (string) $assoc['mime'] : 'image',
 				'only_issues' => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-items', false ),
 			)
@@ -836,7 +849,7 @@ class AI_Site_Connector_CLI {
 		}
 		\WP_CLI\Utils\format_items( $format, $rows, array( 'attachment_id', 'filename', 'mime_type', 'width', 'height', 'file_size', 'issues' ) );
 		if ( 'table' === $format ) {
-			WP_CLI::log( sprintf( 'total=%d scanned=%d clean=%d next_offset=%s', $result['total'], $result['scanned'], $result['clean'], null === $result['next_offset'] ? 'none' : $result['next_offset'] ) );
+			WP_CLI::log( sprintf( 'total=%d scanned=%d clean=%d next_offset=%s next_after_id=%s', $result['total'], $result['scanned'], $result['clean'], null === $result['next_offset'] ? 'none' : $result['next_offset'], null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
 	}
 
@@ -966,6 +979,7 @@ class AI_Site_Connector_CLI {
 			'status'      => isset( $assoc['status'] ) ? (string) $assoc['status'] : 'publish',
 			'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT,
 			'offset'      => 0,
+			'after_id'    => 0,
 			'only_broken' => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-links', false ),
 		);
 		$all     = \WP_CLI\Utils\get_flag_value( $assoc, 'all', false );
@@ -986,9 +1000,10 @@ class AI_Site_Connector_CLI {
 			foreach ( $counted as $k ) {
 				$totals[ $k ] = ( isset( $totals[ $k ] ) ? $totals[ $k ] : 0 ) + (int) $result[ $k ];
 			}
-			$partial         = array_merge( $partial, $result['partial_posts'] );
-			$query['offset'] = $result['next_offset'];
-		} while ( $all && null !== $result['next_offset'] );
+			$partial = array_merge( $partial, $result['partial_posts'] );
+			// Walk by ID (PERF-10): constant cost per page, no skipped or repeated posts.
+			$query['after_id'] = $result['next_after_id'];
+		} while ( $all && null !== $result['next_after_id'] );
 
 		if ( 'json' === $format ) {
 			$result['items']         = $items;
@@ -996,10 +1011,12 @@ class AI_Site_Connector_CLI {
 			$result['partial_posts'] = $partial;
 			if ( $all ) {
 				// Aggregate counters across pages so they match the items.
-				$result                = array_merge( $result, $totals );
-				$result['offset']      = 0;
-				$result['next_offset'] = null;
-				$result['truncated']   = ! empty( $partial );
+				$result                  = array_merge( $result, $totals );
+				$result['offset']        = 0;
+				$result['next_offset']   = null;
+				$result['after_id']      = 0;
+				$result['next_after_id'] = null;
+				$result['truncated']     = ! empty( $partial );
 			}
 			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;

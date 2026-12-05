@@ -18,6 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Content_Inventory {
 
 	const MAX_LIMIT     = 500;
+	/** WP_Query variable carrying the keyset bound (PERF-10). */
+	const AFTER_ID_VAR  = 'ai_site_connector_after_id';
 	const DEFAULT_LIMIT = 100;
 
 	/** Flattened CSV columns, in output order. */
@@ -77,6 +79,93 @@ class AI_Site_Connector_Content_Inventory {
 	}
 
 	/**
+	 * Run a WP_Query ordered by ID ASC, resuming after $after_id instead of
+	 * skipping OFFSET rows when $after_id > 0 (keyset pagination, PERF-10):
+	 * constant cost at any depth, and no rows skipped or repeated when posts
+	 * are added or removed between pages. With after_id, found_posts counts
+	 * the matching rows after it.
+	 *
+	 * @param array $args     WP_Query arguments (must order by ID ASC).
+	 * @param int   $after_id Resume after this ID; 0 uses $args as given.
+	 * @return WP_Query|WP_Error
+	 */
+	public static function id_query( array $args, $after_id ) {
+		$after_id = (int) $after_id;
+		if ( $after_id <= 0 ) {
+			return new WP_Query( $args );
+		}
+		unset( $args['offset'], $args['paged'] );
+		$args[ self::AFTER_ID_VAR ] = $after_id;
+		add_filter( 'posts_pre_query', array( __CLASS__, 'apply_after_id' ), 10, 2 );
+		try {
+			$query = new WP_Query( $args );
+		} finally {
+			remove_filter( 'posts_pre_query', array( __CLASS__, 'apply_after_id' ), 10 );
+		}
+		if ( $query->get( self::AFTER_ID_VAR . '_failed' ) ) {
+			return new WP_Error( 'asc_keyset_unavailable', 'after_id pagination is unavailable on this site; use offset.', array( 'status' => 500 ) );
+		}
+		return $query;
+	}
+
+	/**
+	 * posts_pre_query callback for id_query(). Runs even with
+	 * suppress_filters (unlike posts_where), so the services keep ignoring
+	 * third-party query filters. Adds "AND ID > n" to the request WordPress
+	 * is about to run; a changed request also stops WordPress from
+	 * rebuilding it for a split query.
+	 *
+	 * @param array|null $posts Short-circuit result so far.
+	 * @param WP_Query   $query Query.
+	 * @return array|null
+	 */
+	public static function apply_after_id( $posts, $query ) {
+		global $wpdb;
+		$after = $query instanceof WP_Query ? (int) $query->get( self::AFTER_ID_VAR ) : 0;
+		if ( null !== $posts || $after <= 0 ) {
+			return $posts;
+		}
+		$count          = 0;
+		$query->request = preg_replace( '/\bWHERE 1=1\b/', 'WHERE 1=1 AND ' . $wpdb->posts . '.ID > ' . $after, (string) $query->request, 1, $count );
+		if ( 1 !== $count ) {
+			// Never return an unrestricted page as if it were the next one.
+			$query->set( self::AFTER_ID_VAR . '_failed', true );
+			return array();
+		}
+		return null;
+	}
+
+	/**
+	 * Validate after_id/offset together.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function check_after_id( $after_id, $offset ) {
+		if ( (int) $after_id < 0 ) {
+			return self::invalid( 'after_id', 'after_id must be >= 0.' );
+		}
+		if ( (int) $after_id > 0 && (int) $offset > 0 ) {
+			return self::invalid( 'after_id', 'Use either after_id or offset, not both.' );
+		}
+		return true;
+	}
+
+	/**
+	 * The after_id that continues a page, or null when nothing follows.
+	 *
+	 * @param WP_Post[] $posts Rows scanned on this page, ID ascending.
+	 * @param bool      $more  Whether rows remain after them.
+	 * @return int|null
+	 */
+	public static function next_after_id( array $posts, $more ) {
+		if ( ! $more || empty( $posts ) ) {
+			return null;
+		}
+		$last = end( $posts );
+		return (int) $last->ID;
+	}
+
+	/**
 	 * Run the inventory query.
 	 *
 	 * @param array $args {
@@ -101,6 +190,7 @@ class AI_Site_Connector_Content_Inventory {
 				'modified_before' => '',
 				'limit'           => self::DEFAULT_LIMIT,
 				'offset'          => 0,
+				'after_id'        => 0,
 				'include_terms'   => true,
 				'include_seo'     => true,
 			)
@@ -135,6 +225,11 @@ class AI_Site_Connector_Content_Inventory {
 		if ( $offset < 0 ) {
 			return self::invalid( 'offset', 'offset must be >= 0.' );
 		}
+		$after_id = (int) $args['after_id'];
+		$keyset   = self::check_after_id( $after_id, $offset );
+		if ( is_wp_error( $keyset ) ) {
+			return $keyset;
+		}
 
 		$date_query = array();
 		foreach ( array(
@@ -162,7 +257,7 @@ class AI_Site_Connector_Content_Inventory {
 		$include_terms = rest_sanitize_boolean( $args['include_terms'] );
 		$include_seo   = rest_sanitize_boolean( $args['include_seo'] );
 
-		$query = new WP_Query(
+		$query = self::id_query(
 			array(
 				'author__in'             => self::author_scope( $types ),
 				'post_type'              => $types,
@@ -177,8 +272,12 @@ class AI_Site_Connector_Content_Inventory {
 				'no_found_rows'          => false,
 				'update_post_meta_cache' => true,
 				'update_post_term_cache' => $include_terms,
-			)
+			),
+			$after_id
 		);
+		if ( is_wp_error( $query ) ) {
+			return $query;
+		}
 
 		// Featured images need post meta even when SEO is omitted. Prime their
 		// attachment objects and meta once instead of fetching each row lazily.
@@ -196,7 +295,9 @@ class AI_Site_Connector_Content_Inventory {
 		}
 
 		$scanned = count( $query->posts );
-		$total   = (int) $query->found_posts;
+		// With after_id, found_posts counts only the rows after it.
+		$total = (int) $query->found_posts;
+		$more  = $after_id > 0 ? $scanned < $total : $offset + $scanned < $total;
 
 		return array(
 			'generated_at'      => gmdate( 'c' ),
@@ -213,7 +314,9 @@ class AI_Site_Connector_Content_Inventory {
 			'omitted_forbidden' => $omitted,
 			'limit'             => $limit,
 			'offset'            => $offset,
-			'next_offset'       => $offset + $scanned < $total ? $offset + $scanned : null,
+			'next_offset'       => $more && 0 === $after_id ? $offset + $scanned : null,
+			'after_id'          => $after_id,
+			'next_after_id'     => self::next_after_id( $query->posts, $more ),
 			'items'             => $items,
 		);
 	}

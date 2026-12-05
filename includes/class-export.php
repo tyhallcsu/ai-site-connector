@@ -31,9 +31,10 @@ class AI_Site_Connector_Export {
 	 * @param array $args {
 	 *   @type int $limit    Max attachments (default 1000, hard cap 5000).
 	 *   @type int $offset   Skip first N.
+	 *   @type int $after_id Resume after this attachment ID (keyset; not with offset).
 	 *   @type bool $include_sha256 Compute SHA-256 of local file (default false; skipped for remote-hosted media).
 	 * }
-	 * @return array
+	 * @return array|WP_Error
 	 */
 	public static function media_manifest( $args = array() ) {
 		$started = microtime( true );
@@ -45,13 +46,19 @@ class AI_Site_Connector_Export {
 				'include_sha256' => false,
 			)
 		);
-		$limit  = max( 1, min( 5000, (int) $args['limit'] ) );
-		$offset = max( 0, (int) $args['offset'] );
+		$limit    = max( 1, min( 5000, (int) $args['limit'] ) );
+		$offset   = max( 0, (int) $args['offset'] );
+		$after_id = isset( $args['after_id'] ) ? (int) $args['after_id'] : 0;
+		$keyset   = AI_Site_Connector_Content_Inventory::check_after_id( $after_id, $offset );
+		if ( is_wp_error( $keyset ) ) {
+			return $keyset;
+		}
 		/** Filter the per-request hash time budget; at most 20 seconds. */
 		$seconds  = max( 0.001, min( 20.0, (float) apply_filters( 'ai_site_connector_media_manifest_time_budget', 20.0 ) ) );
 		$deadline = $started + $seconds;
 
-		$query = new WP_Query(
+		// Keyset paging with after_id (PERF-10).
+		$query = AI_Site_Connector_Content_Inventory::id_query(
 			array(
 				'post_type'      => 'attachment',
 				'post_status'    => 'inherit',
@@ -62,8 +69,12 @@ class AI_Site_Connector_Export {
 				'no_found_rows'  => false,
 				'suppress_filters' => true,
 				'ignore_sticky_posts' => true,
-			)
+			),
+			$after_id
 		);
+		if ( is_wp_error( $query ) ) {
+			return $query;
+		}
 
 		$items   = array();
 		$omitted = 0;
@@ -88,7 +99,9 @@ class AI_Site_Connector_Export {
 			$items[] = $item;
 			++$scanned;
 		}
-		$total   = (int) $query->found_posts;
+		// With after_id, found_posts counts only the attachments after it.
+		$total = (int) $query->found_posts;
+		$more  = $after_id > 0 ? $scanned < $total : $offset + $scanned < $total;
 
 		return array(
 			'generated_at'      => gmdate( 'c' ),
@@ -98,7 +111,10 @@ class AI_Site_Connector_Export {
 			'omitted_forbidden' => $omitted,
 			'limit'             => $limit,
 			'offset'            => $offset,
-			'next_offset'       => $offset + $scanned < $total ? $offset + $scanned : null,
+			'next_offset'       => $more && 0 === $after_id ? $offset + $scanned : null,
+			'after_id'          => $after_id,
+			// Attachments processed so far; a time-budget stop resumes at the unfinished one.
+			'next_after_id'     => 0 === $scanned && $more && $after_id > 0 ? $after_id : AI_Site_Connector_Content_Inventory::next_after_id( array_slice( $query->posts, 0, $scanned ), $more ),
 			'time_budget_exhausted' => $time_exhausted,
 			'items'             => $items,
 		);

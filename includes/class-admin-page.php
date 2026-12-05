@@ -390,24 +390,64 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Parse the datetime-local input. Returns:
+	 * Parse the datetime-local input. The browser sends a wall-clock time
+	 * with no offset ("2030-06-01T17:00"), which the admin typed in the
+	 * site's timezone, so it is read in wp_timezone() rather than PHP's
+	 * default (WordPress forces UTC). Returns:
 	 *   - null     if blank (no expiry — current behavior)
 	 *   - int      Unix timestamp if valid
 	 *   - WP_Error if invalid or in the past
+	 *
+	 * @param string            $raw Raw input.
+	 * @param DateTimeZone|null $tz  Timezone; defaults to wp_timezone().
+	 * @param int|null          $now Current Unix time; defaults to time().
+	 * @return int|null|WP_Error
 	 */
-	private static function parse_expires_input( $raw ) {
+	public static function parse_expires_input( $raw, $tz = null, $now = null ) {
 		$raw = trim( (string) $raw );
 		if ( '' === $raw ) {
 			return null;
 		}
-		$ts = strtotime( $raw );
+		if ( ! $tz instanceof DateTimeZone ) {
+			$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		}
+		$ts = false;
+		foreach ( array( '!Y-m-d\TH:i', '!Y-m-d\TH:i:s', '!Y-m-d H:i', '!Y-m-d H:i:s', '!Y-m-d' ) as $format ) {
+			$dt = DateTimeImmutable::createFromFormat( $format, $raw, $tz );
+			if ( $dt instanceof DateTimeImmutable && $dt->format( substr( $format, 1 ) ) === $raw ) {
+				$ts = $dt->getTimestamp();
+				break;
+			}
+		}
+		if ( false === $ts ) {
+			// Anything else (an explicit offset, "+1 week") still resolves
+			// relative to the site timezone.
+			try {
+				$ts = ( new DateTimeImmutable( $raw, $tz ) )->getTimestamp();
+			} catch ( Exception $e ) {
+				$ts = false;
+			}
+		}
 		if ( false === $ts ) {
 			return new WP_Error( 'invalid_expires', __( 'Expiration date is not a valid date/time.', 'ai-site-connector' ) );
 		}
-		if ( $ts <= time() ) {
+		if ( $ts <= ( null === $now ? time() : (int) $now ) ) {
 			return new WP_Error( 'invalid_expires', __( 'Expiration date must be in the future.', 'ai-site-connector' ) );
 		}
 		return $ts;
+	}
+
+	/**
+	 * Human label for the site timezone, shown next to the expiry field.
+	 *
+	 * @return string e.g. "America/Denver" or "UTC+05:30".
+	 */
+	private static function site_timezone_label() {
+		$name = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : 'UTC';
+		if ( preg_match( '/^[+-]\d{2}:\d{2}$/', $name ) ) {
+			$name = 'UTC' . $name;
+		}
+		return $name;
 	}
 
 	/**
@@ -1005,8 +1045,14 @@ class AI_Site_Connector_Admin_Page {
 						<td><input type="text" id="ai_app_name" name="ai_app_name" value="<?php echo esc_attr( AI_Site_Connector_Application_Passwords::suggested_name() ); ?>" class="regular-text" required /></td></tr>
 					<tr><th><label for="ai_expires_at"><?php esc_html_e( 'Expires (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="" />
-							<p class="description"><?php esc_html_e( 'When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry.', 'ai-site-connector' ); ?></p>
+							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="" aria-describedby="ai_expires_at_tz" />
+							<span id="ai_expires_at_tz" class="asc-expires-tz">
+								<?php
+								/* translators: %s: site timezone name, e.g. America/Denver. */
+								echo esc_html( sprintf( __( 'Site time (%s)', 'ai-site-connector' ), self::site_timezone_label() ) );
+								?>
+							</span>
+							<p class="description"><?php esc_html_e( 'Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><label for="ai_ip_allowlist"><?php esc_html_e( 'IP allowlist (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>

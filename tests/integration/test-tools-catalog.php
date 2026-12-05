@@ -21,3 +21,83 @@ asc_it(
 		}
 	}
 );
+
+/**
+ * tools/list as the current user, keyed by tool name.
+ *
+ * @return array
+ */
+function asc_it_listed_tools() {
+	$res   = asc_it_mcp( 'tools/list' );
+	$tools = array();
+	foreach ( $res['result']['tools'] as $tool ) {
+		$tools[ $tool['name'] ] = $tool;
+	}
+	return $tools;
+}
+
+asc_it(
+	'mcp tools/list: tools the caller cannot use are flagged, dry-run-only tools say so, and hiding them is opt-in (API-19)',
+	function () {
+		$admin = asc_it_listed_tools();
+		asc_assert_same( true, $admin['wp_self_test']['_meta']['ai-site-connector/allowed'], 'admin self-test allowed' );
+		asc_assert( 0 !== strpos( $admin['wp_self_test']['description'], 'UNAVAILABLE' ), 'admin self-test flagged' );
+
+		$editor = asc_it_user( 'editor' );
+		try {
+			asc_it_as_user(
+				$editor,
+				function () {
+					$tools = asc_it_listed_tools();
+					// Admin-only route: refused by the WordPress capability check.
+					asc_assert_same( false, $tools['wp_self_test']['_meta']['ai-site-connector/allowed'], 'editor self-test flag' );
+					asc_assert_same( 'wp_cap', $tools['wp_self_test']['_meta']['ai-site-connector/reason'], 'editor self-test reason' );
+					asc_assert_same( 0, strpos( $tools['wp_self_test']['description'], 'UNAVAILABLE' ), 'editor self-test description' );
+					// Permission off by default: refused by the tool gate.
+					asc_assert_same( false, $tools['wp_create_post']['_meta']['ai-site-connector/allowed'], 'create_post flag' );
+					asc_assert_same( 'write_content:whitelist_off', $tools['wp_create_post']['_meta']['ai-site-connector/reason'], 'create_post reason' );
+					// Dry runs still work without write_content.
+					asc_assert_same( true, $tools['wp_update_content']['_meta']['ai-site-connector/allowed'], 'update_content allowed' );
+					asc_assert_same( true, $tools['wp_update_content']['_meta']['ai-site-connector/dry_run_only'], 'update_content dry_run_only' );
+					asc_assert_same( 0, strpos( $tools['wp_update_content']['description'], 'DRY RUNS ONLY' ), 'update_content description' );
+					asc_assert_same( true, $tools['wp_list_posts']['_meta']['ai-site-connector/allowed'], 'list_posts allowed' );
+					asc_assert_same( true, $tools['wp_whoami']['_meta']['ai-site-connector/allowed'], 'whoami allowed' );
+
+					// The flag predicts the real outcome.
+					asc_assert( asc_it_mcp_call( 'wp_self_test' )['is_error'], 'flagged self-test was not refused' );
+					asc_assert( ! asc_it_mcp_call( 'wp_whoami' )['is_error'], 'allowed whoami was refused' );
+
+					// Opt-in: hide what cannot be used; tools/call still knows the tool.
+					$hidden = asc_it_with_filter(
+						'ai_site_connector_mcp_list_unavailable_tools',
+						'__return_false',
+						function () {
+							return asc_it_listed_tools();
+						}
+					);
+					asc_assert( ! isset( $hidden['wp_self_test'] ) && ! isset( $hidden['wp_create_post'] ), 'unavailable tools still listed' );
+					asc_assert( isset( $hidden['wp_update_content'], $hidden['wp_list_posts'] ), 'usable tools were hidden' );
+					$call = asc_it_mcp( 'tools/call', array( 'name' => 'wp_self_test', 'arguments' => (object) array() ) );
+					asc_assert( ! isset( $call['error'] ) && ! empty( $call['result']['isError'] ), 'hidden tool became unknown to tools/call' );
+				}
+			);
+		} finally {
+			asc_it_delete_user( $editor );
+		}
+
+		$subscriber = asc_it_user( 'subscriber' );
+		try {
+			asc_it_as_user(
+				$subscriber,
+				function () {
+					$tools = asc_it_listed_tools();
+					asc_assert_same( false, $tools['wp_list_posts']['_meta']['ai-site-connector/allowed'], 'subscriber list_posts' );
+					asc_assert_same( false, $tools['wp_update_content']['_meta']['ai-site-connector/allowed'], 'subscriber update_content (no edit_posts)' );
+					asc_assert_same( true, $tools['wp_health']['_meta']['ai-site-connector/allowed'], 'subscriber health' );
+				}
+			);
+		} finally {
+			asc_it_delete_user( $subscriber );
+		}
+	}
+);

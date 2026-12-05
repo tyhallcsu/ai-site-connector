@@ -1603,6 +1603,73 @@ class AI_Site_Connector_REST_Controller {
 		return true;
 	}
 
+	/**
+	 * Whether the current user can use a tool right now, and why not (API-19).
+	 * Checks the WordPress capability of the tool's route (its own
+	 * permission callback) and every tool permission it needs. A dry-run
+	 * tool whose write permission is off is still usable for dry runs.
+	 *
+	 * @param array $tool       Catalog entry, or an MCP core tool (no route).
+	 * @return array { allowed: bool, reason: string ('' when allowed), dry_run_only: bool }
+	 */
+	public static function tool_access( array $tool ) {
+		$result = array(
+			'allowed'      => true,
+			'reason'       => '',
+			'dry_run_only' => false,
+		);
+		if ( AI_Site_Connector_Permissions::is_disabled() ) {
+			return array_merge( $result, array( 'allowed' => false, 'reason' => 'connector_disabled' ) );
+		}
+		if ( ! empty( $tool['route'] ) && ! self::route_permitted( (string) $tool['method'], (string) $tool['route'] ) ) {
+			return array_merge( $result, array( 'allowed' => false, 'reason' => 'wp_cap' ) );
+		}
+		$perms = array_merge( array( (string) $tool['permission'] ), isset( $tool['extra_permissions'] ) ? (array) $tool['extra_permissions'] : array() );
+		foreach ( array_filter( $perms ) as $perm ) {
+			if ( AI_Site_Connector_Permissions::can( $perm ) ) {
+				continue;
+			}
+			$reason = AI_Site_Connector_Permissions::gate_reason( $perm );
+			$reason = 'allowed' === $reason ? 'filter_override' : $reason;
+			if ( ! empty( $tool['supports_dry_run'] ) && 'wp_cap' !== $reason ) {
+				// Dry runs never need the write permission (see route_content_update).
+				$result['dry_run_only'] = true;
+				$result['reason']       = $perm . ':' . $reason;
+				continue;
+			}
+			return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason ) );
+		}
+		return $result;
+	}
+
+	/**
+	 * Whether the current user passes the permission callback of one of
+	 * this plugin's routes.
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $route  Catalog route, e.g. /content/snapshots/<id>.
+	 * @return bool
+	 */
+	private static function route_permitted( $method, $route ) {
+		$path = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . preg_replace( '/<[a-z_]+>/', '1', $route );
+		foreach ( rest_get_server()->get_routes() as $pattern => $handlers ) {
+			if ( ! preg_match( '@^' . $pattern . '$@i', $path ) ) {
+				continue;
+			}
+			foreach ( $handlers as $handler ) {
+				if ( empty( $handler['methods'][ $method ] ) ) {
+					continue;
+				}
+				if ( empty( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
+					return true;
+				}
+				$ok = call_user_func( $handler['permission_callback'], new WP_REST_Request( $method, $path ) );
+				return true === $ok;
+			}
+		}
+		return false;
+	}
+
 	public static function route_site_report( WP_REST_Request $request ) {
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
 		if ( is_wp_error( $check ) ) {

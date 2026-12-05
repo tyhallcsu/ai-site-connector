@@ -230,10 +230,62 @@ class AI_Site_Connector_MCP_Server {
 	 */
 	private static function tools_descriptors() {
 		$tools = array();
+		$check = function_exists( 'rest_get_server' ) && class_exists( 'AI_Site_Connector_Permissions' );
+		/**
+		 * Whether tools/list includes tools the caller cannot use. They are
+		 * listed by default, flagged in _meta and in their description
+		 * (API-19); return false to omit them. tools/call is unaffected.
+		 *
+		 * @param bool $list Default true.
+		 */
+		$list_unavailable = $check ? (bool) apply_filters( 'ai_site_connector_mcp_list_unavailable_tools', true ) : true;
 		foreach ( self::tool_definitions() as $def ) {
-			$tools[] = self::descriptor_for( $def );
+			$descriptor = self::descriptor_for( $def );
+			if ( $check ) {
+				$access = self::access( $def );
+				if ( ! $access['allowed'] && ! $list_unavailable ) {
+					continue;
+				}
+				$descriptor = self::flag_access( $descriptor, $access );
+			}
+			$tools[] = $descriptor;
 		}
 		return $tools;
+	}
+
+	/**
+	 * Whether the caller can use a tool now (same rules as GET /tools).
+	 *
+	 * @param array $def Entry of tool_definitions().
+	 * @return array See AI_Site_Connector_REST_Controller::tool_access().
+	 */
+	private static function access( array $def ) {
+		if ( ! empty( $def['catalog'] ) ) {
+			return AI_Site_Connector_REST_Controller::tool_access( $def['catalog'] );
+		}
+		return AI_Site_Connector_REST_Controller::tool_access( array( 'permission' => $def['permission'] ) );
+	}
+
+	/**
+	 * Tell the agent up front that a tool will be refused, or only dry-run,
+	 * so it does not spend calls discovering it: in the description (what
+	 * models read) and machine-readably in _meta.
+	 *
+	 * @param array $descriptor tools/list entry.
+	 * @param array $access     Result of access().
+	 * @return array
+	 */
+	private static function flag_access( array $descriptor, array $access ) {
+		$descriptor['_meta'] = array( 'ai-site-connector/allowed' => (bool) $access['allowed'] );
+		if ( ! $access['allowed'] ) {
+			$descriptor['_meta']['ai-site-connector/reason'] = $access['reason'];
+			$descriptor['description']                       = sprintf( 'UNAVAILABLE to this credential (%s); calls will be refused. ', $access['reason'] ) . $descriptor['description'];
+		} elseif ( $access['dry_run_only'] ) {
+			$descriptor['_meta']['ai-site-connector/dry_run_only'] = true;
+			$descriptor['_meta']['ai-site-connector/reason']       = $access['reason'];
+			$descriptor['description']                             = sprintf( 'DRY RUNS ONLY for this credential (%s); dry_run=false will be refused. ', $access['reason'] ) . $descriptor['description'];
+		}
+		return $descriptor;
 	}
 
 	/**

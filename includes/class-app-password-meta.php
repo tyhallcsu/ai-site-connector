@@ -19,7 +19,7 @@
  *       'expires_at'     => 1735689600,                 // unix ts, nullable
  *       'created_by'     => 7,                          // admin user id who minted
  *       'reminder_sent'  => false,                      // expiry reminder flag
- *       'usage_counters' => [ 'YYYY-MM-DD' => [ 'requests' => N, 'errors' => N, 'by_route' => [...] ] ],
+ *       'usage_counters' => [ 'YYYY-MM-DD' => [ 'requests' => N, 'errors' => N, 'by_route' => [...], 'by_tool' => [...] ] ],
  *     ],
  *   ]
  *
@@ -307,8 +307,9 @@ class AI_Site_Connector_App_Password_Meta {
 	 * @param int            $requests Requests to add.
 	 * @param int            $errors   Of which failed (4xx/5xx).
 	 * @param array<string,int> $by_route Route => requests to add (routes are canonicalized).
+	 * @param array<string,int> $by_tool  MCP tool name => calls to add.
 	 */
-	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array() ) {
+	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array(), array $by_tool = array() ) {
 		$user_id  = (int) $user_id;
 		$uuid     = (string) $uuid;
 		$requests = max( 0, (int) $requests );
@@ -341,6 +342,15 @@ class AI_Site_Connector_App_Password_Meta {
 					$extras['usage_counters'][ $day ]['by_route'][ $route_key ] = 0;
 				}
 				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] += (int) $hits;
+			}
+			foreach ( $by_tool as $tool => $hits ) {
+				if ( ! is_string( $tool ) || ! preg_match( '/^[a-zA-Z0-9_.-]{1,128}$/D', $tool ) || (int) $hits <= 0 ) {
+					continue;
+				}
+				if ( ! isset( $extras['usage_counters'][ $day ]['by_tool'][ $tool ] ) ) {
+					$extras['usage_counters'][ $day ]['by_tool'][ $tool ] = 0;
+				}
+				$extras['usage_counters'][ $day ]['by_tool'][ $tool ] += (int) $hits;
 			}
 			self::set_extras( $user_id, $uuid, $extras );
 		} finally {

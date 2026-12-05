@@ -47,3 +47,33 @@ asc_it(
 		}
 	}
 );
+
+
+asc_it(
+	'usage counters: MCP dispatch attributes tools to the authenticated credential (FEAT-19)',
+	function () {
+		$user = asc_it_user( 'administrator' );
+		$uuid = 'asc-it-mcp-usage-' . wp_generate_password( 8, false );
+		try {
+			asc_it_as_user(
+				$user,
+				function () use ( $uuid ) {
+					AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => $uuid ) );
+					asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_posts', 'arguments' => (object) array() ) );
+					asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_posts', 'arguments' => (object) array() ) );
+					asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_pages', 'arguments' => (object) array() ) );
+					asc_it_mcp( 'ping' );
+					AI_Site_Connector_Usage_Tracker::flush_buffer();
+				}
+			);
+			$rollup = AI_Site_Connector_Usage_Tracker::rollup_for( $user, $uuid );
+			asc_assert_same( array( 'wp_list_posts' => 2, 'wp_list_pages' => 1 ), $rollup['by_tool'], 'MCP tool counts' );
+			asc_assert_same( 4, $rollup['by_route'][ '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ], 'outer MCP route remains counted' );
+		} finally {
+			AI_Site_Connector_Usage_Tracker::flush_buffer();
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Meta::delete_extras( $user, $uuid );
+			asc_it_delete_user( $user );
+		}
+	}
+);

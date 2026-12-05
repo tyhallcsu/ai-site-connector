@@ -39,6 +39,8 @@ class UsageTrackerTest extends TestCase {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-usage-tracker.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		$GLOBALS['asc_ut_user_meta']        = array();
 		$GLOBALS['asc_ut_user_meta_writes'] = 0;
 	}
@@ -46,6 +48,7 @@ class UsageTrackerTest extends TestCase {
 	protected function tearDown(): void {
 		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'], $GLOBALS['wpdb'] );
 		$this->set_buffer( array() );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
 	}
 
@@ -109,6 +112,71 @@ class UsageTrackerTest extends TestCase {
 		// Flushing again adds nothing.
 		\AI_Site_Connector_Usage_Tracker::flush_buffer();
 		$this->assertSame( 1, $GLOBALS['asc_ut_user_meta_writes'] );
+	}
+
+	private function load_mcp_catalog(): void {
+		foreach ( array( 'permissions', 'content-inventory', 'media-audit', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+	}
+
+	private function mcp_request( $name, $method = 'tools/call' ): \WP_REST_Request {
+		$request = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$request->set_body( json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => array( 'name' => $name, 'arguments' => array( 'secret' => 'TEST_FAKE_KEY' ) ) ) ) );
+		return $request;
+	}
+
+	public function test_mcp_tools_are_counted_separately_without_changing_route_totals(): void {
+		$this->load_mcp_catalog();
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
+		$response = new \WP_REST_Response( array(), 200 );
+		foreach ( array( 'wp_list_posts', 'wp_list_posts', 'wp_get_post' ) as $name ) {
+			$this->assertSame( $response, \AI_Site_Connector_Usage_Tracker::observe_request( $response, array(), $this->mcp_request( $name ) ) );
+		}
+		\AI_Site_Connector_Usage_Tracker::flush_buffer();
+		$day = $this->today();
+		$this->assertSame( 1, $GLOBALS['asc_ut_user_meta_writes'] );
+		$this->assertSame( 3, $day['requests'] );
+		$this->assertSame( array( '/ai-site-connector/v1/mcp' => 3 ), $day['by_route'] );
+		$this->assertSame( array( 'wp_list_posts' => 2, 'wp_get_post' => 1 ), $day['by_tool'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', json_encode( $day ) );
+		$this->assertSame( $day['by_tool'], \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID )['by_tool'] );
+	}
+
+	public function test_only_known_mcp_tool_requests_create_tool_counters(): void {
+		$this->load_mcp_catalog();
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
+		$other_route = $this->mcp_request( 'wp_get_post' );
+		$other_route->route = '/wp/v2/posts';
+		$notification = $this->mcp_request( 'wp_get_post' );
+		$notification->set_body( '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"wp_get_post"}}' );
+		$malformed = $this->mcp_request( 'wp_get_post' );
+		$malformed->set_body( '{invalid json' );
+		$invalid_version = $this->mcp_request( 'wp_get_post' );
+		$invalid_version->set_body( '{"jsonrpc":"1.0","id":1,"method":"tools/call","params":{"name":"wp_get_post"}}' );
+		foreach ( array( $other_route, $notification, $malformed, $invalid_version, $this->mcp_request( 'wp_get_post', 'tools/list' ), $this->mcp_request( 'TEST_FAKE_KEY' ), $this->mcp_request( array( 'wp_get_post' ) ) ) as $request ) {
+			\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $request );
+		}
+		$upper = $this->mcp_request( 'wp_get_post' );
+		$upper->route = '/AI-Site-Connector/v1/MCP/';
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $upper );
+		\AI_Site_Connector_Usage_Tracker::flush_buffer();
+		$this->assertSame( 8, $this->today()['requests'] );
+		$this->assertSame( array( 'wp_get_post' => 1 ), $this->today()['by_tool'] );
+	}
+
+	public function test_tool_counters_accumulate_onto_legacy_days_and_rollup_keeps_all_tools(): void {
+		$day = gmdate( 'Y-m-d' );
+		\AI_Site_Connector_App_Password_Meta::set_extras( 7, self::UUID, array( 'usage_counters' => array( $day => array( 'requests' => 3, 'errors' => 0, 'by_route' => array( '/mcp' => 3 ) ) ) ) );
+		$tools = array( 'wp_health' => 7, 'wp_list_posts' => 6, 'wp_get_post' => 5, 'wp_list_pages' => 4, 'wp_list_media' => 3, 'wp_export_bundle' => 2 );
+		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 27, 0, array( '/mcp' => 27 ), $tools );
+		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 1, 0, array( '/mcp' => 1 ), array( 'wp_health' => 1 ) );
+		$tools['wp_health']++;
+		$rollup = \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID );
+		$this->assertSame( 31, $rollup['requests'] );
+		$this->assertSame( $tools, $rollup['by_tool'] );
 	}
 
 	public function test_the_write_happens_inside_a_named_lock(): void {

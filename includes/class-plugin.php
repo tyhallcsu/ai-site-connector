@@ -219,16 +219,18 @@ class AI_Site_Connector_Plugin {
 
 	/**
 	 * Why Application Passwords are unavailable, when the cause can be
-	 * confirmed (#133). Today that is Wordfence's "Disable WordPress
-	 * application passwords" option (loginSec_disableApplicationPasswords),
-	 * which hooks wp_is_application_passwords_available to false. Brute
-	 * Force Protection alone is never reported as the cause. Returns null
-	 * when passwords are available or the cause is unknown.
+	 * confirmed (#133, COMPAT-05). Only an enabled setting in a loaded
+	 * plugin is attributed; plugin presence alone is not a diagnosis.
+	 * Returns null when passwords are available or the cause is unknown.
 	 *
+	 * @param WP_User|null $user Optional target for per-user restrictions.
 	 * @return array{source:string, message:string, fix:string, settings_url:string, doc_url:string}|null
 	 */
-	public static function app_passwords_blocker() {
+	public static function app_passwords_blocker( $user = null ) {
 		if ( self::app_passwords_available() ) {
+			if ( $user instanceof WP_User && function_exists( 'wp_is_application_passwords_available_for_user' ) && ! wp_is_application_passwords_available_for_user( $user ) ) {
+				return self::solid_app_passwords_blocker( $user );
+			}
 			return null;
 		}
 		if ( class_exists( 'wfConfig' ) && is_callable( array( 'wfConfig', 'get' ) ) && wfConfig::get( 'loginSec_disableApplicationPasswords' ) ) {
@@ -240,7 +242,104 @@ class AI_Site_Connector_Plugin {
 				'doc_url'      => 'https://www.wordfence.com/help/firewall/brute-force/#disable-wordpress-application-passwords',
 			);
 		}
+		if ( '1' === (string) self::aios_setting( 'aiowps_disable_application_password' ) ) {
+			return array(
+				'source'       => 'aios',
+				'message'      => __( 'All-In-One Security (AIOS) is blocking Application Passwords: "Disable application password" is enabled.', 'ai-site-connector' ),
+				'fix'          => __( 'In AIOS → User Security → Additional settings, turn off "Disable application password", save, then reload this page.', 'ai-site-connector' ),
+				'settings_url' => admin_url( 'admin.php?page=aiowpsec_usersec&tab=additional' ),
+				'doc_url'      => 'https://wordpress.org/plugins/all-in-one-wp-security-and-firewall/',
+			);
+		}
 		return null;
+	}
+
+	/** Confirm Solid Security's actual user-group match, not just its presence. */
+	private static function solid_app_passwords_blocker( WP_User $user ) {
+		if ( ! is_callable( array( 'ITSEC_Modules', 'is_active' ) ) || ! ITSEC_Modules::is_active( 'two-factor' )
+			|| ! is_callable( array( 'ITSEC_Modules', 'get_setting' ) ) || ! is_callable( array( 'ITSEC_Modules', 'get_container' ) )
+			|| ! is_callable( array( 'iThemesSecurity\\User_Groups\\Match_Target', 'for_user' ) ) ) {
+			return null;
+		}
+		$container = ITSEC_Modules::get_container();
+		if ( ! is_object( $container ) || ! is_callable( array( $container, 'get' ) ) ) {
+			return null;
+		}
+		$matcher = $container->get( 'iThemesSecurity\\User_Groups\\Matcher' );
+		if ( ! is_object( $matcher ) || ! is_callable( array( $matcher, 'matches' ) )
+			|| $matcher->matches( \iThemesSecurity\User_Groups\Match_Target::for_user( $user ), ITSEC_Modules::get_setting( 'two-factor', 'application_passwords_group' ) ) ) {
+			return null;
+		}
+		return array(
+			'source'       => 'solid_security',
+			'message'      => __( 'Solid Security is blocking Application Passwords for this user: the user is outside the allowed Application Passwords group.', 'ai-site-connector' ),
+			'fix'          => __( 'In Security → Settings → User Groups, enable "Application Passwords" for a group containing the connector user, then retry.', 'ai-site-connector' ),
+			'settings_url' => admin_url( 'admin.php?page=itsec' ),
+			'doc_url'      => 'https://wordpress.org/plugins/better-wp-security/',
+		);
+	}
+
+	/**
+	 * Enabled REST restrictions, with their actual scope and remediation.
+	 *
+	 * These settings can permit authenticated requests, so their presence
+	 * must never be treated as proof that the connector cannot sign in.
+	 *
+	 * @return array[]
+	 */
+	public static function rest_api_restrictions() {
+		$restrictions = array();
+		if ( is_callable( array( 'SG_Security\\Options_Service\\Options_Service', 'is_enabled' ) ) && \SG_Security\Options_Service\Options_Service::is_enabled( 'rest_user_enumeration' ) ) {
+			$restrictions[] = array(
+				'source'       => 'siteground_security',
+				'message'      => __( 'SiteGround Security Optimizer has "User Enumeration Protection" enabled. It restricts unauthenticated /wp/v2/users and numeric user routes; authenticated requests and /wp/v2/users/me are exempt.', 'ai-site-connector' ),
+				'fix'          => __( 'For intentionally public user routes, review Security Optimizer → Site Security → User Enumeration Protection. This setting does not need to be disabled for an authenticated connector.', 'ai-site-connector' ),
+				'settings_url' => admin_url( 'admin.php?page=site-security' ),
+			);
+		}
+		if ( is_callable( array( 'ITSEC_Modules', 'is_active' ) ) && is_callable( array( 'ITSEC_Modules', 'get_setting' ) ) && ITSEC_Modules::is_active( 'wordpress-tweaks' ) && 'restrict-access' === ITSEC_Modules::get_setting( 'wordpress-tweaks', 'rest_api' ) ) {
+			$restrictions[] = array(
+				'source'       => 'solid_security',
+				'message'      => __( 'Solid Security (formerly iThemes Security) restricts REST API access through WordPress Tweaks. Access depends on the requested route and the authenticated user capabilities.', 'ai-site-connector' ),
+				'fix'          => __( 'In Security → Settings → Advanced → WordPress Tweaks → REST API, select "Default Access" if the connector route is denied by this restriction.', 'ai-site-connector' ),
+				'settings_url' => admin_url( 'admin.php?page=itsec' ),
+			);
+		}
+		if ( '1' === (string) self::aios_setting( 'aiowps_disallow_unauthorized_rest_requests' ) ) {
+			$restrictions[] = array(
+				'source'       => 'aios',
+				'message'      => __( 'All-In-One Security (AIOS) has "Disallow unauthorized REST requests" enabled. Allowed authenticated roles and whitelisted routes can still connect.', 'ai-site-connector' ),
+				'fix'          => __( 'In AIOS → Firewall → PHP rules → WP REST API, allow the connector user role under "User roles allowed access when logged in", review the route whitelist, or turn off "Disallow unauthorized REST requests".', 'ai-site-connector' ),
+				'settings_url' => admin_url( 'admin.php?page=aiowpsec_firewall&tab=php-rules' ),
+			);
+		}
+		if ( class_exists( 'Disable_REST_API' ) ) {
+			$options = get_option( 'disable_rest_api_options', array() );
+			$rules   = isset( $options['roles'] ) && is_array( $options['roles'] ) ? $options['roles'] : array();
+			$limited = isset( $options['default_allow'] ) && ! $options['default_allow'];
+			foreach ( $rules as $rule ) {
+				if ( isset( $rule['default_allow'] ) && ! $rule['default_allow'] ) {
+					$limited = true;
+				}
+			}
+			if ( $limited && ! apply_filters( 'dra_allow_rest_api', false ) ) {
+				$restrictions[] = array(
+					'source'       => 'disable_rest_api',
+					'message'      => __( 'Disable REST API has access restrictions for one or more user roles. Its default anonymous restriction does not prevent allowed authenticated roles from connecting.', 'ai-site-connector' ),
+					'fix'          => __( 'In Settings → Disable REST API, select the connector user role and choose "Allow Full REST API Access" or allow its required routes, including /wp/v2/users/me and ai-site-connector/v1 routes.', 'ai-site-connector' ),
+					'settings_url' => admin_url( 'options-general.php?page=disable_rest_api_settings' ),
+				);
+			}
+		}
+		return $restrictions;
+	}
+
+	/** Read AIOS runtime configuration only when the plugin is loaded. */
+	private static function aios_setting( $key ) {
+		global $aio_wp_security;
+		return isset( $aio_wp_security->configs ) && is_callable( array( $aio_wp_security->configs, 'get_value' ) )
+			? $aio_wp_security->configs->get_value( $key )
+			: null;
 	}
 
 	public static function app_passwords_available() {
@@ -254,7 +353,8 @@ class AI_Site_Connector_Plugin {
 			rest_url( 'wp/v2' ),
 			array(
 				'timeout'   => 5,
-				'sslverify' => false,
+				// Same explicit TLS override as the credentialed diagnostics probe.
+				'sslverify' => (bool) apply_filters( 'ai_site_connector_loopback_sslverify', true ),
 			)
 		);
 		if ( is_wp_error( $response ) ) {

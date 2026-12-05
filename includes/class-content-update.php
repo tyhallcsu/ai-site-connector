@@ -42,6 +42,12 @@ class AI_Site_Connector_Content_Update {
 
 	const MAX_SITE_SNAPSHOTS = 100; // Includes protected recovery snapshots.
 	const SNAPSHOT_TTL_DAYS  = 30;
+	const LOCK_WAIT          = 5;   // Seconds to wait for the snapshot lock (SEC2-11).
+	const LOCK_TTL           = 120; // Seconds before an option-based lock counts as abandoned.
+	const LOCK_OPTION        = 'ai_site_connector_snaplock';
+
+	/** Token of the option-based lock this request holds ('' = none / GET_LOCK). */
+	private static $lock_token = '';
 
 	const INDEX_META      = '_ai_site_connector_snapshot';
 	const OPTION_PREFIX   = 'ai_site_connector_snapshot_';
@@ -1088,13 +1094,59 @@ class AI_Site_Connector_Content_Update {
 		return 'ai_site_connector_snapshots_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ':' . $wpdb->options );
 	}
 
+	/**
+	 * Take the site snapshot lock, waiting up to LOCK_WAIT seconds (SEC2-11).
+	 *
+	 * MySQL/MariaDB: a named GET_LOCK (released with the connection). Where
+	 * GET_LOCK is unavailable (the SQLite integration used by Playground and
+	 * some dev hosts returns NULL), an option row inserted with INSERT IGNORE
+	 * acts as the lock; it carries an expiry so a crashed request cannot hold
+	 * it for longer than LOCK_TTL seconds.
+	 *
+	 * @return bool
+	 */
 	private static function lock_snapshots() {
 		global $wpdb;
-		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', self::snapshot_lock_name() ) );
+		self::$lock_token = '';
+		$wait             = max( 0, (int) apply_filters( 'ai_site_connector_snapshot_lock_wait', self::LOCK_WAIT ) );
+		$got              = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::snapshot_lock_name(), $wait ) );
+		if ( null !== $got ) {
+			return '1' === (string) $got;
+		}
+		// No named locks on this database: fall back to an option row.
+		// Bounded: one attempt per 200 ms of the wait, plus a stale-lock retry.
+		$attempts = $wait * 5 + 2;
+		for ( $i = 0; $i < $attempts; $i++ ) {
+			$token = ( time() + self::LOCK_TTL ) . ':' . wp_generate_password( 12, false, false );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", self::LOCK_OPTION, $token ) );
+			if ( 1 === (int) $inserted ) {
+				self::$lock_token = $token;
+				return true;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$held = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
+			if ( '' !== $held && (int) strtok( $held, ':' ) < time() ) {
+				// Expired: its holder died. Remove exactly that row and retry.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::LOCK_OPTION, $held ) );
+				continue;
+			}
+			if ( $i + 1 < $attempts ) {
+				usleep( 200000 );
+			}
+		}
+		return false;
 	}
 
 	private static function unlock_snapshots() {
 		global $wpdb;
+		if ( '' !== self::$lock_token ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::LOCK_OPTION, self::$lock_token ) );
+			self::$lock_token = '';
+			return;
+		}
 		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::snapshot_lock_name() ) );
 	}
 

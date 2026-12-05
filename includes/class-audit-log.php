@@ -24,7 +24,10 @@ class AI_Site_Connector_Audit_Log {
 	const STATUS_INFO    = 'info';
 
 	public static function register_hooks() {
-		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_upgrade' ) );
+		// Priority 20: the plugin boots from plugins_loaded at 10, and WordPress
+		// does not run a callback added to the priority that is executing, so
+		// at 10 the schema upgrade never ran after an in-place plugin update.
+		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_upgrade' ), 20 );
 		add_action( self::CRON_HOOK, array( __CLASS__, 'prune' ) );
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_schedule_cron' ) );
 	}
@@ -487,7 +490,7 @@ class AI_Site_Connector_Audit_Log {
 		if ( false === $fh ) {
 			return '';
 		}
-		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'app_password_uuid', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message' ), ',', '"', '' );
+		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message', 'app_password_uuid' ), ',', '"', '' );
 		foreach ( $rows as $r ) {
 			fputcsv(
 				$fh,
@@ -498,7 +501,6 @@ class AI_Site_Connector_Audit_Log {
 					$r->tool,
 					$r->status,
 					$r->actor_user_id,
-					isset( $r->app_password_uuid ) ? $r->app_password_uuid : '',
 					$r->target_type,
 					$r->target_id,
 					$r->target_user_id,
@@ -506,6 +508,7 @@ class AI_Site_Connector_Audit_Log {
 					$r->user_agent,
 					$r->summary,
 					$r->message,
+					isset( $r->app_password_uuid ) ? $r->app_password_uuid : '',
 				) ),
 				',',
 				'"',

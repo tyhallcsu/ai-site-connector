@@ -110,7 +110,9 @@ asc_it(
 			$header = fgetcsv( $fh, 0, ',', '"', '' );
 			$row    = fgetcsv( $fh, 0, ',', '"', '' );
 			fclose( $fh );
-			asc_assert_same( 13, count( $header ), 'CSV header' );
+			// app_password_uuid (SEC-30) is appended, so older columns keep their positions.
+			asc_assert_same( 14, count( $header ), 'CSV header' );
+			asc_assert_same( 'app_password_uuid', $header[13], 'new column is last' );
 			asc_assert_same( count( $header ), count( $row ), 'CSV row width' );
 			asc_assert_same( $message, $row[12], 'slashes, quotes, commas and newlines must round-trip' );
 		} finally {
@@ -195,5 +197,17 @@ asc_it(
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( "DELETE FROM {$table} WHERE action LIKE 'asc\\_it\\_uuid\\_%'" );
 		}
+	}
+);
+
+asc_it(
+	'audit log: the schema upgrade runs after the plugin boots on plugins_loaded (SEC-30)',
+	function () {
+		// The plugin boots from plugins_loaded; WordPress skips a callback added
+		// to the priority that is executing, so the upgrade must run later.
+		$boot    = has_action( 'plugins_loaded', array( 'AI_Site_Connector_Plugin', 'instance' ) );
+		$upgrade = has_action( 'plugins_loaded', array( 'AI_Site_Connector_Audit_Log', 'maybe_upgrade' ) );
+		asc_assert( false !== $boot && false !== $upgrade, 'hooks missing' );
+		asc_assert( $upgrade > $boot, 'maybe_upgrade at priority ' . var_export( $upgrade, true ) . ' never runs after boot at ' . var_export( $boot, true ) );
 	}
 );

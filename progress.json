@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 15:21 MST",
+  "updated": "2026-12-05 15:32 MST",
   "state": "Round 2: 1 of 13 lanes merged (#204). 9 PRs open and waiting on review; ci/dx/health resuming after Codex usage limit. Blocked on machine load 150-400 from other sessions (worker cap is 40).",
   "lanes": [
     {
@@ -56,8 +56,8 @@
       "id": "asc2-admin",
       "what": "Round 2: Admin UX + pack secrets (QAL-05, QAL-06, UX-19, UX-26, UX-14, UX-22, SEC-11, QAL-29)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #203 waiting on review gate (load)"
+      "status": "done",
+      "result": "PR #203 merged (3b69cbb); all done"
     },
     {
       "id": "asc2-integrations",
@@ -532,7 +532,7 @@
       "value": 4,
       "evidence": "FLASH_OPTION . '_' . get_current_user_id() at class-audit-webhook.php:574,606,632; class-audit-digest.php:137,168; class-backup-manager.php:543; class-updater.php:1203 even though class-admin-page.php:44 flash_public exists",
       "why": "One flash shape change (e.g. UX-20 dismissible and warning notices) must otherwise be made in 8 places and will drift.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 25,
       "score": 39,
@@ -1060,7 +1060,7 @@
       "value": 3,
       "evidence": "24 admin_post_ hooks across admin-page(12), webhook(2), digest(2), updater(2), backup, cache, onboarding, permissions; each re-implements current_user_can + check_admin_referer by hand",
       "why": "New handlers keep landing in new classes; a reflection or grep test stops a missing nonce from merging.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 58,
       "score": 28,
@@ -1076,7 +1076,7 @@
       "value": 3,
       "evidence": "connection-pack-token.php:45-52 stores the full pack incl. application_password in a site transient; admin flash transient (class-admin-page.php:111, 60s) also holds connection_pack",
       "why": "Plaintext credentials sit in wp_options and leak into DB backups or object-cache dumps until expired rows are purged.",
-      "status": "running",
+      "status": "done",
       "rank": 59,
       "score": 28,
       "star": true,
@@ -1188,7 +1188,7 @@
       "value": 3,
       "evidence": "includes/class-admin-page.php:110-119 set_transient(flash) with extra.connection_pack incl. application_password (:620), 60s TTL; persistent object caches may keep or log it",
       "why": "The secret lands in wp_options/Redis; render the pack on the same request (or encrypt it and delete on read) instead of redirect-with-transient.",
-      "status": "running",
+      "status": "done",
       "rank": 66,
       "score": 28,
       "star": true,
@@ -1204,7 +1204,7 @@
       "value": 3,
       "evidence": "includes/class-admin-page.php:641-653, 687-691 (h2.nav-tab-wrapper, active state is class only)",
       "why": "Overview, Connection Test, Wizard and Credentials overlap; merge the setup tabs and add aria-current=page for screen readers.",
-      "status": "running",
+      "status": "done",
       "rank": 67,
       "score": 28,
       "star": true,
@@ -1588,7 +1588,7 @@
       "value": 3,
       "evidence": "admin_url('tools.php') + PAGE_SLUG at class-audit-webhook.php:586,610,640; class-audit-digest.php:145,176; class-backup-manager.php:554; class-onboarding.php:117,146,243; class-updater.php:1226; class-admin-page.php:801,2213,2218",
       "why": "Moving the menu (or adding a network-admin page) would need a dozen edits; tab_url() at class-admin-page.php:165 already does this.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 91,
       "score": 23,
@@ -1716,7 +1716,7 @@
       "value": 3,
       "evidence": "includes/class-onboarding.php:129 requires is_https even when WP_DEBUG/AI_SITE_CONNECTOR_ALLOW_HTTP permit HTTP (admin-page.php:989)",
       "why": "Show a warning state instead of 'not done' when HTTP is explicitly allowed.",
-      "status": "running",
+      "status": "done",
       "rank": 99,
       "score": 23,
       "star": true,
@@ -1732,7 +1732,7 @@
       "value": 3,
       "evidence": "includes/class-admin-page.php:1061-1062 gmdate (no label), :1797 '... UTC', :1463, :1652; audit date filters are UTC days",
       "why": "Use wp_date() and the site format; audit 'Since/Until' should match the admin's local day.",
-      "status": "running",
+      "status": "done",
       "rank": 100,
       "score": 23,
       "star": true,
@@ -4830,6 +4830,11 @@
       "when": "2026-12-05",
       "what": "PR #209 merged: CI: blocking Plugin Check on WP.org build, PHP 8.5, MariaDB, pins, caching (OPS-05, OPS-09, OPS-10, QAL-23, QAL-24, QA-28, QA-20, QA-21, QAL-22, QA-34, OPS-23, OPS-15, QA-27)",
       "evidence": "merge 82fc8a4 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #203 merged: Admin UX + pack secrets (QAL-05, QAL-06, UX-19, UX-26, UX-14, UX-22, SEC-11, QAL-29)",
+      "evidence": "merge 3b69cbb on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

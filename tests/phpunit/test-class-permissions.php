@@ -208,4 +208,50 @@ class PermissionsTest extends TestCase {
 		$res = \AI_Site_Connector_Permissions::error_to_rest_response( new \WP_Error( 'boom', 'Boom.' ) );
 		$this->assertSame( 500, $res->get_status() );
 	}
+
+	/**
+	 * FEAT-01: every permission key a tool does not check must be flagged
+	 * reserved, so the admin screen never shows a switch that does nothing.
+	 */
+	public function test_every_unreserved_permission_is_checked_by_some_tool(): void {
+		$ref       = new \ReflectionClass( \AI_Site_Connector_Permissions::class );
+		$constants = array();
+		foreach ( $ref->getConstants() as $name => $value ) {
+			if ( 0 === strpos( $name, 'TOOL_' ) ) {
+				$constants[ $value ] = $name;
+			}
+		}
+		$source = '';
+		foreach ( glob( dirname( __DIR__, 2 ) . '/includes/*.php' ) as $file ) {
+			if ( 'class-permissions.php' !== basename( $file ) ) {
+				$source .= file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			}
+		}
+		foreach ( \AI_Site_Connector_Permissions::catalog() as $key => $meta ) {
+			$this->assertArrayHasKey( $key, $constants, "No TOOL_ constant for {$key}" );
+			$used = false !== strpos( $source, 'AI_Site_Connector_Permissions::' . $constants[ $key ] );
+			if ( empty( $meta['reserved'] ) ) {
+				$this->assertTrue( $used, "Permission {$key} is shown as a live switch but no tool checks it; mark it reserved." );
+			} else {
+				$this->assertFalse( $used, "Permission {$key} is checked by a tool now; drop its reserved flag." );
+			}
+		}
+		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['update_options']['reserved'] );
+		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['destructive_operations']['reserved'] );
+	}
+
+	/** SEC2-09: a bare true is the spoofable "any peer" mode. */
+	public function test_trusted_proxies_mode(): void {
+		$mode = array( \AI_Site_Connector_Permissions::class, 'trusted_proxies_mode' );
+		$this->assertSame( 'off', $mode( null ) );
+		$this->assertSame( 'off', $mode( false ) );
+		$this->assertSame( 'off', $mode( '' ) );
+		$this->assertSame( 'any', $mode( true ) );
+		$this->assertSame( 'any', $mode( 1 ) );
+		$this->assertSame( 'any', $mode( 'true' ) );
+		$this->assertSame( 'any', $mode( ' Yes ' ) );
+		$this->assertSame( 'named', $mode( '10.0.0.1, 10.0.0.0/8' ) );
+		$this->assertSame( 'named', $mode( array( '203.0.113.7' ) ) );
+		$this->assertSame( 'off', $mode( ' , ' ) );
+	}
 }

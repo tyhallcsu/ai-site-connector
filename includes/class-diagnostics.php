@@ -417,6 +417,7 @@ class AI_Site_Connector_Diagnostics {
 		);
 
 		$checks[] = self::seo_dry_run_check();
+		$checks[] = self::trusted_proxies_check( defined( 'WP_TRUSTED_PROXIES' ) ? WP_TRUSTED_PROXIES : null );
 
 		/**
 		 * Filter the self-test checks before the summary is computed.
@@ -448,6 +449,28 @@ class AI_Site_Connector_Diagnostics {
 			'checks'       => $clean,
 			'summary'      => $summary,
 		);
+	}
+
+	/**
+	 * Self-test check for WP_TRUSTED_PROXIES (SEC2-09). A bare true trusts
+	 * X-Forwarded-For from any peer, so anyone who reaches the origin
+	 * directly can claim an allowlisted IP for a per-password IP allowlist.
+	 *
+	 * @param mixed $trusted WP_TRUSTED_PROXIES value, null when undefined.
+	 * @return array { name, status, message }
+	 */
+	public static function trusted_proxies_check( $trusted ) {
+		switch ( AI_Site_Connector_Permissions::trusted_proxies_mode( $trusted ) ) {
+			case 'any':
+				return self::check(
+					'trusted_proxies',
+					'warn',
+					'WP_TRUSTED_PROXIES is true, so X-Forwarded-For is trusted from any peer. A client that reaches this server directly (bypassing the proxy or CDN) can send an allowlisted IP in X-Forwarded-For and pass Application Password IP allowlists. Define WP_TRUSTED_PROXIES as a comma-separated list of your proxy IPs or CIDRs instead, or block direct access to the origin.'
+				);
+			case 'named':
+				return self::check( 'trusted_proxies', 'pass', 'X-Forwarded-For is honoured only from the proxies named in WP_TRUSTED_PROXIES.' );
+		}
+		return self::check( 'trusted_proxies', 'pass', 'WP_TRUSTED_PROXIES is not set; IP allowlists match REMOTE_ADDR.' );
 	}
 
 	private static function check( $name, $status, $message ) {

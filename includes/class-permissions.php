@@ -23,6 +23,15 @@ class AI_Site_Connector_Permissions {
 	const READ_ONLY_OPTION = 'ai_site_connector_read_only_mode';
 	const DISABLED_OPTION  = 'ai_site_connector_disabled';
 
+	/**
+	 * Apply the kill switch and read-only mode to AI credentials on core
+	 * REST routes and XML-RPC too (SEC2-01). Default on.
+	 */
+	const CORE_SWITCHES_OPTION = 'ai_site_connector_switches_cover_core';
+
+	/** app_id stored on Application Passwords this plugin mints. */
+	const PLUGIN_APP_ID = 'ai-site-connector';
+
 	const TOOL_READ_CONTENT          = 'read_content';
 	const TOOL_WRITE_CONTENT         = 'write_content';
 	const TOOL_UPLOAD_MEDIA          = 'upload_media';
@@ -53,6 +62,10 @@ class AI_Site_Connector_Permissions {
 	 *
 	 * Conservative defaults: read-only introspection on, everything that
 	 * mutates the site off until an operator opts in.
+	 *
+	 * 'reserved' => true marks a key no tool checks yet (FEAT-01). The admin
+	 * screen shows it read-only so the switch does not look like it does
+	 * something, and saving the form keeps its stored value.
 	 */
 	public static function catalog() {
 		return array(
@@ -107,17 +120,19 @@ class AI_Site_Connector_Permissions {
 			),
 			self::TOOL_UPDATE_OPTIONS        => array(
 				'label'       => __( 'Update site options', 'ai-site-connector' ),
-				'description' => __( 'Modify wp_options values via MCP tools (currently not exposed by core endpoints; reserved for future use).', 'ai-site-connector' ),
+				'description' => __( 'Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future tools that change wp_options values will require it.', 'ai-site-connector' ),
 				'default'     => false,
 				'category'    => 'admin',
 				'wp_cap'      => 'manage_options',
+				'reserved'    => true,
 			),
 			self::TOOL_DESTRUCTIVE_OPERATION => array(
 				'label'       => __( 'Destructive operations', 'ai-site-connector' ),
-				'description' => __( 'Allow deletion of posts, pages, attachments, users, or plugin/theme files. Independent of write_content; both are required for a destructive mutation.', 'ai-site-connector' ),
+				'description' => __( 'Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content.', 'ai-site-connector' ),
 				'default'     => false,
 				'category'    => 'destructive',
 				'wp_cap'      => 'manage_options',
+				'reserved'    => true,
 			),
 		);
 	}
@@ -142,6 +157,7 @@ class AI_Site_Connector_Permissions {
 				'wp_cap'      => $meta['wp_cap'],
 				'enabled'     => $enabled,
 				'default'     => (bool) $meta['default'],
+				'reserved'    => ! empty( $meta['reserved'] ),
 			);
 		}
 		return $out;
@@ -154,7 +170,9 @@ class AI_Site_Connector_Permissions {
 	/**
 	 * Site-wide switch (`wp ai-connector disable|enable`). When disabled,
 	 * every route in this plugin's REST namespace except /health — including
-	 * the MCP endpoint — returns 503, and every tool check denies.
+	 * the MCP endpoint — returns 503, and every tool check denies. AI
+	 * credentials are also refused on core REST routes and XML-RPC while
+	 * switches_cover_core() is on (see check_core_switches()).
 	 * Application Passwords themselves are not revoked.
 	 */
 	public static function is_disabled() {
@@ -374,6 +392,155 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Do the kill switch and read-only mode also cover AI credentials on
+	 * WordPress core routes and XML-RPC? Default on; the Permissions tab
+	 * turns it off.
+	 *
+	 * @return bool
+	 */
+	public static function switches_cover_core() {
+		return (bool) get_option( self::CORE_SWITCHES_OPTION, 1 );
+	}
+
+	/**
+	 * Is this Application Password an "AI credential": minted by this plugin
+	 * (app_id ai-site-connector) or belonging to an AI Site Operator user?
+	 *
+	 * @param WP_User|int $user   User the password belongs to.
+	 * @param string      $app_id The password's app_id ('' when none).
+	 * @return bool
+	 */
+	public static function is_ai_credential( $user, $app_id ) {
+		if ( ! ( $user instanceof WP_User ) ) {
+			$user = get_userdata( (int) $user );
+		}
+		$is_ai = self::PLUGIN_APP_ID === (string) $app_id
+			|| ( $user instanceof WP_User && in_array( AI_SITE_CONNECTOR_OPERATOR_ROLE, (array) $user->roles, true ) );
+		/**
+		 * Filter whether an Application Password counts as an AI credential,
+		 * which the kill switch and read-only mode also apply to on core
+		 * REST routes and XML-RPC.
+		 *
+		 * @param bool         $is_ai  Default decision.
+		 * @param WP_User|false $user  User the password belongs to.
+		 * @param string       $app_id The password's app_id.
+		 */
+		return (bool) apply_filters( 'ai_site_connector_is_ai_credential', $is_ai, $user, (string) $app_id );
+	}
+
+	/**
+	 * app_id of one stored Application Password ('' when unknown).
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $uuid    Password UUID.
+	 * @return string
+	 */
+	public static function credential_app_id( $user_id, $uuid ) {
+		if ( '' === (string) $uuid || ! class_exists( 'WP_Application_Passwords' ) ) {
+			return '';
+		}
+		$item = WP_Application_Passwords::get_user_application_password( (int) $user_id, (string) $uuid );
+		return is_array( $item ) ? (string) $item['app_id'] : '';
+	}
+
+	/**
+	 * Does the kill switch or read-only mode refuse this AI credential on a
+	 * route outside the plugin namespace? Writes nothing.
+	 *
+	 * @param WP_User|int $user   User the password belongs to.
+	 * @param string      $app_id The password's app_id.
+	 * @param string      $method HTTP method (XML-RPC is always POST).
+	 * @return string allowed, not_covered, connector_disabled or read_only_mode.
+	 */
+	public static function core_switch_reason( $user, $app_id, $method ) {
+		$disabled  = self::is_disabled();
+		$read_only = self::is_read_only();
+		if ( ! $disabled && ! $read_only ) {
+			return 'allowed';
+		}
+		if ( ! self::switches_cover_core() || ! self::is_ai_credential( $user, $app_id ) ) {
+			return 'not_covered';
+		}
+		if ( $disabled ) {
+			return 'connector_disabled';
+		}
+		return in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ? 'allowed' : 'read_only_mode';
+	}
+
+	/**
+	 * Refuse an AI credential on a core REST route or over XML-RPC while the
+	 * connector is disabled, or on a non-read method while read-only mode is
+	 * on (SEC2-01). Plugin-namespace routes are left to their own gates.
+	 *
+	 * @param WP_User|int $user    User the password belongs to.
+	 * @param string      $uuid    Password UUID.
+	 * @param string      $app_id  The password's app_id.
+	 * @param string      $route   Route ('/xmlrpc.php' outside REST).
+	 * @param string      $method  HTTP method.
+	 * @param string      $channel Audit label: 'rest' or 'xmlrpc'.
+	 * @return true|WP_Error
+	 */
+	public static function check_core_switches( $user, $uuid, $app_id, $route, $method, $channel = 'rest' ) {
+		$route = (string) $route;
+		$ns    = '/' . strtolower( AI_SITE_CONNECTOR_REST_NAMESPACE );
+		if ( 'rest' === $channel && 0 === strpos( strtolower( untrailingslashit( $route ) ) . '/', $ns . '/' ) ) {
+			return true;
+		}
+		$reason = self::core_switch_reason( $user, $app_id, $method );
+		if ( 'connector_disabled' !== $reason && 'read_only_mode' !== $reason ) {
+			return true;
+		}
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'ai_credential_blocked',
+				array(
+					'tool'    => $channel,
+					'status'  => 'denied',
+					'summary' => sprintf( 'AI credential refused (%s): method=%s route=%s.', $reason, strtoupper( (string) $method ), $route ),
+					'meta'    => array(
+						'reason' => $reason,
+						'route'  => $route,
+						'method' => strtoupper( (string) $method ),
+						'uuid'   => (string) $uuid,
+					),
+				)
+			);
+		}
+		if ( 'connector_disabled' === $reason ) {
+			return new WP_Error(
+				'ai_site_connector_disabled',
+				__( 'AI Site Connector is disabled on this site by an administrator, which also blocks this AI credential on WordPress core routes and XML-RPC.', 'ai-site-connector' ),
+				array( 'status' => 503, 'reason' => $reason )
+			);
+		}
+		return new WP_Error(
+			'ai_site_connector_read_only',
+			__( 'Site is in read-only mode for AI tools, which also blocks this AI credential from changing content through WordPress core routes and XML-RPC.', 'ai-site-connector' ),
+			array( 'status' => 403, 'reason' => $reason )
+		);
+	}
+
+	/**
+	 * REST side of check_core_switches() for the current request.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return true|null|WP_Error Null when the request is not App-Password authenticated.
+	 */
+	public static function require_core_switches( $route, $method ) {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {
+			return null;
+		}
+		$uuid = AI_Site_Connector_App_Password_Resolver::current_uuid();
+		$user = wp_get_current_user();
+		if ( ! $uuid || ! $user->ID ) {
+			return null;
+		}
+		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
+		return self::check_core_switches( $user, $uuid, $app_id, $route, $method, 'rest' );
+	}
+
+	/**
 	 * Per-Application-Password scope + IP allowlist + expiry enforcement.
 	 *
 	 * Returns true (allow), null (no-op — request not authed via App Password,
@@ -502,6 +669,13 @@ class AI_Site_Connector_Permissions {
 		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
 			return;
 		}
+		// Kill switch / read-only mode for AI credentials (SEC2-01). XML-RPC
+		// methods are not known at sign-in, so read-only refuses the sign-in.
+		$switch = self::check_core_switches( $user, (string) $item['uuid'], isset( $item['app_id'] ) ? (string) $item['app_id'] : '', '/xmlrpc.php', 'POST', 'xmlrpc' );
+		if ( is_wp_error( $switch ) ) {
+			$error->add( $switch->get_error_code(), $switch->get_error_message(), $switch->get_error_data() );
+			return;
+		}
 		if ( ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			return;
 		}
@@ -531,6 +705,34 @@ class AI_Site_Connector_Permissions {
 		 * @param string $ip
 		 */
 		return (string) apply_filters( 'ai_site_connector_request_ip', $ip );
+	}
+
+	/**
+	 * How a WP_TRUSTED_PROXIES value is interpreted by pick_forwarded_ip().
+	 *
+	 * @param mixed $trusted WP_TRUSTED_PROXIES value (null when undefined).
+	 * @return string 'off' (XFF ignored), 'named' (XFF honoured only from the
+	 *                listed proxies) or 'any' (XFF honoured from any peer, so
+	 *                a client that reaches the origin directly can spoof it).
+	 */
+	public static function trusted_proxies_mode( $trusted ) {
+		if ( null === $trusted || false === $trusted || '' === $trusted || 0 === $trusted || array() === $trusted ) {
+			return 'off';
+		}
+		if ( true === $trusted || ( is_scalar( $trusted ) && in_array( strtolower( trim( (string) $trusted ) ), array( '1', 'true', 'yes', 'on' ), true ) ) ) {
+			return 'any';
+		}
+		if ( is_array( $trusted ) || is_string( $trusted ) ) {
+			$list = is_array( $trusted ) ? $trusted : explode( ',', $trusted );
+			$list = array_filter(
+				array_map( 'trim', array_map( 'strval', $list ) ),
+				static function ( $v ) {
+					return '' !== $v;
+				}
+			);
+			return empty( $list ) ? 'off' : 'named';
+		}
+		return 'any';
 	}
 
 	/**
@@ -646,7 +848,13 @@ class AI_Site_Connector_Permissions {
 		$posted = isset( $_POST['ai_site_connector_perms'] ) && is_array( $_POST['ai_site_connector_perms'] )
 			? array_map( 'rest_sanitize_boolean', wp_unslash( $_POST['ai_site_connector_perms'] ) )
 			: array();
-		foreach ( $catalog as $key => $_meta ) {
+		$stored = (array) get_option( self::OPTION_KEY, array() );
+		foreach ( $catalog as $key => $meta ) {
+			if ( ! empty( $meta['reserved'] ) ) {
+				// Rendered disabled, so never posted: keep what was stored.
+				$update[ $key ] = array_key_exists( $key, $stored ) ? (bool) $stored[ $key ] : (bool) $meta['default'];
+				continue;
+			}
 			$update[ $key ] = isset( $posted[ $key ] ) ? (bool) $posted[ $key ] : false;
 		}
 		update_option( self::OPTION_KEY, $update );
@@ -655,20 +863,26 @@ class AI_Site_Connector_Permissions {
 		$read_only = ! empty( $_POST['ai_site_connector_read_only_mode'] );
 		update_option( self::READ_ONLY_OPTION, $read_only ? 1 : 0 );
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$cover_core = ! empty( $_POST['ai_site_connector_switches_cover_core'] );
+		update_option( self::CORE_SWITCHES_OPTION, $cover_core ? 1 : 0 );
+
 		AI_Site_Connector_Audit_Log::record(
 			'permissions_updated',
 			array(
 				'tool'    => '',
 				'status'  => 'success',
 				'summary' => sprintf(
-					'Tool permissions updated: %d enabled. Read-only mode: %s.',
+					'Tool permissions updated: %d enabled. Read-only mode: %s. Switches cover core routes: %s.',
 					count( array_filter( $update ) ),
-					$read_only ? 'on' : 'off'
+					$read_only ? 'on' : 'off',
+					$cover_core ? 'on' : 'off'
 				),
 				'meta'    => array(
-					'enabled'   => array_keys( array_filter( $update ) ),
-					'disabled'  => array_keys( array_diff_key( $update, array_filter( $update ) ) ),
-					'read_only' => (bool) $read_only,
+					'enabled'    => array_keys( array_filter( $update ) ),
+					'disabled'   => array_keys( array_diff_key( $update, array_filter( $update ) ) ),
+					'read_only'  => (bool) $read_only,
+					'cover_core' => (bool) $cover_core,
 				),
 			)
 		);

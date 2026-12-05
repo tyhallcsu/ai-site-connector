@@ -162,7 +162,7 @@ class AI_Site_Connector_Access_Preview {
 		$checks = array_merge(
 			self::credential_checks( $user, (string) $args['uuid'], $routes ),
 			self::wordpress_checks( $user, $op, $routes, $post_id, $post ),
-			self::plugin_checks( $user, $op, $route, ! empty( $args['dry_run'] ) )
+			self::plugin_checks( $user, $op, $route, ! empty( $args['dry_run'] ), (string) $args['uuid'] )
 		);
 
 		$denials = array();
@@ -190,7 +190,7 @@ class AI_Site_Connector_Access_Preview {
 			'checks'    => $checks,
 			'denials'   => $denials,
 			'notes'     => array(
-				__( 'Read-only mode and tool permissions apply only to this plugin\'s MCP tools and /ai-site-connector/v1 routes. The same credential can call WordPress core routes such as POST /wp/v2/posts directly; only its route scopes and the user\'s role limit those.', 'ai-site-connector' ),
+				__( 'Tool permissions apply only to this plugin\'s MCP tools and /ai-site-connector/v1 routes. The same credential can call WordPress core routes such as POST /wp/v2/posts directly; there only its route scopes, the user\'s role and, for AI credentials, the disable switch and read-only mode limit it.', 'ai-site-connector' ),
 				__( 'Security plugins, filters and server rules can still refuse a real request. To test the actual connection, run the live sign-in check on the Connection Test tab.', 'ai-site-connector' ),
 			),
 		);
@@ -427,18 +427,46 @@ class AI_Site_Connector_Access_Preview {
 	}
 
 	/**
+	 * The disable switch and read-only mode on a core route (SEC2-01): they
+	 * apply to AI credentials (plugin-minted passwords and AI Site Operator
+	 * users) while the "apply everywhere" setting is on.
+	 *
+	 * @param WP_User $user User.
+	 * @param array   $op   Operation.
+	 * @param string  $uuid Application Password UUID ('' when none chosen).
+	 * @return array
+	 */
+	private static function core_switch_check( WP_User $user, array $op, $uuid ) {
+		$label  = __( 'Disable switch and read-only mode', 'ai-site-connector' );
+		$app_id = AI_Site_Connector_Permissions::credential_app_id( $user->ID, $uuid );
+		switch ( AI_Site_Connector_Permissions::core_switch_reason( $user, $app_id, $op['method'] ) ) {
+			case 'connector_disabled':
+				return self::check( 'plugin', $label, self::DENY, __( 'AI Site Connector is disabled, which also blocks this AI credential on WordPress core routes (503 ai_site_connector_disabled).', 'ai-site-connector' ) );
+			case 'read_only_mode':
+				return self::check( 'plugin', $label, self::DENY, __( 'Read-only mode blocks this AI credential from changing content through WordPress core routes (403 ai_site_connector_read_only).', 'ai-site-connector' ) );
+			case 'not_covered':
+				return self::check( 'plugin', $label, self::SKIPPED, __( 'Not applied: this credential is not an AI credential (minted by this plugin or owned by an AI Site Operator), or the "apply everywhere" setting is off.', 'ai-site-connector' ) );
+		}
+		return self::check( 'plugin', $label, self::PASS, __( 'Neither switch refuses this request.', 'ai-site-connector' ) );
+	}
+
+	/**
 	 * The connector switch and tool permissions.
 	 *
 	 * @param WP_User $user    User.
 	 * @param array   $op      Operation.
 	 * @param string  $route   Route the operation reaches (inner route for MCP).
 	 * @param bool    $dry_run Whether a content update or rollback is a dry run.
+	 * @param string  $uuid    Application Password UUID ('' when none chosen).
 	 * @return array
 	 */
-	private static function plugin_checks( WP_User $user, array $op, $route, $dry_run ) {
+	private static function plugin_checks( WP_User $user, array $op, $route, $dry_run, $uuid = '' ) {
 		$ns = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
 		if ( 'mcp' !== $op['channel'] && 0 !== strpos( strtolower( $route ) . '/', strtolower( $ns ) . '/' ) ) {
-			return array( self::check( 'plugin', __( 'Tool permissions and read-only mode', 'ai-site-connector' ), self::SKIPPED, __( 'Not applied: they cover only this plugin\'s MCP tools and /ai-site-connector/v1 routes. Route scopes and the user\'s role still limit this route.', 'ai-site-connector' ) ) );
+			return array(
+				self::check( 'plugin', __( 'Tool permissions', 'ai-site-connector' ), self::SKIPPED, __( 'Not applied: they cover only this plugin\'s MCP tools and /ai-site-connector/v1 routes. Route scopes and the user\'s role still limit this route.', 'ai-site-connector' ) ),
+				self::core_switch_check( $user, $op, $uuid ),
+			);
 		}
 
 		$label = __( 'Connector switch', 'ai-site-connector' );

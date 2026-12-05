@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T10:23:22+00:00\n"
+"POT-Creation-Date: 2026-12-05T15:31:23+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -40,7 +40,7 @@ msgstr ""
 msgid "Choose an operation, or a method and a REST route that starts with /."
 msgstr ""
 
-msgid "Read-only mode and tool permissions apply only to this plugin's MCP tools and /ai-site-connector/v1 routes. The same credential can call WordPress core routes such as POST /wp/v2/posts directly; only its route scopes and the user's role limit those."
+msgid "Tool permissions apply only to this plugin's MCP tools and /ai-site-connector/v1 routes. The same credential can call WordPress core routes such as POST /wp/v2/posts directly; there only its route scopes, the user's role and, for AI credentials, the disable switch and read-only mode limit it."
 msgstr ""
 
 msgid "Security plugins, filters and server rules can still refuse a real request. To test the actual connection, run the live sign-in check on the Connection Test tab."
@@ -227,7 +227,22 @@ msgstr ""
 msgid "WordPress core: the user lacks %1$s on post #%2$d (403 %3$s)."
 msgstr ""
 
-msgid "Tool permissions and read-only mode"
+msgid "Disable switch and read-only mode"
+msgstr ""
+
+msgid "AI Site Connector is disabled, which also blocks this AI credential on WordPress core routes (503 ai_site_connector_disabled)."
+msgstr ""
+
+msgid "Read-only mode blocks this AI credential from changing content through WordPress core routes (403 ai_site_connector_read_only)."
+msgstr ""
+
+msgid "Not applied: this credential is not an AI credential (minted by this plugin or owned by an AI Site Operator), or the \"apply everywhere\" setting is off."
+msgstr ""
+
+msgid "Neither switch refuses this request."
+msgstr ""
+
+msgid "Tool permissions"
 msgstr ""
 
 msgid "Not applied: they cover only this plugin's MCP tools and /ai-site-connector/v1 routes. Route scopes and the user's role still limit this route."
@@ -243,9 +258,6 @@ msgid "AI Site Connector is disabled on this site, so its routes and MCP answer 
 msgstr ""
 
 msgid "Enabled."
-msgstr ""
-
-msgid "Tool permissions"
 msgstr ""
 
 msgid "Pick the matching tool from the operation list to check the tool permissions this route applies."
@@ -1325,6 +1337,12 @@ msgstr ""
 msgid "when on, every non-read tool is denied regardless of the per-tool settings below."
 msgstr ""
 
+msgid "Apply the disable switch and read-only mode to AI credentials everywhere"
+msgstr ""
+
+msgid "Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused."
+msgstr ""
+
 msgid "Category"
 msgstr ""
 
@@ -1332,6 +1350,9 @@ msgid "WP capability required"
 msgstr ""
 
 msgid "Default"
+msgstr ""
+
+msgid "Reserved, not used yet"
 msgstr ""
 
 msgid "on"
@@ -1791,6 +1812,11 @@ msgstr ""
 msgid "Application Passwords are not available on this site (HTTPS, environment type, or a security plugin disabled them)."
 msgstr ""
 
+#. translators: 1: rejected post types, 2: allowed post types.
+#, php-format
+msgid "Unsupported post_types: %1$s. Allowed: %2$s."
+msgstr ""
+
 msgid "Post not found."
 msgstr ""
 
@@ -1961,13 +1987,13 @@ msgstr ""
 msgid "Update site options"
 msgstr ""
 
-msgid "Modify wp_options values via MCP tools (currently not exposed by core endpoints; reserved for future use)."
+msgid "Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future tools that change wp_options values will require it."
 msgstr ""
 
 msgid "Destructive operations"
 msgstr ""
 
-msgid "Allow deletion of posts, pages, attachments, users, or plugin/theme files. Independent of write_content; both are required for a destructive mutation."
+msgid "Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content."
 msgstr ""
 
 #. translators: %s: tool slug
@@ -1985,6 +2011,12 @@ msgid "Authenticated user lacks the WordPress capability for this tool."
 msgstr ""
 
 msgid "This tool is disabled in the AI Site Connector permission settings."
+msgstr ""
+
+msgid "AI Site Connector is disabled on this site by an administrator, which also blocks this AI credential on WordPress core routes and XML-RPC."
+msgstr ""
+
+msgid "Site is in read-only mode for AI tools, which also blocks this AI credential from changing content through WordPress core routes and XML-RPC."
 msgstr ""
 
 msgid "This Application Password has expired."
@@ -2039,6 +2071,11 @@ msgid "Disable REST API has access restrictions for one or more user roles. Its 
 msgstr ""
 
 msgid "In Settings → Disable REST API, select the connector user role and choose \"Allow Full REST API Access\" or allow its required routes, including /wp/v2/users/me and ai-site-connector/v1 routes."
+msgstr ""
+
+#. translators: 1: limit per minute, 2: seconds to wait.
+#, php-format
+msgid "Rate limit exceeded for this credential (%1$d requests per minute). Retry in %2$d seconds."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."
@@ -2228,6 +2265,15 @@ msgid "URL host did not resolve to any IP address."
 msgstr ""
 
 msgid "URL host resolves to a private, loopback, link-local, or reserved IP and is not allowed."
+msgstr ""
+
+msgid "Refusing to fetch through an HTTP proxy: the connection cannot be pinned to the checked IP address."
+msgstr ""
+
+msgid "The HTTP request did not go through cURL, so the connection was not pinned to the checked IP address; the response was discarded."
+msgstr ""
+
+msgid "Refusing to fetch by hostname without the PHP cURL extension: the connection cannot be pinned to the checked IP address."
 msgstr ""
 
 msgid "Could not create a temporary file."

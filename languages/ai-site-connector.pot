@@ -771,6 +771,16 @@ msgstr[1] ""
 msgid "(sampled at %s%%)"
 msgstr ""
 
+#. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
+#, php-format
+msgid "Avg %1$s ms; slowest %2$s (%3$s ms)"
+msgstr ""
+
+#. translators: %s: average milliseconds.
+#, php-format
+msgid "Avg %s ms"
+msgstr ""
+
 msgid "Any route"
 msgstr ""
 
@@ -1587,6 +1597,14 @@ msgid "%1$d event in the last %2$d day."
 msgid_plural "%1$d events in the last %2$d days."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
+msgstr ""
+
+#. translators: %d: maximum length in bytes.
+#, php-format
+msgid "Webhook secret not saved: it is longer than %d bytes."
+msgstr ""
 
 #. translators: %s: guard error message.
 #, php-format

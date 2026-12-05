@@ -556,6 +556,9 @@ class AI_Site_Connector_CLI {
 	 * [--offset=<n>]
 	 * : Default: 0.
 	 *
+	 * [--after_id=<id>]
+	 * : Keyset paging: start at 0, then pass next_after_id. Skips total counts. Not with --offset.
+	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
 	 *
@@ -566,17 +569,22 @@ class AI_Site_Connector_CLI {
 	public function redirects( $args, $assoc ) {
 		$result = AI_Site_Connector_Diagnostics::redirects(
 			array(
-				'limit'  => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 500,
-				'offset' => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+				'limit'    => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 500,
+				'offset'   => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+				'after_id' => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : null,
 			)
 		);
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+			return;
+		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
-			WP_CLI::log( sprintf( 'plugin_detected=%s total=%d', $result['plugin_detected'], $result['total'] ) );
+			WP_CLI::log( sprintf( 'plugin_detected=%s total=%s next_after_id=%s', $result['plugin_detected'], null === $result['total'] ? 'not counted' : $result['total'], null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
 		\WP_CLI\Utils\format_items( $format, $result['redirects'], array( 'id', 'source', 'target', 'status_code', 'match_type', 'enabled', 'plugin' ) );
 	}

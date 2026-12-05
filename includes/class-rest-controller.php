@@ -884,14 +884,18 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ),
+					'properties' => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ) + array(
+						// Presence-detected keyset cursor: no default, or every call would switch to keyset mode.
+						'after_id' => array( 'type' => 'integer', 'minimum' => 0 ),
+					),
 				),
 				'output_schema'    => array(
 					'type'       => 'object',
 					'properties' => array(
 						'plugin_detected' => array( 'type' => 'string' ),
 						'plugins_present' => array( 'type' => 'array' ),
-						'total'           => array( 'type' => 'integer' ),
+						'total'           => array( 'type' => array( 'integer', 'null' ) ),
+						'next_after_id'   => array( 'type' => array( 'integer', 'null' ) ),
 						'count'           => array( 'type' => 'integer' ),
 						'redirects'       => array( 'type' => 'array' ),
 					),
@@ -899,7 +903,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_redirects',
 					'title'       => 'Redirects export',
-					'description' => 'Detect redirect plugins (Rank Math, Redirection, AIOSEO, Yoast Premium) and export their redirects. Optional: limit (1-1000, default 500), offset. Read-only; admin only.',
+					'description' => 'Detect redirect plugins (Rank Math, Redirection, AIOSEO, Yoast Premium) and export their redirects. Optional: limit (1-1000, default 500), offset or after_id. For large tables start with after_id=0, then pass next_after_id; this skips total counts and returns total=null. Read-only; admin only.',
 				),
 				'cli'              => 'redirects',
 			),
@@ -1594,7 +1598,14 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_redirects' ),
 				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ),
+				'args'                => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ) + array(
+					// Presence-detected keyset cursor: no default, or every call would switch to keyset mode.
+					'after_id' => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'description' => 'Keyset paging: start at 0, then pass next_after_id. Skips total counts. Do not combine with offset.',
+					),
+				),
 			)
 		);
 	}
@@ -2205,7 +2216,11 @@ class AI_Site_Connector_REST_Controller {
 			'limit'  => (int) $request->get_param( 'limit' ),
 			'offset' => (int) $request->get_param( 'offset' ),
 		);
-		return rest_ensure_response( AI_Site_Connector_Diagnostics::redirects( $args ) );
+		if ( null !== $request->get_param( 'after_id' ) ) {
+			$args['after_id'] = (int) $request->get_param( 'after_id' );
+		}
+		$result = AI_Site_Connector_Diagnostics::redirects( $args );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
 	public static function auth_admin() {

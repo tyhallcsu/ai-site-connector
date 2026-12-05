@@ -545,4 +545,35 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( \AI_Site_Connector_Updater::TRANSIENT_TTL, $this->stored[0][2] );
 		$this->assertSame( '1.2.3', $this->stored[0][1]['version'] );
 	}
+
+	/* ------------------------------------------------------ OPS-02 Update URI */
+
+	public function test_plugin_header_pins_updates_to_this_repository(): void {
+		$main = (string) file_get_contents( AI_SITE_CONNECTOR_FILE );
+		$this->assertMatchesRegularExpression( '/^\s*\*\s*Update URI:\s*https:\/\/github\.com\/tyhallcsu\/ai-site-connector\s*$/m', $main );
+	}
+
+	public function test_failed_check_drops_an_offer_that_is_not_from_this_repository(): void {
+		$this->respond( self::LATEST, 500, '' );
+		$foreign   = (object) array(
+			'slug'        => 'ai-site-connector',
+			'new_version' => '9.9.9',
+			'package'     => 'https://downloads.wordpress.org/plugin/ai-site-connector.9.9.9.zip',
+		);
+		$other     = (object) array( 'package' => 'https://downloads.wordpress.org/plugin/hello-dolly.zip' );
+		$transient = (object) array(
+			'response' => array(
+				AI_SITE_CONNECTOR_BASENAME => $foreign,
+				'hello-dolly/hello.php'    => $other,
+			),
+		);
+		$result = \AI_Site_Connector_Updater::inject_update( $transient );
+		$this->assertArrayNotHasKey( AI_SITE_CONNECTOR_BASENAME, $result->response, 'a WordPress.org package was left on offer for this slug' );
+		$this->assertSame( $other, $result->response['hello-dolly/hello.php'] );
+
+		// An offer from this repository's own releases is kept.
+		$ours      = (object) array( 'package' => self::ZIP );
+		$transient = (object) array( 'response' => array( AI_SITE_CONNECTOR_BASENAME => $ours ) );
+		$this->assertSame( $ours, \AI_Site_Connector_Updater::inject_update( $transient )->response[ AI_SITE_CONNECTOR_BASENAME ] );
+	}
 }

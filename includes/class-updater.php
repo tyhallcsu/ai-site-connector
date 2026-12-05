@@ -214,7 +214,7 @@ class AI_Site_Connector_Updater {
 
 		$remote = self::get_remote_release();
 		if ( ! $remote ) {
-			return $transient;
+			return self::drop_foreign_offer( $transient );
 		}
 
 		if ( ! version_compare( $remote['version'], AI_SITE_CONNECTOR_VERSION, '>' ) ) {
@@ -248,6 +248,28 @@ class AI_Site_Connector_Updater {
 		}
 		$transient->response[ AI_SITE_CONNECTOR_BASENAME ] = $plugin_info;
 
+		return $transient;
+	}
+
+	/**
+	 * Remove an update offer for this plugin that does not point at this
+	 * repository's releases (OPS-02). WordPress 5.8+ honours the "Update URI"
+	 * header and never asks WordPress.org about the slug; on 5.6/5.7 a
+	 * WordPress.org plugin with the same slug could otherwise be offered
+	 * whenever the GitHub check fails.
+	 *
+	 * @param object $transient update_plugins transient.
+	 * @return object
+	 */
+	private static function drop_foreign_offer( $transient ) {
+		if ( ! isset( $transient->response ) || ! is_array( $transient->response ) || ! isset( $transient->response[ AI_SITE_CONNECTOR_BASENAME ] ) ) {
+			return $transient;
+		}
+		$offer   = $transient->response[ AI_SITE_CONNECTOR_BASENAME ];
+		$package = is_object( $offer ) && isset( $offer->package ) ? (string) $offer->package : '';
+		if ( ! self::is_release_download_url( $package ) ) {
+			unset( $transient->response[ AI_SITE_CONNECTOR_BASENAME ] );
+		}
 		return $transient;
 	}
 

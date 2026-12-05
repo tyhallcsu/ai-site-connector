@@ -32,6 +32,7 @@ class AI_Site_Connector_Updater {
 	const ASSET_PATTERN    = '/^ai-site-connector-v\d.+\.zip$/';
 	const VERSION_PATTERN  = '/^\d+\.\d+(\.\d+)?(-[A-Za-z0-9\.\-]+)?$/';
 	const RAW_BRAND_BASE   = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/main/assets/brand/';
+	const API_BASE         = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/';
 
 	/**
 	 * Memoized readme.txt parse result. NULL = not parsed yet, false = unreadable.
@@ -54,6 +55,7 @@ class AI_Site_Connector_Updater {
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'inject_update' ) );
 		add_filter( 'plugins_api', array( __CLASS__, 'plugins_api_filter' ), 10, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'source_selection' ), 10, 4 );
+		add_filter( 'http_request_args', array( __CLASS__, 'http_request_args' ), 10, 2 );
 		add_action( 'in_plugin_update_message-' . AI_SITE_CONNECTOR_BASENAME, array( __CLASS__, 'update_message' ), 10, 2 );
 
 		add_action( 'admin_post_ai_site_connector_check_updates', array( __CLASS__, 'handle_check_updates' ) );
@@ -307,6 +309,37 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'ai_site_connector_rename_failed', __( 'Could not rename plugin folder to ai-site-connector after download.', 'ai-site-connector' ) );
 		}
 		return trailingslashit( $new_source );
+	}
+
+	/**
+	 * User-Agent for every request this plugin sends to GitHub. Names the
+	 * plugin and version only: WordPress's default User-Agent appends the
+	 * site URL, which would tell a third party which site is asking.
+	 *
+	 * @return string
+	 */
+	public static function user_agent() {
+		return 'ai-site-connector/' . AI_SITE_CONNECTOR_VERSION;
+	}
+
+	/**
+	 * Replace WordPress's default User-Agent (which contains home_url()) on
+	 * requests to this plugin's GitHub repository, including the package
+	 * download WP_Upgrader makes through download_url().
+	 *
+	 * @param array  $args HTTP request args.
+	 * @param string $url  Request URL.
+	 * @return array
+	 */
+	public static function http_request_args( $args, $url ) {
+		$repo = self::GITHUB_OWNER . '/' . self::GITHUB_REPO . '/';
+		foreach ( array( 'https://github.com/' . $repo, self::API_BASE, 'https://raw.githubusercontent.com/' . $repo ) as $prefix ) {
+			if ( 0 === strpos( (string) $url, $prefix ) ) {
+				$args['user-agent'] = self::user_agent();
+				break;
+			}
+		}
+		return $args;
 	}
 
 	/* ---------------------------------------------------------------------
@@ -603,13 +636,12 @@ class AI_Site_Connector_Updater {
 	 * @return array|WP_Error The first valid release on success, WP_Error on failure.
 	 */
 	private static function fetch_from_github( $include_prerelease ) {
-		$base = 'https://api.github.com/repos/' . self::GITHUB_OWNER . '/' . self::GITHUB_REPO;
-		$url  = $include_prerelease ? $base . '/releases?per_page=10' : $base . '/releases/latest';
+		$url = $include_prerelease ? self::API_BASE . 'releases?per_page=10' : self::API_BASE . 'releases/latest';
 
 		$args = array(
 			'timeout'    => 10,
 			'sslverify'  => true,
-			'user-agent' => 'ai-site-connector/' . AI_SITE_CONNECTOR_VERSION . '; ' . home_url( '/' ),
+			'user-agent' => self::user_agent(),
 			'headers'    => array(
 				'Accept' => 'application/vnd.github+json',
 			),

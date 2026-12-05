@@ -66,6 +66,8 @@ rsync -a \
 	--exclude='assets/brand/' \
 	--exclude='TESTING_CHECKLIST.md' \
 	--exclude='/handoff.md' \
+	--exclude='/progress.json' \
+	--exclude='/.review/' \
 	--exclude='/docs/development/' \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
 

@@ -45,3 +45,6 @@ composer.lock
 # Root-level duplicates of docs/development/ session prompts
 /03-dev-audit-discover-and-ship.md
 /ai-site-connector-autonomous-development-prompt.md
+
+# Local scratch
+.tmp/

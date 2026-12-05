@@ -1,5 +1,46 @@
 # Handoff — AI Site Connector
 
+## Status 2026-12-04 (session: review + roadmap)
+
+**Owner of this lane:** desktop session in worktree `.claude/worktrees/asc-dashboard`, branch `docs/dev-dashboard-2026-12-05`. No other session or Codex coordinator owns merges here (checked open PRs and `docs/development/OPERATING_BRIEF.md`).
+
+- **Code:** unchanged since v0.14.0 (`git log v0.14.0..origin/main` is docs/chore only: #174, #175, #176).
+- **Dashboard:** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY (slug `f537bc18-b7af-428b-af5c-85e360008e8d`). Source of truth is `progress.json` (repo root); render with `python3 docs/development/dashboard/build.py`; add review reports with `docs/development/dashboard/ingest.py`. The rendered page is committed at `docs/development/dashboard/index.html`.
+- **Review lanes (read-only, cli-subagents):** asc-rev-SEC / API / UX / QA / PERF. Reports are ingested into `progress.json` as the backlog; the top 100 by score carry a star. **Nothing is being built until Tyler picks items** (dashboard question Q1).
+- **Local cleanup:** 21 local branches deleted, all with merged PRs and tips equal to the merged PR head. The reconcile branch's 2 docs are on main under `docs/development/`. Worktree `asc-dev-audit-ship` (clean, detached at `4418c8c`) removed. Recovery: `git branch <name> <sha>` from the list below.
+- **PR #177** (2026-12-03 handoff refresh) is superseded by this section; its facts are folded in here (merged since checkpoint: #175 preserved prompt docs, #176 gitignored session state).
+- **Merge gate:** merging any PR needs `subagent review <pr-url>` to pass first (hook `pre-merge-review-gate.sh`).
+- **/refresh-client-context:** not run. This repo has no client sync config and is public; see dashboard Q2.
+
+<details><summary>Deleted branch SHAs (recovery)</summary>
+
+```
+4839e11e9ada0ca3843cd5ea74aa0a07f41c3184 chore/ci-test-harness
+b3ae85e0bb55ee60a504ed7e2440a4b13231ab1a chore/release-0.10.0
+2f0a4631e29248ac9d23a3c0ea55925068dbda52 chore/release-0.11.0
+05e7fd159c3c430079d0ceaa5ad9e2a12c7f0711 chore/release-0.12.0
+bd084a489917a0aa0db5c89ea90ef15501be1647 chore/release-0.12.1
+0342f1a14b725812d133fc0dcde9e100edc63d76 docs/checkpoint-0.12.1
+d21209ac157249c6f71583b0fc5a73a227d7f495 docs/checkpoint-policy
+983fc3cbbb5178f505e3f161de7b3be629d25755 feature/broken-links
+f634b913743331f9530d1fee59f55dc0dfe8cb5e feature/connector-switch
+806a464b80a9beceee656c25062b6ed025b331ec feature/content-inventory
+86d90839261398d26e59aa2ba3305f02b780eab4 feature/content-update
+038ad3ad859dbac216737eadb02920cf0b2527f1 feature/dup-cross-window
+3c65437d55405fd8050c3710a0a30de0a0a6e344 feature/export-bundle
+f9f4b0a2aab96649f05038b3e79962bfee831c74 feature/mcp-admin-tools-audit-media-cache-export
+a5f154ec572edae8c6ecb6b6810e1bf92b80caa4 feature/media-audit
+c166622a9e54a39e314c2384f9ea3556ae07d4eb feature/queue-wordpress-mcp-diagnostics-and-export-tools
+72550fe5fe16617e8609d904fafc2550d2d07de0 fix/audit-0.12.1
+be339961a361ebb6e3bbb3e8eb98b35b231ce322 fix/export-consistency
+74cd9f964a4c1ef565ee427eb1e8f3cba6ce8553 fix/export-coverage
+359601aaa57042d9d15feccebd44eefda2ff144d reconcile/2026-10-19-wip-ai-site-connector
+9112f8e9e0c11c704ddee32e8fee41eedb4aef1b worktree-asc-dev-audit-ship
+```
+</details>
+
+## Previous checkpoint (2026-10-09)
+
 **Updated:** 2026-10-09 (America/Denver) · **State:** v0.14.0 released, verified and on the dev site. No open issues and no open PRs. **PAUSED.** · **Session:** `asc-dev-audit-ship`
 **Repo:** tyhallcsu/ai-site-connector (public). The parent `ess-custom-plugins` directory is not a repo.
 **Primary checkout:** `/Users/tylerhall/Documents/GitHub/ess-custom-plugins/ai-site-connector`. Its local `main` is `16f5816`, far behind `origin/main`; fast-forward it before use. This session did not modify it.

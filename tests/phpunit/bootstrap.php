@@ -184,5 +184,65 @@ if ( ! function_exists( 'is_wp_error' ) ) {
 	function is_wp_error( $v ) { return $v instanceof WP_Error; }
 }
 
+// Minimal REST stubs for the MCP transport tests (real WordPress wins when loaded).
+if ( ! class_exists( 'WP_HTTP_Response' ) ) {
+	class WP_HTTP_Response {
+		public $data, $status, $headers = array();
+		public function __construct( $data = null, $status = 200, $headers = array() ) {
+			$this->data    = $data;
+			$this->status  = $status;
+			$this->headers = $headers;
+		}
+		public function get_data() { return $this->data; }
+		public function set_data( $data ) { $this->data = $data; }
+		public function get_status() { return $this->status; }
+		public function set_status( $code ) { $this->status = (int) $code; }
+		public function get_headers() { return $this->headers; }
+		public function header( $key, $value ) { $this->headers[ $key ] = $value; }
+	}
+}
+if ( ! class_exists( 'WP_REST_Response' ) ) {
+	class WP_REST_Response extends WP_HTTP_Response {}
+}
+if ( ! class_exists( 'WP_REST_Request' ) ) {
+	class WP_REST_Request {
+		public $method, $route, $body = '', $headers = array(), $query = array(), $body_params = array();
+		public function __construct( $method = '', $route = '' ) {
+			$this->method = $method;
+			$this->route  = $route;
+		}
+		public static function canonicalize_header_name( $key ) {
+			return str_replace( '-', '_', strtolower( $key ) );
+		}
+		public function get_method() { return $this->method; }
+		public function get_route() { return $this->route; }
+		public function get_body() { return $this->body; }
+		public function set_body( $body ) { $this->body = $body; }
+		public function set_header( $key, $value ) { $this->headers[ self::canonicalize_header_name( $key ) ] = $value; }
+		public function get_header( $key ) {
+			$key = self::canonicalize_header_name( $key );
+			return isset( $this->headers[ $key ] ) ? $this->headers[ $key ] : null;
+		}
+		public function get_query_params() { return $this->query; }
+		public function set_query_params( $p ) { $this->query = $p; }
+		public function set_body_params( $p ) { $this->body_params = $p; }
+	}
+}
+if ( ! function_exists( 'wp_json_encode' ) ) {
+	function wp_json_encode( $data, $options = 0, $depth = 512 ) {
+		return json_encode( $data, $options, $depth );
+	}
+}
+if ( ! function_exists( 'untrailingslashit' ) ) {
+	function untrailingslashit( $s ) {
+		return rtrim( (string) $s, '/\\' );
+	}
+}
+if ( ! function_exists( 'esc_html' ) ) {
+	function esc_html( $s ) {
+		return htmlspecialchars( (string) $s, ENT_QUOTES );
+	}
+}
+
 // Reset between tests via the testCase tearDown wherever needed.
 $GLOBALS['__did_actions'] = array();

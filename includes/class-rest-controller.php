@@ -128,7 +128,8 @@ class AI_Site_Connector_REST_Controller {
 			$data = $response;
 		}
 		if ( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' === $route
-			&& ( ! is_array( $data ) || isset( $data['error'] ) || ! empty( $data['result']['isError'] ) ) ) {
+			// ping answers with result {} (a stdClass): only index arrays.
+			&& ( ! is_array( $data ) || isset( $data['error'] ) || ( isset( $data['result'] ) && is_array( $data['result'] ) && ! empty( $data['result']['isError'] ) ) ) ) {
 			return $response;
 		}
 		$previous = strtotime( (string) get_option( self::LAST_REQUEST_OPTION, '' ) );

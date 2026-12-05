@@ -1224,8 +1224,10 @@ class AI_Site_Connector_Updater {
 			if ( ! empty( $cached['error'] ) ) {
 				return false; // Recent failure — don't hammer.
 			}
-			// A cache written under other rollout settings is refetched.
-			if ( ! empty( $cached['version'] ) && isset( $cached['policy'] ) && self::policy_key() === $cached['policy'] ) {
+			// A cache written under other rollout settings is refetched. One
+			// written before rollout settings existed (no policy key) is still
+			// valid while none are configured.
+			if ( ! empty( $cached['version'] ) && self::cache_matches_policy( $cached ) ) {
 				return $cached;
 			}
 		}
@@ -1488,6 +1490,20 @@ class AI_Site_Connector_Updater {
 			return true;
 		}
 		return $version === $pin || 0 === strpos( $version, $pin . '.' ) || 0 === strpos( $version, $pin . '-' );
+	}
+
+	/**
+	 * Whether a cached release was chosen under the current rollout settings.
+	 *
+	 * @param array $cached Cached release.
+	 * @return bool
+	 */
+	private static function cache_matches_policy( array $cached ) {
+		if ( isset( $cached['policy'] ) ) {
+			return self::policy_key() === $cached['policy'];
+		}
+		$policy = self::rollout_policy();
+		return '' === $policy['pin'] && 0 === $policy['min_age_hours'];
 	}
 
 	/**

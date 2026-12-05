@@ -901,4 +901,19 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( self::ZIP . '.sig', self::call( 'parse_release', $release )['sig_url'] );
 		$this->assertSame( '', self::call( 'parse_release', self::release() )['sig_url'] );
 	}
+
+	public function test_cache_written_before_rollout_settings_is_still_used(): void {
+		// Shape written by 0.15.0 and by tests/zip-upgrade-smoke.sh: no policy key.
+		$this->transient = self::call( 'parse_release', self::release() );
+		unset( $this->transient['policy'] );
+		$this->assertSame( '1.2.3', self::call( 'get_remote_release' )['version'] );
+		$this->assertSame( array(), $this->requests, 'a valid cache from the previous version was refetched' );
+
+		// A cache stamped with other settings is refetched.
+		$this->transient['policy'] = 'stale';
+		$this->respond( self::LATEST, 200, array( self::release() ) );
+		$this->respond( self::README, 200, self::readme() );
+		self::call( 'get_remote_release' );
+		$this->assertSame( self::LATEST, $this->requests[0][0] );
+	}
 }

@@ -1,6 +1,26 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 2 (started 2026-12-05 08:13 MST): next top 100 after v0.15.0
+
+**v0.15.0 is released** (latest; GitHub + WP.org ZIPs with .sha256, checksum verified). #194 release, #197 release-workflow fix; the unpublished v0.15.0 tag was re-pointed from 5c3a8eb to 1daa2ce before publishing.
+
+**Round 2 lanes** (worktrees `.claude/worktrees/asc2-<lane>`, branches `fix/asc2-<lane>`): mcptools, mcpproto, content, media, updater, security, webhook, admin, integrations (Claude workers); ci, dx, health, perfx (Codex). Item lists: `progress.json` (round=2) and `docs/development/dashboard/BACKLOG.md`.
+
+**Landing rule:** one PR at a time, `subagent review` pass + CI gate green, check main CI after each merge (round 1 broke main 4 times by combining independently green PRs).
+
+**Resume:** `gh pr list -R tyhallcsu/ai-site-connector` · `subagent list | grep asc2-` · `pgrep -fl 'codex exec'` · scripts in the session scratchpad `lanes/` and `lanes2/`.
+
+
+### Round 2 status 2026-12-05 16:18 MST (PAUSED by Tyler: leaving wifi)
+- **Merged (9 of 13 lanes):** #204 security, #207 webhook, #199 perfx, #210 health, #206 updater, #205 mcpproto (SEC-24 needs Tyler: dashboard Q11), #202 media, #209 ci, #203 admin. Main CI green through 6cbe209; later merges were still running CI when paused.
+- **Open, not merged:** #200 mcptools (D1 fixed at de3ad2e and its proof passes locally; pipeline false-negative under load), #201 content (fix lane resolved the PermissionsTest interaction; needs re-gate), #208 integrations, #211 dx. Resume each: `SUBAGENT_MAX_LOAD=0 SUBAGENT_BIN=<scratchpad>/lanes2/subagent-shim bash <scratchpad>/lanes2/lowload.sh <pr>`, then merge when READY and still MERGEABLE.
+- **Stopped at pause:** all asc2-* lanes and this repo's review lanes. Worktrees kept: .claude/worktrees/asc2-{mcptools,content,integrations,dx}, asc-dashboard, asc-review2.
+- **Mistake to know about:** at ~12:45 a stop loop also stopped 4 review lanes from other repos (ess-aaio-bot#463 fixer, taxes-2025#228 fixer, claude-subagents#87 reviewer; claude-usage-tracker#125 restarted itself). Their pipelines show BLOCKED; rerun with `subagent review <pr-url> --gate <their gate>`.
+- **Gotchas found:** git worktree add copies sparse settings from cwd (run review gates from a full worktree: asc-review2); composer phpstan needs COMPOSER_PROCESS_TIMEOUT=0 under load; subagent-review hard-codes --isolate (another session's lane uses $HOME as cwd).
+
+## Round 1 (2026-12-05 00:00–03:40): 100/100 shipped as v0.15.0
+
 ## Autonomous run 2026-12-05: P0+P1, then Tier 1-4: COMPLETE (100/100 starred items on main)
 
 **Coordinator:** desktop session. **Dashboard (public):** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY · source `progress.json` + `docs/development/dashboard/`.

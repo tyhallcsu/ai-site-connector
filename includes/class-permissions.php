@@ -128,11 +128,10 @@ class AI_Site_Connector_Permissions {
 			),
 			self::TOOL_DESTRUCTIVE_OPERATION => array(
 				'label'       => __( 'Destructive operations', 'ai-site-connector' ),
-				'description' => __( 'Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content.', 'ai-site-connector' ),
+				'description' => __( 'Move posts and pages to the trash (wp_trash_content), in addition to write_content. Never deletes permanently; restoring from the trash needs only write_content.', 'ai-site-connector' ),
 				'default'     => false,
 				'category'    => 'destructive',
 				'wp_cap'      => 'manage_options',
-				'reserved'    => true,
 			),
 		);
 	}

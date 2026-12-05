@@ -106,6 +106,8 @@ class AI_Site_Connector_Plugin {
 			'update-media'      => 'update_media',
 			'rollback-content'  => 'rollback_content',
 			'list-snapshots'    => 'list_snapshots',
+			'trash-content'     => 'trash_content',
+			'search-replace'    => 'search_replace',
 			'access-preview'    => 'access_preview',
 			'taxonomies'        => 'taxonomies',
 			'terms'             => 'terms',

@@ -1,0 +1,17 @@
+includes:
+	- ../../vendor/szepeviktor/phpstan-wordpress/extension.neon
+	- baseline.neon
+
+parameters:
+	level: 5
+	phpVersion: 70400
+	reportUnmatchedIgnoredErrors: true
+	paths:
+		- ../../ai-site-connector.php
+		- ../../uninstall.php
+		- ../../includes
+	scanFiles:
+		- ../../vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
+	bootstrapFiles:
+		- bootstrap.php
+	tmpDir: ../../vendor/.cache/phpstan

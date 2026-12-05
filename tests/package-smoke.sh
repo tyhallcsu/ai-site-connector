@@ -51,6 +51,7 @@ require_file 'ai-site-connector/includes/class-media-audit.php'
 require_file 'ai-site-connector/includes/class-link-scanner.php'
 require_file 'ai-site-connector/includes/class-export-bundle.php'
 require_file 'ai-site-connector/includes/class-content-update.php'
+require_file 'ai-site-connector/includes/class-taxonomies.php'
 require_file 'ai-site-connector/includes/class-cache.php'
 require_file 'ai-site-connector/includes/class-media.php'
 require_file 'ai-site-connector/includes/class-export.php'
@@ -70,6 +71,7 @@ require_file 'ai-site-connector/scripts/diagnose-hosting-auth.sh'
 require_file 'ai-site-connector/readme.txt'
 require_file 'ai-site-connector/README.md'
 require_file 'ai-site-connector/LICENSE'
+require_file 'ai-site-connector/languages/ai-site-connector\.pot'
 
 forbid_path 'ai-site-connector/\.git'
 forbid_path 'ai-site-connector/\.github/'
@@ -93,7 +95,7 @@ forbid_path 'ai-site-connector/\.review/'
 # Allowlist of top-level entries: anything else (stray scratch files, logs,
 # local directories) fails the build.
 unexpected="$(awk -F/ 'NF >= 2 && $2 != "" { print $2 }' "$LISTING" | sort -u \
-	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|README\.md|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|scripts' || true)"
+	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|README\.md|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|languages|scripts' || true)"
 if [ -n "$unexpected" ]; then
 	echo "Release ZIP contains unexpected top-level entries:" >&2
 	printf '%s\n' "$unexpected" >&2
@@ -125,4 +127,24 @@ if ! grep -q "Stable tag: ${VERSION}" "$ROOT_DIR/readme.txt"; then
 	exit 1
 fi
 
+# WordPress.org variant (directory guideline 8): the same package minus the
+# GitHub self-updater and the backup/rollback manager, with no code path
+# that updates the plugin from outside WordPress.org.
+WPORG_ZIP="$("$ROOT_DIR/bin/build-release-zip.sh" --wporg "${1:-}")"
+WPORG_LISTING="$(mktemp)"
+unzip -Z1 "$WPORG_ZIP" > "$WPORG_LISTING"
+if ! diff <(grep -vxE 'ai-site-connector/includes/class-(updater|backup-manager)\.php' "$LISTING") "$WPORG_LISTING" >&2; then
+	echo "WordPress.org ZIP must equal the release ZIP minus class-updater.php and class-backup-manager.php." >&2
+	exit 1
+fi
+if grep -qxE 'ai-site-connector/includes/class-(updater|backup-manager)\.php' "$WPORG_LISTING"; then
+	echo "WordPress.org ZIP contains the self-updater or backup manager." >&2
+	exit 1
+fi
+if unzip -p "$WPORG_ZIP" 'ai-site-connector/*.php' | grep -nE "pre_set_site_transient_update_plugins|upgrader_pre_download|upgrader_pre_install|api\.github\.com/repos|/releases/download/" >&2; then
+	echo "WordPress.org ZIP still contains self-update code." >&2
+	exit 1
+fi
+
 echo "Release ZIP smoke test passed: $ZIP_PATH"
+echo "WordPress.org ZIP smoke test passed: $WPORG_ZIP"

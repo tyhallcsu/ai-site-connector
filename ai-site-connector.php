@@ -11,6 +11,7 @@
  * License:           MIT
  * License URI:       https://opensource.org/licenses/MIT
  * Text Domain:       ai-site-connector
+ * Domain Path:       /languages
  *
  * Optional wp-config.php constants:
  *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE (bool)
@@ -71,14 +72,22 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media-audit.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-link-scanner.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-export-bundle.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-update.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-taxonomies.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-cache.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-export.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rest-controller.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-connection-formats.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-admin-page.php';
-require_once AI_SITE_CONNECTOR_DIR . 'includes/class-updater.php';
-require_once AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php';
+// The GitHub self-updater and its backup/rollback manager ship only in the
+// GitHub release ZIP; the WordPress.org build (bin/build-release-zip.sh
+// --wporg) leaves both files out and WordPress.org delivers updates.
+if ( file_exists( AI_SITE_CONNECTOR_DIR . 'includes/class-updater.php' ) ) {
+	require_once AI_SITE_CONNECTOR_DIR . 'includes/class-updater.php';
+}
+if ( file_exists( AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php' ) ) {
+	require_once AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php';
+}
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-api-explorer.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-onboarding.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-mcp-server.php';

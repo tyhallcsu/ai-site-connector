@@ -40,4 +40,43 @@ class RolesTest extends TestCase {
 			$this->assertFalse( $caps[ $cap ] ?? false, "Cap '{$cap}' must be denied for AI Site Operator." );
 		}
 	}
+	public function test_matching_caps_hash_skips_every_role_mutation(): void {
+		$caps = \AI_Site_Connector_Roles::default_caps();
+		ksort( $caps );
+		$hash = hash( 'sha256', serialize( $caps ) );
+		$role = \Mockery::mock();
+		$role->shouldNotReceive( 'add_cap' );
+		$role->shouldNotReceive( 'remove_cap' );
+		WP_Mock::userFunction( 'get_role', array( 'args' => array( AI_SITE_CONNECTOR_OPERATOR_ROLE ), 'return' => $role ) );
+		WP_Mock::userFunction( 'get_option', array( 'args' => array( \AI_Site_Connector_Roles::CAPS_HASH_OPTION ), 'return' => $hash ) );
+		WP_Mock::userFunction( 'update_option', array( 'times' => 0 ) );
+		\AI_Site_Connector_Roles::ensure_role();
+		$this->assertTrue( true );
+	}
+
+	public function test_stale_caps_hash_resyncs_and_stores_new_hash(): void {
+		$caps = \AI_Site_Connector_Roles::default_caps();
+		$role = \Mockery::mock();
+		foreach ( $caps as $cap => $grant ) {
+			$role->shouldReceive( $grant ? 'add_cap' : 'remove_cap' )->once()->with( $cap );
+		}
+		ksort( $caps );
+		WP_Mock::userFunction( 'get_role', array( 'return' => $role ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => 'old_hash' ) );
+		WP_Mock::userFunction( 'update_option', array(
+			'args' => array( \AI_Site_Connector_Roles::CAPS_HASH_OPTION, hash( 'sha256', serialize( $caps ) ), false ),
+			'times' => 1,
+		) );
+		\AI_Site_Connector_Roles::ensure_role();
+		$this->assertTrue( true );
+	}
+
+	public function test_missing_role_is_recreated_even_if_hash_exists(): void {
+		WP_Mock::userFunction( 'get_role', array( 'return' => null ) );
+		WP_Mock::userFunction( 'add_role', array( 'times' => 1, 'return' => (object) array() ) );
+		WP_Mock::userFunction( 'update_option', array( 'times' => 1 ) );
+		\AI_Site_Connector_Roles::ensure_role();
+		$this->assertTrue( true );
+	}
+
 }

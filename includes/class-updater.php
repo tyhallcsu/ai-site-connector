@@ -32,6 +32,10 @@ class AI_Site_Connector_Updater {
 	const ASSET_PATTERN    = '/^ai-site-connector-v\d.+\.zip$/';
 	const VERSION_PATTERN  = '/^\d+\.\d+(\.\d+)?(-[A-Za-z0-9\.\-]+)?$/';
 	const RAW_BRAND_BASE   = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/main/assets/brand/';
+	const API_BASE         = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/';
+	const DOWNLOAD_BASE    = 'https://github.com/tyhallcsu/ai-site-connector/releases/download/';
+	const CHECKSUM_SUFFIX  = '.sha256';
+	const RAW_BASE         = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/';
 
 	/**
 	 * Memoized readme.txt parse result. NULL = not parsed yet, false = unreadable.
@@ -54,6 +58,8 @@ class AI_Site_Connector_Updater {
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'inject_update' ) );
 		add_filter( 'plugins_api', array( __CLASS__, 'plugins_api_filter' ), 10, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'source_selection' ), 10, 4 );
+		add_filter( 'http_request_args', array( __CLASS__, 'http_request_args' ), 10, 2 );
+		add_filter( 'upgrader_pre_download', array( __CLASS__, 'verify_package' ), 10, 4 );
 		add_action( 'in_plugin_update_message-' . AI_SITE_CONNECTOR_BASENAME, array( __CLASS__, 'update_message' ), 10, 2 );
 
 		add_action( 'admin_post_ai_site_connector_check_updates', array( __CLASS__, 'handle_check_updates' ) );
@@ -117,6 +123,28 @@ class AI_Site_Connector_Updater {
 		// No cache at all — synchronous fetch. Caps at the 10s timeout in fetch_from_github().
 		$remote = self::get_remote_release();
 		return is_array( $remote ) ? $remote : null;
+	}
+
+	/**
+	 * Queue a one-off background check when nothing is cached yet, so the
+	 * admin page never waits on GitHub while it renders (UX-23). The
+	 * next WP-Cron run fills the cache; reloading the page shows it.
+	 *
+	 * @return bool True when a check is queued (now or already pending).
+	 */
+	public static function schedule_background_check() {
+		if ( self::is_disabled() ) {
+			return false;
+		}
+		$cached = get_site_transient( self::TRANSIENT_KEY );
+		if ( is_array( $cached ) && ( ! empty( $cached['version'] ) || ! empty( $cached['error'] ) ) ) {
+			return false;
+		}
+		$next = wp_next_scheduled( self::CRON_HOOK );
+		if ( $next && $next <= time() + 5 * MINUTE_IN_SECONDS ) {
+			return true;
+		}
+		return (bool) wp_schedule_single_event( time(), self::CRON_HOOK );
 	}
 
 	/* ---------------------------------------------------------------------
@@ -207,8 +235,11 @@ class AI_Site_Connector_Updater {
 			'icons'          => self::asset_icons(),
 			'banners'        => self::asset_banners(),
 			'banners_rtl'    => array(),
-			'tested'         => self::readme_field( 'tested', '' ),
-			'requires_php'   => self::readme_field( 'requires_php', '' ),
+			// Requirements of the release being offered, not of the installed
+			// copy: WordPress uses these to refuse incompatible updates.
+			'requires'       => isset( $remote['requires'] ) ? $remote['requires'] : '',
+			'tested'         => isset( $remote['tested'] ) ? $remote['tested'] : '',
+			'requires_php'   => isset( $remote['requires_php'] ) ? $remote['requires_php'] : '',
 			'compatibility'  => new stdClass(),
 		);
 
@@ -267,9 +298,9 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
-	 * Defensive folder-rename hook. The release.zip extracts to `ai-site-connector/`
-	 * already, so this only matters when we fall back to GitHub's auto-zipball
-	 * (which extracts to `tyhallcsu-ai-site-connector-<sha>/`).
+	 * Defensive folder-rename hook. The release ZIP extracts to `ai-site-connector/`
+	 * already; this only matters if a package ever extracts to another folder
+	 * name. (GitHub's auto-zipball is never installed: see parse_release().)
 	 *
 	 * @param string      $source        Source dir.
 	 * @param string      $remote_source Parent dir.
@@ -307,6 +338,196 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'ai_site_connector_rename_failed', __( 'Could not rename plugin folder to ai-site-connector after download.', 'ai-site-connector' ) );
 		}
 		return trailingslashit( $new_source );
+	}
+
+	/**
+	 * User-Agent for every request this plugin sends to GitHub. Names the
+	 * plugin and version only: WordPress's default User-Agent appends the
+	 * site URL, which would tell a third party which site is asking.
+	 *
+	 * @return string
+	 */
+	public static function user_agent() {
+		return 'ai-site-connector/' . AI_SITE_CONNECTOR_VERSION;
+	}
+
+	/**
+	 * Replace WordPress's default User-Agent (which contains home_url()) on
+	 * requests to this plugin's GitHub repository, including the package
+	 * download WP_Upgrader makes through download_url().
+	 *
+	 * @param array  $args HTTP request args.
+	 * @param string $url  Request URL.
+	 * @return array
+	 */
+	public static function http_request_args( $args, $url ) {
+		$repo = self::GITHUB_OWNER . '/' . self::GITHUB_REPO . '/';
+		foreach ( array( 'https://github.com/' . $repo, self::API_BASE, 'https://raw.githubusercontent.com/' . $repo ) as $prefix ) {
+			if ( 0 === strpos( (string) $url, $prefix ) ) {
+				$args['user-agent'] = self::user_agent();
+				break;
+			}
+		}
+		return $args;
+	}
+
+	/**
+	 * Verify this plugin's update package against the release's published
+	 * SHA-256 before WP_Upgrader unpacks it. Hooked to upgrader_pre_download,
+	 * so it covers Dashboard → Updates, the Plugins screen, WP-CLI and the
+	 * in-plugin "Update now" button.
+	 *
+	 * A package is ours when it equals the cached release's zip_url, or when
+	 * it is any download from this repository's releases (so an expired
+	 * release cache cannot skip the check). Fails closed: no checksum, an
+	 * unreadable checksum or a mismatch all stop the update.
+	 *
+	 * @param false|string|WP_Error $reply    Short-circuit value from earlier filters.
+	 * @param string                $package  Package URL or local path.
+	 * @param WP_Upgrader|null      $upgrader Upgrader instance.
+	 * @param array                 $hook_extra Extra context (WP 5.5+).
+	 * @return false|string|WP_Error Path of the verified file, the unchanged
+	 *                               $reply for other packages, or WP_Error.
+	 */
+	public static function verify_package( $reply, $package, $upgrader = null, $hook_extra = array() ) {
+		unset( $upgrader, $hook_extra );
+		if ( false !== $reply || ! is_string( $package ) || '' === $package ) {
+			return $reply;
+		}
+
+		$remote     = self::cached_release();
+		$is_release = self::is_release_download_url( $package ) && ! preg_match( '/\.sha256$/', $package );
+		if ( $remote && ! empty( $remote['zip_url'] ) && $package === $remote['zip_url'] ) {
+			$source = array_intersect_key( $remote, array_flip( array( 'sha256', 'sha256_url' ) ) );
+		} elseif ( $is_release ) {
+			$source = array();
+		} else {
+			return $reply;
+		}
+		// The workflow always publishes <zip>.sha256 beside the ZIP; this also
+		// covers a release cached before sha256_url was recorded.
+		if ( empty( $source['sha256'] ) && empty( $source['sha256_url'] ) && $is_release ) {
+			$source['sha256_url'] = $package . self::CHECKSUM_SUFFIX;
+		}
+
+		$expected = self::expected_sha256( $source, $package );
+		if ( is_wp_error( $expected ) ) {
+			return self::checksum_failed( $expected );
+		}
+
+		$is_local = ! preg_match( '!^(?:https?|ftp)://!i', $package ) && file_exists( $package );
+		if ( $is_local ) {
+			$file = $package;
+		} else {
+			if ( ! function_exists( 'download_url' ) ) {
+				require_once ABSPATH . 'wp-admin/includes/file.php';
+			}
+			$file = download_url( $package, 300 );
+			if ( is_wp_error( $file ) ) {
+				return $file;
+			}
+		}
+
+		$actual = hash_file( 'sha256', $file );
+		if ( ! is_string( $actual ) || ! hash_equals( $expected, strtolower( $actual ) ) ) {
+			if ( ! $is_local ) {
+				wp_delete_file( $file );
+			}
+			return self::checksum_failed(
+				new WP_Error(
+					'ai_site_connector_checksum_mismatch',
+					__( 'The downloaded AI Site Connector package does not match the SHA-256 checksum published with the release. The update was stopped and nothing was installed.', 'ai-site-connector' )
+				)
+			);
+		}
+
+		AI_Site_Connector_Audit_Log::record(
+			'update_checksum_verified',
+			array(
+				'message' => sprintf(
+					/* translators: %s: SHA-256 hex digest. */
+					__( 'Update package matches the published SHA-256 (%s).', 'ai-site-connector' ),
+					$expected
+				),
+			)
+		);
+		return $file;
+	}
+
+	/**
+	 * Resolve the expected SHA-256 for a package: a hex digest already known
+	 * to the cached release (tests, local packages), else the published
+	 * `<zip>.sha256` file in sha256sum format.
+	 *
+	 * @param array  $source  { sha256?, sha256_url? }.
+	 * @param string $package Package URL or path (its basename must match the checksum file's name).
+	 * @return string|WP_Error Lower-case hex digest.
+	 */
+	private static function expected_sha256( array $source, $package ) {
+		if ( ! empty( $source['sha256'] ) ) {
+			$hex = strtolower( (string) $source['sha256'] );
+			return preg_match( '/^[a-f0-9]{64}$/', $hex )
+				? $hex
+				: new WP_Error( 'ai_site_connector_checksum_invalid', __( 'The release checksum is not a SHA-256 digest.', 'ai-site-connector' ) );
+		}
+		if ( empty( $source['sha256_url'] ) || ! self::is_release_download_url( $source['sha256_url'] ) ) {
+			return new WP_Error( 'ai_site_connector_checksum_missing', __( 'The release has no published SHA-256 checksum, so the update package cannot be verified.', 'ai-site-connector' ) );
+		}
+
+		$response = wp_remote_get(
+			$source['sha256_url'],
+			array(
+				'timeout'             => 10,
+				'sslverify'           => true,
+				'user-agent'          => self::user_agent(),
+				'limit_response_size' => 4096,
+			)
+		);
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return new WP_Error( 'ai_site_connector_checksum_unavailable', __( 'Could not download the release SHA-256 checksum from GitHub, so the update package cannot be verified. Try again later.', 'ai-site-connector' ) );
+		}
+		return self::parse_sha256_file( (string) wp_remote_retrieve_body( $response ), $package );
+	}
+
+	/**
+	 * Parse a sha256sum line ("<hex>  <file>" or "<hex> *<file>").
+	 *
+	 * @param string $body    Checksum file contents.
+	 * @param string $package Package URL or path; when the line names a file it must be this one.
+	 * @return string|WP_Error Lower-case hex digest.
+	 */
+	private static function parse_sha256_file( $body, $package ) {
+		if ( ! preg_match( '/^\s*([A-Fa-f0-9]{64})(?:[ \t]+\*?([^\r\n]+))?\s*$/', $body, $m ) ) {
+			return new WP_Error( 'ai_site_connector_checksum_invalid', __( 'The release checksum file is not in sha256sum format.', 'ai-site-connector' ) );
+		}
+		if ( isset( $m[2] ) && '' !== trim( $m[2] ) ) {
+			$path = wp_parse_url( $package, PHP_URL_PATH );
+			if ( basename( trim( $m[2] ) ) !== basename( is_string( $path ) ? $path : $package ) ) {
+				return new WP_Error( 'ai_site_connector_checksum_invalid', __( 'The release checksum file names a different package.', 'ai-site-connector' ) );
+			}
+		}
+		return strtolower( $m[1] );
+	}
+
+	/**
+	 * Audit-log a refused package and hand the error back to WP_Upgrader.
+	 *
+	 * @param WP_Error $error Why the package was refused.
+	 * @return WP_Error
+	 */
+	private static function checksum_failed( WP_Error $error ) {
+		AI_Site_Connector_Audit_Log::record(
+			'update_checksum_failed',
+			array(
+				'message' => sprintf(
+					/* translators: 1: error code, 2: error message. */
+					__( 'Update package refused (%1$s): %2$s', 'ai-site-connector' ),
+					$error->get_error_code(),
+					$error->get_error_message()
+				),
+			)
+		);
+		return $error;
 	}
 
 	/* ---------------------------------------------------------------------
@@ -391,6 +612,13 @@ class AI_Site_Connector_Updater {
 			self::redirect_back();
 		}
 
+		$incompatible = self::incompatibility( $remote );
+		if ( '' !== $incompatible ) {
+			AI_Site_Connector_Audit_Log::record( 'update_failed', array( 'message' => $incompatible ) );
+			self::flash( $incompatible, 'error' );
+			self::redirect_back();
+		}
+
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/misc.php';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -402,7 +630,7 @@ class AI_Site_Connector_Updater {
 
 		$from_version = AI_SITE_CONNECTOR_VERSION;
 		$to_version   = $remote['version'];
-		$source       = ! empty( $remote['asset_name'] ) ? 'release_asset' : 'zipball';
+		$source       = ! empty( $remote['asset_name'] ) ? $remote['asset_name'] : 'release_asset';
 
 		// Remember whether the plugin was active before the upgrade.
 		// Plugin_Upgrader::upgrade() deactivates via upgrader_pre_install but
@@ -580,11 +808,11 @@ class AI_Site_Connector_Updater {
 		}
 
 		$parsed = self::parse_release( $release );
-		if ( ! $parsed ) {
+		if ( is_wp_error( $parsed ) ) {
 			set_site_transient(
 				self::TRANSIENT_KEY,
 				array(
-					'error'     => 'invalid_release',
+					'error'     => $parsed->get_error_code(),
 					'cached_at' => time(),
 				),
 				self::ERROR_TTL
@@ -592,8 +820,92 @@ class AI_Site_Connector_Updater {
 			return false;
 		}
 
+		// A newer release is offered with its own requirements, read from the
+		// readme.txt at its tag; the installed readme describes the old code.
+		if ( version_compare( $parsed['version'], AI_SITE_CONNECTOR_VERSION, '>' ) ) {
+			$requirements = self::fetch_release_requirements( $parsed['tag'] );
+			if ( is_wp_error( $requirements ) ) {
+				set_site_transient(
+					self::TRANSIENT_KEY,
+					array(
+						'error'     => $requirements->get_error_code(),
+						'cached_at' => time(),
+					),
+					self::ERROR_TTL
+				);
+				return false;
+			}
+			$parsed = array_merge( $parsed, $requirements );
+		}
+
 		set_site_transient( self::TRANSIENT_KEY, $parsed, self::TRANSIENT_TTL );
 		return $parsed;
+	}
+
+	/**
+	 * Read Requires at least / Tested up to / Requires PHP from the readme.txt
+	 * of a release tag. Fails closed: without them WordPress would offer the
+	 * update to sites the release no longer supports.
+	 *
+	 * @param string $tag Release tag (already validated by parse_release()).
+	 * @return array|WP_Error { requires, tested, requires_php }
+	 */
+	private static function fetch_release_requirements( $tag ) {
+		$response = wp_remote_get(
+			self::RAW_BASE . rawurlencode( (string) $tag ) . '/readme.txt',
+			array(
+				'timeout'             => 10,
+				'sslverify'           => true,
+				'user-agent'          => self::user_agent(),
+				'limit_response_size' => 262144,
+			)
+		);
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return new WP_Error( 'readme_unavailable', 'readme_unavailable' );
+		}
+		$headers = self::parse_readme( (string) wp_remote_retrieve_body( $response ) )['headers'];
+		if ( empty( $headers['stable_tag'] ) ) {
+			return new WP_Error( 'readme_unavailable', 'readme_unavailable' );
+		}
+		$out = array();
+		foreach ( array(
+			'requires'     => 'requires_at_least',
+			'tested'       => 'tested_up_to',
+			'requires_php' => 'requires_php',
+		) as $field => $key ) {
+			$value         = isset( $headers[ $key ] ) ? trim( (string) $headers[ $key ] ) : '';
+			$out[ $field ] = preg_match( '/^\d+(\.\d+){0,2}$/', $value ) ? $value : '';
+		}
+		return $out;
+	}
+
+	/**
+	 * Why the cached release cannot run on this site, or '' when it can.
+	 *
+	 * @param array $remote Cached release.
+	 * @return string
+	 */
+	private static function incompatibility( array $remote ) {
+		if ( ! empty( $remote['requires_php'] ) && version_compare( PHP_VERSION, $remote['requires_php'], '<' ) ) {
+			return sprintf(
+				/* translators: 1: new version, 2: required PHP version, 3: running PHP version. */
+				__( 'AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed.', 'ai-site-connector' ),
+				$remote['version'],
+				$remote['requires_php'],
+				PHP_VERSION
+			);
+		}
+		$wp_version = get_bloginfo( 'version' );
+		if ( ! empty( $remote['requires'] ) && version_compare( $wp_version, $remote['requires'], '<' ) ) {
+			return sprintf(
+				/* translators: 1: new version, 2: required WordPress version, 3: running WordPress version. */
+				__( 'AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed.', 'ai-site-connector' ),
+				$remote['version'],
+				$remote['requires'],
+				$wp_version
+			);
+		}
+		return '';
 	}
 
 	/**
@@ -603,13 +915,12 @@ class AI_Site_Connector_Updater {
 	 * @return array|WP_Error The first valid release on success, WP_Error on failure.
 	 */
 	private static function fetch_from_github( $include_prerelease ) {
-		$base = 'https://api.github.com/repos/' . self::GITHUB_OWNER . '/' . self::GITHUB_REPO;
-		$url  = $include_prerelease ? $base . '/releases?per_page=10' : $base . '/releases/latest';
+		$url = $include_prerelease ? self::API_BASE . 'releases?per_page=10' : self::API_BASE . 'releases/latest';
 
 		$args = array(
 			'timeout'    => 10,
 			'sslverify'  => true,
-			'user-agent' => 'ai-site-connector/' . AI_SITE_CONNECTOR_VERSION . '; ' . home_url( '/' ),
+			'user-agent' => self::user_agent(),
 			'headers'    => array(
 				'Accept' => 'application/vnd.github+json',
 			),
@@ -666,16 +977,21 @@ class AI_Site_Connector_Updater {
 	/**
 	 * Validate & normalize a release into the cached shape.
 	 *
+	 * Only the built release ZIP attached by .github/workflows/release-zip.yml
+	 * is installable. GitHub's auto-generated zipball is the raw repository
+	 * (tests, bin, development docs), so a release whose ZIP upload failed is
+	 * refused rather than falling back to it.
+	 *
 	 * @param array $release Raw GitHub release object.
-	 * @return array|false { version, zip_url, asset_name, body, published_at, is_prerelease, html_url }
+	 * @return array|WP_Error { version, tag, zip_url, asset_name, sha256_url, body, published_at, is_prerelease, html_url }
 	 */
 	private static function parse_release( array $release ) {
-		if ( empty( $release['tag_name'] ) ) {
-			return false;
+		if ( empty( $release['tag_name'] ) || ! is_string( $release['tag_name'] ) ) {
+			return new WP_Error( 'invalid_release', 'invalid_release' );
 		}
 		$version = ltrim( $release['tag_name'], 'vV' );
 		if ( ! self::is_valid_version( $version ) ) {
-			return false;
+			return new WP_Error( 'invalid_release', 'invalid_release' );
 		}
 
 		$asset_url  = '';
@@ -685,31 +1001,58 @@ class AI_Site_Connector_Updater {
 				if ( ! is_array( $asset ) || empty( $asset['name'] ) || empty( $asset['browser_download_url'] ) ) {
 					continue;
 				}
-				if ( preg_match( self::ASSET_PATTERN, $asset['name'] ) ) {
-					$asset_url  = $asset['browser_download_url'];
-					$asset_name = $asset['name'];
+				if ( preg_match( self::ASSET_PATTERN, (string) $asset['name'] ) ) {
+					$asset_url  = (string) $asset['browser_download_url'];
+					$asset_name = (string) $asset['name'];
 					break;
 				}
 			}
 		}
 
-		if ( ! $asset_url && ! empty( $release['zipball_url'] ) ) {
-			$asset_url = $release['zipball_url'];
+		if ( '' === $asset_url ) {
+			return new WP_Error( 'no_release_zip', 'no_release_zip' );
+		}
+		if ( ! self::is_release_download_url( $asset_url ) ) {
+			return new WP_Error( 'invalid_asset_url', 'invalid_asset_url' );
 		}
 
-		if ( ! $asset_url || 0 !== strpos( $asset_url, 'https://' ) ) {
-			return false;
+		// The workflow publishes <zip>.sha256 next to the ZIP; the package is
+		// verified against it before install (verify_package()).
+		$sha256_url = '';
+		foreach ( $release['assets'] as $asset ) {
+			if ( is_array( $asset ) && isset( $asset['name'], $asset['browser_download_url'] ) && $asset_name . self::CHECKSUM_SUFFIX === $asset['name'] ) {
+				$sha256_url = (string) $asset['browser_download_url'];
+				break;
+			}
+		}
+		if ( '' === $sha256_url ) {
+			return new WP_Error( 'no_release_checksum', 'no_release_checksum' );
+		}
+		if ( ! self::is_release_download_url( $sha256_url ) ) {
+			return new WP_Error( 'invalid_asset_url', 'invalid_asset_url' );
 		}
 
 		return array(
 			'version'       => $version,
+			'tag'           => (string) $release['tag_name'],
 			'zip_url'       => $asset_url,
 			'asset_name'    => $asset_name,
+			'sha256_url'    => $sha256_url,
 			'body'          => isset( $release['body'] ) ? (string) $release['body'] : '',
 			'published_at'  => isset( $release['published_at'] ) ? (string) $release['published_at'] : '',
 			'is_prerelease' => ! empty( $release['prerelease'] ),
 			'html_url'      => isset( $release['html_url'] ) ? (string) $release['html_url'] : '',
 		);
+	}
+
+	/**
+	 * Whether a URL is an asset download from this plugin's own releases.
+	 *
+	 * @param string $url URL.
+	 * @return bool
+	 */
+	private static function is_release_download_url( $url ) {
+		return 0 === strpos( (string) $url, self::DOWNLOAD_BASE );
 	}
 
 	private static function is_valid_version( $version ) {
@@ -735,9 +1078,9 @@ class AI_Site_Connector_Updater {
 		$info->homepage          = isset( $header['PluginURI'] ) ? $header['PluginURI'] : ( 'https://github.com/' . self::GITHUB_OWNER . '/' . self::GITHUB_REPO );
 		$info->download_link     = $remote['zip_url'];
 		$info->trunk             = $remote['zip_url'];
-		$info->requires          = self::readme_field( 'requires_at_least', '5.6' );
-		$info->tested            = self::readme_field( 'tested', '6.5' );
-		$info->requires_php      = self::readme_field( 'requires_php', '7.4' );
+		$info->requires          = ! empty( $remote['requires'] ) ? $remote['requires'] : self::readme_field( 'requires_at_least', '5.6' );
+		$info->tested            = ! empty( $remote['tested'] ) ? $remote['tested'] : self::readme_field( 'tested_up_to', '' );
+		$info->requires_php      = ! empty( $remote['requires_php'] ) ? $remote['requires_php'] : self::readme_field( 'requires_php', '7.4' );
 		$info->last_updated      = $remote['published_at'];
 		$info->added             = '';
 		$info->banners           = self::asset_banners();
@@ -798,13 +1141,30 @@ class AI_Site_Connector_Updater {
 			return array();
 		}
 
+		$parsed = self::parse_readme( $raw );
+
+		self::$readme_cache = $parsed;
+		return $parsed;
+	}
+
+	/**
+	 * Parse a WordPress readme.txt into header fields and sections. Header
+	 * keys are lower-cased with spaces as underscores ("Tested up to" is
+	 * tested_up_to).
+	 *
+	 * @param string $raw readme.txt contents.
+	 * @return array { headers: array, sections: array }
+	 */
+	private static function parse_readme( $raw ) {
 		$parsed = array(
 			'headers'  => array(),
 			'sections' => array(),
 		);
 
-		// Header block: lines like `Stable tag: 0.1.0` before the first `==` section heading.
-		$parts = preg_split( '/^==\s*(.+?)\s*==\s*$/m', $raw, -1, PREG_SPLIT_DELIM_CAPTURE );
+		// Header block: lines like `Stable tag: 0.1.0` before the first `== Section ==`
+		// heading. The title must not start with "=", or the `=== Plugin Name ===`
+		// line would itself split off as a section and leave no headers.
+		$parts = preg_split( '/^==\s*([^=\s].*?)\s*==\s*$/m', (string) $raw, -1, PREG_SPLIT_DELIM_CAPTURE );
 		if ( is_array( $parts ) && count( $parts ) >= 1 ) {
 			$header_block = $parts[0];
 			if ( preg_match_all( '/^([A-Za-z][A-Za-z0-9 _]+):\s*(.+)$/m', $header_block, $matches, PREG_SET_ORDER ) ) {
@@ -822,7 +1182,6 @@ class AI_Site_Connector_Updater {
 			}
 		}
 
-		self::$readme_cache = $parsed;
 		return $parsed;
 	}
 

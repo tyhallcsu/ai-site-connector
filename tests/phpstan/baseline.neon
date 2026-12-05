@@ -1,0 +1,475 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Offset ''uuid'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: int\|null, last_ip\: string\|null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-access-preview.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-admin-page.php
+
+		-
+			message: '#^Call to function is_wp_error\(\) with WP_REST_Response will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: ../../includes/class-admin-page.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 1
+			path: ../../includes/class-admin-page.php
+
+		-
+			message: '#^Variable \$data might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: ../../includes/class-admin-page.php
+
+		-
+			message: '#^Call to function method_exists\(\) with WP_REST_Response and ''get_data'' will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-api-explorer.php
+
+		-
+			message: '#^Call to function method_exists\(\) with WP_REST_Response and ''get_status'' will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-api-explorer.php
+
+		-
+			message: '#^Action callback returns array\{revoked\: int, reminded\: int, pruned\: int\} but should not return anything\.$#'
+			identifier: return.void
+			count: 1
+			path: ../../includes/class-app-password-meta.php
+
+		-
+			message: '#^Call to function is_array\(\) with array\<int\|string, array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: int\|null, last_ip\: string\|null\}\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 2
+			path: ../../includes/class-application-passwords.php
+
+		-
+			message: '#^Offset ''app_id'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: null, last_ip\: null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-application-passwords.php
+
+		-
+			message: '#^Offset ''created'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: null, last_ip\: null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-application-passwords.php
+
+		-
+			message: '#^Offset ''name'' on array\{uuid\: non\-empty\-string, app_id\: string, name\: string, password\: string, created\: int, last_used\: int\|null, last_ip\: string\|null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-application-passwords.php
+
+		-
+			message: '#^Offset ''name'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: null, last_ip\: null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-application-passwords.php
+
+		-
+			message: '#^Offset ''uuid'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: int\|null, last_ip\: string\|null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-application-passwords.php
+
+		-
+			message: '#^Offset ''uuid'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: null, last_ip\: null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 2
+			path: ../../includes/class-application-passwords.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-backup-manager.php
+
+		-
+			message: '#^Call to function is_callable\(\) with ''w3tc_flush_all''\|''w3tc_flush_posts'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: ../../includes/class-cache.php
+
+		-
+			message: '#^Call to static method breeze_cache_flush\(\) on an unknown class Breeze_PurgeCache\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-cache.php
+
+		-
+			message: '#^Call to static method clear_minification\(\) on an unknown class Breeze_MinificationCache\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-cache.php
+
+		-
+			message: '#^Anonymous function has an unused use \$out\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: ../../includes/class-content-update.php
+
+		-
+			message: '#^Negated boolean expression is always true\.$#'
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: ../../includes/class-content-update.php
+
+		-
+			message: '#^Offset ''columns_dirty'' on array\{failed\: string, written\: array\<string\>\} in empty\(\) does not exist\.$#'
+			identifier: empty.offset
+			count: 2
+			path: ../../includes/class-content-update.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<int\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: ../../includes/class-content-update.php
+
+		-
+			message: '#^Parameter \#4 \$autoload of function add_option expects bool\|null, string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../includes/class-content-update.php
+
+		-
+			message: '#^Right side of && is always true\.$#'
+			identifier: booleanAnd.rightAlwaysTrue
+			count: 2
+			path: ../../includes/class-content-update.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: ../../includes/class-content-update.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Call to function is_array\(\) with array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Call to function method_exists\(\) with WP_Theme and ''is_block_theme'' will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 2
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Found usage of constant DOING_CRON\. Use wp_doing_cron\(\) instead\.$#'
+			identifier: phpstanWP.wpConstant.fetch
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Left side of && is always true\.$#'
+			identifier: booleanAnd.leftAlwaysTrue
+			count: 3
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Negated boolean expression is always false\.$#'
+			identifier: booleanNot.alwaysFalse
+			count: 2
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Offset ''basedir'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: ''''\|''0''\|false\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Offset ''basedir'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 2
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Offset ''baseurl'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 6
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 3
+			path: ../../includes/class-export-bundle.php
+
+		-
+			message: '#^Variable \$out in empty\(\) always exists and is not falsy\.$#'
+			identifier: empty.variable
+			count: 1
+			path: ../../includes/class-export-bundle.php
+
+		-
+			message: '#^Offset ''baseurl'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-link-scanner.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between '''' and non\-empty\-string will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: ../../includes/class-link-scanner.php
+
+		-
+			message: '#^Instanceof between WP_HTTP_Response and WP_HTTP_Response will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-mcp-server.php
+
+		-
+			message: '#^Instanceof between WP_REST_Request and WP_REST_Request will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 2
+			path: ../../includes/class-mcp-server.php
+
+		-
+			message: '#^Instanceof between WP_REST_Response and WP_HTTP_Response will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-mcp-server.php
+
+		-
+			message: '#^Offset ''basedir'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-media-audit.php
+
+		-
+			message: '#^Parameter \#4 \$autoload of function add_option expects bool\|null, string given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../../includes/class-media-audit.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-media.php
+
+		-
+			message: '#^Offset ''type'' on array\{file\: non\-empty\-string, url\: non\-empty\-string, type\: non\-empty\-string\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-media.php
+
+		-
+			message: '#^Offset 0 on array\{string, int, int, bool\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-media.php
+
+		-
+			message: '#^Offset ''tab'' on array\{label\: string, done\: bool, hint\: string, cta\: non\-falsy\-string, tab\: ''connection''\|''credentials''\|''overview''\|''wizard''\} in empty\(\) always exists and is not falsy\.$#'
+			identifier: empty.offset
+			count: 1
+			path: ../../includes/class-onboarding.php
+
+		-
+			message: '#^Parameter \#1 \$args of function get_users expects array\{blog_id\?\: int, role\?\: array\<string\>\|string, role__in\?\: array\<string\>, role__not_in\?\: array\<string\>, meta_key\?\: array\<string\>\|string, meta_value\?\: array\<string\>\|string, meta_compare\?\: string, meta_compare_key\?\: string, \.\.\.\}, array\{meta_key\: ''ai_site_connector…'', meta_value\: 1, number\: 200, fields\: ''ID''\} given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../includes/class-onboarding.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Instanceof between WP_Error and WP_Error will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Instanceof between WP_User and WP_User will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(string\)\: bool\)\|null, ''strlen'' given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Result of \|\| is always false\.$#'
+			identifier: booleanOr.alwaysFalse
+			count: 2
+			path: ../../includes/class-permissions.php
+
+		-
+			message: '#^Call to AI_Site_Connector_Diagnostics\:\:register_hooks\(\) on a separate line has no effect\.$#'
+			identifier: staticMethod.resultUnused
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to AI_Site_Connector_Export\:\:register_hooks\(\) on a separate line has no effect\.$#'
+			identifier: staticMethod.resultUnused
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to AI_Site_Connector_Media\:\:register_hooks\(\) on a separate line has no effect\.$#'
+			identifier: staticMethod.resultUnused
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to AI_Site_Connector_SEO\:\:register_hooks\(\) on a separate line has no effect\.$#'
+			identifier: staticMethod.resultUnused
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method for_user\(\) on an unknown class iThemesSecurity\\User_Groups\\Match_Target\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method get_container\(\) on an unknown class ITSEC_Modules\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method get_setting\(\) on an unknown class ITSEC_Modules\.$#'
+			identifier: class.notFound
+			count: 2
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method is_active\(\) on an unknown class ITSEC_Modules\.$#'
+			identifier: class.notFound
+			count: 2
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Call to static method is_enabled\(\) on an unknown class SG_Security\\Options_Service\\Options_Service\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Found usage of constant FORCE_SSL_ADMIN\. Use force_ssl_admin\(\) instead\.$#'
+			identifier: phpstanWP.wpConstant.fetch
+			count: 1
+			path: ../../includes/class-plugin.php
+
+		-
+			message: '#^Instanceof between WP_REST_Request and WP_REST_Request will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 2
+			path: ../../includes/class-rest-controller.php
+
+		-
+			message: '#^Left side of && is always true\.$#'
+			identifier: booleanAnd.leftAlwaysTrue
+			count: 3
+			path: ../../includes/class-rest-controller.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 3
+			path: ../../includes/class-rest-controller.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-updater.php
+
+		-
+			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-updater.php
+
+		-
+			message: '#^Call to function method_exists\(\) with Automatic_Upgrader_Skin and ''get_errors'' will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: ../../includes/class-updater.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between null and true will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: ../../includes/class-updater.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-url-guard.php
+
+		-
+			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-url-guard.php
+
+		-
+			message: '#^Parameter \$handle of method AI_Site_Connector_Url_Guard\:\:pin_curl_handle\(\) has invalid type CurlHandle\.$#'
+			identifier: class.notFound
+			count: 1
+			path: ../../includes/class-url-guard.php
+
+		-
+			message: '#^Instanceof between WP_REST_Request and WP_REST_Request will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: ../../includes/class-usage-tracker.php
+
+		-
+			message: '#^Static property AI_Site_Connector_Usage_Tracker\:\:\$flushed is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../includes/class-usage-tracker.php
+
+		-
+			message: '#^Call to function is_object\(\) with WP_REST_Response will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-wp-cli.php
+
+		-
+			message: '#^Left side of && is always true\.$#'
+			identifier: booleanAnd.leftAlwaysTrue
+			count: 1
+			path: ../../includes/class-wp-cli.php

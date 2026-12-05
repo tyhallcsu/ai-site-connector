@@ -16,6 +16,9 @@ class AI_Site_Connector_Admin_Page {
 	const NONCE_FIELD  = 'ai_site_connector_nonce';
 	const FLASH_OPTION = 'ai_site_connector_flash';
 
+	/** GitHub base for documentation links. */
+	const DOCS_BASE = 'https://github.com/tyhallcsu/ai-site-connector/blob/main/';
+
 	public static function register_hooks() {
 		add_action( 'admin_menu', array( __CLASS__, 'register_menu' ) );
 		add_action( 'admin_post_ai_site_connector_create_user', array( __CLASS__, 'handle_create_user' ) );
@@ -63,6 +66,20 @@ class AI_Site_Connector_Admin_Page {
 		}
 		wp_enqueue_style( 'ai-site-connector-admin', AI_SITE_CONNECTOR_URL . 'assets/admin.css', array(), AI_SITE_CONNECTOR_VERSION );
 		wp_enqueue_script( 'ai-site-connector-admin', AI_SITE_CONNECTOR_URL . 'assets/admin.js', array(), AI_SITE_CONNECTOR_VERSION, true );
+		wp_localize_script( 'ai-site-connector-admin', 'aiSiteConnectorAdmin', array( 'i18n' => self::script_strings() ) );
+	}
+
+	/**
+	 * Translated strings for assets/admin.js (UX-07, UX-21).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function script_strings() {
+		return array(
+			'copied'       => __( 'Copied!', 'ai-site-connector' ),
+			'copiedStatus' => __( 'Copied to the clipboard.', 'ai-site-connector' ),
+			'copyFailed'   => __( 'Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac).', 'ai-site-connector' ),
+		);
 	}
 
 	/**
@@ -129,17 +146,33 @@ class AI_Site_Connector_Admin_Page {
 		return null;
 	}
 
-	private static function redirect_back( $tab = 'overview' ) {
-		wp_safe_redirect(
-			add_query_arg(
+	/**
+	 * @param string $tab   Tab to land on.
+	 * @param array  $extra Extra query args, e.g. array( 'ai_user' => 12 ).
+	 */
+	private static function redirect_back( $tab = 'overview', array $extra = array() ) {
+		wp_safe_redirect( self::tab_url( $tab, $extra ) );
+		exit;
+	}
+
+	/**
+	 * Admin URL for one tab of this page.
+	 *
+	 * @param string $tab   Tab key.
+	 * @param array  $extra Extra query args.
+	 * @return string
+	 */
+	public static function tab_url( $tab, array $extra = array() ) {
+		return add_query_arg(
+			array_merge(
+				$extra,
 				array(
 					'page' => self::PAGE_SLUG,
 					'tab'  => sanitize_key( $tab ),
-				),
-				admin_url( 'tools.php' )
-			)
+				)
+			),
+			admin_url( 'tools.php' )
 		);
-		exit;
 	}
 
 	const ADMIN_CONFIRM_PHRASE = 'I UNDERSTAND THIS GRANTS FULL SITE ACCESS';
@@ -184,16 +217,17 @@ class AI_Site_Connector_Admin_Page {
 		);
 		if ( is_wp_error( $result ) ) {
 			self::flash( $result->get_error_message(), 'error' );
-		} else {
-			$message = sprintf(
-				/* translators: 1: AI username, 2: WordPress user ID. */
-				__( 'AI user "%1$s" (id=%2$d) created.', 'ai-site-connector' ),
-				$username,
-				$result
-			);
-			self::flash( $message, 'success' );
+			self::redirect_back( 'wizard' );
 		}
-		self::redirect_back( 'wizard' );
+		$message = sprintf(
+			/* translators: 1: AI username, 2: WordPress user ID. */
+			__( 'AI user "%1$s" (id=%2$d) created. Next, generate an Application Password for it below.', 'ai-site-connector' ),
+			$username,
+			$result
+		);
+		self::flash( $message, 'success' );
+		// Land on Credentials with the new user already chosen (UX-16).
+		self::redirect_back( 'credentials', array( 'ai_user' => (int) $result ) );
 	}
 
 	public static function handle_generate_password() {
@@ -218,8 +252,18 @@ class AI_Site_Connector_Admin_Page {
 		$scopes_parsed  = self::parse_scopes_input( is_array( $scopes_raw ) ? $scopes_raw : array() );
 		$ip_parsed      = self::parse_ip_allowlist_input( $ip_raw );
 		$expires_parsed = self::parse_expires_input( $expires_raw );
+		if ( is_wp_error( $ip_parsed ) ) {
+			self::flash( $ip_parsed->get_error_message(), 'error' );
+			self::redirect_back( 'credentials' );
+		}
 		if ( is_wp_error( $expires_parsed ) ) {
 			self::flash( $expires_parsed->get_error_message(), 'error' );
+			self::redirect_back( 'credentials' );
+		}
+
+		$authorized = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		if ( is_wp_error( $authorized ) ) {
+			self::flash( $authorized->get_error_message(), 'error' );
 			self::redirect_back( 'credentials' );
 		}
 
@@ -246,26 +290,11 @@ class AI_Site_Connector_Admin_Page {
 			}
 		}
 
-		$pack      = self::build_connection_pack( $user_id, $res );
-		$preflight = self::run_preflight_check( $pack );
-
-		// Mint a one-time download token so the admin can DM a single-use
-		// URL instead of pasting the pack JSON into a chat.
-		$download_url = null;
-		if ( class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) ) {
-			$token        = AI_Site_Connector_Connection_Pack_Token::mint( $user_id, $res['uuid'], $pack );
-			$download_url = AI_Site_Connector_Connection_Pack_Token::build_url( $token );
-		}
-
+		$extras = self::connection_pack_extras( $user_id, $res );
 		self::flash(
 			__( 'Application Password generated. Copy it now — it will not be shown again.', 'ai-site-connector' ),
 			'success',
-			array(
-				'connection_pack' => $pack,
-				'preflight'       => $preflight,
-				'download_url'    => $download_url,
-				'download_ttl'    => AI_Site_Connector_Connection_Pack_Token::TTL_SECONDS,
-			)
+			$extras
 		);
 
 		AI_Site_Connector_Audit_Log::record(
@@ -275,22 +304,6 @@ class AI_Site_Connector_Admin_Page {
 				'message'        => sprintf( 'Connection pack generated for user id %d.', $user_id ),
 			)
 		);
-
-		if ( is_array( $preflight ) ) {
-			AI_Site_Connector_Audit_Log::record(
-				'pass' === $preflight['status'] ? 'pre_flight_passed' : 'pre_flight_failed',
-				array(
-					'target_user_id' => (int) $user_id,
-					'message'        => sprintf(
-						/* translators: 1: status, 2: HTTP code, 3: detail. */
-						__( 'Pre-flight %1$s (code %2$s): %3$s', 'ai-site-connector' ),
-						$preflight['status'],
-						(string) $preflight['code'],
-						$preflight['hint']
-					),
-				)
-			);
-		}
 
 		self::redirect_back( 'credentials' );
 	}
@@ -375,39 +388,87 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Parse a textarea of CIDR ranges (one per line). Returns array of valid CIDRs.
+	 * Parse a textarea of IPs / CIDR ranges (one per line or comma-separated).
+	 *
+	 * @param string $raw Unsanitized textarea value.
+	 * @return string[]|WP_Error Valid entries, or a WP_Error naming every
+	 *                           invalid line (the whole form is refused).
 	 */
 	private static function parse_ip_allowlist_input( $raw ) {
-		$out = array();
-		foreach ( preg_split( '/[\r\n,]+/', (string) $raw ) as $line ) {
-			$line = trim( $line );
-			if ( '' === $line ) {
-				continue;
-			}
-			$out[] = $line;
+		$lines  = preg_split( '/[\r\n,]+/', (string) $raw );
+		$result = AI_Site_Connector_App_Password_Meta::validate_cidrs( array_map( 'sanitize_text_field', (array) $lines ) );
+		if ( ! empty( $result['invalid'] ) ) {
+			return new WP_Error(
+				'invalid_ip_allowlist',
+				sprintf(
+					/* translators: %s: comma-separated list of rejected entries. */
+					__( 'IP allowlist has invalid entries: %s. Use an IP address or a CIDR range such as 192.0.2.0/24 or 2001:db8::/32. No Application Password was created.', 'ai-site-connector' ),
+					implode( ', ', $result['invalid'] )
+				)
+			);
 		}
-		return $out;
+		return $result['valid'];
 	}
 
 	/**
-	 * Parse the datetime-local input. Returns:
+	 * Parse the datetime-local input. The browser sends a wall-clock time
+	 * with no offset ("2030-06-01T17:00"), which the admin typed in the
+	 * site's timezone, so it is read in wp_timezone() rather than PHP's
+	 * default (WordPress forces UTC). Returns:
 	 *   - null     if blank (no expiry — current behavior)
 	 *   - int      Unix timestamp if valid
 	 *   - WP_Error if invalid or in the past
+	 *
+	 * @param string            $raw Raw input.
+	 * @param DateTimeZone|null $tz  Timezone; defaults to wp_timezone().
+	 * @param int|null          $now Current Unix time; defaults to time().
+	 * @return int|null|WP_Error
 	 */
-	private static function parse_expires_input( $raw ) {
+	public static function parse_expires_input( $raw, $tz = null, $now = null ) {
 		$raw = trim( (string) $raw );
 		if ( '' === $raw ) {
 			return null;
 		}
-		$ts = strtotime( $raw );
+		if ( ! $tz instanceof DateTimeZone ) {
+			$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		}
+		$ts = false;
+		foreach ( array( '!Y-m-d\TH:i', '!Y-m-d\TH:i:s', '!Y-m-d H:i', '!Y-m-d H:i:s', '!Y-m-d' ) as $format ) {
+			$dt = DateTimeImmutable::createFromFormat( $format, $raw, $tz );
+			if ( $dt instanceof DateTimeImmutable && $dt->format( substr( $format, 1 ) ) === $raw ) {
+				$ts = $dt->getTimestamp();
+				break;
+			}
+		}
+		if ( false === $ts ) {
+			// Anything else (an explicit offset, "+1 week") still resolves
+			// relative to the site timezone.
+			try {
+				$ts = ( new DateTimeImmutable( $raw, $tz ) )->getTimestamp();
+			} catch ( Exception $e ) {
+				$ts = false;
+			}
+		}
 		if ( false === $ts ) {
 			return new WP_Error( 'invalid_expires', __( 'Expiration date is not a valid date/time.', 'ai-site-connector' ) );
 		}
-		if ( $ts <= time() ) {
+		if ( $ts <= ( null === $now ? time() : (int) $now ) ) {
 			return new WP_Error( 'invalid_expires', __( 'Expiration date must be in the future.', 'ai-site-connector' ) );
 		}
 		return $ts;
+	}
+
+	/**
+	 * Human label for the site timezone, shown next to the expiry field.
+	 *
+	 * @return string e.g. "America/Denver" or "UTC+05:30".
+	 */
+	private static function site_timezone_label() {
+		$name = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : 'UTC';
+		if ( preg_match( '/^[+-]\d{2}:\d{2}$/', $name ) ) {
+			$name = 'UTC' . $name;
+		}
+		return $name;
 	}
 
 	/**
@@ -430,6 +491,51 @@ class AI_Site_Connector_Admin_Page {
 		return AI_Site_Connector_Diagnostics::auth_probe( $user, $pass, $pack );
 	}
 
+	/**
+	 * Everything shown after a password is minted, shared by Generate and
+	 * Rotate (UX-17): the connection pack, a pre-flight sign-in check
+	 * (recorded in the audit log) and a one-time download URL.
+	 *
+	 * @param int   $user_id User the password belongs to.
+	 * @param array $cred    Minted credential: uuid, password, name.
+	 * @return array Flash extras: connection_pack, preflight, download_url, download_ttl.
+	 */
+	public static function connection_pack_extras( $user_id, array $cred ) {
+		$pack      = self::build_connection_pack( $user_id, $cred );
+		$preflight = self::run_preflight_check( $pack );
+
+		// Mint a one-time download token so the admin can DM a single-use
+		// URL instead of pasting the pack JSON into a chat.
+		$download_url = null;
+		if ( class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) && ! empty( $cred['uuid'] ) ) {
+			$token        = AI_Site_Connector_Connection_Pack_Token::mint( $user_id, $cred['uuid'], $pack );
+			$download_url = AI_Site_Connector_Connection_Pack_Token::build_url( $token );
+		}
+
+		if ( is_array( $preflight ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'pass' === $preflight['status'] ? 'pre_flight_passed' : 'pre_flight_failed',
+				array(
+					'target_user_id' => (int) $user_id,
+					'message'        => sprintf(
+						/* translators: 1: status, 2: HTTP code, 3: detail. */
+						__( 'Pre-flight %1$s (code %2$s): %3$s', 'ai-site-connector' ),
+						$preflight['status'],
+						(string) $preflight['code'],
+						$preflight['hint']
+					),
+				)
+			);
+		}
+
+		return array(
+			'connection_pack' => $pack,
+			'preflight'       => $preflight,
+			'download_url'    => $download_url,
+			'download_ttl'    => class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) ? AI_Site_Connector_Connection_Pack_Token::TTL_SECONDS : 0,
+		);
+	}
+
 	public static function handle_revoke_password() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -439,7 +545,10 @@ class AI_Site_Connector_Admin_Page {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
 
-		$res = AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid );
+		$res = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		if ( true === $res ) {
+			$res = AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid );
+		}
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
 		} else {
@@ -457,15 +566,17 @@ class AI_Site_Connector_Admin_Page {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
 
-		$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );
+		$res = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		if ( true === $res ) {
+			$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );
+		}
 		if ( is_wp_error( $res ) ) {
 			self::flash( $res->get_error_message(), 'error' );
 			self::redirect_back( 'credentials' );
 		}
 
-		// Re-emit a full connection pack for the new password so the operator
-		// sees the same format-picker UI they got on initial creation.
-		$pack = self::build_connection_pack( $user_id, $res );
+		// Same post-mint path as Generate: pack, pre-flight check and
+		// one-time download URL for the new password (UX-17).
 		self::flash(
 			sprintf(
 				/* translators: %s: new UUID. */
@@ -473,9 +584,7 @@ class AI_Site_Connector_Admin_Page {
 				$res['uuid']
 			),
 			'success',
-			array(
-				'connection_pack' => $pack,
-			)
+			self::connection_pack_extras( $user_id, $res )
 		);
 		self::redirect_back( 'credentials' );
 	}
@@ -581,6 +690,9 @@ class AI_Site_Connector_Admin_Page {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$allowed = wp_list_pluck( AI_Site_Connector_User_Manager::list_candidate_users(), 'ID' );
 		$user    = in_array( $user_id, array_map( 'intval', $allowed ), true ) ? get_userdata( $user_id ) : false;
+		if ( $user && is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $user_id ) ) ) {
+			$user = false;
+		}
 		if ( ! $user ) {
 			self::flash( __( 'Choose a user for the live sign-in check.', 'ai-site-connector' ), 'error' );
 			self::redirect_back( 'connection' );
@@ -790,21 +902,26 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	private static function render_updates_card() {
-		// Defensive: bail cleanly if the updater class isn't loaded (e.g. an upgrade
-		// in flight, or a host that surgically disables the file).
+		// The WordPress.org build ships without the GitHub updater (and a host may
+		// remove the file): updates then come through Dashboard → Updates.
 		if ( ! class_exists( 'AI_Site_Connector_Updater' ) ) {
 			?>
 			<div class="asc-card">
 				<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
-				<p class="description"><?php esc_html_e( 'Update checker is not loaded. Reinstall the plugin if this persists.', 'ai-site-connector' ); ?></p>
+				<table class="asc-kv">
+					<tr>
+						<th><?php esc_html_e( 'Installed version', 'ai-site-connector' ); ?></th>
+						<td><code><?php echo esc_html( AI_SITE_CONNECTOR_VERSION ); ?></code></td>
+					</tr>
+				</table>
+				<p class="description"><?php esc_html_e( 'This copy does not include the GitHub self-updater. WordPress offers updates under Dashboard → Updates.', 'ai-site-connector' ); ?></p>
 			</div>
 			<?php
 			return;
 		}
-		// First-visit auto-populate: if the transient is empty (no cached release,
-		// no recent error), trigger a synchronous check now so the card shows real
-		// status instead of "Not checked yet" until WP's update_plugins cron fires.
-		AI_Site_Connector_Updater::ensure_check();
+		// First visit with an empty cache: queue a background check rather
+		// than calling GitHub while the page renders (UX-23).
+		$queued      = AI_Site_Connector_Updater::schedule_background_check();
 		$remote      = AI_Site_Connector_Updater::cached_release();
 		$error       = AI_Site_Connector_Updater::cached_error();
 		$disabled    = AI_Site_Connector_Updater::is_disabled();
@@ -839,6 +956,8 @@ class AI_Site_Connector_Admin_Page {
 								esc_html__( 'Check failed (%s)', 'ai-site-connector' ),
 								esc_html( (string) $error['error'] )
 							) . '</span>';
+						} elseif ( $queued ) {
+							echo '<span class="asc-badge">' . esc_html__( 'Checking in the background — reload in a minute, or use Check for updates now', 'ai-site-connector' ) . '</span>';
 						} else {
 							echo '<span class="asc-badge">' . esc_html__( 'Not checked yet', 'ai-site-connector' ) . '</span>';
 						}
@@ -890,7 +1009,7 @@ class AI_Site_Connector_Admin_Page {
 						</form>
 					<?php endif; ?>
 				</div>
-				<?php $backups = AI_Site_Connector_Backup_Manager::available_backups(); ?>
+				<?php $backups = class_exists( 'AI_Site_Connector_Backup_Manager' ) ? AI_Site_Connector_Backup_Manager::available_backups() : array(); ?>
 				<?php if ( ! empty( $backups ) ) : ?>
 					<details class="asc-rollback">
 						<summary><?php
@@ -979,6 +1098,9 @@ class AI_Site_Connector_Admin_Page {
 
 	private static function render_credentials() {
 		$users = AI_Site_Connector_User_Manager::list_candidate_users();
+		// Set by the Setup Wizard after it creates a user (UX-16).
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only preselection.
+		$preselect = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
@@ -986,7 +1108,7 @@ class AI_Site_Connector_Admin_Page {
 				<?php self::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?>
 			<?php endif; ?>
 			<?php if ( ! AI_Site_Connector_Plugin::require_https() ) : ?>
-				<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed only if WP_DEBUG or AI_SITE_CONNECTOR_ALLOW_HTTP is true.', 'ai-site-connector' ); ?></p>
+				<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only).', 'ai-site-connector' ); ?></p>
 			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php self::nonce_field(); ?>
@@ -997,7 +1119,7 @@ class AI_Site_Connector_Admin_Page {
 							<select id="ai_user_id" name="ai_user_id" required>
 								<option value=""><?php esc_html_e( '— Select a user —', 'ai-site-connector' ); ?></option>
 								<?php foreach ( $users as $u ) : ?>
-									<option value="<?php echo esc_attr( $u->ID ); ?>"><?php echo esc_html( sprintf( '%s (id=%d, %s)', $u->user_login, $u->ID, $u->user_email ) ); ?></option>
+									<option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( $preselect, (int) $u->ID ); ?>><?php echo esc_html( sprintf( '%s (id=%d, %s)', $u->user_login, $u->ID, $u->user_email ) ); ?></option>
 								<?php endforeach; ?>
 							</select>
 						</td></tr>
@@ -1005,8 +1127,14 @@ class AI_Site_Connector_Admin_Page {
 						<td><input type="text" id="ai_app_name" name="ai_app_name" value="<?php echo esc_attr( AI_Site_Connector_Application_Passwords::suggested_name() ); ?>" class="regular-text" required /></td></tr>
 					<tr><th><label for="ai_expires_at"><?php esc_html_e( 'Expires (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="" />
-							<p class="description"><?php esc_html_e( 'When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry.', 'ai-site-connector' ); ?></p>
+							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="" aria-describedby="ai_expires_at_tz" />
+							<span id="ai_expires_at_tz" class="asc-expires-tz">
+								<?php
+								/* translators: %s: site timezone name, e.g. America/Denver. */
+								echo esc_html( sprintf( __( 'Site time (%s)', 'ai-site-connector' ), self::site_timezone_label() ) );
+								?>
+							</span>
+							<p class="description"><?php esc_html_e( 'Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><label for="ai_ip_allowlist"><?php esc_html_e( 'IP allowlist (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
@@ -1049,12 +1177,13 @@ class AI_Site_Connector_Admin_Page {
 				?>
 				<h3><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
 				<table class="widefat striped">
-					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
+					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
 					<tbody>
 					<?php foreach ( $pwds as $p ) : ?>
 						<?php $usage = class_exists( 'AI_Site_Connector_Usage_Tracker' ) && ! empty( $p['uuid'] )
 							? AI_Site_Connector_Usage_Tracker::rollup_for( (int) $u->ID, (string) $p['uuid'], 7 )
 							: null; ?>
+						<?php $limits = self::credential_restrictions( class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array() ); ?>
 						<tr>
 							<td><?php echo esc_html( isset( $p['name'] ) ? $p['name'] : '' ); ?></td>
 							<td><code><?php echo esc_html( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?></code></td>
@@ -1062,13 +1191,33 @@ class AI_Site_Connector_Admin_Page {
 							<td><?php echo esc_html( ! empty( $p['last_used'] ) ? gmdate( 'Y-m-d H:i:s', (int) $p['last_used'] ) : '—' ); ?></td>
 							<td>
 								<?php if ( $usage && $usage['requests'] > 0 ) : ?>
-									<strong><?php echo esc_html( (string) $usage['requests'] ); ?></strong> req<?php
-										if ( $usage['errors'] > 0 ) {
-											echo ' / ' . esc_html( (string) $usage['errors'] ) . ' err';
-										}
-										if ( ! empty( $usage['sampled'] ) ) {
-											echo ' <span class="description">(sampled @ ' . esc_html( number_format( $usage['rate'] * 100, 0 ) ) . '%)</span>';
-										}
+									<?php
+									echo wp_kses(
+										sprintf(
+											/* translators: %s: request count (already formatted). */
+											_n( '%s request', '%s requests', (int) $usage['requests'], 'ai-site-connector' ),
+											'<strong>' . esc_html( number_format_i18n( (int) $usage['requests'] ) ) . '</strong>'
+										),
+										array( 'strong' => array() )
+									);
+									if ( $usage['errors'] > 0 ) {
+										echo ' / ' . esc_html(
+											sprintf(
+												/* translators: %s: error count. */
+												_n( '%s error', '%s errors', (int) $usage['errors'], 'ai-site-connector' ),
+												number_format_i18n( (int) $usage['errors'] )
+											)
+										);
+									}
+									if ( ! empty( $usage['sampled'] ) ) {
+										echo ' <span class="description">' . esc_html(
+											sprintf(
+												/* translators: %s: sampling rate percentage, e.g. "10". */
+												__( '(sampled at %s%%)', 'ai-site-connector' ),
+												number_format_i18n( $usage['rate'] * 100, 0 )
+											)
+										) . '</span>';
+									}
 									?>
 									<?php if ( ! empty( $usage['by_route'] ) ) :
 										$top_routes = array_slice( array_keys( $usage['by_route'] ), 0, 3 );
@@ -1077,6 +1226,26 @@ class AI_Site_Connector_Admin_Page {
 									<?php endif; ?>
 								<?php else : ?>
 									<span class="description">—</span>
+								<?php endif; ?>
+							</td>
+							<td class="asc-cred-scopes"><?php self::render_short_list( $limits['scopes'], __( 'Any route', 'ai-site-connector' ) ); ?></td>
+							<td class="asc-cred-ips"><?php self::render_short_list( $limits['ips'], __( 'Any IP', 'ai-site-connector' ) ); ?></td>
+							<td class="asc-cred-expires">
+								<?php if ( 'none' === $limits['expiry_state'] ) : ?>
+									<span class="description"><?php esc_html_e( 'Never', 'ai-site-connector' ); ?></span>
+								<?php else : ?>
+									<?php
+									$expiry_badges = array(
+										'ok'      => array( 'asc-ok', '' ),
+										'soon'    => array( 'asc-warn', __( 'Expires soon', 'ai-site-connector' ) ),
+										'expired' => array( 'asc-bad', __( 'Expired', 'ai-site-connector' ) ),
+									);
+									$expiry_badge  = $expiry_badges[ $limits['expiry_state'] ];
+									?>
+									<?php echo esc_html( wp_date( 'Y-m-d H:i T', $limits['expires_at'] ) ); ?>
+									<?php if ( '' !== $expiry_badge[1] ) : ?>
+										<br /><span class="asc-badge <?php echo esc_attr( $expiry_badge[0] ); ?>"><?php echo esc_html( $expiry_badge[1] ); ?></span>
+									<?php endif; ?>
 								<?php endif; ?>
 							</td>
 							<td>
@@ -1108,6 +1277,72 @@ class AI_Site_Connector_Admin_Page {
 		</div>
 		<?php
 		self::render_access_preview( $users );
+	}
+
+	/**
+	 * Summarise one password's restrictions for the Credentials table
+	 * (UX-18): route scopes, IP allowlist and expiry.
+	 *
+	 * @param array    $extras From AI_Site_Connector_App_Password_Meta::get_extras().
+	 * @param int|null $now    Current Unix time; defaults to time().
+	 * @return array{scopes:string[], ips:string[], expires_at:int, expiry_state:string}
+	 *         expiry_state is none, ok, soon (within the reminder window) or expired.
+	 */
+	public static function credential_restrictions( array $extras, $now = null ) {
+		$now    = null === $now ? time() : (int) $now;
+		$scopes = array();
+		if ( ! empty( $extras['scopes'] ) && is_array( $extras['scopes'] ) ) {
+			foreach ( $extras['scopes'] as $scope ) {
+				if ( is_array( $scope ) && ! empty( $scope['route'] ) ) {
+					$scopes[] = ( isset( $scope['method'] ) ? strtoupper( (string) $scope['method'] ) : '*' ) . ' ' . (string) $scope['route'];
+				}
+			}
+		}
+		$ips = array();
+		if ( ! empty( $extras['ip_allowlist'] ) && is_array( $extras['ip_allowlist'] ) ) {
+			$ips = array_values( array_map( 'strval', $extras['ip_allowlist'] ) );
+		}
+		$expires_at = isset( $extras['expires_at'] ) ? (int) $extras['expires_at'] : 0;
+		$state      = 'none';
+		if ( $expires_at > 0 ) {
+			$window = ( defined( 'AI_Site_Connector_App_Password_Meta::REMINDER_DAYS' ) ? AI_Site_Connector_App_Password_Meta::REMINDER_DAYS : 7 ) * DAY_IN_SECONDS;
+			if ( $expires_at <= $now ) {
+				$state = 'expired';
+			} elseif ( $expires_at - $now <= $window ) {
+				$state = 'soon';
+			} else {
+				$state = 'ok';
+			}
+		}
+		return array(
+			'scopes'       => $scopes,
+			'ips'          => $ips,
+			'expires_at'   => $expires_at,
+			'expiry_state' => $state,
+		);
+	}
+
+	/**
+	 * Print a short list with a "+N more" tail; the full list is in the title.
+	 *
+	 * @param string[] $items Items.
+	 * @param string   $empty Text when there are none.
+	 */
+	private static function render_short_list( array $items, $empty ) {
+		if ( ! $items ) {
+			echo '<span class="description">' . esc_html( $empty ) . '</span>';
+			return;
+		}
+		$shown = array_slice( $items, 0, 3 );
+		echo '<span title="' . esc_attr( implode( "\n", $items ) ) . '">';
+		foreach ( $shown as $i => $item ) {
+			echo ( $i ? '<br />' : '' ) . '<code>' . esc_html( $item ) . '</code>';
+		}
+		if ( count( $items ) > 3 ) {
+			/* translators: %d: number of further items. */
+			echo '<br /><span class="description">' . esc_html( sprintf( __( '+%d more', 'ai-site-connector' ), count( $items ) - 3 ) ) . '</span>';
+		}
+		echo '</span>';
 	}
 
 	/**
@@ -1292,6 +1527,14 @@ class AI_Site_Connector_Admin_Page {
 			<p class="description">
 				<?php esc_html_e( 'Browse the REST routes most relevant to AI tools and "Try it" inline. Requests are dispatched in-process via rest_do_request() — no HTTP loopback, so WAF / SSL / Authorization-stripping issues never apply here.', 'ai-site-connector' ); ?>
 			</p>
+			<p class="description"><?php esc_html_e( 'GET is selected by default. Any other method runs a real action and asks you to confirm first.', 'ai-site-connector' ); ?></p>
+			<div class="notice notice-info inline asc-admin-perspective">
+				<p>
+					<strong><?php esc_html_e( 'Try it runs as your administrator account, not as the AI user.', 'ai-site-connector' ); ?></strong>
+					<?php esc_html_e( 'A response here does not mean an AI credential gets the same result: its role, route scopes, IP allowlist and expiry still apply.', 'ai-site-connector' ); ?>
+					<a href="<?php echo esc_url( self::tab_url( 'credentials' ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check an AI credential in Effective access preview', 'ai-site-connector' ); ?></a>
+				</p>
+			</div>
 			<table class="widefat striped asc-explorer-table">
 				<thead>
 					<tr>
@@ -1307,11 +1550,32 @@ class AI_Site_Connector_Admin_Page {
 							<td><span class="asc-badge <?php echo 'ai-site-connector' === $row['namespace'] ? 'asc-ok' : ''; ?>"><?php echo esc_html( $row['namespace'] ); ?></span></td>
 							<td><code><?php echo esc_html( implode( ' ', $row['methods'] ) ); ?></code></td>
 							<td><code><?php echo esc_html( $row['route'] ); ?></code><?php if ( ! empty( $row['description'] ) ) : ?><br><span class="description"><?php echo esc_html( $row['description'] ); ?></span><?php endif; ?></td>
-							<td><button type="button" class="button button-secondary asc-try-it"><?php esc_html_e( 'Try it', 'ai-site-connector' ); ?></button></td>
+							<td class="asc-try-cell">
+								<?php
+								// GET first and preselected: a write method is never the default (UX-04).
+								$try_methods = array_values( array_intersect( AI_Site_Connector_API_Explorer::METHODS, $row['methods'] ) );
+								?>
+								<?php if ( $try_methods ) : ?>
+									<?php foreach ( AI_Site_Connector_API_Explorer::route_params( $row['route'] ) as $param ) : ?>
+										<input type="text" class="small-text asc-try-param" data-param="<?php echo esc_attr( $param ); ?>" placeholder="<?php echo esc_attr( $param ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: path parameter name, 2: REST route. */ __( 'Path parameter %1$s for %2$s', 'ai-site-connector' ), $param, $row['route'] ) ); ?>" />
+									<?php endforeach; ?>
+									<select class="asc-try-method" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: REST route. */ __( 'HTTP method for %s', 'ai-site-connector' ), $row['route'] ) ); ?>">
+										<?php foreach ( $try_methods as $m ) : ?>
+											<option value="<?php echo esc_attr( $m ); ?>"><?php echo esc_html( $m ); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<button type="button" class="button button-secondary asc-try-it"><?php esc_html_e( 'Try it', 'ai-site-connector' ); ?></button>
+								<?php endif; ?>
+							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
 			</table>
+			<p>
+				<label for="asc-try-body"><strong><?php esc_html_e( 'JSON body for POST, PUT and PATCH (optional)', 'ai-site-connector' ); ?></strong></label><br />
+				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
+				<span class="description"><?php esc_html_e( 'Sent with any non-GET Try it. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it.', 'ai-site-connector' ); ?></span>
+			</p>
 			<div id="asc-try-it-result" class="asc-try-it-result" hidden>
 				<h3><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
 				<p class="description"><span id="asc-try-it-meta"></span></p>
@@ -1322,13 +1586,40 @@ class AI_Site_Connector_Admin_Page {
 				var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
 				var nonce   = <?php echo wp_json_encode( wp_create_nonce( AI_Site_Connector_API_Explorer::NONCE ) ); ?>;
 				var action  = <?php echo wp_json_encode( AI_Site_Connector_API_Explorer::AJAX_ACTION ); ?>;
+				var missingText = <?php
+					/* translators: %s: path parameter name. */
+					echo wp_json_encode( __( 'Enter a value for the path parameter "%s" first.', 'ai-site-connector' ) );
+				?>;
+				var confirmText = <?php
+					/* translators: 1: HTTP method, 2: REST route. */
+					echo wp_json_encode( __( 'Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content.', 'ai-site-connector' ) );
+				?>;
 
 				document.querySelectorAll('.asc-try-it').forEach(function (btn) {
 					btn.addEventListener('click', function () {
-						var row     = btn.closest('.asc-explorer-row');
-						var route   = row.dataset.route;
-						var methods = (row.dataset.methods || 'GET').split(',');
-						var method  = methods.indexOf('GET') !== -1 ? 'GET' : methods[0];
+						var row    = btn.closest('.asc-explorer-row');
+						var route  = row.dataset.route;
+						var picker = row.querySelector('.asc-try-method');
+						var method = picker ? picker.value : 'GET';
+						var confirmWrite = method !== 'GET';
+						var params = {};
+						var missing = '';
+						row.querySelectorAll('.asc-try-param').forEach(function (input) {
+							params[input.dataset.param] = input.value.trim();
+							if (! missing && params[input.dataset.param] === '') {
+								missing = input.dataset.param;
+							}
+						});
+						if (missing) {
+							window.alert(missingText.replace('%s', missing));
+							row.querySelector('.asc-try-param[data-param="' + missing + '"]').focus();
+							return;
+						}
+						var bodyText = document.getElementById('asc-try-body').value.trim();
+						// Non-GET requests run a real action as this admin: ask first (UX-04).
+						if (confirmWrite && ! window.confirm(confirmText.replace('%1$s', method).replace('%2$s', route))) {
+							return;
+						}
 
 						var meta = document.getElementById('asc-try-it-meta');
 						var body = document.getElementById('asc-try-it-body');
@@ -1342,6 +1633,15 @@ class AI_Site_Connector_Admin_Page {
 						form.append('nonce', nonce);
 						form.append('method', method);
 						form.append('route', route);
+						if (confirmWrite) {
+							form.append('confirm_write', '1');
+							if (bodyText !== '') {
+								form.append('body', bodyText);
+							}
+						}
+						Object.keys(params).forEach(function (name) {
+							form.append('params[' + name + ']', params[name]);
+						});
 
 						fetch(ajaxUrl, { method: 'POST', body: form, credentials: 'same-origin' })
 							.then(function (r) { return r.json(); })
@@ -1371,7 +1671,7 @@ class AI_Site_Connector_Admin_Page {
 			return;
 		}
 		$url    = AI_Site_Connector_Audit_Webhook::configured_url();
-		$secret = AI_Site_Connector_Audit_Webhook::configured_secret();
+		$secret = AI_Site_Connector_Audit_Webhook::secret_field_state();
 		$format = AI_Site_Connector_Audit_Webhook::configured_format();
 		$events = AI_Site_Connector_Audit_Webhook::configured_filter();
 		$defaults = AI_Site_Connector_Audit_Webhook::default_filter_list();
@@ -1386,15 +1686,26 @@ class AI_Site_Connector_Admin_Page {
 					<tr><th><label for="webhook_url"><?php esc_html_e( 'Webhook URL', 'ai-site-connector' ); ?></label></th>
 						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="<?php echo esc_attr( $url ); ?>" placeholder="https://hooks.slack.com/services/..." /></td></tr>
 					<tr><th><label for="webhook_secret"><?php esc_html_e( 'Shared secret (optional)', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="webhook_secret" name="webhook_secret" class="regular-text" value="<?php echo esc_attr( $secret ); ?>" /></td></tr>
+						<td>
+							<?php if ( ! $secret['editable'] ) : ?>
+								<input type="password" id="webhook_secret" class="regular-text" value="" placeholder="<?php esc_attr_e( 'Set in wp-config.php', 'ai-site-connector' ); ?>" disabled="disabled" autocomplete="off" />
+								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
+							<?php else : ?>
+								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
+								<?php if ( $secret['has_secret'] ) : ?>
+									<label style="display:block"><input type="checkbox" name="webhook_secret_clear" value="1" /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
+								<?php endif; ?>
+								<p class="description"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
+							<?php endif; ?>
+						</td></tr>
 					<tr><th><label for="webhook_format"><?php esc_html_e( 'Format', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<select id="webhook_format" name="webhook_format">
-								<?php foreach ( array( 'auto', 'generic', 'slack', 'discord', 'datadog' ) as $f ) : ?>
-									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $format, $f ); ?>><?php echo esc_html( $f ); ?></option>
+								<?php foreach ( self::webhook_format_labels() as $f => $f_label ) : ?>
+									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $format, $f ); ?>><?php echo esc_html( $f_label ); ?></option>
 								<?php endforeach; ?>
 							</select>
-							<p class="description"><?php esc_html_e( '"auto" picks based on URL host.', 'ai-site-connector' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
 						<td>
@@ -1496,8 +1807,8 @@ class AI_Site_Connector_Admin_Page {
 				sprintf(
 					/* translators: %d: minutes until expiry. */
 					_n(
-						'this signed URL returns the pack JSON exactly once and self-revokes after %d minute. DM it to a teammate without pasting the password into chat.',
-						'this signed URL returns the pack JSON exactly once and self-revokes after %d minutes. DM it to a teammate without pasting the password into chat.',
+						'this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minute. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.',
+						'this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minutes. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.',
 						$minutes,
 						'ai-site-connector'
 					),
@@ -1507,7 +1818,7 @@ class AI_Site_Connector_Admin_Page {
 			?>
 			<br />
 			<pre class="asc-codeblock" data-copy style="margin-top: 6px;"><?php echo esc_html( $download_url ); ?></pre>
-			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy download URL', 'ai-site-connector' ); ?></button>
+			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy download URL', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 		</div>
 		<?php
 	}
@@ -1542,57 +1853,118 @@ class AI_Site_Connector_Admin_Page {
 		if ( empty( $formats ) ) {
 			return;
 		}
-		// Unique radio-group name per render so multiple packs on one page don't collide.
+		// Unique id prefix per render so multiple packs on one page don't collide.
 		$group = 'asc-fmt-' . substr( md5( wp_json_encode( $pack ) . microtime( true ) ), 0, 8 );
 		?>
-		<div class="asc-pack asc-format-picker">
+		<div class="asc-pack asc-format-picker" data-asc-tabs>
 			<h3><?php esc_html_e( 'Connection pack — copy now, you will not see this password again', 'ai-site-connector' ); ?></h3>
 			<p class="description"><strong><?php esc_html_e( 'Save this in a password manager. Do not commit it to git.', 'ai-site-connector' ); ?></strong></p>
+			<p class="description"><?php self::render_web_connector_note(); ?></p>
 
 			<?php
-			// Radio inputs come first so the :checked ~ .panels selectors work without JS.
-			foreach ( $formats as $idx => $fmt ) :
-				$radio_id = $group . '-' . $fmt['id'];
-				?>
-				<input
-					type="radio"
-					name="<?php echo esc_attr( $group ); ?>"
-					id="<?php echo esc_attr( $radio_id ); ?>"
-					class="asc-fmt-radio asc-fmt-radio-<?php echo esc_attr( $fmt['id'] ); ?>"
-					<?php checked( 0, $idx ); ?>
-				/>
-			<?php endforeach; ?>
-
-			<div class="asc-fmt-tabs" role="tablist">
-				<?php foreach ( $formats as $fmt ) :
-					$radio_id = $group . '-' . $fmt['id'];
-					?>
-					<label
-						for="<?php echo esc_attr( $radio_id ); ?>"
-						class="asc-fmt-tab asc-fmt-tab-<?php echo esc_attr( $fmt['id'] ); ?>"
+			/*
+			 * WAI-ARIA tabs (UX-08). assets/admin.js wires up selection, arrow
+			 * keys and roving tabindex, then hides the inactive panels. Without
+			 * JS the tab strip stays hidden and every panel is shown with its
+			 * own heading, so the one-time password is never out of reach.
+			 * No per-format CSS: any format all() returns gets a working tab (UX-09).
+			 */
+			?>
+			<div class="asc-fmt-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Connection format', 'ai-site-connector' ); ?>" hidden>
+				<?php foreach ( $formats as $idx => $fmt ) : ?>
+					<button
+						type="button"
 						role="tab"
-					><?php echo esc_html( $fmt['label'] ); ?></label>
+						id="<?php echo esc_attr( $group . '-tab-' . $fmt['id'] ); ?>"
+						class="asc-fmt-tab"
+						aria-controls="<?php echo esc_attr( $group . '-panel-' . $fmt['id'] ); ?>"
+						aria-selected="<?php echo 0 === $idx ? 'true' : 'false'; ?>"
+						tabindex="<?php echo 0 === $idx ? '0' : '-1'; ?>"
+						data-asc-format="<?php echo esc_attr( $fmt['id'] ); ?>"
+					><?php echo esc_html( $fmt['label'] ); ?></button>
 				<?php endforeach; ?>
 			</div>
 
 			<div class="asc-fmt-panels">
 				<?php foreach ( $formats as $fmt ) : ?>
 					<section
-						class="asc-fmt-panel asc-fmt-panel-<?php echo esc_attr( $fmt['id'] ); ?>"
+						id="<?php echo esc_attr( $group . '-panel-' . $fmt['id'] ); ?>"
+						class="asc-fmt-panel"
 						role="tabpanel"
-						aria-label="<?php echo esc_attr( $fmt['label'] ); ?>"
+						aria-labelledby="<?php echo esc_attr( $group . '-tab-' . $fmt['id'] ); ?>"
+						tabindex="0"
+						data-asc-format="<?php echo esc_attr( $fmt['id'] ); ?>"
 					>
+						<h4 class="asc-fmt-panel-title"><?php echo esc_html( $fmt['label'] ); ?></h4>
 						<p class="description"><?php echo esc_html( $fmt['hint'] ); ?></p>
 						<pre class="asc-codeblock" data-copy><?php echo esc_html( $fmt['code'] ); ?></pre>
 						<button type="button" class="button" data-asc-copy="prev"><?php
 							/* translators: %s: format label, e.g. "Claude Desktop (MCP)". */
 							echo esc_html( sprintf( __( 'Copy %s', 'ai-site-connector' ), $fmt['label'] ) );
 						?></button>
+						<?php self::render_copy_status(); ?>
 					</section>
 				<?php endforeach; ?>
 			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Live region that follows a copy button and reports the outcome (UX-21).
+	 */
+	private static function render_copy_status() {
+		echo '<span class="asc-copy-status" role="status" aria-live="polite"></span>';
+	}
+
+	/**
+	 * Audit-log webhook formats: stored slug => translated label (UX-07).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function webhook_format_labels() {
+		return array(
+			'auto'    => __( 'Auto-detect', 'ai-site-connector' ),
+			'generic' => __( 'Generic JSON', 'ai-site-connector' ),
+			'slack'   => __( 'Slack', 'ai-site-connector' ),
+			'discord' => __( 'Discord', 'ai-site-connector' ),
+			'datadog' => __( 'Datadog', 'ai-site-connector' ),
+		);
+	}
+
+	/**
+	 * Audit-log statuses: stored slug => translated label (UX-07).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function audit_status_labels() {
+		return array(
+			'success' => __( 'Success', 'ai-site-connector' ),
+			'failure' => __( 'Failure', 'ai-site-connector' ),
+			'denied'  => __( 'Denied', 'ai-site-connector' ),
+			'info'    => __( 'Info', 'ai-site-connector' ),
+		);
+	}
+
+	/**
+	 * One-line pointer for ChatGPT and claude.ai web connectors, which cannot
+	 * use this pack (UX-11).
+	 */
+	private static function render_web_connector_note() {
+		printf(
+			wp_kses(
+				/* translators: %s: URL of the connection guide section. */
+				__( 'ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="%s" target="_blank" rel="noopener">Why, and what to use instead</a>.', 'ai-site-connector' ),
+				array(
+					'a' => array(
+						'href'   => true,
+						'target' => true,
+						'rel'    => true,
+					),
+				)
+			),
+			esc_url( self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' )
+		);
 	}
 
 	private static function render_audit() {
@@ -1623,6 +1995,7 @@ class AI_Site_Connector_Admin_Page {
 		$retention_days = AI_Site_Connector_Audit_Log::retention_days();
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
 		$tools          = AI_Site_Connector_Audit_Log::distinct_tools();
+		$status_labels  = self::audit_status_labels();
 		self::render_audit_digest_card();
 		self::render_audit_webhook_card();
 		?>
@@ -1731,8 +2104,8 @@ class AI_Site_Connector_Admin_Page {
 					<?php esc_html_e( 'Status', 'ai-site-connector' ); ?>
 					<select name="filter_status">
 						<option value=""><?php esc_html_e( '(any)', 'ai-site-connector' ); ?></option>
-						<?php foreach ( array( 'success', 'failure', 'denied', 'info' ) as $s ) : ?>
-							<option value="<?php echo esc_attr( $s ); ?>" <?php selected( $filters['status'], $s ); ?>><?php echo esc_html( $s ); ?></option>
+						<?php foreach ( self::audit_status_labels() as $s => $s_label ) : ?>
+							<option value="<?php echo esc_attr( $s ); ?>" <?php selected( $filters['status'], $s ); ?>><?php echo esc_html( $s_label ); ?></option>
 						<?php endforeach; ?>
 					</select>
 				</label>
@@ -1797,7 +2170,7 @@ class AI_Site_Connector_Admin_Page {
 							<td><?php echo esc_html( $r->created_at ); ?> UTC</td>
 							<td><code><?php echo esc_html( $r->action ); ?></code></td>
 							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
-							<td><?php echo $r->status ? '<code>' . esc_html( $r->status ) . '</code>' : '—'; ?></td>
+							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
 							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?></td>
 							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
 							<td><?php echo esc_html( $summary ); ?></td>
@@ -1853,15 +2226,21 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	private static function render_docs() {
+		$links = array(
+			self::DOCS_BASE . 'README.md'                        => __( 'README', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md' => __( 'Connection guide: Claude Code, Claude Desktop, Cursor, Codex', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' => __( 'ChatGPT and claude.ai web connectors (not supported yet)', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/SECURITY_MODEL.md'          => __( 'Security model', 'ai-site-connector' ),
+			self::DOCS_BASE . 'docs/FEATURES.md'                => __( 'Features', 'ai-site-connector' ),
+			'https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/' => __( 'WordPress core: Application Passwords integration guide', 'ai-site-connector' ),
+		);
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Documentation', 'ai-site-connector' ); ?></h2>
 			<ul>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/README.md" target="_blank" rel="noopener">README</a></li>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/docs/CLAUDE_CONNECTION_GUIDE.md" target="_blank" rel="noopener">Claude / Codex connection guide</a></li>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/docs/SECURITY_MODEL.md" target="_blank" rel="noopener">Security model</a></li>
-				<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/main/docs/FEATURES.md" target="_blank" rel="noopener">Features</a></li>
-				<li><a href="https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/" target="_blank" rel="noopener">WordPress core: Application Passwords integration guide</a></li>
+				<?php foreach ( $links as $href => $label ) : ?>
+					<li><a href="<?php echo esc_url( $href ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $label ); ?></a></li>
+				<?php endforeach; ?>
 			</ul>
 		</div>
 		<?php
@@ -1976,6 +2355,11 @@ class AI_Site_Connector_Admin_Page {
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Available tools', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Allow / deny state is per the Permissions tab. WP capability checks still apply on top.', 'ai-site-connector' ); ?></p>
+			<p class="description asc-admin-perspective">
+				<strong><?php esc_html_e( 'This column shows what your own administrator account may run, not the AI user.', 'ai-site-connector' ); ?></strong>
+				<?php esc_html_e( 'An AI credential can have a smaller role, route scopes, an IP allowlist or an expiry.', 'ai-site-connector' ); ?>
+				<a href="<?php echo esc_url( self::tab_url( 'credentials' ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check an AI credential in Effective access preview', 'ai-site-connector' ); ?></a>
+			</p>
 			<table class="widefat striped">
 				<thead>
 					<tr>
@@ -1983,18 +2367,21 @@ class AI_Site_Connector_Admin_Page {
 						<th><?php esc_html_e( 'Method', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Route', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Permission key', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Status for you', 'ai-site-connector' ); ?></th>
+						<th><?php esc_html_e( 'Allowed for you (admin, not the AI user)', 'ai-site-connector' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
 					<?php foreach ( $tools as $t ) : ?>
-						<?php $allowed = AI_Site_Connector_Permissions::can( (string) $t['permission'] ); ?>
+						<?php $allowed = AI_Site_Connector_REST_Controller::tool_permitted( $t ); ?>
 						<tr>
 							<td><strong><?php echo esc_html( $t['name'] ); ?></strong><br><span class="description"><?php echo esc_html( $t['description'] ); ?></span></td>
 							<td><code><?php echo esc_html( $t['method'] ); ?></code></td>
 							<td><code><?php echo esc_html( $base . $t['route'] ); ?></code></td>
 							<td><code><?php echo esc_html( $t['permission'] ); ?></code></td>
-							<td><?php echo wp_kses_post( self::status_badge( (bool) $allowed, __( 'Allowed', 'ai-site-connector' ), __( 'Denied', 'ai-site-connector' ) ) ); ?></td>
+							<td>
+								<?php echo wp_kses_post( self::status_badge( (bool) $allowed, __( 'Allowed', 'ai-site-connector' ), __( 'Denied', 'ai-site-connector' ) ) ); ?>
+								<br /><a href="<?php echo esc_url( self::tab_url( 'credentials', array( 'asc_op' => 'rest:' . $t['name'] ) ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check for an AI credential', 'ai-site-connector' ); ?></a>
+							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
@@ -2018,7 +2405,7 @@ endforeach; ?>
 Probe the connection first by calling: GET <?php echo esc_html( $base ); ?>/tools
 
 Do not commit the Application Password to git.</pre>
-			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button>
+			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 		</div>
 		<?php
 	}
@@ -2101,7 +2488,7 @@ Do not commit the Application Password to git.</pre>
 			<details>
 				<summary><?php esc_html_e( 'Preview JSON', 'ai-site-connector' ); ?></summary>
 				<pre class="asc-codeblock" data-copy><?php echo esc_html( (string) wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
-				<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button>
+				<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 			</details>
 		</div>
 		<?php

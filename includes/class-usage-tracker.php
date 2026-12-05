@@ -21,7 +21,7 @@ class AI_Site_Connector_Usage_Tracker {
 	/**
 	 * In-memory accumulator flushed on shutdown OR every N increments.
 	 *
-	 * @var array<string, array{user_id:int, route:string, requests:int, errors:int}>
+	 * @var array<string, array{user_id:int, uuid:string, route:string, requests:int, errors:int}>
 	 */
 	private static $buffer = array();
 	private static $flushed = false;
@@ -50,8 +50,8 @@ class AI_Site_Connector_Usage_Tracker {
 		if ( $rate <= 0.0 ) {
 			return false;
 		}
-		// mt_rand floor-divides nicely; PHP_INT_MAX as denominator gives high resolution.
-		return ( mt_rand() / mt_getrandmax() ) < $rate;
+		// Normalize the random sample to the same inclusive 0–1 range.
+		return ( wp_rand( 0, mt_getrandmax() ) / mt_getrandmax() ) < $rate;
 	}
 
 	/**
@@ -109,7 +109,8 @@ class AI_Site_Connector_Usage_Tracker {
 
 	/**
 	 * Drain the in-memory buffer to user_meta. Idempotent — safe to call
-	 * from shutdown AND from the threshold trigger.
+	 * from shutdown AND from the threshold trigger. The buffer is emptied
+	 * before writing, so a re-entrant call cannot count a request twice.
 	 */
 	public static function flush_buffer() {
 		if ( empty( self::$buffer ) || ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
@@ -117,21 +118,30 @@ class AI_Site_Connector_Usage_Tracker {
 			self::$flushed = true;
 			return;
 		}
+		// One locked write per password with the summed deltas (PERF-04),
+		// instead of a full read-modify-write of the blob per request.
+		$batches = array();
 		foreach ( self::$buffer as $row ) {
-			// increment_usage() handles the heavy lifting; we call once per
-			// (user, uuid, route) but the helper accepts one request at a
-			// time so we loop for the request count.
-			$is_err_for_one = $row['errors'] > 0;
-			for ( $i = 0; $i < $row['requests']; $i++ ) {
-				AI_Site_Connector_App_Password_Meta::increment_usage(
-					$row['user_id'],
-					$row['uuid'],
-					$row['route'],
-					$is_err_for_one && $i < $row['errors']
+			$key = $row['user_id'] . '|' . $row['uuid'];
+			if ( ! isset( $batches[ $key ] ) ) {
+				$batches[ $key ] = array(
+					'user_id'  => $row['user_id'],
+					'uuid'     => $row['uuid'],
+					'requests' => 0,
+					'errors'   => 0,
+					'by_route' => array(),
 				);
 			}
+			$batches[ $key ]['requests'] += $row['requests'];
+			$batches[ $key ]['errors']   += $row['errors'];
+			if ( '' !== $row['route'] ) {
+				$batches[ $key ]['by_route'][ $row['route'] ] = ( isset( $batches[ $key ]['by_route'][ $row['route'] ] ) ? $batches[ $key ]['by_route'][ $row['route'] ] : 0 ) + $row['requests'];
+			}
 		}
-		self::$buffer  = array();
+		self::$buffer = array();
+		foreach ( $batches as $batch ) {
+			AI_Site_Connector_App_Password_Meta::add_usage( $batch['user_id'], $batch['uuid'], $batch['requests'], $batch['errors'], $batch['by_route'] );
+		}
 		self::$flushed = true;
 	}
 

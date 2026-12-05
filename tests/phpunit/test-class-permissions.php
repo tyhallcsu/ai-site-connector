@@ -154,4 +154,58 @@ class PermissionsTest extends TestCase {
 		$result = \AI_Site_Connector_Permissions::require_permission( 'purge_cache' );
 		$this->assertTrue( $result );
 	}
+
+	public function test_pick_forwarded_ip_uses_rightmost_hop_not_client_supplied_leftmost(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		// Client spoofs 203.0.113.9; the proxy appends the real peer 198.51.100.7.
+		$ip = \AI_Site_Connector_Permissions::pick_forwarded_ip( '192.0.2.1', '203.0.113.9, 198.51.100.7', true );
+		$this->assertSame( '198.51.100.7', $ip );
+	}
+
+	public function test_pick_forwarded_ip_skips_named_trusted_proxies_from_the_right(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		$ip = \AI_Site_Connector_Permissions::pick_forwarded_ip(
+			'10.0.0.2',
+			'203.0.113.9, 198.51.100.7, 10.0.0.5',
+			array( '10.0.0.0/8' )
+		);
+		$this->assertSame( '198.51.100.7', $ip );
+	}
+
+	public function test_pick_forwarded_ip_ignores_xff_when_peer_is_not_a_named_proxy(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		$ip = \AI_Site_Connector_Permissions::pick_forwarded_ip( '198.51.100.50', '203.0.113.9', '10.0.0.0/8, 192.0.2.10' );
+		$this->assertSame( '198.51.100.50', $ip );
+	}
+
+	public function test_pick_forwarded_ip_falls_back_on_garbage(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		$this->assertSame( '192.0.2.1', \AI_Site_Connector_Permissions::pick_forwarded_ip( '192.0.2.1', 'not-an-ip', true ) );
+		$this->assertSame( '192.0.2.1', \AI_Site_Connector_Permissions::pick_forwarded_ip( '192.0.2.1', ' , ', true ) );
+	}
+
+	public function test_error_to_rest_response_passes_responses_through(): void {
+		$res = new \WP_REST_Response( array( 'ok' => true ), 200 );
+		$this->assertSame( $res, \AI_Site_Connector_Permissions::error_to_rest_response( $res ) );
+	}
+
+	/**
+	 * A batch sub-request denied in rest_pre_dispatch reaches
+	 * rest_post_dispatch as a raw WP_Error; it must leave as a response with
+	 * the gate's status and code, not fatal in rest_send_allow_header (SEC-31).
+	 */
+	public function test_error_to_rest_response_converts_a_gate_error(): void {
+		$err = new \WP_Error( 'rest_forbidden_scope', 'Not allowed.', array( 'status' => 403, 'reason' => 'scope_off' ) );
+		$res = \AI_Site_Connector_Permissions::error_to_rest_response( $err );
+		$this->assertInstanceOf( \WP_REST_Response::class, $res );
+		$this->assertSame( 403, $res->get_status() );
+		$data = $res->get_data();
+		$this->assertSame( 'rest_forbidden_scope', $data['code'] );
+		$this->assertSame( 'scope_off', $data['data']['reason'] );
+	}
+
+	public function test_error_to_rest_response_defaults_to_500_without_status(): void {
+		$res = \AI_Site_Connector_Permissions::error_to_rest_response( new \WP_Error( 'boom', 'Boom.' ) );
+		$this->assertSame( 500, $res->get_status() );
+	}
 }

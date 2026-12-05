@@ -1,0 +1,130 @@
+<?php
+/**
+ * Unit tests for pure helpers on AI_Site_Connector_Admin_Page.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class AdminPageTest extends TestCase {
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	/**
+	 * UX-02: a datetime-local value is a wall-clock time in the site
+	 * timezone. 17:00 in Denver (UTC-6 in June) is 23:00 UTC, not 17:00 UTC.
+	 */
+	public function test_expiry_is_read_in_the_site_timezone(): void {
+		$tz  = new \DateTimeZone( 'America/Denver' );
+		$now = gmmktime( 0, 0, 0, 1, 1, 2030 );
+		$ts  = \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-06-01T17:00', $tz, $now );
+		$this->assertSame( gmmktime( 23, 0, 0, 6, 1, 2030 ), $ts );
+	}
+
+	public function test_expiry_accepts_seconds_and_fixed_offset_zones(): void {
+		$tz  = new \DateTimeZone( '+05:30' );
+		$now = gmmktime( 0, 0, 0, 1, 1, 2030 );
+		$ts  = \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-06-01T17:00:30', $tz, $now );
+		$this->assertSame( gmmktime( 11, 30, 30, 6, 1, 2030 ), $ts );
+	}
+
+	public function test_expiry_defaults_to_wp_timezone(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Los_Angeles' ) );
+		$ts = \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-06-01T17:00', null, gmmktime( 0, 0, 0, 1, 1, 2030 ) );
+		$this->assertSame( gmmktime( 0, 0, 0, 6, 2, 2030 ), $ts );
+	}
+
+	public function test_expiry_blank_is_null(): void {
+		$this->assertNull( \AI_Site_Connector_Admin_Page::parse_expires_input( '  ', new \DateTimeZone( 'UTC' ) ) );
+	}
+
+	public function test_expiry_in_the_past_is_refused_in_site_time(): void {
+		$tz  = new \DateTimeZone( 'America/Denver' );
+		$now = gmmktime( 20, 0, 0, 6, 1, 2030 ); // 14:00 in Denver.
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-06-01T13:59', $tz, $now ) );
+		$this->assertIsInt( \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-06-01T14:01', $tz, $now ) );
+	}
+
+	public function test_expiry_garbage_is_refused(): void {
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Admin_Page::parse_expires_input( 'not a date', new \DateTimeZone( 'UTC' ) ) );
+	}
+
+	/**
+	 * UX-18: the Credentials table shows each password's restrictions.
+	 */
+	public function test_credential_restrictions_summarises_extras(): void {
+		$now = 1900000000;
+		$out = \AI_Site_Connector_Admin_Page::credential_restrictions(
+			array(
+				'scopes'       => array(
+					array( 'method' => 'get', 'route' => '/wp/v2/posts' ),
+					array( 'route' => '/ai-site-connector/v1/*' ),
+				),
+				'ip_allowlist' => array( '192.0.2.0/24' ),
+				'expires_at'   => $now + 3 * 86400,
+			),
+			$now
+		);
+		$this->assertSame( array( 'GET /wp/v2/posts', '* /ai-site-connector/v1/*' ), $out['scopes'] );
+		$this->assertSame( array( '192.0.2.0/24' ), $out['ips'] );
+		$this->assertSame( $now + 3 * 86400, $out['expires_at'] );
+		$this->assertSame( 'soon', $out['expiry_state'] );
+	}
+
+	public function test_credential_restrictions_expiry_states(): void {
+		$now = 1900000000;
+		$this->assertSame( 'none', \AI_Site_Connector_Admin_Page::credential_restrictions( array(), $now )['expiry_state'] );
+		$this->assertSame( 'ok', \AI_Site_Connector_Admin_Page::credential_restrictions( array( 'expires_at' => $now + 30 * 86400 ), $now )['expiry_state'] );
+		$this->assertSame( 'expired', \AI_Site_Connector_Admin_Page::credential_restrictions( array( 'expires_at' => $now - 1 ), $now )['expiry_state'] );
+		$empty = \AI_Site_Connector_Admin_Page::credential_restrictions( array( 'scopes' => array(), 'ip_allowlist' => array() ), $now );
+		$this->assertSame( array(), $empty['scopes'] );
+		$this->assertSame( array(), $empty['ips'] );
+	}
+
+	/**
+	 * UX-07 / UX-21: every key admin.js reads is localized and translatable.
+	 */
+	public function test_script_strings_cover_admin_js_keys(): void {
+		$strings = \AI_Site_Connector_Admin_Page::script_strings();
+		$js      = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/admin.js' );
+		preg_match_all( "/\\bt\\('([a-zA-Z]+)'/", $js, $m );
+		$this->assertNotEmpty( $m[1], 'admin.js has no t() lookups' );
+		foreach ( array_unique( $m[1] ) as $key ) {
+			$this->assertArrayHasKey( $key, $strings, "admin.js string {$key} is not localized" );
+			$this->assertNotSame( '', $strings[ $key ] );
+		}
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-admin-page.php' );
+		$this->assertStringContainsString( "wp_localize_script( 'ai-site-connector-admin', 'aiSiteConnectorAdmin'", $src );
+	}
+
+	/**
+	 * UX-07: stored slugs map to labels; unknown slugs stay out.
+	 */
+	public function test_status_and_webhook_labels_cover_stored_slugs(): void {
+		$this->assertSame( array( 'success', 'failure', 'denied', 'info' ), array_keys( \AI_Site_Connector_Admin_Page::audit_status_labels() ) );
+		$this->assertSame( array( 'auto', 'generic', 'slack', 'discord', 'datadog' ), array_keys( \AI_Site_Connector_Admin_Page::webhook_format_labels() ) );
+	}
+
+	/**
+	 * UX-06: the header names the languages folder and the POT ships.
+	 */
+	public function test_domain_path_and_pot_exist(): void {
+		$root   = dirname( __DIR__, 2 );
+		$header = (string) file_get_contents( $root . '/ai-site-connector.php', false, null, 0, 2048 );
+		$this->assertMatchesRegularExpression( '/^\s*\*\s*Domain Path:\s*\/languages\s*$/m', $header );
+		$pot = $root . '/languages/ai-site-connector.pot';
+		$this->assertFileExists( $pot );
+		$this->assertStringContainsString( '"X-Domain: ai-site-connector\n"', (string) file_get_contents( $pot ) );
+	}
+}

@@ -10,11 +10,19 @@
  *
  * Instead, mint a single-use signed URL the admin can DM:
  *
- *   GET /wp-json/ai-site-connector/v1/connection-pack/{token}
+ *   GET  /wp-json/ai-site-connector/v1/connection-pack/{token}
+ *        → a small HTML page with a "Download" button. Never consumes.
+ *   POST /wp-json/ai-site-connector/v1/connection-pack/{token}
+ *        → consumes the token and returns the pack as a JSON download.
+ *
+ * Splitting GET from POST matters because Slack, Teams, iMessage and other
+ * chat apps fetch DMed URLs to build link previews (SEC-05). If GET released
+ * the pack, the preview bot would receive the plaintext password and the
+ * real recipient would get a 410.
  *
  * The token validates a 5-minute site-transient holding the user_id and
- * App Password UUID. On first read, the transient is deleted and the
- * pack returns as a downloadable JSON file; subsequent reads return 410.
+ * App Password UUID. On the first successful POST, the transient is deleted
+ * and the pack is returned; later requests return 410.
  *
  * @package AI_Site_Connector
  */
@@ -62,10 +70,85 @@ class AI_Site_Connector_Connection_Pack_Token {
 	}
 
 	/**
+	 * Delete every stored pack token (each holds a plaintext Application
+	 * Password). Used by uninstall.php (SEC-10).
+	 *
+	 * set_site_transient() stores '_site_transient_*' rows in the options
+	 * table on single site and in sitemeta on multisite, so both are swept.
+	 * Legacy '_transient_*' rows from older versions are removed too. Tokens
+	 * kept in a persistent object cache expire on their own within the TTL.
+	 *
+	 * @return int Rows deleted.
+	 */
+	public static function purge_all() {
+		global $wpdb;
+		$patterns = array(
+			$wpdb->esc_like( '_site_transient_' . self::TRANSIENT_PRE ) . '%',
+			$wpdb->esc_like( '_site_transient_timeout_' . self::TRANSIENT_PRE ) . '%',
+			$wpdb->esc_like( '_transient_' . self::TRANSIENT_PRE ) . '%',
+			$wpdb->esc_like( '_transient_timeout_' . self::TRANSIENT_PRE ) . '%',
+		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of our own rows.
+		$deleted = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $patterns ) );
+		if ( is_multisite() && ! empty( $wpdb->sitemeta ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of our own rows.
+			$deleted += (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s OR meta_key LIKE %s", $patterns[0], $patterns[1] ) );
+		}
+		return $deleted;
+	}
+
+	/**
 	 * Build the download URL for a freshly-minted token.
 	 */
 	public static function build_url( $token ) {
 		return rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/connection-pack/' . rawurlencode( $token ) );
+	}
+
+	/**
+	 * Response header that marks a landing-page response so the REST server
+	 * filter prints it as HTML instead of JSON.
+	 */
+	const LANDING_HEADER = 'X-AI-Site-Connector-Pack-Landing';
+
+	/**
+	 * Whether a token still holds an unclaimed pack. Read-only: never
+	 * consumes the token, so it is safe for link-preview GETs.
+	 *
+	 * @param string $token
+	 * @return bool
+	 */
+	public static function is_pending( $token ) {
+		$token = (string) $token;
+		if ( '' === $token ) {
+			return false;
+		}
+		$data = get_site_transient( self::TRANSIENT_PRE . hash( 'sha256', $token ) );
+		return is_array( $data ) && ! empty( $data['pack'] );
+	}
+
+	/**
+	 * HTML for the GET landing page. Contains no secret: the button POSTs
+	 * back to the same URL, which is what releases the pack.
+	 *
+	 * @param string $token
+	 * @param bool   $pending Whether the token still holds a pack.
+	 * @return string
+	 */
+	public static function landing_html( $token, $pending ) {
+		$title = __( 'AI Site Connector connection pack', 'ai-site-connector' );
+		if ( $pending ) {
+			$body = '<p>' . esc_html__( 'This one-time link holds a connection pack with an Application Password. It can be downloaded once; after that the link stops working.', 'ai-site-connector' ) . '</p>'
+				. '<form method="post" action="' . esc_url( self::build_url( $token ) ) . '">'
+				. '<button type="submit">' . esc_html__( 'Download connection pack', 'ai-site-connector' ) . '</button>'
+				. '</form>';
+		} else {
+			$body = '<p>' . esc_html__( 'This download link has expired or already been used. Ask the site administrator for a new one.', 'ai-site-connector' ) . '</p>';
+		}
+		return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">'
+			. '<meta name="viewport" content="width=device-width, initial-scale=1">'
+			. '<title>' . esc_html( $title ) . '</title>'
+			. '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5}button{font-size:1rem;padding:.6rem 1.2rem;cursor:pointer}</style>'
+			. '</head><body><h1>' . esc_html( $title ) . '</h1>' . $body . '</body></html>';
 	}
 
 	/**
@@ -85,8 +168,13 @@ class AI_Site_Connector_Connection_Pack_Token {
 		if ( ! is_array( $data ) || empty( $data['pack'] ) ) {
 			return new WP_Error( 'pack_token_invalid', __( 'This download link has expired or already been used.', 'ai-site-connector' ), array( 'status' => 410 ) );
 		}
-		// Single-use: delete BEFORE returning so a network retry can't reread.
-		delete_site_transient( $key );
+		// Single-use claim: only the request whose delete actually removed the
+		// stored pack may return it. Two concurrent requests can both read the
+		// transient above, but the option/sitemeta DELETE (or the object-cache
+		// delete) succeeds for exactly one of them (QA-13).
+		if ( ! delete_site_transient( $key ) ) {
+			return new WP_Error( 'pack_token_invalid', __( 'This download link has expired or already been used.', 'ai-site-connector' ), array( 'status' => 410 ) );
+		}
 
 		AI_Site_Connector_Audit_Log::record(
 			'connection_pack_downloaded',

@@ -69,3 +69,75 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'export: media manifest pagination counts hidden rows and hashes only by opt-in',
+	function () {
+		$author  = asc_it_user( 'author' );
+		$private = asc_it_post( array( 'post_status' => 'private' ) );
+		$upload  = wp_upload_bits( 'asc-it-manifest.txt', null, 'ASC manifest hash fixture' );
+		asc_assert( empty( $upload['error'] ), 'fixture upload' );
+		$ids = array();
+		try {
+			foreach ( array( $private, 0, 0 ) as $parent ) {
+				$ids[] = (int) wp_insert_attachment( array( 'post_title' => 'ASC IT manifest', 'post_mime_type' => 'text/plain', 'post_status' => 'inherit' ), $upload['file'], $parent );
+			}
+			$all    = get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'posts_per_page' => -1, 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ids' ) );
+			$offset = array_search( $ids[0], array_map( 'intval', $all ), true );
+			$page = asc_it_as_user( $author, function () use ( $offset ) {
+				return asc_it_rest( 'GET', '/export/media-manifest', array( 'limit' => 1, 'offset' => $offset ) )->get_data();
+			} );
+			asc_assert_same( count( $all ), $page['total'], 'total database rows' );
+			asc_assert_same( 0, $page['count'], 'hidden page yields no items' );
+			asc_assert_same( 1, $page['omitted_forbidden'], 'hidden item counted' );
+			asc_assert_same( $offset + 1, $page['next_offset'], 'cursor advances over hidden row' );
+			$page = asc_it_rest( 'GET', '/export/media-manifest', array( 'limit' => 2, 'offset' => $offset + 1 ) )->get_data();
+			asc_assert_same( array_slice( $ids, 1 ), array_column( $page['items'], 'attachment_id' ), 'last page items' );
+			asc_assert_same( null, $page['next_offset'], 'last page completes' );
+			asc_assert_same( '', $page['items'][0]['sha256'], 'REST defaults hashing off' );
+			$direct = AI_Site_Connector_Export::media_manifest( array( 'offset' => $offset + 1, 'limit' => 1 ) );
+			asc_assert_same( '', $direct['items'][0]['sha256'], 'shared service defaults hashing off' );
+			$hashed = asc_it_rest( 'GET', '/export/media-manifest', array( 'limit' => 1, 'offset' => $offset + 1, 'include_sha256' => true ) )->get_data();
+			asc_assert_same( hash( 'sha256', 'ASC manifest hash fixture' ), $hashed['items'][0]['sha256'], 'explicit hashing works' );
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_attachment( $id, true );
+			}
+			wp_delete_file( $upload['file'] );
+			wp_delete_post( $private, true );
+			asc_it_delete_user( $author );
+		}
+	}
+);
+
+asc_it(
+	'export: manifest hash deadline returns a retryable offset without dropping a file',
+	function () {
+		$upload = wp_upload_bits( 'asc-it-manifest-budget.txt', null, 'ASC manifest time budget' );
+		asc_assert( empty( $upload['error'] ), 'fixture upload' );
+		$id = (int) wp_insert_attachment( array( 'post_title' => 'ASC IT hash deadline', 'post_mime_type' => 'text/plain', 'post_status' => 'inherit' ), $upload['file'] );
+		try {
+			$all    = get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'posts_per_page' => -1, 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ids' ) );
+			$offset = array_search( $id, array_map( 'intval', $all ), true );
+			$budget = static function () {
+				// Elapse even the minimum budget before querying/hashing.
+				usleep( 5000 );
+				return 0.001;
+			};
+			$limited = asc_it_with_filter( 'ai_site_connector_media_manifest_time_budget', $budget, function () use ( $offset ) {
+				return AI_Site_Connector_Export::media_manifest( array( 'limit' => 1, 'offset' => $offset, 'include_sha256' => true ) );
+			} );
+			asc_assert_same( true, $limited['time_budget_exhausted'], 'elapsed deadline reported' );
+			asc_assert_same( array(), $limited['items'], 'no partial digest returned' );
+			asc_assert_same( $offset, $limited['next_offset'], 'timed out file retained at cursor' );
+			$resumed = AI_Site_Connector_Export::media_manifest( array( 'limit' => 1, 'offset' => $limited['next_offset'], 'include_sha256' => true ) );
+			asc_assert_same( $id, $resumed['items'][0]['attachment_id'], 'same file resumed' );
+			asc_assert_same( hash( 'sha256', 'ASC manifest time budget' ), $resumed['items'][0]['sha256'], 'complete hash on retry' );
+			asc_assert_same( false, $resumed['time_budget_exhausted'], 'normal budget' );
+			asc_assert_same( null, $resumed['next_offset'], 'resumed final page completes' );
+		} finally {
+			wp_delete_attachment( $id, true );
+			wp_delete_file( $upload['file'] );
+		}
+	}
+);

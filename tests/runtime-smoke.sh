@@ -263,6 +263,11 @@ log "Checking public health endpoint."
 HEALTH_PUBLIC="$(curl -fsS "$WP_URL/wp-json/ai-site-connector/v1/health")"
 printf '%s' "$HEALTH_PUBLIC" | jq -e '.plugin == "ai-site-connector" and .authenticated == false and (has("wp_version") | not)' >/dev/null
 
+if [ -n "${OPENAPI_OUTPUT:-}" ]; then
+	log "Saving generated OpenAPI document for offline validation."
+	curl -fsS "$WP_URL/wp-json/ai-site-connector/v1/openapi.json" -o "$OPENAPI_OUTPUT"
+fi
+
 log "Checking /.well-known/ai-site-connector.json discovery payload (informational)."
 # PHP's built-in CLI server passes dot-paths through to the router script, and
 # WP's rewrite rule for /.well-known/ai-site-connector.json is registered on
@@ -477,6 +482,16 @@ CU_SNAPSHOT="$(wp_cli ai-connector update-content "$CU_POST" --title='CLI applie
 	|| { echo "update-content --apply did not write" >&2; exit 1; }
 { [ -n "$CU_SNAPSHOT" ] && [ "$CU_SNAPSHOT" != "null" ]; } \
 	|| { echo "update-content --apply returned no snapshot_id" >&2; exit 1; }
+# list-snapshots finds the snapshot_id without the update output (API-22).
+wp_cli ai-connector list-snapshots "$CU_POST" --format=json --user=admin --path="$WP_DIR" \
+	| jq -e --arg id "$CU_SNAPSHOT" '.snapshots[0].snapshot_id == $id and .snapshots[0].state == "applied" and (.snapshots[0].fields | index("title"))' >/dev/null \
+	|| { echo "list-snapshots did not list the new snapshot first" >&2; exit 1; }
+LS_TABLE="$(wp_cli ai-connector list-snapshots "$CU_POST" --user=admin --path="$WP_DIR")"
+grep -q "$CU_SNAPSHOT" <<< "$LS_TABLE" || { echo "list-snapshots table lacks the snapshot_id: $LS_TABLE" >&2; exit 1; }
+if wp_cli ai-connector list-snapshots "$CU_POST" --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "list-snapshots ran without --user" >&2
+	exit 1
+fi
 wp_cli ai-connector rollback-content "$CU_POST" "$CU_SNAPSHOT" --user=admin --path="$WP_DIR" | jq -e '.dry_run == true' >/dev/null \
 	|| { echo "rollback-content without --apply was not a dry run" >&2; exit 1; }
 wp_cli ai-connector rollback-content "$CU_POST" "$CU_SNAPSHOT" --apply --user=admin --path="$WP_DIR" >/dev/null
@@ -650,20 +665,33 @@ $seeded = array(
 	"ai_site_connector_read_only_mode"       => 1,
 	"ai_site_connector_webhook_url"          => "https://example.invalid/hook",
 	"ai_site_connector_webhook_secret"       => "synthetic-secret",
+	"ai_site_connector_webhook_queue"        => array( array( "id" => 1, "attempts" => 0, "next" => 0 ) ),
 	"ai_site_connector_digest_recipients"    => "ops@example.invalid",
 	"ai_site_connector_onboarding_completed" => 1,
+	"ai_site_connector_operator_caps_hash" => "TEST_FAKE_CAPS_HASH",
 );
 foreach ( $seeded as $name => $value ) { update_option( $name, $value ); }
+AI_Site_Connector_Connection_Pack_Token::mint( 1, "uuid-smoke", array( "application_password" => "TEST_FAKE_KEY" ) );
+global $wpdb;
+$pack_rows = static function () use ( $wpdb ) {
+	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", "%" . $wpdb->esc_like( "ai_site_connector_pack_token_" ) . "%" ) );
+};
+if ( $pack_rows() < 1 ) { fwrite( STDERR, "fixture: pack token row not stored in options\n" ); exit( 1 ); }
 if ( ! defined( "WP_UNINSTALL_PLUGIN" ) ) { define( "WP_UNINSTALL_PLUGIN", true ); }
 require_once WP_PLUGIN_DIR . "/ai-site-connector/uninstall.php";
-global $wpdb;
+if ( 0 !== $pack_rows() ) { fwrite( STDERR, "uninstall.php kept a connection-pack token (plaintext password)\n" ); exit( 1 ); }
 $table_still = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->prefix . "ai_site_connector_log" ) );
 $role_still  = (bool) get_role( "ai_site_operator" );
 if ( $table_still ) { fwrite( STDERR, "uninstall.php did not drop the audit table\n" ); exit( 1 ); }
 if ( $role_still )  { fwrite( STDERR, "uninstall.php did not remove the operator role\n" ); exit( 1 ); }
+// WP < 6.x keeps a stale alloptions copy when update_option() turns
+// autoload off (mint() re-queues the webhook row), so read the database.
+wp_cache_delete( "alloptions", "options" );
 foreach ( array_keys( $seeded ) as $name ) {
 	wp_cache_delete( $name, "options" );
 	if ( false !== get_option( $name, false ) ) { fwrite( STDERR, "uninstall.php kept setting $name\n" ); exit( 1 ); }
+	$row = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+	if ( (int) $row > 0 ) { fwrite( STDERR, "uninstall.php kept the $name row\n" ); exit( 1 ); }
 }
 ' --path="$WP_DIR"
 

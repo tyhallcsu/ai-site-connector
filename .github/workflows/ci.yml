@@ -69,8 +69,18 @@ jobs:
       - name: Run WordPress coding standards
         run: composer phpcs
 
-  phpunit:
-    name: PHPUnit
+      # The committed POT must match the source strings (UX-06).
+      # WP-CLI is pinned: make-pot output (header order, which translators
+      # comments it keeps) changes between WP-CLI builds, so an unpinned phar
+      # flags a current POT as stale. Bump together with a POT regeneration.
+      - name: Translation template is current
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
+          chmod +x /tmp/wp
+          WP_BIN=/tmp/wp bin/make-pot.sh --check
+
+  static-analysis:
+    name: PHPStan (level 5)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +88,30 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.1'
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Analyze plugin PHP for the minimum supported runtime
+        run: composer phpstan
+
+  phpunit:
+    name: PHPUnit (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.1', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
           coverage: none
           tools: composer:v2
           ini-values: memory_limit=512M
@@ -99,6 +132,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify advertised WordPress compatibility
+        run: |
+          python -m pip install -r tests/ci/requirements.txt
+          python tests/ci/check-tested-wordpress.py
 
       - name: Required files exist
         run: |
@@ -123,6 +165,7 @@ jobs:
             includes/class-diagnostics.php \
             assets/admin.css \
             assets/admin.js \
+            languages/ai-site-connector.pot \
             assets/ai-site-connector-mark-128.png \
             assets/brand/ai-site-connector-mark.svg \
             assets/brand/ai-site-connector-logo.svg \
@@ -239,6 +282,83 @@ jobs:
           cmp /tmp/asc-first.zip "$second"
           sha256sum "$second"
 
+  plugin-check:
+    name: Official Plugin Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Report-only for the GitHub build, which intentionally ships a self-updater.
+    # Make this blocking and add it to CI gate once the DIST-03 WP.org variant exists.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rsync zip unzip
+
+      - name: Build the release plugin
+        run: bin/build-release-zip.sh
+
+      # Check exactly the shipped files, including all default PCP checks.
+      - name: Run official WordPress Plugin Check
+        id: plugin-check
+        continue-on-error: true
+        uses: wordpress/plugin-check-action@v1
+        with:
+          build-dir: ./build/ai-site-connector
+          # Results stay in check annotations; the workflow has read-only access.
+          repo-token: ''
+
+      # The action uploads plugin-check-results even when it reports findings.
+      - name: Summarize Plugin Check findings
+        if: always()
+        env:
+          PLUGIN_CHECK_OUTCOME: ${{ steps.plugin-check.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          outcome = os.environ['PLUGIN_CHECK_OUTCOME']
+          report = Path(os.environ['RUNNER_TEMP']) / 'plugin-check-results.txt'
+          summary = [
+              '## Official Plugin Check (report-only)',
+              '',
+              'The GitHub build includes its self-updater. This check becomes blocking '
+              'once the DIST-03 WordPress.org build variant exists.',
+              '',
+              f'Action outcome: `{outcome}`. Full results: `plugin-check-results` artifact.',
+              '',
+          ]
+          try:
+              # PCP emits a FILE header followed by one JSON array per file.
+              findings = [
+                  finding
+                  for line in report.read_text().splitlines()
+                  if line.lstrip().startswith('[')
+                  for finding in json.loads(line)
+              ]
+              if not findings and outcome != 'success':
+                  raise ValueError('the check did not complete with usable results')
+              totals = Counter(finding['type'] for finding in findings)
+              counts = Counter((finding['type'], finding['code']) for finding in findings)
+              summary += [
+                  f"**Errors: {totals['ERROR']} · Warnings: {totals['WARNING']}**",
+                  '',
+                  '| Type | Code | Count |',
+                  '| --- | --- | ---: |',
+              ]
+              summary += [f'| {kind} | `{code}` | {count} |'
+                          for (kind, code), count in sorted(counts.items())]
+          except (OSError, ValueError, KeyError, TypeError) as error:
+              summary.append(f'**Counts unavailable:** {error}. Inspect the action logs.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+              output.write('\n'.join(summary) + '\n')
+          PY
+
   zip-install-upgrade:
     # Installs the built ZIP into a fresh site, then upgrades the previous
     # published release ZIP to it — catches packaging and upgrade breakage
@@ -287,11 +407,17 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           zip_path="$(bin/build-release-zip.sh | tail -n 1)"
-          tests/zip-upgrade-smoke.sh "$zip_path"
+          WPORG_ZIP="$(bin/build-release-zip.sh --wporg | tail -n 1)" tests/zip-upgrade-smoke.sh "$zip_path"
 
   wordpress-runtime:
-    name: WordPress runtime smoke
+    name: WordPress runtime smoke (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+    env:
+      OPENAPI_OUTPUT: /tmp/asc-openapi.json
     services:
       mysql:
         image: mysql:8.0
@@ -311,7 +437,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: ${{ matrix.php }}
           coverage: none
           extensions: mysqli, curl, json
           tools: none
@@ -326,6 +452,15 @@ jobs:
           chmod +x /tmp/wp
           sudo mv /tmp/wp /usr/local/bin/wp
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install and test offline OpenAPI validator
+        run: |
+          python -m pip install -r tests/openapi/requirements.txt
+          python -B -m unittest discover -s tests/openapi -p 'test_*.py'
+
       - name: Run WordPress runtime smoke test
         env:
           WP_DB_NAME: asc_runtime_smoke
@@ -337,15 +472,23 @@ jobs:
           WP_CLI_MEMORY_LIMIT: 512M
         run: tests/runtime-smoke.sh
 
+      - name: Validate generated OpenAPI document offline
+        run: python -B tests/openapi/validate.py "$OPENAPI_OUTPUT"
+
   wordpress-version-compat:
     # Every row must pass. They have been stable since #52, and CI gate
     # counts them (#170).
-    name: WP ${{ matrix.wp }} compat
+    name: WP ${{ matrix.wp }} / PHP ${{ matrix.php }} compat
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        wp: ['5.6', '6.5', '6.8', '6.9', '7.0']
+        wp: ['5.6', '6.5', '6.8', '6.9', '7.0', '7.1']
+        php: ['8.0']
+        include:
+          # Exercise the declared WordPress and PHP minimum together.
+          - wp: '5.6'
+            php: '7.4'
     services:
       mysql:
         image: mysql:8.0
@@ -365,9 +508,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          # WP 5.6 is the lowest declared support and requires PHP 8.0 or older
-          # for guaranteed bootability; 8.0 covers both rows here.
-          php-version: '8.0'
+          php-version: ${{ matrix.php }}
           coverage: none
           extensions: mysqli, curl, json
           tools: none
@@ -448,11 +589,16 @@ jobs:
           wp plugin activate ai-site-connector --network --path="$WP_DIR"
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/activation.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/openapi.php" --path="$WP_DIR" --user=admin
+          wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/app-passwords.php" --path="$WP_DIR" --user=admin
+          wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/pack-token.php" --path="$WP_DIR" --user=admin
           wp plugin list --path="$WP_DIR" --fields=name,status --format=csv | grep -x 'ai-site-connector,active-network'
+          # Destructive opt-in uninstall cases must run last on this disposable network.
+          ASC_IT_FILTER='uninstall multisite:' wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/integration/run.php" --path="$WP_DIR" --user=admin
 
   # The one check `main` requires (#99): it passes only when every job listed
-  # in `needs` succeeded. Add new jobs to `needs`; matrix entries and new jobs
-  # need no settings change. It runs even when a job fails or is cancelled,
+  # in `needs` succeeded. Add blocking jobs to `needs`; Plugin Check is report-only
+  # until the DIST-03 WP.org build exists. Matrix entries need no settings change.
+  # It runs even when a job fails or is cancelled,
   # and then fails itself. That includes every WP compat row (#170).
   ci-gate:
     name: CI gate
@@ -460,6 +606,7 @@ jobs:
     needs:
       - php-lint
       - coding-standards
+      - static-analysis
       - phpunit
       - structure
       - assets

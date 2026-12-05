@@ -122,8 +122,10 @@ See [Create an AI user](#create-an-ai-user), [Generate a connection pack](#gener
 
 | Your tool | Connection path |
 | --- | --- |
-| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The documented `mcp-remote` bridge needs Node.js 18+ and package access on first use. [MCP setup](#mcp--claude-desktop--cursor) |
-| Codex, Claude Code, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
+| Claude Code (CLI) | Run the connection pack's `claude mcp add --transport http …` command. No Node.js needed. [Guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-code-cli) |
+| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The documented `mcp-remote` bridge needs Node.js 18+ and package access on first use. Windows notes are in the [guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config). [MCP setup](#mcp--claude-desktop--cursor) |
+| ChatGPT connectors, claude.ai custom connectors | Not supported yet: they need OAuth. [Why, and what to use instead](docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors) |
+| Codex, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
 | n8n, Make.com, or Zapier | Use the connection pack's platform-specific Basic Auth instructions with the platform's HTTP request action. |
 | Developers maintaining their own MCP bridge | Use the [bundled Node.js stdio adapter](examples/mcp-server/README.md). |
 
@@ -148,6 +150,11 @@ define( 'AI_SITE_CONNECTOR_UPDATE_DISABLE', true );
 
 The updater queries `api.github.com` at most every 6 hours (anonymous, no token required) and caches failures for 30 minutes to stay under GitHub's rate limit. Every check, install, and failure is recorded in the plugin's audit log.
 
+* Only the built release ZIP is installed, never GitHub's source-code zipball; a release without the ZIP or its `.sha256` is not offered.
+* The downloaded ZIP must match the release's published SHA-256 before WordPress unpacks it, on every update path.
+* WordPress is told the new release's own `Requires PHP` / `Requires at least` / `Tested up to` (read from its `readme.txt` at the tag), so incompatible sites are not offered the update.
+* Requests to GitHub send only `ai-site-connector/<version>` as the User-Agent, never the site URL.
+
 ## Create an AI user
 
 1. Open **Tools → AI Site Connector → Setup Wizard**.
@@ -167,7 +174,8 @@ wp ai-connector create-user --username=ai-agent --role=ai_site_operator
 2. Pick the AI user.
 3. Click **Generate Connection Pack**.
 4. Pick the tab for the tool you're wiring up — each one gives you a ready-to-paste snippet:
-   * **Claude Desktop (MCP)** — `claude_desktop_config.json` block driving `npx -y mcp-remote` against this site's HTTP MCP endpoint, with the Basic Auth header pre-baked. No path placeholder, no `npm install`.
+   * **Claude Desktop (MCP)** — `claude_desktop_config.json` block driving `npx -y mcp-remote` against this site's HTTP MCP endpoint, with the Basic Auth header in `env` (`AUTH_HEADER`). No path placeholder, no `npm install`.
+   * **Claude Code (CLI)** — one `claude mcp add --transport http` command; Claude Code talks to the HTTP endpoint directly.
    * **Cursor / VS Code (MCP)** — same shape for `.cursor/mcp.json` (or any IDE that speaks MCP).
    * **n8n / Make.com / Zapier** — plain-text Basic Auth credential instructions for the three most common no-code automation platforms.
    * **curl / Python (requests) / Node.js (fetch)** — quick sanity-check snippets.
@@ -268,7 +276,9 @@ Do not commit this password to git.
 
 ### MCP — Claude Desktop / Cursor
 
-The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`, no env vars. Requires Node 18+ on the machine running Claude Desktop / Cursor.
+The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`. The Authorization value sits in the server's `env` block so Windows clients do not split it. Requires Node 18+ on the machine running Claude Desktop / Cursor. Windows `npx` notes: [connection guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config).
+
+Claude Code users can skip Node entirely with the **Claude Code (CLI)** tab: `claude mcp add --transport http <name> <mcp-url> --header "Authorization: Basic …"`.
 
 For air-gapped / debugging / hand-modified workflows the plugin also ships a Node 18+ stdio MCP bridge at [**examples/mcp-server/**](examples/mcp-server/) — the same job as `mcp-remote` but with the source in-tree so you can clone, modify, and run it locally. See [examples/mcp-server/README.md](examples/mcp-server/README.md).
 
@@ -287,7 +297,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | Endpoint                       | Auth                                       | Returns |
 | ------------------------------ | ------------------------------------------ | ------- |
 | `GET /health`                  | Public (minimal payload; richer if authenticated) | Plugin version, site URL, REST URL, HTTPS, timestamp. Authenticated callers also see WP/PHP versions, theme, plugin count, multisite flag, and current user. |
-| `GET /me/capabilities`         | Any authenticated user                     | Calling user's `user_id`, `login`, `roles`, `capabilities` map, `operator_role_active`. Never reveals another user's permissions. Extend the cap list via the `ai_site_connector_introspection_caps` filter. |
+| `GET /me/capabilities`         | Any authenticated user                     | Calling user's `user_id`, `login`, `roles`, `capabilities` map, `operator_role_active`, `connector_enabled`, `read_only_mode`, `tool_permissions`. MCP: `wp_whoami`. Never reveals another user's permissions. Extend the cap list via the `ai_site_connector_introspection_caps` filter. |
 | `GET /site-info`               | Authenticated, `edit_posts`                | Site name, URL, language, theme, multisite flag |
 | `GET /plugins`                 | Authenticated, `manage_options`            | List of installed plugins (read-only) |
 | `GET /themes`                  | Authenticated, `manage_options`            | List of installed themes (read-only) |
@@ -314,6 +324,8 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /content/broken-links`       | Authenticated, `edit_posts`       | Offline broken internal link scan (no HTTP requests). See below. |
 | `GET /export/bundle`              | Authenticated, `manage_options`   | Deterministic GitHub-ready manifest bundle (8 files + index). See below. |
 
+Media manifests default to `include_sha256=false`. Opt in with `include_sha256=true` when digests are needed. Follow `next_offset` until it is `null`; `total` counts matching attachment rows, including those omitted by access checks. Hashing has a 20-second budget: `time_budget_exhausted=true` returns the offset of the first unfinished file, without a partial digest. A single blocked filesystem read cannot be interrupted; a timed-out file starts hashing again on retry.
+
 ### Write and credential administration
 
 | Endpoint                              | Auth                                                            | Effect |
@@ -321,17 +333,20 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `POST /content/update`                | Authenticated, `edit_posts`; real writes need `write_content` (+ `update_seo` for SEO) | **Dry-run by default.** Safe update of one post's title, excerpt, content, slug, status, featured image, terms, SEO fields; returns a before/after diff and a `snapshot_id`. See [Safe content updates](#safe-content-updates). |
 | `POST /content/rollback`              | As above                                                        | Dry-run by default. Rolls back a `snapshot_id`; refuses on conflicts with later edits. |
 | `GET /content/snapshots/<id>`         | Authenticated, `edit_post` on the post                          | Snapshot summaries (no stored values). |
-| `POST /cache/purge`                   | Authenticated, `manage_options` + `purge_cache` permission       | Flushes WP object cache, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare (when configured). Returns `{success, purged[], skipped[], warnings[]}`. |
+| `POST /cache/purge`                   | Authenticated, `manage_options` + `purge_cache` permission       | Clears runtime object cache (persistent entries are preserved unless `object_global: true` explicitly allows a shared-backend flush), WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare (when configured), SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta and WP Engine page caches. Returns `{success, purged[], skipped[], warnings[]}`. |
 | `POST /media/sideload`                | Authenticated, `upload_files` + `upload_media` permission        | URL-sideload only (no base64, no multipart). Validates mime via `wp_handle_sideload`, blocks internal/loopback/link-local hosts (v0.9.0+). Sets title/alt/caption/description, optional featured image and Yoast/Rank Math social-image meta. |
-| `POST /credentials/rotate-password`   | Authenticated, `manage_options`                                  | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
+| `POST /credentials/rotate-password`   | Authenticated, `manage_options` + `edit_user` on the target; refused for Application Password auth and in read-only mode | Mints a new Application Password preserving scopes/IP/expiry, revokes the old one, atomic — rolls back on failure. |
 
 ### MCP, discovery, and connection-pack download
 
 | Endpoint                                  | Auth                                              | Returns |
 | ----------------------------------------- | ------------------------------------------------- | ------- |
 | `POST /mcp`                               | Authenticated; per-tool permission gates apply (incl. `write_content` for `wp_create_post` / `wp_update_post`) | JSON-RPC 2.0 MCP transport (`initialize`, `tools/list`, `tools/call`, `ping`). Disable with `define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true )`. See [`examples/mcp-server/`](examples/mcp-server/) for the bundled stdio adapter. |
-| `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry. 1-hour cache, busted on plugin version change. |
-| `GET /connection-pack/<token>`            | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first read). |
+| `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry: GET arguments are query parameters, POST arguments a JSON `requestBody`; every operation has an `operationId` (the tools-catalog name, e.g. `update_content`), a summary, a 200 schema for catalog tools and shared 400/401/403/404/429/503 responses. 1-hour cache, busted on plugin version change. |
+| `GET /connection-pack/<token>`            | Public (shows no secret)                          | HTML landing page with a Download button. Never consumes the token, so chat link previews (Slack, Teams, iMessage) can't use it up. |
+| `POST /connection-pack/<token>`           | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first download). |
+
+Large site, shared hosting or Cloudflare in front? [docs/HOSTING_LIMITS.md](docs/HOSTING_LIMITS.md) lists every per-call bound, budget, filter and timeout and how to tune them.
 
 A separate public discovery file is served at `/.well-known/ai-site-connector.json` — see [docs/DISCOVERY.md](docs/DISCOVERY.md). The OpenAPI spec is the source of truth for shapes.
 
@@ -341,13 +356,27 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 
 | REST endpoint | MCP tool | WP-CLI | Returns |
 | --- | --- | --- | --- |
-| `/diagnostics/site-report` | — | — | Broad capability snapshot (WP/PHP, plugins, builders, SEO/cache detection, REST status, caps, ini limits, cron). |
+| `/diagnostics/site-report` | `wp_site_report` | — | Broad capability snapshot (WP/PHP, plugins, builders, SEO/cache detection, REST status, caps, ini limits, cron). |
 | `/diagnostics/self-test` | `wp_self_test` | `wp ai-connector mcp-self-test` | Pass/warn/fail checks: plugin loaded, REST reachable, MCP route registered, caller capabilities, uploads/export/temp dirs writable, SEO/page-builder detection, audit log, SEO dry-run invariant. `{overall, checks:[…], summary:{pass,warn,fail}}`. Records one audit-log row per REST/MCP call. |
 | `/diagnostics/rest-routes` | `wp_rest_routes` | `wp ai-connector routes` | Route inventory: `namespace`, `route`, `methods[]`, `args` (type/required/enum/description), `has_permission_callback`, `public` (open or ungated endpoint). Optional `?namespace=wp/v2`. Never serialises callables or arg defaults. |
 | `/diagnostics/page-builder` | `wp_page_builder` | `wp ai-connector page-builder` | Site-level evidence (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor) plus per-post evidence for up to 100 `?post_ids=1,2,3`. |
 | `/diagnostics/redirects` | `wp_redirects` | `wp ai-connector redirects` | Exports redirects from Rank Math, Redirection, AIOSEO, or Yoast Premium — one row per stored redirect (`id, source, target, status_code, match_type, enabled, plugin, additional_sources[]`). `?limit=1..1000&offset=`; `total`/`next_offset` count stored redirects. An empty plugin table never hides another plugin's data; falls back to `plugin_detected:"none"`. |
 
+Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
+
+Term lookups for content updates (`read_content` permission, `edit_posts`): `GET /taxonomies` · MCP `wp_list_taxonomies` · `wp ai-connector taxonomies` lists public and admin-visible taxonomies with `term_count` and `can_assign`; `GET /terms?taxonomy=category` · MCP `wp_list_terms` · `wp ai-connector terms <taxonomy>` lists or finds terms (`search`, `slug`, `include`, `parent`, `hide_empty`, `limit` 1–500, `offset`) so agents pass existing ids/slugs to `wp_update_content` instead of guessing. Terms of a non-public taxonomy are listed only to users who may assign or manage them.
+
 MCP tool errors (denied, invalid input) are returned as `isError: true` results with `{status, code, message}`.
+
+MCP protocol behaviour of `POST /mcp`:
+
+- **Versions:** `initialize` echoes the client's `protocolVersion` when it is `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`, and offers `2025-11-25` otherwise. Later requests may send `MCP-Protocol-Version`; an unsupported value gets HTTP 400.
+- **Notifications** (no `id`, e.g. `notifications/initialized`) and client responses get `202 Accepted` with no body.
+- **Errors:** unparsable JSON is `-32700`, a malformed message `-32600`, an unknown method `-32601`, an unknown tool or a missing tool name `-32602`. Arguments are validated against the tool's `inputSchema` before anything runs; invalid ones return an `isError` result with code `asc_invalid_arguments`. An unexpected PHP error inside a tool is `-32603` and is audit-logged as `mcp_tool_failed`.
+- **Availability:** `tools/list` flags every tool for the calling credential in `_meta` (`ai-site-connector/allowed`, `ai-site-connector/reason`, `ai-site-connector/dry_run_only`) and prefixes the description of a tool that will be refused with `UNAVAILABLE to this credential (<reason>)` (or `DRY RUNS ONLY` for update/rollback without `write_content`), using the same route capability and tool-permission checks as `tools/call`. Per-password route scopes and IP allowlists are not reflected. To omit unusable tools instead: `add_filter( 'ai_site_connector_mcp_list_unavailable_tools', '__return_false' );` (`tools/call` still recognises them).
+- **Results:** every tool lists a `title`, an `outputSchema` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint: false`). Results carry `structuredContent` next to the JSON text block; list results are wrapped as `{items}`.
+- **Paging:** `wp_list_posts` and `wp_list_pages` take `page` or `offset` and report `total`, `total_pages`, `has_more` and `next_page`/`next_offset` (from `X-WP-Total`) in `structuredContent` and in a second text block. The first text block is still the bare item array.
+- **Raw content:** `wp_get_post` uses the `edit` context when the caller can edit the post, so `content.raw` keeps block markup and shortcodes for `wp_update_content`.
 
 ### Content inventory
 
@@ -355,7 +384,7 @@ MCP tool errors (denied, invalid input) are returned as `isError: true` results 
 
 - One row per post/page/CPT item: `id, post_type, title, slug, status, author_id, created_gmt, modified_gmt, permalink, excerpt, featured_image{id,url}, parent_id, menu_order, terms{taxonomy:[{id,slug,name}]}, seo{title,description,canonical,noindex}`.
 - Filters: `post_type` and `status` (comma-separated; default all admin-visible types except attachments, status `any`), `modified_after` / `modified_before` (UTC, exclusive), `limit` 1–500 (default 100), `offset`, `include_terms`, `include_seo`.
-- Ordered by ID; `total` and `next_offset` for paging (`--all` in WP-CLI walks every page).
+- Ordered by ID; `total` and `next_offset` for paging, or keyset paging with `after_id` (pass the previous page's `next_after_id`): constant cost at any depth and no rows skipped or repeated when content changes between pages. With `after_id`, `total` counts the rows after it. `/media/audit`, `/content/broken-links` and `/export/media-manifest` (and their MCP/CLI twins) accept `after_id` too; `--all` in WP-CLI walks by ID.
 - `format=csv` returns `{format:"csv", csv:"…"}` with the same pagination fields; cells starting with `= + - @` are prefixed with `'` to block spreadsheet formula injection.
 - Only items the caller can `edit_post` are listed; the rest are counted in `omitted_forbidden`.
 
@@ -364,7 +393,7 @@ MCP tool errors (denied, invalid input) are returned as `isError: true` results 
 Both gated by `upload_files` + the `export_manifest` permission; both list only media the caller can access (attached media follows its parent post; unattached media needs `upload_files`). Neither modifies or deletes anything.
 
 - **Audit** — `GET /media/audit` · MCP `wp_media_audit` · `wp ai-connector media-audit`. Per attachment: `attachment_id, url, filename, mime_type, file_size, width, height, uploaded_gmt, attached_post_id, has_alt/title/caption/description, issues[]`. Issue codes: `missing_alt` (images only), `missing_title`, `title_is_filename` (also against the pre-`-scaled`/`-N` name), `missing_caption`, `missing_description`, `unattached`, `oversized_dimensions` (default: WordPress big-image threshold, 2560 px — also when scaling is disabled), `oversized_file` (default 1 MB), `suspicious_filename` (camera/screenshot defaults, bare hashes, `image (1)` copies), `missing_file`. `mime=image|all`, `only_issues` (default true), `limit` 1–500, `offset`, `summary` counts, `next_offset`.
-- **Duplicates** — `GET /media/duplicates` · MCP `wp_media_duplicates` · `wp ai-connector media-duplicates`. Library-wide and resumable: each call stats at most `max_scan` attachments (≤ 20 000 for administrators, ≤ 5 000 for other roles) or hashes at most 500 MB (100 MB for other roles), keeps progress server-side under a `scan_id` owned by the caller (expires after a day), and returns `complete: false` with the `scan_id` to continue. Only when `complete: true` are `by_filename` (`exact`, or `suffix_variant` — WordPress `-1`/`-scaled` re-uploads of an existing original) and `by_hash` (SHA-256 of every file whose size collides with another file anywhere in the library) reported, so duplicates are paired across the whole library. Files over `max_file_bytes` (≤ 50 MB) are listed in `skipped_large`; missing/unreadable files in `unreadable`. Files are read only when they resolve inside the uploads directory. Starting a new scan replaces the caller's previous unfinished one; final results are re-checked against current permissions and drop attachments deleted mid-scan (reported as `deleted`). While incomplete, responses report `unhashed_count` rather than the full queue. `after_id` is no longer supported. The WP-CLI command and the export bundle drive the scan to completion (the bundle within 20 calls / 20 s; otherwise it writes a fixed `complete: false` stub with no groups and `scan_incomplete` in the index, so the manifest stays deterministic).
+- **Duplicates** — `GET /media/duplicates` · MCP `wp_media_duplicates` · `wp ai-connector media-duplicates`. Library-wide and resumable: each call stats at most `max_scan` attachments (≤ 20 000 for administrators, ≤ 5 000 for other roles) or hashes within 20 seconds and at most 500 MB (100 MB for other roles), keeps progress server-side under a `scan_id` owned by the caller (expires after a day), and returns `complete: false` with the `scan_id` to continue. Only when `complete: true` are `by_filename` (`exact`, or `suffix_variant` — WordPress `-1`/`-scaled` re-uploads of an existing original) and `by_hash` (SHA-256 of every file whose size collides with another file anywhere in the library) reported, so duplicates are paired across the whole library. Files over `max_file_bytes` (≤ 50 MB) are listed in `skipped_large`; missing/unreadable files in `unreadable`. Files are read only when they resolve inside the uploads directory. Starting a new scan replaces the caller's previous unfinished one; final results are re-checked against current permissions and drop attachments deleted mid-scan (reported as `deleted`). While incomplete, responses report `unhashed_count` rather than the full queue. `time_budget_exhausted` identifies calls stopped by the hash deadline; continue with the same `scan_id`. `after_id` is no longer supported. The WP-CLI command and the export bundle drive the scan to completion (the bundle within 20 calls / 20 s; otherwise it writes a fixed `complete: false` stub with no groups and `scan_incomplete` in the index, so the manifest stays deterministic).
 
 ### Broken internal links
 
@@ -412,7 +441,7 @@ Used by `/content/update` (the `seo` field), the content inventory and the diagn
 
 ## Safe content updates
 
-`POST /content/update` · MCP `wp_update_content` · WP-CLI `wp ai-connector update-content` — and `POST /content/rollback` · MCP `wp_rollback_content` · WP-CLI `wp ai-connector rollback-content`. The CLI commands are dry runs unless you pass `--apply`, and need `--user=<login>` (e.g. `wp ai-connector update-content 42 --user=editor --title="New" --apply`).
+`POST /content/update` · MCP `wp_update_content` · WP-CLI `wp ai-connector update-content` — and `POST /content/rollback` · MCP `wp_rollback_content` · WP-CLI `wp ai-connector rollback-content`. The CLI commands are dry runs unless you pass `--apply`, and need `--user=<login>` (e.g. `wp ai-connector update-content 42 --user=editor --title="New" --apply`). To find a snapshot_id later: `GET /content/snapshots/<id>` · MCP `wp_list_content_snapshots` · WP-CLI `wp ai-connector list-snapshots 42 --user=editor`.
 
 **Effective access preview.** Tools → AI Site Connector → Credentials explains, check by check, whether a credential can run an MCP tool, a REST tool or any REST route, and which check would refuse it. The same check runs on the command line, for example `wp ai-connector access-preview ai-agent --operation=mcp:wp_update_content --post=42 --user=admin`. Add `--uuid=<uuid>` to evaluate one Application Password and `--format=json` for scripts. The command needs an administrator `--user`. It exits 0 when the operation is allowed, 1 when it is denied, and 2 when the result depends on the request. Nothing is sent or written, and no password is shown.
 
@@ -423,6 +452,7 @@ Agents should use `wp_update_content` for edits. The older `wp_update_post` stil
 - **Validation under the caller's current permissions:** `edit_post`, publish capability, `assign_terms`, readable image attachment, unique slug, public REST-enabled post types in a core status. Trash, delete, scheduling and term creation are not supported.
 - **What you see is what is stored:** the diff shows values after WordPress' own save filters for your account; if saving would silently alter a field you did not change (e.g. markup your role cannot store), the update is refused.
 - **Snapshot and verified writes:** a rollback snapshot is stored first; meta, terms and thumbnail are written, then all post columns in one save with status last; every step is read back. On a detected failure the written fields are restored and the response lists `restored` / `restore_failed`. This is not a database transaction — hooks fired by the save (e.g. other plugins' publish actions) cannot be undone.
+- **Snapshot retention:** up to 10 completed snapshots per post and 100 snapshots site-wide. Completed snapshots expire after 30 days or may be evicted sooner to admit a new update. Pending and incomplete-recovery snapshots are preserved; if they fill the site quota, new updates return `asc_snapshot_quota` without changing content until capacity is freed. Cleanup runs before real updates and on the daily retention event.
 - **Rollback** restores only the fields the update touched and refuses (`reason: conflict`) if any of them — including the slug/date WordPress set on publish — changed afterwards. Interrupted updates can be recovered field by field after 5 minutes.
 - Full guarantees, limits and the review record: `docs/development/M7_REVIEW.md` (development branch; not shipped in the ZIP).
 
@@ -440,7 +470,7 @@ Use a dedicated account and confirm its capabilities before requesting changes. 
 
 ## Security best practices
 
-- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` or `WP_DEBUG` is true (for local dev only).
+- **Use HTTPS.** This plugin refuses to mint Application Passwords over plain HTTP unless you explicitly set `define('AI_SITE_CONNECTOR_ALLOW_HTTP', true)` (for local dev only). `WP_DEBUG` does not relax this check.
 - **Use the AI Site Operator role**, not Administrator.
 - Treat connection packs like passwords: store in 1Password / Bitwarden / Vault, **never** in git.
 - Rotate Application Passwords on a schedule. The plugin makes revoke easy.
@@ -496,6 +526,8 @@ To build locally:
 bin/build-release-zip.sh
 tests/package-smoke.sh
 ```
+
+For a WordPress.org submission, `bin/build-release-zip.sh --wporg` builds `build/wporg/ai-site-connector-wporg-vX.Y.Z.zip`: the same package without the GitHub self-updater and the backup/rollback manager (directory guideline 8). `tests/package-smoke.sh` checks both ZIPs.
 
 ## How to revoke access
 
@@ -578,6 +610,8 @@ If you want a clean wipe of the data this plugin owns when it is deleted, opt in
    define( 'AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL', true );
    ```
    The constant LOCKS the option ON; the admin checkbox becomes read-only.
+
+   On multisite, each site's checkbox authorizes wiping only that site's data. The configuration constant authorizes wiping every site in the installation. Sites without either opt-in keep their data.
 
 When opted in, `wp plugin delete ai-site-connector` will:
 

@@ -33,6 +33,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_App_Password_Meta {
 
 	const META_KEY       = 'ai_site_connector_app_password_extras';
+	/** Seconds to wait for the usage-counter lock before writing anyway. */
+	const USAGE_LOCK_WAIT = 2;
 	const CRON_HOOK      = 'ai_site_connector_app_password_sweep';
 	const REMINDER_DAYS  = 7;
 
@@ -280,9 +282,7 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Bump usage counter for today on a password. Used by the per-request
-	 * tracker (PR β feature #19) — defined here so the schema lives in one
-	 * place.
+	 * Bump usage counter for today on a password by one request.
 	 *
 	 * @param int    $user_id
 	 * @param string $uuid
@@ -290,31 +290,89 @@ class AI_Site_Connector_App_Password_Meta {
 	 * @param bool   $is_error Whether the status code was 4xx/5xx.
 	 */
 	public static function increment_usage( $user_id, $uuid, $route, $is_error = false ) {
-		$user_id = (int) $user_id;
-		$uuid    = (string) $uuid;
-		if ( ! $user_id || '' === $uuid ) {
+		$route_key = self::canonicalize_route( $route );
+		self::add_usage( $user_id, $uuid, 1, $is_error ? 1 : 0, '' === $route_key ? array() : array( $route_key => 1 ) );
+	}
+
+	/**
+	 * Add a batch of requests to today's counters of one password in a
+	 * single write (PERF-04). The read-modify-write runs under a MySQL named
+	 * lock on a fresh (uncached) read, so concurrent requests flushing their
+	 * counts at the same time no longer overwrite each other's increments.
+	 * Without the lock (timeout, or a database without GET_LOCK) it still
+	 * writes once, best effort.
+	 *
+	 * @param int            $user_id
+	 * @param string         $uuid
+	 * @param int            $requests Requests to add.
+	 * @param int            $errors   Of which failed (4xx/5xx).
+	 * @param array<string,int> $by_route Route => requests to add (routes are canonicalized).
+	 */
+	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array() ) {
+		$user_id  = (int) $user_id;
+		$uuid     = (string) $uuid;
+		$requests = max( 0, (int) $requests );
+		$errors   = max( 0, min( $requests, (int) $errors ) );
+		if ( ! $user_id || '' === $uuid || 0 === $requests ) {
 			return;
 		}
-		$extras = self::get_extras( $user_id, $uuid );
-		$day    = gmdate( 'Y-m-d' );
-		if ( ! isset( $extras['usage_counters'] ) || ! is_array( $extras['usage_counters'] ) ) {
-			$extras['usage_counters'] = array();
-		}
-		if ( ! isset( $extras['usage_counters'][ $day ] ) ) {
-			$extras['usage_counters'][ $day ] = array( 'requests' => 0, 'errors' => 0, 'by_route' => array() );
-		}
-		$extras['usage_counters'][ $day ]['requests']++;
-		if ( $is_error ) {
-			$extras['usage_counters'][ $day ]['errors']++;
-		}
-		$route_key = self::canonicalize_route( $route );
-		if ( '' !== $route_key ) {
-			if ( ! isset( $extras['usage_counters'][ $day ]['by_route'][ $route_key ] ) ) {
-				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] = 0;
+		$lock = self::usage_lock( $user_id );
+		try {
+			// Another process may have written since this request cached the blob.
+			if ( function_exists( 'wp_cache_delete' ) ) {
+				wp_cache_delete( $user_id, 'user_meta' );
 			}
-			$extras['usage_counters'][ $day ]['by_route'][ $route_key ]++;
+			$extras = self::get_extras( $user_id, $uuid );
+			$day    = gmdate( 'Y-m-d' );
+			if ( ! isset( $extras['usage_counters'] ) || ! is_array( $extras['usage_counters'] ) ) {
+				$extras['usage_counters'] = array();
+			}
+			if ( ! isset( $extras['usage_counters'][ $day ] ) ) {
+				$extras['usage_counters'][ $day ] = array( 'requests' => 0, 'errors' => 0, 'by_route' => array() );
+			}
+			$extras['usage_counters'][ $day ]['requests'] += $requests;
+			$extras['usage_counters'][ $day ]['errors']   += $errors;
+			foreach ( $by_route as $route => $hits ) {
+				$route_key = self::canonicalize_route( $route );
+				if ( '' === $route_key || (int) $hits <= 0 ) {
+					continue;
+				}
+				if ( ! isset( $extras['usage_counters'][ $day ]['by_route'][ $route_key ] ) ) {
+					$extras['usage_counters'][ $day ]['by_route'][ $route_key ] = 0;
+				}
+				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] += (int) $hits;
+			}
+			self::set_extras( $user_id, $uuid, $extras );
+		} finally {
+			self::usage_unlock( $lock );
 		}
-		self::set_extras( $user_id, $uuid, $extras );
+	}
+
+	/**
+	 * Take the per-user usage-counter lock.
+	 *
+	 * @param int $user_id User.
+	 * @return string Lock name when held, '' otherwise.
+	 */
+	private static function usage_lock( $user_id ) {
+		global $wpdb;
+		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+			return '';
+		}
+		// Named locks are server-wide: scope the name to this database and table prefix (max 64 chars).
+		$name = 'asc_usage_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->prefix . '|' . (int) $user_id );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, self::USAGE_LOCK_WAIT ) );
+		return '1' === (string) $got ? $name : '';
+	}
+
+	private static function usage_unlock( $name ) {
+		global $wpdb;
+		if ( '' === $name ) {
+			return;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
 	}
 
 	/**
@@ -421,9 +479,64 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
+	 * Is $cidr a bare IPv4/IPv6 address or an address/prefix-length pair
+	 * whose prefix length fits the address family (0-32 or 0-128)?
+	 *
+	 * @param string $cidr Entry to check (already trimmed).
+	 * @return bool
+	 */
+	public static function is_valid_cidr( $cidr ) {
+		$cidr = (string) $cidr;
+		if ( '' === $cidr ) {
+			return false;
+		}
+		if ( false === strpos( $cidr, '/' ) ) {
+			return false !== @inet_pton( $cidr ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- inet_pton warns on bad input.
+		}
+		list( $subnet, $mask ) = explode( '/', $cidr, 2 );
+		$subnet_bin            = @inet_pton( $subnet ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- inet_pton warns on bad input.
+		if ( false === $subnet_bin || '' === $mask || ! ctype_digit( $mask ) || strlen( $mask ) > 3 ) {
+			return false;
+		}
+		return (int) $mask <= strlen( $subnet_bin ) * 8;
+	}
+
+	/**
+	 * Split admin/CLI IP allowlist input into valid entries and the lines
+	 * that are not valid IPs or CIDR ranges, so callers can refuse the input
+	 * instead of silently dropping entries (an all-invalid list would
+	 * otherwise leave the password with no IP restriction at all).
+	 *
+	 * @param string[] $lines Raw entries.
+	 * @return array{valid: string[], invalid: string[]}
+	 */
+	public static function validate_cidrs( array $lines ) {
+		$valid   = array();
+		$invalid = array();
+		foreach ( $lines as $line ) {
+			$line = trim( (string) $line );
+			if ( '' === $line ) {
+				continue;
+			}
+			if ( self::is_valid_cidr( $line ) ) {
+				$valid[] = $line;
+			} else {
+				$invalid[] = $line;
+			}
+		}
+		return array(
+			'valid'   => array_values( array_unique( $valid ) ),
+			'invalid' => $invalid,
+		);
+	}
+
+	/**
 	 * Route allow-list matcher. Each scope entry is { method, route }.
 	 * Method '*' matches any HTTP method. Route may end in '*' for prefix
-	 * match (e.g. '/wp/v2/posts/*'); otherwise it's an exact match.
+	 * match (e.g. '/wp/v2/posts/*' matches '/wp/v2/posts' and
+	 * '/wp/v2/posts/123'); the prefix only matches on a '/' boundary, so it
+	 * never reaches a sibling route such as '/wp/v2/posts-evil'. Otherwise
+	 * it's an exact match.
 	 *
 	 * @param string $method  HTTP method of the current request.
 	 * @param string $route   REST route of the current request (e.g. '/wp/v2/posts').
@@ -447,8 +560,11 @@ class AI_Site_Connector_App_Password_Meta {
 				continue;
 			}
 			if ( '*' === substr( $scope_route, -1 ) ) {
+				// Prefix match on a path-segment boundary: '/wp/v2/posts/*'
+				// (or '/wp/v2/posts*') covers '/wp/v2/posts' and anything
+				// below it, never '/wp/v2/posts-evil' or '/wp/v2/post-types'.
 				$prefix = rtrim( substr( $scope_route, 0, -1 ), '/' );
-				if ( '' === $prefix || 0 === strpos( $route, $prefix ) ) {
+				if ( '' === $prefix || $route === $prefix || 0 === strpos( $route, $prefix . '/' ) ) {
 					return true;
 				}
 			} elseif ( $scope_route === $route ) {
@@ -514,24 +630,34 @@ class AI_Site_Connector_App_Password_Meta {
 		return $out;
 	}
 
+	/**
+	 * Drop invalid IP allowlist entries, but fail closed: if the input held
+	 * entries and none of them is valid, keep them as stored instead of
+	 * returning an empty list. An empty list means "no IP restriction", so
+	 * silently emptying a stored all-invalid list (e.g. a legacy '10.0.0.0/33'
+	 * that the older, looser check accepted) on the next set_extras()
+	 * round-trip would turn a deny-all password into an unrestricted one.
+	 * ip_matches_cidr() never matches an invalid entry, so a kept list still
+	 * denies every IP. Admin/CLI input is refused up front by validate_cidrs().
+	 *
+	 * @param array $cidrs Raw entries.
+	 * @return string[]
+	 */
 	private static function normalize_cidrs( array $cidrs ) {
-		$out = array();
+		$out     = array();
+		$entries = array();
 		foreach ( $cidrs as $cidr ) {
 			$cidr = trim( sanitize_text_field( (string) $cidr ) );
 			if ( '' === $cidr ) {
 				continue;
 			}
-			// Cheap shape check; the IP-match function handles malformed entries by skipping.
-			if ( false === strpos( $cidr, '/' ) ) {
-				if ( @inet_pton( $cidr ) !== false ) {
-					$out[] = $cidr;
-				}
-				continue;
-			}
-			list( $subnet, $mask ) = explode( '/', $cidr, 2 );
-			if ( @inet_pton( $subnet ) !== false && ctype_digit( $mask ) ) {
+			$entries[] = $cidr;
+			if ( self::is_valid_cidr( $cidr ) ) {
 				$out[] = $cidr;
 			}
+		}
+		if ( empty( $out ) && ! empty( $entries ) ) {
+			$out = $entries;
 		}
 		return array_values( array_unique( $out ) );
 	}

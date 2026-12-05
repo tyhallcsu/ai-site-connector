@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T07:26:19+00:00\n"
+"POT-Creation-Date: 2026-12-05T08:04:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -657,7 +657,7 @@ msgstr ""
 msgid "Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature."
 msgstr ""
 
-msgid "HTTPS is recommended. Plain HTTP is allowed only if WP_DEBUG or AI_SITE_CONNECTOR_ALLOW_HTTP is true."
+msgid "HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only)."
 msgstr ""
 
 msgid "User"
@@ -957,6 +957,21 @@ msgstr ""
 msgid "Shared secret (optional)"
 msgstr ""
 
+msgid "Set in wp-config.php"
+msgstr ""
+
+msgid "Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database."
+msgstr ""
+
+msgid "Stored — leave blank to keep"
+msgstr ""
+
+msgid "Remove the stored secret"
+msgstr ""
+
+msgid "Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database."
+msgstr ""
+
 msgid "Format"
 msgstr ""
 
@@ -1013,8 +1028,8 @@ msgstr ""
 
 #. translators: %d: minutes until expiry.
 #, php-format
-msgid "this signed URL returns the pack JSON exactly once and self-revokes after %d minute. DM it to a teammate without pasting the password into chat."
-msgid_plural "this signed URL returns the pack JSON exactly once and self-revokes after %d minutes. DM it to a teammate without pasting the password into chat."
+msgid "this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minute. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat."
+msgid_plural "this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after %d minutes. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1466,6 +1481,9 @@ msgid ""
 ""
 msgstr ""
 
+msgid "You are not allowed to manage Application Passwords for this user."
+msgstr ""
+
 msgid "Refusing to create an Application Password over plain HTTP. Enable HTTPS or define AI_SITE_CONNECTOR_ALLOW_HTTP for local dev only."
 msgstr ""
 
@@ -1482,6 +1500,9 @@ msgid "The Application Password to rotate does not exist."
 msgstr ""
 
 msgid "New password was created but its UUID could not be read."
+msgstr ""
+
+msgid "Application Passwords are not available for this user."
 msgstr ""
 
 msgid "Application Passwords are not available on this site."
@@ -1716,6 +1737,18 @@ msgid "Agent instructions (plain text)"
 msgstr ""
 
 msgid "Drop into a system prompt, task description, or onboarding doc so the AI agent knows how to authenticate."
+msgstr ""
+
+msgid "AI Site Connector connection pack"
+msgstr ""
+
+msgid "This one-time link holds a connection pack with an Application Password. It can be downloaded once; after that the link stops working."
+msgstr ""
+
+msgid "Download connection pack"
+msgstr ""
+
+msgid "This download link has expired or already been used. Ask the site administrator for a new one."
 msgstr ""
 
 msgid "No token supplied."
@@ -1970,6 +2003,45 @@ msgid "Wordfence is blocking Application Passwords: its \"Disable WordPress appl
 msgstr ""
 
 msgid "In Wordfence → All Options → Brute Force Protection, uncheck \"Disable WordPress application passwords\", save, then reload this page. Only that one option needs to change."
+msgstr ""
+
+msgid "All-In-One Security (AIOS) is blocking Application Passwords: \"Disable application password\" is enabled."
+msgstr ""
+
+msgid "In AIOS → User Security → Additional settings, turn off \"Disable application password\", save, then reload this page."
+msgstr ""
+
+msgid "Solid Security is blocking Application Passwords for this user: the user is outside the allowed Application Passwords group."
+msgstr ""
+
+msgid "In Security → Settings → User Groups, enable \"Application Passwords\" for a group containing the connector user, then retry."
+msgstr ""
+
+msgid "SiteGround Security Optimizer has \"User Enumeration Protection\" enabled. It restricts unauthenticated /wp/v2/users and numeric user routes; authenticated requests and /wp/v2/users/me are exempt."
+msgstr ""
+
+msgid "For intentionally public user routes, review Security Optimizer → Site Security → User Enumeration Protection. This setting does not need to be disabled for an authenticated connector."
+msgstr ""
+
+msgid "Solid Security (formerly iThemes Security) restricts REST API access through WordPress Tweaks. Access depends on the requested route and the authenticated user capabilities."
+msgstr ""
+
+msgid "In Security → Settings → Advanced → WordPress Tweaks → REST API, select \"Default Access\" if the connector route is denied by this restriction."
+msgstr ""
+
+msgid "All-In-One Security (AIOS) has \"Disallow unauthorized REST requests\" enabled. Allowed authenticated roles and whitelisted routes can still connect."
+msgstr ""
+
+msgid "In AIOS → Firewall → PHP rules → WP REST API, allow the connector user role under \"User roles allowed access when logged in\", review the route whitelist, or turn off \"Disallow unauthorized REST requests\"."
+msgstr ""
+
+msgid "Disable REST API has access restrictions for one or more user roles. Its default anonymous restriction does not prevent allowed authenticated roles from connecting."
+msgstr ""
+
+msgid "In Settings → Disable REST API, select the connector user role and choose \"Allow Full REST API Access\" or allow its required routes, including /wp/v2/users/me and ai-site-connector/v1 routes."
+msgstr ""
+
+msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."
 msgstr ""
 
 msgid "AI Site Operator"

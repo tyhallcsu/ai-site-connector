@@ -572,13 +572,34 @@ class AI_Site_Connector_App_Password_Meta {
 		return $out;
 	}
 
+	/**
+	 * Drop invalid IP allowlist entries, but fail closed: if the input held
+	 * entries and none of them is valid, keep them as stored instead of
+	 * returning an empty list. An empty list means "no IP restriction", so
+	 * silently emptying a stored all-invalid list (e.g. a legacy '10.0.0.0/33'
+	 * that the older, looser check accepted) on the next set_extras()
+	 * round-trip would turn a deny-all password into an unrestricted one.
+	 * ip_matches_cidr() never matches an invalid entry, so a kept list still
+	 * denies every IP. Admin/CLI input is refused up front by validate_cidrs().
+	 *
+	 * @param array $cidrs Raw entries.
+	 * @return string[]
+	 */
 	private static function normalize_cidrs( array $cidrs ) {
-		$out = array();
+		$out     = array();
+		$entries = array();
 		foreach ( $cidrs as $cidr ) {
 			$cidr = trim( sanitize_text_field( (string) $cidr ) );
-			if ( '' !== $cidr && self::is_valid_cidr( $cidr ) ) {
+			if ( '' === $cidr ) {
+				continue;
+			}
+			$entries[] = $cidr;
+			if ( self::is_valid_cidr( $cidr ) ) {
 				$out[] = $cidr;
 			}
+		}
+		if ( empty( $out ) && ! empty( $entries ) ) {
+			$out = $entries;
 		}
 		return array_values( array_unique( $out ) );
 	}

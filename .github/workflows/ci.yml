@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 env:
-  COMPOSER_CACHE_DIR: ${{ runner.temp }}/composer-cache
-  WP_CLI_CACHE_DIR: ${{ runner.temp }}/wp-cli-cache
+  COMPOSER_CACHE_DIR: /tmp/asc-composer-cache
+  WP_CLI_CACHE_DIR: /tmp/asc-wp-cli-cache
 
 jobs:
   php-lint:
@@ -68,14 +68,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
-          key: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-${{ hashFiles('composer.json') }}
-          restore-keys: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-8.3-
 
       - name: Install dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Run composer lint
         run: composer lint
+
+      - name: Release helper regression tests
+        run: python3 -B -m unittest discover -s tests -p 'test_release_*.py'
 
       - name: Run WordPress coding standards
         run: composer phpcs
@@ -108,8 +111,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
-          key: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-${{ hashFiles('composer.json') }}
-          restore-keys: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-8.3-
 
       - name: Install dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
@@ -140,8 +143,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
-          key: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-${{ hashFiles('composer.json') }}
-          restore-keys: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-
+          key: ${{ runner.os }}-composer-${{ matrix.php }}-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-${{ matrix.php }}-
 
       - name: Install dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
@@ -169,27 +172,18 @@ jobs:
           python -m pip install -r tests/ci/requirements.txt
           python tests/ci/check-tested-wordpress.py
 
+      - name: Include manifest is complete
+        run: bash bin/check-includes.sh
+
+      - name: CI helper regression tests
+        run: python3 -B -m unittest discover -s tests/ci -p 'test_*.py'
+
       - name: Required files exist
         run: |
           set -e
           for f in \
             ai-site-connector.php \
             uninstall.php \
-            includes/class-plugin.php \
-            includes/class-roles.php \
-            includes/class-user-manager.php \
-            includes/class-application-passwords.php \
-            includes/class-rest-controller.php \
-            includes/class-audit-log.php \
-            includes/class-admin-page.php \
-            includes/class-wp-cli.php \
-            includes/class-seo-abstraction.php \
-            includes/class-content-inventory.php \
-            includes/class-media-audit.php \
-            includes/class-link-scanner.php \
-            includes/class-export-bundle.php \
-            includes/class-content-update.php \
-            includes/class-diagnostics.php \
             assets/admin.css \
             assets/admin.js \
             languages/ai-site-connector.pot \
@@ -294,7 +288,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends rsync zip unzip
 
       - name: Build and inspect release ZIP
-        run: tests/package-smoke.sh
+        run: |
+          tests/package-smoke.sh
+          tests/wporg-package.sh
 
       # Same commit, same bytes (#101): rebuild after changing every file's
       # time and require an identical archive. The printed sha256 can be
@@ -407,8 +403,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
-          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
-          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
+          key: ${{ runner.os }}-wp-core-latest-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-latest-
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -479,8 +475,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
-          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
-          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
+          key: ${{ runner.os }}-wp-core-latest-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-latest-
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -566,8 +562,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
-          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
-          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
+          key: ${{ runner.os }}-wp-core-${{ matrix.wp }}-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp }}-
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -630,8 +626,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.WP_CLI_CACHE_DIR }}/core
-          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
-          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
+          key: ${{ runner.os }}-wp-core-latest-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-latest-
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2

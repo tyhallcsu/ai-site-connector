@@ -47,9 +47,6 @@ class UpdaterTest extends TestCase {
 	/** @var string[] URLs passed to download_url(). */
 	private $downloads = array();
 
-	/** @var string[] Files passed to wp_delete_file(). */
-	private $deleted = array();
-
 	/** @var array<int, array{0:string,1:mixed,2:int}> set_site_transient() calls. */
 	private $stored = array();
 
@@ -93,7 +90,6 @@ class UpdaterTest extends TestCase {
 		);
 		$this->transient = false;
 		$this->downloads = array();
-		$this->deleted   = array();
 		WP_Mock::userFunction(
 			'get_site_transient',
 			array(
@@ -128,15 +124,8 @@ class UpdaterTest extends TestCase {
 				},
 			)
 		);
-		WP_Mock::userFunction(
-			'wp_delete_file',
-			array(
-				'return' => function ( $file ) {
-					$this->deleted[] = $file;
-					@unlink( $file );
-				},
-			)
-		);
+		// The wp_delete_file() stub (stubs.php) records each deleted path here.
+		$GLOBALS['__asc_deleted_files'] = array();
 		WP_Mock::userFunction(
 			'wp_remote_retrieve_body',
 			array(
@@ -322,7 +311,7 @@ class UpdaterTest extends TestCase {
 		$this->assertIsString( $file );
 		$this->assertSame( 'PK fake release zip', file_get_contents( $file ) );
 		$this->assertSame( array( self::ZIP ), $this->downloads );
-		$this->assertSame( array(), $this->deleted );
+		$this->assertSame( array(), $GLOBALS['__asc_deleted_files'] );
 	}
 
 	public function test_verify_package_refuses_and_deletes_a_tampered_package(): void {
@@ -333,8 +322,8 @@ class UpdaterTest extends TestCase {
 		$result = \AI_Site_Connector_Updater::verify_package( false, self::ZIP );
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'ai_site_connector_checksum_mismatch', $result->get_error_code() );
-		$this->assertCount( 1, $this->deleted );
-		$this->assertFileDoesNotExist( $this->deleted[0] );
+		$this->assertCount( 1, $GLOBALS['__asc_deleted_files'] );
+		$this->assertFileDoesNotExist( $GLOBALS['__asc_deleted_files'][0] );
 	}
 
 	public function test_verify_package_fails_closed_when_the_checksum_is_unavailable_or_malformed(): void {

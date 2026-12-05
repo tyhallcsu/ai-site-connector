@@ -8,7 +8,7 @@
  * @package AI_Site_Connector_Tests
  */
 
-// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.Security.NonceVerification
 
 /**
  * Run $fn with webhook settings applied and outbound HTTP captured.
@@ -231,6 +231,121 @@ asc_it(
 				asc_assert_same( 'TEST_FAKE_SECRET', get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'blank submit wiped secret' );
 				AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', true );
 				asc_assert_same( false, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION, false ), 'clear did not remove secret' );
+			}
+		);
+	}
+);
+
+/**
+ * Stops an admin-post handler at its redirect, before exit().
+ */
+class ASC_IT_Webhook_Redirect extends Exception {}
+
+/**
+ * Run an admin-post handler with $post as the form body; returns the flash.
+ *
+ * @param callable $handler Handler callable.
+ * @param array    $post    Form fields (unslashed values; slashed here like core does).
+ * @return array|false Flash transient.
+ */
+function asc_it_webhook_admin_post( $handler, array $post ) {
+	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION );
+	$saved_post    = $_POST;
+	$saved_request = $_REQUEST;
+	$_POST         = wp_slash( $post );
+	$_REQUEST      = $_POST;
+	$flash_key     = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+	delete_transient( $flash_key );
+	$stop = static function () {
+		throw new ASC_IT_Webhook_Redirect();
+	};
+	add_filter( 'wp_redirect', $stop, 1 );
+	try {
+		call_user_func( $handler );
+		asc_assert( false, 'handler did not redirect' );
+	} catch ( ASC_IT_Webhook_Redirect $e ) {
+		unset( $e );
+	} finally {
+		remove_filter( 'wp_redirect', $stop, 1 );
+		$_POST    = $saved_post;
+		$_REQUEST = $saved_request;
+	}
+	$flash = get_transient( $flash_key );
+	delete_transient( $flash_key );
+	return $flash;
+}
+
+asc_it(
+	'webhook: saving the form stores the secret byte-for-byte and refuses control characters (SEC2-06)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				$form   = array(
+					'webhook_url'    => 'https://webhook.example.org/hook',
+					'webhook_format' => 'generic',
+					'webhook_events' => array( 'webhook_it_event' ),
+				);
+				$secret = 'TEST_FAKE_%41b<c>d  e\\f"g\'h';
+				$flash  = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => $secret ) );
+				asc_assert_same( 'success', $flash['type'], 'save flash' );
+				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'stored secret was altered' );
+
+				$flash = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => "TEST_FAKE\nline" ) );
+				asc_assert_same( 'error', $flash['type'], 'control characters accepted' );
+				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'rejected save changed the secret' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: "Send test webhook" is queued with the default event filter (SEC2-07)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				delete_option( AI_Site_Connector_Audit_Webhook::FILTER_OPTION ); // Default filter.
+				asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_test' ), array() );
+				asc_assert_same( 1, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'test event not queued' );
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( 1, count( $http->requests ), 'test event not delivered' );
+				$body = json_decode( $http->requests[0][1]['body'], true );
+				asc_assert_same( 'webhook_test_event', $body['row']['action'], 'delivered action' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: queue and drain use MySQL named locks; a drain running elsewhere is not duplicated (SEC2-08)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				global $wpdb;
+				$queue_lock = AI_Site_Connector_Audit_Webhook::lock_name( 'queue' );
+				$drain_lock = AI_Site_Connector_Audit_Webhook::lock_name( 'drain' );
+				asc_assert( strlen( $queue_lock ) <= 64 && strlen( $drain_lock ) <= 64, 'lock names exceed 64 chars' );
+
+				asc_it_webhook_row();
+				asc_assert_same( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK(%s)', $queue_lock ) ), 'queue lock left held after enqueue' );
+
+				// A second connection plays a drain already running in another process.
+				$other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+				asc_assert_same( '1', (string) $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', $drain_lock ) ), 'could not take drain lock on second connection' );
+				try {
+					AI_Site_Connector_Audit_Webhook::drain_queue();
+					asc_assert_same( array(), $http->requests, 'concurrent drain sent rows' );
+					asc_assert_same( 1, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'concurrent drain touched the queue' );
+				} finally {
+					$other->get_var( $other->prepare( 'SELECT RELEASE_LOCK(%s)', $drain_lock ) );
+					$other->close();
+				}
+
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( 1, count( $http->requests ), 'drain after release did not send' );
+				asc_assert_same( '1', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT IS_FREE_LOCK(%s)', $drain_lock ) ), 'drain lock left held' );
 			}
 		);
 	}

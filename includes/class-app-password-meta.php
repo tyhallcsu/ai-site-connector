@@ -19,7 +19,7 @@
  *       'expires_at'     => 1735689600,                 // unix ts, nullable
  *       'created_by'     => 7,                          // admin user id who minted
  *       'reminder_sent'  => false,                      // expiry reminder flag
- *       'usage_counters' => [ 'YYYY-MM-DD' => [ 'requests' => N, 'errors' => N, 'by_route' => [...],
+ *       'usage_counters' => [ 'YYYY-MM-DD' => [ 'requests' => N, 'errors' => N, 'by_route' => [...], 'by_tool' => [...],
  *                             'latency' => [ 'ms' => N, 'n' => N, 'max' => N ], 'latency_by_route' => [...],
  *                             'status' => [ '2xx' => N, ... ] ] ],
  *     ],
@@ -313,8 +313,9 @@ class AI_Site_Connector_App_Password_Meta {
 	 *                                 array( ms, n, max ) — summed handler milliseconds, timed
 	 *                                 requests and slowest request — and 'status' => class
 	 *                                 ('2xx', '3xx', '4xx', '5xx') => requests.
+	 * @param array<array-key,int> $by_tool MCP tool name => calls to add (numeric-looking names arrive as int keys).
 	 */
-	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array(), array $timing = array() ) {
+	public static function add_usage( $user_id, $uuid, $requests, $errors, array $by_route = array(), array $timing = array(), array $by_tool = array() ) {
 		$user_id  = (int) $user_id;
 		$uuid     = (string) $uuid;
 		$requests = max( 0, (int) $requests );
@@ -347,6 +348,16 @@ class AI_Site_Connector_App_Password_Meta {
 					$extras['usage_counters'][ $day ]['by_route'][ $route_key ] = 0;
 				}
 				$extras['usage_counters'][ $day ]['by_route'][ $route_key ] += (int) $hits;
+			}
+			foreach ( $by_tool as $tool => $hits ) {
+				$tool = (string) $tool;
+				if ( ! preg_match( '/^[a-zA-Z0-9_.-]{1,128}$/D', $tool ) || (int) $hits <= 0 ) {
+					continue;
+				}
+				if ( ! isset( $extras['usage_counters'][ $day ]['by_tool'][ $tool ] ) ) {
+					$extras['usage_counters'][ $day ]['by_tool'][ $tool ] = 0;
+				}
+				$extras['usage_counters'][ $day ]['by_tool'][ $tool ] += (int) $hits;
 			}
 			$extras['usage_counters'][ $day ] = self::merge_timing( $extras['usage_counters'][ $day ], $timing );
 			self::set_extras( $user_id, $uuid, $extras );

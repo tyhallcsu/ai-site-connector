@@ -348,9 +348,19 @@ class AI_Site_Connector_Backup_Manager {
 	 *
 	 * @param string        $to_version Backup version to restore.
 	 * @param callable|null $copier     Copy function ($from, $to) returning true|WP_Error; defaults to copy_dir(). Tests inject failures here.
+	 * @param array         $options    {
+	 *     @type string $installed    Version on disk when it differs from the
+	 *                                running code (automatic rollback right
+	 *                                after an update, OPS-03).
+	 *     @type bool   $save_current Save a verified copy of the installed
+	 *                                version first (default true). The
+	 *                                automatic rollback skips it: a release
+	 *                                that failed its health check is not a
+	 *                                useful rollback target.
+	 * }
 	 * @return array{from:string, to:string}|WP_Error
 	 */
-	public static function rollback_to( $to_version, $copier = null ) {
+	public static function rollback_to( $to_version, $copier = null, $options = array() ) {
 		$to_version = (string) $to_version;
 		// Tight whitelist — only chars semver tags use; never a hidden entry.
 		if ( ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9.\-_]*$/', $to_version ) ) {
@@ -359,7 +369,8 @@ class AI_Site_Connector_Backup_Manager {
 		$copier = $copier ? $copier : 'copy_dir';
 		$src    = trailingslashit( self::backup_base_dir() ) . $to_version;
 		$dest   = trailingslashit( WP_PLUGIN_DIR ) . 'ai-site-connector';
-		$from   = AI_SITE_CONNECTOR_VERSION;
+		$from   = isset( $options['installed'] ) && '' !== (string) $options['installed'] ? (string) $options['installed'] : AI_SITE_CONNECTOR_VERSION;
+		$save   = ! isset( $options['save_current'] ) || false !== $options['save_current'];
 
 		if ( is_link( $dest ) ) {
 			// Renaming and deleting would act on the link target (often a developer checkout).
@@ -397,7 +408,7 @@ class AI_Site_Connector_Backup_Manager {
 
 		// 1. A verified copy of the version we roll away from, so the operator can re-apply it.
 		$rollaway = trailingslashit( self::backup_base_dir() ) . $from;
-		if ( true !== self::validate_backup( $rollaway, $from ) ) {
+		if ( $save && true !== self::validate_backup( $rollaway, $from ) ) {
 			$saved = self::create_backup( $dest, $from, $copier );
 			if ( is_wp_error( $saved ) ) {
 				return self::rollback_failed(

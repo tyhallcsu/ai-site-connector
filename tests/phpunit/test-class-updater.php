@@ -777,4 +777,66 @@ class UpdaterTest extends TestCase {
 			$this->assertFalse( self::call( 'is_release_download_url', $url ), $url );
 		}
 	}
+
+	/* -------------------------------------- OPS-03 post-update health check */
+
+	private static function health_response( $code, $body ) {
+		return array(
+			'code'    => $code,
+			'body'    => is_string( $body ) ? $body : json_encode( $body ),
+			'headers' => array(),
+		);
+	}
+
+	public function test_health_probe_answers_only_the_one_time_token(): void {
+		$token           = str_repeat( 'a', 40 );
+		$this->transient = $token;
+		$this->assertSame( array( 'version' => AI_SITE_CONNECTOR_VERSION ), \AI_Site_Connector_Updater::health_payload( $token ) );
+		foreach ( array( '', 'wrong', str_repeat( 'b', 40 ) ) as $bad ) {
+			$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Updater::health_payload( $bad ), $bad );
+		}
+		// No token stored (no check running): nobody gets an answer.
+		$this->transient = false;
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Updater::health_payload( '' ) );
+		$this->transient = 'short';
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Updater::health_payload( 'short' ) );
+	}
+
+	public function test_evaluate_health_needs_a_200_json_success_with_a_version(): void {
+		$ok = \AI_Site_Connector_Updater::evaluate_health( self::health_response( 200, array( 'success' => true, 'data' => array( 'version' => '1.2.3' ) ) ) );
+		$this->assertTrue( $ok['ok'] );
+		$this->assertSame( '1.2.3', $ok['version'] );
+		foreach ( array(
+			'fatal error page' => self::health_response( 500, '<p>There has been a critical error on this website.</p>' ),
+			'denied'           => self::health_response( 403, array( 'success' => false ) ),
+			'html 200'         => self::health_response( 200, '<html>login</html>' ),
+			'no version'       => self::health_response( 200, array( 'success' => true, 'data' => array() ) ),
+			'transport error'  => new \WP_Error( 'http_request_failed', 'cURL error 28' ),
+		) as $label => $response ) {
+			$this->assertFalse( \AI_Site_Connector_Updater::evaluate_health( $response )['ok'], $label );
+		}
+	}
+
+	private static function probe( array $results ) {
+		return static function () use ( &$results ) {
+			return array_shift( $results );
+		};
+	}
+
+	public function test_health_failure_rolls_back_only_on_evidence_from_the_new_code(): void {
+		$up     = array( 'ok' => true, 'version' => '1.2.3', 'error' => '' );
+		$down   = array( 'ok' => false, 'version' => '', 'error' => 'http_500' );
+		$old    = array( 'ok' => true, 'version' => '1.2.2', 'error' => '' );
+		$failed = function ( $baseline, $reactivation, array $probes ) {
+			return \AI_Site_Connector_Updater::health_failure( $baseline, $reactivation, '1.2.3', self::probe( $probes ), 0 );
+		};
+
+		$this->assertSame( '', $failed( $old, null, array( $up ) ), 'healthy update rolled back' );
+		$this->assertSame( '', $failed( $old, null, array( $down, $up ) ), 'one dropped request rolled back' );
+		$this->assertStringContainsString( 'http_500', $failed( $old, null, array( $down, $down ) ) );
+		$this->assertStringContainsString( '1.2.2', $failed( $old, null, array( $old, $old ) ), 'old code still answering was accepted' );
+		$this->assertStringContainsString( 'Plugin file does not exist', $failed( $old, 'Plugin file does not exist.', array() ) );
+		// The loopback never worked on this host: no rollback on loopback evidence.
+		$this->assertSame( '', $failed( $down, null, array( $down, $down ) ) );
+	}
 }

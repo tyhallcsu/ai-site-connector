@@ -48,6 +48,8 @@ class AI_Site_Connector_Updater {
 	const RELEASES_URL     = 'https://api.github.com/repos/tyhallcsu/ai-site-connector/releases?per_page=20';
 	const WITHDRAWN_MARKER = '/ai-site-connector:[ \t]*withdrawn\b[ \t:\-]*([^\r\n]*)/i';
 	const API_TIMEOUT      = 8;
+	const HEALTH_ACTION    = 'ai_site_connector_health';
+	const HEALTH_TOKEN     = 'ai_site_connector_health_token';
 	const README_TIMEOUT   = 5;
 
 	/**
@@ -77,6 +79,9 @@ class AI_Site_Connector_Updater {
 
 		add_action( 'admin_post_ai_site_connector_check_updates', array( __CLASS__, 'handle_check_updates' ) );
 		add_action( 'admin_post_ai_site_connector_run_update', array( __CLASS__, 'handle_run_update' ) );
+		// Loopback health probe used right after "Update now" (OPS-03).
+		add_action( 'wp_ajax_' . self::HEALTH_ACTION, array( __CLASS__, 'handle_health' ) );
+		add_action( 'wp_ajax_nopriv_' . self::HEALTH_ACTION, array( __CLASS__, 'handle_health' ) );
 
 		// Daily background check so the Updates card always has fresh data
 		// without depending on WP's update_plugins schedule (which can lag
@@ -738,6 +743,11 @@ class AI_Site_Connector_Updater {
 		$activation = AI_Site_Connector_Plugin::activation_state();
 		$was_active = $activation['active'];
 
+		// OPS-03: probe the site through a loopback before the update, so a
+		// failure afterwards is known to be caused by the new code rather
+		// than by a host that blocks loopback requests.
+		$baseline = $was_active && self::health_check_enabled() ? self::loopback_health() : null;
+
 		AI_Site_Connector_Audit_Log::record(
 			'update_started',
 			array(
@@ -810,6 +820,7 @@ class AI_Site_Connector_Updater {
 			// the single-plugin code path — only the bulk-upgrade path does.
 			// If the plugin wasn't active before the upgrade we leave it as-is.
 			$reactivation_failed = false;
+			$reactivation_error  = null;
 			if ( $was_active && ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
 				// activate_plugin( $plugin, $redirect, $network_wide, $silent )
 				// Silent=false so the plugin's activation hook runs (re-registers
@@ -817,6 +828,7 @@ class AI_Site_Connector_Updater {
 				$activate = AI_Site_Connector_Plugin::restore_activation( $activation, false );
 				if ( is_wp_error( $activate ) ) {
 					$reactivation_failed = true;
+					$reactivation_error  = $activate->get_error_message();
 					AI_Site_Connector_Audit_Log::record(
 						'update_reactivation_failed',
 						array(
@@ -839,6 +851,16 @@ class AI_Site_Connector_Updater {
 							),
 						)
 					);
+				}
+			}
+
+			// OPS-03: the new code must load. A failed re-activation, or a
+			// loopback that worked before the update and fails now, puts the
+			// previous version back automatically.
+			if ( null !== $baseline ) {
+				$reason = self::health_failure( $baseline, $reactivation_error, $to_version );
+				if ( '' !== $reason ) {
+					self::auto_rollback( $from_version, $to_version, $reason );
 				}
 			}
 
@@ -865,6 +887,218 @@ class AI_Site_Connector_Updater {
 		}
 
 		self::redirect_back();
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Post-update health check and automatic rollback (OPS-03).
+	 * ------------------------------------------------------------------ */
+
+	/**
+	 * Whether "Update now" runs the post-update health check. On by default;
+	 * define AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK as false to skip it, or use
+	 * the ai_site_connector_update_health_check filter.
+	 *
+	 * @return bool
+	 */
+	public static function health_check_enabled() {
+		$enabled = ! defined( 'AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK' ) || AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK;
+		return (bool) apply_filters( 'ai_site_connector_update_health_check', $enabled );
+	}
+
+	/**
+	 * admin-ajax handler for the loopback probe. Answers only a request that
+	 * carries the one-time token loopback_health() stored, so it reveals
+	 * nothing (not even the version) to anyone else.
+	 */
+	public static function handle_health() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Authenticated by the one-time token; loopback requests carry no cookies.
+		$token   = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
+		$payload = self::health_payload( $token );
+		if ( is_wp_error( $payload ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		wp_send_json_success( $payload );
+	}
+
+	/**
+	 * What the health probe reports for $token.
+	 *
+	 * @param string $token Token sent by the loopback request.
+	 * @return array|WP_Error { version }
+	 */
+	public static function health_payload( $token ) {
+		$expected = get_site_transient( self::HEALTH_TOKEN );
+		if ( ! is_string( $expected ) || strlen( $expected ) < 32 || ! is_string( $token ) || ! hash_equals( $expected, $token ) ) {
+			return new WP_Error( 'forbidden', 'forbidden' );
+		}
+		return array( 'version' => AI_SITE_CONNECTOR_VERSION );
+	}
+
+	/**
+	 * Ask this site, through a loopback request, which plugin version loads.
+	 * A fatal error on load comes back as a 500 or a non-JSON body.
+	 *
+	 * @return array{ok:bool, version:string, error:string}
+	 */
+	public static function loopback_health() {
+		$token = wp_generate_password( 40, false );
+		set_site_transient( self::HEALTH_TOKEN, $token, 5 * MINUTE_IN_SECONDS );
+		$response = wp_remote_post(
+			admin_url( 'admin-ajax.php' ),
+			array(
+				'timeout'   => 15,
+				// Same rule WordPress uses for its own loopback requests.
+				'sslverify' => (bool) apply_filters( 'https_local_ssl_verify', false ),
+				'body'      => array(
+					'action' => self::HEALTH_ACTION,
+					'token'  => $token,
+				),
+			)
+		);
+		delete_site_transient( self::HEALTH_TOKEN );
+		return self::evaluate_health( $response );
+	}
+
+	/**
+	 * Interpret a loopback health response.
+	 *
+	 * @param array|WP_Error $response wp_remote_post() result.
+	 * @return array{ok:bool, version:string, error:string}
+	 */
+	public static function evaluate_health( $response ) {
+		$out = array(
+			'ok'      => false,
+			'version' => '',
+			'error'   => '',
+		);
+		if ( is_wp_error( $response ) ) {
+			$out['error'] = 'loopback_failed: ' . $response->get_error_message();
+			return $out;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( 200 !== $code || ! is_array( $data ) || empty( $data['success'] ) || ! isset( $data['data']['version'] ) || ! is_string( $data['data']['version'] ) ) {
+			$out['error'] = 'http_' . $code;
+			return $out;
+		}
+		$out['ok']      = true;
+		$out['version'] = $data['data']['version'];
+		return $out;
+	}
+
+	/**
+	 * Why the updated plugin is unhealthy, or '' when it is healthy or the
+	 * check cannot tell. A loopback that already failed before the update
+	 * (blocked by the host) never triggers a rollback.
+	 *
+	 * @param array         $baseline           evaluate_health() result from before the update.
+	 * @param string|null   $reactivation_error Re-activation error, null when it succeeded.
+	 * @param string        $to_version         Version that was installed.
+	 * @param callable|null $probe              Health probe (tests); defaults to loopback_health().
+	 * @param int           $retry_delay        Seconds before the single retry.
+	 * @return string
+	 */
+	public static function health_failure( array $baseline, $reactivation_error, $to_version, $probe = null, $retry_delay = 2 ) {
+		if ( null !== $reactivation_error ) {
+			return sprintf(
+				/* translators: %s: error message. */
+				__( 'the plugin could not be re-activated (%s)', 'ai-site-connector' ),
+				$reactivation_error
+			);
+		}
+		if ( empty( $baseline['ok'] ) ) {
+			return '';
+		}
+		$probe = $probe ? $probe : array( __CLASS__, 'loopback_health' );
+		$after = call_user_func( $probe );
+		if ( empty( $after['ok'] ) ) {
+			// One retry: a single slow or dropped request is not a fatal error.
+			if ( $retry_delay > 0 ) {
+				sleep( (int) $retry_delay );
+			}
+			$after = call_user_func( $probe );
+		}
+		if ( empty( $after['ok'] ) ) {
+			return sprintf(
+				/* translators: %s: error code. */
+				__( 'the site did not answer the health check after the update (%s)', 'ai-site-connector' ),
+				$after['error']
+			);
+		}
+		if ( (string) $after['version'] !== (string) $to_version ) {
+			return sprintf(
+				/* translators: 1: version that answered, 2: expected version. */
+				__( 'the site still runs v%1$s instead of v%2$s', 'ai-site-connector' ),
+				$after['version'],
+				$to_version
+			);
+		}
+		return '';
+	}
+
+	/**
+	 * Put $from_version back after a failed health check, then send the
+	 * operator to the Installed Plugins screen with the reason.
+	 *
+	 * @param string $from_version Version that was running before the update.
+	 * @param string $to_version   Version that failed.
+	 * @param string $reason       health_failure() text.
+	 */
+	private static function auto_rollback( $from_version, $to_version, $reason ) {
+		AI_Site_Connector_Audit_Log::record(
+			'update_health_failed',
+			array(
+				'message' => sprintf(
+					/* translators: 1: new version, 2: reason. */
+					__( 'Health check after the update to v%1$s failed: %2$s.', 'ai-site-connector' ),
+					$to_version,
+					$reason
+				),
+			)
+		);
+		$result = class_exists( 'AI_Site_Connector_Backup_Manager' )
+			? AI_Site_Connector_Backup_Manager::rollback_to(
+				$from_version,
+				null,
+				array(
+					'installed'    => $to_version,
+					'save_current' => false,
+				)
+			)
+			: new WP_Error( 'rollback_unavailable', __( 'The backup manager is not installed.', 'ai-site-connector' ) );
+
+		if ( is_wp_error( $result ) ) {
+			$message = sprintf(
+				/* translators: 1: new version, 2: reason, 3: rollback error. */
+				__( 'AI Site Connector v%1$s failed its health check (%2$s) and the automatic rollback did not complete: %3$s See docs/RECOVERY.md for manual recovery.', 'ai-site-connector' ),
+				$to_version,
+				$reason,
+				$result->get_error_message()
+			);
+		} else {
+			AI_Site_Connector_Audit_Log::record(
+				'update_auto_rollback',
+				array(
+					'message' => sprintf(
+						/* translators: 1: failed version, 2: restored version. */
+						__( 'Rolled back automatically from v%1$s to v%2$s after a failed health check.', 'ai-site-connector' ),
+						$to_version,
+						$from_version
+					),
+				)
+			);
+			$message = sprintf(
+				/* translators: 1: new version, 2: reason, 3: restored version. */
+				__( 'AI Site Connector v%1$s failed its health check (%2$s), so v%3$s was restored automatically.', 'ai-site-connector' ),
+				$to_version,
+				$reason,
+				$from_version
+			);
+		}
+		self::flash( $message, 'error' );
+		delete_site_transient( self::TRANSIENT_KEY );
+		wp_safe_redirect( add_query_arg( 'asc_update_check', '1', self_admin_url( 'plugins.php' ) ) );
+		exit;
 	}
 
 	/* ---------------------------------------------------------------------

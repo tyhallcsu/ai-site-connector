@@ -211,3 +211,39 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'rollback: the automatic post-update rollback names the failed version and keeps no copy of it (OPS-03)',
+	function () {
+		$base     = AI_Site_Connector_Backup_Manager::backup_base_dir();
+		$plugin   = asc_it_plugin_dir();
+		$current  = $base . '/' . AI_SITE_CONNECTOR_VERSION;
+		$had_curr = file_exists( $current );
+		$before   = AI_Site_Connector_Backup_Manager::file_hashes( $plugin );
+		try {
+			// The pre_install backup of the running version, as an update leaves it.
+			if ( ! $had_curr ) {
+				asc_assert_same( true, AI_Site_Connector_Backup_Manager::create_backup( $plugin, AI_SITE_CONNECTOR_VERSION ), 'backup of the running version' );
+			}
+			$result = AI_Site_Connector_Backup_Manager::rollback_to(
+				AI_SITE_CONNECTOR_VERSION,
+				null,
+				array(
+					'installed'    => '0.0.10',
+					'save_current' => false,
+				)
+			);
+			asc_assert( ! is_wp_error( $result ), 'automatic rollback failed: ' . ( is_wp_error( $result ) ? $result->get_error_message() : '' ) );
+			asc_assert_same( array( 'from' => '0.0.10', 'to' => AI_SITE_CONNECTOR_VERSION ), $result, 'rollback result names the failed version' );
+			asc_assert( ! file_exists( $base . '/0.0.10' ), 'a copy of the failed version was kept as a rollback target' );
+			asc_assert_same( $before, AI_Site_Connector_Backup_Manager::file_hashes( $plugin ), 'installed files are the backup' );
+			asc_assert( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'plugin inactive after automatic rollback' );
+			asc_assert_same( array(), asc_it_leftovers( WP_PLUGIN_DIR, '.ai-site-connector-' ), 'staging left in plugins dir' );
+		} finally {
+			asc_it_rmtree( $base . '/0.0.10' );
+			if ( ! $had_curr ) {
+				asc_it_rmtree( $current );
+			}
+		}
+	}
+);

@@ -24,6 +24,9 @@
  *   AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS (int)
  *     Soak window: offer a release only once it has been published this
  *     many hours. Default: 0.
+ *   AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK (bool)
+ *     When false, the in-plugin "Update now" button skips the post-update
+ *     loopback health check and automatic rollback. Default: true.
  *   AI_SITE_CONNECTOR_UPDATE_DISABLE (bool)
  *     Kill switch — when true, the self-updater registers no hooks and makes
  *     no network calls. Useful for managed hosts that handle updates

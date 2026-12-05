@@ -239,4 +239,26 @@ class MCPServerTest extends TestCase {
 		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'page' => 0 ) ) );
 		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'offset' => -1 ) ) );
 	}
+
+	public function test_every_tool_has_a_title_and_annotations(): void {
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content' );
+		foreach ( $this->tools() as $name => $tool ) {
+			$this->assertNotEmpty( $tool['title'], $name );
+			$a = $tool['annotations'];
+			$this->assertSame( $tool['title'], $a['title'], $name );
+			$this->assertSame( ! in_array( $name, $writes, true ), $a['readOnlyHint'], $name . ' readOnlyHint' );
+			$this->assertFalse( $a['openWorldHint'], $name );
+			if ( $a['readOnlyHint'] ) {
+				$this->assertFalse( $a['destructiveHint'], $name );
+				$this->assertTrue( $a['idempotentHint'], $name );
+			} else {
+				$this->assertFalse( $a['idempotentHint'], $name );
+			}
+		}
+		// Tools that can overwrite existing content must ask for confirmation.
+		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content' ) as $name ) {
+			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
+		}
+		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
+	}
 }

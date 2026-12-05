@@ -225,12 +225,61 @@ class AI_Site_Connector_MCP_Server {
 	 * @return array
 	 */
 	private static function tools_descriptors() {
+		$meta  = self::tool_meta();
 		$tools = array();
 		foreach ( self::base_descriptors() as $tool ) {
-			$tool['outputSchema'] = self::output_schema( $tool['name'] );
-			$tools[]              = $tool;
+			$name = $tool['name'];
+			list( $title, $read_only, $destructive ) = $meta[ $name ];
+
+			$tool['title']        = $title;
+			$tool['outputSchema'] = self::output_schema( $name );
+			$tool['annotations']  = array(
+				'title'           => $title,
+				'readOnlyHint'    => $read_only,
+				'destructiveHint' => $destructive,
+				// Writes snapshot, bump modified dates or create posts: never "safe to repeat".
+				'idempotentHint'  => $read_only,
+				// Every tool acts on this WordPress site only.
+				'openWorldHint'   => false,
+			);
+			$tools[] = $tool;
 		}
 		return $tools;
+	}
+
+	/**
+	 * Title and safety hints per tool: { title, readOnlyHint, destructiveHint }.
+	 * Clients use the hints for auto-approval and confirmation prompts, so
+	 * anything that can write is not read-only, and anything that can
+	 * overwrite existing content is destructive (even when it dry-runs by
+	 * default). Mirrors read_only/risk_level in the REST tools catalog.
+	 *
+	 * @return array
+	 */
+	private static function tool_meta() {
+		return array(
+			'wp_health'                 => array( 'Plugin health check', true, false ),
+			'wp_site_info'              => array( 'Site info', true, false ),
+			'wp_list_posts'             => array( 'List posts', true, false ),
+			'wp_get_post'               => array( 'Get post', true, false ),
+			'wp_create_post'            => array( 'Create post', false, false ),
+			'wp_update_post'            => array( 'Update post (legacy, no rollback)', false, true ),
+			'wp_list_pages'             => array( 'List pages', true, false ),
+			'wp_list_plugins'           => array( 'List plugins', true, false ),
+			'wp_list_themes'            => array( 'List themes', true, false ),
+			'wp_self_test'              => array( 'MCP self-test', true, false ),
+			'wp_rest_routes'            => array( 'REST route inventory', true, false ),
+			'wp_page_builder'           => array( 'Page builder detection', true, false ),
+			'wp_content_inventory'      => array( 'Content inventory', true, false ),
+			'wp_media_audit'            => array( 'Media SEO audit', true, false ),
+			'wp_media_duplicates'       => array( 'Find duplicate media', true, false ),
+			'wp_broken_links'           => array( 'Broken internal links', true, false ),
+			'wp_export_bundle'          => array( 'Export manifest bundle', true, false ),
+			'wp_update_content'         => array( 'Update content (dry run by default)', false, true ),
+			'wp_list_content_snapshots' => array( 'List rollback snapshots', true, false ),
+			'wp_rollback_content'       => array( 'Roll back content update', false, true ),
+			'wp_redirects'              => array( 'Redirects export', true, false ),
+		);
 	}
 
 	private static function base_descriptors() {

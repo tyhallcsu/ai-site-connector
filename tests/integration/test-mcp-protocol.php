@@ -239,3 +239,16 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp protocol: readOnlyHint is false for every tool that needs write_content (API-07)',
+	function () {
+		$ops = AI_Site_Connector_Access_Preview::operations();
+		foreach ( asc_it_mcp( 'tools/list' )['result']['tools'] as $tool ) {
+			$op     = $ops[ 'mcp:' . $tool['name'] ];
+			$writes = in_array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT, array_merge( (array) $op['tools'], isset( $op['apply_tools'] ) ? (array) $op['apply_tools'] : array() ), true );
+			asc_assert( '' !== $tool['title'], $tool['name'] . ' has no title' );
+			asc_assert_same( ! $writes, $tool['annotations']['readOnlyHint'], $tool['name'] . ' readOnlyHint' );
+		}
+	}
+);

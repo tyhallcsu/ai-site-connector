@@ -573,7 +573,8 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
 | [Security model](docs/SECURITY_MODEL.md) · [Security policy](SECURITY.md) | Trust boundaries and private vulnerability reporting |
 | [Changelog](CHANGELOG.md) · [Releases](https://github.com/tyhallcsu/ai-site-connector/releases) | Version history and installable ZIPs |
 | [Testing checklist](TESTING_CHECKLIST.md) · [Runtime testing](docs/RUNTIME_TESTING_REQUIRED.md) | Manual verification and live WordPress testing requirements |
-| [Release checklist](docs/RELEASE_CHECKLIST.md) | Maintainer packaging and release checks |
+| [Release checklist](docs/RELEASE_CHECKLIST.md) | Maintainer packaging, release checks and withdrawing a broken release |
+| [Recovery](docs/RECOVERY.md) | Putting a previous version back over SFTP or WP-CLI when the plugin cannot load |
 | [Issues](https://github.com/tyhallcsu/ai-site-connector/issues) | Bugs and feature requests; never include a real connection pack |
 
 ## Brand assets
@@ -621,10 +622,14 @@ When opted in, `wp plugin delete ai-site-connector` will:
 - Delete the `ai_site_connector_db_version`, `ai_site_connector_log_retention_days`, and `ai_site_connector_wipe_on_uninstall` options.
 - Unschedule the daily prune cron.
 
+- Remove the pre-update plugin backups in `wp-content/upgrade-backups/ai-site-connector`.
+
 It will **NOT** delete:
 
 - The dedicated AI user — they may own posts, media, or comments. Remove with `wp user delete ai-agent --reassign=1` if you want them gone.
 - Application Passwords — managed by WordPress core. Revoke individually with `wp user application-password delete <user> <uuid>` or by deleting the user.
+
+If an update breaks the site and the plugin's own **Rollback** button is unavailable (fatal error, recovery mode), see [docs/RECOVERY.md](docs/RECOVERY.md) for restoring a backup over SFTP or reinstalling a previous release with WP-CLI.
 
 ---
 

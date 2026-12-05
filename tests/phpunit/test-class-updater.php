@@ -53,6 +53,16 @@ class UpdaterTest extends TestCase {
 	/** @var string[] Temp files to remove after each test. */
 	private $temp_files = array();
 
+	/** @var array{cron:bool, ajax:bool, admin:bool} Request context the updater sees. */
+	private $context = array(
+		'cron'  => false,
+		'ajax'  => false,
+		'admin' => false,
+	);
+
+	/** @var array<int, string> Hooks passed to wp_schedule_single_event(). */
+	private $scheduled = array();
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-updater.php';
@@ -124,6 +134,46 @@ class UpdaterTest extends TestCase {
 				},
 			)
 		);
+		$this->context   = array(
+			'cron'  => false,
+			'ajax'  => false,
+			'admin' => false,
+		);
+		$this->scheduled = array();
+		WP_Mock::userFunction(
+			'wp_doing_cron',
+			array(
+				'return' => function () {
+					return $this->context['cron'];
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_doing_ajax',
+			array(
+				'return' => function () {
+					return $this->context['ajax'];
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'is_admin',
+			array(
+				'return' => function () {
+					return $this->context['admin'];
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_schedule_single_event',
+			array(
+				'return' => function ( $time, $hook ) {
+					$this->scheduled[] = $hook;
+					return true;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'wp_next_scheduled', array( 'return' => false ) );
 		// The wp_delete_file() stub (stubs.php) records each deleted path here.
 		$GLOBALS['__asc_deleted_files'] = array();
 		WP_Mock::userFunction(
@@ -166,7 +216,7 @@ class UpdaterTest extends TestCase {
 	/* ---------------------------------------------------------------- COMPAT-11 */
 
 	public function test_github_request_user_agent_does_not_contain_the_site_url(): void {
-		$this->respond( \AI_Site_Connector_Updater::API_BASE . 'releases/latest', 200, array( 'tag_name' => 'v1.0.0' ) );
+		$this->respond( \AI_Site_Connector_Updater::RELEASES_URL, 200, array( array( 'tag_name' => 'v1.0.0' ) ) );
 		self::call( 'fetch_from_github', false );
 		$this->assertCount( 1, $this->requests );
 		$ua = $this->requests[0][1]['user-agent'];
@@ -413,7 +463,7 @@ class UpdaterTest extends TestCase {
 
 	/* ------------------------------------- QA-03 requirements of the new release */
 
-	const LATEST = \AI_Site_Connector_Updater::API_BASE . 'releases/latest';
+	const LATEST = \AI_Site_Connector_Updater::RELEASES_URL;
 	const README = 'https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/v1.2.3/readme.txt';
 
 	private static function readme( $requires_php = '8.1', $requires = '6.3', $tested = '7.2' ) {
@@ -421,7 +471,7 @@ class UpdaterTest extends TestCase {
 	}
 
 	public function test_newer_release_reports_requirements_from_its_own_readme(): void {
-		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::LATEST, 200, array( self::release() ) );
 		$this->respond( self::README, 200, self::readme() );
 
 		$remote = self::call( 'get_remote_release' );
@@ -439,7 +489,7 @@ class UpdaterTest extends TestCase {
 	}
 
 	public function test_release_is_not_offered_when_its_readme_cannot_be_read(): void {
-		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::LATEST, 200, array( self::release() ) );
 		foreach ( array( array( 404, 'Not Found' ), array( 200, '<html>not a readme</html>' ) ) as $response ) {
 			$this->transient = false;
 			$this->stored    = array();
@@ -451,7 +501,7 @@ class UpdaterTest extends TestCase {
 	}
 
 	public function test_requirement_values_that_are_not_versions_are_dropped(): void {
-		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::LATEST, 200, array( self::release() ) );
 		$this->respond( self::README, 200, self::readme( '8.1<script>', '6.3', 'latest' ) );
 		$remote = self::call( 'get_remote_release' );
 		$this->assertSame( '', $remote['requires_php'] );
@@ -469,7 +519,7 @@ class UpdaterTest extends TestCase {
 			'name'                 => 'ai-site-connector-v0.9.0.zip.sha256',
 			'browser_download_url' => self::DL . 'v0.9.0/ai-site-connector-v0.9.0.zip.sha256',
 		);
-		$this->respond( self::LATEST, 200, $release );
+		$this->respond( self::LATEST, 200, array( $release ) );
 		$remote = self::call( 'get_remote_release' );
 		$this->assertSame( '0.9.0', $remote['version'] );
 		$this->assertCount( 1, $this->requests );
@@ -496,7 +546,7 @@ class UpdaterTest extends TestCase {
 			'http_404'         => array( 404, '{}', array() ),
 			'http_500'         => array( 500, '', array() ),
 			'json_decode'      => array( 200, 'not json', array() ),
-			'no_release'       => array( 200, '{"message":"x"}', array() ),
+			'no_valid_release' => array( 200, '{"message":"x"}', array() ),
 		);
 		foreach ( $cases as $code => $r ) {
 			$this->respond( self::LATEST, $r[0], $r[1], $r[2] );
@@ -508,10 +558,23 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( 'http_error', self::call( 'fetch_from_github', false )->get_error_code() );
 	}
 
-	public function test_prerelease_listing_returns_the_first_release_with_a_valid_tag(): void {
-		$list = \AI_Site_Connector_Updater::API_BASE . 'releases?per_page=10';
-		$this->respond( $list, 200, array( array( 'tag_name' => 'nightly' ), 'junk', self::release( array( 'tag_name' => 'v1.3.0-beta.1' ) ), self::release() ) );
+	public function test_prerelease_listing_returns_the_highest_valid_version_and_skips_drafts(): void {
+		$list = \AI_Site_Connector_Updater::RELEASES_URL;
+		// API order is creation date: a later hotfix tag must not hide a newer pre-release (QA-22).
+		$this->respond(
+			$list,
+			200,
+			array(
+				array( 'tag_name' => 'nightly' ),
+				'junk',
+				self::release( array( 'tag_name' => 'v1.2.4' ) ),
+				self::release( array( 'tag_name' => 'v1.4.0-beta.1', 'draft' => true ) ),
+				self::release( array( 'tag_name' => 'v1.3.0-beta.1', 'prerelease' => true ) ),
+				self::release(),
+			)
+		);
 		$this->assertSame( 'v1.3.0-beta.1', self::call( 'fetch_from_github', true )['tag_name'] );
+		$this->assertSame( 'v1.2.4', self::call( 'fetch_from_github', false )['tag_name'], 'stable channel offered a pre-release' );
 
 		$this->respond( $list, 200, array( array( 'tag_name' => 'nightly' ) ) );
 		$this->assertSame( 'no_valid_release', self::call( 'fetch_from_github', true )->get_error_code() );
@@ -532,17 +595,363 @@ class UpdaterTest extends TestCase {
 		// An unusable release (no ZIP asset) is cached the same way, with its reason.
 		$this->transient = false;
 		$this->stored    = array();
-		$this->respond( self::LATEST, 200, self::release( array( 'assets' => array() ) ) );
+		$this->respond( self::LATEST, 200, array( self::release( array( 'assets' => array() ) ) ) );
 		$this->assertFalse( self::call( 'get_remote_release' ) );
 		$this->assertSame( 'no_release_zip', $this->stored[0][1]['error'] );
 		$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
 	}
 
 	public function test_successful_check_is_cached_for_transient_ttl(): void {
-		$this->respond( self::LATEST, 200, self::release() );
+		$this->respond( self::LATEST, 200, array( self::release() ) );
 		$this->respond( self::README, 200, self::readme() );
 		self::call( 'get_remote_release' );
 		$this->assertSame( \AI_Site_Connector_Updater::TRANSIENT_TTL, $this->stored[0][2] );
 		$this->assertSame( '1.2.3', $this->stored[0][1]['version'] );
+	}
+
+	/* ------------------------------------------------------ OPS-02 Update URI */
+
+	public function test_plugin_header_pins_updates_to_this_repository(): void {
+		$main = (string) file_get_contents( AI_SITE_CONNECTOR_FILE );
+		$this->assertMatchesRegularExpression( '/^\s*\*\s*Update URI:\s*https:\/\/github\.com\/tyhallcsu\/ai-site-connector\s*$/m', $main );
+	}
+
+	public function test_failed_check_drops_an_offer_that_is_not_from_this_repository(): void {
+		$this->respond( self::LATEST, 500, '' );
+		$foreign   = (object) array(
+			'slug'        => 'ai-site-connector',
+			'new_version' => '9.9.9',
+			'package'     => 'https://downloads.wordpress.org/plugin/ai-site-connector.9.9.9.zip',
+		);
+		$other     = (object) array( 'package' => 'https://downloads.wordpress.org/plugin/hello-dolly.zip' );
+		$transient = (object) array(
+			'response' => array(
+				AI_SITE_CONNECTOR_BASENAME => $foreign,
+				'hello-dolly/hello.php'    => $other,
+			),
+		);
+		$result = \AI_Site_Connector_Updater::inject_update( $transient );
+		$this->assertArrayNotHasKey( AI_SITE_CONNECTOR_BASENAME, $result->response, 'a WordPress.org package was left on offer for this slug' );
+		$this->assertSame( $other, $result->response['hello-dolly/hello.php'] );
+
+		// An offer from this repository's own releases is kept.
+		$ours      = (object) array( 'package' => self::ZIP );
+		$transient = (object) array( 'response' => array( AI_SITE_CONNECTOR_BASENAME => $ours ) );
+		$this->assertSame( $ours, \AI_Site_Connector_Updater::inject_update( $transient )->response[ AI_SITE_CONNECTOR_BASENAME ] );
+	}
+
+	/* ------------------------------------------- OPS-19 no GitHub on page load */
+
+	public function test_admin_page_load_never_calls_github_from_the_update_filter(): void {
+		$this->context['admin'] = true;
+		$this->respond( self::LATEST, 200, array( self::release() ) );
+		$this->respond( self::README, 200, self::readme() );
+
+		$transient = \AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$this->assertSame( array(), $this->requests, 'GitHub was called while a wp-admin page rendered' );
+		$this->assertSame( array(), $transient->response );
+		$this->assertSame( array( \AI_Site_Connector_Updater::CRON_HOOK ), $this->scheduled, 'no background check queued' );
+
+		// WP-Cron may call GitHub, and then offers the release.
+		$this->context['cron'] = true;
+		$transient             = \AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$this->assertSame( array( self::LATEST, self::README ), array_column( $this->requests, 0 ) );
+		$this->assertSame( self::ZIP, $transient->response[ AI_SITE_CONNECTOR_BASENAME ]->package );
+
+		// Back in wp-admin, the cached release is offered without a request.
+		$this->context['cron'] = false;
+		$this->requests        = array();
+		$transient             = \AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$this->assertSame( array(), $this->requests );
+		$this->assertSame( self::ZIP, $transient->response[ AI_SITE_CONNECTOR_BASENAME ]->package );
+	}
+
+	public function test_github_requests_use_short_timeouts(): void {
+		$this->respond( self::LATEST, 200, array( self::release() ) );
+		$this->respond( self::README, 200, self::readme() );
+		self::call( 'get_remote_release' );
+		$this->assertLessThanOrEqual( 8, $this->requests[0][1]['timeout'] );
+		$this->assertLessThanOrEqual( 5, $this->requests[1][1]['timeout'] );
+	}
+
+	/* ----------------------------------------------- OPS-13 pin + soak window */
+
+	private static function versions( array $versions, array $extra = array() ) {
+		$out = array();
+		foreach ( $versions as $v => $published ) {
+			$out[] = self::release(
+				array_merge(
+					array(
+						'tag_name'     => 'v' . $v,
+						'published_at' => $published,
+					),
+					isset( $extra[ $v ] ) ? $extra[ $v ] : array()
+				)
+			);
+		}
+		return $out;
+	}
+
+	public function test_pin_limits_the_offer_to_the_pinned_line(): void {
+		$list = self::versions(
+			array(
+				'0.16.0'  => '2026-12-03T00:00:00Z',
+				'0.15.10' => '2026-12-02T00:00:00Z',
+				'0.15.2'  => '2026-12-01T00:00:00Z',
+				'0.1.5'   => '2026-01-01T00:00:00Z',
+			)
+		);
+		$now  = strtotime( '2026-12-05T00:00:00Z' );
+		$pick = function ( $pin ) use ( $list, $now ) {
+			$r = self::call( 'select_release', $list, array( 'prerelease' => false, 'pin' => $pin, 'min_age_hours' => 0 ), $now );
+			return is_array( $r ) ? $r['tag_name'] : $r->get_error_code();
+		};
+		$this->assertSame( 'v0.16.0', $pick( '' ) );
+		$this->assertSame( 'v0.15.10', $pick( '0.15' ), '0.15.10 sorts above 0.15.2 by version, not by string' );
+		$this->assertSame( 'v0.15.2', $pick( '0.15.2' ) );
+		$this->assertSame( 'v0.16.0', $pick( '0' ) );
+		$this->assertSame( 'no_valid_release', $pick( '0.17' ) );
+		$this->assertSame( 'v0.1.5', $pick( '0.1' ), 'pin 0.1 matched the 0.15 line' );
+	}
+
+	public function test_soak_window_holds_back_young_releases(): void {
+		$list = self::versions(
+			array(
+				'1.3.0' => '2026-12-04T20:00:00Z',
+				'1.2.9' => '2026-12-01T00:00:00Z',
+			)
+		);
+		$now    = strtotime( '2026-12-05T00:00:00Z' );
+		$policy = array( 'prerelease' => false, 'pin' => '', 'min_age_hours' => 24 );
+		$this->assertSame( 'v1.2.9', self::call( 'select_release', $list, $policy, $now )['tag_name'], 'a 4-hour-old release skipped the 24h soak' );
+		$this->assertSame( 'v1.3.0', self::call( 'select_release', $list, $policy, $now + DAY_IN_SECONDS )['tag_name'] );
+		$policy['min_age_hours'] = 0;
+		$this->assertSame( 'v1.3.0', self::call( 'select_release', $list, $policy, $now )['tag_name'] );
+	}
+
+	/* --------------------------------------------- OPS-14 withdrawn releases */
+
+	public function test_withdrawn_release_is_never_offered_and_flags_sites_running_it(): void {
+		$list = self::versions(
+			array(
+				'1.3.0'                  => '2026-12-04T00:00:00Z',
+				AI_SITE_CONNECTOR_VERSION => '2026-11-01T00:00:00Z',
+				'0.8.0'                  => '2026-10-01T00:00:00Z',
+			),
+			array(
+				'1.3.0'                  => array( 'body' => "Notes\n\nai-site-connector: withdrawn - fatal on PHP 7.4\n" ),
+				AI_SITE_CONNECTOR_VERSION => array( 'body' => '<!-- ai-site-connector: withdrawn: data loss in export -->' ),
+			)
+		);
+		$r = self::call( 'select_release', $list, array( 'prerelease' => false, 'pin' => '', 'min_age_hours' => 0 ), time() );
+		$this->assertSame( 'v0.8.0', $r['tag_name'], 'a withdrawn release was selected' );
+		$this->assertSame( 'data loss in export', $r['_installed_withdrawn'] );
+
+		// Through the full check: the reason is cached for the admin screens.
+		$this->respond( self::LATEST, 200, $list );
+		$this->transient = false;
+		$remote          = self::call( 'get_remote_release' );
+		$this->assertSame( '0.8.0', $remote['version'] );
+		$this->assertSame( 'data loss in export', \AI_Site_Connector_Updater::installed_withdrawn() );
+
+		// Not withdrawn: null.
+		$this->transient = self::call( 'parse_release', self::release() );
+		$this->assertNull( \AI_Site_Connector_Updater::installed_withdrawn() );
+	}
+
+	/* --------------------------------------------- QA-23 package URL hardening */
+
+	public function test_release_download_urls_must_stay_inside_this_repositorys_releases(): void {
+		$this->assertTrue( self::call( 'is_release_download_url', self::ZIP ) );
+		$this->assertTrue( self::call( 'is_release_download_url', self::ZIP . '.sha256' ) );
+		foreach ( array(
+			self::DL . '../../../other/repo/releases/download/v1/x.zip',
+			self::DL . 'v1.2.3/../../../../evil/x.zip',
+			self::DL . 'v1.2.3/%2e%2e/x.zip',
+			self::DL . 'v1.2.3/x.zip?redirect=https://example.com/',
+			self::DL . 'v1.2.3/x.zip#frag',
+			self::DL . 'v1.2.3\\x.zip',
+			self::DL . 'x.zip',
+			'https://example.com/ai-site-connector-v1.2.3.zip',
+		) as $url ) {
+			$this->assertFalse( self::call( 'is_release_download_url', $url ), $url );
+		}
+	}
+
+	/* -------------------------------------- OPS-03 post-update health check */
+
+	private static function health_response( $code, $body ) {
+		return array(
+			'code'    => $code,
+			'body'    => is_string( $body ) ? $body : json_encode( $body ),
+			'headers' => array(),
+		);
+	}
+
+	public function test_health_probe_answers_only_the_one_time_token(): void {
+		$token           = str_repeat( 'a', 40 );
+		$this->transient = $token;
+		$this->assertSame( array( 'version' => AI_SITE_CONNECTOR_VERSION ), \AI_Site_Connector_Updater::health_payload( $token ) );
+		foreach ( array( '', 'wrong', str_repeat( 'b', 40 ) ) as $bad ) {
+			$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Updater::health_payload( $bad ), $bad );
+		}
+		// No token stored (no check running): nobody gets an answer.
+		$this->transient = false;
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Updater::health_payload( '' ) );
+		$this->transient = 'short';
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Updater::health_payload( 'short' ) );
+	}
+
+	public function test_evaluate_health_needs_a_200_json_success_with_a_version(): void {
+		$ok = \AI_Site_Connector_Updater::evaluate_health( self::health_response( 200, array( 'success' => true, 'data' => array( 'version' => '1.2.3' ) ) ) );
+		$this->assertTrue( $ok['ok'] );
+		$this->assertSame( '1.2.3', $ok['version'] );
+		foreach ( array(
+			'fatal error page' => self::health_response( 500, '<p>There has been a critical error on this website.</p>' ),
+			'denied'           => self::health_response( 403, array( 'success' => false ) ),
+			'html 200'         => self::health_response( 200, '<html>login</html>' ),
+			'no version'       => self::health_response( 200, array( 'success' => true, 'data' => array() ) ),
+			'transport error'  => new \WP_Error( 'http_request_failed', 'cURL error 28' ),
+		) as $label => $response ) {
+			$this->assertFalse( \AI_Site_Connector_Updater::evaluate_health( $response )['ok'], $label );
+		}
+	}
+
+	private static function probe( array $results ) {
+		return static function () use ( &$results ) {
+			return array_shift( $results );
+		};
+	}
+
+	public function test_health_failure_rolls_back_only_on_evidence_from_the_new_code(): void {
+		$up     = array( 'ok' => true, 'version' => '1.2.3', 'error' => '' );
+		$down   = array( 'ok' => false, 'version' => '', 'error' => 'http_500' );
+		$old    = array( 'ok' => true, 'version' => '1.2.2', 'error' => '' );
+		$failed = function ( $baseline, $reactivation, array $probes ) {
+			return \AI_Site_Connector_Updater::health_failure( $baseline, $reactivation, '1.2.3', self::probe( $probes ), 0 );
+		};
+
+		$this->assertSame( '', $failed( $old, null, array( $up ) ), 'healthy update rolled back' );
+		$this->assertSame( '', $failed( $old, null, array( $down, $up ) ), 'one dropped request rolled back' );
+		$this->assertStringContainsString( 'http_500', $failed( $old, null, array( $down, $down ) ) );
+		$this->assertStringContainsString( '1.2.2', $failed( $old, null, array( $old, $old ) ), 'old code still answering was accepted' );
+		$this->assertStringContainsString( 'Plugin file does not exist', $failed( $old, 'Plugin file does not exist.', array() ) );
+		// The loopback never worked on this host: no rollback on loopback evidence.
+		$this->assertSame( '', $failed( $down, null, array( $down, $down ) ) );
+	}
+
+	/* ----------------------------------------------- OPS-01 release signing */
+
+	private function signed_package( $contents ) {
+		if ( ! function_exists( 'sodium_crypto_sign_keypair' ) ) {
+			$this->markTestSkipped( 'sodium is not available' );
+		}
+		$pair = sodium_crypto_sign_keypair();
+		$file = tempnam( sys_get_temp_dir(), 'asc-ut-' );
+		file_put_contents( $file, $contents );
+		$this->temp_files[] = $file;
+		return array(
+			'file' => $file,
+			'key'  => bin2hex( sodium_crypto_sign_publickey( $pair ) ),
+			'sig'  => bin2hex( sodium_crypto_sign_detached( $contents, sodium_crypto_sign_secretkey( $pair ) ) ),
+		);
+	}
+
+	public function test_no_pinned_key_means_no_signature_is_required(): void {
+		$this->assertSame( array(), \AI_Site_Connector_Updater::signing_keys(), 'a key is pinned: update this test and the release checklist' );
+		$this->assertTrue( \AI_Site_Connector_Updater::verify_release_signature( __FILE__, self::ZIP, array(), array() ) );
+		$this->assertSame( array(), $this->requests );
+	}
+
+	public function test_signature_from_the_release_must_match_a_pinned_key(): void {
+		$p = $this->signed_package( 'PK signed release zip' );
+		$this->respond( self::ZIP . '.sig', 200, $p['sig'] . "\n" );
+		$this->assertTrue( \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) ) );
+		$this->assertSame( array( self::ZIP . '.sig' ), array_column( $this->requests, 0 ) );
+
+		// Signed by another key (a release published without the private key).
+		$other = $this->signed_package( 'PK signed release zip' );
+		$this->respond( self::ZIP . '.sig', 200, $other['sig'] );
+		$result = \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) );
+		$this->assertSame( 'ai_site_connector_signature_mismatch', $result->get_error_code() );
+
+		// Same key, different bytes.
+		file_put_contents( $p['file'], 'PK tampered' );
+		$this->respond( self::ZIP . '.sig', 200, $p['sig'] );
+		$result = \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) );
+		$this->assertSame( 'ai_site_connector_signature_mismatch', $result->get_error_code() );
+	}
+
+	public function test_missing_or_malformed_signature_fails_closed_once_a_key_is_pinned(): void {
+		$p = $this->signed_package( 'PK signed release zip' );
+		$this->assertSame( 'ai_site_connector_signature_missing', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) )->get_error_code() );
+		$this->respond( self::ZIP . '.sig', 200, 'not hex !!' );
+		$this->assertSame( 'ai_site_connector_signature_invalid', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) )->get_error_code() );
+		// A local package can only be checked with a signature known up front.
+		$this->assertSame( 'ai_site_connector_signature_missing', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], $p['file'], array(), array( $p['key'] ) )->get_error_code() );
+		$this->assertTrue( \AI_Site_Connector_Updater::verify_release_signature( $p['file'], $p['file'], array( 'signature' => $p['sig'] ), array( $p['key'] ) ) );
+	}
+
+	public function test_parse_release_records_the_signature_asset(): void {
+		$release             = self::release();
+		$release['assets'][] = array(
+			'name'                 => 'ai-site-connector-v1.2.3.zip.sig',
+			'browser_download_url' => self::ZIP . '.sig',
+		);
+		$this->assertSame( self::ZIP . '.sig', self::call( 'parse_release', $release )['sig_url'] );
+		$this->assertSame( '', self::call( 'parse_release', self::release() )['sig_url'] );
+	}
+
+	public function test_cache_written_before_rollout_settings_is_still_used(): void {
+		// Shape written by 0.15.0 and by tests/zip-upgrade-smoke.sh: no policy key.
+		$this->transient = self::call( 'parse_release', self::release() );
+		unset( $this->transient['policy'] );
+		$this->assertSame( '1.2.3', self::call( 'get_remote_release' )['version'] );
+		$this->assertSame( array(), $this->requests, 'a valid cache from the previous version was refetched' );
+
+		// A cache stamped with other settings is refetched.
+		$this->transient['policy'] = 'stale';
+		$this->respond( self::LATEST, 200, array( self::release() ) );
+		$this->respond( self::README, 200, self::readme() );
+		self::call( 'get_remote_release' );
+		$this->assertSame( self::LATEST, $this->requests[0][0] );
+	}
+
+	/* -------- Review D1: admin path ignores the rollout policy of the cache */
+
+	public function test_review_d1_admin_page_load_does_not_offer_a_release_chosen_under_other_rollout_settings(): void {
+		// A release cached before the operator set AI_SITE_CONNECTOR_UPDATE_PIN /
+		// MIN_AGE_HOURS (stamped with another policy). get_remote_release()
+		// refetches such a cache; the wp-admin path of inject_update() and the
+		// Updates card must not keep offering it for up to TRANSIENT_TTL.
+		$this->context['admin']    = true;
+		$this->transient           = self::call( 'parse_release', self::release() );
+		$this->transient['policy'] = 'chosen-under-other-settings';
+
+		$transient = \AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$this->assertSame( array(), $this->requests, 'GitHub was called while a wp-admin page rendered' );
+		$this->assertArrayNotHasKey( AI_SITE_CONNECTOR_BASENAME, $transient->response, 'a release chosen under other rollout settings (e.g. outside a newly set pin) is still offered in wp-admin' );
+		$this->assertFalse( \AI_Site_Connector_Updater::update_available(), 'the Updates card still reports the out-of-policy release as available' );
+	}
+
+	/* -------- Review r2 D2: a policy-mismatched cache never queues the refetch */
+
+	public function test_review_r2_d2_policy_mismatched_cache_queues_a_background_check(): void {
+		// The cache was written under other rollout settings, or by the
+		// previously installed version (policy_key() includes the version, so
+		// every update through Dashboard -> Updates / wp plugin update leaves
+		// such a cache). cached_release() now ignores it, so the Updates card
+		// says "Not checked yet" and inject_update() asks for a background
+		// check -- which schedule_background_check() refuses because the
+		// transient still holds a version. Nothing refreshes until the 6h TTL
+		// or the daily cron.
+		$this->context['admin']    = true;
+		$this->transient           = self::call( 'parse_release', self::release() );
+		$this->transient['policy'] = 'chosen-by-the-previous-version-or-settings';
+
+		\AI_Site_Connector_Updater::inject_update( (object) array( 'response' => array() ) );
+		$this->assertNull( \AI_Site_Connector_Updater::cached_release(), 'precondition: the mismatched cache is ignored' );
+		$this->assertSame( array( \AI_Site_Connector_Updater::CRON_HOOK ), $this->scheduled, 'no background check queued for a cache the updater itself ignores' );
+		$this->assertTrue( \AI_Site_Connector_Updater::schedule_background_check(), 'Updates card: no check queued, card stays "Not checked yet"' );
 	}
 }

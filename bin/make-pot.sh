@@ -4,8 +4,9 @@
 #   bin/make-pot.sh           # rewrite the committed POT
 #   bin/make-pot.sh --check   # fail when the committed POT is stale (CI)
 #
-# Needs WP-CLI (wp i18n make-pot). Source locations are left out so the POT
-# changes only when translatable strings change, not when code moves.
+# Needs WP-CLI 2.12.0 (wp i18n make-pot); CI pins that version because
+# make-pot output differs between builds. Source locations are left out so
+# the POT changes only when translatable strings change, not when code moves.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

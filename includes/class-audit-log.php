@@ -576,8 +576,7 @@ class AI_Site_Connector_Audit_Log {
 	 * @return array|WP_Error
 	 */
 	public static function tool_query( $args = array() ) {
-		$args    = is_array( $args ) ? $args : array();
-		$limit   = isset( $args['limit'] ) && '' !== $args['limit'] && null !== $args['limit'] ? (int) $args['limit'] : self::TOOL_DEFAULT_LIMIT;
+		$limit   = isset( $args['limit'] ) && '' !== $args['limit'] ? (int) $args['limit'] : self::TOOL_DEFAULT_LIMIT;
 		$limit   = max( 1, min( self::TOOL_MAX_LIMIT, $limit ) );
 		$offset  = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
 		$filters = array();

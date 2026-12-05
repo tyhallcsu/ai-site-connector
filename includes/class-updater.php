@@ -119,6 +119,28 @@ class AI_Site_Connector_Updater {
 		return is_array( $remote ) ? $remote : null;
 	}
 
+	/**
+	 * Queue a one-off background check when nothing is cached yet, so the
+	 * admin page never waits on GitHub while it renders (UX-23). The
+	 * next WP-Cron run fills the cache; reloading the page shows it.
+	 *
+	 * @return bool True when a check is queued (now or already pending).
+	 */
+	public static function schedule_background_check() {
+		if ( self::is_disabled() ) {
+			return false;
+		}
+		$cached = get_site_transient( self::TRANSIENT_KEY );
+		if ( is_array( $cached ) && ( ! empty( $cached['version'] ) || ! empty( $cached['error'] ) ) ) {
+			return false;
+		}
+		$next = wp_next_scheduled( self::CRON_HOOK );
+		if ( $next && $next <= time() + 5 * MINUTE_IN_SECONDS ) {
+			return true;
+		}
+		return (bool) wp_schedule_single_event( time(), self::CRON_HOOK );
+	}
+
 	/* ---------------------------------------------------------------------
 	 * Public status accessors — used by the admin page status card.
 	 * ------------------------------------------------------------------ */

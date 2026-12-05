@@ -869,10 +869,9 @@ class AI_Site_Connector_Admin_Page {
 			<?php
 			return;
 		}
-		// First-visit auto-populate: if the transient is empty (no cached release,
-		// no recent error), trigger a synchronous check now so the card shows real
-		// status instead of "Not checked yet" until WP's update_plugins cron fires.
-		AI_Site_Connector_Updater::ensure_check();
+		// First visit with an empty cache: queue a background check rather
+		// than calling GitHub while the page renders (UX-23).
+		$queued      = AI_Site_Connector_Updater::schedule_background_check();
 		$remote      = AI_Site_Connector_Updater::cached_release();
 		$error       = AI_Site_Connector_Updater::cached_error();
 		$disabled    = AI_Site_Connector_Updater::is_disabled();
@@ -907,6 +906,8 @@ class AI_Site_Connector_Admin_Page {
 								esc_html__( 'Check failed (%s)', 'ai-site-connector' ),
 								esc_html( (string) $error['error'] )
 							) . '</span>';
+						} elseif ( $queued ) {
+							echo '<span class="asc-badge">' . esc_html__( 'Checking in the background — reload in a minute, or use Check for updates now', 'ai-site-connector' ) . '</span>';
 						} else {
 							echo '<span class="asc-badge">' . esc_html__( 'Not checked yet', 'ai-site-connector' ) . '</span>';
 						}

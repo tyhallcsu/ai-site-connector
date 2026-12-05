@@ -128,3 +128,45 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'admin ux: overview never calls GitHub while rendering (UX-23)',
+	function () {
+		$key    = AI_Site_Connector_Updater::TRANSIENT_KEY;
+		$cached = get_site_transient( $key );
+		delete_site_transient( $key );
+		$urls  = array();
+		$block = function ( $pre, $args, $url ) use ( &$urls ) {
+			unset( $pre, $args );
+			$urls[] = $url;
+			return new WP_Error( 'asc_it_offline', 'HTTP blocked by the test.' );
+		};
+		$before = time();
+		try {
+			$html = asc_it_with_filter(
+				'pre_http_request',
+				$block,
+				function () {
+					return asc_it_render_admin_tab( 'overview' );
+				},
+				10,
+				3
+			);
+		} finally {
+			foreach ( (array) _get_cron_array() as $ts => $hooks ) {
+				if ( $ts >= $before - 1 && $ts <= time() + 1 && isset( $hooks[ AI_Site_Connector_Updater::CRON_HOOK ] ) ) {
+					wp_unschedule_event( $ts, AI_Site_Connector_Updater::CRON_HOOK );
+				}
+			}
+			if ( false !== $cached ) {
+				set_site_transient( $key, $cached, AI_Site_Connector_Updater::TRANSIENT_TTL );
+			}
+		}
+		foreach ( $urls as $url ) {
+			asc_assert( false === strpos( $url, 'github' ), 'overview requested ' . $url . ' while rendering' );
+		}
+		if ( ! AI_Site_Connector_Updater::is_disabled() ) {
+			asc_assert( false !== strpos( $html, 'Checking in the background' ), 'no queued-check status on the Updates card' );
+		}
+	}
+);

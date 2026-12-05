@@ -148,6 +148,11 @@ define( 'AI_SITE_CONNECTOR_UPDATE_DISABLE', true );
 
 The updater queries `api.github.com` at most every 6 hours (anonymous, no token required) and caches failures for 30 minutes to stay under GitHub's rate limit. Every check, install, and failure is recorded in the plugin's audit log.
 
+* Only the built release ZIP is installed, never GitHub's source-code zipball; a release without the ZIP or its `.sha256` is not offered.
+* The downloaded ZIP must match the release's published SHA-256 before WordPress unpacks it, on every update path.
+* WordPress is told the new release's own `Requires PHP` / `Requires at least` / `Tested up to` (read from its `readme.txt` at the tag), so incompatible sites are not offered the update.
+* Requests to GitHub send only `ai-site-connector/<version>` as the User-Agent, never the site URL.
+
 ## Create an AI user
 
 1. Open **Tools → AI Site Connector → Setup Wizard**.
@@ -350,6 +355,15 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 
 MCP tool errors (denied, invalid input) are returned as `isError: true` results with `{status, code, message}`.
 
+MCP protocol behaviour of `POST /mcp`:
+
+- **Versions:** `initialize` echoes the client's `protocolVersion` when it is `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`, and offers `2025-11-25` otherwise. Later requests may send `MCP-Protocol-Version`; an unsupported value gets HTTP 400.
+- **Notifications** (no `id`, e.g. `notifications/initialized`) and client responses get `202 Accepted` with no body.
+- **Errors:** unparsable JSON is `-32700`, a malformed message `-32600`, an unknown method `-32601`, an unknown tool or a missing tool name `-32602`. Arguments are validated against the tool's `inputSchema` before anything runs; invalid ones return an `isError` result with code `asc_invalid_arguments`. An unexpected PHP error inside a tool is `-32603` and is audit-logged as `mcp_tool_failed`.
+- **Results:** every tool lists a `title`, an `outputSchema` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint: false`). Results carry `structuredContent` next to the JSON text block; list results are wrapped as `{items}`.
+- **Paging:** `wp_list_posts` and `wp_list_pages` take `page` or `offset` and report `total`, `total_pages`, `has_more` and `next_page`/`next_offset` (from `X-WP-Total`) in `structuredContent` and in a second text block. The first text block is still the bare item array.
+- **Raw content:** `wp_get_post` uses the `edit` context when the caller can edit the post, so `content.raw` keeps block markup and shortcodes for `wp_update_content`.
+
 ### Content inventory
 
 `GET /export/content-inventory` · MCP `wp_content_inventory` · `wp ai-connector content-inventory` (gated by the `export_manifest` permission).
@@ -497,6 +511,8 @@ To build locally:
 bin/build-release-zip.sh
 tests/package-smoke.sh
 ```
+
+For a WordPress.org submission, `bin/build-release-zip.sh --wporg` builds `build/wporg/ai-site-connector-wporg-vX.Y.Z.zip`: the same package without the GitHub self-updater and the backup/rollback manager (directory guideline 8). `tests/package-smoke.sh` checks both ZIPs.
 
 ## How to revoke access
 

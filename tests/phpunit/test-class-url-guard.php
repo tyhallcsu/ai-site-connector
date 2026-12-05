@@ -64,6 +64,55 @@ class UrlGuardTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( 'fd12:3456:789a::1' ) );
 	}
 
+	public function test_ipv4_mapped_ipv6_addresses_are_blocked(): void {
+		// SEC-23: PHP's filter flags only catch some of these, version-dependent.
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '::ffff:127.0.0.1' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '::ffff:169.254.169.254' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '::ffff:a9fe:a9fe' ) ); // Hex form of the metadata IP.
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '::ffff:10.0.0.1' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '::127.0.0.1' ) ); // IPv4-compatible.
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '64:ff9b::a9fe:a9fe' ) ); // NAT64 → 169.254.169.254.
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '::ffff:100.64.0.1' ) );
+	}
+
+	public function test_embedded_ipv4_extraction(): void {
+		// Mapped public addresses may or may not be blocked depending on the
+		// PHP build's reserved-range list; only the extraction is asserted.
+		$this->assertSame( '169.254.169.254', \AI_Site_Connector_Url_Guard::embedded_ipv4( '::ffff:169.254.169.254' ) );
+		$this->assertSame( '8.8.8.8', \AI_Site_Connector_Url_Guard::embedded_ipv4( '::ffff:808:808' ) );
+		$this->assertNull( \AI_Site_Connector_Url_Guard::embedded_ipv4( '2001:4860:4860::8888' ) );
+	}
+
+	public function test_cgnat_and_unspecified_addresses_are_blocked(): void {
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '100.64.0.1' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '100.127.255.254' ) );
+		$this->assertFalse( \AI_Site_Connector_Url_Guard::is_blocked_ip( '100.128.0.1' ) ); // Just past /10.
+		$this->assertFalse( \AI_Site_Connector_Url_Guard::is_blocked_ip( '100.63.255.255' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '0.0.0.0' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '0.1.2.3' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '::' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '198.18.0.1' ) );
+	}
+
+	public function test_ip_in_cidr_handles_partial_bytes_and_family_mismatch(): void {
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::ip_in_cidr( '172.31.0.1', '172.16.0.0/12' ) );
+		$this->assertFalse( \AI_Site_Connector_Url_Guard::ip_in_cidr( '172.32.0.1', '172.16.0.0/12' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::ip_in_cidr( 'fdff::1', 'fc00::/7' ) );
+		$this->assertFalse( \AI_Site_Connector_Url_Guard::ip_in_cidr( '10.0.0.1', 'fc00::/7' ) );
+	}
+
+	public function test_check_outbound_safe_rejects_mapped_ipv6_literal(): void {
+		$result = \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://[::ffff:169.254.169.254]/latest/meta-data/' );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'asc_url_internal', $result->get_error_code() );
+	}
+
+	public function test_check_outbound_safe_rejects_cgnat_literal(): void {
+		$result = \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://100.100.100.200/latest/meta-data/' );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'asc_url_internal', $result->get_error_code() );
+	}
+
 	public function test_garbage_inputs_are_blocked_conservatively(): void {
 		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '' ) );
 		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( 'not-an-ip' ) );

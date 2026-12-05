@@ -35,30 +35,62 @@ class AI_Site_Connector_Onboarding {
 	}
 
 	/**
-	 * Best-effort heuristics for the auto-detect step badges.
+	 * IDs of AI users: anyone with the AI Site Operator role, plus every
+	 * user the Setup Wizard created whatever role was picked (Editor,
+	 * Administrator), which carry the managed-user meta flag (UX-12).
 	 *
-	 * @return array{has_role:bool, has_ai_user:bool, has_password:bool}
+	 * @return int[]
 	 */
-	public static function detect_progress() {
-		$has_role     = get_role( AI_SITE_CONNECTOR_OPERATOR_ROLE ) instanceof WP_Role;
-		$users        = get_users(
+	public static function ai_user_ids() {
+		$by_role = get_users(
 			array(
 				'role'   => AI_SITE_CONNECTOR_OPERATOR_ROLE,
-				'number' => 1,
+				'number' => 200,
 				'fields' => 'ID',
 			)
 		);
-		$has_ai_user = ! empty( $users );
+		$managed = get_users(
+			array(
+				'meta_key'   => AI_Site_Connector_User_Manager::META_KEY_AI_USER, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Bounded admin-only lookup.
+				'meta_value' => 1, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Bounded admin-only lookup.
+				'number'     => 200,
+				'fields'     => 'ID',
+			)
+		);
+		$ids = array_unique( array_map( 'intval', array_merge( (array) $by_role, (array) $managed ) ) );
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
+	 * Best-effort heuristics for the auto-detect step badges.
+	 *
+	 * @return array{has_role:bool, has_ai_user:bool, has_password:bool, has_first_request:bool, last_request:string}
+	 */
+	public static function detect_progress() {
+		$has_role     = get_role( AI_SITE_CONNECTOR_OPERATOR_ROLE ) instanceof WP_Role;
+		$ai_users     = self::ai_user_ids();
+		$has_ai_user  = ! empty( $ai_users );
 		$has_password = false;
-		if ( $has_ai_user && class_exists( 'AI_Site_Connector_Application_Passwords' ) ) {
-			$uid = (int) $users[0];
-			$pwds = AI_Site_Connector_Application_Passwords::list_for_user( $uid );
-			$has_password = ! empty( $pwds );
+		if ( class_exists( 'AI_Site_Connector_Application_Passwords' ) ) {
+			// Any AI user with any password counts, not just the first user.
+			foreach ( $ai_users as $uid ) {
+				if ( AI_Site_Connector_Application_Passwords::list_for_user( $uid ) ) {
+					$has_password = true;
+					break;
+				}
+			}
 		}
+		// Stamped only by a successful signed-in plugin API request (UX-13).
+		$last_request = class_exists( 'AI_Site_Connector_REST_Controller' )
+			? (string) get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' )
+			: '';
 		return array(
-			'has_role'     => $has_role,
-			'has_ai_user'  => $has_ai_user,
-			'has_password' => $has_password,
+			'has_role'          => $has_role,
+			'has_ai_user'       => $has_ai_user,
+			'has_password'      => $has_password,
+			'has_first_request' => '' !== $last_request,
+			'last_request'      => $last_request,
 		);
 	}
 
@@ -158,16 +190,22 @@ class AI_Site_Connector_Onboarding {
 				'done'  => $progress['has_password'],
 				'hint'  => $progress['has_password']
 					? __( 'At least one Application Password exists for the AI user. You can generate more on the Credentials tab.', 'ai-site-connector' )
-					: __( 'On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works before you copy it.', 'ai-site-connector' ),
+					: __( 'On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works, and the tabbed picker gives ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python and Node.', 'ai-site-connector' ),
 				'cta'   => __( 'Open Credentials', 'ai-site-connector' ),
 				'tab'   => 'credentials',
 			),
 			array(
-				'label' => __( '5. Pick a destination', 'ai-site-connector' ),
-				'done'  => $progress['has_password'],
-				'hint'  => __( 'When you generate the pack, the tabbed picker emits ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python, and Node.', 'ai-site-connector' ),
-				'cta'   => __( 'Open Credentials', 'ai-site-connector' ),
-				'tab'   => 'credentials',
+				'label' => __( '5. Connect your AI tool', 'ai-site-connector' ),
+				'done'  => $progress['has_first_request'],
+				'hint'  => $progress['has_first_request']
+					? sprintf(
+						/* translators: %s: ISO 8601 time of the last successful request. */
+						__( 'Your AI tool is connected: the last successful signed-in plugin API request arrived at %s.', 'ai-site-connector' ),
+						$progress['last_request']
+					)
+					: __( 'Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives.', 'ai-site-connector' ),
+				'cta'   => __( 'Open Connection Test', 'ai-site-connector' ),
+				'tab'   => 'connection',
 			),
 		);
 

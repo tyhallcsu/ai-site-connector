@@ -50,6 +50,13 @@ class AI_Site_Connector_REST_Controller {
 
 	const LAST_REQUEST_OPTION = 'ai_site_connector_last_request_at';
 
+	/**
+	 * Minimum age (seconds) of the stored last-request stamp before it is
+	 * rewritten, so a busy agent does not cost one options-table write (and
+	 * object-cache invalidation) per call.
+	 */
+	const LAST_REQUEST_THROTTLE = 60;
+
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		// Enforce per-Application-Password scopes + IP allowlist + expiry on
@@ -96,6 +103,7 @@ class AI_Site_Connector_REST_Controller {
 	 * Stamp LAST_REQUEST_OPTION after a successful plugin-namespace request.
 	 * Failures (WP_Error, HTTP >= 400) never count, and neither do MCP
 	 * JSON-RPC errors or tool results with isError, which travel as HTTP 200.
+	 * The stamp is rewritten at most once per LAST_REQUEST_THROTTLE seconds.
 	 *
 	 * @param mixed           $response Callback result: WP_REST_Response, WP_Error or raw data.
 	 * @param array           $handler  Route handler (unused).
@@ -123,7 +131,12 @@ class AI_Site_Connector_REST_Controller {
 			&& ( ! is_array( $data ) || isset( $data['error'] ) || ! empty( $data['result']['isError'] ) ) ) {
 			return $response;
 		}
-		update_option( self::LAST_REQUEST_OPTION, gmdate( 'c' ), false );
+		$previous = strtotime( (string) get_option( self::LAST_REQUEST_OPTION, '' ) );
+		$now      = time();
+		if ( false !== $previous && $previous <= $now && $now - $previous < self::LAST_REQUEST_THROTTLE ) {
+			return $response;
+		}
+		update_option( self::LAST_REQUEST_OPTION, gmdate( 'c', $now ), false );
 		return $response;
 	}
 

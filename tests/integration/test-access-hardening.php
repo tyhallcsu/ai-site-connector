@@ -28,3 +28,42 @@ asc_it(
 		asc_assert_same( array(), $parse->invoke( null, "  \n" ), 'blank input means no restriction' );
 	}
 );
+
+asc_it(
+	'last request: the success stamp is written at most once a minute (PERF-02)',
+	function () {
+		$key  = AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION;
+		$prev = get_option( $key, null );
+		try {
+			$fresh = gmdate( 'c', time() - 5 );
+			update_option( $key, $fresh, false );
+			$writes  = 0;
+			$counter = static function ( $option ) use ( $key, &$writes ) {
+				if ( $key === $option ) {
+					++$writes;
+				}
+			};
+			asc_it_with_filter(
+				'update_option',
+				$counter,
+				function () {
+					asc_assert_same( 200, asc_it_rest( 'GET', '/health' )->get_status(), 'health status' );
+					asc_assert_same( 200, asc_it_rest( 'GET', '/health' )->get_status(), 'health status' );
+				}
+			);
+			asc_assert_same( 0, $writes, 'fresh stamp was rewritten' );
+			asc_assert_same( $fresh, get_option( $key ), 'fresh stamp changed' );
+
+			$stale = gmdate( 'c', time() - 120 );
+			update_option( $key, $stale, false );
+			asc_it_rest( 'GET', '/health' );
+			asc_assert( get_option( $key ) !== $stale, 'stale stamp was not refreshed' );
+		} finally {
+			if ( null === $prev ) {
+				delete_option( $key );
+			} else {
+				update_option( $key, $prev, false );
+			}
+		}
+	}
+);

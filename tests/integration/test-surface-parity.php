@@ -50,6 +50,7 @@ asc_it(
 			'GET /pages',
 			'GET /posts',
 			'GET /tools',
+			'POST /connection-pack/<token>',
 			'POST /credentials/rotate-password',
 			'POST /mcp',
 		);

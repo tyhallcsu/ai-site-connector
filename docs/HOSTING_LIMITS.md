@@ -40,6 +40,7 @@ Start by reading your real limits: `GET /diagnostics/site-report` (MCP
 | `GET /export/media-manifest` | `limit` attachments | 1,000 | 5,000 | `include_sha256=true` hashes each local file up to 200 MB; set it to `false` on large libraries or page with a small `limit`. |
 | `GET /export/bundle` (`wp_export_bundle`, `export`) | `max_items` per section | 1,000 | 5,000 | Runs every section in one request, and drives the duplicate scan for at most 20 calls or 20 seconds. On a large site use WP-CLI `export`, or request a few `sections` at a time. A section that fails is reported, not fatal. |
 | `GET /diagnostics/redirects` (`wp_redirects`, `redirects`) | `limit` redirects | 500 | 1,000 | |
+| `GET /diagnostics/audit-log` (`wp_audit_log`, `audit-log`) | `limit` rows | 50 | 200 | Indexed filters (`tool`, `action`, `status`, `actor`, `since`); `search` is a `LIKE` scan, so narrow it with `since` on large logs. |
 | `GET /diagnostics/page-builder` | `post_ids` | — | 100 | |
 | `GET /terms` (`wp_list_terms`, `terms`) | `limit` terms | 100 | 500 | |
 | `POST /content/update` | text fields | — | 1 MB each | `text_diff` previews skip sides over 200 KB and stop after 400 lines. Each post keeps its 10 newest snapshots. |

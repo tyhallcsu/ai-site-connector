@@ -74,10 +74,12 @@ if [ -n "$unexpected" ]; then
 fi
 forbid_path 'ai-site-connector/docs/development/'
 
-# Size budget (#125): brand sources once made the ZIP 4x larger.
+# Size budget (#125): brand sources once made the ZIP 4x larger. Raised
+# from 400 to 512 KiB once the security and updater lanes (code, docs, POT)
+# took the ZIP to ~408 KB; a 4x blowup still trips it.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
-if [ "$ZIP_BYTES" -gt 409600 ]; then
-	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 400 KiB (#125)." >&2
+if [ "$ZIP_BYTES" -gt 524288 ]; then
+	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 512 KiB (#125)." >&2
 	exit 1
 fi
 MARK_BYTES="$(unzip -p "$ZIP_PATH" ai-site-connector/assets/ai-site-connector-mark-128.png | wc -c | tr -d '[:space:]')"

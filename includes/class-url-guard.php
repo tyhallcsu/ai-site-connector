@@ -10,9 +10,17 @@
  *
  * The guard rejects URLs whose host resolves to a private, loopback, or
  * link-local IP. PHP's FILTER_FLAG_NO_PRIV_RANGE + FILTER_FLAG_NO_RES_RANGE
- * are the workhorse — they cover RFC1918, 127/8, 169.254/16 (incl. metadata),
- * IPv6 ::1, fc00::/7, fe80::/10, multicast, broadcast, and reserved space.
- * An explicit 169.254 prefix check is kept as belt-and-suspenders.
+ * cover RFC1918, 127/8, 169.254/16 (incl. metadata), IPv6 ::1, fc00::/7,
+ * fe80::/10, multicast, broadcast, and reserved space — but their coverage
+ * varies by PHP version, so an explicit CIDR blocklist (BLOCKED_CIDRS) is
+ * checked as well. IPv4-mapped / IPv4-compatible / NAT64 IPv6 addresses are
+ * unwrapped and the embedded IPv4 address is checked too.
+ *
+ * Fetching: request() and download() never let the HTTP library follow
+ * redirects on its own. Each hop is re-checked by the guard, and the
+ * connection is pinned to the IP the guard approved (CURLOPT_RESOLVE via the
+ * http_api_curl hook) so a short-TTL DNS record cannot pass the check and
+ * then resolve to an internal address at connect time (DNS rebinding).
  *
  * Operators with legitimate internal-host needs (intranet upload sources,
  * private webhook receivers) can override per-host via the
@@ -28,6 +36,44 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Url_Guard {
 
 	/**
+	 * Ranges refused regardless of what PHP's filter flags say on this build.
+	 *
+	 * @var string[]
+	 */
+	const BLOCKED_CIDRS = array(
+		'0.0.0.0/8',       // "This" network, incl. 0.0.0.0.
+		'10.0.0.0/8',      // RFC1918.
+		'100.64.0.0/10',   // CGNAT (RFC6598).
+		'127.0.0.0/8',     // Loopback.
+		'169.254.0.0/16',  // Link-local, cloud metadata.
+		'172.16.0.0/12',   // RFC1918.
+		'192.0.0.0/24',    // IETF protocol assignments.
+		'192.0.2.0/24',    // TEST-NET-1.
+		'192.168.0.0/16',  // RFC1918.
+		'198.18.0.0/15',   // Benchmarking.
+		'198.51.100.0/24', // TEST-NET-2.
+		'203.0.113.0/24',  // TEST-NET-3.
+		'224.0.0.0/4',     // Multicast.
+		'240.0.0.0/4',     // Reserved + broadcast.
+		'::/128',          // Unspecified.
+		'::1/128',         // Loopback.
+		'fc00::/7',        // Unique local.
+		'fe80::/10',       // Link-local.
+		'fec0::/10',       // Deprecated site-local.
+		'ff00::/8',        // Multicast.
+	);
+
+	/** Maximum redirect hops download() will follow (each one re-checked). */
+	const MAX_REDIRECTS = 5;
+
+	/**
+	 * Active connection pin for the http_api_curl hook, or null.
+	 *
+	 * @var array|null { host, port, ip }
+	 */
+	private static $pin = null;
+
+	/**
 	 * Verify that a URL is safe to fetch from this server.
 	 *
 	 * @param string $url
@@ -35,6 +81,20 @@ class AI_Site_Connector_Url_Guard {
 	 * @return true|WP_Error true when safe; WP_Error with status 400 when not.
 	 */
 	public static function check_outbound_safe( $url, $context = '' ) {
+		$res = self::inspect( $url, $context );
+		return is_wp_error( $res ) ? $res : true;
+	}
+
+	/**
+	 * Same checks as check_outbound_safe(), but returns what was approved so
+	 * the caller can pin the connection to it.
+	 *
+	 * @param string $url
+	 * @param string $context
+	 * @return array|WP_Error { host, port, scheme, ips[] } — ips is empty when
+	 *                        the host was allowed by the operator filter.
+	 */
+	public static function inspect( $url, $context = '' ) {
 		$url    = (string) $url;
 		$parsed = wp_parse_url( $url );
 		if ( ! is_array( $parsed ) || empty( $parsed['scheme'] ) || empty( $parsed['host'] ) ) {
@@ -54,7 +114,14 @@ class AI_Site_Connector_Url_Guard {
 			);
 		}
 
-		$host = (string) $parsed['host'];
+		$host   = (string) $parsed['host'];
+		$port   = isset( $parsed['port'] ) ? (int) $parsed['port'] : ( 'https' === $scheme ? 443 : 80 );
+		$result = array(
+			'host'   => trim( $host, '[]' ),
+			'port'   => $port,
+			'scheme' => $scheme,
+			'ips'    => array(),
+		);
 
 		/**
 		 * Allow operators to opt a specific host out of the SSRF blocklist.
@@ -66,10 +133,19 @@ class AI_Site_Connector_Url_Guard {
 		 * @param string $context Short caller label.
 		 */
 		if ( (bool) apply_filters( 'ai_site_connector_url_guard_allow_host', false, $host, $url, $context ) ) {
-			return true;
+			return $result;
 		}
 
-		$ips = self::resolve_all( $host );
+		/**
+		 * Short-circuit DNS resolution for a host (custom resolvers, tests).
+		 * Every returned address is still checked against the blocklist and
+		 * becomes the pinned connection target.
+		 *
+		 * @param string[]|null $ips  Null to use the system resolver.
+		 * @param string        $host The URL host.
+		 */
+		$ips = apply_filters( 'ai_site_connector_url_guard_pre_resolve', null, $host );
+		$ips = is_array( $ips ) ? array_values( array_map( 'strval', $ips ) ) : self::resolve_all( $host );
 		if ( empty( $ips ) ) {
 			return new WP_Error(
 				'asc_url_unresolvable',
@@ -91,7 +167,8 @@ class AI_Site_Connector_Url_Guard {
 				);
 			}
 		}
-		return true;
+		$result['ips'] = $ips;
+		return $result;
 	}
 
 	/**
@@ -158,11 +235,286 @@ class AI_Site_Connector_Url_Guard {
 		if ( false === $is_public ) {
 			return true;
 		}
-		// Belt-and-suspenders for the cloud metadata endpoint — NO_RES_RANGE
-		// already covers 169.254/16 but this makes the intent explicit.
-		if ( 0 === strpos( $ip, '169.254.' ) ) {
+		// Explicit list — the filter flags differ across PHP versions (e.g.
+		// CGNAT 100.64/10 is never covered, ::ffff:127.0.0.1 only on some).
+		foreach ( self::BLOCKED_CIDRS as $cidr ) {
+			if ( self::ip_in_cidr( $ip, $cidr ) ) {
+				return true;
+			}
+		}
+		// IPv6 that embeds an IPv4 address: check the IPv4 part too.
+		$embedded = self::embedded_ipv4( $ip );
+		if ( null !== $embedded && self::is_blocked_ip( $embedded ) ) {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Return the IPv4 address embedded in an IPv4-mapped (::ffff:0:0/96),
+	 * IPv4-compatible (::/96), IPv4-translated (::ffff:0:0:0/96) or NAT64
+	 * (64:ff9b::/96) IPv6 address, or null.
+	 *
+	 * @param string $ip
+	 * @return string|null
+	 */
+	public static function embedded_ipv4( $ip ) {
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+			return null;
+		}
+		$bin = inet_pton( $ip );
+		if ( false === $bin || 16 !== strlen( $bin ) ) {
+			return null;
+		}
+		$prefix   = substr( $bin, 0, 12 );
+		$prefixes = array(
+			str_repeat( "\0", 10 ) . "\xff\xff",            // ::ffff:a.b.c.d (mapped).
+			str_repeat( "\0", 12 ),                          // ::a.b.c.d (compatible).
+			str_repeat( "\0", 8 ) . "\xff\xff\0\0",          // ::ffff:0:a.b.c.d (translated).
+			"\0\x64\xff\x9b" . str_repeat( "\0", 8 ),         // 64:ff9b::a.b.c.d (NAT64).
+		);
+		if ( ! in_array( $prefix, $prefixes, true ) ) {
+			return null;
+		}
+		$v4 = inet_ntop( substr( $bin, 12 ) );
+		return false === $v4 ? null : $v4;
+	}
+
+	/**
+	 * Is $ip inside $cidr? Address families must match.
+	 *
+	 * @param string $ip
+	 * @param string $cidr e.g. '100.64.0.0/10' or 'fc00::/7'.
+	 * @return bool
+	 */
+	public static function ip_in_cidr( $ip, $cidr ) {
+		$parts = explode( '/', (string) $cidr, 2 );
+		$net   = inet_pton( $parts[0] );
+		$addr  = inet_pton( (string) $ip );
+		if ( false === $net || false === $addr || strlen( $net ) !== strlen( $addr ) ) {
+			return false;
+		}
+		$bits  = isset( $parts[1] ) ? (int) $parts[1] : strlen( $net ) * 8;
+		$bytes = intdiv( $bits, 8 );
+		if ( $bytes > 0 && substr( $addr, 0, $bytes ) !== substr( $net, 0, $bytes ) ) {
+			return false;
+		}
+		$rem = $bits % 8;
+		if ( 0 === $rem ) {
+			return true;
+		}
+		$mask = ( 0xff << ( 8 - $rem ) ) & 0xff;
+		return ( ord( $addr[ $bytes ] ) & $mask ) === ( ord( $net[ $bytes ] ) & $mask );
+	}
+
+	/**
+	 * One guarded HTTP request. Redirects are never followed here; the
+	 * connection is pinned to the IP the guard approved.
+	 *
+	 * @param string $method  'GET', 'POST', ...
+	 * @param string $url
+	 * @param array  $args    wp_remote_request() args. 'redirection' is forced to 0.
+	 * @param string $context Short caller label.
+	 * @return array|WP_Error wp_remote_request() response, or a guard WP_Error.
+	 */
+	public static function request( $method, $url, $args = array(), $context = '' ) {
+		$check = self::inspect( $url, $context );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$args                = is_array( $args ) ? $args : array();
+		$args['method']      = strtoupper( (string) $method );
+		$args['redirection'] = 0;
+
+		$pinned = false;
+		if ( ! empty( $check['ips'] ) && ! filter_var( $check['host'], FILTER_VALIDATE_IP ) ) {
+			self::$pin = array(
+				'host' => $check['host'],
+				'port' => (int) $check['port'],
+				'ip'   => self::preferred_ip( $check['ips'] ),
+			);
+			add_action( 'http_api_curl', array( __CLASS__, 'pin_curl_handle' ), 10, 3 );
+			$pinned = true;
+		}
+		$response = wp_remote_request( $url, $args );
+		if ( $pinned ) {
+			remove_action( 'http_api_curl', array( __CLASS__, 'pin_curl_handle' ), 10 );
+			self::$pin = null;
+		}
+		return $response;
+	}
+
+	/**
+	 * Download a URL to a temp file, following up to MAX_REDIRECTS redirects
+	 * and re-running the guard (and the connection pin) on every hop.
+	 *
+	 * @param string $url
+	 * @param string $context   Short caller label.
+	 * @param int    $max_bytes Reject bodies larger than this many bytes.
+	 * @param int    $timeout   Per-hop timeout in seconds.
+	 * @return string|WP_Error Temp file path on success. Caller unlinks it.
+	 */
+	public static function download( $url, $context = '', $max_bytes = 0, $timeout = 30 ) {
+		$max_bytes = (int) $max_bytes;
+		$current   = (string) $url;
+		for ( $hop = 0; $hop <= self::MAX_REDIRECTS; $hop++ ) {
+			$tmp = wp_tempnam( (string) wp_parse_url( $current, PHP_URL_PATH ) );
+			if ( ! $tmp ) {
+				return new WP_Error( 'asc_download_tmp', __( 'Could not create a temporary file.', 'ai-site-connector' ), array( 'status' => 500 ) );
+			}
+			$args = array(
+				'timeout'  => (int) $timeout,
+				'stream'   => true,
+				'filename' => $tmp,
+			);
+			if ( $max_bytes > 0 ) {
+				// One byte over the cap so an exactly-at-cap file is not
+				// mistaken for a truncated one.
+				$args['limit_response_size'] = $max_bytes + 1;
+			}
+			$response = self::request( 'GET', $current, $args, $context );
+			if ( is_wp_error( $response ) ) {
+				self::unlink_quietly( $tmp );
+				return $response;
+			}
+
+			$code = (int) wp_remote_retrieve_response_code( $response );
+			if ( $code >= 300 && $code < 400 ) {
+				self::unlink_quietly( $tmp );
+				$location = (string) wp_remote_retrieve_header( $response, 'location' );
+				if ( '' === $location ) {
+					return new WP_Error( 'asc_download_bad_redirect', __( 'Redirect response had no Location header.', 'ai-site-connector' ), array( 'status' => 502 ) );
+				}
+				$current = self::absolute_url( $location, $current );
+				continue;
+			}
+			if ( $code < 200 || $code >= 300 ) {
+				self::unlink_quietly( $tmp );
+				return new WP_Error(
+					'asc_download_http_error',
+					/* translators: %d: HTTP status code. */
+					sprintf( __( 'Remote server returned HTTP %d.', 'ai-site-connector' ), $code ),
+					array( 'status' => 502, 'http_status' => $code )
+				);
+			}
+
+			$declared = (int) wp_remote_retrieve_header( $response, 'content-length' );
+			clearstatcache( true, $tmp );
+			$size = is_file( $tmp ) ? (int) filesize( $tmp ) : 0;
+			if ( $max_bytes > 0 && ( $declared > $max_bytes || $size > $max_bytes ) ) {
+				self::unlink_quietly( $tmp );
+				return new WP_Error(
+					'asc_download_too_large',
+					/* translators: %d: maximum size in bytes. */
+					sprintf( __( 'Remote file is larger than the %d byte limit.', 'ai-site-connector' ), $max_bytes ),
+					array( 'status' => 413, 'max_bytes' => $max_bytes )
+				);
+			}
+			return $tmp;
+		}
+		return new WP_Error( 'asc_download_too_many_redirects', __( 'Too many redirects.', 'ai-site-connector' ), array( 'status' => 502 ) );
+	}
+
+	/**
+	 * http_api_curl callback: pin the request's host to the approved IP.
+	 *
+	 * @param resource|CurlHandle $handle
+	 * @param array               $parsed_args
+	 * @param string              $url
+	 */
+	public static function pin_curl_handle( $handle, $parsed_args = array(), $url = '' ) {
+		unset( $parsed_args );
+		if ( null === self::$pin ) {
+			return;
+		}
+		$host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+		if ( '' !== $url && strtolower( self::$pin['host'] ) !== $host ) {
+			return;
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
+		curl_setopt( $handle, CURLOPT_RESOLVE, array( self::curl_resolve_entry( self::$pin['host'], self::$pin['port'], self::$pin['ip'] ) ) );
+		// Never let curl itself follow redirects or switch protocols.
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
+		curl_setopt( $handle, CURLOPT_FOLLOWLOCATION, false );
+		if ( defined( 'CURLOPT_PROTOCOLS' ) && defined( 'CURLPROTO_HTTP' ) && defined( 'CURLPROTO_HTTPS' ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
+			curl_setopt( $handle, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS );
+		}
+	}
+
+	/**
+	 * CURLOPT_RESOLVE entry ("host:port:ip"; IPv6 in brackets).
+	 *
+	 * @param string $host
+	 * @param int    $port
+	 * @param string $ip
+	 * @return string
+	 */
+	public static function curl_resolve_entry( $host, $port, $ip ) {
+		$ip = (string) $ip;
+		if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+			$ip = '[' . $ip . ']';
+		}
+		return (string) $host . ':' . (int) $port . ':' . $ip;
+	}
+
+	/**
+	 * The currently active pin (tests / diagnostics).
+	 *
+	 * @return array|null
+	 */
+	public static function current_pin() {
+		return self::$pin;
+	}
+
+	/**
+	 * Resolve a Location header against the URL it came from.
+	 *
+	 * @param string $location
+	 * @param string $base
+	 * @return string
+	 */
+	public static function absolute_url( $location, $base ) {
+		$location = trim( (string) $location );
+		if ( preg_match( '#^[a-z][a-z0-9+.\-]*:#i', $location ) ) {
+			return $location;
+		}
+		$b      = wp_parse_url( (string) $base );
+		$scheme = isset( $b['scheme'] ) ? $b['scheme'] : 'http';
+		if ( 0 === strpos( $location, '//' ) ) {
+			return $scheme . ':' . $location;
+		}
+		$host = isset( $b['host'] ) ? $b['host'] : '';
+		if ( false !== strpos( $host, ':' ) ) {
+			$host = '[' . trim( $host, '[]' ) . ']';
+		}
+		$origin = $scheme . '://' . $host . ( isset( $b['port'] ) ? ':' . (int) $b['port'] : '' );
+		if ( 0 === strpos( $location, '/' ) ) {
+			return $origin . $location;
+		}
+		$path = isset( $b['path'] ) ? $b['path'] : '/';
+		$dir  = substr( $path, 0, (int) strrpos( $path, '/' ) + 1 );
+		return $origin . ( '' === $dir ? '/' : $dir ) . $location;
+	}
+
+	/**
+	 * Prefer an IPv4 address (most hosts have working v4 egress).
+	 *
+	 * @param string[] $ips
+	 * @return string
+	 */
+	private static function preferred_ip( array $ips ) {
+		foreach ( $ips as $ip ) {
+			if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+				return (string) $ip;
+			}
+		}
+		return (string) reset( $ips );
+	}
+
+	private static function unlink_quietly( $file ) {
+		if ( is_string( $file ) && '' !== $file && file_exists( $file ) ) {
+			wp_delete_file( $file );
+		}
 	}
 }

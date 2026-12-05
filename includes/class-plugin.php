@@ -22,6 +22,7 @@ class AI_Site_Connector_Plugin {
 	}
 
 	private function boot() {
+		add_action( 'init', array( __CLASS__, 'load_textdomain' ) );
 		AI_Site_Connector_Roles::register_hooks();
 		AI_Site_Connector_App_Password_Meta::register_hooks();
 		AI_Site_Connector_App_Password_Resolver::register_hooks();
@@ -107,6 +108,18 @@ class AI_Site_Connector_Plugin {
 		);
 	}
 
+	/**
+	 * Load translations shipped in languages/ (UX-06). The plugin is
+	 * distributed from GitHub, not wordpress.org, so WordPress never
+	 * downloads language packs for it; WP_LANG_DIR/plugins/ still wins
+	 * when a site provides its own .mo there.
+	 *
+	 * @return bool Whether a translation file was loaded.
+	 */
+	public static function load_textdomain() {
+		return load_plugin_textdomain( 'ai-site-connector', false, dirname( plugin_basename( AI_SITE_CONNECTOR_FILE ) ) . '/languages' );
+	}
+
 	public static function activate() {
 		AI_Site_Connector_Roles::ensure_role();
 		AI_Site_Connector_Audit_Log::install_table();
@@ -154,11 +167,17 @@ class AI_Site_Connector_Plugin {
 		return is_ssl() || ( defined( 'FORCE_SSL_ADMIN' ) && FORCE_SSL_ADMIN );
 	}
 
+	/**
+	 * Whether minting an Application Password is allowed on this request.
+	 *
+	 * Plain HTTP is allowed only with the explicit AI_SITE_CONNECTOR_ALLOW_HTTP
+	 * constant. WP_DEBUG is deliberately NOT an opt-in: many production sites
+	 * run with it on, and it says nothing about transport security.
+	 *
+	 * @return bool
+	 */
 	public static function require_https() {
 		if ( self::is_https() ) {
-			return true;
-		}
-		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 			return true;
 		}
 		if ( defined( 'AI_SITE_CONNECTOR_ALLOW_HTTP' ) && AI_SITE_CONNECTOR_ALLOW_HTTP ) {

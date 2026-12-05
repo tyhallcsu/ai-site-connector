@@ -11,6 +11,7 @@
  * License:           MIT
  * License URI:       https://opensource.org/licenses/MIT
  * Text Domain:       ai-site-connector
+ * Domain Path:       /languages
  *
  * Optional wp-config.php constants:
  *   AI_SITE_CONNECTOR_UPDATE_PRERELEASE (bool)

@@ -37,6 +37,9 @@
         ],
         "test": [
             "phpunit --configuration tests/phpunit/phpunit.xml"
+        ],
+        "make-pot": [
+            "bin/make-pot.sh"
         ]
     },
     "config": {

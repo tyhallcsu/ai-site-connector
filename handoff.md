@@ -1,5 +1,48 @@
 # Handoff — AI Site Connector
 
+<!-- autonomous-run:start -->
+## Autonomous run 2026-12-05: P0+P1, then Tier 1-4: COMPLETE (100/100 starred items on main)
+
+**Coordinator:** desktop session. **Dashboard (public):** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY · source `progress.json` + `docs/development/dashboard/`.
+
+### Merged to main (each: `subagent review` pass + CI gate green)
+
+| PR | Lane | Items |
+|---|---|---|
+| #180 | ssrf | SEC-02 SEC-03 SEC-06 SEC-22 SEC-23 |
+| #182 | access | API-01 SEC-04 SEC-07 SEC-09 SEC-16 PERF-02 UX-01 |
+| #185 | admin | UX-02 UX-04 UX-05 UX-12 UX-13 UX-16 UX-17 UX-18 UX-23 UX-28 |
+| #188 | updater | QA-01..03 QA-05 QA-06 DIST-01..04 COMPAT-11 |
+| #186 | mcp | API-02..08 API-11 API-12 API-37 QA-16 |
+| #191 | main hotfix | WP_Mock Patchwork (updater test isolation); API-12 reader vs SEC-04 |
+| #189 | perf (Codex) | PERF-01 PERF-03 PERF-06..09 PERF-11 PERF-12 COMPAT-02 SEC-17 |
+| #181 | webhook | QA-04 UX-03 PERF-05 QA-14 |
+| #184 | auth | SEC-01 SEC-05 SEC-08 SEC-10 SEC-15 QA-12 QA-13 |
+| #190 | formats | UX-06..11 UX-21 UX-31 UX-35 |
+| #187 | compat (Codex) | COMPAT-03..05 COMPAT-07 SEC-14 |
+| #183 | ci (Codex) | COMPAT-01 QA-07..10 DIST-05 API-17 |
+| #193 | surface | API-09 API-10 API-13..15 API-18..22 API-24 PERF-04 PERF-10 DOCS-02 |
+| #195 | main hotfix | PHPStan errors after #193 |
+| #196 | sec31 | SEC-31 (batch route; fixed HTTP 500 on partial batch denial) |
+
+Last verified main: `f3a8327` (#196). Earlier red mains were fixed by #191, #187 and #195.
+
+### Waiting on Tyler
+1. **Release v0.15.0:** PR #194 (version bump, CHANGELOG, readme, release notes; the workflow publishes `.sha256` for both ZIPs). After merge: `git tag v0.15.0 <merge-sha> && git push origin v0.15.0`. I did not merge or tag it, because tagging pushes the update to live sites through the self-updater.
+2. **WordPress.org:** a WP.org build variant exists (#188). Plugin Check is report-only: 15 errors / 27 warnings left, mostly the GitHub updater by design (#183). Decide whether to submit.
+3. `/refresh-client-context` was not run: this repo is public and has no client config.
+4. Primary checkout `main` is 16 commits behind origin (not pulled by this session per worktree rules): `git -C <primary> pull --ff-only`.
+
+### Lessons
+- Lanes tested alone can break main together (#188+#180, #186+#182, #184+#190 on WP 5.6, #193 before PHPStan). Check main CI after every merge.
+- Land one PR at a time once reviewed; `gh pr update-branch` or resolve lanes before re-gating.
+- `subagent` refuses workers when the 1-min load is over 40; other sessions (Next/Playwright/bfs) pushed load to ~200 tonight.
+
+### Remaining roadmap
+77 unstarred items from the review are in `progress.json` / `docs/development/dashboard/BACKLOG.md`.
+
+<!-- autonomous-run:end -->
+
 ## Status 2026-12-04 (session: review + roadmap)
 
 **Owner of this lane:** desktop session in worktree `.claude/worktrees/asc-dashboard`, branch `docs/dev-dashboard-2026-12-05`. No other session or Codex coordinator owns merges here (checked open PRs and `docs/development/OPERATING_BRIEF.md`).

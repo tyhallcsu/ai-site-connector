@@ -163,6 +163,7 @@ class AI_Site_Connector_REST_Controller {
 					'type'       => 'object',
 					'properties' => array(
 						'object'     => array( 'type' => 'boolean' ),
+						'object_global' => array( 'type' => 'boolean', 'default' => false, 'description' => 'Explicitly allow a full object-cache flush, affecting every site sharing the backend.' ),
 						'rocket'     => array( 'type' => 'boolean' ),
 						'litespeed'  => array( 'type' => 'boolean' ),
 						'w3tc'       => array( 'type' => 'boolean' ),
@@ -658,6 +659,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission_callback' => array( __CLASS__, 'auth_admin' ),
 				'args'                => array(
 					'object'     => array( 'type' => 'boolean', 'default' => true ),
+					'object_global' => array( 'type' => 'boolean', 'default' => false ),
 					'rocket'     => array( 'type' => 'boolean', 'default' => true ),
 					'litespeed'  => array( 'type' => 'boolean', 'default' => true ),
 					'w3tc'       => array( 'type' => 'boolean', 'default' => true ),
@@ -1194,6 +1196,7 @@ class AI_Site_Connector_REST_Controller {
 		}
 		$opts = array(
 			'object'     => (bool) $request->get_param( 'object' ),
+			'object_global' => (bool) $request->get_param( 'object_global' ),
 			'rocket'     => (bool) $request->get_param( 'rocket' ),
 			'litespeed'  => (bool) $request->get_param( 'litespeed' ),
 			'w3tc'       => (bool) $request->get_param( 'w3tc' ),

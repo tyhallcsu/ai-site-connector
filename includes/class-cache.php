@@ -26,7 +26,8 @@ class AI_Site_Connector_Cache {
 	 * Run the multi-layer purge. Safe to call from REST, CLI, admin-post.
 	 *
 	 * @param array $opts {
-	 *     @type bool $object  Flush WP object cache (default true).
+	 *     @type bool $object  Clear safe WP object cache scope (default true).
+	 *     @type bool $object_global Explicitly allow a full persistent object-cache flush (default false).
 	 *     @type bool $rocket  Try WP Rocket (default true).
 	 *     @type bool $litespeed Try LiteSpeed (default true).
 	 *     @type bool $w3tc    Try W3 Total Cache (default true).
@@ -40,6 +41,7 @@ class AI_Site_Connector_Cache {
 			$opts,
 			array(
 				'object'     => true,
+				'object_global' => false,
 				'rocket'     => true,
 				'litespeed'  => true,
 				'w3tc'       => true,
@@ -56,18 +58,23 @@ class AI_Site_Connector_Cache {
 		);
 
 		if ( $opts['object'] ) {
-			$ok = false;
-			if ( function_exists( 'wp_cache_flush' ) ) {
-				$ok = (bool) wp_cache_flush();
-			}
-			if ( $ok ) {
-				$report['purged'][] = 'object_cache';
+			$ok    = false;
+			$layer = 'object_cache';
+			if ( true === $opts['object_global'] || ! wp_using_ext_object_cache() ) {
+				$ok = wp_cache_flush();
+			} elseif ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_runtime' ) && function_exists( 'wp_cache_flush_runtime' ) ) {
+				// Core polyfills may flush everything: the feature check is essential.
+				$layer = 'object_cache_runtime';
+				$ok    = wp_cache_flush_runtime();
+				$report['warnings'][] = 'Only runtime object cache was cleared; persistent entries were preserved. Set object_global=true only if flushing every site sharing this cache is intended.';
 			} else {
-				// Built-in WP object cache flush always returns true on a
-				// healthy install; failures here usually mean a persistent
-				// object cache (Redis/Memcached) wasn't reachable.
-				$report['skipped'][] = 'object_cache';
-				$report['warnings'][] = 'wp_cache_flush() returned false — persistent object cache may not be reachable.';
+				$report['warnings'][] = 'Persistent object cache was preserved because a safe runtime flush is unavailable. Set object_global=true only if flushing every site sharing this cache is intended.';
+			}
+			$report[ $ok ? 'purged' : 'skipped' ][] = $layer;
+			if ( ! $ok && empty( $report['warnings'] ) ) {
+				$report['warnings'][] = 'Object cache flush returned false.';
+			} elseif ( ! $ok && 'object_cache_runtime' === $layer ) {
+				$report['warnings'][] = 'Runtime object cache flush returned false.';
 			}
 		} else {
 			$report['skipped'][] = 'object_cache';

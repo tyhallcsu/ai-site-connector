@@ -138,6 +138,8 @@ if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 }
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 	class AI_Site_Connector_Audit_Log {
+		const STATUS_SUCCESS = 'success';
+		const STATUS_INFO = 'info';
 		public static function record( $action, $args = array() ) {}
 		public static function hash_ip( $ip ) { return ''; }
 	}

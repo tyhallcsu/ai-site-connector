@@ -29,28 +29,28 @@
       "what": "Wave 1: Audit webhook hardening + batching (QA-04, UX-03, PERF-05, QA-14)",
       "account": "Claude worker",
       "status": "running",
-      "result": "PR #181: review passed; CI red on WP 5.6/6.5 (cron behaviour) — fix lane asc-webhook-ci running"
+      "result": "PR #181: CI fix pushed; re-running review gate"
     },
     {
       "id": "asc-mcp",
       "what": "Wave 1: MCP protocol compliance (API-02, API-03, API-04, API-05, API-06, API-11, API-12, API-07, API-08, API-37, QA-16)",
       "account": "Claude worker",
       "status": "running",
-      "result": ""
+      "result": "PR #186 in review gate"
     },
     {
       "id": "asc-updater",
       "what": "Wave 1: Updater integrity + readme/WP.org (QA-02, QA-01, QA-03, QA-05, QA-06, DIST-02, DIST-03, COMPAT-11, DIST-01, DIST-04)",
       "account": "Claude worker",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #188 merged (f4e08cd), 10/10 done"
     },
     {
       "id": "asc-perf",
       "what": "Wave 1: Hot-path perf + audit log (PERF-01, PERF-08, PERF-06, COMPAT-02, PERF-12, SEC-17, PERF-09, PERF-11, PERF-03, PERF-07)",
       "account": "Codex",
       "status": "running",
-      "result": ""
+      "result": "PR #189 in review gate"
     },
     {
       "id": "asc-ci",
@@ -64,7 +64,7 @@
       "what": "Wave 1: Cache adapters + host compat (COMPAT-04, COMPAT-03, COMPAT-05, SEC-14, COMPAT-07)",
       "account": "Codex",
       "status": "running",
-      "result": ""
+      "result": "PR #187 in review gate"
     },
     {
       "id": "asc-admin",
@@ -113,6 +113,11 @@
       "id": "Q6",
       "q": "Worker-account emails reached the PR #178 branch commits before the reviewer caught them. main is clean (squash-merge); the old commits stay visible under the closed PR. Leave as is?",
       "suggest": "Leave it. They are your own work addresses, and purging PR refs needs GitHub support."
+    },
+    {
+      "id": "Q7",
+      "q": "The updater now requires a published .sha256 beside each release ZIP (QA-01). No release is tagged during this run. When you cut the next release, confirm the release workflow attaches the .sha256.",
+      "suggest": "I prepare a release PR at the end; you tag it."
     }
   ],
   "review_summaries": {
@@ -222,7 +227,7 @@
       "value": 5,
       "evidence": "includes/class-updater.php:696-698 falls back to zipball_url, so the unbuilt repo (tests/, bin/, docs/development/, handoff.md) gets installed",
       "why": "A release whose asset upload failed would push dev and test files to production sites.",
-      "status": "running",
+      "status": "done",
       "rank": 7,
       "score": 60,
       "star": true,
@@ -342,7 +347,7 @@
       "value": 5,
       "evidence": "readme.txt:13-37 still describes only v0.1 credential features; no MCP, inventory, audits, content update, cache purge",
       "why": "The directory and Installed Plugins 'View details' pages undersell the plugin and mislead users about what it can change.",
-      "status": "running",
+      "status": "done",
       "rank": 15,
       "score": 55,
       "star": true,
@@ -357,7 +362,7 @@
       "value": 5,
       "evidence": "includes/class-updater.php:683-713 picks the asset URL with no checksum; .github/workflows/release-zip.yml publishes a .zip.sha256 that nothing reads",
       "why": "Integrity of the self-update depends only on TLS to GitHub; the checksum the release already publishes is never used.",
-      "status": "running",
+      "status": "done",
       "rank": 16,
       "score": 55,
       "star": true,
@@ -372,7 +377,7 @@
       "value": 5,
       "evidence": "includes/class-updater.php:210-211,738-740 read readme_field() from the installed readme.txt (AI_SITE_CONNECTOR_DIR)",
       "why": "If a release raises Requires PHP, WordPress's PHP-compat check sees the old value and offers the update to sites that will fatal.",
-      "status": "running",
+      "status": "done",
       "rank": 17,
       "score": 55,
       "star": true,
@@ -387,7 +392,7 @@
       "value": 5,
       "evidence": "tests/ has no direct test of parse_release, is_valid_version, ASSET_PATTERN, rate-limit or error TTL (only plugin row meta in tests/integration/test-plugins-screen.php)",
       "why": "The updater is the remote-code path on every install, and its parsing and error caching are untested.",
-      "status": "running",
+      "status": "done",
       "rank": 18,
       "score": 55,
       "star": true,
@@ -447,7 +452,7 @@
       "value": 4,
       "evidence": "readme.txt:21 says 'external services are NOT required' while the updater calls api.github.com daily (class-updater.php:606)",
       "why": "WP.org guideline 7 requires disclosing every remote call, including what is sent and links to the services' terms.",
-      "status": "running",
+      "status": "done",
       "rank": 22,
       "score": 54,
       "star": true,
@@ -537,7 +542,7 @@
       "value": 4,
       "evidence": "includes/class-updater.php pre_set_site_transient_update_plugins hook (:54); class-backup-manager.php",
       "why": "Directory guideline 8 forbids plugins that update themselves outside WordPress.org; a build flag or a separate ZIP is needed before submission.",
-      "status": "running",
+      "status": "done",
       "rank": 28,
       "score": 49,
       "star": true,
@@ -567,7 +572,7 @@
       "value": 4,
       "evidence": "tests/zip-upgrade-smoke.sh:129 upgrades with `wp plugin update`, not handle_run_update; class-updater.php:487-539 reactivation is only covered for multisite",
       "why": "The fix for #44 (plugin left deactivated after self-update) has no single-site regression test.",
-      "status": "running",
+      "status": "done",
       "rank": 30,
       "score": 49,
       "star": true,
@@ -1332,7 +1337,7 @@
       "value": 3,
       "evidence": "includes/class-updater.php:611 'user-agent' => '...; ' . home_url('/')",
       "why": "It leaks the site's identity to a third party without disclosure; drop the URL or make it opt-in.",
-      "status": "running",
+      "status": "done",
       "rank": 81,
       "score": 33,
       "star": true,
@@ -1347,7 +1352,7 @@
       "value": 3,
       "evidence": "readme.txt:3 lists 6 tags; changelog runs from :39 to :190",
       "why": "Plugin Check flags more than 5 tags; WP.org recommends a short changelog in readme.txt that links to CHANGELOG.md.",
-      "status": "running",
+      "status": "done",
       "rank": 82,
       "score": 33,
       "star": true,
@@ -2747,6 +2752,11 @@
       "when": "2026-12-05",
       "what": "PR #185 merged: expiry in site timezone, API Explorer confirms writes and fills regex routes, wizard/onboarding fixes, rotate pre-flight, no GitHub call on Overview render, credentials show scopes/IP/expiry (UX-02, UX-04, UX-05, UX-12, UX-13, UX-16, UX-17, UX-18, UX-23, UX-28).",
       "evidence": "merge 2599989 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #188 merged: updater verifies ZIP sha256, refuses zipball fallback and off-repo URLs, uses the new release's requirements, no site URL sent to GitHub; WP.org build variant; readme rewrite + External services (QA-01, QA-02, QA-03, QA-05, QA-06, DIST-01..04, COMPAT-11).",
+      "evidence": "merge f4e08cd on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

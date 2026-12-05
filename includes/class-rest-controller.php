@@ -169,7 +169,8 @@ class AI_Site_Connector_REST_Controller {
 	 * medium, high, destructive}, read_only, supports_dry_run, input_schema,
 	 * output_schema. Optional:
 	 *  - extra_permissions: further tool permissions the route also checks.
-	 *  - mcp: { name, title, description (default: description),
+	 *  - title: short summary (OpenAPI); defaults to mcp.title.
+ *  - mcp: { name, title, description (default: description),
 	 *          input_schema (default: input_schema), path_args
 	 *          ({ path variable: MCP argument }) }.
 	 *  - cli: the `wp ai-connector` subcommand backed by the same service.
@@ -357,6 +358,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'export_media_manifest',
+				'title'            => 'Media manifest',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/export/media-manifest',
@@ -400,6 +402,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'export_page_content',
+				'title'            => 'Export one post or page',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/export/page/<id>',
@@ -418,6 +421,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'export_site_manifest',
+				'title'            => 'Site manifest overview',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/export/site-manifest',

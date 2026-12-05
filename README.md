@@ -337,7 +337,7 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | Endpoint                                  | Auth                                              | Returns |
 | ----------------------------------------- | ------------------------------------------------- | ------- |
 | `POST /mcp`                               | Authenticated; per-tool permission gates apply (incl. `write_content` for `wp_create_post` / `wp_update_post`) | JSON-RPC 2.0 MCP transport (`initialize`, `tools/list`, `tools/call`, `ping`). Disable with `define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true )`. See [`examples/mcp-server/`](examples/mcp-server/) for the bundled stdio adapter. |
-| `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry. 1-hour cache, busted on plugin version change. |
+| `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry: GET arguments are query parameters, POST arguments a JSON `requestBody`; every operation has an `operationId` (the tools-catalog name, e.g. `update_content`), a summary, a 200 schema for catalog tools and shared 400/401/403/404/429/503 responses. 1-hour cache, busted on plugin version change. |
 | `GET /connection-pack/<token>`            | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first read). |
 
 A separate public discovery file is served at `/.well-known/ai-site-connector.json` — see [docs/DISCOVERY.md](docs/DISCOVERY.md). The OpenAPI spec is the source of truth for shapes.

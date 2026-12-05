@@ -1,0 +1,312 @@
+<?php
+/**
+ * Site-wide search and replace in post titles, excerpts and content (FEAT-06).
+ *
+ * Safety model:
+ *  - Dry-run by default, and mandatory: a real run must pass the plan_token
+ *    of a dry run with the same arguments. The token covers the matched
+ *    posts and their modification times, so if anything changed since the
+ *    preview the real run is refused (asc_plan_changed) and must be
+ *    previewed again.
+ *  - Each post goes through AI_Site_Connector_Content_Update::update():
+ *    the same validation, per-post edit_post check, kses guard, snapshot
+ *    and rollback as wp_update_content. Every changed post gets its own
+ *    snapshot_id for wp_rollback_content.
+ *  - Bounded: at most MAX_LIMIT posts per call, paged by after_id. Only
+ *    post_title, post_excerpt and post_content are searched and changed:
+ *    never post meta, options or serialized data.
+ *  - Real writes need the write_content tool permission.
+ *
+ * @package AI_Site_Connector
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class AI_Site_Connector_Content_Search_Replace {
+
+	const FIELDS        = array( 'title', 'excerpt', 'content' );
+	const COLUMNS       = array(
+		'title'   => 'post_title',
+		'excerpt' => 'post_excerpt',
+		'content' => 'post_content',
+	);
+	const MIN_SEARCH    = 3;
+	const MAX_STRING    = 1000;
+	const MAX_LIMIT     = 50;
+	const DEFAULT_LIMIT = 20;
+
+	/**
+	 * Preview (default) or apply a search and replace.
+	 *
+	 * @param array $args {
+	 *     @type string          $search         Text to find (case-sensitive by default).
+	 *     @type string          $replace        Replacement ('' removes).
+	 *     @type string[]|string $fields         title, excerpt, content (default all).
+	 *     @type string[]|string $post_types     Default: every type wp_update_content may change.
+	 *     @type string[]|string $statuses       Default: draft, pending, publish, private, future.
+	 *     @type bool            $case_sensitive Default true.
+	 *     @type int             $limit          Posts per call (1-50, default 20).
+	 *     @type int             $after_id       Resume after this post ID.
+	 *     @type bool            $dry_run        Default true.
+	 *     @type string          $plan_token     From the dry run; required to apply.
+	 *     @type bool            $text_diff      Dry runs: add a unified diff of each content change.
+	 * }
+	 * @return array|WP_Error
+	 */
+	public static function run( array $args ) {
+		$opts = self::normalise( $args );
+		if ( is_wp_error( $opts ) ) {
+			return $opts;
+		}
+		$dry_run = rest_sanitize_boolean( isset( $args['dry_run'] ) ? $args['dry_run'] : true );
+
+		$ids      = self::find( $opts );
+		$has_more = count( $ids ) > $opts['limit'];
+		$ids      = array_slice( $ids, 0, $opts['limit'] );
+		$items    = array();
+		$skipped  = array();
+		foreach ( $ids as $id ) {
+			$post = get_post( (int) $id );
+			if ( ! $post ) {
+				continue;
+			}
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+				$skipped[] = array(
+					'post_id' => (int) $post->ID,
+					'reason'  => 'forbidden',
+				);
+				continue;
+			}
+			$changes     = array();
+			$occurrences = 0;
+			$current     = array();
+			foreach ( $opts['fields'] as $field ) {
+				$col               = self::COLUMNS[ $field ];
+				$current[ $field ] = (string) $post->$col;
+				$n   = 0;
+				$new = $opts['case_sensitive']
+					? str_replace( $opts['search'], $opts['replace'], (string) $post->$col, $n )
+					: str_ireplace( $opts['search'], $opts['replace'], (string) $post->$col, $n );
+				if ( $n > 0 ) {
+					$changes[ $field ] = $new;
+					$occurrences      += $n;
+				}
+			}
+			if ( ! $changes ) {
+				continue; // Matched only through the database collation.
+			}
+			$items[] = array(
+				'post_id'      => (int) $post->ID,
+				'post_type'    => $post->post_type,
+				'status'       => $post->post_status,
+				'title'        => $post->post_title,
+				'fields'       => array_keys( $changes ),
+				'occurrences'  => $occurrences,
+				'modified_gmt' => (string) $post->post_modified_gmt,
+				'source_hash'  => hash( 'sha256', (string) wp_json_encode( $current ) ),
+				'changes'      => $changes,
+			);
+		}
+
+		$token  = self::token( $opts, $items );
+		$result = array(
+			'dry_run'       => $dry_run,
+			'applied'       => false,
+			'search'        => $opts['search'],
+			'replace'       => $opts['replace'],
+			'fields'        => $opts['fields'],
+			'matched'       => count( $items ),
+			'occurrences'   => array_sum( wp_list_pluck( $items, 'occurrences' ) ),
+			'items'         => array(),
+			'skipped'       => $skipped,
+			'has_more'      => $has_more,
+			'next_after_id' => $has_more && $ids ? (int) end( $ids ) : null,
+			'plan_token'    => '',
+		);
+
+		if ( $dry_run ) {
+			foreach ( $items as $item ) {
+				$res = AI_Site_Connector_Content_Update::update(
+					$item['post_id'],
+					$item['changes'],
+					array(
+						'dry_run'   => true,
+						'text_diff' => ! empty( $args['text_diff'] ),
+					)
+				);
+				$result['items'][] = self::item( $item, $res );
+			}
+			$result['plan_token'] = $items ? $token : '';
+			$result['reason']     = $items ? 'dry_run' : 'no_matches';
+			return $result;
+		}
+
+		$given = isset( $args['plan_token'] ) ? (string) $args['plan_token'] : '';
+		if ( '' === $given ) {
+			return self::error( 'asc_plan_token_required', 'Run a dry run first and pass its plan_token with dry_run=false.', 400 );
+		}
+		if ( ! hash_equals( $token, $given ) ) {
+			return self::error( 'asc_plan_changed', 'The matching posts changed since the dry run (or the arguments differ). Run the dry run again and review it.', 409 );
+		}
+		$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT );
+		if ( is_wp_error( $gate ) ) {
+			return $gate;
+		}
+		$changed = 0;
+		foreach ( $items as $item ) {
+			$res = AI_Site_Connector_Content_Update::update(
+				$item['post_id'],
+				$item['changes'],
+				array(
+					'dry_run'               => false,
+					'expected_modified_gmt' => $item['modified_gmt'],
+				)
+			);
+			$row               = self::item( $item, $res );
+			$changed          += ! empty( $row['applied'] ) ? 1 : 0;
+			$result['items'][] = $row;
+		}
+		$result['applied'] = $changed > 0;
+		$result['changed'] = $changed;
+		$result['reason']  = count( $items ) === $changed ? 'ok' : ( $changed ? 'partial' : 'none_applied' );
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'content_search_replace',
+				array(
+					'tool'    => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+					'message' => sprintf( 'Search and replace changed %d of %d post(s) (%s); each has its own snapshot.', $changed, count( $items ), implode( ',', $opts['fields'] ) ),
+				)
+			);
+		}
+		return $result;
+	}
+
+	/**
+	 * Response row for one post: the update result without the new values.
+	 */
+	private static function item( array $item, $res ) {
+		unset( $item['changes'], $item['modified_gmt'], $item['source_hash'] );
+		if ( is_wp_error( $res ) ) {
+			$item['applied'] = false;
+			$item['error']   = array(
+				'code'    => $res->get_error_code(),
+				'message' => $res->get_error_message(),
+			);
+			return $item;
+		}
+		$item['applied']     = ! empty( $res['applied'] );
+		$item['reason']      = (string) $res['reason'];
+		$item['diff']        = $res['diff'];
+		$item['snapshot_id'] = (string) $res['snapshot_id'];
+		return $item;
+	}
+
+	/**
+	 * Validate and normalise arguments.
+	 *
+	 * @return array|WP_Error
+	 */
+	private static function normalise( array $args ) {
+		$search  = isset( $args['search'] ) ? $args['search'] : null;
+		$replace = isset( $args['replace'] ) ? $args['replace'] : null;
+		if ( ! is_string( $search ) || strlen( $search ) < self::MIN_SEARCH || strlen( $search ) > self::MAX_STRING ) {
+			return self::error( 'asc_invalid_search', sprintf( 'search must be a string of %d to %d bytes.', self::MIN_SEARCH, self::MAX_STRING ), 400 );
+		}
+		if ( ! is_string( $replace ) || strlen( $replace ) > self::MAX_STRING ) {
+			return self::error( 'asc_invalid_replace', sprintf( 'replace must be a string of at most %d bytes (empty removes the text).', self::MAX_STRING ), 400 );
+		}
+		if ( $search === $replace ) {
+			return self::error( 'asc_invalid_replace', 'replace is the same as search.', 400 );
+		}
+		$fields = self::list_arg( isset( $args['fields'] ) ? $args['fields'] : array(), self::FIELDS );
+		$types  = self::list_arg( isset( $args['post_types'] ) ? $args['post_types'] : array(), AI_Site_Connector_Content_Update::writable_post_types() );
+		$status = self::list_arg( isset( $args['statuses'] ) ? $args['statuses'] : array(), AI_Site_Connector_Content_Update::CORE_STATUSES );
+		foreach ( array(
+			'fields'     => $fields,
+			'post_types' => $types,
+			'statuses'   => $status,
+		) as $name => $list ) {
+			if ( is_wp_error( $list ) ) {
+				return self::error( 'asc_invalid_' . $name, sprintf( '%s: %s', $name, $list->get_error_message() ), 400 );
+			}
+		}
+		$limit = isset( $args['limit'] ) ? (int) $args['limit'] : self::DEFAULT_LIMIT;
+		return array(
+			'search'         => $search,
+			'replace'        => $replace,
+			'fields'         => $fields,
+			'post_types'     => $types,
+			'statuses'       => $status,
+			'case_sensitive' => isset( $args['case_sensitive'] ) ? rest_sanitize_boolean( $args['case_sensitive'] ) : true,
+			'limit'          => max( 1, min( self::MAX_LIMIT, $limit ) ),
+			'after_id'       => max( 0, isset( $args['after_id'] ) ? (int) $args['after_id'] : 0 ),
+		);
+	}
+
+	/**
+	 * A list argument (array or comma-separated string) restricted to $allowed;
+	 * empty means all of $allowed. Returned in $allowed order.
+	 *
+	 * @return string[]|WP_Error
+	 */
+	private static function list_arg( $value, array $allowed ) {
+		if ( is_string( $value ) ) {
+			$value = '' === trim( $value ) ? array() : array_map( 'trim', explode( ',', $value ) );
+		}
+		if ( ! is_array( $value ) ) {
+			return new WP_Error( 'invalid', 'must be a list.' );
+		}
+		$value = array_values( array_filter( array_map( 'strval', $value ), 'strlen' ) );
+		if ( ! $value ) {
+			return array_values( $allowed );
+		}
+		$bad = array_diff( $value, $allowed );
+		if ( $bad ) {
+			return new WP_Error( 'invalid', sprintf( 'not allowed: %s (allowed: %s).', implode( ', ', $bad ), implode( ', ', $allowed ) ) );
+		}
+		return array_values( array_intersect( $allowed, $value ) );
+	}
+
+	/**
+	 * Candidate post IDs (limit + 1, to tell whether more remain). The LIKE
+	 * pre-filter follows the column collation; exact matching is in PHP.
+	 *
+	 * @return int[]
+	 */
+	private static function find( array $opts ) {
+		global $wpdb;
+		$like   = '%' . $wpdb->esc_like( $opts['search'] ) . '%';
+		$where  = array();
+		$params = array();
+		foreach ( $opts['fields'] as $field ) {
+			$where[]  = self::COLUMNS[ $field ] . ' LIKE %s';
+			$params[] = $like;
+		}
+		$types  = implode( ',', array_fill( 0, count( $opts['post_types'] ), '%s' ) );
+		$status = implode( ',', array_fill( 0, count( $opts['statuses'] ), '%s' ) );
+		$sql    = "SELECT ID FROM {$wpdb->posts} WHERE post_type IN ({$types}) AND post_status IN ({$status}) AND ID > %d AND (" . implode( ' OR ', $where ) . ') ORDER BY ID ASC LIMIT %d';
+		$params = array_merge( $opts['post_types'], $opts['statuses'], array( $opts['after_id'] ), $params, array( $opts['limit'] + 1 ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Placeholders only; columns come from a fixed map.
+		$ids = $wpdb->get_col( $wpdb->prepare( $sql, $params ) );
+		return array_map( 'intval', (array) $ids );
+	}
+
+	/**
+	 * Binds a real run to the dry run: same user, arguments, posts, post
+	 * versions and searched field values.
+	 */
+	private static function token( array $opts, array $items ) {
+		$posts = array();
+		foreach ( $items as $item ) {
+			$posts[] = array( $item['post_id'], $item['modified_gmt'], $item['source_hash'] );
+		}
+		$data = wp_json_encode( array( get_current_user_id(), $opts, $posts ) );
+		return hash_hmac( 'sha256', (string) $data, wp_salt( 'nonce' ) );
+	}
+
+	private static function error( $code, $message, $status ) {
+		return new WP_Error( $code, $message, array( 'status' => $status ) );
+	}
+}

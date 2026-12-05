@@ -782,6 +782,88 @@ class AI_Site_Connector_REST_Controller {
 				'cli'              => 'rollback-content',
 			),
 			array(
+				'name'              => 'trash_content',
+				'permission'        => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+				'extra_permissions' => array( AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION ),
+				'method'            => 'POST',
+				'route'             => '/content/trash',
+				'description'       => 'Move one post to the trash, or restore it from the trash with its previous status. DRY-RUN BY DEFAULT. Trashing needs dry_run=false plus the write_content and destructive_operations permissions (restoring needs write_content). Never deletes permanently: refused when the site has the trash disabled, and for the front page, posts page and privacy policy page.',
+				'risk_level'        => 'destructive',
+				'read_only'         => false,
+				'supports_dry_run'  => true,
+				'input_schema'      => array(
+					'type'       => 'object',
+					'required'   => array( 'post_id' ),
+					'properties' => array(
+						'post_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+						'action'  => array(
+							'type'    => 'string',
+							'enum'    => AI_Site_Connector_Content_Trash::ACTIONS,
+							'default' => 'trash',
+						),
+						'dry_run' => array( 'type' => 'boolean', 'default' => true ),
+					),
+				),
+				'output_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'applied'      => array( 'type' => 'boolean' ),
+						'reason'       => array( 'type' => 'string' ),
+						'status_after' => array( 'type' => 'string' ),
+						'warnings'     => array( 'type' => 'array' ),
+					),
+				),
+				'mcp'               => array(
+					'name'        => 'wp_trash_content',
+					'title'       => 'Trash or restore content (dry run by default)',
+					'description' => 'Move one post or page to the trash (action=trash, default) or bring it back (action=restore, with the status it had before). DRY-RUN BY DEFAULT: returns what would happen plus warnings (published URL goes 404, child pages). Set dry_run=false to apply; trashing needs the write_content and destructive_operations permissions, restoring needs write_content. Never deletes permanently; refused for the front page, posts page and privacy policy page, and when the site has the trash disabled.',
+				),
+				'cli'               => 'trash-content',
+			),
+			array(
+				'name'             => 'search_replace_content',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+				'method'           => 'POST',
+				'route'            => '/content/search-replace',
+				'description'      => 'Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.',
+				'risk_level'       => 'high',
+				'read_only'        => false,
+				'supports_dry_run' => true,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'search', 'replace' ),
+					'properties' => array(
+						'search'         => array( 'type' => 'string', 'minLength' => AI_Site_Connector_Content_Search_Replace::MIN_SEARCH, 'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING ),
+						'replace'        => array( 'type' => 'string', 'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING ),
+						'fields'         => array( 'type' => 'string' ),
+						'post_types'     => array( 'type' => 'string' ),
+						'statuses'       => array( 'type' => 'string' ),
+						'case_sensitive' => array( 'type' => 'boolean', 'default' => true ),
+						'limit'          => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Content_Search_Replace::MAX_LIMIT ),
+						'after_id'       => array( 'type' => 'integer', 'minimum' => 0 ),
+						'dry_run'        => array( 'type' => 'boolean', 'default' => true ),
+						'plan_token'     => array( 'type' => 'string' ),
+						'text_diff'      => array( 'type' => 'boolean' ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'applied'       => array( 'type' => 'boolean' ),
+						'matched'       => array( 'type' => 'integer' ),
+						'items'         => array( 'type' => 'array' ),
+						'plan_token'    => array( 'type' => 'string' ),
+						'next_after_id' => array( 'type' => array( 'integer', 'null' ) ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_search_replace_content',
+					'title'       => 'Search and replace content (dry run first)',
+					'description' => 'Find and replace text across post titles, excerpts and content (e.g. a domain move or brand rename). Required: search (3-1000 chars), replace (may be empty). Optional: fields (comma-separated: title,excerpt,content; default all), post_types and statuses (comma-separated; default all editable), case_sensitive (default true), limit (1-50 posts, default 20), after_id (next page: pass next_after_id), text_diff (dry runs: unified diff per post). ALWAYS DRY RUN FIRST (the default): review each post\'s diff, then repeat with the same arguments plus dry_run=false and the returned plan_token; it is refused if anything changed since. Needs the write_content permission to apply. Each changed post returns a snapshot_id for wp_rollback_content. Never touches post meta, options or serialized data.',
+				),
+				'cli'              => 'search-replace',
+			),
+			array(
 				'name'             => 'mcp_self_test',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
 				'method'           => 'GET',
@@ -1339,6 +1421,94 @@ class AI_Site_Connector_REST_Controller {
 					'dry_run'     => array(
 						'type'    => 'boolean',
 						'default' => true,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/content/trash',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_content_trash' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'post_id' => array(
+						'type'     => 'integer',
+						'required' => true,
+						'minimum'  => 1,
+					),
+					'action'  => array(
+						'type'    => 'string',
+						'enum'    => AI_Site_Connector_Content_Trash::ACTIONS,
+						'default' => 'trash',
+					),
+					'dry_run' => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/content/search-replace',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_content_search_replace' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'search'         => array(
+						'type'      => 'string',
+						'required'  => true,
+						'minLength' => AI_Site_Connector_Content_Search_Replace::MIN_SEARCH,
+						'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING,
+					),
+					'replace'        => array(
+						'type'      => 'string',
+						'required'  => true,
+						'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING,
+					),
+					'fields'         => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'post_types'     => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'statuses'       => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'case_sensitive' => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+					'limit'          => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => AI_Site_Connector_Content_Search_Replace::MAX_LIMIT,
+						'default' => AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
+					),
+					'after_id'       => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
+					),
+					'dry_run'        => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+					'plan_token'     => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'text_diff'      => array(
+						'type'    => 'boolean',
+						'default' => false,
 					),
 				),
 			)
@@ -2032,6 +2202,32 @@ class AI_Site_Connector_REST_Controller {
 			(string) $request->get_param( 'snapshot_id' ),
 			(bool) $request->get_param( 'dry_run' )
 		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_content_trash( WP_REST_Request $request ) {
+		// Tool permissions for real changes are enforced inside the service,
+		// so dry runs stay available to editors.
+		$res = AI_Site_Connector_Content_Trash::run(
+			(int) $request->get_param( 'post_id' ),
+			(string) $request->get_param( 'action' ),
+			(bool) $request->get_param( 'dry_run' )
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_content_search_replace( WP_REST_Request $request ) {
+		$args = array();
+		foreach ( array( 'search', 'replace', 'fields', 'post_types', 'statuses', 'plan_token' ) as $key ) {
+			$args[ $key ] = (string) $request->get_param( $key );
+		}
+		foreach ( array( 'limit', 'after_id' ) as $key ) {
+			$args[ $key ] = (int) $request->get_param( $key );
+		}
+		foreach ( array( 'case_sensitive', 'dry_run', 'text_diff' ) as $key ) {
+			$args[ $key ] = (bool) $request->get_param( $key );
+		}
+		$res = AI_Site_Connector_Content_Search_Replace::run( $args );
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 

@@ -75,6 +75,16 @@ class AI_Site_Connector_Access_Preview {
 			'rollback_content'       => $content,
 			'export_page_content'    => array( 'object' => 'edit_post' ),
 			'list_content_snapshots' => array( 'object' => 'content' ),
+			// Dry runs need no tool permission; applying needs these.
+			'trash_content'          => array(
+				'tools'       => array(),
+				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT, AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION ),
+				'object'      => 'edit_post',
+			),
+			'search_replace_content' => array(
+				'tools'       => array(),
+				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
+			),
 		);
 
 		$ops = array();

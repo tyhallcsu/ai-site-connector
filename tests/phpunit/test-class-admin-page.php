@@ -14,7 +14,69 @@ class AdminPageTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-secret-box.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+	}
+
+	/**
+	 * UX-19 / SEC-11: the flash that carries a new connection pack across
+	 * the admin-post redirect stores it encrypted, and the next page load
+	 * still gets the pack back.
+	 */
+	public function test_flash_stores_the_connection_pack_encrypted(): void {
+		WP_Mock::userFunction( 'wp_salt', array( 'return' => 'TEST_FAKE_SALT' ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		$stored = null;
+		WP_Mock::userFunction(
+			'set_transient',
+			array(
+				'times'  => 1,
+				'return' => function ( $key, $value, $ttl ) use ( &$stored ) {
+					$this->assertSame( 'ai_site_connector_flash_7', $key );
+					$this->assertSame( 60, $ttl );
+					$stored = $value;
+					return true;
+				},
+			)
+		);
+		$extra = array(
+			'connection_pack' => array( 'application_password' => 'TEST_FAKE_KEY' ),
+			'download_url'    => 'https://example.com/wp-json/x/TESTFAKETOKEN',
+		);
+		\AI_Site_Connector_Admin_Page::flash_public( 'Generated.', 'success', $extra );
+		$this->assertIsArray( $stored );
+		$this->assertArrayNotHasKey( 'extra', $stored );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', serialize( $stored ) );
+		$this->assertStringNotContainsString( 'TESTFAKETOKEN', serialize( $stored ) );
+
+		WP_Mock::userFunction( 'get_transient', array( 'return' => $stored ) );
+		WP_Mock::userFunction( 'delete_transient', array( 'times' => 1, 'return' => true ) );
+		$flash = \AI_Site_Connector_Admin_Page::consume_flash_public();
+		$this->assertSame( 'Generated.', $flash['msg'] );
+		$this->assertSame( $extra, $flash['extra'] );
+	}
+
+	public function test_flash_from_another_user_does_not_decrypt(): void {
+		WP_Mock::userFunction( 'wp_salt', array( 'return' => 'TEST_FAKE_SALT' ) );
+		$sealed = \AI_Site_Connector_Secret_Box::seal( array( 'connection_pack' => array( 'application_password' => 'TEST_FAKE_KEY' ) ), 'admin-flash|8' );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		WP_Mock::userFunction( 'get_transient', array( 'return' => array( 'msg' => 'm', 'type' => 'success', 'extra_sealed' => $sealed ) ) );
+		WP_Mock::userFunction( 'delete_transient', array( 'return' => true ) );
+		$flash = \AI_Site_Connector_Admin_Page::consume_flash_public();
+		$this->assertSame( array( 'secrets_withheld' => true ), $flash['extra'] );
+	}
+
+	public function test_flash_without_extras_stores_no_extra_key(): void {
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		WP_Mock::userFunction(
+			'set_transient',
+			array(
+				'times' => 1,
+				'args'  => array( 'ai_site_connector_flash_7', array( 'msg' => 'Saved.', 'type' => 'success' ), 60 ),
+			)
+		);
+		\AI_Site_Connector_Admin_Page::flash_public( 'Saved.' );
+		$this->assertTrue( true );
 	}
 
 	protected function tearDown(): void {

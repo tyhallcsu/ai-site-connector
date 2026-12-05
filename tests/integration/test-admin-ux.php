@@ -223,3 +223,24 @@ asc_it(
 		asc_assert( false !== strpos( $html, 'Expires soon' ), 'expiring password not flagged' );
 	}
 );
+
+asc_it(
+	'admin ux: the connection-pack flash is stored encrypted and still renders once (UX-19, SEC-11)',
+	function () {
+		$key   = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+		$extra = array(
+			'connection_pack' => array(
+				'username'             => 'asc_it_flash_user',
+				'application_password' => 'TEST_FAKE_KEY',
+			),
+		);
+		AI_Site_Connector_Admin_Page::flash_public( 'Application Password generated.', 'success', $extra );
+		$stored = get_transient( $key );
+		asc_assert( is_array( $stored ) && ! isset( $stored['extra'] ) && ! empty( $stored['extra_sealed'] ), 'flash extras are not sealed' );
+		asc_assert( false === strpos( serialize( $stored ), 'TEST_FAKE_KEY' ), 'plaintext password in the flash transient' );
+
+		$html = asc_it_render_admin_tab( 'docs' );
+		asc_assert( false !== strpos( $html, 'TEST_FAKE_KEY' ), 'pack not rendered after the redirect' );
+		asc_assert( false === get_transient( $key ), 'flash survived its first render' );
+	}
+);

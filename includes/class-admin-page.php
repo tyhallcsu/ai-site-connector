@@ -136,26 +136,81 @@ class AI_Site_Connector_Admin_Page {
 		<?php
 	}
 
+	/** Flash extras that carry a credential or the link that releases one. */
+	const FLASH_SECRET_EXTRAS = array( 'connection_pack', 'download_url' );
+
+	/**
+	 * Store a notice for the next page load of the current user.
+	 *
+	 * Extras go into the transient encrypted (UX-19, SEC-11): after a
+	 * password is generated they hold the plaintext Application Password
+	 * and its one-time download link, and transients land in wp_options or
+	 * a persistent object cache. If encryption is unavailable the secret
+	 * extras are dropped and the notice says so; nothing is stored in the
+	 * clear.
+	 *
+	 * @param string $msg   Message.
+	 * @param string $type  'success' or 'error'.
+	 * @param array  $extra Extra render data.
+	 */
 	private static function flash( $msg, $type = 'success', $extra = array() ) {
-		set_transient(
-			self::FLASH_OPTION . '_' . get_current_user_id(),
-			array(
-				'msg'   => (string) $msg,
-				'type'  => (string) $type,
-				'extra' => $extra,
-			),
-			60
+		$data = array(
+			'msg'  => (string) $msg,
+			'type' => (string) $type,
 		);
+		$extra = is_array( $extra ) ? $extra : array();
+		if ( $extra ) {
+			$sealed = AI_Site_Connector_Secret_Box::seal( $extra, self::flash_context() );
+			if ( '' !== $sealed ) {
+				$data['extra_sealed'] = $sealed;
+			} else {
+				$dropped = array_intersect( self::FLASH_SECRET_EXTRAS, array_keys( $extra ) );
+				foreach ( $dropped as $secret_key ) {
+					unset( $extra[ $secret_key ] );
+				}
+				if ( $dropped ) {
+					$extra['secrets_withheld'] = true;
+				}
+				$data['extra'] = $extra;
+			}
+		}
+		set_transient( self::FLASH_OPTION . '_' . get_current_user_id(), $data, 60 );
 	}
 
+	/**
+	 * Secret_Box context for the current user's flash.
+	 *
+	 * @return string
+	 */
+	private static function flash_context() {
+		return 'admin-flash|' . get_current_user_id();
+	}
+
+	/**
+	 * Read and delete the current user's flash, decrypting its extras.
+	 *
+	 * @return array|null {msg, type, extra} or null.
+	 */
 	private static function consume_flash() {
 		$key  = self::FLASH_OPTION . '_' . get_current_user_id();
 		$data = get_transient( $key );
-		if ( $data ) {
-			delete_transient( $key );
-			return $data;
+		if ( ! $data ) {
+			return null;
 		}
-		return null;
+		delete_transient( $key );
+		if ( ! is_array( $data ) ) {
+			return null;
+		}
+		$extra = isset( $data['extra'] ) && is_array( $data['extra'] ) ? $data['extra'] : array();
+		if ( isset( $data['extra_sealed'] ) ) {
+			$opened = AI_Site_Connector_Secret_Box::open( $data['extra_sealed'], self::flash_context() );
+			$extra  = is_array( $opened ) ? $opened : array( 'secrets_withheld' => true );
+		}
+		return array(
+			'msg'   => isset( $data['msg'] ) ? (string) $data['msg'] : '',
+			'type'  => isset( $data['type'] ) ? (string) $data['type'] : 'success',
+			'extra' => $extra,
+		);
 	}
 
 	/**
@@ -532,7 +587,7 @@ class AI_Site_Connector_Admin_Page {
 		$download_url = null;
 		if ( class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) && ! empty( $cred['uuid'] ) ) {
 			$token        = AI_Site_Connector_Connection_Pack_Token::mint( $user_id, $cred['uuid'], $pack );
-			$download_url = AI_Site_Connector_Connection_Pack_Token::build_url( $token );
+			$download_url = '' !== $token ? AI_Site_Connector_Connection_Pack_Token::build_url( $token ) : null;
 		}
 
 		if ( is_array( $preflight ) ) {
@@ -803,6 +858,9 @@ class AI_Site_Connector_Admin_Page {
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
+					<?php endif; ?>
+					<?php if ( ! empty( $flash['extra']['secrets_withheld'] ) ) : ?>
+						<p><strong><?php esc_html_e( 'The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again.', 'ai-site-connector' ); ?></strong></p>
 					<?php endif; ?>
 					<?php if ( ! empty( $flash['extra']['download_url'] ) ) : ?>
 						<?php self::render_pack_download_url( $flash['extra']['download_url'], isset( $flash['extra']['download_ttl'] ) ? (int) $flash['extra']['download_ttl'] : 300 ); ?>

@@ -345,4 +345,30 @@ class AI_Site_Connector_Test_Slow_Stream {
 	public function stream_close() {
 		self::$closed = true;
 	}
+
+	public function test_image_position_finds_the_block_and_skips_its_caption(): void {
+		$content = '<p>Before text.</p><!-- wp:image {"id":12} --><figure><img class="wp-image-12" src="x.jpg"/><figcaption>Cap</figcaption></figure><!-- /wp:image --><p>After text.</p>';
+		$pos     = \AI_Site_Connector_Media_Audit::image_position( $content, 12, '2026/01/x.jpg' );
+		$this->assertSame( '<p>Before text.</p>', substr( $content, 0, $pos[0] ) );
+		$this->assertSame( '<p>After text.</p>', substr( $content, $pos[1] ) );
+		// wp-image-1 must not match wp-image-12.
+		$this->assertNull( \AI_Site_Connector_Media_Audit::image_position( '<img class="wp-image-12">', 1, '' ) );
+		// Classic content: found by file path.
+		$classic = '<p>Hello</p><img src="https://example.com/wp-content/uploads/2026/01/photo-300x200.jpg"><p>World</p>';
+		$pos     = \AI_Site_Connector_Media_Audit::image_position( $classic, 99, '2026/01/photo.jpg' );
+		$this->assertSame( '<p>Hello</p>', substr( $classic, 0, $pos[0] ) );
+		$this->assertSame( '<p>World</p>', substr( $classic, $pos[1] ) );
+	}
+
+	public function test_plain_text_strips_markup_and_cuts_at_word_boundaries(): void {
+		WP_Mock::userFunction( 'strip_shortcodes', array( 'return' => static function ( $s ) {
+			return preg_replace( '/\[[^\]]+\]/', '', $s );
+		} ) );
+		WP_Mock::userFunction( 'wp_strip_all_tags', array( 'return' => static function ( $s ) {
+			return strip_tags( $s );
+		} ) );
+		$this->assertSame( 'One two', \AI_Site_Connector_Media_Audit::plain_text( "<p>One</p>\n[gallery] <b>two</b>", 50, false ) );
+		$this->assertSame( 'alpha beta…', \AI_Site_Connector_Media_Audit::plain_text( 'alpha beta gamma', 12, false ) );
+		$this->assertSame( '…beta gamma', \AI_Site_Connector_Media_Audit::plain_text( 'alpha beta gamma', 12, true ) );
+	}
 }

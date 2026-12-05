@@ -69,6 +69,25 @@ jobs:
       - name: Run WordPress coding standards
         run: composer phpcs
 
+  static-analysis:
+    name: PHPStan (level 5)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Analyze plugin PHP for the minimum supported runtime
+        run: composer phpstan
+
   phpunit:
     name: PHPUnit (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
@@ -515,6 +534,7 @@ jobs:
     needs:
       - php-lint
       - coding-standards
+      - static-analysis
       - phpunit
       - structure
       - assets

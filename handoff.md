@@ -1,6 +1,18 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 2 (started 2026-12-05 08:13 MST): next top 100 after v0.15.0
+
+**v0.15.0 is released** (latest; GitHub + WP.org ZIPs with .sha256, checksum verified). #194 release, #197 release-workflow fix; the unpublished v0.15.0 tag was re-pointed from 5c3a8eb to 1daa2ce before publishing.
+
+**Round 2 lanes** (worktrees `.claude/worktrees/asc2-<lane>`, branches `fix/asc2-<lane>`): mcptools, mcpproto, content, media, updater, security, webhook, admin, integrations (Claude workers); ci, dx, health, perfx (Codex). Item lists: `progress.json` (round=2) and `docs/development/dashboard/BACKLOG.md`.
+
+**Landing rule:** one PR at a time, `subagent review` pass + CI gate green, check main CI after each merge (round 1 broke main 4 times by combining independently green PRs).
+
+**Resume:** `gh pr list -R tyhallcsu/ai-site-connector` · `subagent list | grep asc2-` · `pgrep -fl 'codex exec'` · scripts in the session scratchpad `lanes/` and `lanes2/`.
+
+## Round 1 (2026-12-05 00:00–03:40): 100/100 shipped as v0.15.0
+
 ## Autonomous run 2026-12-05: P0+P1, then Tier 1-4: COMPLETE (100/100 starred items on main)
 
 **Coordinator:** desktop session. **Dashboard (public):** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY · source `progress.json` + `docs/development/dashboard/`.

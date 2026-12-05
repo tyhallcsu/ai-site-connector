@@ -106,8 +106,11 @@ if ( ! function_exists( 'remove_action' ) ) {
 		return true;
 	}
 }
+// Defined before Patchwork loads, so WP_Mock cannot redefine it: tests read
+// $GLOBALS['__asc_deleted_files'] to see which paths were deleted.
 if ( ! function_exists( 'wp_delete_file' ) ) {
 	function wp_delete_file( $file ) {
+		$GLOBALS['__asc_deleted_files'][] = $file;
 		if ( is_file( $file ) ) {
 			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		}

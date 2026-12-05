@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 02:47 MST",
+  "updated": "2026-12-05 03:17 MST",
   "state": "Autonomous run: 11 lane PRs merged; main green at 4ff5a1f (21/21 CI). Landing last two: #183 ci and #193 surface. No release tagged.",
   "lanes": [
     {
@@ -56,8 +56,8 @@
       "id": "asc-ci",
       "what": "Wave 1: CI matrix, PHPStan, Plugin Check (COMPAT-01, QA-07, QA-08, QA-09, QA-10, DIST-05, API-17)",
       "account": "Codex",
-      "status": "running",
-      "result": "PR #183 review passed; re-resolving conflict with #187 in ci.yml"
+      "status": "done",
+      "result": "PR #183 merged (64408c0) (Codex); Plugin Check report-only: 15 errors/27 warnings left, mostly the GitHub updater by design"
     },
     {
       "id": "asc-compat",
@@ -317,7 +317,7 @@
       "value": 5,
       "evidence": ".github/workflows/ci.yml:21 lint matrix 7.4-8.4; phpunit PHP 8.1 (:81), runtime 8.3/8.0 only",
       "why": "Requires PHP is 7.4, but no test ever executes on 7.4 or on 8.4, where new deprecations land.",
-      "status": "running",
+      "status": "done",
       "rank": 13,
       "score": 55,
       "star": true,
@@ -662,7 +662,7 @@
       "value": 5,
       "evidence": "composer.json require-dev has no phpstan/psalm; ci.yml has no static-analysis job",
       "why": "18.7k lines with about 40 unit tests; type and undefined-method bugs only show up at runtime.",
-      "status": "running",
+      "status": "done",
       "rank": 36,
       "score": 40,
       "star": true,
@@ -767,7 +767,7 @@
       "value": 4,
       "evidence": ".github/workflows/ci.yml phpunit job php-version '8.1' only",
       "why": "The declared PHP 7.4 minimum and 8.4 deprecations are never exercised by tests.",
-      "status": "running",
+      "status": "done",
       "rank": 43,
       "score": 39,
       "star": true,
@@ -782,7 +782,7 @@
       "value": 4,
       "evidence": "ci.yml wordpress-version-compat pins php-version '8.0' for every row; wordpress-runtime uses 8.3",
       "why": "The bounds the plugin actually declares (PHP 7.4, newest PHP) never boot WordPress in CI; php -l doesn't catch runtime incompatibilities.",
-      "status": "running",
+      "status": "done",
       "rank": 44,
       "score": 39,
       "star": true,
@@ -797,7 +797,7 @@
       "value": 4,
       "evidence": "readme.txt:5 'Tested up to: 7.1'; ci.yml matrix wp: ['5.6','6.5','6.8','6.9','7.0']; bin/dev-site/compose.yml:48 uses wordpress:7.1",
       "why": "The advertised tested version is only covered implicitly via 'latest', which will drift.",
-      "status": "running",
+      "status": "done",
       "rank": 45,
       "score": 39,
       "star": true,
@@ -992,7 +992,7 @@
       "value": 4,
       "evidence": ".github/workflows/ci.yml runs phpcs WordPress.Security only (phpcs.xml.dist:19), not the full WPCS/Plugin Check",
       "why": "It catches directory blockers (escaping, prefixing, readme headers, direct-file access) before submission.",
-      "status": "running",
+      "status": "done",
       "rank": 58,
       "score": 34,
       "star": true,
@@ -1247,7 +1247,7 @@
       "value": 3,
       "evidence": "tests/integration/test-openapi.php exists but no schema validation step in CI",
       "why": "Catches invalid output like query objects or duplicate params before release.",
-      "status": "running",
+      "status": "done",
       "rank": 75,
       "score": 33,
       "star": true,
@@ -2802,6 +2802,11 @@
       "when": "2026-12-05",
       "what": "main green again at 4ff5a1f: #187 fixed the WP 5.6 uninstall-check cache issue and regenerated the .pot; hotfix 3 not needed.",
       "evidence": "CI run 47500940178, 21/21 jobs"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #183 merged (Codex): PHP 7.4/8.4 runtime rows, PHPUnit PHP matrix, PHPStan, WP 7.1 row + Tested-up-to check, Plugin Check (report-only), OpenAPI validation (COMPAT-01, QA-07..10, DIST-05, API-17).",
+      "evidence": "merge 64408c0 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

@@ -1,5 +1,31 @@
 # Handoff — AI Site Connector
 
+<!-- autonomous-run:start -->
+## Autonomous run 2026-12-05 (Tyler asleep): P0+P1, then Tier 1-4
+
+**Coordinator:** desktop session; dashboard worktree `.claude/worktrees/asc-dashboard` (draft PR #179 carries progress.json + dashboard). **Dashboard:** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY
+
+| Wave | Lane | Engine | Worktree / branch | Items |
+|---|---|---|---|---|
+| 1 | auth | Claude worker | asc-auth / fix/asc-auth | SEC-01 SEC-08 SEC-05 QA-12 QA-13 SEC-10 SEC-15 |
+| 1 | access | Claude worker | asc-access / fix/asc-access | API-01 SEC-04 SEC-07 SEC-09 SEC-16 PERF-02 UX-01 |
+| 1 | ssrf | Claude worker | asc-ssrf / fix/asc-ssrf | SEC-02 SEC-06 SEC-03 SEC-22 SEC-23 SEC-31 |
+| 1 | webhook | Claude worker | asc-webhook / fix/asc-webhook | QA-04 UX-03 PERF-05 QA-14 |
+| 1 | mcp | Claude worker | asc-mcp / fix/asc-mcp | API-02..08, API-11 API-12 API-37 QA-16 |
+| 1 | updater | Claude worker | asc-updater / fix/asc-updater | QA-01..06 DIST-01..04 COMPAT-11 |
+| 1 | admin | Claude worker | asc-admin / fix/asc-admin | UX-02 UX-04 UX-05 UX-12 UX-13 UX-16 UX-17 UX-18 UX-23 UX-28 |
+| 1 | perf | Codex | asc-perf / fix/asc-perf | PERF-01 PERF-03 PERF-06..09 PERF-11 PERF-12 COMPAT-02 SEC-17 |
+| 1 | ci | Codex | asc-ci / fix/asc-ci | COMPAT-01 QA-07..10 DIST-05 API-17 |
+| 1 | compat | Codex | asc-compat / fix/asc-compat | COMPAT-03 COMPAT-04 COMPAT-05 COMPAT-07 SEC-14 |
+| 2 | formats | Claude worker | (after wave 1) | UX-06..11 UX-21 UX-31 UX-35 |
+| 2 | surface | Claude worker | (after wave 1) | API-09 API-10 API-13..15 API-18..22 API-24 PERF-04 PERF-10 DOCS-02 |
+
+**Rules for this run:** every PR gets `subagent review <url> --gate ...` and green CI before squash-merge; lanes rebase on main as earlier ones land. Items needing Tyler are SKIPPED and become dashboard questions. **No tag/release is published** (self-updater would push it to live sites); a release PR is prepared at the end for Tyler.
+
+**Resume:** `subagent list | grep asc-` · `pgrep -fl 'codex exec'` · Codex logs in the session scratchpad `lanes/codex-<lane>.log` · `gh pr list -R tyhallcsu/ai-site-connector`.
+
+<!-- autonomous-run:end -->
+
 ## Status 2026-12-04 (session: review + roadmap)
 
 **Owner of this lane:** desktop session in worktree `.claude/worktrees/asc-dashboard`, branch `docs/dev-dashboard-2026-12-05`. No other session or Codex coordinator owns merges here (checked open PRs and `docs/development/OPERATING_BRIEF.md`).

@@ -247,12 +247,14 @@ class AI_Site_Connector_MCP_Server {
 			),
 			array(
 				'name'        => 'wp_list_posts',
-				'description' => 'List posts. Optional: status (publish/draft/any), per_page (default 10, max 100), search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected).',
+				'description' => 'List posts. Optional: status (publish/draft/any), per_page (default 10, max 100), page (default 1) or offset, search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). The first text block is the item array; the second gives pagination (total, total_pages, has_more, next_page or next_offset).',
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
 						'status'    => array( 'type' => 'string' ),
 						'per_page'  => array( 'type' => 'integer' ),
+						'page'      => array( 'type' => 'integer', 'minimum' => 1 ),
+						'offset'    => array( 'type' => 'integer', 'minimum' => 0 ),
 						'search'    => array( 'type' => 'string' ),
 						'post_type' => array( 'type' => 'string' ),
 					),
@@ -301,12 +303,14 @@ class AI_Site_Connector_MCP_Server {
 			),
 			array(
 				'name'        => 'wp_list_pages',
-				'description' => 'Alias for wp_list_posts with post_type=page.',
+				'description' => 'Alias for wp_list_posts with post_type=page (same paging: page or offset, pagination in the second text block).',
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
 						'status'   => array( 'type' => 'string' ),
 						'per_page' => array( 'type' => 'integer' ),
+						'page'     => array( 'type' => 'integer', 'minimum' => 1 ),
+						'offset'   => array( 'type' => 'integer', 'minimum' => 0 ),
 						'search'   => array( 'type' => 'string' ),
 					),
 				),
@@ -574,6 +578,24 @@ class AI_Site_Connector_MCP_Server {
 	 * @return array
 	 */
 	public static function tool_result( $content ) {
+		if ( $content instanceof AI_Site_Connector_MCP_Paged_Result ) {
+			// Block 1 stays the bare item array older clients parse; block 2
+			// tells text-only clients whether more pages exist.
+			return array(
+				'content'           => array(
+					array(
+						'type' => 'text',
+						'text' => (string) wp_json_encode( $content->items, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
+					),
+					array(
+						'type' => 'text',
+						'text' => (string) wp_json_encode( array( 'pagination' => $content->pagination ), JSON_UNESCAPED_SLASHES ),
+					),
+				),
+				'structuredContent' => array_merge( array( 'items' => $content->items ), $content->pagination ),
+				'isError'           => false,
+			);
+		}
 		$text = is_string( $content ) ? $content : (string) wp_json_encode( $content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
 		return array(
 			'content'           => array(
@@ -610,6 +632,22 @@ class AI_Site_Connector_MCP_Server {
 	 */
 	private static function output_schema( $name ) {
 		switch ( $name ) {
+			case 'wp_list_posts':
+			case 'wp_list_pages':
+				return array(
+					'type'       => 'object',
+					'properties' => array(
+						'items'       => array( 'type' => 'array' ),
+						'total'       => array( 'type' => 'integer' ),
+						'total_pages' => array( 'type' => 'integer' ),
+						'per_page'    => array( 'type' => 'integer' ),
+						'page'        => array( 'type' => 'integer' ),
+						'offset'      => array( 'type' => 'integer' ),
+						'has_more'    => array( 'type' => 'boolean' ),
+						'next_page'   => array( 'type' => array( 'integer', 'null' ) ),
+						'next_offset' => array( 'type' => array( 'integer', 'null' ) ),
+					),
+				);
 			case 'wp_list_plugins':
 			case 'wp_list_themes':
 				return array(
@@ -938,20 +976,55 @@ class AI_Site_Connector_MCP_Server {
 		}
 	}
 
+	/**
+	 * List one page of a post type. Returns the items plus the X-WP-Total /
+	 * X-WP-TotalPages counts so agents can page past the first 100 (API-11).
+	 *
+	 * @return AI_Site_Connector_MCP_Paged_Result
+	 */
 	private static function list_posts( array $args, $default_pt ) {
-		$pt        = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : $default_pt;
-		$per_page  = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 10;
-		$status    = isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'publish';
-		$query     = array( 'per_page' => $per_page, 'status' => $status );
+		$pt       = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : $default_pt;
+		$per_page = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 10;
+		$status   = isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'publish';
+		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
+		$query    = array(
+			'per_page' => $per_page,
+			'status'   => $status,
+			'page'     => $page,
+		);
 		if ( isset( $args['search'] ) && '' !== (string) $args['search'] ) {
 			$query['search'] = (string) $args['search'];
 		}
-		$path = self::post_type_route( $pt );
-		$req  = new WP_REST_Request( 'GET', $path );
-		foreach ( $query as $k => $v ) {
-			$req->set_query_params( array_merge( $req->get_query_params(), array( $k => $v ) ) );
+		$offset = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : null;
+		if ( null !== $offset ) {
+			// Core ignores page when offset is set.
+			$query['offset'] = $offset;
 		}
-		return self::checked_data( rest_do_request( $req ) );
+		$req = new WP_REST_Request( 'GET', self::post_type_route( $pt ) );
+		$req->set_query_params( $query );
+		$resp  = rest_do_request( $req );
+		$items = self::checked_data( $resp );
+		$items = is_array( $items ) ? array_values( $items ) : array();
+
+		$headers     = $resp instanceof WP_HTTP_Response ? $resp->get_headers() : array();
+		$total       = isset( $headers['X-WP-Total'] ) ? (int) $headers['X-WP-Total'] : count( $items );
+		$total_pages = isset( $headers['X-WP-TotalPages'] ) ? (int) $headers['X-WP-TotalPages'] : 1;
+		$pagination  = array(
+			'total'       => $total,
+			'total_pages' => $total_pages,
+			'per_page'    => $per_page,
+		);
+		if ( null === $offset ) {
+			$pagination['page']      = $page;
+			$pagination['has_more']  = $page < $total_pages;
+			$pagination['next_page'] = $page < $total_pages ? $page + 1 : null;
+		} else {
+			$next                      = $offset + count( $items );
+			$pagination['offset']      = $offset;
+			$pagination['has_more']    = $next < $total;
+			$pagination['next_offset'] = $next < $total ? $next : null;
+		}
+		return new AI_Site_Connector_MCP_Paged_Result( $items, $pagination );
 	}
 
 	/**
@@ -1056,5 +1129,22 @@ class AI_Site_Connector_MCP_Tool_Error extends Exception {
 	public function __construct( array $payload ) {
 		parent::__construct( isset( $payload['message'] ) ? (string) $payload['message'] : 'Tool error' );
 		$this->payload = $payload;
+	}
+}
+
+/**
+ * One page of a list tool: the items plus X-WP-Total based pagination.
+ */
+class AI_Site_Connector_MCP_Paged_Result {
+
+	/** @var array Items on this page. */
+	public $items;
+
+	/** @var array total, total_pages, per_page, page|offset, has_more, next_page|next_offset. */
+	public $pagination;
+
+	public function __construct( array $items, array $pagination ) {
+		$this->items      = $items;
+		$this->pagination = $pagination;
 	}
 }

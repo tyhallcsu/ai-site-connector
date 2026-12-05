@@ -198,3 +198,44 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp protocol: wp_list_posts reports totals and pages past the first page (API-11)',
+	function () {
+		$ids = array();
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$ids[] = asc_it_post( array( 'post_title' => 'ASC paging ' . $i, 'post_status' => 'draft' ) );
+		}
+		try {
+			$args  = array( 'status' => 'draft', 'search' => 'ASC paging', 'per_page' => 2 );
+			$first = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_posts', 'arguments' => (object) $args ) );
+			$sc    = $first['result']['structuredContent'];
+			asc_assert_same( 5, $sc['total'], 'total' );
+			asc_assert_same( 3, $sc['total_pages'], 'total_pages' );
+			asc_assert_same( 2, count( $sc['items'] ), 'page size' );
+			asc_assert_same( true, $sc['has_more'], 'has_more' );
+			asc_assert_same( 2, $sc['next_page'], 'next_page' );
+			asc_assert_same( 2, count( json_decode( $first['result']['content'][0]['text'], true ) ), 'text block 1 is still the item array' );
+			$text_paging = json_decode( $first['result']['content'][1]['text'], true );
+			asc_assert_same( 5, $text_paging['pagination']['total'], 'text pagination' );
+
+			$seen = array();
+			for ( $page = 1; $page <= 3; $page++ ) {
+				$res  = asc_it_mcp_call( 'wp_list_posts', array_merge( $args, array( 'page' => $page ) ) );
+				$seen = array_merge( $seen, array_map( 'intval', wp_list_pluck( $res['data'], 'id' ) ) );
+			}
+			sort( $seen );
+			asc_assert_same( $ids, $seen, 'paging by page did not visit every post exactly once' );
+
+			$off = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_posts', 'arguments' => (object) array_merge( $args, array( 'offset' => 4 ) ) ) );
+			$osc = $off['result']['structuredContent'];
+			asc_assert_same( 1, count( $osc['items'] ), 'offset page size' );
+			asc_assert_same( false, $osc['has_more'], 'offset has_more' );
+			asc_assert_same( null, $osc['next_offset'], 'offset next_offset' );
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+		}
+	}
+);

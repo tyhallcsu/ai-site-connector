@@ -225,4 +225,18 @@ class MCPServerTest extends TestCase {
 		}
 		$this->assertSame( 'array', $this->tools()['wp_list_plugins']['outputSchema']['properties']['items']['type'] );
 	}
+
+	public function test_paged_result_keeps_the_item_array_and_adds_pagination(): void {
+		$items  = array( array( 'id' => 1 ), array( 'id' => 2 ) );
+		$paging = array( 'total' => 250, 'total_pages' => 125, 'per_page' => 2, 'page' => 1, 'has_more' => true, 'next_page' => 2 );
+		$res    = \AI_Site_Connector_MCP_Server::tool_result( new \AI_Site_Connector_MCP_Paged_Result( $items, $paging ) );
+		$this->assertSame( $items, json_decode( $res['content'][0]['text'], true ) );
+		$this->assertSame( array( 'pagination' => $paging ), json_decode( $res['content'][1]['text'], true ) );
+		$this->assertSame( 250, $res['structuredContent']['total'] );
+		$this->assertSame( $items, $res['structuredContent']['items'] );
+		$this->assertArrayHasKey( 'page', $this->tools()['wp_list_posts']['inputSchema']['properties'] );
+		$this->assertArrayHasKey( 'offset', $this->tools()['wp_list_pages']['inputSchema']['properties'] );
+		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'page' => 0 ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'offset' => -1 ) ) );
+	}
 }

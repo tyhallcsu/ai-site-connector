@@ -161,7 +161,7 @@ asc_it(
 );
 
 asc_it(
-	'mcp protocol: wp_get_post returns raw block markup to editors and view context to readers (API-12)',
+	'mcp protocol: wp_get_post returns raw block markup to editors and view context to readers (API-12, SEC-04)',
 	function () {
 		$markup = "<!-- wp:paragraph -->\n<p>Raw body [gallery ids=\"1\"]</p>\n<!-- /wp:paragraph -->";
 		// Authored by the admin running the suite, so the contributor below can read it but not edit it.

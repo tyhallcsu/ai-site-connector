@@ -1619,7 +1619,7 @@ class AI_Site_Connector_Admin_Page {
 			return;
 		}
 		$url    = AI_Site_Connector_Audit_Webhook::configured_url();
-		$secret = AI_Site_Connector_Audit_Webhook::configured_secret();
+		$secret = AI_Site_Connector_Audit_Webhook::secret_field_state();
 		$format = AI_Site_Connector_Audit_Webhook::configured_format();
 		$events = AI_Site_Connector_Audit_Webhook::configured_filter();
 		$defaults = AI_Site_Connector_Audit_Webhook::default_filter_list();
@@ -1634,7 +1634,18 @@ class AI_Site_Connector_Admin_Page {
 					<tr><th><label for="webhook_url"><?php esc_html_e( 'Webhook URL', 'ai-site-connector' ); ?></label></th>
 						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="<?php echo esc_attr( $url ); ?>" placeholder="https://hooks.slack.com/services/..." /></td></tr>
 					<tr><th><label for="webhook_secret"><?php esc_html_e( 'Shared secret (optional)', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="webhook_secret" name="webhook_secret" class="regular-text" value="<?php echo esc_attr( $secret ); ?>" /></td></tr>
+						<td>
+							<?php if ( ! $secret['editable'] ) : ?>
+								<input type="password" id="webhook_secret" class="regular-text" value="" placeholder="<?php esc_attr_e( 'Set in wp-config.php', 'ai-site-connector' ); ?>" disabled="disabled" autocomplete="off" />
+								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
+							<?php else : ?>
+								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
+								<?php if ( $secret['has_secret'] ) : ?>
+									<label style="display:block"><input type="checkbox" name="webhook_secret_clear" value="1" /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
+								<?php endif; ?>
+								<p class="description"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
+							<?php endif; ?>
+						</td></tr>
 					<tr><th><label for="webhook_format"><?php esc_html_e( 'Format', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<select id="webhook_format" name="webhook_format">

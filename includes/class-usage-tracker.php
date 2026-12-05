@@ -21,7 +21,7 @@ class AI_Site_Connector_Usage_Tracker {
 	/**
 	 * In-memory accumulator flushed on shutdown OR every N increments.
 	 *
-	 * @var array<string, array{user_id:int, route:string, requests:int, errors:int}>
+	 * @var array<string, array{user_id:int, uuid:string, route:string, requests:int, errors:int}>
 	 */
 	private static $buffer = array();
 	private static $flushed = false;

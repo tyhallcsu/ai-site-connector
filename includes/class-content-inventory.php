@@ -115,8 +115,8 @@ class AI_Site_Connector_Content_Inventory {
 	 * is about to run; a changed request also stops WordPress from
 	 * rebuilding it for a split query.
 	 *
-	 * @param array|null $posts Short-circuit result so far.
-	 * @param WP_Query   $query Query.
+	 * @param array|null    $posts Short-circuit result so far.
+	 * @param WP_Query|mixed $query Query (filter input, checked at runtime).
 	 * @return array|null
 	 */
 	public static function apply_after_id( $posts, $query ) {

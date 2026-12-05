@@ -53,9 +53,9 @@ class AI_Site_Connector_Updater {
 	const HEALTH_TOKEN     = 'ai_site_connector_health_token';
 
 	/**
-	 * Base64 Ed25519 public keys that sign release ZIPs (OPS-01). While this
+	 * Hex Ed25519 public keys (64 hex digits) that sign release ZIPs (OPS-01). While this
 	 * list is empty no signature is required (the SHA-256 checksum still is).
-	 * Once a key is pinned, every package must carry `<zip>.sig`, a base64
+	 * Once a key is pinned, every package must carry `<zip>.sig`, a hex
 	 * Ed25519 signature over the ZIP bytes made by one of these keys, so a
 	 * release published without the private key is never installed.
 	 * docs/RELEASE_CHECKLIST.md describes creating and rotating the key.
@@ -246,7 +246,7 @@ class AI_Site_Connector_Updater {
 	 */
 	public static function installed_withdrawn() {
 		$remote = self::cached_release();
-		if ( ! $remote || ! isset( $remote['installed_withdrawn'] ) || null === $remote['installed_withdrawn'] ) {
+		if ( ! $remote || ! isset( $remote['installed_withdrawn'] ) ) {
 			return null;
 		}
 		return (string) $remote['installed_withdrawn'];
@@ -616,8 +616,7 @@ class AI_Site_Connector_Updater {
 	 * @return string[]
 	 */
 	public static function signing_keys() {
-		$keys = self::SIGNING_KEYS;
-		return is_array( $keys ) ? array_values( array_filter( $keys, 'is_string' ) ) : array();
+		return self::SIGNING_KEYS;
 	}
 
 	/**
@@ -628,7 +627,7 @@ class AI_Site_Connector_Updater {
 	 * @param string   $file    Downloaded package path.
 	 * @param string   $package Package URL or path.
 	 * @param array    $remote  Cached release for this package ({ signature?, sig_url? }), or empty.
-	 * @param string[] $keys    Base64 Ed25519 public keys.
+	 * @param string[] $keys    Hex Ed25519 public keys.
 	 * @return true|WP_Error
 	 */
 	public static function verify_release_signature( $file, $package, array $remote, array $keys ) {
@@ -657,9 +656,9 @@ class AI_Site_Connector_Updater {
 			$signature = (string) wp_remote_retrieve_body( $response );
 		}
 
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Signature and keys are base64 by format.
-		$raw_sig = base64_decode( trim( $signature ), true );
-		if ( false === $raw_sig || 64 !== strlen( $raw_sig ) ) {
+		$sig_hex = strtolower( trim( $signature ) );
+		$raw_sig = preg_match( '/^[a-f0-9]{128}$/', $sig_hex ) ? hex2bin( $sig_hex ) : false;
+		if ( false === $raw_sig ) {
 			return new WP_Error( 'ai_site_connector_signature_invalid', __( 'The release signature is not an Ed25519 signature.', 'ai-site-connector' ) );
 		}
 		if ( ! function_exists( 'sodium_crypto_sign_verify_detached' ) && defined( 'ABSPATH' ) && defined( 'WPINC' ) && file_exists( ABSPATH . WPINC . '/sodium_compat/autoload.php' ) ) {
@@ -674,9 +673,9 @@ class AI_Site_Connector_Updater {
 			return new WP_Error( 'ai_site_connector_signature_invalid', __( 'The update package could not be read for signature verification.', 'ai-site-connector' ) );
 		}
 		foreach ( $keys as $key ) {
-			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Signature and keys are base64 by format.
-			$raw_key = base64_decode( (string) $key, true );
-			if ( false === $raw_key || 32 !== strlen( $raw_key ) ) {
+			$key_hex = strtolower( trim( (string) $key ) );
+			$raw_key = preg_match( '/^[a-f0-9]{64}$/', $key_hex ) ? hex2bin( $key_hex ) : false;
+			if ( false === $raw_key ) {
 				continue;
 			}
 			try {
@@ -959,7 +958,7 @@ class AI_Site_Connector_Updater {
 			if ( null !== $baseline ) {
 				$reason = self::health_failure( $baseline, $reactivation_error, $to_version );
 				if ( '' !== $reason ) {
-					self::auto_rollback( $from_version, $to_version, $reason );
+					self::auto_rollback( $from_version, $to_version, $reason, $activation );
 				}
 			}
 
@@ -1022,7 +1021,7 @@ class AI_Site_Connector_Updater {
 	/**
 	 * What the health probe reports for $token.
 	 *
-	 * @param string $token Token sent by the loopback request.
+	 * @param mixed $token Token sent by the loopback request.
 	 * @return array|WP_Error { version }
 	 */
 	public static function health_payload( $token ) {
@@ -1142,8 +1141,9 @@ class AI_Site_Connector_Updater {
 	 * @param string $from_version Version that was running before the update.
 	 * @param string $to_version   Version that failed.
 	 * @param string $reason       health_failure() text.
+	 * @param array  $activation   activation_state() from before the update.
 	 */
-	private static function auto_rollback( $from_version, $to_version, $reason ) {
+	private static function auto_rollback( $from_version, $to_version, $reason, array $activation ) {
 		AI_Site_Connector_Audit_Log::record(
 			'update_health_failed',
 			array(
@@ -1175,6 +1175,11 @@ class AI_Site_Connector_Updater {
 				$result->get_error_message()
 			);
 		} else {
+			// A failed re-activation leaves the plugin inactive; the restored
+			// version takes back the activation scope recorded before the update.
+			if ( ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
+				AI_Site_Connector_Plugin::restore_activation( $activation, false );
+			}
 			AI_Site_Connector_Audit_Log::record(
 				'update_auto_rollback',
 				array(

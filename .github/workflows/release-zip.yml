@@ -193,13 +193,13 @@ jobs:
           openssl pkeyutl -sign -rawin -inkey "$key" -in "$zip" -out "$RUNNER_TEMP/asc.sig.bin"
           openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/asc-pub.pem"
           openssl pkeyutl -verify -rawin -pubin -inkey "$RUNNER_TEMP/asc-pub.pem" -in "$zip" -sigfile "$RUNNER_TEMP/asc.sig.bin"
-          pub="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64 -w0)"
-          echo "Signing key (base64 Ed25519 public key): $pub"
+          pub="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n')"
+          echo "Signing key (hex Ed25519 public key): $pub"
           if [ -n "$pinned" ] && ! printf '%s\n' "$pinned" | grep -qxF "$pub"; then
             echo "ASC_RELEASE_SIGNING_KEY does not match a key pinned in AI_Site_Connector_Updater::SIGNING_KEYS."
             exit 1
           fi
-          base64 -w0 "$RUNNER_TEMP/asc.sig.bin" > "$zip.sig"
+          od -An -v -tx1 "$RUNNER_TEMP/asc.sig.bin" | tr -d ' \n' > "$zip.sig"
           echo >> "$zip.sig"
           echo "sig=$zip.sig" >> "$GITHUB_OUTPUT"
 

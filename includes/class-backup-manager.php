@@ -164,7 +164,7 @@ class AI_Site_Connector_Backup_Manager {
 				sprintf(
 					/* translators: 1: free space, 2: space needed. */
 					__( 'Not enough free disk space for a backup (%1$s free, %2$s needed for the backup and the update). The backup was skipped so the update itself has room.', 'ai-site-connector' ),
-					size_format( (float) $free ),
+					size_format( (int) round( (float) $free ) ),
 					size_format( $bytes * self::SPACE_FACTOR )
 				)
 			);
@@ -408,7 +408,7 @@ class AI_Site_Connector_Backup_Manager {
 	 * Unknown free space (false) does not block the backup.
 	 *
 	 * @param int         $bytes Size of the plugin directory.
-	 * @param float|false $free  Free bytes, or false when unknown.
+	 * @param mixed       $free  Free bytes, or false when unknown (filtered value).
 	 * @return bool
 	 */
 	public static function has_room_for_backup( $bytes, $free ) {

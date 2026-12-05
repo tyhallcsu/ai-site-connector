@@ -852,8 +852,8 @@ class UpdaterTest extends TestCase {
 		$this->temp_files[] = $file;
 		return array(
 			'file' => $file,
-			'key'  => base64_encode( sodium_crypto_sign_publickey( $pair ) ),
-			'sig'  => base64_encode( sodium_crypto_sign_detached( $contents, sodium_crypto_sign_secretkey( $pair ) ) ),
+			'key'  => bin2hex( sodium_crypto_sign_publickey( $pair ) ),
+			'sig'  => bin2hex( sodium_crypto_sign_detached( $contents, sodium_crypto_sign_secretkey( $pair ) ) ),
 		);
 	}
 
@@ -885,7 +885,7 @@ class UpdaterTest extends TestCase {
 	public function test_missing_or_malformed_signature_fails_closed_once_a_key_is_pinned(): void {
 		$p = $this->signed_package( 'PK signed release zip' );
 		$this->assertSame( 'ai_site_connector_signature_missing', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) )->get_error_code() );
-		$this->respond( self::ZIP . '.sig', 200, 'not base64 !!' );
+		$this->respond( self::ZIP . '.sig', 200, 'not hex !!' );
 		$this->assertSame( 'ai_site_connector_signature_invalid', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], self::ZIP, array(), array( $p['key'] ) )->get_error_code() );
 		// A local package can only be checked with a signature known up front.
 		$this->assertSame( 'ai_site_connector_signature_missing', \AI_Site_Connector_Updater::verify_release_signature( $p['file'], $p['file'], array(), array( $p['key'] ) )->get_error_code() );

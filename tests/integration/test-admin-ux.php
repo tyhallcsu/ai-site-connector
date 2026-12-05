@@ -40,3 +40,37 @@ asc_it(
 		asc_assert( 1 === preg_match_all( '#<select id="ai_user_id".*?</select>#s', $html, $sel ) && 1 === substr_count( $sel[0][0], "selected='selected'" ), 'exactly one user should be selected' );
 	}
 );
+
+asc_it(
+	'admin ux: onboarding counts wizard users of any role and any of their passwords (UX-12)',
+	function () {
+		// An operator user with no password, plus a wizard-created Editor with one:
+		// the old check looked only at the first Operator user.
+		$operator = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		$editor   = AI_Site_Connector_User_Manager::create_user(
+			array(
+				'username' => 'asc_it_wizard_' . wp_generate_password( 6, false ),
+				'email'    => 'asc-it-wizard-' . wp_generate_password( 6, false ) . '@example.test',
+				'role'     => 'editor',
+			)
+		);
+		try {
+			asc_assert( is_int( $editor ), 'wizard user not created' );
+			$ids = AI_Site_Connector_Onboarding::ai_user_ids();
+			asc_assert( in_array( $editor, $ids, true ), 'wizard-created Editor is not an AI user' );
+			asc_assert( in_array( $operator, $ids, true ), 'Operator user is not an AI user' );
+
+			$before = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( true === $before['has_ai_user'], 'has_ai_user' );
+
+			WP_Application_Passwords::create_new_application_password( $editor, array( 'name' => 'asc-it-onboarding' ) );
+			$after = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( true === $after['has_password'], 'a password on the wizard Editor does not count' );
+		} finally {
+			asc_it_delete_user( $operator );
+			if ( is_int( $editor ) ) {
+				asc_it_delete_user( $editor );
+			}
+		}
+	}
+);

@@ -35,25 +35,51 @@ class AI_Site_Connector_Onboarding {
 	}
 
 	/**
+	 * IDs of AI users: anyone with the AI Site Operator role, plus every
+	 * user the Setup Wizard created whatever role was picked (Editor,
+	 * Administrator), which carry the managed-user meta flag (UX-12).
+	 *
+	 * @return int[]
+	 */
+	public static function ai_user_ids() {
+		$by_role = get_users(
+			array(
+				'role'   => AI_SITE_CONNECTOR_OPERATOR_ROLE,
+				'number' => 200,
+				'fields' => 'ID',
+			)
+		);
+		$managed = get_users(
+			array(
+				'meta_key'   => AI_Site_Connector_User_Manager::META_KEY_AI_USER, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Bounded admin-only lookup.
+				'meta_value' => 1, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Bounded admin-only lookup.
+				'number'     => 200,
+				'fields'     => 'ID',
+			)
+		);
+		$ids = array_unique( array_map( 'intval', array_merge( (array) $by_role, (array) $managed ) ) );
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
 	 * Best-effort heuristics for the auto-detect step badges.
 	 *
 	 * @return array{has_role:bool, has_ai_user:bool, has_password:bool}
 	 */
 	public static function detect_progress() {
 		$has_role     = get_role( AI_SITE_CONNECTOR_OPERATOR_ROLE ) instanceof WP_Role;
-		$users        = get_users(
-			array(
-				'role'   => AI_SITE_CONNECTOR_OPERATOR_ROLE,
-				'number' => 1,
-				'fields' => 'ID',
-			)
-		);
-		$has_ai_user = ! empty( $users );
+		$ai_users     = self::ai_user_ids();
+		$has_ai_user  = ! empty( $ai_users );
 		$has_password = false;
-		if ( $has_ai_user && class_exists( 'AI_Site_Connector_Application_Passwords' ) ) {
-			$uid = (int) $users[0];
-			$pwds = AI_Site_Connector_Application_Passwords::list_for_user( $uid );
-			$has_password = ! empty( $pwds );
+		if ( class_exists( 'AI_Site_Connector_Application_Passwords' ) ) {
+			// Any AI user with any password counts, not just the first user.
+			foreach ( $ai_users as $uid ) {
+				if ( AI_Site_Connector_Application_Passwords::list_for_user( $uid ) ) {
+					$has_password = true;
+					break;
+				}
+			}
 		}
 		return array(
 			'has_role'     => $has_role,

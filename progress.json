@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 01:27 MST",
+  "updated": "2026-12-05 01:48 MST",
   "state": "Autonomous run: main green. Merged #180 #182 #185 #188 #186 #191. Landing the rest one at a time (resolve conflicts → review → CI → merge) because parallel gates kept racing main: queue #183 ci, #181 webhook, #189 perf, #184 auth, #187 compat, #190 formats, then surface. No release tagged.",
   "lanes": [
     {
@@ -57,14 +57,14 @@
       "what": "Wave 1: CI matrix, PHPStan, Plugin Check (COMPAT-01, QA-07, QA-08, QA-09, QA-10, DIST-05, API-17)",
       "account": "Codex",
       "status": "running",
-      "result": "PR #183: Plugin Check job red; Codex making it report-only + fixing cheap findings"
+      "result": "PR #183 review passed; re-resolving conflict with #187 in ci.yml"
     },
     {
       "id": "asc-compat",
       "what": "Wave 1: Cache adapters + host compat (COMPAT-04, COMPAT-03, COMPAT-05, SEC-14, COMPAT-07)",
       "account": "Codex",
-      "status": "blocked",
-      "result": "PR #187 (Codex, 5/5): CI red only from main's updater test failure; re-run after main hotfix"
+      "status": "done",
+      "result": "PR #187 merged (4ff5a1f), 5/5 done (Codex)"
     },
     {
       "id": "asc-admin",
@@ -332,7 +332,7 @@
       "value": 5,
       "evidence": "includes/class-cache.php:43-47 handles only rocket/litespeed/w3tc/elementor/cloudflare; no sg_cachepress_purge_cache",
       "why": "The main hosting target (SiteGround Speed Optimizer, dynamic cache) is silently reported as 'purged' while stale pages are still served.",
-      "status": "running",
+      "status": "done",
       "rank": 14,
       "score": 55,
       "star": true,
@@ -737,7 +737,7 @@
       "value": 4,
       "evidence": "includes/class-cache.php:58-61 wp_cache_flush() with object=>true by default",
       "why": "On multisite or shared Redis this flushes every site; use wp_cache_flush_runtime or a scoped flush, or require an explicit opt-in.",
-      "status": "running",
+      "status": "done",
       "rank": 41,
       "score": 39,
       "star": true,
@@ -827,7 +827,7 @@
       "value": 4,
       "evidence": "class-diagnostics.php:1073-1080 sends 'Authorization: Basic' with a freshly minted App Password and sslverify=false; also class-plugin.php:215",
       "why": "A network MITM on the loopback or edge path can capture the new credential; verify TLS and fall back only with an explicit filter.",
-      "status": "running",
+      "status": "done",
       "rank": 47,
       "score": 39,
       "star": true,
@@ -977,7 +977,7 @@
       "value": 4,
       "evidence": "includes/class-plugin.php:180-194 blocker list = wordfence only",
       "why": "SG Security, Solid Security, AIOS and 'Disable REST API' plugins also disable App Passwords or REST; name the plugin and the setting to change, as is already done for Wordfence.",
-      "status": "running",
+      "status": "done",
       "rank": 57,
       "score": 34,
       "star": true,
@@ -1322,7 +1322,7 @@
       "value": 3,
       "evidence": "uninstall.php:42-98 drops only $wpdb->prefix table/options of the current site",
       "why": "Opt-in wipe on a network leaves every subsite's log table, snapshots and options behind.",
-      "status": "running",
+      "status": "done",
       "rank": 80,
       "score": 33,
       "star": true,
@@ -2787,6 +2787,11 @@
       "when": "2026-12-05",
       "what": "PR #190 merged: Claude Code CLI connection format, accessible format tabs, data-driven format CSS, i18n (.pot + textdomain + make-pot CI), copy-button a11y, ChatGPT / claude.ai connector guide (UX-06..11, UX-21, UX-31, UX-35).",
       "evidence": "merge 149754c on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #187 merged (Codex): purge adapters for SiteGround, Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine; multisite-safe object cache purge; more security-plugin blocker detection; TLS verify on auth probe; multisite uninstall (COMPAT-03, -04, -05, -07, SEC-14).",
+      "evidence": "merge 4ff5a1f on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

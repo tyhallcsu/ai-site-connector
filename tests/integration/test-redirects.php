@@ -316,4 +316,37 @@ asc_it(
 	}
 );
 
+asc_it(
+	'redirects write: with Rank Math and Redirection both active, a source the other plugin already redirects is refused, not shadowed (review D2)',
+	function () {
+		asc_it_redirect_tables();
+		try {
+			asc_it_redirects_as(
+				array( 'rankmath', 'redirection' ),
+				function () {
+					global $wpdb;
+					$now = current_time( 'mysql' );
+					// Rank Math has a redirect, so the export (and the default plugin) is Rank Math ...
+					$wpdb->insert(
+						"{$wpdb->prefix}rank_math_redirections",
+						array( 'sources' => maybe_serialize( array( array( 'pattern' => 'rm-other', 'comparison' => 'exact' ) ) ), 'url_to' => '/rm-target', 'header_code' => 301, 'status' => 'active', 'created' => $now, 'updated' => $now )
+					);
+					// ... while Redirection already redirects /taken-src.
+					$wpdb->insert(
+						"{$wpdb->prefix}redirection_items",
+						array( 'url' => '/taken-src', 'action_type' => 'url', 'action_code' => 301, 'action_data' => '/red-target', 'match_type' => 'url', 'group_id' => 2 )
+					);
+					$res = AI_Site_Connector_Redirects::create( array( 'source' => '/taken-src', 'target' => '/somewhere-else' ) );
+					asc_assert(
+						is_wp_error( $res ) && 'asc_redirect_exists' === $res->get_error_code(),
+						'a source Redirection already redirects was accepted for ' . ( is_wp_error( $res ) ? $res->get_error_code() : $res['plugin'] . ' (' . $res['reason'] . ')' ) . '; the new rule would shadow or be shadowed by the existing one'
+					);
+				}
+			);
+		} finally {
+			asc_it_drop_redirect_tables();
+		}
+	}
+);
+
 // phpcs:enable

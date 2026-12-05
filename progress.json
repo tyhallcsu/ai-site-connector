@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 00:16 MST",
+  "updated": "2026-12-05 00:17 MST",
   "state": "Tyler picked P0+P1 then all Tier 1-4 (100 items). Wave 1: 10 lanes running (7 Claude workers, 3 Codex). Wave 2 (formats, surface) starts after wave 1 merges. Items needing Tyler are skipped and listed as questions. No release is tagged or published.",
   "lanes": [
     {
@@ -14,8 +14,8 @@
       "id": "asc-access",
       "what": "Wave 1: Read access, scopes, IP allowlist, XML-RPC (API-01, SEC-04, SEC-07, SEC-09, SEC-16, PERF-02, UX-01)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #182 in review gate"
+      "status": "done",
+      "result": "PR #182 merged (2a534ad), 7/7 done"
     },
     {
       "id": "asc-ssrf",
@@ -162,7 +162,7 @@
       "value": 5,
       "evidence": "includes/class-rest-controller.php:1706-1726 get_posts(post_status publish/draft/pending/private), gate is only edit_posts (626); no read_post/edit_post filter, unlike class-export.php:187",
       "why": "WP_Query with explicit statuses and no perm=readable returns every author's drafts and private posts, so a Contributor app password can list unpublished titles, slugs and links.",
-      "status": "running",
+      "status": "done",
       "rank": 3,
       "score": 60,
       "star": true,
@@ -207,7 +207,7 @@
       "value": 5,
       "evidence": "includes/class-rest-controller.php:126 update_option(LAST_REQUEST_OPTION, gmdate('c')) on every successful namespaced response",
       "why": "An agent making hundreds of calls causes hundreds of options-table writes and object-cache invalidations; only write when the stored value is more than about 60s old.",
-      "status": "running",
+      "status": "done",
       "rank": 6,
       "score": 60,
       "star": true,
@@ -252,7 +252,7 @@
       "value": 5,
       "evidence": "class-permissions.php:50 catalog says read_content covers /posts,/pages,/plugins,/themes,/site-info, but route_site_info/plugins/themes/pages/posts (class-rest-controller.php:1627-1728) never call require_permission; MCP wp_get_post/wp_list_posts/wp_list_pages (class-mcp-server.php:478-494) go straight to /wp/v2",
       "why": "An admin who turns off 'Read content' expects reads to stop, but nothing is actually blocked.",
-      "status": "running",
+      "status": "done",
       "rank": 9,
       "score": 60,
       "star": true,
@@ -267,7 +267,7 @@
       "value": 5,
       "evidence": "includes/class-admin-page.php:380-390 (no validation, docblock claims 'valid CIDRs'); includes/class-app-password-meta.php:517-537 drops bad entries; mask not range-checked (ctype_digit only, /99 accepted)",
       "why": "An admin who types '10.0.0.1/' or a hostname believes the password is restricted, but it works from any IP; reject the form and name the bad lines.",
-      "status": "running",
+      "status": "done",
       "rank": 10,
       "score": 60,
       "star": true,
@@ -507,7 +507,7 @@
       "value": 4,
       "evidence": "class-app-password-meta.php:449-452 rtrims '/' then strpos($route,$prefix): scope '/wp/v2/post/*' or '/wp/v2/posts*' matches '/wp/v2/posts-evil', '/wp/v2/post-types', etc.",
       "why": "A route-scope allowlist can grant routes the operator never intended.",
-      "status": "running",
+      "status": "done",
       "rank": 26,
       "score": 54,
       "star": true,
@@ -597,7 +597,7 @@
       "value": 4,
       "evidence": "Only hook is rest_pre_dispatch (class-rest-controller.php:56, class-permissions.php:349); no xmlrpc handling anywhere in includes/",
       "why": "Per WordPress core behaviour (from memory, not checked in core source), Application Passwords also log in over xmlrpc.php, so a scoped, IP-locked or expired password may still work there until the daily sweep.",
-      "status": "running",
+      "status": "done",
       "rank": 32,
       "score": 49,
       "star": true,
@@ -1467,7 +1467,7 @@
       "value": 3,
       "evidence": "class-permissions.php:449-451 takes the first (left-most) XFF entry when WP_TRUSTED_PROXIES",
       "why": "The left-most entry is supplied by the client, so it can bypass the per-password IP allowlist behind any appending proxy.",
-      "status": "running",
+      "status": "done",
       "rank": 90,
       "score": 33,
       "star": true,
@@ -2737,6 +2737,11 @@
       "when": "2026-12-05",
       "what": "PR #180 merged: sideload SSRF fixed (per-hop URL guard, IP pinning, size cap), edit_post check on thumbnails, URL guard blocks mapped IPv6/CGNAT/0.0.0.0 (SEC-02, SEC-06, SEC-03, SEC-22, SEC-23).",
       "evidence": "merge 51bd4f9 on origin/main; review pass + CI gate green"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #182 merged: contributors no longer see others' drafts; Read content switch enforced on REST + MCP reads; App Password scopes/IP/expiry enforced over XML-RPC; scope path boundary; XFF rightmost hop; last_request_at throttled; invalid CIDRs rejected (API-01, SEC-04, SEC-07, SEC-09, SEC-16, PERF-02, UX-01).",
+      "evidence": "merge 2a534ad on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

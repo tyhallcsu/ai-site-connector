@@ -1644,22 +1644,25 @@ class AI_Site_Connector_REST_Controller {
 			return $check;
 		}
 		$theme = wp_get_theme();
-		return rest_ensure_response(
-			array(
-				'site_name'      => get_bloginfo( 'name' ),
-				'site_url'       => home_url(),
-				'admin_email'    => get_bloginfo( 'admin_email' ),
-				'language'       => get_bloginfo( 'language' ),
-				'wp_version'     => get_bloginfo( 'version' ),
-				'php_version'    => PHP_VERSION,
-				'active_theme'   => array(
-					'name'    => $theme ? $theme->get( 'Name' ) : '',
-					'version' => $theme ? $theme->get( 'Version' ) : '',
-					'parent'  => $theme && $theme->parent() ? $theme->parent()->get( 'Name' ) : '',
-				),
-				'is_multisite'   => is_multisite(),
-			)
+		$info  = array(
+			'site_name'    => get_bloginfo( 'name' ),
+			'site_url'     => home_url(),
+			'language'     => get_bloginfo( 'language' ),
+			'wp_version'   => get_bloginfo( 'version' ),
+			'php_version'  => PHP_VERSION,
+			'active_theme' => array(
+				'name'    => $theme ? $theme->get( 'Name' ) : '',
+				'version' => $theme ? $theme->get( 'Version' ) : '',
+				'parent'  => $theme && $theme->parent() ? $theme->parent()->get( 'Name' ) : '',
+			),
+			'is_multisite' => is_multisite(),
 		);
+		// The administrator's contact address is for administrators only:
+		// any edit_posts credential (e.g. a Contributor) can call this route.
+		if ( current_user_can( 'manage_options' ) ) {
+			$info['admin_email'] = get_bloginfo( 'admin_email' );
+		}
+		return rest_ensure_response( $info );
 	}
 
 	public static function route_plugins( WP_REST_Request $request ) {

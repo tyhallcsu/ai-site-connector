@@ -1127,12 +1127,13 @@ class AI_Site_Connector_Admin_Page {
 				?>
 				<h3><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
 				<table class="widefat striped">
-					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
+					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
 					<tbody>
 					<?php foreach ( $pwds as $p ) : ?>
 						<?php $usage = class_exists( 'AI_Site_Connector_Usage_Tracker' ) && ! empty( $p['uuid'] )
 							? AI_Site_Connector_Usage_Tracker::rollup_for( (int) $u->ID, (string) $p['uuid'], 7 )
 							: null; ?>
+						<?php $limits = self::credential_restrictions( class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array() ); ?>
 						<tr>
 							<td><?php echo esc_html( isset( $p['name'] ) ? $p['name'] : '' ); ?></td>
 							<td><code><?php echo esc_html( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?></code></td>
@@ -1155,6 +1156,26 @@ class AI_Site_Connector_Admin_Page {
 									<?php endif; ?>
 								<?php else : ?>
 									<span class="description">—</span>
+								<?php endif; ?>
+							</td>
+							<td class="asc-cred-scopes"><?php self::render_short_list( $limits['scopes'], __( 'Any route', 'ai-site-connector' ) ); ?></td>
+							<td class="asc-cred-ips"><?php self::render_short_list( $limits['ips'], __( 'Any IP', 'ai-site-connector' ) ); ?></td>
+							<td class="asc-cred-expires">
+								<?php if ( 'none' === $limits['expiry_state'] ) : ?>
+									<span class="description"><?php esc_html_e( 'Never', 'ai-site-connector' ); ?></span>
+								<?php else : ?>
+									<?php
+									$expiry_badges = array(
+										'ok'      => array( 'asc-ok', '' ),
+										'soon'    => array( 'asc-warn', __( 'Expires soon', 'ai-site-connector' ) ),
+										'expired' => array( 'asc-bad', __( 'Expired', 'ai-site-connector' ) ),
+									);
+									$expiry_badge  = $expiry_badges[ $limits['expiry_state'] ];
+									?>
+									<?php echo esc_html( wp_date( 'Y-m-d H:i T', $limits['expires_at'] ) ); ?>
+									<?php if ( '' !== $expiry_badge[1] ) : ?>
+										<br /><span class="asc-badge <?php echo esc_attr( $expiry_badge[0] ); ?>"><?php echo esc_html( $expiry_badge[1] ); ?></span>
+									<?php endif; ?>
 								<?php endif; ?>
 							</td>
 							<td>
@@ -1186,6 +1207,72 @@ class AI_Site_Connector_Admin_Page {
 		</div>
 		<?php
 		self::render_access_preview( $users );
+	}
+
+	/**
+	 * Summarise one password's restrictions for the Credentials table
+	 * (UX-18): route scopes, IP allowlist and expiry.
+	 *
+	 * @param array    $extras From AI_Site_Connector_App_Password_Meta::get_extras().
+	 * @param int|null $now    Current Unix time; defaults to time().
+	 * @return array{scopes:string[], ips:string[], expires_at:int, expiry_state:string}
+	 *         expiry_state is none, ok, soon (within the reminder window) or expired.
+	 */
+	public static function credential_restrictions( array $extras, $now = null ) {
+		$now    = null === $now ? time() : (int) $now;
+		$scopes = array();
+		if ( ! empty( $extras['scopes'] ) && is_array( $extras['scopes'] ) ) {
+			foreach ( $extras['scopes'] as $scope ) {
+				if ( is_array( $scope ) && ! empty( $scope['route'] ) ) {
+					$scopes[] = ( isset( $scope['method'] ) ? strtoupper( (string) $scope['method'] ) : '*' ) . ' ' . (string) $scope['route'];
+				}
+			}
+		}
+		$ips = array();
+		if ( ! empty( $extras['ip_allowlist'] ) && is_array( $extras['ip_allowlist'] ) ) {
+			$ips = array_values( array_map( 'strval', $extras['ip_allowlist'] ) );
+		}
+		$expires_at = isset( $extras['expires_at'] ) ? (int) $extras['expires_at'] : 0;
+		$state      = 'none';
+		if ( $expires_at > 0 ) {
+			$window = ( defined( 'AI_Site_Connector_App_Password_Meta::REMINDER_DAYS' ) ? AI_Site_Connector_App_Password_Meta::REMINDER_DAYS : 7 ) * DAY_IN_SECONDS;
+			if ( $expires_at <= $now ) {
+				$state = 'expired';
+			} elseif ( $expires_at - $now <= $window ) {
+				$state = 'soon';
+			} else {
+				$state = 'ok';
+			}
+		}
+		return array(
+			'scopes'       => $scopes,
+			'ips'          => $ips,
+			'expires_at'   => $expires_at,
+			'expiry_state' => $state,
+		);
+	}
+
+	/**
+	 * Print a short list with a "+N more" tail; the full list is in the title.
+	 *
+	 * @param string[] $items Items.
+	 * @param string   $empty Text when there are none.
+	 */
+	private static function render_short_list( array $items, $empty ) {
+		if ( ! $items ) {
+			echo '<span class="description">' . esc_html( $empty ) . '</span>';
+			return;
+		}
+		$shown = array_slice( $items, 0, 3 );
+		echo '<span title="' . esc_attr( implode( "\n", $items ) ) . '">';
+		foreach ( $shown as $i => $item ) {
+			echo ( $i ? '<br />' : '' ) . '<code>' . esc_html( $item ) . '</code>';
+		}
+		if ( count( $items ) > 3 ) {
+			/* translators: %d: number of further items. */
+			echo '<br /><span class="description">' . esc_html( sprintf( __( '+%d more', 'ai-site-connector' ), count( $items ) - 3 ) ) . '</span>';
+		}
+		echo '</span>';
 	}
 
 	/**

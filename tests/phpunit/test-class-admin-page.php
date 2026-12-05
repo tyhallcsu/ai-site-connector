@@ -59,4 +59,36 @@ class AdminPageTest extends TestCase {
 	public function test_expiry_garbage_is_refused(): void {
 		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Admin_Page::parse_expires_input( 'not a date', new \DateTimeZone( 'UTC' ) ) );
 	}
+
+	/**
+	 * UX-18: the Credentials table shows each password's restrictions.
+	 */
+	public function test_credential_restrictions_summarises_extras(): void {
+		$now = 1900000000;
+		$out = \AI_Site_Connector_Admin_Page::credential_restrictions(
+			array(
+				'scopes'       => array(
+					array( 'method' => 'get', 'route' => '/wp/v2/posts' ),
+					array( 'route' => '/ai-site-connector/v1/*' ),
+				),
+				'ip_allowlist' => array( '192.0.2.0/24' ),
+				'expires_at'   => $now + 3 * 86400,
+			),
+			$now
+		);
+		$this->assertSame( array( 'GET /wp/v2/posts', '* /ai-site-connector/v1/*' ), $out['scopes'] );
+		$this->assertSame( array( '192.0.2.0/24' ), $out['ips'] );
+		$this->assertSame( $now + 3 * 86400, $out['expires_at'] );
+		$this->assertSame( 'soon', $out['expiry_state'] );
+	}
+
+	public function test_credential_restrictions_expiry_states(): void {
+		$now = 1900000000;
+		$this->assertSame( 'none', \AI_Site_Connector_Admin_Page::credential_restrictions( array(), $now )['expiry_state'] );
+		$this->assertSame( 'ok', \AI_Site_Connector_Admin_Page::credential_restrictions( array( 'expires_at' => $now + 30 * 86400 ), $now )['expiry_state'] );
+		$this->assertSame( 'expired', \AI_Site_Connector_Admin_Page::credential_restrictions( array( 'expires_at' => $now - 1 ), $now )['expiry_state'] );
+		$empty = \AI_Site_Connector_Admin_Page::credential_restrictions( array( 'scopes' => array(), 'ip_allowlist' => array() ), $now );
+		$this->assertSame( array(), $empty['scopes'] );
+		$this->assertSame( array(), $empty['ips'] );
+	}
 }

@@ -193,3 +193,33 @@ asc_it(
 		asc_assert( false !== strpos( $conn, 'asc_op=rest%3Apurge_cache' ) || false !== strpos( $conn, 'asc_op=rest:purge_cache' ), 'no per-tool Access Preview link' );
 	}
 );
+
+asc_it(
+	'admin ux: credentials table shows scopes, IP allowlist and expiry (UX-18)',
+	function () {
+		$user = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		try {
+			list( , $item ) = WP_Application_Passwords::create_new_application_password( $user, array( 'name' => 'asc-it-restricted' ) );
+			$expires        = time() + 2 * DAY_IN_SECONDS;
+			AI_Site_Connector_App_Password_Meta::set_extras(
+				$user,
+				$item['uuid'],
+				array(
+					'scopes'       => array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ),
+					'ip_allowlist' => array( '192.0.2.0/24' ),
+					'expires_at'   => $expires,
+				)
+			);
+			$html = asc_it_render_admin_tab( 'credentials' );
+		} finally {
+			asc_it_delete_user( $user );
+		}
+		asc_assert( false !== strpos( $html, '<th>Route scopes</th>' ), 'no Route scopes column' );
+		asc_assert( false !== strpos( $html, '<th>IP allowlist</th>' ), 'no IP allowlist column' );
+		asc_assert( false !== strpos( $html, '<th>Expires</th>' ), 'no Expires column' );
+		asc_assert( false !== strpos( $html, '<code>GET /wp/v2/posts</code>' ), 'scope not shown' );
+		asc_assert( false !== strpos( $html, '<code>192.0.2.0/24</code>' ), 'CIDR not shown' );
+		asc_assert( false !== strpos( $html, esc_html( wp_date( 'Y-m-d H:i T', $expires ) ) ), 'expiry not shown in site time' );
+		asc_assert( false !== strpos( $html, 'Expires soon' ), 'expiring password not flagged' );
+	}
+);

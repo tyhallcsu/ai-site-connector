@@ -85,6 +85,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-link-scanner.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-export-bundle.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-update.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-taxonomies.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-url-resolver.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-cache.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-idempotency.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media.php';

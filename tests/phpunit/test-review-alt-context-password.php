@@ -10,23 +10,8 @@
  */
 
 namespace {
-	if ( ! class_exists( 'WP_Post' ) ) {
-		// Minimal stand-in for core's final WP_Post.
-		class WP_Post {
-			public $ID           = 0;
-			public $post_parent  = 0;
-			public $post_title   = '';
-			public $post_excerpt = '';
-			public $post_content = '';
-			public $post_type    = 'post';
-			public $post_password = '';
-			public function __construct( $props = array() ) {
-				foreach ( (array) $props as $k => $v ) {
-					$this->$k = $v;
-				}
-			}
-		}
-	}
+	// Shared stand-in for core's final WP_Post (superset of every suite's needs).
+	require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 }
 
 namespace AISiteConnector\Tests {

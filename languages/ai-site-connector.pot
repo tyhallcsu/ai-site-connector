@@ -1905,6 +1905,11 @@ msgstr ""
 msgid "MCP requires authentication (Basic Auth with an Application Password)."
 msgstr ""
 
+#. translators: %s: resource URI.
+#, php-format
+msgid "MCP resource %s read."
+msgstr ""
+
 #. translators: 1: tool name, 2: error.
 #, php-format
 msgid "MCP tool %1$s failed: %2$s"

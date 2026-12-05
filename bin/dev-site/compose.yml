@@ -29,7 +29,7 @@ x-wp-env: &wp-env
 
 services:
   db:
-    image: mysql:8.0
+    image: "${ASC_DEV_DB_IMAGE:-mysql:8.0}"
     environment:
       MYSQL_DATABASE: wordpress
       MYSQL_USER: wordpress
@@ -37,15 +37,16 @@ services:
       MYSQL_RANDOM_ROOT_PASSWORD: "1"
     volumes:
       - db:/var/lib/mysql
+      - ./db-client.sh:/asc-dev-db-client.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uwordpress -pwordpress --silent"]
+      test: ["CMD", "sh", "/asc-dev-db-client.sh", "ping"]
       interval: 3s
       timeout: 5s
       retries: 60
     restart: unless-stopped
 
   wordpress:
-    image: wordpress:7.1-php8.2-apache
+    image: "wordpress:${ASC_DEV_WP:-7.1}-php${ASC_DEV_PHP:-8.2}-apache"
     depends_on:
       db:
         condition: service_healthy
@@ -68,7 +69,7 @@ services:
     restart: unless-stopped
 
   cli:
-    image: wordpress:cli-php8.2
+    image: "wordpress:cli-php${ASC_DEV_PHP:-8.2}"
     profiles: ["cli"]
     # The CLI image's www-data is uid 82; match the Apache image's uid 33 so
     # files WP-CLI writes stay writable by the web server.

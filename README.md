@@ -304,11 +304,14 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /pages`                   | Authenticated, `edit_pages`                | First 200 pages (id/title/slug/status) |
 | `GET /posts`                   | Authenticated, `edit_posts`                | Up to 50 most recent posts |
 | `GET /tools`                   | Any authenticated user                     | MCP tool catalog: name, method, route, permission slug, per-tool allow state for the calling user, last successful MCP request timestamp. |
+| `GET /taxonomies`              | Authenticated, `edit_posts` + `read_content` | Public/admin-visible taxonomies, term counts, supported post types and assign permissions; optional `post_type`. |
+| `GET /terms`                   | Authenticated, `edit_posts` + `read_content`; private taxonomies also require assign/manage permission | Existing terms in a taxonomy; filter by search, slug, include, parent and hide_empty, with bounded limit/offset paging. |
 | `GET /diagnostics/site-report` | Authenticated, `manage_options`            | Capability report: WP/PHP versions, theme, active plugins, page-builder / SEO / cache plugin detection, REST routes, current-user caps, env limits, cron health, uploads writability. |
 | `GET /diagnostics/self-test`   | Authenticated, `manage_options`            | Pass/warn/fail MCP-surface checks (see [Diagnostics tool surface](#diagnostics-tool-surface)). |
 | `GET /diagnostics/rest-routes` | Authenticated, `manage_options`            | REST route inventory; optional `?namespace=`. |
 | `GET /diagnostics/page-builder`| Authenticated, `manage_options`            | Page builder evidence; optional `?post_ids=` (max 100). |
 | `GET /diagnostics/redirects`   | Authenticated, `manage_options`            | Redirect export; `?limit=1..1000&offset=` or `&after_id=0` for keyset paging without total counts. |
+| `GET /diagnostics/audit-log`   | Authenticated, `manage_options`            | Plugin audit log, newest first; filters `tool`, `action`, `status`, `actor`, `since`, `until`, `search`; `?limit=1..200&offset=`. |
 
 ### Exports (read-only snapshots for repo sync)
 
@@ -323,6 +326,8 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 | `GET /media/duplicates`           | Authenticated, `upload_files`     | Duplicate media by filename and SHA-256; never deletes. See below. |
 | `GET /content/broken-links`       | Authenticated, `edit_posts`       | Offline broken internal link scan (no HTTP requests). See below. |
 | `GET /export/bundle`              | Authenticated, `manage_options`   | Deterministic GitHub-ready manifest bundle (8 files + index). See below. |
+
+**Admin downloads:** the Export tab streams JSON through an authenticated, nonce-protected request with private/no-store caching. It does not create files or `.htaccess` directives under uploads, so it works without Apache modules or overrides. After upgrading from older versions, delete any retained JSON snapshots in `wp-content/uploads/ai-site-connector/exports/`; those historical files may contain private content and remain public until removed.
 
 Media manifests default to `include_sha256=false`. Opt in with `include_sha256=true` when digests are needed. Follow `next_offset` until it is `null`; `total` counts matching attachment rows, including those omitted by access checks. Hashing has a 20-second budget: `time_budget_exhausted=true` returns the offset of the first unfinished file, without a partial digest. A single blocked filesystem read cannot be interrupted; a timed-out file starts hashing again on retry.
 
@@ -347,6 +352,8 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 | `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry: GET arguments are query parameters, POST arguments a JSON `requestBody`; every operation has an `operationId` (the tools-catalog name, e.g. `update_content`), a summary, a 200 schema for catalog tools and shared 400/401/403/404/429/503 responses. 1-hour cache, busted on plugin version change. |
 | `GET /connection-pack/<token>`            | Public (shows no secret)                          | HTML landing page with a Download button. Never consumes the token, so chat link previews (Slack, Teams, iMessage) can't use it up. |
 | `POST /connection-pack/<token>`           | One-time signed token (the token IS the secret)   | Single-use connection-pack JSON download (5-minute TTL, returns 410 after the first download). |
+
+[REST error codes](docs/ERROR_CODES.md): legacy `code` values stay compatible; `data.canonical_code` provides the stable `ai_site_connector_` vocabulary, also published as OpenAPI `x-error-code-aliases`.
 
 Large site, shared hosting or Cloudflare in front? [docs/HOSTING_LIMITS.md](docs/HOSTING_LIMITS.md) lists every per-call bound, budget, filter and timeout and how to tune them.
 

@@ -42,7 +42,8 @@
             "phpunit --configuration tests/phpunit/phpunit.xml"
         ],
         "phpstan": [
-            "phpstan analyse --configuration tests/phpstan/phpstan.neon --memory-limit=1G --no-progress"
+            "phpstan analyse --configuration tests/phpstan/phpstan.neon --memory-limit=1G --no-progress",
+            "phpstan analyse --configuration tests/phpstan/phpstan-level6.neon --memory-limit=1G --no-progress"
         ],
         "make-pot": [
             "bin/make-pot.sh"

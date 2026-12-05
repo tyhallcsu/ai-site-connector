@@ -143,6 +143,24 @@ asc_it(
 );
 
 asc_it(
+	'export: authenticated admin download emits JSON without creating public files',
+	function () {
+		$uploads = wp_upload_dir();
+		$pattern = trailingslashit( $uploads['basedir'] ) . 'ai-site-connector/exports/*';
+		$before  = glob( $pattern );
+		$code = 'wp_set_current_user( get_user_by( "login", "admin" )->ID ); '
+			. '$_POST["export_kind"] = "recent-changes"; '
+			. '$_REQUEST[AI_Site_Connector_Admin_Page::NONCE_FIELD] = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ); '
+			. 'AI_Site_Connector_Admin_Page::handle_export_write();';
+		$result = WP_CLI::runcommand( 'eval ' . escapeshellarg( $code ), array( 'return' => 'all', 'exit_error' => false ) );
+		asc_assert_same( 0, $result->return_code, 'admin download succeeds' );
+		$data = json_decode( $result->stdout, true );
+		asc_assert( is_array( $data ) && isset( $data['items'] ), 'download body is a manifest, not a redirect or HTML' );
+		asc_assert_same( $before, glob( $pattern ), 'no public export or Apache config created' );
+	}
+);
+
+asc_it(
 	'export: recent-changes refuses internal post types (SEC2-12)',
 	function () {
 		$block = asc_it_post( array( 'post_type' => 'wp_block', 'post_title' => 'ASC IT reusable block' ) );

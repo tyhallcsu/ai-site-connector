@@ -1318,6 +1318,9 @@ class AI_Site_Connector_MCP_Tool_Error extends Exception {
 
 	public function __construct( array $payload ) {
 		parent::__construct( isset( $payload['message'] ) ? (string) $payload['message'] : 'Tool error' );
+		if ( isset( $payload['code'] ) && is_string( $payload['code'] ) ) {
+			$payload['canonical_code'] = AI_Site_Connector_Errors::canonical_code( $payload['code'] );
+		}
 		$this->payload = $payload;
 	}
 }

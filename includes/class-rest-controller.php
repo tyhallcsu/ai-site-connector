@@ -726,7 +726,7 @@ class AI_Site_Connector_REST_Controller {
 				'args'                => array(
 					'limit'          => array( 'type' => 'integer', 'default' => 1000 ),
 					'offset'         => array( 'type' => 'integer', 'default' => 0 ),
-					'include_sha256' => array( 'type' => 'boolean', 'default' => true ),
+					'include_sha256' => array( 'type' => 'boolean', 'default' => false ),
 				),
 			)
 		);

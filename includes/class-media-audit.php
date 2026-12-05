@@ -286,13 +286,15 @@ class AI_Site_Connector_Media_Audit {
 	const DUP_STATE_TTL    = DAY_IN_SECONDS;
 	const DUP_MAX_LIBRARY  = 200000;
 	const DUP_FILES_PER_CALL = 5000;
+	const DUP_CHUNK_SIZE     = 250;
+	const DUP_CHUNK_FIELDS   = array( 'names', 'sizes', 'unread', 'queue', 'hashes', 'large' );
 
 	/**
 	 * Find duplicate media across the whole library, by filename and by
 	 * SHA-256 content hash. Read-only; never deletes anything.
 	 *
 	 * Resumable and bounded per call (#88): each call stats at most
-	 * `max_scan` attachments, or hashes at most the per-call byte budget,
+	 * `max_scan` attachments, or hashes within a 20-second wall-clock and byte budget,
 	 * and stores its progress server-side under `scan_id` (owned by the
 	 * caller, expires after a day). Repeat the call with the returned
 	 * `scan_id` until `complete` is true; only then are `by_filename` and
@@ -313,6 +315,7 @@ class AI_Site_Connector_Media_Audit {
 	 * @return array|WP_Error
 	 */
 	public static function duplicates( $args = array() ) {
+		$started  = microtime( true );
 		$args     = wp_parse_args(
 			$args,
 			array(
@@ -342,6 +345,11 @@ class AI_Site_Connector_Media_Audit {
 			self::prune_scans( get_current_user_id() );
 			$scan_id = gmdate( 'YmdHis' ) . '-' . wp_generate_password( 8, false, false ) . '-u' . get_current_user_id();
 			$state   = array(
+				'format'    => 2,
+				'chunks'    => array_fill_keys( self::DUP_CHUNK_FIELDS, 0 ),
+				'counts'    => array_fill_keys( self::DUP_CHUNK_FIELDS, 0 ),
+				'qchunk'    => 0,
+				'qoffset'   => 0,
 				'user_id'   => get_current_user_id(),
 				'created'   => time(),
 				'max_file'  => $max_file,
@@ -367,11 +375,13 @@ class AI_Site_Connector_Media_Audit {
 			$max_file = (int) $state['max_file'];
 		}
 		++$state['calls'];
+		$state['time_exhausted'] = false;
+		$state['call_files']     = 0;
 
 		if ( 'stat' === $state['phase'] ) {
 			$more = self::scan_stat_window( $state, $max_scan );
 			if ( is_wp_error( $more ) ) {
-				delete_option( self::DUP_STATE_PREFIX . $scan_id );
+				self::abandon_scan( $scan_id );
 				return $more;
 			}
 			if ( $more ) {
@@ -379,8 +389,16 @@ class AI_Site_Connector_Media_Audit {
 				return is_wp_error( $saved ) ? $saved : self::scan_response( $scan_id, $state, false );
 			}
 			// All sizes known: queue every file whose size collides anywhere.
-			ksort( $state['sizes'] );
-			foreach ( $state['sizes'] as $size => $ids ) {
+			$sizes = self::read_scan_chunks( $scan_id, $state, 'sizes' );
+			if ( is_wp_error( $sizes ) ) {
+				return $sizes;
+			}
+			$by_size = array();
+			foreach ( $sizes as $id => $size ) {
+				$by_size[ $size ][] = (int) $id;
+			}
+			ksort( $by_size );
+			foreach ( $by_size as $size => $ids ) {
 				if ( count( $ids ) < 2 ) {
 					continue;
 				}
@@ -394,7 +412,7 @@ class AI_Site_Connector_Media_Audit {
 			}
 			$state['phase'] = 'hash';
 			$state['qpos']  = 0;
-			unset( $state['sizes'] ); // No longer needed; keeps the state small.
+			$state['sizes'] = array(); // Size chunks are no longer read after queueing.
 			// This call already did a full stat window; hash in the next one.
 			$saved = self::save_scan( $scan_id, $state );
 			return is_wp_error( $saved ) ? $saved : self::scan_response( $scan_id, $state, false );
@@ -405,19 +423,44 @@ class AI_Site_Connector_Media_Audit {
 		 *
 		 * @param int $hash_cap Default 500 MB for administrators, 100 MB otherwise.
 		 */
-		$hash_cap   = max( 1, (int) apply_filters( 'ai_site_connector_duplicate_hash_budget', $hash_cap ) );
+		$hash_cap = max( 1, (int) apply_filters( 'ai_site_connector_duplicate_hash_budget', $hash_cap ) );
+		// Keep headroom below the common 30-second PHP request timeout.
+		$seconds    = max( 0.001, min( 20.0, (float) apply_filters( 'ai_site_connector_duplicate_time_budget', 20.0 ) ) );
+		$deadline   = $started + $seconds;
 		$call_bytes = 0;
 		$call_files = 0;
-		$qlen       = count( $state['queue'] );
+		$qlen       = $state['counts']['queue'];
+		$queue      = array();
 		while ( $state['qpos'] < $qlen ) {
-			list( $id, $size ) = $state['queue'][ $state['qpos'] ];
+			if ( microtime( true ) >= $deadline ) {
+				$state['time_exhausted'] = true;
+				break;
+			}
+			if ( ! $queue ) {
+				$queue = get_option( self::chunk_key( $scan_id, 'queue', $state['qchunk'] ), null );
+				if ( ! is_array( $queue ) || ! isset( $queue[ $state['qoffset'] ] ) ) {
+					return self::scan_storage_error( $scan_id );
+				}
+			}
+			list( $id, $size ) = $queue[ $state['qoffset'] ];
 			if ( $call_files > 0 && ( $call_bytes + $size > $hash_cap || $call_files >= self::DUP_FILES_PER_CALL ) ) {
 				break; // Budget for this call used; continue next call.
 			}
-			++$state['qpos'];
-			++$call_files;
 			$path = self::safe_path( $id );
-			$h    = ( '' !== $path && is_file( $path ) && is_readable( $path ) ) ? hash_file( 'sha256', $path ) : false;
+			$h    = ( '' !== $path && is_file( $path ) && is_readable( $path ) ) ? self::hash_file_until( $path, $deadline ) : false;
+			if ( null === $h ) {
+				// Retry this file next time; never publish a partial digest.
+				$state['time_exhausted'] = true;
+				break;
+			}
+			++$state['qpos'];
+			++$state['qoffset'];
+			if ( $state['qoffset'] >= count( $queue ) ) {
+				++$state['qchunk'];
+				$state['qoffset'] = 0;
+				$queue            = array();
+			}
+			++$call_files;
 			if ( ! is_string( $h ) ) {
 				$state['unread'][ $id ] = 'unreadable';
 				continue;
@@ -426,13 +469,56 @@ class AI_Site_Connector_Media_Audit {
 			$call_bytes            += $size;
 			$state['hashed_b']     += $size;
 		}
+		$state['call_files'] = $call_files;
 		if ( $state['qpos'] < $qlen ) {
 			$saved = self::save_scan( $scan_id, $state );
 			return is_wp_error( $saved ) ? $saved : self::scan_response( $scan_id, $state, false );
 		}
 
-		delete_option( self::DUP_STATE_PREFIX . $scan_id );
-		return self::scan_response( $scan_id, $state, true );
+		$response = self::scan_response( $scan_id, $state, true );
+		self::abandon_scan( $scan_id );
+		return $response;
+	}
+
+	/**
+	 * Hash a local file cooperatively until a shared request deadline.
+	 *
+	 * Callers must validate the path first. Check between 1 MB reads so a
+	 * slow file does not consume the whole request. A single blocking file
+	 * operation cannot be interrupted by PHP; timed-out files retry from the
+	 * beginning on the next request because hash contexts are not portable.
+	 *
+	 * @param string $path Validated local path.
+	 * @param float  $deadline Absolute microtime deadline.
+	 * @return string|false|null SHA-256, false on read failure, null on timeout.
+	 */
+	public static function hash_file_until( $path, $deadline ) {
+		if ( microtime( true ) >= $deadline ) {
+			return null;
+		}
+		$stream = @fopen( $path, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		if ( false === $stream ) {
+			return false;
+		}
+		$context = hash_init( 'sha256' );
+		try {
+			while ( ! feof( $stream ) ) {
+				if ( microtime( true ) >= $deadline ) {
+					return null;
+				}
+				$bytes = @fread( $stream, 1048576 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_fread
+				if ( false === $bytes || ( '' === $bytes && ! feof( $stream ) ) ) {
+					return false;
+				}
+				if ( microtime( true ) >= $deadline ) {
+					return null;
+				}
+				hash_update( $context, $bytes );
+			}
+			return hash_final( $context );
+		} finally {
+			fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		}
 	}
 
 	/**
@@ -500,7 +586,7 @@ class AI_Site_Connector_Media_Audit {
 			}
 			$size = (int) filesize( $path );
 			if ( $size > 0 ) {
-				$state['sizes'][ $size ][] = $id;
+				$state['sizes'][ $id ] = $size;
 			}
 		}
 		return $more;
@@ -510,6 +596,17 @@ class AI_Site_Connector_Media_Audit {
 	 * Build the response. Groups are only reported once the scan is complete.
 	 */
 	private static function scan_response( $scan_id, array $state, $complete ) {
+		$hashed_count  = $state['counts']['hashes'] + count( $state['hashes'] );
+		$pending_count = $state['counts']['queue'] + count( $state['queue'] ) - $state['qpos'];
+		// Progress responses only load the lists they expose, never the full
+		// filename/hash indexes or queue. Completed results are assembled once.
+		foreach ( $complete ? array( 'names', 'hashes', 'unread', 'large' ) : array( 'unread', 'large' ) as $field ) {
+			$values = self::read_scan_chunks( $scan_id, $state, $field );
+			if ( is_wp_error( $values ) ) {
+				return $values;
+			}
+			$state[ $field ] = $values;
+		}
 		$filename_groups = array();
 		$hash_groups     = array();
 		if ( $complete ) {
@@ -595,14 +692,6 @@ class AI_Site_Connector_Media_Audit {
 		);
 		$large = array_values( array_unique( array_map( 'intval', $state['large'] ) ) );
 		sort( $large );
-		$pending  = isset( $state['qpos'] ) ? array_slice( $state['queue'], (int) $state['qpos'] ) : $state['queue'];
-		$unhashed = array();
-		if ( $complete ) {
-			foreach ( $pending as $q ) {
-				$unhashed[] = (int) $q[0];
-			}
-			sort( $unhashed );
-		}
 
 		return array(
 			'generated_at'          => gmdate( 'c' ),
@@ -614,11 +703,13 @@ class AI_Site_Connector_Media_Audit {
 			'omitted_forbidden'     => (int) $state['omitted'],
 			'truncated'             => ! $complete,
 			'next_after_id'         => null,
-			'hashed_files'          => count( $state['hashes'] ),
+			'hashed_files'          => $complete ? count( $state['hashes'] ) : $hashed_count,
 			'hashed_bytes'          => (int) $state['hashed_b'],
 			'hash_budget_exhausted' => ! $complete && 'hash' === $state['phase'],
-			'unhashed_count'        => count( $pending ),
-			'unhashed'              => $unhashed,
+			'time_budget_exhausted' => ! empty( $state['time_exhausted'] ),
+			'files_this_call'       => isset( $state['call_files'] ) ? (int) $state['call_files'] : 0,
+			'unhashed_count'        => $pending_count,
+			'unhashed'              => array(),
 			'skipped_large'         => $large,
 			'scope'                 => $complete
 				? 'Library-wide: every attachment visible to you was considered; files whose size collides with another file were hashed.'
@@ -645,8 +736,16 @@ class AI_Site_Connector_Media_Audit {
 			return new WP_Error( 'asc_scan_forbidden', 'This scan belongs to another user.', array( 'status' => 403 ) );
 		}
 		if ( time() - (int) $state['created'] > self::DUP_STATE_TTL ) {
-			delete_option( self::DUP_STATE_PREFIX . $scan_id );
+			self::abandon_scan( $scan_id );
 			return new WP_Error( 'asc_scan_expired', 'This scan expired; start a new scan.', array( 'status' => 410 ) );
+		}
+		// In-progress scans from an older plugin version can safely restart.
+		if ( 2 !== ( $state['format'] ?? 0 ) ) {
+			self::abandon_scan( $scan_id );
+			return new WP_Error( 'asc_scan_expired', 'The scan storage format changed; start a new scan.', array( 'status' => 410 ) );
+		}
+		foreach ( self::DUP_CHUNK_FIELDS as $field ) {
+			$state[ $field ] = array();
 		}
 		return $state;
 	}
@@ -654,24 +753,76 @@ class AI_Site_Connector_Media_Audit {
 	/**
 	 * @return true|WP_Error
 	 */
-	private static function save_scan( $scan_id, array $state ) {
-		$key = self::DUP_STATE_PREFIX . $scan_id;
-		$ok  = false === get_option( $key, false ) ? add_option( $key, $state, '', 'no' ) : update_option( $key, $state, false );
-		$chk = $ok ? get_option( $key, null ) : null;
-		if ( ! is_array( $chk ) || (int) $chk['last_id'] !== (int) $state['last_id'] || ( isset( $state['qpos'] ) && (int) $chk['qpos'] !== (int) $state['qpos'] ) ) {
-			delete_option( $key );
-			return new WP_Error( 'asc_scan_state_failed', 'Could not store the duplicate scan progress (the library may be too large for this database configuration).', array( 'status' => 507 ) );
+	private static function save_scan( $scan_id, array &$state ) {
+		foreach ( self::DUP_CHUNK_FIELDS as $field ) {
+			// Append immutable, bounded rows. Earlier chunks are never read or
+			// rewritten when saving another window of the same scan.
+			$preserve_keys = ! in_array( $field, array( 'queue', 'large' ), true );
+			foreach ( array_chunk( $state[ $field ], self::DUP_CHUNK_SIZE, $preserve_keys ) as $chunk ) {
+				$key = self::chunk_key( $scan_id, $field, $state['chunks'][ $field ] );
+				if ( ! add_option( $key, $chunk, '', 'no' ) ) {
+					return self::scan_storage_error( $scan_id );
+				}
+				++$state['chunks'][ $field ];
+				$state['counts'][ $field ] += count( $chunk );
+			}
+			$state[ $field ] = array();
 		}
-		return true;
+		$metadata = $state;
+		foreach ( self::DUP_CHUNK_FIELDS as $field ) {
+			unset( $metadata[ $field ] );
+		}
+		$key = self::DUP_STATE_PREFIX . $scan_id;
+		// Calls always advances, so a false update means a storage failure.
+		$ok = false === get_option( $key, false ) ? add_option( $key, $metadata, '', 'no' ) : update_option( $key, $metadata, false );
+		return $ok ? true : self::scan_storage_error( $scan_id );
+	}
+
+	private static function chunk_key( $scan_id, $field, $index ) {
+		return self::DUP_STATE_PREFIX . $scan_id . '_' . $field . '_' . $index;
+	}
+
+	/** Read a result list once, or an exposed progress list, in bounded rows. */
+	private static function read_scan_chunks( $scan_id, array $state, $field ) {
+		$values = array();
+		for ( $i = 0; $i < $state['chunks'][ $field ]; ++$i ) {
+			$chunk = get_option( self::chunk_key( $scan_id, $field, $i ), null );
+			if ( ! is_array( $chunk ) ) {
+				return self::scan_storage_error( $scan_id );
+			}
+			if ( 'large' === $field ) {
+				foreach ( $chunk as $value ) {
+					$values[] = $value;
+				}
+			} else {
+				$values += $chunk;
+			}
+		}
+		return 'large' === $field ? array_merge( $values, $state[ $field ] ) : $values + $state[ $field ];
+	}
+
+	private static function scan_storage_error( $scan_id ) {
+		self::abandon_scan( $scan_id );
+		return new WP_Error( 'asc_scan_state_failed', 'Could not store or read the duplicate scan progress; start a new scan.', array( 'status' => 507 ) );
 	}
 
 	/**
 	 * Drop the state of an unfinished scan (e.g. when a caller gives up).
 	 */
 	public static function abandon_scan( $scan_id ) {
-		if ( preg_match( '/^[0-9]{14}-[A-Za-z0-9]{8}-u[0-9]+$/', (string) $scan_id ) ) {
-			delete_option( self::DUP_STATE_PREFIX . $scan_id );
+		if ( ! preg_match( '/^[0-9]{14}-[A-Za-z0-9]{8}-u[0-9]+$/', (string) $scan_id ) ) {
+			return;
 		}
+		global $wpdb;
+		$key = self::DUP_STATE_PREFIX . $scan_id;
+		// Include orphaned chunks after an interrupted write, not just chunks
+		// referenced by the last successfully saved metadata row.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $key . '_' ) . '%' ) );
+		foreach ( (array) $names as $name ) {
+			delete_option( $name );
+		}
+		delete_option( $key );
 	}
 
 	/**
@@ -687,7 +838,7 @@ class AI_Site_Connector_Media_Audit {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( self::DUP_STATE_PREFIX ) . '%' ) );
 		foreach ( (array) $names as $name ) {
-			$id      = substr( (string) $name, strlen( self::DUP_STATE_PREFIX ) );
+			$id      = explode( '_', substr( (string) $name, strlen( self::DUP_STATE_PREFIX ) ) )[0];
 			$created = strtotime( substr( $id, 0, 4 ) . '-' . substr( $id, 4, 2 ) . '-' . substr( $id, 6, 2 ) . ' ' . substr( $id, 8, 2 ) . ':' . substr( $id, 10, 2 ) . ':' . substr( $id, 12, 2 ) . ' UTC' );
 			if ( ! $created || time() - $created > self::DUP_STATE_TTL || '-u' . (int) $user_id === substr( $id, strrpos( $id, '-u' ) ) ) {
 				delete_option( $name );

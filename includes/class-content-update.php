@@ -19,7 +19,9 @@
  *    stripping markup for users without unfiltered_html); such updates are
  *    refused at planning time.
  *  - A snapshot is stored before any write (one non-autoloaded option per
- *    snapshot + a per-post index row). Meta, terms and thumbnail are written
+ *    snapshot + a per-post index row; 100 snapshots site-wide, 30-day TTL
+ *    for completed updates). Recovery records are retained and block new
+ *    updates if they fill the quota. Meta, terms and thumbnail are written
  *    first; all post columns are written last in a single wp_update_post()
  *    call (one revision, status side effects last). Every step is verified;
  *    on failure everything already written is restored.
@@ -37,6 +39,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class AI_Site_Connector_Content_Update {
+
+	const MAX_SITE_SNAPSHOTS = 100; // Includes protected recovery snapshots.
+	const SNAPSHOT_TTL_DAYS  = 30;
 
 	const INDEX_META      = '_ai_site_connector_snapshot';
 	const OPTION_PREFIX   = 'ai_site_connector_snapshot_';
@@ -296,6 +301,22 @@ class AI_Site_Connector_Content_Update {
 			return $gate;
 		}
 
+		// Pin the recovery record before writing: a concurrent quota cleanup
+		// must not delete an applied snapshot while rollback is using it.
+		if ( ! self::lock_snapshots() ) {
+			return self::error( 'asc_snapshot_busy', 'Snapshot maintenance is busy; retry the rollback.', 503 );
+		}
+		try {
+			wp_cache_delete( self::OPTION_PREFIX . $snapshot_id, 'options' );
+			$pinned = self::load_snapshot( (string) $snapshot_id ) === $snap
+				&& self::set_snapshot_state( (string) $snapshot_id, 'revert_incomplete' );
+		} finally {
+			self::unlock_snapshots();
+		}
+		if ( ! $pinned ) {
+			return self::error( 'asc_snapshot_failed', 'Could not retain the rollback snapshot; nothing was changed.', 500 );
+		}
+
 		$applied = self::apply_plan( $post->ID, $restore, 'before_raw' );
 		if ( true !== $applied ) {
 			// Put back the update for fields already rolled back.
@@ -316,10 +337,8 @@ class AI_Site_Connector_Content_Update {
 				$again                    = false;
 				$result['restore_failed'] = array( 'post_columns' );
 			}
-			if ( ! $again ) {
-				// Mixed state: keep the snapshot recoverable field by field.
-				self::set_snapshot_state( (string) $snapshot_id, 'revert_incomplete' );
-			}
+			// Keep mixed states recoverable; otherwise restore the original state.
+			self::set_snapshot_state( (string) $snapshot_id, $again ? $snap['state'] : 'revert_incomplete' );
 			$result['reason']       = 'rollback_failed';
 			$result['failed_field'] = $applied['failed'];
 			$result['reapplied']    = $again;
@@ -976,20 +995,30 @@ class AI_Site_Connector_Content_Update {
 			'state'       => 'pending',
 			'fields'      => self::snapshot_fields( $plan, true ),
 		);
-		// add_option is an atomic insert; autoload off keeps snapshots out
-		// of every page load.
-		if ( ! add_option( self::OPTION_PREFIX . $id, $data, '', 'no' ) || ! add_post_meta( $post_id, self::INDEX_META, $id ) ) {
-			delete_option( self::OPTION_PREFIX . $id );
-			return self::error( 'asc_snapshot_failed', 'Could not store a rollback snapshot; nothing was changed.', 500 );
+		if ( ! self::lock_snapshots() ) {
+			return self::error( 'asc_snapshot_busy', 'Snapshot maintenance is busy; retry the update.', 503 );
 		}
-		wp_cache_delete( $post_id, 'post_meta' );
-		if ( ! in_array( $id, self::snapshot_ids( $post_id ), true ) || ! self::load_snapshot( $id ) ) {
-			delete_option( self::OPTION_PREFIX . $id );
-			delete_post_meta( $post_id, self::INDEX_META, $id );
-			return self::error( 'asc_snapshot_failed', 'Could not store a rollback snapshot; nothing was changed.', 500 );
+		try {
+			if ( ! self::prune_snapshot_storage( 1 ) ) {
+				return self::error( 'asc_snapshot_quota', 'Could not free snapshot capacity. Recover interrupted updates or retry maintenance; nothing was changed.', 503 );
+			}
+			// The lock makes quota admission atomic across different posts.
+			// Autoload off keeps snapshot payloads out of every page load.
+			if ( ! add_option( self::OPTION_PREFIX . $id, $data, '', 'no' ) || ! add_post_meta( $post_id, self::INDEX_META, $id ) ) {
+				delete_option( self::OPTION_PREFIX . $id );
+				return self::error( 'asc_snapshot_failed', 'Could not store a rollback snapshot; nothing was changed.', 500 );
+			}
+			wp_cache_delete( $post_id, 'post_meta' );
+			if ( ! in_array( $id, self::snapshot_ids( $post_id ), true ) || ! self::load_snapshot( $id ) ) {
+				delete_option( self::OPTION_PREFIX . $id );
+				delete_post_meta( $post_id, self::INDEX_META, $id );
+				return self::error( 'asc_snapshot_failed', 'Could not store a rollback snapshot; nothing was changed.', 500 );
+			}
+			self::prune( $post_id );
+			return $id;
+		} finally {
+			self::unlock_snapshots();
 		}
-		self::prune( $post_id );
-		return $id;
 	}
 
 	/**
@@ -1025,7 +1054,10 @@ class AI_Site_Connector_Content_Update {
 		if ( $snap ) {
 			$snap['state'] = $state;
 			update_option( self::OPTION_PREFIX . $id, $snap, false );
+			$check = self::load_snapshot( $id );
+			return $check && $state === $check['state'];
 		}
+		return false;
 	}
 
 	private static function prune( $post_id ) {
@@ -1035,6 +1067,8 @@ class AI_Site_Connector_Content_Update {
 			if ( $n <= self::MAX_SNAPSHOTS ) {
 				break;
 			}
+			// As with global retention, respect pins written by other requests.
+			wp_cache_delete( self::OPTION_PREFIX . $old, 'options' );
 			$snap = self::load_snapshot( $old );
 			if ( $snap && in_array( $snap['state'], array( 'pending', 'revert_incomplete' ), true ) ) {
 				continue; // Only record needed to recover an interrupted update.
@@ -1042,6 +1076,77 @@ class AI_Site_Connector_Content_Update {
 			delete_option( self::OPTION_PREFIX . $old );
 			delete_post_meta( $post_id, self::INDEX_META, $old );
 			--$n;
+		}
+	}
+
+	/**
+	 * Serialize quota admission and rollback pinning across all site posts.
+	 * Connection-scoped locks release automatically if a request dies.
+	 */
+	private static function snapshot_lock_name() {
+		global $wpdb;
+		return 'ai_site_connector_snapshots_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ':' . $wpdb->options );
+	}
+
+	private static function lock_snapshots() {
+		global $wpdb;
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', self::snapshot_lock_name() ) );
+	}
+
+	private static function unlock_snapshots() {
+		global $wpdb;
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::snapshot_lock_name() ) );
+	}
+
+	/**
+	 * Keep at most 100 snapshots site-wide and expire completed ones at 30
+	 * days. Pending/failed recovery records never expire: if they fill the
+	 * quota, new updates must wait for recovery instead of losing rollback.
+	 * Only option names are loaded together; payloads are read one at a time.
+	 * Caller must hold the site snapshot lock.
+	 *
+	 * @param int $reserve Slots needed for a new snapshot.
+	 * @return bool Whether cleanup succeeded and the reserved slots fit.
+	 */
+	private static function prune_snapshot_storage( $reserve = 0 ) {
+		global $wpdb;
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name ASC", $wpdb->esc_like( self::OPTION_PREFIX ) . '%' ) );
+		if ( ! is_array( $names ) || '' !== $wpdb->last_error ) {
+			return false;
+		}
+		$count  = count( $names );
+		$cutoff = gmdate( 'YmdHis', time() - self::SNAPSHOT_TTL_DAYS * DAY_IN_SECONDS );
+		foreach ( $names as $name ) {
+			$id = substr( $name, strlen( self::OPTION_PREFIX ) );
+			if ( $count + $reserve <= self::MAX_SITE_SNAPSHOTS && substr( $id, 0, 14 ) >= $cutoff ) {
+				continue;
+			}
+			// A previous read in this request may predate another request's pin.
+			wp_cache_delete( $name, 'options' );
+			$snap = self::load_snapshot( $id );
+			if ( ! $snap || ! in_array( $snap['state'], array( 'applied', 'reverted', 'rolled_back' ), true ) ) {
+				// get_option otherwise retains every recovery payload in memory.
+				wp_cache_delete( $name, 'options' );
+				continue;
+			}
+			if ( ! delete_option( $name ) ) {
+				return false;
+			}
+			delete_post_meta( (int) $snap['post_id'], self::INDEX_META, $id );
+			--$count;
+		}
+		return $count + $reserve <= self::MAX_SITE_SNAPSHOTS;
+	}
+
+	/** Daily TTL/quota cleanup, also run before each real content update. */
+	public static function prune_snapshots() {
+		if ( ! self::lock_snapshots() ) {
+			return false;
+		}
+		try {
+			return self::prune_snapshot_storage();
+		} finally {
+			self::unlock_snapshots();
 		}
 	}
 
@@ -1057,6 +1162,8 @@ class AI_Site_Connector_Content_Update {
 
 	public static function register_hooks() {
 		add_action( 'before_delete_post', array( __CLASS__, 'delete_post_snapshots' ) );
+		// Reuse the plugin's daily retention event and its deactivation cleanup.
+		add_action( 'ai_site_connector_audit_log_prune', array( __CLASS__, 'prune_snapshots' ) );
 	}
 
 	// --- output helpers --------------------------------------------------------

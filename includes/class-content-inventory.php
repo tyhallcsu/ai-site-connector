@@ -121,7 +121,7 @@ class AI_Site_Connector_Content_Inventory {
 	 */
 	public static function apply_after_id( $posts, $query ) {
 		global $wpdb;
-		$after = $query instanceof WP_Query ? (int) $query->get( self::AFTER_ID_VAR ) : 0;
+		$after = (int) $query->get( self::AFTER_ID_VAR );
 		if ( null !== $posts || $after <= 0 ) {
 			return $posts;
 		}

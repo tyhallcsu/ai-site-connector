@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 09:06 MST",
+  "updated": "2026-12-05 09:38 MST",
   "state": "v0.15.0 released (verified: latest, ZIP + .sha256 for GitHub and WP.org builds). Round 2: 4 review lanes found 111 new items; with 75 leftovers that is 186 open, top 100 starred and running in 13 lanes (9 Claude, 4 Codex).",
   "lanes": [
     {
@@ -71,21 +71,21 @@
       "what": "Round 2: CI: blocking Plugin Check on WP.org build, PHP 8.5, MariaDB, pins, caching (OPS-05, OPS-09, OPS-10, QAL-23, QAL-24, QA-28, QA-20, QA-21, QAL-22, QA-34, OPS-23, OPS-15, QA-27)",
       "account": "Codex",
       "status": "running",
-      "result": ""
+      "result": "Codex hit its usage limit (resets Dec 10) with work committed locally; resumed on a Claude worker"
     },
     {
       "id": "asc2-dx",
       "what": "Round 2: Export/WP-CLI fixes, shared helpers, error codes, docs (QAL-01, QAL-02, SEC2-03, QAL-07, QAL-08, QAL-09, QAL-18, QAL-19, QAL-16, QAL-28, OPS-24, OPS-25)",
       "account": "Codex",
       "status": "running",
-      "result": ""
+      "result": "Codex hit its usage limit (resets Dec 10) with work committed locally; resumed on a Claude worker"
     },
     {
       "id": "asc2-health",
       "what": "Round 2: Usage metrics, Site Health, cron health, diagnostics, cache tests (FEAT-19, QA-15, OPS-07, OPS-11, OPS-12, OPS-17, QA-18)",
       "account": "Codex",
       "status": "running",
-      "result": ""
+      "result": "Codex hit its usage limit (resets Dec 10) with work committed locally; resumed on a Claude worker"
     },
     {
       "id": "asc2-perfx",
@@ -4780,6 +4780,11 @@
       "when": "2026-12-05",
       "what": "PR #204 merged: Security lane 2: kill switch on all auth paths, permissions, proxies, rate limits (SEC2-01, FEAT-01, SEC2-09, SEC2-04, SEC2-25, SEC-19, SEC-18, SEC2-12)",
       "evidence": "merge 2491ad3 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "Codex usage limit reached mid-lane (ci, dx, health had 18/15/7 local commits). Lanes resumed on Claude workers from the same worktrees.",
+      "evidence": "codex exec logs"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

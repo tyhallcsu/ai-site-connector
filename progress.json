@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 12:15 MST",
+  "updated": "2026-12-05 13:42 MST",
   "state": "Round 2: 1 of 13 lanes merged (#204). 9 PRs open and waiting on review; ci/dx/health resuming after Codex usage limit. Blocked on machine load 150-400 from other sessions (worker cap is 40).",
   "lanes": [
     {
@@ -28,8 +28,8 @@
       "id": "asc2-media",
       "what": "Round 2: Media metadata, alt-text workflow, inline upload, offload (FEAT-04, FEAT-05, FEAT-24, OPS-08, QAL-04)",
       "account": "Claude worker",
-      "status": "running",
-      "result": "PR #202 waiting on review gate (load)"
+      "status": "done",
+      "result": "PR #202 merged (6cbe209); all done"
     },
     {
       "id": "asc2-updater",
@@ -212,7 +212,7 @@
       "value": 5,
       "evidence": "class-media-audit.php:195 flags missing_alt but the only media write is /media/sideload (class-rest-controller.php:1028)",
       "why": "Closes the audit→fix loop: an agent can find missing alt text but cannot write it.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 5,
       "score": 55,
@@ -612,7 +612,7 @@
       "value": 4,
       "evidence": "class-media-audit.php:178-243 returns has_alt only; no parent-post title/surrounding text",
       "why": "Vision models need the image and its page context to write good alt text; with FEAT-04 this becomes a one-pass bulk fix.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 30,
       "score": 34,
@@ -676,7 +676,7 @@
       "value": 4,
       "evidence": "only /media/sideload by URL (class-rest-controller.php:1036); class-media.php:12 notes base64_decode avoided",
       "why": "Images generated in claude.ai/ChatGPT have no fetchable URL; route through core /wp/v2/media with sodium_base642bin to stay PCP-clean.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 34,
       "score": 34,
@@ -692,7 +692,7 @@
       "value": 4,
       "evidence": "class-media-audit.php:174-176,229-231 uses is_file() on the local path only",
       "why": "On sites with media offloaded to S3 or a CDN, every attachment shows up as an error and the audit is useless.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 35,
       "score": 34,
@@ -836,7 +836,7 @@
       "value": 3,
       "evidence": "includes/class-admin-page.php:2669 calls media_manifest() with defaults; class-export.php:44 default limit 1000 and paging/time budget, next_offset is ignored",
       "why": "On large libraries the saved manifest is partial (or time-budget truncated) with no warning in the success flash.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 44,
       "score": 33,
@@ -4820,6 +4820,11 @@
       "when": "2026-12-05",
       "what": "PR #205 merged: MCP protocol, errors, audit and idempotency (API-28, API-31, API-35, SEC-30, QAL-03, FEAT-23, SEC-24)",
       "evidence": "merge f252e44 on origin/main"
+    },
+    {
+      "when": "2026-12-05",
+      "what": "PR #202 merged: Media metadata, alt-text workflow, inline upload, offload (FEAT-04, FEAT-05, FEAT-24, OPS-08, QAL-04)",
+      "evidence": "merge 6cbe209 on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

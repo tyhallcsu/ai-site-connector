@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.14.0
+Stable tag: 0.15.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -111,6 +111,15 @@ When an authorised agent uses the media sideload tool (off by default), the plug
 The plugin also sends HTTP requests to your own site (the REST reachability check and the Connection Test sign-in check). Nothing in those requests goes to a third party.
 
 == Changelog ==
+= 0.15.0 =
+* Security: the updater installs only the release ZIP and only when it matches the release's published .sha256 checksum. Update checks no longer send the site URL to GitHub.
+* Security: media sideload re-checks every redirect and pins the approved IP (SSRF, DNS rebinding); the audit webhook no longer follows redirects and its secret is write-only.
+* Security: Read content, route scopes, expiry and IP allowlists are enforced on more paths, including XML-RPC. Managing another user's Application Passwords needs edit_user.
+* Security: one-time connection-pack links need a button click (POST), so chat link previews cannot use them up.
+* New: MCP tools wp_whoami, wp_purge_cache, wp_upload_media, wp_recent_changes, wp_site_report, wp_list_taxonomies and wp_list_terms; keyset paging; a Claude Code (CLI) connection-pack tab; translation support.
+* Fixed: MCP protocol compliance (notifications, protocolVersion negotiation, argument validation, error codes); API Explorer path parameters; expiry in the site timezone.
+* Changed: more cache plugins and hosts supported, faster page loads, and batched audit webhook delivery. Full list in CHANGELOG.md.
+
 = 0.14.0 =
 * New: WP-CLI command wp ai-connector access-preview explains whether a credential can run an MCP tool, a REST tool or any REST route, and which check would refuse it. It exits 0 when allowed, 1 when denied and 2 when the result depends on the request. Read-only: nothing is sent, written or run, and no password is printed.
 
@@ -132,3 +141,7 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: Docs tab no longer shows a stale version label.
 
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
+
+== Upgrade Notice ==
+= 0.15.0 =
+Security release. The updater now requires a published .sha256 checksum for each release ZIP and refuses an update without one. Read content now blocks the read routes when off, and one-time connection-pack links download on POST only.

@@ -298,6 +298,36 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( self::ZIP . '.sha256', $parsed['sha256_url'] );
 	}
 
+	public function test_parse_release_ignores_the_wporg_zip_published_beside_the_release_zip(): void {
+		// release-zip.yml attaches the WordPress.org variant (no self-updater)
+		// and its checksum too. The updater must never install that one.
+		$release           = self::release();
+		$release['assets'] = array_merge(
+			array(
+				array(
+					'name'                 => 'ai-site-connector-wporg-v1.2.3.zip',
+					'browser_download_url' => self::DL . 'v1.2.3/ai-site-connector-wporg-v1.2.3.zip',
+				),
+				array(
+					'name'                 => 'ai-site-connector-wporg-v1.2.3.zip.sha256',
+					'browser_download_url' => self::DL . 'v1.2.3/ai-site-connector-wporg-v1.2.3.zip.sha256',
+				),
+			),
+			$release['assets']
+		);
+		$parsed = self::call( 'parse_release', $release );
+		$this->assertIsArray( $parsed );
+		$this->assertSame( 'ai-site-connector-v1.2.3.zip', $parsed['asset_name'] );
+		$this->assertSame( self::ZIP, $parsed['zip_url'] );
+		$this->assertSame( self::ZIP . '.sha256', $parsed['sha256_url'] );
+
+		// Only the WordPress.org ZIP published: no update is offered.
+		$release['assets'] = array_slice( $release['assets'], 0, 2 );
+		$parsed            = self::call( 'parse_release', $release );
+		$this->assertInstanceOf( \WP_Error::class, $parsed );
+		$this->assertSame( 'no_release_zip', $parsed->get_error_code() );
+	}
+
 	private function cache_release() {
 		$this->transient = self::call( 'parse_release', self::release() );
 	}

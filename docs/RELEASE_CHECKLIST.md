@@ -45,8 +45,12 @@ the plugin's updater only offers them when the prerelease channel is enabled
 The workflow then refuses to publish unless: version fields equal the tag,
 the tag is on `main`, the required CI checks succeeded for that SHA, and no
 release exists yet for the tag. It builds the ZIP, re-runs the package smoke,
-attaches `ai-site-connector-vX.Y.Z.zip` + `.zip.sha256`, and uses the
-CHANGELOG section as the release body.
+attaches `ai-site-connector-vX.Y.Z.zip` + `.zip.sha256` and the
+WordPress.org variant `ai-site-connector-wporg-vX.Y.Z.zip` + `.zip.sha256`
+(no self-updater), and uses the CHANGELOG section as the release body.
+The updater installs only `ai-site-connector-vX.Y.Z.zip`, and only when it
+matches its published `.sha256`; a release without that checksum is never
+installed.
 
 ## 3. Verify the published release
 
@@ -54,12 +58,13 @@ CHANGELOG section as the release body.
 gh run watch -R tyhallcsu/ai-site-connector $(gh run list -R tyhallcsu/ai-site-connector --workflow release-zip.yml --limit 1 --json databaseId --jq '.[0].databaseId')
 gh release view vX.Y.Z -R tyhallcsu/ai-site-connector --json isPrerelease,isDraft,assets
 gh release download vX.Y.Z -R tyhallcsu/ai-site-connector -D /tmp/asc-vX.Y.Z
-cd /tmp/asc-vX.Y.Z && shasum -a 256 -c ai-site-connector-vX.Y.Z.zip.sha256
+cd /tmp/asc-vX.Y.Z && shasum -a 256 -c ai-site-connector-vX.Y.Z.zip.sha256 ai-site-connector-wporg-vX.Y.Z.zip.sha256
 unzip -p ai-site-connector-vX.Y.Z.zip ai-site-connector/ai-site-connector.php | grep -E 'Version:|AI_SITE_CONNECTOR_VERSION'
 ```
 
-- [ ] Status (stable / prerelease) is as intended; exactly one ZIP + checksum.
-- [ ] Downloaded ZIP matches its checksum and embeds `X.Y.Z`.
+- [ ] Status (stable / prerelease) is as intended; exactly two ZIPs (release
+      and `-wporg-`), each with its checksum.
+- [ ] Each downloaded ZIP matches its checksum and embeds `X.Y.Z`.
 - [ ] Rebuilding the tag gives the same bytes. Builds are reproducible
       since 0.13.0, so this check must match:
       `mkdir /tmp/asc-src && git archive vX.Y.Z | tar -x -C /tmp/asc-src && /tmp/asc-src/bin/build-release-zip.sh`,

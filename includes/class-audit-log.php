@@ -273,6 +273,10 @@ class AI_Site_Connector_Audit_Log {
 		$user_agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? substr( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ), 0, 255 ) : '';
 		$ip_hash    = self::hash_ip( $ip );
 
+		if ( 'denied' === $args['status'] && self::suppress_denial( $action, $args, $ip_hash ) ) {
+			return;
+		}
+
 		// Backward compat: by default we keep the raw IP for old admin
 		// callers that pre-date the hash column. Sites that want stricter
 		// privacy can filter to '' to store only the hash.
@@ -332,6 +336,56 @@ class AI_Site_Connector_Audit_Log {
 			 */
 			do_action( 'ai_site_connector_audit_recorded', $row_id, sanitize_key( $action ) );
 		}
+	}
+
+	/**
+	 * Bound denial rows (SEC-18): any logged-in user can trigger a denial on
+	 * every request, and each row costs an insert plus a webhook queue entry.
+	 * Within one minute, the same denial (action, tool, actor, IP, detail) is
+	 * recorded once, and one actor+IP gets at most `per_actor_per_minute`
+	 * denial rows. Filter `ai_site_connector_audit_denial_limits`.
+	 *
+	 * @param string $action  Action slug.
+	 * @param array  $args    record() args.
+	 * @param string $ip_hash Hashed client IP.
+	 * @return bool True when the row should be skipped.
+	 */
+	private static function suppress_denial( $action, array $args, $ip_hash ) {
+		if ( ! class_exists( 'AI_Site_Connector_Rate_Limiter' ) ) {
+			return false;
+		}
+		/**
+		 * Filter the denial-row limits. 0 turns a limit off.
+		 *
+		 * @param array $limits { dedupe_seconds: int, per_actor_per_minute: int }
+		 */
+		$limits = array_merge(
+			array(
+				'dedupe_seconds'       => 60,
+				'per_actor_per_minute' => 30,
+			),
+			(array) apply_filters(
+				'ai_site_connector_audit_denial_limits',
+				array(
+					'dedupe_seconds'       => 60,
+					'per_actor_per_minute' => 30,
+				)
+			)
+		);
+		$actor = (int) $args['actor_user_id'] . '|' . (string) $ip_hash;
+
+		if ( (int) $limits['dedupe_seconds'] > 0 ) {
+			$meta      = is_string( $args['meta'] ) ? $args['meta'] : wp_json_encode( $args['meta'] );
+			$signature = implode( '|', array( 'deny', $action, (string) $args['tool'], $actor, (string) $args['summary'], (string) $args['message'], (string) $meta ) );
+			if ( AI_Site_Connector_Rate_Limiter::hit( $signature, (int) $limits['dedupe_seconds'] ) > 1 ) {
+				return true;
+			}
+		}
+		if ( (int) $limits['per_actor_per_minute'] > 0
+			&& AI_Site_Connector_Rate_Limiter::hit( 'deny-actor|' . $actor, 60 ) > (int) $limits['per_actor_per_minute'] ) {
+			return true;
+		}
+		return false;
 	}
 
 	/**

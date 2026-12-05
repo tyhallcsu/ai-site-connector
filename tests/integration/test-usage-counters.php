@@ -47,3 +47,37 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'usage counters: a real REST dispatch records handler latency and the status class (FEAT-20)',
+	function () {
+		$user  = get_current_user_id();
+		$uuid  = 'asc-it-latency-' . wp_generate_password( 8, false );
+		$day   = gmdate( 'Y-m-d' );
+		$cache = new ReflectionProperty( 'AI_Site_Connector_App_Password_Resolver', 'cache' );
+		$cache->setAccessible( true );
+		$saved = $cache->getValue();
+		try {
+			// Act as if this request authenticated with the App Password $uuid.
+			AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => $uuid ) );
+			asc_it_rest( 'GET', '/health' );
+			asc_it_rest( 'GET', '/diagnostics/audit-log', array( 'since' => 'not a date' ) );
+			AI_Site_Connector_Usage_Tracker::flush_buffer();
+
+			wp_cache_delete( $user, 'user_meta' );
+			$counts = AI_Site_Connector_App_Password_Meta::get_extras( $user, $uuid )['usage_counters'][ $day ];
+			asc_assert_same( 2, $counts['requests'], 'requests' );
+			asc_assert_same( 2, $counts['latency']['n'], 'both calls timed' );
+			asc_assert( $counts['latency']['ms'] >= 0 && $counts['latency']['max'] >= 0, 'latency recorded' );
+			asc_assert( isset( $counts['latency_by_route']['/ai-site-connector/v1/health'] ), 'per-route latency' );
+			asc_assert_same( array( '2xx' => 1, '4xx' => 1 ), $counts['status'], 'status classes' );
+
+			$rollup = AI_Site_Connector_Usage_Tracker::rollup_for( $user, $uuid, 1 );
+			asc_assert( is_int( $rollup['avg_ms'] ), 'rollup avg_ms' );
+			asc_assert_same( 2, count( $rollup['slow_routes'] ), 'rollup slow_routes' );
+		} finally {
+			$cache->setValue( null, $saved );
+			AI_Site_Connector_App_Password_Meta::delete_extras( $user, $uuid );
+		}
+	}
+);

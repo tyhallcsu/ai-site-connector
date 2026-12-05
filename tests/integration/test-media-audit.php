@@ -454,3 +454,54 @@ asc_it(
 		}
 	}
 );
+
+
+asc_it(
+	'duplicates PERF-08: timed-out hashing preserves the cursor and resumes',
+	function () {
+		$ids = array(
+			asc_it_attachment( 'deadline-a.jpg', 'DEADLINE-SAME' ),
+			asc_it_attachment( 'deadline-b.jpg', 'DEADLINE-SAME' ),
+		);
+		$tiny = static function () {
+			return 0.001;
+		};
+		$slow = static function ( $path ) {
+			usleep( 5000 );
+			return $path;
+		};
+		$scan_id = '';
+		try {
+			$stat = AI_Site_Connector_Media_Audit::duplicates();
+			asc_assert( ! is_wp_error( $stat ) && 'hash' === $stat['phase'], 'fixture did not enter hashing' );
+			$scan_id = $stat['scan_id'];
+			$key = AI_Site_Connector_Media_Audit::DUP_STATE_PREFIX . $scan_id;
+			$before = get_option( $key );
+			add_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
+			add_filter( 'get_attached_file', $slow );
+			$paused = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) );
+			remove_filter( 'get_attached_file', $slow );
+			remove_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
+			asc_assert( ! is_wp_error( $paused ), 'timed-out scan failed' );
+			asc_assert_same( false, $paused['complete'], 'time budget ignored' );
+			asc_assert_same( true, $paused['time_budget_exhausted'], 'timeout not reported' );
+			asc_assert_same( $scan_id, $paused['scan_id'], 'resume token changed' );
+			asc_assert_same( $before['qpos'], get_option( $key )['qpos'], 'timed-out file was consumed' );
+			$done = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) );
+			asc_assert( ! is_wp_error( $done ) && $done['complete'], 'scan did not resume' );
+			asc_assert_same( false, $done['time_budget_exhausted'], 'timeout carried over to successful request' );
+			$matched = false;
+			foreach ( $done['by_hash'] as $group ) {
+				if ( ! array_diff( $ids, $group['attachment_ids'] ) ) {
+					$matched = true;
+				}
+			}
+			asc_assert( $matched, 'resumed scan lost duplicate pair' );
+		} finally {
+			remove_filter( 'get_attached_file', $slow );
+			remove_filter( 'ai_site_connector_duplicate_time_budget', $tiny );
+			AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
+			asc_it_cleanup_attachments( $ids );
+		}
+	}
+);

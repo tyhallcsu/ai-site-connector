@@ -294,7 +294,7 @@ class AI_Site_Connector_Media_Audit {
 	 * SHA-256 content hash. Read-only; never deletes anything.
 	 *
 	 * Resumable and bounded per call (#88): each call stats at most
-	 * `max_scan` attachments, or hashes at most the per-call byte budget,
+	 * `max_scan` attachments, or hashes within a 20-second wall-clock and byte budget,
 	 * and stores its progress server-side under `scan_id` (owned by the
 	 * caller, expires after a day). Repeat the call with the returned
 	 * `scan_id` until `complete` is true; only then are `by_filename` and
@@ -315,6 +315,7 @@ class AI_Site_Connector_Media_Audit {
 	 * @return array|WP_Error
 	 */
 	public static function duplicates( $args = array() ) {
+		$started  = microtime( true );
 		$args     = wp_parse_args(
 			$args,
 			array(
@@ -374,6 +375,7 @@ class AI_Site_Connector_Media_Audit {
 			$max_file = (int) $state['max_file'];
 		}
 		++$state['calls'];
+		$state['time_exhausted'] = false;
 
 		if ( 'stat' === $state['phase'] ) {
 			$more = self::scan_stat_window( $state, $max_scan );
@@ -420,12 +422,19 @@ class AI_Site_Connector_Media_Audit {
 		 *
 		 * @param int $hash_cap Default 500 MB for administrators, 100 MB otherwise.
 		 */
-		$hash_cap   = max( 1, (int) apply_filters( 'ai_site_connector_duplicate_hash_budget', $hash_cap ) );
+		$hash_cap = max( 1, (int) apply_filters( 'ai_site_connector_duplicate_hash_budget', $hash_cap ) );
+		// Keep headroom below the common 30-second PHP request timeout.
+		$seconds    = max( 0.001, min( 20.0, (float) apply_filters( 'ai_site_connector_duplicate_time_budget', 20.0 ) ) );
+		$deadline   = $started + $seconds;
 		$call_bytes = 0;
 		$call_files = 0;
 		$qlen       = $state['counts']['queue'];
 		$queue      = array();
 		while ( $state['qpos'] < $qlen ) {
+			if ( microtime( true ) >= $deadline ) {
+				$state['time_exhausted'] = true;
+				break;
+			}
 			if ( ! $queue ) {
 				$queue = get_option( self::chunk_key( $scan_id, 'queue', $state['qchunk'] ), null );
 				if ( ! is_array( $queue ) || ! isset( $queue[ $state['qoffset'] ] ) ) {
@@ -436,6 +445,13 @@ class AI_Site_Connector_Media_Audit {
 			if ( $call_files > 0 && ( $call_bytes + $size > $hash_cap || $call_files >= self::DUP_FILES_PER_CALL ) ) {
 				break; // Budget for this call used; continue next call.
 			}
+			$path = self::safe_path( $id );
+			$h    = ( '' !== $path && is_file( $path ) && is_readable( $path ) ) ? self::hash_file_until( $path, $deadline ) : false;
+			if ( null === $h ) {
+				// Retry this file next time; never publish a partial digest.
+				$state['time_exhausted'] = true;
+				break;
+			}
 			++$state['qpos'];
 			++$state['qoffset'];
 			if ( $state['qoffset'] >= count( $queue ) ) {
@@ -444,8 +460,6 @@ class AI_Site_Connector_Media_Audit {
 				$queue            = array();
 			}
 			++$call_files;
-			$path = self::safe_path( $id );
-			$h    = ( '' !== $path && is_file( $path ) && is_readable( $path ) ) ? hash_file( 'sha256', $path ) : false;
 			if ( ! is_string( $h ) ) {
 				$state['unread'][ $id ] = 'unreadable';
 				continue;
@@ -462,6 +476,47 @@ class AI_Site_Connector_Media_Audit {
 		$response = self::scan_response( $scan_id, $state, true );
 		self::abandon_scan( $scan_id );
 		return $response;
+	}
+
+	/**
+	 * Hash a local file cooperatively until a shared request deadline.
+	 *
+	 * Callers must validate the path first. Check between 1 MB reads so a
+	 * slow file does not consume the whole request. A single blocking file
+	 * operation cannot be interrupted by PHP; timed-out files retry from the
+	 * beginning on the next request because hash contexts are not portable.
+	 *
+	 * @param string $path Validated local path.
+	 * @param float  $deadline Absolute microtime deadline.
+	 * @return string|false|null SHA-256, false on read failure, null on timeout.
+	 */
+	public static function hash_file_until( $path, $deadline ) {
+		if ( microtime( true ) >= $deadline ) {
+			return null;
+		}
+		$stream = @fopen( $path, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		if ( false === $stream ) {
+			return false;
+		}
+		$context = hash_init( 'sha256' );
+		try {
+			while ( ! feof( $stream ) ) {
+				if ( microtime( true ) >= $deadline ) {
+					return null;
+				}
+				$bytes = @fread( $stream, 1048576 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_fread
+				if ( false === $bytes || ( '' === $bytes && ! feof( $stream ) ) ) {
+					return false;
+				}
+				if ( microtime( true ) >= $deadline ) {
+					return null;
+				}
+				hash_update( $context, $bytes );
+			}
+			return hash_final( $context );
+		} finally {
+			fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		}
 	}
 
 	/**
@@ -649,6 +704,7 @@ class AI_Site_Connector_Media_Audit {
 			'hashed_files'          => $complete ? count( $state['hashes'] ) : $hashed_count,
 			'hashed_bytes'          => (int) $state['hashed_b'],
 			'hash_budget_exhausted' => ! $complete && 'hash' === $state['phase'],
+			'time_budget_exhausted' => ! empty( $state['time_exhausted'] ),
 			'unhashed_count'        => $pending_count,
 			'unhashed'              => array(),
 			'skipped_large'         => $large,

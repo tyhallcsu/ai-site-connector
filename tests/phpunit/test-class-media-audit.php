@@ -87,4 +87,58 @@ class MediaAuditTest extends TestCase {
 		}
 		$this->assertCount( 502, $read->invoke( null, $scan_id, $state, 'names' ) );
 	}
+
+	public function test_deadline_hash_matches_sha256_and_rejects_expired_work(): void {
+		$file = tmpfile();
+		try {
+			$bytes = str_repeat( 'TEST_FAKE_MEDIA_BYTES', 100000 );
+			fwrite( $file, $bytes );
+			$path = stream_get_meta_data( $file )['uri'];
+			$this->assertSame( hash( 'sha256', $bytes ), \AI_Site_Connector_Media_Audit::hash_file_until( $path, microtime( true ) + 20 ) );
+			$this->assertNull( \AI_Site_Connector_Media_Audit::hash_file_until( $path, microtime( true ) - 1 ) );
+			$this->assertFalse( \AI_Site_Connector_Media_Audit::hash_file_until( $path . '-missing', microtime( true ) + 20 ) );
+		} finally {
+			fclose( $file );
+		}
+	}
+
+	public function test_hash_stops_during_a_slow_file_and_closes_the_stream(): void {
+		AI_Site_Connector_Test_Slow_Stream::$reads  = 0;
+		AI_Site_Connector_Test_Slow_Stream::$closed = false;
+		stream_wrapper_register( 'ascslow', AI_Site_Connector_Test_Slow_Stream::class );
+		try {
+			$this->assertNull( \AI_Site_Connector_Media_Audit::hash_file_until( 'ascslow://fixture', microtime( true ) + 0.1 ) );
+			$this->assertLessThanOrEqual( 1, AI_Site_Connector_Test_Slow_Stream::$reads, 'Read another block after the deadline.' );
+			$this->assertTrue( AI_Site_Connector_Test_Slow_Stream::$closed, 'Timed-out stream was left open.' );
+		} finally {
+			stream_wrapper_unregister( 'ascslow' );
+		}
+	}
+
+}
+
+
+/** Controlled slow storage: one read exceeds the caller's time budget. */
+class AI_Site_Connector_Test_Slow_Stream {
+	public $context;
+	public static $reads = 0;
+	public static $closed = false;
+
+	public function stream_open( $path, $mode, $options, &$opened_path ) {
+		return true;
+	}
+
+	public function stream_read( $count ) {
+		++self::$reads;
+		usleep( 150000 );
+		return str_repeat( 'x', $count );
+	}
+
+	public function stream_eof() {
+		return false;
+	}
+
+	public function stream_close() {
+		self::$closed = true;
+	}
 }

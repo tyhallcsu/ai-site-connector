@@ -582,6 +582,70 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * Read the plugin audit log, newest first (same service as REST
+	 * /diagnostics/audit-log and MCP wp_audit_log). Read-only. Rows never
+	 * include IPs or user agents.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--tool=<slug>]
+	 * : Exact tool slug, e.g. content_update.
+	 *
+	 * [--action=<slug>]
+	 * : Exact action slug, e.g. route_scope_denied.
+	 *
+	 * [--status=<status>]
+	 * : success|failure|denied|info.
+	 *
+	 * [--actor=<user>]
+	 * : User id, login or email.
+	 *
+	 * [--since=<when>]
+	 * : UTC lower bound: Y-m-d, Y-m-d H:i:s, ISO 8601, or 30m / 24h / 7d.
+	 *
+	 * [--until=<when>]
+	 * : UTC upper bound, same formats as --since.
+	 *
+	 * [--search=<text>]
+	 * : Substring of message, summary, tool or action.
+	 *
+	 * [--limit=<n>]
+	 * : 1-200. Default: 50.
+	 *
+	 * [--offset=<n>]
+	 * : Default: 0.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector audit-log --since=24h
+	 *   wp ai-connector audit-log --tool=content_update --since=2026-12-01 --format=json
+	 */
+	public function audit_log( $args, $assoc ) {
+		$query = array();
+		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search', 'limit', 'offset' ) as $key ) {
+			if ( isset( $assoc[ $key ] ) ) {
+				$query[ $key ] = (string) $assoc[ $key ];
+			}
+		}
+		$result = AI_Site_Connector_Audit_Log::tool_query( $query );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		if ( 'table' === $format ) {
+			WP_CLI::log( sprintf( 'total=%d count=%d next_offset=%s', $result['total'], $result['count'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
+		}
+		\WP_CLI\Utils\format_items( $format, $result['rows'], array( 'id', 'created_at', 'action', 'tool', 'status', 'actor_login', 'target_type', 'target_id', 'message' ) );
+	}
+
+	/**
 	 * List taxonomies (same service as REST /taxonomies and MCP
 	 * wp_list_taxonomies). Read-only.
 	 *

@@ -93,6 +93,8 @@ class AI_Site_Connector_Plugin {
 			'routes'            => 'routes',
 			'page-builder'      => 'page_builder',
 			'redirects'         => 'redirects',
+			'redirect-create'   => 'redirect_create',
+			'redirect-delete'   => 'redirect_delete',
 			'content-inventory' => 'content_inventory',
 			'media-audit'       => 'media_audit',
 			'media-duplicates'  => 'media_duplicates',
@@ -172,7 +174,7 @@ class AI_Site_Connector_Plugin {
 	 * onboarding default (COMPAT-06). Runs after core has created the
 	 * site's tables (wp_initialize_site priority 10).
 	 *
-	 * @param WP_Site $site New site.
+	 * @param WP_Site|mixed $site New site (a WP_Site from core).
 	 * @return void
 	 */
 	public static function initialize_site( $site ) {

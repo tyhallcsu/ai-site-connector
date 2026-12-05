@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  COMPOSER_CACHE_DIR: ${{ runner.temp }}/composer-cache
+  WP_CLI_CACHE_DIR: ${{ runner.temp }}/wp-cli-cache
+
 jobs:
   php-lint:
     name: PHP ${{ matrix.php }} syntax
@@ -59,6 +63,14 @@ jobs:
       - name: Validate composer metadata
         run: composer validate --strict --no-interaction
 
+      # Cache downloads only; install still resolves and validates dependencies.
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.COMPOSER_CACHE_DIR }}/files
+          key: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-
+
       - name: Install dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
@@ -91,6 +103,14 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      # Cache downloads only; install still resolves and validates dependencies.
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.COMPOSER_CACHE_DIR }}/files
+          key: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-
+
       - name: Install dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
@@ -114,6 +134,14 @@ jobs:
           coverage: none
           tools: composer:v2
           ini-values: memory_limit=512M
+
+      # Cache downloads only; install still resolves and validates dependencies.
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.COMPOSER_CACHE_DIR }}/files
+          key: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-${{ matrix.php || '8.3' }}-
 
       - name: Install dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
@@ -380,6 +408,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # WP-CLI caches immutable core archives by resolved version. Never cache
+      # installed sites, wp-config.php, database files or credentials.
+      - name: WordPress cache date
+        id: wp-cache-date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache WordPress core downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WP_CLI_CACHE_DIR }}/core
+          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -438,6 +479,19 @@ jobs:
           --health-retries=10
     steps:
       - uses: actions/checkout@v4
+
+      # WP-CLI caches immutable core archives by resolved version. Never cache
+      # installed sites, wp-config.php, database files or credentials.
+      - name: WordPress cache date
+        id: wp-cache-date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache WordPress core downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WP_CLI_CACHE_DIR }}/core
+          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -513,6 +567,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # WP-CLI caches immutable core archives by resolved version. Never cache
+      # installed sites, wp-config.php, database files or credentials.
+      - name: WordPress cache date
+        id: wp-cache-date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache WordPress core downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WP_CLI_CACHE_DIR }}/core
+          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -563,6 +630,19 @@ jobs:
           --health-retries=10
     steps:
       - uses: actions/checkout@v4
+
+      # WP-CLI caches immutable core archives by resolved version. Never cache
+      # installed sites, wp-config.php, database files or credentials.
+      - name: WordPress cache date
+        id: wp-cache-date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache WordPress core downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WP_CLI_CACHE_DIR }}/core
+          key: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-${{ steps.wp-cache-date.outputs.day }}
+          restore-keys: ${{ runner.os }}-wp-core-${{ matrix.wp || 'latest' }}-
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2

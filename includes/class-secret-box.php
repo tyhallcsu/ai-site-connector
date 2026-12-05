@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Secret_Box {
 
 	/** Prefix that versions the sealed format. */
-	const PREFIX = 'ascsb1:';
+	const PREFIX = 'ascsb1:'; // Followed by hex( nonce . ciphertext ).
 
 	/**
 	 * Whether sealing is possible on this install.
@@ -60,13 +60,13 @@ class AI_Site_Connector_Secret_Box {
 		} catch ( Exception $e ) {
 			return '';
 		}
-		return self::PREFIX . base64_encode( $nonce . $cipher ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Binary ciphertext transport, not obfuscation.
+		return self::PREFIX . bin2hex( $nonce . $cipher );
 	}
 
 	/**
 	 * Decrypt a value sealed with the same context.
 	 *
-	 * @param string $sealed  Output of seal().
+	 * @param mixed  $sealed  Output of seal(); anything else is refused.
 	 * @param string $context Same context passed to seal().
 	 * @return mixed|null The value, or null when missing, tampered or the context differs.
 	 */
@@ -74,7 +74,11 @@ class AI_Site_Connector_Secret_Box {
 		if ( ! is_string( $sealed ) || 0 !== strpos( $sealed, self::PREFIX ) || ! self::available() ) {
 			return null;
 		}
-		$raw = base64_decode( substr( $sealed, strlen( self::PREFIX ) ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Binary ciphertext transport, not obfuscation.
+		$hex = substr( $sealed, strlen( self::PREFIX ) );
+		if ( '' === $hex || 0 !== strlen( $hex ) % 2 || ! ctype_xdigit( $hex ) ) {
+			return null;
+		}
+		$raw = hex2bin( $hex );
 		if ( ! is_string( $raw ) || strlen( $raw ) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES ) {
 			return null;
 		}

@@ -280,7 +280,7 @@ class AI_Site_Connector_Onboarding {
 						<div>
 							<strong><?php echo esc_html( $step['label'] ); ?></strong>
 							<p class="description"><?php echo esc_html( $step['hint'] ); ?></p>
-							<?php if ( ! empty( $step['cta'] ) && ! empty( $step['tab'] ) ) : ?>
+							<?php if ( '' !== $step['tab'] ) : ?>
 								<a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( $step['tab'] ) ); ?>" class="button button-secondary"><?php echo esc_html( $step['cta'] ); ?></a>
 							<?php endif; ?>
 						</div>

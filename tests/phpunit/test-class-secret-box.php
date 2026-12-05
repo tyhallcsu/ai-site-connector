@@ -42,12 +42,13 @@ class SecretBoxTest extends TestCase {
 
 	public function test_tampered_or_foreign_input_is_refused(): void {
 		$sealed   = \AI_Site_Connector_Secret_Box::seal( array( 'x' => 'TEST_FAKE_KEY' ), 'ctx' );
-		$raw      = base64_decode( substr( $sealed, strlen( \AI_Site_Connector_Secret_Box::PREFIX ) ) );
+		$raw      = hex2bin( substr( $sealed, strlen( \AI_Site_Connector_Secret_Box::PREFIX ) ) );
 		$raw[30]  = chr( ord( $raw[30] ) ^ 1 );
-		$tampered = \AI_Site_Connector_Secret_Box::PREFIX . base64_encode( $raw );
+		$tampered = \AI_Site_Connector_Secret_Box::PREFIX . bin2hex( $raw );
 		$this->assertNull( \AI_Site_Connector_Secret_Box::open( $tampered, 'ctx' ) );
 		$this->assertNull( \AI_Site_Connector_Secret_Box::open( 'not sealed', 'ctx' ) );
-		$this->assertNull( \AI_Site_Connector_Secret_Box::open( \AI_Site_Connector_Secret_Box::PREFIX . 'AAAA', 'ctx' ) );
+		$this->assertNull( \AI_Site_Connector_Secret_Box::open( \AI_Site_Connector_Secret_Box::PREFIX . 'abcd', 'ctx' ) );
+		$this->assertNull( \AI_Site_Connector_Secret_Box::open( \AI_Site_Connector_Secret_Box::PREFIX . 'zz', 'ctx' ) );
 		$this->assertNull( \AI_Site_Connector_Secret_Box::open( null, 'ctx' ) );
 	}
 

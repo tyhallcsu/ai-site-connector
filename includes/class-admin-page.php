@@ -158,7 +158,6 @@ class AI_Site_Connector_Admin_Page {
 			'msg'  => (string) $msg,
 			'type' => (string) $type,
 		);
-		$extra = is_array( $extra ) ? $extra : array();
 		if ( $extra ) {
 			$sealed = AI_Site_Connector_Secret_Box::seal( $extra, self::flash_context() );
 			if ( '' !== $sealed ) {

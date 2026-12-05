@@ -183,4 +183,29 @@ class PermissionsTest extends TestCase {
 		$this->assertSame( '192.0.2.1', \AI_Site_Connector_Permissions::pick_forwarded_ip( '192.0.2.1', 'not-an-ip', true ) );
 		$this->assertSame( '192.0.2.1', \AI_Site_Connector_Permissions::pick_forwarded_ip( '192.0.2.1', ' , ', true ) );
 	}
+
+	public function test_error_to_rest_response_passes_responses_through(): void {
+		$res = new \WP_REST_Response( array( 'ok' => true ), 200 );
+		$this->assertSame( $res, \AI_Site_Connector_Permissions::error_to_rest_response( $res ) );
+	}
+
+	/**
+	 * A batch sub-request denied in rest_pre_dispatch reaches
+	 * rest_post_dispatch as a raw WP_Error; it must leave as a response with
+	 * the gate's status and code, not fatal in rest_send_allow_header (SEC-31).
+	 */
+	public function test_error_to_rest_response_converts_a_gate_error(): void {
+		$err = new \WP_Error( 'rest_forbidden_scope', 'Not allowed.', array( 'status' => 403, 'reason' => 'scope_off' ) );
+		$res = \AI_Site_Connector_Permissions::error_to_rest_response( $err );
+		$this->assertInstanceOf( \WP_REST_Response::class, $res );
+		$this->assertSame( 403, $res->get_status() );
+		$data = $res->get_data();
+		$this->assertSame( 'rest_forbidden_scope', $data['code'] );
+		$this->assertSame( 'scope_off', $data['data']['reason'] );
+	}
+
+	public function test_error_to_rest_response_defaults_to_500_without_status(): void {
+		$res = \AI_Site_Connector_Permissions::error_to_rest_response( new \WP_Error( 'boom', 'Boom.' ) );
+		$this->assertSame( 500, $res->get_status() );
+	}
 }

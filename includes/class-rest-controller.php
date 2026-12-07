@@ -38,6 +38,9 @@
  * Write endpoints (added in v0.4.0; each requires its own permission slug)
  *  - POST /cache/purge               (auth, manage_options + purge_cache)
  *  - POST /media/sideload            (auth, upload_files + upload_media)
+ *  - POST /media/upload              (auth, upload_files + upload_media; inline base64)
+ *  - POST /media/metadata            (auth, upload_files; real writes need upload_media
+ *                                     and edit access per attachment; dry-run by default)
  *  - POST /credentials/rotate-password (auth, manage_options + edit_user on target; refused for App Password auth and in read-only mode)
  *  - POST /content/update            (auth, edit_posts; real writes need write_content,
  *                                     SEO fields also update_seo; dry-run by default)

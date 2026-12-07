@@ -62,10 +62,10 @@ class AI_Site_Connector_Link_Scanner {
 		$offset    = (int) $args['offset'];
 		$max_links = (int) $args['max_links'];
 		if ( $limit < 1 || $limit > self::MAX_LIMIT ) {
-			return self::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
+			return AI_Site_Connector_Params::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
 		}
 		if ( $offset < 0 ) {
-			return self::invalid( 'offset', 'offset must be >= 0.' );
+			return AI_Site_Connector_Params::invalid( 'offset', 'offset must be >= 0.' );
 		}
 		$after_id = (int) $args['after_id'];
 		$keyset   = AI_Site_Connector_Content_Inventory::check_after_id( $after_id, $offset );
@@ -73,25 +73,25 @@ class AI_Site_Connector_Link_Scanner {
 			return $keyset;
 		}
 		if ( $max_links < 1 || $max_links > self::MAX_LINKS ) {
-			return self::invalid( 'max_links', sprintf( 'max_links must be between 1 and %d.', self::MAX_LINKS ) );
+			return AI_Site_Connector_Params::invalid( 'max_links', sprintf( 'max_links must be between 1 and %d.', self::MAX_LINKS ) );
 		}
 
 		$allowed = AI_Site_Connector_Content_Inventory::allowed_post_types();
-		$types   = self::list_arg( $args['post_type'] );
+		$types   = AI_Site_Connector_Params::list_arg( $args['post_type'] );
 		if ( empty( $types ) ) {
 			$types = $allowed;
 		}
 		$bad = array_diff( $types, $allowed );
 		if ( ! empty( $bad ) ) {
-			return self::invalid( 'post_type', sprintf( 'Unsupported post_type: %s.', implode( ',', $bad ) ) );
+			return AI_Site_Connector_Params::invalid( 'post_type', sprintf( 'Unsupported post_type: %s.', implode( ',', $bad ) ) );
 		}
-		$statuses = self::list_arg( $args['status'] );
+		$statuses = AI_Site_Connector_Params::list_arg( $args['status'] );
 		if ( empty( $statuses ) ) {
 			$statuses = array( 'publish' );
 		}
 		$bad = array_diff( $statuses, array_keys( get_post_stati() ) );
 		if ( ! empty( $bad ) && array( 'any' ) !== $statuses ) {
-			return self::invalid( 'status', sprintf( 'Unsupported status: %s.', implode( ',', $bad ) ) );
+			return AI_Site_Connector_Params::invalid( 'status', sprintf( 'Unsupported status: %s.', implode( ',', $bad ) ) );
 		}
 		$only_broken = rest_sanitize_boolean( $args['only_broken'] );
 
@@ -458,19 +458,4 @@ class AI_Site_Connector_Link_Scanner {
 		);
 	}
 
-	private static function list_arg( $value ) {
-		$list = is_array( $value ) ? $value : explode( ',', (string) $value );
-		return array_values( array_unique( array_filter( array_map( 'sanitize_key', array_map( 'strval', $list ) ) ) ) );
-	}
-
-	private static function invalid( $param, $message ) {
-		return new WP_Error(
-			'asc_invalid_param',
-			$message,
-			array(
-				'status' => 400,
-				'param'  => $param,
-			)
-		);
-	}
 }

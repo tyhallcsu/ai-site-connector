@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 2;
+	const SPEC_REVISION   = 3;
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -106,6 +106,7 @@ class AI_Site_Connector_OpenAPI {
 
 		return array(
 			'openapi' => '3.0.3',
+			'x-error-code-aliases' => AI_Site_Connector_Errors::ALIASES,
 			'info'    => array(
 				'title'       => 'AI Site Connector REST API',
 				'version'     => AI_SITE_CONNECTOR_VERSION,
@@ -129,6 +130,7 @@ class AI_Site_Connector_OpenAPI {
 							'data'    => array(
 								'type'       => 'object',
 								'properties' => array(
+									'canonical_code' => array( 'type' => 'string', 'description' => 'Stable error alias; see x-error-code-aliases. The top-level code remains the legacy value.' ),
 									'status' => array( 'type' => 'integer' ),
 									'reason' => array( 'type' => 'string' ),
 								),
@@ -162,7 +164,7 @@ class AI_Site_Connector_OpenAPI {
 
 	private static function error_responses() {
 		$descriptions = array(
-			'BadRequest'      => 'Invalid or missing argument (code rest_invalid_param, asc_invalid_param, ...).',
+			'BadRequest'      => 'Invalid or missing argument; branch on data.canonical_code (see x-error-code-aliases).',
 			'Unauthorized'    => 'Authentication required: HTTP Basic Auth with an Application Password.',
 			'Forbidden'       => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
 			'NotFound'        => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',

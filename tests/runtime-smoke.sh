@@ -405,6 +405,10 @@ wp_cli ai-connector media-duplicates --user=admin --format=json --path="$WP_DIR"
 wp_cli ai-connector broken-links --user=admin --all --format=json --path="$WP_DIR" \
 	| jq -e '(.summary | has("broken")) and (.items | type == "array")' >/dev/null \
 	|| { echo "broken-links --format=json unexpected output" >&2; exit 1; }
+# QAL-02: machine output must survive WP-CLI's global --quiet flag.
+wp_cli ai-connector health --quiet --path="$WP_DIR" | jq -e 'type == "object"' >/dev/null
+wp_cli ai-connector content-inventory --user=admin --format=json --quiet --path="$WP_DIR" | jq -e 'type == "object"' >/dev/null
+
 EXPORT_A="$(mktemp -d "${TMPDIR:-/tmp}/asc-export-a.XXXXXX")"
 EXPORT_B="$(mktemp -d "${TMPDIR:-/tmp}/asc-export-b.XXXXXX")"
 wp_cli ai-connector export --user=admin --dir="$EXPORT_A" --path="$WP_DIR" >/dev/null

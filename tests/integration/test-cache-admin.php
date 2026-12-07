@@ -118,7 +118,9 @@ asc_it(
 					asc_assert_same( 'redirect', $success['kind'], 'successful purge redirects' );
 					asc_assert( false !== strpos( $success['location'], 'tab=diagnostics' ), 'redirect targets diagnostics, got ' . wp_json_encode( array( $success, admin_url(), home_url(), AI_Site_Connector_Admin_Page::tab_url( 'diagnostics' ) ) ) );
 					asc_assert_same( 1, $calls, 'one Cloudflare request' );
-					$flash = get_transient( $flash_key );
+					// Flash extras are sealed at rest; read them the way the admin page does.
+					$flash = AI_Site_Connector_Admin_Page::consume_flash_public();
+					asc_assert( is_array( $flash ), 'success flash present' );
 					asc_assert_same( 'success', $flash['type'], 'success notice' );
 					asc_assert( in_array( 'cloudflare', $flash['extra']['cache_report']['purged'], true ), 'report includes Cloudflare' );
 				}

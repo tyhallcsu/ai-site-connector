@@ -14,7 +14,69 @@ class AdminPageTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-secret-box.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+	}
+
+	/**
+	 * UX-19 / SEC-11: the flash that carries a new connection pack across
+	 * the admin-post redirect stores it encrypted, and the next page load
+	 * still gets the pack back.
+	 */
+	public function test_flash_stores_the_connection_pack_encrypted(): void {
+		WP_Mock::userFunction( 'wp_salt', array( 'return' => 'TEST_FAKE_SALT' ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		$stored = null;
+		WP_Mock::userFunction(
+			'set_transient',
+			array(
+				'times'  => 1,
+				'return' => function ( $key, $value, $ttl ) use ( &$stored ) {
+					$this->assertSame( 'ai_site_connector_flash_7', $key );
+					$this->assertSame( 60, $ttl );
+					$stored = $value;
+					return true;
+				},
+			)
+		);
+		$extra = array(
+			'connection_pack' => array( 'application_password' => 'TEST_FAKE_KEY' ),
+			'download_url'    => 'https://example.com/wp-json/x/TESTFAKETOKEN',
+		);
+		\AI_Site_Connector_Admin_Page::flash_public( 'Generated.', 'success', $extra );
+		$this->assertIsArray( $stored );
+		$this->assertArrayNotHasKey( 'extra', $stored );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', serialize( $stored ) );
+		$this->assertStringNotContainsString( 'TESTFAKETOKEN', serialize( $stored ) );
+
+		WP_Mock::userFunction( 'get_transient', array( 'return' => $stored ) );
+		WP_Mock::userFunction( 'delete_transient', array( 'times' => 1, 'return' => true ) );
+		$flash = \AI_Site_Connector_Admin_Page::consume_flash_public();
+		$this->assertSame( 'Generated.', $flash['msg'] );
+		$this->assertSame( $extra, $flash['extra'] );
+	}
+
+	public function test_flash_from_another_user_does_not_decrypt(): void {
+		WP_Mock::userFunction( 'wp_salt', array( 'return' => 'TEST_FAKE_SALT' ) );
+		$sealed = \AI_Site_Connector_Secret_Box::seal( array( 'connection_pack' => array( 'application_password' => 'TEST_FAKE_KEY' ) ), 'admin-flash|8' );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		WP_Mock::userFunction( 'get_transient', array( 'return' => array( 'msg' => 'm', 'type' => 'success', 'extra_sealed' => $sealed ) ) );
+		WP_Mock::userFunction( 'delete_transient', array( 'return' => true ) );
+		$flash = \AI_Site_Connector_Admin_Page::consume_flash_public();
+		$this->assertSame( array( 'secrets_withheld' => true ), $flash['extra'] );
+	}
+
+	public function test_flash_without_extras_stores_no_extra_key(): void {
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		WP_Mock::userFunction(
+			'set_transient',
+			array(
+				'times' => 1,
+				'args'  => array( 'ai_site_connector_flash_7', array( 'msg' => 'Saved.', 'type' => 'success' ), 60 ),
+			)
+		);
+		\AI_Site_Connector_Admin_Page::flash_public( 'Saved.' );
+		$this->assertTrue( true );
 	}
 
 	protected function tearDown(): void {
@@ -43,6 +105,75 @@ class AdminPageTest extends TestCase {
 		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Los_Angeles' ) );
 		$ts = \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-06-01T17:00', null, gmmktime( 0, 0, 0, 1, 1, 2030 ) );
 		$this->assertSame( gmmktime( 0, 0, 0, 6, 2, 2030 ), $ts );
+	}
+
+	/**
+	 * UX-22: an audit Since/Until date is a whole day in the site timezone.
+	 * Denver is UTC-7 in December, so Dec 5 runs 07:00 UTC to 06:59:59 UTC
+	 * the next day, not 00:00-23:59 UTC.
+	 */
+	public function test_audit_day_filters_use_the_site_timezone(): void {
+		$tz = new \DateTimeZone( 'America/Denver' );
+		$this->assertSame( '2026-12-05 07:00:00', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-12-05', false, $tz ) );
+		$this->assertSame( '2026-12-06 06:59:59', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-12-05', true, $tz ) );
+	}
+
+	public function test_audit_day_filter_keeps_dst_days_whole(): void {
+		// 2026-03-08 is 23 hours long in Denver.
+		$tz = new \DateTimeZone( 'America/Denver' );
+		$this->assertSame( '2026-03-08 07:00:00', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-03-08', false, $tz ) );
+		$this->assertSame( '2026-03-09 05:59:59', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-03-08', true, $tz ) );
+	}
+
+	public function test_audit_filter_passes_explicit_datetimes_and_garbage_through(): void {
+		$tz = new \DateTimeZone( 'America/Denver' );
+		$this->assertSame( '2026-12-05 10:00:00', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-12-05 10:00:00', false, $tz ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_Page::audit_filter_bound( '', true, $tz ) );
+		$this->assertSame( '2026-02-31', \AI_Site_Connector_Admin_Page::audit_filter_bound( '2026-02-31', true, $tz ) );
+	}
+
+	public function test_audit_rows_show_in_the_site_timezone_and_format(): void {
+		WP_Mock::userFunction(
+			'get_option',
+			array(
+				'return' => function ( $name ) {
+					return 'date_format' === $name ? 'Y-m-d' : 'H:i';
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_date',
+			array(
+				'return' => function ( $format, $ts ) {
+					return ( new \DateTimeImmutable( '@' . $ts ) )->setTimezone( new \DateTimeZone( 'America/Denver' ) )->format( $format );
+				},
+			)
+		);
+		$this->assertSame( '2026-12-04 17:30', \AI_Site_Connector_Admin_Page::format_local_mysql( '2026-12-05 00:30:00' ) );
+		$this->assertSame( 'not a date', \AI_Site_Connector_Admin_Page::format_local_mysql( 'not a date' ) );
+	}
+
+	/**
+	 * UX-26: tabs come in labelled groups, every tab key appears exactly
+	 * once, and Get Started only while onboarding is open.
+	 */
+	public function test_nav_groups_cover_every_tab_once(): void {
+		$keys = function ( array $groups ): array {
+			$out = array();
+			foreach ( $groups as $group ) {
+				$this->assertNotSame( '', $group['label'] );
+				$out = array_merge( $out, array_keys( $group['tabs'] ) );
+			}
+			return $out;
+		};
+		$with    = $keys( \AI_Site_Connector_Admin_Page::nav_groups( true ) );
+		$without = $keys( \AI_Site_Connector_Admin_Page::nav_groups( false ) );
+		$this->assertCount( 3, \AI_Site_Connector_Admin_Page::nav_groups( false ) );
+		$this->assertSame( $with, array_unique( $with ) );
+		$this->assertSame( 'onboarding', $with[0] );
+		$this->assertNotContains( 'onboarding', $without );
+		$expected = array( 'overview', 'wizard', 'credentials', 'connection', 'permissions', 'audit', 'api', 'diagnostics', 'export', 'docs' );
+		$this->assertSame( $expected, $without );
 	}
 
 	public function test_expiry_blank_is_null(): void {

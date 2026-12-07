@@ -15,6 +15,7 @@ class AI_Site_Connector_Admin_Page {
 	const NONCE_ACTION = 'ai_site_connector_action';
 	const NONCE_FIELD  = 'ai_site_connector_nonce';
 	const FLASH_OPTION = 'ai_site_connector_flash';
+	const PARENT_FILE  = 'tools.php';
 
 	/** GitHub base for documentation links. */
 	const DOCS_BASE = 'https://github.com/tyhallcsu/ai-site-connector/blob/main/';
@@ -43,6 +44,17 @@ class AI_Site_Connector_Admin_Page {
 	 */
 	public static function flash_public( $msg, $type = 'success', $extra = array() ) {
 		self::flash( $msg, $type, $extra );
+	}
+
+	/**
+	 * Public alias for {@see consume_flash()}: read and delete the current
+	 * user's flash. For screens outside this page that show its notices
+	 * (the Installed Plugins update check).
+	 *
+	 * @return array|null {msg, type, extra} or null when there is none.
+	 */
+	public static function consume_flash_public() {
+		return self::consume_flash();
 	}
 
 	/** Public alias for {@see redirect_back()}. */
@@ -124,26 +136,80 @@ class AI_Site_Connector_Admin_Page {
 		<?php
 	}
 
+	/** Flash extras that carry a credential or the link that releases one. */
+	const FLASH_SECRET_EXTRAS = array( 'connection_pack', 'download_url' );
+
+	/**
+	 * Store a notice for the next page load of the current user.
+	 *
+	 * Extras go into the transient encrypted (UX-19, SEC-11): after a
+	 * password is generated they hold the plaintext Application Password
+	 * and its one-time download link, and transients land in wp_options or
+	 * a persistent object cache. If encryption is unavailable the secret
+	 * extras are dropped and the notice says so; nothing is stored in the
+	 * clear.
+	 *
+	 * @param string $msg   Message.
+	 * @param string $type  'success' or 'error'.
+	 * @param array  $extra Extra render data.
+	 */
 	private static function flash( $msg, $type = 'success', $extra = array() ) {
-		set_transient(
-			self::FLASH_OPTION . '_' . get_current_user_id(),
-			array(
-				'msg'   => (string) $msg,
-				'type'  => (string) $type,
-				'extra' => $extra,
-			),
-			60
+		$data = array(
+			'msg'  => (string) $msg,
+			'type' => (string) $type,
 		);
+		if ( $extra ) {
+			$sealed = AI_Site_Connector_Secret_Box::seal( $extra, self::flash_context() );
+			if ( '' !== $sealed ) {
+				$data['extra_sealed'] = $sealed;
+			} else {
+				$dropped = array_intersect( self::FLASH_SECRET_EXTRAS, array_keys( $extra ) );
+				foreach ( $dropped as $secret_key ) {
+					unset( $extra[ $secret_key ] );
+				}
+				if ( $dropped ) {
+					$extra['secrets_withheld'] = true;
+				}
+				$data['extra'] = $extra;
+			}
+		}
+		set_transient( self::FLASH_OPTION . '_' . get_current_user_id(), $data, 60 );
 	}
 
+	/**
+	 * Secret_Box context for the current user's flash.
+	 *
+	 * @return string
+	 */
+	private static function flash_context() {
+		return 'admin-flash|' . get_current_user_id();
+	}
+
+	/**
+	 * Read and delete the current user's flash, decrypting its extras.
+	 *
+	 * @return array|null {msg, type, extra} or null.
+	 */
 	private static function consume_flash() {
 		$key  = self::FLASH_OPTION . '_' . get_current_user_id();
 		$data = get_transient( $key );
-		if ( $data ) {
-			delete_transient( $key );
-			return $data;
+		if ( ! $data ) {
+			return null;
 		}
-		return null;
+		delete_transient( $key );
+		if ( ! is_array( $data ) ) {
+			return null;
+		}
+		$extra = isset( $data['extra'] ) && is_array( $data['extra'] ) ? $data['extra'] : array();
+		if ( isset( $data['extra_sealed'] ) ) {
+			$opened = AI_Site_Connector_Secret_Box::open( $data['extra_sealed'], self::flash_context() );
+			$extra  = is_array( $opened ) ? $opened : array( 'secrets_withheld' => true );
+		}
+		return array(
+			'msg'   => isset( $data['msg'] ) ? (string) $data['msg'] : '',
+			'type'  => isset( $data['type'] ) ? (string) $data['type'] : 'success',
+			'extra' => $extra,
+		);
 	}
 
 	/**
@@ -171,8 +237,19 @@ class AI_Site_Connector_Admin_Page {
 					'tab'  => sanitize_key( $tab ),
 				)
 			),
-			admin_url( 'tools.php' )
+			self::page_base_url()
 		);
+	}
+
+	/**
+	 * Admin screen this page hangs off (add_management_page() puts it under
+	 * Tools). GET forms post here with a hidden page field; every link to a
+	 * tab goes through {@see tab_url()} instead (QAL-06).
+	 *
+	 * @return string
+	 */
+	public static function page_base_url() {
+		return admin_url( self::PARENT_FILE );
 	}
 
 	const ADMIN_CONFIRM_PHRASE = 'I UNDERSTAND THIS GRANTS FULL SITE ACCESS';
@@ -459,6 +536,77 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
+	 * A Unix time in the site timezone and the site's date/time formats
+	 * (UX-22). Admin screens used to print raw UTC.
+	 *
+	 * @param int  $timestamp Unix time.
+	 * @param bool $date_only Date without the time.
+	 * @return string
+	 */
+	public static function format_local_time( $timestamp, $date_only = false ) {
+		$format = (string) get_option( 'date_format', 'Y-m-d' );
+		if ( ! $date_only ) {
+			$format .= ' ' . (string) get_option( 'time_format', 'H:i' );
+		}
+		return (string) wp_date( $format, (int) $timestamp );
+	}
+
+	/**
+	 * format_local_time() for a UTC MySQL datetime, as stored in the audit
+	 * log's created_at column.
+	 *
+	 * @param string $utc_mysql 'Y-m-d H:i:s' in UTC.
+	 * @return string The input unchanged when it does not parse.
+	 */
+	public static function format_local_mysql( $utc_mysql ) {
+		$dt = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', (string) $utc_mysql, new DateTimeZone( 'UTC' ) );
+		return $dt ? self::format_local_time( $dt->getTimestamp() ) : (string) $utc_mysql;
+	}
+
+	/**
+	 * Turn an audit Since/Until date (Y-m-d from a date picker) into the
+	 * UTC bound the audit table is queried with. The admin means a day in
+	 * the site timezone, so Since is that day's local midnight and Until
+	 * the last second before the next local midnight (UX-22). Any other
+	 * value (an explicit 'Y-m-d H:i:s', documented as UTC) passes through.
+	 *
+	 * @param string            $value      Filter input.
+	 * @param bool              $end_of_day True for Until.
+	 * @param DateTimeZone|null $tz         Site timezone; defaults to wp_timezone().
+	 * @return string
+	 */
+	public static function audit_filter_bound( $value, $end_of_day, $tz = null ) {
+		$value = trim( (string) $value );
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value ) ) {
+			return $value;
+		}
+		if ( ! $tz instanceof DateTimeZone ) {
+			$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		}
+		$dt = DateTimeImmutable::createFromFormat( '!Y-m-d', $value, $tz );
+		if ( ! $dt || $dt->format( 'Y-m-d' ) !== $value ) {
+			return $value;
+		}
+		if ( $end_of_day ) {
+			// Next local midnight minus one second, so DST days stay whole.
+			$dt = $dt->modify( '+1 day' )->modify( '-1 second' );
+		}
+		return $dt->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+	}
+
+	/**
+	 * The audit filters with Since/Until converted to UTC query bounds.
+	 *
+	 * @param array $filters Filters as entered.
+	 * @return array
+	 */
+	private static function audit_query_filters( array $filters ) {
+		$filters['since'] = self::audit_filter_bound( $filters['since'], false );
+		$filters['until'] = self::audit_filter_bound( $filters['until'], true );
+		return $filters;
+	}
+
+	/**
 	 * Human label for the site timezone, shown next to the expiry field.
 	 *
 	 * @return string e.g. "America/Denver" or "UTC+05:30".
@@ -509,7 +657,7 @@ class AI_Site_Connector_Admin_Page {
 		$download_url = null;
 		if ( class_exists( 'AI_Site_Connector_Connection_Pack_Token' ) && ! empty( $cred['uuid'] ) ) {
 			$token        = AI_Site_Connector_Connection_Pack_Token::mint( $user_id, $cred['uuid'], $pack );
-			$download_url = AI_Site_Connector_Connection_Pack_Token::build_url( $token );
+			$download_url = '' !== $token ? AI_Site_Connector_Connection_Pack_Token::build_url( $token ) : null;
 		}
 
 		if ( is_array( $preflight ) ) {
@@ -748,21 +896,7 @@ class AI_Site_Connector_Admin_Page {
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'overview';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$flash = self::consume_flash();
-		$tabs  = array();
-		// Onboarding tab is only present until the operator dismisses it.
-		if ( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() ) {
-			$tabs['onboarding'] = __( 'Get Started', 'ai-site-connector' );
-		}
-		$tabs['overview']    = __( 'Overview', 'ai-site-connector' );
-		$tabs['connection']  = __( 'Connection Test', 'ai-site-connector' );
-		$tabs['wizard']      = __( 'Setup Wizard', 'ai-site-connector' );
-		$tabs['credentials'] = __( 'Credentials', 'ai-site-connector' );
-		$tabs['permissions'] = __( 'Permissions', 'ai-site-connector' );
-		$tabs['audit']       = __( 'Audit Log', 'ai-site-connector' );
-		$tabs['api']         = __( 'API Explorer', 'ai-site-connector' );
-		$tabs['diagnostics'] = __( 'Diagnostics', 'ai-site-connector' );
-		$tabs['export']      = __( 'Export', 'ai-site-connector' );
-		$tabs['docs']        = __( 'Docs', 'ai-site-connector' );
+		$nav   = self::nav_groups( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() );
 		?>
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
@@ -781,6 +915,9 @@ class AI_Site_Connector_Admin_Page {
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
 					<?php endif; ?>
+					<?php if ( ! empty( $flash['extra']['secrets_withheld'] ) ) : ?>
+						<p><strong><?php esc_html_e( 'The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again.', 'ai-site-connector' ); ?></strong></p>
+					<?php endif; ?>
 					<?php if ( ! empty( $flash['extra']['download_url'] ) ) : ?>
 						<?php self::render_pack_download_url( $flash['extra']['download_url'], isset( $flash['extra']['download_ttl'] ) ? (int) $flash['extra']['download_ttl'] : 300 ); ?>
 					<?php endif; ?>
@@ -796,11 +933,20 @@ class AI_Site_Connector_Admin_Page {
 				</div>
 			<?php endif; ?>
 
-			<h2 class="nav-tab-wrapper">
-				<?php foreach ( $tabs as $key => $label ) : ?>
-					<a href="<?php echo esc_url( add_query_arg( array( 'page' => self::PAGE_SLUG, 'tab' => $key ), admin_url( 'tools.php' ) ) ); ?>" class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>"><?php echo esc_html( $label ); ?></a>
+			<nav class="nav-tab-wrapper asc-nav" aria-label="<?php esc_attr_e( 'AI Site Connector sections', 'ai-site-connector' ); ?>">
+				<?php foreach ( $nav as $group ) : ?>
+					<span class="asc-nav-group" role="group" aria-label="<?php echo esc_attr( $group['label'] ); ?>">
+						<span class="asc-nav-group-label" aria-hidden="true"><?php echo esc_html( $group['label'] ); ?></span>
+						<?php foreach ( $group['tabs'] as $key => $label ) : ?>
+							<?php if ( $tab === $key ) : ?>
+								<a href="<?php echo esc_url( self::tab_url( $key ) ); ?>" class="nav-tab nav-tab-active" aria-current="page"><?php echo esc_html( $label ); ?></a>
+							<?php else : ?>
+								<a href="<?php echo esc_url( self::tab_url( $key ) ); ?>" class="nav-tab"><?php echo esc_html( $label ); ?></a>
+							<?php endif; ?>
+						<?php endforeach; ?>
+					</span>
 				<?php endforeach; ?>
-			</h2>
+			</nav>
 
 			<?php
 			switch ( $tab ) {
@@ -846,6 +992,47 @@ class AI_Site_Connector_Admin_Page {
 			?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Page tabs in labelled groups (UX-26): setting a connection up,
+	 * controlling what it may do, and tools for working with it. Tab keys
+	 * are unchanged so existing links keep working.
+	 *
+	 * @param bool $with_onboarding Include the Get Started tab.
+	 * @return array<int, array{label:string, tabs:array<string, string>}>
+	 */
+	public static function nav_groups( $with_onboarding ) {
+		$setup = array();
+		if ( $with_onboarding ) {
+			$setup['onboarding'] = __( 'Get Started', 'ai-site-connector' );
+		}
+		$setup['overview']    = __( 'Overview', 'ai-site-connector' );
+		$setup['wizard']      = __( 'Setup Wizard', 'ai-site-connector' );
+		$setup['credentials'] = __( 'Credentials', 'ai-site-connector' );
+		$setup['connection']  = __( 'Connection Test', 'ai-site-connector' );
+		return array(
+			array(
+				'label' => __( 'Set up', 'ai-site-connector' ),
+				'tabs'  => $setup,
+			),
+			array(
+				'label' => __( 'Control', 'ai-site-connector' ),
+				'tabs'  => array(
+					'permissions' => __( 'Permissions', 'ai-site-connector' ),
+					'audit'       => __( 'Audit Log', 'ai-site-connector' ),
+				),
+			),
+			array(
+				'label' => __( 'Tools', 'ai-site-connector' ),
+				'tabs'  => array(
+					'api'         => __( 'API Explorer', 'ai-site-connector' ),
+					'diagnostics' => __( 'Diagnostics', 'ai-site-connector' ),
+					'export'      => __( 'Export', 'ai-site-connector' ),
+					'docs'        => __( 'Docs', 'ai-site-connector' ),
+				),
+			),
+		);
 	}
 
 	private static function status_badge( $ok, $label_ok, $label_bad ) {
@@ -1011,7 +1198,7 @@ class AI_Site_Connector_Admin_Page {
 						<?php
 						$published = strtotime( $remote['published_at'] );
 						if ( $published ) {
-							echo esc_html( gmdate( 'Y-m-d', $published ) );
+							echo esc_html( self::format_local_time( $published, true ) );
 						}
 						?>
 						<?php if ( ! empty( $remote['html_url'] ) ) : ?>
@@ -1218,8 +1405,8 @@ class AI_Site_Connector_Admin_Page {
 						<tr>
 							<td><?php echo esc_html( isset( $p['name'] ) ? $p['name'] : '' ); ?></td>
 							<td><code><?php echo esc_html( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?></code></td>
-							<td><?php echo esc_html( isset( $p['created'] ) ? gmdate( 'Y-m-d H:i:s', (int) $p['created'] ) : '' ); ?></td>
-							<td><?php echo esc_html( ! empty( $p['last_used'] ) ? gmdate( 'Y-m-d H:i:s', (int) $p['last_used'] ) : '—' ); ?></td>
+							<td><?php echo esc_html( isset( $p['created'] ) ? self::format_local_time( (int) $p['created'] ) : '' ); ?></td>
+							<td><?php echo esc_html( ! empty( $p['last_used'] ) ? self::format_local_time( (int) $p['last_used'] ) : '—' ); ?></td>
 							<td>
 								<?php if ( $usage && $usage['requests'] > 0 ) : ?>
 									<?php
@@ -1462,7 +1649,7 @@ class AI_Site_Connector_Admin_Page {
 		<div class="asc-card" id="asc-access-preview">
 			<h2><?php esc_html_e( 'Effective access preview', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Explains whether a credential can run an operation and which check would refuse it. Nothing is sent, changed or run, and no password is shown.', 'ai-site-connector' ); ?></p>
-			<form method="get" action="<?php echo esc_url( admin_url( 'tools.php' ) . '#asc-access-preview' ); ?>">
+			<form method="get" action="<?php echo esc_url( self::page_base_url() . '#asc-access-preview' ); ?>">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE_SLUG ); ?>" />
 				<input type="hidden" name="tab" value="credentials" />
 				<table class="form-table">
@@ -1854,7 +2041,7 @@ class AI_Site_Connector_Admin_Page {
 						<td>
 							<?php
 							echo esc_html(
-								human_time_diff( time(), (int) $next_send ) . ' (' . gmdate( 'Y-m-d H:i', (int) $next_send ) . ' UTC)'
+								human_time_diff( time(), (int) $next_send ) . ' (' . self::format_local_time( (int) $next_send ) . ')'
 							);
 							?>
 						</td>
@@ -2063,17 +2250,12 @@ class AI_Site_Connector_Admin_Page {
 		$paged    = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
 		$per_page = 50;
 		$filters['offset'] = ( $paged - 1 ) * $per_page;
-		// Normalize since/until to MySQL datetime: accept Y-m-d input (date pickers
-		// emit this) and expand to start/end of day so the range is inclusive.
-		if ( '' !== $filters['since'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['since'] ) ) {
-			$filters['since'] .= ' 00:00:00';
-		}
-		if ( '' !== $filters['until'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['until'] ) ) {
-			$filters['until'] .= ' 23:59:59';
-		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		$rows           = AI_Site_Connector_Audit_Log::recent( $per_page, $filters );
-		$total_rows     = AI_Site_Connector_Audit_Log::count( $filters );
+		// Since/Until are whole days in the site timezone; the form,
+		// pagination and CSV export keep the dates as entered (UX-22).
+		$query          = self::audit_query_filters( $filters );
+		$rows           = AI_Site_Connector_Audit_Log::recent( $per_page, $query );
+		$total_rows     = AI_Site_Connector_Audit_Log::count( $query );
 		$total_pages    = (int) ceil( $total_rows / $per_page );
 		$retention_days = AI_Site_Connector_Audit_Log::retention_days();
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
@@ -2105,7 +2287,7 @@ class AI_Site_Connector_Admin_Page {
 						sprintf(
 							/* translators: %s: human-readable time-from-now until next prune */
 							__( 'Next scheduled prune: %s.', 'ai-site-connector' ),
-							human_time_diff( time(), (int) $next_run ) . ' (' . gmdate( 'Y-m-d H:i', (int) $next_run ) . ' UTC)'
+							human_time_diff( time(), (int) $next_run ) . ' (' . self::format_local_time( (int) $next_run ) . ')'
 						)
 					);
 					?>
@@ -2167,7 +2349,18 @@ class AI_Site_Connector_Admin_Page {
 		</div>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Filter & export', 'ai-site-connector' ); ?></h2>
-			<form method="get" action="<?php echo esc_url( admin_url( 'tools.php' ) ); ?>" class="asc-filter-form">
+			<p class="description">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %s: site timezone, e.g. America/Denver. */
+						__( 'Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC.', 'ai-site-connector' ),
+						self::site_timezone_label()
+					)
+				);
+				?>
+			</p>
+			<form method="get" action="<?php echo esc_url( self::page_base_url() ); ?>" class="asc-filter-form">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE_SLUG ); ?>" />
 				<input type="hidden" name="tab" value="audit" />
 				<label>
@@ -2205,7 +2398,7 @@ class AI_Site_Connector_Admin_Page {
 					<input type="text" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" placeholder="<?php esc_attr_e( 'free-text in message / summary / tool / action', 'ai-site-connector' ); ?>" />
 				</label>
 				<button type="submit" class="button"><?php esc_html_e( 'Filter', 'ai-site-connector' ); ?></button>
-				<a class="button" href="<?php echo esc_url( admin_url( 'tools.php?page=' . self::PAGE_SLUG . '&tab=audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
+				<a class="button" href="<?php echo esc_url( self::tab_url( 'audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
 			</form>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:8px">
 				<?php self::nonce_field(); ?>
@@ -2251,7 +2444,7 @@ class AI_Site_Connector_Admin_Page {
 						}
 						?>
 						<tr>
-							<td><?php echo esc_html( $r->created_at ); ?> UTC</td>
+							<td><time datetime="<?php echo esc_attr( str_replace( ' ', 'T', (string) $r->created_at ) . 'Z' ); ?>" title="<?php echo esc_attr( $r->created_at . ' UTC' ); ?>"><?php echo esc_html( self::format_local_mysql( $r->created_at ) ); ?></time></td>
 							<td><code><?php echo esc_html( $r->action ); ?></code></td>
 							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
 							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
@@ -2280,13 +2473,11 @@ class AI_Site_Connector_Admin_Page {
 					<?php
 					$base_args = array_filter(
 						array(
-							'page'           => self::PAGE_SLUG,
-							'tab'            => 'audit',
 							'filter_action'  => $filters['action'],
 							'filter_tool'    => $filters['tool'],
 							'filter_status'  => $filters['status'],
-							'filter_since'   => substr( $filters['since'], 0, 10 ),
-							'filter_until'   => substr( $filters['until'], 0, 10 ),
+							'filter_since'   => $filters['since'],
+							'filter_until'   => $filters['until'],
 							'filter_search'  => $filters['search'],
 						),
 						static function ( $v ) {
@@ -2294,12 +2485,12 @@ class AI_Site_Connector_Admin_Page {
 						}
 					);
 					if ( $paged > 1 ) :
-						$prev_url = add_query_arg( array_merge( $base_args, array( 'paged' => $paged - 1 ) ), admin_url( 'tools.php' ) );
+						$prev_url = self::tab_url( 'audit', array_merge( $base_args, array( 'paged' => $paged - 1 ) ) );
 						?>
 						<a href="<?php echo esc_url( $prev_url ); ?>" class="button"><?php esc_html_e( '« Previous', 'ai-site-connector' ); ?></a>
 					<?php endif; ?>
 					<?php if ( $paged < $total_pages ) :
-						$next_url = add_query_arg( array_merge( $base_args, array( 'paged' => $paged + 1 ) ), admin_url( 'tools.php' ) );
+						$next_url = self::tab_url( 'audit', array_merge( $base_args, array( 'paged' => $paged + 1 ) ) );
 						?>
 						<a href="<?php echo esc_url( $next_url ); ?>" class="button"><?php esc_html_e( 'Next »', 'ai-site-connector' ); ?></a>
 					<?php endif; ?>
@@ -2834,14 +3025,7 @@ Do not commit the Application Password to git.</pre>
 			'until'  => isset( $_POST['filter_until'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_until'] ) ) : '',
 			'search' => isset( $_POST['filter_search'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_search'] ) ) : '',
 		);
-		if ( '' !== $filters['since'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['since'] ) ) {
-			$filters['since'] .= ' 00:00:00';
-		}
-		if ( '' !== $filters['until'] && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters['until'] ) ) {
-			$filters['until'] .= ' 23:59:59';
-		}
-
-		$csv = AI_Site_Connector_Audit_Log::export_csv( $filters );
+		$csv = AI_Site_Connector_Audit_Log::export_csv( self::audit_query_filters( $filters ) );
 		$filename = 'ai-site-connector-audit-' . gmdate( 'Ymd-His' ) . '.csv';
 
 		nocache_headers();

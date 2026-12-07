@@ -11,6 +11,7 @@
 # --wporg) is also installed clean and must work without the self-updater.
 set -Eeuo pipefail
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NEW_ZIP="${1:?usage: tests/zip-upgrade-smoke.sh <new-zip> [previous-version]}"
 PREV_VERSION="${2:-}"
 REPO="${GITHUB_REPOSITORY:-tyhallcsu/ai-site-connector}"
@@ -22,7 +23,15 @@ WP_DB_HOST="${WP_DB_HOST:-127.0.0.1}"
 
 log() { printf '[zip-upgrade-smoke] %s\n' "$*"; }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/asc-zip.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+SERVER_PID=""
+cleanup() {
+	if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+		kill "$SERVER_PID"
+		wait "$SERVER_PID" 2>/dev/null || true
+	fi
+	rm -rf "$WORK"
+}
+trap cleanup EXIT
 
 WP_CLI_BIN="$(command -v wp)"
 wp_cli() { php -d "memory_limit=${WP_CLI_MEMORY_LIMIT:-512M}" "$WP_CLI_BIN" --path="$WORK/wp" "$@"; }
@@ -135,6 +144,54 @@ assert_active_version "$NEW_VERSION"
 wp_cli user get zip-smoke-agent --field=user_login >/dev/null || { echo "AI user lost on upgrade" >&2; exit 1; }
 after_rows="$(wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log" --skip-column-names)"
 [ "${after_rows:-0}" -ge "${before_rows:-0}" ] || { echo "audit log rows lost on upgrade ($before_rows -> $after_rows)" >&2; exit 1; }
+
+# Exercise the migrated database/options against the installed release bytes.
+# The ZIP intentionally excludes tests. Add only the test harness so relative
+# references (including uninstall.php) still resolve to the installed plugin.
+log "Checking MCP and the integration suite after the previous-release upgrade."
+wp_cli ai-connector mcp-self-test --user=admin --format=json | jq -e '.overall != "fail"' >/dev/null \
+	|| { echo "mcp-self-test failed after upgrade" >&2; exit 1; }
+UPGRADED_PLUGIN="$WORK/wp/wp-content/plugins/ai-site-connector"
+mkdir -p "$UPGRADED_PLUGIN/tests"
+cp -R "$ROOT_DIR/tests/integration" "$UPGRADED_PLUGIN/tests/integration"
+# The suite needs the same site shape as runtime-smoke: Application Passwords
+# over plain HTTP (local environment), pretty permalinks and a live server for
+# the sign-in and link checks. Restore the site afterwards for the steps below.
+ZIP_SMOKE_PORT="${ZIP_SMOKE_PORT:-8766}"
+ZIP_SMOKE_URL="http://127.0.0.1:${ZIP_SMOKE_PORT}"
+wp_cli config set WP_ENVIRONMENT_TYPE local --type=constant --quiet
+wp_cli config set AI_SITE_CONNECTOR_ALLOW_HTTP true --raw --type=constant --quiet
+wp_cli option update home "$ZIP_SMOKE_URL" --quiet
+wp_cli option update siteurl "$ZIP_SMOKE_URL" --quiet
+wp_cli rewrite structure '/%postname%/' --quiet
+wp_cli rewrite flush --hard --quiet
+cat > "$WORK/wp/asc-router.php" <<'PHP'
+<?php
+$asc_path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
+if ( '/' !== $asc_path && file_exists( __DIR__ . $asc_path ) ) {
+	return false;
+}
+require __DIR__ . '/index.php';
+PHP
+php -S "127.0.0.1:${ZIP_SMOKE_PORT}" "$WORK/wp/asc-router.php" -t "$WORK/wp" >"$WORK/server.log" 2>&1 &
+SERVER_PID="$!"
+for _ in $(seq 1 30); do
+	curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null 2>&1 && break
+	sleep 1
+done
+curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null \
+	|| { echo "local server did not answer health" >&2; cat "$WORK/server.log" >&2; exit 1; }
+wp_cli eval-file "$UPGRADED_PLUGIN/tests/integration/run.php" --user=admin
+kill "$SERVER_PID"
+wait "$SERVER_PID" 2>/dev/null || true
+SERVER_PID=""
+wp_cli ai-connector enable --yes --user=admin >/dev/null
+wp_cli option update home http://127.0.0.1 --quiet
+wp_cli option update siteurl http://127.0.0.1 --quiet
+wp_cli config delete WP_ENVIRONMENT_TYPE --quiet
+wp_cli config delete AI_SITE_CONNECTOR_ALLOW_HTTP --quiet
+rm -rf "$UPGRADED_PLUGIN/tests" "$WORK/wp/asc-router.php"
+assert_active_version "$NEW_VERSION"
 
 # In-plugin "Update now" (admin-post handle_run_update) on a single site:
 # the plugin must come back active after the swap (#44), and the

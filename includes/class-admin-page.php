@@ -17,6 +17,9 @@ class AI_Site_Connector_Admin_Page {
 	const FLASH_OPTION = 'ai_site_connector_flash';
 	const PARENT_FILE  = 'tools.php';
 
+	/** Id of the "MCP (all tools)" scope preset (SEC-24). */
+	const MCP_PRESET_ID = 'mcp_all_tools';
+
 	/** GitHub base for documentation links. */
 	const DOCS_BASE = 'https://github.com/tyhallcsu/ai-site-connector/blob/main/';
 
@@ -329,6 +332,10 @@ class AI_Site_Connector_Admin_Page {
 		$scopes_parsed  = self::parse_scopes_input( is_array( $scopes_raw ) ? $scopes_raw : array() );
 		$ip_parsed      = self::parse_ip_allowlist_input( $ip_raw );
 		$expires_parsed = self::parse_expires_input( $expires_raw );
+		if ( is_wp_error( $scopes_parsed ) ) {
+			self::flash( $scopes_parsed->get_error_message(), 'error' );
+			self::redirect_back( 'credentials' );
+		}
 		if ( is_wp_error( $ip_parsed ) ) {
 			self::flash( $ip_parsed->get_error_message(), 'error' );
 			self::redirect_back( 'credentials' );
@@ -393,7 +400,16 @@ class AI_Site_Connector_Admin_Page {
 	 * The create/update presets use a POST prefix scope: creating needs the
 	 * collection route and updating needs /{id} (#113). DELETE stays denied.
 	 *
-	 * @return array<int, array{method:string, route:string, label:string}>
+	 * A preset may instead carry 'id' and 'scopes' (a list of method/route
+	 * pairs): its checkbox posts "preset:<id>" and saving stores every pair
+	 * as an ordinary scope. "MCP (all tools)" is one (SEC-24): MCP tools
+	 * re-enter REST, so a password needs the endpoint and every route the
+	 * tools call. method/route on such a preset are shown, not stored.
+	 *
+	 * Entries come back through a public filter, so callers must still
+	 * check each key's shape.
+	 *
+	 * @return array<int|string, mixed> Entries shaped {method, route, label} or {id, method, route, label, scopes}.
 	 */
 	private static function scope_presets() {
 		$presets = array(
@@ -406,6 +422,15 @@ class AI_Site_Connector_Admin_Page {
 			array( 'method' => 'GET',  'route' => '/wp/v2/users/me',  'label' => __( 'Read self', 'ai-site-connector' ) ),
 			array( 'method' => '*',    'route' => '/ai-site-connector/v1/*', 'label' => __( 'All plugin routes', 'ai-site-connector' ) ),
 		);
+		if ( class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
+			$presets[] = array(
+				'id'     => self::MCP_PRESET_ID,
+				'method' => 'POST',
+				'route'  => '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp',
+				'label'  => __( 'MCP (all tools): the MCP endpoint plus every route its tools call', 'ai-site-connector' ),
+				'scopes' => AI_Site_Connector_MCP_Server::dispatched_scopes(),
+			);
+		}
 		/**
 		 * Filter the scope presets shown on the Credentials tab.
 		 *
@@ -415,13 +440,43 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
+	 * Scopes of a multi-scope preset, normalized and de-duplicated, or null
+	 * when no preset with that id has a non-empty scopes list.
+	 *
+	 * @param string $id Preset id from a "preset:<id>" checkbox.
+	 * @return array<int, array{method:string, route:string}>|null
+	 */
+	private static function preset_scopes( $id ) {
+		$id = sanitize_key( (string) $id );
+		foreach ( self::scope_presets() as $preset ) {
+			if ( empty( $preset['id'] ) || sanitize_key( (string) $preset['id'] ) !== $id || empty( $preset['scopes'] ) || ! is_array( $preset['scopes'] ) ) {
+				continue;
+			}
+			$out = array();
+			foreach ( $preset['scopes'] as $scope ) {
+				if ( ! is_array( $scope ) || empty( $scope['route'] ) ) {
+					continue;
+				}
+				$method = isset( $scope['method'] ) ? strtoupper( sanitize_text_field( (string) $scope['method'] ) ) : '*';
+				$route  = '/' . ltrim( sanitize_text_field( (string) $scope['route'] ), '/' );
+				$out[ $method . ' ' . $route ] = array( 'method' => $method, 'route' => $route );
+			}
+			return $out ? array_values( $out ) : null;
+		}
+		return null;
+	}
+
+	/**
 	 * Parse the scope checkbox/textarea input from the Credentials form.
 	 *
 	 * Accepts either an array of strings shaped like "METHOD:/route" (from
-	 * checkboxes) OR a JSON blob (from the advanced textarea).
+	 * checkboxes) OR a JSON blob (from the advanced textarea). "preset:<id>"
+	 * expands to that multi-scope preset's scopes (SEC-24); an unknown id is
+	 * an error rather than being dropped, since dropping the only checked
+	 * box would leave the password unrestricted.
 	 *
 	 * @param array|string $raw
-	 * @return array Array of { method, route } scope entries; empty = no restriction.
+	 * @return array|WP_Error Array of { method, route } scope entries; empty = no restriction.
 	 */
 	private static function parse_scopes_input( $raw ) {
 		$out = array();
@@ -446,6 +501,16 @@ class AI_Site_Connector_Admin_Page {
 			}
 			$item = trim( (string) $item );
 			if ( '' === $item ) {
+				continue;
+			}
+			if ( 0 === strpos( $item, 'preset:' ) ) {
+				$scopes = self::preset_scopes( substr( $item, 7 ) );
+				if ( null === $scopes ) {
+					return new WP_Error( 'asc_unknown_scope_preset', __( 'Unknown scope preset. Reload the Credentials tab and try again.', 'ai-site-connector' ) );
+				}
+				foreach ( $scopes as $scope ) {
+					$out[] = $scope;
+				}
 				continue;
 			}
 			if ( false !== strpos( $item, ':' ) ) {
@@ -1363,13 +1428,29 @@ class AI_Site_Connector_Admin_Page {
 								<?php
 								$scope_presets = self::scope_presets();
 								foreach ( $scope_presets as $preset ) :
-									$value = $preset['method'] . ':' . $preset['route'];
+									$multi = ! empty( $preset['id'] ) && ! empty( $preset['scopes'] ) && is_array( $preset['scopes'] );
+									$value = $multi ? 'preset:' . sanitize_key( (string) $preset['id'] ) : $preset['method'] . ':' . $preset['route'];
 									?>
 									<label style="display:block; margin: 2px 0;">
 										<input type="checkbox" name="ai_scopes[]" value="<?php echo esc_attr( $value ); ?>" />
 										<code><?php echo esc_html( $preset['method'] . ' ' . $preset['route'] ); ?></code>
 										<span class="description">— <?php echo esc_html( $preset['label'] ); ?></span>
 									</label>
+									<?php if ( $multi ) : ?>
+										<details style="margin: 0 0 6px 24px;">
+											<summary>
+												<?php
+												/* translators: %d: number of route scopes the preset stores. */
+												echo esc_html( sprintf( _n( 'Stores %d route scope', 'Stores %d route scopes', count( $preset['scopes'] ), 'ai-site-connector' ), count( $preset['scopes'] ) ) );
+												?>
+											</summary>
+											<ul style="margin: 4px 0 0 0;">
+												<?php foreach ( $preset['scopes'] as $scope ) : ?>
+													<li><code><?php echo esc_html( ( isset( $scope['method'] ) ? $scope['method'] : '*' ) . ' ' . ( isset( $scope['route'] ) ? $scope['route'] : '' ) ); ?></code></li>
+												<?php endforeach; ?>
+											</ul>
+										</details>
+									<?php endif; ?>
 								<?php endforeach; ?>
 							</fieldset>
 							<p class="description"><?php esc_html_e( 'Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes.', 'ai-site-connector' ); ?></p>

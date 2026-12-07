@@ -64,6 +64,19 @@ class AI_Site_Connector_MCP_Server {
 	/** Fields wp_list_posts returns with compact=true (FEAT-07). */
 	const COMPACT_FIELDS = array( 'id', 'title', 'status', 'link', 'modified' );
 
+	/**
+	 * HTTP method each core /wp/v2 proxy in core_tools() dispatches with
+	 * (SEC-24). dispatched_scopes() turns these into route scopes, and a
+	 * unit test fails when a core tool is missing here.
+	 */
+	const CORE_TOOL_METHODS = array(
+		'wp_list_posts'  => 'GET',
+		'wp_get_post'    => 'GET',
+		'wp_create_post' => 'POST',
+		'wp_update_post' => 'POST',
+		'wp_list_pages'  => 'GET',
+	);
+
 	public static function register_hooks() {
 		if ( defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE ) {
 			return;
@@ -681,6 +694,67 @@ class AI_Site_Connector_MCP_Server {
 		}
 		unset( $tool );
 		return $tools;
+	}
+
+	/**
+	 * Every route scope an MCP request needs (SEC-24): POST to the MCP
+	 * endpoint plus each route its tools and resources dispatch to through
+	 * rest_do_request(). Those inner requests pass the per-password scope
+	 * gate again, so a password scoped only to the endpoint can call no
+	 * tool. The "MCP (all tools)" Credentials preset stores this list.
+	 *
+	 * Catalog routes with an <id> placeholder become a prefix scope
+	 * (/export/page/* for /export/page/<id>). Core proxies get GET and/or
+	 * POST prefix scopes on every REST-enabled post type route, because
+	 * their post_type argument picks the route.
+	 *
+	 * @return array<int, array{method:string, route:string}>
+	 */
+	public static function dispatched_scopes() {
+		$ns     = '/' . trim( AI_SITE_CONNECTOR_REST_NAMESPACE, '/' );
+		$scopes = array( 'POST ' . $ns . '/mcp' => array( 'method' => 'POST', 'route' => $ns . '/mcp' ) );
+		$add    = static function ( $method, $route ) use ( &$scopes ) {
+			$method = strtoupper( (string) $method );
+			$cut    = strpos( $route, '<' );
+			if ( false !== $cut ) {
+				$route = rtrim( substr( $route, 0, $cut ), '/' ) . '/*';
+			}
+			$scopes[ $method . ' ' . $route ] = array( 'method' => $method, 'route' => $route );
+		};
+		$catalogs = array();
+		foreach ( self::resource_definitions() as $def ) {
+			$catalogs[ $def['catalog'] ] = true;
+		}
+		$core_methods = array();
+		foreach ( self::tool_definitions() as $def ) {
+			if ( ! empty( $def['catalog'] ) ) {
+				$add( $def['catalog']['method'], $ns . $def['catalog']['route'] );
+				unset( $catalogs[ $def['catalog']['name'] ] );
+			} elseif ( isset( self::CORE_TOOL_METHODS[ $def['name'] ] ) ) {
+				$core_methods[ self::CORE_TOOL_METHODS[ $def['name'] ] ] = true;
+			}
+		}
+		foreach ( array_keys( $catalogs ) as $name ) {
+			$entry = self::catalog_entry( $name );
+			if ( null !== $entry ) {
+				$add( $entry['method'], $ns . $entry['route'] );
+			}
+		}
+		if ( $core_methods && function_exists( 'get_post_types' ) ) {
+			$types = array_keys( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+			sort( $types );
+			foreach ( $types as $pt ) {
+				try {
+					$route = self::post_type_route( (string) $pt );
+				} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+					continue;
+				}
+				foreach ( array_keys( $core_methods ) as $method ) {
+					$add( $method, $route . '/*' );
+				}
+			}
+		}
+		return array_values( $scopes );
 	}
 
 	/**

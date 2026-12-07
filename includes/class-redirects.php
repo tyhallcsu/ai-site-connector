@@ -199,29 +199,43 @@ class AI_Site_Connector_Redirects {
 	}
 
 	/**
-	 * The redirect a published post's slug change calls for, or null.
-	 * Used by content updates to hand the agent a ready-made 301.
+	 * The redirect a published post's slug change calls for, or null
+	 * (FEAT-17, FEAT-18). Used by content updates to hand the agent a
+	 * ready-made 301: source/target go straight into wp_create_redirect;
+	 * from/to are kept for older clients.
 	 *
 	 * @param WP_Post|null $post     Post before the change.
-	 * @param string  $new_slug Slug after the change.
-	 * @return array|null { source, target, status_code, writable_plugins (administrators only) }
+	 * @param string       $new_slug Slug after the change.
+	 * @return array|null { source, target, from, to, old_url, new_url, status_code, note, writable_plugins (administrators only) }
 	 */
 	public static function suggestion_for_slug_change( $post, $new_slug ) {
-		if ( ! ( $post instanceof WP_Post ) || 'publish' !== $post->post_status || '' === (string) $new_slug || $new_slug === $post->post_name ) {
+		$new_slug = (string) $new_slug;
+		if ( ! ( $post instanceof WP_Post ) || 'publish' !== $post->post_status || '' === $new_slug || $new_slug === $post->post_name ) {
 			return null;
 		}
-		$old_path = (string) wp_parse_url( (string) get_permalink( $post ), PHP_URL_PATH );
-		$suffix   = '/' . $post->post_name;
-		$trailing = '/' === substr( $old_path, -1 );
-		$base     = $trailing ? substr( $old_path, 0, -1 ) : $old_path;
-		if ( '' === $post->post_name || substr( $base, -strlen( $suffix ) ) !== $suffix ) {
-			return null; // Permalink does not end with the slug (plain or custom structure).
+		$old             = get_permalink( $post );
+		$moved           = clone $post;
+		$moved->post_name = $new_slug;
+		$new             = get_permalink( $moved );
+		if ( ! $old || ! $new || $old === $new ) {
+			return null; // Plain permalinks: the URL does not carry the slug.
 		}
-		$new_path = substr( $base, 0, -strlen( $suffix ) ) . '/' . $new_slug . ( $trailing ? '/' : '' );
+		$from = (string) wp_parse_url( $old, PHP_URL_PATH );
+		$to   = (string) wp_parse_url( $new, PHP_URL_PATH );
+		$from = '' === $from ? '/' : $from;
+		$to   = '' === $to ? '/' : $to;
+		if ( $from === $to ) {
+			return null;
+		}
 		$suggestion = array(
-			'source'      => $old_path,
-			'target'      => $new_path,
+			'source'      => $from,
+			'target'      => $to,
+			'from'        => $from,
+			'to'          => $to,
+			'old_url'     => $old,
+			'new_url'     => $new,
 			'status_code' => 301,
+			'note'        => 'This post is published, so its old URL will stop working. Pass source and target to wp_create_redirect (or add the 301 in your redirect plugin) to keep links and search rankings. wp_redirects lists existing redirects.',
 		);
 		// Only administrators can create redirects, so only they see which
 		// redirect plugins are writable.

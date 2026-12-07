@@ -55,9 +55,9 @@ Keys and defaults:
 | `update_seo`               | off     | `edit_posts`    | write       |
 | `purge_cache`              | off     | `manage_options`| write       |
 | `update_options`           | off     | `manage_options`| admin (reserved) |
-| `destructive_operations`   | off     | `manage_options`| destructive (reserved) |
+| `destructive_operations`   | off     | `manage_options`| destructive |
 
-`update_options` and `destructive_operations` are reserved: no tool checks them yet, so the admin screen shows them read-only. Future options and delete/trash tools will require them.
+`update_options` is reserved: no tool checks it yet, so the admin screen shows it read-only. Future tools that change `wp_options` values will require it. `destructive_operations` gates trashing (`wp_trash_content`) on top of `write_content`.
 
 Filter override:
 

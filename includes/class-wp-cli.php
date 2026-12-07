@@ -1368,7 +1368,13 @@ class AI_Site_Connector_CLI {
 	 * : New slug.
 	 *
 	 * [--status=<status>]
-	 * : draft, pending, publish or private.
+	 * : draft, pending, publish, private or future (future needs --date-gmt).
+	 *
+	 * [--date-gmt=<datetime>]
+	 * : Publishing date in UTC (e.g. "2030-01-31 09:00:00" or RFC 3339).
+	 *
+	 * [--meta=<json>]
+	 * : JSON object of registered (show_in_rest) meta key => value; null deletes.
 	 *
 	 * [--featured-image=<id>]
 	 * : Attachment ID; 0 removes the featured image.
@@ -1404,6 +1410,9 @@ class AI_Site_Connector_CLI {
 				$changes[ $field ] = (string) $assoc[ $field ];
 			}
 		}
+		if ( isset( $assoc['date-gmt'] ) ) {
+			$changes['date_gmt'] = (string) $assoc['date-gmt'];
+		}
 		if ( isset( $assoc['content-file'] ) ) {
 			if ( isset( $changes['content'] ) ) {
 				WP_CLI::error( 'Use either --content or --content-file, not both.' );
@@ -1418,7 +1427,7 @@ class AI_Site_Connector_CLI {
 		if ( isset( $assoc['featured-image'] ) ) {
 			$changes['featured_image'] = (int) $assoc['featured-image'];
 		}
-		foreach ( array( 'terms', 'seo' ) as $field ) {
+		foreach ( array( 'terms', 'seo', 'meta' ) as $field ) {
 			if ( isset( $assoc[ $field ] ) ) {
 				$decoded = json_decode( (string) $assoc[ $field ], true );
 				if ( ! is_array( $decoded ) ) {
@@ -1627,6 +1636,116 @@ class AI_Site_Connector_CLI {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Update::rollback( (int) $args[0], (string) $args[1], empty( $assoc['apply'] ) );
+		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * Move a post to the trash, or restore it with its previous status
+	 * (FEAT-03). Same service as REST /content/trash and MCP
+	 * wp_trash_content. Dry run by default; --apply trashes, which needs the
+	 * write_content and destructive_operations tool permissions (restoring
+	 * needs write_content). Never deletes permanently.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <post_id>
+	 * : Post ID.
+	 *
+	 * [--restore]
+	 * : Restore from the trash instead of trashing.
+	 *
+	 * [--apply]
+	 * : Make the change. Without it nothing is written.
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector trash-content 42 --user=editor
+	 *   wp ai-connector trash-content 42 --user=editor --apply
+	 *   wp ai-connector trash-content 42 --user=editor --restore --apply
+	 */
+	public function trash_content( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Content_Trash::run(
+			isset( $args[0] ) ? (int) $args[0] : 0,
+			empty( $assoc['restore'] ) ? 'trash' : 'restore',
+			empty( $assoc['apply'] )
+		);
+		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * Find and replace text in post titles, excerpts and content (FEAT-06).
+	 * Same service as REST /content/search-replace and MCP
+	 * wp_search_replace_content. Always run without --apply first: it
+	 * prints each post's diff and a plan_token; then repeat the same
+	 * command with --apply --plan-token=<token>. Every changed post gets a
+	 * snapshot for rollback-content. Never touches post meta or options.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <search>
+	 * : Text to find (at least 3 characters).
+	 *
+	 * <replace>
+	 * : Replacement text ("" removes the match).
+	 *
+	 * [--fields=<fields>]
+	 * : Comma-separated: title,excerpt,content. Default: all.
+	 *
+	 * [--post-types=<types>]
+	 * : Comma-separated post types. Default: all editable public types.
+	 *
+	 * [--statuses=<statuses>]
+	 * : Comma-separated statuses. Default: draft,pending,publish,private,future.
+	 *
+	 * [--case-insensitive]
+	 * : Match regardless of case.
+	 *
+	 * [--limit=<n>]
+	 * : Posts per run, 1-50. Default: 20.
+	 *
+	 * [--after-id=<id>]
+	 * : Continue after this post ID (next_after_id of the previous run).
+	 *
+	 * [--plan-token=<token>]
+	 * : plan_token printed by the dry run; required with --apply.
+	 *
+	 * [--apply]
+	 * : Write the changes. Without it nothing is written.
+	 *
+	 * [--text-diff]
+	 * : With a dry run, include a unified diff of each content change.
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector search-replace http://old.example.com https://new.example.com --user=admin
+	 *   wp ai-connector search-replace http://old.example.com https://new.example.com --user=admin --apply --plan-token=<token>
+	 */
+	public function search_replace( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Content_Search_Replace::run(
+			array(
+				'search'         => isset( $args[0] ) ? (string) $args[0] : '',
+				'replace'        => isset( $args[1] ) ? (string) $args[1] : '',
+				'fields'         => isset( $assoc['fields'] ) ? (string) $assoc['fields'] : '',
+				'post_types'     => isset( $assoc['post-types'] ) ? (string) $assoc['post-types'] : '',
+				'statuses'       => isset( $assoc['statuses'] ) ? (string) $assoc['statuses'] : '',
+				'case_sensitive' => empty( $assoc['case-insensitive'] ),
+				'limit'          => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
+				'after_id'       => isset( $assoc['after-id'] ) ? (int) $assoc['after-id'] : 0,
+				'plan_token'     => isset( $assoc['plan-token'] ) ? (string) $assoc['plan-token'] : '',
+				'dry_run'        => empty( $assoc['apply'] ),
+				'text_diff'      => ! empty( $assoc['text-diff'] ),
+			)
+		);
 		self::print_content_result( $result, $format );
 	}
 

@@ -237,7 +237,8 @@ class PermissionsTest extends TestCase {
 			}
 		}
 		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['update_options']['reserved'] );
-		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['destructive_operations']['reserved'] );
+		// FEAT-03 trash (class-content-trash.php) enforces destructive_operations, so it is a live switch.
+		$this->assertEmpty( \AI_Site_Connector_Permissions::catalog()['destructive_operations']['reserved'] ?? null );
 	}
 
 	/** SEC2-09: a bare true is the spoofable "any peer" mode. */

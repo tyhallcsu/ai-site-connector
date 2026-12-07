@@ -2111,7 +2111,7 @@ msgstr ""
 msgid "Destructive operations"
 msgstr ""
 
-msgid "Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content."
+msgid "Move posts and pages to the trash (wp_trash_content), in addition to write_content. Never deletes permanently; restoring from the trash needs only write_content."
 msgstr ""
 
 #. translators: %s: tool slug

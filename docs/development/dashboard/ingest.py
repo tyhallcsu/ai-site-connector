@@ -59,9 +59,11 @@ ranked = live + done + [i for i in items.values() if i.get("status") == "duplica
 
 def kept_star(i):
     """A done item keeps its star for the round it was starred in, so the
-    "starred items done" meter counts done items against the same set."""
+    "starred items done" meter counts done items against the same set.
+    A star with no recorded star_round can't be proven current, so it
+    is not sticky (otherwise a round bump would keep every old star)."""
     prev = old.get(i["id"], {})
-    return i.get("status") == "done" and prev.get("star") and prev.get("star_round", ROUND) == ROUND
+    return i.get("status") == "done" and prev.get("star") and prev.get("star_round") == ROUND
 
 
 sticky = {i["id"] for i in done if kept_star(i)}
@@ -71,7 +73,7 @@ for n, i in enumerate(ranked, 1):
     i["score"] = score(i)
     i["star"] = i["id"] in sticky or (i.get("status") not in CLOSED and n <= slots)
     if i["star"]:
-        i["star_round"] = old.get(i["id"], {}).get("star_round", ROUND) if i["id"] in sticky else ROUND
+        i["star_round"] = ROUND  # sticky stars are by definition from this round
     else:
         i.pop("star_round", None)
 data["backlog"] = ranked

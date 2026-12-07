@@ -21,7 +21,8 @@
  * Writing a Twitter field also turns off the plugin's "use the Facebook /
  * Open Graph data for Twitter" switch where it has one (Rank Math, AIOSEO),
  * otherwise the plugin would keep rendering the OG values. That paired key
- * is listed in `would_write` as `twitter_use_og`, like `og_image_id`.
+ * is listed in `would_write` as `twitter_use_og`, like `og_image_id` and
+ * `twitter_image_id`.
  *
  * `noindex` is read-only everywhere: each plugin encodes robots directives
  * differently (Rank Math stores a serialized array), so a plain string write
@@ -230,7 +231,8 @@ class AI_Site_Connector_SEO {
 	 *   @type string $reason      'dry_run' | 'permission_denied' | 'forbidden_post' |
 	 *                             'post_not_found' | 'no_op' | 'write_failed' | 'ok'.
 	 *   @type array  $would_write field => { meta_key, old, new } for every key that changes
-	 *                             (an og_image change also lists the paired `og_image_id`).
+	 *                             (an og_image / twitter_image change also lists the paired
+	 *                             `og_image_id` / `twitter_image_id`).
 	 *   On 'write_failed' also: failed[], rolled_back[], rollback_failed[] (field names).
 	 *   @type array  $skipped     field => reason ('unknown_field' | 'unsupported_field' | 'invalid_url' | 'invalid_type').
 	 *   @type string $plugin      Detected SEO plugin.
@@ -324,13 +326,13 @@ class AI_Site_Connector_SEO {
 				}
 				// The plugins render the attachment ID in preference to the
 				// URL, so a URL change must move the paired ID with it.
-				$id_key = self::image_id_key( $plugin );
-				if ( 'og_image' === $field && '' !== $id_key ) {
+				$id_key = self::image_id_key( $plugin, $field );
+				if ( '' !== $id_key ) {
 					$old_id = self::read_value( $post_id, $id_key );
 					$new_id = '' === $new ? '' : (string) (int) attachment_url_to_postid( $new );
 					$new_id = '0' === $new_id ? '' : $new_id;
 					if ( $old_id !== $new_id ) {
-						$response['would_write']['og_image_id'] = array(
+						$response['would_write'][ $field . '_id' ] = array(
 							'meta_key' => $id_key,
 							'old'      => $old_id,
 							'new'      => $new_id,
@@ -539,17 +541,25 @@ class AI_Site_Connector_SEO {
 	}
 
 	/**
-	 * Post-meta key holding the social image's attachment ID, if any.
+	 * Post-meta key holding the attachment ID paired with an image field
+	 * (`og_image` or `twitter_image`), if the plugin stores one.
+	 *
+	 * @param string $plugin Detected SEO plugin.
+	 * @param string $field  Canonical field name.
+	 * @return string Meta key, or '' when the field has no paired ID.
 	 */
-	private static function image_id_key( $plugin ) {
-		switch ( $plugin ) {
-			case 'rankmath':
-				return 'rank_math_facebook_image_id';
-			case 'yoast':
-				return '_yoast_wpseo_opengraph-image-id';
-			default:
-				return '';
-		}
+	private static function image_id_key( $plugin, $field ) {
+		$keys = array(
+			'rankmath' => array(
+				'og_image'      => 'rank_math_facebook_image_id',
+				'twitter_image' => 'rank_math_twitter_image_id',
+			),
+			'yoast'    => array(
+				'og_image'      => '_yoast_wpseo_opengraph-image-id',
+				'twitter_image' => '_yoast_wpseo_twitter-image-id',
+			),
+		);
+		return isset( $keys[ $plugin ][ $field ] ) ? $keys[ $plugin ][ $field ] : '';
 	}
 
 	/**

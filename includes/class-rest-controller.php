@@ -2881,7 +2881,10 @@ class AI_Site_Connector_REST_Controller {
 			$request,
 			'page',
 			array( 'publish' ),
-			array( 'title' => 'ASC' ),
+			array(
+				'title' => 'ASC',
+				'ID'    => 'ASC',
+			),
 			static function ( WP_Post $p ) {
 				return array(
 					'id'     => (int) $p->ID,
@@ -2904,7 +2907,11 @@ class AI_Site_Connector_REST_Controller {
 			$request,
 			'post',
 			array( 'publish', 'draft', 'pending', 'private' ),
-			array( 'date' => 'DESC' ),
+			// ID breaks ties between posts saved in the same second, so pages never overlap.
+			array(
+				'date' => 'DESC',
+				'ID'   => 'DESC',
+			),
 			static function ( WP_Post $p ) {
 				return array(
 					'id'     => (int) $p->ID,

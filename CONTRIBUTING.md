@@ -1,0 +1,108 @@
+# Contributing
+
+Read [the operating brief](docs/development/OPERATING_BRIEF.md) for repository
+conventions. Keep production PHP compatible with PHP 7.4 and WordPress 5.6,
+follow WordPress Coding Standards, and put behavior shared by REST, MCP and
+WP-CLI in a service class. Use synthetic fixtures (`example.com`,
+`TEST_FAKE_KEY`); never commit credentials or customer exports.
+
+## Choose the test layer
+
+| Layer | Location / command | Use it for |
+| --- | --- | --- |
+| Unit, with WP_Mock | `tests/phpunit/test-*.php`; `composer test` | Pure transformations, validation, error branches and calls whose WordPress dependencies can be explicitly mocked. No WordPress install or database is loaded. |
+| Real WordPress integration | `tests/integration/test-*.php`; runner below | Registered REST routes and schemas, capabilities, queries, options/transients, hooks, filesystem exports and REST/MCP/service parity. Use real WordPress behavior instead of reimplementing it in mocks. |
+| Multisite | `tests/multisite/*.php`; CI's Multisite activation job | Site/network scope, switching blogs, network activation and shared credentials. Add the new file's `wp eval-file` invocation to that job; these files are not automatically discovered. |
+| Runtime smoke | `bash tests/runtime-smoke.sh` | End-to-end installation, HTTP authentication and WP-CLI output/exit status. It also runs the integration suite across the CI WordPress/PHP matrix. |
+| Packaging / upgrade smoke | `bash tests/package-smoke.sh`; `tests/zip-upgrade-smoke.sh ZIP` | Release ZIP contents, clean activation and upgrades using the shipped artifact. |
+
+Add a regression assertion that fails before the fix. Prefer the smallest
+layer that exercises the defect; authentication, schema validation and
+WordPress persistence usually need integration coverage. `rest_do_request()`
+is in-process: it does not prove HTTP header forwarding or Application
+Password transport. Put those checks in runtime smoke.
+
+## Write an integration case
+
+The runner discovers every `test-*.php` in `tests/integration/`. Each file
+registers named cases with `asc_it()`; the callback throws on failure.
+For example, a case in `test-content-inventory.php` can verify a draft survives
+an inventory read:
+
+```php
+asc_it(
+	'inventory: reading a draft preserves its status',
+	function () {
+		$id = asc_it_post( array( 'post_status' => 'draft' ) );
+		try {
+			$response = asc_it_rest(
+				'GET',
+				'/export/content-inventory',
+				array( 'status' => 'draft', 'after_id' => $id - 1, 'limit' => 1 )
+			);
+			asc_assert_same( 200, $response->get_status(), 'inventory status' );
+			$data = $response->get_data();
+			asc_assert_same( $id, $data['items'][0]['id'], 'draft returned' );
+			asc_assert_same( 'draft', get_post_status( $id ), 'draft unchanged' );
+		} finally {
+			wp_delete_post( $id, true );
+		}
+	}
+);
+```
+
+Use `asc_assert( $condition, $message )` or
+`asc_assert_same( $expected, $actual, $message )` for useful failure output.
+[The harness](tests/integration/bootstrap.php) also supplies:
+
+- `asc_it_as_user( $user_id, $fn )` to restore the previous user automatically;
+  create users with `asc_it_user( $role )` and delete them in `finally`.
+- `asc_it_with_filter( $hook, $callback, $fn, $priority, $accepted_args )` to
+  attach a temporary filter and always remove it, including on failure.
+- `asc_it_with_permissions( $overrides, $fn )` to restore tool permissions.
+- `asc_it_mcp_call( $tool, $arguments )` for decoded MCP tool results, and
+  `asc_it_db_fingerprint()` for before/after read-only or dry-run assertions.
+
+Every case owns its fixtures and cleans posts, users, files, options and
+transients in `finally`. Restore changed globals and custom registrations.
+Do not depend on another case's execution order, a particular numeric ID,
+network access, or an installed third-party plugin. Test denial and malformed
+input as well as success; test read-only/dry-run calls for zero mutation.
+
+Run against an already prepared **disposable** WordPress installation with
+the current plugin code installed and activated:
+
+```bash
+ASC_IT_FILTER='inventory:' wp eval-file \
+  /path/to/disposable-wp/wp-content/plugins/ai-site-connector/tests/integration/run.php \
+  --path=/path/to/disposable-wp --user=admin
+```
+
+`ASC_IT_FILTER` is a case-sensitive substring of the case name; omit it for
+all cases. Zero selected cases or any failure exits nonzero. The runtime
+smoke script prepares its own site and **drops/recreates `WP_DB_NAME`**; use
+only a disposable database. Never point it at the persistent dev site's
+volumes or a customer database. CI supplies MySQL, WordPress and WP-CLI; a
+local integration run requires those services/tools already available.
+
+## Local checks before a PR
+
+```bash
+composer install
+composer lint
+composer phpcs
+composer phpstan
+composer test
+bash tests/security-grep.sh
+mkdir -p .tmp
+TMPDIR="$PWD/.tmp" bash tests/package-smoke.sh
+bash bin/check-version.sh
+rm -rf build
+```
+
+For new or changed translatable strings, run `composer make-pot` using
+WP-CLI 2.12.0, commit `languages/ai-site-connector.pot`, then run
+`bin/make-pot.sh --check` (the same normalization CI uses). Keep runtime
+behavior, route documentation and OpenAPI contracts in sync. Report which
+checks actually ran and any unavailable integration environment in the PR;
+CI's `CI gate` must be green on the current PR head.

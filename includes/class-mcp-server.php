@@ -10,7 +10,8 @@
  * Auth:     HTTP Basic Auth (Application Password), same as the rest
  *           of the plugin.
  *
- * Supported MCP methods: `initialize`, `tools/list`, `tools/call`, `ping`.
+ * Supported MCP methods: `initialize`, `tools/list`, `tools/call`,
+ * `resources/list`, `resources/templates/list`, `resources/read`, `ping`.
  * GET (an SSE stream) and DELETE (session termination) get 405 with
  * Allow: POST, as Streamable HTTP asks of servers without them. A request
  * whose Origin header is not this site (or an origin added with the
@@ -27,6 +28,10 @@
  * single source of truth shared with GET /tools, API-09), plus the core
  * /wp/v2 proxies in core_tools(): wp_list_posts, wp_list_pages,
  * wp_get_post, wp_create_post and wp_update_post.
+ *
+ * Resources (FEAT-11, read-only, see resource_definitions()):
+ * wp://site/manifest, wp://media/manifest and the template wp://post/{id}.
+ * Each is read through its REST route, so the same permissions apply.
  *
  * Constants:
  *   AI_SITE_CONNECTOR_MCP_DISABLE — when true, the route is not registered.
@@ -50,6 +55,14 @@ class AI_Site_Connector_MCP_Server {
 	const JSONRPC_METHOD_NF    = -32601;
 	const JSONRPC_INVALID_PARM = -32602;
 	const JSONRPC_INTERNAL     = -32603;
+	/** MCP "resource not found" error code. */
+	const JSONRPC_RESOURCE_NF  = -32002;
+
+	/** orderby values wp_list_posts accepts (core may still refuse e.g. menu_order on posts). */
+	const LIST_ORDERBY = array( 'date', 'modified', 'title', 'id', 'slug', 'author', 'parent', 'menu_order', 'relevance' );
+
+	/** Fields wp_list_posts returns with compact=true (FEAT-07). */
+	const COMPACT_FIELDS = array( 'id', 'title', 'status', 'link', 'modified' );
 
 	public static function register_hooks() {
 		if ( defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE ) {
@@ -275,6 +288,12 @@ class AI_Site_Connector_MCP_Server {
 				return new WP_REST_Response( self::jsonrpc_result( $id, array( 'tools' => self::tools_descriptors() ) ), 200 );
 			case 'tools/call':
 				return self::handle_tool_call( $id, $params );
+			case 'resources/list':
+				return new WP_REST_Response( self::jsonrpc_result( $id, array( 'resources' => self::resources_list() ) ), 200 );
+			case 'resources/templates/list':
+				return new WP_REST_Response( self::jsonrpc_result( $id, array( 'resourceTemplates' => self::resource_templates_list() ) ), 200 );
+			case 'resources/read':
+				return self::handle_resource_read( $id, $params );
 			default:
 				return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_METHOD_NF, 'Method not found: ' . $method ), 200 );
 		}
@@ -311,7 +330,11 @@ class AI_Site_Connector_MCP_Server {
 				'version' => defined( 'AI_SITE_CONNECTOR_VERSION' ) ? AI_SITE_CONNECTOR_VERSION : '0',
 			),
 			'capabilities'    => array(
-				'tools' => array( 'listChanged' => false ),
+				'tools'     => array( 'listChanged' => false ),
+				'resources' => array(
+					'subscribe'   => false,
+					'listChanged' => false,
+				),
 			),
 			'instructions'    => self::instructions(),
 		);
@@ -336,6 +359,7 @@ class AI_Site_Connector_MCP_Server {
 			$lines[] = 'WordPress site exposed via AI Site Connector.';
 		}
 		$lines[] = 'Use tools/list to discover operations; a tool this credential cannot use is marked UNAVAILABLE (or DRY RUNS ONLY) in its description and _meta.';
+		$lines[] = 'Read-only site context (site manifest, media manifest, wp://post/{id}) is also available through resources/list and resources/templates/list.';
 		if ( class_exists( 'AI_Site_Connector_Permissions' ) && function_exists( 'rest_get_server' ) ) {
 			if ( AI_Site_Connector_Permissions::is_read_only() ) {
 				$lines[] = 'READ-ONLY MODE is on for this site: every write tool is refused and content updates only dry-run. Do not retry writes; an administrator must turn read-only mode off.';
@@ -495,15 +519,57 @@ class AI_Site_Connector_MCP_Server {
 			'page'     => array( 'type' => 'integer', 'minimum' => 1 ),
 			'offset'   => array( 'type' => 'integer', 'minimum' => 0 ),
 			'search'   => array( 'type' => 'string' ),
+			// FEAT-07: smaller items, so a 100-item page fits an agent's context.
+			'compact'  => array(
+				'type'        => 'boolean',
+				'description' => 'Return only id, title (plain string), status, link and modified per item.',
+			),
+			'fields'   => array(
+				'type'        => 'array',
+				'items'       => array( 'type' => 'string' ),
+				'maxItems'    => 30,
+				'description' => 'Top-level REST fields to keep per item, e.g. ["id","slug","date"]. Overrides the compact field set.',
+			),
+			// FEAT-08: server-side filters instead of paging through everything.
+			'author'   => array( 'type' => 'integer', 'minimum' => 1 ),
+			'after'    => array(
+				'type'        => 'string',
+				'description' => 'Only items published after this ISO 8601 date, e.g. 2026-01-31T00:00:00.',
+			),
+			'before'   => array(
+				'type'        => 'string',
+				'description' => 'Only items published before this ISO 8601 date.',
+			),
+			'slug'     => array( 'type' => 'string' ),
+			'orderby'  => array(
+				'type' => 'string',
+				'enum' => self::LIST_ORDERBY,
+			),
+			'order'    => array(
+				'type' => 'string',
+				'enum' => array( 'asc', 'desc' ),
+			),
+		);
+		$terms  = array(
+			'categories' => array(
+				'type'     => 'array',
+				'items'    => array( 'type' => 'integer' ),
+				'maxItems' => 100,
+			),
+			'tags'       => array(
+				'type'     => 'array',
+				'items'    => array( 'type' => 'integer' ),
+				'maxItems' => 100,
+			),
 		);
 		$tools  = array(
 			array(
 				'name'         => 'wp_list_posts',
 				'title'        => 'List posts',
-				'description'  => 'List posts. Optional: status (publish/draft/any), per_page (default 10, max 100), page (default 1) or offset, search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). The first text block is the item array; the second gives pagination (total, total_pages, has_more, next_page or next_offset).',
+				'description'  => 'List posts. Optional: status (publish/draft/any), per_page (default 10, max 100), page (default 1) or offset, search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). Filters: categories and tags (term ID arrays; post types with those taxonomies only), author (user ID), after/before (ISO 8601 publish date), slug, orderby (date, modified, title, id, slug, author, parent, menu_order, relevance) and order (asc/desc). Set compact=true for just id, title, status, link and modified per item (far fewer tokens), or fields=[...] to pick top-level fields. The first text block is the item array; the second gives pagination (total, total_pages, has_more, next_page or next_offset).',
 				'input_schema' => array(
 					'type'       => 'object',
-					'properties' => array_merge( $paging, array( 'post_type' => array( 'type' => 'string' ) ) ),
+					'properties' => array_merge( $paging, $terms, array( 'post_type' => array( 'type' => 'string' ) ) ),
 				),
 				'read_only'    => true,
 				'destructive'  => false,
@@ -530,7 +596,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_create_post',
 				'title'        => 'Create post',
-				'description'  => 'Create a post. Required: title, content. Optional: status (default draft), post_type (default post; any REST-enabled type; unknown types are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
+				'description'  => 'Create a post. Required: title, content. Optional: status (default draft), post_type (default post; any REST-enabled type; unknown types are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). The result adds edit_link and, for drafts, preview_link to hand a human for review. Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -573,7 +639,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_list_pages',
 				'title'        => 'List pages',
-				'description'  => 'Alias for wp_list_posts with post_type=page (same paging: page or offset, pagination in the second text block).',
+				'description'  => 'Alias for wp_list_posts with post_type=page (same paging, compact/fields and author/after/before/slug/orderby/order filters; pagination in the second text block).',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => $paging,
@@ -590,6 +656,195 @@ class AI_Site_Connector_MCP_Server {
 		}
 		unset( $tool );
 		return $tools;
+	}
+
+	/**
+	 * MCP resources (FEAT-11): read-only site context an MCP client can
+	 * attach without a tool call. Each is backed by a catalog route, read
+	 * through rest_do_request() with exactly the REST permissions.
+	 *
+	 * Fields: uri (static) or uriTemplate, name, title, description,
+	 * catalog (tools catalog name), pattern (templates: regex with the id).
+	 *
+	 * @return array[]
+	 */
+	public static function resource_definitions() {
+		return array(
+			array(
+				'uri'         => 'wp://site/manifest',
+				'name'        => 'site-manifest',
+				'title'       => 'Site manifest',
+				'description' => 'Site overview: published post/page/attachment counts, the 20 most recent changes and detected page builders, SEO and cache plugins. Admin only; needs the export_manifest permission.',
+				'catalog'     => 'export_site_manifest',
+			),
+			array(
+				'uri'         => 'wp://media/manifest',
+				'name'        => 'media-manifest',
+				'title'       => 'Media manifest',
+				'description' => 'The first 1000 Media Library attachments with url, filename, alt, caption, mime type and size. Page further with the wp_media_manifest tool. Needs the export_manifest permission.',
+				'catalog'     => 'export_media_manifest',
+			),
+			array(
+				'uriTemplate' => 'wp://post/{id}',
+				'name'        => 'post',
+				'title'       => 'Post or page export',
+				'description' => 'One post or page you can edit: raw content, excerpt, status, slug, permalink, dates, featured image and public meta keys. Find the id with wp_resolve_url or wp_list_posts. Needs the export_manifest permission.',
+				'catalog'     => 'export_page_content',
+				'pattern'     => '#^wp://post/([1-9][0-9]{0,17})$#',
+			),
+		);
+	}
+
+	/**
+	 * The tools catalog entry backing a resource.
+	 *
+	 * @param string $name Catalog tool name.
+	 * @return array|null
+	 */
+	private static function catalog_entry( $name ) {
+		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			if ( $tool['name'] === $name ) {
+				return $tool;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the caller may read a resource now (same rules as its tool).
+	 *
+	 * @param array $def Entry of resource_definitions().
+	 * @return bool
+	 */
+	private static function resource_allowed( array $def ) {
+		if ( ! function_exists( 'rest_get_server' ) || ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
+			return true;
+		}
+		$entry = self::catalog_entry( $def['catalog'] );
+		if ( null === $entry ) {
+			return false;
+		}
+		$access = AI_Site_Connector_REST_Controller::tool_access( $entry );
+		return (bool) $access['allowed'];
+	}
+
+	/**
+	 * resources/list: the static resources the caller can read.
+	 *
+	 * @return array[]
+	 */
+	private static function resources_list() {
+		$out = array();
+		foreach ( self::resource_definitions() as $def ) {
+			if ( isset( $def['uri'] ) && self::resource_allowed( $def ) ) {
+				$out[] = array(
+					'uri'         => $def['uri'],
+					'name'        => $def['name'],
+					'title'       => $def['title'],
+					'description' => $def['description'],
+					'mimeType'    => 'application/json',
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * resources/templates/list: the parameterised resources the caller can read.
+	 *
+	 * @return array[]
+	 */
+	private static function resource_templates_list() {
+		$out = array();
+		foreach ( self::resource_definitions() as $def ) {
+			if ( isset( $def['uriTemplate'] ) && self::resource_allowed( $def ) ) {
+				$out[] = array(
+					'uriTemplate' => $def['uriTemplate'],
+					'name'        => $def['name'],
+					'title'       => $def['title'],
+					'description' => $def['description'],
+					'mimeType'    => 'application/json',
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The REST route a resource URI reads, or null when no resource matches.
+	 *
+	 * @param string $uri Resource URI.
+	 * @return string|null Route such as /export/page/5.
+	 */
+	public static function resource_route( $uri ) {
+		foreach ( self::resource_definitions() as $def ) {
+			$entry = self::catalog_entry( $def['catalog'] );
+			if ( null === $entry ) {
+				continue;
+			}
+			if ( isset( $def['uri'] ) && $def['uri'] === $uri ) {
+				return (string) $entry['route'];
+			}
+			if ( isset( $def['pattern'] ) && 1 === preg_match( $def['pattern'], $uri, $m ) ) {
+				return str_replace( '<id>', (string) (int) $m[1], (string) $entry['route'] );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * resources/read. Unknown URIs and missing posts are -32002 (resource
+	 * not found); a denied or failed read is a JSON-RPC error carrying the
+	 * REST {status, code, message}.
+	 *
+	 * @param mixed $id     JSON-RPC id.
+	 * @param array $params Request params.
+	 * @return WP_REST_Response
+	 */
+	private static function handle_resource_read( $id, $params ) {
+		$uri = isset( $params['uri'] ) && is_string( $params['uri'] ) ? $params['uri'] : '';
+		if ( '' === $uri ) {
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, 'Missing resource uri' ), 200 );
+		}
+		$route = self::resource_route( $uri );
+		if ( null === $route ) {
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_RESOURCE_NF, 'Resource not found', array( 'uri' => sanitize_text_field( $uri ) ) ), 200 );
+		}
+		if ( AI_Site_Connector_Permissions::is_disabled() ) {
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'AI Site Connector is disabled on this site.' ), 503 );
+		}
+		try {
+			$data = self::dispatch_checked( 'GET', $route );
+		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+			$status = isset( $e->payload['status'] ) ? (int) $e->payload['status'] : 500;
+			$code   = 404 === $status ? self::JSONRPC_RESOURCE_NF : ( 400 === $status ? self::JSONRPC_INVALID_PARM : self::JSONRPC_INTERNAL );
+			return new WP_REST_Response( self::jsonrpc_error( $id, $code, (string) $e->payload['message'], array_merge( array( 'uri' => $uri ), $e->payload ) ), 200 );
+		}
+		AI_Site_Connector_Audit_Log::record(
+			'mcp_resource_read',
+			array(
+				'message' => sprintf(
+					/* translators: %s: resource URI. */
+					__( 'MCP resource %s read.', 'ai-site-connector' ),
+					$uri
+				),
+			)
+		);
+		return new WP_REST_Response(
+			self::jsonrpc_result(
+				$id,
+				array(
+					'contents' => array(
+						array(
+							'uri'      => $uri,
+							'mimeType' => 'application/json',
+							'text'     => (string) wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
+						),
+					),
+				)
+			),
+			200
+		);
 	}
 
 	private static function handle_tool_call( $id, $params ) {
@@ -883,7 +1138,7 @@ class AI_Site_Connector_MCP_Server {
 						return self::dispatch( 'POST', $route, $body );
 					}
 				);
-				return is_wp_error( $created ) ? self::checked_data( $created ) : $created;
+				return is_wp_error( $created ) ? self::checked_data( $created ) : self::with_review_links( $created );
 			case 'wp_update_post':
 				self::require_write_content();
 				$pt = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
@@ -897,7 +1152,7 @@ class AI_Site_Connector_MCP_Server {
 						$body[ $k ] = (string) $args[ $k ];
 					}
 				}
-				return self::dispatch( 'POST', self::post_type_route( $pt ) . '/' . $id, $body );
+				return self::with_review_links( self::dispatch( 'POST', self::post_type_route( $pt ) . '/' . $id, $body ) );
 		}
 		if ( empty( $def['catalog'] ) ) {
 			// Unreachable: every core tool is handled above.
@@ -914,6 +1169,21 @@ class AI_Site_Connector_MCP_Server {
 		}
 		$props = isset( $def['input_schema']['properties'] ) && is_array( $def['input_schema']['properties'] ) ? array_keys( $def['input_schema']['properties'] ) : array();
 		return self::dispatch_checked( (string) $def['catalog']['method'], $route, self::pick( $args, $props ) );
+	}
+
+	/**
+	 * Add edit_link and, for unpublished posts, preview_link to a core
+	 * create/update response, so the agent can hand a human a link to review
+	 * the draft it just wrote (FEAT-10).
+	 *
+	 * @param mixed $data Core REST post response data.
+	 * @return mixed
+	 */
+	private static function with_review_links( $data ) {
+		if ( ! is_array( $data ) || empty( $data['id'] ) || ! class_exists( 'AI_Site_Connector_URL_Resolver' ) ) {
+			return $data;
+		}
+		return array_merge( $data, AI_Site_Connector_URL_Resolver::review_links( (int) $data['id'] ) );
 	}
 
 	/**
@@ -1173,29 +1443,33 @@ class AI_Site_Connector_MCP_Server {
 	 * @return AI_Site_Connector_MCP_Paged_Result
 	 */
 	private static function list_posts( array $args, $default_pt ) {
-		$pt       = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : $default_pt;
-		$per_page = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 10;
-		$status   = isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'publish';
-		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
-		$query    = array(
-			'per_page' => $per_page,
-			'status'   => $status,
-			'page'     => $page,
-		);
-		if ( isset( $args['search'] ) && '' !== (string) $args['search'] ) {
-			$query['search'] = (string) $args['search'];
+		$pt    = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : $default_pt;
+		$route = self::post_type_route( $pt );
+		foreach ( array( 'categories' => 'category', 'tags' => 'post_tag' ) as $arg => $taxonomy ) {
+			if ( ! empty( $args[ $arg ] ) && ! is_object_in_taxonomy( 'media' === $pt ? 'attachment' : $pt, $taxonomy ) ) {
+				// JSON-encoded into the MCP result, never echoed as HTML.
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				throw self::invalid_arguments( array( sprintf( '%s cannot filter post_type %s (it has no %s taxonomy)', $arg, $pt, $taxonomy ) ) );
+			}
 		}
-		$offset = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : null;
-		if ( null !== $offset ) {
-			// Core ignores page when offset is set.
-			$query['offset'] = $offset;
+		$query  = self::list_query( $args );
+		$fields = self::list_fields( $args );
+		if ( $fields ) {
+			// Core then skips preparing (and rendering) every other field.
+			$query['_fields'] = implode( ',', $fields );
 		}
-		$req = new WP_REST_Request( 'GET', self::post_type_route( $pt ) );
+		$req = new WP_REST_Request( 'GET', $route );
 		$req->set_query_params( $query );
 		$resp  = rest_do_request( $req );
 		$items = self::checked_data( $resp );
 		$items = is_array( $items ) ? array_values( $items ) : array();
+		if ( $fields ) {
+			$items = self::project_items( $items, $fields, ! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true ) );
+		}
 
+		$per_page    = $query['per_page'];
+		$page        = $query['page'];
+		$offset      = isset( $query['offset'] ) ? $query['offset'] : null;
 		$headers     = $resp instanceof WP_HTTP_Response ? $resp->get_headers() : array();
 		$total       = isset( $headers['X-WP-Total'] ) ? (int) $headers['X-WP-Total'] : count( $items );
 		$total_pages = isset( $headers['X-WP-TotalPages'] ) ? (int) $headers['X-WP-TotalPages'] : 1;
@@ -1215,6 +1489,124 @@ class AI_Site_Connector_MCP_Server {
 			$pagination['next_offset'] = $next < $total ? $next : null;
 		}
 		return new AI_Site_Connector_MCP_Paged_Result( $items, $pagination );
+	}
+
+	/**
+	 * Core /wp/v2 collection query for wp_list_posts arguments (already
+	 * validated against the inputSchema). Filters core does not know for a
+	 * post type are caught by core's own validation or by list_posts().
+	 *
+	 * @param array $args Tool arguments.
+	 * @return array Query params; always has per_page, status and page.
+	 */
+	public static function list_query( array $args ) {
+		$query = array(
+			'per_page' => isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 10,
+			'status'   => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'publish',
+			'page'     => isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1,
+		);
+		if ( isset( $args['search'] ) && '' !== (string) $args['search'] ) {
+			$query['search'] = (string) $args['search'];
+		}
+		if ( isset( $args['offset'] ) ) {
+			// Core ignores page when offset is set.
+			$query['offset'] = max( 0, (int) $args['offset'] );
+		}
+		foreach ( array( 'categories', 'tags' ) as $key ) {
+			if ( ! empty( $args[ $key ] ) && is_array( $args[ $key ] ) ) {
+				$query[ $key ] = array_values( array_unique( array_map( 'absint', $args[ $key ] ) ) );
+			}
+		}
+		if ( isset( $args['author'] ) ) {
+			$query['author'] = absint( $args['author'] );
+		}
+		foreach ( array( 'after', 'before' ) as $key ) {
+			if ( isset( $args[ $key ] ) && '' !== trim( (string) $args[ $key ] ) ) {
+				$query[ $key ] = self::rest_date( (string) $args[ $key ] );
+			}
+		}
+		if ( isset( $args['slug'] ) && '' !== (string) $args['slug'] ) {
+			$query['slug'] = sanitize_title( (string) $args['slug'] );
+		}
+		if ( isset( $args['orderby'] ) ) {
+			$query['orderby'] = sanitize_key( $args['orderby'] );
+		}
+		if ( isset( $args['order'] ) ) {
+			$query['order'] = 'asc' === strtolower( (string) $args['order'] ) ? 'asc' : 'desc';
+		}
+		return $query;
+	}
+
+	/**
+	 * Core's after/before accept RFC 3339 only; agents often send a bare
+	 * date. Expand YYYY-MM-DD to midnight; anything else goes to core as is
+	 * (core rejects it with a 400 the agent sees).
+	 *
+	 * @param string $value Date argument.
+	 * @return string
+	 */
+	private static function rest_date( $value ) {
+		$value = trim( $value );
+		if ( 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value ) ) {
+			return $value . 'T00:00:00';
+		}
+		return $value;
+	}
+
+	/**
+	 * Fields to keep per list item: fields=[...] wins, compact=true means
+	 * COMPACT_FIELDS, otherwise all (empty array).
+	 *
+	 * @param array $args Tool arguments.
+	 * @return string[]
+	 */
+	public static function list_fields( array $args ) {
+		if ( ! empty( $args['fields'] ) && is_array( $args['fields'] ) ) {
+			$fields = array();
+			foreach ( $args['fields'] as $field ) {
+				$field = strtolower( trim( (string) $field ) );
+				if ( 1 === preg_match( '/^[a-z0-9_]{1,64}$/', $field ) ) {
+					$fields[] = $field;
+				}
+			}
+			return array_values( array_unique( $fields ) );
+		}
+		if ( ! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true ) ) {
+			return self::COMPACT_FIELDS;
+		}
+		return array();
+	}
+
+	/**
+	 * Keep only $fields of each item, in that order. With $flatten,
+	 * {rendered: ...} values (title, excerpt, guid) become plain strings
+	 * with tags stripped and entities decoded.
+	 *
+	 * @param array    $items   REST items.
+	 * @param string[] $fields  Fields to keep.
+	 * @param bool     $flatten Flatten rendered objects.
+	 * @return array
+	 */
+	public static function project_items( array $items, array $fields, $flatten ) {
+		$out = array();
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) ) {
+				continue;
+			}
+			$row = array();
+			foreach ( $fields as $field ) {
+				if ( ! array_key_exists( $field, $item ) ) {
+					continue;
+				}
+				$value = $item[ $field ];
+				if ( $flatten && is_array( $value ) && array_key_exists( 'rendered', $value ) ) {
+					$value = html_entity_decode( wp_strip_all_tags( (string) $value['rendered'] ), ENT_QUOTES, 'UTF-8' );
+				}
+				$row[ $field ] = $value;
+			}
+			$out[] = $row;
+		}
+		return $out;
 	}
 
 	/**
@@ -1318,6 +1710,9 @@ class AI_Site_Connector_MCP_Tool_Error extends Exception {
 
 	public function __construct( array $payload ) {
 		parent::__construct( isset( $payload['message'] ) ? (string) $payload['message'] : 'Tool error' );
+		if ( isset( $payload['code'] ) && is_string( $payload['code'] ) ) {
+			$payload['canonical_code'] = AI_Site_Connector_Errors::canonical_code( $payload['code'] );
+		}
 		$this->payload = $payload;
 	}
 }

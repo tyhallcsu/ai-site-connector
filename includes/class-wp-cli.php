@@ -50,7 +50,7 @@ class AI_Site_Connector_CLI {
 	public function health() {
 		$req = new WP_REST_Request( 'GET', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/health' );
 		$res = rest_do_request( $req );
-		WP_CLI::log( wp_json_encode( $res->get_data(), JSON_PRETTY_PRINT ) );
+		WP_CLI::line( wp_json_encode( $res->get_data(), JSON_PRETTY_PRINT ) );
 	}
 
 	/**
@@ -183,7 +183,7 @@ class AI_Site_Connector_CLI {
 		);
 		$format = isset( $assoc['format'] ) ? $assoc['format'] : 'table';
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
+			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
 			\WP_CLI\Utils\format_items( $format, array( $pack ), array_keys( $pack ) );
 		}
@@ -267,7 +267,7 @@ class AI_Site_Connector_CLI {
 		);
 		$format = isset( $assoc['format'] ) ? $assoc['format'] : 'table';
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
+			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
 			\WP_CLI\Utils\format_items( $format, array( $pack ), array_keys( $pack ) );
 		}
@@ -408,7 +408,7 @@ class AI_Site_Connector_CLI {
 		);
 
 		if ( 'json' === $format ) {
-			WP_CLI::log(
+			WP_CLI::line(
 				wp_json_encode(
 					array(
 						'ok'        => $ok,
@@ -458,7 +458,7 @@ class AI_Site_Connector_CLI {
 	public function mcp_self_test( $args, $assoc ) {
 		$result = AI_Site_Connector_Diagnostics::self_test();
 		if ( 'json' === self::format( $assoc, array( 'table', 'json' ) ) ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 		} else {
 			\WP_CLI\Utils\format_items( 'table', $result['checks'], array( 'name', 'status', 'message' ) );
 			WP_CLI::log( sprintf( 'overall=%s pass=%d warn=%d fail=%d', $result['overall'], $result['summary']['pass'], $result['summary']['warn'], $result['summary']['fail'] ) );
@@ -487,7 +487,7 @@ class AI_Site_Connector_CLI {
 		$result = AI_Site_Connector_Diagnostics::rest_routes( array( 'namespace' => isset( $assoc['namespace'] ) ? (string) $assoc['namespace'] : '' ) );
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -524,7 +524,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === self::format( $assoc, array( 'table', 'json' ) ) ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -580,7 +580,7 @@ class AI_Site_Connector_CLI {
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
@@ -644,7 +644,7 @@ class AI_Site_Connector_CLI {
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
@@ -677,7 +677,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -750,13 +750,59 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'taxonomy=%s total=%d next_offset=%s', $result['taxonomy'], $result['total'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
 		\WP_CLI\Utils\format_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
+	}
+
+	/**
+	 * Resolve a URL, path, slug or post ID to the post behind it (same
+	 * service as REST /resolve-url and MCP wp_resolve_url). Read-only; the
+	 * URL is never fetched.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <url>
+	 * : A URL on this site, a path such as /about/team/, a slug or a post ID.
+	 *
+	 * [--format=<format>]
+	 * : table|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector resolve-url https://example.com/about/ --user=editor
+	 */
+	public function resolve_url( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'json' ) );
+		$result = AI_Site_Connector_URL_Resolver::resolve( isset( $args[0] ) ? (string) $args[0] : '' );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		$rows = array();
+		foreach ( $result as $key => $value ) {
+			if ( 'candidates' === $key ) {
+				$value = implode( ',', wp_list_pluck( $value, 'id' ) );
+			} elseif ( is_bool( $value ) ) {
+				$value = $value ? 'yes' : 'no';
+			}
+			$rows[] = array(
+				'field' => $key,
+				'value' => (string) $value,
+			);
+		}
+		\WP_CLI\Utils\format_items( 'table', $rows, array( 'field', 'value' ) );
+		if ( empty( $result['found'] ) ) {
+			WP_CLI::halt( 1 );
+		}
 	}
 
 	/**
@@ -849,11 +895,11 @@ class AI_Site_Connector_CLI {
 				$result['after_id']      = 0;
 				$result['next_after_id'] = null;
 			}
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'csv' === $format ) {
-			WP_CLI::log( rtrim( AI_Site_Connector_Content_Inventory::to_csv( $items, $result['seo_plugin'] ), "\r\n" ) );
+			WP_CLI::line( rtrim( AI_Site_Connector_Content_Inventory::to_csv( $items, $result['seo_plugin'] ), "\r\n" ) );
 			return;
 		}
 		$rows = array();
@@ -925,7 +971,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -1015,7 +1061,7 @@ class AI_Site_Connector_CLI {
 			$pending = 'hash' === $result['phase'] ? (int) $result['unhashed_count'] : null;
 		} while ( ! $result['complete'] );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -1115,7 +1161,7 @@ class AI_Site_Connector_CLI {
 				$result['next_after_id'] = null;
 				$result['truncated']     = ! empty( $partial );
 			}
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		\WP_CLI\Utils\format_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
@@ -1172,7 +1218,7 @@ class AI_Site_Connector_CLI {
 		}
 
 		if ( empty( $assoc['dir'] ) ) {
-			WP_CLI::log( wp_json_encode( $bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			if ( $failed ) {
 				WP_CLI::halt( 1 );
 			}
@@ -1322,7 +1368,13 @@ class AI_Site_Connector_CLI {
 	 * : New slug.
 	 *
 	 * [--status=<status>]
-	 * : draft, pending, publish or private.
+	 * : draft, pending, publish, private or future (future needs --date-gmt).
+	 *
+	 * [--date-gmt=<datetime>]
+	 * : Publishing date in UTC (e.g. "2030-01-31 09:00:00" or RFC 3339).
+	 *
+	 * [--meta=<json>]
+	 * : JSON object of registered (show_in_rest) meta key => value; null deletes.
 	 *
 	 * [--featured-image=<id>]
 	 * : Attachment ID; 0 removes the featured image.
@@ -1358,6 +1410,9 @@ class AI_Site_Connector_CLI {
 				$changes[ $field ] = (string) $assoc[ $field ];
 			}
 		}
+		if ( isset( $assoc['date-gmt'] ) ) {
+			$changes['date_gmt'] = (string) $assoc['date-gmt'];
+		}
 		if ( isset( $assoc['content-file'] ) ) {
 			if ( isset( $changes['content'] ) ) {
 				WP_CLI::error( 'Use either --content or --content-file, not both.' );
@@ -1372,7 +1427,7 @@ class AI_Site_Connector_CLI {
 		if ( isset( $assoc['featured-image'] ) ) {
 			$changes['featured_image'] = (int) $assoc['featured-image'];
 		}
-		foreach ( array( 'terms', 'seo' ) as $field ) {
+		foreach ( array( 'terms', 'seo', 'meta' ) as $field ) {
 			if ( isset( $assoc[ $field ] ) ) {
 				$decoded = json_decode( (string) $assoc[ $field ], true );
 				if ( ! is_array( $decoded ) ) {
@@ -1498,6 +1553,116 @@ class AI_Site_Connector_CLI {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Update::rollback( (int) $args[0], (string) $args[1], empty( $assoc['apply'] ) );
+		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * Move a post to the trash, or restore it with its previous status
+	 * (FEAT-03). Same service as REST /content/trash and MCP
+	 * wp_trash_content. Dry run by default; --apply trashes, which needs the
+	 * write_content and destructive_operations tool permissions (restoring
+	 * needs write_content). Never deletes permanently.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <post_id>
+	 * : Post ID.
+	 *
+	 * [--restore]
+	 * : Restore from the trash instead of trashing.
+	 *
+	 * [--apply]
+	 * : Make the change. Without it nothing is written.
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector trash-content 42 --user=editor
+	 *   wp ai-connector trash-content 42 --user=editor --apply
+	 *   wp ai-connector trash-content 42 --user=editor --restore --apply
+	 */
+	public function trash_content( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Content_Trash::run(
+			isset( $args[0] ) ? (int) $args[0] : 0,
+			empty( $assoc['restore'] ) ? 'trash' : 'restore',
+			empty( $assoc['apply'] )
+		);
+		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * Find and replace text in post titles, excerpts and content (FEAT-06).
+	 * Same service as REST /content/search-replace and MCP
+	 * wp_search_replace_content. Always run without --apply first: it
+	 * prints each post's diff and a plan_token; then repeat the same
+	 * command with --apply --plan-token=<token>. Every changed post gets a
+	 * snapshot for rollback-content. Never touches post meta or options.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <search>
+	 * : Text to find (at least 3 characters).
+	 *
+	 * <replace>
+	 * : Replacement text ("" removes the match).
+	 *
+	 * [--fields=<fields>]
+	 * : Comma-separated: title,excerpt,content. Default: all.
+	 *
+	 * [--post-types=<types>]
+	 * : Comma-separated post types. Default: all editable public types.
+	 *
+	 * [--statuses=<statuses>]
+	 * : Comma-separated statuses. Default: draft,pending,publish,private,future.
+	 *
+	 * [--case-insensitive]
+	 * : Match regardless of case.
+	 *
+	 * [--limit=<n>]
+	 * : Posts per run, 1-50. Default: 20.
+	 *
+	 * [--after-id=<id>]
+	 * : Continue after this post ID (next_after_id of the previous run).
+	 *
+	 * [--plan-token=<token>]
+	 * : plan_token printed by the dry run; required with --apply.
+	 *
+	 * [--apply]
+	 * : Write the changes. Without it nothing is written.
+	 *
+	 * [--text-diff]
+	 * : With a dry run, include a unified diff of each content change.
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector search-replace http://old.example.com https://new.example.com --user=admin
+	 *   wp ai-connector search-replace http://old.example.com https://new.example.com --user=admin --apply --plan-token=<token>
+	 */
+	public function search_replace( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		$result = AI_Site_Connector_Content_Search_Replace::run(
+			array(
+				'search'         => isset( $args[0] ) ? (string) $args[0] : '',
+				'replace'        => isset( $args[1] ) ? (string) $args[1] : '',
+				'fields'         => isset( $assoc['fields'] ) ? (string) $assoc['fields'] : '',
+				'post_types'     => isset( $assoc['post-types'] ) ? (string) $assoc['post-types'] : '',
+				'statuses'       => isset( $assoc['statuses'] ) ? (string) $assoc['statuses'] : '',
+				'case_sensitive' => empty( $assoc['case-insensitive'] ),
+				'limit'          => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
+				'after_id'       => isset( $assoc['after-id'] ) ? (int) $assoc['after-id'] : 0,
+				'plan_token'     => isset( $assoc['plan-token'] ) ? (string) $assoc['plan-token'] : '',
+				'dry_run'        => empty( $assoc['apply'] ),
+				'text_diff'      => ! empty( $assoc['text-diff'] ),
+			)
+		);
 		self::print_content_result( $result, $format );
 	}
 

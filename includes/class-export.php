@@ -7,8 +7,8 @@
  * recent content changes, individual page bodies, and a site overview.
  *
  * Does not call the GitHub API. Outputs are intended for a downstream
- * agent / script to commit. Storage path is under wp-content/uploads/
- * ai-site-connector/exports/ (gitignored on most setups, ad-hoc on others).
+ * agent / script to commit. Admin downloads are generated in memory; private
+ * content is never persisted to a publicly served uploads directory.
  *
  * @package AI_Site_Connector
  */
@@ -18,8 +18,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class AI_Site_Connector_Export {
-
-	const EXPORT_DIR_BASE = 'ai-site-connector/exports';
 
 	public static function register_hooks() {
 		// REST routes wired in class-rest-controller.php.
@@ -145,7 +143,7 @@ class AI_Site_Connector_Export {
 			$args,
 			array(
 				'page_size' => self::FULL_MANIFEST_PAGE_SIZE,
-				/** Filter the most media items an admin "Export to disk" writes. */
+				/** Filter the most media items an admin "Download export" includes. */
 				'max_items' => (int) apply_filters( 'ai_site_connector_media_export_max_items', self::FULL_MANIFEST_MAX_ITEMS ),
 				'seconds'   => self::FULL_MANIFEST_SECONDS,
 			)
@@ -425,71 +423,27 @@ class AI_Site_Connector_Export {
 	}
 
 	/**
-	 * Write a JSON export to wp-content/uploads/ai-site-connector/exports/
-	 * and return the public URL. Used by the admin "Export" tab buttons.
+	 * Prepare an authenticated JSON download without writing public files.
 	 *
-	 * @param string $kind  manifest|recent|site
-	 * @param array  $data
-	 * @return array|WP_Error  { path, url, bytes }
+	 * @param string         $kind Export kind.
+	 * @param array|WP_Error $data Manifest or generation error.
+	 * @return array|WP_Error Filename, JSON body and byte count.
 	 */
-	public static function write_to_disk( $kind, $data ) {
-		$kind = sanitize_key( $kind );
+	public static function prepare_download( $kind, $data ) {
 		if ( ! in_array( $kind, array( 'media-manifest', 'recent-changes', 'site-manifest' ), true ) ) {
 			return new WP_Error( 'rest_invalid_param', __( 'Unknown export kind.', 'ai-site-connector' ), array( 'status' => 400 ) );
 		}
-
-		$uploads = wp_upload_dir();
-		if ( ! empty( $uploads['error'] ) ) {
-			return new WP_Error( 'rest_export_failed', (string) $uploads['error'], array( 'status' => 500 ) );
+		if ( is_wp_error( $data ) ) {
+			return $data;
 		}
-		$dir = trailingslashit( $uploads['basedir'] ) . self::EXPORT_DIR_BASE;
-		if ( ! wp_mkdir_p( $dir ) ) {
-			return new WP_Error( 'rest_export_failed', __( 'Could not create export directory.', 'ai-site-connector' ), array( 'status' => 500 ) );
-		}
-
-		// Drop a no-index marker the first time — exports may legally be public
-		// (uploads/ is browsable) but we don't want them in search results.
-		$htaccess_path = trailingslashit( $dir ) . '.htaccess';
-		if ( ! file_exists( $htaccess_path ) ) {
-			@file_put_contents( $htaccess_path, "Options -Indexes\nHeader set X-Robots-Tag \"noindex, nofollow\"\n" );
-		}
-		$index_path = trailingslashit( $dir ) . 'index.html';
-		if ( ! file_exists( $index_path ) ) {
-			@file_put_contents( $index_path, '' );
-		}
-
-		$filename = sprintf( '%s-%s.json', $kind, gmdate( 'Ymd-His' ) );
-		$path     = trailingslashit( $dir ) . $filename;
-		$json     = wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+		$json = wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
 		if ( false === $json ) {
 			return new WP_Error( 'rest_export_failed', __( 'Could not JSON-encode export.', 'ai-site-connector' ), array( 'status' => 500 ) );
 		}
-		$bytes = @file_put_contents( $path, $json );
-		if ( false === $bytes ) {
-			return new WP_Error( 'rest_export_failed', __( 'Could not write export file.', 'ai-site-connector' ), array( 'status' => 500 ) );
-		}
-
-		$url = trailingslashit( $uploads['baseurl'] ) . self::EXPORT_DIR_BASE . '/' . rawurlencode( $filename );
-
-		AI_Site_Connector_Audit_Log::record(
-			'export_written',
-			array(
-				'tool'    => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
-				'status'  => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
-				'summary' => sprintf( 'Wrote %s export (%d bytes) to %s', $kind, (int) $bytes, $filename ),
-				'meta'    => array(
-					'kind'     => $kind,
-					'filename' => $filename,
-					'bytes'    => (int) $bytes,
-				),
-			)
-		);
-
 		return array(
-			'kind'  => $kind,
-			'path'  => $path,
-			'url'   => $url,
-			'bytes' => (int) $bytes,
+			'filename' => $kind . '-' . gmdate( 'Ymd-His' ) . '.json',
+			'body'     => $json,
+			'bytes'    => strlen( $json ),
 		);
 	}
 

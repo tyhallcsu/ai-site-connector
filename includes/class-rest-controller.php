@@ -14,32 +14,51 @@
  *  - GET  /site-info                 (auth, edit_posts + read_content)
  *  - GET  /plugins                   (auth, manage_options + read_content)
  *  - GET  /themes                    (auth, manage_options + read_content)
- *  - GET  /pages                     (auth, edit_pages + read_content)
- *  - GET  /posts                     (auth, edit_posts + read_content)
+ *  - GET  /pages                     (auth, edit_pages + read_content; page, per_page, post_type; X-WP-Total)
+ *  - GET  /posts                     (auth, edit_posts + read_content; page, per_page, post_type; X-WP-Total)
  *  - GET  /tools                     (auth; MCP tool catalog with per-tool allow state)
  *  - GET  /taxonomies                (auth, edit_posts + read_content)
  *  - GET  /terms                     (auth, edit_posts + read_content)
+ *  - GET  /resolve-url               (auth, edit_posts + read_content)
  *  - GET  /diagnostics/site-report   (auth, manage_options)
+ *  - GET  /diagnostics/self-test     (auth, manage_options)
+ *  - GET  /diagnostics/rest-routes   (auth, manage_options)
+ *  - GET  /diagnostics/page-builder  (auth, manage_options)
+ *  - GET  /diagnostics/redirects     (auth, manage_options)
+ *  - GET  /diagnostics/audit-log     (auth, manage_options)
  *  - GET  /export/media-manifest     (auth, edit_posts)
  *  - GET  /export/recent-changes     (auth, edit_posts)
  *  - GET  /export/page/<id>          (auth, edit_posts)
  *  - GET  /export/site-manifest      (auth, manage_options)
+ *  - GET  /export/content-inventory  (auth, edit_posts)
+ *  - GET  /export/bundle             (auth, manage_options)
+ *  - GET  /media/audit               (auth, upload_files)
+ *  - GET  /media/duplicates          (auth, upload_files)
+ *  - GET  /content/broken-links      (auth, edit_posts)
  *
  * Write endpoints (added in v0.4.0; each requires its own permission slug)
  *  - POST /cache/purge               (auth, manage_options + purge_cache)
  *  - POST /media/sideload            (auth, upload_files + upload_media)
+ *  - POST /media/upload              (auth, upload_files + upload_media; inline base64)
+ *  - POST /media/metadata            (auth, upload_files; real writes need upload_media
+ *                                     and edit access per attachment; dry-run by default)
  *  - POST /credentials/rotate-password (auth, manage_options + edit_user on target; refused for App Password auth and in read-only mode)
  *  - POST /content/update            (auth, edit_posts; real writes need write_content,
  *                                     SEO fields also update_seo; dry-run by default)
  *  - POST /content/rollback          (as above; dry-run by default)
+ *  - POST /content/trash             (auth; dry-run by default; trashing needs write_content +
+ *                                     destructive_operations, restoring needs write_content)
+ *  - POST /content/search-replace    (auth, write_content; dry run mandatory, real run needs plan_token)
  *  - GET  /content/snapshots/<id>    (auth, edit_post + read_content)
  *
  * One-time-token endpoint
  *  - GET  /connection-pack/<token>   (landing page only; never consumes the token)
  *  - POST /connection-pack/<token>   (token IS the credential; 5-min single-use)
  *
- * Sibling controllers register two more routes in the same namespace:
+ * Sibling controllers register more routes in the same namespace:
  *  - POST /mcp                       (class-mcp-server.php; JSON-RPC 2.0 MCP transport)
+ *  - GET  /mcp                       (class-mcp-server.php; auth; 405, Allow: POST; no SSE stream)
+ *  - DELETE /mcp                     (class-mcp-server.php; auth; 405, Allow: POST; no sessions)
  *  - GET  /openapi.json              (class-openapi.php; public OpenAPI 3 spec)
  *
  * @package AI_Site_Connector
@@ -53,6 +72,9 @@ class AI_Site_Connector_REST_Controller {
 
 	const LAST_REQUEST_OPTION = 'ai_site_connector_last_request_at';
 
+	/** Largest per_page of the legacy GET /posts and /pages lists (API-32). */
+	const LEGACY_LIST_MAX = 200;
+
 	/**
 	 * Minimum age (seconds) of the stored last-request stamp before it is
 	 * rewritten, so a busy agent does not cost one options-table write (and
@@ -61,6 +83,7 @@ class AI_Site_Connector_REST_Controller {
 	const LAST_REQUEST_THROTTLE = 60;
 
 	public static function register_hooks() {
+		AI_Site_Connector_Errors::register_hooks();
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		// Enforce per-Application-Password scopes + IP allowlist + expiry on
 		// EVERY REST route (plugin namespace and core /wp/v2/*).
@@ -475,14 +498,16 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'          => array( 'type' => 'integer' ),
-						'offset'         => array( 'type' => 'integer' ),
-						'after_id'       => array( 'type' => 'integer', 'minimum' => 0 ),
+					'properties' => self::paging_args( 1000, 5000 ) + array(
 						'include_sha256' => array( 'type' => 'boolean' ),
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_media_manifest',
+					'title'       => 'Media manifest',
+					'description' => 'JSON manifest of Media Library attachments (attachment_id, url, filename, title, alt, caption, mime_type, size_bytes, attached_to, modified_gmt, optional sha256) for syncing to a repository. Optional: limit (default 1000), after_id (keyset paging: pass the previous page\'s next_after_id), offset, include_sha256 (slower). Requires the export_manifest permission. Read-only.',
+				),
 			),
 			array(
 				'name'             => 'export_recent_changes',
@@ -495,8 +520,7 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'      => array( 'type' => 'integer' ),
+					'properties' => self::paging_args( 50, 500, false, false ) + array(
 						'since'      => array( 'type' => 'string' ),
 						'post_types' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
 					),
@@ -526,6 +550,12 @@ class AI_Site_Connector_REST_Controller {
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_export_page',
+					'title'       => 'Export one post or page',
+					'description' => 'Export one post or page you can edit: raw content (block markup intact), excerpt, status, slug, permalink, author, created/modified GMT dates, featured image and public meta keys. Required: id. Requires the export_manifest permission. Read-only.',
+					'path_args'   => array( 'id' => 'id' ),
+				),
 			),
 			array(
 				'name'             => 'export_site_manifest',
@@ -539,6 +569,11 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => self::no_arguments_schema(),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_site_manifest',
+					'title'       => 'Site manifest overview',
+					'description' => 'One-call site overview: published post/page/attachment counts, the 20 most recent changes and detected page builders, SEO and cache plugins. Requires the export_manifest permission; admin only. Read-only.',
+				),
 			),
 			array(
 				'name'             => 'content_inventory',
@@ -551,14 +586,11 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
+					'properties' => self::paging_args( AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT, AI_Site_Connector_Content_Inventory::MAX_LIMIT ) + array(
 						'post_type'       => array( 'type' => 'string' ),
 						'status'          => array( 'type' => 'string' ),
 						'modified_after'  => array( 'type' => 'string' ),
 						'modified_before' => array( 'type' => 'string' ),
-						'limit'           => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Content_Inventory::MAX_LIMIT ),
-						'offset'          => array( 'type' => 'integer', 'minimum' => 0 ),
-						'after_id'        => array( 'type' => 'integer', 'minimum' => 0 ),
 						'include_terms'   => array( 'type' => 'boolean' ),
 						'include_seo'     => array( 'type' => 'boolean' ),
 						'format'          => array( 'type' => 'string', 'enum' => array( 'json', 'csv' ) ),
@@ -591,10 +623,7 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'         => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Media_Audit::MAX_LIMIT ),
-						'offset'        => array( 'type' => 'integer', 'minimum' => 0 ),
-						'after_id'      => array( 'type' => 'integer', 'minimum' => 0 ),
+					'properties' => self::paging_args( AI_Site_Connector_Media_Audit::DEFAULT_LIMIT, AI_Site_Connector_Media_Audit::MAX_LIMIT ) + array(
 						'mime'          => array( 'type' => 'string', 'enum' => array( 'image', 'all' ) ),
 						'only_issues'   => array( 'type' => 'boolean' ),
 						'max_dimension'   => array( 'type' => 'integer', 'minimum' => 0 ),
@@ -662,12 +691,9 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
+					'properties' => self::paging_args( AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT, AI_Site_Connector_Link_Scanner::MAX_LIMIT ) + array(
 						'post_type'   => array( 'type' => 'string' ),
 						'status'      => array( 'type' => 'string' ),
-						'limit'       => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Link_Scanner::MAX_LIMIT ),
-						'offset'      => array( 'type' => 'integer', 'minimum' => 0 ),
-						'after_id'    => array( 'type' => 'integer', 'minimum' => 0 ),
 						'max_links'   => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Link_Scanner::MAX_LINKS ),
 						'only_broken' => array( 'type' => 'boolean' ),
 					),
@@ -760,15 +786,13 @@ class AI_Site_Connector_REST_Controller {
 				'input_schema'     => array(
 					'type'       => 'object',
 					'required'   => array( 'taxonomy' ),
-					'properties' => array(
+					'properties' => self::paging_args( AI_Site_Connector_Taxonomies::DEFAULT_LIMIT, AI_Site_Connector_Taxonomies::MAX_LIMIT, false ) + array(
 						'taxonomy'   => array( 'type' => 'string' ),
 						'search'     => array( 'type' => 'string' ),
 						'slug'       => array( 'type' => 'string' ),
 						'include'    => array( 'type' => 'string' ),
 						'parent'     => array( 'type' => 'integer', 'minimum' => -1 ),
 						'hide_empty' => array( 'type' => 'boolean' ),
-						'limit'      => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Taxonomies::MAX_LIMIT ),
-						'offset'     => array( 'type' => 'integer', 'minimum' => 0 ),
 					),
 				),
 				'output_schema'    => array(
@@ -787,11 +811,48 @@ class AI_Site_Connector_REST_Controller {
 				'cli'              => 'terms',
 			),
 			array(
+				'name'             => 'resolve_url',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/resolve-url',
+				'description'      => 'Resolve a URL on this site, a path, a slug or a post ID to the post it shows: id, post type, status, slug, title, permalink, whether the caller can edit it, its core REST route and, for editors, edit and preview links. Never fetches the URL. Posts the caller may not read are reported as not found. Read-only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'url' ),
+					'properties' => array(
+						'url' => array(
+							'type'        => 'string',
+							'description' => 'A URL on this site, a path such as /about/team/, a slug or a post ID.',
+						),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'found'      => array( 'type' => 'boolean' ),
+						'id'         => array( 'type' => 'integer' ),
+						'post_type'  => array( 'type' => 'string' ),
+						'status'     => array( 'type' => 'string' ),
+						'can_edit'   => array( 'type' => 'boolean' ),
+						'matched_by' => array( 'type' => 'string' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_resolve_url',
+					'title'       => 'Resolve URL to post',
+					'description' => 'Turn a URL the user gave you (or a path like /about/team/, a slug, or ?p=123 / preview links) into the post behind it: found, id, post_type, status, slug, title, link, can_edit, rest_route, matched_by and, when you can edit it, edit_link and preview_link. Works for drafts you can edit. Only this site\'s URLs; the URL is never fetched. A slug shared by several posts returns ambiguous=true with candidates. Required: url. Next: wp_get_post with the id and post_type. Read-only.',
+				),
+				'cli'              => 'resolve-url',
+			),
+			array(
 				'name'             => 'update_content',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'method'           => 'POST',
 				'route'            => '/content/update',
-				'description'      => 'Safely update title, excerpt, content, slug, status (draft/pending/publish/private), featured image, taxonomy terms and SEO fields of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, slug conflicts, taxonomies and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.',
+				'description'      => 'Safely update title, excerpt, content, slug, status (draft/pending/publish/private/future), publishing date (date_gmt; status future + date_gmt schedules), featured image, taxonomy terms, SEO fields and registered post meta (show_in_rest, single, scalar) of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing, plus a redirect_suggestion when a published slug changes. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, schedules, slug conflicts, taxonomies, meta keys and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.',
 				'risk_level'       => 'high',
 				'read_only'        => false,
 				'supports_dry_run' => true,
@@ -818,7 +879,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_update_content',
 					'title'       => 'Update content (dry run by default)',
-					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}). DRY-RUN BY DEFAULT — returns the before/after diff. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes.',
+					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff, and a redirect_suggestion (301 from/to) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
 				),
 				'cli'              => 'update-content',
 			),
@@ -879,6 +940,88 @@ class AI_Site_Connector_REST_Controller {
 					'description' => 'Roll back an update made with wp_update_content using its snapshot_id. Dry-run by default; refuses with reason=conflict if any of those fields changed since, so later edits are never overwritten.',
 				),
 				'cli'              => 'rollback-content',
+			),
+			array(
+				'name'              => 'trash_content',
+				'permission'        => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+				'extra_permissions' => array( AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION ),
+				'method'            => 'POST',
+				'route'             => '/content/trash',
+				'description'       => 'Move one post to the trash, or restore it from the trash with its previous status. DRY-RUN BY DEFAULT. Trashing needs dry_run=false plus the write_content and destructive_operations permissions (restoring needs write_content). Never deletes permanently: refused when the site has the trash disabled, and for the front page, posts page and privacy policy page.',
+				'risk_level'        => 'destructive',
+				'read_only'         => false,
+				'supports_dry_run'  => true,
+				'input_schema'      => array(
+					'type'       => 'object',
+					'required'   => array( 'post_id' ),
+					'properties' => array(
+						'post_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+						'action'  => array(
+							'type'    => 'string',
+							'enum'    => AI_Site_Connector_Content_Trash::ACTIONS,
+							'default' => 'trash',
+						),
+						'dry_run' => array( 'type' => 'boolean', 'default' => true ),
+					),
+				),
+				'output_schema'     => array(
+					'type'       => 'object',
+					'properties' => array(
+						'applied'      => array( 'type' => 'boolean' ),
+						'reason'       => array( 'type' => 'string' ),
+						'status_after' => array( 'type' => 'string' ),
+						'warnings'     => array( 'type' => 'array' ),
+					),
+				),
+				'mcp'               => array(
+					'name'        => 'wp_trash_content',
+					'title'       => 'Trash or restore content (dry run by default)',
+					'description' => 'Move one post or page to the trash (action=trash, default) or bring it back (action=restore, with the status it had before). DRY-RUN BY DEFAULT: returns what would happen plus warnings (published URL goes 404, child pages). Set dry_run=false to apply; trashing needs the write_content and destructive_operations permissions, restoring needs write_content. Never deletes permanently; refused for the front page, posts page and privacy policy page, and when the site has the trash disabled.',
+				),
+				'cli'               => 'trash-content',
+			),
+			array(
+				'name'             => 'search_replace_content',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+				'method'           => 'POST',
+				'route'            => '/content/search-replace',
+				'description'      => 'Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.',
+				'risk_level'       => 'high',
+				'read_only'        => false,
+				'supports_dry_run' => true,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'search', 'replace' ),
+					'properties' => array(
+						'search'         => array( 'type' => 'string', 'minLength' => AI_Site_Connector_Content_Search_Replace::MIN_SEARCH, 'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING ),
+						'replace'        => array( 'type' => 'string', 'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING ),
+						'fields'         => array( 'type' => 'string' ),
+						'post_types'     => array( 'type' => 'string' ),
+						'statuses'       => array( 'type' => 'string' ),
+						'case_sensitive' => array( 'type' => 'boolean', 'default' => true ),
+						'limit'          => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Content_Search_Replace::MAX_LIMIT ),
+						'after_id'       => array( 'type' => 'integer', 'minimum' => 0 ),
+						'dry_run'        => array( 'type' => 'boolean', 'default' => true ),
+						'plan_token'     => array( 'type' => 'string' ),
+						'text_diff'      => array( 'type' => 'boolean' ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'applied'       => array( 'type' => 'boolean' ),
+						'matched'       => array( 'type' => 'integer' ),
+						'items'         => array( 'type' => 'array' ),
+						'plan_token'    => array( 'type' => 'string' ),
+						'next_after_id' => array( 'type' => array( 'integer', 'null' ) ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_search_replace_content',
+					'title'       => 'Search and replace content (dry run first)',
+					'description' => 'Find and replace text across post titles, excerpts and content (e.g. a domain move or brand rename). Required: search (3-1000 chars), replace (may be empty). Optional: fields (comma-separated: title,excerpt,content; default all), post_types and statuses (comma-separated; default all editable), case_sensitive (default true), limit (1-50 posts, default 20), after_id (next page: pass next_after_id), text_diff (dry runs: unified diff per post). ALWAYS DRY RUN FIRST (the default): review each post\'s diff, then repeat with the same arguments plus dry_run=false and the returned plan_token; it is refused if anything changed since. Needs the write_content permission to apply. Each changed post returns a snapshot_id for wp_rollback_content. Never touches post meta, options or serialized data.',
+				),
+				'cli'              => 'search-replace',
 			),
 			array(
 				'name'             => 'mcp_self_test',
@@ -979,9 +1122,8 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => array(
 					'type'       => 'object',
-					'properties' => array(
-						'limit'    => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT ),
-						'offset'   => array( 'type' => 'integer', 'minimum' => 0 ),
+					'properties' => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ) + array(
+						// Presence-detected keyset cursor: no default, or every call would switch to keyset mode.
 						'after_id' => array( 'type' => 'integer', 'minimum' => 0 ),
 					),
 				),
@@ -1045,6 +1187,33 @@ class AI_Site_Connector_REST_Controller {
 		);
 	}
 
+	/**
+	 * Paging contract shared by REST registration and MCP tool input schemas.
+	 *
+	 * @param int  $default Default page size.
+	 * @param int  $maximum Maximum page size accepted by the service.
+	 * @param bool $keyset Whether the service supports after_id.
+	 * @param bool $offset Whether the service supports offset.
+	 * @return array<string, array<string, int|string>>
+	 */
+	public static function paging_args( $default, $maximum, $keyset = true, $offset = true ) {
+		$args = array(
+			'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => $maximum, 'default' => $default ),
+		);
+		if ( $offset ) {
+			$args['offset'] = array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 );
+		}
+		if ( $keyset ) {
+			$args['after_id'] = array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'default'     => 0,
+				'description' => 'Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset.',
+			);
+		}
+		return $args;
+	}
+
 	public static function register_routes() {
 		$ns = AI_SITE_CONNECTOR_REST_NAMESPACE;
 
@@ -1105,6 +1274,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_pages' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_pages' ),
+				'args'                => self::legacy_list_args( 'page', 200 ),
 			)
 		);
 
@@ -1115,6 +1285,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_posts' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => self::legacy_list_args( 'post', 50 ),
 			)
 		);
 
@@ -1243,15 +1414,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_export_media_manifest' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'limit'          => array( 'type' => 'integer', 'default' => 1000 ),
-					'offset'         => array( 'type' => 'integer', 'default' => 0 ),
-					'after_id'       => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: attachments with an ID above this (the previous page\'s next_after_id). Do not combine with offset.',
-					),
+				'args'                => self::paging_args( 1000, 5000 ) + array(
 					'include_sha256' => array( 'type' => 'boolean', 'default' => false ),
 				),
 			)
@@ -1264,8 +1427,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_export_recent_changes' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'limit'      => array( 'type' => 'integer', 'default' => 50 ),
+				'args'                => self::paging_args( 50, 500, false, false ) + array(
 					'since'      => array( 'type' => 'string' ),
 					'post_types' => array(
 						'type'    => 'array',
@@ -1283,24 +1445,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_media_audit' ),
 				'permission_callback' => array( __CLASS__, 'auth_upload' ),
-				'args'                => array(
-					'limit'         => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Media_Audit::MAX_LIMIT,
-						'default' => AI_Site_Connector_Media_Audit::DEFAULT_LIMIT,
-					),
-					'offset'        => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-					'after_id'      => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
-					),
+				'args'                => self::paging_args( AI_Site_Connector_Media_Audit::DEFAULT_LIMIT, AI_Site_Connector_Media_Audit::MAX_LIMIT ) + array(
 					'mime'          => array(
 						'type'    => 'string',
 						'enum'    => array( 'image', 'all' ),
@@ -1378,7 +1523,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_broken_links' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
+				'args'                => self::paging_args( AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT, AI_Site_Connector_Link_Scanner::MAX_LIMIT ) + array(
 					'post_type'   => array(
 						'type'        => 'string',
 						'description' => 'Comma-separated post types. Default: all content-inventory types.',
@@ -1388,23 +1533,6 @@ class AI_Site_Connector_REST_Controller {
 						'type'        => 'string',
 						'description' => 'Comma-separated statuses of the posts to scan, or "any". Default: publish.',
 						'default'     => 'publish',
-					),
-					'limit'       => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Link_Scanner::MAX_LIMIT,
-						'default' => AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT,
-					),
-					'offset'      => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-					'after_id'    => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
 					),
 					'max_links'   => array(
 						'type'    => 'integer',
@@ -1444,7 +1572,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_terms' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
+				'args'                => self::paging_args( AI_Site_Connector_Taxonomies::DEFAULT_LIMIT, AI_Site_Connector_Taxonomies::MAX_LIMIT, false ) + array(
 					'taxonomy'   => array(
 						'type'     => 'string',
 						'required' => true,
@@ -1474,16 +1602,22 @@ class AI_Site_Connector_REST_Controller {
 						'type'    => 'boolean',
 						'default' => false,
 					),
-					'limit'      => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Taxonomies::MAX_LIMIT,
-						'default' => AI_Site_Connector_Taxonomies::DEFAULT_LIMIT,
-					),
-					'offset'     => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/resolve-url',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'route_resolve_url' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'url' => array(
+						'type'        => 'string',
+						'required'    => true,
+						'description' => 'A URL on this site, a path such as /about/team/, a slug or a post ID.',
 					),
 				),
 			)
@@ -1551,6 +1685,94 @@ class AI_Site_Connector_REST_Controller {
 
 		register_rest_route(
 			$ns,
+			'/content/trash',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_content_trash' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'post_id' => array(
+						'type'     => 'integer',
+						'required' => true,
+						'minimum'  => 1,
+					),
+					'action'  => array(
+						'type'    => 'string',
+						'enum'    => AI_Site_Connector_Content_Trash::ACTIONS,
+						'default' => 'trash',
+					),
+					'dry_run' => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/content/search-replace',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_content_search_replace' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'search'         => array(
+						'type'      => 'string',
+						'required'  => true,
+						'minLength' => AI_Site_Connector_Content_Search_Replace::MIN_SEARCH,
+						'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING,
+					),
+					'replace'        => array(
+						'type'      => 'string',
+						'required'  => true,
+						'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING,
+					),
+					'fields'         => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'post_types'     => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'statuses'       => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'case_sensitive' => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+					'limit'          => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => AI_Site_Connector_Content_Search_Replace::MAX_LIMIT,
+						'default' => AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
+					),
+					'after_id'       => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
+					),
+					'dry_run'        => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+					'plan_token'     => array(
+						'type'    => 'string',
+						'default' => '',
+					),
+					'text_diff'      => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/content/snapshots/(?P<id>\\d+)',
 			array(
 				'methods'             => 'GET',
@@ -1589,7 +1811,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_export_content_inventory' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
+				'args'                => self::paging_args( AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT, AI_Site_Connector_Content_Inventory::MAX_LIMIT ) + array(
 					'post_type'       => array(
 						'type'        => 'string',
 						'description' => 'Comma-separated post types. Default: all admin-visible types except attachments.',
@@ -1609,23 +1831,6 @@ class AI_Site_Connector_REST_Controller {
 						'type'        => 'string',
 						'description' => 'UTC date/time, exclusive.',
 						'default'     => '',
-					),
-					'limit'           => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Content_Inventory::MAX_LIMIT,
-						'default' => AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT,
-					),
-					'offset'          => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-					'after_id'        => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'Keyset paging: return items with an ID above this (use the previous page\'s next_after_id). Faster than offset on large sites and never skips or repeats items; do not combine with offset.',
 					),
 					'include_terms'   => array(
 						'type'    => 'boolean',
@@ -1799,18 +2004,8 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_redirects' ),
 				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'limit'    => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT,
-						'default' => 500,
-					),
-					'offset'   => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
+				'args'                => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ) + array(
+					// Presence-detected keyset cursor: no default, or every call would switch to keyset mode.
 					'after_id' => array(
 						'type'        => 'integer',
 						'minimum'     => 0,
@@ -2326,6 +2521,15 @@ class AI_Site_Connector_REST_Controller {
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 
+	public static function route_resolve_url( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$res = AI_Site_Connector_URL_Resolver::resolve( (string) $request->get_param( 'url' ) );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
 	public static function route_terms( WP_REST_Request $request ) {
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 		if ( is_wp_error( $check ) ) {
@@ -2367,6 +2571,32 @@ class AI_Site_Connector_REST_Controller {
 			(string) $request->get_param( 'snapshot_id' ),
 			(bool) $request->get_param( 'dry_run' )
 		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_content_trash( WP_REST_Request $request ) {
+		// Tool permissions for real changes are enforced inside the service,
+		// so dry runs stay available to editors.
+		$res = AI_Site_Connector_Content_Trash::run(
+			(int) $request->get_param( 'post_id' ),
+			(string) $request->get_param( 'action' ),
+			(bool) $request->get_param( 'dry_run' )
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_content_search_replace( WP_REST_Request $request ) {
+		$args = array();
+		foreach ( array( 'search', 'replace', 'fields', 'post_types', 'statuses', 'plan_token' ) as $key ) {
+			$args[ $key ] = (string) $request->get_param( $key );
+		}
+		foreach ( array( 'limit', 'after_id' ) as $key ) {
+			$args[ $key ] = (int) $request->get_param( $key );
+		}
+		foreach ( array( 'case_sensitive', 'dry_run', 'text_diff' ) as $key ) {
+			$args[ $key ] = (bool) $request->get_param( $key );
+		}
+		$res = AI_Site_Connector_Content_Search_Replace::run( $args );
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 
@@ -2758,30 +2988,59 @@ class AI_Site_Connector_REST_Controller {
 		return rest_ensure_response( $out );
 	}
 
+	/**
+	 * Arguments of the legacy GET /posts and /pages lists (API-32).
+	 *
+	 * @param string $post_type Default post type.
+	 * @param int    $per_page  Default page size (the old fixed limit).
+	 * @return array
+	 */
+	private static function legacy_list_args( $post_type, $per_page ) {
+		return array(
+			'page'      => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'default' => 1,
+			),
+			'per_page'  => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'maximum' => self::LEGACY_LIST_MAX,
+				'default' => $per_page,
+			),
+			'post_type' => array(
+				'type'        => 'string',
+				'default'     => $post_type,
+				'description' => 'Post type to list; must be one you can edit. Totals are in the X-WP-Total and X-WP-TotalPages headers.',
+			),
+		);
+	}
+
 	public static function route_pages( WP_REST_Request $request ) {
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
-		$pages = get_pages(
+		// Published only, by title: what get_pages() returned before API-32.
+		return self::legacy_list(
+			$request,
+			'page',
+			array( 'publish' ),
 			array(
-				'sort_column' => 'post_title',
-				'sort_order'  => 'ASC',
-				'number'      => 200,
-			)
+				'title' => 'ASC',
+				'ID'    => 'ASC',
+			),
+			static function ( WP_Post $p ) {
+				return array(
+					'id'     => (int) $p->ID,
+					'title'  => $p->post_title,
+					'slug'   => $p->post_name,
+					'status' => $p->post_status,
+					'parent' => (int) $p->post_parent,
+					'link'   => get_permalink( $p->ID ),
+				);
+			}
 		);
-		$out = array();
-		foreach ( $pages as $p ) {
-			$out[] = array(
-				'id'     => (int) $p->ID,
-				'title'  => $p->post_title,
-				'slug'   => $p->post_name,
-				'status' => $p->post_status,
-				'parent' => (int) $p->post_parent,
-				'link'   => get_permalink( $p->ID ),
-			);
-		}
-		return rest_ensure_response( $out );
 	}
 
 	public static function route_posts( WP_REST_Request $request ) {
@@ -2789,31 +3048,96 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
-		$posts = get_posts(
+		return self::legacy_list(
+			$request,
+			'post',
+			array( 'publish', 'draft', 'pending', 'private' ),
+			// ID breaks ties between posts saved in the same second, so pages never overlap.
 			array(
-				'posts_per_page' => 50,
-				'post_status'    => array( 'publish', 'draft', 'pending', 'private' ),
-				'orderby'        => 'date',
-				'order'          => 'DESC',
-			)
+				'date' => 'DESC',
+				'ID'   => 'DESC',
+			),
+			static function ( WP_Post $p ) {
+				return array(
+					'id'     => (int) $p->ID,
+					'title'  => $p->post_title,
+					'slug'   => $p->post_name,
+					'status' => $p->post_status,
+					'date'   => $p->post_date_gmt,
+					'link'   => get_permalink( $p->ID ),
+				);
+			}
 		);
+	}
+
+	/**
+	 * One page of a post type for GET /posts and /pages, with X-WP-Total
+	 * and X-WP-TotalPages headers (API-32). The body stays a bare array.
+	 *
+	 * Unpublished posts are listed only to users who may edit them, so a
+	 * Contributor cannot enumerate other authors' drafts and private posts
+	 * (same rule as the export routes). That rule is applied in the query,
+	 * not after it, so the totals match what the caller can page through.
+	 *
+	 * @param WP_REST_Request $request    Request.
+	 * @param string          $default_pt Default post type.
+	 * @param string[]        $statuses   Statuses to list.
+	 * @param array           $orderby    WP_Query orderby.
+	 * @param callable        $row        Maps a WP_Post to an item.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private static function legacy_list( WP_REST_Request $request, $default_pt, array $statuses, array $orderby, $row ) {
+		$pt  = sanitize_key( (string) ( null !== $request->get_param( 'post_type' ) ? $request->get_param( 'post_type' ) : $default_pt ) );
+		$obj = get_post_type_object( $pt );
+		if ( ! $obj || 'attachment' === $pt || ( empty( $obj->public ) && empty( $obj->show_ui ) ) ) {
+			return new WP_Error( 'rest_invalid_param', sprintf( 'Unsupported post_type "%s": use a public or admin-visible post type such as post or page.', $pt ), array( 'status' => 400 ) );
+		}
+		if ( ! current_user_can( $obj->cap->edit_posts ) ) {
+			return new WP_Error( 'rest_forbidden', sprintf( 'You cannot list %s.', $pt ), array( 'status' => 403 ) );
+		}
+		$per_page = max( 1, min( self::LEGACY_LIST_MAX, (int) $request->get_param( 'per_page' ) ) );
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+
+		$unpublished = array_values( array_diff( $statuses, array( 'publish' ) ) );
+		$where       = null;
+		if ( $unpublished && ! current_user_can( $obj->cap->edit_others_posts ) ) {
+			global $wpdb;
+			$user  = get_current_user_id();
+			$where = static function ( $sql ) use ( $wpdb, $user ) {
+				return $sql . $wpdb->prepare( " AND ( {$wpdb->posts}.post_status = 'publish' OR {$wpdb->posts}.post_author = %d )", $user );
+			};
+			add_filter( 'posts_where', $where );
+		}
+		try {
+			$query = new WP_Query(
+				array(
+					'post_type'           => $pt,
+					'post_status'         => $statuses,
+					'posts_per_page'      => $per_page,
+					'paged'               => $page,
+					'orderby'             => $orderby,
+					'ignore_sticky_posts' => true,
+					'suppress_filters'    => false,
+				)
+			);
+		} finally {
+			if ( $where ) {
+				remove_filter( 'posts_where', $where );
+			}
+		}
+
 		$out = array();
-		foreach ( $posts as $p ) {
-			// Unpublished posts are listed only to users who may edit them,
-			// so a Contributor cannot enumerate other authors' drafts and
-			// private posts (same rule as the export routes).
+		foreach ( $query->posts as $p ) {
+			// Belt and braces: map_meta_cap filters may deny more than the query does.
 			if ( 'publish' !== $p->post_status && ! current_user_can( 'edit_post', $p->ID ) ) {
 				continue;
 			}
-			$out[] = array(
-				'id'     => (int) $p->ID,
-				'title'  => $p->post_title,
-				'slug'   => $p->post_name,
-				'status' => $p->post_status,
-				'date'   => $p->post_date_gmt,
-				'link'   => get_permalink( $p->ID ),
-			);
+			$out[] = $row( $p );
 		}
-		return rest_ensure_response( $out );
+		$total    = (int) $query->found_posts;
+		$response = rest_ensure_response( $out );
+		$response->header( 'X-WP-Total', (string) $total );
+		$response->header( 'X-WP-TotalPages', (string) ( $total > 0 ? (int) ceil( $total / $per_page ) : 0 ) );
+		return $response;
 	}
 }

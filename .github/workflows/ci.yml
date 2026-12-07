@@ -204,6 +204,13 @@ jobs:
       - name: Dev-site Docker guard
         run: bash tests/dev-site-guard.sh
 
+      # Compose config and stubbed clients only; no containers are started.
+      - name: Dev-site image and database options
+        run: python3 tests/dev-site-config.py
+
+      - name: Hosting diagnostic HTTP guidance
+        run: bash tests/hosting-auth-hints.sh
+
       # Header, AI_SITE_CONNECTOR_VERSION, readme Stable tag and the MCP
       # example package must agree (previously only header vs readme).
       - name: Version fields agree

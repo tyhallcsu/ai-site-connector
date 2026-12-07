@@ -102,6 +102,17 @@ class AI_Site_Connector_Abilities {
 			if ( empty( $schema ) ) {
 				$schema = array( 'type' => 'object' );
 			}
+			// The catalog writes "no properties" as a stdClass so MCP emits
+			// {} (API-13), but core's rest_validate_object_value_from_schema()
+			// indexes $args['properties'][ $key ] and a stray input key would
+			// throw a fatal Error. Pass core an array; drop it when empty so the
+			// REST schema never shows [] (additionalProperties still refuses).
+			if ( isset( $schema['properties'] ) && is_object( $schema['properties'] ) ) {
+				$schema['properties'] = get_object_vars( $schema['properties'] );
+			}
+			if ( array_key_exists( 'properties', $schema ) && array() === $schema['properties'] ) {
+				unset( $schema['properties'] );
+			}
 			// Callers may omit the input entirely (WP_Ability::normalize_input()).
 			if ( ! array_key_exists( 'default', $schema ) ) {
 				$schema['default'] = array();

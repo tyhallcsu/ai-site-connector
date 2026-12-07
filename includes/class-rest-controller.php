@@ -46,6 +46,9 @@
  *  - POST /content/update            (auth, edit_posts; real writes need write_content,
  *                                     SEO fields also update_seo; dry-run by default)
  *  - POST /content/rollback          (as above; dry-run by default)
+ *  - POST /content/trash             (auth; dry-run by default; trashing needs write_content +
+ *                                     destructive_operations, restoring needs write_content)
+ *  - POST /content/search-replace    (auth, write_content; dry run mandatory, real run needs plan_token)
  *  - GET  /content/snapshots/<id>    (auth, edit_post + read_content)
  *
  * One-time-token endpoint

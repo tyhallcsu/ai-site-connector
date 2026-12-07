@@ -305,15 +305,43 @@ class AI_Site_Connector_Redirects {
 			return self::error( 'asc_redirect_invalid_source', 'source must start with /.', 400 );
 		}
 		$lower = strtolower( $path );
-		if ( '/' === $path ) {
-			return self::error( 'asc_redirect_protected_source', 'The site root cannot be redirected.', 400 );
+		// WordPress may live in a subdirectory (subdirectory install or a
+		// subdirectory-multisite subsite): guard the root and the protected
+		// paths under the domain root, the home path and the site path.
+		$prefixes = self::PROTECTED_PREFIXES;
+		$rest     = function_exists( 'rest_get_url_prefix' ) ? trim( strtolower( (string) rest_get_url_prefix() ), '/' ) : '';
+		if ( '' !== $rest ) {
+			$prefixes[] = '/' . $rest;
 		}
-		foreach ( self::PROTECTED_PREFIXES as $prefix ) {
-			if ( $lower === $prefix || 0 === strpos( $lower, $prefix . '/' ) || 0 === strpos( $lower, $prefix . '?' ) ) {
-				return self::error( 'asc_redirect_protected_source', sprintf( '%s cannot be redirected.', $prefix ), 400 );
+		foreach ( self::base_paths() as $base ) {
+			if ( self::compare_key( $lower ) === self::compare_key( $base . '/' ) ) {
+				return self::error( 'asc_redirect_protected_source', 'The site root cannot be redirected.', 400 );
+			}
+			foreach ( $prefixes as $prefix ) {
+				$full = $base . $prefix;
+				if ( $lower === $full || 0 === strpos( $lower, $full . '/' ) || 0 === strpos( $lower, $full . '?' ) ) {
+					return self::error( 'asc_redirect_protected_source', sprintf( '%s cannot be redirected.', $full ), 400 );
+				}
 			}
 		}
 		return $path . ( isset( $parts['query'] ) && '' !== $parts['query'] ? '?' . $parts['query'] : '' );
+	}
+
+	/**
+	 * Lowercase path prefixes WordPress is served under, without trailing
+	 * slash: '' (domain root) plus the home and site URL paths.
+	 *
+	 * @return string[]
+	 */
+	private static function base_paths() {
+		$bases = array( '' );
+		foreach ( array( home_url( '/' ), site_url( '/' ) ) as $url ) {
+			$base = rtrim( strtolower( (string) wp_parse_url( $url, PHP_URL_PATH ) ), '/' );
+			if ( ! in_array( $base, $bases, true ) ) {
+				$bases[] = $base;
+			}
+		}
+		return $bases;
 	}
 
 	/**

@@ -51,8 +51,10 @@
  *  - GET  /connection-pack/<token>   (landing page only; never consumes the token)
  *  - POST /connection-pack/<token>   (token IS the credential; 5-min single-use)
  *
- * Sibling controllers register two more routes in the same namespace:
+ * Sibling controllers register more routes in the same namespace:
  *  - POST /mcp                       (class-mcp-server.php; JSON-RPC 2.0 MCP transport)
+ *  - GET  /mcp                       (class-mcp-server.php; auth; 405, Allow: POST; no SSE stream)
+ *  - DELETE /mcp                     (class-mcp-server.php; auth; 405, Allow: POST; no sessions)
  *  - GET  /openapi.json              (class-openapi.php; public OpenAPI 3 spec)
  *
  * @package AI_Site_Connector

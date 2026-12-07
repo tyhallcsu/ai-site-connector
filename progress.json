@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-06 21:38 MST",
-  "state": "v0.16.0 released 2026-12-06 (round 2: #199-#211, #218; release PR #220, tag on 16ce4a0). GitHub + WP.org ZIPs with .sha256, checksums verified.",
+  "updated": "2026-12-06 23:02 MST",
+  "state": "v0.16.1 released 2026-12-06 (SEC-24 MCP (all tools) scope preset #222; Dependabot #212-#217; release PR #223, tag on 338a4fa). v0.16.0 released earlier the same day (#220). Checksums verified.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -115,16 +115,6 @@
       "id": "Q9",
       "q": "OPS-01 / OPS-02 may need decisions: a release-signing key (or use GitHub artifact attestations, no key needed) and claiming the WordPress.org slug. Workers will use attestations and skip the slug claim.",
       "suggest": "Attestations now; claim the WP.org slug yourself when ready to submit."
-    },
-    {
-      "id": "Q11",
-      "q": "SEC-24 (scoped MCP-only passwords): Option 1: allowing POST /mcp authorizes every MCP tool (still limited by tool permissions, read-only mode and role); widens existing passwords. Option 2: keep the rule and add an 'MCP (all tools)' scope preset that also covers the routes tools call.",
-      "suggest": "Option 2: no silent widening of existing passwords."
-    },
-    {
-      "id": "Q13",
-      "q": "Land the 6 Dependabot action/composer bumps (#212-#217)?",
-      "suggest": "Yes, one at a time with CI."
     }
   ],
   "review_summaries": {
@@ -1185,13 +1175,14 @@
       "value": 3,
       "evidence": "MCP dispatch uses rest_do_request (class-mcp-server.php:566,643,651), which re-runs rest_pre_dispatch scope checks against /wp/v2/* and plugin routes",
       "why": "Scoping a password to /ai-site-connector/v1/mcp denies every tool; scopes need tool-level semantics or an internal-dispatch exemption.",
-      "status": "skipped",
+      "status": "done",
       "rank": 62,
       "score": 28,
       "star": true,
       "round": 1,
       "lane": "mcpproto",
-      "star_round": 2
+      "star_round": 2,
+      "pr": 222
     },
     {
       "id": "SEC-28",

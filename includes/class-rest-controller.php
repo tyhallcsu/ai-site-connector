@@ -14,11 +14,12 @@
  *  - GET  /site-info                 (auth, edit_posts + read_content)
  *  - GET  /plugins                   (auth, manage_options + read_content)
  *  - GET  /themes                    (auth, manage_options + read_content)
- *  - GET  /pages                     (auth, edit_pages + read_content)
- *  - GET  /posts                     (auth, edit_posts + read_content)
+ *  - GET  /pages                     (auth, edit_pages + read_content; page, per_page, post_type; X-WP-Total)
+ *  - GET  /posts                     (auth, edit_posts + read_content; page, per_page, post_type; X-WP-Total)
  *  - GET  /tools                     (auth; MCP tool catalog with per-tool allow state)
  *  - GET  /taxonomies                (auth, edit_posts + read_content)
  *  - GET  /terms                     (auth, edit_posts + read_content)
+ *  - GET  /resolve-url               (auth, edit_posts + read_content)
  *  - GET  /diagnostics/site-report   (auth, manage_options)
  *  - GET  /export/media-manifest     (auth, edit_posts)
  *  - GET  /export/recent-changes     (auth, edit_posts)
@@ -52,6 +53,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_REST_Controller {
 
 	const LAST_REQUEST_OPTION = 'ai_site_connector_last_request_at';
+
+	/** Largest per_page of the legacy GET /posts and /pages lists (API-32). */
+	const LEGACY_LIST_MAX = 200;
 
 	/**
 	 * Minimum age (seconds) of the stored last-request stamp before it is
@@ -483,6 +487,11 @@ class AI_Site_Connector_REST_Controller {
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_media_manifest',
+					'title'       => 'Media manifest',
+					'description' => 'JSON manifest of Media Library attachments (attachment_id, url, filename, title, alt, caption, mime_type, size_bytes, attached_to, modified_gmt, optional sha256) for syncing to a repository. Optional: limit (default 1000), after_id (keyset paging: pass the previous page\'s next_after_id), offset, include_sha256 (slower). Requires the export_manifest permission. Read-only.',
+				),
 			),
 			array(
 				'name'             => 'export_recent_changes',
@@ -526,6 +535,12 @@ class AI_Site_Connector_REST_Controller {
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_export_page',
+					'title'       => 'Export one post or page',
+					'description' => 'Export one post or page you can edit: raw content (block markup intact), excerpt, status, slug, permalink, author, created/modified GMT dates, featured image and public meta keys. Required: id. Requires the export_manifest permission. Read-only.',
+					'path_args'   => array( 'id' => 'id' ),
+				),
 			),
 			array(
 				'name'             => 'export_site_manifest',
@@ -539,6 +554,11 @@ class AI_Site_Connector_REST_Controller {
 				'supports_dry_run' => false,
 				'input_schema'     => self::no_arguments_schema(),
 				'output_schema'    => array( 'type' => 'object' ),
+				'mcp'              => array(
+					'name'        => 'wp_site_manifest',
+					'title'       => 'Site manifest overview',
+					'description' => 'One-call site overview: published post/page/attachment counts, the 20 most recent changes and detected page builders, SEO and cache plugins. Requires the export_manifest permission; admin only. Read-only.',
+				),
 			),
 			array(
 				'name'             => 'content_inventory',
@@ -787,6 +807,43 @@ class AI_Site_Connector_REST_Controller {
 				'cli'              => 'terms',
 			),
 			array(
+				'name'             => 'resolve_url',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
+				'method'           => 'GET',
+				'route'            => '/resolve-url',
+				'description'      => 'Resolve a URL on this site, a path, a slug or a post ID to the post it shows: id, post type, status, slug, title, permalink, whether the caller can edit it, its core REST route and, for editors, edit and preview links. Never fetches the URL. Posts the caller may not read are reported as not found. Read-only.',
+				'risk_level'       => 'read',
+				'read_only'        => true,
+				'supports_dry_run' => false,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'url' ),
+					'properties' => array(
+						'url' => array(
+							'type'        => 'string',
+							'description' => 'A URL on this site, a path such as /about/team/, a slug or a post ID.',
+						),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'found'      => array( 'type' => 'boolean' ),
+						'id'         => array( 'type' => 'integer' ),
+						'post_type'  => array( 'type' => 'string' ),
+						'status'     => array( 'type' => 'string' ),
+						'can_edit'   => array( 'type' => 'boolean' ),
+						'matched_by' => array( 'type' => 'string' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_resolve_url',
+					'title'       => 'Resolve URL to post',
+					'description' => 'Turn a URL the user gave you (or a path like /about/team/, a slug, or ?p=123 / preview links) into the post behind it: found, id, post_type, status, slug, title, link, can_edit, rest_route, matched_by and, when you can edit it, edit_link and preview_link. Works for drafts you can edit. Only this site\'s URLs; the URL is never fetched. A slug shared by several posts returns ambiguous=true with candidates. Required: url. Next: wp_get_post with the id and post_type. Read-only.',
+				),
+				'cli'              => 'resolve-url',
+			),
+			array(
 				'name'             => 'update_content',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'method'           => 'POST',
@@ -818,7 +875,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_update_content',
 					'title'       => 'Update content (dry run by default)',
-					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}). DRY-RUN BY DEFAULT — returns the before/after diff. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes.',
+					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}). DRY-RUN BY DEFAULT — returns the before/after diff. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes.',
 				),
 				'cli'              => 'update-content',
 			),
@@ -1105,6 +1162,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_pages' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_pages' ),
+				'args'                => self::legacy_list_args( 'page', 200 ),
 			)
 		);
 
@@ -1115,6 +1173,7 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_posts' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => self::legacy_list_args( 'post', 50 ),
 			)
 		);
 
@@ -1484,6 +1543,23 @@ class AI_Site_Connector_REST_Controller {
 						'type'    => 'integer',
 						'minimum' => 0,
 						'default' => 0,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/resolve-url',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'route_resolve_url' ),
+				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'url' => array(
+						'type'        => 'string',
+						'required'    => true,
+						'description' => 'A URL on this site, a path such as /about/team/, a slug or a post ID.',
 					),
 				),
 			)
@@ -2326,6 +2402,15 @@ class AI_Site_Connector_REST_Controller {
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 
+	public static function route_resolve_url( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$res = AI_Site_Connector_URL_Resolver::resolve( (string) $request->get_param( 'url' ) );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
 	public static function route_terms( WP_REST_Request $request ) {
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 		if ( is_wp_error( $check ) ) {
@@ -2758,30 +2843,59 @@ class AI_Site_Connector_REST_Controller {
 		return rest_ensure_response( $out );
 	}
 
+	/**
+	 * Arguments of the legacy GET /posts and /pages lists (API-32).
+	 *
+	 * @param string $post_type Default post type.
+	 * @param int    $per_page  Default page size (the old fixed limit).
+	 * @return array
+	 */
+	private static function legacy_list_args( $post_type, $per_page ) {
+		return array(
+			'page'      => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'default' => 1,
+			),
+			'per_page'  => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'maximum' => self::LEGACY_LIST_MAX,
+				'default' => $per_page,
+			),
+			'post_type' => array(
+				'type'        => 'string',
+				'default'     => $post_type,
+				'description' => 'Post type to list; must be one you can edit. Totals are in the X-WP-Total and X-WP-TotalPages headers.',
+			),
+		);
+	}
+
 	public static function route_pages( WP_REST_Request $request ) {
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
-		$pages = get_pages(
+		// Published only, by title: what get_pages() returned before API-32.
+		return self::legacy_list(
+			$request,
+			'page',
+			array( 'publish' ),
 			array(
-				'sort_column' => 'post_title',
-				'sort_order'  => 'ASC',
-				'number'      => 200,
-			)
+				'title' => 'ASC',
+				'ID'    => 'ASC',
+			),
+			static function ( WP_Post $p ) {
+				return array(
+					'id'     => (int) $p->ID,
+					'title'  => $p->post_title,
+					'slug'   => $p->post_name,
+					'status' => $p->post_status,
+					'parent' => (int) $p->post_parent,
+					'link'   => get_permalink( $p->ID ),
+				);
+			}
 		);
-		$out = array();
-		foreach ( $pages as $p ) {
-			$out[] = array(
-				'id'     => (int) $p->ID,
-				'title'  => $p->post_title,
-				'slug'   => $p->post_name,
-				'status' => $p->post_status,
-				'parent' => (int) $p->post_parent,
-				'link'   => get_permalink( $p->ID ),
-			);
-		}
-		return rest_ensure_response( $out );
 	}
 
 	public static function route_posts( WP_REST_Request $request ) {
@@ -2789,31 +2903,96 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
-		$posts = get_posts(
+		return self::legacy_list(
+			$request,
+			'post',
+			array( 'publish', 'draft', 'pending', 'private' ),
+			// ID breaks ties between posts saved in the same second, so pages never overlap.
 			array(
-				'posts_per_page' => 50,
-				'post_status'    => array( 'publish', 'draft', 'pending', 'private' ),
-				'orderby'        => 'date',
-				'order'          => 'DESC',
-			)
+				'date' => 'DESC',
+				'ID'   => 'DESC',
+			),
+			static function ( WP_Post $p ) {
+				return array(
+					'id'     => (int) $p->ID,
+					'title'  => $p->post_title,
+					'slug'   => $p->post_name,
+					'status' => $p->post_status,
+					'date'   => $p->post_date_gmt,
+					'link'   => get_permalink( $p->ID ),
+				);
+			}
 		);
+	}
+
+	/**
+	 * One page of a post type for GET /posts and /pages, with X-WP-Total
+	 * and X-WP-TotalPages headers (API-32). The body stays a bare array.
+	 *
+	 * Unpublished posts are listed only to users who may edit them, so a
+	 * Contributor cannot enumerate other authors' drafts and private posts
+	 * (same rule as the export routes). That rule is applied in the query,
+	 * not after it, so the totals match what the caller can page through.
+	 *
+	 * @param WP_REST_Request $request    Request.
+	 * @param string          $default_pt Default post type.
+	 * @param string[]        $statuses   Statuses to list.
+	 * @param array           $orderby    WP_Query orderby.
+	 * @param callable        $row        Maps a WP_Post to an item.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private static function legacy_list( WP_REST_Request $request, $default_pt, array $statuses, array $orderby, $row ) {
+		$pt  = sanitize_key( (string) ( null !== $request->get_param( 'post_type' ) ? $request->get_param( 'post_type' ) : $default_pt ) );
+		$obj = get_post_type_object( $pt );
+		if ( ! $obj || 'attachment' === $pt || ( empty( $obj->public ) && empty( $obj->show_ui ) ) ) {
+			return new WP_Error( 'rest_invalid_param', sprintf( 'Unsupported post_type "%s": use a public or admin-visible post type such as post or page.', $pt ), array( 'status' => 400 ) );
+		}
+		if ( ! current_user_can( $obj->cap->edit_posts ) ) {
+			return new WP_Error( 'rest_forbidden', sprintf( 'You cannot list %s.', $pt ), array( 'status' => 403 ) );
+		}
+		$per_page = max( 1, min( self::LEGACY_LIST_MAX, (int) $request->get_param( 'per_page' ) ) );
+		$page     = max( 1, (int) $request->get_param( 'page' ) );
+
+		$unpublished = array_values( array_diff( $statuses, array( 'publish' ) ) );
+		$where       = null;
+		if ( $unpublished && ! current_user_can( $obj->cap->edit_others_posts ) ) {
+			global $wpdb;
+			$user  = get_current_user_id();
+			$where = static function ( $sql ) use ( $wpdb, $user ) {
+				return $sql . $wpdb->prepare( " AND ( {$wpdb->posts}.post_status = 'publish' OR {$wpdb->posts}.post_author = %d )", $user );
+			};
+			add_filter( 'posts_where', $where );
+		}
+		try {
+			$query = new WP_Query(
+				array(
+					'post_type'           => $pt,
+					'post_status'         => $statuses,
+					'posts_per_page'      => $per_page,
+					'paged'               => $page,
+					'orderby'             => $orderby,
+					'ignore_sticky_posts' => true,
+					'suppress_filters'    => false,
+				)
+			);
+		} finally {
+			if ( $where ) {
+				remove_filter( 'posts_where', $where );
+			}
+		}
+
 		$out = array();
-		foreach ( $posts as $p ) {
-			// Unpublished posts are listed only to users who may edit them,
-			// so a Contributor cannot enumerate other authors' drafts and
-			// private posts (same rule as the export routes).
+		foreach ( $query->posts as $p ) {
+			// Belt and braces: map_meta_cap filters may deny more than the query does.
 			if ( 'publish' !== $p->post_status && ! current_user_can( 'edit_post', $p->ID ) ) {
 				continue;
 			}
-			$out[] = array(
-				'id'     => (int) $p->ID,
-				'title'  => $p->post_title,
-				'slug'   => $p->post_name,
-				'status' => $p->post_status,
-				'date'   => $p->post_date_gmt,
-				'link'   => get_permalink( $p->ID ),
-			);
+			$out[] = $row( $p );
 		}
-		return rest_ensure_response( $out );
+		$total    = (int) $query->found_posts;
+		$response = rest_ensure_response( $out );
+		$response->header( 'X-WP-Total', (string) $total );
+		$response->header( 'X-WP-TotalPages', (string) ( $total > 0 ? (int) ceil( $total / $per_page ) : 0 ) );
+		return $response;
 	}
 }

@@ -760,6 +760,52 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * Resolve a URL, path, slug or post ID to the post behind it (same
+	 * service as REST /resolve-url and MCP wp_resolve_url). Read-only; the
+	 * URL is never fetched.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <url>
+	 * : A URL on this site, a path such as /about/team/, a slug or a post ID.
+	 *
+	 * [--format=<format>]
+	 * : table|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector resolve-url https://example.com/about/ --user=editor
+	 */
+	public function resolve_url( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'json' ) );
+		$result = AI_Site_Connector_URL_Resolver::resolve( isset( $args[0] ) ? (string) $args[0] : '' );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		$rows = array();
+		foreach ( $result as $key => $value ) {
+			if ( 'candidates' === $key ) {
+				$value = implode( ',', wp_list_pluck( $value, 'id' ) );
+			} elseif ( is_bool( $value ) ) {
+				$value = $value ? 'yes' : 'no';
+			}
+			$rows[] = array(
+				'field' => $key,
+				'value' => (string) $value,
+			);
+		}
+		\WP_CLI\Utils\format_items( 'table', $rows, array( 'field', 'value' ) );
+		if ( empty( $result['found'] ) ) {
+			WP_CLI::halt( 1 );
+		}
+	}
+
+	/**
 	 * Export the content inventory. Read-only.
 	 *
 	 * Runs as the --user given (posts that user cannot edit are omitted).

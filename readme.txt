@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.16.0
+Stable tag: 0.16.1
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -111,6 +111,11 @@ When an authorised agent uses the media sideload tool (off by default), the plug
 The plugin also sends HTTP requests to your own site (the REST reachability check and the Connection Test sign-in check). Nothing in those requests goes to a third party.
 
 == Changelog ==
+= 0.16.1 =
+* New: an "MCP (all tools)" REST scope preset on the Credentials tab, so a password limited to MCP use can call every MCP tool and resource.
+* Security: existing Application Passwords are not widened, and an unknown preset is refused instead of saving an unrestricted password. The 0.16.0 changelog wrongly said scoped MCP-only passwords already worked; this release is the fix.
+* Developer: build and CI dependency updates.
+
 = 0.16.0 =
 * Security: the disable switch and read-only mode now also stop AI credentials on WordPress core REST routes and XML-RPC; per-credential rate limits return 429; the URL guard refuses fetches it cannot pin to the checked IP.
 * Security: connection packs and the admin notice that carries a new password are stored encrypted, not as plaintext in the database.
@@ -136,17 +141,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: the plugin download is about 73% smaller (1.15 MB to about 313 KB). Brand source images are no longer shipped; nothing at runtime used them.
 * Changed: the admin header shows the approved icon as a small, versioned PNG, so upgraded sites never show a cached old image.
 
-= 0.13.0 =
-* New: Credentials → Effective access preview explains whether a credential can run an MCP tool, a REST tool or any REST route, and names the check that would refuse it. Read-only: nothing is sent, written or run.
-* New: live sign-in check on the Connection Test tab: signs in over HTTP with a temporary Application Password, revokes it, and explains failures.
-* New: MCP tool wp_list_content_snapshots; opt-in text_diff in content-update previews; WP-CLI update-content and rollback-content (dry run unless --apply).
-* New: the Installed Plugins row offers Update to vX.Y.Z or Check for updates, with an update status line and a changelog link.
-* Changed: when Wordfence's "Disable WordPress application passwords" option blocks Application Passwords, the plugin names it and the one setting to change.
-* Changed: agents are steered to wp_update_content; wp_update_post is marked legacy but not removed. Release ZIPs are byte-reproducible.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.16.1 =
+Adds the "MCP (all tools)" scope preset. Existing passwords are not changed: if an MCP-only password is refused on tool calls, generate a new one with this preset.
 = 0.16.0 =
 The disable switch and read-only mode now also apply to AI credentials on WordPress core REST routes and XML-RPC (a Permissions tab setting, on by default). The Export tab downloads directly instead of writing files to uploads.
 = 0.15.0 =

@@ -6,6 +6,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-06
+
+Patch: adds the "MCP (all tools)" REST scope preset (SEC-24, #222) and
+updates build and CI dependencies (#212–#217). No database changes.
+
 ### Added
 
 - Credentials tab: an "MCP (all tools)" REST scope preset. It stores the
@@ -30,6 +35,16 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Correction: the 0.16.0 entry "Scoped MCP-only passwords work through the
   inner REST dispatch (SEC-24, #205)" was wrong. SEC-24 was not shipped in
   0.16.0; this preset is its fix.
+
+### Dependencies
+
+- Development: `php-stubs/wp-cli-stubs` ^2.12 to ^3.0; removed a `return`
+  after `WP_CLI::error()` that can never run (#212).
+- CI: `actions/upload-artifact` 4.6.2 to 7.0.2 (#213).
+- CI: `actions/checkout` 4.4.0 to 7.0.1 (#214).
+- CI: `actions/cache` 4.3.0 to 6.1.0 (#215).
+- CI: `actions/setup-python` 5.6.0 to 7.1.0 (#216).
+- Release workflow: `softprops/action-gh-release` 2.6.2 to 3.0.5 (#217).
 
 ## [0.16.0] - 2026-12-06
 

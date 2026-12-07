@@ -47,6 +47,8 @@
  *                                     SEO fields also update_seo; dry-run by default)
  *  - POST /content/rollback          (as above; dry-run by default)
  *  - GET  /content/snapshots/<id>    (auth, edit_post + read_content)
+ *  - POST /redirects                (auth, manage_options; real writes need manage_redirects; dry-run by default)
+ *  - POST /redirects/delete         (as above; deletes one Redirection or Rank Math redirect by id)
  *
  * One-time-token endpoint
  *  - GET  /connection-pack/<token>   (landing page only; never consumes the token)

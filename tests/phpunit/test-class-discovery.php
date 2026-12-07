@@ -91,4 +91,44 @@ class DiscoveryTest extends TestCase {
 		$this->assertIsArray( $decoded );
 		$this->assertSame( 'ai-site-connector', $decoded['plugin'] );
 	}
+
+	private function with_issuers( array $issuers ): void {
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( $issuers );
+	}
+
+	public function test_without_oauth_only_basic_is_advertised(): void {
+		$payload = \AI_Site_Connector_Discovery::build_payload();
+		$this->assertSame( array( 'basic_auth_application_password' ), $payload['auth_methods'] );
+		$this->assertNull( $payload['oauth_protected_resource'] );
+		$this->assertNull( \AI_Site_Connector_Discovery::protected_resource_metadata() );
+		$this->assertSame( 'Basic realm="example.com", charset="UTF-8"', \AI_Site_Connector_Discovery::www_authenticate_header() );
+	}
+
+	public function test_oauth_issuers_publish_rfc9728_metadata_and_bearer_challenge(): void {
+		$this->with_issuers( array( 'https://auth.example.org', ' https://auth.example.org ', 'http://evil.example.org', 'https://x.example.org/?q=1', 42 ) );
+		$meta = \AI_Site_Connector_Discovery::protected_resource_metadata();
+		$this->assertSame( 'https://example.com/wp-json/ai-site-connector/v1/mcp', $meta['resource'] );
+		$this->assertSame( array( 'https://auth.example.org' ), $meta['authorization_servers'], 'only valid, de-duplicated https issuers' );
+		$this->assertSame( array( 'header' ), $meta['bearer_methods_supported'] );
+
+		$url = 'https://example.com/.well-known/oauth-protected-resource/wp-json/ai-site-connector/v1/mcp';
+		$this->assertSame( $url, \AI_Site_Connector_Discovery::protected_resource_metadata_url() );
+		$this->assertSame( 'Bearer resource_metadata="' . $url . '", Basic realm="example.com", charset="UTF-8"', \AI_Site_Connector_Discovery::www_authenticate_header() );
+
+		$payload = \AI_Site_Connector_Discovery::build_payload();
+		$this->assertSame( array( 'basic_auth_application_password', 'oauth2_bearer' ), $payload['auth_methods'] );
+		$this->assertSame( $url, $payload['oauth_protected_resource'] );
+	}
+
+	public function test_loopback_http_issuer_is_allowed_for_local_development(): void {
+		$this->with_issuers( array( 'http://localhost:9000', 'http://127.0.0.1' ) );
+		$this->assertSame( array( 'http://localhost:9000', 'http://127.0.0.1' ), \AI_Site_Connector_Discovery::oauth_authorization_servers() );
+	}
+
+	public function test_protected_resource_paths(): void {
+		$this->assertTrue( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/oauth-protected-resource' ) );
+		$this->assertTrue( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/oauth-protected-resource/wp-json/ai-site-connector/v1/mcp' ) );
+		$this->assertFalse( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/oauth-protected-resource/wp-json/wp/v2/posts' ) );
+		$this->assertFalse( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/ai-site-connector.json' ) );
+	}
 }

@@ -40,6 +40,7 @@ class AI_Site_Connector_Permissions {
 	const TOOL_EXPORT_MANIFEST       = 'export_manifest';
 	const TOOL_VIEW_DIAGNOSTICS      = 'view_diagnostics';
 	const TOOL_UPDATE_OPTIONS        = 'update_options';
+	const TOOL_MANAGE_REDIRECTS      = 'manage_redirects';
 	const TOOL_DESTRUCTIVE_OPERATION = 'destructive_operations';
 
 	public static function register_hooks() {
@@ -118,6 +119,13 @@ class AI_Site_Connector_Permissions {
 				'category'    => 'write',
 				'wp_cap'      => 'manage_options',
 			),
+			self::TOOL_MANAGE_REDIRECTS      => array(
+				'label'       => __( 'Manage redirects', 'ai-site-connector' ),
+				'description' => __( 'Create and delete redirects in the Redirection or Rank Math plugin (exact-match sources only). Dry runs do not need this permission.', 'ai-site-connector' ),
+				'default'     => false,
+				'category'    => 'admin',
+				'wp_cap'      => 'manage_options',
+			),
 			self::TOOL_UPDATE_OPTIONS        => array(
 				'label'       => __( 'Update site options', 'ai-site-connector' ),
 				'description' => __( 'Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future tools that change wp_options values will require it.', 'ai-site-connector' ),
@@ -128,11 +136,10 @@ class AI_Site_Connector_Permissions {
 			),
 			self::TOOL_DESTRUCTIVE_OPERATION => array(
 				'label'       => __( 'Destructive operations', 'ai-site-connector' ),
-				'description' => __( 'Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content.', 'ai-site-connector' ),
+				'description' => __( 'Move posts and pages to the trash (wp_trash_content), in addition to write_content. Never deletes permanently; restoring from the trash needs only write_content.', 'ai-site-connector' ),
 				'default'     => false,
 				'category'    => 'destructive',
 				'wp_cap'      => 'manage_options',
-				'reserved'    => true,
 			),
 		);
 	}
@@ -897,7 +904,7 @@ class AI_Site_Connector_Permissions {
 			);
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'permissions' );
 		}
-		wp_safe_redirect( admin_url( 'tools.php?page=' . AI_Site_Connector_Admin_Page::PAGE_SLUG . '&tab=permissions' ) );
+		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'permissions' ) );
 		exit;
 	}
 }

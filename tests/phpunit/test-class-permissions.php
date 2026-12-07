@@ -53,7 +53,7 @@ class PermissionsTest extends TestCase {
 		$this->assertTrue( $catalog['view_diagnostics']['default'] );
 		$this->assertTrue( $catalog['export_manifest']['default'] );
 		// Every write/admin tool defaults off — operators opt in explicitly.
-		$write_keys = array( 'write_content', 'upload_media', 'update_seo', 'purge_cache', 'update_options', 'destructive_operations' );
+		$write_keys = array( 'write_content', 'upload_media', 'update_seo', 'purge_cache', 'update_options', 'manage_redirects', 'destructive_operations' );
 		foreach ( $write_keys as $k ) {
 			$this->assertFalse( $catalog[ $k ]['default'], "Tool '{$k}' must default to OFF." );
 		}
@@ -237,7 +237,8 @@ class PermissionsTest extends TestCase {
 			}
 		}
 		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['update_options']['reserved'] );
-		$this->assertNotEmpty( \AI_Site_Connector_Permissions::catalog()['destructive_operations']['reserved'] );
+		// FEAT-03 trash (class-content-trash.php) enforces destructive_operations, so it is a live switch.
+		$this->assertEmpty( \AI_Site_Connector_Permissions::catalog()['destructive_operations']['reserved'] ?? null );
 	}
 
 	/** SEC2-09: a bare true is the spoofable "any peer" mode. */

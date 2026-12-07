@@ -23,6 +23,7 @@ class AI_Site_Connector_Plugin {
 
 	private function boot() {
 		add_action( 'init', array( __CLASS__, 'load_textdomain' ) );
+		add_action( 'wp_initialize_site', array( __CLASS__, 'initialize_site' ), 200 );
 		AI_Site_Connector_Roles::register_hooks();
 		AI_Site_Connector_App_Password_Meta::register_hooks();
 		AI_Site_Connector_App_Password_Resolver::register_hooks();
@@ -51,6 +52,7 @@ class AI_Site_Connector_Plugin {
 		}
 		AI_Site_Connector_API_Explorer::register_hooks();
 		AI_Site_Connector_MCP_Server::register_hooks();
+		AI_Site_Connector_Abilities::register_hooks();
 
 		if ( is_admin() ) {
 			AI_Site_Connector_Admin_Page::register_hooks();
@@ -94,6 +96,8 @@ class AI_Site_Connector_Plugin {
 			'routes'            => 'routes',
 			'page-builder'      => 'page_builder',
 			'redirects'         => 'redirects',
+			'redirect-create'   => 'redirect_create',
+			'redirect-delete'   => 'redirect_delete',
 			'audit-log'         => 'audit_log',
 			'content-inventory' => 'content_inventory',
 			'media-audit'       => 'media_audit',
@@ -106,9 +110,12 @@ class AI_Site_Connector_Plugin {
 			'update-media'      => 'update_media',
 			'rollback-content'  => 'rollback_content',
 			'list-snapshots'    => 'list_snapshots',
+			'trash-content'     => 'trash_content',
+			'search-replace'    => 'search_replace',
 			'access-preview'    => 'access_preview',
 			'taxonomies'        => 'taxonomies',
 			'terms'             => 'terms',
+			'resolve-url'       => 'resolve_url',
 		);
 	}
 
@@ -124,17 +131,99 @@ class AI_Site_Connector_Plugin {
 		load_plugin_textdomain( 'ai-site-connector', false, dirname( plugin_basename( AI_SITE_CONNECTOR_FILE ) ) . '/languages' );
 	}
 
-	public static function activate() {
-		AI_Site_Connector_Roles::ensure_role();
-		AI_Site_Connector_Audit_Log::install_table();
-		AI_Site_Connector_Audit_Log::maybe_schedule_cron();
+	/** Sites switched to per batch during a network activation. */
+	const NETWORK_BATCH = 100;
+
+	/**
+	 * Activation hook. A network activation sets up every site of the
+	 * network, not only the current one (COMPAT-06).
+	 *
+	 * @param bool $network_wide Passed by WordPress: true for a network activation.
+	 * @return void
+	 */
+	public static function activate( $network_wide = false ) {
 		// Clear stale update transients so the Updates card on the very first
 		// admin visit shows the current state of GitHub releases, not whatever
 		// was cached before activation (or stale data from a prior version).
+		// Site transients are network-wide, so once is enough.
 		if ( class_exists( 'AI_Site_Connector_Updater' ) ) {
 			delete_site_transient( AI_Site_Connector_Updater::TRANSIENT_KEY );
 		}
 		delete_site_transient( 'update_plugins' );
+
+		if ( ! $network_wide || ! is_multisite() ) {
+			self::activate_site();
+			flush_rewrite_rules();
+			return;
+		}
+
+		// Bounded batches: never load the whole network into memory.
+		$offset = 0;
+		do {
+			$site_ids = get_sites(
+				array(
+					'fields'  => 'ids',
+					'number'  => self::NETWORK_BATCH,
+					'offset'  => $offset,
+					'orderby' => 'id',
+					'order'   => 'ASC',
+				)
+			);
+			foreach ( $site_ids as $site_id ) {
+				self::activate_on_site( (int) $site_id );
+			}
+			$offset += self::NETWORK_BATCH;
+		} while ( self::NETWORK_BATCH === count( $site_ids ) );
+	}
+
+	/**
+	 * A site added to a network where the plugin is network-active gets the
+	 * same setup as at activation: role, audit table, prune cron and the
+	 * onboarding default (COMPAT-06). Runs after core has created the
+	 * site's tables (wp_initialize_site priority 10).
+	 *
+	 * @param WP_Site|mixed $site New site (a WP_Site from core).
+	 * @return void
+	 */
+	public static function initialize_site( $site ) {
+		if ( ! ( $site instanceof WP_Site ) || ! is_multisite() ) {
+			return;
+		}
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		if ( ! is_plugin_active_for_network( AI_SITE_CONNECTOR_BASENAME ) ) {
+			return;
+		}
+		self::activate_on_site( (int) $site->blog_id );
+	}
+
+	/**
+	 * Run the per-site activation steps in another site's context.
+	 *
+	 * @param int $site_id Blog ID.
+	 * @return void
+	 */
+	private static function activate_on_site( $site_id ) {
+		switch_to_blog( $site_id );
+		try {
+			self::activate_site();
+			// flush_rewrite_rules() would build the rules with the current
+			// site's permalink setup; deleting them makes the switched-to
+			// site rebuild its own on its next request.
+			delete_option( 'rewrite_rules' );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	/**
+	 * Per-site activation: everything stored in the current site's tables.
+	 *
+	 * @return void
+	 */
+	public static function activate_site() {
+		AI_Site_Connector_Roles::ensure_role();
+		AI_Site_Connector_Audit_Log::install_table();
+		AI_Site_Connector_Audit_Log::maybe_schedule_cron();
 		// Default new installs to "onboarding not yet completed" so the welcome notice shows.
 		if ( false === get_option( AI_Site_Connector_Onboarding::OPTION, false )
 			&& false === get_option( AI_Site_Connector_Onboarding::OPTION ) ) {
@@ -146,7 +235,6 @@ class AI_Site_Connector_Plugin {
 				'message' => sprintf( 'AI Site Connector v%s activated.', AI_SITE_CONNECTOR_VERSION ),
 			)
 		);
-		flush_rewrite_rules();
 	}
 
 	public static function deactivate() {

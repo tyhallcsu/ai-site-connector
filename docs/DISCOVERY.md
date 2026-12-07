@@ -43,8 +43,33 @@ Served by [`includes/class-discovery.php`](../includes/class-discovery.php) via 
 | `openapi_url` | string (URL) | OpenAPI 3 spec for every route in the namespace. Generated live from the REST registry — new routes appear automatically. 1-hour cache. Public. |
 | `tools_catalog_url` | string (URL) | `GET /tools` — MCP tool catalog with per-tool allow state for the calling user. Requires authentication; the URL is public, the payload is not. |
 | `mcp.http` | string (URL) | HTTP MCP transport endpoint (JSON-RPC 2.0 over POST). |
-| `auth_methods` | string[] | Supported auth schemes. Currently always `["basic_auth_application_password"]`. |
+| `auth_methods` | string[] | Supported auth schemes. Always includes `"basic_auth_application_password"`; `"oauth2_bearer"` is added when an OAuth authorization server is configured (see below). |
+| `oauth_protected_resource` | string (URL) \| null | RFC 9728 protected resource metadata URL for the MCP endpoint, or `null` when OAuth is not configured. Additive field; no `spec_version` bump. |
 | `status` | string | One of `"active"` (normal), `"degraded"` (a sub-surface is disabled — e.g. MCP killed via `AI_SITE_CONNECTOR_MCP_DISABLE`), reserved for future use. The current implementation always emits `"active"`. |
+
+## MCP sign-in challenge and OAuth metadata (RFC 9728)
+
+A `401` from the MCP endpoint carries a `WWW-Authenticate` header so MCP clients learn how to sign in:
+
+```
+WWW-Authenticate: Basic realm="example.com", charset="UTF-8"
+```
+
+The plugin is **not** an OAuth authorization server. If the site runs one (an OAuth server plugin or an external identity provider that authenticates `Authorization: Bearer` requests through WordPress's `determine_current_user`), advertise its issuer URL so remote MCP connectors can discover it:
+
+```php
+// wp-config.php: comma-separated issuer URLs (https; http only for localhost).
+define( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS', 'https://auth.example.com' );
+// or: add_filter( 'ai_site_connector_oauth_authorization_servers', fn () => array( 'https://auth.example.com' ) );
+```
+
+With an issuer configured:
+
+- `GET /.well-known/oauth-protected-resource/wp-json/ai-site-connector/v1/mcp` (and the root form `/.well-known/oauth-protected-resource`) returns the RFC 9728 document: `resource` (the MCP URL), `authorization_servers`, `bearer_methods_supported: ["header"]`, `resource_name`, `resource_documentation`.
+- MCP `401` responses add a Bearer challenge first: `WWW-Authenticate: Bearer resource_metadata="https://example.com/.well-known/oauth-protected-resource/wp-json/ai-site-connector/v1/mcp", Basic realm="example.com", charset="UTF-8"`.
+- `auth_methods` lists `oauth2_bearer` and `oauth_protected_resource` holds the metadata URL.
+
+Without an issuer, the metadata path is not served (WordPress answers as usual) and only the Basic challenge is sent. `AI_SITE_CONNECTOR_DISCOVERY_DISABLE` also turns the metadata document and the Bearer challenge off.
 
 ## Disabling the discovery file
 

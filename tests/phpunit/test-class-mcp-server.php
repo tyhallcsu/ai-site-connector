@@ -18,7 +18,7 @@ class MCPServerTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		// tools/list is built from the REST tools catalog (API-09).
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 	}
@@ -103,7 +103,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_unknown_method_is_32601(): void {
-		$res = $this->request( 'resources/list' )->get_data();
+		$res = $this->request( 'prompts/list' )->get_data();
 		$this->assertSame( -32601, $res['error']['code'] );
 		$this->assertSame( 7, $res['id'] );
 	}
@@ -246,7 +246,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata' );
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata', 'wp_create_redirect', 'wp_delete_redirect' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
@@ -261,7 +261,8 @@ class MCPServerTest extends TestCase {
 			}
 		}
 		// Tools that can overwrite existing content must ask for confirmation.
-		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content' ) as $name ) {
+		// A new redirect can shadow a live URL; deleting one removes site configuration.
+		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_create_redirect', 'wp_delete_redirect' ) as $name ) {
 			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
@@ -317,6 +318,171 @@ class MCPServerTest extends TestCase {
 		$forbidden = new \WP_Error( 'rest_forbidden', 'No.' );
 		$this->assertSame( $forbidden, \AI_Site_Connector_MCP_Server::allow_invalid_json( $forbidden, array(), $mcp ) );
 	}
+
+	public function test_mcp_401_carries_a_www_authenticate_challenge(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		WP_Mock::userFunction(
+			'rest_url',
+			array(
+				'return' => function ( $path = '' ) {
+					return 'https://example.com/wp-json/' . ltrim( (string) $path, '/' );
+				},
+			)
+		);
+		$mcp    = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$other  = new \WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$denied = new \WP_REST_Response( array( 'code' => 'rest_forbidden' ), 401 );
+		$out    = \AI_Site_Connector_MCP_Server::add_auth_challenge( $denied, null, $mcp );
+		$this->assertSame( 'Basic realm="example.com", charset="UTF-8"', $out->get_headers()['WWW-Authenticate'] );
+
+		$elsewhere = new \WP_REST_Response( array(), 401 );
+		$this->assertArrayNotHasKey( 'WWW-Authenticate', \AI_Site_Connector_MCP_Server::add_auth_challenge( $elsewhere, null, $other )->get_headers() );
+		$ok = new \WP_REST_Response( array(), 200 );
+		$this->assertArrayNotHasKey( 'WWW-Authenticate', \AI_Site_Connector_MCP_Server::add_auth_challenge( $ok, null, $mcp )->get_headers() );
+	}
+
+	// --- FEAT-07 / FEAT-08: compact lists and server-side filters ---------
+
+	private function mock_formatting(): void {
+		WP_Mock::userFunction( 'absint' )->andReturnUsing( static function ( $v ) { return abs( (int) $v ); } );
+		WP_Mock::userFunction( 'sanitize_title' )->andReturnUsing( static function ( $v ) { return strtolower( preg_replace( '/[^A-Za-z0-9_-]+/', '-', trim( (string) $v ) ) ); } );
+		WP_Mock::userFunction( 'wp_strip_all_tags' )->andReturnUsing( static function ( $v ) { return trim( strip_tags( (string) $v ) ); } );
+	}
+
+	public function test_list_posts_schema_offers_compact_fields_and_filters(): void {
+		$posts = $this->tools()['wp_list_posts']['inputSchema']['properties'];
+		foreach ( array( 'compact', 'fields', 'categories', 'tags', 'author', 'after', 'before', 'orderby', 'order', 'slug' ) as $key ) {
+			$this->assertArrayHasKey( $key, $posts, $key );
+		}
+		$pages = $this->tools()['wp_list_pages']['inputSchema']['properties'];
+		$this->assertArrayHasKey( 'compact', $pages );
+		$this->assertArrayHasKey( 'orderby', $pages );
+		$this->assertArrayNotHasKey( 'categories', $pages, 'pages have no categories' );
+
+		$this->assertSame( array(), $this->errors( 'wp_list_posts', array( 'compact' => true, 'categories' => array( 3, '4' ), 'orderby' => 'modified', 'order' => 'asc', 'after' => '2026-01-01' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'orderby' => 'rand' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'order' => 'sideways' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'categories' => 'news' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'fields' => 'id,title' ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_list_posts', array( 'author' => 0 ) ) );
+	}
+
+	public function test_list_query_maps_filters_to_core_params(): void {
+		$this->mock_formatting();
+		$query = \AI_Site_Connector_MCP_Server::list_query(
+			array(
+				'per_page'   => 500,
+				'categories' => array( 3, '3', 7 ),
+				'tags'       => array( 9 ),
+				'author'     => '2',
+				'after'      => '2026-01-31',
+				'before'     => '2026-02-01T12:00:00',
+				'slug'       => 'Hello World',
+				'orderby'    => 'modified',
+				'order'      => 'ASC',
+			)
+		);
+		$this->assertSame( 100, $query['per_page'] );
+		$this->assertSame( 'publish', $query['status'] );
+		$this->assertSame( 1, $query['page'] );
+		$this->assertSame( array( 3, 7 ), $query['categories'] );
+		$this->assertSame( array( 9 ), $query['tags'] );
+		$this->assertSame( 2, $query['author'] );
+		$this->assertSame( '2026-01-31T00:00:00', $query['after'], 'a bare date becomes RFC 3339' );
+		$this->assertSame( '2026-02-01T12:00:00', $query['before'] );
+		$this->assertSame( 'hello-world', $query['slug'] );
+		$this->assertSame( 'modified', $query['orderby'] );
+		$this->assertSame( 'asc', $query['order'] );
+		$this->assertArrayNotHasKey( 'offset', $query );
+
+		$plain = \AI_Site_Connector_MCP_Server::list_query( array() );
+		$this->assertSame( array( 'per_page' => 10, 'status' => 'publish', 'page' => 1 ), $plain, 'no filters, no extra params' );
+	}
+
+	public function test_compact_mode_keeps_five_fields_and_flattens_rendered_title(): void {
+		$this->mock_formatting();
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::list_fields( array() ) );
+		$this->assertSame( array( 'id', 'title', 'status', 'link', 'modified' ), \AI_Site_Connector_MCP_Server::list_fields( array( 'compact' => true ) ) );
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::list_fields( array( 'compact' => false ) ) );
+		$this->assertSame( array( 'id', 'slug' ), \AI_Site_Connector_MCP_Server::list_fields( array( 'compact' => true, 'fields' => array( 'ID', 'slug', 'id', 'bad field!' ) ) ) );
+
+		$full  = array(
+			'id'       => 5,
+			'title'    => array( 'rendered' => 'Tom &amp; <em>Jerry</em>' ),
+			'status'   => 'draft',
+			'link'     => 'https://example.com/?p=5',
+			'modified' => '2026-01-01T00:00:00',
+			'content'  => array( 'rendered' => str_repeat( '<p>long body</p>', 500 ) ),
+			'excerpt'  => array( 'rendered' => 'x' ),
+		);
+		$items = \AI_Site_Connector_MCP_Server::project_items( array( $full ), \AI_Site_Connector_MCP_Server::COMPACT_FIELDS, true );
+		$this->assertSame(
+			array(
+				array(
+					'id'       => 5,
+					'title'    => 'Tom & Jerry',
+					'status'   => 'draft',
+					'link'     => 'https://example.com/?p=5',
+					'modified' => '2026-01-01T00:00:00',
+				),
+			),
+			$items
+		);
+		$this->assertLessThan( strlen( json_encode( $full ) ) / 10, strlen( json_encode( $items ) ), 'compact item is an order of magnitude smaller' );
+
+		$raw = \AI_Site_Connector_MCP_Server::project_items( array( $full ), array( 'title', 'missing' ), false );
+		$this->assertSame( array( array( 'title' => $full['title'] ) ), $raw, 'fields keep REST shapes unless compact' );
+	}
+
+	// --- FEAT-09 / FEAT-13: new read tools --------------------------------
+
+	public function test_resolve_url_and_export_tools_are_listed_read_only(): void {
+		$tools = $this->tools();
+		foreach ( array( 'wp_resolve_url', 'wp_media_manifest', 'wp_export_page', 'wp_site_manifest' ) as $name ) {
+			$this->assertArrayHasKey( $name, $tools, $name );
+			$this->assertTrue( $tools[ $name ]['annotations']['readOnlyHint'], $name );
+		}
+		$this->assertSame( array( 'url is required' ), $this->errors( 'wp_resolve_url', array() ) );
+		$this->assertSame( array( 'id is required' ), $this->errors( 'wp_export_page', array() ) );
+		$this->assertNotEmpty( $this->errors( 'wp_site_manifest', array( 'unexpected' => 1 ) ) );
+	}
+
+	// --- FEAT-11: resources -----------------------------------------------
+
+	public function test_initialize_declares_resources(): void {
+		$res = $this->request( 'initialize', array( 'protocolVersion' => '2025-06-18' ) )->get_data();
+		$this->assertSame( array( 'subscribe' => false, 'listChanged' => false ), $res['result']['capabilities']['resources'] );
+		$this->assertArrayHasKey( 'tools', $res['result']['capabilities'] );
+	}
+
+	public function test_resources_and_templates_are_listed(): void {
+		$list = $this->request( 'resources/list' )->get_data()['result']['resources'];
+		$this->assertSame( array( 'wp://site/manifest', 'wp://media/manifest' ), array_column( $list, 'uri' ) );
+		foreach ( $list as $resource ) {
+			$this->assertSame( 'application/json', $resource['mimeType'] );
+			$this->assertNotEmpty( $resource['name'] );
+		}
+		$templates = $this->request( 'resources/templates/list' )->get_data()['result']['resourceTemplates'];
+		$this->assertSame( array( 'wp://post/{id}' ), array_column( $templates, 'uriTemplate' ) );
+	}
+
+	public function test_resource_uris_map_to_their_rest_routes(): void {
+		$this->assertSame( '/export/site-manifest', \AI_Site_Connector_MCP_Server::resource_route( 'wp://site/manifest' ) );
+		$this->assertSame( '/export/media-manifest', \AI_Site_Connector_MCP_Server::resource_route( 'wp://media/manifest' ) );
+		$this->assertSame( '/export/page/42', \AI_Site_Connector_MCP_Server::resource_route( 'wp://post/42' ) );
+		foreach ( array( 'wp://post/0', 'wp://post/abc', 'wp://post/42/../1', 'wp://post/', 'wp://site', 'https://example.com/', 'WP://POST/1' ) as $uri ) {
+			$this->assertNull( \AI_Site_Connector_MCP_Server::resource_route( $uri ), $uri );
+		}
+	}
+
+	public function test_unknown_or_missing_resource_uri_is_a_jsonrpc_error(): void {
+		$unknown = $this->request( 'resources/read', array( 'uri' => 'wp://nope' ) )->get_data();
+		$this->assertSame( -32002, $unknown['error']['code'] );
+		$this->assertSame( 'wp://nope', $unknown['error']['data']['uri'] );
+		$missing = $this->request( 'resources/read' )->get_data();
+		$this->assertSame( -32602, $missing['error']['code'] );
+	}
+
 	/**
 	 * @param \WP_REST_Response|\WP_Error $resp Route result.
 	 * @return array Tool error payload.

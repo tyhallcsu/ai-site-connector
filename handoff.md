@@ -1,6 +1,27 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 2 (started 2026-12-05 08:13 MST): next top 100 after v0.15.0
+
+**v0.15.0 is released** (latest; GitHub + WP.org ZIPs with .sha256, checksum verified). #194 release, #197 release-workflow fix; the unpublished v0.15.0 tag was re-pointed from 5c3a8eb to 1daa2ce before publishing.
+
+**Round 2 lanes** (worktrees `.claude/worktrees/asc2-<lane>`, branches `fix/asc2-<lane>`): mcptools, mcpproto, content, media, updater, security, webhook, admin, integrations (Claude workers); ci, dx, health, perfx (Codex). Item lists: `progress.json` (round=2) and `docs/development/dashboard/BACKLOG.md`.
+
+**Landing rule:** one PR at a time, `subagent review` pass + CI gate green, check main CI after each merge (round 1 broke main 4 times by combining independently green PRs).
+
+**Resume:** `gh pr list -R tyhallcsu/ai-site-connector` · `subagent list | grep asc2-` · `pgrep -fl 'codex exec'` · scripts in the session scratchpad `lanes/` and `lanes2/`.
+
+
+
+### Round 2 status 2026-12-06 20:47 MST
+- **Merged (12 of 13 lanes + hotfix):** #199 perfx, #200 mcptools, #201 content, #202 media, #203 admin, #204 security, #205 mcpproto, #206 updater, #207 webhook, #209 ci, #210 health, #211 dx, #218 main hotfix (README row for GET /resolve-url after #200+#211). Main CI green at 487686e.
+- **#208 integrations: MERGED c725d83 on 2026-12-06 with Tyler's review-gate override (main CI green).** Previous note: (FEAT-15 SEO, FEAT-17 redirects, API-29 OAuth metadata, FEAT-26 Abilities, COMPAT-06, SEC-28): NOT merged.** Head 1fb17ef: CI 32/32 green, integration 300 passed / 0 failed, including review proofs r1, r2, r4, r5, r6. The review pipeline reports BLOCKED ("4 defects still open") only because those proofs need a WordPress install it cannot run locally; round 4 review passed. Merging needs Tyler's REVIEW_GATE_OVERRIDE decision.
+- **Needs Tyler:** Q11 SEC-24 (MCP scope preset vs. widening), 6 Dependabot PRs #212-#217 (created by the QA-28 dependabot config; not landed), other-repo review lanes stopped by mistake on 2026-12-05 (ess-aaio-bot#463, taxes-2025#228, claude-subagents#87).
+- **Release:** **v0.16.0 released** 2026-12-06 (Tyler approved). Release PR #220 merged as 16ce4a0 (review gate pass, CI 32/32, main CI 32/32); tag v0.16.0 on 16ce4a0; release run 47750517589 success; is releases/latest; both ZIP .sha256 verified, ZIP embeds 0.16.0, no progress.json/.review in ZIP.
+- **Landing tools (durable):** ~/.cache/cli-subagents/briefs/asc-land/ (ready.sh, shim, rec.py). The session scratchpad was lost to a reboot.
+
+## Round 1 (2026-12-05 00:00–03:40): 100/100 shipped as v0.15.0
+
 ## Autonomous run 2026-12-05: P0+P1, then Tier 1-4: COMPLETE (100/100 starred items on main)
 
 **Coordinator:** desktop session. **Dashboard (public):** https://claude.ai/artifact/XHGhXEdYuREaG69aMs5jYY · source `progress.json` + `docs/development/dashboard/`.

@@ -125,3 +125,23 @@ asc_it(
 		asc_assert_same( 410, asc_it_pack_request( 'POST', $token )->get_status(), 'purged token still downloads' );
 	}
 );
+
+asc_it(
+	'connection-pack token: the stored row holds no plaintext password (SEC-11)',
+	function () {
+		global $wpdb;
+		$token = AI_Site_Connector_Connection_Pack_Token::mint( 1, 'uuid-asc-it-sec11', asc_it_pack_fixture() );
+		asc_assert( '' !== $token, 'mint failed: Secret_Box unavailable on this install' );
+		$key = AI_Site_Connector_Connection_Pack_Token::TRANSIENT_PRE . hash( 'sha256', $token );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$raw = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", '_site_transient_' . $key ) );
+		if ( is_multisite() ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$raw .= (string) $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->sitemeta} WHERE meta_key = %s", '_site_transient_' . $key ) );
+		}
+		$stored = get_site_transient( $key );
+		asc_assert( is_array( $stored ) && ! isset( $stored['pack'] ) && ! empty( $stored['pack_sealed'] ), 'pack is not stored sealed' );
+		asc_assert( false === strpos( $raw . serialize( $stored ), 'TEST_FAKE_KEY' ), 'plaintext password in the stored row' );
+		asc_assert_same( asc_it_pack_fixture(), AI_Site_Connector_Connection_Pack_Token::consume( $token ), 'sealed pack does not round-trip' );
+	}
+);

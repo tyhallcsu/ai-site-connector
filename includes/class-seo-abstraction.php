@@ -8,12 +8,21 @@
  * Support matrix (what is actually implemented, not merely detected):
  *
  *   plugin    | read                                  | write (guarded)
- *   ----------+---------------------------------------+---------------------------------
- *   rankmath  | all fields (post meta)                | title, description, canonical, og_*
- *   yoast     | all fields (post meta)                | title, description, canonical, og_*
- *   seopress  | all fields (post meta)                | title, description, canonical, og_*
- *   aioseo    | aioseo_posts table, legacy meta       | none (custom table; reported as skipped)
+ *   ----------+---------------------------------------+---------------------------------------
+ *   rankmath  | all fields (post meta)                | every field except noindex
+ *   yoast     | all fields (post meta)                | every field except noindex
+ *   seopress  | all fields (post meta)                | every field except noindex
+ *   aioseo    | aioseo_posts table, legacy meta       | AIOSEO 4 table: title, description,
+ *             |                                       | canonical, og_title, og_description,
+ *             |                                       | twitter_title, twitter_description,
+ *             |                                       | focus_keyword (images: read only)
  *   none      | native fallbacks (title/excerpt/link) | none
+ *
+ * Writing a Twitter field also turns off the plugin's "use the Facebook /
+ * Open Graph data for Twitter" switch where it has one (Rank Math, AIOSEO),
+ * otherwise the plugin would keep rendering the OG values. That paired key
+ * is listed in `would_write` as `twitter_use_og`, like `og_image_id` and
+ * `twitter_image_id`.
  *
  * `noindex` is read-only everywhere: each plugin encodes robots directives
  * differently (Rank Math stores a serialized array), so a plain string write
@@ -43,10 +52,32 @@ class AI_Site_Connector_SEO {
 		'og_description',
 		'og_image',
 		'noindex',
+		'focus_keyword',
+		'twitter_title',
+		'twitter_description',
+		'twitter_image',
 	);
 
 	/** Fields that hold URLs and are validated with esc_url_raw() on write. */
-	const URL_FIELDS = array( 'canonical', 'og_image' );
+	const URL_FIELDS = array( 'canonical', 'og_image', 'twitter_image' );
+
+	/** Prefix of storage keys that address an aioseo_posts column, not post meta. */
+	const AIOSEO_KEY_PREFIX = 'aioseo_posts.';
+
+	/** Storage key of the AIOSEO focus keyphrase (inside the keyphrases JSON column). */
+	const AIOSEO_FOCUS_KEY = 'aioseo_posts.keyphrases#focus';
+
+	/** AIOSEO 4 columns this abstraction may write (all nullable text/tinyint). */
+	const AIOSEO_WRITABLE = array(
+		'title'               => 'title',
+		'description'         => 'description',
+		'canonical'           => 'canonical_url',
+		'og_title'            => 'og_title',
+		'og_description'      => 'og_description',
+		'twitter_title'       => 'twitter_title',
+		'twitter_description' => 'twitter_description',
+		'focus_keyword'       => 'keyphrases#focus',
+	);
 
 	public static function register_hooks() {
 		// Pure service class — no hooks to register. Method here for symmetry
@@ -131,14 +162,21 @@ class AI_Site_Connector_SEO {
 					'canonical'      => 'canonical_url',
 					'og_title'       => 'og_title',
 					'og_description' => 'og_description',
-					'og_image'       => 'og_image_custom_url',
-					'noindex'        => 'robots_noindex',
+					'og_image'            => 'og_image_custom_url',
+					'noindex'             => 'robots_noindex',
+					'twitter_title'       => 'twitter_title',
+					'twitter_description' => 'twitter_description',
+					'twitter_image'       => 'twitter_image_custom_url',
 				);
 				foreach ( $columns as $field => $column ) {
 					if ( array_key_exists( $column, $row ) ) {
 						$fields[ $field ] = self::scalar( $row[ $column ] );
-						$source[ $field ] = 'aioseo_posts.' . $column;
+						$source[ $field ] = self::AIOSEO_KEY_PREFIX . $column;
 					}
+				}
+				if ( array_key_exists( 'keyphrases', $row ) ) {
+					$fields['focus_keyword'] = self::aioseo_focus( $row['keyphrases'] );
+					$source['focus_keyword'] = self::AIOSEO_FOCUS_KEY;
 				}
 				$fields['noindex'] = self::truthy_flag( $fields['noindex'] ) ? '1' : '';
 			}
@@ -193,7 +231,8 @@ class AI_Site_Connector_SEO {
 	 *   @type string $reason      'dry_run' | 'permission_denied' | 'forbidden_post' |
 	 *                             'post_not_found' | 'no_op' | 'write_failed' | 'ok'.
 	 *   @type array  $would_write field => { meta_key, old, new } for every key that changes
-	 *                             (an og_image change also lists the paired `og_image_id`).
+	 *                             (an og_image / twitter_image change also lists the paired
+	 *                             `og_image_id` / `twitter_image_id`).
 	 *   On 'write_failed' also: failed[], rolled_back[], rollback_failed[] (field names).
 	 *   @type array  $skipped     field => reason ('unknown_field' | 'unsupported_field' | 'invalid_url' | 'invalid_type').
 	 *   @type string $plugin      Detected SEO plugin.
@@ -265,22 +304,35 @@ class AI_Site_Connector_SEO {
 				continue;
 			}
 			$meta_key = $map[ $field ];
-			$old      = self::scalar( get_post_meta( $post_id, $meta_key, true ) );
+			$old      = self::read_value( $post_id, $meta_key );
 			if ( $old !== $new ) {
 				$response['would_write'][ $field ] = array(
 					'meta_key' => $meta_key,
 					'old'      => $old,
 					'new'      => $new,
 				);
+				// Twitter values only render once the plugin stops copying
+				// the Open Graph ones; turn that switch off with the write.
+				$use_og = self::twitter_use_og_key( $plugin );
+				if ( '' !== $new && '' !== $use_og['key'] && 0 === strpos( $field, 'twitter_' ) && ! isset( $response['would_write']['twitter_use_og'] ) ) {
+					$old_flag = self::read_value( $post_id, $use_og['key'] );
+					if ( $old_flag !== $use_og['off'] ) {
+						$response['would_write']['twitter_use_og'] = array(
+							'meta_key' => $use_og['key'],
+							'old'      => $old_flag,
+							'new'      => $use_og['off'],
+						);
+					}
+				}
 				// The plugins render the attachment ID in preference to the
 				// URL, so a URL change must move the paired ID with it.
-				$id_key = self::image_id_key( $plugin );
-				if ( 'og_image' === $field && '' !== $id_key ) {
-					$old_id = self::scalar( get_post_meta( $post_id, $id_key, true ) );
+				$id_key = self::image_id_key( $plugin, $field );
+				if ( '' !== $id_key ) {
+					$old_id = self::read_value( $post_id, $id_key );
 					$new_id = '' === $new ? '' : (string) (int) attachment_url_to_postid( $new );
 					$new_id = '0' === $new_id ? '' : $new_id;
 					if ( $old_id !== $new_id ) {
-						$response['would_write']['og_image_id'] = array(
+						$response['would_write'][ $field . '_id' ] = array(
 							'meta_key' => $id_key,
 							'old'      => $old_id,
 							'new'      => $new_id,
@@ -315,7 +367,7 @@ class AI_Site_Connector_SEO {
 		$written = array();
 		$failed  = array();
 		foreach ( $response['would_write'] as $field => $row ) {
-			if ( self::write_meta( $post_id, $row['meta_key'], $row['new'] ) ) {
+			if ( self::write_value( $post_id, $row['meta_key'], $row['new'] ) ) {
 				$written[ $field ] = $row;
 			} else {
 				$failed[] = $field;
@@ -325,7 +377,7 @@ class AI_Site_Connector_SEO {
 		if ( ! empty( $failed ) ) {
 			$rollback_failed = array();
 			foreach ( $written as $field => $row ) {
-				if ( ! self::write_meta( $post_id, $row['meta_key'], $row['old'] ) ) {
+				if ( ! self::write_value( $post_id, $row['meta_key'], $row['old'] ) ) {
 					$rollback_failed[] = $field;
 				}
 			}
@@ -343,31 +395,171 @@ class AI_Site_Connector_SEO {
 	}
 
 	/**
-	 * Set ('' deletes) one meta value and confirm it reads back as intended.
+	 * Current value of one storage key as a string: a post-meta key, an
+	 * `aioseo_posts.<column>` column, or the AIOSEO focus keyphrase. Shared
+	 * with content updates so snapshots and rollback use the same store.
+	 *
+	 * @param int    $post_id  Post ID.
+	 * @param string $meta_key Storage key from `would_write`.
+	 * @return string
 	 */
-	private static function write_meta( $post_id, $meta_key, $value ) {
-		if ( '' === $value ) {
+	public static function read_value( $post_id, $meta_key ) {
+		$meta_key = (string) $meta_key;
+		if ( 0 === strpos( $meta_key, self::AIOSEO_KEY_PREFIX ) ) {
+			$row = self::aioseo_row( (int) $post_id );
+			if ( null === $row ) {
+				return '';
+			}
+			if ( self::AIOSEO_FOCUS_KEY === $meta_key ) {
+				return isset( $row['keyphrases'] ) ? self::aioseo_focus( $row['keyphrases'] ) : '';
+			}
+			$column = substr( $meta_key, strlen( self::AIOSEO_KEY_PREFIX ) );
+			return isset( $row[ $column ] ) ? self::scalar( $row[ $column ] ) : '';
+		}
+		wp_cache_delete( (int) $post_id, 'post_meta' );
+		return self::scalar( get_post_meta( (int) $post_id, $meta_key, true ) );
+	}
+
+	/**
+	 * Set ('' clears) one storage key and confirm it reads back as intended.
+	 *
+	 * @param int    $post_id  Post ID.
+	 * @param string $meta_key Storage key (see read_value()).
+	 * @param string $value    New value.
+	 * @return bool
+	 */
+	public static function write_value( $post_id, $meta_key, $value ) {
+		$post_id  = (int) $post_id;
+		$meta_key = (string) $meta_key;
+		$value    = (string) $value;
+		if ( 0 === strpos( $meta_key, self::AIOSEO_KEY_PREFIX ) ) {
+			if ( ! self::aioseo_write( $post_id, $meta_key, $value ) ) {
+				return false;
+			}
+		} elseif ( '' === $value ) {
 			delete_post_meta( $post_id, $meta_key );
 		} else {
 			// wp_slash: update_post_meta() unslashes its input.
 			update_post_meta( $post_id, $meta_key, wp_slash( $value ) );
 		}
-		wp_cache_delete( $post_id, 'post_meta' );
-		return self::scalar( get_post_meta( $post_id, $meta_key, true ) ) === $value;
+		return self::read_value( $post_id, $meta_key ) === $value;
 	}
 
 	/**
-	 * Post-meta key holding the social image's attachment ID, if any.
+	 * Write one AIOSEO 4 column (or the focus keyphrase), inserting the
+	 * post's row when AIOSEO has not created it yet.
 	 */
-	private static function image_id_key( $plugin ) {
+	private static function aioseo_write( $post_id, $meta_key, $value ) {
+		global $wpdb;
+		$allowed = array();
+		foreach ( self::AIOSEO_WRITABLE as $column ) {
+			$allowed[] = self::AIOSEO_KEY_PREFIX . $column;
+		}
+		$allowed[] = self::AIOSEO_KEY_PREFIX . self::aioseo_twitter_flag_column();
+		if ( ! in_array( $meta_key, $allowed, true ) || ! self::aioseo_table_exists() ) {
+			return false;
+		}
+		$row = self::aioseo_row( $post_id );
+		if ( self::AIOSEO_FOCUS_KEY === $meta_key ) {
+			$column  = 'keyphrases';
+			$current = null !== $row && isset( $row['keyphrases'] ) ? json_decode( (string) $row['keyphrases'], true ) : null;
+			$current = is_array( $current ) ? $current : array( 'focus' => array(), 'additional' => array() );
+			if ( ! isset( $current['focus'] ) || ! is_array( $current['focus'] ) ) {
+				$current['focus'] = array();
+			}
+			$current['focus']['keyphrase'] = $value;
+			$stored                        = wp_json_encode( $current );
+		} else {
+			$column = substr( $meta_key, strlen( self::AIOSEO_KEY_PREFIX ) );
+			$stored = '' === $value ? null : $value;
+		}
+		if ( null !== $row && ! array_key_exists( $column, $row ) ) {
+			return false; // Older AIOSEO schema without this column.
+		}
+		$table = $wpdb->prefix . 'aioseo_posts';
+		$now   = current_time( 'mysql', true );
+		if ( null === $row ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- AIOSEO's own table; no WP API exists.
+			$ok = $wpdb->insert(
+				$table,
+				array(
+					'post_id' => $post_id,
+					$column   => $stored,
+					'created' => $now,
+					'updated' => $now,
+				)
+			);
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- AIOSEO's own table; no WP API exists.
+			$ok = $wpdb->update(
+				$table,
+				array(
+					$column   => $stored,
+					'updated' => $now,
+				),
+				array( 'post_id' => $post_id )
+			);
+		}
+		return false !== $ok;
+	}
+
+	/** AIOSEO column that makes Twitter reuse the Open Graph values. */
+	private static function aioseo_twitter_flag_column() {
+		return 'twitter_use_og';
+	}
+
+	/**
+	 * Key (and its "off" value) of the plugin switch that copies Open Graph
+	 * values into the Twitter card, or an empty key when there is none.
+	 *
+	 * @return array{key:string, off:string}
+	 */
+	private static function twitter_use_og_key( $plugin ) {
 		switch ( $plugin ) {
 			case 'rankmath':
-				return 'rank_math_facebook_image_id';
-			case 'yoast':
-				return '_yoast_wpseo_opengraph-image-id';
+				return array(
+					'key' => 'rank_math_twitter_use_facebook',
+					'off' => 'off',
+				);
+			case 'aioseo':
+				return array(
+					'key' => self::AIOSEO_KEY_PREFIX . self::aioseo_twitter_flag_column(),
+					'off' => '0',
+				);
 			default:
-				return '';
+				return array(
+					'key' => '',
+					'off' => '',
+				);
 		}
+	}
+
+	/** Focus keyphrase from AIOSEO's keyphrases JSON column. */
+	private static function aioseo_focus( $json ) {
+		$data = is_string( $json ) ? json_decode( $json, true ) : null;
+		return is_array( $data ) && isset( $data['focus']['keyphrase'] ) ? self::scalar( $data['focus']['keyphrase'] ) : '';
+	}
+
+	/**
+	 * Post-meta key holding the attachment ID paired with an image field
+	 * (`og_image` or `twitter_image`), if the plugin stores one.
+	 *
+	 * @param string $plugin Detected SEO plugin.
+	 * @param string $field  Canonical field name.
+	 * @return string Meta key, or '' when the field has no paired ID.
+	 */
+	private static function image_id_key( $plugin, $field ) {
+		$keys = array(
+			'rankmath' => array(
+				'og_image'      => 'rank_math_facebook_image_id',
+				'twitter_image' => 'rank_math_twitter_image_id',
+			),
+			'yoast'    => array(
+				'og_image'      => '_yoast_wpseo_opengraph-image-id',
+				'twitter_image' => '_yoast_wpseo_twitter-image-id',
+			),
+		);
+		return isset( $keys[ $plugin ][ $field ] ) ? $keys[ $plugin ][ $field ] : '';
 	}
 
 	/**
@@ -382,8 +574,12 @@ class AI_Site_Connector_SEO {
 					'canonical'      => 'rank_math_canonical_url',
 					'og_title'       => 'rank_math_facebook_title',
 					'og_description' => 'rank_math_facebook_description',
-					'og_image'       => 'rank_math_facebook_image',
-					'noindex'        => 'rank_math_robots',
+					'og_image'            => 'rank_math_facebook_image',
+					'noindex'             => 'rank_math_robots',
+					'focus_keyword'       => 'rank_math_focus_keyword',
+					'twitter_title'       => 'rank_math_twitter_title',
+					'twitter_description' => 'rank_math_twitter_description',
+					'twitter_image'       => 'rank_math_twitter_image',
 				);
 			case 'yoast':
 				return array(
@@ -392,8 +588,12 @@ class AI_Site_Connector_SEO {
 					'canonical'      => '_yoast_wpseo_canonical',
 					'og_title'       => '_yoast_wpseo_opengraph-title',
 					'og_description' => '_yoast_wpseo_opengraph-description',
-					'og_image'       => '_yoast_wpseo_opengraph-image',
-					'noindex'        => '_yoast_wpseo_meta-robots-noindex',
+					'og_image'            => '_yoast_wpseo_opengraph-image',
+					'noindex'             => '_yoast_wpseo_meta-robots-noindex',
+					'focus_keyword'       => '_yoast_wpseo_focuskw',
+					'twitter_title'       => '_yoast_wpseo_twitter-title',
+					'twitter_description' => '_yoast_wpseo_twitter-description',
+					'twitter_image'       => '_yoast_wpseo_twitter-image',
 				);
 			case 'aioseo':
 				// Legacy (AIOSEO 3.x) post meta — only consulted when the
@@ -411,8 +611,12 @@ class AI_Site_Connector_SEO {
 					'canonical'      => '_seopress_robots_canonical',
 					'og_title'       => '_seopress_social_fb_title',
 					'og_description' => '_seopress_social_fb_desc',
-					'og_image'       => '_seopress_social_fb_img',
-					'noindex'        => '_seopress_robots_index',
+					'og_image'            => '_seopress_social_fb_img',
+					'noindex'             => '_seopress_robots_index',
+					'focus_keyword'       => '_seopress_analysis_target_kw',
+					'twitter_title'       => '_seopress_social_twitter_title',
+					'twitter_description' => '_seopress_social_twitter_desc',
+					'twitter_image'       => '_seopress_social_twitter_img',
 				);
 			default:
 				return array();
@@ -426,9 +630,18 @@ class AI_Site_Connector_SEO {
 	private static function write_map( $plugin ) {
 		$map = self::read_map( $plugin );
 		if ( 'aioseo' === $plugin ) {
-			// AIOSEO 4 reads from its custom table; legacy meta writes would
-			// be silently ignored, so nothing is writable.
-			return array();
+			// AIOSEO 4 reads from its custom table, so writes go there; legacy
+			// (3.x) meta writes would be silently ignored. Image columns stay
+			// read-only: AIOSEO renders them only with a paired image-source
+			// setting this layer does not manage.
+			if ( ! self::aioseo_table_exists() ) {
+				return array();
+			}
+			$out = array();
+			foreach ( self::AIOSEO_WRITABLE as $field => $column ) {
+				$out[ $field ] = self::AIOSEO_KEY_PREFIX . $column;
+			}
+			return $out;
 		}
 		unset( $map['noindex'] );
 		return $map;
@@ -490,14 +703,23 @@ class AI_Site_Connector_SEO {
 	 */
 	private static function aioseo_row( $post_id ) {
 		global $wpdb;
-		$table = $wpdb->prefix . 'aioseo_posts';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery
-		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-		if ( (string) $exists !== (string) $table ) {
+		if ( ! self::aioseo_table_exists() ) {
 			return null;
 		}
+		$table = $wpdb->prefix . 'aioseo_posts';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE post_id = %d LIMIT 1", $post_id ), ARRAY_A );
 		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * Whether the AIOSEO 4 per-post table exists on this site.
+	 */
+	private static function aioseo_table_exists() {
+		global $wpdb;
+		$table = $wpdb->prefix . 'aioseo_posts';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery
+		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+		return (string) $exists === (string) $table;
 	}
 }

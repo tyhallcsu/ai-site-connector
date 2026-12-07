@@ -3,7 +3,7 @@
  * Plugin Name:       AI Site Connector
  * Plugin URI:        https://github.com/tyhallcsu/ai-site-connector
  * Description:       Connect Claude / Codex / AI coding agents to a self-hosted WordPress site over the REST API using Application Passwords. No WordPress.com or Jetpack required.
- * Version:           0.15.0
+ * Version:           0.16.0
  * Requires at least: 5.6
  * Requires PHP:      7.4
  * Author:            sharmanhall
@@ -36,6 +36,10 @@
  *     /wp-json/ai-site-connector/v1/mcp is not registered. Default: false.
  *   AI_SITE_CONNECTOR_DISCOVERY_DISABLE (bool)
  *     When true, /.well-known/ai-site-connector.json is not served. Default: false.
+ *   AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS (string)
+ *     Comma-separated OAuth issuer URL(s) whose Bearer tokens this site
+ *     accepts for MCP (validated by an OAuth server plugin, not by this
+ *     one). Publishes RFC 9728 metadata; see docs/DISCOVERY.md.
  *   AI_SITE_CONNECTOR_WEBHOOK_SECRET (string)
  *     Audit-log webhook HMAC secret. When defined and non-empty, takes
  *     precedence over the wp_option, keeping the secret out of the database.
@@ -52,7 +56,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AI_SITE_CONNECTOR_VERSION', '0.15.0' );
+define( 'AI_SITE_CONNECTOR_VERSION', '0.16.0' );
 define( 'AI_SITE_CONNECTOR_FILE', __FILE__ );
 define( 'AI_SITE_CONNECTOR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AI_SITE_CONNECTOR_URL', plugin_dir_url( __FILE__ ) );
@@ -67,9 +71,11 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-user-manager.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-application-passwords.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-app-password-meta.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-app-password-resolver.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-secret-box.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-connection-pack-token.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-usage-tracker.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-audit-webhook.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-errors.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-openapi.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-discovery.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-audit-log.php';
@@ -77,14 +83,19 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-audit-digest.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-permissions.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rate-limiter.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-diagnostics.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-redirects.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-site-health.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-seo-abstraction.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-params.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-inventory.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media-audit.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-link-scanner.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-export-bundle.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-update.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-trash.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-search-replace.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-taxonomies.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-url-resolver.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-cache.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-idempotency.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media.php';
@@ -104,6 +115,7 @@ if ( file_exists( AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php' ) 
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-api-explorer.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-onboarding.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-mcp-server.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-abilities.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-access-preview.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {

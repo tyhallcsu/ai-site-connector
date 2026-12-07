@@ -283,7 +283,7 @@ asc_it(
 );
 
 asc_it(
-	'export to disk (QAL-04): media_manifest_all walks every page and reports a truncated manifest',
+	'admin export (QAL-04): media_manifest_all walks every page and reports a truncated manifest',
 	function () {
 		$ids = array();
 		try {

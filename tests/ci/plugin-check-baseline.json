@@ -107,6 +107,14 @@
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {
+      "file": "includes/class-content-search-replace.php",
+      "type": "WARNING",
+      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
+      "message": "Unescaped parameter $sql used in $wpdb->get_col()\\n$sql assigned unsafely at line <n>.",
+      "count": 1,
+      "reason": "FEAT-06 (PR #201) candidate query in find(): $sql contains only %s/%d placeholders plus column names from the fixed COLUMNS map and the core $wpdb->posts table; every value is bound through $wpdb->prepare(). Baselined from PR #201 CI run 47728214960."
+    },
+    {
       "file": "includes/class-content-update.php",
       "type": "WARNING",
       "code": "WordPress.DB.DirectDatabaseQuery.DirectQuery",
@@ -207,8 +215,8 @@
       "type": "WARNING",
       "code": "WordPress.DB.SlowDBQuery.slow_db_query_meta_key",
       "message": "Detected usage of meta_key, possible slow query.",
-      "count": 2,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
+      "count": 3,
+      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review. PR #208 (FEAT-15) adds a third hit: the 'meta_key' array key of the twitter_use_og row in the would_write diff payload, which is response output, not a query argument."
     },
     {
       "file": "uninstall.php",

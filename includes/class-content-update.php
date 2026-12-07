@@ -2,8 +2,11 @@
 /**
  * Safe content update with dry-run, snapshot and rollback (#70).
  *
- * Writable fields: title, excerpt, content, slug, status, featured_image,
- * terms (per taxonomy, replace), seo (via AI_Site_Connector_SEO).
+ * Writable fields: title, excerpt, content, slug, status, date_gmt,
+ * featured_image, terms (per taxonomy, replace), seo (via
+ * AI_Site_Connector_SEO) and meta (registered show_in_rest single scalar
+ * keys only, FEAT-14). status=future plus date_gmt schedules a post
+ * (FEAT-02).
  *
  * Safety model:
  *  - Dry-run by default: validates everything and returns the before/after
@@ -29,7 +32,8 @@
  *    each still holds the value the update wrote; otherwise it refuses and
  *    lists the conflicts. Interrupted updates can be recovered field by field.
  *
- * Never trashes or deletes. Status 'trash' and 'future' are not accepted.
+ * Never trashes or deletes (see AI_Site_Connector_Content_Trash). Status
+ * 'trash' is not accepted.
  *
  * @package AI_Site_Connector
  */
@@ -42,6 +46,12 @@ class AI_Site_Connector_Content_Update {
 
 	const MAX_SITE_SNAPSHOTS = 100; // Includes protected recovery snapshots.
 	const SNAPSHOT_TTL_DAYS  = 30;
+	const LOCK_WAIT          = 5;   // Seconds to wait for the snapshot lock (SEC2-11).
+	const LOCK_TTL           = 120; // Seconds before an option-based lock counts as abandoned.
+	const LOCK_OPTION        = 'ai_site_connector_snaplock';
+
+	/** Token of the option-based lock this request holds ('' = none / GET_LOCK). */
+	private static $lock_token = '';
 
 	const INDEX_META      = '_ai_site_connector_snapshot';
 	const OPTION_PREFIX   = 'ai_site_connector_snapshot_';
@@ -51,15 +61,19 @@ class AI_Site_Connector_Content_Update {
 	const DIFF_MAX_BYTES  = 204800;  // Readable diff (#122): skip sides larger than 200 KB.
 	const DIFF_MAX_LINES  = 400;     // Readable diff: output lines before truncation.
 	const DIFF_CONTEXT    = 3;       // Readable diff: unchanged lines around each change.
-	const FIELDS          = array( 'title', 'excerpt', 'content', 'slug', 'status', 'featured_image', 'terms', 'seo' );
-	const ALLOWED_STATUS  = array( 'draft', 'pending', 'publish', 'private' );
+	const FIELDS          = array( 'title', 'excerpt', 'content', 'slug', 'status', 'date_gmt', 'featured_image', 'terms', 'seo', 'meta' );
+	const ALLOWED_STATUS  = array( 'draft', 'pending', 'publish', 'private', 'future' );
+	const MIN_SCHEDULE    = 120; // status=future needs a date at least this many seconds ahead.
+	const MAX_META_KEYS   = 20;  // Meta keys per update.
+	const ZERO_DATE       = '0000-00-00 00:00:00';
 	const CORE_STATUSES   = array( 'draft', 'pending', 'publish', 'private', 'future' );
 	const POST_COLUMNS    = array(
-		'title'   => 'post_title',
-		'excerpt' => 'post_excerpt',
-		'content' => 'post_content',
-		'slug'    => 'post_name',
-		'status'  => 'post_status',
+		'title'    => 'post_title',
+		'excerpt'  => 'post_excerpt',
+		'content'  => 'post_content',
+		'slug'     => 'post_name',
+		'status'   => 'post_status',
+		'date_gmt' => 'post_date_gmt',
 	);
 	/** Columns WordPress may set itself when the status changes (snapshotted as implicit). */
 	const STATUS_SIDE_COLUMNS = array( 'post_name', 'post_date', 'post_date_gmt' );
@@ -133,6 +147,14 @@ class AI_Site_Connector_Content_Update {
 			$response['reason'] = 'no_op';
 			return $response;
 		}
+		// A published post's URL changes with its slug: hand the agent the
+		// 301 to pass to wp_create_redirect (FEAT-17, FEAT-18). Nothing is written here.
+		if ( isset( $plan['slug'] ) ) {
+			$suggestion = AI_Site_Connector_Redirects::suggestion_for_slug_change( $post, (string) $plan['slug']['after_raw'] );
+			if ( null !== $suggestion ) {
+				$response['redirect_suggestion'] = $suggestion;
+			}
+		}
 		if ( $dry_run ) {
 			$response['reason'] = 'dry_run';
 			// Opt-in readable preview of the content change (#122), built from
@@ -148,8 +170,8 @@ class AI_Site_Connector_Content_Update {
 			return $gate;
 		}
 
-		// Implicit columns WordPress may change along with the status.
-		if ( isset( $plan['status'] ) ) {
+		// Implicit columns WordPress may change along with the status or date.
+		if ( isset( $plan['status'] ) || isset( $plan['date_gmt'] ) ) {
 			$plan['_status_side'] = array(
 				'before_raw' => self::read_columns( $post->ID, self::STATUS_SIDE_COLUMNS ),
 				'after_raw'  => null,
@@ -201,6 +223,10 @@ class AI_Site_Connector_Content_Update {
 		$response['reason']      = 'ok';
 		$response['snapshot_id'] = $snapshot_id;
 		$response['diff']        = self::public_diff( $plan );
+		if ( class_exists( 'AI_Site_Connector_URL_Resolver' ) ) {
+			// FEAT-10: links a human can open to review the change.
+			$response = array_merge( $response, AI_Site_Connector_URL_Resolver::review_links( $post->ID ) );
+		}
 		self::audit( 'content_updated', $post->ID, sprintf( 'Content updated (%s); snapshot %s.', implode( ',', array_keys( $plan ) ), $snapshot_id ) );
 		return $response;
 	}
@@ -251,7 +277,8 @@ class AI_Site_Connector_Content_Update {
 				$conflicts[] = $field;
 			}
 		}
-		if ( isset( $restore['status'] ) && isset( $snap['fields']['_status_side'] ) ) {
+		$side_fields = array_values( array_intersect( array( 'status', 'date_gmt' ), array_keys( $restore ) ) );
+		if ( $side_fields && isset( $snap['fields']['_status_side'] ) ) {
 			$side = $snap['fields']['_status_side'];
 			// The slug/date WordPress set on publish may have been edited since;
 			// restoring them would overwrite that edit.
@@ -262,8 +289,10 @@ class AI_Site_Connector_Content_Update {
 				? $now_side !== self::canon( $side['after_raw'] )
 				: $now_side !== self::canon( $side['before_raw'] );
 			if ( $side_conflict ) {
-				unset( $restore['status'] );
-				$conflicts[] = 'status';
+				foreach ( $side_fields as $field ) {
+					unset( $restore[ $field ] );
+					$conflicts[] = $field;
+				}
 			} else {
 				$restore['_status_side'] = $side;
 			}
@@ -496,16 +525,34 @@ class AI_Site_Connector_Content_Update {
 			if ( ! is_string( $changes['status'] ) ) {
 				return self::error( 'asc_invalid_status', 'status must be a string.', 400 );
 			}
-			if ( 'future' === $post->post_status && 'future' !== $changes['status'] ) {
-				// Rollback could not restore 'future' (scheduling is out of scope).
-				return self::error( 'asc_unsupported_transition', 'Changing the status of a scheduled post is not supported by this tool.', 400 );
-			}
 			$check = self::check_status( $post, $changes['status'] );
 			if ( is_wp_error( $check ) ) {
 				return $check;
 			}
 			self::add( $plan, 'status', (string) $post->post_status, $changes['status'] );
 			$columns['post_status'] = $changes['status'];
+		}
+
+		// Publishing date (FEAT-02). status=future schedules the post for
+		// date_gmt; publishing a scheduled post without a date publishes now.
+		$new_status = isset( $columns['post_status'] ) ? $columns['post_status'] : (string) $post->post_status;
+		if ( array_key_exists( 'date_gmt', $changes ) ) {
+			$new_gmt = self::parse_gmt( $changes['date_gmt'] );
+			if ( is_wp_error( $new_gmt ) ) {
+				return $new_gmt;
+			}
+		} elseif ( 'publish' === $new_status && 'future' === $post->post_status ) {
+			$new_gmt = gmdate( 'Y-m-d H:i:s' );
+		} else {
+			$new_gmt = (string) $post->post_date_gmt;
+		}
+		$check = self::check_schedule( $new_status, $new_gmt, isset( $columns['post_status'] ) || array_key_exists( 'date_gmt', $changes ), self::MIN_SCHEDULE );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		self::add( $plan, 'date_gmt', (string) $post->post_date_gmt, $new_gmt );
+		if ( isset( $plan['date_gmt'] ) ) {
+			$columns['post_date_gmt'] = $new_gmt;
 		}
 
 		if ( array_key_exists( 'featured_image', $changes ) ) {
@@ -561,6 +608,14 @@ class AI_Site_Connector_Content_Update {
 			self::add( $plan, 'seo', $before, $after );
 		}
 
+		if ( array_key_exists( 'meta', $changes ) ) {
+			$meta = self::plan_meta( $post, $changes['meta'] );
+			if ( is_wp_error( $meta ) ) {
+				return $meta;
+			}
+			self::add( $plan, 'meta', $meta[0], $meta[1] );
+		}
+
 		// Saving runs every column through this user's filters (kses etc.).
 		// Refuse if that would silently change a column the caller did not
 		// touch — it could not be shown, snapshotted or rolled back.
@@ -584,10 +639,175 @@ class AI_Site_Connector_Content_Update {
 			return self::error( 'asc_invalid_status', sprintf( 'status must be one of: %s.', implode( ', ', self::ALLOWED_STATUS ) ), 400 );
 		}
 		$type = get_post_type_object( $post->post_type );
-		if ( in_array( $status, array( 'publish', 'private' ), true ) && $status !== $post->post_status && ! current_user_can( $type->cap->publish_posts ) ) {
+		if ( in_array( $status, array( 'publish', 'private', 'future' ), true ) && $status !== $post->post_status && ! current_user_can( $type->cap->publish_posts ) ) {
 			return self::error( 'asc_forbidden_transition', sprintf( 'You cannot set status to %s.', $status ), 403 );
 		}
 		return true;
+	}
+
+	/**
+	 * Parse date_gmt: "Y-m-d H:i:s" / "Y-m-dTH:i[:s]" (UTC) or RFC 3339 with
+	 * an offset.
+	 *
+	 * @param mixed $value Caller value.
+	 * @return string|WP_Error "Y-m-d H:i:s" in UTC.
+	 */
+	private static function parse_gmt( $value ) {
+		if ( ! is_string( $value ) || '' === trim( $value ) ) {
+			return self::error( 'asc_invalid_date', 'date_gmt must be a UTC date like 2030-01-31 09:00:00 or RFC 3339.', 400 );
+		}
+		$value = trim( $value );
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/', $value, $m ) ) {
+			$value = str_replace( ' ', 'T', $value ) . ( empty( $m[1] ) ? ':00' : '' ) . 'Z';
+		}
+		$ts = rest_parse_date( $value );
+		if ( false === $ts ) {
+			return self::error( 'asc_invalid_date', 'date_gmt must be a UTC date like 2030-01-31 09:00:00 or RFC 3339.', 400 );
+		}
+		return gmdate( 'Y-m-d H:i:s', (int) $ts );
+	}
+
+	/**
+	 * Status/date combinations WordPress would silently rewrite (FEAT-02):
+	 * 'future' turns into 'publish' when its date is not ahead, and
+	 * 'publish' turns into 'future' when its date is ahead.
+	 *
+	 * @param string $status  Resulting status.
+	 * @param string $gmt     Resulting post_date_gmt.
+	 * @param bool   $changed Whether status or date changes.
+	 * @param int    $ahead   Seconds a future date must be ahead.
+	 * @return true|WP_Error
+	 */
+	private static function check_schedule( $status, $gmt, $changed, $ahead ) {
+		if ( ! $changed ) {
+			return true;
+		}
+		$ts = self::ZERO_DATE === $gmt || '' === $gmt ? 0 : strtotime( $gmt . ' UTC' );
+		if ( 'future' === $status && $ts < time() + $ahead ) {
+			return self::error( 'asc_schedule_date', sprintf( 'status future needs date_gmt at least %d seconds in the future.', $ahead ), 400 );
+		}
+		if ( 'publish' === $status && $ts >= time() + MINUTE_IN_SECONDS ) {
+			return self::error( 'asc_schedule_date', 'date_gmt is in the future: use status future to schedule the post.', 400 );
+		}
+		return true;
+	}
+
+	/**
+	 * Meta keys this tool may write on a post (FEAT-14): registered with
+	 * show_in_rest, single, scalar type. Filterable to narrow further.
+	 *
+	 * @return array<string,array> key => registration args.
+	 */
+	public static function writable_meta_keys( WP_Post $post ) {
+		$keys = array_merge( get_registered_meta_keys( 'post', '' ), get_registered_meta_keys( 'post', $post->post_type ) );
+		$out  = array();
+		foreach ( $keys as $key => $reg ) {
+			$key = (string) $key;
+			if ( empty( $reg['show_in_rest'] ) || empty( $reg['single'] ) || 0 === strpos( $key, '_ai_site_connector' ) ) {
+				continue;
+			}
+			if ( ! in_array( isset( $reg['type'] ) ? $reg['type'] : 'string', array( 'string', 'integer', 'number', 'boolean' ), true ) ) {
+				continue;
+			}
+			$out[ $key ] = $reg;
+		}
+		ksort( $out );
+		/**
+		 * Filter the meta keys wp_update_content may write on a post.
+		 * Only narrowing is honoured: keys added here must still be registered.
+		 *
+		 * @param array   $out  key => registration args.
+		 * @param WP_Post $post Target post.
+		 */
+		return array_intersect_key( $out, (array) apply_filters( 'ai_site_connector_writable_meta_keys', $out, $post ) );
+	}
+
+	/**
+	 * Validate a meta change and return array( before, after ), each
+	 * key => stored string or null (absent / delete).
+	 *
+	 * @param WP_Post $post Post.
+	 * @param mixed   $meta key => scalar value, or null to delete.
+	 * @return array|WP_Error
+	 */
+	private static function plan_meta( WP_Post $post, $meta ) {
+		if ( ! is_array( $meta ) || empty( $meta ) || array_values( $meta ) === $meta ) {
+			return self::error( 'asc_invalid_meta', 'meta must be an object of meta key => value (null deletes).', 400 );
+		}
+		if ( count( $meta ) > self::MAX_META_KEYS ) {
+			return self::error( 'asc_invalid_meta', sprintf( 'At most %d meta keys per update.', self::MAX_META_KEYS ), 400 );
+		}
+		$allowed = self::writable_meta_keys( $post );
+		$before  = array();
+		$after   = array();
+		foreach ( $meta as $key => $value ) {
+			$key   = (string) $key;
+			$check = self::check_meta_key( $post, $key, $allowed );
+			if ( is_wp_error( $check ) ) {
+				return $check;
+			}
+			$current = self::read_meta( $post->ID, $key );
+			if ( false === $current ) {
+				return self::error( 'asc_invalid_meta', sprintf( 'Meta key %s holds a non-scalar value and cannot be changed with this tool.', $key ), 409 );
+			}
+			$before[ $key ] = $current;
+			if ( null === $value ) {
+				$after[ $key ] = null;
+				continue;
+			}
+			$type = isset( $allowed[ $key ]['type'] ) ? $allowed[ $key ]['type'] : 'string';
+			$ok   = ( 'string' === $type && is_string( $value ) )
+				|| ( 'integer' === $type && ( is_int( $value ) || ( is_string( $value ) && preg_match( '/^-?\d+$/', $value ) ) ) )
+				|| ( 'number' === $type && is_numeric( $value ) )
+				|| ( 'boolean' === $type && is_bool( $value ) );
+			if ( ! $ok ) {
+				return self::error( 'asc_invalid_meta', sprintf( 'Meta key %s must be a %s (or null to delete).', $key, $type ), 400 );
+			}
+			$clean = sanitize_meta( $key, $value, 'post', $post->post_type );
+			if ( ! is_scalar( $clean ) && null !== $clean ) {
+				return self::error( 'asc_invalid_meta', sprintf( 'Meta key %s did not sanitise to a scalar value.', $key ), 400 );
+			}
+			$clean = is_bool( $clean ) ? ( $clean ? '1' : '' ) : (string) $clean;
+			if ( strlen( $clean ) > self::MAX_CONTENT ) {
+				return self::error( 'asc_too_large', sprintf( 'Meta key %s exceeds %d bytes.', $key, self::MAX_CONTENT ), 400 );
+			}
+			$after[ $key ] = $clean;
+		}
+		ksort( $before );
+		ksort( $after );
+		return array( $before, $after );
+	}
+
+	private static function check_meta_key( WP_Post $post, $key, array $allowed ) {
+		if ( ! isset( $allowed[ $key ] ) ) {
+			return self::error(
+				'asc_meta_not_allowed',
+				sprintf( 'Meta key %s is not writable: only meta registered with show_in_rest (single, scalar) for %s can be changed.', $key, $post->post_type ),
+				400,
+				array( 'allowed' => array_slice( array_keys( $allowed ), 0, 100 ) )
+			);
+		}
+		if ( ! current_user_can( 'edit_post_meta', $post->ID, $key ) ) {
+			return self::error( 'asc_forbidden_meta', sprintf( 'You cannot edit meta key %s on this post.', $key ), 403 );
+		}
+		return true;
+	}
+
+	/**
+	 * Stored single meta value as a string, null when absent, false when
+	 * the stored value is not scalar.
+	 *
+	 * @return string|null|false
+	 */
+	private static function read_meta( $post_id, $key ) {
+		if ( ! metadata_exists( 'post', $post_id, $key ) ) {
+			return null;
+		}
+		$value = get_post_meta( $post_id, $key, true );
+		if ( is_bool( $value ) ) {
+			return $value ? '1' : '';
+		}
+		return is_scalar( $value ) ? (string) $value : false;
 	}
 
 	private static function check_featured_image( WP_Post $post, $att_id ) {
@@ -681,6 +901,21 @@ class AI_Site_Connector_Content_Update {
 				return self::error( 'asc_slug_conflict', sprintf( 'slug "%s" is now used by another post; rolling back would duplicate it.', $slug ), 409 );
 			}
 		}
+		if ( isset( $restore['status'] ) || isset( $restore['date_gmt'] ) ) {
+			$status_after = isset( $restore['status'] ) ? (string) $restore['status']['before_raw'] : (string) $post->post_status;
+			if ( isset( $restore['_status_side'] ) && is_array( $restore['_status_side']['before_raw'] ) ) {
+				$gmt_after = (string) $restore['_status_side']['before_raw']['post_date_gmt'];
+			} elseif ( isset( $restore['date_gmt'] ) ) {
+				$gmt_after = (string) $restore['date_gmt']['before_raw'];
+			} else {
+				$gmt_after = (string) $post->post_date_gmt;
+			}
+			// A scheduled time that has passed can no longer be restored as future.
+			$check = self::check_schedule( $status_after, $gmt_after, true, MINUTE_IN_SECONDS );
+			if ( is_wp_error( $check ) ) {
+				return self::error( 'asc_restore_schedule', 'Rolling back would restore a schedule WordPress cannot keep: ' . $check->get_error_message(), 409 );
+			}
+		}
 		foreach ( $restore as $field => $row ) {
 			if ( '_status_side' === $field ) {
 				continue;
@@ -690,6 +925,15 @@ class AI_Site_Connector_Content_Update {
 				$check = self::check_status( $post, (string) $value );
 			} elseif ( 'featured_image' === $field ) {
 				$check = self::check_featured_image( $post, (int) $value );
+			} elseif ( 'meta' === $field ) {
+				$check   = true;
+				$allowed = self::writable_meta_keys( $post );
+				foreach ( array_keys( (array) $value ) as $key ) {
+					$check = self::check_meta_key( $post, (string) $key, $allowed );
+					if ( is_wp_error( $check ) ) {
+						break;
+					}
+				}
 			} elseif ( 'terms' === $field ) {
 				$check = true;
 				foreach ( (array) $value as $tax => $ids ) {
@@ -728,7 +972,7 @@ class AI_Site_Connector_Content_Update {
 	 */
 	private static function apply_plan( $post_id, array $plan, $key ) {
 		$written = array();
-		foreach ( array( 'seo', 'terms', 'featured_image' ) as $field ) {
+		foreach ( array( 'seo', 'meta', 'terms', 'featured_image' ) as $field ) {
 			if ( ! isset( $plan[ $field ] ) ) {
 				continue;
 			}
@@ -752,6 +996,10 @@ class AI_Site_Connector_Content_Update {
 		if ( 'before_raw' === $key && isset( $plan['_status_side'] ) && is_array( $plan['_status_side']['before_raw'] ) ) {
 			$columns = array_merge( $plan['_status_side']['before_raw'], $columns );
 		}
+		if ( isset( $columns['post_date_gmt'] ) && ! isset( $columns['post_date'] ) && self::ZERO_DATE !== (string) $columns['post_date_gmt'] ) {
+			// Scheduling (FEAT-02): the local date follows the UTC date.
+			$columns['post_date'] = get_date_from_gmt( (string) $columns['post_date_gmt'] );
+		}
 		if ( $columns ) {
 			$guard_before = self::read_columns( $post_id, self::GUARDED_COLUMNS );
 			$args         = array_merge( array( 'ID' => $post_id ), $columns );
@@ -759,6 +1007,8 @@ class AI_Site_Connector_Content_Update {
 				// WordPress re-dates never-published drafts on every save
 				// unless the date is passed explicitly; keep it unchanged.
 				$args['post_date'] = $guard_before['post_date'];
+				$args['edit_date'] = true;
+			} elseif ( isset( $columns['post_date'] ) ) {
 				$args['edit_date'] = true;
 			}
 			// Record the exact post_modified_gmt this call writes, so the guard
@@ -871,17 +1121,24 @@ class AI_Site_Connector_Content_Update {
 					}
 				}
 				return true;
-			case 'seo':
-				foreach ( (array) $value as $pair ) {
-					list( $key, $val ) = $pair;
-					if ( '' === (string) $val ) {
-						delete_post_meta( $post_id, $key );
+			case 'meta':
+				foreach ( (array) $value as $key => $val ) {
+					if ( null === $val ) {
+						delete_post_meta( $post_id, (string) $key );
 					} else {
-						update_post_meta( $post_id, $key, wp_slash( (string) $val ) );
+						update_post_meta( $post_id, (string) $key, wp_slash( (string) $val ) );
 					}
 					wp_cache_delete( $post_id, 'post_meta' );
-					$now = get_post_meta( $post_id, $key, true );
-					if ( (string) ( is_scalar( $now ) ? $now : '' ) !== (string) $val ) {
+					if ( self::read_meta( $post_id, (string) $key ) !== $val ) {
+						return false;
+					}
+				}
+				return true;
+			case 'seo':
+				// Post meta or the AIOSEO 4 table, per the storage key.
+				foreach ( (array) $value as $pair ) {
+					list( $key, $val ) = $pair;
+					if ( ! AI_Site_Connector_SEO::write_value( $post_id, (string) $key, (string) $val ) ) {
 						return false;
 					}
 				}
@@ -902,7 +1159,7 @@ class AI_Site_Connector_Content_Update {
 				$subset[ $field ] = $plan[ $field ];
 			}
 		}
-		if ( isset( $subset['status'] ) && isset( $plan['_status_side'] ) ) {
+		if ( ( isset( $subset['status'] ) || isset( $subset['date_gmt'] ) ) && isset( $plan['_status_side'] ) ) {
 			$subset['_status_side'] = $plan['_status_side'];
 		}
 		if ( empty( $subset ) ) {
@@ -954,12 +1211,19 @@ class AI_Site_Connector_Content_Update {
 				}
 				ksort( $out );
 				return $out;
-			case 'seo':
+			case 'meta':
 				$out = array();
 				wp_cache_delete( $post_id, 'post_meta' );
+				foreach ( array_keys( (array) $shape ) as $key ) {
+					$now         = self::read_meta( $post_id, (string) $key );
+					$out[ $key ] = false === $now ? '' : $now;
+				}
+				ksort( $out );
+				return $out;
+			case 'seo':
+				$out = array();
 				foreach ( (array) $shape as $f => $pair ) {
-					$now       = get_post_meta( $post_id, $pair[0], true );
-					$out[ $f ] = array( $pair[0], is_scalar( $now ) ? (string) $now : '' );
+					$out[ $f ] = array( $pair[0], AI_Site_Connector_SEO::read_value( $post_id, (string) $pair[0] ) );
 				}
 				ksort( $out );
 				return $out;
@@ -1088,13 +1352,65 @@ class AI_Site_Connector_Content_Update {
 		return 'ai_site_connector_snapshots_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . ':' . $wpdb->options );
 	}
 
+	/**
+	 * Take the site snapshot lock, waiting up to LOCK_WAIT seconds (SEC2-11).
+	 *
+	 * MySQL/MariaDB: a named GET_LOCK (released with the connection). Where
+	 * GET_LOCK is unavailable (some dev hosts return NULL; the SQLite
+	 * integration used by Playground returns a dummy '1=1'), an option row inserted with INSERT IGNORE
+	 * acts as the lock; it carries an expiry so a crashed request cannot hold
+	 * it for longer than LOCK_TTL seconds.
+	 *
+	 * @return bool
+	 */
 	private static function lock_snapshots() {
 		global $wpdb;
-		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', self::snapshot_lock_name() ) );
+		self::$lock_token = '';
+		$wait             = max( 0, (int) apply_filters( 'ai_site_connector_snapshot_lock_wait', self::LOCK_WAIT ) );
+		$got              = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::snapshot_lock_name(), $wait ) );
+		// MySQL/MariaDB answer 1 (acquired) or 0 (timed out). Anything else
+		// means named locks are unsupported: NULL on some hosts, and the
+		// SQLite Database Integration (Playground) returns a dummy '1=1'.
+		if ( null !== $got && '1' === (string) $got ) {
+			return true;
+		}
+		if ( null !== $got && '0' === (string) $got ) {
+			return false;
+		}
+		// No named locks on this database: fall back to an option row.
+		// Bounded: one attempt per 200 ms of the wait, plus a stale-lock retry.
+		$attempts = $wait * 5 + 2;
+		for ( $i = 0; $i < $attempts; $i++ ) {
+			$token = ( time() + self::LOCK_TTL ) . ':' . wp_generate_password( 12, false, false );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", self::LOCK_OPTION, $token ) );
+			if ( 1 === (int) $inserted ) {
+				self::$lock_token = $token;
+				return true;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$held = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
+			if ( '' !== $held && (int) strtok( $held, ':' ) < time() ) {
+				// Expired: its holder died. Remove exactly that row and retry.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::LOCK_OPTION, $held ) );
+				continue;
+			}
+			if ( $i + 1 < $attempts ) {
+				usleep( 200000 );
+			}
+		}
+		return false;
 	}
 
 	private static function unlock_snapshots() {
 		global $wpdb;
+		if ( '' !== self::$lock_token ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::LOCK_OPTION, self::$lock_token ) );
+			self::$lock_token = '';
+			return;
+		}
 		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::snapshot_lock_name() ) );
 	}
 

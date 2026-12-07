@@ -2,14 +2,14 @@
 # This file is distributed under the MIT.
 msgid ""
 msgstr ""
-"Project-Id-Version: AI Site Connector 0.15.0\n"
+"Project-Id-Version: AI Site Connector 0.16.0\n"
 "Report-Msgid-Bugs-To: https://github.com/tyhallcsu/ai-site-connector/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T19:44:41+00:00\n"
+"POT-Creation-Date: 2026-12-05T22:33:07+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -32,6 +32,9 @@ msgstr ""
 
 #. Author URI of the plugin
 msgid "https://github.com/tyhallcsu"
+msgstr ""
+
+msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
 msgstr ""
 
 msgid "Choose an existing user."
@@ -432,13 +435,19 @@ msgstr ""
 msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
 msgstr ""
 
+msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
+msgstr ""
+
+msgid "The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again."
+msgstr ""
+
+msgid "AI Site Connector sections"
+msgstr ""
+
 msgid "Get Started"
 msgstr ""
 
 msgid "Overview"
-msgstr ""
-
-msgid "Connection Test"
 msgstr ""
 
 msgid "Setup Wizard"
@@ -447,10 +456,22 @@ msgstr ""
 msgid "Credentials"
 msgstr ""
 
+msgid "Connection Test"
+msgstr ""
+
+msgid "Set up"
+msgstr ""
+
+msgid "Control"
+msgstr ""
+
 msgid "Permissions"
 msgstr ""
 
 msgid "Audit Log"
+msgstr ""
+
+msgid "Tools"
 msgstr ""
 
 msgid "API Explorer"
@@ -463,9 +484,6 @@ msgid "Export"
 msgstr ""
 
 msgid "Docs"
-msgstr ""
-
-msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
 msgstr ""
 
 msgid "Site"
@@ -1189,6 +1207,11 @@ msgstr ""
 msgid "Filter & export"
 msgstr ""
 
+#. translators: %s: site timezone, e.g. America/Denver.
+#, php-format
+msgid "Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC."
+msgstr ""
+
 msgid "e.g. cache_purged"
 msgstr ""
 
@@ -1431,7 +1454,7 @@ msgstr ""
 msgid "Repo-sync exports"
 msgstr ""
 
-msgid "Each button writes a JSON snapshot under wp-content/uploads/ai-site-connector/exports/. The same data is available via REST under /export/* for an AI agent to fetch directly."
+msgid "Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*."
 msgstr ""
 
 msgid "Media manifest (attachments + alt/caption/sha256)"
@@ -1443,7 +1466,7 @@ msgstr ""
 msgid "Site manifest (counts + recent + detected plugins)"
 msgstr ""
 
-msgid "Write export"
+msgid "Download export"
 msgstr ""
 
 msgid "REST routes for AI agents"
@@ -1464,34 +1487,12 @@ msgstr ""
 msgid "Warnings"
 msgstr ""
 
-msgid "Export written"
-msgstr ""
-
-#. translators: 1: export kind slug, 2: payload size in bytes.
-#, php-format
-msgid "Kind: %1$s · Bytes: %2$d"
-msgstr ""
-
-msgid "Disk path:"
-msgstr ""
-
-msgid "URL:"
-msgstr ""
-
-msgid "The exports directory is browsable on most hosts. A noindex .htaccess is dropped automatically; commit the file to your repo and delete it from the live server when no longer needed."
-msgstr ""
-
 msgid "Unknown export kind."
 msgstr ""
 
-#. translators: 1: kind, 2: bytes
+#. translators: 1: items exported, 2: total attachments, 3: bytes exported, 4: attachment ID to resume after.
 #, php-format
-msgid "Export written: %1$s (%2$d bytes)."
-msgstr ""
-
-#. translators: 1: items written, 2: total attachments, 3: bytes written, 4: attachment ID to resume after.
-#, php-format
-msgid "Partial export written: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
+msgid "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
 msgstr ""
 
 msgid "Invalid route."
@@ -1876,13 +1877,7 @@ msgstr ""
 msgid "You do not have permission to read this post."
 msgstr ""
 
-msgid "Could not create export directory."
-msgstr ""
-
 msgid "Could not JSON-encode export."
-msgstr ""
-
-msgid "Could not write export file."
 msgstr ""
 
 #. translators: %d: maximum key length.
@@ -1903,6 +1898,11 @@ msgid "This Origin may not call the MCP endpoint."
 msgstr ""
 
 msgid "MCP requires authentication (Basic Auth with an Application Password)."
+msgstr ""
+
+#. translators: %s: resource URI.
+#, php-format
+msgid "MCP resource %s read."
 msgstr ""
 
 #. translators: 1: tool name, 2: error.
@@ -1972,13 +1972,16 @@ msgstr ""
 msgid "Skip — I know what I'm doing"
 msgstr ""
 
-msgid "1. Connectivity"
-msgstr ""
-
 msgid "HTTPS, REST API, and Application Passwords all look healthy."
 msgstr ""
 
+msgid "REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site."
+msgstr ""
+
 msgid "One or more connectivity checks failed. Open the Overview tab to investigate."
+msgstr ""
+
+msgid "1. Connectivity"
 msgstr ""
 
 msgid "Review on Overview"
@@ -2039,6 +2042,15 @@ msgstr ""
 msgid "%1$d of %2$d steps complete. Each step links to the tab that does the work."
 msgstr ""
 
+msgid "Done, with a warning"
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Not done yet"
+msgstr ""
+
 msgid "Mark setup complete"
 msgstr ""
 
@@ -2084,6 +2096,12 @@ msgstr ""
 msgid "Flush WP object cache and any supported cache plugin (WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare)."
 msgstr ""
 
+msgid "Manage redirects"
+msgstr ""
+
+msgid "Create and delete redirects in the Redirection or Rank Math plugin (exact-match sources only). Dry runs do not need this permission."
+msgstr ""
+
 msgid "Update site options"
 msgstr ""
 
@@ -2093,7 +2111,7 @@ msgstr ""
 msgid "Destructive operations"
 msgstr ""
 
-msgid "Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future delete or trash tools will require it in addition to write_content."
+msgid "Move posts and pages to the trash (wp_trash_content), in addition to write_content. Never deletes permanently; restoring from the trash needs only write_content."
 msgstr ""
 
 #. translators: %s: tool slug

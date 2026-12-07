@@ -93,8 +93,9 @@ case "$SITE" in
 	https://*) pass "site URL uses https" ;;
 	http://*)
 		fail "site URL is plain HTTP"
-		hint "WordPress refuses to mint Application Passwords over HTTP unless WP_DEBUG"
-		hint "or AI_SITE_CONNECTOR_ALLOW_HTTP is defined. Configure SSL on the host."
+		hint "AI Site Connector requires HTTPS to mint Application Passwords."
+		hint "WP_DEBUG is not an opt-in. Only AI_SITE_CONNECTOR_ALLOW_HTTP=true permits local HTTP."
+		hint "Configure SSL on the host; keep the HTTP override for local development only."
 		;;
 	*)  fail "site URL has no scheme" ;;
 esac

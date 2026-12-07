@@ -39,6 +39,7 @@ require_file 'ai-site-connector/includes/class-application-passwords.php'
 require_file 'ai-site-connector/includes/class-app-password-meta.php'
 require_file 'ai-site-connector/includes/class-app-password-resolver.php'
 require_file 'ai-site-connector/includes/class-connection-pack-token.php'
+require_file 'ai-site-connector/includes/class-secret-box.php'
 require_file 'ai-site-connector/includes/class-usage-tracker.php'
 require_file 'ai-site-connector/includes/class-audit-webhook.php'
 require_file 'ai-site-connector/includes/class-rate-limiter.php'
@@ -86,10 +87,18 @@ if [ -n "$unexpected" ]; then
 	exit 1
 fi
 forbid_path 'ai-site-connector/docs/development/'
+# Per-release notes stay on GitHub; CHANGELOG.md ships instead (size budget).
+forbid_path 'ai-site-connector/docs/RELEASE_NOTES_'
+# Maintainer-only docs stay in the repo; they cost ZIP budget (#125).
+forbid_path 'ai-site-connector/CONTRIBUTING.md'
+forbid_path 'ai-site-connector/docs/BRAND_ASSETS.md'
+forbid_path 'ai-site-connector/docs/ICON_ARTWORK.md'
+forbid_path 'ai-site-connector/docs/README_ARTWORK.md'
+forbid_path 'ai-site-connector/docs/RELEASE_CHECKLIST.md'
 
-# Size budget (#125): brand sources once made the ZIP 4x larger. Raised
-# from 400 to 512 KiB once the security and updater lanes (code, docs, POT)
-# took the ZIP to ~408 KB; a 4x blowup still trips it.
+# Size budget (#125): brand sources once made the ZIP 4x larger. Raised from
+# 400 KiB to 512 KiB once the security, updater and integrations lanes (#208)
+# took runtime code past 400 KiB; a 4x blow-up still fails here.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
 if [ "$ZIP_BYTES" -gt 524288 ]; then
 	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 512 KiB (#125)." >&2

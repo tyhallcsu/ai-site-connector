@@ -54,7 +54,7 @@ stars = [i for i in items if i.get("star")]
 by_status = {}
 for i in items:
     by_status[i.get("status", "proposed")] = by_status.get(i.get("status", "proposed"), 0) + 1
-done_n = by_status.get("done", 0)
+done_n = sum(1 for i in stars if i.get("status") == "done")  # same set as the denominator
 pct = round(100 * done_n / len(stars)) if stars else 0
 
 cats = {}

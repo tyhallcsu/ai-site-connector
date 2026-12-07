@@ -25,12 +25,6 @@ parameters:
 			path: ../../includes/class-admin-page.php
 
 		-
-			message: '#^Variable \$data might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: ../../includes/class-admin-page.php
-
-		-
 			message: '#^Call to function method_exists\(\) with WP_REST_Response and ''get_data'' will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
@@ -289,12 +283,6 @@ parameters:
 			path: ../../includes/class-media.php
 
 		-
-			message: '#^Offset ''tab'' on array\{label\: string, done\: bool, hint\: string, cta\: non\-falsy\-string, tab\: ''connection''\|''credentials''\|''overview''\|''wizard''\} in empty\(\) always exists and is not falsy\.$#'
-			identifier: empty.offset
-			count: 1
-			path: ../../includes/class-onboarding.php
-
-		-
 			message: '#^Parameter \#1 \$args of function get_users expects array\{blog_id\?\: int, role\?\: array\<string\>\|string, role__in\?\: array\<string\>, role__not_in\?\: array\<string\>, meta_key\?\: array\<string\>\|string, meta_value\?\: array\<string\>\|string, meta_compare\?\: string, meta_compare_key\?\: string, \.\.\.\}, array\{meta_key\: ''ai_site_connector…'', meta_value\: 1, number\: 200, fields\: ''ID''\} given\.$#'
 			identifier: argument.type
 			count: 1
@@ -433,7 +421,7 @@ parameters:
 			path: ../../includes/class-updater.php
 
 		-
-			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			message: '#^Call to function is_array\(\) with array\<string, mixed\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
 			path: ../../includes/class-url-guard.php

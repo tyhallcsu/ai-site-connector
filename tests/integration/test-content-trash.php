@@ -1,0 +1,102 @@
+<?php
+/**
+ * Trash / restore (FEAT-03).
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+asc_it(
+	'content-trash: dry run by default; trashing needs write_content AND destructive_operations; restore keeps the old status',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'Duplicate draft to clean up', 'post_status' => 'publish', 'post_name' => 'asc-it-trash-me' ) );
+		try {
+			$before = asc_it_db_fingerprint();
+			$dry    = AI_Site_Connector_Content_Trash::run( $post, 'trash' );
+			asc_assert( ! is_wp_error( $dry ), 'dry run error: ' . ( is_wp_error( $dry ) ? $dry->get_error_code() : '' ) );
+			asc_assert_same( 'dry_run', $dry['reason'], 'dry run reason' );
+			asc_assert_same( false, $dry['applied'], 'dry run applied' );
+			asc_assert( ! empty( $dry['warnings'] ), 'published post warning' );
+			asc_assert_same( $before, asc_it_db_fingerprint(), 'dry run mutated the DB' );
+
+			$no_perm = AI_Site_Connector_Content_Trash::run( $post, 'trash', false );
+			asc_assert( is_wp_error( $no_perm ) && 'rest_forbidden_tool' === $no_perm->get_error_code(), 'trash without permissions' );
+			$write_only = asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post ) {
+					return AI_Site_Connector_Content_Trash::run( $post, 'trash', false );
+				}
+			);
+			asc_assert( is_wp_error( $write_only ) && 'destructive_operations' === $write_only->get_error_data()['tool'], 'trash with write_content only: ' . ( is_wp_error( $write_only ) ? wp_json_encode( $write_only->get_error_data() ) : 'allowed' ) );
+			asc_assert_same( 'publish', get_post_status( $post ), 'nothing trashed while gated' );
+
+			$done = asc_it_with_permissions(
+				array(
+					'write_content'          => true,
+					'destructive_operations' => true,
+				),
+				function () use ( $post ) {
+					return AI_Site_Connector_Content_Trash::run( $post, 'trash', false );
+				}
+			);
+			asc_assert( ! is_wp_error( $done ) && true === $done['applied'], 'trash failed: ' . wp_json_encode( is_wp_error( $done ) ? $done->get_error_code() : $done ) );
+			asc_assert_same( 'trash', get_post_status( $post ), 'post trashed' );
+			asc_assert( null !== get_post( $post ), 'post still exists (not deleted)' );
+
+			$restore_dry = AI_Site_Connector_Content_Trash::run( $post, 'restore' );
+			asc_assert_same( 'publish', $restore_dry['status_after'], 'restore preview names the previous status' );
+			$restored = asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post ) {
+					return AI_Site_Connector_Content_Trash::run( $post, 'restore', false );
+				}
+			);
+			asc_assert( ! is_wp_error( $restored ) && true === $restored['applied'], 'restore failed: ' . wp_json_encode( is_wp_error( $restored ) ? $restored->get_error_code() : $restored ) );
+			asc_assert_same( 'publish', get_post_status( $post ), 'previous status restored (not draft)' );
+			asc_assert_same( 'asc-it-trash-me', get_post_field( 'post_name', $post ), 'slug restored' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'content-trash: refuses special pages, other users\' posts and unknown actions; REST and MCP default to dry run',
+	function () {
+		$page    = asc_it_post( array( 'post_type' => 'page', 'post_title' => 'Home' ) );
+		$post    = asc_it_post();
+		$prev    = get_option( 'page_on_front' );
+		$contrib = asc_it_user( 'contributor' );
+		update_option( 'page_on_front', $page );
+		try {
+			$home = AI_Site_Connector_Content_Trash::run( $page, 'trash' );
+			asc_assert( is_wp_error( $home ) && 'asc_protected_page' === $home->get_error_code(), 'front page trash allowed' );
+
+			$other = asc_it_as_user(
+				$contrib,
+				function () use ( $post ) {
+					return AI_Site_Connector_Content_Trash::run( $post, 'trash' );
+				}
+			);
+			asc_assert( is_wp_error( $other ) && 'asc_forbidden_post' === $other->get_error_code(), 'contributor may trash others\' posts' );
+
+			$bad = AI_Site_Connector_Content_Trash::run( $post, 'delete' );
+			asc_assert( is_wp_error( $bad ) && 'asc_invalid_action' === $bad->get_error_code(), 'unknown action accepted' );
+
+			$rest = asc_it_rest( 'POST', '/content/trash', array( 'post_id' => $post ) );
+			asc_assert_same( 200, $rest->get_status(), 'REST status' );
+			asc_assert_same( 'dry_run', $rest->get_data()['reason'], 'REST default dry run' );
+			$rest_bad = asc_it_rest( 'POST', '/content/trash', array( 'post_id' => $post, 'action' => 'delete' ) );
+			asc_assert_same( 400, $rest_bad->get_status(), 'REST rejects unknown action' );
+
+			$mcp = asc_it_mcp_call( 'wp_trash_content', array( 'post_id' => $post ) );
+			asc_assert_same( false, $mcp['is_error'], 'MCP isError' );
+			asc_assert_same( 'dry_run', $mcp['data']['reason'], 'MCP default dry run' );
+			asc_assert_same( 'publish', get_post_status( $post ), 'REST/MCP dry runs trashed the post' );
+		} finally {
+			update_option( 'page_on_front', $prev );
+			wp_delete_post( $page, true );
+			wp_delete_post( $post, true );
+			asc_it_delete_user( $contrib );
+		}
+	}
+);

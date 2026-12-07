@@ -1,14 +1,14 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-05 16:18 MST",
+  "updated": "2026-12-06 19:20 MST",
   "state": "PAUSED (Tyler left wifi). Round 2: 9 of 13 lanes merged (#199 #202 #203 #204 #205 #206 #207 #209 #210). Open: #200 mcptools, #201 content, #208 integrations, #211 dx. v0.15.0 released earlier today.",
   "lanes": [
     {
       "id": "asc2-mcptools",
       "what": "Round 2: MCP read tools: compact lists, filters, resolve URL, previews, resources (FEAT-07, FEAT-08, FEAT-09, FEAT-10, FEAT-13, FEAT-11, API-32)",
       "account": "Claude worker",
-      "status": "blocked",
-      "result": "PR #200 open; paused before merge"
+      "status": "done",
+      "result": "PR #200 merged (558226a)"
     },
     {
       "id": "asc2-mcpproto",
@@ -148,7 +148,7 @@
       "value": 5,
       "evidence": "class-mcp-server.php:944-958 passes no _fields; returns full REST objects incl. rendered content",
       "why": "A 100-item page can blow past an agent's context window; compact listings cut tokens by an order of magnitude.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 1,
       "score": 60,
@@ -388,7 +388,7 @@
       "value": 4,
       "evidence": "class-mcp-server.php:366-372 paging schema only has status/per_page/page/offset/search",
       "why": "Agents currently page through everything client-side to find posts in a category or date range.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 16,
       "score": 39,
@@ -404,7 +404,7 @@
       "value": 4,
       "evidence": "wp_get_post requires id (class-mcp-server.php:393-397); url_to_postid only used internally in link scanner/SEO",
       "why": "Users give agents URLs, not IDs; resolving them today takes a search plus guesswork.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 17,
       "score": 39,
@@ -420,7 +420,7 @@
       "value": 4,
       "evidence": "no get_preview_post_link in includes/; wp_create_post defaults to draft (class-mcp-server.php:669)",
       "why": "An agent can create a draft but can't hand the human a link to review it.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 18,
       "score": 39,
@@ -628,7 +628,7 @@
       "value": 4,
       "evidence": "class-mcp-server.php:219-221 only 'tools'; export_media_manifest/export_page_content/export_site_manifest have no mcp key (class-rest-controller.php:370-445)",
       "why": "Read-only site context fits MCP resources (wp://post/{id}), and these three routes aren't reachable over MCP at all today.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 31,
       "score": 34,
@@ -756,7 +756,7 @@
       "value": 3,
       "evidence": "class-rest-controller.php:370-445 entries lack 'mcp' key, so tool_definitions() skips them (class-mcp-server.php:339)",
       "why": "REST-only exports force MCP-only clients (claude.ai connectors) to go without them; a cheap parity win if resources (FEAT-11) slip.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 39,
       "score": 33,
@@ -4835,6 +4835,11 @@
       "when": "2026-12-05",
       "what": "PR #203 merged: Admin UX + pack secrets (QAL-05, QAL-06, UX-19, UX-26, UX-14, UX-22, SEC-11, QAL-29)",
       "evidence": "merge 3b69cbb on origin/main"
+    },
+    {
+      "when": "2026-12-06",
+      "what": "PR #200 merged: MCP read tools: compact lists, filters, resolve URL, previews, resources (FEAT-07, FEAT-08, FEAT-09, FEAT-10, FEAT-11, FEAT-13, API-32)",
+      "evidence": "merge 558226a on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

@@ -1,6 +1,6 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-06 19:22 MST",
+  "updated": "2026-12-06 19:57 MST",
   "state": "PAUSED (Tyler left wifi). Round 2: 9 of 13 lanes merged (#199 #202 #203 #204 #205 #206 #207 #209 #210). Open: #200 mcptools, #201 content, #208 integrations, #211 dx. v0.15.0 released earlier today.",
   "lanes": [
     {
@@ -21,8 +21,8 @@
       "id": "asc2-content",
       "what": "Round 2: Content writes: scheduling, trash/restore, meta, search-replace (FEAT-02, FEAT-03, FEAT-14, FEAT-18, SEC2-11, FEAT-06)",
       "account": "Claude worker",
-      "status": "blocked",
-      "result": "PR #201 open; paused before merge"
+      "status": "done",
+      "result": "PR #201 merged (487686e)"
     },
     {
       "id": "asc2-media",
@@ -196,7 +196,7 @@
       "value": 5,
       "evidence": "class-content-update.php:32 ('future' not accepted), :55 ALLOWED_STATUS, :500 'scheduling is out of scope'",
       "why": "Scheduling posts is a core editorial workflow agents are asked for, and it fits the existing dry-run/snapshot model.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 4,
       "score": 55,
@@ -372,7 +372,7 @@
       "value": 5,
       "evidence": "no search/replace route or tool in includes/; wp_update_content is single-post (class-rest-controller.php:1287)",
       "why": "Domain moves, brand renames and link fixes are a top agent request; this is far safer than wp search-replace run blindly.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 15,
       "score": 48,
@@ -596,7 +596,7 @@
       "value": 4,
       "evidence": "class-content-update.php:32 'Never trashes'; no wp_trash_post in includes/",
       "why": "Agents cleaning up duplicate drafts or stale pages can't do so; trash is reversible, so it is a safe first destructive operation.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 29,
       "score": 34,
@@ -644,7 +644,7 @@
       "value": 4,
       "evidence": "class-content-update.php:54 FIELDS has no meta; snapshot machinery already restores meta (:724-736)",
       "why": "Custom fields drive many themes; using register_meta with show_in_rest as the allowlist keeps writes scoped and gives rollback for free.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 32,
       "score": 34,
@@ -932,7 +932,7 @@
       "value": 3,
       "evidence": "includes/class-content-update.php:1091-1093 uses 'SELECT GET_LOCK(%s, 0)'; with no MySQL lock support get_var returns null, so every real update and rollback returns 503 asc_snapshot_busy",
       "why": "On the SQLite integration (Playground, some dev hosts) content updates stop working entirely, and two agents updating different posts at the same time get a spurious 503. Fall back to an option-based lock and wait a few seconds before giving up.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 50,
       "score": 33,
@@ -1348,7 +1348,7 @@
       "value": 3,
       "evidence": "class-content-update.php:54 accepts slug; no redirect hint in result",
       "why": "Prevents 404s/SEO loss from agent slug edits; a warning in the dry run costs little.",
-      "status": "running",
+      "status": "done",
       "round": 2,
       "rank": 76,
       "score": 23,
@@ -4845,6 +4845,11 @@
       "when": "2026-12-06",
       "what": "PR #211 merged: Lane asc2-dx: export/CLI fixes, shared helpers, error codes, docs (QAL-01, QAL-02, SEC2-03, QAL-07, QAL-08, QAL-09, QAL-18, QAL-19, QAL-16, QAL-28, OPS-24, OPS-25)",
       "evidence": "merge d0edfc8 on origin/main"
+    },
+    {
+      "when": "2026-12-06",
+      "what": "PR #201 merged: Content writes: scheduling, trash/restore, meta, search-replace (SEC2-11, FEAT-02, FEAT-03, FEAT-06, FEAT-14, FEAT-18)",
+      "evidence": "merge 487686e on origin/main"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",

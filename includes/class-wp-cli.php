@@ -576,7 +576,6 @@ class AI_Site_Connector_CLI {
 		);
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
-			return;
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {

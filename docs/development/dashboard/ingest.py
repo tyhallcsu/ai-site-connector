@@ -5,6 +5,8 @@ Usage: python3 docs/development/dashboard/ingest.py REPORT.txt [REPORT.txt ...]
 Each report holds a "SUMMARY:" line and a ```json array of items.
 Existing item status (picked/running/done) is preserved across re-ingests.
 Score = severity weight + 6*value - effort cost; top 100 by score get a star.
+Done items starred in the current round keep their star (and take a slot),
+so the dashboard's starred-done meter stays within its own set.
 """
 import json
 import pathlib
@@ -45,13 +47,35 @@ for dup, kept in dups.items():
         items[dup]["status"] = "duplicate"
         if not items[dup].get("why", "").startswith("Duplicate"):
             items[dup]["why"] = f"Duplicate of {kept}. " + items[dup].get("why", "")
-live = sorted((i for i in items.values() if i.get("status") != "duplicate"),
+ROUND = data.get("round", 1)
+for i in items.values():
+    i.setdefault("round", ROUND)
+CLOSED = ("duplicate", "done")
+live = sorted((i for i in items.values() if i.get("status") not in CLOSED),
               key=lambda i: (-score(i), i["id"]))
-ranked = live + [i for i in items.values() if i.get("status") == "duplicate"]
+done = sorted((i for i in items.values() if i.get("status") == "done"), key=lambda i: i["id"])
+ranked = live + done + [i for i in items.values() if i.get("status") == "duplicate"]
+
+
+def kept_star(i):
+    """A done item keeps its star for the round it was starred in, so the
+    "starred items done" meter counts done items against the same set.
+    A star with no recorded star_round can't be proven current, so it
+    is not sticky (otherwise a round bump would keep every old star)."""
+    prev = old.get(i["id"], {})
+    return i.get("status") == "done" and prev.get("star") and prev.get("star_round") == ROUND
+
+
+sticky = {i["id"] for i in done if kept_star(i)}
+slots = max(0, 100 - len(sticky))
 for n, i in enumerate(ranked, 1):
-    i["rank"] = n if i.get("status") != "duplicate" else ""
+    i["rank"] = n if i.get("status") not in CLOSED else ""
     i["score"] = score(i)
-    i["star"] = i.get("status") != "duplicate" and n <= 100
+    i["star"] = i["id"] in sticky or (i.get("status") not in CLOSED and n <= slots)
+    if i["star"]:
+        i["star_round"] = ROUND  # sticky stars are by definition from this round
+    else:
+        i.pop("star_round", None)
 data["backlog"] = ranked
 P.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 print(f"{len(ranked)} items, {sum(i['star'] for i in ranked)} starred")

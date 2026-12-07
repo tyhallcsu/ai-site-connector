@@ -38,6 +38,9 @@ class AI_Site_Connector_Redirects {
 	/** Longest accepted source / target. */
 	const MAX_URL_LENGTH = 2000;
 
+	/** Existing redirects followed from a new target when checking for loops. */
+	const MAX_CHAIN_HOPS = 10;
+
 	/** Source paths that must never be redirected. */
 	const PROTECTED_PREFIXES = array( '/wp-admin', '/wp-login.php', '/wp-json', '/xmlrpc.php', '/wp-cron.php' );
 
@@ -109,6 +112,10 @@ class AI_Site_Connector_Redirects {
 			if ( null !== $existing ) {
 				return self::error( 'asc_redirect_exists', sprintf( 'A %s redirect for this source already exists; delete it first.', $other ), 409, array( 'redirect' => $existing ) );
 			}
+		}
+		$loop = self::find_loop( $check_plugins, $source, $target );
+		if ( null !== $loop ) {
+			return self::error( 'asc_redirect_loop', 'An existing redirect chain from the target leads back to the source (redirect loop).', 400, array( 'redirect' => $loop ) );
 		}
 
 		$redirect = array(
@@ -368,15 +375,68 @@ class AI_Site_Connector_Redirects {
 	}
 
 	private static function same_location( $source, $target ) {
-		if ( '/' !== $target[0] ) {
-			$home = wp_parse_url( home_url() );
-			if ( ! is_array( $home ) || empty( $home['host'] ) || strtolower( (string) wp_parse_url( $target, PHP_URL_HOST ) ) !== strtolower( $home['host'] ) ) {
-				return false;
-			}
-			$query  = (string) wp_parse_url( $target, PHP_URL_QUERY );
-			$target = (string) wp_parse_url( $target, PHP_URL_PATH ) . ( '' !== $query ? '?' . $query : '' );
+		$local = self::local_path( $target );
+		return null !== $local && self::compare_key( $source ) === self::compare_key( $local );
+	}
+
+	/**
+	 * Path (with query) of a target on this site, or null for an off-site URL.
+	 *
+	 * @param string $target Path or absolute URL.
+	 * @return string|null
+	 */
+	private static function local_path( $target ) {
+		$target = (string) $target;
+		if ( '' === $target ) {
+			return null;
 		}
-		return self::compare_key( $source ) === self::compare_key( $target );
+		if ( '/' === $target[0] && ( ! isset( $target[1] ) || '/' !== $target[1] ) ) {
+			return $target;
+		}
+		$host = (string) wp_parse_url( $target, PHP_URL_HOST );
+		$home = wp_parse_url( home_url() );
+		if ( '' === $host || ! is_array( $home ) || empty( $home['host'] ) || strtolower( $host ) !== strtolower( $home['host'] ) ) {
+			return null;
+		}
+		$query = (string) wp_parse_url( $target, PHP_URL_QUERY );
+		return '/' . ltrim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' ) . ( '' !== $query ? '?' . $query : '' );
+	}
+
+	/**
+	 * Follow existing redirects from $target; return the rule that sends the
+	 * chain back to $source (a loop once the new rule exists), or null.
+	 *
+	 * @param string[] $plugins Plugins whose rules are followed.
+	 * @param string   $source  New rule's source.
+	 * @param string   $target  New rule's target.
+	 * @return array|null
+	 */
+	private static function find_loop( array $plugins, $source, $target ) {
+		$source_key = self::compare_key( $source );
+		$seen       = array();
+		$current    = self::local_path( $target );
+		for ( $hop = 0; null !== $current && $hop < self::MAX_CHAIN_HOPS; $hop++ ) {
+			$key = self::compare_key( $current );
+			if ( isset( $seen[ $key ] ) ) {
+				return null;
+			}
+			$seen[ $key ] = true;
+			$next         = null;
+			foreach ( $plugins as $plugin ) {
+				$next = self::find_by_source( $plugin, $current );
+				if ( null !== $next ) {
+					break;
+				}
+			}
+			if ( null === $next ) {
+				return null;
+			}
+			$current = self::local_path( $next['target'] );
+			if ( null !== $current && self::compare_key( $current ) === $source_key ) {
+				return $next;
+			}
+		}
+		return null;
 	}
 
 	/** Case- and trailing-slash-insensitive comparison key. */

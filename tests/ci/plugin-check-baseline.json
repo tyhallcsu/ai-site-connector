@@ -107,6 +107,14 @@
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {
+      "file": "includes/class-content-search-replace.php",
+      "type": "WARNING",
+      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
+      "message": "Unescaped parameter $sql used in $wpdb->get_col()\\n$sql assigned unsafely at line <n>.",
+      "count": 1,
+      "reason": "FEAT-06 (PR #201) candidate query in find(): $sql contains only %s/%d placeholders plus column names from the fixed COLUMNS map and the core $wpdb->posts table; every value is bound through $wpdb->prepare(). Baselined from PR #201 CI run 47728214960."
+    },
+    {
       "file": "includes/class-content-update.php",
       "type": "WARNING",
       "code": "WordPress.DB.DirectDatabaseQuery.DirectQuery",

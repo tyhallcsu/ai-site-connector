@@ -194,3 +194,54 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'content-update: snapshot lock falls back to an option row where GET_LOCK is unavailable (SEC2-11)',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'Lock fallback' ) );
+		// Emulate the SQLite integration: GET_LOCK yields NULL.
+		$no_get_lock = static function ( $query ) {
+			return false !== strpos( $query, 'GET_LOCK(' ) ? 'SELECT NULL' : $query;
+		};
+		try {
+			$res = asc_it_with_filter(
+				'query',
+				$no_get_lock,
+				function () use ( $post ) {
+					return asc_it_with_permissions(
+						array( 'write_content' => true ),
+						function () use ( $post ) {
+							return AI_Site_Connector_Content_Update::update( $post, array( 'title' => 'Lock fallback 2' ), array( 'dry_run' => false ) );
+						}
+					);
+				}
+			);
+			asc_assert( ! is_wp_error( $res ), 'update without GET_LOCK failed: ' . ( is_wp_error( $res ) ? $res->get_error_code() : '' ) );
+			asc_assert_same( true, $res['applied'], 'applied without GET_LOCK' );
+			asc_assert_same( 'Lock fallback 2', get_post_field( 'post_title', $post ), 'title written' );
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$held = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s", AI_Site_Connector_Content_Update::LOCK_OPTION ) );
+			asc_assert_same( '0', (string) $held, 'option lock released' );
+
+			// A live lock held by another request is respected (no wait).
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->insert( $wpdb->options, array( 'option_name' => AI_Site_Connector_Content_Update::LOCK_OPTION, 'option_value' => ( time() + 60 ) . ':TESTFAKEOTHR', 'autoload' => 'no' ) );
+			try {
+				$busy = asc_it_with_filter(
+					'ai_site_connector_snapshot_lock_wait',
+					'__return_zero',
+					function () use ( $no_get_lock ) {
+						return asc_it_with_filter( 'query', $no_get_lock, array( 'AI_Site_Connector_Content_Update', 'prune_snapshots' ) );
+					}
+				);
+				asc_assert_same( false, $busy, 'live option lock ignored' );
+			} finally {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->delete( $wpdb->options, array( 'option_name' => AI_Site_Connector_Content_Update::LOCK_OPTION ) );
+			}
+		} finally {
+			wp_delete_post( $post, true ); // Also deletes its snapshots.
+		}
+	}
+);

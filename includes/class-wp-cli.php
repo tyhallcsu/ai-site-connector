@@ -50,7 +50,7 @@ class AI_Site_Connector_CLI {
 	public function health() {
 		$req = new WP_REST_Request( 'GET', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/health' );
 		$res = rest_do_request( $req );
-		WP_CLI::log( wp_json_encode( $res->get_data(), JSON_PRETTY_PRINT ) );
+		WP_CLI::line( wp_json_encode( $res->get_data(), JSON_PRETTY_PRINT ) );
 	}
 
 	/**
@@ -183,7 +183,7 @@ class AI_Site_Connector_CLI {
 		);
 		$format = isset( $assoc['format'] ) ? $assoc['format'] : 'table';
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
+			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
 			\WP_CLI\Utils\format_items( $format, array( $pack ), array_keys( $pack ) );
 		}
@@ -267,7 +267,7 @@ class AI_Site_Connector_CLI {
 		);
 		$format = isset( $assoc['format'] ) ? $assoc['format'] : 'table';
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
+			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
 			\WP_CLI\Utils\format_items( $format, array( $pack ), array_keys( $pack ) );
 		}
@@ -408,7 +408,7 @@ class AI_Site_Connector_CLI {
 		);
 
 		if ( 'json' === $format ) {
-			WP_CLI::log(
+			WP_CLI::line(
 				wp_json_encode(
 					array(
 						'ok'        => $ok,
@@ -458,7 +458,7 @@ class AI_Site_Connector_CLI {
 	public function mcp_self_test( $args, $assoc ) {
 		$result = AI_Site_Connector_Diagnostics::self_test();
 		if ( 'json' === self::format( $assoc, array( 'table', 'json' ) ) ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 		} else {
 			\WP_CLI\Utils\format_items( 'table', $result['checks'], array( 'name', 'status', 'message' ) );
 			WP_CLI::log( sprintf( 'overall=%s pass=%d warn=%d fail=%d', $result['overall'], $result['summary']['pass'], $result['summary']['warn'], $result['summary']['fail'] ) );
@@ -487,7 +487,7 @@ class AI_Site_Connector_CLI {
 		$result = AI_Site_Connector_Diagnostics::rest_routes( array( 'namespace' => isset( $assoc['namespace'] ) ? (string) $assoc['namespace'] : '' ) );
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -524,7 +524,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === self::format( $assoc, array( 'table', 'json' ) ) ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -580,7 +580,7 @@ class AI_Site_Connector_CLI {
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
@@ -644,7 +644,7 @@ class AI_Site_Connector_CLI {
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
@@ -677,7 +677,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -750,13 +750,59 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'taxonomy=%s total=%d next_offset=%s', $result['taxonomy'], $result['total'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
 		\WP_CLI\Utils\format_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
+	}
+
+	/**
+	 * Resolve a URL, path, slug or post ID to the post behind it (same
+	 * service as REST /resolve-url and MCP wp_resolve_url). Read-only; the
+	 * URL is never fetched.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <url>
+	 * : A URL on this site, a path such as /about/team/, a slug or a post ID.
+	 *
+	 * [--format=<format>]
+	 * : table|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector resolve-url https://example.com/about/ --user=editor
+	 */
+	public function resolve_url( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'json' ) );
+		$result = AI_Site_Connector_URL_Resolver::resolve( isset( $args[0] ) ? (string) $args[0] : '' );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		$rows = array();
+		foreach ( $result as $key => $value ) {
+			if ( 'candidates' === $key ) {
+				$value = implode( ',', wp_list_pluck( $value, 'id' ) );
+			} elseif ( is_bool( $value ) ) {
+				$value = $value ? 'yes' : 'no';
+			}
+			$rows[] = array(
+				'field' => $key,
+				'value' => (string) $value,
+			);
+		}
+		\WP_CLI\Utils\format_items( 'table', $rows, array( 'field', 'value' ) );
+		if ( empty( $result['found'] ) ) {
+			WP_CLI::halt( 1 );
+		}
 	}
 
 	/**
@@ -849,11 +895,11 @@ class AI_Site_Connector_CLI {
 				$result['after_id']      = 0;
 				$result['next_after_id'] = null;
 			}
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		if ( 'csv' === $format ) {
-			WP_CLI::log( rtrim( AI_Site_Connector_Content_Inventory::to_csv( $items, $result['seo_plugin'] ), "\r\n" ) );
+			WP_CLI::line( rtrim( AI_Site_Connector_Content_Inventory::to_csv( $items, $result['seo_plugin'] ), "\r\n" ) );
 			return;
 		}
 		$rows = array();
@@ -925,7 +971,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( $result->get_error_message() );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -1015,7 +1061,7 @@ class AI_Site_Connector_CLI {
 			$pending = 'hash' === $result['phase'] ? (int) $result['unhashed_count'] : null;
 		} while ( ! $result['complete'] );
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -1115,7 +1161,7 @@ class AI_Site_Connector_CLI {
 				$result['next_after_id'] = null;
 				$result['truncated']     = ! empty( $partial );
 			}
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		\WP_CLI\Utils\format_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
@@ -1172,7 +1218,7 @@ class AI_Site_Connector_CLI {
 		}
 
 		if ( empty( $assoc['dir'] ) ) {
-			WP_CLI::log( wp_json_encode( $bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			if ( $failed ) {
 				WP_CLI::halt( 1 );
 			}

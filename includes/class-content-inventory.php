@@ -142,10 +142,10 @@ class AI_Site_Connector_Content_Inventory {
 	 */
 	public static function check_after_id( $after_id, $offset ) {
 		if ( (int) $after_id < 0 ) {
-			return self::invalid( 'after_id', 'after_id must be >= 0.' );
+			return AI_Site_Connector_Params::invalid( 'after_id', 'after_id must be >= 0.' );
 		}
 		if ( (int) $after_id > 0 && (int) $offset > 0 ) {
-			return self::invalid( 'after_id', 'Use either after_id or offset, not both.' );
+			return AI_Site_Connector_Params::invalid( 'after_id', 'Use either after_id or offset, not both.' );
 		}
 		return true;
 	}
@@ -197,33 +197,33 @@ class AI_Site_Connector_Content_Inventory {
 		);
 
 		$allowed = self::allowed_post_types();
-		$types   = self::list_arg( $args['post_type'] );
+		$types   = AI_Site_Connector_Params::list_arg( $args['post_type'] );
 		if ( empty( $types ) ) {
 			$types = $allowed;
 		}
 		$bad = array_diff( $types, $allowed );
 		if ( ! empty( $bad ) ) {
-			return self::invalid( 'post_type', sprintf( 'Unsupported post_type: %s. Allowed: %s.', implode( ',', $bad ), implode( ',', $allowed ) ) );
+			return AI_Site_Connector_Params::invalid( 'post_type', sprintf( 'Unsupported post_type: %s. Allowed: %s.', implode( ',', $bad ), implode( ',', $allowed ) ) );
 		}
 
-		$statuses = self::list_arg( $args['status'] );
+		$statuses = AI_Site_Connector_Params::list_arg( $args['status'] );
 		if ( empty( $statuses ) || array( 'any' ) === $statuses ) {
 			$statuses = 'any';
 		} else {
 			$valid = array_keys( get_post_stati() );
 			$bad   = array_diff( $statuses, $valid );
 			if ( ! empty( $bad ) ) {
-				return self::invalid( 'status', sprintf( 'Unsupported status: %s.', implode( ',', $bad ) ) );
+				return AI_Site_Connector_Params::invalid( 'status', sprintf( 'Unsupported status: %s.', implode( ',', $bad ) ) );
 			}
 		}
 
 		$limit  = (int) $args['limit'];
 		$offset = (int) $args['offset'];
 		if ( $limit < 1 || $limit > self::MAX_LIMIT ) {
-			return self::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
+			return AI_Site_Connector_Params::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', self::MAX_LIMIT ) );
 		}
 		if ( $offset < 0 ) {
-			return self::invalid( 'offset', 'offset must be >= 0.' );
+			return AI_Site_Connector_Params::invalid( 'offset', 'offset must be >= 0.' );
 		}
 		$after_id = (int) $args['after_id'];
 		$keyset   = self::check_after_id( $after_id, $offset );
@@ -242,7 +242,7 @@ class AI_Site_Connector_Content_Inventory {
 			}
 			$ts = strtotime( $raw );
 			if ( false === $ts ) {
-				return self::invalid( $key, sprintf( '%s is not a valid date/time.', $key ) );
+				return AI_Site_Connector_Params::invalid( $key, sprintf( '%s is not a valid date/time.', $key ) );
 			}
 			// Filter on the local column: WordPress leaves post_modified_gmt
 			// as 0000-00-00 on never-published drafts, so the GMT column
@@ -457,25 +457,4 @@ class AI_Site_Connector_Content_Inventory {
 		return implode( ',', $out );
 	}
 
-	/**
-	 * Accept "a,b", array( 'a', 'b' ) or '' and return sanitized keys.
-	 *
-	 * @return string[]
-	 */
-	private static function list_arg( $value ) {
-		$list = is_array( $value ) ? $value : explode( ',', (string) $value );
-		$list = array_filter( array_map( 'sanitize_key', array_map( 'strval', $list ) ) );
-		return array_values( array_unique( $list ) );
-	}
-
-	private static function invalid( $param, $message ) {
-		return new WP_Error(
-			'asc_invalid_param',
-			$message,
-			array(
-				'status' => 400,
-				'param'  => $param,
-			)
-		);
-	}
 }

@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-05T22:07:39+00:00\n"
+"POT-Creation-Date: 2026-12-05T22:33:07+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1451,7 +1451,7 @@ msgstr ""
 msgid "Repo-sync exports"
 msgstr ""
 
-msgid "Each button writes a JSON snapshot under wp-content/uploads/ai-site-connector/exports/. The same data is available via REST under /export/* for an AI agent to fetch directly."
+msgid "Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*."
 msgstr ""
 
 msgid "Media manifest (attachments + alt/caption/sha256)"
@@ -1463,7 +1463,7 @@ msgstr ""
 msgid "Site manifest (counts + recent + detected plugins)"
 msgstr ""
 
-msgid "Write export"
+msgid "Download export"
 msgstr ""
 
 msgid "REST routes for AI agents"
@@ -1484,34 +1484,12 @@ msgstr ""
 msgid "Warnings"
 msgstr ""
 
-msgid "Export written"
-msgstr ""
-
-#. translators: 1: export kind slug, 2: payload size in bytes.
-#, php-format
-msgid "Kind: %1$s · Bytes: %2$d"
-msgstr ""
-
-msgid "Disk path:"
-msgstr ""
-
-msgid "URL:"
-msgstr ""
-
-msgid "The exports directory is browsable on most hosts. A noindex .htaccess is dropped automatically; commit the file to your repo and delete it from the live server when no longer needed."
-msgstr ""
-
 msgid "Unknown export kind."
 msgstr ""
 
-#. translators: 1: kind, 2: bytes
+#. translators: 1: items exported, 2: total attachments, 3: bytes exported, 4: attachment ID to resume after.
 #, php-format
-msgid "Export written: %1$s (%2$d bytes)."
-msgstr ""
-
-#. translators: 1: items written, 2: total attachments, 3: bytes written, 4: attachment ID to resume after.
-#, php-format
-msgid "Partial export written: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
+msgid "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
 msgstr ""
 
 msgid "Invalid route."
@@ -1896,13 +1874,7 @@ msgstr ""
 msgid "You do not have permission to read this post."
 msgstr ""
 
-msgid "Could not create export directory."
-msgstr ""
-
 msgid "Could not JSON-encode export."
-msgstr ""
-
-msgid "Could not write export file."
 msgstr ""
 
 #. translators: %d: maximum key length.
@@ -1923,6 +1895,11 @@ msgid "This Origin may not call the MCP endpoint."
 msgstr ""
 
 msgid "MCP requires authentication (Basic Auth with an Application Password)."
+msgstr ""
+
+#. translators: %s: resource URI.
+#, php-format
+msgid "MCP resource %s read."
 msgstr ""
 
 #. translators: 1: tool name, 2: error.

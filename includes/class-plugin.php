@@ -111,6 +111,7 @@ class AI_Site_Connector_Plugin {
 			'access-preview'    => 'access_preview',
 			'taxonomies'        => 'taxonomies',
 			'terms'             => 'terms',
+			'resolve-url'       => 'resolve_url',
 		);
 	}
 

@@ -41,3 +41,33 @@ asc_it(
 		}
 	}
 );
+
+/**
+ * Review of PR #208, round 2, D1: the no-argument tools (whoami, health,
+ * site-info, plugins, themes, ...) are registered as abilities with the
+ * catalog's no_arguments_schema, whose `properties` is a stdClass. Core's
+ * WP_Ability::validate_input() runs rest_validate_value_from_schema(),
+ * which indexes `$args['properties'][ $key ]` for every input key, so any
+ * stray argument (a common MCP client habit) throws a fatal Error
+ * ("Cannot use object of type stdClass as array") instead of a validation
+ * error.
+ */
+asc_it(
+	'review r2 D1: an unknown argument to a no-argument ability is refused, not a fatal error (FEAT-26)',
+	function () {
+		if ( ! function_exists( 'wp_get_ability' ) ) {
+			return; // WordPress < 6.9: no abilities.
+		}
+		foreach ( array( 'ai-site-connector/whoami', 'ai-site-connector/health' ) as $name ) {
+			$ability = wp_get_ability( $name );
+			asc_assert( null !== $ability, 'ability registered: ' . $name );
+			$thrown = '';
+			try {
+				$ability->execute( array( 'verbose' => true ) );
+			} catch ( Throwable $t ) {
+				$thrown = get_class( $t ) . ': ' . $t->getMessage();
+			}
+			asc_assert_same( '', $thrown, $name . ' with a stray argument threw' );
+		}
+	}
+);

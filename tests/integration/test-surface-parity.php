@@ -56,8 +56,8 @@ asc_it(
 			'POST /credentials/rotate-password',
 			'POST /mcp',
 		);
-		// Catalog tools with no MCP tool (wp_get_post and wp_export_bundle cover them).
-		$rest_only = array( 'export_media_manifest', 'export_page_content', 'export_site_manifest' );
+		// Catalog tools with no MCP tool (none since FEAT-13).
+		$rest_only = array();
 		// Catalog tools with no WP-CLI command.
 		$no_cli = array(
 			'export_media_manifest', 'export_page_content', 'export_recent_changes', 'export_site_manifest',

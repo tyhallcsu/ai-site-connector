@@ -209,6 +209,10 @@ class AI_Site_Connector_Content_Update {
 		$response['reason']      = 'ok';
 		$response['snapshot_id'] = $snapshot_id;
 		$response['diff']        = self::public_diff( $plan );
+		if ( class_exists( 'AI_Site_Connector_URL_Resolver' ) ) {
+			// FEAT-10: links a human can open to review the change.
+			$response = array_merge( $response, AI_Site_Connector_URL_Resolver::review_links( $post->ID ) );
+		}
 		self::audit( 'content_updated', $post->ID, sprintf( 'Content updated (%s); snapshot %s.', implode( ',', array_keys( $plan ) ), $snapshot_id ) );
 		return $response;
 	}

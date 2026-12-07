@@ -86,7 +86,7 @@ class AI_Site_Connector_Site_Health {
 			'status' => $healthy ? 'good' : 'recommended',
 			'badge' => array( 'label' => __( 'AI Site Connector', 'ai-site-connector' ), 'color' => 'blue' ),
 			'description' => '<p>' . esc_html( $description ) . '</p>',
-			'actions' => '<p><a href="' . esc_url( admin_url( 'tools.php?page=ai-site-connector&tab=diagnostics' ) ) . '">' . esc_html__( 'Open connector diagnostics', 'ai-site-connector' ) . '</a></p>',
+			'actions' => '<p><a href="' . esc_url( AI_Site_Connector_Admin_Page::tab_url( 'diagnostics' ) ) . '">' . esc_html__( 'Open connector diagnostics', 'ai-site-connector' ) . '</a></p>',
 			'test' => $test,
 		);
 	}

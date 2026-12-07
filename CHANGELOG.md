@@ -6,6 +6,197 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-06
+
+Minor: the round-2 release after v0.15.0 (#199–#211, #218, plus #208). It
+adds MCP read tools and resources, richer content and media writes, SEO and
+redirect writes, an Abilities API bridge, updater rollout controls with
+automatic rollback, and a second pass of security hardening. New MCP tools,
+REST routes, WP-CLI commands and one audit-table column (audit schema v3,
+upgraded automatically); nothing else in the database changes. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- The disable switch and read-only mode now also apply to AI credentials
+  (plugin-minted Application Passwords and AI Site Operator users) on
+  WordPress core REST routes and XML-RPC. This is on by default; turn it off
+  with the new Permissions tab setting (#204).
+- Plugin REST and MCP routes are rate-limited per credential: 429 with
+  `Retry-After` above 120 requests a minute, or 10 a minute for expensive
+  scans and exports (#204).
+- The URL guard refuses hostname fetches it cannot pin to the checked IP
+  (no cURL, an HTTP proxy, or the pin hook not firing) instead of fetching
+  unpinned (#204).
+- `update_options` and `destructive_operations` show as reserved, read-only
+  switches until a tool uses them. `destructive_operations` now gates
+  `wp_trash_content` (#204, #201).
+- `GET` and `DELETE` on the MCP endpoint return 405, and a request with a
+  foreign browser `Origin` gets 403. Add origins with the
+  `ai_site_connector_mcp_allowed_origins` filter (#205).
+- Refused and failed MCP tool calls are now written to the audit log, and
+  every audit row records the Application Password uuid (audit schema v3)
+  (#205).
+- The admin Export tab downloads JSON directly. It no longer writes files to
+  `wp-content/uploads/ai-site-connector/exports/` (#211).
+- Connection packs and the admin notice that shows a new password are stored
+  encrypted. If encryption is unavailable, no download link is shown and the
+  notice tells you to rotate the password. Pack links issued before the
+  upgrade return 410 and must be generated again (#203).
+- The updater now reads the release list and offers the highest eligible
+  version. `AI_SITE_CONNECTOR_UPDATE_PIN`, `AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS`
+  and withdrawn releases can hold a site back. "Update now" checks the site
+  afterwards and rolls back on failure; opt out with
+  `AI_SITE_CONNECTOR_UPDATE_HEALTH_CHECK` (#206).
+- Redirect writes need the new `manage_redirects` permission, off by default
+  (#208).
+- The release ZIP no longer contains `docs/RELEASE_NOTES_*.md`; they stay on
+  GitHub (#208).
+
+### Added
+
+- MCP `wp_list_posts` / `wp_list_pages`: `compact` and `fields`, plus
+  `categories`, `tags`, `author`, `after`, `before`, `slug`, `orderby` and
+  `order` filters (FEAT-07, FEAT-08, #200).
+- `wp_resolve_url` MCP tool, `GET /resolve-url` and `wp ai-connector
+  resolve-url` (FEAT-09, #200).
+- Create and update results include `edit_link` and, for unpublished posts,
+  `preview_link` (FEAT-10, #200).
+- MCP resources `wp://site/manifest`, `wp://media/manifest` and
+  `wp://post/{id}`, and MCP tools `wp_media_manifest`, `wp_export_page` and
+  `wp_site_manifest` (FEAT-11, FEAT-13, #200).
+- `wp_update_content` can schedule, publish-now and reschedule posts
+  (`status: future` + `date_gmt`) and writes `show_in_rest` post meta, with
+  snapshots and rollback (FEAT-02, FEAT-14, #201).
+- `wp_trash_content` / `POST /content/trash` / `wp ai-connector
+  trash-content`: dry-run-first trash and restore (FEAT-03, #201).
+- `wp_search_replace_content` / `POST /content/search-replace` / `wp
+  ai-connector search-replace`: site-wide find and replace with a mandatory
+  dry run and per-post rollback (FEAT-06, #201).
+- `redirect_suggestion` in `wp_update_content` results when a published
+  post's slug changes (FEAT-18, #201).
+- `POST /media/metadata`, `wp_update_media_metadata` and `wp ai-connector
+  update-media` edit alt text, title, caption and description of existing
+  media; dry run by default (FEAT-04, #202).
+- Media audit `include_context` and `issue` filter for a bulk alt-text
+  workflow (FEAT-05, #202).
+- `POST /media/upload` and `wp_upload_media_inline` upload a base64 file
+  (FEAT-24, #202).
+- Idempotency-Key for `wp_create_post`, `wp_upload_media` and `POST
+  /media/sideload` (FEAT-23, #205).
+- Richer MCP `initialize` instructions: site name, read-only state and the
+  dry-run, apply and rollback flow (API-35, #205).
+- Every audit row records the Application Password uuid; shown in the Audit
+  tab, CSV and webhook payload (SEC-30, #205).
+- Per-tool MCP usage counters per credential, per-call latency and status
+  counts, and an average-latency and slowest-route view on the Credentials
+  tab (FEAT-19, FEAT-20, #210, #207).
+- WordPress Site Health tests and debug information; diagnostics report
+  overdue plugin cron events (OPS-11, OPS-12, #210).
+- `wp_audit_log` read tool: `GET /diagnostics/audit-log`, MCP and `wp
+  ai-connector audit-log`. Admin only; never returns IPs or user agents
+  (FEAT-21, #207).
+- SEO: `focus_keyword` and Twitter fields for Rank Math, Yoast and SEOPress;
+  AIOSEO 4 writes (FEAT-15, #208).
+- Redirects: create and delete in Redirection or Rank Math via REST, MCP
+  (`wp_create_redirect`, `wp_delete_redirect`) and WP-CLI; dry run by
+  default (FEAT-17, #208).
+- `WWW-Authenticate` on MCP 401s, and optional RFC 9728 protected-resource
+  metadata when an OAuth issuer is configured
+  (`AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS`) (API-29, #208).
+- WordPress 6.9+: every tool is registered as an ability
+  (`ai-site-connector/<tool>`) for the Abilities API and the official MCP
+  adapter (FEAT-26, #208).
+- REST `/posts` and `/pages` accept `page`, `per_page` and `post_type` and
+  report `X-WP-Total` / `X-WP-TotalPages` (API-32, #200).
+- Updater rollout controls, withdrawn-release marker, post-update health
+  check with automatic rollback, optional Ed25519 release signing, and
+  `docs/RECOVERY.md` (OPS-01, OPS-03, OPS-04, OPS-13, OPS-14, #206).
+- Canonical `asc_*` error-code aliases and `docs/ERROR_CODES.md`
+  (QAL-09, #211).
+
+### Changed
+
+- Refused and failed MCP tool calls are audit-logged as `mcp_tool_denied`
+  and `mcp_tool_error` (API-31, #205).
+- Admin tabs are grouped (Set up, Control, Tools) in a nav landmark with
+  `aria-current`; times use the site timezone and formats (UX-26, UX-22,
+  #203).
+- The updater picks the highest eligible release instead of the first tag,
+  skips drafts, and avoids synchronous GitHub calls on ordinary admin page
+  loads; `Update URI` is declared (omitted from the WordPress.org build);
+  backups are skipped when disk space is short and capped at 3 backups and
+  50 MB (OPS-02, OPS-19, OPS-21, QA-22, #206).
+- The REST loopback check is cached and treats auth errors and WAF
+  challenges as not reachable; redirect listings use cursor pagination
+  (OPS-07, OPS-17, #210).
+- Shared parameter validation and paging helpers; REST and MCP schemas
+  advertise real bounds (QAL-07, QAL-08, #211).
+- `update_options` and `destructive_operations` are shown as reserved
+  (FEAT-01, #204).
+- The release ZIP leaves out `docs/RELEASE_NOTES_*.md` (#208).
+
+### Fixed
+
+- MCP tool errors keep the REST error detail (`param`, `params`, `details`,
+  `reason`) (QAL-03, #205).
+- Scoped MCP-only passwords work through the inner REST dispatch (SEC-24,
+  #205).
+- Content updates and rollbacks no longer fail with `asc_snapshot_busy` on
+  SQLite/Playground or when two updates overlap (SEC2-11, #201).
+- The media audit no longer flags offloaded media (S3, CDN, WP Offload) as
+  `missing_file`; new `ai_site_connector_media_is_offloaded` filter
+  (OPS-08, #202).
+- Admin "Export to disk" writes the whole media manifest, not the first 1000
+  items (QAL-04, #202).
+- Webhook secrets are stored as entered, "Send test webhook" delivers with
+  the default event filter, queued alerts survive concurrent requests, and
+  the audit table install runs once per update (SEC2-06, SEC2-07, SEC2-08,
+  OPS-16, #207).
+- Onboarding step 1 can complete, with a warning, on local HTTP sites that
+  define `AI_SITE_CONNECTOR_ALLOW_HTTP` (UX-14, #203).
+- WP-CLI JSON output is no longer swallowed by `--quiet` (QAL-02, #211).
+- Multisite network activation sets up every site, and new sites are set up
+  when created (COMPAT-06, #208).
+
+### Security
+
+- The disable switch and read-only mode apply to AI credentials on core REST
+  routes and XML-RPC (SEC2-01, #204).
+- Per-credential rate limiting, and deduplicated denial audit rows
+  (SEC-19, SEC-18, #204).
+- The URL guard fails closed when it cannot pin the checked IP (SEC2-04,
+  SEC2-25, #204).
+- The self-test warns when `WP_TRUSTED_PROXIES` is `true` (SEC2-09, #204).
+- `export/recent-changes` refuses internal post types (SEC2-12, #204).
+- GET/DELETE on `/mcp` return 405 and foreign `Origin` headers are refused,
+  against DNS rebinding (API-28, #205).
+- Connection packs and the new-password admin notice are stored encrypted
+  (SEC-11, UX-19, #203).
+- The Export tab no longer writes guessable files to public uploads
+  (SEC2-03, #211).
+- Slack and Discord alerts escape audit text, so routes cannot trigger
+  `@everyone` or disguised links (SEC2-05, #207).
+- Backups get `index.php` and an Apache deny rule; release download URLs
+  must be exactly `<tag>/<asset>` under this repository (OPS-06, QA-23,
+  #206).
+
+### Developer
+
+- CI: blocking Plugin Check on the WordPress.org build, PHP 8.5, WordPress
+  7.x and MariaDB rows, WP-CLI pinned, actions pinned to SHAs with
+  Dependabot, cached dependencies, and a post-publish job that re-downloads
+  and compares the release assets (#209).
+- The WordPress.org build drops the textdomain loader, `scripts/` and dev
+  docs; `bin/check-version.sh` checks Requires at least / Requires PHP
+  parity (#209).
+- Large-library (10k posts and attachments) query-budget tests (#199).
+- Tests for usage sampling, cache purge and the audit digest; a static test
+  that every `admin_post_*` handler checks capability then nonce; a route
+  parity test for OpenAPI, README and docblocks; PHPStan level 6 for new
+  classes; `docs/HOSTING_LIMITS.md` per-host notes and `dev-site` PHP, WP and
+  MariaDB options (#210, #207, #203, #211, #218).
+
 ## [0.15.0] - 2026-12-05
 
 Minor: a security and protocol-compliance release from the v0.14.0 review

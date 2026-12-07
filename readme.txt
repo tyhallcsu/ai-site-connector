@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.15.0
+Stable tag: 0.16.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -111,6 +111,15 @@ When an authorised agent uses the media sideload tool (off by default), the plug
 The plugin also sends HTTP requests to your own site (the REST reachability check and the Connection Test sign-in check). Nothing in those requests goes to a third party.
 
 == Changelog ==
+= 0.16.0 =
+* Security: the disable switch and read-only mode now also stop AI credentials on WordPress core REST routes and XML-RPC; per-credential rate limits return 429; the URL guard refuses fetches it cannot pin to the checked IP.
+* Security: connection packs and the admin notice that carries a new password are stored encrypted, not as plaintext in the database.
+* Security: the Export tab no longer writes guessable files to the public uploads folder; Slack and Discord alerts escape audit text.
+* New: MCP read tools get compact lists, filters, wp_resolve_url, draft preview links and MCP resources; content writes gain scheduling, trash and restore, post meta and site-wide search-replace; media metadata, inline base64 upload and a bulk alt-text workflow; SEO and redirect writes; wp_audit_log; WordPress Site Health tests; Abilities API support.
+* New: updater rollout controls (version pin, soak window, withdrawn releases), a post-update health check that rolls back automatically, and optional Ed25519 release signing.
+* Fixed: MCP errors keep field detail; webhook secrets and queued alerts are no longer mangled or dropped; the media audit no longer flags offloaded media as missing; Export to disk writes the whole media library; multisite network activation sets up every site.
+* Changed: Update URI header added, admin tabs grouped, times use the site timezone. Full list in CHANGELOG.md.
+
 = 0.15.0 =
 * Security: the updater installs only the release ZIP and only when it matches the release's published .sha256 checksum. Update checks no longer send the site URL to GitHub.
 * Security: media sideload re-checks every redirect and pins the approved IP (SSRF, DNS rebinding); the audit webhook no longer follows redirects and its secret is write-only.
@@ -135,13 +144,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: when Wordfence's "Disable WordPress application passwords" option blocks Application Passwords, the plugin names it and the one setting to change.
 * Changed: agents are steered to wp_update_content; wp_update_post is marked legacy but not removed. Release ZIPs are byte-reproducible.
 
-= 0.12.5 =
-* Fixed (Multisite): network activation survives self-updates and rollbacks; each site's OpenAPI document names its own endpoint.
-* Fixed: the bundled stdio MCP bridge lists every tool the site offers and honours the pack's mcp_endpoint.
-* Fixed: Docs tab no longer shows a stale version label.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.16.0 =
+The disable switch and read-only mode now also apply to AI credentials on WordPress core REST routes and XML-RPC (a Permissions tab setting, on by default). The Export tab downloads directly instead of writing files to uploads.
 = 0.15.0 =
 Security release. The updater now requires a published .sha256 checksum for each release ZIP and refuses an update without one. Read content now blocks the read routes when off, and one-time connection-pack links download on POST only.

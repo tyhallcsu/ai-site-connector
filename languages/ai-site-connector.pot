@@ -2,7 +2,7 @@
 # This file is distributed under the MIT.
 msgid ""
 msgstr ""
-"Project-Id-Version: AI Site Connector 0.15.0\n"
+"Project-Id-Version: AI Site Connector 0.16.0\n"
 "Report-Msgid-Bugs-To: https://github.com/tyhallcsu/ai-site-connector/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"

@@ -12,12 +12,13 @@
 **Resume:** `gh pr list -R tyhallcsu/ai-site-connector` · `subagent list | grep asc2-` · `pgrep -fl 'codex exec'` · scripts in the session scratchpad `lanes/` and `lanes2/`.
 
 
-### Round 2 status 2026-12-05 16:18 MST (PAUSED by Tyler: leaving wifi)
-- **Merged (9 of 13 lanes):** #204 security, #207 webhook, #199 perfx, #210 health, #206 updater, #205 mcpproto (SEC-24 needs Tyler: dashboard Q11), #202 media, #209 ci, #203 admin. Main CI green through 6cbe209; later merges were still running CI when paused.
-- **Open, not merged:** #200 mcptools (D1 fixed at de3ad2e and its proof passes locally; pipeline false-negative under load), #201 content (fix lane resolved the PermissionsTest interaction; needs re-gate), #208 integrations, #211 dx. Resume each: `SUBAGENT_MAX_LOAD=0 SUBAGENT_BIN=<scratchpad>/lanes2/subagent-shim bash <scratchpad>/lanes2/lowload.sh <pr>`, then merge when READY and still MERGEABLE.
-- **Stopped at pause:** all asc2-* lanes and this repo's review lanes. Worktrees kept: .claude/worktrees/asc2-{mcptools,content,integrations,dx}, asc-dashboard, asc-review2.
-- **Mistake to know about:** at ~12:45 a stop loop also stopped 4 review lanes from other repos (ess-aaio-bot#463 fixer, taxes-2025#228 fixer, claude-subagents#87 reviewer; claude-usage-tracker#125 restarted itself). Their pipelines show BLOCKED; rerun with `subagent review <pr-url> --gate <their gate>`.
-- **Gotchas found:** git worktree add copies sparse settings from cwd (run review gates from a full worktree: asc-review2); composer phpstan needs COMPOSER_PROCESS_TIMEOUT=0 under load; subagent-review hard-codes --isolate (another session's lane uses $HOME as cwd).
+
+### Round 2 status 2026-12-06 20:47 MST
+- **Merged (12 of 13 lanes + hotfix):** #199 perfx, #200 mcptools, #201 content, #202 media, #203 admin, #204 security, #205 mcpproto, #206 updater, #207 webhook, #209 ci, #210 health, #211 dx, #218 main hotfix (README row for GET /resolve-url after #200+#211). Main CI green at 487686e.
+- **#208 integrations (FEAT-15 SEO, FEAT-17 redirects, API-29 OAuth metadata, FEAT-26 Abilities, COMPAT-06, SEC-28): NOT merged.** Head 1fb17ef: CI 32/32 green, integration 300 passed / 0 failed, including review proofs r1, r2, r4, r5, r6. The review pipeline reports BLOCKED ("4 defects still open") only because those proofs need a WordPress install it cannot run locally; round 4 review passed. Merging needs Tyler's REVIEW_GATE_OVERRIDE decision.
+- **Needs Tyler:** Q11 SEC-24 (MCP scope preset vs. widening), #208 gate override, 6 Dependabot PRs #212-#217 (created by the QA-28 dependabot config; not landed), other-repo review lanes stopped by mistake on 2026-12-05 (ess-aaio-bot#463, taxes-2025#228, claude-subagents#87).
+- **Release:** v0.15.0 is the latest release. Round 2 is unreleased on main; cut v0.16.0 when ready (release workflow needs the tag on a commit with green CI).
+- **Landing tools (durable):** ~/.cache/cli-subagents/briefs/asc-land/ (ready.sh, shim, rec.py). The session scratchpad was lost to a reboot.
 
 ## Round 1 (2026-12-05 00:00–03:40): 100/100 shipped as v0.15.0
 

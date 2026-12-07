@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-06 21:11 MST",
-  "state": "Round 2 complete: all 13 lanes merged (#199-#211, #218 hotfix); main CI green at c725d83. Not released yet (v0.15.0 is latest).",
+  "updated": "2026-12-06 21:38 MST",
+  "state": "v0.16.0 released 2026-12-06 (round 2: #199-#211, #218; release PR #220, tag on 16ce4a0). GitHub + WP.org ZIPs with .sha256, checksums verified.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -125,11 +125,6 @@
       "id": "Q13",
       "q": "Land the 6 Dependabot action/composer bumps (#212-#217)?",
       "suggest": "Yes, one at a time with CI."
-    },
-    {
-      "id": "Q14",
-      "q": "Cut v0.16.0 for round 2 now?",
-      "suggest": "After #208 lands."
     }
   ],
   "review_summaries": {

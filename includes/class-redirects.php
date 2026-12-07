@@ -396,35 +396,49 @@ class AI_Site_Connector_Redirects {
 	 * Existing redirect whose source matches (any of its sources), or null.
 	 */
 	private static function find_by_source( $plugin, $source ) {
-		$key = self::compare_key( $source );
-		foreach ( self::rows( $plugin, 0 ) as $row ) {
-			$sources = array( $row['source'] );
-			foreach ( $row['additional_sources'] as $extra ) {
-				$sources[] = $extra['source'];
-			}
-			foreach ( $sources as $candidate ) {
-				if ( self::compare_key( '/' . ltrim( (string) $candidate, '/' ) ) === $key ) {
-					return $row;
+		$key   = self::compare_key( $source );
+		$after = 0;
+		do {
+			$last = $after;
+			foreach ( self::rows( $plugin, 0, $after, $last ) as $row ) {
+				$sources = array( $row['source'] );
+				foreach ( $row['additional_sources'] as $extra ) {
+					$sources[] = $extra['source'];
+				}
+				foreach ( $sources as $candidate ) {
+					if ( self::compare_key( '/' . ltrim( (string) $candidate, '/' ) ) === $key ) {
+						return $row;
+					}
 				}
 			}
-		}
+			$more  = $last > $after;
+			$after = $last;
+		} while ( $more );
 		return null;
 	}
 
 	/**
-	 * Rows of one plugin's table: one id, or (id 0) every exact-match row.
-	 * Bounded: duplicate checks scan at most 5000 rows.
+	 * Rows of one plugin's table: one id, or (id 0) one page of exact-match
+	 * rows with id greater than $after. Pages hold at most 5000 raw rows;
+	 * $last receives the highest raw id read (unchanged when the page is
+	 * empty), so callers walk the whole table by keyset.
 	 *
+	 * @param string $plugin Plugin key.
+	 * @param int    $id     Row id, or 0 for a page of rows.
+	 * @param int    $after  Keyset cursor for id 0.
+	 * @param int    $last   Out: highest raw id read.
 	 * @return array[]
 	 */
-	private static function rows( $plugin, $id ) {
+	private static function rows( $plugin, $id, $after = 0, &$last = 0 ) {
 		global $wpdb;
 		$id    = (int) $id;
+		$after = (int) $after;
 		$out   = array();
 		if ( 'redirection' === $plugin ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is the site prefix plus a fixed name; id 0 selects every row.
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, url, action_data, action_code, regex, status FROM {$wpdb->prefix}redirection_items WHERE ( %d = 0 OR id = %d ) ORDER BY id ASC LIMIT 5000", $id, $id ), ARRAY_A );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, url, action_data, action_code, regex, status FROM {$wpdb->prefix}redirection_items WHERE ( %d = 0 OR id = %d ) AND id > %d ORDER BY id ASC LIMIT 5000", $id, $id, $after ), ARRAY_A );
 			foreach ( (array) $rows as $row ) {
+				$last = max( (int) $last, (int) $row['id'] );
 				if ( 0 === $id && ! empty( $row['regex'] ) ) {
 					continue;
 				}
@@ -442,8 +456,9 @@ class AI_Site_Connector_Redirects {
 			return $out;
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is the site prefix plus a fixed name; id 0 selects every row.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, sources, url_to, header_code, status FROM {$wpdb->prefix}rank_math_redirections WHERE ( %d = 0 OR id = %d ) ORDER BY id ASC LIMIT 5000", $id, $id ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, sources, url_to, header_code, status FROM {$wpdb->prefix}rank_math_redirections WHERE ( %d = 0 OR id = %d ) AND id > %d ORDER BY id ASC LIMIT 5000", $id, $id, $after ), ARRAY_A );
 		foreach ( (array) $rows as $row ) {
+			$last    = max( (int) $last, (int) $row['id'] );
 			$raw     = (string) $row['sources'];
 			$sources = is_serialized( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Third-party table; objects refused.
 			$parsed  = array();

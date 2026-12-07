@@ -34,6 +34,9 @@ msgstr ""
 msgid "https://github.com/tyhallcsu"
 msgstr ""
 
+msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
+msgstr ""
+
 msgid "Choose an existing user."
 msgstr ""
 
@@ -2091,6 +2094,12 @@ msgid "Purge cache"
 msgstr ""
 
 msgid "Flush WP object cache and any supported cache plugin (WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare)."
+msgstr ""
+
+msgid "Manage redirects"
+msgstr ""
+
+msgid "Create and delete redirects in the Redirection or Rank Math plugin (exact-match sources only). Dry runs do not need this permission."
 msgstr ""
 
 msgid "Update site options"

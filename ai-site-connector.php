@@ -36,6 +36,10 @@
  *     /wp-json/ai-site-connector/v1/mcp is not registered. Default: false.
  *   AI_SITE_CONNECTOR_DISCOVERY_DISABLE (bool)
  *     When true, /.well-known/ai-site-connector.json is not served. Default: false.
+ *   AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS (string)
+ *     Comma-separated OAuth issuer URL(s) whose Bearer tokens this site
+ *     accepts for MCP (validated by an OAuth server plugin, not by this
+ *     one). Publishes RFC 9728 metadata; see docs/DISCOVERY.md.
  *   AI_SITE_CONNECTOR_WEBHOOK_SECRET (string)
  *     Audit-log webhook HMAC secret. When defined and non-empty, takes
  *     precedence over the wp_option, keeping the secret out of the database.
@@ -79,6 +83,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-audit-digest.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-permissions.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rate-limiter.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-diagnostics.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-redirects.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-site-health.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-seo-abstraction.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-params.php';
@@ -110,6 +115,7 @@ if ( file_exists( AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php' ) 
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-api-explorer.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-onboarding.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-mcp-server.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-abilities.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-access-preview.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {

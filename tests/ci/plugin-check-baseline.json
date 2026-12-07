@@ -215,8 +215,8 @@
       "type": "WARNING",
       "code": "WordPress.DB.SlowDBQuery.slow_db_query_meta_key",
       "message": "Detected usage of meta_key, possible slow query.",
-      "count": 2,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
+      "count": 3,
+      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review. PR #208 (FEAT-15) adds a third hit: the 'meta_key' array key of the twitter_use_og row in the would_write diff payload, which is response output, not a query argument."
     },
     {
       "file": "uninstall.php",

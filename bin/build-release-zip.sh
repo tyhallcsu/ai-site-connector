@@ -119,6 +119,7 @@ rsync -a \
 	--exclude='/progress.json' \
 	--exclude='/.review/' \
 	--exclude='/docs/development/' \
+	--exclude='/docs/RELEASE_NOTES_*.md' \
 	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
 

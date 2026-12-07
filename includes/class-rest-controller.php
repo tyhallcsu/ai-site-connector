@@ -50,6 +50,8 @@
  *                                     destructive_operations, restoring needs write_content)
  *  - POST /content/search-replace    (auth, write_content; dry run mandatory, real run needs plan_token)
  *  - GET  /content/snapshots/<id>    (auth, edit_post + read_content)
+ *  - POST /redirects                (auth, manage_options; real writes need manage_redirects; dry-run by default)
+ *  - POST /redirects/delete         (as above; deletes one Redirection or Rank Math redirect by id)
  *
  * One-time-token endpoint
  *  - GET  /connection-pack/<token>   (landing page only; never consumes the token)
@@ -879,7 +881,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_update_content',
 					'title'       => 'Update content (dry run by default)',
-					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff, and a redirect_suggestion (301 from/to) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
+					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*, twitter_*, focus_keyword}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff, and a redirect_suggestion (301 source/target, ready for wp_create_redirect) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
 				),
 				'cli'              => 'update-content',
 			),
@@ -1144,6 +1146,87 @@ class AI_Site_Connector_REST_Controller {
 					'description' => 'Detect redirect plugins (Rank Math, Redirection, AIOSEO, Yoast Premium) and export their redirects. Optional: limit (1-1000, default 500), offset or after_id. For large tables start with after_id=0, then pass next_after_id; this skips total counts and returns total=null. Read-only; admin only.',
 				),
 				'cli'              => 'redirects',
+			),
+			array(
+				'name'             => 'create_redirect',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_MANAGE_REDIRECTS,
+				'method'           => 'POST',
+				'route'            => '/redirects',
+				'description'      => 'Create an exact-match redirect in Redirection or Rank Math. DRY-RUN BY DEFAULT. Source is a path on this site (not /, wp-admin, wp-login.php or REST paths); target is a path or http(s) URL; status_code 301 (default), 302, 307 or 308. Refuses a source that already has a redirect. Real writes need dry_run=false plus the manage_redirects permission (off by default). Admin only.',
+				'risk_level'       => 'high',
+				'read_only'        => false,
+				'supports_dry_run' => true,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'source', 'target' ),
+					'properties' => array(
+						'source'      => array( 'type' => 'string' ),
+						'target'      => array( 'type' => 'string' ),
+						'status_code' => array(
+							'type' => 'integer',
+							'enum' => AI_Site_Connector_Redirects::CODES,
+						),
+						'plugin'      => array(
+							'type' => 'string',
+							'enum' => AI_Site_Connector_Redirects::WRITABLE,
+						),
+						'dry_run'     => array( 'type' => 'boolean', 'default' => true ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'applied'  => array( 'type' => 'boolean' ),
+						'dry_run'  => array( 'type' => 'boolean' ),
+						'reason'   => array( 'type' => 'string' ),
+						'plugin'   => array( 'type' => 'string' ),
+						'redirect' => array( 'type' => 'object' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_create_redirect',
+					'title'       => 'Create redirect (dry run by default)',
+					'description' => 'Create an exact-match redirect in the Redirection or Rank Math plugin, e.g. after changing a slug (wp_update_content returns a redirect_suggestion you can pass straight in). Required: source (path on this site, e.g. /old-page), target (path or http(s) URL). Optional: status_code (301 default, 302, 307, 308), plugin (redirection|rankmath; default the one wp_redirects lists). DRY-RUN BY DEFAULT; dry_run=false writes and needs the manage_redirects permission (off by default). Refuses /, wp-admin, wp-login.php, REST paths and sources that already redirect. Admin only.',
+				),
+				'cli'              => 'redirect-create',
+			),
+			array(
+				'name'             => 'delete_redirect',
+				'permission'       => AI_Site_Connector_Permissions::TOOL_MANAGE_REDIRECTS,
+				'method'           => 'POST',
+				'route'            => '/redirects/delete',
+				'description'      => 'Delete one Redirection or Rank Math redirect by id (ids from GET /diagnostics/redirects). DRY-RUN BY DEFAULT: returns the redirect that would be removed. Real deletes need dry_run=false plus the manage_redirects permission (off by default). Admin only.',
+				'risk_level'       => 'destructive',
+				'read_only'        => false,
+				'supports_dry_run' => true,
+				'input_schema'     => array(
+					'type'       => 'object',
+					'required'   => array( 'id' ),
+					'properties' => array(
+						'id'      => array( 'type' => 'integer', 'minimum' => 1 ),
+						'plugin'  => array(
+							'type' => 'string',
+							'enum' => AI_Site_Connector_Redirects::WRITABLE,
+						),
+						'dry_run' => array( 'type' => 'boolean', 'default' => true ),
+					),
+				),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'applied'  => array( 'type' => 'boolean' ),
+						'dry_run'  => array( 'type' => 'boolean' ),
+						'reason'   => array( 'type' => 'string' ),
+						'plugin'   => array( 'type' => 'string' ),
+						'redirect' => array( 'type' => 'object' ),
+					),
+				),
+				'mcp'              => array(
+					'name'        => 'wp_delete_redirect',
+					'title'       => 'Delete redirect (dry run by default)',
+					'description' => 'Delete one redirect from the Redirection or Rank Math plugin by id (ids from wp_redirects). Required: id. Optional: plugin (redirection|rankmath; default the one wp_redirects lists). DRY-RUN BY DEFAULT: returns the redirect that would be removed; dry_run=false deletes and needs the manage_redirects permission (off by default). Admin only.',
+				),
+				'cli'              => 'redirect-delete',
 			),
 			array(
 				'name'             => 'audit_log_read',
@@ -1999,6 +2082,66 @@ class AI_Site_Connector_REST_Controller {
 
 		register_rest_route(
 			$ns,
+			'/redirects',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_redirect_create' ),
+				'permission_callback' => array( __CLASS__, 'auth_admin' ),
+				'args'                => array(
+					'source'      => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+					'target'      => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+					'status_code' => array(
+						'type'    => 'integer',
+						'enum'    => AI_Site_Connector_Redirects::CODES,
+						'default' => 301,
+					),
+					'plugin'      => array(
+						'type'    => 'string',
+						'enum'    => array_merge( array( '' ), AI_Site_Connector_Redirects::WRITABLE ),
+						'default' => '',
+					),
+					'dry_run'     => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/redirects/delete',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_redirect_delete' ),
+				'permission_callback' => array( __CLASS__, 'auth_admin' ),
+				'args'                => array(
+					'id'      => array(
+						'type'     => 'integer',
+						'required' => true,
+						'minimum'  => 1,
+					),
+					'plugin'  => array(
+						'type'    => 'string',
+						'enum'    => array_merge( array( '' ), AI_Site_Connector_Redirects::WRITABLE ),
+						'default' => '',
+					),
+					'dry_run' => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
 			'/diagnostics/redirects',
 			array(
 				'methods'             => 'GET',
@@ -2752,6 +2895,32 @@ class AI_Site_Connector_REST_Controller {
 		}
 		$result = AI_Site_Connector_Diagnostics::redirects( $args );
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	public static function route_redirect_create( WP_REST_Request $request ) {
+		// The manage_redirects permission is enforced inside the service for
+		// real writes, so dry runs stay available to administrators.
+		$res = AI_Site_Connector_Redirects::create(
+			array(
+				'source'      => (string) $request->get_param( 'source' ),
+				'target'      => (string) $request->get_param( 'target' ),
+				'status_code' => (int) $request->get_param( 'status_code' ),
+				'plugin'      => (string) $request->get_param( 'plugin' ),
+				'dry_run'     => (bool) $request->get_param( 'dry_run' ),
+			)
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_redirect_delete( WP_REST_Request $request ) {
+		$res = AI_Site_Connector_Redirects::delete(
+			array(
+				'id'      => (int) $request->get_param( 'id' ),
+				'plugin'  => (string) $request->get_param( 'plugin' ),
+				'dry_run' => (bool) $request->get_param( 'dry_run' ),
+			)
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
 	}
 
 	public static function auth_admin() {

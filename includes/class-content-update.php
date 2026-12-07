@@ -147,9 +147,13 @@ class AI_Site_Connector_Content_Update {
 			$response['reason'] = 'no_op';
 			return $response;
 		}
-		$redirect = self::redirect_suggestion( $post, $plan );
-		if ( $redirect ) {
-			$response['redirect_suggestion'] = $redirect;
+		// A published post's URL changes with its slug: hand the agent the
+		// 301 to pass to wp_create_redirect (FEAT-17, FEAT-18). Nothing is written here.
+		if ( isset( $plan['slug'] ) ) {
+			$suggestion = AI_Site_Connector_Redirects::suggestion_for_slug_change( $post, (string) $plan['slug']['after_raw'] );
+			if ( null !== $suggestion ) {
+				$response['redirect_suggestion'] = $suggestion;
+			}
 		}
 		if ( $dry_run ) {
 			$response['reason'] = 'dry_run';
@@ -806,34 +810,6 @@ class AI_Site_Connector_Content_Update {
 		return is_scalar( $value ) ? (string) $value : false;
 	}
 
-	/**
-	 * Suggest a redirect when a published post's URL changes (FEAT-18).
-	 *
-	 * @return array|null
-	 */
-	private static function redirect_suggestion( WP_Post $post, array $plan ) {
-		if ( ! isset( $plan['slug'] ) || 'publish' !== $post->post_status ) {
-			return null;
-		}
-		$old             = get_permalink( $post );
-		$moved           = clone $post;
-		$moved->post_name = (string) $plan['slug']['after_raw'];
-		$new             = get_permalink( $moved );
-		if ( ! $old || ! $new || $old === $new ) {
-			return null;
-		}
-		$from = (string) wp_parse_url( $old, PHP_URL_PATH );
-		$to   = (string) wp_parse_url( $new, PHP_URL_PATH );
-		return array(
-			'from'        => '' === $from ? '/' : $from,
-			'to'          => '' === $to ? '/' : $to,
-			'old_url'     => $old,
-			'new_url'     => $new,
-			'status_code' => 301,
-			'note'        => 'This post is published, so its old URL will stop working. Add a 301 redirect from "from" to "to" (e.g. in your redirect plugin) to keep links and search rankings. wp_redirects lists existing redirects.',
-		);
-	}
-
 	private static function check_featured_image( WP_Post $post, $att_id ) {
 		if ( $att_id < 0 ) {
 			return self::error( 'asc_invalid_featured_image', 'featured_image must be an attachment ID (0 removes it).', 400 );
@@ -1159,16 +1135,10 @@ class AI_Site_Connector_Content_Update {
 				}
 				return true;
 			case 'seo':
+				// Post meta or the AIOSEO 4 table, per the storage key.
 				foreach ( (array) $value as $pair ) {
 					list( $key, $val ) = $pair;
-					if ( '' === (string) $val ) {
-						delete_post_meta( $post_id, $key );
-					} else {
-						update_post_meta( $post_id, $key, wp_slash( (string) $val ) );
-					}
-					wp_cache_delete( $post_id, 'post_meta' );
-					$now = get_post_meta( $post_id, $key, true );
-					if ( (string) ( is_scalar( $now ) ? $now : '' ) !== (string) $val ) {
+					if ( ! AI_Site_Connector_SEO::write_value( $post_id, (string) $key, (string) $val ) ) {
 						return false;
 					}
 				}
@@ -1252,10 +1222,8 @@ class AI_Site_Connector_Content_Update {
 				return $out;
 			case 'seo':
 				$out = array();
-				wp_cache_delete( $post_id, 'post_meta' );
 				foreach ( (array) $shape as $f => $pair ) {
-					$now       = get_post_meta( $post_id, $pair[0], true );
-					$out[ $f ] = array( $pair[0], is_scalar( $now ) ? (string) $now : '' );
+					$out[ $f ] = array( $pair[0], AI_Site_Connector_SEO::read_value( $post_id, (string) $pair[0] ) );
 				}
 				ksort( $out );
 				return $out;

@@ -680,6 +680,7 @@ jobs:
           wp site create --path="$WP_DIR" --slug=second --quiet
           rsync -a --exclude='.git/' --exclude='vendor/' --exclude='build/' ./ "$WP_DIR/wp-content/plugins/ai-site-connector/"
           wp plugin activate ai-site-connector --network --path="$WP_DIR"
+          wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/site-setup.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/activation.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/openapi.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/app-passwords.php" --path="$WP_DIR" --user=admin

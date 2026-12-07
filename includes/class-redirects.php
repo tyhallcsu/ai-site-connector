@@ -405,11 +405,11 @@ class AI_Site_Connector_Redirects {
 	 */
 	private static function rows( $plugin, $id ) {
 		global $wpdb;
-		$where = $id > 0 ? $wpdb->prepare( 'WHERE id = %d', $id ) : '';
+		$id    = (int) $id;
 		$out   = array();
 		if ( 'redirection' === $plugin ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- Table name is ours; $where is prepared.
-			$rows = $wpdb->get_results( "SELECT id, url, action_data, action_code, regex, status FROM {$wpdb->prefix}redirection_items {$where} ORDER BY id ASC LIMIT 5000", ARRAY_A );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is the site prefix plus a fixed name; id 0 selects every row.
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, url, action_data, action_code, regex, status FROM {$wpdb->prefix}redirection_items WHERE ( %d = 0 OR id = %d ) ORDER BY id ASC LIMIT 5000", $id, $id ), ARRAY_A );
 			foreach ( (array) $rows as $row ) {
 				if ( 0 === $id && ! empty( $row['regex'] ) ) {
 					continue;
@@ -427,8 +427,8 @@ class AI_Site_Connector_Redirects {
 			}
 			return $out;
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- Table name is ours; $where is prepared.
-		$rows = $wpdb->get_results( "SELECT id, sources, url_to, header_code, status FROM {$wpdb->prefix}rank_math_redirections {$where} ORDER BY id ASC LIMIT 5000", ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name is the site prefix plus a fixed name; id 0 selects every row.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, sources, url_to, header_code, status FROM {$wpdb->prefix}rank_math_redirections WHERE ( %d = 0 OR id = %d ) ORDER BY id ASC LIMIT 5000", $id, $id ), ARRAY_A );
 		foreach ( (array) $rows as $row ) {
 			$raw     = (string) $row['sources'];
 			$sources = is_serialized( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Third-party table; objects refused.

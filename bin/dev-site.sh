@@ -30,6 +30,9 @@
 #
 # ASC_DEV_PORT (default 8790) changes the port. Use the same value for every
 # command: the site URL is stored in the database at install time.
+# ASC_DEV_WP (default 7.1) and ASC_DEV_PHP (default 8.2) select image tags.
+# ASC_DEV_DB_IMAGE (default mysql:8.0) also accepts MariaDB (e.g. mariadb:11.4).
+# Use a separate COMPOSE_PROJECT_NAME and port when changing database engines.
 # ASC_DEV_DOCKER_TIMEOUT (default 15) is how many seconds Docker gets to answer
 # before a command gives up instead of hanging on a stuck daemon.
 set -euo pipefail
@@ -202,13 +205,13 @@ verify_install() {
 	note "verified $(wc -l < "$dir/expected" | tr -d ' ') installed files against the artifact"
 }
 
-# Dump with the MySQL container's own client: the CLI image's MariaDB client
-# cannot authenticate against MySQL 8 (caching_sha2_password without TLS).
+# Dump with the database container's matching client: the CLI image's client
+# may not support the server authentication method or dump format.
 # Prints the backup path; exits non-zero (nothing changed yet) on failure.
 backup_db() {
 	local label="$1" file
 	file="$STATE/backups/$(date -u +%Y%m%dT%H%M%SZ)-$label.sql"
-	compose exec -T db sh -c 'MYSQL_PWD=wordpress mysqldump --single-transaction --no-tablespaces -uwordpress wordpress' \
+	compose exec -T db sh /asc-dev-db-client.sh dump \
 		| in_web sh -c "cat > '$file' && chown www-data:www-data '$file'" \
 		|| die "database backup failed; the site was not changed"
 	in_web test -s "$file" || die "database backup $file is empty; the site was not changed"
@@ -225,7 +228,7 @@ cmd_restore_db() {
 	in_web test -s "$file" || die "no such backup: $file"
 	local safety
 	safety="$(backup_db "pre-restore")"
-	in_web cat "$file" | compose exec -T db sh -c 'MYSQL_PWD=wordpress mysql -uwordpress wordpress' \
+	in_web cat "$file" | compose exec -T db sh /asc-dev-db-client.sh restore \
 		|| die "restore failed; the pre-restore snapshot is $safety"
 	note "restored $file (the previous database is saved as $safety). Plugin files were not changed."
 }

@@ -110,6 +110,11 @@ rsync -a \
 	--exclude='phpunit.xml.dist' \
 	--exclude='assets/brand/' \
 	--exclude='TESTING_CHECKLIST.md' \
+	--exclude='/CONTRIBUTING.md' \
+	--exclude='/docs/BRAND_ASSETS.md' \
+	--exclude='/docs/ICON_ARTWORK.md' \
+	--exclude='/docs/README_ARTWORK.md' \
+	--exclude='/docs/RELEASE_CHECKLIST.md' \
 	--exclude='/handoff.md' \
 	--exclude='/progress.json' \
 	--exclude='/.review/' \

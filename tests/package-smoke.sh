@@ -89,6 +89,12 @@ fi
 forbid_path 'ai-site-connector/docs/development/'
 # Per-release notes stay on GitHub; CHANGELOG.md ships instead (size budget).
 forbid_path 'ai-site-connector/docs/RELEASE_NOTES_'
+# Maintainer-only docs stay in the repo; they cost ZIP budget (#125).
+forbid_path 'ai-site-connector/CONTRIBUTING.md'
+forbid_path 'ai-site-connector/docs/BRAND_ASSETS.md'
+forbid_path 'ai-site-connector/docs/ICON_ARTWORK.md'
+forbid_path 'ai-site-connector/docs/README_ARTWORK.md'
+forbid_path 'ai-site-connector/docs/RELEASE_CHECKLIST.md'
 
 # Size budget (#125): brand sources once made the ZIP 4x larger. Raised from
 # 400 KiB to 512 KiB once the security, updater and integrations lanes (#208)

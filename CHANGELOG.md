@@ -6,6 +6,31 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Credentials tab: an "MCP (all tools)" REST scope preset. It stores the
+  MCP endpoint (`POST /ai-site-connector/v1/mcp`) plus the method and route
+  of every route the MCP tools and resources call (`GET`/`POST` on each
+  REST-enabled post type for the `/wp/v2` proxies), so an MCP-only
+  password works. The list comes from
+  `AI_Site_Connector_MCP_Server::dispatched_scopes()`; a unit test fails
+  when a tool's route is not covered. Presets passed through
+  `ai_site_connector_scope_presets` may now carry `id` and `scopes` to
+  store several scopes from one checkbox; single method/route presets are
+  unchanged (SEC-24).
+
+### Security
+
+- Existing Application Passwords are not widened. Inner MCP tool requests
+  are still checked against the password's route scopes, so a password
+  scoped only to `POST /ai-site-connector/v1/mcp` is still refused on every
+  tool call; generate a new password with the "MCP (all tools)" preset
+  instead. An unknown preset in the form is refused rather than saving an
+  unrestricted password (SEC-24).
+- Correction: the 0.16.0 entry "Scoped MCP-only passwords work through the
+  inner REST dispatch (SEC-24, #205)" was wrong. SEC-24 was not shipped in
+  0.16.0; this preset is its fix.
+
 ## [0.16.0] - 2026-12-06
 
 Minor: the round-2 release after v0.15.0 (#199–#211, #218, plus #208). It

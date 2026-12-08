@@ -1501,6 +1501,8 @@ class AI_Site_Connector_Content_Update {
 	 */
 	public static function snapshot_usage() {
 		global $wpdb;
+		// Live read of the snapshot store for the admin usage card; caching would report stale quota.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name ASC", $wpdb->esc_like( self::OPTION_PREFIX ) . '%' ) );
 		if ( ! is_array( $names ) || '' !== $wpdb->last_error ) {
 			return self::error( 'asc_snapshot_usage_failed', 'Could not read the snapshot store.', 500 );

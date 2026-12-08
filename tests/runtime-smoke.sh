@@ -248,7 +248,10 @@ if ( '/' !== $path && file_exists( __DIR__ . $path ) ) {
 require __DIR__ . '/index.php';
 PHP
 
-php -S "127.0.0.1:${WP_PORT}" "$ROUTER" -t "$WP_DIR" >/tmp/asc-runtime-server.log 2>&1 &
+# -t must come before the router: anything after the script name is passed to
+# it as argv, which left the docroot at the cwd and 404ed real files such as
+# /wp-login.php and /wp-admin/*.php (UX-36 a11y login).
+php -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
 SERVER_PID="$!"
 
 log "Waiting for REST API."

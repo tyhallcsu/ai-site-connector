@@ -268,6 +268,16 @@ if [ -n "${OPENAPI_OUTPUT:-}" ]; then
 	curl -fsS "$WP_URL/wp-json/ai-site-connector/v1/openapi.json" -o "$OPENAPI_OUTPUT"
 fi
 
+log "Checking discovery cache headers (API-34)."
+# The query-var form reaches the same handler without the rewrite rule.
+DISCOVERY_HEADERS="$(curl -sS -D - -o /dev/null "$WP_URL/?ai_site_connector_wellknown=1")"
+if ! printf '%s' "$DISCOVERY_HEADERS" | grep -qi '^cache-control: public, max-age=300' \
+	|| printf '%s' "$DISCOVERY_HEADERS" | grep -qiE '^(expires|pragma):'; then
+	printf '%s\n' "$DISCOVERY_HEADERS"
+	echo "[runtime-smoke] FAIL: discovery cache headers conflict" >&2
+	exit 1
+fi
+
 log "Checking /.well-known/ai-site-connector.json discovery payload (informational)."
 # PHP's built-in CLI server passes dot-paths through to the router script, and
 # WP's rewrite rule for /.well-known/ai-site-connector.json is registered on

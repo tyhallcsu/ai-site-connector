@@ -19,6 +19,7 @@ class DiscoveryTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
 
 		WP_Mock::userFunction(
 			'rest_url',
@@ -90,6 +91,24 @@ class DiscoveryTest extends TestCase {
 		$decoded = json_decode( $encoded, true );
 		$this->assertIsArray( $decoded );
 		$this->assertSame( 'ai-site-connector', $decoded['plugin'] );
+	}
+
+	public function test_payload_advertises_mcp_protocol_and_capabilities_url(): void {
+		$payload = \AI_Site_Connector_Discovery::build_payload();
+		$this->assertSame( \AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS, $payload['mcp']['protocol_versions'] );
+		$this->assertSame( \AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS[0], $payload['mcp']['protocol_version'] );
+		$this->assertSame( 'https://example.com/wp-json/ai-site-connector/v1/me/capabilities', $payload['capabilities_url'] );
+	}
+
+	public function test_public_documents_send_no_conflicting_cache_headers(): void {
+		$headers = \AI_Site_Connector_Discovery::public_json_headers();
+		$this->assertSame( 'public, max-age=300', $headers['Cache-Control'] );
+		$this->assertArrayNotHasKey( 'Expires', $headers );
+		$this->assertArrayNotHasKey( 'Pragma', $headers );
+		// nocache_headers() would add Expires/Pragma next to max-age; the HTTP
+		// headers themselves are checked in tests/runtime-smoke.sh.
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-discovery.php' );
+		$this->assertDoesNotMatchRegularExpression( '/^\s*nocache_headers\(\);/m', $source );
 	}
 
 	private function with_issuers( array $issuers ): void {

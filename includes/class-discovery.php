@@ -187,12 +187,38 @@ class AI_Site_Connector_Discovery {
 		if ( null === $metadata ) {
 			return;
 		}
-		nocache_headers();
-		header( 'Content-Type: application/json; charset=utf-8' );
-		header( 'Cache-Control: public, max-age=300' );
-		header( 'Access-Control-Allow-Origin: *' );
+		self::send_public_json_headers();
 		echo wp_json_encode( $metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
 		exit;
+	}
+
+	/**
+	 * Headers of the public well-known documents. They are the same for every
+	 * caller and cacheable for five minutes.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function public_json_headers() {
+		return array(
+			'Content-Type'                => 'application/json; charset=utf-8',
+			'Cache-Control'               => 'public, max-age=300',
+			'Access-Control-Allow-Origin' => '*',
+		);
+	}
+
+	/**
+	 * Send public_json_headers(). WordPress may already have queued no-cache
+	 * headers (it does for signed-in visitors); Expires and Pragma would
+	 * contradict max-age, so they are removed (API-34).
+	 *
+	 * @return void
+	 */
+	private static function send_public_json_headers() {
+		header_remove( 'Expires' );
+		header_remove( 'Pragma' );
+		foreach ( self::public_json_headers() as $name => $value ) {
+			header( $name . ': ' . $value );
+		}
 	}
 
 	public static function register_rewrite() {
@@ -228,8 +254,12 @@ class AI_Site_Connector_Discovery {
 			'rest_base'         => trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE,
 			'openapi_url'       => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/openapi.json' ),
 			'tools_catalog_url' => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/tools' ),
+			// The calling user's own access (needs authentication).
+			'capabilities_url'  => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/me/capabilities' ),
 			'mcp'               => array(
-				'http' => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ),
+				'http'              => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ),
+				'protocol_version'  => AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS[0],
+				'protocol_versions' => AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS,
 			),
 			// RFC 9728 metadata URL, or null when OAuth is not configured.
 			'oauth_protected_resource' => empty( self::oauth_authorization_servers() ) ? null : self::protected_resource_metadata_url(),
@@ -256,10 +286,7 @@ class AI_Site_Connector_Discovery {
 		if ( '1' !== (string) get_query_var( self::QUERY_VAR ) ) {
 			return;
 		}
-		nocache_headers();
-		header( 'Content-Type: application/json; charset=utf-8' );
-		header( 'Cache-Control: public, max-age=300' );
-		header( 'Access-Control-Allow-Origin: *' );
+		self::send_public_json_headers();
 
 		echo wp_json_encode( self::build_payload(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
 		exit;

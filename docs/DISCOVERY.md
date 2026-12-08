@@ -22,8 +22,11 @@ Served by [`includes/class-discovery.php`](../includes/class-discovery.php) via 
   "rest_base": "https://example.com/wp-json/ai-site-connector/v1",
   "openapi_url": "https://example.com/wp-json/ai-site-connector/v1/openapi.json",
   "tools_catalog_url": "https://example.com/wp-json/ai-site-connector/v1/tools",
+  "capabilities_url": "https://example.com/wp-json/ai-site-connector/v1/me/capabilities",
   "mcp": {
-    "http": "https://example.com/wp-json/ai-site-connector/v1/mcp"
+    "http": "https://example.com/wp-json/ai-site-connector/v1/mcp",
+    "protocol_version": "2025-11-25",
+    "protocol_versions": ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
   },
   "auth_methods": ["basic_auth_application_password"],
   "status": "active"
@@ -42,7 +45,10 @@ Served by [`includes/class-discovery.php`](../includes/class-discovery.php) via 
 | `rest_base` | string (URL) | Fully-resolved base URL for the namespace. `rest_namespace` joined to the WP site's `rest_url()`. Tools should prefer this over hand-building the URL. |
 | `openapi_url` | string (URL) | OpenAPI 3 spec for every route in the namespace. Generated live from the REST registry — new routes appear automatically. 1-hour cache. Public. |
 | `tools_catalog_url` | string (URL) | `GET /tools` — MCP tool catalog with per-tool allow state for the calling user. Requires authentication; the URL is public, the payload is not. |
+| `capabilities_url` | string (URL) | `GET /me/capabilities`: the caller's own roles, capabilities and usable tool permissions. Requires authentication. Additive field. |
 | `mcp.http` | string (URL) | HTTP MCP transport endpoint (JSON-RPC 2.0 over POST). |
+| `mcp.protocol_version` | string | Newest MCP protocol version the server speaks. Additive field. |
+| `mcp.protocol_versions` | string[] | Every MCP protocol version accepted, newest first. Additive field. |
 | `auth_methods` | string[] | Supported auth schemes. Always includes `"basic_auth_application_password"`; `"oauth2_bearer"` is added when an OAuth authorization server is configured (see below). |
 | `oauth_protected_resource` | string (URL) \| null | RFC 9728 protected resource metadata URL for the MCP endpoint, or `null` when OAuth is not configured. Additive field; no `spec_version` bump. |
 | `status` | string | One of `"active"` (normal), `"degraded"` (a sub-surface is disabled — e.g. MCP killed via `AI_SITE_CONNECTOR_MCP_DISABLE`), reserved for future use. The current implementation always emits `"active"`. |

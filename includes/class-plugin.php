@@ -252,6 +252,14 @@ class AI_Site_Connector_Plugin {
 				'message' => 'AI Site Connector deactivated. Logs, users, and application passwords are intentionally preserved.',
 			)
 		);
+		// Webhook drain events (QAL-25, SEC2-21). Cleared after record():
+		// recording plugin_deactivated can enqueue a webhook row and schedule
+		// a fresh drain. The queued rows stay in the option; the next
+		// enqueue after reactivation schedules a drain that delivers them.
+		if ( class_exists( 'AI_Site_Connector_Audit_Webhook' ) ) {
+			wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK );
+			wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK );
+		}
 		flush_rewrite_rules();
 	}
 

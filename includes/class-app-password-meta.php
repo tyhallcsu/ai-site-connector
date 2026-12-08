@@ -497,6 +497,21 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
+	 * Collapse an IPv4-mapped IPv6 address (::ffff:a.b.c.d) to its 4-byte
+	 * IPv4 form, so dual-stack servers that report REMOTE_ADDR that way still
+	 * match IPv4 allowlist entries (SEC2-18).
+	 *
+	 * @param string|false $bin inet_pton() output.
+	 * @return string|false
+	 */
+	private static function unmap_ipv4( $bin ) {
+		if ( is_string( $bin ) && 16 === strlen( $bin ) && str_repeat( "\0", 10 ) . "\xff\xff" === substr( $bin, 0, 12 ) ) {
+			return substr( $bin, 12 );
+		}
+		return $bin;
+	}
+
+	/**
 	 * IP-against-CIDR matcher. Handles IPv4 and IPv6.
 	 *
 	 * @param string $ip
@@ -507,7 +522,7 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( '' === (string) $ip || empty( $cidrs ) ) {
 			return false;
 		}
-		$ip_bin = @inet_pton( $ip );
+		$ip_bin = self::unmap_ipv4( @inet_pton( $ip ) );
 		if ( false === $ip_bin ) {
 			return false;
 		}
@@ -518,7 +533,7 @@ class AI_Site_Connector_App_Password_Meta {
 			}
 			// Bare IP match.
 			if ( false === strpos( $cidr, '/' ) ) {
-				if ( @inet_pton( $cidr ) === $ip_bin ) {
+				if ( self::unmap_ipv4( @inet_pton( $cidr ) ) === $ip_bin ) {
 					return true;
 				}
 				continue;
@@ -526,6 +541,14 @@ class AI_Site_Connector_App_Password_Meta {
 			list( $subnet, $mask ) = explode( '/', $cidr, 2 );
 			$subnet_bin            = @inet_pton( $subnet );
 			$mask                  = (int) $mask;
+			// An IPv4-mapped subnet (::ffff:a.b.c.d/96+) is the IPv4 subnet.
+			if ( is_string( $subnet_bin ) && 16 === strlen( $subnet_bin ) && $mask >= 96 ) {
+				$unmapped = self::unmap_ipv4( $subnet_bin );
+				if ( 4 === strlen( $unmapped ) ) {
+					$subnet_bin = $unmapped;
+					$mask      -= 96;
+				}
+			}
 			if ( false === $subnet_bin || strlen( $subnet_bin ) !== strlen( $ip_bin ) ) {
 				continue; // Different address families.
 			}

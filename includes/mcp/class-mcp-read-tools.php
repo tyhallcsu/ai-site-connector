@@ -807,6 +807,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'numberposts'      => self::MAX_PARTS_PER_TYPE,
 			'orderby'          => 'title',
 			'order'            => 'ASC',
+			'perm'             => 'readable',
 			'suppress_filters' => false,
 		);
 		if ( '' !== $search ) {
@@ -814,6 +815,9 @@ class AI_Site_Connector_MCP_Read_Tools {
 		}
 		$rows = array();
 		foreach ( get_posts( $query ) as $post ) {
+			if ( ! self::synced_pattern_readable( $post ) ) {
+				continue;
+			}
 			$sync = (string) get_post_meta( $post->ID, 'wp_pattern_sync_status', true );
 			$row  = array(
 				'type'         => 'wp_block',
@@ -830,6 +834,26 @@ class AI_Site_Connector_MCP_Read_Tools {
 			$rows[] = $row;
 		}
 		return $rows;
+	}
+
+	/**
+	 * Mirror core's REST check_read_permission(): published patterns are
+	 * readable by any lister; drafts, pending, future and private ones only
+	 * by a user who may edit (or, for private, read) that specific post.
+	 *
+	 * @param \WP_Post|object $post Post.
+	 * @return bool
+	 */
+	private static function synced_pattern_readable( $post ) {
+		$id     = (int) $post->ID;
+		$status = (string) $post->post_status;
+		if ( 'publish' === $status ) {
+			return true;
+		}
+		if ( current_user_can( 'edit_post', $id ) ) {
+			return true;
+		}
+		return 'private' === $status && current_user_can( 'read_post', $id );
 	}
 
 	/**

@@ -41,6 +41,9 @@ class UpdaterTest extends TestCase {
 	/** @var mixed Value get_site_transient() returns. */
 	private $transient = false;
 
+	/** @var mixed The update_plugins site transient, kept apart from $transient. */
+	private $update_plugins = false;
+
 	/** @var array<string, string> URL => body served by download_url(). */
 	private $files = array();
 
@@ -103,16 +106,21 @@ class UpdaterTest extends TestCase {
 		WP_Mock::userFunction(
 			'get_site_transient',
 			array(
-				'return' => function () {
-					return $this->transient;
+				'return' => function ( $key = '' ) {
+					return 'update_plugins' === $key ? $this->update_plugins : $this->transient;
 				},
 			)
 		);
-		$this->stored = array();
+		$this->stored         = array();
+		$this->update_plugins = false;
 		WP_Mock::userFunction(
 			'set_site_transient',
 			array(
-				'return' => function ( $key, $value, $ttl ) {
+				'return' => function ( $key, $value, $ttl = 0 ) {
+					if ( 'update_plugins' === $key ) {
+						$this->update_plugins = $value;
+						return true;
+					}
 					$this->stored[] = array( $key, $value, $ttl );
 					$this->transient = $value;
 					return true;
@@ -953,5 +961,156 @@ class UpdaterTest extends TestCase {
 		$this->assertNull( \AI_Site_Connector_Updater::cached_release(), 'precondition: the mismatched cache is ignored' );
 		$this->assertSame( array( \AI_Site_Connector_Updater::CRON_HOOK ), $this->scheduled, 'no background check queued for a cache the updater itself ignores' );
 		$this->assertTrue( \AI_Site_Connector_Updater::schedule_background_check(), 'Updates card: no check queued, card stays "Not checked yet"' );
+	}
+
+	/* ------------------------------------- QA-24 secondary rate limits + Retry-After */
+
+	public function test_secondary_rate_limits_and_429_are_reported_as_rate_limited(): void {
+		$cases = array(
+			'429 without headers'           => array( 429, '{}', array() ),
+			'429 with Retry-After'          => array( 429, '{}', array( 'retry-after' => '60' ) ),
+			'403 with Retry-After'          => array( 403, '{}', array( 'retry-after' => '120', 'x-ratelimit-remaining' => '4000' ) ),
+			'403 secondary limit message'   => array( 403, '{"message":"You have exceeded a secondary rate limit."}', array( 'x-ratelimit-remaining' => '4000' ) ),
+		);
+		foreach ( $cases as $label => $r ) {
+			$this->respond( self::LATEST, $r[0], $r[1], $r[2] );
+			$result = self::call( 'fetch_from_github', false );
+			$this->assertInstanceOf( \WP_Error::class, $result, $label );
+			$this->assertSame( 'rate_limited', $result->get_error_code(), $label );
+		}
+		// A plain 403 (no limit signal) stays a generic HTTP error.
+		$this->respond( self::LATEST, 403, '{"message":"Forbidden"}', array( 'x-ratelimit-remaining' => '4000' ) );
+		$this->assertSame( 'http_403', self::call( 'fetch_from_github', false )->get_error_code() );
+	}
+
+	public function test_rate_limit_error_is_cached_until_github_allows_requests_again(): void {
+		$now   = time();
+		$cases = array(
+			'Retry-After seconds'      => array( 429, array( 'retry-after' => '7200' ), 7200 ),
+			'Retry-After below floor'  => array( 429, array( 'retry-after' => '10' ), \AI_Site_Connector_Updater::ERROR_TTL ),
+			'Retry-After above cap'    => array( 403, array( 'retry-after' => '999999' ), \AI_Site_Connector_Updater::TRANSIENT_TTL ),
+			'Retry-After HTTP-date'    => array( 429, array( 'retry-after' => gmdate( 'D, d M Y H:i:s', $now + 5400 ) . ' GMT' ), 5400 ),
+			'primary limit reset time' => array( 403, array( 'x-ratelimit-remaining' => '0', 'x-ratelimit-reset' => (string) ( $now + 3000 ) ), 3000 ),
+			'no hint'                  => array( 429, array(), \AI_Site_Connector_Updater::ERROR_TTL ),
+		);
+		foreach ( $cases as $label => $c ) {
+			$this->transient = false;
+			$this->stored    = array();
+			$this->respond( self::LATEST, $c[0], '{}', $c[1] );
+			$this->assertFalse( self::call( 'get_remote_release' ), $label );
+			$this->assertSame( 'rate_limited', $this->stored[0][1]['error'], $label );
+			$this->assertEqualsWithDelta( $c[2], $this->stored[0][2], 5, $label );
+		}
+
+		// Other failures keep the fixed ERROR_TTL.
+		$this->transient = false;
+		$this->stored    = array();
+		$this->respond( self::LATEST, 500, '', array( 'retry-after' => '7200' ) );
+		self::call( 'get_remote_release' );
+		$this->assertSame( \AI_Site_Connector_Updater::ERROR_TTL, $this->stored[0][2] );
+	}
+
+	/* -------------------------------------------- QA-25 multibyte truncation */
+
+	public function test_release_teaser_never_splits_a_multibyte_character(): void {
+		WP_Mock::userFunction(
+			'wp_strip_all_tags',
+			array(
+				'return' => function ( $s ) {
+					return strip_tags( $s );
+				},
+			)
+		);
+		$body   = str_repeat( 'a', 279 ) . str_repeat( 'é', 5 );
+		$teaser = self::call( 'release_teaser', $body );
+		$this->assertTrue( mb_check_encoding( $teaser, 'UTF-8' ), 'teaser is not valid UTF-8' );
+		$this->assertSame( str_repeat( 'a', 279 ) . 'é…', $teaser );
+		$this->assertSame( 'Short notes', self::call( 'release_teaser', "<p>Short\n\n notes</p>" ) );
+	}
+
+	public function test_withdrawn_reason_never_splits_a_multibyte_character(): void {
+		$reason = self::call( 'withdrawn_reason', array( 'body' => 'ai-site-connector: withdrawn ' . str_repeat( 'b', 199 ) . 'ü broken' ) );
+		$this->assertTrue( mb_check_encoding( $reason, 'UTF-8' ), 'reason is not valid UTF-8' );
+		$this->assertSame( str_repeat( 'b', 199 ) . 'ü', $reason );
+	}
+
+	public function test_translator_comments_match_the_placeholders_that_follow(): void {
+		$src = (string) file_get_contents( AI_SITE_CONNECTOR_DIR . 'includes/class-updater.php' );
+		preg_match_all( "#/\\* translators: (.*?)\\*/\\s*[^']*'((?:[^'\\\\]|\\\\.)*)'#s", $src, $m, PREG_SET_ORDER );
+		$this->assertNotEmpty( $m );
+		foreach ( $m as $hit ) {
+			preg_match_all( '/%(\d)\$/', $hit[2], $numbered );
+			preg_match_all( '/(\d):/', $hit[1], $described );
+			$numbered  = array_values( array_unique( $numbered[1] ) );
+			$described = array_values( array_unique( $described[1] ) );
+			sort( $numbered );
+			sort( $described );
+			$this->assertSame( $numbered, $described, 'translators comment does not describe: ' . $hit[2] );
+		}
+	}
+
+	/* --------------------------------------------- QA-26 plugin info defaults */
+
+	public function test_plugin_info_falls_back_to_the_installed_readme_not_stale_defaults(): void {
+		foreach ( array( 'wpautop', 'wp_kses_post' ) as $fn ) {
+			WP_Mock::userFunction(
+				$fn,
+				array(
+					'return' => function ( $s ) {
+						return (string) $s;
+					},
+				)
+			);
+		}
+		$readme = (string) file_get_contents( AI_SITE_CONNECTOR_DIR . 'readme.txt' );
+		$this->assertSame( 1, preg_match( '/^Tested up to:\s*(\S+)/m', $readme, $tested ) );
+		$this->assertSame( 1, preg_match( '/^Requires at least:\s*(\S+)/m', $readme, $requires ) );
+		$this->assertSame( 1, preg_match( '/^Requires PHP:\s*(\S+)/m', $readme, $php ) );
+
+		$remote = self::call( 'parse_release', self::release() );
+		$info   = self::call( 'build_plugin_info', $remote );
+		$this->assertSame( $tested[1], $info->tested );
+		$this->assertSame( $requires[1], $info->requires );
+		$this->assertSame( $php[1], $info->requires_php );
+
+		// With the readme unreadable, "tested" is left empty rather than a hard-coded old version.
+		$src = (string) file_get_contents( AI_SITE_CONNECTOR_DIR . 'includes/class-updater.php' );
+		$this->assertSame( 1, preg_match( "/->tested\s*=.*readme_field\(\s*'tested_up_to',\s*'([^']*)'\s*\)/", $src, $default ) );
+		$this->assertSame( '', $default[1] );
+	}
+
+	/* ---------------------------------------- OPS-20 no in-request wp_update_plugins */
+
+	public function test_run_update_does_not_recheck_every_plugin_in_the_request(): void {
+		$src = (string) file_get_contents( AI_SITE_CONNECTOR_DIR . 'includes/class-updater.php' );
+		$this->assertSame( 1, preg_match( '/function handle_run_update\(\)\s*\{(.*?)\n\t\}/s', $src, $m ) );
+		$this->assertStringNotContainsString( 'wp_update_plugins(', $m[1] );
+		$this->assertStringNotContainsString( "delete_site_transient( 'update_plugins' )", $m[1] );
+		$this->assertStringContainsString( 'self::prime_update_transient()', $m[1] );
+	}
+
+	public function test_prime_update_transient_adds_this_offer_and_keeps_other_plugins(): void {
+		WP_Mock::userFunction( 'wp_update_plugins', array( 'times' => 0 ) );
+		$this->context['admin'] = true;
+		$this->transient        = self::call( 'parse_release', self::release() );
+		$this->transient['policy'] = self::call( 'policy_key' );
+
+		$other                = (object) array( 'package' => 'https://downloads.wordpress.org/plugin/hello-dolly.zip' );
+		$this->update_plugins = (object) array(
+			'last_checked' => 1234,
+			'response'     => array( 'hello-dolly/hello.php' => $other ),
+			'checked'      => array( 'hello-dolly/hello.php' => '1.7' ),
+		);
+		self::call( 'prime_update_transient' );
+		$this->assertSame( array(), $this->requests, 'GitHub was called' );
+		$this->assertSame( $other, $this->update_plugins->response['hello-dolly/hello.php'], 'another plugin\'s offer was lost' );
+		$this->assertSame( 1234, $this->update_plugins->last_checked );
+		$this->assertSame( self::ZIP, $this->update_plugins->response[ AI_SITE_CONNECTOR_BASENAME ]->package );
+
+		// No transient yet: one is created that still lets WordPress run its own check.
+		$this->update_plugins = false;
+		self::call( 'prime_update_transient' );
+		$this->assertSame( 0, $this->update_plugins->last_checked );
+		$this->assertSame( self::ZIP, $this->update_plugins->response[ AI_SITE_CONNECTOR_BASENAME ]->package );
 	}
 }

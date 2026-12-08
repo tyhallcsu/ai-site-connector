@@ -1635,8 +1635,10 @@ class AI_Site_Connector_Content_Update {
 			AI_Site_Connector_Audit_Log::record(
 				$action,
 				array(
-					'tool'    => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
-					'message' => sprintf( 'Post %d: %s', (int) $post_id, $message ),
+					'tool'        => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+					'target_type' => 'post',
+					'target_id'   => (int) $post_id,
+					'message'     => sprintf( 'Post %d: %s', (int) $post_id, $message ),
 				)
 			);
 		}

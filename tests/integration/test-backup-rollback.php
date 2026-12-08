@@ -117,6 +117,13 @@ asc_it(
 			}
 
 			asc_assert_same( true, AI_Site_Connector_Backup_Manager::create_backup( $src, '0.0.5' ), 'real backup' );
+			// OPS-22: the audit row (forwarded to webhooks) has no absolute path.
+			global $wpdb;
+			$table   = AI_Site_Connector_Audit_Log::table_name();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$message = (string) $wpdb->get_var( "SELECT message FROM {$table} WHERE action = 'update_backup_created' ORDER BY id DESC LIMIT 1" );
+			asc_assert( false !== strpos( $message, 'wp-content/upgrade-backups/ai-site-connector/0.0.5' ), 'backup row lacks the relative path: ' . $message );
+			asc_assert( false === strpos( $message, wp_normalize_path( WP_CONTENT_DIR ) ), 'backup row exposes the absolute path' );
 			asc_assert( file_exists( $dest . '/' . AI_Site_Connector_Backup_Manager::MANIFEST ), 'manifest written' );
 			asc_assert_same( true, AI_Site_Connector_Backup_Manager::validate_backup( $dest, '0.0.5' ), 'fresh backup validates' );
 			asc_assert_same( array( '0.0.5' ), asc_it_fixture_backups(), 'fresh backup offered' );

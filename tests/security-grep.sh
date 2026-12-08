@@ -19,10 +19,13 @@ patterns=(
 	'\bbase64_decode\s*\('
 )
 
+# .review/ holds reviewer repro scripts: dev-only, excluded from the release
+# zip (bin/build-release-zip.sh) and forbidden there by tests/package-smoke.sh.
 for pattern in "${patterns[@]}"; do
 	hits="$(
 		grep -rn \
 			--exclude-dir='.git' \
+			--exclude-dir='.review' \
 			--exclude-dir='vendor' \
 			--exclude-dir='build' \
 			--exclude-dir='dist' \

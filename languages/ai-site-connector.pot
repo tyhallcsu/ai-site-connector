@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T04:26:13+00:00\n"
+"POT-Creation-Date: 2026-12-08T04:44:08+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1583,9 +1583,6 @@ msgstr ""
 msgid "Application Passwords are not available on this site."
 msgstr ""
 
-msgid "Once Weekly"
-msgstr ""
-
 #. translators: 1: cadence, 2: recipient count.
 #, php-format
 msgid "Audit digest settings saved. Cadence: %1$s, recipients: %2$d."
@@ -1610,7 +1607,7 @@ msgstr ""
 msgid "AI Site Connector audit digest — %1$s (%2$s)"
 msgstr ""
 
-#. translators: 1: recipients, 2: event count, 3: is_test.
+#. translators: 1: recipients the digest was sent to, 2: recipients configured, 3: event count, 4: "true" for a test send, otherwise "false".
 #, php-format
 msgid "Digest sent to %1$d/%2$d recipients (%3$d events, test=%4$s)."
 msgstr ""
@@ -1621,6 +1618,11 @@ msgid "%1$d event in the last %2$d day."
 msgid_plural "%1$d events in the last %2$d days."
 msgstr[0] ""
 msgstr[1] ""
+
+#. translators: 1: events listed, 2: events in the window, 3: older events not listed.
+#, php-format
+msgid "Showing the most recent %1$d of %2$d events; %3$d older events are not listed. See the full audit log."
+msgstr ""
 
 msgid "Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
 msgstr ""
@@ -1877,6 +1879,21 @@ msgid "Live sign-in check for %1$s: %2$s (%3$s)."
 msgstr ""
 
 msgid "Application Passwords are not available on this site (HTTPS, environment type, or a security plugin disabled them)."
+msgstr ""
+
+#. translators: %d: maximum items per section.
+#, php-format
+msgid "max_items must be between 1 and %d."
+msgstr ""
+
+#. translators: %d: maximum time budget in seconds.
+#, php-format
+msgid "time_budget must be between 0 and %d seconds."
+msgstr ""
+
+#. translators: %s: comma-separated unknown section file names.
+#, php-format
+msgid "Unknown section(s): %s."
 msgstr ""
 
 #. translators: 1: rejected post types, 2: allowed post types.

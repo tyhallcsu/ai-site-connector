@@ -252,3 +252,91 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'bundle: 400 messages are translatable (QAL-26)',
+	function () {
+		$xlate = static function ( $translation, $text, $domain ) {
+			if ( 'ai-site-connector' !== $domain ) {
+				return $translation;
+			}
+			$map = array(
+				'max_items must be between 1 and %d.'         => 'XLATE max_items %d',
+				'Unknown section(s): %s.'                     => 'XLATE sections %s',
+				'time_budget must be between 0 and %d seconds.' => 'XLATE time_budget %d',
+			);
+			return isset( $map[ $text ] ) ? $map[ $text ] : $translation;
+		};
+		asc_it_with_filter(
+			'gettext',
+			$xlate,
+			function () {
+				$max = AI_Site_Connector_Export_Bundle::build( array( 'max_items' => 0 ) );
+				asc_assert_same( 'XLATE max_items 5000', $max->get_error_message(), 'max_items message not translated' );
+				$sec = AI_Site_Connector_Export_Bundle::build( array( 'sections' => array( 'nope.json' ) ) );
+				asc_assert_same( 'XLATE sections nope.json', $sec->get_error_message(), 'sections message not translated' );
+				$tb = AI_Site_Connector_Export_Bundle::build( array( 'time_budget' => -1 ) );
+				asc_assert_same( 'XLATE time_budget 600', $tb->get_error_message(), 'time_budget message not translated' );
+				asc_assert_same( 400, $tb->get_error_data()['status'], 'time_budget status' );
+			},
+			10,
+			3
+		);
+	}
+);
+
+asc_it(
+	'bundle: a spent time budget defers the remaining sections to a resumable pending list (PERF-14)',
+	function () {
+		$post     = asc_it_post();
+		$sections = array( 'site-inventory.json', 'redirects.json', 'rest-routes.json' );
+		$slept    = false;
+		// The inventory section reads the SEO plugin once per query; stall it
+		// past the budget so the outcome does not depend on machine speed.
+		$slow = static function ( $plugin ) use ( &$slept ) {
+			if ( ! $slept ) {
+				$slept = true;
+				sleep( 2 );
+			}
+			return $plugin;
+		};
+		try {
+			$first = asc_it_with_filter(
+				'ai_site_connector_seo_plugin',
+				$slow,
+				function () use ( $sections ) {
+					return AI_Site_Connector_Export_Bundle::build( array( 'sections' => $sections, 'time_budget' => 1 ) );
+				}
+			);
+			asc_assert( $slept, 'sanity: inventory section did not read the SEO plugin' );
+			asc_assert_same( false, $first['complete'], 'complete despite deferred sections' );
+			asc_assert_same( array( 'site-inventory.json' ), array_keys( $first['files'] ), 'the first section always runs' );
+			asc_assert_same( array( 'redirects.json', 'rest-routes.json' ), $first['pending'], 'pending sections' );
+			asc_assert_same( array( 'site-inventory.json' ), array_keys( $first['index'] ), 'deferred sections are not in the index' );
+
+			$rest = AI_Site_Connector_Export_Bundle::build( array( 'sections' => $first['pending'], 'time_budget' => 0 ) );
+			asc_assert_same( true, $rest['complete'], 'resumed call incomplete' );
+			asc_assert_same( array(), $rest['pending'], 'resumed call left pending sections' );
+
+			$whole = AI_Site_Connector_Export_Bundle::build( array( 'sections' => $sections ) );
+			asc_assert_same( true, $whole['complete'], 'no budget means one complete call' );
+			$merged = array_merge( $first['files'], $rest['files'] );
+			foreach ( $sections as $file ) {
+				asc_assert_same(
+					AI_Site_Connector_Export_Bundle::encode( $whole['files'][ $file ] ),
+					AI_Site_Connector_Export_Bundle::encode( $merged[ $file ] ),
+					"{$file} differs between resumed and single-call builds"
+				);
+			}
+
+			$res = asc_it_rest( 'GET', '/export/bundle', array( 'sections' => 'rest-routes.json', 'time_budget' => AI_Site_Connector_Export_Bundle::MAX_TIME_BUDGET + 1 ) );
+			asc_assert_same( 400, $res->get_status(), 'REST time_budget bounds' );
+			$res = asc_it_rest( 'GET', '/export/bundle', array( 'sections' => 'rest-routes.json' ) );
+			asc_assert_same( 200, $res->get_status(), 'REST status' );
+			asc_assert_same( true, $res->get_data()['complete'], 'REST complete flag' );
+			asc_assert_same( array(), $res->get_data()['pending'], 'REST pending list' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);

@@ -300,8 +300,10 @@ class AdminPageTest extends TestCase {
 			$this->assertNotSame( '', $guide['label'] );
 			$this->assertGreaterThanOrEqual( 3, count( $guide['steps'] ) );
 		}
-		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-admin-page.php' );
-		$this->assertSame( 0, preg_match( '/self::DOCS_BASE\s*\./', $src ), 'build documentation links with docs_base()' );
+		foreach ( array( 'includes/class-admin-page.php', 'includes/admin/class-admin-docs.php' ) as $file ) {
+			$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/' . $file );
+			$this->assertSame( 0, preg_match( '/(?:self|AI_Site_Connector_Admin_Page)::DOCS_BASE\s*\./', $src ), $file . ': build documentation links with docs_base()' );
+		}
 	}
 
 	/**

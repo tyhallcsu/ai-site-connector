@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T09:06:00+00:00\n"
+"POT-Creation-Date: 2026-12-08T10:08:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2368,9 +2368,6 @@ msgstr ""
 msgid "Rate limit exceeded for this credential (%1$d requests per minute). Retry in %2$d seconds."
 msgstr ""
 
-msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."
-msgstr ""
-
 msgid "AI Site Operator"
 msgstr ""
 
@@ -2739,4 +2736,7 @@ msgid "A user with that email address already exists."
 msgstr ""
 
 msgid "Selected role is not permitted by AI Site Connector."
+msgstr ""
+
+msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."
 msgstr ""

@@ -217,4 +217,54 @@ class CacheTest extends TestCase {
 		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', implode( ' ', $result['warnings'] ) );
 	}
 
+	/**
+	 * SEC2-22: a WP Rocket exception is reported and later layers still run.
+	 */
+	public function test_wp_rocket_exception_does_not_abort_later_layers(): void {
+		WP_Mock::userFunction( 'rocket_clean_domain', array( 'times' => 1, 'return' => static function () {
+			throw new \RuntimeException( 'TEST_FAKE_KEY' );
+		} ) );
+		WP_Mock::userFunction( 'sg_cachepress_purge_cache', array( 'times' => 1, 'return' => true ) );
+		$result = $this->purge( array( 'object' => false, 'rocket' => true, 'siteground' => true ) );
+		$this->assertFalse( $result['success'] );
+		$this->assertContains( 'wp_rocket', $result['skipped'] );
+		$this->assertSame( array( 'siteground' ), $result['purged'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', implode( ' ', $result['warnings'] ) );
+	}
+
+	public function test_wp_rocket_cleans_domain_and_minify(): void {
+		WP_Mock::userFunction( 'rocket_clean_domain', array( 'times' => 1, 'return' => null ) );
+		WP_Mock::userFunction( 'rocket_clean_minify', array( 'times' => 1, 'return' => null ) );
+		$this->assertSame( array( 'wp_rocket' ), $this->purge( array( 'object' => false, 'rocket' => true ) )['purged'] );
+	}
+
+	/**
+	 * SEC2-17: a second agent purge inside the cooldown is refused with 429.
+	 */
+	public function test_purge_slot_is_refused_during_cooldown(): void {
+		$stored = 0;
+		WP_Mock::userFunction( 'get_transient', array( 'return' => static function () use ( &$stored ) {
+			return $stored;
+		} ) );
+		WP_Mock::userFunction( 'set_transient', array( 'times' => 1, 'return' => static function ( $key, $value, $ttl ) use ( &$stored ) {
+			$stored = $value;
+			return \AI_Site_Connector_Cache::COOLDOWN_TRANSIENT === $key && \AI_Site_Connector_Cache::PURGE_COOLDOWN_SECONDS === $ttl;
+		} ) );
+		$this->assertTrue( \AI_Site_Connector_Cache::claim_purge_slot() );
+		$second = \AI_Site_Connector_Cache::claim_purge_slot();
+		$this->assertInstanceOf( \WP_Error::class, $second );
+		$this->assertSame( 'ai_site_connector_rate_limited', $second->get_error_code() );
+		$data = $second->get_error_data();
+		$this->assertSame( 429, $data['status'] );
+		$this->assertGreaterThanOrEqual( 1, $data['retry_after'] );
+	}
+
+	public function test_purge_cooldown_can_be_disabled(): void {
+		WP_Mock::onFilter( 'ai_site_connector_cache_purge_cooldown' )->with( \AI_Site_Connector_Cache::PURGE_COOLDOWN_SECONDS )->reply( 0 );
+		WP_Mock::userFunction( 'get_transient', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'set_transient', array( 'times' => 0 ) );
+		$this->assertTrue( \AI_Site_Connector_Cache::claim_purge_slot() );
+		$this->assertTrue( \AI_Site_Connector_Cache::claim_purge_slot() );
+	}
+
 }

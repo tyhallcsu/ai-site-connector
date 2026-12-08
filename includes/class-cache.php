@@ -22,6 +22,54 @@ class AI_Site_Connector_Cache {
 		add_action( 'admin_post_ai_site_connector_purge_cache', array( __CLASS__, 'handle_admin_purge' ) );
 	}
 
+	/** Default seconds between agent-triggered purges (SEC2-17). */
+	const PURGE_COOLDOWN_SECONDS = 30;
+
+	/** Transient holding the time the current cooldown ends. */
+	const COOLDOWN_TRANSIENT = 'ai_site_connector_purge_cooldown';
+
+	/**
+	 * Claim the per-site purge slot for an agent request (REST and MCP).
+	 *
+	 * A purge can empty the CDN (Cloudflare purge_everything) and shared
+	 * object caches, so a looping agent could keep the origin cold. Agent
+	 * purges are limited to one per cooldown window; the admin button and
+	 * WP-CLI are not limited.
+	 *
+	 * @return true|WP_Error 429 ai_site_connector_rate_limited while cooling down.
+	 */
+	public static function claim_purge_slot() {
+		/**
+		 * Filter the minimum seconds between agent cache purges. 0 disables it.
+		 *
+		 * @param int $seconds Default 30.
+		 */
+		$seconds = (int) apply_filters( 'ai_site_connector_cache_purge_cooldown', self::PURGE_COOLDOWN_SECONDS );
+		if ( $seconds <= 0 ) {
+			return true;
+		}
+		$now   = time();
+		$until = (int) get_transient( self::COOLDOWN_TRANSIENT );
+		if ( $until > $now ) {
+			$retry = $until - $now;
+			return new WP_Error(
+				'ai_site_connector_rate_limited',
+				sprintf(
+					/* translators: %d: seconds to wait. */
+					__( 'Caches were purged moments ago. Retry in %d seconds.', 'ai-site-connector' ),
+					$retry
+				),
+				array(
+					'status'      => 429,
+					'bucket'      => 'cache_purge',
+					'retry_after' => $retry,
+				)
+			);
+		}
+		set_transient( self::COOLDOWN_TRANSIENT, $now + $seconds, $seconds );
+		return true;
+	}
+
 	/**
 	 * Run the multi-layer purge. Safe to call from REST, CLI, admin-post.
 	 *
@@ -93,15 +141,16 @@ class AI_Site_Connector_Cache {
 		}
 
 		if ( $opts['rocket'] ) {
-			if ( function_exists( 'rocket_clean_domain' ) ) {
+			// Through purge_adapter so an exception from WP Rocket is reported
+			// instead of aborting the later layers and the audit row (SEC2-22).
+			$callback = function_exists( 'rocket_clean_domain' ) ? static function () {
 				rocket_clean_domain();
-				$report['purged'][] = 'wp_rocket';
 				if ( function_exists( 'rocket_clean_minify' ) ) {
 					rocket_clean_minify();
 				}
-			} else {
-				$report['skipped'][] = 'wp_rocket';
-			}
+				return true;
+			} : null;
+			self::purge_adapter( 'wp_rocket', $callback, array(), $report );
 		}
 
 		if ( $opts['litespeed'] ) {

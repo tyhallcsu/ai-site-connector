@@ -339,7 +339,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_PURGE_CACHE,
 				'method'           => 'POST',
 				'route'            => '/cache/purge',
-				'description'      => 'Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine.',
+				'description'      => 'Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine. One purge per 30 seconds per site; sooner calls get 429 with Retry-After.',
 				'risk_level'       => 'medium',
 				'read_only'        => false,
 				'supports_dry_run' => false,
@@ -365,7 +365,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_purge_cache',
 					'title'       => 'Purge caches',
-					'description' => 'Purge cache layers after edits so changes show up: object cache, WP Rocket, LiteSpeed, W3 Total Cache, Elementor CSS and Cloudflare (when configured). Each layer defaults to true; pass false to skip one. Returns purged, skipped and warnings. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
+					'description' => 'Purge cache layers after edits so changes show up: object cache, WP Rocket, LiteSpeed, W3 Total Cache, Elementor CSS and Cloudflare (when configured). Each layer defaults to true; pass false to skip one. Returns purged, skipped and warnings. One purge per 30 seconds per site; sooner calls get a 429 error with retry_after. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
 				),
 			),
 			array(
@@ -2429,6 +2429,10 @@ class AI_Site_Connector_REST_Controller {
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
 		if ( is_wp_error( $check ) ) {
 			return $check;
+		}
+		$slot = AI_Site_Connector_Cache::claim_purge_slot();
+		if ( is_wp_error( $slot ) ) {
+			return $slot;
 		}
 		$opts = array(
 			'object'         => (bool) $request->get_param( 'object' ),

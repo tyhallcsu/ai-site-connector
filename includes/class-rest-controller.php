@@ -53,6 +53,15 @@
  *  - POST /redirects                (auth, manage_options; real writes need manage_redirects; dry-run by default)
  *  - POST /redirects/delete         (as above; deletes one Redirection or Rank Math redirect by id)
  *
+ * Extension endpoints (class-extension-tools.php)
+ *  - POST /content/batch-update      (auth, edit_posts; dry run mandatory, real run needs plan_token + write_content)
+ *  - GET  /content/blocks/<id>       (auth, edit_post + read_content; block outline by path)
+ *  - POST /content/block-edit        (auth, edit_posts; one block by path via update_content; dry-run by default)
+ *  - GET  /integrations/acf/<id>     (auth, edit_post + read_content; only while ACF is active)
+ *  - GET  /integrations/woocommerce/products (auth, edit_posts + read_content; only while WooCommerce is active)
+ *  - GET  /network/sites             (auth, read_content; sites the caller can reach and their endpoints)
+ *  - GET  /network/sites/<id>        (auth, read_content; one site by blog_id)
+ *
  * One-time-token endpoint
  *  - GET  /connection-pack/<token>   (landing page only; never consumes the token)
  *  - POST /connection-pack/<token>   (token IS the credential; 5-min single-use)
@@ -214,7 +223,7 @@ class AI_Site_Connector_REST_Controller {
 	 * @return array[]
 	 */
 	public static function tools_catalog() {
-		return array(
+		$catalog = array(
 			array(
 				'name'             => 'health',
 				'permission'       => '',
@@ -341,7 +350,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_PURGE_CACHE,
 				'method'           => 'POST',
 				'route'            => '/cache/purge',
-				'description'      => 'Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine.',
+				'description'      => 'Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine. One purge per 30 seconds per site; sooner calls get 429 with Retry-After.',
 				'risk_level'       => 'medium',
 				'read_only'        => false,
 				'supports_dry_run' => false,
@@ -367,7 +376,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_purge_cache',
 					'title'       => 'Purge caches',
-					'description' => 'Purge cache layers after edits so changes show up: object cache, WP Rocket, LiteSpeed, W3 Total Cache, Elementor CSS and Cloudflare (when configured). Each layer defaults to true; pass false to skip one. Returns purged, skipped and warnings. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
+					'description' => 'Purge cache layers after edits so changes show up: object cache, WP Rocket, LiteSpeed, W3 Total Cache, Elementor CSS and Cloudflare (when configured). Each layer defaults to true; pass false to skip one. Returns purged, skipped and warnings. One purge per 30 seconds per site; sooner calls get a 429 error with retry_after. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
 				),
 			),
 			array(
@@ -725,15 +734,16 @@ class AI_Site_Connector_REST_Controller {
 				'extra_permissions' => array( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ),
 				'method'            => 'GET',
 				'route'             => '/export/bundle',
-				'description'       => 'One-call bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. No secrets. Admin only; also requires view_diagnostics. Read-only.',
+				'description'       => 'Bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. Resumable: sections not started within time_budget seconds (default 45) are listed in pending with complete=false; call again with sections=<pending>. No secrets. Admin only; also requires view_diagnostics. Read-only.',
 				'risk_level'        => 'read',
 				'read_only'         => true,
 				'supports_dry_run'  => false,
 				'input_schema'      => array(
 					'type'       => 'object',
 					'properties' => array(
-						'max_items' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS ),
-						'sections'  => array( 'type' => 'string' ),
+						'max_items'   => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS ),
+						'sections'    => array( 'type' => 'string' ),
+						'time_budget' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => AI_Site_Connector_Export_Bundle::MAX_TIME_BUDGET ),
 					),
 				),
 				'output_schema'     => array(
@@ -742,12 +752,17 @@ class AI_Site_Connector_REST_Controller {
 						'index'          => array( 'type' => 'object' ),
 						'manifest_index' => array( 'type' => 'object' ),
 						'files'          => array( 'type' => 'object' ),
+						'complete'       => array( 'type' => 'boolean' ),
+						'pending'        => array(
+							'type'  => 'array',
+							'items' => array( 'type' => 'string' ),
+						),
 					),
 				),
 				'mcp'               => array(
 					'name'        => 'wp_export_bundle',
 					'title'       => 'Export manifest bundle',
-					'description' => 'Deterministic, GitHub-ready manifest bundle (site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test) plus manifest_index with sha256 per file. Optional: max_items (per section, 1-5000, default 1000), sections (comma-separated file names). Commit the files yourself; WordPress never pushes anywhere. Read-only; admin only.',
+					'description' => 'Deterministic, GitHub-ready manifest bundle (site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test) plus manifest_index with sha256 per file. Optional: max_items (per section, 1-5000, default 1000), sections (comma-separated file names), time_budget (seconds, 0-600, default 45). When complete is false, call again with sections set to the returned pending list. Commit the files yourself; WordPress never pushes anywhere. Read-only; admin only.',
 				),
 				'cli'               => 'export',
 			),
@@ -1272,6 +1287,8 @@ class AI_Site_Connector_REST_Controller {
 				'cli'              => 'audit-log',
 			),
 		);
+		// Batch and block edits, ACF/WooCommerce reads, multisite (FEAT-25/28/27, API-26).
+		return array_merge( $catalog, AI_Site_Connector_Extension_Tools::catalog() );
 	}
 
 	/**
@@ -1882,10 +1899,17 @@ class AI_Site_Connector_REST_Controller {
 						'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS,
 						'default' => AI_Site_Connector_Export_Bundle::DEFAULT_MAX_ITEMS,
 					),
-					'sections'  => array(
+					'sections'    => array(
 						'type'        => 'string',
 						'description' => 'Comma-separated manifest file names to include. Default: all.',
 						'default'     => '',
+					),
+					'time_budget' => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'maximum'     => AI_Site_Connector_Export_Bundle::MAX_TIME_BUDGET,
+						'default'     => AI_Site_Connector_Export_Bundle::REST_TIME_BUDGET,
+						'description' => 'Seconds after which no further section starts; the rest are returned in pending (complete=false). Call again with sections=<pending>. 0 = no budget.',
 					),
 				),
 			)
@@ -2161,6 +2185,8 @@ class AI_Site_Connector_REST_Controller {
 				),
 			)
 		);
+
+		AI_Site_Connector_Extension_Tools::register_routes( $ns );
 	}
 
 	/**
@@ -2433,6 +2459,24 @@ class AI_Site_Connector_REST_Controller {
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
 		if ( is_wp_error( $check ) ) {
 			return $check;
+		}
+		$slot = AI_Site_Connector_Cache::claim_purge_slot();
+		if ( is_wp_error( $slot ) ) {
+			// Build the 429 response here so Retry-After is a real HTTP header:
+			// core never turns WP_Error data into headers, and rest_post_dispatch
+			// does not run for internal rest_do_request() calls (SEC2-17).
+			$err_data = $slot->get_error_data();
+			$response = new WP_REST_Response(
+				array(
+					'code'    => $slot->get_error_code(),
+					'message' => $slot->get_error_message(),
+					'data'    => $err_data,
+				),
+				429
+			);
+			$retry    = is_array( $err_data ) && isset( $err_data['retry_after'] ) ? (int) $err_data['retry_after'] : 1;
+			$response->header( 'Retry-After', (string) max( 1, $retry ) );
+			return $response;
 		}
 		$opts = array(
 			'object'         => (bool) $request->get_param( 'object' ),
@@ -2766,8 +2810,9 @@ class AI_Site_Connector_REST_Controller {
 		}
 		$res = AI_Site_Connector_Export_Bundle::build(
 			array(
-				'max_items' => (int) $request->get_param( 'max_items' ),
-				'sections'  => (string) $request->get_param( 'sections' ),
+				'max_items'   => (int) $request->get_param( 'max_items' ),
+				'sections'    => (string) $request->get_param( 'sections' ),
+				'time_budget' => null === $request->get_param( 'time_budget' ) ? AI_Site_Connector_Export_Bundle::REST_TIME_BUDGET : (int) $request->get_param( 'time_budget' ),
 			)
 		);
 		if ( is_wp_error( $res ) ) {

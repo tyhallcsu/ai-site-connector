@@ -29,7 +29,7 @@ class CliScopesTest extends TestCase {
 		WP_Mock::setUp();
 		class_alias( Cli_Double::class, 'WP_CLI' );
 		class_alias( Application_Passwords_Double::class, 'AI_Site_Connector_Application_Passwords' );
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page', 'wp-cli' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'extension-tools', 'content-batch', 'block-edit', 'integrations', 'network', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page', 'wp-cli' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		$types = array(

@@ -72,4 +72,21 @@ class BackupManagerTest extends TestCase {
 			rmdir( $dir );
 		}
 	}
+	/**
+	 * OPS-22: audit rows and webhooks never carry the absolute server path.
+	 */
+	public function test_display_path_hides_the_filesystem_layout(): void {
+		\WP_Mock::setUp();
+		try {
+			\WP_Mock::userFunction( 'wp_normalize_path', array( 'return_arg' => 0 ) );
+			\WP_Mock::userFunction( 'untrailingslashit', array( 'return' => static function ( $p ) { return rtrim( $p, '/\\' ); } ) );
+			$content = '/srv/www/TEST_FAKE_HOME/public/wp-content';
+			$this->assertSame( 'wp-content/upgrade-backups/ai-site-connector/1.2.3', \AI_Site_Connector_Backup_Manager::display_path( $content . '/upgrade-backups/ai-site-connector/1.2.3', $content . '/' ) );
+			$this->assertSame( 'wp-content/plugins/.ai-site-connector-replaced-abc', \AI_Site_Connector_Backup_Manager::display_path( $content . '/plugins/.ai-site-connector-replaced-abc', $content ) );
+			$this->assertSame( 'ai-site-connector', \AI_Site_Connector_Backup_Manager::display_path( '/opt/plugins/ai-site-connector', $content ) );
+			$this->assertSame( 'wp-content-old', \AI_Site_Connector_Backup_Manager::display_path( $content . '-old', $content ) );
+		} finally {
+			\WP_Mock::tearDown();
+		}
+	}
 }

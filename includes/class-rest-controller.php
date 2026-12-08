@@ -1328,31 +1328,24 @@ class AI_Site_Connector_REST_Controller {
 		return $args;
 	}
 
+	/**
+	 * Register the plugin's REST routes. Each route group lives in
+	 * includes/rest/ (QAL-10); the calls keep the original registration
+	 * order, which the namespace index and the route snapshot test reflect.
+	 */
 	public static function register_routes() {
 		$ns = AI_SITE_CONNECTOR_REST_NAMESPACE;
 
 		AI_Site_Connector_REST_Read::register_routes();
-
 		AI_Site_Connector_REST_Diagnostics::register_site_report_route();
-
 		AI_Site_Connector_REST_Cache::register_routes();
-
 		AI_Site_Connector_REST_Media::register_upload_routes();
-
 		AI_Site_Connector_REST_Export::register_manifest_routes();
-
 		AI_Site_Connector_REST_Media::register_audit_routes();
-
 		AI_Site_Connector_REST_Content::register_routes();
-
 		AI_Site_Connector_REST_Export::register_routes();
-
 		AI_Site_Connector_REST_Credentials::register_routes();
-
-		// === Diagnostics tool surface (queue batch) ==============================
-
 		AI_Site_Connector_REST_Diagnostics::register_routes();
-
 		AI_Site_Connector_Extension_Tools::register_routes( $ns );
 	}
 
@@ -1398,7 +1391,8 @@ class AI_Site_Connector_REST_Controller {
 
 	// === MCP tool route handlers ==============================================
 	//
-	// Each handler:
+	// The handlers live in the includes/rest/ route groups (QAL-10); the
+	// methods below delegate to them. Each handler:
 	//   1. Calls AI_Site_Connector_Permissions::require_permission()
 	//      — short-circuits with a 403 WP_Error if the tool is disabled.
 	//   2. Invokes the worker class.

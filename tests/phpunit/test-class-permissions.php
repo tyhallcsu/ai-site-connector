@@ -222,7 +222,8 @@ class PermissionsTest extends TestCase {
 			}
 		}
 		$source = '';
-		foreach ( glob( dirname( __DIR__, 2 ) . '/includes/*.php' ) as $file ) {
+		// QAL-10: REST handlers live in includes/rest/.
+		foreach ( array_merge( glob( dirname( __DIR__, 2 ) . '/includes/*.php' ), glob( dirname( __DIR__, 2 ) . '/includes/rest/*.php' ) ) as $file ) {
 			if ( 'class-permissions.php' !== basename( $file ) ) {
 				$source .= file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			}

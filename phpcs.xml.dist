@@ -29,4 +29,36 @@
     </rule>
 
     <rule ref="PHPCompatibilityWP"/>
+
+    <!--
+        QA-11: WordPress-Extra, enabled one sniff family at a time. Full
+        WordPress-Extra reports ~3,000 mostly-formatting findings, so the
+        families that catch real defects come first:
+          - WordPress.DB.PreparedSQL / PreparedSQLPlaceholders: $wpdb misuse.
+          - WordPress.DB.RestrictedClasses / RestrictedFunctions: raw mysqli/PDO.
+          - WordPress.WP.AlternativeFunctions: WP wrappers over raw PHP I/O.
+          - WordPress.NamingConventions: snake_case names, valid hook names.
+        Next candidates: WordPress.DB.DirectDatabaseQuery and SlowDBQuery
+        (deliberate custom-table queries need per-call review), then the
+        WordPress-Core formatting sniffs once phpcbf can run tree-wide.
+    -->
+    <rule ref="WordPress.DB.PreparedSQL">
+        <!-- Integration fixtures bulk-insert value tuples that were each
+             built with $wpdb->prepare(); plugin code gets no exemption. -->
+        <exclude-pattern>tests/integration/*</exclude-pattern>
+    </rule>
+    <rule ref="WordPress.DB.PreparedSQLPlaceholders"/>
+    <rule ref="WordPress.DB.RestrictedClasses"/>
+    <rule ref="WordPress.DB.RestrictedFunctions"/>
+    <rule ref="WordPress.WP.AlternativeFunctions">
+        <!-- Tests and CI helpers read fixtures and write reports directly. -->
+        <exclude-pattern>tests/*</exclude-pattern>
+    </rule>
+    <rule ref="WordPress.NamingConventions.ValidFunctionName"/>
+    <rule ref="WordPress.NamingConventions.ValidHookName"/>
+    <rule ref="WordPress.NamingConventions.ValidPostTypeSlug"/>
+    <rule ref="WordPress.NamingConventions.ValidVariableName">
+        <!-- Tests read PHPUnit/WP_Mock camelCase properties. -->
+        <exclude-pattern>tests/*</exclude-pattern>
+    </rule>
 </ruleset>

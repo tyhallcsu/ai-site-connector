@@ -10,6 +10,13 @@ on:
 permissions:
   contents: read
 
+# QA-33: a newer push to the same PR supersedes the running one. Pushes to
+# main (and manual runs) are never cancelled, so every main commit keeps a
+# complete CI record for the release gate.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   COMPOSER_CACHE_DIR: /tmp/asc-composer-cache
   WP_CLI_CACHE_DIR: /tmp/asc-wp-cli-cache
@@ -74,6 +81,10 @@ jobs:
       - name: Install dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      # QA-29: fail on any published advisory for a locked dependency.
+      - name: Composer security audit
+        run: composer audit --no-interaction
+
       - name: Run composer lint
         run: composer lint
 
@@ -86,6 +97,11 @@ jobs:
       # docs/FEATURES.md must match the tool catalog (API-38).
       - name: Feature reference is current
         run: php bin/generate-features-doc.php --check
+
+      # QA-11: the ruleset must keep flagging $wpdb misuse and raw PHP I/O.
+      # Needs vendor/, so it runs here rather than with the other CI helpers.
+      - name: PHPCS ruleset regression test
+        run: python3 -B -m unittest discover -s tests/ci -p 'test_phpcs_*.py'
 
       # The committed POT must match the source strings (UX-06).
       # WP-CLI is pinned: make-pot output (header order, which translators
@@ -160,6 +176,52 @@ jobs:
           set -o pipefail
           composer test 2>&1 | tee /tmp/phpunit.out
           grep -Eq '^OK \([1-9][0-9]* tests?,' /tmp/phpunit.out || { echo "PHPUnit executed no tests or did not report OK"; exit 1; }
+
+  # QA-30: line coverage per class, gated by tests/ci/coverage-floors.json.
+  coverage:
+    name: PHPUnit coverage floors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          coverage: pcov
+          tools: composer:v2
+          ini-values: memory_limit=1G, pcov.directory=${{ github.workspace }}
+
+      # Cache downloads only; install still resolves and validates dependencies.
+      - name: Cache Composer downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.COMPOSER_CACHE_DIR }}/files
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-8.3-
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run PHPUnit with coverage
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --configuration tests/phpunit/phpunit.xml \
+            --coverage-clover /tmp/asc-clover.xml --coverage-text=/tmp/asc-coverage.txt 2>&1 | tee /tmp/phpunit.out
+          grep -Eq '^OK \([1-9][0-9]* tests?,' /tmp/phpunit.out || { echo "PHPUnit executed no tests or did not report OK"; exit 1; }
+
+      - name: Enforce per-class coverage floors
+        run: python3 -B bin/check-coverage.py /tmp/asc-clover.xml
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phpunit-coverage
+          path: |
+            /tmp/asc-clover.xml
+            /tmp/asc-coverage.txt
+          if-no-files-found: warn
 
   structure:
     name: Plugin structure
@@ -279,6 +341,17 @@ jobs:
         run: |
           npm install --prefix examples/mcp-server --no-package-lock --no-audit --no-fund
           npm test --prefix examples/mcp-server
+
+      # QA-29: the bridge ships in the release ZIP, so its runtime dependency
+      # tree is audited. npm audit needs a lockfile; resolve one in a scratch
+      # copy so no lockfile is written into the shipped directory.
+      - name: Stdio MCP bridge dependency audit
+        run: |
+          set -e
+          mkdir -p /tmp/asc-bridge-audit
+          cp examples/mcp-server/package.json /tmp/asc-bridge-audit/
+          npm install --prefix /tmp/asc-bridge-audit --package-lock-only --ignore-scripts --no-fund --no-audit
+          npm audit --prefix /tmp/asc-bridge-audit --omit=dev --audit-level=moderate
 
   security-grep:
     name: Dangerous-pattern grep
@@ -777,6 +850,7 @@ jobs:
       - coding-standards
       - static-analysis
       - phpunit
+      - coverage
       - structure
       - assets
       - security-grep
@@ -786,6 +860,7 @@ jobs:
       - wordpress-runtime
       - wordpress-version-compat
       - multisite-activation
+      - admin-a11y
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded

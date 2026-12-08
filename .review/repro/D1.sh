@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# D1: tests/phpunit/stubs.php declares AI_Site_Connector_Audit_Log::STATUS_FAILURE twice.
-# PHP refuses to compile it ("Cannot redefine class constant"), so every PHPUnit test that
-# loads the stubs (the whole unit suite, incl. the PR's new CLI tests) dies with a fatal.
-# Exits non-zero while the defect exists, zero once fixed.
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-php -l tests/phpunit/stubs.php
+# D1: the CI structure job runs `python3 -B -m unittest discover -s tests/ci -p 'test_*.py'`.
+# At the PR head (after merging origin/main, which added the service-backed
+# admin-a11y job), two new tests from this PR fail, so the structure job and ci-gate go red.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 2
+python3 -B -m unittest discover -s tests/ci -p 'test_ci_*.py'

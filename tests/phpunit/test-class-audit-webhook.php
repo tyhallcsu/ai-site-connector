@@ -31,6 +31,8 @@ class AuditWebhookTest extends TestCase {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-url-guard.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-audit-webhook.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
 
 		\AI_Site_Connector_Audit_Log::$recorded = array();
 		\AI_Site_Connector_Audit_Log::$rows     = array(
@@ -113,6 +115,10 @@ class AuditWebhookTest extends TestCase {
 	public $on_send = null;
 
 	public function fake_post( $url, $args ) {
+		if ( null !== \AI_Site_Connector_Url_Guard::current_pin() ) {
+			// What core's cURL transport does right before curl_exec().
+			\AI_Site_Connector_Url_Guard::pin_curl_handle( curl_init(), $args, $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_init
+		}
 		$this->posts[] = array( $url, $args );
 		if ( $this->on_send ) {
 			call_user_func( $this->on_send );
@@ -499,5 +505,228 @@ class AuditWebhookTest extends TestCase {
 		$this->assertSame( array(), $this->posts );
 		$this->assertSame( array( 'lock:drain' ), $this->events );
 		$this->assertSame( array( 7, 8, 9 ), array_column( $this->queue(), 'id' ) );
+	}
+	// --- SEC-27: replay-resistant signature -------------------------------
+
+	public function test_delivery_signs_timestamp_nonce_and_body(): void {
+		$before = time();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$h = $this->posts[0][1]['headers'];
+		$this->assertGreaterThanOrEqual( $before, (int) $h['X-AISC-Timestamp'] );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}$/', $h['X-AISC-Nonce'] );
+		$expected = 'sha256=' . hash_hmac( 'sha256', $h['X-AISC-Timestamp'] . '.' . $h['X-AISC-Nonce'] . '.' . $this->posts[0][1]['body'], 'TEST_FAKE_SECRET' );
+		$this->assertSame( $expected, $h['X-AISC-Signature-V2'] );
+		// Legacy body-only header still present for existing receivers.
+		$this->assertSame( 'sha256=' . hash_hmac( 'sha256', $this->posts[0][1]['body'], 'TEST_FAKE_SECRET' ), $h['X-AISC-Signature'] );
+	}
+
+	public function test_each_delivery_gets_a_fresh_nonce(): void {
+		$this->enqueue_three();
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$nonces = array_map(
+			function ( $post ) {
+				return $post[1]['headers']['X-AISC-Nonce'];
+			},
+			$this->posts
+		);
+		$this->assertCount( 3, array_unique( $nonces ) );
+	}
+
+	public function test_no_signature_headers_without_secret(): void {
+		unset( $this->options['ai_site_connector_webhook_secret'] );
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$h = $this->posts[0][1]['headers'];
+		$this->assertArrayNotHasKey( 'X-AISC-Signature', $h );
+		$this->assertArrayNotHasKey( 'X-AISC-Signature-V2', $h );
+	}
+
+	public function test_verify_signature_rejects_replay_tamper_and_stale(): void {
+		$body = '{"row":{"id":7}}';
+		$h    = \AI_Site_Connector_Audit_Webhook::signature_headers( $body, 'TEST_FAKE_SECRET', 1000000, 'TEST_FAKE_NONCE' );
+		$ok   = function ( $b, $ts, $n, $sig, $now ) {
+			return \AI_Site_Connector_Audit_Webhook::verify_signature( $b, $ts, $n, $sig, 'TEST_FAKE_SECRET', 300, $now );
+		};
+		$this->assertTrue( $ok( $body, $h['X-AISC-Timestamp'], $h['X-AISC-Nonce'], $h['X-AISC-Signature-V2'], 1000100 ) );
+		$this->assertFalse( $ok( $body, $h['X-AISC-Timestamp'], $h['X-AISC-Nonce'], $h['X-AISC-Signature-V2'], 1000301 ), 'stale capture replayed later' );
+		$this->assertFalse( $ok( $body, '1000200', $h['X-AISC-Nonce'], $h['X-AISC-Signature-V2'], 1000200 ), 'timestamp swapped' );
+		$this->assertFalse( $ok( $body, $h['X-AISC-Timestamp'], 'TEST_OTHER_NONCE', $h['X-AISC-Signature-V2'], 1000100 ), 'nonce swapped' );
+		$this->assertFalse( $ok( $body . ' ', $h['X-AISC-Timestamp'], $h['X-AISC-Nonce'], $h['X-AISC-Signature-V2'], 1000100 ), 'body tampered' );
+		$this->assertFalse( $ok( $body, $h['X-AISC-Timestamp'], $h['X-AISC-Nonce'], $h['X-AISC-Signature'], 1000100 ), 'v1 signature accepted as v2' );
+	}
+
+	// --- SEC2-13: response cap, one DNS lookup per batch ------------------
+
+	public function test_delivery_caps_response_size(): void {
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$this->assertSame( \AI_Site_Connector_Audit_Webhook::RESPONSE_MAX_BYTES, $this->posts[0][1]['limit_response_size'] );
+		$this->assertLessThanOrEqual( 1048576, \AI_Site_Connector_Audit_Webhook::RESPONSE_MAX_BYTES );
+	}
+
+	public function test_drain_resolves_the_receiver_once_per_batch(): void {
+		$this->options['ai_site_connector_webhook_url'] = 'https://hooks.example.org/hook';
+		$lookups = 0;
+		// Count real resolutions: every inspect() of a hostname ends here.
+		$handle = \Patchwork\redefine(
+			'AI_Site_Connector_Url_Guard::resolve_all',
+			function () use ( &$lookups ) {
+				++$lookups;
+				return array( '93.184.216.34' );
+			}
+		);
+		$this->enqueue_three();
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( array(), $this->failure_codes() );
+		$this->assertCount( 3, $this->posts );
+		$this->assertArrayNotHasKey( 'ai_site_connector_webhook_queue', $this->options );
+		$this->assertSame( 1, $lookups, 'one DNS lookup for a batch of three' );
+		\Patchwork\restore( $handle );
+	}
+
+	// --- SEC2-26: chat / Datadog payload shapes ----------------------------
+
+	private function body_for( $format ) {
+		$this->options['ai_site_connector_webhook_format'] = $format;
+		\AI_Site_Connector_Audit_Log::$rows[7]            = $this->hostile_row();
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		return json_decode( end( $this->posts )[1]['body'], true );
+	}
+
+	public function test_slack_payload_shape(): void {
+		$body = $this->body_for( 'slack' );
+		$this->assertSame( array( 'text', 'attachments' ), array_keys( $body ) );
+		$this->assertStringStartsWith( '[Example Site] route_scope_denied — failure: ', $body['text'] );
+		$this->assertSame( $body['text'], $body['attachments'][0]['fallback'] );
+		$this->assertSame( array( 'Action', 'Status', 'Tool', 'Site', 'Message' ), array_column( $body['attachments'][0]['fields'], 'title' ) );
+		$this->assertSame( 'https://example.com', $body['attachments'][0]['fields'][3]['value'] );
+	}
+
+	public function test_slack_auto_detected_from_host(): void {
+		$this->options['ai_site_connector_webhook_url'] = 'https://hooks.slack.com/services/TEST_FAKE';
+		WP_Mock::userFunction(
+			'apply_filters',
+			array(
+				'return' => function ( $tag, $value ) {
+					return 'ai_site_connector_url_guard_allow_host' === $tag ? true : $value;
+				},
+			)
+		);
+		$body = $this->body_for( 'auto' );
+		$this->assertArrayHasKey( 'attachments', $body );
+	}
+
+	public function test_discord_payload_shape_and_escaping(): void {
+		$body = $this->body_for( 'discord' );
+		$this->assertSame( array( 'content', 'allowed_mentions' ), array_keys( $body ) );
+		$this->assertStringContainsString( '\\<!channel\\>', $body['content'] );
+		$this->assertStringContainsString( 'route\\_scope\\_denied', $body['content'] );
+		$this->assertSame( 'a\\*b\\_c\\~d\\`e\\|f\\#g', \AI_Site_Connector_Audit_Webhook::discord_escape( 'a*b_c~d`e|f#g' ) );
+	}
+
+	public function test_datadog_payload_shape(): void {
+		$body = $this->body_for( 'datadog' );
+		$this->assertSame( 'ai-site-connector', $body['ddsource'] );
+		$this->assertSame( 'ai-site-connector', $body['service'] );
+		$this->assertSame( 'env:wordpress,action:route_scope_denied,status:failure', $body['ddtags'] );
+		$this->assertSame( 'example.com', $body['hostname'] );
+		$this->assertSame( $this->hostile_row()->message, $body['message'], 'Datadog logs keep raw text' );
+		$this->assertSame( 7, $body['meta']['row']['id'] );
+		$this->assertSame( 'ai-site-connector', $body['meta']['plugin'] );
+	}
+
+	public function test_slack_escape_only_touches_control_characters(): void {
+		$this->assertSame( 'a &amp;lt; b &lt;!here&gt; *bold* _x_', \AI_Site_Connector_Audit_Webhook::slack_escape( 'a &lt; b <!here> *bold* _x_' ) );
+	}
+
+	// --- FEAT-22: content-change events -----------------------------------
+
+	private function post( $id, $status = 'publish', $type = 'post' ) {
+		return (object) array(
+			'ID'          => $id,
+			'post_type'   => $type,
+			'post_status' => $status,
+			'post_title'  => 'TEST <b>Title</b>',
+		);
+	}
+
+	private function as_ai( $is_ai ) {
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		if ( $is_ai ) {
+			\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID', 'app_id' => 'ai-site-connector' ) );
+		}
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'get_userdata', array( 'return' => false ) );
+		WP_Mock::userFunction( 'wp_strip_all_tags', array( 'return' => function ( $s ) { return strip_tags( $s ); } ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags
+	}
+
+	private function published_rows() {
+		return array_values(
+			array_filter(
+				\AI_Site_Connector_Audit_Log::$recorded,
+				function ( $rec ) {
+					return 'content_published' === $rec[0];
+				}
+			)
+		);
+	}
+
+	public function test_ai_publish_is_audited_with_post_target(): void {
+		$this->as_ai( true );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'draft', $this->post( 42 ) );
+		$rows = $this->published_rows();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'post', $rows[0][1]['target_type'] );
+		$this->assertSame( 42, $rows[0][1]['target_id'] );
+		$this->assertSame( 'TEST Title', $rows[0][1]['summary'] );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+	}
+
+	public function test_non_ai_and_non_publish_transitions_are_ignored(): void {
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'draft', $this->post( 42 ) );
+		$this->as_ai( true );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'publish', $this->post( 42 ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'draft', 'auto-draft', $this->post( 42 ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'draft', $this->post( 43, 'publish', 'revision' ) );
+		$this->assertSame( array(), $this->published_rows() );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+	}
+
+	public function test_content_events_are_opt_in(): void {
+		$this->assertSame( array(), array_intersect( \AI_Site_Connector_Audit_Webhook::content_event_list(), \AI_Site_Connector_Audit_Webhook::default_filter_list() ) );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'content_published' );
+		$this->assertSame( array(), $this->queue(), 'not forwarded under the default filter' );
+		$this->options['ai_site_connector_webhook_event_filter'] = array( 'content_published' );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'content_published' );
+		$this->assertSame( array( 7 ), array_column( $this->queue(), 'id' ) );
+	}
+
+	public function test_content_row_payload_carries_post_details(): void {
+		$row                                = $this->row( 7 );
+		$row->action                        = 'content_rolled_back';
+		$row->target_type                   = 'post';
+		$row->target_id                     = 42;
+		\AI_Site_Connector_Audit_Log::$rows[7] = $row;
+		WP_Mock::userFunction( 'get_post', array( 'return' => $this->post( 42 ) ) );
+		WP_Mock::userFunction( 'get_permalink', array( 'return' => 'https://example.com/?p=42' ) );
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$this->assertSame( 'post', $body['row']['target_type'] );
+		$this->assertSame( 42, $body['row']['target_id'] );
+		$this->assertSame(
+			array( 'id' => 42, 'type' => 'post', 'status' => 'publish', 'title' => 'TEST <b>Title</b>', 'url' => 'https://example.com/?p=42' ),
+			$body['post']
+		);
+
+		$this->options['ai_site_connector_webhook_format'] = 'slack';
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$slack = json_decode( $this->posts[1][1]['body'], true );
+		$this->assertSame( array( 'title' => 'Post', 'value' => 'https://example.com/?p=42' ), end( $slack['attachments'][0]['fields'] ) );
+	}
+
+	public function test_audit_rows_without_post_target_have_no_post_block(): void {
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$body = json_decode( $this->posts[0][1]['body'], true );
+		$this->assertArrayNotHasKey( 'post', $body );
+		$this->assertSame( '', $body['row']['target_type'] );
 	}
 }

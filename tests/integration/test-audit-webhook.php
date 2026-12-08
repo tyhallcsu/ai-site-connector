@@ -350,3 +350,83 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'webhook: deliveries carry timestamp, nonce and a V2 signature over them (SEC-27)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function ( $http ) {
+				asc_it_webhook_row();
+				asc_it_webhook_row();
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( 2, count( $http->requests ), 'requests sent' );
+				$nonces = array();
+				foreach ( $http->requests as $req ) {
+					$h = $req[1]['headers'];
+					asc_assert( abs( time() - (int) $h['X-AISC-Timestamp'] ) < 60, 'timestamp not current' );
+					asc_assert( AI_Site_Connector_Audit_Webhook::verify_signature( $req[1]['body'], $h['X-AISC-Timestamp'], $h['X-AISC-Nonce'], $h['X-AISC-Signature-V2'], 'TEST_FAKE_SECRET' ), 'V2 signature does not verify' );
+					asc_assert_same( AI_Site_Connector_Audit_Webhook::RESPONSE_MAX_BYTES, $req[1]['limit_response_size'], 'response size cap (SEC2-13)' );
+					$nonces[] = $h['X-AISC-Nonce'];
+				}
+				asc_assert( $nonces[0] !== $nonces[1], 'nonce reused across deliveries' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: Audit tab event checkboxes sit in labelled fieldsets and offer content events (UX-33, FEAT-22)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				$html = asc_it_render_admin_tab( 'audit' );
+				asc_assert( 2 <= preg_match_all( '/<fieldset[^>]*>\s*<legend/', $html ), 'webhook event fieldsets lack a legend' );
+				asc_assert( false !== strpos( $html, 'value="content_published"' ), 'content_published checkbox missing' );
+				asc_assert( false !== strpos( $html, 'value="content_rolled_back"' ), 'content_rolled_back checkbox missing' );
+				asc_assert( false !== strpos( $html, '>Auto-detect</option>' ), 'format select shows raw slugs' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: a post published by an AI credential is audited and forwarded with post details (FEAT-22)',
+	function () {
+		asc_it_with_webhook(
+			array( AI_Site_Connector_Audit_Webhook::FILTER_OPTION => array( 'content_published' ) ),
+			function ( $http ) {
+				$admin = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+				$prev  = get_current_user_id();
+				wp_set_current_user( (int) $admin[0] );
+				$post_id = 0;
+				try {
+					// Human publish: no row.
+					$human = wp_insert_post( array( 'post_title' => 'FEAT-22 human', 'post_status' => 'publish', 'post_type' => 'post' ) );
+					asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), 'human publish queued' );
+					wp_delete_post( $human, true );
+
+					AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID', 'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+					$post_id = wp_insert_post( array( 'post_title' => 'FEAT-22 draft', 'post_status' => 'draft', 'post_type' => 'post' ) );
+					asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), 'draft queued' );
+					wp_update_post( array( 'ID' => $post_id, 'post_status' => 'publish' ) );
+					wp_update_post( array( 'ID' => $post_id, 'post_title' => 'FEAT-22 edited' ) ); // publish -> publish: no second row.
+					asc_assert_same( 1, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'publish not queued once' );
+					AI_Site_Connector_Audit_Webhook::drain_queue();
+					$body = json_decode( $http->requests[0][1]['body'], true );
+					asc_assert_same( 'content_published', $body['row']['action'], 'action' );
+					asc_assert_same( 'post', $body['row']['target_type'], 'target_type' );
+					asc_assert_same( $post_id, $body['post']['id'], 'post id' );
+					asc_assert_same( get_permalink( $post_id ), $body['post']['url'], 'post url' );
+				} finally {
+					AI_Site_Connector_App_Password_Resolver::reset_cache();
+					if ( $post_id ) {
+						wp_delete_post( $post_id, true );
+					}
+					wp_set_current_user( $prev );
+				}
+			}
+		);
+	}
+);

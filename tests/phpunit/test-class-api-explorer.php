@@ -88,4 +88,81 @@ class ApiExplorerTest extends TestCase {
 			$this->code( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/ai-site-connector/v1/export/page/(?P<id>[\d]+)', false ) )
 		);
 	}
+
+	/**
+	 * Stops handle_ajax() the way wp_send_json_* would (they exit).
+	 */
+	private function json_exits(): void {
+		WP_Mock::userFunction(
+			'wp_send_json_error',
+			array(
+				'return' => static function ( $data = null, $status = null ) {
+					throw new \RuntimeException( 'json_error:' . (int) $status . ':' . wp_json_encode( $data ) );
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_send_json_success',
+			array(
+				'return' => static function ( $data = null ) {
+					throw new \RuntimeException( 'json_success:' . wp_json_encode( $data ) );
+				},
+			)
+		);
+		WP_Mock::userFunction( 'wp_unslash', array( 'return_arg' => 0 ) );
+	}
+
+	private function run_ajax( array $post ): string {
+		$saved = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
+		$_POST = $post; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
+		try {
+			\AI_Site_Connector_API_Explorer::handle_ajax();
+		} catch ( \RuntimeException $e ) {
+			return $e->getMessage();
+		} finally {
+			$_POST = $saved;
+		}
+		return 'no_exit';
+	}
+
+	public function test_ajax_refuses_non_admins_before_the_nonce_or_any_dispatch(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'args' => array( 'manage_options' ), 'return' => false ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+
+		$this->assertStringStartsWith( 'json_error:403:', $this->run_ajax( array( 'method' => 'GET', 'route' => '/ai-site-connector/v1/health' ) ) );
+	}
+
+	public function test_ajax_never_dispatches_an_unconfirmed_write(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'times' => 1, 'args' => array( \AI_Site_Connector_API_Explorer::NONCE, 'nonce' ), 'return' => 1 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+
+		$out = $this->run_ajax( array( 'method' => 'post', 'route' => '/ai-site-connector/v1/cache/purge' ) );
+		$this->assertStringStartsWith( 'json_error:400:', $out );
+		$this->assertStringContainsString( 'asc_explorer_unconfirmed_write', $out );
+	}
+
+	public function test_ajax_refuses_a_route_template_that_is_not_registered(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+		// rest_get_server() is deliberately not mocked: Patchwork would leave the
+		// function defined for later suites. Without it no template is known.
+		WP_Mock::userFunction(
+			'wp_list_pluck',
+			array(
+				'return' => static function ( $list, $field ) {
+					return array_column( $list, $field );
+				},
+			)
+		);
+
+		$out = $this->run_ajax( array( 'method' => 'GET', 'route' => '/wp/v2/users/(?P<id>[\\d]+)', 'params' => array( 'id' => '1' ) ) );
+		$this->assertStringStartsWith( 'json_error:400:', $out );
+		$this->assertStringContainsString( 'allowlist', $out );
+	}
 }

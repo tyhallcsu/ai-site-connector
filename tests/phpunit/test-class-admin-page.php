@@ -286,6 +286,25 @@ class AdminPageTest extends TestCase {
 	}
 
 	/**
+	 * UX-34: documentation links match the installed release tag, and the
+	 * Docs tab carries an offline quick start for each client.
+	 */
+	public function test_docs_link_to_the_installed_release(): void {
+		$this->assertSame( 'https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/', \AI_Site_Connector_Admin_Page::docs_base( '0.16.1' ) );
+		$this->assertSame( \AI_Site_Connector_Admin_Page::DOCS_BASE, \AI_Site_Connector_Admin_Page::docs_base( '0.17.0-beta.1' ) );
+		$this->assertSame( \AI_Site_Connector_Admin_Page::DOCS_BASE, \AI_Site_Connector_Admin_Page::docs_base( 'dev' ) );
+		$this->assertStringEndsWith( '/blob/v' . AI_SITE_CONNECTOR_VERSION . '/', \AI_Site_Connector_Admin_Page::docs_base() );
+		$guides = \AI_Site_Connector_Admin_Page::quick_starts();
+		$this->assertSame( array( 'claude_desktop', 'claude_code', 'cursor', 'other' ), array_keys( $guides ) );
+		foreach ( $guides as $guide ) {
+			$this->assertNotSame( '', $guide['label'] );
+			$this->assertGreaterThanOrEqual( 3, count( $guide['steps'] ) );
+		}
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-admin-page.php' );
+		$this->assertSame( 0, preg_match( '/self::DOCS_BASE\s*\./', $src ), 'build documentation links with docs_base()' );
+	}
+
+	/**
 	 * UX-07: stored slugs map to labels; unknown slugs stay out.
 	 */
 	public function test_status_and_webhook_labels_cover_stored_slugs(): void {

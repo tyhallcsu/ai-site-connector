@@ -99,3 +99,6 @@
 	.ai-site-connector-wrap .asc-badge, .ai-site-connector-wrap .asc-pack-download { border-color: CanvasText; }
 	.ai-site-connector-wrap .asc-danger-label { color: CanvasText; }
 }
+.ai-site-connector-wrap .asc-quick-start { margin: 8px 0; }
+.ai-site-connector-wrap .asc-quick-start summary { cursor: pointer; font-weight: 600; }
+.ai-site-connector-wrap .asc-quick-start ol { margin: 8px 0 4px 24px; }

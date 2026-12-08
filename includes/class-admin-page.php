@@ -26,7 +26,7 @@ class AI_Site_Connector_Admin_Page {
 	/** Id of the "MCP (all tools)" scope preset (SEC-24). */
 	const MCP_PRESET_ID = 'mcp_all_tools';
 
-	/** GitHub base for documentation links. */
+	/** GitHub base for documentation links; see {@see docs_base()}. */
 	const DOCS_BASE = 'https://github.com/tyhallcsu/ai-site-connector/blob/main/';
 
 	public static function register_hooks() {
@@ -2328,7 +2328,7 @@ class AI_Site_Connector_Admin_Page {
 					),
 				)
 			),
-			esc_url( self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' )
+			esc_url( self::docs_base() . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' )
 		);
 	}
 
@@ -2595,18 +2595,109 @@ class AI_Site_Connector_Admin_Page {
 		<?php
 	}
 
+	/**
+	 * GitHub base for documentation that matches the installed release
+	 * (UX-34): the vX.Y.Z tag for a release build, main for anything else
+	 * (a development or pre-release copy).
+	 *
+	 * @param string|null $version Plugin version; defaults to the installed one.
+	 * @return string
+	 */
+	public static function docs_base( $version = null ) {
+		$version = null === $version ? AI_SITE_CONNECTOR_VERSION : (string) $version;
+		if ( preg_match( '/^\d+\.\d+\.\d+$/', $version ) ) {
+			return 'https://github.com/tyhallcsu/ai-site-connector/blob/v' . $version . '/';
+		}
+		return self::DOCS_BASE;
+	}
+
+	/**
+	 * Offline quick-start checklists for the Docs tab (UX-34): one per
+	 * client, short enough to follow without opening GitHub.
+	 *
+	 * @return array<string, array{label:string, steps:string[]}>
+	 */
+	public static function quick_starts() {
+		$create = __( 'Setup Wizard: create a dedicated AI user (role: AI Site Operator).', 'ai-site-connector' );
+		$pack   = __( 'Credentials: generate an Application Password and check that the pre-flight shows verified.', 'ai-site-connector' );
+		$test   = __( 'Ask the agent to call the health tool; Connection Test then shows the last successful request.', 'ai-site-connector' );
+		return array(
+			'claude_desktop' => array(
+				'label' => __( 'Claude Desktop', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Copy the "Claude Desktop (MCP)" snippet into claude_desktop_config.json (Settings → Developer → Edit Config).', 'ai-site-connector' ),
+					__( 'Install Node 18 or later, then fully quit and reopen Claude Desktop.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+			'claude_code'    => array(
+				'label' => __( 'Claude Code', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Run the "Claude Code (CLI)" command once in a terminal.', 'ai-site-connector' ),
+					__( 'Check the server with "claude mcp list", or /mcp inside Claude Code.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+			'cursor'         => array(
+				'label' => __( 'Cursor / VS Code', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Save the "Cursor / VS Code (MCP)" snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global).', 'ai-site-connector' ),
+					__( 'Enable the server under Settings → MCP and reload the window.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+			'other'          => array(
+				'label' => __( 'Codex, scripts and automation tools', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab.', 'ai-site-connector' ),
+					__( 'Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+		);
+	}
+
 	private static function render_docs() {
+		$base  = self::docs_base();
 		$links = array(
-			self::DOCS_BASE . 'README.md'                        => __( 'README', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md' => __( 'Connection guide: Claude Code, Claude Desktop, Cursor, Codex', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' => __( 'ChatGPT and claude.ai web connectors (not supported yet)', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/SECURITY_MODEL.md'          => __( 'Security model', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/FEATURES.md'                => __( 'Features', 'ai-site-connector' ),
+			$base . 'README.md'                        => __( 'README', 'ai-site-connector' ),
+			$base . 'docs/CLAUDE_CONNECTION_GUIDE.md' => __( 'Connection guide: Claude Code, Claude Desktop, Cursor, Codex', 'ai-site-connector' ),
+			$base . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' => __( 'ChatGPT and claude.ai web connectors (not supported yet)', 'ai-site-connector' ),
+			$base . 'docs/SECURITY_MODEL.md'          => __( 'Security model', 'ai-site-connector' ),
+			$base . 'docs/FEATURES.md'                => __( 'Features', 'ai-site-connector' ),
 			'https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/' => __( 'WordPress core: Application Passwords integration guide', 'ai-site-connector' ),
 		);
 		?>
 		<div class="asc-card">
+			<h2><?php esc_html_e( 'Quick start', 'ai-site-connector' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Pick your AI client. Every step happens on this page except the last one in the client.', 'ai-site-connector' ); ?></p>
+			<?php foreach ( self::quick_starts() as $key => $guide ) : ?>
+				<details class="asc-quick-start" id="<?php echo esc_attr( 'asc-quick-start-' . $key ); ?>">
+					<summary><?php echo esc_html( $guide['label'] ); ?></summary>
+					<ol>
+						<?php foreach ( $guide['steps'] as $step ) : ?>
+							<li><?php echo esc_html( $step ); ?></li>
+						<?php endforeach; ?>
+					</ol>
+				</details>
+			<?php endforeach; ?>
+		</div>
+		<div class="asc-card">
 			<h2><?php esc_html_e( 'Documentation', 'ai-site-connector' ); ?></h2>
+			<p class="description">
+				<?php
+				/* translators: %s: installed plugin version. */
+				echo esc_html( sprintf( __( 'Links open the documentation for the installed version (%s) on GitHub, in English.', 'ai-site-connector' ), AI_SITE_CONNECTOR_VERSION ) );
+				?>
+			</p>
 			<ul>
 				<?php foreach ( $links as $href => $label ) : ?>
 					<li><a href="<?php echo esc_url( $href ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $label ); ?></a></li>

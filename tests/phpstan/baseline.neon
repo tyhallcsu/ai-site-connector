@@ -16,7 +16,7 @@ parameters:
 			message: '#^Call to function is_wp_error\(\) with WP_REST_Response will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1
-			path: ../../includes/class-admin-page.php
+			path: ../../includes/admin/class-admin-connection.php
 
 		-
 			message: '#^Ternary operator condition is always true\.$#'

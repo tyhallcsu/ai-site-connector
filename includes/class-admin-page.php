@@ -14,6 +14,7 @@ require_once __DIR__ . '/admin/class-admin-api.php';
 require_once __DIR__ . '/admin/class-admin-permissions.php';
 require_once __DIR__ . '/admin/class-admin-export.php';
 require_once __DIR__ . '/admin/class-admin-diagnostics.php';
+require_once __DIR__ . '/admin/class-admin-connection.php';
 
 class AI_Site_Connector_Admin_Page {
 
@@ -933,89 +934,31 @@ class AI_Site_Connector_Admin_Page {
 		self::redirect_back( 'audit' );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_Admin_Connection (QAL-11); kept for existing callers and the admin_post hook.
+	 *
+	 * @see AI_Site_Connector_Admin_Connection::handle_test_rest()
+	 */
 	public static function handle_test_rest() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
-		}
-		check_admin_referer( 'ai_site_connector_test_rest', self::NONCE_FIELD );
-
-		// Internal REST dispatch — runs in-process with the current admin's
-		// capabilities. No HTTP loopback, no $_COOKIE forwarding, no WAF/SSL surprises.
-		$req = new WP_REST_Request( 'GET', '/wp/v2/users/me' );
-		$res = rest_do_request( $req );
-
-		if ( is_wp_error( $res ) ) {
-			self::flash( __( 'REST test failed: ', 'ai-site-connector' ) . $res->get_error_message(), 'error' );
-		} else {
-			$code = $res->get_status();
-			$msg  = sprintf(
-				/* translators: %d: HTTP status code. */
-				__( 'REST test (internal dispatch) responded with HTTP %d.', 'ai-site-connector' ),
-				$code
-			);
-			self::flash( $msg, $code < 400 ? 'success' : 'error' );
-		}
-		// Return to whichever tab hosts the form that started the test.
-		$return_tab = isset( $_POST['return_tab'] ) ? sanitize_key( wp_unslash( $_POST['return_tab'] ) ) : '';
-		self::redirect_back( self::allowed_return_tab( $return_tab, array( 'overview', 'connection' ), 'overview' ) );
+		AI_Site_Connector_Admin_Connection::handle_test_rest();
 	}
 
 	/**
-	 * Restrict a posted return tab to the tabs that host the form.
+	 * Moved to AI_Site_Connector_Admin_Connection (QAL-11); kept for existing callers.
 	 *
-	 * @param string   $requested Sanitized tab key from the request.
-	 * @param string[] $allowed   Tab keys the form can be submitted from.
-	 * @param string   $fallback  Tab used for anything else.
-	 * @return string
+	 * @see AI_Site_Connector_Admin_Connection::allowed_return_tab()
 	 */
 	public static function allowed_return_tab( $requested, array $allowed, $fallback ) {
-		return in_array( $requested, $allowed, true ) ? $requested : $fallback;
+		return AI_Site_Connector_Admin_Connection::allowed_return_tab( $requested, $allowed, $fallback );
 	}
 
 	/**
-	 * Connection Test → "Run live sign-in check" (#106): signs in over HTTP
-	 * as the chosen user with a temporary Application Password that is
-	 * revoked immediately, like `wp ai-connector self-test --username`.
+	 * Moved to AI_Site_Connector_Admin_Connection (QAL-11); kept for existing callers and the admin_post hook.
+	 *
+	 * @see AI_Site_Connector_Admin_Connection::handle_live_signin_check()
 	 */
 	public static function handle_live_signin_check() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
-		}
-		check_admin_referer( 'ai_site_connector_live_signin_check', self::NONCE_FIELD );
-		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
-		$allowed = wp_list_pluck( AI_Site_Connector_User_Manager::list_candidate_users(), 'ID' );
-		$user    = in_array( $user_id, array_map( 'intval', $allowed ), true ) ? get_userdata( $user_id ) : false;
-		if ( $user && is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $user_id ) ) ) {
-			$user = false;
-		}
-		if ( ! $user ) {
-			self::flash( __( 'Choose a user for the live sign-in check.', 'ai-site-connector' ), 'error' );
-			self::redirect_back( 'connection' );
-		}
-		$result = AI_Site_Connector_Diagnostics::credential_round_trip( $user );
-		if ( 'pass' === $result['status'] ) {
-			$message = sprintf(
-				/* translators: %s: user login. */
-				__( 'Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked.', 'ai-site-connector' ),
-				$user->user_login
-			);
-		} elseif ( 'skipped' === $result['status'] ) {
-			$message = __( 'Live sign-in check skipped: ', 'ai-site-connector' ) . $result['hint'];
-		} else {
-			$message = sprintf(
-				/* translators: 1: user login, 2: HTTP status or error code, 3: hint. */
-				__( 'Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked.', 'ai-site-connector' ),
-				$user->user_login,
-				(string) $result['code'],
-				$result['hint']
-			);
-		}
-		$types = array(
-			'pass'    => 'success',
-			'skipped' => 'warning',
-		);
-		self::flash( $message, isset( $types[ $result['status'] ] ) ? $types[ $result['status'] ] : 'error' );
-		self::redirect_back( 'connection' );
+		AI_Site_Connector_Admin_Connection::handle_live_signin_check();
 	}
 
 	private static function build_connection_pack( $user_id, $cred ) {
@@ -1107,7 +1050,7 @@ class AI_Site_Connector_Admin_Page {
 					}
 					break;
 				case 'connection':
-					self::render_connection_test();
+					AI_Site_Connector_Admin_Connection::render_connection_test();
 					break;
 				case 'wizard':
 					self::render_wizard();
@@ -1203,7 +1146,7 @@ class AI_Site_Connector_Admin_Page {
 		);
 	}
 
-	private static function status_badge( $ok, $label_ok, $label_bad ) {
+	public static function status_badge( $ok, $label_ok, $label_bad ) {
 		$class = $ok ? 'asc-ok' : 'asc-bad';
 		$label = $ok ? $label_ok : $label_bad;
 		return '<span class="asc-badge ' . esc_attr( $class ) . '">' . esc_html( $label ) . '</span>';
@@ -2584,168 +2527,6 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	// === New tabs (v0.2.0) ====================================================
-
-	/**
-	 * Connection Test tab — verifies every link in the MCP chain and shows
-	 * pass/fail badges plus a copyable Claude/Codex agent prompt.
-	 */
-	private static function render_connection_test() {
-		$diag = AI_Site_Connector_Diagnostics::generate();
-		$last = (string) get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' );
-		$tools = AI_Site_Connector_REST_Controller::tools_catalog();
-		$user  = wp_get_current_user();
-		$base  = trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE;
-
-		$checks = array(
-			array(
-				'label'   => __( 'HTTPS', 'ai-site-connector' ),
-				'ok'      => (bool) $diag['wordpress']['https'],
-				'ok_label'  => __( 'Enabled', 'ai-site-connector' ),
-				'bad_label' => __( 'Plain HTTP — not recommended', 'ai-site-connector' ),
-			),
-			array(
-				'label'   => __( 'REST API reachable', 'ai-site-connector' ),
-				'ok'      => (bool) $diag['rest_mcp']['rest_reachable'],
-				'ok_label'  => __( 'OK', 'ai-site-connector' ),
-				'bad_label' => __( 'Not reachable', 'ai-site-connector' ),
-			),
-			array(
-				'label'   => __( 'Application Passwords available', 'ai-site-connector' ),
-				'ok'      => (bool) $diag['wordpress']['app_passwords_available'],
-				'ok_label'  => __( 'Yes', 'ai-site-connector' ),
-				'bad_label' => AI_Site_Connector_Plugin::app_passwords_blocker()
-					? __( 'No — blocked by Wordfence (see Overview for the fix)', 'ai-site-connector' )
-					: __( 'No (security plugin or filter disabled them)', 'ai-site-connector' ),
-			),
-			array(
-				'label'   => __( 'MCP namespace registered', 'ai-site-connector' ),
-				'ok'      => ! empty( $diag['rest_mcp']['registered_routes'] ),
-				/* translators: %d: number of MCP REST routes currently registered. */
-				'ok_label'  => sprintf( __( '%d route(s)', 'ai-site-connector' ), count( $diag['rest_mcp']['registered_routes'] ) ),
-				'bad_label' => __( 'No routes registered — plugin boot failed?', 'ai-site-connector' ),
-			),
-			array(
-				'label'   => __( 'Read-only mode', 'ai-site-connector' ),
-				'ok'      => ! $diag['rest_mcp']['read_only_mode'],
-				'ok_label'  => __( 'Off (writes allowed by individual settings)', 'ai-site-connector' ),
-				'bad_label' => __( 'ON — every non-read tool is currently denied', 'ai-site-connector' ),
-			),
-			array(
-				'label'   => __( 'Last successful plugin API request (REST or MCP)', 'ai-site-connector' ),
-				'ok'      => '' !== $last,
-				'ok_label'  => $last,
-				'bad_label' => __( 'None yet (no successful signed-in request to /ai-site-connector/v1/*)', 'ai-site-connector' ),
-			),
-		);
-		?>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Connection checks', 'ai-site-connector' ); ?></h2>
-			<table class="asc-kv">
-				<?php foreach ( $checks as $c ) : ?>
-					<tr>
-						<th><?php echo esc_html( $c['label'] ); ?></th>
-						<td><?php echo wp_kses_post( self::status_badge( (bool) $c['ok'], $c['ok_label'], $c['bad_label'] ) ); ?></td>
-					</tr>
-				<?php endforeach; ?>
-			</table>
-			<p class="description">
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL */
-						__( 'Signed in as %1$s (roles: %2$s). MCP base URL: %3$s', 'ai-site-connector' ),
-						$user->user_login,
-						implode( ', ', (array) $user->roles ),
-						$base
-					)
-				);
-				?>
-			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form">
-				<?php self::nonce_field( 'ai_site_connector_test_rest' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_test_rest" />
-				<input type="hidden" name="return_tab" value="connection" />
-				<button type="submit" class="button button-secondary"><?php esc_html_e( 'Run REST self-test', 'ai-site-connector' ); ?></button>
-			</form>
-		</div>
-
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Live sign-in check', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Signs in over HTTP exactly as an AI tool does, using a temporary Application Password for the chosen user that is revoked immediately. It detects hosts, CDNs and security plugins that strip the Authorization header or block Basic auth, which the in-process REST self-test cannot see.', 'ai-site-connector' ); ?></p>
-			<?php $live_users = AI_Site_Connector_User_Manager::list_candidate_users(); ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field( 'ai_site_connector_live_signin_check' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_live_signin_check" />
-				<p>
-					<label for="asc-live-user"><?php esc_html_e( 'Sign in as', 'ai-site-connector' ); ?></label>
-					<select id="asc-live-user" name="ai_user_id" required>
-						<option value=""><?php esc_html_e( '— Select a user —', 'ai-site-connector' ); ?></option>
-						<?php foreach ( $live_users as $u ) : ?>
-							<option value="<?php echo esc_attr( $u->ID ); ?>"><?php echo esc_html( sprintf( '%s (id=%d)', $u->user_login, $u->ID ) ); ?></option>
-						<?php endforeach; ?>
-					</select>
-					<button type="submit" class="button button-secondary"><?php esc_html_e( 'Run live sign-in check', 'ai-site-connector' ); ?></button>
-				</p>
-			</form>
-		</div>
-
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Available tools', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Allow / deny state is per the Permissions tab. WP capability checks still apply on top.', 'ai-site-connector' ); ?></p>
-			<p class="description asc-admin-perspective">
-				<strong><?php esc_html_e( 'This column shows what your own administrator account may run, not the AI user.', 'ai-site-connector' ); ?></strong>
-				<?php esc_html_e( 'An AI credential can have a smaller role, route scopes, an IP allowlist or an expiry.', 'ai-site-connector' ); ?>
-				<a href="<?php echo esc_url( self::tab_url( 'credentials' ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check an AI credential in Effective access preview', 'ai-site-connector' ); ?></a>
-			</p>
-			<table class="widefat striped">
-				<thead>
-					<tr>
-						<th><?php esc_html_e( 'Tool', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Method', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Route', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Permission key', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Allowed for you (admin, not the AI user)', 'ai-site-connector' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach ( $tools as $t ) : ?>
-						<?php $allowed = AI_Site_Connector_REST_Controller::tool_permitted( $t ); ?>
-						<tr>
-							<td><strong><?php echo esc_html( $t['name'] ); ?></strong><br><span class="description"><?php echo esc_html( $t['description'] ); ?></span></td>
-							<td><code><?php echo esc_html( $t['method'] ); ?></code></td>
-							<td><code><?php echo esc_html( $base . $t['route'] ); ?></code></td>
-							<td><code><?php echo esc_html( $t['permission'] ); ?></code></td>
-							<td>
-								<?php echo wp_kses_post( self::status_badge( (bool) $allowed, __( 'Allowed', 'ai-site-connector' ), __( 'Denied', 'ai-site-connector' ) ) ); ?>
-								<br /><a href="<?php echo esc_url( self::tab_url( 'credentials', array( 'asc_op' => 'rest:' . $t['name'] ) ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check for an AI credential', 'ai-site-connector' ); ?></a>
-							</td>
-						</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
-		</div>
-
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Copy-paste Claude/Codex prompt', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet.', 'ai-site-connector' ); ?></p>
-			<pre class="asc-codeblock" data-copy>You can manage this WordPress site via its AI Site Connector REST API.
-
-Base URL: <?php echo esc_html( $base ); ?>
-
-Auth: HTTP Basic — header "Authorization: Basic base64(<?php echo esc_html( $user->user_login ); ?>:APPLICATION_PASSWORD)"
-
-Available tools (gated by per-tool whitelist in wp-admin → Tools → AI Site Connector → Permissions):
-<?php foreach ( $tools as $t ) :
-echo '  - ' . esc_html( $t['name'] ) . '  (' . esc_html( $t['method'] ) . ' ' . esc_html( $t['route'] ) . ")\n";
-endforeach; ?>
-
-Probe the connection first by calling: GET <?php echo esc_html( $base ); ?>/tools
-
-Do not commit the Application Password to git.</pre>
-			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
-		</div>
-		<?php
-	}
 
 	public static function handle_save_retention() {
 		if ( ! current_user_can( 'manage_options' ) ) {

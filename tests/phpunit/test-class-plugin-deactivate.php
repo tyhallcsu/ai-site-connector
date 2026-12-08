@@ -24,8 +24,10 @@ class PluginDeactivateTest extends TestCase {
 
 	public function test_deactivate_clears_webhook_drain_and_legacy_delivery_events(): void {
 		$body = $this->deactivate_body();
-		$this->assertStringContainsString( 'wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK )', $body );
-		$this->assertStringContainsString( 'wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK )', $body );
+		$this->assertStringContainsString( 'wp_unschedule_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK )', $body );
+		$this->assertStringContainsString( 'wp_unschedule_hook( AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK )', $body );
+		// wp_clear_scheduled_hook() without args misses events scheduled with args.
+		$this->assertStringNotContainsString( 'wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK )', $body );
 	}
 
 	public function test_webhook_events_are_cleared_after_the_deactivation_record(): void {

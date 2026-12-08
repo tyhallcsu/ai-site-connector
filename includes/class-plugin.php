@@ -256,9 +256,12 @@ class AI_Site_Connector_Plugin {
 		// recording plugin_deactivated can enqueue a webhook row and schedule
 		// a fresh drain. The queued rows stay in the option; the next
 		// enqueue after reactivation schedules a drain that delivers them.
+		// wp_unschedule_hook() removes every event for the hook whatever its
+		// args; wp_clear_scheduled_hook() without args would miss legacy
+		// per-row delivery events scheduled with array( $row_id ).
 		if ( class_exists( 'AI_Site_Connector_Audit_Webhook' ) ) {
-			wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK );
-			wp_clear_scheduled_hook( AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK );
+			wp_unschedule_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK );
+			wp_unschedule_hook( AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK );
 		}
 		flush_rewrite_rules();
 	}

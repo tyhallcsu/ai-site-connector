@@ -88,4 +88,36 @@ class ApiExplorerTest extends TestCase {
 			$this->code( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/ai-site-connector/v1/export/page/(?P<id>[\d]+)', false ) )
 		);
 	}
+
+	/**
+	 * SEC2-24: allowlist prefixes end at a path boundary, so the explorer
+	 * cannot proxy to a similarly named namespace or route.
+	 */
+	public function test_allowlist_prefixes_stop_at_a_path_boundary(): void {
+		$this->assertTrue( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/wp/v2/posts/12', false ) );
+		$this->assertTrue( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/ai-site-connector/v1', false ) );
+		$this->assertSame( 'asc_explorer_not_allowed', $this->code( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/wp/v2/posts-foo', false ) ) );
+		$this->assertSame( 'asc_explorer_not_allowed', $this->code( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/wp/v2/settingsx', false ) ) );
+		$this->assertSame( 'asc_explorer_not_allowed', $this->code( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/ai-site-connector/v1-pro/x', false ) ) );
+		$this->assertSame( 'asc_explorer_not_allowed', $this->code( \AI_Site_Connector_API_Explorer::check_request( 'GET', '/ai-site-connector-pro/v1/x', false ) ) );
+		$this->assertFalse( \AI_Site_Connector_API_Explorer::under_prefix( '/wp/v2/users/meta', '/wp/v2/users/me' ) );
+		$this->assertTrue( \AI_Site_Connector_API_Explorer::under_prefix( '/wp/v2/users/me', '/wp/v2/users/me/' ) );
+	}
+
+	/**
+	 * UX-29: a route's summary comes from the tools catalog (MCP title,
+	 * else the first sentence), never from an argument description.
+	 */
+	public function test_route_description_uses_the_catalog_summary(): void {
+		$catalog   = array(
+			array( 'route' => '/export/page/<id>', 'description' => 'Export one page. Long text.', 'mcp' => array( 'title' => 'Export page' ) ),
+			array( 'route' => '/redirects', 'method' => 'GET', 'description' => 'List redirects: every rule.', 'mcp' => null ),
+			array( 'route' => '/redirects', 'method' => 'POST', 'description' => 'Create a redirect. It is audited.' ),
+		);
+		$summaries = \AI_Site_Connector_API_Explorer::route_summaries( $catalog );
+		$this->assertSame( 'Export page', \AI_Site_Connector_API_Explorer::route_description( '/ai-site-connector/v1/export/page/(?P<id>\\d+)', $summaries ) );
+		$this->assertSame( 'List redirects / Create a redirect', \AI_Site_Connector_API_Explorer::route_description( '/ai-site-connector/v1/redirects', $summaries ) );
+		$this->assertSame( 'Posts: list or create', \AI_Site_Connector_API_Explorer::route_description( '/wp/v2/posts', $summaries ) );
+		$this->assertSame( '', \AI_Site_Connector_API_Explorer::route_description( '/ai-site-connector/v1/unknown', $summaries ) );
+	}
 }

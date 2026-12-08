@@ -280,3 +280,37 @@ asc_it(
 		asc_assert_same( 3, substr_count( $html, 'class="asc-nav-group"' ), 'expected three labelled tab groups' );
 	}
 );
+
+asc_it(
+	'admin ux: explorer route summaries come from the tools catalog, not an argument (UX-29)',
+	function () {
+		$rows = array();
+		foreach ( AI_Site_Connector_API_Explorer::discoverable_routes() as $row ) {
+			$rows[ $row['route'] ] = $row['description'];
+		}
+		asc_assert_same( 'Plugin health check', isset( $rows['/ai-site-connector/v1/health'] ) ? $rows['/ai-site-connector/v1/health'] : null, '/health summary' );
+		$page = '/ai-site-connector/v1/export/page/(?P<id>\d+)';
+		asc_assert( isset( $rows[ $page ] ) && '' !== $rows[ $page ], 'templated route has a catalog summary' );
+		$server = rest_get_server()->get_routes();
+		foreach ( $rows as $route => $description ) {
+			foreach ( isset( $server[ $route ] ) ? $server[ $route ] : array() as $handler ) {
+				foreach ( isset( $handler['args'] ) && is_array( $handler['args'] ) ? $handler['args'] : array() as $arg ) {
+					if ( ! empty( $arg['description'] ) && '' !== $description ) {
+						asc_assert( $arg['description'] !== $description, "{$route} shows an argument description as its summary" );
+					}
+				}
+			}
+		}
+	}
+);
+
+asc_it(
+	'admin ux: explorer allowlist stops at a path boundary (SEC2-24)',
+	function () {
+		foreach ( array( '/wp/v2/posts-foo', '/ai-site-connector-pro/v1/x', '/ai-site-connector/v1-pro/x' ) as $route ) {
+			$check = AI_Site_Connector_API_Explorer::check_request( 'GET', $route, false );
+			asc_assert( is_wp_error( $check ) && 'asc_explorer_not_allowed' === $check->get_error_code(), "{$route} must not be dispatched" );
+		}
+		asc_assert_same( true, AI_Site_Connector_API_Explorer::check_request( 'GET', '/wp/v2/posts/1', false ), 'child route still allowed' );
+	}
+);

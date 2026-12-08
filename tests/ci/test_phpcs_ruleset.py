@@ -6,7 +6,6 @@ dependencies, so CI runs it in the coding-standards job; elsewhere it skips.
 
 from pathlib import Path
 import subprocess
-import tempfile
 import unittest
 
 
@@ -36,17 +35,12 @@ function ascFixtureCamel() {
 @unittest.skipUnless(PHPCS.exists(), "composer install required")
 class PhpcsRulesetTest(unittest.TestCase):
     def sniffs(self, code):
-        scratch = ROOT / ".tmp"
-        scratch.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=scratch) as temp:
-            fixture = Path(temp) / "class-fixture.php"
-            fixture.write_text(code)
-            result = subprocess.run(
-                [str(PHPCS), "--standard=" + str(ROOT / "phpcs.xml.dist"), "--report=emacs",
-                 "-s", "-q", "--no-cache", str(fixture)],
-                text=True, capture_output=True, cwd=ROOT,
-            )
-        return result
+        # stdin with a virtual includes/ path: plugin code, no scratch file.
+        return subprocess.run(
+            [str(PHPCS), "--standard=" + str(ROOT / "phpcs.xml.dist"), "--report=emacs",
+             "-s", "-q", "--no-cache", "--stdin-path=" + str(ROOT / "includes/class-qa11-fixture.php"), "-"],
+            input=code, text=True, capture_output=True, cwd=ROOT,
+        )
 
     def test_wpdb_misuse_and_raw_php_io_are_flagged(self):
         result = self.sniffs(FIXTURE)

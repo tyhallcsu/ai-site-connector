@@ -110,6 +110,14 @@ When an authorised agent uses the media sideload tool (off by default), the plug
 
 The plugin also sends HTTP requests to your own site (the REST reachability check and the Connection Test sign-in check). Nothing in those requests goes to a third party.
 
+== Screenshots ==
+
+1. Overview: HTTPS, REST API and Application Password status for the site.
+2. Credentials: create, scope and revoke Application Passwords for AI users.
+3. Permissions: turn tool permissions on or off and switch on read-only mode.
+4. Audit Log: filter and export what AI clients did.
+5. Connection Test: check the connection and see which tools are allowed.
+
 == Changelog ==
 = 0.16.1 =
 * New: an "MCP (all tools)" REST scope preset on the Credentials tab, so a password limited to MCP use can call every MCP tool and resource.

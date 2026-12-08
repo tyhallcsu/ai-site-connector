@@ -1882,6 +1882,13 @@ class AI_Site_Connector_REST_Controller {
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'route_content_snapshots' ),
 				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
+				'args'                => array(
+					'id' => array(
+						'type'        => 'integer',
+						'required'    => true,
+						'description' => 'Post ID.',
+					),
+				),
 			)
 		);
 

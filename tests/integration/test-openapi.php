@@ -99,3 +99,34 @@ asc_it(
 		asc_assert_same( 'integer', $snap['id']['type'], 'numeric path variable type' );
 	}
 );
+
+asc_it(
+	'openapi: /mcp documents its JSON-RPC body and arg limits are copied (API-16)',
+	function () {
+		$doc    = AI_Site_Connector_OpenAPI::generate();
+		$mcp    = $doc['paths']['/mcp']['post'];
+		$schema = $mcp['requestBody']['content']['application/json']['schema'];
+		asc_assert_same( array( 'jsonrpc', 'method' ), $schema['required'], 'JSON-RPC required members' );
+		asc_assert( isset( $mcp['responses']['202'] ), '/mcp: no 202 response' );
+		asc_assert( ! isset( $doc['paths']['/mcp']['get']['requestBody'] ), 'GET /mcp has no body' );
+
+		$search = $doc['paths']['/content/search-replace']['post']['requestBody']['content']['application/json']['schema']['properties'];
+		asc_assert_same( AI_Site_Connector_Content_Search_Replace::MIN_SEARCH, $search['search']['minLength'], 'minLength' );
+		asc_assert_same( AI_Site_Connector_Content_Search_Replace::MAX_STRING, $search['search']['maxLength'], 'maxLength' );
+		asc_assert_same( AI_Site_Connector_Content_Search_Replace::MAX_LIMIT, $search['limit']['maximum'], 'maximum' );
+		$rollback = $doc['paths']['/content/rollback']['post']['requestBody']['content']['application/json']['schema']['properties'];
+		asc_assert( isset( $rollback['snapshot_id']['pattern'] ), 'snapshot_id pattern' );
+	}
+);
+
+asc_it(
+	'openapi: the snapshots route declares id as an integer argument (API-36)',
+	function () {
+		$routes = rest_get_server()->get_routes();
+		$route  = $routes[ '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/content/snapshots/(?P<id>\\d+)' ];
+		asc_assert_same( 'integer', $route[0]['args']['id']['type'], 'declared route arg' );
+		$params = array_column( AI_Site_Connector_OpenAPI::generate()['paths']['/content/snapshots/{id}']['get']['parameters'], null, 'name' );
+		asc_assert_same( 'integer', $params['id']['schema']['type'], 'path parameter type' );
+		asc_assert_same( 'Post ID.', $params['id']['description'], 'path parameter description' );
+	}
+);

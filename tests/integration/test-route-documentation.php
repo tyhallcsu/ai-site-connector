@@ -33,7 +33,7 @@ function asc_it_route_documentation_missing( $spec ) {
 	sort( $registered );
 	asc_assert( count( $registered ) > 20, 'registered operation inventory is unexpectedly empty' );
 
-	$documented = array( 'OpenAPI' => array(), 'README' => array(), 'route docblock' => array() );
+	$documented = array( 'OpenAPI' => array(), 'README' => array(), 'FEATURES' => array(), 'route docblock' => array() );
 	foreach ( $spec['paths'] as $path => $operations ) {
 		foreach ( $operations as $method => $operation ) {
 			$documented['OpenAPI'][] = strtoupper( $method ) . ' ' . $path;
@@ -44,6 +44,11 @@ function asc_it_route_documentation_missing( $spec ) {
 	preg_match_all( '/^\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`\s*\|/m', $readme, $rows, PREG_SET_ORDER );
 	foreach ( $rows as $row ) {
 		$documented['README'][] = $row[1] . ' ' . asc_it_documented_route_path( $row[2] );
+	}
+	// The generated parity matrix and "other routes" table (API-38).
+	preg_match_all( '/^\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`\s*\|/m', file_get_contents( $root . '/docs/FEATURES.md' ), $rows, PREG_SET_ORDER );
+	foreach ( $rows as $row ) {
+		$documented['FEATURES'][] = $row[1] . ' ' . asc_it_documented_route_path( $row[2] );
 	}
 	$source = file_get_contents( $root . '/includes/class-rest-controller.php' );
 	preg_match( '#/\*\*(.*?)\*/#s', $source, $docblock );
@@ -90,6 +95,7 @@ asc_it(
 			$missing  = asc_it_route_documentation_missing( $spec );
 			asc_assert_same( array(), $missing['OpenAPI'], 'live OpenAPI did not include the new operation' );
 			asc_assert_same( $expected, $missing['README'], 'README drift escaped detection' );
+			asc_assert_same( $expected, $missing['FEATURES'], 'FEATURES.md drift escaped detection' );
 			asc_assert_same( $expected, $missing['route docblock'], 'docblock drift escaped detection' );
 			unset( $spec['paths']['/asc-it-undocumented/{id}']['post'] );
 			$missing = asc_it_route_documentation_missing( $spec );

@@ -644,14 +644,29 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
 | [Connection guide](docs/CLAUDE_CONNECTION_GUIDE.md) | Authentication, identity checks, capabilities, and operating boundaries |
 | [Task cookbook](docs/COOKBOOK.md) | curl and Python examples for everyday content work |
 | [Agent bootstrap prompt](examples/agent-bootstrap-prompt.md) | A reusable onboarding template with placeholder credentials |
-| [Feature reference](docs/FEATURES.md) | Detailed feature descriptions originally written for v0.2.0; use this README's endpoint tables and current source for newer behavior |
+| [Feature reference](docs/FEATURES.md) | REST, MCP and WP-CLI parity matrix, tool permissions and tool descriptions, generated from the code |
 | [Discovery](docs/DISCOVERY.md) | Machine-readable site discovery and schema |
 | [Security model](docs/SECURITY_MODEL.md) · [Security policy](SECURITY.md) | Trust boundaries and private vulnerability reporting |
 | [Changelog](CHANGELOG.md) · [Releases](https://github.com/tyhallcsu/ai-site-connector/releases) | Version history and installable ZIPs |
 | [Testing checklist](TESTING_CHECKLIST.md) · [Runtime testing](docs/RUNTIME_TESTING_REQUIRED.md) | Manual verification and live WordPress testing requirements |
 | [Release checklist](docs/RELEASE_CHECKLIST.md) | Maintainer packaging, release checks and withdrawing a broken release |
+| [Hosting limits](docs/HOSTING_LIMITS.md) | Timeouts, scan budgets and filters for large sites |
+| [Error codes](docs/ERROR_CODES.md) | Stable error aliases clients can branch on |
+| [Contributing](CONTRIBUTING.md) | Conventions, test layers and local checks |
 | [Recovery](docs/RECOVERY.md) | Putting a previous version back over SFTP or WP-CLI when the plugin cannot load |
 | [Issues](https://github.com/tyhallcsu/ai-site-connector/issues) | Bugs and feature requests; never include a real connection pack |
+
+## Contributing and test layout
+
+| Path | What it holds |
+| --- | --- |
+| `includes/` | Plugin classes; behaviour shared by REST, MCP and WP-CLI lives in service classes |
+| `tests/phpunit/` | Unit tests with WP_Mock (`composer test`) |
+| `tests/integration/`, `tests/multisite/` | Tests against a real WordPress install (run in CI) |
+| `tests/*.sh` | Runtime, package, upgrade and security smoke checks |
+| `bin/` | Release builds and generators, e.g. `php bin/generate-features-doc.php` |
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for which layer to use and the checks to run before a pull request.
 
 ## Brand assets
 

@@ -94,6 +94,10 @@ jobs:
       - name: Run WordPress coding standards
         run: composer phpcs
 
+      # docs/FEATURES.md must match the tool catalog (API-38).
+      - name: Feature reference is current
+        run: php bin/generate-features-doc.php --check
+
       # QA-11: the ruleset must keep flagging $wpdb misuse and raw PHP I/O.
       # Needs vendor/, so it runs here rather than with the other CI helpers.
       - name: PHPCS ruleset regression test

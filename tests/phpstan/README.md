@@ -12,20 +12,22 @@ The WordPress extension supplies core declarations and dynamic return types;
 WP-CLI declarations are loaded separately. The bootstrap only defines path
 constants normally calculated by WordPress, so analysis never boots a site.
 
-`baseline.neon` records 83 existing findings at adoption. Many are defensive
-compatibility checks that look redundant against current WordPress stubs;
-others need follow-up investigation (including an undefined admin-page
-variable and array-shape mismatches in content updates and usage tracking).
-This is a gate against additional findings, not a claim that all existing
-code is free of type issues. Merging main after #180, #182, #185, #186 and
-#188 added 15 findings from code that landed while this gate was in review,
-mostly defensive type checks on filter and callback inputs in the permission,
-URL guard, updater and MCP handlers. Merging main after #187 removed two
-LiteSpeed entries (the adapter now uses is_callable()) and added 10 findings:
-the W3TC flush callables and the guarded Breeze, Solid Security and
-SiteGround Security static calls, whose plugin classes are not available to
-the analyzer. Declaring stubs for them makes the runtime guards report as
-always true, so they stay in the baseline. The baseline now records 107.
+`baseline.neon` records the findings accepted when the gate was adopted or
+when code landed while it was in review. To count them:
+
+```bash
+awk '$1 == "count:" { total += $2 } END { print total }' tests/phpstan/baseline.neon
+```
+
+Many are defensive compatibility checks that look redundant against current
+WordPress stubs (type checks on filter and callback inputs); others need
+follow-up investigation (including an undefined admin-page variable and
+array-shape mismatches in content updates and usage tracking). The W3TC flush
+callables and the guarded Breeze, Solid Security and SiteGround Security
+static calls stay in the baseline because those plugin classes are not
+available to the analyzer, and declaring stubs for them makes the runtime
+guards report as always true. This is a gate against additional findings, not
+a claim that all existing code is free of type issues.
 Every baseline entry matches an exact message, file, and count. Resolved or changed entries fail the check until removed.
 
 The scoped level-6 pass reuses this baseline without adding suppressions.

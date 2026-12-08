@@ -16,8 +16,10 @@
  * wp-config.php constant opts in every site. Sites without opt-in retain data.
  *
  * A wipe also removes the pre-update plugin backups under
- * wp-content/upgrade-backups/ai-site-connector (network-wide, so only with the
- * constant on multisite).
+ * wp-content/upgrade-backups/ai-site-connector and the per-password usage
+ * counters in user meta (both network-wide, so only with the constant on
+ * multisite), plus each opted-in site's legacy export JSON files under
+ * uploads/ai-site-connector/exports.
  *
  * Even when opted in, this script intentionally does NOT delete:
  *   - The dedicated AI user (may own content; deletion is the operator's call)
@@ -115,9 +117,38 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 		wp_clear_scheduled_hook( $ai_site_connector_hook );
 	}
 
-	// 5. Clear any flash transients we may have left behind.
-	foreach ( get_users( array( 'fields' => array( 'ID' ) ) ) as $ai_site_connector_user ) {
-		delete_transient( 'ai_site_connector_flash_' . (int) $ai_site_connector_user->ID );
+	// 5. Clear any flash transients we may have left behind: one query, not a
+	// get_users() walk over every member of a large site (COMPAT-08). Flash
+	// notices live 60 seconds, so object-cache copies expire on their own.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_ai_site_connector_flash_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_flash_' ) . '%' ) );
+
+	// 6. Export JSON files written to this site's uploads by 0.16.0 and
+	// earlier (SEC2-20). They hold private post titles and stay publicly
+	// reachable. Only the files the plugin wrote are removed; symbolic links
+	// are unlinked, never followed.
+	$ai_site_connector_uploads = function_exists( 'wp_upload_dir' ) ? wp_upload_dir( null, false ) : array();
+	if ( ! empty( $ai_site_connector_uploads['basedir'] ) && empty( $ai_site_connector_uploads['error'] ) ) {
+		$ai_site_connector_parent  = rtrim( (string) $ai_site_connector_uploads['basedir'], '/\\' ) . '/ai-site-connector';
+		$ai_site_connector_exports = $ai_site_connector_parent . '/exports';
+		if ( is_link( $ai_site_connector_exports ) ) {
+			@unlink( $ai_site_connector_exports ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink
+		} elseif ( is_dir( $ai_site_connector_exports ) ) {
+			foreach ( (array) scandir( $ai_site_connector_exports ) as $ai_site_connector_file ) {
+				$ai_site_connector_file = (string) $ai_site_connector_file;
+				if ( '.htaccess' === $ai_site_connector_file || 'index.html' === $ai_site_connector_file
+					|| preg_match( '/^(media-manifest|recent-changes|site-manifest)-[0-9]{8}-[0-9]{6}\.json$/', $ai_site_connector_file ) ) {
+					$ai_site_connector_path = $ai_site_connector_exports . '/' . $ai_site_connector_file;
+					if ( is_link( $ai_site_connector_path ) || is_file( $ai_site_connector_path ) ) {
+						@unlink( $ai_site_connector_path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink
+					}
+				}
+			}
+			@rmdir( $ai_site_connector_exports ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Fails, as intended, if other files remain.
+		}
+		if ( is_dir( $ai_site_connector_parent ) && ! is_link( $ai_site_connector_parent ) ) {
+			@rmdir( $ai_site_connector_parent ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Only when empty.
+		}
 	}
 
 	return true;
@@ -155,6 +186,43 @@ if ( is_multisite() ) {
 if ( $ai_site_connector_wipe_all ) {
 	delete_site_transient( 'ai_site_connector_openapi_cache' ); // Network-wide copy written before 0.12.5.
 	delete_site_transient( 'ai_site_connector_remote_release' );
+
+	// Per-password usage counters and reminder flags (COMPAT-09). User meta
+	// is network-wide, so only a global wipe (or the opted-in single site)
+	// clears it. Scopes, IP allowlists and expiry stay: they restrict the
+	// Application Passwords that uninstall preserves, and removing them would
+	// silently widen those credentials if the plugin is installed again.
+	// Rows are read in bounded batches, never all at once.
+	global $wpdb;
+	$ai_site_connector_meta_id = 0;
+	do {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ai_site_connector_rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT umeta_id, user_id, meta_value FROM {$wpdb->usermeta} WHERE meta_key = %s AND umeta_id > %d ORDER BY umeta_id ASC LIMIT 200", 'ai_site_connector_app_password_extras', $ai_site_connector_meta_id ) );
+		foreach ( $ai_site_connector_rows as $ai_site_connector_row ) {
+			$ai_site_connector_meta_id = (int) $ai_site_connector_row->umeta_id;
+			$ai_site_connector_extras  = maybe_unserialize( $ai_site_connector_row->meta_value );
+			if ( ! is_array( $ai_site_connector_extras ) ) {
+				continue;
+			}
+			$ai_site_connector_changed = false;
+			foreach ( $ai_site_connector_extras as $ai_site_connector_uuid => $ai_site_connector_entry ) {
+				if ( ! is_array( $ai_site_connector_entry ) ) {
+					continue;
+				}
+				foreach ( array( 'usage_counters', 'reminder_sent' ) as $ai_site_connector_field ) {
+					if ( array_key_exists( $ai_site_connector_field, $ai_site_connector_entry ) ) {
+						unset( $ai_site_connector_extras[ $ai_site_connector_uuid ][ $ai_site_connector_field ] );
+						$ai_site_connector_changed = true;
+					}
+				}
+			}
+			if ( $ai_site_connector_changed ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update( $wpdb->usermeta, array( 'meta_value' => maybe_serialize( $ai_site_connector_extras ) ), array( 'umeta_id' => $ai_site_connector_meta_id ) );
+				wp_cache_delete( (int) $ai_site_connector_row->user_id, 'user_meta' );
+			}
+		}
+	} while ( 200 === count( $ai_site_connector_rows ) );
 
 	// Pre-update plugin backups (OPS-06): old copies of the plugin code. They
 	// belong to the network, so only a global wipe (or the opted-in single
@@ -199,5 +267,13 @@ unset(
 	$ai_site_connector_item,
 	$ai_site_connector_path,
 	$ai_site_connector_parent,
-	$ai_site_connector_left
+	$ai_site_connector_left,
+	$ai_site_connector_meta_id,
+	$ai_site_connector_rows,
+	$ai_site_connector_row,
+	$ai_site_connector_extras,
+	$ai_site_connector_changed,
+	$ai_site_connector_uuid,
+	$ai_site_connector_entry,
+	$ai_site_connector_field
 );

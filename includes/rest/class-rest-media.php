@@ -1,0 +1,341 @@
+<?php
+/**
+ * Media routes: sideload, inline upload, metadata updates, the media audit
+ * and duplicate scan.
+ *
+ * Route group of AI_Site_Connector_REST_Controller (QAL-10). The facade registers
+ * this group from register_routes() in the original order and keeps a
+ * delegating wrapper for every public method; permission callbacks stay
+ * on the facade's shared auth_* helpers.
+ *
+ * @package AI_Site_Connector
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class AI_Site_Connector_REST_Media {
+
+	/**
+	 * Register this group's routes (called by AI_Site_Connector_REST_Controller::register_routes()).
+	 */
+	public static function register_upload_routes() {
+		$ns = AI_SITE_CONNECTOR_REST_NAMESPACE;
+
+		register_rest_route(
+			$ns,
+			'/media/sideload',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_media_sideload' ),
+				'permission_callback' => array( 'AI_Site_Connector_REST_Controller', 'auth_upload' ),
+				'args'                => array(
+					'url'                => array( 'type' => 'string', 'required' => true, 'sanitize_callback' => 'esc_url_raw' ),
+					'title'              => array( 'type' => 'string' ),
+					'alt_text'           => array( 'type' => 'string' ),
+					'caption'            => array( 'type' => 'string' ),
+					'description'        => array( 'type' => 'string' ),
+					'post_id'            => array( 'type' => 'integer', 'default' => 0 ),
+					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
+					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
+					'filename_override'  => array( 'type' => 'string' ),
+					'idempotency_key'    => array(
+						'type'        => 'string',
+						'maxLength'   => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						'description' => 'Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result.',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/media/upload',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_media_upload_inline' ),
+				'permission_callback' => array( 'AI_Site_Connector_REST_Controller', 'auth_upload' ),
+				'args'                => array(
+					'data'               => array( 'type' => 'string', 'required' => true ),
+					'filename'           => array( 'type' => 'string', 'required' => true ),
+					'title'              => array( 'type' => 'string' ),
+					'alt_text'           => array( 'type' => 'string' ),
+					'caption'            => array( 'type' => 'string' ),
+					'description'        => array( 'type' => 'string' ),
+					'post_id'            => array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 ),
+					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
+					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/media/metadata',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'route_media_metadata' ),
+				'permission_callback' => array( 'AI_Site_Connector_REST_Controller', 'auth_upload' ),
+				'args'                => array(
+					'items'         => array(
+						'type'        => 'array',
+						'maxItems'    => AI_Site_Connector_Media::METADATA_MAX_ITEMS,
+						'items'       => array( 'type' => 'object' ),
+						'description' => 'Attachments to update: [{attachment_id, alt_text?, title?, caption?, description?}].',
+					),
+					'attachment_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+					'alt_text'      => array( 'type' => 'string' ),
+					'title'         => array( 'type' => 'string' ),
+					'caption'       => array( 'type' => 'string' ),
+					'description'   => array( 'type' => 'string' ),
+					'dry_run'       => array( 'type' => 'boolean', 'default' => true ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Register this group's routes (called by AI_Site_Connector_REST_Controller::register_routes()).
+	 */
+	public static function register_audit_routes() {
+		$ns = AI_SITE_CONNECTOR_REST_NAMESPACE;
+
+		register_rest_route(
+			$ns,
+			'/media/audit',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'route_media_audit' ),
+				'permission_callback' => array( 'AI_Site_Connector_REST_Controller', 'auth_upload' ),
+				'args'                => AI_Site_Connector_REST_Controller::paging_args( AI_Site_Connector_Media_Audit::DEFAULT_LIMIT, AI_Site_Connector_Media_Audit::MAX_LIMIT ) + array(
+					'mime'          => array(
+						'type'    => 'string',
+						'enum'    => array( 'image', 'all' ),
+						'default' => 'image',
+					),
+					'only_issues'   => array(
+						'type'    => 'boolean',
+						'default' => true,
+					),
+					'max_dimension' => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'description' => 'Flag images wider or taller than this (px). Default: the big_image_size_threshold (2560). 0 disables.',
+					),
+					'max_bytes'     => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'description' => 'Flag images larger than this many bytes. Default 1048576. 0 disables.',
+					),
+					'issue'           => array(
+						'type'        => 'string',
+						'enum'        => array_merge( array( '' ), AI_Site_Connector_Media_Audit::ISSUES ),
+						'default'     => '',
+						'description' => 'Only return items with this issue code (summary still counts every issue).',
+					),
+					'include_context' => array(
+						'type'        => 'boolean',
+						'default'     => false,
+						'description' => 'Add alt_context (image URLs, parent post, text around the image) to missing_alt items, for writing alt text.',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/media/duplicates',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'route_media_duplicates' ),
+				'permission_callback' => array( 'AI_Site_Connector_REST_Controller', 'auth_upload' ),
+				'args'                => array(
+					'max_scan'       => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => AI_Site_Connector_Media_Audit::DUP_MAX_SCAN,
+						'default' => AI_Site_Connector_Media_Audit::DUP_DEFAULT_SCAN,
+					),
+					'scan_id'        => array(
+						'type'        => 'string',
+						'pattern'     => '^([0-9]{14}-[A-Za-z0-9]{8}-u[0-9]+)?$',
+						'default'     => '',
+						'description' => 'Continue a scan; omit to start one. Repeat until complete is true.',
+					),
+					'after_id'       => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'default'     => 0,
+						'description' => 'No longer supported (scans are library-wide); use scan_id.',
+					),
+					'max_file_bytes' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => AI_Site_Connector_Media_Audit::DUP_MAX_FILE_BYTES,
+						'default' => AI_Site_Connector_Media_Audit::DUP_MAX_FILE_BYTES,
+					),
+				),
+			)
+		);
+	}
+
+	public static function route_media_sideload( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$args = array(
+			'url'                => (string) $request->get_param( 'url' ),
+			'title'              => (string) $request->get_param( 'title' ),
+			'alt_text'           => (string) $request->get_param( 'alt_text' ),
+			'caption'            => (string) $request->get_param( 'caption' ),
+			'description'        => (string) $request->get_param( 'description' ),
+			'post_id'            => (int) $request->get_param( 'post_id' ),
+			'set_featured_image' => (bool) $request->get_param( 'set_featured_image' ),
+			'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
+			'filename_override'  => (string) $request->get_param( 'filename_override' ),
+		);
+		// Client retries must not download the file twice (FEAT-23).
+		$key = (string) $request->get_header( 'idempotency_key' );
+		if ( '' === $key && null !== $request->get_param( 'idempotency_key' ) ) {
+			$key = (string) $request->get_param( 'idempotency_key' );
+		}
+		$res = AI_Site_Connector_Idempotency::run(
+			'rest:media_sideload',
+			$key,
+			$args,
+			function () use ( $args ) {
+				return AI_Site_Connector_Media::sideload( $args );
+			}
+		);
+		if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true ) ) {
+			// Nothing was attempted: not a failed upload.
+			return $res;
+		}
+		if ( is_wp_error( $res ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'media_upload_failed',
+				array(
+					'tool'    => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+					'summary' => 'Media sideload failed: ' . $res->get_error_message(),
+					'meta'    => array( 'source_host' => (string) wp_parse_url( $args['url'], PHP_URL_HOST ) ),
+				)
+			);
+			return $res;
+		}
+		$response = rest_ensure_response( $res );
+		if ( AI_Site_Connector_Idempotency::last_replayed() ) {
+			$response->header( 'Idempotent-Replayed', 'true' );
+		}
+		return $response;
+	}
+
+	public static function route_media_upload_inline( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$res = AI_Site_Connector_Media::upload_inline(
+			array(
+				'data'               => (string) $request->get_param( 'data' ),
+				'filename'           => (string) $request->get_param( 'filename' ),
+				'title'              => (string) $request->get_param( 'title' ),
+				'alt_text'           => (string) $request->get_param( 'alt_text' ),
+				'caption'            => (string) $request->get_param( 'caption' ),
+				'description'        => (string) $request->get_param( 'description' ),
+				'post_id'            => (int) $request->get_param( 'post_id' ),
+				'set_featured_image' => (bool) $request->get_param( 'set_featured_image' ),
+				'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
+			)
+		);
+		if ( is_wp_error( $res ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'media_upload_failed',
+				array(
+					'tool'    => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+					'summary' => 'Inline media upload failed: ' . $res->get_error_message(),
+					'meta'    => array( 'source' => 'inline' ),
+				)
+			);
+			return $res;
+		}
+		return rest_ensure_response( $res );
+	}
+
+	public static function route_media_metadata( WP_REST_Request $request ) {
+		// The tool permission for real writes is enforced inside the service,
+		// so dry runs stay available to anyone who can upload files.
+		$res = AI_Site_Connector_Media::update_metadata(
+			array(
+				'items'   => self::media_metadata_items( $request->get_params() ),
+				'dry_run' => (bool) $request->get_param( 'dry_run' ),
+			)
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	/**
+	 * The items of a media metadata update: the items list, or one item
+	 * built from attachment_id plus top-level fields.
+	 *
+	 * @param array $params Request parameters.
+	 * @return array
+	 */
+	public static function media_metadata_items( array $params ) {
+		if ( ! empty( $params['items'] ) && is_array( $params['items'] ) ) {
+			return array_values( $params['items'] );
+		}
+		if ( empty( $params['attachment_id'] ) ) {
+			return array();
+		}
+		$item = array( 'attachment_id' => (int) $params['attachment_id'] );
+		foreach ( AI_Site_Connector_Media::METADATA_FIELDS as $field ) {
+			if ( isset( $params[ $field ] ) ) {
+				$item[ $field ] = $params[ $field ];
+			}
+		}
+		return array( $item );
+	}
+
+	public static function route_media_audit( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$args = array(
+			'limit'       => (int) $request->get_param( 'limit' ),
+			'offset'      => (int) $request->get_param( 'offset' ),
+			'after_id'    => (int) $request->get_param( 'after_id' ),
+			'mime'        => (string) $request->get_param( 'mime' ),
+			'only_issues'     => (bool) $request->get_param( 'only_issues' ),
+			'issue'           => (string) $request->get_param( 'issue' ),
+			'include_context' => (bool) $request->get_param( 'include_context' ),
+		);
+		foreach ( array( 'max_dimension', 'max_bytes' ) as $k ) {
+			if ( null !== $request->get_param( $k ) ) {
+				$args[ $k ] = (int) $request->get_param( $k );
+			}
+		}
+		$res = AI_Site_Connector_Media_Audit::audit( $args );
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	public static function route_media_duplicates( WP_REST_Request $request ) {
+		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
+		$res = AI_Site_Connector_Media_Audit::duplicates(
+			array(
+				'scan_id'        => (string) $request->get_param( 'scan_id' ),
+				'max_scan'       => (int) $request->get_param( 'max_scan' ),
+				'after_id'       => (int) $request->get_param( 'after_id' ),
+				'max_file_bytes' => (int) $request->get_param( 'max_file_bytes' ),
+			)
+		);
+		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+}

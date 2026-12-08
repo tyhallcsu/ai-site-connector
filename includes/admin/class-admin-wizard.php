@@ -1,0 +1,128 @@
+<?php
+/**
+ * Setup Wizard tab: create a dedicated AI user.
+ *
+ * Tab renderer of AI_Site_Connector_Admin_Page (QAL-11). The facade keeps
+ * a delegating wrapper for every public method; shared helpers (nonce
+ * fields, flash notices, tab URLs) stay on the facade.
+ *
+ * @package AI_Site_Connector
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class AI_Site_Connector_Admin_Wizard {
+
+	public static function handle_create_user() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
+		}
+		check_admin_referer( 'ai_site_connector_create_user', AI_Site_Connector_Admin_Page::NONCE_FIELD );
+
+		$username = isset( $_POST['ai_username'] ) ? sanitize_user( wp_unslash( $_POST['ai_username'] ), true ) : '';
+		$email    = isset( $_POST['ai_email'] ) ? sanitize_email( wp_unslash( $_POST['ai_email'] ) ) : '';
+		$role     = isset( $_POST['ai_role'] ) ? sanitize_key( wp_unslash( $_POST['ai_role'] ) ) : AI_SITE_CONNECTOR_OPERATOR_ROLE;
+		$display  = isset( $_POST['ai_display'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_display'] ) ) : 'AI Agent';
+		$confirm  = isset( $_POST['ai_admin_confirm'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['ai_admin_confirm'] ) ) ) : '';
+
+		if ( 'administrator' === $role && AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE !== $confirm ) {
+			AI_Site_Connector_Admin_Page::flash_public(
+				sprintf(
+					/* translators: %s: required confirmation phrase */
+					__( 'Administrator role refused. Type the exact phrase "%s" in the confirmation field to proceed.', 'ai-site-connector' ),
+					AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE
+				),
+				'error'
+			);
+			AI_Site_Connector_Audit_Log::record(
+				'ai_user_admin_refused',
+				array(
+					'message' => sprintf( 'Refused to create AI user with Administrator role for username "%s" — typed confirmation missing or wrong.', $username ),
+				)
+			);
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
+		}
+
+		$result = AI_Site_Connector_User_Manager::create_user(
+			array(
+				'username' => $username,
+				'email'    => $email,
+				'role'     => $role,
+				'display'  => $display,
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			AI_Site_Connector_Admin_Page::flash_public( $result->get_error_message(), 'error' );
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
+		}
+		$message = sprintf(
+			/* translators: 1: AI username, 2: WordPress user ID. */
+			__( 'AI user "%1$s" (id=%2$d) created. Next, generate an Application Password for it below.', 'ai-site-connector' ),
+			$username,
+			$result
+		);
+		AI_Site_Connector_Admin_Page::flash_public( $message, 'success' );
+		// Land on Credentials with the new user already chosen (UX-16).
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials', array( 'ai_user' => (int) $result ) );
+	}
+
+	public static function render_wizard() {
+		$roles         = AI_Site_Connector_User_Manager::allowed_roles();
+		$suggested     = AI_Site_Connector_User_Manager::suggest_username( 'ai-agent' );
+		$email_example = AI_Site_Connector_User_Manager::suggest_email( $suggested, (string) get_option( 'admin_email', '' ) );
+		?>
+		<div class="asc-card">
+			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
+			<p><?php esc_html_e( 'Application Passwords inherit the user\'s permissions. We recommend "AI Site Operator" for least privilege. Avoid Administrator unless absolutely required.', 'ai-site-connector' ); ?></p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_create_user' ); ?>
+				<input type="hidden" name="action" value="ai_site_connector_create_user" />
+				<table class="form-table">
+					<tr><th><label for="ai_username"><?php esc_html_e( 'Username', 'ai-site-connector' ); ?></label></th>
+						<td>
+							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $suggested ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help" />
+							<p class="description" id="ai_username_help"><?php esc_html_e( 'Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ); ?></p>
+						</td></tr>
+					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>
+						<td>
+							<input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" />
+							<p class="description" id="ai_email_help">
+								<?php esc_html_e( 'Required: WordPress gives every user a unique email. It receives the expiry reminders for this user\'s Application Passwords and any password-reset email, so use an inbox you read.', 'ai-site-connector' ); ?>
+								<?php if ( '' !== $email_example ) : ?>
+									<?php
+									/* translators: %s: example email address. */
+									echo esc_html( sprintf( __( 'A tagged copy of your own address, such as %s, usually works.', 'ai-site-connector' ), $email_example ) );
+									?>
+								<?php endif; ?>
+							</p>
+						</td></tr>
+					<tr><th><label for="ai_display"><?php esc_html_e( 'Display name', 'ai-site-connector' ); ?></label></th>
+						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" /></td></tr>
+					<tr><th><label for="ai_role"><?php esc_html_e( 'Role', 'ai-site-connector' ); ?></label></th>
+						<td>
+							<select id="ai_role" name="ai_role" data-asc-role>
+								<?php foreach ( $roles as $slug => $label ) : ?>
+									<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $slug, AI_SITE_CONNECTOR_OPERATOR_ROLE ); ?>><?php echo esc_html( $label ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
+						</td></tr>
+					<tr id="asc-admin-warn-row" class="asc-admin-warn-row" hidden>
+						<th><label for="ai_admin_confirm" class="asc-danger-label"><?php esc_html_e( 'Confirm Administrator', 'ai-site-connector' ); ?></label></th>
+						<td>
+							<div class="notice notice-error inline asc-admin-warn-notice"><p><strong><?php esc_html_e( 'DANGER:', 'ai-site-connector' ); ?></strong> <?php esc_html_e( 'Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.', 'ai-site-connector' ); ?></p></div>
+							<p><?php
+								/* translators: %s: required confirmation phrase */
+								echo esc_html( sprintf( __( 'To proceed, type the exact phrase below into this field: %s', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ) );
+							?></p>
+							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" />
+						</td></tr>
+				</table>
+				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Create AI user', 'ai-site-connector' ); ?></button></p>
+			</form>
+		</div>
+		<?php
+	}
+}

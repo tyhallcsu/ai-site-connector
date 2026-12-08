@@ -106,7 +106,7 @@ class AI_Site_Connector_Backup_Manager {
 				array( 'message' => sprintf(
 					/* translators: %s: plugin source path. */
 					__( 'Plugin source directory missing at %s; skipped pre-update backup.', 'ai-site-connector' ),
-					$src
+					self::display_path( $src )
 				) )
 			);
 			return $return;
@@ -209,7 +209,7 @@ class AI_Site_Connector_Backup_Manager {
 				/* translators: 1: version, 2: backup path. */
 				__( 'Pre-update backup created for v%1$s at %2$s', 'ai-site-connector' ),
 				$version,
-				$dest
+				self::display_path( $dest )
 			) )
 		);
 		return true;
@@ -588,14 +588,14 @@ class AI_Site_Connector_Backup_Manager {
 		if ( ! $swapped ) {
 			$fs->delete( $staged, true );
 			if ( ! $restored ) {
+				/* translators: 1: path of the original plugin copy, 2: plugin directory. */
+				$restore = __( 'Rollback aborted, and the original plugin could not be moved back automatically. Move %1$s to %2$s to restore it.', 'ai-site-connector' );
+				// The admin sees absolute paths to recover by hand; the audit
+				// row (forwarded to webhooks) gets content-relative ones (OPS-22).
 				return self::rollback_failed(
 					$to_version,
-					sprintf(
-						/* translators: 1: path of the original plugin copy, 2: plugin directory. */
-						__( 'Rollback aborted, and the original plugin could not be moved back automatically. Move %1$s to %2$s to restore it.', 'ai-site-connector' ),
-						$retired,
-						$dest
-					)
+					sprintf( $restore, $retired, $dest ),
+					sprintf( $restore, self::display_path( $retired ), self::display_path( $dest ) )
 				);
 			}
 			AI_Site_Connector_Plugin::restore_activation( $activation, true );
@@ -670,9 +670,33 @@ class AI_Site_Connector_Backup_Manager {
 		return new WP_Error( 'backup_failed', (string) $reason );
 	}
 
-	private static function rollback_failed( $to_version, $message ) {
-		AI_Site_Connector_Audit_Log::record( 'update_rollback_failed', array( 'message' => (string) $message ) );
+	/**
+	 * @param string      $to_version  Target version.
+	 * @param string      $message     Message returned to the caller.
+	 * @param string|null $log_message Audit-log message when it must differ
+	 *                                 (no absolute paths); defaults to $message.
+	 */
+	private static function rollback_failed( $to_version, $message, $log_message = null ) {
+		AI_Site_Connector_Audit_Log::record( 'update_rollback_failed', array( 'message' => (string) ( null === $log_message ? $message : $log_message ) ) );
 		return new WP_Error( 'rollback_failed', (string) $message );
+	}
+
+	/**
+	 * A path for audit rows and webhooks without the server's filesystem
+	 * layout (OPS-22): relative to the content directory, as
+	 * "wp-content/...", or just the base name outside it.
+	 *
+	 * @param string      $path        Absolute path.
+	 * @param string|null $content_dir Content directory; defaults to WP_CONTENT_DIR.
+	 * @return string
+	 */
+	public static function display_path( $path, $content_dir = null ) {
+		$path        = wp_normalize_path( (string) $path );
+		$content_dir = untrailingslashit( wp_normalize_path( null === $content_dir ? WP_CONTENT_DIR : (string) $content_dir ) );
+		if ( '' !== $content_dir && ( $path === $content_dir || 0 === strpos( $path, $content_dir . '/' ) ) ) {
+			return 'wp-content' . substr( $path, strlen( $content_dir ) );
+		}
+		return basename( $path );
 	}
 
 	private static function redirect_with_flash( $msg, $type ) {

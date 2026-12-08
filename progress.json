@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: round 3 (100 starred items)",
   "updated": "2026-12-07 20:38 MST",
-  "state": "Round 3 started 2026-12-07: 13 ai-site-connector lanes + ess-aaio-bot lanes running.",
+  "state": "Round 3 started 2026-12-07: 13 ai-site-connector lanes + private-repo lanes running.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -4982,172 +4982,12 @@
       "star": true
     },
     {
-      "id": "B1",
-      "area": "ess-aaio-bot",
-      "lane": "av5-cookie",
-      "title": "AAIO_LEGACY_COOKIE_SUNSET_AT follow-up PR",
+      "id": "B1-B12",
+      "area": "Other repo (private)",
+      "lane": "av5-*",
+      "title": "12 starred items in a private repo, tracked in that repo's HANDOFF.md",
       "status": "running",
       "star": true
-    },
-    {
-      "id": "B2",
-      "area": "ess-aaio-bot",
-      "lane": "av5-cookie",
-      "title": "HANDOFF.md: #463 merged",
-      "status": "running",
-      "star": true
-    },
-    {
-      "id": "B3",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "Review + land #482 signup",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B4",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "Review + land #483 publish",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B5",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "Review + land #486 docs",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B6",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "Review + land #487 console brand",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B7",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "#439 actions/checkout 4→7",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B8",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "#437 setup-node 4→7",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B9",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "#438 pnpm/action-setup 4→6",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B10",
-      "area": "ess-aaio-bot",
-      "lane": "review",
-      "title": "#435 FTP-Deploy-Action 4.4.0",
-      "status": "queued",
-      "star": true
-    },
-    {
-      "id": "B11",
-      "area": "ess-aaio-bot",
-      "lane": "av5-verify",
-      "title": "verify_incomplete: 200 + warning when the post is live",
-      "status": "running",
-      "star": true
-    },
-    {
-      "id": "B12",
-      "area": "ess-aaio-bot",
-      "lane": "av5-rls",
-      "title": "RLS: shared-package dashboard loaders",
-      "status": "running",
-      "star": true
-    },
-    {
-      "id": "B13",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "Read-only dry run of backup-prod-db.sh",
-      "status": "queued",
-      "star": false
-    },
-    {
-      "id": "B14",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "#436 Node 25-alpine",
-      "status": "queued",
-      "star": false
-    },
-    {
-      "id": "B15",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "#441 @anthropic-ai/sdk 1.x",
-      "status": "queued",
-      "star": false
-    },
-    {
-      "id": "B16",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "#442 TypeScript 7",
-      "status": "queued",
-      "star": false
-    },
-    {
-      "id": "B17",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "#443 dotenv 18, #444 undici 8",
-      "status": "queued",
-      "star": false
-    },
-    {
-      "id": "B18",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "Renumber duplicate 0057 migrations?",
-      "status": "needs-tyler",
-      "star": false
-    },
-    {
-      "id": "B19",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "Exempt new invitees from locked-account 429?",
-      "status": "needs-tyler",
-      "star": false
-    },
-    {
-      "id": "B20",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "Fix essremodel Actions billing",
-      "status": "needs-tyler",
-      "star": false
-    },
-    {
-      "id": "B21",
-      "area": "ess-aaio-bot",
-      "lane": "-",
-      "title": "Deploy aaio to Railway",
-      "status": "needs-tyler",
-      "star": false
     },
     {
       "id": "SEC-26",

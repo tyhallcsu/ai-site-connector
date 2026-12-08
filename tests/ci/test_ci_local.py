@@ -14,7 +14,7 @@ SCRIPT = ROOT / "bin/ci-local.sh"
 # Jobs that need MySQL/WordPress services; RELEASE_CHECKLIST.md covers them.
 SERVICE_JOBS = {
     "plugin-check", "zip-install-upgrade", "wordpress-runtime",
-    "wordpress-version-compat", "multisite-activation",
+    "wordpress-version-compat", "multisite-activation", "admin-a11y",
 }
 
 

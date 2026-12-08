@@ -856,6 +856,7 @@ jobs:
       - wordpress-runtime
       - wordpress-version-compat
       - multisite-activation
+      - admin-a11y
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded

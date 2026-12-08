@@ -2445,7 +2445,21 @@ class AI_Site_Connector_REST_Controller {
 		}
 		$slot = AI_Site_Connector_Cache::claim_purge_slot();
 		if ( is_wp_error( $slot ) ) {
-			return $slot;
+			// Build the 429 response here so Retry-After is a real HTTP header:
+			// core never turns WP_Error data into headers, and rest_post_dispatch
+			// does not run for internal rest_do_request() calls (SEC2-17).
+			$err_data = $slot->get_error_data();
+			$response = new WP_REST_Response(
+				array(
+					'code'    => $slot->get_error_code(),
+					'message' => $slot->get_error_message(),
+					'data'    => $err_data,
+				),
+				429
+			);
+			$retry    = is_array( $err_data ) && isset( $err_data['retry_after'] ) ? (int) $err_data['retry_after'] : 1;
+			$response->header( 'Retry-After', (string) max( 1, $retry ) );
+			return $response;
 		}
 		$opts = array(
 			'object'         => (bool) $request->get_param( 'object' ),

@@ -79,6 +79,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Route groups (QAL-10). The plugin bootstrap requires them too;
+// require_once keeps callers that load only this file working.
+require_once __DIR__ . '/rest/class-rest-cache.php';
+require_once __DIR__ . '/rest/class-rest-connection.php';
+require_once __DIR__ . '/rest/class-rest-media.php';
+require_once __DIR__ . '/rest/class-rest-export.php';
+require_once __DIR__ . '/rest/class-rest-content.php';
+require_once __DIR__ . '/rest/class-rest-diagnostics.php';
+require_once __DIR__ . '/rest/class-rest-read.php';
+
 class AI_Site_Connector_REST_Controller {
 
 	const LAST_REQUEST_OPTION = 'ai_site_connector_last_request_at';
@@ -1318,1002 +1328,61 @@ class AI_Site_Connector_REST_Controller {
 		return $args;
 	}
 
+	/**
+	 * Register the plugin's REST routes. Each route group lives in
+	 * includes/rest/ (QAL-10); the calls keep the original registration
+	 * order, which the namespace index and the route snapshot test reflect.
+	 */
 	public static function register_routes() {
 		$ns = AI_SITE_CONNECTOR_REST_NAMESPACE;
 
-		register_rest_route(
-			$ns,
-			'/health',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_health' ),
-				'permission_callback' => '__return_true',
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/me/capabilities',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_me_capabilities' ),
-				'permission_callback' => array( __CLASS__, 'auth_logged_in' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/site-info',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_site_info' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/plugins',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_plugins' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/themes',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_themes' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/pages',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_pages' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_pages' ),
-				'args'                => self::legacy_list_args( 'page', 200 ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/posts',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_posts' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => self::legacy_list_args( 'post', 50 ),
-			)
-		);
-
-		// === MCP tool surface (v0.2.0) ============================================
-
-		register_rest_route(
-			$ns,
-			'/tools',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_tools_list' ),
-				'permission_callback' => array( __CLASS__, 'auth_logged_in' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/diagnostics/site-report',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_site_report' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/cache/purge',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_cache_purge' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'object'         => array( 'type' => 'boolean', 'default' => true ),
-					'object_global'  => array( 'type' => 'boolean', 'default' => false ),
-					'rocket'         => array( 'type' => 'boolean', 'default' => true ),
-					'litespeed'      => array( 'type' => 'boolean', 'default' => true ),
-					'w3tc'           => array( 'type' => 'boolean', 'default' => true ),
-					'elementor'      => array( 'type' => 'boolean', 'default' => true ),
-					'cloudflare'     => array( 'type' => 'boolean', 'default' => true ),
-					'siteground'     => array( 'type' => 'boolean', 'default' => true ),
-					'super_cache'    => array( 'type' => 'boolean', 'default' => true ),
-					'breeze'         => array( 'type' => 'boolean', 'default' => true ),
-					'nginx_helper'   => array( 'type' => 'boolean', 'default' => true ),
-					'kinsta'         => array( 'type' => 'boolean', 'default' => true ),
-					'wp_engine'      => array( 'type' => 'boolean', 'default' => true ),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/media/sideload',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_media_sideload' ),
-				'permission_callback' => array( __CLASS__, 'auth_upload' ),
-				'args'                => array(
-					'url'                => array( 'type' => 'string', 'required' => true, 'sanitize_callback' => 'esc_url_raw' ),
-					'title'              => array( 'type' => 'string' ),
-					'alt_text'           => array( 'type' => 'string' ),
-					'caption'            => array( 'type' => 'string' ),
-					'description'        => array( 'type' => 'string' ),
-					'post_id'            => array( 'type' => 'integer', 'default' => 0 ),
-					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
-					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
-					'filename_override'  => array( 'type' => 'string' ),
-					'idempotency_key'    => array(
-						'type'        => 'string',
-						'maxLength'   => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
-						'description' => 'Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result.',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/media/upload',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_media_upload_inline' ),
-				'permission_callback' => array( __CLASS__, 'auth_upload' ),
-				'args'                => array(
-					'data'               => array( 'type' => 'string', 'required' => true ),
-					'filename'           => array( 'type' => 'string', 'required' => true ),
-					'title'              => array( 'type' => 'string' ),
-					'alt_text'           => array( 'type' => 'string' ),
-					'caption'            => array( 'type' => 'string' ),
-					'description'        => array( 'type' => 'string' ),
-					'post_id'            => array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 ),
-					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
-					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/media/metadata',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_media_metadata' ),
-				'permission_callback' => array( __CLASS__, 'auth_upload' ),
-				'args'                => array(
-					'items'         => array(
-						'type'        => 'array',
-						'maxItems'    => AI_Site_Connector_Media::METADATA_MAX_ITEMS,
-						'items'       => array( 'type' => 'object' ),
-						'description' => 'Attachments to update: [{attachment_id, alt_text?, title?, caption?, description?}].',
-					),
-					'attachment_id' => array( 'type' => 'integer', 'minimum' => 1 ),
-					'alt_text'      => array( 'type' => 'string' ),
-					'title'         => array( 'type' => 'string' ),
-					'caption'       => array( 'type' => 'string' ),
-					'description'   => array( 'type' => 'string' ),
-					'dry_run'       => array( 'type' => 'boolean', 'default' => true ),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/export/media-manifest',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_export_media_manifest' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => self::paging_args( 1000, 5000 ) + array(
-					'include_sha256' => array( 'type' => 'boolean', 'default' => false ),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/export/recent-changes',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_export_recent_changes' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => self::paging_args( 50, 500, false, false ) + array(
-					'since'      => array( 'type' => 'string' ),
-					'post_types' => array(
-						'type'    => 'array',
-						'items'   => array( 'type' => 'string' ),
-						'default' => array( 'post', 'page' ),
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/media/audit',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_media_audit' ),
-				'permission_callback' => array( __CLASS__, 'auth_upload' ),
-				'args'                => self::paging_args( AI_Site_Connector_Media_Audit::DEFAULT_LIMIT, AI_Site_Connector_Media_Audit::MAX_LIMIT ) + array(
-					'mime'          => array(
-						'type'    => 'string',
-						'enum'    => array( 'image', 'all' ),
-						'default' => 'image',
-					),
-					'only_issues'   => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-					'max_dimension' => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'description' => 'Flag images wider or taller than this (px). Default: the big_image_size_threshold (2560). 0 disables.',
-					),
-					'max_bytes'     => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'description' => 'Flag images larger than this many bytes. Default 1048576. 0 disables.',
-					),
-					'issue'           => array(
-						'type'        => 'string',
-						'enum'        => array_merge( array( '' ), AI_Site_Connector_Media_Audit::ISSUES ),
-						'default'     => '',
-						'description' => 'Only return items with this issue code (summary still counts every issue).',
-					),
-					'include_context' => array(
-						'type'        => 'boolean',
-						'default'     => false,
-						'description' => 'Add alt_context (image URLs, parent post, text around the image) to missing_alt items, for writing alt text.',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/media/duplicates',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_media_duplicates' ),
-				'permission_callback' => array( __CLASS__, 'auth_upload' ),
-				'args'                => array(
-					'max_scan'       => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Media_Audit::DUP_MAX_SCAN,
-						'default' => AI_Site_Connector_Media_Audit::DUP_DEFAULT_SCAN,
-					),
-					'scan_id'        => array(
-						'type'        => 'string',
-						'pattern'     => '^([0-9]{14}-[A-Za-z0-9]{8}-u[0-9]+)?$',
-						'default'     => '',
-						'description' => 'Continue a scan; omit to start one. Repeat until complete is true.',
-					),
-					'after_id'       => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'default'     => 0,
-						'description' => 'No longer supported (scans are library-wide); use scan_id.',
-					),
-					'max_file_bytes' => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Media_Audit::DUP_MAX_FILE_BYTES,
-						'default' => AI_Site_Connector_Media_Audit::DUP_MAX_FILE_BYTES,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/content/broken-links',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_broken_links' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => self::paging_args( AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT, AI_Site_Connector_Link_Scanner::MAX_LIMIT ) + array(
-					'post_type'   => array(
-						'type'        => 'string',
-						'description' => 'Comma-separated post types. Default: all content-inventory types.',
-						'default'     => '',
-					),
-					'status'      => array(
-						'type'        => 'string',
-						'description' => 'Comma-separated statuses of the posts to scan, or "any". Default: publish.',
-						'default'     => 'publish',
-					),
-					'max_links'   => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Link_Scanner::MAX_LINKS,
-						'default' => AI_Site_Connector_Link_Scanner::MAX_LINKS,
-					),
-					'only_broken' => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/taxonomies',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_taxonomies' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'post_type' => array(
-						'type'        => 'string',
-						'description' => 'Only taxonomies registered for this post type.',
-						'default'     => '',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/terms',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_terms' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => self::paging_args( AI_Site_Connector_Taxonomies::DEFAULT_LIMIT, AI_Site_Connector_Taxonomies::MAX_LIMIT, false ) + array(
-					'taxonomy'   => array(
-						'type'     => 'string',
-						'required' => true,
-					),
-					'search'     => array(
-						'type'        => 'string',
-						'description' => 'Name or slug substring.',
-						'default'     => '',
-					),
-					'slug'       => array(
-						'type'        => 'string',
-						'description' => 'Comma-separated exact slugs.',
-						'default'     => '',
-					),
-					'include'    => array(
-						'type'        => 'string',
-						'description' => 'Comma-separated term IDs.',
-						'default'     => '',
-					),
-					'parent'     => array(
-						'type'        => 'integer',
-						'minimum'     => -1,
-						'default'     => -1,
-						'description' => 'Direct children of this term ID; -1 for any.',
-					),
-					'hide_empty' => array(
-						'type'    => 'boolean',
-						'default' => false,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/resolve-url',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_resolve_url' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'url' => array(
-						'type'        => 'string',
-						'required'    => true,
-						'description' => 'A URL on this site, a path such as /about/team/, a slug or a post ID.',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/content/update',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_content_update' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'post_id'               => array(
-						'type'     => 'integer',
-						'required' => true,
-						'minimum'  => 1,
-					),
-					'changes'               => array(
-						'type'     => 'object',
-						'required' => true,
-					),
-					'dry_run'               => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-					'expected_modified_gmt' => array(
-						'type'    => 'string',
-						'default' => '',
-					),
-					'text_diff'             => array(
-						'type'        => 'boolean',
-						'default'     => false,
-						'description' => 'Dry runs only: add a bounded unified diff of the content change.',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/content/rollback',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_content_rollback' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'post_id'     => array(
-						'type'     => 'integer',
-						'required' => true,
-						'minimum'  => 1,
-					),
-					'snapshot_id' => array(
-						'type'     => 'string',
-						'required' => true,
-						'pattern'  => '^[0-9]{14}-[A-Za-z0-9]{6}$',
-					),
-					'dry_run'     => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/content/trash',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_content_trash' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'post_id' => array(
-						'type'     => 'integer',
-						'required' => true,
-						'minimum'  => 1,
-					),
-					'action'  => array(
-						'type'    => 'string',
-						'enum'    => AI_Site_Connector_Content_Trash::ACTIONS,
-						'default' => 'trash',
-					),
-					'dry_run' => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/content/search-replace',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_content_search_replace' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'search'         => array(
-						'type'      => 'string',
-						'required'  => true,
-						'minLength' => AI_Site_Connector_Content_Search_Replace::MIN_SEARCH,
-						'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING,
-					),
-					'replace'        => array(
-						'type'      => 'string',
-						'required'  => true,
-						'maxLength' => AI_Site_Connector_Content_Search_Replace::MAX_STRING,
-					),
-					'fields'         => array(
-						'type'    => 'string',
-						'default' => '',
-					),
-					'post_types'     => array(
-						'type'    => 'string',
-						'default' => '',
-					),
-					'statuses'       => array(
-						'type'    => 'string',
-						'default' => '',
-					),
-					'case_sensitive' => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-					'limit'          => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Content_Search_Replace::MAX_LIMIT,
-						'default' => AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
-					),
-					'after_id'       => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-					'dry_run'        => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-					'plan_token'     => array(
-						'type'    => 'string',
-						'default' => '',
-					),
-					'text_diff'      => array(
-						'type'    => 'boolean',
-						'default' => false,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/content/snapshots/(?P<id>\\d+)',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_content_snapshots' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'id' => array(
-						'type'        => 'integer',
-						'required'    => true,
-						'description' => 'Post ID.',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/export/bundle',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_export_bundle' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'max_items' => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS,
-						'default' => AI_Site_Connector_Export_Bundle::DEFAULT_MAX_ITEMS,
-					),
-					'sections'    => array(
-						'type'        => 'string',
-						'description' => 'Comma-separated manifest file names to include. Default: all.',
-						'default'     => '',
-					),
-					'time_budget' => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'maximum'     => AI_Site_Connector_Export_Bundle::MAX_TIME_BUDGET,
-						'default'     => AI_Site_Connector_Export_Bundle::REST_TIME_BUDGET,
-						'description' => 'Seconds after which no further section starts; the rest are returned in pending (complete=false). Call again with sections=<pending>. 0 = no budget.',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/export/content-inventory',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_export_content_inventory' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => self::paging_args( AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT, AI_Site_Connector_Content_Inventory::MAX_LIMIT ) + array(
-					'post_type'       => array(
-						'type'        => 'string',
-						'description' => 'Comma-separated post types. Default: all admin-visible types except attachments.',
-						'default'     => '',
-					),
-					'status'          => array(
-						'type'        => 'string',
-						'description' => 'Comma-separated statuses, or "any" (excludes trash and auto-draft).',
-						'default'     => 'any',
-					),
-					'modified_after'  => array(
-						'type'        => 'string',
-						'description' => 'UTC date/time, exclusive.',
-						'default'     => '',
-					),
-					'modified_before' => array(
-						'type'        => 'string',
-						'description' => 'UTC date/time, exclusive.',
-						'default'     => '',
-					),
-					'include_terms'   => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-					'include_seo'     => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-					'format'          => array(
-						'type'    => 'string',
-						'enum'    => array( 'json', 'csv' ),
-						'default' => 'json',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/export/page/(?P<id>\d+)',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_export_page_content' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => array(
-					'id' => array( 'type' => 'integer', 'required' => true ),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/export/site-manifest',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_export_site_manifest' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/credentials/rotate-password',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_rotate_password' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'user_id' => array( 'type' => 'integer', 'required' => true ),
-					'uuid'    => array( 'type' => 'string',  'required' => true ),
-					'name'    => array( 'type' => 'string',  'required' => false ),
-				),
-			)
-		);
-
-		// One-time-token connection-pack download. Public on purpose: the
-		// token IS the credential. 5-minute single-use TTL enforced by the
-		// transient. GET only shows a landing page (link-preview bots fetch
-		// DMed URLs); POST consumes the token and returns the pack (SEC-05).
-		// Captured tokens that have already been consumed get 410.
-		register_rest_route(
-			$ns,
-			'/connection-pack/(?P<token>[A-Za-z0-9]+)',
-			array(
-				array(
-					'methods'             => 'GET',
-					'callback'            => array( __CLASS__, 'route_pack_token_landing' ),
-					'permission_callback' => '__return_true',
-					'args'                => array(
-						'token' => array( 'type' => 'string', 'required' => true ),
-					),
-				),
-				array(
-					'methods'             => 'POST',
-					'callback'            => array( __CLASS__, 'route_consume_pack_token' ),
-					'permission_callback' => '__return_true',
-					'args'                => array(
-						'token' => array( 'type' => 'string', 'required' => true ),
-					),
-				),
-			)
-		);
-
-		// === Diagnostics tool surface (queue batch) ==============================
-
-		register_rest_route(
-			$ns,
-			'/diagnostics/self-test',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_self_test' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/diagnostics/rest-routes',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_rest_routes' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'namespace' => array(
-						'type'        => 'string',
-						'description' => 'Only return routes in this exact namespace, e.g. wp/v2.',
-						'default'     => '',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/diagnostics/page-builder',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_page_builder' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'post_ids' => array(
-						'type'        => 'array',
-						'items'       => array( 'type' => 'integer' ),
-						'maxItems'    => AI_Site_Connector_Diagnostics::PAGE_BUILDER_MAX_POSTS,
-						'description' => 'Optional post IDs to probe for per-post builder evidence (comma-separated or array).',
-						'default'     => array(),
-					),
-				),
-			)
-		);
-
-		$audit_string = array( 'type' => 'string', 'maxLength' => 200 );
-		register_rest_route(
-			$ns,
-			'/diagnostics/audit-log',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_audit_log' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'tool'   => $audit_string + array( 'description' => 'Exact tool slug.' ),
-					'action' => $audit_string + array( 'description' => 'Exact action slug.' ),
-					'status' => array(
-						'type' => 'string',
-						'enum' => array( 'success', 'failure', 'denied', 'info' ),
-					),
-					'actor'  => $audit_string + array( 'description' => 'User id, login or email.' ),
-					'since'  => $audit_string + array( 'description' => 'UTC lower bound: Y-m-d, Y-m-d H:i:s, ISO 8601, or 30m / 24h / 7d.' ),
-					'until'  => $audit_string + array( 'description' => 'UTC upper bound, same formats as since.' ),
-					'search' => $audit_string + array( 'description' => 'Substring of message, summary, tool or action.' ),
-					'limit'  => array(
-						'type'    => 'integer',
-						'minimum' => 1,
-						'maximum' => AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT,
-						'default' => AI_Site_Connector_Audit_Log::TOOL_DEFAULT_LIMIT,
-					),
-					'offset' => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/redirects',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_redirect_create' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'source'      => array(
-						'type'     => 'string',
-						'required' => true,
-					),
-					'target'      => array(
-						'type'     => 'string',
-						'required' => true,
-					),
-					'status_code' => array(
-						'type'    => 'integer',
-						'enum'    => AI_Site_Connector_Redirects::CODES,
-						'default' => 301,
-					),
-					'plugin'      => array(
-						'type'    => 'string',
-						'enum'    => array_merge( array( '' ), AI_Site_Connector_Redirects::WRITABLE ),
-						'default' => '',
-					),
-					'dry_run'     => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/redirects/delete',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'route_redirect_delete' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => array(
-					'id'      => array(
-						'type'     => 'integer',
-						'required' => true,
-						'minimum'  => 1,
-					),
-					'plugin'  => array(
-						'type'    => 'string',
-						'enum'    => array_merge( array( '' ), AI_Site_Connector_Redirects::WRITABLE ),
-						'default' => '',
-					),
-					'dry_run' => array(
-						'type'    => 'boolean',
-						'default' => true,
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/diagnostics/redirects',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_redirects' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-				'args'                => self::paging_args( 500, AI_Site_Connector_Diagnostics::REDIRECTS_MAX_LIMIT, false ) + array(
-					// Presence-detected keyset cursor: no default, or every call would switch to keyset mode.
-					'after_id' => array(
-						'type'        => 'integer',
-						'minimum'     => 0,
-						'description' => 'Keyset paging: start at 0, then pass next_after_id. Skips total counts. Do not combine with offset.',
-					),
-				),
-			)
-		);
-
+		AI_Site_Connector_REST_Read::register_routes();
+		AI_Site_Connector_REST_Diagnostics::register_site_report_route();
+		AI_Site_Connector_REST_Cache::register_routes();
+		AI_Site_Connector_REST_Media::register_upload_routes();
+		AI_Site_Connector_REST_Export::register_manifest_routes();
+		AI_Site_Connector_REST_Media::register_audit_routes();
+		AI_Site_Connector_REST_Content::register_routes();
+		AI_Site_Connector_REST_Export::register_routes();
+		AI_Site_Connector_REST_Connection::register_routes();
+		AI_Site_Connector_REST_Diagnostics::register_routes();
 		AI_Site_Connector_Extension_Tools::register_routes( $ns );
 	}
 
 	/**
-	 * GET /connection-pack/<token>: a landing page with a Download button.
-	 * Never consumes the token, so a chat app's link preview can't burn it.
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Connection::route_pack_token_landing()
 	 */
 	public static function route_pack_token_landing( WP_REST_Request $request ) {
-		$token   = (string) $request->get_param( 'token' );
-		$pending = AI_Site_Connector_Connection_Pack_Token::is_pending( $token );
-		$data    = array(
-			'status' => $pending ? 'ready' : 'expired',
-			'method' => 'POST',
-			'html'   => AI_Site_Connector_Connection_Pack_Token::landing_html( $token, $pending ),
-		);
-		$response = new WP_REST_Response( $data, $pending ? 200 : 410 );
-		$response->header( AI_Site_Connector_Connection_Pack_Token::LANDING_HEADER, '1' );
-		$response->header( 'Content-Type', 'text/html; charset=utf-8' );
-		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
-		$response->header( 'Pragma', 'no-cache' );
-		$response->header( 'Referrer-Policy', 'no-referrer' );
-		$response->header( 'X-Robots-Tag', 'noindex, nofollow' );
-		$response->header( 'X-Content-Type-Options', 'nosniff' );
-		$response->header( 'Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" );
-		return $response;
+		return AI_Site_Connector_REST_Connection::route_pack_token_landing( $request );
 	}
 
 	/**
-	 * Print the connection-pack landing page as HTML instead of JSON.
-	 * Hooked on rest_pre_serve_request; only acts on responses marked by
-	 * route_pack_token_landing() (the headers, incl. Content-Type, are
-	 * already sent by the time this filter runs).
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
 	 *
-	 * @param bool  $served
-	 * @param mixed $result Usually a WP_HTTP_Response; other filters may pass anything.
-	 * @return bool
+	 * @see AI_Site_Connector_REST_Connection::serve_pack_landing_html()
 	 */
 	public static function serve_pack_landing_html( $served, $result ) {
-		if ( $served || ! ( $result instanceof WP_HTTP_Response ) ) {
-			return $served;
-		}
-		$headers = $result->get_headers();
-		$data    = $result->get_data();
-		if ( empty( $headers[ AI_Site_Connector_Connection_Pack_Token::LANDING_HEADER ] ) || ! is_array( $data ) || ! isset( $data['html'] ) ) {
-			return $served;
-		}
-		echo $data['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts in landing_html().
-		return true;
+		return AI_Site_Connector_REST_Connection::serve_pack_landing_html( $served, $result );
 	}
 
 	/**
-	 * POST /connection-pack/<token>: consume the token and return the pack.
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Connection::route_consume_pack_token()
 	 */
 	public static function route_consume_pack_token( WP_REST_Request $request ) {
-		$token = (string) $request->get_param( 'token' );
-		$pack  = AI_Site_Connector_Connection_Pack_Token::consume( $token );
-		if ( is_wp_error( $pack ) ) {
-			return $pack;
-		}
-		// Force download — this is JSON containing a plaintext password.
-		$response = new WP_REST_Response( $pack, 200 );
-		$response->header( 'Content-Disposition', 'attachment; filename="ai-site-connector-pack.json"' );
-		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
-		$response->header( 'Pragma', 'no-cache' );
-		return $response;
-	}
-
-	public static function route_rotate_password( WP_REST_Request $request ) {
-		$guard = self::rotate_password_guard();
-		if ( is_wp_error( $guard ) ) {
-			return $guard;
-		}
-		$user_id = (int) $request->get_param( 'user_id' );
-		$uuid    = (string) $request->get_param( 'uuid' );
-		$name    = $request->get_param( 'name' );
-		$allowed = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
-		if ( is_wp_error( $allowed ) ) {
-			return $allowed;
-		}
-		$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid, $name );
-		if ( is_wp_error( $res ) ) {
-			return $res;
-		}
-		return rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Connection::route_consume_pack_token( $request );
 	}
 
 	/**
-	 * Request-level gate for POST /credentials/rotate-password (SEC-08).
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
 	 *
-	 * Rotation mints a new credential, so it is refused when:
-	 *  - the request authenticated with an Application Password. A leaked
-	 *    agent credential must not rotate the user's other passwords (lockout)
-	 *    or mint a replacement that outlives revocation of the original.
-	 *    Rotate from wp-admin or WP-CLI instead.
-	 *  - read-only mode is on.
-	 *
-	 * @return true|WP_Error
+	 * @see AI_Site_Connector_REST_Connection::route_rotate_password()
 	 */
-	private static function rotate_password_guard() {
-		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) && AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
-			AI_Site_Connector_Audit_Log::record(
-				'application_password_rotation_refused',
-				array(
-					'status'  => 'denied',
-					'message' => 'REST rotate-password refused: the request authenticated with an Application Password.',
-				)
-			);
-			return new WP_Error(
-				'rest_forbidden_app_password_auth',
-				__( 'Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI.', 'ai-site-connector' ),
-				array( 'status' => 403, 'reason' => 'app_password_auth' )
-			);
-		}
-		if ( AI_Site_Connector_Permissions::is_read_only() ) {
-			return new WP_Error(
-				'rest_forbidden_read_only',
-				AI_Site_Connector_Permissions::gate_message( 'read_only_mode' ),
-				array( 'status' => 403, 'reason' => 'read_only_mode' )
-			);
-		}
-		return true;
+	public static function route_rotate_password( WP_REST_Request $request ) {
+		return AI_Site_Connector_REST_Connection::route_rotate_password( $request );
 	}
 
 	public static function auth_upload() {
@@ -2322,7 +1391,8 @@ class AI_Site_Connector_REST_Controller {
 
 	// === MCP tool route handlers ==============================================
 	//
-	// Each handler:
+	// The handlers live in the includes/rest/ route groups (QAL-10); the
+	// methods below delegate to them. Each handler:
 	//   1. Calls AI_Site_Connector_Permissions::require_permission()
 	//      — short-circuits with a 403 WP_Error if the tool is disabled.
 	//   2. Invokes the worker class.
@@ -2331,30 +1401,13 @@ class AI_Site_Connector_REST_Controller {
 	// Audit logging happens inside the worker classes (cache/media/export)
 	// so the same code path covers REST + CLI + admin-post.
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_tools_list()
+	 */
 	public static function route_tools_list( WP_REST_Request $request ) {
-		$catalog = self::tools_catalog();
-		// Reflect each tool's current allow state for the calling user.
-		foreach ( $catalog as &$tool ) {
-			$tool['allowed'] = self::tool_permitted( $tool );
-			// The same tool on the other surfaces (API-09).
-			$mcp = isset( $tool['mcp']['name'] ) ? (string) $tool['mcp']['name'] : '';
-			$cli = isset( $tool['cli'] ) ? (string) $tool['cli'] : '';
-			unset( $tool['mcp'], $tool['cli'] );
-			if ( '' !== $mcp ) {
-				$tool['mcp_tool'] = $mcp;
-			}
-			if ( '' !== $cli ) {
-				$tool['cli_command'] = 'wp ai-connector ' . $cli;
-			}
-		}
-		unset( $tool );
-		return rest_ensure_response(
-			array(
-				'tools'                  => $catalog,
-				'read_only_mode'         => AI_Site_Connector_Permissions::is_read_only(),
-				'last_successful_request' => (string) get_option( self::LAST_REQUEST_OPTION, '' ),
-			)
-		);
+		return AI_Site_Connector_REST_Read::route_tools_list( $request );
 	}
 
 	/**
@@ -2445,538 +1498,276 @@ class AI_Site_Connector_REST_Controller {
 		return false;
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_site_report()
+	 */
 	public static function route_site_report( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$report = AI_Site_Connector_Diagnostics::generate();
-		AI_Site_Connector_Audit_Log::record(
-			'diagnostics_report',
-			array(
-				'tool'    => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
-				'status'  => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
-				'summary' => 'Site capability report generated via REST.',
-			)
-		);
-		return rest_ensure_response( $report );
-	}
-
-	public static function route_cache_purge( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$slot = AI_Site_Connector_Cache::claim_purge_slot();
-		if ( is_wp_error( $slot ) ) {
-			// Build the 429 response here so Retry-After is a real HTTP header:
-			// core never turns WP_Error data into headers, and rest_post_dispatch
-			// does not run for internal rest_do_request() calls (SEC2-17).
-			$err_data = $slot->get_error_data();
-			$response = new WP_REST_Response(
-				array(
-					'code'    => $slot->get_error_code(),
-					'message' => $slot->get_error_message(),
-					'data'    => $err_data,
-				),
-				429
-			);
-			$retry    = is_array( $err_data ) && isset( $err_data['retry_after'] ) ? (int) $err_data['retry_after'] : 1;
-			$response->header( 'Retry-After', (string) max( 1, $retry ) );
-			return $response;
-		}
-		$opts = array(
-			'object'         => (bool) $request->get_param( 'object' ),
-			'object_global'  => (bool) $request->get_param( 'object_global' ),
-			'rocket'         => (bool) $request->get_param( 'rocket' ),
-			'litespeed'      => (bool) $request->get_param( 'litespeed' ),
-			'w3tc'           => (bool) $request->get_param( 'w3tc' ),
-			'elementor'      => (bool) $request->get_param( 'elementor' ),
-			'cloudflare'     => (bool) $request->get_param( 'cloudflare' ),
-			'siteground'     => (bool) $request->get_param( 'siteground' ),
-			'super_cache'    => (bool) $request->get_param( 'super_cache' ),
-			'breeze'         => (bool) $request->get_param( 'breeze' ),
-			'nginx_helper'   => (bool) $request->get_param( 'nginx_helper' ),
-			'kinsta'         => (bool) $request->get_param( 'kinsta' ),
-			'wp_engine'      => (bool) $request->get_param( 'wp_engine' ),
-		);
-		return rest_ensure_response( AI_Site_Connector_Cache::purge( $opts ) );
-	}
-
-	public static function route_media_sideload( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$args = array(
-			'url'                => (string) $request->get_param( 'url' ),
-			'title'              => (string) $request->get_param( 'title' ),
-			'alt_text'           => (string) $request->get_param( 'alt_text' ),
-			'caption'            => (string) $request->get_param( 'caption' ),
-			'description'        => (string) $request->get_param( 'description' ),
-			'post_id'            => (int) $request->get_param( 'post_id' ),
-			'set_featured_image' => (bool) $request->get_param( 'set_featured_image' ),
-			'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
-			'filename_override'  => (string) $request->get_param( 'filename_override' ),
-		);
-		// Client retries must not download the file twice (FEAT-23).
-		$key = (string) $request->get_header( 'idempotency_key' );
-		if ( '' === $key && null !== $request->get_param( 'idempotency_key' ) ) {
-			$key = (string) $request->get_param( 'idempotency_key' );
-		}
-		$res = AI_Site_Connector_Idempotency::run(
-			'rest:media_sideload',
-			$key,
-			$args,
-			function () use ( $args ) {
-				return AI_Site_Connector_Media::sideload( $args );
-			}
-		);
-		if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true ) ) {
-			// Nothing was attempted: not a failed upload.
-			return $res;
-		}
-		if ( is_wp_error( $res ) ) {
-			AI_Site_Connector_Audit_Log::record(
-				'media_upload_failed',
-				array(
-					'tool'    => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
-					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
-					'summary' => 'Media sideload failed: ' . $res->get_error_message(),
-					'meta'    => array( 'source_host' => (string) wp_parse_url( $args['url'], PHP_URL_HOST ) ),
-				)
-			);
-			return $res;
-		}
-		$response = rest_ensure_response( $res );
-		if ( AI_Site_Connector_Idempotency::last_replayed() ) {
-			$response->header( 'Idempotent-Replayed', 'true' );
-		}
-		return $response;
-	}
-
-	public static function route_media_upload_inline( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Media::upload_inline(
-			array(
-				'data'               => (string) $request->get_param( 'data' ),
-				'filename'           => (string) $request->get_param( 'filename' ),
-				'title'              => (string) $request->get_param( 'title' ),
-				'alt_text'           => (string) $request->get_param( 'alt_text' ),
-				'caption'            => (string) $request->get_param( 'caption' ),
-				'description'        => (string) $request->get_param( 'description' ),
-				'post_id'            => (int) $request->get_param( 'post_id' ),
-				'set_featured_image' => (bool) $request->get_param( 'set_featured_image' ),
-				'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
-			)
-		);
-		if ( is_wp_error( $res ) ) {
-			AI_Site_Connector_Audit_Log::record(
-				'media_upload_failed',
-				array(
-					'tool'    => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
-					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
-					'summary' => 'Inline media upload failed: ' . $res->get_error_message(),
-					'meta'    => array( 'source' => 'inline' ),
-				)
-			);
-			return $res;
-		}
-		return rest_ensure_response( $res );
-	}
-
-	public static function route_media_metadata( WP_REST_Request $request ) {
-		// The tool permission for real writes is enforced inside the service,
-		// so dry runs stay available to anyone who can upload files.
-		$res = AI_Site_Connector_Media::update_metadata(
-			array(
-				'items'   => self::media_metadata_items( $request->get_params() ),
-				'dry_run' => (bool) $request->get_param( 'dry_run' ),
-			)
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Diagnostics::route_site_report( $request );
 	}
 
 	/**
-	 * The items of a media metadata update: the items list, or one item
-	 * built from attachment_id plus top-level fields.
+	 * Moved to AI_Site_Connector_REST_Cache (QAL-10); kept for existing callers.
 	 *
-	 * @param array $params Request parameters.
-	 * @return array
+	 * @see AI_Site_Connector_REST_Cache::route_cache_purge()
+	 */
+	public static function route_cache_purge( WP_REST_Request $request ) {
+		return AI_Site_Connector_REST_Cache::route_cache_purge( $request );
+	}
+
+	/**
+	 * Moved to AI_Site_Connector_REST_Media (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Media::route_media_sideload()
+	 */
+	public static function route_media_sideload( WP_REST_Request $request ) {
+		return AI_Site_Connector_REST_Media::route_media_sideload( $request );
+	}
+
+	/**
+	 * Moved to AI_Site_Connector_REST_Media (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Media::route_media_upload_inline()
+	 */
+	public static function route_media_upload_inline( WP_REST_Request $request ) {
+		return AI_Site_Connector_REST_Media::route_media_upload_inline( $request );
+	}
+
+	/**
+	 * Moved to AI_Site_Connector_REST_Media (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Media::route_media_metadata()
+	 */
+	public static function route_media_metadata( WP_REST_Request $request ) {
+		return AI_Site_Connector_REST_Media::route_media_metadata( $request );
+	}
+
+	/**
+	 * Moved to AI_Site_Connector_REST_Media (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Media::media_metadata_items()
 	 */
 	public static function media_metadata_items( array $params ) {
-		if ( ! empty( $params['items'] ) && is_array( $params['items'] ) ) {
-			return array_values( $params['items'] );
-		}
-		if ( empty( $params['attachment_id'] ) ) {
-			return array();
-		}
-		$item = array( 'attachment_id' => (int) $params['attachment_id'] );
-		foreach ( AI_Site_Connector_Media::METADATA_FIELDS as $field ) {
-			if ( isset( $params[ $field ] ) ) {
-				$item[ $field ] = $params[ $field ];
-			}
-		}
-		return array( $item );
+		return AI_Site_Connector_REST_Media::media_metadata_items( $params );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Export (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Export::route_export_media_manifest()
+	 */
 	public static function route_export_media_manifest( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$args = array(
-			'limit'          => (int) $request->get_param( 'limit' ),
-			'offset'         => (int) $request->get_param( 'offset' ),
-			'after_id'       => (int) $request->get_param( 'after_id' ),
-			'include_sha256' => (bool) $request->get_param( 'include_sha256' ),
-		);
-		$res = AI_Site_Connector_Export::media_manifest( $args );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Export::route_export_media_manifest( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Export (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Export::route_export_recent_changes()
+	 */
 	public static function route_export_recent_changes( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$args = array(
-			'limit'      => (int) $request->get_param( 'limit' ),
-			'since'      => (string) $request->get_param( 'since' ),
-			'post_types' => (array) $request->get_param( 'post_types' ),
-		);
-		$res = AI_Site_Connector_Export::recent_changes( $args );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Export::route_export_recent_changes( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Media (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Media::route_media_audit()
+	 */
 	public static function route_media_audit( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$args = array(
-			'limit'       => (int) $request->get_param( 'limit' ),
-			'offset'      => (int) $request->get_param( 'offset' ),
-			'after_id'    => (int) $request->get_param( 'after_id' ),
-			'mime'        => (string) $request->get_param( 'mime' ),
-			'only_issues'     => (bool) $request->get_param( 'only_issues' ),
-			'issue'           => (string) $request->get_param( 'issue' ),
-			'include_context' => (bool) $request->get_param( 'include_context' ),
-		);
-		foreach ( array( 'max_dimension', 'max_bytes' ) as $k ) {
-			if ( null !== $request->get_param( $k ) ) {
-				$args[ $k ] = (int) $request->get_param( $k );
-			}
-		}
-		$res = AI_Site_Connector_Media_Audit::audit( $args );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Media::route_media_audit( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Media (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Media::route_media_duplicates()
+	 */
 	public static function route_media_duplicates( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Media_Audit::duplicates(
-			array(
-				'scan_id'        => (string) $request->get_param( 'scan_id' ),
-				'max_scan'       => (int) $request->get_param( 'max_scan' ),
-				'after_id'       => (int) $request->get_param( 'after_id' ),
-				'max_file_bytes' => (int) $request->get_param( 'max_file_bytes' ),
-			)
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Media::route_media_duplicates( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_broken_links()
+	 */
 	public static function route_broken_links( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Link_Scanner::scan(
-			array(
-				'post_type'   => (string) $request->get_param( 'post_type' ),
-				'status'      => (string) $request->get_param( 'status' ),
-				'limit'       => (int) $request->get_param( 'limit' ),
-				'offset'      => (int) $request->get_param( 'offset' ),
-				'after_id'    => (int) $request->get_param( 'after_id' ),
-				'max_links'   => (int) $request->get_param( 'max_links' ),
-				'only_broken' => (bool) $request->get_param( 'only_broken' ),
-			)
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_broken_links( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_taxonomies()
+	 */
 	public static function route_taxonomies( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Taxonomies::list_taxonomies( array( 'post_type' => (string) $request->get_param( 'post_type' ) ) );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_taxonomies( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_resolve_url()
+	 */
 	public static function route_resolve_url( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_URL_Resolver::resolve( (string) $request->get_param( 'url' ) );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_resolve_url( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_terms()
+	 */
 	public static function route_terms( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Taxonomies::list_terms(
-			array(
-				'taxonomy'   => (string) $request->get_param( 'taxonomy' ),
-				'search'     => (string) $request->get_param( 'search' ),
-				'slug'       => (string) $request->get_param( 'slug' ),
-				'include'    => (string) $request->get_param( 'include' ),
-				'parent'     => (int) $request->get_param( 'parent' ),
-				'hide_empty' => (bool) $request->get_param( 'hide_empty' ),
-				'limit'      => (int) $request->get_param( 'limit' ),
-				'offset'     => (int) $request->get_param( 'offset' ),
-			)
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_terms( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_content_update()
+	 */
 	public static function route_content_update( WP_REST_Request $request ) {
-		// The tool permission for real writes is enforced inside the service
-		// (after validation), so dry runs stay available to editors.
-		$res = AI_Site_Connector_Content_Update::update(
-			(int) $request->get_param( 'post_id' ),
-			(array) $request->get_param( 'changes' ),
-			array(
-				'dry_run'               => (bool) $request->get_param( 'dry_run' ),
-				'expected_modified_gmt' => (string) $request->get_param( 'expected_modified_gmt' ),
-				'text_diff'             => (bool) $request->get_param( 'text_diff' ),
-			)
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_content_update( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_content_rollback()
+	 */
 	public static function route_content_rollback( WP_REST_Request $request ) {
-		$res = AI_Site_Connector_Content_Update::rollback(
-			(int) $request->get_param( 'post_id' ),
-			(string) $request->get_param( 'snapshot_id' ),
-			(bool) $request->get_param( 'dry_run' )
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_content_rollback( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_content_trash()
+	 */
 	public static function route_content_trash( WP_REST_Request $request ) {
-		// Tool permissions for real changes are enforced inside the service,
-		// so dry runs stay available to editors.
-		$res = AI_Site_Connector_Content_Trash::run(
-			(int) $request->get_param( 'post_id' ),
-			(string) $request->get_param( 'action' ),
-			(bool) $request->get_param( 'dry_run' )
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_content_trash( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_content_search_replace()
+	 */
 	public static function route_content_search_replace( WP_REST_Request $request ) {
-		$args = array();
-		foreach ( array( 'search', 'replace', 'fields', 'post_types', 'statuses', 'plan_token' ) as $key ) {
-			$args[ $key ] = (string) $request->get_param( $key );
-		}
-		foreach ( array( 'limit', 'after_id' ) as $key ) {
-			$args[ $key ] = (int) $request->get_param( $key );
-		}
-		foreach ( array( 'case_sensitive', 'dry_run', 'text_diff' ) as $key ) {
-			$args[ $key ] = (bool) $request->get_param( $key );
-		}
-		$res = AI_Site_Connector_Content_Search_Replace::run( $args );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_content_search_replace( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Content (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Content::route_content_snapshots()
+	 */
 	public static function route_content_snapshots( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Content_Update::snapshots( (int) $request->get_param( 'id' ) );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Content::route_content_snapshots( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Export (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Export::route_export_bundle()
+	 */
 	public static function route_export_bundle( WP_REST_Request $request ) {
-		// The bundle includes admin diagnostics, so both gates apply.
-		foreach ( array( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ) as $tool ) {
-			$check = AI_Site_Connector_Permissions::require_permission( $tool );
-			if ( is_wp_error( $check ) ) {
-				return $check;
-			}
-		}
-		$res = AI_Site_Connector_Export_Bundle::build(
-			array(
-				'max_items'   => (int) $request->get_param( 'max_items' ),
-				'sections'    => (string) $request->get_param( 'sections' ),
-				'time_budget' => null === $request->get_param( 'time_budget' ) ? AI_Site_Connector_Export_Bundle::REST_TIME_BUDGET : (int) $request->get_param( 'time_budget' ),
-			)
-		);
-		if ( is_wp_error( $res ) ) {
-			return $res;
-		}
-		$res['manifest_index'] = AI_Site_Connector_Export_Bundle::index_document( $res );
-		return rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Export::route_export_bundle( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Export (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Export::route_export_content_inventory()
+	 */
 	public static function route_export_content_inventory( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Content_Inventory::query(
-			array(
-				'post_type'       => (string) $request->get_param( 'post_type' ),
-				'status'          => (string) $request->get_param( 'status' ),
-				'modified_after'  => (string) $request->get_param( 'modified_after' ),
-				'modified_before' => (string) $request->get_param( 'modified_before' ),
-				'limit'           => (int) $request->get_param( 'limit' ),
-				'offset'          => (int) $request->get_param( 'offset' ),
-				'after_id'        => (int) $request->get_param( 'after_id' ),
-				'include_terms'   => (bool) $request->get_param( 'include_terms' ),
-				'include_seo'     => (bool) $request->get_param( 'include_seo' ),
-			)
-		);
-		if ( is_wp_error( $res ) ) {
-			return $res;
-		}
-		if ( 'csv' === $request->get_param( 'format' ) ) {
-			// JSON envelope keeps pagination metadata alongside the CSV text.
-			$res['format'] = 'csv';
-			$res['csv']    = AI_Site_Connector_Content_Inventory::to_csv( $res['items'], $res['seo_plugin'] );
-			unset( $res['items'] );
-		}
-		return rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Export::route_export_content_inventory( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Export (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Export::route_export_page_content()
+	 */
 	public static function route_export_page_content( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$id  = (int) $request->get_param( 'id' );
-		$res = AI_Site_Connector_Export::page_content( $id );
-		if ( is_wp_error( $res ) ) {
-			return $res;
-		}
-		return rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Export::route_export_page_content( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Export (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Export::route_export_site_manifest()
+	 */
 	public static function route_export_site_manifest( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		return rest_ensure_response( AI_Site_Connector_Export::site_manifest() );
+		return AI_Site_Connector_REST_Export::route_export_site_manifest( $request );
 	}
 
 	// === Diagnostics tool surface (queue batch) ==============================
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_self_test()
+	 */
 	public static function route_self_test( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$result = AI_Site_Connector_Diagnostics::self_test();
-		AI_Site_Connector_Audit_Log::record(
-			'mcp_self_test',
-			array(
-				'tool'    => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
-				'status'  => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
-				'summary' => sprintf(
-					'MCP self-test: %d pass / %d warn / %d fail.',
-					isset( $result['summary']['pass'] ) ? (int) $result['summary']['pass'] : 0,
-					isset( $result['summary']['warn'] ) ? (int) $result['summary']['warn'] : 0,
-					isset( $result['summary']['fail'] ) ? (int) $result['summary']['fail'] : 0
-				),
-			)
-		);
-		return rest_ensure_response( $result );
+		return AI_Site_Connector_REST_Diagnostics::route_self_test( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_rest_routes()
+	 */
 	public static function route_rest_routes( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		return rest_ensure_response( AI_Site_Connector_Diagnostics::rest_routes( array( 'namespace' => (string) $request->get_param( 'namespace' ) ) ) );
+		return AI_Site_Connector_REST_Diagnostics::route_rest_routes( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_page_builder()
+	 */
 	public static function route_page_builder( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$res = AI_Site_Connector_Diagnostics::page_builder( array( 'post_ids' => (array) $request->get_param( 'post_ids' ) ) );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Diagnostics::route_page_builder( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_audit_log()
+	 */
 	public static function route_audit_log( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$args = array();
-		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search', 'limit', 'offset' ) as $key ) {
-			$value = $request->get_param( $key );
-			if ( null !== $value ) {
-				$args[ $key ] = $value;
-			}
-		}
-		$res = AI_Site_Connector_Audit_Log::tool_query( $args );
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Diagnostics::route_audit_log( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_redirects()
+	 */
 	public static function route_redirects( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$args = array(
-			'limit'  => (int) $request->get_param( 'limit' ),
-			'offset' => (int) $request->get_param( 'offset' ),
-		);
-		if ( null !== $request->get_param( 'after_id' ) ) {
-			$args['after_id'] = (int) $request->get_param( 'after_id' );
-		}
-		$result = AI_Site_Connector_Diagnostics::redirects( $args );
-		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+		return AI_Site_Connector_REST_Diagnostics::route_redirects( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_redirect_create()
+	 */
 	public static function route_redirect_create( WP_REST_Request $request ) {
-		// The manage_redirects permission is enforced inside the service for
-		// real writes, so dry runs stay available to administrators.
-		$res = AI_Site_Connector_Redirects::create(
-			array(
-				'source'      => (string) $request->get_param( 'source' ),
-				'target'      => (string) $request->get_param( 'target' ),
-				'status_code' => (int) $request->get_param( 'status_code' ),
-				'plugin'      => (string) $request->get_param( 'plugin' ),
-				'dry_run'     => (bool) $request->get_param( 'dry_run' ),
-			)
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Diagnostics::route_redirect_create( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Diagnostics (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Diagnostics::route_redirect_delete()
+	 */
 	public static function route_redirect_delete( WP_REST_Request $request ) {
-		$res = AI_Site_Connector_Redirects::delete(
-			array(
-				'id'      => (int) $request->get_param( 'id' ),
-				'plugin'  => (string) $request->get_param( 'plugin' ),
-				'dry_run' => (bool) $request->get_param( 'dry_run' ),
-			)
-		);
-		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+		return AI_Site_Connector_REST_Diagnostics::route_redirect_delete( $request );
 	}
 
 	public static function auth_admin() {
@@ -2995,374 +1786,67 @@ class AI_Site_Connector_REST_Controller {
 		return is_user_logged_in() && current_user_can( 'edit_pages' );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_health()
+	 */
 	public static function route_health( WP_REST_Request $request ) {
-		$user    = wp_get_current_user();
-		$is_auth = $user && $user->ID > 0;
-
-		// Minimal payload for unauthenticated callers — does NOT leak WP/PHP versions,
-		// theme, plugin counts, multisite status, or current user details.
-		$payload = array(
-			'plugin'         => 'ai-site-connector',
-			'plugin_version' => AI_SITE_CONNECTOR_VERSION,
-			'site_url'       => home_url(),
-			'rest_url'       => rest_url(),
-			'https'          => AI_Site_Connector_Plugin::is_https(),
-			'authenticated'  => (bool) $is_auth,
-			'enabled'        => ! AI_Site_Connector_Permissions::is_disabled(),
-			'timestamp'      => gmdate( 'c' ),
-		);
-
-		if ( $is_auth ) {
-			$active_thm  = wp_get_theme();
-			$plugins_act = get_option( 'active_plugins', array() );
-
-			$payload['wp_version']          = get_bloginfo( 'version' );
-			$payload['php_version']         = PHP_VERSION;
-			$payload['is_multisite']        = is_multisite();
-			$payload['app_passwords']       = AI_Site_Connector_Plugin::app_passwords_available();
-			$payload['active_theme']        = $active_thm ? $active_thm->get( 'Name' ) : '';
-			$payload['active_plugin_count'] = is_array( $plugins_act ) ? count( $plugins_act ) : 0;
-			$payload['user']                = array(
-				'id'    => (int) $user->ID,
-				'login' => $user->user_login,
-				'roles' => array_values( (array) $user->roles ),
-			);
-
-			AI_Site_Connector_Audit_Log::record(
-				'health_accessed_authenticated',
-				array(
-					'message' => sprintf( 'Health endpoint accessed by authenticated user %s (id=%d).', $user->user_login, $user->ID ),
-				)
-			);
-		}
-
-		return rest_ensure_response( $payload );
+		return AI_Site_Connector_REST_Read::route_health( $request );
 	}
 
 	/**
-	 * Return ONLY the calling user's roles + a curated capability map.
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
 	 *
-	 * Lets an AI agent (or any authenticated client) introspect what it can
-	 * actually do on this site without making 5 speculative requests and
-	 * observing 403s. The endpoint never reveals another user's permissions
-	 * — current_user_can() is keyed to the authenticated user, period.
-	 *
-	 * The capability list is curated rather than comprehensive: it covers
-	 * the WP core caps that matter for content/site automation. Sites that
-	 * need additional caps reported can extend via:
-	 *
-	 *   add_filter( 'ai_site_connector_introspection_caps', function ( $caps ) {
-	 *       $caps[] = 'gf_full_access'; // e.g. a plugin's custom cap
-	 *       return $caps;
-	 *   } );
+	 * @see AI_Site_Connector_REST_Read::route_me_capabilities()
 	 */
 	public static function route_me_capabilities( WP_REST_Request $request ) {
-		$user = wp_get_current_user();
-
-		$caps = array(
-			// Reading.
-			'read',
-			// Posts and pages — own.
-			'edit_posts',
-			'edit_pages',
-			'edit_published_posts',
-			'edit_published_pages',
-			'publish_posts',
-			'publish_pages',
-			// Posts and pages — others.
-			'edit_others_posts',
-			'edit_others_pages',
-			// Deletes.
-			'delete_posts',
-			'delete_pages',
-			'delete_published_posts',
-			'delete_published_pages',
-			'delete_others_posts',
-			'delete_others_pages',
-			// Media.
-			'upload_files',
-			// Comments.
-			'moderate_comments',
-			// Users.
-			'list_users',
-			'edit_users',
-			'create_users',
-			'delete_users',
-			// Site administration — explicitly listed so AIs can confirm
-			// they do NOT have these (the common case).
-			'manage_options',
-			'manage_categories',
-			'install_plugins',
-			'activate_plugins',
-			'edit_plugins',
-			'install_themes',
-			'switch_themes',
-			'edit_themes',
-			'edit_files',
-			'export',
-			'import',
-			'unfiltered_html',
-		);
-
-		/**
-		 * Filter the capability list reported by /me/capabilities.
-		 *
-		 * Only adds keys to the introspection response — does not grant or
-		 * revoke any capability. Pure introspection extension.
-		 *
-		 * @param string[] $caps Capability slugs.
-		 */
-		$caps = (array) apply_filters( 'ai_site_connector_introspection_caps', $caps );
-		$caps = array_values( array_unique( array_filter( array_map( 'strval', $caps ) ) ) );
-
-		$capabilities = array();
-		foreach ( $caps as $cap ) {
-			$capabilities[ $cap ] = (bool) user_can( $user, $cap );
-		}
-
-		// Which tool permissions this user may use right now, so an agent
-		// can plan before calling (API-21). Same check as every route gate.
-		$tools = array();
-		foreach ( array_keys( AI_Site_Connector_Permissions::catalog() ) as $tool ) {
-			$tools[ $tool ] = AI_Site_Connector_Permissions::can( $tool );
-		}
-
-		return rest_ensure_response(
-			array(
-				'user_id'              => (int) $user->ID,
-				'login'                => $user->user_login,
-				'roles'                => array_values( (array) $user->roles ),
-				'capabilities'         => $capabilities,
-				'operator_role_active' => in_array( AI_SITE_CONNECTOR_OPERATOR_ROLE, (array) $user->roles, true ),
-				'connector_enabled'    => ! AI_Site_Connector_Permissions::is_disabled(),
-				'read_only_mode'       => AI_Site_Connector_Permissions::is_read_only(),
-				'tool_permissions'     => $tools,
-			)
-		);
+		return AI_Site_Connector_REST_Read::route_me_capabilities( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_site_info()
+	 */
 	public static function route_site_info( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$theme = wp_get_theme();
-		$info  = array(
-			'site_name'    => get_bloginfo( 'name' ),
-			'site_url'     => home_url(),
-			'language'     => get_bloginfo( 'language' ),
-			'wp_version'   => get_bloginfo( 'version' ),
-			'php_version'  => PHP_VERSION,
-			'active_theme' => array(
-				'name'    => $theme ? $theme->get( 'Name' ) : '',
-				'version' => $theme ? $theme->get( 'Version' ) : '',
-				'parent'  => $theme && $theme->parent() ? $theme->parent()->get( 'Name' ) : '',
-			),
-			'is_multisite' => is_multisite(),
-		);
-		// The administrator's contact address is for administrators only:
-		// any edit_posts credential (e.g. a Contributor) can call this route.
-		if ( current_user_can( 'manage_options' ) ) {
-			$info['admin_email'] = get_bloginfo( 'admin_email' );
-		}
-		return rest_ensure_response( $info );
+		return AI_Site_Connector_REST_Read::route_site_info( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_plugins()
+	 */
 	public static function route_plugins( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
-		$all    = get_plugins();
-		$active = array_flip( (array) get_option( 'active_plugins', array() ) );
-
-		$out = array();
-		foreach ( $all as $file => $data ) {
-			$out[] = array(
-				'file'        => $file,
-				'name'        => isset( $data['Name'] ) ? $data['Name'] : '',
-				'version'     => isset( $data['Version'] ) ? $data['Version'] : '',
-				'author'      => isset( $data['Author'] ) ? wp_strip_all_tags( $data['Author'] ) : '',
-				'description' => isset( $data['Description'] ) ? wp_strip_all_tags( $data['Description'] ) : '',
-				'active'      => isset( $active[ $file ] ),
-			);
-		}
-		return rest_ensure_response( $out );
+		return AI_Site_Connector_REST_Read::route_plugins( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_themes()
+	 */
 	public static function route_themes( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$themes = wp_get_themes();
-		$active = wp_get_theme();
-		$out    = array();
-		foreach ( $themes as $stylesheet => $theme ) {
-			$out[] = array(
-				'stylesheet' => $stylesheet,
-				'name'       => $theme->get( 'Name' ),
-				'version'    => $theme->get( 'Version' ),
-				'parent'     => $theme->parent() ? $theme->parent()->get_stylesheet() : '',
-				'active'     => $active && $active->get_stylesheet() === $stylesheet,
-			);
-		}
-		return rest_ensure_response( $out );
+		return AI_Site_Connector_REST_Read::route_themes( $request );
 	}
 
 	/**
-	 * Arguments of the legacy GET /posts and /pages lists (API-32).
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
 	 *
-	 * @param string $post_type Default post type.
-	 * @param int    $per_page  Default page size (the old fixed limit).
-	 * @return array
+	 * @see AI_Site_Connector_REST_Read::route_pages()
 	 */
-	private static function legacy_list_args( $post_type, $per_page ) {
-		return array(
-			'page'      => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-				'default' => 1,
-			),
-			'per_page'  => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-				'maximum' => self::LEGACY_LIST_MAX,
-				'default' => $per_page,
-			),
-			'post_type' => array(
-				'type'        => 'string',
-				'default'     => $post_type,
-				'description' => 'Post type to list; must be one you can edit. Totals are in the X-WP-Total and X-WP-TotalPages headers.',
-			),
-		);
-	}
-
 	public static function route_pages( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		// Published only, by title: what get_pages() returned before API-32.
-		return self::legacy_list(
-			$request,
-			'page',
-			array( 'publish' ),
-			array(
-				'title' => 'ASC',
-				'ID'    => 'ASC',
-			),
-			static function ( WP_Post $p ) {
-				return array(
-					'id'     => (int) $p->ID,
-					'title'  => $p->post_title,
-					'slug'   => $p->post_name,
-					'status' => $p->post_status,
-					'parent' => (int) $p->post_parent,
-					'link'   => get_permalink( $p->ID ),
-				);
-			}
-		);
-	}
-
-	public static function route_posts( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		return self::legacy_list(
-			$request,
-			'post',
-			array( 'publish', 'draft', 'pending', 'private' ),
-			// ID breaks ties between posts saved in the same second, so pages never overlap.
-			array(
-				'date' => 'DESC',
-				'ID'   => 'DESC',
-			),
-			static function ( WP_Post $p ) {
-				return array(
-					'id'     => (int) $p->ID,
-					'title'  => $p->post_title,
-					'slug'   => $p->post_name,
-					'status' => $p->post_status,
-					'date'   => $p->post_date_gmt,
-					'link'   => get_permalink( $p->ID ),
-				);
-			}
-		);
+		return AI_Site_Connector_REST_Read::route_pages( $request );
 	}
 
 	/**
-	 * One page of a post type for GET /posts and /pages, with X-WP-Total
-	 * and X-WP-TotalPages headers (API-32). The body stays a bare array.
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
 	 *
-	 * Unpublished posts are listed only to users who may edit them, so a
-	 * Contributor cannot enumerate other authors' drafts and private posts
-	 * (same rule as the export routes). That rule is applied in the query,
-	 * not after it, so the totals match what the caller can page through.
-	 *
-	 * @param WP_REST_Request $request    Request.
-	 * @param string          $default_pt Default post type.
-	 * @param string[]        $statuses   Statuses to list.
-	 * @param array           $orderby    WP_Query orderby.
-	 * @param callable        $row        Maps a WP_Post to an item.
-	 * @return WP_REST_Response|WP_Error
+	 * @see AI_Site_Connector_REST_Read::route_posts()
 	 */
-	private static function legacy_list( WP_REST_Request $request, $default_pt, array $statuses, array $orderby, $row ) {
-		$pt  = sanitize_key( (string) ( null !== $request->get_param( 'post_type' ) ? $request->get_param( 'post_type' ) : $default_pt ) );
-		$obj = get_post_type_object( $pt );
-		if ( ! $obj || 'attachment' === $pt || ( empty( $obj->public ) && empty( $obj->show_ui ) ) ) {
-			return new WP_Error( 'rest_invalid_param', sprintf( 'Unsupported post_type "%s": use a public or admin-visible post type such as post or page.', $pt ), array( 'status' => 400 ) );
-		}
-		if ( ! current_user_can( $obj->cap->edit_posts ) ) {
-			return new WP_Error( 'rest_forbidden', sprintf( 'You cannot list %s.', $pt ), array( 'status' => 403 ) );
-		}
-		$per_page = max( 1, min( self::LEGACY_LIST_MAX, (int) $request->get_param( 'per_page' ) ) );
-		$page     = max( 1, (int) $request->get_param( 'page' ) );
-
-		$unpublished = array_values( array_diff( $statuses, array( 'publish' ) ) );
-		$where       = null;
-		if ( $unpublished && ! current_user_can( $obj->cap->edit_others_posts ) ) {
-			global $wpdb;
-			$user  = get_current_user_id();
-			$where = static function ( $sql ) use ( $wpdb, $user ) {
-				return $sql . $wpdb->prepare( " AND ( {$wpdb->posts}.post_status = 'publish' OR {$wpdb->posts}.post_author = %d )", $user );
-			};
-			add_filter( 'posts_where', $where );
-		}
-		try {
-			$query = new WP_Query(
-				array(
-					'post_type'           => $pt,
-					'post_status'         => $statuses,
-					'posts_per_page'      => $per_page,
-					'paged'               => $page,
-					'orderby'             => $orderby,
-					'ignore_sticky_posts' => true,
-					'suppress_filters'    => false,
-				)
-			);
-		} finally {
-			if ( $where ) {
-				remove_filter( 'posts_where', $where );
-			}
-		}
-
-		$out = array();
-		foreach ( $query->posts as $p ) {
-			// Belt and braces: map_meta_cap filters may deny more than the query does.
-			if ( 'publish' !== $p->post_status && ! current_user_can( 'edit_post', $p->ID ) ) {
-				continue;
-			}
-			$out[] = $row( $p );
-		}
-		$total    = (int) $query->found_posts;
-		$response = rest_ensure_response( $out );
-		$response->header( 'X-WP-Total', (string) $total );
-		$response->header( 'X-WP-TotalPages', (string) ( $total > 0 ? (int) ceil( $total / $per_page ) : 0 ) );
-		return $response;
+	public static function route_posts( WP_REST_Request $request ) {
+		return AI_Site_Connector_REST_Read::route_posts( $request );
 	}
+
 }

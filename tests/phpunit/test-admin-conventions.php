@@ -19,13 +19,14 @@ use PHPUnit\Framework\TestCase;
 class AdminConventionsTest extends TestCase {
 
 	/**
-	 * Plugin PHP sources: includes/*.php plus the main plugin file.
+	 * Plugin PHP sources: includes/*.php, the REST route groups in
+	 * includes/rest/ (QAL-10) and the main plugin file.
 	 *
 	 * @return array<string, string> Relative path => source.
 	 */
 	private static function sources(): array {
 		$root  = dirname( __DIR__, 2 );
-		$files = glob( $root . '/includes/*.php' );
+		$files = array_merge( glob( $root . '/includes/*.php' ), glob( $root . '/includes/rest/*.php' ) );
 		$files[] = $root . '/ai-site-connector.php';
 		$out = array();
 		foreach ( $files as $file ) {

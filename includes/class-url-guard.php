@@ -327,9 +327,33 @@ class AI_Site_Connector_Url_Guard {
 	 * @return array<string,mixed>|WP_Error wp_remote_request() response, or a guard WP_Error.
 	 */
 	public static function request( $method, $url, $args = array(), $context = '' ) {
-		$check = self::inspect( $url, $context );
+		return self::request_checked( $method, $url, self::inspect( $url, $context ), $args, $context );
+	}
+
+	/**
+	 * request() with an inspect() result the caller already has, so a batch
+	 * of requests to one URL costs one DNS lookup instead of one per request
+	 * (SEC2-13). The connection is still pinned to the approved IP.
+	 *
+	 * @param string                       $method  'GET', 'POST', ...
+	 * @param string                       $url
+	 * @param array<string,mixed>|WP_Error $check   inspect( $url ) result. A WP_Error is
+	 *                                              returned as-is; a result for another
+	 *                                              host or port is ignored and the URL
+	 *                                              is inspected again.
+	 * @param array<string,mixed>          $args    wp_remote_request() args. 'redirection' is forced to 0.
+	 * @param string                       $context Short caller label.
+	 * @return array<string,mixed>|WP_Error wp_remote_request() response, or a guard WP_Error.
+	 */
+	public static function request_checked( $method, $url, $check, $args = array(), $context = '' ) {
 		if ( is_wp_error( $check ) ) {
 			return $check;
+		}
+		if ( ! self::check_matches_url( $check, $url ) ) {
+			$check = self::inspect( $url, $context );
+			if ( is_wp_error( $check ) ) {
+				return $check;
+			}
 		}
 		$args                = is_array( $args ) ? $args : array();
 		$args['method']      = strtoupper( (string) $method );
@@ -368,6 +392,28 @@ class AI_Site_Connector_Url_Guard {
 			}
 		}
 		return $response;
+	}
+
+	/**
+	 * Is $check an inspect() result for the scheme, host and port of $url?
+	 *
+	 * @param mixed  $check Candidate inspect() result.
+	 * @param string $url   URL about to be fetched.
+	 * @return bool
+	 */
+	private static function check_matches_url( $check, $url ) {
+		if ( ! is_array( $check ) || ! isset( $check['host'], $check['port'], $check['scheme'], $check['ips'] ) || ! is_array( $check['ips'] ) ) {
+			return false;
+		}
+		$parsed = wp_parse_url( (string) $url );
+		if ( ! is_array( $parsed ) || empty( $parsed['scheme'] ) || empty( $parsed['host'] ) ) {
+			return false;
+		}
+		$scheme = strtolower( (string) $parsed['scheme'] );
+		$port   = isset( $parsed['port'] ) ? (int) $parsed['port'] : ( 'https' === $scheme ? 443 : 80 );
+		return $scheme === $check['scheme']
+			&& strtolower( trim( (string) $parsed['host'], '[]' ) ) === strtolower( (string) $check['host'] )
+			&& $port === (int) $check['port'];
 	}
 
 	/**

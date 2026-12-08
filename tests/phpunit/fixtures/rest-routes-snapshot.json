@@ -789,7 +789,14 @@
         "args": {
             "methods": "GET",
             "callback": "handler:route_content_snapshots",
-            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts"
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "id": {
+                    "type": "integer",
+                    "required": true,
+                    "description": "Post ID."
+                }
+            }
         },
         "override": false
     },

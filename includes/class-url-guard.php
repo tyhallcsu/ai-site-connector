@@ -59,6 +59,7 @@ class AI_Site_Connector_Url_Guard {
 		'240.0.0.0/4',     // Reserved + broadcast.
 		'::/128',          // Unspecified.
 		'::1/128',         // Loopback.
+		'2001:db8::/32',   // Documentation (RFC3849).
 		'fc00::/7',        // Unique local.
 		'fe80::/10',       // Link-local.
 		'fec0::/10',       // Deprecated site-local.
@@ -251,42 +252,80 @@ class AI_Site_Connector_Url_Guard {
 				return true;
 			}
 		}
-		// IPv6 that embeds an IPv4 address: check the IPv4 part too.
-		$embedded = self::embedded_ipv4( $ip );
-		if ( null !== $embedded && self::is_blocked_ip( $embedded ) ) {
+		// IPv6 that embeds an IPv4 address: check every IPv4 part too.
+		foreach ( self::embedded_ipv4s( $ip ) as $embedded ) {
+			if ( self::is_blocked_ip( $embedded ) ) {
+				return true;
+			}
+		}
+		// Local-use NAT64 (64:ff9b:1::/48, RFC8215) in a layout other than
+		// /96: the IPv4 position depends on the operator's prefix length, so
+		// fail closed.
+		if ( self::ip_in_cidr( $ip, '64:ff9b:1::/48' ) && array() === self::embedded_ipv4s( $ip ) ) {
 			return true;
 		}
 		return false;
 	}
 
 	/**
-	 * Return the IPv4 address embedded in an IPv4-mapped (::ffff:0:0/96),
-	 * IPv4-compatible (::/96), IPv4-translated (::ffff:0:0:0/96) or NAT64
-	 * (64:ff9b::/96) IPv6 address, or null.
+	 * Return the first IPv4 address embedded in an IPv6 address (see
+	 * embedded_ipv4s()), or null.
 	 *
 	 * @param string $ip
 	 * @return string|null
 	 */
 	public static function embedded_ipv4( $ip ) {
+		$all = self::embedded_ipv4s( $ip );
+		return array() === $all ? null : $all[0];
+	}
+
+	/**
+	 * Every IPv4 address an IPv6 address may route to, for the transition
+	 * formats that embed one:
+	 *
+	 *  - IPv4-mapped ::ffff:0:0/96, IPv4-compatible ::/96, IPv4-translated
+	 *    ::ffff:0:0:0/96, NAT64 64:ff9b::/96 and local-use NAT64
+	 *    64:ff9b:1::/96 (RFC8215): the last 32 bits;
+	 *  - 6to4 2002::/16 (RFC3056): bits 16-47;
+	 *  - Teredo 2001::/32 (RFC4380): the server (bits 32-63) and the client
+	 *    (last 32 bits, inverted).
+	 *
+	 * @param string $ip
+	 * @return string[]
+	 */
+	public static function embedded_ipv4s( $ip ) {
 		if ( ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
-			return null;
+			return array();
 		}
 		$bin = inet_pton( $ip );
 		if ( false === $bin || 16 !== strlen( $bin ) ) {
-			return null;
+			return array();
 		}
+		$packed   = array();
 		$prefix   = substr( $bin, 0, 12 );
 		$prefixes = array(
 			str_repeat( "\0", 10 ) . "\xff\xff",            // ::ffff:a.b.c.d (mapped).
 			str_repeat( "\0", 12 ),                          // ::a.b.c.d (compatible).
 			str_repeat( "\0", 8 ) . "\xff\xff\0\0",          // ::ffff:0:a.b.c.d (translated).
 			"\0\x64\xff\x9b" . str_repeat( "\0", 8 ),         // 64:ff9b::a.b.c.d (NAT64).
+			"\0\x64\xff\x9b\0\x01" . str_repeat( "\0", 6 ),   // 64:ff9b:1::a.b.c.d (local-use NAT64).
 		);
-		if ( ! in_array( $prefix, $prefixes, true ) ) {
-			return null;
+		if ( in_array( $prefix, $prefixes, true ) ) {
+			$packed[] = substr( $bin, 12 );
+		} elseif ( "\x20\x02" === substr( $bin, 0, 2 ) ) {
+			$packed[] = substr( $bin, 2, 4 );                // 2002:aabb:ccdd:: (6to4).
+		} elseif ( "\x20\x01\0\0" === substr( $bin, 0, 4 ) ) {
+			$packed[] = substr( $bin, 4, 4 );                // Teredo server.
+			$packed[] = substr( $bin, 12 ) ^ "\xff\xff\xff\xff"; // Teredo client (obfuscated).
 		}
-		$v4 = inet_ntop( substr( $bin, 12 ) );
-		return false === $v4 ? null : $v4;
+		$out = array();
+		foreach ( $packed as $raw ) {
+			$v4 = inet_ntop( $raw );
+			if ( false !== $v4 ) {
+				$out[] = $v4;
+			}
+		}
+		return $out;
 	}
 
 	/**

@@ -446,7 +446,7 @@ class AI_Site_Connector_Link_Scanner {
 		$uploads     = wp_upload_dir( null, false );
 		$up_url      = isset( $uploads['baseurl'] ) ? wp_parse_url( $uploads['baseurl'] ) : array();
 		$upload_rel  = isset( $up_url['path'] ) ? ltrim( (string) substr( $up_url['path'], strlen( $home_path ) ), '/' ) : '';
-		$upload_base = isset( $uploads['basedir'] ) ? realpath( (string) $uploads['basedir'] ) : false;
+		$upload_base = realpath( (string) $uploads['basedir'] );
 
 		$home_trim = trim( $home_url_path, '/' );
 		$archives  = array();

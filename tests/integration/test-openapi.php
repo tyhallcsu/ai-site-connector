@@ -125,7 +125,7 @@ asc_it(
 		$routes = rest_get_server()->get_routes();
 		$route  = $routes[ '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/content/snapshots/(?P<id>\\d+)' ];
 		asc_assert_same( 'integer', $route[0]['args']['id']['type'], 'declared route arg' );
-		$params = wp_list_pluck( AI_Site_Connector_OpenAPI::generate()['paths']['/content/snapshots/{id}']['get']['parameters'], null, 'name' );
+		$params = array_column( AI_Site_Connector_OpenAPI::generate()['paths']['/content/snapshots/{id}']['get']['parameters'], null, 'name' );
 		asc_assert_same( 'integer', $params['id']['schema']['type'], 'path parameter type' );
 		asc_assert_same( 'Post ID.', $params['id']['description'], 'path parameter description' );
 	}

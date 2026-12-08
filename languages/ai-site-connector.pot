@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-07T05:54:31+00:00\n"
+"POT-Creation-Date: 2026-12-08T04:20:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1763,6 +1763,11 @@ msgstr ""
 #. translators: 1: version, 2: error message.
 #, php-format
 msgid "Pre-update backup failed for v%1$s: %2$s"
+msgstr ""
+
+#. translators: %d: seconds to wait.
+#, php-format
+msgid "Caches were purged moments ago. Retry in %d seconds."
 msgstr ""
 
 #. translators: 1: count purged, 2: count skipped, 3: count warnings

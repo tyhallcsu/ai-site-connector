@@ -1,0 +1,34 @@
+# Audit webhook receiver guide
+
+The Audit tab can POST selected audit events to an HTTPS endpoint (Slack, Discord, Datadog or generic JSON). Delivery runs from WP-Cron in batches, retries transient failures with backoff, never follows redirects, and reads at most 64 KB of the receiver's response.
+
+## Events
+
+- **Security events** (forwarded by default): connection-pack, Application Password, update and denial events.
+- **Content changes made by AI** (off by default; tick them on the Audit tab):
+  - `content_published`: an AI credential moved a post to `publish`. This covers core REST and MCP `wp_create_post` / `wp_update_post` as well as the plugin's own tools.
+  - `content_updated`, `content_rolled_back`: `update_content` / `rollback_content` applied.
+  - `content_trashed`, `content_restored`, `content_search_replace`.
+
+Generic and Datadog payloads for post events include a `post` object (`id`, `type`, `status`, `title`, `url`) and `row.target_type` / `row.target_id`. Slack payloads add a `Post` field with the URL.
+
+## Verifying signatures
+
+When a shared secret is set, every delivery carries:
+
+| Header | Value |
+| --- | --- |
+| `X-AISC-Timestamp` | Unix time of this attempt (retries get a new one) |
+| `X-AISC-Nonce` | 32 random hex characters, unique per attempt |
+| `X-AISC-Signature-V2` | `sha256=` + hex HMAC-SHA256 of `timestamp + "." + nonce + "." + raw body` |
+| `X-AISC-Signature` | `sha256=` + hex HMAC-SHA256 of the raw body (legacy; replayable) |
+
+To reject replayed payloads, a receiver should:
+
+1. Recompute the V2 HMAC over the raw body bytes and compare it in constant time.
+2. Reject timestamps more than 300 seconds from its own clock.
+3. Remember nonces for that window and reject any nonce it has already seen.
+
+`AI_Site_Connector_Audit_Webhook::verify_signature()` implements steps 1 and 2 in PHP. Step 3 needs receiver-side storage.
+
+The legacy `X-AISC-Signature` header stays for existing receivers. It signs only the body, so a captured payload still verifies later. Move receivers to V2.

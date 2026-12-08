@@ -22,6 +22,85 @@ class AI_Site_Connector_Cache {
 		add_action( 'admin_post_ai_site_connector_purge_cache', array( __CLASS__, 'handle_admin_purge' ) );
 	}
 
+	/** Default seconds between agent-triggered purges (SEC2-17). */
+	const PURGE_COOLDOWN_SECONDS = 30;
+
+	/** Transient holding the time the current cooldown ends. */
+	const COOLDOWN_TRANSIENT = 'ai_site_connector_purge_cooldown';
+
+	/**
+	 * Claim the per-site purge slot for an agent request (REST and MCP).
+	 *
+	 * A purge can empty the CDN (Cloudflare purge_everything) and shared
+	 * object caches, so a looping agent could keep the origin cold. Agent
+	 * purges are limited to one per cooldown window; the admin button and
+	 * WP-CLI are not limited.
+	 *
+	 * @return true|WP_Error 429 ai_site_connector_rate_limited while cooling down.
+	 */
+	public static function claim_purge_slot() {
+		/**
+		 * Filter the minimum seconds between agent cache purges. 0 disables it.
+		 *
+		 * @param int $seconds Default 30.
+		 */
+		$seconds = (int) apply_filters( 'ai_site_connector_cache_purge_cooldown', self::PURGE_COOLDOWN_SECONDS );
+		if ( $seconds <= 0 ) {
+			return true;
+		}
+		$now   = time();
+		$until = (int) get_transient( self::COOLDOWN_TRANSIENT );
+		if ( $until > $now ) {
+			$retry = $until - $now;
+			return new WP_Error(
+				'ai_site_connector_rate_limited',
+				sprintf(
+					/* translators: %d: seconds to wait. */
+					__( 'Caches were purged moments ago. Retry in %d seconds.', 'ai-site-connector' ),
+					$retry
+				),
+				array(
+					'status'      => 429,
+					'bucket'      => 'cache_purge',
+					'retry_after' => $retry,
+				)
+			);
+		}
+		set_transient( self::COOLDOWN_TRANSIENT, $now + $seconds, $seconds );
+		return true;
+	}
+
+	/**
+	 * Remaining agent purge cooldown to carry across a global purge (SEC2-17).
+	 *
+	 * With a persistent object cache, transients live in that cache, so a
+	 * global purge (wp_cache_flush(), LiteSpeed purge_all, w3tc_flush_all or a
+	 * third-party hook) would erase the cooldown the purge itself just set and
+	 * let a looping agent purge again immediately.
+	 *
+	 * @param array $opts Parsed purge() options.
+	 * @return int Cooldown end time to restore, or 0 when nothing needs keeping.
+	 */
+	private static function cooldown_to_keep( $opts ) {
+		if ( ! $opts['object'] || true !== $opts['object_global'] || ! wp_using_ext_object_cache() ) {
+			// Without an external object cache transients live in the options table.
+			return 0;
+		}
+		return (int) get_transient( self::COOLDOWN_TRANSIENT );
+	}
+
+	/**
+	 * Re-store the cooldown after every purge layer has run.
+	 *
+	 * @param int $until Value from cooldown_to_keep().
+	 */
+	private static function restore_cooldown( $until ) {
+		$left = $until - time();
+		if ( $left > 0 && (int) get_transient( self::COOLDOWN_TRANSIENT ) !== $until ) {
+			set_transient( self::COOLDOWN_TRANSIENT, $until, $left );
+		}
+	}
+
 	/**
 	 * Run the multi-layer purge. Safe to call from REST, CLI, admin-post.
 	 *
@@ -69,6 +148,8 @@ class AI_Site_Connector_Cache {
 			'warnings' => array(),
 		);
 
+		$cooldown_until = self::cooldown_to_keep( $opts );
+
 		if ( $opts['object'] ) {
 			$ok    = false;
 			$layer = 'object_cache';
@@ -93,15 +174,16 @@ class AI_Site_Connector_Cache {
 		}
 
 		if ( $opts['rocket'] ) {
-			if ( function_exists( 'rocket_clean_domain' ) ) {
+			// Through purge_adapter so an exception from WP Rocket is reported
+			// instead of aborting the later layers and the audit row (SEC2-22).
+			$callback = function_exists( 'rocket_clean_domain' ) ? static function () {
 				rocket_clean_domain();
-				$report['purged'][] = 'wp_rocket';
 				if ( function_exists( 'rocket_clean_minify' ) ) {
 					rocket_clean_minify();
 				}
-			} else {
-				$report['skipped'][] = 'wp_rocket';
-			}
+				return true;
+			} : null;
+			self::purge_adapter( 'wp_rocket', $callback, array(), $report );
 		}
 
 		if ( $opts['litespeed'] ) {
@@ -201,6 +283,10 @@ class AI_Site_Connector_Cache {
 				$report['skipped'][] = 'cloudflare';
 				$report['warnings'][] = $cf;
 			}
+		}
+
+		if ( $cooldown_until > 0 ) {
+			self::restore_cooldown( $cooldown_until );
 		}
 
 		AI_Site_Connector_Audit_Log::record(

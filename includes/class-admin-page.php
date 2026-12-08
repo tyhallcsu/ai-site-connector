@@ -2040,10 +2040,12 @@ class AI_Site_Connector_Admin_Page {
 		$format = AI_Site_Connector_Audit_Webhook::configured_format();
 		$events = AI_Site_Connector_Audit_Webhook::configured_filter();
 		$defaults = AI_Site_Connector_Audit_Webhook::default_filter_list();
+		$content_events = AI_Site_Connector_Audit_Webhook::content_event_list();
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Webhook forwarder', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.', 'ai-site-connector' ); ?></p>
+			<p class="description"><?php esc_html_e( 'With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.', 'ai-site-connector' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php self::nonce_field(); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
@@ -2075,7 +2077,17 @@ class AI_Site_Connector_Admin_Page {
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
 						<td>
 							<fieldset>
+								<legend class="screen-reader-text"><?php esc_html_e( 'Security events to forward', 'ai-site-connector' ); ?></legend>
 								<?php foreach ( $defaults as $evt ) : ?>
+									<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
+										<code><?php echo esc_html( $evt ); ?></code>
+									</label>
+								<?php endforeach; ?>
+							</fieldset>
+							<fieldset style="margin-top:1em">
+								<legend><?php esc_html_e( 'Content changes made by AI (off by default)', 'ai-site-connector' ); ?></legend>
+								<?php foreach ( $content_events as $evt ) : ?>
 									<label style="display:block">
 										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
 										<code><?php echo esc_html( $evt ); ?></code>

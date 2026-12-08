@@ -37,6 +37,19 @@ class AppPasswordMetaTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::ip_matches_cidr( '203.0.113.5', array( '203.0.113.5' ) ) );
 	}
 
+	/**
+	 * SEC2-18: dual-stack servers report IPv4 clients as ::ffff:a.b.c.d.
+	 */
+	public function test_ip_matches_cidr_ipv4_mapped_remote_addr(): void {
+		$meta = \AI_Site_Connector_App_Password_Meta::class;
+		$this->assertTrue( $meta::ip_matches_cidr( '::ffff:192.0.2.42', array( '192.0.2.0/24' ) ) );
+		$this->assertTrue( $meta::ip_matches_cidr( '::ffff:c000:22a', array( '192.0.2.42' ) ) );
+		$this->assertFalse( $meta::ip_matches_cidr( '::ffff:198.51.100.7', array( '192.0.2.0/24' ) ) );
+		$this->assertTrue( $meta::ip_matches_cidr( '192.0.2.42', array( '::ffff:192.0.2.0/120' ) ) );
+		$this->assertTrue( $meta::ip_matches_cidr( '::ffff:192.0.2.42', array( '::ffff:192.0.2.0/120' ) ) );
+		$this->assertFalse( $meta::ip_matches_cidr( '2001:db8::c000:22a', array( '192.0.2.0/24' ) ), 'only mapped addresses collapse' );
+	}
+
 	public function test_ip_matches_cidr_empty_list_returns_false(): void {
 		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::ip_matches_cidr( '192.0.2.1', array() ) );
 	}

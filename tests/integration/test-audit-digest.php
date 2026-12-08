@@ -232,7 +232,13 @@ asc_it(
 				list( , $subject, $body, $from ) = $sent[0];
 				asc_assert( false !== strpos( $subject, 'audit digest' ), 'subject' );
 				asc_assert( 0 !== strpos( $subject, '[TEST]' ), 'scheduled digest marked as test' );
-				asc_assert_same( 'admin@example.org', $from, 'from address' );
+				// QAL-15: no forced From; wp_mail() picks the site's own sender.
+				$host = (string) wp_parse_url( network_home_url(), PHP_URL_HOST );
+				if ( 0 === strpos( $host, 'www.' ) ) {
+					$host = substr( $host, 4 );
+				}
+				asc_assert_same( apply_filters( 'wp_mail_from', 'wordpress@' . $host ), $from, 'from address is the wp_mail default' );
+				asc_assert( 'admin@example.org' !== $from, 'From still forced to admin_email' );
 				asc_assert( false !== strpos( $body, 'Credentials (' ), 'credentials group missing' );
 				asc_assert( false !== strpos( $body, 'Updates (' ), 'updates group missing' );
 				asc_assert( false !== strpos( $body, 'application_password_rotated' ), 'event missing' );
@@ -278,6 +284,65 @@ asc_it(
 				asc_assert_same( 1, count( $sent ), 'test digest not mailed' );
 				asc_assert_same( 0, strpos( $sent[0][1], '[TEST] ' ), 'test subject prefix' );
 				asc_assert( false !== strpos( $sent[0][2], 'All quiet' ), 'empty-window body' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: a capped event list says how many older events it left out (QAL-15)',
+	function () {
+		asc_it_with_digest(
+			array(
+				AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+				AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org',
+			),
+			function ( $sent ) {
+				$restore = asc_it_digest_empty_window();
+				try {
+					for ( $i = 0; $i < 5; $i++ ) {
+						AI_Site_Connector_Audit_Log::record( 'asc_it_digest_cap', array( 'message' => 'Synthetic capped row ' . $i . '.' ) );
+					}
+					$cap = static function () {
+						return 3;
+					};
+					asc_it_with_filter(
+						'ai_site_connector_audit_digest_max_events',
+						$cap,
+						function () {
+							AI_Site_Connector_Audit_Digest::run_digest();
+						}
+					);
+				} finally {
+					$restore();
+				}
+				asc_assert_same( 1, count( $sent ), 'digest not mailed' );
+				$body = $sent[0][2];
+				asc_assert( 1 === preg_match( '/(\d+) events in the last 1 day/', $body, $m ), 'event count line missing' );
+				$total = (int) $m[1];
+				asc_assert( $total >= 5, 'event count under-reports the window: ' . $total );
+				asc_assert( false !== strpos( $body, 'Showing the most recent 3 of ' . $total . ' events' ), 'no truncation notice' );
+				asc_assert( false !== strpos( $body, ( $total - 3 ) . ' older events are not listed' ), 'omitted count missing' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: an uncapped list shows no truncation notice (QAL-15)',
+	function () {
+		asc_it_with_digest(
+			array( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org' ),
+			function ( $sent ) {
+				$restore = asc_it_digest_empty_window();
+				try {
+					AI_Site_Connector_Audit_Log::record( 'asc_it_digest_uncapped', array( 'message' => 'Synthetic uncapped row.' ) );
+					asc_it_digest_admin_post( array( 'AI_Site_Connector_Audit_Digest', 'handle_send_test' ), array() );
+				} finally {
+					$restore();
+				}
+				asc_assert_same( 1, count( $sent ), 'test digest not mailed' );
+				asc_assert( false === strpos( $sent[0][2], 'older events are not listed' ), 'notice shown without truncation' );
 			}
 		);
 	}

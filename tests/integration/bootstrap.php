@@ -14,6 +14,10 @@ class ASC_IT_Failure extends Exception {}
 
 $GLOBALS['asc_it_cases'] = array();
 
+// Cases purge caches back to back; the agent purge cooldown (SEC2-17) is
+// re-enabled only by the case that tests it.
+add_filter( 'ai_site_connector_cache_purge_cooldown', '__return_zero' );
+
 /**
  * Register a test case.
  *

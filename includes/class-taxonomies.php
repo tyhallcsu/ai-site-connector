@@ -40,6 +40,17 @@ class AI_Site_Connector_Taxonomies {
 	}
 
 	/**
+	 * Whether the current user may list a taxonomy's terms: public ones, or
+	 * ones the user may assign or manage.
+	 *
+	 * @param WP_Taxonomy $tax Taxonomy.
+	 * @return bool
+	 */
+	private static function can_list( $tax ) {
+		return ! empty( $tax->public ) || current_user_can( $tax->cap->assign_terms ) || current_user_can( $tax->cap->manage_terms );
+	}
+
+	/**
 	 * List taxonomies.
 	 *
 	 * @param array<string,mixed> $args {
@@ -115,10 +126,12 @@ class AI_Site_Connector_Taxonomies {
 		$name    = sanitize_key( (string) $args['taxonomy'] );
 		$visible = self::visible();
 		if ( '' === $name || ! isset( $visible[ $name ] ) ) {
-			return AI_Site_Connector_Params::invalid( 'taxonomy', sprintf( 'Unknown taxonomy: %s. Known: %s.', $name, implode( ',', array_keys( $visible ) ) ) );
+			// Name only taxonomies the caller may list (SEC2-23).
+			$known = array_keys( array_filter( $visible, array( __CLASS__, 'can_list' ) ) );
+			return AI_Site_Connector_Params::invalid( 'taxonomy', sprintf( 'Unknown taxonomy: %s. Known: %s.', $name, implode( ',', $known ) ) );
 		}
 		$tax = $visible[ $name ];
-		if ( empty( $tax->public ) && ! current_user_can( $tax->cap->assign_terms ) && ! current_user_can( $tax->cap->manage_terms ) ) {
+		if ( ! self::can_list( $tax ) ) {
 			return new WP_Error( 'asc_forbidden_taxonomy', sprintf( 'You cannot list %s terms.', $name ), array( 'status' => 403 ) );
 		}
 		$limit  = (int) $args['limit'];

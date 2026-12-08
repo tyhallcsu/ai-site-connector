@@ -15,18 +15,56 @@ class AI_Site_Connector_Uninstall_DB {
 	public $prefix = 'wp_1_';
 	public $options = 'wp_1_options';
 	public $postmeta = 'wp_1_postmeta';
+	public $usermeta = 'wp_usermeta';
 	public $queries = array();
 	public $fail_prefix = '';
+	/** Rows of the network-wide usermeta table: umeta_id => object. */
+	public $usermeta_rows = array();
+	public $usermeta_reads = 0;
+	/** Option names per options table, as returned by the LIKE lookup. */
+	public $option_rows = array();
+	public $selects = array();
 
 	public function query( $query ) {
 		if ( $this->prefix === $this->fail_prefix ) {
 			throw new \RuntimeException( 'TEST_FAKE_DATABASE_FAILURE' );
 		}
+		if ( is_array( $query ) && 'usermeta_update' === $query[0] ) {
+			$this->usermeta_rows[ $query[2] ]->meta_value = $query[1];
+			return 1;
+		}
 		$this->queries[] = $query;
 	}
 
+	public function get_col( $query ) {
+		$this->selects[] = $query;
+		$table = (string) strtok( substr( $query, strpos( $query, 'FROM ' ) + 5 ), ' ' );
+		return $this->option_rows[ $table ] ?? array();
+	}
+
 	public function prepare( $query, ...$args ) {
+		if ( false !== strpos( $query, 'umeta_id >' ) ) {
+			return array( 'usermeta', (int) $args[1] );
+		}
+		if ( 0 === strpos( $query, 'UPDATE ' ) ) {
+			return array( 'usermeta_update', $args[0], (int) $args[1] );
+		}
+		if ( false !== strpos( $query, 'LIKE' ) ) {
+			$args = isset( $args[0] ) && is_array( $args[0] ) ? $args[0] : $args;
+			return $query . ' -- ' . implode( ' | ', $args );
+		}
 		return $query;
+	}
+
+	public function get_results( $prepared ) {
+		$this->usermeta_reads++;
+		$rows = array();
+		foreach ( $this->usermeta_rows as $id => $row ) {
+			if ( $id > $prepared[1] ) {
+				$rows[] = $row;
+			}
+		}
+		return array_slice( $rows, 0, 200 );
 	}
 
 	public function esc_like( $value ) {
@@ -47,6 +85,9 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 	private $site_queries = array();
 	private $previous_db;
 	private $backup_fixture = '';
+	private $uploads_fixture = '';
+	private $user_walks = 0;
+	private $user_cache_cleared = array();
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
@@ -68,7 +109,23 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		WP_Mock::userFunction( 'delete_site_transient', array( 'return' => function ( $key ) {
 			$this->shared_transients[] = $key;
 		} ) );
-		WP_Mock::userFunction( 'get_users', array( 'return' => array() ) );
+		WP_Mock::userFunction( 'get_users', array( 'return' => function () {
+			$this->user_walks++;
+			return array();
+		} ) );
+		WP_Mock::userFunction( 'wp_upload_dir', array( 'return' => function () {
+			$base = WP_CONTENT_DIR . '/asc-uploads';
+			return array( 'basedir' => 1 === $this->blog_id ? $base : $base . '/sites/' . $this->blog_id, 'error' => false );
+		} ) );
+		WP_Mock::userFunction( 'maybe_unserialize', array( 'return' => function ( $value ) {
+			return is_string( $value ) ? unserialize( $value ) : $value; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
+		} ) );
+		WP_Mock::userFunction( 'maybe_serialize', array( 'return' => function ( $value ) {
+			return serialize( $value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
+		} ) );
+		WP_Mock::userFunction( 'wp_cache_delete', array( 'return' => function ( $key, $group ) {
+			$this->user_cache_cleared[] = array( $key, $group );
+		} ) );
 		WP_Mock::userFunction( 'switch_to_blog', array( 'return' => function ( $id ) {
 			$this->blog_stack[] = $this->blog_id;
 			$this->select_blog( $id );
@@ -79,15 +136,18 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		if ( '' !== $this->backup_fixture && is_dir( $this->backup_fixture ) ) {
+		foreach ( array( $this->backup_fixture, $this->uploads_fixture ) as $fixture ) {
+			if ( '' === $fixture || ! is_dir( $fixture ) ) {
+				continue;
+			}
 			$items = new \RecursiveIteratorIterator(
-				new \RecursiveDirectoryIterator( $this->backup_fixture, \FilesystemIterator::SKIP_DOTS ),
+				new \RecursiveDirectoryIterator( $fixture, \FilesystemIterator::SKIP_DOTS ),
 				\RecursiveIteratorIterator::CHILD_FIRST
 			);
 			foreach ( $items as $item ) {
-				$item->isDir() ? rmdir( $item->getPathname() ) : unlink( $item->getPathname() );
+				$item->isDir() && ! $item->isLink() ? rmdir( $item->getPathname() ) : unlink( $item->getPathname() );
 			}
-			rmdir( $this->backup_fixture );
+			rmdir( $fixture );
 		}
 		$GLOBALS['wpdb'] = $this->previous_db;
 		WP_Mock::tearDown();
@@ -228,5 +288,152 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
 		$this->run_uninstall();
 		$this->assertFileExists( $dir . '/ai-site-connector/0.14.0/ai-site-connector.php' );
+	}
+
+	public function test_flash_transients_are_cleared_with_one_query_not_a_user_walk(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$GLOBALS['wpdb']->option_rows['wp_1_options'] = array( '_transient_ai_site_connector_flash_7', '_transient_timeout_ai_site_connector_flash_7' );
+		$this->run_uninstall();
+		$this->assertSame( 0, $this->user_walks, 'uninstall must not load every user (COMPAT-08)' );
+		$flash = $this->flash_deletes();
+		$this->assertCount( 1, $flash );
+		$this->assertStringContainsString( 'DELETE FROM wp_1_options WHERE option_name LIKE', $flash[0] );
+		$this->assertStringContainsString( '\\_transient\\_ai\\_site\\_connector\\_flash\\_%', $flash[0] );
+		$this->assertStringContainsString( '\\_transient\\_timeout\\_ai\\_site\\_connector\\_flash\\_%', $flash[0] );
+		$this->assertSame(
+			array( array( '_transient_ai_site_connector_flash_7', 'options' ), array( '_transient_timeout_ai_site_connector_flash_7', 'options' ) ),
+			$this->user_cache_cleared,
+			'the direct delete must not leave cached copies behind'
+		);
+	}
+
+	public function test_flash_transients_are_cleared_per_site_on_multisite(): void {
+		// Network removal runs in one request: each opted-in site's own options
+		// table and its in-request option cache must both lose the flash rows.
+		$this->network( array( 1, 5, 6 ) );
+		$this->options[5] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$GLOBALS['wpdb']->option_rows['wp_5_options'] = array( '_transient_ai_site_connector_flash_9', '_transient_timeout_ai_site_connector_flash_9' );
+		$GLOBALS['wpdb']->option_rows['wp_6_options'] = array( '_transient_ai_site_connector_flash_9' );
+		$this->run_uninstall();
+		$flash = $this->flash_deletes();
+		$this->assertCount( 1, $flash, 'one delete for the one opted-in site' );
+		$this->assertStringContainsString( 'DELETE FROM wp_5_options WHERE option_name LIKE', $flash[0] );
+		$this->assertSame(
+			array( array( '_transient_ai_site_connector_flash_9', 'options' ), array( '_transient_timeout_ai_site_connector_flash_9', 'options' ) ),
+			$this->user_cache_cleared,
+			'site 6 did not opt in, so its cached flash rows stay'
+		);
+		$this->assertSame( 1, $this->blog_id, 'blog context restored' );
+	}
+
+	public function test_no_flash_delete_when_none_exist(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertSame( array(), $this->flash_deletes() );
+		$this->assertCount( 1, array_filter( $GLOBALS['wpdb']->selects, function ( $q ) {
+			return false !== strpos( $q, 'flash' );
+		} ) );
+	}
+
+	private function flash_deletes(): array {
+		return array_values( array_filter( $GLOBALS['wpdb']->queries, function ( $q ) {
+			return is_string( $q ) && false !== strpos( $q, 'flash' );
+		} ) );
+	}
+
+	/** Seed two users' password extras in the network usermeta table. */
+	private function seed_extras(): array {
+		$restricted = array(
+			'scopes'       => array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ),
+			'ip_allowlist' => array( '192.0.2.0/24' ),
+			'expires_at'   => 1735689600,
+			'created_by'   => 1,
+		);
+		$GLOBALS['wpdb']->usermeta_rows = array(
+			5 => (object) array( 'umeta_id' => 5, 'user_id' => 7, 'meta_value' => serialize( array( 'TEST_FAKE_UUID_A' => $restricted + array( 'reminder_sent' => true, 'usage_counters' => array( '2026-01-01' => array( 'requests' => 3 ) ) ) ) ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
+			9 => (object) array( 'umeta_id' => 9, 'user_id' => 8, 'meta_value' => serialize( array( 'TEST_FAKE_UUID_B' => array( 'created_by' => 1 ) ) ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize
+		);
+		return $restricted;
+	}
+
+	public function test_wipe_removes_usage_counters_but_keeps_password_restrictions(): void {
+		$restricted = $this->seed_extras();
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$rows = $GLOBALS['wpdb']->usermeta_rows;
+		$this->assertSame( array( 'TEST_FAKE_UUID_A' => $restricted ), unserialize( $rows[5]->meta_value ), 'usage counters must be removed (COMPAT-09)' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
+		$this->assertSame( array( 'TEST_FAKE_UUID_B' => array( 'created_by' => 1 ) ), unserialize( $rows[9]->meta_value ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
+		$this->assertSame( array( array( 7, 'user_meta' ) ), $this->user_cache_cleared, 'only the changed user\'s cache is cleared' );
+	}
+
+	public function test_subsite_opt_in_leaves_network_user_meta_alone(): void {
+		$this->seed_extras();
+		$before = $GLOBALS['wpdb']->usermeta_rows[5]->meta_value;
+		$this->network( array( 1, 2 ) );
+		$this->options[2] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertSame( $before, $GLOBALS['wpdb']->usermeta_rows[5]->meta_value );
+		$this->assertSame( 0, $GLOBALS['wpdb']->usermeta_reads );
+	}
+
+	public function test_default_uninstall_keeps_usage_counters(): void {
+		$this->seed_extras();
+		$before = $GLOBALS['wpdb']->usermeta_rows[5]->meta_value;
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->run_uninstall();
+		$this->assertSame( $before, $GLOBALS['wpdb']->usermeta_rows[5]->meta_value );
+	}
+
+	/** Legacy export files (0.16.0 and earlier) beside an unrelated file. */
+	private function fake_exports( string $site_dir = '' ): string {
+		$base = WP_CONTENT_DIR . '/asc-uploads';
+		if ( '' === $this->uploads_fixture ) {
+			$this->assertDirectoryDoesNotExist( $base, 'leftover fixture from an earlier run' );
+			$this->uploads_fixture = $base;
+		}
+		$dir = $base . $site_dir . '/ai-site-connector/exports';
+		mkdir( $dir, 0777, true );
+		foreach ( array( 'media-manifest-20260101-120000.json', 'recent-changes-20260102-130000.json', 'site-manifest-20260103-140000.json', '.htaccess', 'index.html' ) as $name ) {
+			file_put_contents( $dir . '/' . $name, '{"title":"TEST_FAKE_PRIVATE_TITLE"}' );
+		}
+		return $dir;
+	}
+
+	public function test_wipe_removes_legacy_export_files(): void {
+		$dir = $this->fake_exports();
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertDirectoryDoesNotExist( dirname( $dir ), 'export JSON must not stay publicly reachable (SEC2-20)' );
+		$this->assertDirectoryExists( $this->uploads_fixture, 'the uploads directory itself is kept' );
+	}
+
+	public function test_wipe_keeps_files_it_did_not_write(): void {
+		$dir = $this->fake_exports();
+		file_put_contents( $dir . '/notes.txt', 'TEST_FAKE' );
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertSame( array( '.', '..', 'notes.txt' ), scandir( $dir ) );
+	}
+
+	public function test_subsite_opt_in_removes_only_that_sites_exports(): void {
+		$main = $this->fake_exports();
+		$sub  = $this->fake_exports( '/sites/2' );
+		$this->network( array( 1, 2 ) );
+		$this->options[2] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertDirectoryDoesNotExist( $sub );
+		$this->assertFileExists( $main . '/media-manifest-20260101-120000.json' );
+	}
+
+	public function test_default_uninstall_keeps_export_files(): void {
+		$dir = $this->fake_exports();
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->run_uninstall();
+		$this->assertFileExists( $dir . '/site-manifest-20260103-140000.json' );
 	}
 }

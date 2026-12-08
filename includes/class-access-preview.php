@@ -85,6 +85,19 @@ class AI_Site_Connector_Access_Preview {
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
 			),
+			// Extension tools (FEAT-25, FEAT-28, API-26).
+			'batch_update_content'   => array(
+				'tools'       => array(),
+				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
+				'seo'         => true,
+			),
+			'edit_block'             => array(
+				'tools'       => array(),
+				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
+				'object'      => 'content',
+			),
+			'list_blocks'            => array( 'object' => 'edit_post' ),
+			'acf_fields'             => array( 'object' => 'edit_post' ),
 		);
 
 		$ops = array();

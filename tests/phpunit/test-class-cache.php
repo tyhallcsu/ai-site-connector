@@ -208,6 +208,30 @@ class CacheTest extends TestCase {
 		$this->assertSame( array( 'object_cache', 'litespeed', 'w3_total_cache' ), $result['purged'] );
 	}
 
+	public function test_agent_cooldown_survives_plugin_flush_of_shared_object_cache(): void {
+		// SEC2-17: w3tc_flush_all also empties the persistent object cache that
+		// holds transients; the cooldown must still be in place afterwards.
+		$cache = array();
+		WP_Mock::userFunction( 'wp_using_ext_object_cache', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_transient', array( 'return' => static function ( $k ) use ( &$cache ) {
+			return array_key_exists( $k, $cache ) ? $cache[ $k ] : false;
+		} ) );
+		WP_Mock::userFunction( 'set_transient', array( 'return' => static function ( $k, $v ) use ( &$cache ) {
+			$cache[ $k ] = $v;
+			return true;
+		} ) );
+		$flush = static function () use ( &$cache ) {
+			$cache = array();
+			return true;
+		};
+		WP_Mock::userFunction( 'wp_cache_flush', array( 'return' => $flush ) );
+		WP_Mock::userFunction( 'w3tc_flush_all', array( 'times' => 1, 'return' => $flush ) );
+
+		$this->assertTrue( \AI_Site_Connector_Cache::claim_purge_slot() );
+		$this->purge( array( 'object_global' => true, 'w3tc' => true ) );
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Cache::claim_purge_slot() );
+	}
+
 	public function test_breeze_varnish_failure_is_not_hidden_by_successful_page_purge(): void {
 		$breeze = \Mockery::mock( 'alias:Breeze_PurgeCache' );
 		$breeze->shouldReceive( 'breeze_cache_flush' )->once()->with( true, false, true )->andReturnNull();

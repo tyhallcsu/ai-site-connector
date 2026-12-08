@@ -71,26 +71,34 @@ class AI_Site_Connector_Cache {
 	}
 
 	/**
-	 * Full object-cache flush that keeps the agent purge cooldown (SEC2-17).
+	 * Remaining agent purge cooldown to carry across a global purge (SEC2-17).
 	 *
-	 * With a persistent object cache, transients live in that cache, so
-	 * wp_cache_flush() would erase the cooldown the purge itself just set and
-	 * let a looping agent purge again immediately. Re-store it after the flush.
+	 * With a persistent object cache, transients live in that cache, so a
+	 * global purge (wp_cache_flush(), LiteSpeed purge_all, w3tc_flush_all or a
+	 * third-party hook) would erase the cooldown the purge itself just set and
+	 * let a looping agent purge again immediately.
 	 *
-	 * @return bool Result of wp_cache_flush().
+	 * @param array $opts Parsed purge() options.
+	 * @return int Cooldown end time to restore, or 0 when nothing needs keeping.
 	 */
-	private static function flush_object_cache_keep_cooldown() {
-		if ( ! wp_using_ext_object_cache() ) {
-			// Transients live in the options table, which a flush does not touch.
-			return wp_cache_flush();
+	private static function cooldown_to_keep( $opts ) {
+		if ( ! $opts['object'] || true !== $opts['object_global'] || ! wp_using_ext_object_cache() ) {
+			// Without an external object cache transients live in the options table.
+			return 0;
 		}
-		$until = (int) get_transient( self::COOLDOWN_TRANSIENT );
-		$ok    = wp_cache_flush();
-		$left  = $until - time();
-		if ( $left > 0 ) {
+		return (int) get_transient( self::COOLDOWN_TRANSIENT );
+	}
+
+	/**
+	 * Re-store the cooldown after every purge layer has run.
+	 *
+	 * @param int $until Value from cooldown_to_keep().
+	 */
+	private static function restore_cooldown( $until ) {
+		$left = $until - time();
+		if ( $left > 0 && (int) get_transient( self::COOLDOWN_TRANSIENT ) !== $until ) {
 			set_transient( self::COOLDOWN_TRANSIENT, $until, $left );
 		}
-		return $ok;
 	}
 
 	/**
@@ -140,11 +148,13 @@ class AI_Site_Connector_Cache {
 			'warnings' => array(),
 		);
 
+		$cooldown_until = self::cooldown_to_keep( $opts );
+
 		if ( $opts['object'] ) {
 			$ok    = false;
 			$layer = 'object_cache';
 			if ( true === $opts['object_global'] || ! wp_using_ext_object_cache() ) {
-				$ok = self::flush_object_cache_keep_cooldown();
+				$ok = wp_cache_flush();
 			} elseif ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_runtime' ) && function_exists( 'wp_cache_flush_runtime' ) ) {
 				// Core polyfills may flush everything: the feature check is essential.
 				$layer = 'object_cache_runtime';
@@ -273,6 +283,10 @@ class AI_Site_Connector_Cache {
 				$report['skipped'][] = 'cloudflare';
 				$report['warnings'][] = $cf;
 			}
+		}
+
+		if ( $cooldown_until > 0 ) {
+			self::restore_cooldown( $cooldown_until );
 		}
 
 		AI_Site_Connector_Audit_Log::record(

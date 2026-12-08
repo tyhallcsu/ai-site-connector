@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T11:06:25+00:00\n"
+"POT-Creation-Date: 2026-12-08T11:11:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -87,6 +87,325 @@ msgid "Response"
 msgstr ""
 
 msgid "Insufficient permissions."
+msgstr ""
+
+msgid "Application Password generated. Copy it now — it will not be shown again."
+msgstr ""
+
+msgid "Read posts"
+msgstr ""
+
+msgid "Create/update posts"
+msgstr ""
+
+msgid "Read pages"
+msgstr ""
+
+msgid "Create/update pages"
+msgstr ""
+
+msgid "Read media library"
+msgstr ""
+
+msgid "Upload media"
+msgstr ""
+
+msgid "Read self"
+msgstr ""
+
+msgid "All plugin routes"
+msgstr ""
+
+msgid "MCP (all tools): the MCP endpoint plus every route its tools call"
+msgstr ""
+
+msgid "Unknown scope preset. Reload the Credentials tab and try again."
+msgstr ""
+
+#. translators: %s: comma-separated list of rejected entries.
+#, php-format
+msgid "IP allowlist has invalid entries: %s. Use an IP address or a CIDR range such as 192.0.2.0/24 or 2001:db8::/32. No Application Password was created."
+msgstr ""
+
+msgid "Expiration date is not a valid date/time."
+msgstr ""
+
+msgid "Expiration date must be in the future."
+msgstr ""
+
+#. translators: 1: status, 2: HTTP code, 3: detail.
+#, php-format
+msgid "Pre-flight %1$s (code %2$s): %3$s"
+msgstr ""
+
+msgid "Application Password revoked."
+msgstr ""
+
+#. translators: %s: new UUID.
+#, php-format
+msgid "Application Password rotated. New UUID: %s. Copy the new password now — it will not be shown again."
+msgstr ""
+
+msgid "Generate Application Password"
+msgstr ""
+
+msgid "Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature."
+msgstr ""
+
+msgid "HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only)."
+msgstr ""
+
+msgid "User"
+msgstr ""
+
+msgid "— Select a user —"
+msgstr ""
+
+msgid "App Password name"
+msgstr ""
+
+msgid "Expires (optional)"
+msgstr ""
+
+#. translators: %s: site timezone name, e.g. America/Denver.
+#, php-format
+msgid "Site time (%s)"
+msgstr ""
+
+msgid "Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry."
+msgstr ""
+
+msgid "IP allowlist (optional)"
+msgstr ""
+
+msgid "One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32"
+msgstr ""
+
+msgid "Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported."
+msgstr ""
+
+msgid "REST scopes (optional)"
+msgstr ""
+
+msgid "Allowed REST routes for this password"
+msgstr ""
+
+#. translators: %d: number of route scopes the preset stores.
+#, php-format
+msgid "Stores %d route scope"
+msgid_plural "Stores %d route scopes"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes."
+msgstr ""
+
+msgid "Generate Connection Pack"
+msgstr ""
+
+msgid "Existing Application Passwords (managed users)"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "UUID"
+msgstr ""
+
+msgid "Created"
+msgstr ""
+
+msgid "Last used"
+msgstr ""
+
+msgid "Usage (7d)"
+msgstr ""
+
+msgid "Route scopes"
+msgstr ""
+
+#. translators: %s: comma-separated IP addresses or CIDR ranges.
+msgid "IP allowlist"
+msgstr ""
+
+msgid "Expires"
+msgstr ""
+
+#. translators: %s: request count (already formatted).
+#, php-format
+msgid "%s request"
+msgid_plural "%s requests"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: error count.
+#, php-format
+msgid "%s error"
+msgid_plural "%s errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: sampling rate percentage, e.g. "10".
+#, php-format
+msgid "(sampled at %s%%)"
+msgstr ""
+
+msgid "MCP tool calls"
+msgstr ""
+
+#. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
+#, php-format
+msgid "Avg %1$s ms; slowest %2$s (%3$s ms)"
+msgstr ""
+
+#. translators: %s: average milliseconds.
+#, php-format
+msgid "Avg %s ms"
+msgstr ""
+
+msgid "Any route"
+msgstr ""
+
+msgid "Any IP"
+msgstr ""
+
+msgid "Never"
+msgstr ""
+
+msgid "Expires soon"
+msgstr ""
+
+msgid "Expired"
+msgstr ""
+
+msgid "Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
+msgstr ""
+
+msgid "Rotate"
+msgstr ""
+
+msgid "Revoke this Application Password? AI tools using it will lose access immediately."
+msgstr ""
+
+msgid "Revoke"
+msgstr ""
+
+msgid "No Application Passwords found for any visible user yet."
+msgstr ""
+
+#. translators: %d: number of further items.
+#, php-format
+msgid "+%d more"
+msgstr ""
+
+msgid "Effective access preview"
+msgstr ""
+
+msgid "Explains whether a credential can run an operation and which check would refuse it. Nothing is sent, changed or run, and no password is shown."
+msgstr ""
+
+msgid "Credential"
+msgstr ""
+
+msgid "— Select a credential —"
+msgstr ""
+
+msgid "Role only (no Application Password)"
+msgstr ""
+
+msgid "Operation"
+msgstr ""
+
+msgid "— Select an operation —"
+msgstr ""
+
+msgid "MCP tools"
+msgstr ""
+
+msgid "REST tools (/ai-site-connector/v1)"
+msgstr ""
+
+msgid "Another REST route (enter it below)"
+msgstr ""
+
+msgid "REST route"
+msgstr ""
+
+msgid "HTTP method"
+msgstr ""
+
+msgid "Only for \"Another REST route\", for example a WordPress core route an agent calls directly."
+msgstr ""
+
+msgid "Post ID (optional)"
+msgstr ""
+
+msgid "Checks access to one post, for operations that take a post."
+msgstr ""
+
+msgid "Dry run"
+msgstr ""
+
+msgid "Preview a dry run (content update and rollback only)"
+msgstr ""
+
+msgid "Explain access"
+msgstr ""
+
+msgid "Allowed"
+msgstr ""
+
+msgid "Every check passes under the current settings."
+msgstr ""
+
+msgid "Depends"
+msgstr ""
+
+msgid "Nothing refuses it outright, but some checks depend on the request or cannot be decided here."
+msgstr ""
+
+msgid "Denied"
+msgstr ""
+
+msgid "Refused by:"
+msgstr ""
+
+msgid "Pass"
+msgstr ""
+
+msgid "Deny"
+msgstr ""
+
+msgid "Conditional"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "Not applicable"
+msgstr ""
+
+msgid "WordPress role and post access"
+msgstr ""
+
+msgid "AI Site Connector settings"
+msgstr ""
+
+#. translators: 1: user login, 2: operation.
+#, php-format
+msgid "Result for %1$s: %2$s"
+msgstr ""
+
+msgid "Area"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "Result"
+msgstr ""
+
+msgid "Why"
 msgstr ""
 
 msgid "Saved: uninstall will wipe plugin data (audit table + role + options). AI user and Application Passwords are still preserved."
@@ -211,9 +530,6 @@ msgid "Success"
 msgstr ""
 
 msgid "Failure"
-msgstr ""
-
-msgid "Denied"
 msgstr ""
 
 msgid "Info"
@@ -443,9 +759,6 @@ msgstr ""
 msgid "Sign in as"
 msgstr ""
 
-msgid "— Select a user —"
-msgstr ""
-
 msgid "Run live sign-in check"
 msgstr ""
 
@@ -470,9 +783,6 @@ msgstr ""
 msgid "Allowed for you (admin, not the AI user)"
 msgstr ""
 
-msgid "Allowed"
-msgstr ""
-
 msgid "Check for an AI credential"
 msgstr ""
 
@@ -483,316 +793,6 @@ msgid "Generate an Application Password in the Credentials tab, then paste this 
 msgstr ""
 
 msgid "Copy prompt"
-msgstr ""
-
-msgid "Application Password generated. Copy it now — it will not be shown again."
-msgstr ""
-
-msgid "Read posts"
-msgstr ""
-
-msgid "Create/update posts"
-msgstr ""
-
-msgid "Read pages"
-msgstr ""
-
-msgid "Create/update pages"
-msgstr ""
-
-msgid "Read media library"
-msgstr ""
-
-msgid "Upload media"
-msgstr ""
-
-msgid "Read self"
-msgstr ""
-
-msgid "All plugin routes"
-msgstr ""
-
-msgid "MCP (all tools): the MCP endpoint plus every route its tools call"
-msgstr ""
-
-msgid "Unknown scope preset. Reload the Credentials tab and try again."
-msgstr ""
-
-#. translators: %s: comma-separated list of rejected entries.
-#, php-format
-msgid "IP allowlist has invalid entries: %s. Use an IP address or a CIDR range such as 192.0.2.0/24 or 2001:db8::/32. No Application Password was created."
-msgstr ""
-
-msgid "Expiration date is not a valid date/time."
-msgstr ""
-
-msgid "Expiration date must be in the future."
-msgstr ""
-
-#. translators: 1: status, 2: HTTP code, 3: detail.
-#, php-format
-msgid "Pre-flight %1$s (code %2$s): %3$s"
-msgstr ""
-
-msgid "Application Password revoked."
-msgstr ""
-
-#. translators: %s: new UUID.
-#, php-format
-msgid "Application Password rotated. New UUID: %s. Copy the new password now — it will not be shown again."
-msgstr ""
-
-msgid "Generate Application Password"
-msgstr ""
-
-msgid "Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature."
-msgstr ""
-
-msgid "HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only)."
-msgstr ""
-
-msgid "User"
-msgstr ""
-
-msgid "App Password name"
-msgstr ""
-
-msgid "Expires (optional)"
-msgstr ""
-
-#. translators: %s: site timezone name, e.g. America/Denver.
-#, php-format
-msgid "Site time (%s)"
-msgstr ""
-
-msgid "Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry."
-msgstr ""
-
-msgid "IP allowlist (optional)"
-msgstr ""
-
-msgid "One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32"
-msgstr ""
-
-msgid "Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported."
-msgstr ""
-
-msgid "REST scopes (optional)"
-msgstr ""
-
-msgid "Allowed REST routes for this password"
-msgstr ""
-
-#. translators: %d: number of route scopes the preset stores.
-#, php-format
-msgid "Stores %d route scope"
-msgid_plural "Stores %d route scopes"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes."
-msgstr ""
-
-msgid "Generate Connection Pack"
-msgstr ""
-
-msgid "Existing Application Passwords (managed users)"
-msgstr ""
-
-msgid "Name"
-msgstr ""
-
-msgid "UUID"
-msgstr ""
-
-msgid "Created"
-msgstr ""
-
-msgid "Last used"
-msgstr ""
-
-msgid "Usage (7d)"
-msgstr ""
-
-msgid "Route scopes"
-msgstr ""
-
-#. translators: %s: comma-separated IP addresses or CIDR ranges.
-msgid "IP allowlist"
-msgstr ""
-
-msgid "Expires"
-msgstr ""
-
-#. translators: %s: request count (already formatted).
-#, php-format
-msgid "%s request"
-msgid_plural "%s requests"
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %s: error count.
-#, php-format
-msgid "%s error"
-msgid_plural "%s errors"
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %s: sampling rate percentage, e.g. "10".
-#, php-format
-msgid "(sampled at %s%%)"
-msgstr ""
-
-msgid "MCP tool calls"
-msgstr ""
-
-#. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
-#, php-format
-msgid "Avg %1$s ms; slowest %2$s (%3$s ms)"
-msgstr ""
-
-#. translators: %s: average milliseconds.
-#, php-format
-msgid "Avg %s ms"
-msgstr ""
-
-msgid "Any route"
-msgstr ""
-
-msgid "Any IP"
-msgstr ""
-
-msgid "Never"
-msgstr ""
-
-msgid "Expires soon"
-msgstr ""
-
-msgid "Expired"
-msgstr ""
-
-msgid "Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
-msgstr ""
-
-msgid "Rotate"
-msgstr ""
-
-msgid "Revoke this Application Password? AI tools using it will lose access immediately."
-msgstr ""
-
-msgid "Revoke"
-msgstr ""
-
-msgid "No Application Passwords found for any visible user yet."
-msgstr ""
-
-#. translators: %d: number of further items.
-#, php-format
-msgid "+%d more"
-msgstr ""
-
-msgid "Effective access preview"
-msgstr ""
-
-msgid "Explains whether a credential can run an operation and which check would refuse it. Nothing is sent, changed or run, and no password is shown."
-msgstr ""
-
-msgid "Credential"
-msgstr ""
-
-msgid "— Select a credential —"
-msgstr ""
-
-msgid "Role only (no Application Password)"
-msgstr ""
-
-msgid "Operation"
-msgstr ""
-
-msgid "— Select an operation —"
-msgstr ""
-
-msgid "MCP tools"
-msgstr ""
-
-msgid "REST tools (/ai-site-connector/v1)"
-msgstr ""
-
-msgid "Another REST route (enter it below)"
-msgstr ""
-
-msgid "REST route"
-msgstr ""
-
-msgid "HTTP method"
-msgstr ""
-
-msgid "Only for \"Another REST route\", for example a WordPress core route an agent calls directly."
-msgstr ""
-
-msgid "Post ID (optional)"
-msgstr ""
-
-msgid "Checks access to one post, for operations that take a post."
-msgstr ""
-
-msgid "Dry run"
-msgstr ""
-
-msgid "Preview a dry run (content update and rollback only)"
-msgstr ""
-
-msgid "Explain access"
-msgstr ""
-
-msgid "Every check passes under the current settings."
-msgstr ""
-
-msgid "Depends"
-msgstr ""
-
-msgid "Nothing refuses it outright, but some checks depend on the request or cannot be decided here."
-msgstr ""
-
-msgid "Refused by:"
-msgstr ""
-
-msgid "Pass"
-msgstr ""
-
-msgid "Deny"
-msgstr ""
-
-msgid "Conditional"
-msgstr ""
-
-msgid "Unknown"
-msgstr ""
-
-msgid "Not applicable"
-msgstr ""
-
-msgid "WordPress role and post access"
-msgstr ""
-
-msgid "AI Site Connector settings"
-msgstr ""
-
-#. translators: 1: user login, 2: operation.
-#, php-format
-msgid "Result for %1$s: %2$s"
-msgstr ""
-
-msgid "Area"
-msgstr ""
-
-msgid "Check"
-msgstr ""
-
-msgid "Result"
-msgstr ""
-
-msgid "Why"
 msgstr ""
 
 msgid "Cache purge"

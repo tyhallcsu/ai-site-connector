@@ -8,11 +8,20 @@
 namespace AISiteConnector\Tests;
 
 use PHPUnit\Framework\TestCase;
+use WP_Mock;
 
 class OnboardingTest extends TestCase {
 
 	protected function setUp(): void {
+		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-onboarding.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-user-manager.php';
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+	}
+
+	protected function tearDown(): void {
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		WP_Mock::tearDown();
 	}
 
 	public function test_https_with_working_rest_and_passwords_is_done(): void {
@@ -35,5 +44,93 @@ class OnboardingTest extends TestCase {
 		$this->assertSame( 'todo', \AI_Site_Connector_Onboarding::connectivity_state( true, true, false, true ) );
 		$this->assertSame( 'todo', \AI_Site_Connector_Onboarding::connectivity_state( true, true, true, false ) );
 		$this->assertSame( 'todo', \AI_Site_Connector_Onboarding::connectivity_state( false, true, true, false ) );
+	}
+
+	/**
+	 * QA-19: AI users are the operator-role users plus every wizard-created
+	 * (flagged) user, de-duplicated and sorted.
+	 */
+	public function test_ai_user_ids_merge_role_and_managed_flag(): void {
+		WP_Mock::userFunction(
+			'get_users',
+			array(
+				'times'  => 2,
+				'return' => static function ( $args ) {
+					if ( isset( $args['role'] ) ) {
+						return array( '9', '4' );
+					}
+					return isset( $args['meta_key'] ) && \AI_Site_Connector_User_Manager::META_KEY_AI_USER === $args['meta_key'] ? array( 4, 2 ) : array( 100 );
+				},
+			)
+		);
+		$this->assertSame( array( 2, 4, 9 ), \AI_Site_Connector_Onboarding::ai_user_ids() );
+	}
+
+	public function test_is_completed_reads_the_option(): void {
+		WP_Mock::userFunction( 'get_option', array( 'args' => array( \AI_Site_Connector_Onboarding::OPTION, false ), 'return_in_order' => array( '1', false ) ) );
+		$this->assertTrue( \AI_Site_Connector_Onboarding::is_completed() );
+		$this->assertFalse( \AI_Site_Connector_Onboarding::is_completed() );
+	}
+
+	public function test_mark_completed_stores_a_non_autoloaded_flag_and_audits(): void {
+		WP_Mock::userFunction( 'update_option', array( 'times' => 1, 'args' => array( \AI_Site_Connector_Onboarding::OPTION, 1, false ) ) );
+		\AI_Site_Connector_Onboarding::mark_completed();
+		$this->assertSame( 'onboarding_completed', \AI_Site_Connector_Audit_Log::$recorded[0][0] );
+	}
+
+	public function test_dismiss_refuses_non_admins_before_touching_state(): void {
+		WP_Mock::userFunction( 'current_user_can', array( 'args' => array( 'manage_options' ), 'return' => false ) );
+		WP_Mock::userFunction( 'esc_html__', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction(
+			'wp_die',
+			array(
+				'return' => static function () {
+					throw new \RuntimeException( 'wp_die' );
+				},
+			)
+		);
+		WP_Mock::userFunction( 'check_admin_referer', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'update_option', array( 'times' => 0 ) );
+
+		try {
+			\AI_Site_Connector_Onboarding::handle_dismiss();
+			$this->fail( 'non-admin dismissed onboarding' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'wp_die', $e->getMessage() );
+		}
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_dismiss_checks_the_nonce_before_completing(): void {
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction(
+			'check_admin_referer',
+			array(
+				'times'  => 1,
+				'args'   => array( 'ai_site_connector_dismiss_onboarding' ),
+				'return' => static function () {
+					throw new \RuntimeException( 'bad_nonce' );
+				},
+			)
+		);
+		WP_Mock::userFunction( 'update_option', array( 'times' => 0 ) );
+
+		try {
+			\AI_Site_Connector_Onboarding::handle_dismiss();
+			$this->fail( 'dismissed without a nonce check' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'bad_nonce', $e->getMessage() );
+		}
+	}
+
+	public function test_welcome_is_hidden_from_non_admins_and_once_completed(): void {
+		WP_Mock::userFunction( 'get_option', array( 'return_in_order' => array( '1', false ) ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'times' => 1, 'return' => false ) );
+		WP_Mock::userFunction( 'get_current_screen', array( 'times' => 0 ) );
+
+		ob_start();
+		\AI_Site_Connector_Onboarding::maybe_show_welcome();
+		\AI_Site_Connector_Onboarding::maybe_show_welcome();
+		$this->assertSame( '', ob_get_clean() );
 	}
 }

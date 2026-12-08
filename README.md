@@ -481,11 +481,11 @@ Used by `/content/update` (the `seo` field), the content inventory and the diagn
 
 | Plugin | Read | Write (guarded) |
 | --- | --- | --- |
-| Rank Math, Yoast, SEOPress | title, description, canonical, og_title/description/image, twitter_title/description/image, focus_keyword, noindex | every field except noindex |
-| AIOSEO 4 | from the `aioseo_posts` table (legacy `_aioseop_*` meta as fallback) | title, description, canonical, og_title/description, twitter_title/description, focus_keyword — written to the `aioseo_posts` table (row created when missing); images are reported as `skipped: unsupported_field` |
+| Rank Math, Yoast, SEOPress | title, description, canonical, og_title/description/image, twitter_title/description/image, focus_keyword, noindex | every field (noindex through the plugin's own robots encoding) |
+| AIOSEO 4 | from the `aioseo_posts` table (legacy `_aioseop_*` meta as fallback) | title, description, canonical, og_title/description, twitter_title/description, focus_keyword — written to the `aioseo_posts` table (row created when missing); images and noindex are reported as `skipped: unsupported_field` |
 | none | native title / excerpt / permalink | none |
 
-- `update_seo_meta($post_id, $data, $dry_run = true)` **defaults to dry-run** and returns a before/after diff. A real write requires `$dry_run = false`, the `update_seo` tool permission (default-OFF), and `edit_post` on the target post. `noindex` is read-only (each plugin encodes robots differently); invalid URLs and unknown fields are skipped, never written.
+- `update_seo_meta($post_id, $data, $dry_run = true)` **defaults to dry-run** and returns a before/after diff. A real write requires `$dry_run = false`, the `update_seo` tool permission (default-OFF), and `edit_post` on the target post. `noindex` takes `true`/`false` (or `1`/`0`, `yes`/`no`) and is written in each plugin's own robots format: Rank Math toggles `noindex`/`index` inside its robots array and keeps the other directives, Yoast stores `1`/`2` (explicit index), SEOPress stores `yes` or removes the flag. It is read-only on AIOSEO, whose per-post robots only apply when the post's robots defaults are turned off; invalid URLs and unknown fields are skipped, never written.
 - Writing a Twitter field on Rank Math or AIOSEO also turns off "use the Open Graph data for Twitter" for that post (listed as `twitter_use_og` in the diff); otherwise the plugin keeps rendering the OG values.
 - Detection can be overridden with the `ai_site_connector_seo_plugin` filter when several SEO plugins are active.
 

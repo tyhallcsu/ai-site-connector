@@ -1,0 +1,331 @@
+<?php
+/**
+ * MCP lane asc3 against real WordPress: the in-process read tools
+ * (menus, revisions, blocks: API-25; comments, users: API-27; patterns
+ * and template parts: FEAT-29), wp_create_post arguments (API-30),
+ * prompts (FEAT-12) and the tools.listChanged fingerprint (FEAT-30).
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+asc_it(
+	'mcp site structure: wp_list_menus lists menus with locations and nests items; editors without edit_theme_options are refused (API-25)',
+	function () {
+		$menu_id = wp_create_nav_menu( 'ASC IT menu ' . wp_generate_password( 4, false ) );
+		asc_assert( is_int( $menu_id ), 'menu fixture' );
+		$editor = asc_it_user( 'editor' );
+		try {
+			$parent = wp_update_nav_menu_item( $menu_id, 0, array( 'menu-item-title' => 'About', 'menu-item-url' => 'https://example.com/about/', 'menu-item-status' => 'publish' ) );
+			$child  = wp_update_nav_menu_item( $menu_id, 0, array( 'menu-item-title' => 'Team', 'menu-item-url' => 'https://example.com/about/team/', 'menu-item-parent-id' => $parent, 'menu-item-status' => 'publish' ) );
+			asc_assert( is_int( $parent ) && is_int( $child ), 'menu item fixtures' );
+
+			$list = asc_it_mcp_call( 'wp_list_menus' );
+			asc_assert( ! $list['is_error'], 'wp_list_menus: ' . wp_json_encode( $list['data'] ) );
+			asc_assert( in_array( $menu_id, array_map( 'intval', array_column( $list['data']['menus'], 'id' ) ), true ), 'menu not listed' );
+			asc_assert( array_key_exists( 'locations', $list['data'] ) && array_key_exists( 'navigation', $list['data'] ), 'locations / navigation keys' );
+
+			$one = asc_it_mcp_call( 'wp_list_menus', array( 'menu_id' => $menu_id ) );
+			asc_assert( ! $one['is_error'], 'wp_list_menus menu_id: ' . wp_json_encode( $one['data'] ) );
+			asc_assert_same( 1, count( $one['data']['items'] ), 'one top-level item' );
+			asc_assert_same( 'About', $one['data']['items'][0]['title'], 'parent title' );
+			asc_assert_same( 'Team', $one['data']['items'][0]['children'][0]['title'], 'child nested under parent' );
+
+			$missing = asc_it_mcp_call( 'wp_list_menus', array( 'menu_id' => 999999 ) );
+			asc_assert( $missing['is_error'] && 404 === $missing['data']['status'], 'unknown menu is a 404 tool error' );
+
+			$denied = asc_it_as_user(
+				$editor,
+				function () {
+					return asc_it_mcp_call( 'wp_list_menus' );
+				}
+			);
+			asc_assert( $denied['is_error'] && 403 === $denied['data']['status'], 'editor read menus: ' . wp_json_encode( $denied['data'] ) );
+		} finally {
+			wp_delete_nav_menu( $menu_id );
+			asc_it_delete_user( $editor );
+		}
+	}
+);
+
+asc_it(
+	'mcp site structure: wp_list_revisions says which fields changed and needs edit rights (API-25)',
+	function () {
+		$post        = asc_it_post( array( 'post_title' => 'Rev v1', 'post_content' => 'one', 'post_author' => get_current_user_id() ) );
+		$contributor = asc_it_user( 'contributor' );
+		try {
+			wp_update_post( array( 'ID' => $post, 'post_content' => 'two' ) );
+			wp_update_post( array( 'ID' => $post, 'post_title' => 'Rev v3' ) );
+			$res = asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post, 'include_content' => true ) );
+			asc_assert( ! $res['is_error'], 'wp_list_revisions: ' . wp_json_encode( $res['data'] ) );
+			if ( ! wp_revisions_enabled( get_post( $post ) ) ) {
+				asc_assert_same( false, $res['data']['enabled'], 'revisions disabled flag' );
+				return;
+			}
+			asc_assert( $res['data']['total'] >= 2, 'revision total' );
+			$newest = $res['data']['revisions'][0];
+			asc_assert_same( 'Rev v3', $newest['title'], 'newest first' );
+			asc_assert( in_array( 'title', (array) $newest['changed'], true ), 'title change detected: ' . wp_json_encode( $newest ) );
+			asc_assert( ! in_array( 'content', (array) $newest['changed'], true ), 'content unchanged in newest' );
+
+			$denied = asc_it_as_user(
+				$contributor,
+				function () use ( $post ) {
+					return asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post ) );
+				}
+			);
+			asc_assert( $denied['is_error'] && 403 === $denied['data']['status'], 'contributor read revisions of another user\'s post' );
+			$missing = asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => 99999999 ) );
+			asc_assert( $missing['is_error'] && 404 === $missing['data']['status'], 'missing post is 404' );
+		} finally {
+			wp_delete_post( $post, true );
+			asc_it_delete_user( $contributor );
+		}
+	}
+);
+
+asc_it(
+	'mcp site structure: wp_get_blocks returns the parsed block tree with paths and reusable-block refs (API-25)',
+	function () {
+		$markup = "<!-- wp:group {\"tagName\":\"header\"} -->\n<header class=\"wp-block-group\"><!-- wp:heading {\"level\":1} -->\n<h1>Hello</h1>\n<!-- /wp:heading --></header>\n<!-- /wp:group -->\n\n<!-- wp:block {\"ref\":4242} /-->";
+		$post   = asc_it_post( array( 'post_content' => $markup, 'post_author' => get_current_user_id() ) );
+		try {
+			$res = asc_it_mcp_call( 'wp_get_blocks', array( 'post_id' => $post, 'include_html' => true ) );
+			asc_assert( ! $res['is_error'], 'wp_get_blocks: ' . wp_json_encode( $res['data'] ) );
+			$data = $res['data'];
+			asc_assert( $data['has_blocks'], 'has_blocks' );
+			asc_assert_same( array( 'core/group', 'core/block' ), array_column( $data['blocks'], 'name' ), 'top-level blocks (whitespace skipped)' );
+			asc_assert_same( '0.0', $data['blocks'][0]['inner'][0]['path'], 'inner path' );
+			asc_assert_same( 1, $data['blocks'][0]['inner'][0]['attrs']['level'], 'heading attrs' );
+			asc_assert_same( 4242, $data['blocks'][1]['ref'], 'core/block ref' );
+			asc_assert_same( 1, $data['block_counts']['core/heading'], 'block_counts' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'mcp site structure: wp_list_comments shows the moderation queue without emails or IPs, for moderators only (API-27)',
+	function () {
+		$post    = asc_it_post();
+		$author  = asc_it_user( 'author' );
+		$comment = wp_insert_comment(
+			array(
+				'comment_post_ID'      => $post,
+				'comment_author'       => 'ASC IT Commenter',
+				'comment_author_email' => 'commenter-asc-it@example.test',
+				'comment_author_IP'    => '192.0.2.44',
+				'comment_content'      => 'Please moderate me.',
+				'comment_approved'     => 0,
+			)
+		);
+		try {
+			$res = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_comments', 'arguments' => (object) array( 'post_id' => $post ) ) );
+			asc_assert( empty( $res['result']['isError'] ), 'wp_list_comments: ' . wp_json_encode( $res ) );
+			$items = $res['result']['structuredContent']['items'];
+			asc_assert_same( array( $comment ), array_map( 'intval', array_column( $items, 'id' ) ), 'held comment listed' );
+			asc_assert_same( 'unapproved', $items[0]['status'], 'status' );
+			asc_assert_same( 'ASC IT Commenter', $items[0]['author_name'], 'author name' );
+			$json = wp_json_encode( $res );
+			asc_assert( false === strpos( $json, 'commenter-asc-it@example.test' ), 'email leaked' );
+			asc_assert( false === strpos( $json, '192.0.2.44' ), 'IP leaked' );
+			asc_assert_same( 1, $res['result']['structuredContent']['total'], 'pagination total' );
+
+			$approved = asc_it_mcp_call( 'wp_list_comments', array( 'post_id' => $post, 'status' => 'approve' ) );
+			asc_assert_same( array(), $approved['data'], 'no approved comments' );
+
+			$denied = asc_it_as_user(
+				$author,
+				function () {
+					return asc_it_mcp_call( 'wp_list_comments' );
+				}
+			);
+			asc_assert( $denied['is_error'] && 403 === $denied['data']['status'], 'author without moderate_comments' );
+		} finally {
+			wp_delete_comment( $comment, true );
+			wp_delete_post( $post, true );
+			asc_it_delete_user( $author );
+		}
+	}
+);
+
+asc_it(
+	'mcp site structure: wp_list_users lists authors without emails; roles and role filter need list_users (API-27)',
+	function () {
+		$editor = asc_it_user( 'editor' );
+		$post   = asc_it_post( array( 'post_author' => $editor ) );
+		try {
+			$res = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_users', 'arguments' => (object) array( 'per_page' => 100 ) ) );
+			asc_assert( empty( $res['result']['isError'] ), 'wp_list_users: ' . wp_json_encode( $res ) );
+			$rows = array_column( $res['result']['structuredContent']['items'], null, 'id' );
+			asc_assert( isset( $rows[ $editor ] ), 'editor listed' );
+			asc_assert_same( array( 'editor' ), $rows[ $editor ]['roles'], 'roles for list_users' );
+			asc_assert( $rows[ $editor ]['post_count'] >= 1, 'post_count' );
+			asc_assert( false === strpos( wp_json_encode( $res ), '@example.test' ), 'email leaked' );
+
+			$as_editor = asc_it_as_user(
+				$editor,
+				function () {
+					return array(
+						'list' => asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_users', 'arguments' => (object) array( 'per_page' => 100 ) ) ),
+						'role' => asc_it_mcp_call( 'wp_list_users', array( 'role' => 'administrator' ) ),
+					);
+				}
+			);
+			$items = $as_editor['list']['result']['structuredContent']['items'];
+			asc_assert( count( $items ) >= 1, 'public authors listed' );
+			foreach ( $items as $item ) {
+				asc_assert( ! isset( $item['roles'] ), 'roles shown without list_users' );
+				asc_assert( $item['post_count'] >= 1 || count_user_posts( $item['id'], get_post_types( array( 'show_in_rest' => true ) ), true ) >= 1, 'a user without published posts was listed' );
+			}
+			asc_assert( $as_editor['role']['is_error'] && 403 === $as_editor['role']['data']['status'], 'role filter without list_users' );
+		} finally {
+			wp_delete_post( $post, true );
+			asc_it_delete_user( $editor );
+		}
+	}
+);
+
+asc_it(
+	'mcp site structure: wp_list_block_parts finds synced patterns and reports template support (FEAT-29)',
+	function () {
+		$block = wp_insert_post(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'ASC IT shared CTA',
+				'post_content' => '<!-- wp:paragraph --><p>Call us</p><!-- /wp:paragraph -->',
+			)
+		);
+		asc_assert( is_int( $block ) && $block > 0, 'wp_block fixture' );
+		try {
+			$res = asc_it_mcp_call( 'wp_list_block_parts', array( 'type' => 'wp_block', 'search' => 'ASC IT shared', 'include_content' => true ) );
+			asc_assert( ! $res['is_error'], 'wp_list_block_parts: ' . wp_json_encode( $res['data'] ) );
+			$ids = array_map( 'intval', array_column( $res['data']['items'], 'id' ) );
+			asc_assert_same( array( $block ), $ids, 'synced pattern listed' );
+			asc_assert_same( 'synced', $res['data']['items'][0]['sync_status'], 'sync_status' );
+			asc_assert( false !== strpos( $res['data']['items'][0]['content'], 'Call us' ), 'content included' );
+
+			$blocks = asc_it_mcp_call( 'wp_get_blocks', array( 'post_id' => $block ) );
+			asc_assert( ! $blocks['is_error'] && 'core/paragraph' === $blocks['data']['blocks'][0]['name'], 'wp_get_blocks reads a wp_block' );
+
+			$parts = asc_it_mcp_call( 'wp_list_block_parts', array( 'type' => 'wp_template_part' ) );
+			asc_assert( ! $parts['is_error'], 'template parts: ' . wp_json_encode( $parts['data'] ) );
+			if ( ! function_exists( 'get_block_templates' ) ) {
+				asc_assert_same( 'wp_template_part', $parts['data']['skipped'][0]['type'], 'old WordPress reports the type as skipped' );
+			} else {
+				foreach ( $parts['data']['items'] as $item ) {
+					asc_assert_same( 'wp_template_part', $item['type'], 'part type' );
+					asc_assert( array_key_exists( 'area', $item ), 'part area' );
+				}
+			}
+		} finally {
+			wp_delete_post( $block, true );
+		}
+	}
+);
+
+asc_it(
+	'mcp wp_create_post: rejects unknown statuses clearly and sets excerpt, terms and featured image in one call (API-30)',
+	function () {
+		$cat     = wp_insert_term( 'ASC IT API30 ' . wp_generate_password( 4, false ), 'category' );
+		$image   = wp_insert_attachment( array( 'post_title' => 'ASC IT image', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ) );
+		$created = 0;
+		try {
+			asc_assert( ! is_wp_error( $cat ) && $image > 0, 'fixtures' );
+			// set_post_thumbnail() needs an image URL, which comes from the attached file.
+			update_post_meta( $image, '_wp_attached_file', 'asc-it-api30.png' );
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $cat, $image, &$created ) {
+					$before = wp_count_posts( 'post' );
+					$bad    = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'x', 'content' => 'y', 'status' => 'published' ) );
+					asc_assert( $bad['is_error'] && 'asc_invalid_arguments' === $bad['data']['code'], 'bad status: ' . wp_json_encode( $bad['data'] ) );
+					asc_assert( false !== strpos( $bad['data']['message'], 'draft, pending, private, publish, future' ), 'allowed statuses named' );
+					$future = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'x', 'content' => 'y', 'status' => 'future' ) );
+					asc_assert( $future['is_error'] && 'asc_invalid_arguments' === $future['data']['code'], 'future without date' );
+					$page = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'x', 'content' => 'y', 'post_type' => 'page', 'categories' => array( $cat['term_id'] ) ) );
+					asc_assert( $page['is_error'] && 'asc_invalid_arguments' === $page['data']['code'], 'categories on a page' );
+					asc_assert_same( (int) $before->draft, (int) wp_count_posts( 'post' )->draft, 'a refused create wrote a post' );
+
+					$ok = asc_it_mcp_call(
+						'wp_create_post',
+						array(
+							'title'          => 'API-30 full',
+							'content'        => 'Body',
+							'excerpt'        => 'Short summary',
+							'categories'     => array( $cat['term_id'] ),
+							'featured_media' => $image,
+						)
+					);
+					asc_assert( ! $ok['is_error'], 'create: ' . wp_json_encode( $ok['data'] ) );
+					$created = (int) $ok['data']['id'];
+					asc_assert_same( 'draft', get_post_status( $created ), 'default status' );
+					asc_assert_same( 'Short summary', get_post_field( 'post_excerpt', $created ), 'excerpt' );
+					asc_assert_same( array( (int) $cat['term_id'] ), wp_get_post_categories( $created ), 'categories' );
+					asc_assert_same( $image, (int) get_post_thumbnail_id( $created ), 'featured image' );
+				}
+			);
+		} finally {
+			if ( $created ) {
+				wp_delete_post( $created, true );
+			}
+			wp_delete_post( $image, true );
+			if ( ! is_wp_error( $cat ) ) {
+				wp_delete_term( $cat['term_id'], 'category' );
+			}
+		}
+	}
+);
+
+asc_it(
+	'mcp prompts: prompts/list and prompts/get return the safe-edit workflows (FEAT-12)',
+	function () {
+		$init = asc_it_mcp( 'initialize', array( 'protocolVersion' => '2025-06-18' ) );
+		asc_assert( isset( $init['result']['capabilities']['prompts'] ), 'prompts capability' );
+		asc_assert_same( true, $init['result']['capabilities']['tools']['listChanged'], 'tools.listChanged' );
+		$list = asc_it_mcp( 'prompts/list' );
+		asc_assert_same( array( 'seo_audit', 'fix_broken_links', 'safe_content_edit' ), array_column( $list['result']['prompts'], 'name' ), 'prompt names' );
+		$get = asc_it_mcp( 'prompts/get', array( 'name' => 'seo_audit', 'arguments' => (object) array( 'target' => '/about/' ) ) );
+		$text = $get['result']['messages'][0]['content']['text'];
+		asc_assert( false !== strpos( $text, '/about/' ) && false !== strpos( $text, 'dry_run=false' ), 'prompt text' );
+		// Every tool a prompt names exists.
+		$tools = array_keys( AI_Site_Connector_MCP_Server::tool_definitions() );
+		foreach ( AI_Site_Connector_MCP_Prompts::definitions() as $name => $def ) {
+			preg_match_all( '/\bwp_[a-z_]+\b/', $def['template'] . AI_Site_Connector_MCP_Prompts::SAFE_FLOW, $m );
+			foreach ( array_unique( $m[0] ) as $tool ) {
+				if ( in_array( $tool, array( 'wp_block', 'wp_template_part' ), true ) ) {
+					continue;
+				}
+				asc_assert( in_array( $tool, $tools, true ), "prompt {$name} names unknown tool {$tool}" );
+			}
+		}
+	}
+);
+
+asc_it(
+	'mcp tools.listChanged: a permission toggle after tools/list queues one notification for SSE clients (FEAT-30)',
+	function () {
+		$key = AI_Site_Connector_MCP_List_Changed::TRANSIENT_PREFIX . md5( get_current_user_id() . '|' . (string) AI_Site_Connector_App_Password_Resolver::current_uuid() );
+		delete_transient( $key );
+		$req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
+		$req->set_header( 'accept', 'application/json, text/event-stream' );
+		try {
+			asc_it_mcp( 'tools/list' );
+			AI_Site_Connector_MCP_List_Changed::observe( $req, 'ping' );
+			asc_assert_same( array(), AI_Site_Connector_MCP_List_Changed::pending(), 'nothing changed' );
+			$on = ! AI_Site_Connector_Permissions::can( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT );
+			asc_it_with_permissions(
+				array( 'write_content' => $on ),
+				function () use ( $req ) {
+					AI_Site_Connector_MCP_List_Changed::observe( $req, 'ping' );
+					asc_assert_same( 'notifications/tools/list_changed', AI_Site_Connector_MCP_List_Changed::pending()[0]['method'], 'notification queued' );
+					AI_Site_Connector_MCP_List_Changed::observe( $req, 'ping' );
+					asc_assert_same( array(), AI_Site_Connector_MCP_List_Changed::pending(), 'notified once' );
+				}
+			);
+		} finally {
+			delete_transient( $key );
+		}
+	}
+);

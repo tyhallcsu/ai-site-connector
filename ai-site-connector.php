@@ -105,6 +105,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-block-edit.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-integrations.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-network.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-extension-tools.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-cache.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rest-controller.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-connection-formats.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-admin-page.php';

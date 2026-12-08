@@ -21,6 +21,9 @@ class MCPServerTest extends TestCase {
 		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
+		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-' . $file . '.php';
+		}
 	}
 
 	protected function tearDown(): void {
@@ -103,7 +106,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_unknown_method_is_32601(): void {
-		$res = $this->request( 'prompts/list' )->get_data();
+		$res = $this->request( 'completion/complete' )->get_data();
 		$this->assertSame( -32601, $res['error']['code'] );
 		$this->assertSame( 7, $res['id'] );
 	}
@@ -276,7 +279,7 @@ class MCPServerTest extends TestCase {
 	public function test_mcp_tools_are_built_from_the_rest_catalog(): void {
 		$tools   = $this->tools();
 		$catalog = \AI_Site_Connector_REST_Controller::tools_catalog();
-		$core    = array_column( \AI_Site_Connector_MCP_Server::core_tools(), 'name' );
+		$core    = array_merge( array_column( \AI_Site_Connector_MCP_Server::core_tools(), 'name' ), array_column( \AI_Site_Connector_MCP_Read_Tools::definitions(), 'name' ) );
 		$names   = array_column( $catalog, 'name' );
 		$this->assertSame( array_unique( $names ), $names, 'catalog names are unique' );
 
@@ -297,7 +300,7 @@ class MCPServerTest extends TestCase {
 		sort( $listed );
 		$expected = array_merge( $core, $backed );
 		sort( $expected );
-		$this->assertSame( $expected, $listed, 'tools/list is exactly the core proxies plus the catalog MCP tools' );
+		$this->assertSame( $expected, $listed, 'tools/list is exactly the core proxies, the in-process read tools and the catalog MCP tools' );
 	}
 
 	public function test_no_argument_schemas_encode_as_json_objects(): void {

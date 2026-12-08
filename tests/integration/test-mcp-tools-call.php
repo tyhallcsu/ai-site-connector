@@ -44,7 +44,7 @@ asc_it(
 		asc_assert_same( -32602, $no_name['error']['code'], 'missing tool name' );
 		asc_assert_same( 1, $no_name['id'], 'error echoes the request id' );
 
-		$method = asc_it_mcp( 'prompts/list' );
+		$method = asc_it_mcp( 'completion/complete' );
 		asc_assert_same( -32601, $method['error']['code'], 'unknown method' );
 
 		$not_obj = asc_it_mcp( 'tools/call', array( 'name' => 'wp_health', 'arguments' => array( 1, 2 ) ) );

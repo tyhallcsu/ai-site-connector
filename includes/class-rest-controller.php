@@ -53,6 +53,15 @@
  *  - POST /redirects                (auth, manage_options; real writes need manage_redirects; dry-run by default)
  *  - POST /redirects/delete         (as above; deletes one Redirection or Rank Math redirect by id)
  *
+ * Extension endpoints (class-extension-tools.php)
+ *  - POST /content/batch-update      (auth, edit_posts; dry run mandatory, real run needs plan_token + write_content)
+ *  - GET  /content/blocks/<id>       (auth, edit_post + read_content; block outline by path)
+ *  - POST /content/block-edit        (auth, edit_posts; one block by path via update_content; dry-run by default)
+ *  - GET  /integrations/acf/<id>     (auth, edit_post + read_content; only while ACF is active)
+ *  - GET  /integrations/woocommerce/products (auth, edit_posts + read_content; only while WooCommerce is active)
+ *  - GET  /network/sites             (auth, read_content; sites the caller can reach and their endpoints)
+ *  - GET  /network/sites/<id>        (auth, read_content; one site by blog_id)
+ *
  * One-time-token endpoint
  *  - GET  /connection-pack/<token>   (landing page only; never consumes the token)
  *  - POST /connection-pack/<token>   (token IS the credential; 5-min single-use)
@@ -214,7 +223,7 @@ class AI_Site_Connector_REST_Controller {
 	 * @return array[]
 	 */
 	public static function tools_catalog() {
-		return array(
+		$catalog = array(
 			array(
 				'name'             => 'health',
 				'permission'       => '',
@@ -1274,6 +1283,8 @@ class AI_Site_Connector_REST_Controller {
 				'cli'              => 'audit-log',
 			),
 		);
+		// Batch and block edits, ACF/WooCommerce reads, multisite (FEAT-25/28/27, API-26).
+		return array_merge( $catalog, AI_Site_Connector_Extension_Tools::catalog() );
 	}
 
 	/**
@@ -2170,6 +2181,8 @@ class AI_Site_Connector_REST_Controller {
 				),
 			)
 		);
+
+		AI_Site_Connector_Extension_Tools::register_routes( $ns );
 	}
 
 	/**

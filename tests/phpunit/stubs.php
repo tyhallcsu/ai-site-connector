@@ -163,8 +163,8 @@ if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 	class AI_Site_Connector_Audit_Log {
 		const STATUS_SUCCESS = 'success';
-		const STATUS_INFO = 'info';
 		const STATUS_FAILURE = 'failure';
+		const STATUS_INFO = 'info';
 		const STATUS_DENIED = 'denied';
 		// Mirrors of the real class's constants that the tools catalog reads.
 		const TOOL_DEFAULT_LIMIT = 50;

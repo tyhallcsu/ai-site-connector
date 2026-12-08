@@ -118,6 +118,10 @@ class AI_Site_Connector_Plugin {
 			'taxonomies'        => 'taxonomies',
 			'terms'             => 'terms',
 			'resolve-url'       => 'resolve_url',
+			'cache-purge'       => 'cache_purge',
+			'media-sideload'    => 'media_sideload',
+			'recent-changes'    => 'recent_changes',
+			'site-report'       => 'site_report',
 		);
 	}
 

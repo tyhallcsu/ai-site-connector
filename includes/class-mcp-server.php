@@ -910,7 +910,7 @@ class AI_Site_Connector_MCP_Server {
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_RESOURCE_NF, 'Resource not found', array( 'uri' => sanitize_text_field( $uri ) ) ), 200 );
 		}
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
-			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'AI Site Connector is disabled on this site.' ), 503 );
+			return self::disabled_error( $id );
 		}
 		try {
 			$data = self::dispatch_checked( 'GET', $route );
@@ -946,6 +946,30 @@ class AI_Site_Connector_MCP_Server {
 		);
 	}
 
+	/**
+	 * Defence in depth behind permission(), which already answers 503 for
+	 * the whole endpoint when the kill switch is on. Should a filter or a
+	 * reordering let a call through anyway, it is a JSON-RPC error with
+	 * HTTP 200 like every other JSON-RPC reply (API-33).
+	 *
+	 * @param mixed $id JSON-RPC id.
+	 * @return WP_REST_Response
+	 */
+	private static function disabled_error( $id ) {
+		return new WP_REST_Response(
+			self::jsonrpc_error(
+				$id,
+				self::JSONRPC_INTERNAL,
+				'AI Site Connector is disabled on this site.',
+				array(
+					'status' => 503,
+					'code'   => 'ai_site_connector_disabled',
+				)
+			),
+			200
+		);
+	}
+
 	private static function handle_tool_call( $id, $params ) {
 		$name = isset( $params['name'] ) && is_string( $params['name'] ) ? $params['name'] : '';
 		if ( '' === $name ) {
@@ -958,7 +982,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
-			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'AI Site Connector is disabled on this site.' ), 503 );
+			return self::disabled_error( $id );
 		}
 
 		$args = array();
@@ -999,22 +1023,39 @@ class AI_Site_Connector_MCP_Server {
 		} catch ( Throwable $e ) {
 			// Throwable, not Exception: a PHP Error (TypeError, ...) in a
 			// service must still produce a JSON-RPC response and an audit row.
+			// Third-party exceptions (database, filesystem, cache SDKs) can
+			// carry paths, SQL or tokens, so neither the client nor the
+			// audit message (which webhooks forward) gets the text: only an
+			// error id. The detail stays in the local row's meta (SEC2-16).
+			$error_id = bin2hex( random_bytes( 6 ) );
 			AI_Site_Connector_Audit_Log::record(
 				'mcp_tool_failed',
 				array(
 					'message' => sprintf(
-						/* translators: 1: tool name, 2: error. */
-						__( 'MCP tool %1$s failed: %2$s', 'ai-site-connector' ),
+						/* translators: 1: tool name, 2: error id. */
+						__( 'MCP tool %1$s failed (error id %2$s).', 'ai-site-connector' ),
 						$name,
-						get_class( $e ) . ': ' . $e->getMessage()
+						$error_id
 					),
 					'tool'    => $name,
 					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+					'meta'    => array(
+						'error_id' => $error_id,
+						'class'    => get_class( $e ),
+						'detail'   => substr( (string) $e->getMessage(), 0, 1000 ),
+						'where'    => basename( (string) $e->getFile() ) . ':' . (int) $e->getLine(),
+					),
 				)
 			);
-			// PHP Errors can carry paths and internals; only Exceptions keep their message.
-			$message = $e instanceof Exception ? $e->getMessage() : 'internal error (' . get_class( $e ) . ')';
-			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'Tool error: ' . $message ), 200 );
+			return new WP_REST_Response(
+				self::jsonrpc_error(
+					$id,
+					self::JSONRPC_INTERNAL,
+					'Tool error: internal error (error id ' . $error_id . '). An administrator can find the details in the AI Site Connector audit log.',
+					array( 'error_id' => $error_id )
+				),
+				200
+			);
 		}
 
 		$target = self::audit_target( $args, $content );

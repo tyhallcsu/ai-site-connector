@@ -15,4 +15,12 @@
 			<directory prefix="test-" suffix=".php">.</directory>
 		</testsuite>
 	</testsuites>
+	<!-- QA-30: only read when a run asks for coverage (CI coverage job). -->
+	<coverage cacheDirectory="../.cache/coverage">
+		<include>
+			<directory suffix=".php">../../includes</directory>
+			<file>../../ai-site-connector.php</file>
+			<file>../../uninstall.php</file>
+		</include>
+	</coverage>
 </phpunit>

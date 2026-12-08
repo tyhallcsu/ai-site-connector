@@ -100,7 +100,7 @@ class AI_Site_Connector_Audit_Digest {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_save_digest_settings', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$cadence_raw = isset( $_POST['digest_cadence'] ) ? sanitize_key( wp_unslash( $_POST['digest_cadence'] ) ) : 'off';
 		$cadence     = in_array( $cadence_raw, array( 'off', 'daily', 'weekly' ), true ) ? $cadence_raw : 'off';
@@ -142,7 +142,7 @@ class AI_Site_Connector_Audit_Digest {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_send_test_digest', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$result = self::send_digest( 7 * DAY_IN_SECONDS, true );
 		$msg    = $result['sent']

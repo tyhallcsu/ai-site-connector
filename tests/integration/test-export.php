@@ -150,7 +150,7 @@ asc_it(
 		$before  = glob( $pattern );
 		$code = 'wp_set_current_user( get_user_by( "login", "admin" )->ID ); '
 			. '$_POST["export_kind"] = "recent-changes"; '
-			. '$_REQUEST[AI_Site_Connector_Admin_Page::NONCE_FIELD] = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ); '
+			. '$_REQUEST[AI_Site_Connector_Admin_Page::NONCE_FIELD] = wp_create_nonce( "ai_site_connector_export_write" ); '
 			. 'AI_Site_Connector_Admin_Page::handle_export_write();';
 		$result = WP_CLI::runcommand( 'eval ' . escapeshellarg( $code ), array( 'return' => 'all', 'exit_error' => false ) );
 		asc_assert_same( 0, $result->return_code, 'admin download succeeds' );

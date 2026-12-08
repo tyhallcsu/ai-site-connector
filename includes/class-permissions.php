@@ -850,7 +850,7 @@ class AI_Site_Connector_Permissions {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_save_permissions', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$catalog = self::catalog();
 		$update  = array();

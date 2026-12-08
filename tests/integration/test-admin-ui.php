@@ -56,8 +56,17 @@ asc_it(
 			} ) );
 			asc_assert_same( array(), $dupes, "duplicate ids on tab {$tab}" );
 			asc_assert( false !== strpos( $html, '<hr class="wp-header-end">' ), "no header-end marker on tab {$tab}" );
-			if ( preg_match( '/name="ai_site_connector_nonce" value="([^"]+)"/', $html, $nonce ) ) {
-				asc_assert( false !== wp_verify_nonce( $nonce[1], AI_Site_Connector_Admin_Page::NONCE_ACTION ), "nonce on tab {$tab} does not verify" );
+			// Each form's nonce verifies for its own admin-post action only (SEC-25).
+			preg_match_all( '/name="ai_site_connector_nonce" value="([^"]+)" \/>\s*<input type="hidden" name="_wp_http_referer" value="[^"]*" \/>\s*<input type="hidden" name="action" value="([a-z_]+)"/', $html, $forms, PREG_SET_ORDER );
+			foreach ( $forms as $form ) {
+				$own = 'ai_site_connector_save_webhook' === $form[2] || 'ai_site_connector_test_webhook' === $form[2] ? AI_Site_Connector_Admin_Page::NONCE_ACTION : $form[2];
+				asc_assert( false !== wp_verify_nonce( $form[1], $own ), "nonce for {$form[2]} on tab {$tab} does not verify" );
+				if ( $own === $form[2] ) {
+					asc_assert( false === wp_verify_nonce( $form[1], AI_Site_Connector_Admin_Page::NONCE_ACTION ), "{$form[2]} on tab {$tab} still uses the shared nonce" );
+				}
+			}
+			if ( in_array( $tab, array( 'wizard', 'credentials', 'audit', 'permissions', 'export' ), true ) ) {
+				asc_assert( count( $forms ) > 0, "no signed admin-post form found on tab {$tab}" );
 			}
 		}
 	}

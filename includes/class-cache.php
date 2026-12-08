@@ -301,7 +301,7 @@ class AI_Site_Connector_Cache {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_purge_cache', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
 		if ( is_wp_error( $check ) ) {

@@ -156,6 +156,53 @@ class AdminConventionsTest extends TestCase {
 	}
 
 	/**
+	 * Admin-post actions that still verify the legacy shared nonce. The
+	 * webhook settings forms move in their own change; keep this list
+	 * shrinking, never growing.
+	 */
+	const SHARED_NONCE_ALLOWED = array( 'ai_site_connector_save_webhook', 'ai_site_connector_test_webhook' );
+
+	/**
+	 * SEC-25: every handler verifies a nonce for its own admin-post action,
+	 * so one leaked nonce cannot authorize a different admin action.
+	 */
+	public function test_every_admin_post_handler_verifies_its_own_action_nonce(): void {
+		$sources = self::sources();
+		$checked = 0;
+		foreach ( self::admin_post_hooks() as $hook ) {
+			$action = substr( $hook['hook'], strlen( 'admin_post_' ) );
+			$stmts  = self::leading_statements( $sources[ $hook['file'] ], (string) $hook['method'], 2 );
+			$this->assertNotNull( $stmts, $hook['method'] . ' not found' );
+			if ( in_array( $action, self::SHARED_NONCE_ALLOWED, true ) ) {
+				continue;
+			}
+			$this->assertMatchesRegularExpression(
+				'/^check_admin_referer\(\'' . preg_quote( $action, '/' ) . '\'[,)]/',
+				$stmts[1],
+				$hook['file'] . '::' . $hook['method'] . " must verify the '" . $action . "' nonce, not a shared one"
+			);
+			++$checked;
+		}
+		$this->assertGreaterThanOrEqual( 20, $checked );
+	}
+
+	/**
+	 * SEC-25: each admin-post form on the admin page signs the action it
+	 * posts to.
+	 */
+	public function test_admin_page_forms_sign_their_own_action(): void {
+		$src = self::sources()['includes/class-admin-page.php'];
+		preg_match_all( '/self::nonce_field\(([^;]*)\);\s*\?>\s*<input type="hidden" name="action" value="([a-z_]+)"/', $src, $forms, PREG_SET_ORDER );
+		$this->assertGreaterThanOrEqual( 15, count( $forms ) );
+		foreach ( $forms as $form ) {
+			if ( in_array( $form[2], self::SHARED_NONCE_ALLOWED, true ) ) {
+				continue;
+			}
+			$this->assertMatchesRegularExpression( '/^\s*\'' . preg_quote( $form[2], '/' ) . '\'/', $form[1], 'form for ' . $form[2] . ' signs a different nonce action' );
+		}
+	}
+
+	/**
 	 * The parser rejects a handler that does work before its checks.
 	 */
 	public function test_parser_flags_a_handler_without_a_leading_nonce_check(): void {

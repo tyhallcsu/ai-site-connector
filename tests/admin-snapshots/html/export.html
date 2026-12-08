@@ -1,0 +1,69 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab nav-tab-active" aria-current="page">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Repo-sync exports</h2>
+			<p class="description">
+				Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*.			</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" />				<input type="hidden" name="action" value="ai_site_connector_export_write" />
+				<p>
+					<label>
+						<input type="radio" name="export_kind" value="media-manifest" checked />
+						Media manifest (attachments + alt/caption/sha256)					</label><br>
+					<label>
+						<input type="radio" name="export_kind" value="recent-changes" />
+						Recent changes (posts + pages, last 50)					</label><br>
+					<label>
+						<input type="radio" name="export_kind" value="site-manifest" />
+						Site manifest (counts + recent + detected plugins)					</label>
+				</p>
+				<p><button type="submit" class="button button-primary">Download export</button></p>
+			</form>
+		</div>
+
+		<div class="asc-card">
+			<h2>REST routes for AI agents</h2>
+						<table class="widefat striped">
+				<thead><tr><th>Method</th><th>URL</th></tr></thead>
+				<tbody>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/media-manifest</code></td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/recent-changes</code></td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/page/{id}</code></td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/site-manifest</code></td></tr>
+				</tbody>
+			</table>
+		</div>
+				</div>
+		

@@ -1,0 +1,114 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+							<div class="notice notice-success is-dismissible">
+					<p>Rotated.</p>
+													<p class="asc-preflight">
+			<span class="asc-badge asc-ok">Pre-flight ✓ verified</span>
+			<span class="asc-preflight-hint">OK.</span>
+		</p>
+																															</div>
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab nav-tab-active" aria-current="page">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-grid">
+			<div class="asc-card">
+				<h3>Site</h3>
+				<table class="asc-kv">
+					<tr><th>Site URL</th><td><code>{SITE_URL}</code></td></tr>
+					<tr><th>REST API base</th><td><code>{SITE_URL}/index.php?rest_route=/</code></td></tr>
+					<tr><th>WordPress version</th><td>{WP_VERSION}</td></tr>
+					<tr><th>PHP version</th><td>{PHP_VERSION}</td></tr>
+					<tr><th>Active theme</th><td>Twenty Twenty-Five</td></tr>
+					<tr><th>Multisite?</th><td>No</td></tr>
+				</table>
+			</div>
+
+			<div class="asc-card">
+				<h3>Connectivity checks</h3>
+				<table class="asc-kv">
+					<tr><th>HTTPS</th><td><span class="asc-badge asc-bad">Plain HTTP — not recommended</span></td></tr>
+					<tr><th>REST API reachable</th><td><span class="asc-badge asc-bad">Not reachable</span></td></tr>
+					<tr><th>Application Passwords</th><td><span class="asc-badge asc-ok">Available</span></td></tr>
+					<tr><th>Authenticated as</th><td>admin (administrator)</td></tr>
+				</table>
+								<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+					<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" />					<input type="hidden" name="action" value="ai_site_connector_test_rest" />
+					<p><button type="submit" class="button button-secondary">Test REST API</button></p>
+				</form>
+			</div>
+
+			<div class="asc-card">
+				<h3>Recommended next steps</h3>
+				<ol>
+					<li>Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator).</li>
+					<li>Open the Credentials tab and generate an Application Password.</li>
+					<li>Copy the connection pack into a password manager and hand it to your AI tool.</li>
+					<li>Revoke the password from this page when access is no longer needed.</li>
+				</ol>
+			</div>
+
+					<div class="asc-card">
+			<h3>Updates</h3>
+			<table class="asc-kv">
+				<tr>
+					<th>Installed version</th>
+					<td><code>0.16.1</code></td>
+				</tr>
+				<tr>
+					<th>Status</th>
+					<td>
+						<span class="asc-badge asc-ok">Up to date</span>					</td>
+				</tr>
+				<tr>
+					<th>Source</th>
+					<td>
+						<a href="https://github.com/tyhallcsu/ai-site-connector/releases" target="_blank" rel="noopener">github.com/tyhallcsu/ai-site-connector</a>
+											</td>
+				</tr>
+																<tr>
+					<th>Latest release</th>
+					<td>
+						{DATETIME}													 — <a href="https://github.com/tyhallcsu/ai-site-connector/releases/tag/v0.16.1" target="_blank" rel="noopener">release notes</a>
+											</td>
+				</tr>
+							</table>
+
+							<div class="asc-updates-actions">
+					<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+						<input type="hidden" name="_wpnonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" />						<input type="hidden" name="action" value="ai_site_connector_check_updates" />
+						<button type="submit" class="button button-secondary">Check for updates now</button>
+					</form>
+									</div>
+													</div>
+				</div>
+				</div>
+		

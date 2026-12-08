@@ -1,0 +1,684 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab nav-tab-active" aria-current="page">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>REST API Explorer</h2>
+			<p class="description">
+				Browse the REST routes most relevant to AI tools and &quot;Try it&quot; inline. Requests are dispatched in-process via rest_do_request() — no HTTP loopback, so WAF / SSL / Authorization-stripping issues never apply here.			</p>
+			<p class="description">GET is selected by default. Any other method runs a real action and asks you to confirm first.</p>
+			<div class="notice notice-info inline asc-admin-perspective">
+				<p>
+					<strong>Try it runs as your administrator account, not as the AI user.</strong>
+					A response here does not mean an AI credential gets the same result: its role, route scopes, IP allowlist and expiry still apply.					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check an AI credential in Effective access preview</a>
+				</p>
+			</div>
+			<table class="widefat striped asc-explorer-table">
+				<thead>
+					<tr>
+						<th class="asc-col-namespace">Namespace</th>
+						<th class="asc-col-methods">Methods</th>
+						<th>Route</th>
+						<th class="asc-col-action">Action</th>
+					</tr>
+				</thead>
+				<tbody>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1</code></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/cache/purge" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/cache/purge</code><br><span class="description">Purge caches</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/cache/purge">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/connection-pack/(?P&lt;token&gt;[A-Za-z0-9]+)" data-methods="GET,POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET POST</code></td>
+							<td><code>/ai-site-connector/v1/connection-pack/(?P&lt;token&gt;[A-Za-z0-9]+)</code></td>
+							<td class="asc-try-cell">
+																																			<input type="text" class="small-text asc-try-param" data-param="token" placeholder="token" aria-label="Path parameter token for /ai-site-connector/v1/connection-pack/(?P&lt;token&gt;[A-Za-z0-9]+)" />
+																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/connection-pack/(?P&lt;token&gt;[A-Za-z0-9]+)">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/batch-update" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/content/batch-update</code><br><span class="description">Batch update content (dry run first)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/batch-update">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/block-edit" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/content/block-edit</code><br><span class="description">Edit one block (dry run by default)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/block-edit">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/blocks/(?P&lt;id&gt;\d+)" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/content/blocks/(?P&lt;id&gt;\d+)</code><br><span class="description">List blocks of a post</span></td>
+							<td class="asc-try-cell">
+																																			<input type="text" class="small-text asc-try-param" data-param="id" placeholder="id" aria-label="Path parameter id for /ai-site-connector/v1/content/blocks/(?P&lt;id&gt;\d+)" />
+																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/blocks/(?P&lt;id&gt;\d+)">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/broken-links" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/content/broken-links</code><br><span class="description">Broken internal links</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/broken-links">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/rollback" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/content/rollback</code><br><span class="description">Roll back content update</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/rollback">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/search-replace" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/content/search-replace</code><br><span class="description">Search and replace content (dry run first)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/search-replace">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/snapshots/(?P&lt;id&gt;\d+)" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/content/snapshots/(?P&lt;id&gt;\d+)</code><br><span class="description">List rollback snapshots</span></td>
+							<td class="asc-try-cell">
+																																			<input type="text" class="small-text asc-try-param" data-param="id" placeholder="id" aria-label="Path parameter id for /ai-site-connector/v1/content/snapshots/(?P&lt;id&gt;\d+)" />
+																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/snapshots/(?P&lt;id&gt;\d+)">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/trash" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/content/trash</code><br><span class="description">Trash or restore content (dry run by default)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/trash">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/content/update" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/content/update</code><br><span class="description">Update content (dry run by default)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/content/update">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/credentials/rotate-password" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/credentials/rotate-password</code></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/credentials/rotate-password">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/diagnostics/audit-log" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/diagnostics/audit-log</code><br><span class="description">Audit log</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/diagnostics/audit-log">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/diagnostics/page-builder" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/diagnostics/page-builder</code><br><span class="description">Page builder detection</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/diagnostics/page-builder">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/diagnostics/redirects" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/diagnostics/redirects</code><br><span class="description">Redirects export</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/diagnostics/redirects">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/diagnostics/rest-routes" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/diagnostics/rest-routes</code><br><span class="description">REST route inventory</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/diagnostics/rest-routes">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/diagnostics/self-test" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/diagnostics/self-test</code><br><span class="description">MCP self-test</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/diagnostics/self-test">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/diagnostics/site-report" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/diagnostics/site-report</code><br><span class="description">Site capability report</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/diagnostics/site-report">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/export/bundle" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/export/bundle</code><br><span class="description">Export manifest bundle</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/export/bundle">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/export/content-inventory" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/export/content-inventory</code><br><span class="description">Content inventory</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/export/content-inventory">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/export/media-manifest" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/export/media-manifest</code><br><span class="description">Media manifest</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/export/media-manifest">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/export/page/(?P&lt;id&gt;\d+)" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/export/page/(?P&lt;id&gt;\d+)</code><br><span class="description">Export one post or page</span></td>
+							<td class="asc-try-cell">
+																																			<input type="text" class="small-text asc-try-param" data-param="id" placeholder="id" aria-label="Path parameter id for /ai-site-connector/v1/export/page/(?P&lt;id&gt;\d+)" />
+																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/export/page/(?P&lt;id&gt;\d+)">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/export/recent-changes" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/export/recent-changes</code><br><span class="description">Recently changed content</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/export/recent-changes">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/export/site-manifest" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/export/site-manifest</code><br><span class="description">Site manifest overview</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/export/site-manifest">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/health" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/health</code><br><span class="description">Plugin health check</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/health">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/mcp" data-methods="POST,GET,DELETE">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST GET DELETE</code></td>
+							<td><code>/ai-site-connector/v1/mcp</code></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/mcp">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																					<option value="DELETE">DELETE</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/me/capabilities" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/me/capabilities</code><br><span class="description">Who am I</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/me/capabilities">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/media/audit" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/media/audit</code><br><span class="description">Media SEO audit</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/media/audit">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/media/duplicates" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/media/duplicates</code><br><span class="description">Find duplicate media</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/media/duplicates">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/media/metadata" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/media/metadata</code><br><span class="description">Update media alt text (dry run by default)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/media/metadata">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/media/sideload" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/media/sideload</code><br><span class="description">Upload media from URL</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/media/sideload">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/media/upload" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/media/upload</code><br><span class="description">Upload media from base64</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/media/upload">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/network/sites" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/network/sites</code><br><span class="description">List network sites</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/network/sites">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/network/sites/(?P&lt;id&gt;\d+)" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/network/sites/(?P&lt;id&gt;\d+)</code><br><span class="description">Target a network site</span></td>
+							<td class="asc-try-cell">
+																																			<input type="text" class="small-text asc-try-param" data-param="id" placeholder="id" aria-label="Path parameter id for /ai-site-connector/v1/network/sites/(?P&lt;id&gt;\d+)" />
+																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/network/sites/(?P&lt;id&gt;\d+)">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/openapi.json" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/openapi.json</code></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/openapi.json">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/pages" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/pages</code></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/pages">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/plugins" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/plugins</code><br><span class="description">List plugins</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/plugins">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/posts" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/posts</code></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/posts">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/redirects" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/redirects</code><br><span class="description">Create redirect (dry run by default)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/redirects">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/redirects/delete" data-methods="POST">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>POST</code></td>
+							<td><code>/ai-site-connector/v1/redirects/delete</code><br><span class="description">Delete redirect (dry run by default)</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/redirects/delete">
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/resolve-url" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/resolve-url</code><br><span class="description">Resolve URL to post</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/resolve-url">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/site-info" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/site-info</code><br><span class="description">Site info</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/site-info">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/taxonomies" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/taxonomies</code><br><span class="description">List taxonomies</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/taxonomies">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/terms" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/terms</code><br><span class="description">List or find terms</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/terms">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/themes" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/themes</code><br><span class="description">List themes</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/themes">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/ai-site-connector/v1/tools" data-methods="GET">
+							<td><span class="asc-badge asc-ok">ai-site-connector</span></td>
+							<td><code>GET</code></td>
+							<td><code>/ai-site-connector/v1/tools</code></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /ai-site-connector/v1/tools">
+																					<option value="GET">GET</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/wp/v2/categories" data-methods="GET,POST">
+							<td><span class="asc-badge ">wordpress</span></td>
+							<td><code>GET POST</code></td>
+							<td><code>/wp/v2/categories</code><br><span class="description">Categories: list or create</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /wp/v2/categories">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/wp/v2/media" data-methods="GET,POST">
+							<td><span class="asc-badge ">wordpress</span></td>
+							<td><code>GET POST</code></td>
+							<td><code>/wp/v2/media</code><br><span class="description">Media library: list or upload</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /wp/v2/media">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/wp/v2/pages" data-methods="GET,POST">
+							<td><span class="asc-badge ">wordpress</span></td>
+							<td><code>GET POST</code></td>
+							<td><code>/wp/v2/pages</code><br><span class="description">Pages: list or create</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /wp/v2/pages">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/wp/v2/posts" data-methods="GET,POST">
+							<td><span class="asc-badge ">wordpress</span></td>
+							<td><code>GET POST</code></td>
+							<td><code>/wp/v2/posts</code><br><span class="description">Posts: list or create</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /wp/v2/posts">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/wp/v2/settings" data-methods="GET,POST,PUT,PATCH">
+							<td><span class="asc-badge ">wordpress</span></td>
+							<td><code>GET POST PUT PATCH</code></td>
+							<td><code>/wp/v2/settings</code><br><span class="description">Site settings: read or update</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /wp/v2/settings">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																					<option value="PUT">PUT</option>
+																					<option value="PATCH">PATCH</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/wp/v2/tags" data-methods="GET,POST">
+							<td><span class="asc-badge ">wordpress</span></td>
+							<td><code>GET POST</code></td>
+							<td><code>/wp/v2/tags</code><br><span class="description">Tags: list or create</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /wp/v2/tags">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+											<tr class="asc-explorer-row" data-route="/wp/v2/users/me" data-methods="GET,POST,PUT,PATCH,DELETE">
+							<td><span class="asc-badge ">wordpress</span></td>
+							<td><code>GET POST PUT PATCH DELETE</code></td>
+							<td><code>/wp/v2/users/me</code><br><span class="description">The signed-in user</span></td>
+							<td class="asc-try-cell">
+																																		<select class="asc-try-method" aria-label="HTTP method for /wp/v2/users/me">
+																					<option value="GET">GET</option>
+																					<option value="POST">POST</option>
+																					<option value="PUT">PUT</option>
+																					<option value="PATCH">PATCH</option>
+																					<option value="DELETE">DELETE</option>
+																			</select>
+									<button type="button" class="button button-secondary asc-try-it">Try it</button>
+															</td>
+						</tr>
+									</tbody>
+			</table>
+			<p>
+				<label for="asc-try-body"><strong>JSON body for POST, PUT and PATCH (optional)</strong></label><br />
+				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
+				<span class="description">Sent with any non-GET Try it. Routes with path parameters such as (?P&lt;id&gt;…) need a value in the box next to Try it.</span>
+			</p>
+			<div id="asc-try-it-result" class="asc-try-it-result" hidden>
+				<h3>Response</h3>
+				<p class="description"><span id="asc-try-it-meta"></span></p>
+				<pre class="asc-codeblock" id="asc-try-it-body"></pre>
+			</div>
+		</div>
+				</div>
+		

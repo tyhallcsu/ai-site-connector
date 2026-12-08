@@ -1,0 +1,75 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab nav-tab-active" aria-current="page">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Create a dedicated AI user</h2>
+			<p>Application Passwords inherit the user&#039;s permissions. We recommend &quot;AI Site Operator&quot; for least privilege. Avoid Administrator unless absolutely required.</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" />				<input type="hidden" name="action" value="ai_site_connector_create_user" />
+				<table class="form-table">
+					<tr><th><label for="ai_username">Username</label></th>
+						<td>
+							<input type="text" id="ai_username" name="ai_username" value="ai-agent" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help" />
+							<p class="description" id="ai_username_help">Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.</p>
+						</td></tr>
+					<tr><th><label for="ai_email">Email</label></th>
+						<td>
+							<input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required aria-describedby="ai_email_help" placeholder="admin+ai-agent@example.test" />
+							<p class="description" id="ai_email_help">
+								Required: WordPress gives every user a unique email. It receives the expiry reminders for this user&#039;s Application Passwords and any password-reset email, so use an inbox you read.																	A tagged copy of your own address, such as admin+ai-agent@example.test, usually works.															</p>
+						</td></tr>
+					<tr><th><label for="ai_display">Display name</label></th>
+						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" /></td></tr>
+					<tr><th><label for="ai_role">Role</label></th>
+						<td>
+							<select id="ai_role" name="ai_role" data-asc-role>
+																	<option value="administrator" >Administrator</option>
+																	<option value="editor" >Editor</option>
+																	<option value="ai_site_operator"  selected='selected'>AI Site Operator</option>
+															</select>
+							<p class="description">AI Site Operator is the recommended least-privilege option.</p>
+						</td></tr>
+					<tr id="asc-admin-warn-row" class="asc-admin-warn-row" hidden>
+						<th><label for="ai_admin_confirm" class="asc-danger-label">Confirm Administrator</label></th>
+						<td>
+							<div class="notice notice-error inline asc-admin-warn-notice"><p><strong>DANGER:</strong> Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.</p></div>
+							<p>To proceed, type the exact phrase below into this field: I UNDERSTAND THIS GRANTS FULL SITE ACCESS</p>
+							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="I UNDERSTAND THIS GRANTS FULL SITE ACCESS" />
+						</td></tr>
+				</table>
+				<p><button type="submit" class="button button-primary">Create AI user</button></p>
+			</form>
+		</div>
+				</div>
+		

@@ -1,0 +1,304 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab nav-tab-active" aria-current="page">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Cache purge</h2>
+			<p class="description">Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options.</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" />				<input type="hidden" name="action" value="ai_site_connector_purge_cache" />
+				<p><button type="submit" class="button button-secondary">Purge all caches now</button></p>
+			</form>
+		</div>
+
+		<div class="asc-card">
+			<h2>Site capability report</h2>
+			<p class="description">Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread.</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-inline-form">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" />				<input type="hidden" name="action" value="ai_site_connector_export_diagnostics" />
+				<p><button type="submit" class="button button-primary">Download diagnostic report (JSON)</button></p>
+			</form>
+			<details>
+				<summary>Preview JSON</summary>
+				<pre class="asc-codeblock" data-copy>{
+    &quot;generated_at&quot;: &quot;{DATETIME}&quot;,
+    &quot;plugin&quot;: {
+        &quot;name&quot;: &quot;ai-site-connector&quot;,
+        &quot;version&quot;: &quot;0.16.1&quot;
+    },
+    &quot;wordpress&quot;: {
+        &quot;version&quot;: &quot;6.9&quot;,
+        &quot;is_multisite&quot;: false,
+        &quot;site_url&quot;: &quot;{SITE_URL}&quot;,
+        &quot;rest_url&quot;: &quot;{SITE_URL}/index.php?rest_route=/&quot;,
+        &quot;admin_email&quot;: &quot;admin@example.test&quot;,
+        &quot;language&quot;: &quot;en-US&quot;,
+        &quot;permalink_structure&quot;: &quot;&quot;,
+        &quot;https&quot;: false,
+        &quot;app_passwords_available&quot;: true,
+        &quot;app_passwords_blocked_by&quot;: null,
+        &quot;db_version&quot;: &quot;&quot;
+    },
+    &quot;php&quot;: {
+        &quot;version&quot;: &quot;8.5.5&quot;,
+        &quot;memory_limit&quot;: -1,
+        &quot;memory_limit_raw&quot;: &quot;-1&quot;,
+        &quot;max_execution_time&quot;: 0,
+        &quot;max_input_vars&quot;: 1000,
+        &quot;post_max_size&quot;: 8388608,
+        &quot;post_max_size_raw&quot;: &quot;8M&quot;,
+        &quot;upload_max_filesize&quot;: 2097152,
+        &quot;upload_max_filesize_raw&quot;: &quot;2M&quot;,
+        &quot;curl_available&quot;: true,
+        &quot;mbstring_available&quot;: true,
+        &quot;imagick_available&quot;: false,
+        &quot;gd_available&quot;: true
+    },
+    &quot;wp_uploads&quot;: {
+        &quot;basedir&quot;: &quot;{ABSPATH}/wp-content/uploads&quot;,
+        &quot;baseurl&quot;: &quot;{SITE_URL}/wp-content/uploads&quot;,
+        &quot;writable&quot;: true,
+        &quot;max_upload_size&quot;: 2097152
+    },
+    &quot;theme&quot;: {
+        &quot;name&quot;: &quot;Twenty Twenty-Five&quot;,
+        &quot;version&quot;: &quot;1.4&quot;,
+        &quot;template&quot;: &quot;twentytwentyfive&quot;,
+        &quot;stylesheet&quot;: &quot;twentytwentyfive&quot;,
+        &quot;is_block_theme&quot;: true,
+        &quot;parent&quot;: null
+    },
+    &quot;active_plugins&quot;: [
+        {
+            &quot;file&quot;: &quot;ai-site-connector/ai-site-connector.php&quot;,
+            &quot;slug&quot;: &quot;ai-site-connector&quot;,
+            &quot;name&quot;: &quot;AI Site Connector&quot;,
+            &quot;version&quot;: &quot;0.16.1&quot;
+        }
+    ],
+    &quot;detected&quot;: {
+        &quot;page_builders&quot;: {
+            &quot;elementor&quot;: false,
+            &quot;beaver_builder&quot;: false,
+            &quot;divi&quot;: false,
+            &quot;gutenberg_block_theme&quot;: true,
+            &quot;oxygen&quot;: false,
+            &quot;bricks_theme&quot;: false
+        },
+        &quot;seo&quot;: {
+            &quot;rank_math&quot;: false,
+            &quot;yoast&quot;: false,
+            &quot;aioseo&quot;: false,
+            &quot;seopress&quot;: false
+        },
+        &quot;cache&quot;: {
+            &quot;wp_rocket&quot;: false,
+            &quot;litespeed&quot;: false,
+            &quot;w3_total_cache&quot;: false,
+            &quot;wp_super_cache&quot;: false,
+            &quot;cache_enabler&quot;: false,
+            &quot;elementor&quot;: false,
+            &quot;cloudflare&quot;: false,
+            &quot;object_cache&quot;: false
+        }
+    },
+    &quot;rest_mcp&quot;: {
+        &quot;namespace&quot;: &quot;ai-site-connector/v1&quot;,
+        &quot;health_endpoint&quot;: &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/health&quot;,
+        &quot;rest_reachable&quot;: false,
+        &quot;security_restrictions&quot;: [],
+        &quot;registered_routes&quot;: [
+            &quot;/ai-site-connector/v1/cache/purge&quot;,
+            &quot;/ai-site-connector/v1/connection-pack/(?P&lt;token&gt;[A-Za-z0-9]+)&quot;,
+            &quot;/ai-site-connector/v1/content/batch-update&quot;,
+            &quot;/ai-site-connector/v1/content/block-edit&quot;,
+            &quot;/ai-site-connector/v1/content/blocks/(?P&lt;id&gt;\\d+)&quot;,
+            &quot;/ai-site-connector/v1/content/broken-links&quot;,
+            &quot;/ai-site-connector/v1/content/rollback&quot;,
+            &quot;/ai-site-connector/v1/content/search-replace&quot;,
+            &quot;/ai-site-connector/v1/content/snapshots/(?P&lt;id&gt;\\d+)&quot;,
+            &quot;/ai-site-connector/v1/content/trash&quot;,
+            &quot;/ai-site-connector/v1/content/update&quot;,
+            &quot;/ai-site-connector/v1/credentials/rotate-password&quot;,
+            &quot;/ai-site-connector/v1/diagnostics/audit-log&quot;,
+            &quot;/ai-site-connector/v1/diagnostics/page-builder&quot;,
+            &quot;/ai-site-connector/v1/diagnostics/redirects&quot;,
+            &quot;/ai-site-connector/v1/diagnostics/rest-routes&quot;,
+            &quot;/ai-site-connector/v1/diagnostics/self-test&quot;,
+            &quot;/ai-site-connector/v1/diagnostics/site-report&quot;,
+            &quot;/ai-site-connector/v1/export/bundle&quot;,
+            &quot;/ai-site-connector/v1/export/content-inventory&quot;,
+            &quot;/ai-site-connector/v1/export/media-manifest&quot;,
+            &quot;/ai-site-connector/v1/export/page/(?P&lt;id&gt;\\d+)&quot;,
+            &quot;/ai-site-connector/v1/export/recent-changes&quot;,
+            &quot;/ai-site-connector/v1/export/site-manifest&quot;,
+            &quot;/ai-site-connector/v1/health&quot;,
+            &quot;/ai-site-connector/v1/mcp&quot;,
+            &quot;/ai-site-connector/v1/me/capabilities&quot;,
+            &quot;/ai-site-connector/v1/media/audit&quot;,
+            &quot;/ai-site-connector/v1/media/duplicates&quot;,
+            &quot;/ai-site-connector/v1/media/metadata&quot;,
+            &quot;/ai-site-connector/v1/media/sideload&quot;,
+            &quot;/ai-site-connector/v1/media/upload&quot;,
+            &quot;/ai-site-connector/v1/network/sites&quot;,
+            &quot;/ai-site-connector/v1/network/sites/(?P&lt;id&gt;\\d+)&quot;,
+            &quot;/ai-site-connector/v1/openapi.json&quot;,
+            &quot;/ai-site-connector/v1/pages&quot;,
+            &quot;/ai-site-connector/v1/plugins&quot;,
+            &quot;/ai-site-connector/v1/posts&quot;,
+            &quot;/ai-site-connector/v1/redirects&quot;,
+            &quot;/ai-site-connector/v1/redirects/delete&quot;,
+            &quot;/ai-site-connector/v1/resolve-url&quot;,
+            &quot;/ai-site-connector/v1/site-info&quot;,
+            &quot;/ai-site-connector/v1/taxonomies&quot;,
+            &quot;/ai-site-connector/v1/terms&quot;,
+            &quot;/ai-site-connector/v1/themes&quot;,
+            &quot;/ai-site-connector/v1/tools&quot;
+        ],
+        &quot;read_only_mode&quot;: false,
+        &quot;tool_permissions&quot;: {
+            &quot;read_content&quot;: {
+                &quot;enabled&quot;: true,
+                &quot;default&quot;: true
+            },
+            &quot;view_diagnostics&quot;: {
+                &quot;enabled&quot;: true,
+                &quot;default&quot;: true
+            },
+            &quot;export_manifest&quot;: {
+                &quot;enabled&quot;: true,
+                &quot;default&quot;: true
+            },
+            &quot;write_content&quot;: {
+                &quot;enabled&quot;: false,
+                &quot;default&quot;: false
+            },
+            &quot;upload_media&quot;: {
+                &quot;enabled&quot;: false,
+                &quot;default&quot;: false
+            },
+            &quot;update_seo&quot;: {
+                &quot;enabled&quot;: false,
+                &quot;default&quot;: false
+            },
+            &quot;purge_cache&quot;: {
+                &quot;enabled&quot;: false,
+                &quot;default&quot;: false
+            },
+            &quot;manage_redirects&quot;: {
+                &quot;enabled&quot;: false,
+                &quot;default&quot;: false
+            },
+            &quot;update_options&quot;: {
+                &quot;enabled&quot;: false,
+                &quot;default&quot;: false
+            },
+            &quot;destructive_operations&quot;: {
+                &quot;enabled&quot;: false,
+                &quot;default&quot;: false
+            }
+        }
+    },
+    &quot;current_user&quot;: {
+        &quot;id&quot;: 1,
+        &quot;login&quot;: &quot;admin&quot;,
+        &quot;roles&quot;: [
+            &quot;administrator&quot;
+        ],
+        &quot;capabilities&quot;: {
+            &quot;read&quot;: true,
+            &quot;edit_posts&quot;: true,
+            &quot;edit_pages&quot;: true,
+            &quot;publish_posts&quot;: true,
+            &quot;publish_pages&quot;: true,
+            &quot;edit_others_posts&quot;: true,
+            &quot;upload_files&quot;: true,
+            &quot;manage_options&quot;: true,
+            &quot;install_plugins&quot;: true,
+            &quot;edit_themes&quot;: true
+        }
+    },
+    &quot;cron&quot;: {
+        &quot;disabled&quot;: false,
+        &quot;next_audit_prune&quot;: {UNIX},
+        &quot;doing_cron&quot;: false,
+        &quot;alternate_cron&quot;: false,
+        &quot;overdue_grace_seconds&quot;: 300,
+        &quot;events&quot;: {
+            &quot;ai_site_connector_audit_log_prune&quot;: {
+                &quot;required&quot;: true,
+                &quot;next_run&quot;: {UNIX},
+                &quot;overdue_seconds&quot;: 0,
+                &quot;status&quot;: &quot;scheduled&quot;
+            },
+            &quot;ai_site_connector_app_password_sweep&quot;: {
+                &quot;required&quot;: true,
+                &quot;next_run&quot;: false,
+                &quot;overdue_seconds&quot;: 0,
+                &quot;status&quot;: &quot;missing&quot;
+            },
+            &quot;ai_site_connector_audit_digest&quot;: {
+                &quot;required&quot;: false,
+                &quot;next_run&quot;: false,
+                &quot;overdue_seconds&quot;: 0,
+                &quot;status&quot;: &quot;not_required&quot;
+            },
+            &quot;ai_site_connector_webhook_drain&quot;: {
+                &quot;required&quot;: false,
+                &quot;next_run&quot;: false,
+                &quot;overdue_seconds&quot;: 0,
+                &quot;status&quot;: &quot;not_required&quot;
+            },
+            &quot;ai_site_connector_update_check&quot;: {
+                &quot;required&quot;: true,
+                &quot;next_run&quot;: false,
+                &quot;overdue_seconds&quot;: 0,
+                &quot;status&quot;: &quot;missing&quot;
+            }
+        },
+        &quot;overdue_events&quot;: [],
+        &quot;missing_events&quot;: [
+            &quot;ai_site_connector_app_password_sweep&quot;,
+            &quot;ai_site_connector_update_check&quot;
+        ]
+    },
+    &quot;database&quot;: {
+        &quot;audit_log_table&quot;: &quot;wp_ai_site_connector_log&quot;,
+        &quot;audit_log_version&quot;: &quot;3&quot;,
+        &quot;audit_retention_days&quot;: 90
+    }
+}</pre>
+				<button type="button" class="button" data-asc-copy="prev">Copy JSON</button><span class="asc-copy-status" role="status" aria-live="polite"></span>			</details>
+		</div>
+				</div>
+		

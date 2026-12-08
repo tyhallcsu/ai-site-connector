@@ -10,19 +10,19 @@ parameters:
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
-			path: ../../includes/class-admin-page.php
+			path: ../../includes/admin/class-admin-app-passwords.php
 
 		-
 			message: '#^Call to function is_wp_error\(\) with WP_REST_Response will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1
-			path: ../../includes/class-admin-page.php
+			path: ../../includes/admin/class-admin-connection.php
 
 		-
 			message: '#^Ternary operator condition is always true\.$#'
 			identifier: ternary.alwaysTrue
 			count: 1
-			path: ../../includes/class-admin-page.php
+			path: ../../includes/admin/class-admin-overview.php
 
 		-
 			message: '#^Call to function method_exists\(\) with WP_REST_Response and ''get_data'' will always evaluate to true\.$#'

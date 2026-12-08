@@ -1,0 +1,428 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+							<div class="notice notice-success">
+					<p>Application Password generated.</p>
+													<p class="asc-preflight">
+			<span class="asc-badge asc-bad">Pre-flight ✗ failed (401)</span>
+			<span class="asc-preflight-hint">Snapshot preflight hint.</span>
+		</p>
+																									<div class="asc-pack-download">
+			<strong>One-time-token download:</strong>
+			this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after {AGO}. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.			<br />
+			<pre class="asc-codeblock" data-copy>{SITE_URL}/?asc_pack=TEST_FAKE_TOKEN</pre>
+			<button type="button" class="button" data-asc-copy="prev">Copy download URL</button><span class="asc-copy-status" role="status" aria-live="polite"></span>		</div>
+																				<div class="asc-pack asc-format-picker" data-asc-tabs>
+			<h3>Connection pack — copy now, you will not see this password again</h3>
+			<p class="description"><strong>Save this in a password manager. Do not commit it to git.</strong></p>
+			<p class="description">ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors" target="_blank" rel="noopener">Why, and what to use instead</a>.</p>
+
+						<div class="asc-fmt-tabs" role="tablist" aria-label="Connection format" hidden>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-claude_desktop_mcp"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-claude_desktop_mcp"
+						aria-selected="true"
+						tabindex="0"
+						data-asc-format="claude_desktop_mcp"
+					>Claude Desktop (MCP)</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-claude_code_cli"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-claude_code_cli"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="claude_code_cli"
+					>Claude Code (CLI)</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-cursor_mcp"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-cursor_mcp"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="cursor_mcp"
+					>Cursor / VS Code (MCP)</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-n8n_makecom_zapier"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-n8n_makecom_zapier"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="n8n_makecom_zapier"
+					>n8n / Make.com / Zapier</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-curl"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-curl"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="curl"
+					>curl</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-python"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-python"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="python"
+					>Python (requests)</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-node"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-node"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="node"
+					>Node.js (fetch)</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-json_pack"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-json_pack"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="json_pack"
+					>connection-pack.json</button>
+									<button
+						type="button"
+						role="tab"
+						id="asc-fmt-{RAND}-tab-agent_instructions"
+						class="asc-fmt-tab"
+						aria-controls="asc-fmt-{RAND}-panel-agent_instructions"
+						aria-selected="false"
+						tabindex="-1"
+						data-asc-format="agent_instructions"
+					>Agent instructions (plain text)</button>
+							</div>
+
+			<div class="asc-fmt-panels">
+									<section
+						id="asc-fmt-{RAND}-panel-claude_desktop_mcp"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-claude_desktop_mcp"
+						tabindex="0"
+						data-asc-format="claude_desktop_mcp"
+					>
+						<h4 class="asc-fmt-panel-title">Claude Desktop (MCP)</h4>
+						<p class="description">Paste into Claude Desktop&#039;s MCP config and restart the app — no other setup. The snippet uses npm&#039;s mcp-remote package to proxy this site&#039;s HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there&#039;s no path to fill in and no npm install step. Requires Node 18+ on the machine running Claude Desktop. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\Claude\claude_desktop_config.json. Windows: if the server fails to start with &quot;spawn npx ENOENT&quot;, set &quot;command&quot; to &quot;cmd&quot; and put &quot;/c&quot;, &quot;npx&quot; at the start of &quot;args&quot;. Keep the Authorization value in &quot;env&quot; as shown: an argument that contains a space is split on Windows.</p>
+						<pre class="asc-codeblock" data-copy>{
+    &quot;mcpServers&quot;: {
+        &quot;example.test&quot;: {
+            &quot;command&quot;: &quot;npx&quot;,
+            &quot;args&quot;: [
+                &quot;-y&quot;,
+                &quot;mcp-remote&quot;,
+                &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/mcp&quot;,
+                &quot;--header&quot;,
+                &quot;Authorization:${AUTH_HEADER}&quot;
+            ],
+            &quot;env&quot;: {
+                &quot;AUTH_HEADER&quot;: &quot;Basic YWktc25hcHNob3Q6VEVTVCBGQUtFIFBBU1MgV09SRCBYWFhYIFlZWVk=&quot;
+            }
+        }
+    }
+}</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy Claude Desktop (MCP)</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-claude_code_cli"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-claude_code_cli"
+						tabindex="0"
+						data-asc-format="claude_code_cli"
+					>
+						<h4 class="asc-fmt-panel-title">Claude Code (CLI)</h4>
+						<p class="description">Run once in a terminal. Claude Code connects to this site&#039;s HTTP MCP endpoint directly: no Node, npx or mcp-remote. --scope user makes the server available in every project; use --scope project to write it to .mcp.json instead (do not commit that file, it holds the password). Check it with &quot;claude mcp list&quot; or /mcp inside Claude Code. The command is saved in your shell history, so clear that entry if others share the machine.</p>
+						<pre class="asc-codeblock" data-copy>claude mcp add --transport http --scope user &quot;example.test&quot; &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/mcp&quot; --header &quot;Authorization: Basic YWktc25hcHNob3Q6VEVTVCBGQUtFIFBBU1MgV09SRCBYWFhYIFlZWVk=&quot;</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy Claude Code (CLI)</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-cursor_mcp"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-cursor_mcp"
+						tabindex="0"
+						data-asc-format="cursor_mcp"
+					>
+						<h4 class="asc-fmt-panel-title">Cursor / VS Code (MCP)</h4>
+						<p class="description">Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm&#039;s mcp-remote package to proxy this site&#039;s HTTP MCP endpoint — no path placeholder, no npm install. Requires Node 18+. Windows: if the server fails to start with &quot;spawn npx ENOENT&quot;, set &quot;command&quot; to &quot;cmd&quot; and put &quot;/c&quot;, &quot;npx&quot; at the start of &quot;args&quot;. Keep the Authorization value in &quot;env&quot; as shown: an argument that contains a space is split on Windows.</p>
+						<pre class="asc-codeblock" data-copy>{
+    &quot;mcpServers&quot;: {
+        &quot;example.test&quot;: {
+            &quot;command&quot;: &quot;npx&quot;,
+            &quot;args&quot;: [
+                &quot;-y&quot;,
+                &quot;mcp-remote&quot;,
+                &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/mcp&quot;,
+                &quot;--header&quot;,
+                &quot;Authorization:${AUTH_HEADER}&quot;
+            ],
+            &quot;env&quot;: {
+                &quot;AUTH_HEADER&quot;: &quot;Basic YWktc25hcHNob3Q6VEVTVCBGQUtFIFBBU1MgV09SRCBYWFhYIFlZWVk=&quot;
+            }
+        }
+    }
+}</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy Cursor / VS Code (MCP)</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-n8n_makecom_zapier"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-n8n_makecom_zapier"
+						tabindex="0"
+						data-asc-format="n8n_makecom_zapier"
+					>
+						<h4 class="asc-fmt-panel-title">n8n / Make.com / Zapier</h4>
+						<p class="description">Plain-text instructions for the three most common no-code automation platforms. All three accept WordPress Basic Auth with an Application Password.</p>
+						<pre class="asc-codeblock" data-copy># n8n — built-in WordPress credential
+  Credentials → New → &quot;WordPress API&quot;
+    Site URL: {SITE_URL}
+    Username: ai-snapshot
+    Password: TEST FAKE PASS WORD XXXX YYYY
+
+# Make.com (Integromat) — WordPress module
+  Add a WordPress connection → &quot;Basic Auth&quot;
+    URL:      {SITE_URL}
+    Username: ai-snapshot
+    Password: TEST FAKE PASS WORD XXXX YYYY
+
+# Zapier — WordPress integration
+  Connect Account → Basic Auth credentials
+    Website URL: {SITE_URL}
+    Username:    ai-snapshot
+    Password:    TEST FAKE PASS WORD XXXX YYYY
+
+Tip: the Application Password is shown with spaces for readability;
+WordPress accepts it with or without the spaces.</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy n8n / Make.com / Zapier</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-curl"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-curl"
+						tabindex="0"
+						data-asc-format="curl"
+					>
+						<h4 class="asc-fmt-panel-title">curl</h4>
+						<p class="description">Quickest way to verify the credential works. Should return your user record as JSON.</p>
+						<pre class="asc-codeblock" data-copy>curl -s -u &#039;ai-snapshot:TEST FAKE PASS WORD XXXX YYYY&#039; \
+  &#039;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&#039;</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy curl</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-python"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-python"
+						tabindex="0"
+						data-asc-format="python"
+					>
+						<h4 class="asc-fmt-panel-title">Python (requests)</h4>
+						<p class="description">Standard `requests` library with HTTP Basic Auth. Drop into a script or notebook.</p>
+						<pre class="asc-codeblock" data-copy>import requests
+
+r = requests.get(
+    &quot;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&quot;,
+    auth=(&quot;ai-snapshot&quot;, &quot;TEST FAKE PASS WORD XXXX YYYY&quot;),
+    timeout=15,
+)
+r.raise_for_status()
+print(r.json())</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy Python (requests)</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-node"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-node"
+						tabindex="0"
+						data-asc-format="node"
+					>
+						<h4 class="asc-fmt-panel-title">Node.js (fetch)</h4>
+						<p class="description">Native fetch (Node 18+ or any modern browser). Use `btoa` in the browser instead of Buffer.</p>
+						<pre class="asc-codeblock" data-copy>const auth = &#039;Basic &#039; + Buffer.from(&quot;ai-snapshot:TEST FAKE PASS WORD XXXX YYYY&quot;).toString(&#039;base64&#039;);
+const r = await fetch(&quot;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&quot;, {
+  headers: { Authorization: auth },
+});
+console.log(r.status, await r.json());</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy Node.js (fetch)</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-json_pack"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-json_pack"
+						tabindex="0"
+						data-asc-format="json_pack"
+					>
+						<h4 class="asc-fmt-panel-title">connection-pack.json</h4>
+						<p class="description">The full structured pack. Use this when the tool you&#039;re integrating doesn&#039;t fit any of the other tabs — it has every field you might need.</p>
+						<pre class="asc-codeblock" data-copy>{
+    &quot;site_name&quot;: &quot;Snapshot site&quot;,
+    &quot;site_url&quot;: &quot;{SITE_URL}&quot;,
+    &quot;rest_api_base&quot;: &quot;{SITE_URL}/index.php?rest_route=/&quot;,
+    &quot;mcp_endpoint&quot;: &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/mcp&quot;,
+    &quot;auth_method&quot;: &quot;basic_auth_application_password&quot;,
+    &quot;username&quot;: &quot;ai-snapshot&quot;,
+    &quot;application_password&quot;: &quot;TEST FAKE PASS WORD XXXX YYYY&quot;,
+    &quot;app_password_uuid&quot;: &quot;{UUID}&quot;,
+    &quot;app_password_name&quot;: &quot;Snapshot agent&quot;,
+    &quot;test_endpoint&quot;: &quot;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&quot;,
+    &quot;plugin_health_endpoint&quot;: &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/health&quot;,
+    &quot;site_host&quot;: &quot;example.test&quot;,
+    &quot;generated_at&quot;: &quot;{DATETIME}&quot;,
+    &quot;notes&quot;: &quot;Snapshot fixture.&quot;
+}</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy connection-pack.json</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+									<section
+						id="asc-fmt-{RAND}-panel-agent_instructions"
+						class="asc-fmt-panel"
+						role="tabpanel"
+						aria-labelledby="asc-fmt-{RAND}-tab-agent_instructions"
+						tabindex="0"
+						data-asc-format="agent_instructions"
+					>
+						<h4 class="asc-fmt-panel-title">Agent instructions (plain text)</h4>
+						<p class="description">Drop into a system prompt, task description, or onboarding doc so the AI agent knows how to authenticate.</p>
+						<pre class="asc-codeblock" data-copy>You can authenticate to this WordPress site over the REST API using HTTP Basic Auth.
+
+REST base:           {SITE_URL}/index.php?rest_route=/
+Username:            ai-snapshot
+Password:            (use the Application Password from the connection pack)
+Auth header:         Authorization: Basic base64(username:application_password)
+Plugin health:       {SITE_URL}/index.php?rest_route=/ai-site-connector/v1/health
+
+To change existing content, use the MCP tool wp_update_content (REST: POST {SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/update).
+It is a dry run by default: review the diff, then repeat with dry_run=false. Keep the returned snapshot_id; wp_rollback_content undoes the change.
+Avoid wp_update_post for edits: it writes immediately with no preview or rollback.
+
+Do not commit this password to git. Revoke it from Tools → AI Site Connector when access is no longer needed.</pre>
+						<button type="button" class="button" data-asc-copy="prev">Copy Agent instructions (plain text)</button>
+						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
+							</div>
+		</div>
+																</div>
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab nav-tab-active" aria-current="page">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-grid">
+			<div class="asc-card">
+				<h3>Site</h3>
+				<table class="asc-kv">
+					<tr><th>Site URL</th><td><code>{SITE_URL}</code></td></tr>
+					<tr><th>REST API base</th><td><code>{SITE_URL}/index.php?rest_route=/</code></td></tr>
+					<tr><th>WordPress version</th><td>{WP_VERSION}</td></tr>
+					<tr><th>PHP version</th><td>{PHP_VERSION}</td></tr>
+					<tr><th>Active theme</th><td>Twenty Twenty-Five</td></tr>
+					<tr><th>Multisite?</th><td>No</td></tr>
+				</table>
+			</div>
+
+			<div class="asc-card">
+				<h3>Connectivity checks</h3>
+				<table class="asc-kv">
+					<tr><th>HTTPS</th><td><span class="asc-badge asc-bad">Plain HTTP — not recommended</span></td></tr>
+					<tr><th>REST API reachable</th><td><span class="asc-badge asc-bad">Not reachable</span></td></tr>
+					<tr><th>Application Passwords</th><td><span class="asc-badge asc-ok">Available</span></td></tr>
+					<tr><th>Authenticated as</th><td>admin (administrator)</td></tr>
+				</table>
+								<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+					<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" />					<input type="hidden" name="action" value="ai_site_connector_test_rest" />
+					<p><button type="submit" class="button button-secondary">Test REST API</button></p>
+				</form>
+			</div>
+
+			<div class="asc-card">
+				<h3>Recommended next steps</h3>
+				<ol>
+					<li>Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator).</li>
+					<li>Open the Credentials tab and generate an Application Password.</li>
+					<li>Copy the connection pack into a password manager and hand it to your AI tool.</li>
+					<li>Revoke the password from this page when access is no longer needed.</li>
+				</ol>
+			</div>
+
+					<div class="asc-card">
+			<h3>Updates</h3>
+			<table class="asc-kv">
+				<tr>
+					<th>Installed version</th>
+					<td><code>0.16.1</code></td>
+				</tr>
+				<tr>
+					<th>Status</th>
+					<td>
+						<span class="asc-badge asc-ok">Up to date</span>					</td>
+				</tr>
+				<tr>
+					<th>Source</th>
+					<td>
+						<a href="https://github.com/tyhallcsu/ai-site-connector/releases" target="_blank" rel="noopener">github.com/tyhallcsu/ai-site-connector</a>
+											</td>
+				</tr>
+																<tr>
+					<th>Latest release</th>
+					<td>
+						{DATETIME}													 — <a href="https://github.com/tyhallcsu/ai-site-connector/releases/tag/v0.16.1" target="_blank" rel="noopener">release notes</a>
+											</td>
+				</tr>
+							</table>
+
+							<div class="asc-updates-actions">
+					<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+						<input type="hidden" name="_wpnonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" />						<input type="hidden" name="action" value="ai_site_connector_check_updates" />
+						<button type="submit" class="button button-secondary">Check for updates now</button>
+					</form>
+									</div>
+													</div>
+				</div>
+				</div>
+		

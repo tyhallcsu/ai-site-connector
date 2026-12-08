@@ -1,0 +1,181 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab nav-tab-active" aria-current="page">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Tool whitelist</h2>
+			<p class="description">
+				Each tool consults this list BEFORE executing. WP capability checks still apply on top — disabling a tool here cannot grant access, only deny it.			</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" />				<input type="hidden" name="action" value="ai_site_connector_save_permissions" />
+				<p>
+					<label>
+						<input type="checkbox" name="ai_site_connector_read_only_mode" value="1"  />
+						<strong>Global read-only mode</strong> —
+						when on, every non-read tool is denied regardless of the per-tool settings below.					</label>
+				</p>
+				<p>
+					<label>
+						<input type="checkbox" name="ai_site_connector_switches_cover_core" value="1"  checked='checked' />
+						<strong>Apply the disable switch and read-only mode to AI credentials everywhere</strong> —
+						Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused.					</label>
+				</p>
+				<table class="widefat striped">
+					<thead>
+						<tr>
+							<th>Enabled</th>
+							<th>Tool</th>
+							<th>Category</th>
+							<th>WP capability required</th>
+							<th>Default</th>
+						</tr>
+					</thead>
+					<tbody>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-read_content" name="ai_site_connector_perms[read_content]" value="1" aria-describedby="asc-perm-desc-read_content"  checked='checked'  /></td>
+								<td>
+									<label for="asc-perm-read_content"><strong>Read content</strong></label> <code>read_content</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-read_content">Read posts, pages, plugin and theme metadata via /posts, /pages, /plugins, /themes, /site-info and the matching MCP read tools.</span>
+								</td>
+								<td><code>read</code></td>
+								<td><code>edit_posts</code></td>
+								<td>on</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-view_diagnostics" name="ai_site_connector_perms[view_diagnostics]" value="1" aria-describedby="asc-perm-desc-view_diagnostics"  checked='checked'  /></td>
+								<td>
+									<label for="asc-perm-view_diagnostics"><strong>View diagnostics</strong></label> <code>view_diagnostics</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-view_diagnostics">Run site capability reports and health probes.</span>
+								</td>
+								<td><code>read</code></td>
+								<td><code>manage_options</code></td>
+								<td>on</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-export_manifest" name="ai_site_connector_perms[export_manifest]" value="1" aria-describedby="asc-perm-desc-export_manifest"  checked='checked'  /></td>
+								<td>
+									<label for="asc-perm-export_manifest"><strong>Export manifest</strong></label> <code>export_manifest</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-export_manifest">Export media manifest, recent changes, page content, or full site manifest for repo sync.</span>
+								</td>
+								<td><code>read</code></td>
+								<td><code>edit_posts</code></td>
+								<td>on</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-write_content" name="ai_site_connector_perms[write_content]" value="1" aria-describedby="asc-perm-desc-write_content"   /></td>
+								<td>
+									<label for="asc-perm-write_content"><strong>Write content</strong></label> <code>write_content</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-write_content">Create or update posts and pages. Does not include deletion (see destructive_operations).</span>
+								</td>
+								<td><code>write</code></td>
+								<td><code>edit_posts</code></td>
+								<td>off</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-upload_media" name="ai_site_connector_perms[upload_media]" value="1" aria-describedby="asc-perm-desc-upload_media"   /></td>
+								<td>
+									<label for="asc-perm-upload_media"><strong>Upload media</strong></label> <code>upload_media</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-upload_media">Upload files to the Media Library and set basic metadata (title, alt, caption, description).</span>
+								</td>
+								<td><code>write</code></td>
+								<td><code>upload_files</code></td>
+								<td>off</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-update_seo" name="ai_site_connector_perms[update_seo]" value="1" aria-describedby="asc-perm-desc-update_seo"   /></td>
+								<td>
+									<label for="asc-perm-update_seo"><strong>Update SEO metadata</strong></label> <code>update_seo</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-update_seo">Write Rank Math / Yoast / AIOSEO meta keys (title, description, canonical, social images) when those plugins are active.</span>
+								</td>
+								<td><code>write</code></td>
+								<td><code>edit_posts</code></td>
+								<td>off</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-purge_cache" name="ai_site_connector_perms[purge_cache]" value="1" aria-describedby="asc-perm-desc-purge_cache"   /></td>
+								<td>
+									<label for="asc-perm-purge_cache"><strong>Purge cache</strong></label> <code>purge_cache</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-purge_cache">Flush WP object cache and any supported cache plugin (WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare).</span>
+								</td>
+								<td><code>write</code></td>
+								<td><code>manage_options</code></td>
+								<td>off</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-manage_redirects" name="ai_site_connector_perms[manage_redirects]" value="1" aria-describedby="asc-perm-desc-manage_redirects"   /></td>
+								<td>
+									<label for="asc-perm-manage_redirects"><strong>Manage redirects</strong></label> <code>manage_redirects</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-manage_redirects">Create and delete redirects in the Redirection or Rank Math plugin (exact-match sources only). Dry runs do not need this permission.</span>
+								</td>
+								<td><code>admin</code></td>
+								<td><code>manage_options</code></td>
+								<td>off</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-update_options" name="ai_site_connector_perms[update_options]" value="1" aria-describedby="asc-perm-desc-update_options"   disabled='disabled' /></td>
+								<td>
+									<label for="asc-perm-update_options"><strong>Update site options</strong></label> <code>update_options</code>
+																			<span class="asc-badge asc-na asc-perm-reserved">Reserved, not used yet</span>
+																		<br>
+									<span class="description" id="asc-perm-desc-update_options">Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future tools that change wp_options values will require it.</span>
+								</td>
+								<td><code>admin</code></td>
+								<td><code>manage_options</code></td>
+								<td>off</td>
+							</tr>
+													<tr>
+								<td><input type="checkbox" id="asc-perm-destructive_operations" name="ai_site_connector_perms[destructive_operations]" value="1" aria-describedby="asc-perm-desc-destructive_operations"   /></td>
+								<td>
+									<label for="asc-perm-destructive_operations"><strong>Destructive operations</strong></label> <code>destructive_operations</code>
+																		<br>
+									<span class="description" id="asc-perm-desc-destructive_operations">Move posts and pages to the trash (wp_trash_content), in addition to write_content. Never deletes permanently; restoring from the trash needs only write_content.</span>
+								</td>
+								<td><code>destructive</code></td>
+								<td><code>manage_options</code></td>
+								<td>off</td>
+							</tr>
+											</tbody>
+				</table>
+				<p><button type="submit" class="button button-primary">Save permissions</button></p>
+			</form>
+		</div>
+				</div>
+		

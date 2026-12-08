@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T10:08:17+00:00\n"
+"POT-Creation-Date: 2026-12-08T11:11:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -34,6 +34,1156 @@ msgstr ""
 msgid "https://github.com/tyhallcsu"
 msgstr ""
 
+msgid "REST API Explorer"
+msgstr ""
+
+msgid "Browse the REST routes most relevant to AI tools and \"Try it\" inline. Requests are dispatched in-process via rest_do_request() — no HTTP loopback, so WAF / SSL / Authorization-stripping issues never apply here."
+msgstr ""
+
+msgid "GET is selected by default. Any other method runs a real action and asks you to confirm first."
+msgstr ""
+
+msgid "Try it runs as your administrator account, not as the AI user."
+msgstr ""
+
+msgid "A response here does not mean an AI credential gets the same result: its role, route scopes, IP allowlist and expiry still apply."
+msgstr ""
+
+msgid "Check an AI credential in Effective access preview"
+msgstr ""
+
+msgid "Namespace"
+msgstr ""
+
+msgid "Methods"
+msgstr ""
+
+msgid "Route"
+msgstr ""
+
+msgid "Action"
+msgstr ""
+
+#. translators: 1: path parameter name, 2: REST route.
+#, php-format
+msgid "Path parameter %1$s for %2$s"
+msgstr ""
+
+#. translators: %s: REST route.
+#, php-format
+msgid "HTTP method for %s"
+msgstr ""
+
+msgid "Try it"
+msgstr ""
+
+msgid "JSON body for POST, PUT and PATCH (optional)"
+msgstr ""
+
+msgid "Sent with any non-GET Try it. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it."
+msgstr ""
+
+msgid "Response"
+msgstr ""
+
+msgid "Insufficient permissions."
+msgstr ""
+
+msgid "Application Password generated. Copy it now — it will not be shown again."
+msgstr ""
+
+msgid "Read posts"
+msgstr ""
+
+msgid "Create/update posts"
+msgstr ""
+
+msgid "Read pages"
+msgstr ""
+
+msgid "Create/update pages"
+msgstr ""
+
+msgid "Read media library"
+msgstr ""
+
+msgid "Upload media"
+msgstr ""
+
+msgid "Read self"
+msgstr ""
+
+msgid "All plugin routes"
+msgstr ""
+
+msgid "MCP (all tools): the MCP endpoint plus every route its tools call"
+msgstr ""
+
+msgid "Unknown scope preset. Reload the Credentials tab and try again."
+msgstr ""
+
+#. translators: %s: comma-separated list of rejected entries.
+#, php-format
+msgid "IP allowlist has invalid entries: %s. Use an IP address or a CIDR range such as 192.0.2.0/24 or 2001:db8::/32. No Application Password was created."
+msgstr ""
+
+msgid "Expiration date is not a valid date/time."
+msgstr ""
+
+msgid "Expiration date must be in the future."
+msgstr ""
+
+#. translators: 1: status, 2: HTTP code, 3: detail.
+#, php-format
+msgid "Pre-flight %1$s (code %2$s): %3$s"
+msgstr ""
+
+msgid "Application Password revoked."
+msgstr ""
+
+#. translators: %s: new UUID.
+#, php-format
+msgid "Application Password rotated. New UUID: %s. Copy the new password now — it will not be shown again."
+msgstr ""
+
+msgid "Generate Application Password"
+msgstr ""
+
+msgid "Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature."
+msgstr ""
+
+msgid "HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only)."
+msgstr ""
+
+msgid "User"
+msgstr ""
+
+msgid "— Select a user —"
+msgstr ""
+
+msgid "App Password name"
+msgstr ""
+
+msgid "Expires (optional)"
+msgstr ""
+
+#. translators: %s: site timezone name, e.g. America/Denver.
+#, php-format
+msgid "Site time (%s)"
+msgstr ""
+
+msgid "Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry."
+msgstr ""
+
+msgid "IP allowlist (optional)"
+msgstr ""
+
+msgid "One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32"
+msgstr ""
+
+msgid "Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported."
+msgstr ""
+
+msgid "REST scopes (optional)"
+msgstr ""
+
+msgid "Allowed REST routes for this password"
+msgstr ""
+
+#. translators: %d: number of route scopes the preset stores.
+#, php-format
+msgid "Stores %d route scope"
+msgid_plural "Stores %d route scopes"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes."
+msgstr ""
+
+msgid "Generate Connection Pack"
+msgstr ""
+
+msgid "Existing Application Passwords (managed users)"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "UUID"
+msgstr ""
+
+msgid "Created"
+msgstr ""
+
+msgid "Last used"
+msgstr ""
+
+msgid "Usage (7d)"
+msgstr ""
+
+msgid "Route scopes"
+msgstr ""
+
+#. translators: %s: comma-separated IP addresses or CIDR ranges.
+msgid "IP allowlist"
+msgstr ""
+
+msgid "Expires"
+msgstr ""
+
+#. translators: %s: request count (already formatted).
+#, php-format
+msgid "%s request"
+msgid_plural "%s requests"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: error count.
+#, php-format
+msgid "%s error"
+msgid_plural "%s errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: sampling rate percentage, e.g. "10".
+#, php-format
+msgid "(sampled at %s%%)"
+msgstr ""
+
+msgid "MCP tool calls"
+msgstr ""
+
+#. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
+#, php-format
+msgid "Avg %1$s ms; slowest %2$s (%3$s ms)"
+msgstr ""
+
+#. translators: %s: average milliseconds.
+#, php-format
+msgid "Avg %s ms"
+msgstr ""
+
+msgid "Any route"
+msgstr ""
+
+msgid "Any IP"
+msgstr ""
+
+msgid "Never"
+msgstr ""
+
+msgid "Expires soon"
+msgstr ""
+
+msgid "Expired"
+msgstr ""
+
+msgid "Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
+msgstr ""
+
+msgid "Rotate"
+msgstr ""
+
+msgid "Revoke this Application Password? AI tools using it will lose access immediately."
+msgstr ""
+
+msgid "Revoke"
+msgstr ""
+
+msgid "No Application Passwords found for any visible user yet."
+msgstr ""
+
+#. translators: %d: number of further items.
+#, php-format
+msgid "+%d more"
+msgstr ""
+
+msgid "Effective access preview"
+msgstr ""
+
+msgid "Explains whether a credential can run an operation and which check would refuse it. Nothing is sent, changed or run, and no password is shown."
+msgstr ""
+
+msgid "Credential"
+msgstr ""
+
+msgid "— Select a credential —"
+msgstr ""
+
+msgid "Role only (no Application Password)"
+msgstr ""
+
+msgid "Operation"
+msgstr ""
+
+msgid "— Select an operation —"
+msgstr ""
+
+msgid "MCP tools"
+msgstr ""
+
+msgid "REST tools (/ai-site-connector/v1)"
+msgstr ""
+
+msgid "Another REST route (enter it below)"
+msgstr ""
+
+msgid "REST route"
+msgstr ""
+
+msgid "HTTP method"
+msgstr ""
+
+msgid "Only for \"Another REST route\", for example a WordPress core route an agent calls directly."
+msgstr ""
+
+msgid "Post ID (optional)"
+msgstr ""
+
+msgid "Checks access to one post, for operations that take a post."
+msgstr ""
+
+msgid "Dry run"
+msgstr ""
+
+msgid "Preview a dry run (content update and rollback only)"
+msgstr ""
+
+msgid "Explain access"
+msgstr ""
+
+msgid "Allowed"
+msgstr ""
+
+msgid "Every check passes under the current settings."
+msgstr ""
+
+msgid "Depends"
+msgstr ""
+
+msgid "Nothing refuses it outright, but some checks depend on the request or cannot be decided here."
+msgstr ""
+
+msgid "Denied"
+msgstr ""
+
+msgid "Refused by:"
+msgstr ""
+
+msgid "Pass"
+msgstr ""
+
+msgid "Deny"
+msgstr ""
+
+msgid "Conditional"
+msgstr ""
+
+msgid "Unknown"
+msgstr ""
+
+msgid "Not applicable"
+msgstr ""
+
+msgid "WordPress role and post access"
+msgstr ""
+
+msgid "AI Site Connector settings"
+msgstr ""
+
+#. translators: 1: user login, 2: operation.
+#, php-format
+msgid "Result for %1$s: %2$s"
+msgstr ""
+
+msgid "Area"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "Result"
+msgstr ""
+
+msgid "Why"
+msgstr ""
+
+msgid "Saved: uninstall will wipe plugin data (audit table + role + options). AI user and Application Passwords are still preserved."
+msgstr ""
+
+msgid "Saved: uninstall will preserve all plugin data (default)."
+msgstr ""
+
+msgid "Audit log prune failed. See server error log for details."
+msgstr ""
+
+#. translators: %d: number of rows deleted
+#, php-format
+msgid "Pruned %d audit log row."
+msgid_plural "Pruned %d audit log rows."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Webhook forwarder"
+msgstr ""
+
+msgid "POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set."
+msgstr ""
+
+msgid "With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads."
+msgstr ""
+
+msgid "Webhook URL"
+msgstr ""
+
+msgid "Shared secret (optional)"
+msgstr ""
+
+msgid "Set in wp-config.php"
+msgstr ""
+
+msgid "Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database."
+msgstr ""
+
+msgid "Stored — leave blank to keep"
+msgstr ""
+
+msgid "Remove the stored secret"
+msgstr ""
+
+msgid "Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database."
+msgstr ""
+
+msgid "Format"
+msgstr ""
+
+msgid "Auto-detect picks the format from the webhook URL host."
+msgstr ""
+
+msgid "Events to forward"
+msgstr ""
+
+msgid "Security events to forward"
+msgstr ""
+
+msgid "Content changes made by AI (off by default)"
+msgstr ""
+
+msgid "Save webhook settings"
+msgstr ""
+
+msgid "Send test event"
+msgstr ""
+
+msgid "Email digest"
+msgstr ""
+
+msgid "Optional periodic summary of audit events sent by email. Lighter-weight alternative to a real-time webhook. Empty windows (no events) are skipped automatically."
+msgstr ""
+
+msgid "Cadence"
+msgstr ""
+
+msgid "Off (no email)"
+msgstr ""
+
+msgid "Daily"
+msgstr ""
+
+msgid "Weekly"
+msgstr ""
+
+msgid "Recipients"
+msgstr ""
+
+msgid "Comma-separated emails. Defaults to the WordPress admin email if blank."
+msgstr ""
+
+msgid "Next send"
+msgstr ""
+
+msgid "Save digest settings"
+msgstr ""
+
+msgid "Send test digest now"
+msgstr ""
+
+msgid "Sends a one-off email covering the last 7 days to the configured recipients."
+msgstr ""
+
+msgid "Auto-detect"
+msgstr ""
+
+msgid "Generic JSON"
+msgstr ""
+
+msgid "Slack"
+msgstr ""
+
+msgid "Discord"
+msgstr ""
+
+msgid "Datadog"
+msgstr ""
+
+msgid "Success"
+msgstr ""
+
+msgid "Failure"
+msgstr ""
+
+msgid "Info"
+msgstr ""
+
+msgid "Retention"
+msgstr ""
+
+#. translators: 1: retention window in days, 2: minimum number of rows always preserved
+#, php-format
+msgid "Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging."
+msgstr ""
+
+msgid "Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune."
+msgstr ""
+
+#. translators: %s: human-readable time-from-now until next prune
+#, php-format
+msgid "Next scheduled prune: %s."
+msgstr ""
+
+msgid "Retention window (days):"
+msgstr ""
+
+msgid "Save retention"
+msgstr ""
+
+msgid "Locked by ai_site_connector_log_retention_days filter in code."
+msgstr ""
+
+msgid "Prune audit log entries older than the retention window now? Recent rows are preserved."
+msgstr ""
+
+msgid "Prune now"
+msgstr ""
+
+msgid "Plugin removal"
+msgstr ""
+
+msgid "By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted."
+msgstr ""
+
+msgid "On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options."
+msgstr ""
+
+msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone."
+msgstr ""
+
+msgid "Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php."
+msgstr ""
+
+msgid "Save uninstall preference"
+msgstr ""
+
+msgid "Filter & export"
+msgstr ""
+
+#. translators: %s: site timezone, e.g. America/Denver.
+#, php-format
+msgid "Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC."
+msgstr ""
+
+msgid "e.g. cache_purged"
+msgstr ""
+
+msgid "Tool"
+msgstr ""
+
+msgid "(any)"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Since"
+msgstr ""
+
+msgid "Until"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "free-text in message / summary / tool / action"
+msgstr ""
+
+msgid "Filter"
+msgstr ""
+
+msgid "Clear"
+msgstr ""
+
+msgid "Download filtered rows as CSV"
+msgstr ""
+
+msgid "Recent audit events"
+msgstr ""
+
+msgid "When"
+msgstr ""
+
+msgid "Actor"
+msgstr ""
+
+msgid "Target"
+msgstr ""
+
+msgid "Summary / Message"
+msgstr ""
+
+msgid "No events match the current filter."
+msgstr ""
+
+#. translators: 1: rows shown on this page, 2: total matching rows, 3: current page, 4: total pages.
+#, php-format
+msgid "Showing %1$d of %2$d rows. Page %3$d of %4$d."
+msgstr ""
+
+msgid "« Previous"
+msgstr ""
+
+msgid "Next »"
+msgstr ""
+
+#. translators: %d: new retention days.
+#, php-format
+msgid "Audit retention saved: %d days."
+msgstr ""
+
+msgid "REST test failed: "
+msgstr ""
+
+#. translators: %d: HTTP status code.
+#, php-format
+msgid "REST test (internal dispatch) responded with HTTP %d."
+msgstr ""
+
+msgid "Choose a user for the live sign-in check."
+msgstr ""
+
+#. translators: %s: user login.
+#, php-format
+msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked."
+msgstr ""
+
+msgid "Live sign-in check skipped: "
+msgstr ""
+
+#. translators: 1: user login, 2: HTTP status or error code, 3: hint.
+#, php-format
+msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
+msgstr ""
+
+msgid "HTTPS"
+msgstr ""
+
+msgid "Enabled"
+msgstr ""
+
+msgid "Plain HTTP — not recommended"
+msgstr ""
+
+msgid "REST API reachable"
+msgstr ""
+
+msgid "OK"
+msgstr ""
+
+msgid "Not reachable"
+msgstr ""
+
+msgid "Application Passwords available"
+msgstr ""
+
+msgid "Yes"
+msgstr ""
+
+msgid "No — blocked by Wordfence (see Overview for the fix)"
+msgstr ""
+
+msgid "No (security plugin or filter disabled them)"
+msgstr ""
+
+msgid "MCP namespace registered"
+msgstr ""
+
+#. translators: %d: number of MCP REST routes currently registered.
+#, php-format
+msgid "%d route(s)"
+msgstr ""
+
+msgid "No routes registered — plugin boot failed?"
+msgstr ""
+
+msgid "Read-only mode"
+msgstr ""
+
+msgid "Off (writes allowed by individual settings)"
+msgstr ""
+
+msgid "ON — every non-read tool is currently denied"
+msgstr ""
+
+msgid "Last successful plugin API request (REST or MCP)"
+msgstr ""
+
+msgid "None yet (no successful signed-in request to /ai-site-connector/v1/*)"
+msgstr ""
+
+msgid "Connection checks"
+msgstr ""
+
+#. translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL
+#, php-format
+msgid "Signed in as %1$s (roles: %2$s). MCP base URL: %3$s"
+msgstr ""
+
+msgid "Run REST self-test"
+msgstr ""
+
+msgid "Live sign-in check"
+msgstr ""
+
+msgid "Signs in over HTTP exactly as an AI tool does, using a temporary Application Password for the chosen user that is revoked immediately. It detects hosts, CDNs and security plugins that strip the Authorization header or block Basic auth, which the in-process REST self-test cannot see."
+msgstr ""
+
+msgid "Sign in as"
+msgstr ""
+
+msgid "Run live sign-in check"
+msgstr ""
+
+msgid "Available tools"
+msgstr ""
+
+msgid "Allow / deny state is per the Permissions tab. WP capability checks still apply on top."
+msgstr ""
+
+msgid "This column shows what your own administrator account may run, not the AI user."
+msgstr ""
+
+msgid "An AI credential can have a smaller role, route scopes, an IP allowlist or an expiry."
+msgstr ""
+
+msgid "Method"
+msgstr ""
+
+msgid "Permission key"
+msgstr ""
+
+msgid "Allowed for you (admin, not the AI user)"
+msgstr ""
+
+msgid "Check for an AI credential"
+msgstr ""
+
+msgid "Copy-paste Claude/Codex prompt"
+msgstr ""
+
+msgid "Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet."
+msgstr ""
+
+msgid "Copy prompt"
+msgstr ""
+
+msgid "Cache purge"
+msgstr ""
+
+msgid "Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options."
+msgstr ""
+
+msgid "Purge all caches now"
+msgstr ""
+
+msgid "Site capability report"
+msgstr ""
+
+msgid "Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread."
+msgstr ""
+
+msgid "Download diagnostic report (JSON)"
+msgstr ""
+
+msgid "Preview JSON"
+msgstr ""
+
+msgid "Copy JSON"
+msgstr ""
+
+msgid "Setup Wizard: create a dedicated AI user (role: AI Site Operator)."
+msgstr ""
+
+msgid "Credentials: generate an Application Password and check that the pre-flight shows verified."
+msgstr ""
+
+msgid "Ask the agent to call the health tool; Connection Test then shows the last successful request."
+msgstr ""
+
+msgid "Claude Desktop"
+msgstr ""
+
+msgid "Copy the \"Claude Desktop (MCP)\" snippet into claude_desktop_config.json (Settings → Developer → Edit Config)."
+msgstr ""
+
+msgid "Install Node 18 or later, then fully quit and reopen Claude Desktop."
+msgstr ""
+
+msgid "Claude Code"
+msgstr ""
+
+msgid "Run the \"Claude Code (CLI)\" command once in a terminal."
+msgstr ""
+
+msgid "Check the server with \"claude mcp list\", or /mcp inside Claude Code."
+msgstr ""
+
+msgid "Cursor / VS Code"
+msgstr ""
+
+msgid "Save the \"Cursor / VS Code (MCP)\" snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global)."
+msgstr ""
+
+msgid "Enable the server under Settings → MCP and reload the window."
+msgstr ""
+
+msgid "Codex, scripts and automation tools"
+msgstr ""
+
+msgid "Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab."
+msgstr ""
+
+msgid "Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS."
+msgstr ""
+
+msgid "README"
+msgstr ""
+
+msgid "Connection guide: Claude Code, Claude Desktop, Cursor, Codex"
+msgstr ""
+
+msgid "ChatGPT and claude.ai web connectors (not supported yet)"
+msgstr ""
+
+msgid "Security model"
+msgstr ""
+
+msgid "Features"
+msgstr ""
+
+msgid "WordPress core: Application Passwords integration guide"
+msgstr ""
+
+msgid "Quick start"
+msgstr ""
+
+msgid "Pick your AI client. Every step happens on this page except the last one in the client."
+msgstr ""
+
+msgid "Documentation"
+msgstr ""
+
+#. translators: %s: installed plugin version.
+#, php-format
+msgid "Links open the documentation for the installed version (%s) on GitHub, in English."
+msgstr ""
+
+msgid "Repo-sync exports"
+msgstr ""
+
+msgid "Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*."
+msgstr ""
+
+msgid "Media manifest (attachments + alt/caption/sha256)"
+msgstr ""
+
+msgid "Recent changes (posts + pages, last 50)"
+msgstr ""
+
+msgid "Site manifest (counts + recent + detected plugins)"
+msgstr ""
+
+msgid "Download export"
+msgstr ""
+
+msgid "REST routes for AI agents"
+msgstr ""
+
+msgid "URL"
+msgstr ""
+
+msgid "Unknown export kind."
+msgstr ""
+
+#. translators: 1: items exported, 2: total attachments, 3: bytes exported, 4: attachment ID to resume after.
+#, php-format
+msgid "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
+msgstr ""
+
+msgid "Site"
+msgstr ""
+
+msgid "Site URL"
+msgstr ""
+
+msgid "REST API base"
+msgstr ""
+
+msgid "WordPress version"
+msgstr ""
+
+msgid "PHP version"
+msgstr ""
+
+msgid "Active theme"
+msgstr ""
+
+msgid "Multisite?"
+msgstr ""
+
+msgid "No"
+msgstr ""
+
+msgid "Connectivity checks"
+msgstr ""
+
+msgid "Application Passwords"
+msgstr ""
+
+msgid "Available"
+msgstr ""
+
+msgid "Disabled or unavailable"
+msgstr ""
+
+msgid "Authenticated as"
+msgstr ""
+
+msgid "Test REST API"
+msgstr ""
+
+msgid "Recommended next steps"
+msgstr ""
+
+msgid "Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator)."
+msgstr ""
+
+msgid "Open the Credentials tab and generate an Application Password."
+msgstr ""
+
+msgid "Copy the connection pack into a password manager and hand it to your AI tool."
+msgstr ""
+
+msgid "Revoke the password from this page when access is no longer needed."
+msgstr ""
+
+msgid "Updates"
+msgstr ""
+
+msgid "Installed version"
+msgstr ""
+
+msgid "This copy does not include the GitHub self-updater. WordPress offers updates under Dashboard → Updates."
+msgstr ""
+
+msgid "Disabled by constant"
+msgstr ""
+
+#. translators: %s: new version.
+#, php-format
+msgid "Update available: %s"
+msgstr ""
+
+msgid "Up to date"
+msgstr ""
+
+#. translators: %s: error code.
+#, php-format
+msgid "Check failed (%s)"
+msgstr ""
+
+msgid "Checking in the background — reload in a minute, or use Check for updates now"
+msgstr ""
+
+msgid "Not checked yet"
+msgstr ""
+
+msgid "Source"
+msgstr ""
+
+msgid "Pre-release channel"
+msgstr ""
+
+msgid "Installed release"
+msgstr ""
+
+msgid "Withdrawn by the maintainer"
+msgstr ""
+
+msgid "Update to a newer release, or roll back to a backup below."
+msgstr ""
+
+msgid "Rollout"
+msgstr ""
+
+#. translators: %s: pinned version line, e.g. 0.15.
+#, php-format
+msgid "Pinned to %s (AI_SITE_CONNECTOR_UPDATE_PIN)"
+msgstr ""
+
+#. translators: %d: hours.
+#, php-format
+msgid "Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)"
+msgstr ""
+
+msgid "Latest release"
+msgstr ""
+
+msgid "release notes"
+msgstr ""
+
+msgid "Check for updates now"
+msgstr ""
+
+#. translators: %s: new version.
+#, php-format
+msgid "Update now to %s"
+msgstr ""
+
+#. translators: %d: number of backups.
+#, php-format
+msgid "%d backup available for rollback"
+msgid_plural "%d backups available for rollback"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "A snapshot of the previous plugin folder is kept after each update. Click below to swap a backup back in. The plugin is deactivated and reactivated automatically."
+msgstr ""
+
+#. translators: %s: version.
+#, php-format
+msgid "Rollback to v%s now? The plugin will be deactivated and reactivated."
+msgstr ""
+
+#. translators: 1: version, 2: relative time.
+#, php-format
+msgid "Rollback to v%1$s (saved %2$s ago)"
+msgstr ""
+
+#. translators: %s: constant name.
+#, php-format
+msgid "Self-update is disabled by the %s constant in wp-config.php."
+msgstr ""
+
+msgid "You do not have the update_plugins capability — only super admins / admins can update plugins."
+msgstr ""
+
+msgid "Tool whitelist"
+msgstr ""
+
+msgid "Each tool consults this list BEFORE executing. WP capability checks still apply on top — disabling a tool here cannot grant access, only deny it."
+msgstr ""
+
+msgid "Global read-only mode"
+msgstr ""
+
+msgid "when on, every non-read tool is denied regardless of the per-tool settings below."
+msgstr ""
+
+msgid "Apply the disable switch and read-only mode to AI credentials everywhere"
+msgstr ""
+
+msgid "Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused."
+msgstr ""
+
+msgid "Category"
+msgstr ""
+
+msgid "WP capability required"
+msgstr ""
+
+msgid "Default"
+msgstr ""
+
+msgid "Reserved, not used yet"
+msgstr ""
+
+msgid "on"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "Save permissions"
+msgstr ""
+
+#. translators: %s: required confirmation phrase
+#, php-format
+msgid "Administrator role refused. Type the exact phrase \"%s\" in the confirmation field to proceed."
+msgstr ""
+
+#. translators: 1: AI username, 2: WordPress user ID.
+#, php-format
+msgid "AI user \"%1$s\" (id=%2$d) created. Next, generate an Application Password for it below."
+msgstr ""
+
+msgid "Create a dedicated AI user"
+msgstr ""
+
+msgid "Application Passwords inherit the user's permissions. We recommend \"AI Site Operator\" for least privilege. Avoid Administrator unless absolutely required."
+msgstr ""
+
+msgid "Username"
+msgstr ""
+
+msgid "Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @."
+msgstr ""
+
+msgid "Email"
+msgstr ""
+
+msgid "Required: WordPress gives every user a unique email. It receives the expiry reminders for this user's Application Passwords and any password-reset email, so use an inbox you read."
+msgstr ""
+
+#. translators: %s: example email address.
+#, php-format
+msgid "A tagged copy of your own address, such as %s, usually works."
+msgstr ""
+
+msgid "Display name"
+msgstr ""
+
+msgid "Role"
+msgstr ""
+
+msgid "AI Site Operator is the recommended least-privilege option."
+msgstr ""
+
+msgid "Confirm Administrator"
+msgstr ""
+
+msgid "DANGER:"
+msgstr ""
+
+msgid "Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities."
+msgstr ""
+
+#. translators: %s: required confirmation phrase
+#, php-format
+msgid "To proceed, type the exact phrase below into this field: %s"
+msgstr ""
+
+msgid "Create AI user"
+msgstr ""
+
 msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
 msgstr ""
 
@@ -53,9 +1203,6 @@ msgid "Application Password"
 msgstr ""
 
 msgid "None selected. Route scopes, IP allowlist and expiry are not evaluated; the results show what the role and this plugin's settings allow."
-msgstr ""
-
-msgid "Application Passwords"
 msgstr ""
 
 msgid "Application Passwords are not available on this site, so WordPress rejects every Application Password."
@@ -90,18 +1237,11 @@ msgid "Valid until %s UTC."
 msgstr ""
 
 #. translators: %s: comma-separated IP addresses or CIDR ranges.
-msgid "IP allowlist"
-msgstr ""
-
-#. translators: %s: comma-separated IP addresses or CIDR ranges.
 #, php-format
 msgid "Only from %s. Requests from any other address are refused (403 rest_forbidden_ip); the caller's address is not known here."
 msgstr ""
 
 msgid "None: any IP address."
-msgstr ""
-
-msgid "Route scopes"
 msgstr ""
 
 msgid "None set: any route the role allows."
@@ -333,9 +1473,6 @@ msgstr ""
 msgid "Route the tool calls"
 msgstr ""
 
-msgid "Route"
-msgstr ""
-
 msgid "Copied!"
 msgstr ""
 
@@ -379,116 +1516,6 @@ msgid "Open Wordfence options"
 msgstr ""
 
 msgid "Wordfence documentation for this option"
-msgstr ""
-
-msgid "Insufficient permissions."
-msgstr ""
-
-#. translators: %s: required confirmation phrase
-#, php-format
-msgid "Administrator role refused. Type the exact phrase \"%s\" in the confirmation field to proceed."
-msgstr ""
-
-#. translators: 1: AI username, 2: WordPress user ID.
-#, php-format
-msgid "AI user \"%1$s\" (id=%2$d) created. Next, generate an Application Password for it below."
-msgstr ""
-
-msgid "Application Password generated. Copy it now — it will not be shown again."
-msgstr ""
-
-msgid "Read posts"
-msgstr ""
-
-msgid "Create/update posts"
-msgstr ""
-
-msgid "Read pages"
-msgstr ""
-
-msgid "Create/update pages"
-msgstr ""
-
-msgid "Read media library"
-msgstr ""
-
-msgid "Upload media"
-msgstr ""
-
-msgid "Read self"
-msgstr ""
-
-msgid "All plugin routes"
-msgstr ""
-
-msgid "MCP (all tools): the MCP endpoint plus every route its tools call"
-msgstr ""
-
-msgid "Unknown scope preset. Reload the Credentials tab and try again."
-msgstr ""
-
-#. translators: %s: comma-separated list of rejected entries.
-#, php-format
-msgid "IP allowlist has invalid entries: %s. Use an IP address or a CIDR range such as 192.0.2.0/24 or 2001:db8::/32. No Application Password was created."
-msgstr ""
-
-msgid "Expiration date is not a valid date/time."
-msgstr ""
-
-msgid "Expiration date must be in the future."
-msgstr ""
-
-#. translators: 1: status, 2: HTTP code, 3: detail.
-#, php-format
-msgid "Pre-flight %1$s (code %2$s): %3$s"
-msgstr ""
-
-msgid "Application Password revoked."
-msgstr ""
-
-#. translators: %s: new UUID.
-#, php-format
-msgid "Application Password rotated. New UUID: %s. Copy the new password now — it will not be shown again."
-msgstr ""
-
-msgid "Saved: uninstall will wipe plugin data (audit table + role + options). AI user and Application Passwords are still preserved."
-msgstr ""
-
-msgid "Saved: uninstall will preserve all plugin data (default)."
-msgstr ""
-
-msgid "Audit log prune failed. See server error log for details."
-msgstr ""
-
-#. translators: %d: number of rows deleted
-#, php-format
-msgid "Pruned %d audit log row."
-msgid_plural "Pruned %d audit log rows."
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "REST test failed: "
-msgstr ""
-
-#. translators: %d: HTTP status code.
-#, php-format
-msgid "REST test (internal dispatch) responded with HTTP %d."
-msgstr ""
-
-msgid "Choose a user for the live sign-in check."
-msgstr ""
-
-#. translators: %s: user login.
-#, php-format
-msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked."
-msgstr ""
-
-msgid "Live sign-in check skipped: "
-msgstr ""
-
-#. translators: 1: user login, 2: HTTP status or error code, 3: hint.
-#, php-format
-msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
 msgstr ""
 
 msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
@@ -542,625 +1569,6 @@ msgstr ""
 msgid "Docs"
 msgstr ""
 
-msgid "Site"
-msgstr ""
-
-msgid "Site URL"
-msgstr ""
-
-msgid "REST API base"
-msgstr ""
-
-msgid "WordPress version"
-msgstr ""
-
-msgid "PHP version"
-msgstr ""
-
-msgid "Active theme"
-msgstr ""
-
-msgid "Multisite?"
-msgstr ""
-
-msgid "Yes"
-msgstr ""
-
-msgid "No"
-msgstr ""
-
-msgid "Connectivity checks"
-msgstr ""
-
-msgid "HTTPS"
-msgstr ""
-
-msgid "Enabled"
-msgstr ""
-
-msgid "Plain HTTP — not recommended"
-msgstr ""
-
-msgid "REST API reachable"
-msgstr ""
-
-msgid "OK"
-msgstr ""
-
-msgid "Not reachable"
-msgstr ""
-
-msgid "Available"
-msgstr ""
-
-msgid "Disabled or unavailable"
-msgstr ""
-
-msgid "Authenticated as"
-msgstr ""
-
-msgid "Test REST API"
-msgstr ""
-
-msgid "Recommended next steps"
-msgstr ""
-
-msgid "Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator)."
-msgstr ""
-
-msgid "Open the Credentials tab and generate an Application Password."
-msgstr ""
-
-msgid "Copy the connection pack into a password manager and hand it to your AI tool."
-msgstr ""
-
-msgid "Revoke the password from this page when access is no longer needed."
-msgstr ""
-
-msgid "Updates"
-msgstr ""
-
-msgid "Installed version"
-msgstr ""
-
-msgid "This copy does not include the GitHub self-updater. WordPress offers updates under Dashboard → Updates."
-msgstr ""
-
-msgid "Status"
-msgstr ""
-
-msgid "Disabled by constant"
-msgstr ""
-
-#. translators: %s: new version.
-#, php-format
-msgid "Update available: %s"
-msgstr ""
-
-msgid "Up to date"
-msgstr ""
-
-#. translators: %s: error code.
-#, php-format
-msgid "Check failed (%s)"
-msgstr ""
-
-msgid "Checking in the background — reload in a minute, or use Check for updates now"
-msgstr ""
-
-msgid "Not checked yet"
-msgstr ""
-
-msgid "Source"
-msgstr ""
-
-msgid "Pre-release channel"
-msgstr ""
-
-msgid "Installed release"
-msgstr ""
-
-msgid "Withdrawn by the maintainer"
-msgstr ""
-
-msgid "Update to a newer release, or roll back to a backup below."
-msgstr ""
-
-msgid "Rollout"
-msgstr ""
-
-#. translators: %s: pinned version line, e.g. 0.15.
-#, php-format
-msgid "Pinned to %s (AI_SITE_CONNECTOR_UPDATE_PIN)"
-msgstr ""
-
-#. translators: %d: hours.
-#, php-format
-msgid "Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)"
-msgstr ""
-
-msgid "Latest release"
-msgstr ""
-
-msgid "release notes"
-msgstr ""
-
-msgid "Check for updates now"
-msgstr ""
-
-#. translators: %s: new version.
-#, php-format
-msgid "Update now to %s"
-msgstr ""
-
-#. translators: %d: number of backups.
-#, php-format
-msgid "%d backup available for rollback"
-msgid_plural "%d backups available for rollback"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "A snapshot of the previous plugin folder is kept after each update. Click below to swap a backup back in. The plugin is deactivated and reactivated automatically."
-msgstr ""
-
-#. translators: %s: version.
-#, php-format
-msgid "Rollback to v%s now? The plugin will be deactivated and reactivated."
-msgstr ""
-
-#. translators: 1: version, 2: relative time.
-#, php-format
-msgid "Rollback to v%1$s (saved %2$s ago)"
-msgstr ""
-
-#. translators: %s: constant name.
-#, php-format
-msgid "Self-update is disabled by the %s constant in wp-config.php."
-msgstr ""
-
-msgid "You do not have the update_plugins capability — only super admins / admins can update plugins."
-msgstr ""
-
-msgid "Create a dedicated AI user"
-msgstr ""
-
-msgid "Application Passwords inherit the user's permissions. We recommend \"AI Site Operator\" for least privilege. Avoid Administrator unless absolutely required."
-msgstr ""
-
-msgid "Username"
-msgstr ""
-
-msgid "Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @."
-msgstr ""
-
-msgid "Email"
-msgstr ""
-
-msgid "Required: WordPress gives every user a unique email. It receives the expiry reminders for this user's Application Passwords and any password-reset email, so use an inbox you read."
-msgstr ""
-
-#. translators: %s: example email address.
-#, php-format
-msgid "A tagged copy of your own address, such as %s, usually works."
-msgstr ""
-
-msgid "Display name"
-msgstr ""
-
-msgid "Role"
-msgstr ""
-
-msgid "AI Site Operator is the recommended least-privilege option."
-msgstr ""
-
-msgid "Confirm Administrator"
-msgstr ""
-
-msgid "DANGER:"
-msgstr ""
-
-msgid "Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities."
-msgstr ""
-
-#. translators: %s: required confirmation phrase
-#, php-format
-msgid "To proceed, type the exact phrase below into this field: %s"
-msgstr ""
-
-msgid "Create AI user"
-msgstr ""
-
-msgid "Generate Application Password"
-msgstr ""
-
-msgid "Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature."
-msgstr ""
-
-msgid "HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only)."
-msgstr ""
-
-msgid "User"
-msgstr ""
-
-msgid "— Select a user —"
-msgstr ""
-
-msgid "App Password name"
-msgstr ""
-
-msgid "Expires (optional)"
-msgstr ""
-
-#. translators: %s: site timezone name, e.g. America/Denver.
-#, php-format
-msgid "Site time (%s)"
-msgstr ""
-
-msgid "Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry."
-msgstr ""
-
-msgid "IP allowlist (optional)"
-msgstr ""
-
-msgid "One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32"
-msgstr ""
-
-msgid "Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported."
-msgstr ""
-
-msgid "REST scopes (optional)"
-msgstr ""
-
-msgid "Allowed REST routes for this password"
-msgstr ""
-
-#. translators: %d: number of route scopes the preset stores.
-#, php-format
-msgid "Stores %d route scope"
-msgid_plural "Stores %d route scopes"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes."
-msgstr ""
-
-msgid "Generate Connection Pack"
-msgstr ""
-
-msgid "Existing Application Passwords (managed users)"
-msgstr ""
-
-msgid "Name"
-msgstr ""
-
-msgid "UUID"
-msgstr ""
-
-msgid "Created"
-msgstr ""
-
-msgid "Last used"
-msgstr ""
-
-msgid "Usage (7d)"
-msgstr ""
-
-msgid "Expires"
-msgstr ""
-
-msgid "Action"
-msgstr ""
-
-#. translators: %s: request count (already formatted).
-#, php-format
-msgid "%s request"
-msgid_plural "%s requests"
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %s: error count.
-#, php-format
-msgid "%s error"
-msgid_plural "%s errors"
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %s: sampling rate percentage, e.g. "10".
-#, php-format
-msgid "(sampled at %s%%)"
-msgstr ""
-
-msgid "MCP tool calls"
-msgstr ""
-
-#. translators: 1: average milliseconds, 2: slowest route, 3: its average milliseconds.
-#, php-format
-msgid "Avg %1$s ms; slowest %2$s (%3$s ms)"
-msgstr ""
-
-#. translators: %s: average milliseconds.
-#, php-format
-msgid "Avg %s ms"
-msgstr ""
-
-msgid "Any route"
-msgstr ""
-
-msgid "Any IP"
-msgstr ""
-
-msgid "Never"
-msgstr ""
-
-msgid "Expires soon"
-msgstr ""
-
-msgid "Expired"
-msgstr ""
-
-msgid "Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
-msgstr ""
-
-msgid "Rotate"
-msgstr ""
-
-msgid "Revoke this Application Password? AI tools using it will lose access immediately."
-msgstr ""
-
-msgid "Revoke"
-msgstr ""
-
-msgid "No Application Passwords found for any visible user yet."
-msgstr ""
-
-#. translators: %d: number of further items.
-#, php-format
-msgid "+%d more"
-msgstr ""
-
-msgid "Effective access preview"
-msgstr ""
-
-msgid "Explains whether a credential can run an operation and which check would refuse it. Nothing is sent, changed or run, and no password is shown."
-msgstr ""
-
-msgid "Credential"
-msgstr ""
-
-msgid "— Select a credential —"
-msgstr ""
-
-msgid "Role only (no Application Password)"
-msgstr ""
-
-msgid "Operation"
-msgstr ""
-
-msgid "— Select an operation —"
-msgstr ""
-
-msgid "MCP tools"
-msgstr ""
-
-msgid "REST tools (/ai-site-connector/v1)"
-msgstr ""
-
-msgid "Another REST route (enter it below)"
-msgstr ""
-
-msgid "REST route"
-msgstr ""
-
-msgid "HTTP method"
-msgstr ""
-
-msgid "Only for \"Another REST route\", for example a WordPress core route an agent calls directly."
-msgstr ""
-
-msgid "Post ID (optional)"
-msgstr ""
-
-msgid "Checks access to one post, for operations that take a post."
-msgstr ""
-
-msgid "Dry run"
-msgstr ""
-
-msgid "Preview a dry run (content update and rollback only)"
-msgstr ""
-
-msgid "Explain access"
-msgstr ""
-
-msgid "Allowed"
-msgstr ""
-
-msgid "Every check passes under the current settings."
-msgstr ""
-
-msgid "Depends"
-msgstr ""
-
-msgid "Nothing refuses it outright, but some checks depend on the request or cannot be decided here."
-msgstr ""
-
-msgid "Denied"
-msgstr ""
-
-msgid "Refused by:"
-msgstr ""
-
-msgid "Pass"
-msgstr ""
-
-msgid "Deny"
-msgstr ""
-
-msgid "Conditional"
-msgstr ""
-
-msgid "Unknown"
-msgstr ""
-
-msgid "Not applicable"
-msgstr ""
-
-msgid "WordPress role and post access"
-msgstr ""
-
-msgid "AI Site Connector settings"
-msgstr ""
-
-#. translators: 1: user login, 2: operation.
-#, php-format
-msgid "Result for %1$s: %2$s"
-msgstr ""
-
-msgid "Area"
-msgstr ""
-
-msgid "Check"
-msgstr ""
-
-msgid "Result"
-msgstr ""
-
-msgid "Why"
-msgstr ""
-
-msgid "REST API Explorer"
-msgstr ""
-
-msgid "Browse the REST routes most relevant to AI tools and \"Try it\" inline. Requests are dispatched in-process via rest_do_request() — no HTTP loopback, so WAF / SSL / Authorization-stripping issues never apply here."
-msgstr ""
-
-msgid "GET is selected by default. Any other method runs a real action and asks you to confirm first."
-msgstr ""
-
-msgid "Try it runs as your administrator account, not as the AI user."
-msgstr ""
-
-msgid "A response here does not mean an AI credential gets the same result: its role, route scopes, IP allowlist and expiry still apply."
-msgstr ""
-
-msgid "Check an AI credential in Effective access preview"
-msgstr ""
-
-msgid "Namespace"
-msgstr ""
-
-msgid "Methods"
-msgstr ""
-
-#. translators: 1: path parameter name, 2: REST route.
-#, php-format
-msgid "Path parameter %1$s for %2$s"
-msgstr ""
-
-#. translators: %s: REST route.
-#, php-format
-msgid "HTTP method for %s"
-msgstr ""
-
-msgid "Try it"
-msgstr ""
-
-msgid "JSON body for POST, PUT and PATCH (optional)"
-msgstr ""
-
-msgid "Sent with any non-GET Try it. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it."
-msgstr ""
-
-msgid "Response"
-msgstr ""
-
-msgid "Webhook forwarder"
-msgstr ""
-
-msgid "POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set."
-msgstr ""
-
-msgid "With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads."
-msgstr ""
-
-msgid "Webhook URL"
-msgstr ""
-
-msgid "Shared secret (optional)"
-msgstr ""
-
-msgid "Set in wp-config.php"
-msgstr ""
-
-msgid "Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database."
-msgstr ""
-
-msgid "Stored — leave blank to keep"
-msgstr ""
-
-msgid "Remove the stored secret"
-msgstr ""
-
-msgid "Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database."
-msgstr ""
-
-msgid "Format"
-msgstr ""
-
-msgid "Auto-detect picks the format from the webhook URL host."
-msgstr ""
-
-msgid "Events to forward"
-msgstr ""
-
-msgid "Security events to forward"
-msgstr ""
-
-msgid "Content changes made by AI (off by default)"
-msgstr ""
-
-msgid "Save webhook settings"
-msgstr ""
-
-msgid "Send test event"
-msgstr ""
-
-msgid "Email digest"
-msgstr ""
-
-msgid "Optional periodic summary of audit events sent by email. Lighter-weight alternative to a real-time webhook. Empty windows (no events) are skipped automatically."
-msgstr ""
-
-msgid "Cadence"
-msgstr ""
-
-msgid "Off (no email)"
-msgstr ""
-
-msgid "Daily"
-msgstr ""
-
-msgid "Weekly"
-msgstr ""
-
-msgid "Recipients"
-msgstr ""
-
-msgid "Comma-separated emails. Defaults to the WordPress admin email if blank."
-msgstr ""
-
-msgid "Next send"
-msgstr ""
-
-msgid "Save digest settings"
-msgstr ""
-
-msgid "Send test digest now"
-msgstr ""
-
-msgid "Sends a one-off email covering the last 7 days to the configured recipients."
-msgstr ""
-
 msgid "One-time-token download:"
 msgstr ""
 
@@ -1199,409 +1607,9 @@ msgstr ""
 msgid "Copy %s"
 msgstr ""
 
-msgid "Auto-detect"
-msgstr ""
-
-msgid "Generic JSON"
-msgstr ""
-
-msgid "Slack"
-msgstr ""
-
-msgid "Discord"
-msgstr ""
-
-msgid "Datadog"
-msgstr ""
-
-msgid "Success"
-msgstr ""
-
-msgid "Failure"
-msgstr ""
-
-msgid "Info"
-msgstr ""
-
 #. translators: %s: URL of the connection guide section.
 #, php-format
 msgid "ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href=\"%s\" target=\"_blank\" rel=\"noopener\">Why, and what to use instead</a>."
-msgstr ""
-
-msgid "Retention"
-msgstr ""
-
-#. translators: 1: retention window in days, 2: minimum number of rows always preserved
-#, php-format
-msgid "Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging."
-msgstr ""
-
-msgid "Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune."
-msgstr ""
-
-#. translators: %s: human-readable time-from-now until next prune
-#, php-format
-msgid "Next scheduled prune: %s."
-msgstr ""
-
-msgid "Retention window (days):"
-msgstr ""
-
-msgid "Save retention"
-msgstr ""
-
-msgid "Locked by ai_site_connector_log_retention_days filter in code."
-msgstr ""
-
-msgid "Prune audit log entries older than the retention window now? Recent rows are preserved."
-msgstr ""
-
-msgid "Prune now"
-msgstr ""
-
-msgid "Plugin removal"
-msgstr ""
-
-msgid "By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted."
-msgstr ""
-
-msgid "On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options."
-msgstr ""
-
-msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone."
-msgstr ""
-
-msgid "Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php."
-msgstr ""
-
-msgid "Save uninstall preference"
-msgstr ""
-
-msgid "Filter & export"
-msgstr ""
-
-#. translators: %s: site timezone, e.g. America/Denver.
-#, php-format
-msgid "Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC."
-msgstr ""
-
-msgid "e.g. cache_purged"
-msgstr ""
-
-msgid "Tool"
-msgstr ""
-
-msgid "(any)"
-msgstr ""
-
-msgid "Since"
-msgstr ""
-
-msgid "Until"
-msgstr ""
-
-msgid "Search"
-msgstr ""
-
-msgid "free-text in message / summary / tool / action"
-msgstr ""
-
-msgid "Filter"
-msgstr ""
-
-msgid "Clear"
-msgstr ""
-
-msgid "Download filtered rows as CSV"
-msgstr ""
-
-msgid "Recent audit events"
-msgstr ""
-
-msgid "When"
-msgstr ""
-
-msgid "Actor"
-msgstr ""
-
-msgid "Target"
-msgstr ""
-
-msgid "Summary / Message"
-msgstr ""
-
-msgid "No events match the current filter."
-msgstr ""
-
-#. translators: 1: rows shown on this page, 2: total matching rows, 3: current page, 4: total pages.
-#, php-format
-msgid "Showing %1$d of %2$d rows. Page %3$d of %4$d."
-msgstr ""
-
-msgid "« Previous"
-msgstr ""
-
-msgid "Next »"
-msgstr ""
-
-msgid "Setup Wizard: create a dedicated AI user (role: AI Site Operator)."
-msgstr ""
-
-msgid "Credentials: generate an Application Password and check that the pre-flight shows verified."
-msgstr ""
-
-msgid "Ask the agent to call the health tool; Connection Test then shows the last successful request."
-msgstr ""
-
-msgid "Claude Desktop"
-msgstr ""
-
-msgid "Copy the \"Claude Desktop (MCP)\" snippet into claude_desktop_config.json (Settings → Developer → Edit Config)."
-msgstr ""
-
-msgid "Install Node 18 or later, then fully quit and reopen Claude Desktop."
-msgstr ""
-
-msgid "Claude Code"
-msgstr ""
-
-msgid "Run the \"Claude Code (CLI)\" command once in a terminal."
-msgstr ""
-
-msgid "Check the server with \"claude mcp list\", or /mcp inside Claude Code."
-msgstr ""
-
-msgid "Cursor / VS Code"
-msgstr ""
-
-msgid "Save the \"Cursor / VS Code (MCP)\" snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global)."
-msgstr ""
-
-msgid "Enable the server under Settings → MCP and reload the window."
-msgstr ""
-
-msgid "Codex, scripts and automation tools"
-msgstr ""
-
-msgid "Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab."
-msgstr ""
-
-msgid "Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS."
-msgstr ""
-
-msgid "README"
-msgstr ""
-
-msgid "Connection guide: Claude Code, Claude Desktop, Cursor, Codex"
-msgstr ""
-
-msgid "ChatGPT and claude.ai web connectors (not supported yet)"
-msgstr ""
-
-msgid "Security model"
-msgstr ""
-
-msgid "Features"
-msgstr ""
-
-msgid "WordPress core: Application Passwords integration guide"
-msgstr ""
-
-msgid "Quick start"
-msgstr ""
-
-msgid "Pick your AI client. Every step happens on this page except the last one in the client."
-msgstr ""
-
-msgid "Documentation"
-msgstr ""
-
-#. translators: %s: installed plugin version.
-#, php-format
-msgid "Links open the documentation for the installed version (%s) on GitHub, in English."
-msgstr ""
-
-msgid "Application Passwords available"
-msgstr ""
-
-msgid "No — blocked by Wordfence (see Overview for the fix)"
-msgstr ""
-
-msgid "No (security plugin or filter disabled them)"
-msgstr ""
-
-msgid "MCP namespace registered"
-msgstr ""
-
-#. translators: %d: number of MCP REST routes currently registered.
-#, php-format
-msgid "%d route(s)"
-msgstr ""
-
-msgid "No routes registered — plugin boot failed?"
-msgstr ""
-
-msgid "Read-only mode"
-msgstr ""
-
-msgid "Off (writes allowed by individual settings)"
-msgstr ""
-
-msgid "ON — every non-read tool is currently denied"
-msgstr ""
-
-msgid "Last successful plugin API request (REST or MCP)"
-msgstr ""
-
-msgid "None yet (no successful signed-in request to /ai-site-connector/v1/*)"
-msgstr ""
-
-msgid "Connection checks"
-msgstr ""
-
-#. translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL
-#, php-format
-msgid "Signed in as %1$s (roles: %2$s). MCP base URL: %3$s"
-msgstr ""
-
-msgid "Run REST self-test"
-msgstr ""
-
-msgid "Live sign-in check"
-msgstr ""
-
-msgid "Signs in over HTTP exactly as an AI tool does, using a temporary Application Password for the chosen user that is revoked immediately. It detects hosts, CDNs and security plugins that strip the Authorization header or block Basic auth, which the in-process REST self-test cannot see."
-msgstr ""
-
-msgid "Sign in as"
-msgstr ""
-
-msgid "Run live sign-in check"
-msgstr ""
-
-msgid "Available tools"
-msgstr ""
-
-msgid "Allow / deny state is per the Permissions tab. WP capability checks still apply on top."
-msgstr ""
-
-msgid "This column shows what your own administrator account may run, not the AI user."
-msgstr ""
-
-msgid "An AI credential can have a smaller role, route scopes, an IP allowlist or an expiry."
-msgstr ""
-
-msgid "Method"
-msgstr ""
-
-msgid "Permission key"
-msgstr ""
-
-msgid "Allowed for you (admin, not the AI user)"
-msgstr ""
-
-msgid "Check for an AI credential"
-msgstr ""
-
-msgid "Copy-paste Claude/Codex prompt"
-msgstr ""
-
-msgid "Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet."
-msgstr ""
-
-msgid "Copy prompt"
-msgstr ""
-
-msgid "Tool whitelist"
-msgstr ""
-
-msgid "Each tool consults this list BEFORE executing. WP capability checks still apply on top — disabling a tool here cannot grant access, only deny it."
-msgstr ""
-
-msgid "Global read-only mode"
-msgstr ""
-
-msgid "when on, every non-read tool is denied regardless of the per-tool settings below."
-msgstr ""
-
-msgid "Apply the disable switch and read-only mode to AI credentials everywhere"
-msgstr ""
-
-msgid "Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused."
-msgstr ""
-
-msgid "Category"
-msgstr ""
-
-msgid "WP capability required"
-msgstr ""
-
-msgid "Default"
-msgstr ""
-
-msgid "Reserved, not used yet"
-msgstr ""
-
-msgid "on"
-msgstr ""
-
-msgid "off"
-msgstr ""
-
-msgid "Save permissions"
-msgstr ""
-
-msgid "Cache purge"
-msgstr ""
-
-msgid "Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options."
-msgstr ""
-
-msgid "Purge all caches now"
-msgstr ""
-
-msgid "Site capability report"
-msgstr ""
-
-msgid "Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread."
-msgstr ""
-
-msgid "Download diagnostic report (JSON)"
-msgstr ""
-
-msgid "Preview JSON"
-msgstr ""
-
-msgid "Copy JSON"
-msgstr ""
-
-#. translators: %d: new retention days.
-#, php-format
-msgid "Audit retention saved: %d days."
-msgstr ""
-
-msgid "Repo-sync exports"
-msgstr ""
-
-msgid "Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*."
-msgstr ""
-
-msgid "Media manifest (attachments + alt/caption/sha256)"
-msgstr ""
-
-msgid "Recent changes (posts + pages, last 50)"
-msgstr ""
-
-msgid "Site manifest (counts + recent + detected plugins)"
-msgstr ""
-
-msgid "Download export"
-msgstr ""
-
-msgid "REST routes for AI agents"
-msgstr ""
-
-msgid "URL"
 msgstr ""
 
 msgid "Cache purge report"
@@ -1614,14 +1622,6 @@ msgid "Skipped"
 msgstr ""
 
 msgid "Warnings"
-msgstr ""
-
-msgid "Unknown export kind."
-msgstr ""
-
-#. translators: 1: items exported, 2: total attachments, 3: bytes exported, 4: attachment ID to resume after.
-#, php-format
-msgid "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
 msgstr ""
 
 msgid "The signed-in user"

@@ -1,0 +1,91 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab nav-tab-active" aria-current="page">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Get started</h2>
+			<p class="description">
+				3 of 5 steps complete. Each step links to the tab that does the work.			</p>
+			<ol class="asc-onboarding-steps">
+														<li class="asc-onboarding-step asc-step-todo">
+						<span class="asc-onboarding-marker" aria-hidden="true">○</span>
+						<span class="screen-reader-text">Not done yet</span>
+						<div>
+							<strong>1. Connectivity</strong>
+							<p class="description">One or more connectivity checks failed. Open the Overview tab to investigate.</p>
+															<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="button button-secondary">Review on Overview</a>
+													</div>
+					</li>
+														<li class="asc-onboarding-step asc-step-done">
+						<span class="asc-onboarding-marker" aria-hidden="true">✓</span>
+						<span class="screen-reader-text">Done</span>
+						<div>
+							<strong>2. AI Site Operator role</strong>
+							<p class="description">Role exists and ships least-privilege capabilities for AI agents.</p>
+													</div>
+					</li>
+														<li class="asc-onboarding-step asc-step-done">
+						<span class="asc-onboarding-marker" aria-hidden="true">✓</span>
+						<span class="screen-reader-text">Done</span>
+						<div>
+							<strong>3. Create the AI user</strong>
+							<p class="description">An AI user already exists. You can reuse it or create a second one for a separate tool.</p>
+															<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="button button-secondary">Open Setup Wizard</a>
+													</div>
+					</li>
+														<li class="asc-onboarding-step asc-step-done">
+						<span class="asc-onboarding-marker" aria-hidden="true">✓</span>
+						<span class="screen-reader-text">Done</span>
+						<div>
+							<strong>4. Generate a connection pack</strong>
+							<p class="description">At least one Application Password exists for the AI user. You can generate more on the Credentials tab.</p>
+															<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="button button-secondary">Open Credentials</a>
+													</div>
+					</li>
+														<li class="asc-onboarding-step asc-step-todo">
+						<span class="asc-onboarding-marker" aria-hidden="true">○</span>
+						<span class="screen-reader-text">Not done yet</span>
+						<div>
+							<strong>5. Connect your AI tool</strong>
+							<p class="description">Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives.</p>
+															<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="button button-secondary">Open Connection Test</a>
+													</div>
+					</li>
+							</ol>
+			<p>
+				<a href="{SITE_URL}/wp-admin/admin-post.php?action=ai_site_connector_dismiss_onboarding&#038;_wpnonce={NONCE}" class="button button-primary">Mark setup complete</a>
+				<span class="description">Hides this welcome flow. You can still revisit all tabs from Tools → AI Site Connector.</span>
+			</p>
+		</div>
+				</div>
+		

@@ -1354,8 +1354,9 @@ class AI_Site_Connector_MCP_Server {
 	/**
 	 * Core /wp/v2 body for wp_create_post (API-30). The inputSchema already
 	 * limits status to CREATE_STATUSES; this adds the checks core would
-	 * answer with an opaque error or silently ignore: future needs a date,
-	 * and categories/tags only apply to post types with that taxonomy.
+	 * answer with an opaque error or silently ignore: future needs a future
+	 * date (core publishes a past one at once), and categories/tags only
+	 * apply to post types with that taxonomy.
 	 *
 	 * @param array  $args Validated arguments.
 	 * @param string $pt   Post type slug.
@@ -1369,7 +1370,7 @@ class AI_Site_Connector_MCP_Server {
 			$errors[] = 'status must be one of: ' . implode( ', ', self::CREATE_STATUSES );
 		}
 		$date = isset( $args['date'] ) ? trim( (string) $args['date'] ) : '';
-		if ( 'future' === $status && '' === $date ) {
+		if ( 'future' === $status && ! self::is_future_date( $date ) ) {
 			$errors[] = 'status future needs a date in the future';
 		}
 		foreach ( array( 'categories' => 'category', 'tags' => 'post_tag' ) as $arg => $taxonomy ) {
@@ -1768,6 +1769,25 @@ class AI_Site_Connector_MCP_Server {
 			$query['order'] = 'asc' === strtolower( (string) $args['order'] ) ? 'asc' : 'desc';
 		}
 		return $query;
+	}
+
+	/**
+	 * Whether a site-local date is after now (unparseable: no).
+	 *
+	 * @param string $value Date argument.
+	 * @return bool
+	 */
+	private static function is_future_date( $value ) {
+		if ( '' === $value ) {
+			return false;
+		}
+		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		try {
+			$when = new DateTimeImmutable( self::rest_date( $value ), $tz );
+		} catch ( Exception $e ) {
+			return false;
+		}
+		return $when->getTimestamp() > time();
 	}
 
 	/**

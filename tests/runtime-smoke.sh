@@ -647,6 +647,17 @@ if ( $pruned_event < 1 ) {
 }
 ' --path="$WP_DIR"
 
+# Opt-in: axe-core check of the admin tabs (UX-36). Needs Node plus
+# `npm install --prefix tests/a11y` and a Playwright Chromium.
+if [ "${ASC_A11Y:-0}" = "1" ]; then
+	log "Running admin accessibility check (UX-36)."
+	ASC_A11Y_URL="$WP_URL" \
+	ASC_A11Y_USER=admin \
+	ASC_A11Y_PASSWORD='admin-password-please-ignore' \
+	ASC_A11Y_REPORT="${ASC_A11Y_REPORT:-/tmp/asc-a11y-report.json}" \
+		node "$ROOT_DIR/tests/a11y/admin-a11y.mjs"
+fi
+
 log "Revoking Application Password."
 wp_cli ai-connector revoke-password --username="$AI_USER" --uuid="$APP_UUID" --path="$WP_DIR" >/dev/null
 status="$(curl -sS -o /dev/null -w '%{http_code}' --user "$AI_USER:$APP_PASSWORD" "$WP_URL/wp-json/wp/v2/users/me")"

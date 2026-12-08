@@ -1,0 +1,93 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab nav-tab-active" aria-current="page">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Quick start</h2>
+			<p class="description">Pick your AI client. Every step happens on this page except the last one in the client.</p>
+							<details class="asc-quick-start" id="asc-quick-start-claude_desktop">
+					<summary>Claude Desktop</summary>
+					<ol>
+													<li>Setup Wizard: create a dedicated AI user (role: AI Site Operator).</li>
+													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
+													<li>Copy the &quot;Claude Desktop (MCP)&quot; snippet into claude_desktop_config.json (Settings → Developer → Edit Config).</li>
+													<li>Install Node 18 or later, then fully quit and reopen Claude Desktop.</li>
+													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+											</ol>
+				</details>
+							<details class="asc-quick-start" id="asc-quick-start-claude_code">
+					<summary>Claude Code</summary>
+					<ol>
+													<li>Setup Wizard: create a dedicated AI user (role: AI Site Operator).</li>
+													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
+													<li>Run the &quot;Claude Code (CLI)&quot; command once in a terminal.</li>
+													<li>Check the server with &quot;claude mcp list&quot;, or /mcp inside Claude Code.</li>
+													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+											</ol>
+				</details>
+							<details class="asc-quick-start" id="asc-quick-start-cursor">
+					<summary>Cursor / VS Code</summary>
+					<ol>
+													<li>Setup Wizard: create a dedicated AI user (role: AI Site Operator).</li>
+													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
+													<li>Save the &quot;Cursor / VS Code (MCP)&quot; snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global).</li>
+													<li>Enable the server under Settings → MCP and reload the window.</li>
+													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+											</ol>
+				</details>
+							<details class="asc-quick-start" id="asc-quick-start-other">
+					<summary>Codex, scripts and automation tools</summary>
+					<ol>
+													<li>Setup Wizard: create a dedicated AI user (role: AI Site Operator).</li>
+													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
+													<li>Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab.</li>
+													<li>Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS.</li>
+													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+											</ol>
+				</details>
+					</div>
+		<div class="asc-card">
+			<h2>Documentation</h2>
+			<p class="description">
+				Links open the documentation for the installed version (0.16.1) on GitHub, in English.			</p>
+			<ul>
+									<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/README.md" target="_blank" rel="noopener">README</a></li>
+									<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/docs/CLAUDE_CONNECTION_GUIDE.md" target="_blank" rel="noopener">Connection guide: Claude Code, Claude Desktop, Cursor, Codex</a></li>
+									<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors" target="_blank" rel="noopener">ChatGPT and claude.ai web connectors (not supported yet)</a></li>
+									<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/docs/SECURITY_MODEL.md" target="_blank" rel="noopener">Security model</a></li>
+									<li><a href="https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/docs/FEATURES.md" target="_blank" rel="noopener">Features</a></li>
+									<li><a href="https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/" target="_blank" rel="noopener">WordPress core: Application Passwords integration guide</a></li>
+							</ul>
+		</div>
+				</div>
+		

@@ -1,0 +1,516 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab nav-tab-active" aria-current="page">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Connection checks</h2>
+			<table class="asc-kv">
+									<tr>
+						<th>HTTPS</th>
+						<td><span class="asc-badge asc-bad">Plain HTTP — not recommended</span></td>
+					</tr>
+									<tr>
+						<th>REST API reachable</th>
+						<td><span class="asc-badge asc-bad">Not reachable</span></td>
+					</tr>
+									<tr>
+						<th>Application Passwords available</th>
+						<td><span class="asc-badge asc-ok">Yes</span></td>
+					</tr>
+									<tr>
+						<th>MCP namespace registered</th>
+						<td><span class="asc-badge asc-ok">46 route(s)</span></td>
+					</tr>
+									<tr>
+						<th>Read-only mode</th>
+						<td><span class="asc-badge asc-ok">Off (writes allowed by individual settings)</span></td>
+					</tr>
+									<tr>
+						<th>Last successful plugin API request (REST or MCP)</th>
+						<td><span class="asc-badge asc-bad">None yet (no successful signed-in request to /ai-site-connector/v1/*)</span></td>
+					</tr>
+							</table>
+			<p class="description">
+				Signed in as admin (roles: administrator). MCP base URL: {SITE_URL}/index.php?rest_route=/ai-site-connector/v1			</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-inline-form">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" />				<input type="hidden" name="action" value="ai_site_connector_test_rest" />
+				<input type="hidden" name="return_tab" value="connection" />
+				<button type="submit" class="button button-secondary">Run REST self-test</button>
+			</form>
+		</div>
+
+		<div class="asc-card">
+			<h2>Live sign-in check</h2>
+			<p class="description">Signs in over HTTP exactly as an AI tool does, using a temporary Application Password for the chosen user that is revoked immediately. It detects hosts, CDNs and security plugins that strip the Authorization header or block Basic auth, which the in-process REST self-test cannot see.</p>
+						<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" />				<input type="hidden" name="action" value="ai_site_connector_live_signin_check" />
+				<p>
+					<label for="asc-live-user">Sign in as</label>
+					<select id="asc-live-user" name="ai_user_id" required>
+						<option value="">— Select a user —</option>
+													<option value="1">admin (id=1)</option>
+													<option value="{AI_USER_ID}">ai-snapshot (id={AI_USER_ID})</option>
+											</select>
+					<button type="submit" class="button button-secondary">Run live sign-in check</button>
+				</p>
+			</form>
+		</div>
+
+		<div class="asc-card">
+			<h2>Available tools</h2>
+			<p class="description">Allow / deny state is per the Permissions tab. WP capability checks still apply on top.</p>
+			<p class="description asc-admin-perspective">
+				<strong>This column shows what your own administrator account may run, not the AI user.</strong>
+				An AI credential can have a smaller role, route scopes, an IP allowlist or an expiry.				<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check an AI credential in Effective access preview</a>
+			</p>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th>Tool</th>
+						<th>Method</th>
+						<th>Route</th>
+						<th>Permission key</th>
+						<th>Allowed for you (admin, not the AI user)</th>
+					</tr>
+				</thead>
+				<tbody>
+																	<tr>
+							<td><strong>health</strong><br><span class="description">Plugin health check: plugin version, HTTPS, REST and Application Password status; WordPress/PHP versions and the calling user when authenticated.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/health</code></td>
+							<td><code></code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:health&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>whoami</strong><br><span class="description">The calling user only: id, login, roles, a curated WordPress capability map, whether the connector is enabled, whether read-only mode is on, and which tool permissions this user may use right now. Call it first to avoid trial-and-error 403s.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/me/capabilities</code></td>
+							<td><code></code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:whoami&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>site_info</strong><br><span class="description">Site name, URL, language, WordPress and PHP versions, active theme and multisite flag. admin_email is included for administrators only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/site-info</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:site_info&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>list_plugins</strong><br><span class="description">Installed plugins with name, version, author, description and active flag. Admin only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/plugins</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:list_plugins&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>list_themes</strong><br><span class="description">Installed themes with stylesheet, name, version, parent and active flag. Admin only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/themes</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:list_themes&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>site_capability_report</strong><br><span class="description">Return a structured capability report: WP/PHP versions, plugins, builders, SEO/cache detection, REST status, user caps, env limits, cron.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/diagnostics/site-report</code></td>
+							<td><code>view_diagnostics</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:site_capability_report&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>purge_cache</strong><br><span class="description">Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine. One purge per {AGO} per site; sooner calls get 429 with Retry-After.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/cache/purge</code></td>
+							<td><code>purge_cache</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:purge_cache&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>upload_media</strong><br><span class="description">Sideload a URL into the Media Library with title/alt/caption/description; optionally set featured image and social-image SEO meta.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/media/sideload</code></td>
+							<td><code>upload_media</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:upload_media&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>upload_media_inline</strong><br><span class="description">Upload a file sent inline as base64 (for images with no public URL, e.g. generated in a chat) into the Media Library with title/alt/caption/description; optionally attach it to a post and set it as featured or social image. Same type, size and permission checks as /media/sideload.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/media/upload</code></td>
+							<td><code>upload_media</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:upload_media_inline&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>update_media_metadata</strong><br><span class="description">Update alt text, title, caption and/or description of existing attachments (up to 100 per call). DRY-RUN BY DEFAULT: returns the before/after diff per attachment. Real writes need dry_run=false plus the upload_media permission; each attachment needs edit access. Invalid items are reported and skipped. Never touches files.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/media/metadata</code></td>
+							<td><code>upload_media</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:update_media_metadata&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>export_media_manifest</strong><br><span class="description">Return a JSON manifest of all attachments with metadata (id, url, alt, caption, sha256, etc.) for downstream repo sync.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/media-manifest</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:export_media_manifest&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>export_recent_changes</strong><br><span class="description">Return posts/pages modified since the given UTC datetime, with content hash for diffing.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/recent-changes</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:export_recent_changes&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>export_page_content</strong><br><span class="description">Return a single page/post body, status, slug, modified timestamp, and featured image reference.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/page/&lt;id&gt;</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:export_page_content&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>export_site_manifest</strong><br><span class="description">Aggregate manifest: counts + recent changes + detected plugins for a one-call overview.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/site-manifest</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:export_site_manifest&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>content_inventory</strong><br><span class="description">Paginated inventory of posts, pages and CPTs: ids, slugs, status, dates, permalink, excerpt, featured image, parent, menu order, taxonomy terms and SEO title/description/canonical. Filters: post_type, status, modified_after/before. JSON or CSV. Only posts the caller can edit are listed. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/content-inventory</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:content_inventory&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>media_seo_audit</strong><br><span class="description">Audit attachments for missing alt/title/caption/description, unattached media, oversized dimensions or file size, suspicious filenames and missing files. Paginated; only media the caller can access. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/media/audit</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:media_seo_audit&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>duplicate_media</strong><br><span class="description">Find duplicate media across the whole library by filename (exact and WordPress -1/-scaled re-uploads) and SHA-256 of locally readable files, hashing only size collisions. Resumable: repeat with the returned scan_id until complete is true (groups are only reported when complete). Reports missing/unreadable files. Never deletes anything. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/media/duplicates</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:duplicate_media&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>broken_internal_links</strong><br><span class="description">Scan post/page/CPT content for internal links and flag broken ones (missing, trashed or unpublished targets, unknown paths, missing uploads, malformed URLs). Resolved offline against the database and uploads directory — never makes HTTP requests; external links are ignored. Paginated by post. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/broken-links</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:broken_internal_links&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>export_bundle</strong><br><span class="description">Bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. Resumable: sections not started within time_budget seconds (default 45) are listed in pending with complete=false; call again with sections=&lt;pending&gt;. No secrets. Admin only; also requires view_diagnostics. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/bundle</code></td>
+							<td><code>export_manifest</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:export_bundle&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>list_taxonomies</strong><br><span class="description">Public and admin-visible taxonomies: name, label, hierarchical, object types, REST base, term count and whether the caller may assign terms. Optional post_type filter. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/taxonomies</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:list_taxonomies&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>list_terms</strong><br><span class="description">Terms of one taxonomy ordered by ID, or a lookup by search, slug or ID: id, name, slug, parent, count, description. Paginated with limit/offset. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/terms</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:list_terms&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>resolve_url</strong><br><span class="description">Resolve a URL on this site, a path, a slug or a post ID to the post it shows: id, post type, status, slug, title, permalink, whether the caller can edit it, its core REST route and, for editors, edit and preview links. Never fetches the URL. Posts the caller may not read are reported as not found. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/resolve-url</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:resolve_url&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>update_content</strong><br><span class="description">Safely update title, excerpt, content, slug, status (draft/pending/publish/private/future), publishing date (date_gmt; status future + date_gmt schedules), featured image, taxonomy terms, SEO fields and registered post meta (show_in_rest, single, scalar) of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing, plus a redirect_suggestion when a published slug changes. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, schedules, slug conflicts, taxonomies, meta keys and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/update</code></td>
+							<td><code>write_content</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:update_content&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>list_content_snapshots</strong><br><span class="description">List one post&#039;s rollback snapshots, newest first: snapshot_id, created_gmt, user_id, state and the fields each update touched. Values are never returned. Requires edit access to the post. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/snapshots/&lt;id&gt;</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:list_content_snapshots&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>rollback_content</strong><br><span class="description">Roll a post back to a snapshot taken by update_content. Dry-run by default. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/rollback</code></td>
+							<td><code>write_content</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:rollback_content&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>trash_content</strong><br><span class="description">Move one post to the trash, or restore it from the trash with its previous status. DRY-RUN BY DEFAULT. Trashing needs dry_run=false plus the write_content and destructive_operations permissions (restoring needs write_content). Never deletes permanently: refused when the site has the trash disabled, and for the front page, posts page and privacy policy page.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/trash</code></td>
+							<td><code>write_content</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:trash_content&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>search_replace_content</strong><br><span class="description">Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/search-replace</code></td>
+							<td><code>write_content</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:search_replace_content&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>mcp_self_test</strong><br><span class="description">Structured pass/warn/fail self-test of the MCP surface — plugin loaded, REST reachable, MCP route registered, caller capabilities, uploads/export/temp dirs writable, SEO/page-builder detected, audit log present, SEO dry-run invariant. Site content is not modified; each call records one audit-log row.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/diagnostics/self-test</code></td>
+							<td><code>view_diagnostics</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:mcp_self_test&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>rest_route_inventory</strong><br><span class="description">Live REST route inventory: namespace, route, methods, args (type/required/enum/description) and whether every endpoint declares a permission callback. Never serialises callables or defaults. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/diagnostics/rest-routes</code></td>
+							<td><code>view_diagnostics</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:rest_route_inventory&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>page_builder_detect</strong><br><span class="description">Page builder detection (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor): site-level always, per-post evidence for up to 100 ?post_ids=. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/diagnostics/page-builder</code></td>
+							<td><code>view_diagnostics</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:page_builder_detect&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>redirect_export</strong><br><span class="description">Detect redirect plugins (Rank Math, Redirection, AIOSEO, Yoast Premium) and export existing redirects. Read-only; falls back to plugin_detected=&quot;none&quot; gracefully.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/diagnostics/redirects</code></td>
+							<td><code>view_diagnostics</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:redirect_export&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>create_redirect</strong><br><span class="description">Create an exact-match redirect in Redirection or Rank Math. DRY-RUN BY DEFAULT. Source is a path on this site (not /, wp-admin, wp-login.php or REST paths); target is a path or http(s) URL; status_code 301 (default), 302, 307 or 308. Refuses a source that already has a redirect. Real writes need dry_run=false plus the manage_redirects permission (off by default). Admin only.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/redirects</code></td>
+							<td><code>manage_redirects</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:create_redirect&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>delete_redirect</strong><br><span class="description">Delete one Redirection or Rank Math redirect by id (ids from GET /diagnostics/redirects). DRY-RUN BY DEFAULT: returns the redirect that would be removed. Real deletes need dry_run=false plus the manage_redirects permission (off by default). Admin only.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/redirects/delete</code></td>
+							<td><code>manage_redirects</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:delete_redirect&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>audit_log_read</strong><br><span class="description">Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset. Rows never include IPs or user agents. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/diagnostics/audit-log</code></td>
+							<td><code>view_diagnostics</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:audit_log_read&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>batch_update_content</strong><br><span class="description">Apply up to 50 update_content changes (one item per post) in one call. DRY-RUN BY DEFAULT and mandatory: the dry run validates every item and returns each diff, plus a plan_token only when all items are valid. A real run (dry_run=false) needs that plan_token and the write_content permission (update_seo for SEO fields); it is refused if any post changed since. All or report: if any item is invalid nothing is written, and if a write fails the items already applied in the call are rolled back. Each applied post gets its own rollback snapshot.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/batch-update</code></td>
+							<td><code>write_content</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:batch_update_content&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>list_blocks</strong><br><span class="description">Block outline of one post the caller can edit: each block&#039;s path (e.g. 2 or 2.0 for an inner block), name, depth, inner block count, a short text preview and small attrs, plus modified_gmt. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/blocks/&lt;id&gt;</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:list_blocks&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>edit_block</strong><br><span class="description">Replace, insert before/after, or remove one block of a post by its path instead of sending the whole content. DRY-RUN BY DEFAULT. The edited content is written through update_content, so real writes need dry_run=false plus the write_content permission and get a rollback snapshot. Optional guards: expected_block (the target&#039;s block name) and expected_modified_gmt.</span></td>
+							<td><code>POST</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/block-edit</code></td>
+							<td><code>write_content</code></td>
+							<td>
+								<span class="asc-badge asc-bad">Denied</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:edit_block&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>network_sites</strong><br><span class="description">Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller&#039;s roles there, whether the connector is active there, and that site&#039;s REST base and MCP URL. The same Application Password works on each of those URLs. On a single site, returns just this site. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/network/sites</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:network_sites&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+																	<tr>
+							<td><strong>network_site</strong><br><span class="description">Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller&#039;s roles there and whether the connector is active there. Sites the caller cannot reach answer 404. Read-only.</span></td>
+							<td><code>GET</code></td>
+							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/network/sites/&lt;id&gt;</code></td>
+							<td><code>read_content</code></td>
+							<td>
+								<span class="asc-badge asc-ok">Allowed</span>								<br /><a href="{SITE_URL}/wp-admin/tools.php?asc_op=rest:network_site&#038;page=ai-site-connector&#038;tab=credentials#asc-access-preview">Check for an AI credential</a>
+							</td>
+						</tr>
+									</tbody>
+			</table>
+		</div>
+
+		<div class="asc-card">
+			<h2>Copy-paste Claude/Codex prompt</h2>
+			<p class="description">Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet.</p>
+			<pre class="asc-codeblock" data-copy>You can manage this WordPress site via its AI Site Connector REST API.
+
+Base URL: {SITE_URL}/index.php?rest_route=/ai-site-connector/v1
+Auth: HTTP Basic — header "Authorization: Basic base64(admin:APPLICATION_PASSWORD)"
+
+Available tools (gated by per-tool whitelist in wp-admin → Tools → AI Site Connector → Permissions):
+  - health  (GET /health)
+  - whoami  (GET /me/capabilities)
+  - site_info  (GET /site-info)
+  - list_plugins  (GET /plugins)
+  - list_themes  (GET /themes)
+  - site_capability_report  (GET /diagnostics/site-report)
+  - purge_cache  (POST /cache/purge)
+  - upload_media  (POST /media/sideload)
+  - upload_media_inline  (POST /media/upload)
+  - update_media_metadata  (POST /media/metadata)
+  - export_media_manifest  (GET /export/media-manifest)
+  - export_recent_changes  (GET /export/recent-changes)
+  - export_page_content  (GET /export/page/&lt;id&gt;)
+  - export_site_manifest  (GET /export/site-manifest)
+  - content_inventory  (GET /export/content-inventory)
+  - media_seo_audit  (GET /media/audit)
+  - duplicate_media  (GET /media/duplicates)
+  - broken_internal_links  (GET /content/broken-links)
+  - export_bundle  (GET /export/bundle)
+  - list_taxonomies  (GET /taxonomies)
+  - list_terms  (GET /terms)
+  - resolve_url  (GET /resolve-url)
+  - update_content  (POST /content/update)
+  - list_content_snapshots  (GET /content/snapshots/&lt;id&gt;)
+  - rollback_content  (POST /content/rollback)
+  - trash_content  (POST /content/trash)
+  - search_replace_content  (POST /content/search-replace)
+  - mcp_self_test  (GET /diagnostics/self-test)
+  - rest_route_inventory  (GET /diagnostics/rest-routes)
+  - page_builder_detect  (GET /diagnostics/page-builder)
+  - redirect_export  (GET /diagnostics/redirects)
+  - create_redirect  (POST /redirects)
+  - delete_redirect  (POST /redirects/delete)
+  - audit_log_read  (GET /diagnostics/audit-log)
+  - batch_update_content  (POST /content/batch-update)
+  - list_blocks  (GET /content/blocks/&lt;id&gt;)
+  - edit_block  (POST /content/block-edit)
+  - network_sites  (GET /network/sites)
+  - network_site  (GET /network/sites/&lt;id&gt;)
+
+Probe the connection first by calling: GET {SITE_URL}/index.php?rest_route=/ai-site-connector/v1/tools
+
+Do not commit the Application Password to git.</pre>
+			<button type="button" class="button" data-asc-copy="prev">Copy prompt</button><span class="asc-copy-status" role="status" aria-live="polite"></span>		</div>
+				</div>
+		

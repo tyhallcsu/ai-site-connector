@@ -1,0 +1,294 @@
+		<div class="wrap ai-site-connector-wrap">
+			<div class="asc-page-header">
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<div>
+					<h1>AI Site Connector</h1>
+					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
+				</div>
+			</div>
+						<hr class="wp-header-end">
+
+			
+			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
+									<span class="asc-nav-group" role="group" aria-label="Set up">
+						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=onboarding" class="nav-tab">Get Started</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=overview" class="nav-tab">Overview</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" class="nav-tab">Setup Wizard</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials" class="nav-tab">Credentials</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="nav-tab">Connection Test</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Control">
+						<span class="asc-nav-group-label" aria-hidden="true">Control</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions" class="nav-tab">Permissions</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" class="nav-tab nav-tab-active" aria-current="page">Audit Log</a>
+																		</span>
+									<span class="asc-nav-group" role="group" aria-label="Tools">
+						<span class="asc-nav-group-label" aria-hidden="true">Tools</span>
+																					<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=api" class="nav-tab">API Explorer</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" class="nav-tab">Diagnostics</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=export" class="nav-tab">Export</a>
+																												<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=docs" class="nav-tab">Docs</a>
+																		</span>
+							</nav>
+
+					<div class="asc-card">
+			<h2>Email digest</h2>
+			<p class="description">
+				Optional periodic summary of audit events sent by email. Lighter-weight alternative to a real-time webhook. Empty windows (no events) are skipped automatically.			</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_save_digest_settings" />
+				<table class="asc-kv">
+					<tr>
+						<th><label for="digest_cadence">Cadence</label></th>
+						<td>
+							<select name="digest_cadence" id="digest_cadence">
+								<option value="off"  selected='selected'>Off (no email)</option>
+								<option value="daily" >Daily</option>
+								<option value="weekly" >Weekly</option>
+							</select>
+						</td>
+					</tr>
+					<tr>
+						<th><label for="digest_recipients">Recipients</label></th>
+						<td>
+							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" value="" placeholder="admin@example.test" />
+							<p class="description">Comma-separated emails. Defaults to the WordPress admin email if blank.</p>
+						</td>
+					</tr>
+									</table>
+				<p>
+					<button type="submit" class="button button-primary">Save digest settings</button>
+				</p>
+			</form>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_send_test_digest" />
+				<p>
+					<button type="submit" class="button button-secondary">Send test digest now</button>
+					<span class="description">Sends a one-off email covering the last {AGO} to the configured recipients.</span>
+				</p>
+			</form>
+		</div>
+				<div class="asc-card">
+			<h2>Webhook forwarder</h2>
+			<p class="description">POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.</p>
+			<p class="description">With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
+				<table class="asc-kv">
+					<tr><th><label for="webhook_url">Webhook URL</label></th>
+						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="" placeholder="https://hooks.slack.com/services/..." /></td></tr>
+					<tr><th><label for="webhook_secret">Shared secret (optional)</label></th>
+						<td>
+															<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="" />
+																<p class="description">Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.</p>
+													</td></tr>
+					<tr><th><label for="webhook_format">Format</label></th>
+						<td>
+							<select id="webhook_format" name="webhook_format">
+																	<option value="auto"  selected='selected'>Auto-detect</option>
+																	<option value="generic" >Generic JSON</option>
+																	<option value="slack" >Slack</option>
+																	<option value="discord" >Discord</option>
+																	<option value="datadog" >Datadog</option>
+															</select>
+							<p class="description">Auto-detect picks the format from the webhook URL host.</p>
+						</td></tr>
+					<tr><th>Events to forward</th>
+						<td>
+							<fieldset>
+								<legend class="screen-reader-text">Security events to forward</legend>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="connection_pack_generated"  checked='checked' />
+										<code>connection_pack_generated</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="connection_pack_downloaded"  checked='checked' />
+										<code>connection_pack_downloaded</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="pack_download_token_minted"  checked='checked' />
+										<code>pack_download_token_minted</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="application_password_revoked"  checked='checked' />
+										<code>application_password_revoked</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="application_password_rotated"  checked='checked' />
+										<code>application_password_rotated</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="application_password_expired"  checked='checked' />
+										<code>application_password_expired</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="ai_user_admin_refused"  checked='checked' />
+										<code>ai_user_admin_refused</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="update_started"  checked='checked' />
+										<code>update_started</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="update_completed"  checked='checked' />
+										<code>update_completed</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="update_failed"  checked='checked' />
+										<code>update_failed</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="route_scope_denied"  checked='checked' />
+										<code>route_scope_denied</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="ip_allowlist_denied"  checked='checked' />
+										<code>ip_allowlist_denied</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="application_password_expired_use"  checked='checked' />
+										<code>application_password_expired_use</code>
+									</label>
+															</fieldset>
+							<fieldset style="margin-top:1em">
+								<legend>Content changes made by AI (off by default)</legend>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="content_published"  />
+										<code>content_published</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="content_updated"  />
+										<code>content_updated</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="content_rolled_back"  />
+										<code>content_rolled_back</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="content_trashed"  />
+										<code>content_trashed</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="content_restored"  />
+										<code>content_restored</code>
+									</label>
+																	<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="content_search_replace"  />
+										<code>content_search_replace</code>
+									</label>
+															</fieldset>
+						</td></tr>
+				</table>
+				<p>
+					<button type="submit" class="button button-primary">Save webhook settings</button>
+				</p>
+			</form>
+					</div>
+				<div class="asc-card">
+			<h2>Retention</h2>
+			<p>
+				Audit log entries older than {AGO} are auto-pruned daily, except the most recent 100 rows are always kept for debugging.			</p>
+			<p class="description">
+				Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune.									<br>
+					Next scheduled prune: {AGO} ({DATETIME}).							</p>
+						<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-retention-form">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
+				<label>
+					Retention window (days):					<input type="number" name="retention_days" min="1" max="3650" step="1" value="90" />
+				</label>
+				<button type="submit" class="button button-secondary" >
+					Save retention				</button>
+							</form>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" data-asc-confirm="Prune audit log entries older than the retention window now? Recent rows are preserved.">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_prune_log" />
+				<p>
+					<button type="submit" class="button button-secondary">
+						Prune now					</button>
+				</p>
+			</form>
+		</div>
+		<div class="asc-card">
+			<h2>Plugin removal</h2>
+						<p class="description">
+				By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted.			</p>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_save_uninstall_pref" />
+				<p>
+					<label>
+						<input type="checkbox" name="ai_wipe_on_uninstall" value="1"   />
+						On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options.					</label>
+				</p>
+				<p class="description">
+					Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone.									</p>
+									<p><button type="submit" class="button button-secondary">Save uninstall preference</button></p>
+							</form>
+		</div>
+		<div class="asc-card">
+			<h2>Filter &amp; export</h2>
+			<p class="description">
+				Dates and times on this screen use the site timezone (UTC+{TIME}). Since and Until cover whole days in that timezone. The CSV export keeps UTC.			</p>
+			<form method="get" action="{SITE_URL}/wp-admin/tools.php" class="asc-filter-form">
+				<input type="hidden" name="page" value="ai-site-connector" />
+				<input type="hidden" name="tab" value="audit" />
+				<label>
+					Action					<input type="text" name="filter_action" value="ai_user_created" placeholder="e.g. cache_purged" />
+				</label>
+				<label>
+					Tool					<select name="filter_tool">
+						<option value="">(any)</option>
+											</select>
+				</label>
+				<label>
+					Status					<select name="filter_status">
+						<option value="">(any)</option>
+													<option value="success"  selected='selected'>Success</option>
+													<option value="failure" >Failure</option>
+													<option value="denied" >Denied</option>
+													<option value="info" >Info</option>
+											</select>
+				</label>
+				<label>
+					Since					<input type="date" name="filter_since" value="{DATE}" />
+				</label>
+				<label>
+					Until					<input type="date" name="filter_until" value="{DATE}" />
+				</label>
+				<label>
+					Search					<input type="text" name="filter_search" value="Snapshot" placeholder="free-text in message / summary / tool / action" />
+				</label>
+				<button type="submit" class="button">Filter</button>
+				<a class="button" href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit">Clear</a>
+			</form>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-export-csv-form">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
+				<input type="hidden" name="filter_action" value="ai_user_created" />
+				<input type="hidden" name="filter_tool" value="" />
+				<input type="hidden" name="filter_status" value="success" />
+				<input type="hidden" name="filter_since" value="{DATE}" />
+				<input type="hidden" name="filter_until" value="{DATE}" />
+				<input type="hidden" name="filter_search" value="Snapshot" />
+				<button type="submit" class="button">Download filtered rows as CSV</button>
+			</form>
+		</div>
+		<div class="asc-card">
+			<h2>Recent audit events</h2>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th>When</th>
+						<th>Action</th>
+						<th>Tool</th>
+						<th>Status</th>
+						<th>Actor</th>
+						<th>Target</th>
+						<th>Summary / Message</th>
+					</tr>
+				</thead>
+				<tbody>
+									<tr><td colspan="7">No events match the current filter.</td></tr>
+								</tbody>
+			</table>
+					</div>
+				</div>
+		

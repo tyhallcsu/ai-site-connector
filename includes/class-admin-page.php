@@ -15,6 +15,7 @@ require_once __DIR__ . '/admin/class-admin-permissions.php';
 require_once __DIR__ . '/admin/class-admin-export.php';
 require_once __DIR__ . '/admin/class-admin-diagnostics.php';
 require_once __DIR__ . '/admin/class-admin-connection.php';
+require_once __DIR__ . '/admin/class-admin-overview.php';
 
 class AI_Site_Connector_Admin_Page {
 
@@ -163,7 +164,7 @@ class AI_Site_Connector_Admin_Page {
 	 *
 	 * @param string $fallback Generic text for an unknown cause ('' prints nothing).
 	 */
-	private static function render_app_passwords_blocker( $fallback ) {
+	public static function render_app_passwords_blocker( $fallback ) {
 		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker();
 		if ( ! $blocker ) {
 			if ( '' !== $fallback ) {
@@ -1046,7 +1047,7 @@ class AI_Site_Connector_Admin_Page {
 					if ( class_exists( 'AI_Site_Connector_Onboarding' ) ) {
 						AI_Site_Connector_Onboarding::render_view();
 					} else {
-						self::render_overview();
+						AI_Site_Connector_Admin_Overview::render_overview();
 					}
 					break;
 				case 'connection':
@@ -1078,7 +1079,7 @@ class AI_Site_Connector_Admin_Page {
 					break;
 				case 'overview':
 				default:
-					self::render_overview();
+					AI_Site_Connector_Admin_Overview::render_overview();
 					break;
 			}
 			?>
@@ -1150,237 +1151,6 @@ class AI_Site_Connector_Admin_Page {
 		$class = $ok ? 'asc-ok' : 'asc-bad';
 		$label = $ok ? $label_ok : $label_bad;
 		return '<span class="asc-badge ' . esc_attr( $class ) . '">' . esc_html( $label ) . '</span>';
-	}
-
-	private static function render_overview() {
-		$user = wp_get_current_user();
-		?>
-		<div class="asc-grid">
-			<div class="asc-card">
-				<h3><?php esc_html_e( 'Site', 'ai-site-connector' ); ?></h3>
-				<table class="asc-kv">
-					<tr><th><?php esc_html_e( 'Site URL', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( home_url() ); ?></code></td></tr>
-					<tr><th><?php esc_html_e( 'REST API base', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( rest_url() ); ?></code></td></tr>
-					<tr><th><?php esc_html_e( 'WordPress version', 'ai-site-connector' ); ?></th><td><?php echo esc_html( get_bloginfo( 'version' ) ); ?></td></tr>
-					<tr><th><?php esc_html_e( 'PHP version', 'ai-site-connector' ); ?></th><td><?php echo esc_html( PHP_VERSION ); ?></td></tr>
-					<tr><th><?php esc_html_e( 'Active theme', 'ai-site-connector' ); ?></th><td><?php $t = wp_get_theme(); echo esc_html( $t ? $t->get( 'Name' ) : '' ); ?></td></tr>
-					<tr><th><?php esc_html_e( 'Multisite?', 'ai-site-connector' ); ?></th><td><?php echo is_multisite() ? esc_html__( 'Yes', 'ai-site-connector' ) : esc_html__( 'No', 'ai-site-connector' ); ?></td></tr>
-				</table>
-			</div>
-
-			<div class="asc-card">
-				<h3><?php esc_html_e( 'Connectivity checks', 'ai-site-connector' ); ?></h3>
-				<table class="asc-kv">
-					<tr><th><?php esc_html_e( 'HTTPS', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( self::status_badge( AI_Site_Connector_Plugin::is_https(), __( 'Enabled', 'ai-site-connector' ), __( 'Plain HTTP — not recommended', 'ai-site-connector' ) ) ); ?></td></tr>
-					<tr><th><?php esc_html_e( 'REST API reachable', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( self::status_badge( AI_Site_Connector_Plugin::rest_reachable(), __( 'OK', 'ai-site-connector' ), __( 'Not reachable', 'ai-site-connector' ) ) ); ?></td></tr>
-					<tr><th><?php esc_html_e( 'Application Passwords', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( self::status_badge( AI_Site_Connector_Plugin::app_passwords_available(), __( 'Available', 'ai-site-connector' ), __( 'Disabled or unavailable', 'ai-site-connector' ) ) ); ?></td></tr>
-					<tr><th><?php esc_html_e( 'Authenticated as', 'ai-site-connector' ); ?></th><td><?php echo esc_html( $user->user_login ); ?> (<?php echo esc_html( implode( ', ', (array) $user->roles ) ); ?>)</td></tr>
-				</table>
-				<?php self::render_app_passwords_blocker( '' ); ?>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<?php self::nonce_field( 'ai_site_connector_test_rest' ); ?>
-					<input type="hidden" name="action" value="ai_site_connector_test_rest" />
-					<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Test REST API', 'ai-site-connector' ); ?></button></p>
-				</form>
-			</div>
-
-			<div class="asc-card">
-				<h3><?php esc_html_e( 'Recommended next steps', 'ai-site-connector' ); ?></h3>
-				<ol>
-					<li><?php esc_html_e( 'Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator).', 'ai-site-connector' ); ?></li>
-					<li><?php esc_html_e( 'Open the Credentials tab and generate an Application Password.', 'ai-site-connector' ); ?></li>
-					<li><?php esc_html_e( 'Copy the connection pack into a password manager and hand it to your AI tool.', 'ai-site-connector' ); ?></li>
-					<li><?php esc_html_e( 'Revoke the password from this page when access is no longer needed.', 'ai-site-connector' ); ?></li>
-				</ol>
-			</div>
-
-			<?php self::render_updates_card(); ?>
-		</div>
-		<?php
-	}
-
-	private static function render_updates_card() {
-		// The WordPress.org build ships without the GitHub updater (and a host may
-		// remove the file): updates then come through Dashboard → Updates.
-		if ( ! class_exists( 'AI_Site_Connector_Updater' ) ) {
-			?>
-			<div class="asc-card">
-				<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
-				<table class="asc-kv">
-					<tr>
-						<th><?php esc_html_e( 'Installed version', 'ai-site-connector' ); ?></th>
-						<td><code><?php echo esc_html( AI_SITE_CONNECTOR_VERSION ); ?></code></td>
-					</tr>
-				</table>
-				<p class="description"><?php esc_html_e( 'This copy does not include the GitHub self-updater. WordPress offers updates under Dashboard → Updates.', 'ai-site-connector' ); ?></p>
-			</div>
-			<?php
-			return;
-		}
-		// First visit with an empty cache: queue a background check rather
-		// than calling GitHub while the page renders (UX-23).
-		$queued      = AI_Site_Connector_Updater::schedule_background_check();
-		$remote      = AI_Site_Connector_Updater::cached_release();
-		$error       = AI_Site_Connector_Updater::cached_error();
-		$disabled    = AI_Site_Connector_Updater::is_disabled();
-		$prerelease  = AI_Site_Connector_Updater::include_prerelease();
-		$can_update  = current_user_can( 'update_plugins' );
-		$available   = AI_Site_Connector_Updater::update_available();
-		$rollout     = AI_Site_Connector_Updater::rollout_policy();
-		$withdrawn   = AI_Site_Connector_Updater::installed_withdrawn();
-		?>
-		<div class="asc-card">
-			<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
-			<table class="asc-kv">
-				<tr>
-					<th><?php esc_html_e( 'Installed version', 'ai-site-connector' ); ?></th>
-					<td><code><?php echo esc_html( AI_SITE_CONNECTOR_VERSION ); ?></code></td>
-				</tr>
-				<tr>
-					<th><?php esc_html_e( 'Status', 'ai-site-connector' ); ?></th>
-					<td>
-						<?php
-						if ( $disabled ) {
-							echo '<span class="asc-badge asc-warn">' . esc_html__( 'Disabled by constant', 'ai-site-connector' ) . '</span>';
-						} elseif ( $available && $remote ) {
-							echo '<span class="asc-badge asc-warn">' . sprintf(
-								/* translators: %s: new version. */
-								esc_html__( 'Update available: %s', 'ai-site-connector' ),
-								esc_html( $remote['version'] )
-							) . '</span>';
-						} elseif ( $remote ) {
-							echo '<span class="asc-badge asc-ok">' . esc_html__( 'Up to date', 'ai-site-connector' ) . '</span>';
-						} elseif ( $error ) {
-							echo '<span class="asc-badge asc-bad">' . sprintf(
-								/* translators: %s: error code. */
-								esc_html__( 'Check failed (%s)', 'ai-site-connector' ),
-								esc_html( (string) $error['error'] )
-							) . '</span>';
-						} elseif ( $queued ) {
-							echo '<span class="asc-badge">' . esc_html__( 'Checking in the background — reload in a minute, or use Check for updates now', 'ai-site-connector' ) . '</span>';
-						} else {
-							echo '<span class="asc-badge">' . esc_html__( 'Not checked yet', 'ai-site-connector' ) . '</span>';
-						}
-						?>
-					</td>
-				</tr>
-				<tr>
-					<th><?php esc_html_e( 'Source', 'ai-site-connector' ); ?></th>
-					<td>
-						<a href="<?php echo esc_url( 'https://github.com/tyhallcsu/ai-site-connector/releases' ); ?>" target="_blank" rel="noopener">github.com/tyhallcsu/ai-site-connector</a>
-						<?php if ( $prerelease ) : ?>
-							<br /><span class="asc-badge asc-warn"><?php esc_html_e( 'Pre-release channel', 'ai-site-connector' ); ?></span>
-						<?php endif; ?>
-					</td>
-				</tr>
-				<?php if ( null !== $withdrawn ) : ?>
-				<tr>
-					<th><?php esc_html_e( 'Installed release', 'ai-site-connector' ); ?></th>
-					<td>
-						<span class="asc-badge asc-bad"><?php esc_html_e( 'Withdrawn by the maintainer', 'ai-site-connector' ); ?></span>
-						<?php if ( '' !== $withdrawn ) : ?>
-							<br /><?php echo esc_html( $withdrawn ); ?>
-						<?php endif; ?>
-						<br /><span class="description"><?php esc_html_e( 'Update to a newer release, or roll back to a backup below.', 'ai-site-connector' ); ?></span>
-					</td>
-				</tr>
-				<?php endif; ?>
-				<?php if ( '' !== $rollout['pin'] || $rollout['min_age_hours'] > 0 ) : ?>
-				<tr>
-					<th><?php esc_html_e( 'Rollout', 'ai-site-connector' ); ?></th>
-					<td>
-						<?php
-						if ( '' !== $rollout['pin'] ) {
-							/* translators: %s: pinned version line, e.g. 0.15. */
-							echo esc_html( sprintf( __( 'Pinned to %s (AI_SITE_CONNECTOR_UPDATE_PIN)', 'ai-site-connector' ), $rollout['pin'] ) ) . '<br />';
-						}
-						if ( $rollout['min_age_hours'] > 0 ) {
-							/* translators: %d: hours. */
-							echo esc_html( sprintf( __( 'Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)', 'ai-site-connector' ), $rollout['min_age_hours'] ) );
-						}
-						?>
-					</td>
-				</tr>
-				<?php endif; ?>
-				<?php if ( $remote && ! empty( $remote['published_at'] ) ) : ?>
-				<tr>
-					<th><?php esc_html_e( 'Latest release', 'ai-site-connector' ); ?></th>
-					<td>
-						<?php
-						$published = strtotime( $remote['published_at'] );
-						if ( $published ) {
-							echo esc_html( self::format_local_time( $published, true ) );
-						}
-						?>
-						<?php if ( ! empty( $remote['html_url'] ) ) : ?>
-							 — <a href="<?php echo esc_url( $remote['html_url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'release notes', 'ai-site-connector' ); ?></a>
-						<?php endif; ?>
-					</td>
-				</tr>
-				<?php endif; ?>
-			</table>
-
-			<?php if ( ! $disabled && $can_update ) : ?>
-				<div class="asc-updates-actions">
-					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-						<?php self::nonce_field( 'ai_site_connector_check_updates', '_wpnonce' ); ?>
-						<input type="hidden" name="action" value="ai_site_connector_check_updates" />
-						<button type="submit" class="button button-secondary"><?php esc_html_e( 'Check for updates now', 'ai-site-connector' ); ?></button>
-					</form>
-					<?php if ( $available ) : ?>
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-							<?php self::nonce_field( 'ai_site_connector_run_update', '_wpnonce' ); ?>
-							<input type="hidden" name="action" value="ai_site_connector_run_update" />
-							<button type="submit" class="button button-primary"><?php
-								/* translators: %s: new version. */
-								echo esc_html( sprintf( __( 'Update now to %s', 'ai-site-connector' ), $remote['version'] ) );
-							?></button>
-						</form>
-					<?php endif; ?>
-				</div>
-				<?php $backups = class_exists( 'AI_Site_Connector_Backup_Manager' ) ? AI_Site_Connector_Backup_Manager::available_backups() : array(); ?>
-				<?php if ( ! empty( $backups ) ) : ?>
-					<details class="asc-rollback">
-						<summary><?php
-							printf(
-								/* translators: %d: number of backups. */
-								esc_html( _n( '%d backup available for rollback', '%d backups available for rollback', count( $backups ), 'ai-site-connector' ) ),
-								(int) count( $backups )
-							);
-						?></summary>
-						<p class="description"><?php esc_html_e( 'A snapshot of the previous plugin folder is kept after each update. Click below to swap a backup back in. The plugin is deactivated and reactivated automatically.', 'ai-site-connector' ); ?></p>
-						<?php foreach ( $backups as $bk ) : ?>
-							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-rollback-row" data-asc-confirm="<?php
-								/* translators: %s: version. */
-								echo esc_attr( sprintf( __( 'Rollback to v%s now? The plugin will be deactivated and reactivated.', 'ai-site-connector' ), $bk['version'] ) );
-							?>">
-								<?php self::nonce_field( 'ai_site_connector_rollback', '_wpnonce' ); ?>
-								<input type="hidden" name="action" value="ai_site_connector_rollback" />
-								<input type="hidden" name="to_version" value="<?php echo esc_attr( $bk['version'] ); ?>" />
-								<button type="submit" class="button button-secondary"><?php
-									/* translators: 1: version, 2: relative time. */
-									echo esc_html( sprintf( __( 'Rollback to v%1$s (saved %2$s ago)', 'ai-site-connector' ),
-										$bk['version'],
-										human_time_diff( $bk['modified'], time() )
-									) );
-								?></button>
-							</form>
-						<?php endforeach; ?>
-					</details>
-				<?php endif; ?>
-			<?php elseif ( $disabled ) : ?>
-				<p class="description"><?php
-					printf(
-						/* translators: %s: constant name. */
-						esc_html__( 'Self-update is disabled by the %s constant in wp-config.php.', 'ai-site-connector' ),
-						'<code>AI_SITE_CONNECTOR_UPDATE_DISABLE</code>'
-					);
-				?></p>
-			<?php else : ?>
-				<p class="description"><?php esc_html_e( 'You do not have the update_plugins capability — only super admins / admins can update plugins.', 'ai-site-connector' ); ?></p>
-			<?php endif; ?>
-		</div>
-		<?php
 	}
 
 	private static function render_wizard() {

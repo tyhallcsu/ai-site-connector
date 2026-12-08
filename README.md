@@ -189,6 +189,12 @@ Or via WP-CLI:
 wp ai-connector generate-password --username=ai-agent --format=json
 ```
 
+`--scopes` takes comma-separated `METHOD:/route` entries, or `preset:mcp_all_tools` for the **MCP (all tools)** preset (the MCP endpoint plus every route its tools call; never `DELETE`, users or settings). An unknown preset is refused and no password is created:
+
+```bash
+wp ai-connector generate-password --username=ai-agent --scopes=preset:mcp_all_tools --format=json
+```
+
 ## Health check / self-test (for CI, Ansible, cron)
 
 ```bash

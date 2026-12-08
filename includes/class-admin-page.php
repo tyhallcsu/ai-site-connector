@@ -467,6 +467,21 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
+	 * "preset:<id>" values of the multi-scope presets, for error messages.
+	 *
+	 * @return string[]
+	 */
+	public static function multi_scope_preset_ids() {
+		$ids = array();
+		foreach ( self::scope_presets() as $preset ) {
+			if ( is_array( $preset ) && ! empty( $preset['id'] ) && ! empty( $preset['scopes'] ) ) {
+				$ids[] = 'preset:' . sanitize_key( (string) $preset['id'] );
+			}
+		}
+		return $ids;
+	}
+
+	/**
 	 * Parse the scope checkbox/textarea input from the Credentials form.
 	 *
 	 * Accepts either an array of strings shaped like "METHOD:/route" (from
@@ -475,10 +490,13 @@ class AI_Site_Connector_Admin_Page {
 	 * an error rather than being dropped, since dropping the only checked
 	 * box would leave the password unrestricted.
 	 *
+	 * Also parses `wp ai-connector generate-password --scopes`, so the
+	 * form and WP-CLI share one preset definition.
+	 *
 	 * @param array|string $raw
 	 * @return array|WP_Error Array of { method, route } scope entries; empty = no restriction.
 	 */
-	private static function parse_scopes_input( $raw ) {
+	public static function parse_scopes_input( $raw ) {
 		$out = array();
 		if ( is_string( $raw ) ) {
 			$decoded = json_decode( $raw, true );

@@ -102,12 +102,25 @@ class AI_Site_Connector_CLI {
 	 * [--name=<name>]
 	 * : App password name; default: "Claude AI Connector - <host> - <date>".
 	 *
+	 * [--scopes=<scopes>]
+	 * : Comma-separated route scopes: METHOD:/route (a trailing * matches a
+	 * prefix) or /route for any method. preset:mcp_all_tools adds the
+	 * "MCP (all tools)" preset: the MCP endpoint plus every route its tools
+	 * call (never DELETE, users or settings). Omit for no restriction.
+	 *
+	 * [--ip-allowlist=<cidrs>]
+	 * : Comma-separated IPs or CIDR ranges allowed to use the password.
+	 *
+	 * [--expires=<when>]
+	 * : Future date/time after which the password is refused.
+	 *
 	 * [--format=<format>]
 	 * : json|table|yaml. Default: table.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *   wp ai-connector generate-password --username=ai-agent
+	 *   wp ai-connector generate-password --username=ai-agent --scopes=preset:mcp_all_tools --format=json
 	 */
 	public function generate_password( $args, $assoc ) {
 		$username = isset( $assoc['username'] ) ? $assoc['username'] : '';
@@ -126,19 +139,14 @@ class AI_Site_Connector_CLI {
 				WP_CLI::error( '--expires must parse to a future date/time.' );
 			}
 		}
+		// Same parser as the Credentials form, so "preset:<id>" expands to
+		// the preset's stored scopes (SEC-24) and an unknown preset refuses
+		// to mint an unrestricted password.
 		$scopes = array();
 		if ( ! empty( $assoc['scopes'] ) ) {
-			foreach ( explode( ',', (string) $assoc['scopes'] ) as $entry ) {
-				$entry = trim( $entry );
-				if ( '' === $entry ) {
-					continue;
-				}
-				if ( false !== strpos( $entry, ':' ) ) {
-					list( $m, $r ) = explode( ':', $entry, 2 );
-					$scopes[] = array( 'method' => strtoupper( trim( $m ) ), 'route' => '/' . ltrim( trim( $r ), '/' ) );
-				} else {
-					$scopes[] = array( 'method' => '*', 'route' => '/' . ltrim( $entry, '/' ) );
-				}
+			$scopes = AI_Site_Connector_Admin_Page::parse_scopes_input( explode( ',', (string) $assoc['scopes'] ) );
+			if ( is_wp_error( $scopes ) ) {
+				WP_CLI::error( sprintf( '--scopes: unknown scope preset. Known presets: %s. No Application Password was created.', implode( ', ', AI_Site_Connector_Admin_Page::multi_scope_preset_ids() ) ) );
 			}
 		}
 		$ip_allowlist = array();

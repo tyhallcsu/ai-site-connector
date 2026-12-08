@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T07:15:49+00:00\n"
+"POT-Creation-Date: 2026-12-08T08:18:20+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -323,6 +323,36 @@ msgid "Copied to the clipboard."
 msgstr ""
 
 msgid "Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac)."
+msgstr ""
+
+#. translators: %s: path parameter name.
+#, php-format
+msgid "Enter a value for the path parameter \"%s\" first."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — running…"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route, 3: HTTP status code.
+#, php-format
+msgid "%1$s %2$s — HTTP %3$s"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — error"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — network error"
 msgstr ""
 
 msgid "Open Wordfence options"
@@ -680,7 +710,18 @@ msgstr ""
 msgid "Username"
 msgstr ""
 
+msgid "Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @."
+msgstr ""
+
 msgid "Email"
+msgstr ""
+
+msgid "Required: WordPress gives every user a unique email. It receives the expiry reminders for this user's Application Passwords and any password-reset email, so use an inbox you read."
+msgstr ""
+
+#. translators: %s: example email address.
+#, php-format
+msgid "A tagged copy of your own address, such as %s, usually works."
 msgstr ""
 
 msgid "Display name"
@@ -1013,16 +1054,6 @@ msgstr ""
 msgid "Response"
 msgstr ""
 
-#. translators: %s: path parameter name.
-#, php-format
-msgid "Enter a value for the path parameter \"%s\" first."
-msgstr ""
-
-#. translators: 1: HTTP method, 2: REST route.
-#, php-format
-msgid "Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content."
-msgstr ""
-
 msgid "Webhook forwarder"
 msgstr ""
 
@@ -1293,6 +1324,51 @@ msgstr ""
 msgid "Next »"
 msgstr ""
 
+msgid "Setup Wizard: create a dedicated AI user (role: AI Site Operator)."
+msgstr ""
+
+msgid "Credentials: generate an Application Password and check that the pre-flight shows verified."
+msgstr ""
+
+msgid "Ask the agent to call the health tool; Connection Test then shows the last successful request."
+msgstr ""
+
+msgid "Claude Desktop"
+msgstr ""
+
+msgid "Copy the \"Claude Desktop (MCP)\" snippet into claude_desktop_config.json (Settings → Developer → Edit Config)."
+msgstr ""
+
+msgid "Install Node 18 or later, then fully quit and reopen Claude Desktop."
+msgstr ""
+
+msgid "Claude Code"
+msgstr ""
+
+msgid "Run the \"Claude Code (CLI)\" command once in a terminal."
+msgstr ""
+
+msgid "Check the server with \"claude mcp list\", or /mcp inside Claude Code."
+msgstr ""
+
+msgid "Cursor / VS Code"
+msgstr ""
+
+msgid "Save the \"Cursor / VS Code (MCP)\" snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global)."
+msgstr ""
+
+msgid "Enable the server under Settings → MCP and reload the window."
+msgstr ""
+
+msgid "Codex, scripts and automation tools"
+msgstr ""
+
+msgid "Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab."
+msgstr ""
+
+msgid "Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS."
+msgstr ""
+
 msgid "README"
 msgstr ""
 
@@ -1311,7 +1387,18 @@ msgstr ""
 msgid "WordPress core: Application Passwords integration guide"
 msgstr ""
 
+msgid "Quick start"
+msgstr ""
+
+msgid "Pick your AI client. Every step happens on this page except the last one in the client."
+msgstr ""
+
 msgid "Documentation"
+msgstr ""
+
+#. translators: %s: installed plugin version.
+#, php-format
+msgid "Links open the documentation for the installed version (%s) on GitHub, in English."
 msgstr ""
 
 msgid "Application Passwords available"
@@ -1515,6 +1602,27 @@ msgstr ""
 #. translators: 1: items exported, 2: total attachments, 3: bytes exported, 4: attachment ID to resume after.
 #, php-format
 msgid "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
+msgstr ""
+
+msgid "The signed-in user"
+msgstr ""
+
+msgid "Posts: list or create"
+msgstr ""
+
+msgid "Pages: list or create"
+msgstr ""
+
+msgid "Media library: list or upload"
+msgstr ""
+
+msgid "Categories: list or create"
+msgstr ""
+
+msgid "Tags: list or create"
+msgstr ""
+
+msgid "Site settings: read or update"
 msgstr ""
 
 msgid "Invalid route."
@@ -2270,6 +2378,9 @@ msgstr ""
 msgid "AI Site Connector scheduled events"
 msgstr ""
 
+msgid "AI Site Connector rollback snapshots"
+msgstr ""
+
 msgid "AI Site Connector authentication is available"
 msgstr ""
 
@@ -2295,6 +2406,29 @@ msgid "AI Site Connector scheduled events are healthy"
 msgstr ""
 
 msgid "AI Site Connector scheduled events need attention"
+msgstr ""
+
+msgid "AI Site Connector rollback snapshots could not be checked"
+msgstr ""
+
+msgid "The snapshot store could not be read. Content updates may fail until the database error is fixed."
+msgstr ""
+
+#. translators: 1: snapshots stored, 2: site limit, 3: stuck recovery snapshots.
+#, php-format
+msgid "%1$d of %2$d rollback snapshot slots are in use; %3$d are stuck recovery records from interrupted updates or failed rollbacks."
+msgstr ""
+
+msgid "AI Site Connector rollback snapshots have room"
+msgstr ""
+
+msgid "AI Site Connector rollback snapshots are nearly full"
+msgstr ""
+
+msgid "AI Site Connector has stuck rollback snapshots"
+msgstr ""
+
+msgid "When every slot is used, all content updates fail. Completed snapshots expire after 30 days; stuck ones never do. Roll the affected posts back, or review and discard stuck records with: wp ai-connector stuck-snapshots --user=admin"
 msgstr ""
 
 msgid "Open connector diagnostics"
@@ -2576,7 +2710,9 @@ msgstr ""
 msgid "A valid email address is required."
 msgstr ""
 
-msgid "A user with that username already exists. Use the \"select existing user\" option instead."
+#. translators: 1: requested username, 2: a free alternative.
+#, php-format
+msgid "A user named \"%1$s\" already exists. Choose another username (for example \"%2$s\"), or generate an Application Password for the existing user on the Credentials tab."
 msgstr ""
 
 msgid "A user with that email address already exists."

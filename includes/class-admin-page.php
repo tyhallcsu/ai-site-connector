@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/admin/class-admin-docs.php';
 require_once __DIR__ . '/admin/class-admin-api.php';
+require_once __DIR__ . '/admin/class-admin-permissions.php';
 
 class AI_Site_Connector_Admin_Page {
 
@@ -148,7 +149,7 @@ class AI_Site_Connector_Admin_Page {
 	 * @param string $action Nonce action.
 	 * @param string $name   Request field name.
 	 */
-	private static function nonce_field( $action = self::NONCE_ACTION, $name = self::NONCE_FIELD ) {
+	public static function nonce_field( $action = self::NONCE_ACTION, $name = self::NONCE_FIELD ) {
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( wp_create_nonce( $action ) ) );
 		wp_referer_field();
 	}
@@ -1113,7 +1114,7 @@ class AI_Site_Connector_Admin_Page {
 					self::render_credentials();
 					break;
 				case 'permissions':
-					self::render_permissions();
+					AI_Site_Connector_Admin_Permissions::render_permissions();
 					break;
 				case 'audit':
 					self::render_audit();
@@ -2740,70 +2741,6 @@ Probe the connection first by calling: GET <?php echo esc_html( $base ); ?>/tool
 
 Do not commit the Application Password to git.</pre>
 			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
-		</div>
-		<?php
-	}
-
-	/**
-	 * Permissions tab — checkbox grid for the tool whitelist and read-only toggle.
-	 */
-	private static function render_permissions() {
-		$perms     = AI_Site_Connector_Permissions::get_all();
-		$read_only = AI_Site_Connector_Permissions::is_read_only();
-		?>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Tool whitelist', 'ai-site-connector' ); ?></h2>
-			<p class="description">
-				<?php esc_html_e( 'Each tool consults this list BEFORE executing. WP capability checks still apply on top — disabling a tool here cannot grant access, only deny it.', 'ai-site-connector' ); ?>
-			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field( 'ai_site_connector_save_permissions' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_save_permissions" />
-				<p>
-					<label>
-						<input type="checkbox" name="ai_site_connector_read_only_mode" value="1" <?php checked( $read_only ); ?> />
-						<strong><?php esc_html_e( 'Global read-only mode', 'ai-site-connector' ); ?></strong> —
-						<?php esc_html_e( 'when on, every non-read tool is denied regardless of the per-tool settings below.', 'ai-site-connector' ); ?>
-					</label>
-				</p>
-				<p>
-					<label>
-						<input type="checkbox" name="ai_site_connector_switches_cover_core" value="1" <?php checked( AI_Site_Connector_Permissions::switches_cover_core() ); ?> />
-						<strong><?php esc_html_e( 'Apply the disable switch and read-only mode to AI credentials everywhere', 'ai-site-connector' ); ?></strong> —
-						<?php esc_html_e( 'Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused.', 'ai-site-connector' ); ?>
-					</label>
-				</p>
-				<table class="widefat striped">
-					<thead>
-						<tr>
-							<th><?php esc_html_e( 'Enabled', 'ai-site-connector' ); ?></th>
-							<th><?php esc_html_e( 'Tool', 'ai-site-connector' ); ?></th>
-							<th><?php esc_html_e( 'Category', 'ai-site-connector' ); ?></th>
-							<th><?php esc_html_e( 'WP capability required', 'ai-site-connector' ); ?></th>
-							<th><?php esc_html_e( 'Default', 'ai-site-connector' ); ?></th>
-						</tr>
-					</thead>
-					<tbody>
-						<?php foreach ( $perms as $key => $row ) : ?>
-							<tr>
-								<td><input type="checkbox" id="asc-perm-<?php echo esc_attr( $key ); ?>" name="ai_site_connector_perms[<?php echo esc_attr( $key ); ?>]" value="1" aria-describedby="asc-perm-desc-<?php echo esc_attr( $key ); ?>" <?php checked( $row['enabled'] ); ?> <?php disabled( ! empty( $row['reserved'] ) ); ?> /></td>
-								<td>
-									<label for="asc-perm-<?php echo esc_attr( $key ); ?>"><strong><?php echo esc_html( $row['label'] ); ?></strong></label> <code><?php echo esc_html( $key ); ?></code>
-									<?php if ( ! empty( $row['reserved'] ) ) : ?>
-										<span class="asc-badge asc-na asc-perm-reserved"><?php esc_html_e( 'Reserved, not used yet', 'ai-site-connector' ); ?></span>
-									<?php endif; ?>
-									<br>
-									<span class="description" id="asc-perm-desc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $row['description'] ); ?></span>
-								</td>
-								<td><code><?php echo esc_html( $row['category'] ); ?></code></td>
-								<td><code><?php echo esc_html( $row['wp_cap'] ); ?></code></td>
-								<td><?php echo $row['default'] ? esc_html__( 'on', 'ai-site-connector' ) : esc_html__( 'off', 'ai-site-connector' ); ?></td>
-							</tr>
-						<?php endforeach; ?>
-					</tbody>
-				</table>
-				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save permissions', 'ai-site-connector' ); ?></button></p>
-			</form>
 		</div>
 		<?php
 	}

@@ -11,7 +11,10 @@
  *           of the plugin.
  *
  * Supported MCP methods: `initialize`, `tools/list`, `tools/call`,
- * `resources/list`, `resources/templates/list`, `resources/read`, `ping`.
+ * `resources/list`, `resources/templates/list`, `resources/read`,
+ * `prompts/list`, `prompts/get` (FEAT-12, includes/mcp/class-mcp-prompts.php)
+ * and `ping`. tools.listChanged is declared: see
+ * includes/mcp/class-mcp-list-changed.php (FEAT-30).
  * GET (an SSE stream) and DELETE (session termination) get 405 with
  * Allow: POST, as Streamable HTTP asks of servers without them. A request
  * whose Origin header is not this site (or an origin added with the
@@ -27,7 +30,9 @@
  * AI_Site_Connector_REST_Controller::tools_catalog() with an `mcp` key (the
  * single source of truth shared with GET /tools, API-09), plus the core
  * /wp/v2 proxies in core_tools(): wp_list_posts, wp_list_pages,
- * wp_get_post, wp_create_post and wp_update_post.
+ * wp_get_post, wp_create_post and wp_update_post, and the in-process read
+ * tools of includes/mcp/class-mcp-read-tools.php (menus, revisions, blocks,
+ * comments, users, patterns and template parts).
  *
  * Resources (FEAT-11, read-only, see resource_definitions()):
  * wp://site/manifest, wp://media/manifest and the template wp://post/{id}.
@@ -86,6 +91,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
 		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_accepted' ), 10, 3 );
+		add_filter( 'rest_pre_serve_request', array( 'AI_Site_Connector_MCP_List_Changed', 'serve' ), 11, 3 );
 		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'allow_invalid_json' ), 10, 3 );
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'add_auth_challenge' ), 10, 3 );
 	}
@@ -319,6 +325,9 @@ class AI_Site_Connector_MCP_Server {
 		if ( ! $has_id ) {
 			return self::accepted();
 		}
+		if ( class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
+			AI_Site_Connector_MCP_List_Changed::observe( $request, $method );
+		}
 
 		switch ( $method ) {
 			case 'initialize':
@@ -335,6 +344,14 @@ class AI_Site_Connector_MCP_Server {
 				return new WP_REST_Response( self::jsonrpc_result( $id, array( 'resourceTemplates' => self::resource_templates_list() ) ), 200 );
 			case 'resources/read':
 				return self::handle_resource_read( $id, $params );
+			case 'prompts/list':
+				return new WP_REST_Response( self::jsonrpc_result( $id, array( 'prompts' => AI_Site_Connector_MCP_Prompts::list_prompts() ) ), 200 );
+			case 'prompts/get':
+				$prompt = AI_Site_Connector_MCP_Prompts::get_prompt( isset( $params['name'] ) ? $params['name'] : null, isset( $params['arguments'] ) ? $params['arguments'] : array() );
+				if ( is_wp_error( $prompt ) ) {
+					return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, $prompt->get_error_message(), $prompt->get_error_data() ), 200 );
+				}
+				return new WP_REST_Response( self::jsonrpc_result( $id, $prompt ), 200 );
 			default:
 				return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_METHOD_NF, 'Method not found: ' . $method ), 200 );
 		}
@@ -371,11 +388,13 @@ class AI_Site_Connector_MCP_Server {
 				'version' => defined( 'AI_SITE_CONNECTOR_VERSION' ) ? AI_SITE_CONNECTOR_VERSION : '0',
 			),
 			'capabilities'    => array(
-				'tools'     => array( 'listChanged' => false ),
+				// Sent on the next reply after access changes (FEAT-30).
+				'tools'     => array( 'listChanged' => true ),
 				'resources' => array(
 					'subscribe'   => false,
 					'listChanged' => false,
 				),
+				'prompts'   => array( 'listChanged' => false ),
 			),
 			'instructions'    => self::instructions(),
 		);
@@ -525,6 +544,11 @@ class AI_Site_Connector_MCP_Server {
 		$defs = array();
 		foreach ( self::core_tools() as $def ) {
 			$defs[ $def['name'] ] = $def;
+		}
+		if ( class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) ) {
+			foreach ( AI_Site_Connector_MCP_Read_Tools::definitions() as $def ) {
+				$defs[ $def['name'] ] = $def;
+			}
 		}
 		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
 			if ( empty( $tool['mcp'] ) ) {
@@ -743,6 +767,12 @@ class AI_Site_Connector_MCP_Server {
 				unset( $catalogs[ $def['catalog']['name'] ] );
 			} elseif ( isset( self::CORE_TOOL_METHODS[ $def['name'] ] ) ) {
 				$core_methods[ self::CORE_TOOL_METHODS[ $def['name'] ] ] = true;
+			}
+		}
+		if ( class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) ) {
+			// In-process read tools check these core routes themselves.
+			foreach ( AI_Site_Connector_MCP_Read_Tools::scopes() as $scope ) {
+				$add( $scope['method'], $scope['route'] );
 			}
 		}
 		foreach ( array_keys( $catalogs ) as $name ) {
@@ -1300,6 +1330,9 @@ class AI_Site_Connector_MCP_Server {
 					}
 				}
 				return self::with_review_links( self::dispatch( 'POST', self::post_type_route( $pt ) . '/' . $id, $body ) );
+		}
+		if ( empty( $def['catalog'] ) && class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) && AI_Site_Connector_MCP_Read_Tools::handles( $def['name'] ) ) {
+			return AI_Site_Connector_MCP_Read_Tools::call( $def['name'], $args );
 		}
 		if ( empty( $def['catalog'] ) ) {
 			// Unreachable: every core tool is handled above.

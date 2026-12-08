@@ -1,0 +1,1065 @@
+<?php
+/**
+ * Read-only MCP tools that answer common site-editing questions without a
+ * REST route of their own (API-25, API-27, FEAT-29):
+ *
+ * - wp_list_menus        classic navigation menus, locations and items, plus
+ *                        block-theme wp_navigation posts;
+ * - wp_list_revisions    a post's revisions and which fields each changed;
+ * - wp_get_blocks        the parse_blocks() tree of a post;
+ * - wp_list_comments     the comment moderation queue;
+ * - wp_list_users        authors (everyone with list_users);
+ * - wp_list_block_parts  synced patterns (wp_block), FSE template parts and
+ *                        templates, and registered block patterns.
+ *
+ * They run in-process rather than through rest_do_request(), so each one
+ * names the core REST route it mirrors (GET /wp/v2/menus, /wp/v2/comments,
+ * /wp/v2/users, the post type's item route, ...) and checks it against the
+ * Application Password's route scopes itself: a password scoped only to
+ * the MCP endpoint is refused, as for every other tool (SEC-24), and
+ * scopes() feeds those routes to the "MCP (all tools)" preset. Each also
+ * checks the read_content tool permission plus the WordPress capability
+ * core's own route would require (edit_theme_options, edit_post,
+ * moderate_comments, list_users), and returns no email addresses, IPs or
+ * user agents.
+ *
+ * @package AI_Site_Connector
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class AI_Site_Connector_MCP_Read_Tools {
+
+	/** Most nodes wp_get_blocks returns before it stops and sets truncated. */
+	const MAX_BLOCK_NODES = 2000;
+
+	/** Longest content / HTML string returned per item. */
+	const MAX_TEXT = 50000;
+
+	/** Most items wp_list_block_parts returns per type. */
+	const MAX_PARTS_PER_TYPE = 100;
+
+	/** wp_list_block_parts types. */
+	const PART_TYPES = array( 'wp_block', 'wp_template_part', 'wp_template', 'pattern' );
+
+	/** Comment statuses wp_list_comments accepts. */
+	const COMMENT_STATUSES = array( 'hold', 'approve', 'spam', 'trash', 'all' );
+
+	/**
+	 * Tool definitions, in the field layout of
+	 * AI_Site_Connector_MCP_Server::tool_definitions().
+	 *
+	 * @return array[]
+	 */
+	public static function definitions() {
+		$post_id  = array( 'type' => 'integer', 'minimum' => 1 );
+		$per_page = array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 100 );
+		$page     = array( 'type' => 'integer', 'minimum' => 1 );
+		$tools    = array(
+			array(
+				'name'         => 'wp_list_menus',
+				'title'        => 'List navigation menus',
+				'description'  => 'Navigation menus. Without menu_id: every classic menu (id, name, slug, item count, theme locations), the registered theme locations with the menu assigned to each, and block-theme Navigation posts (wp_navigation; read their blocks with wp_get_blocks). With menu_id: that menu\'s items as a tree (title, url, type, object, object_id, target, classes, children). Needs the edit_theme_options capability. Read-only.',
+				'input_schema' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'menu_id' => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'description' => 'Classic menu term id from the list.',
+						),
+					),
+					'additionalProperties' => false,
+				),
+				'output'       => 'object',
+			),
+			array(
+				'name'         => 'wp_list_revisions',
+				'title'        => 'List post revisions',
+				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page (1-50, default 10), include_content (adds each revision\'s raw title, excerpt and content; large). Needs permission to edit the post. Read-only; restore with wp_update_content.',
+				'input_schema' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'post_id'         => $post_id,
+						'per_page'        => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+						'include_content' => array( 'type' => 'boolean' ),
+					),
+					'required'             => array( 'post_id' ),
+					'additionalProperties' => false,
+				),
+				'output'       => 'object',
+			),
+			array(
+				'name'         => 'wp_get_blocks',
+				'title'        => 'Get block tree',
+				'description'  => 'The block tree of one post, page, synced pattern (wp_block), Navigation or template part, from parse_blocks(): name, attrs, path (e.g. "2.0" = first inner block of the third block) and inner blocks; core/block references carry ref (the wp_block id). Also block_counts per block name. Required: post_id. Optional: include_html (adds each block\'s own HTML), max_depth (1-20, default 10). Classic (non-block) content comes back as one core/freeform block. Needs permission to edit the post. Read-only; edit the markup with wp_update_content.',
+				'input_schema' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'post_id'      => $post_id,
+						'include_html' => array( 'type' => 'boolean' ),
+						'max_depth'    => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 20 ),
+					),
+					'required'             => array( 'post_id' ),
+					'additionalProperties' => false,
+				),
+				'output'       => 'object',
+			),
+			array(
+				'name'         => 'wp_list_comments',
+				'title'        => 'List comments',
+				'description'  => 'Comments for moderation, newest first. Optional: status (hold = the moderation queue, the default; approve, spam, trash or all), post_id, search, per_page (1-100, default 20), page. Each item: id, post_id, post_title, parent, status, type, date_gmt, author_name, author_url, user_id, content and link; never email addresses or IPs. The second text block gives pagination. Needs the moderate_comments capability. Read-only.',
+				'input_schema' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'status'   => array(
+							'type' => 'string',
+							'enum' => self::COMMENT_STATUSES,
+						),
+						'post_id'  => $post_id,
+						'search'   => array( 'type' => 'string' ),
+						'per_page' => $per_page,
+						'page'     => $page,
+					),
+					'additionalProperties' => false,
+				),
+				'output'       => 'paged',
+			),
+			array(
+				'name'         => 'wp_list_users',
+				'title'        => 'List users and authors',
+				'description'  => 'Users for author attribution: id, name (display name), slug, url (author archive) and post_count; roles too with the list_users capability. Without list_users only authors with published posts are listed (as public author archives show them) and role is refused. Optional: search (name, slug), role, has_published_posts (default false with list_users), per_page (1-100, default 20), page. Never returns email addresses. The second text block gives pagination. Read-only.',
+				'input_schema' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'search'              => array( 'type' => 'string' ),
+						'role'                => array( 'type' => 'string' ),
+						'has_published_posts' => array( 'type' => 'boolean' ),
+						'per_page'            => $per_page,
+						'page'                => $page,
+					),
+					'additionalProperties' => false,
+				),
+				'output'       => 'paged',
+			),
+			array(
+				'name'         => 'wp_list_block_parts',
+				'title'        => 'List patterns and template parts',
+				'description'  => 'Where shared content lives: synced patterns / reusable blocks (wp_block: id, title, sync_status; referenced in content as <!-- wp:block {"ref":id} /-->), block-theme template parts (header, footer, ...: id like theme//slug, area, source theme|custom, wp_id once customised) and templates (wp_template), and registered block patterns (pattern: name, categories). Optional: type (one of wp_block, wp_template_part, wp_template, pattern; default all), search (title/slug), include_content (adds the block markup). At most 100 per type. Templates and template parts need edit_theme_options; wp_block needs edit_posts. Read the blocks of a wp_block or customised part with wp_get_blocks (post_id = id or wp_id). Read-only.',
+				'input_schema' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'type'            => array(
+							'type' => 'string',
+							'enum' => self::PART_TYPES,
+						),
+						'search'          => array( 'type' => 'string' ),
+						'include_content' => array( 'type' => 'boolean' ),
+					),
+					'additionalProperties' => false,
+				),
+				'output'       => 'object',
+			),
+		);
+		foreach ( $tools as &$tool ) {
+			$tool['read_only']   = true;
+			$tool['destructive'] = false;
+			$tool['permission']  = AI_Site_Connector_Permissions::TOOL_READ_CONTENT;
+			$tool['catalog']     = null;
+			$tool['path_args']   = array();
+		}
+		unset( $tool );
+		return $tools;
+	}
+
+	/**
+	 * Route scopes these tools check that the post type routes of
+	 * AI_Site_Connector_MCP_Server::dispatched_scopes() do not already
+	 * cover. wp_list_users is the exact collection route, so the preset
+	 * still does not reach /wp/v2/users/me or a single user.
+	 *
+	 * @return array<int, array{method:string, route:string}>
+	 */
+	public static function scopes() {
+		$out = array();
+		foreach ( array( '/wp/v2/menus', '/wp/v2/comments', '/wp/v2/users', '/wp/v2/block-patterns/patterns' ) as $route ) {
+			$out[] = array(
+				'method' => 'GET',
+				'route'  => $route,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a tool name is one of these tools.
+	 *
+	 * @param string $name Tool name.
+	 * @return bool
+	 */
+	public static function handles( $name ) {
+		return in_array( $name, array_column( self::definitions(), 'name' ), true );
+	}
+
+	/**
+	 * Run a tool. Arguments were validated against its inputSchema.
+	 *
+	 * @param string $name Tool name.
+	 * @param array  $args Arguments.
+	 * @return mixed
+	 * @throws AI_Site_Connector_MCP_Tool_Error When refused or invalid.
+	 */
+	public static function call( $name, array $args ) {
+		$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+		if ( is_wp_error( $gate ) ) {
+			$data = $gate->get_error_data();
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw self::error( 403, $gate->get_error_code(), $gate->get_error_message(), array( 'reason' => is_array( $data ) && isset( $data['reason'] ) ? (string) $data['reason'] : '' ) );
+		}
+		switch ( $name ) {
+			case 'wp_list_menus':
+				return self::list_menus( $args );
+			case 'wp_list_revisions':
+				return self::list_revisions( $args );
+			case 'wp_get_blocks':
+				return self::get_blocks( $args );
+			case 'wp_list_comments':
+				return self::list_comments( $args );
+			case 'wp_list_users':
+				return self::list_users( $args );
+			case 'wp_list_block_parts':
+				return self::list_block_parts( $args );
+		}
+		throw self::error( 400, 'asc_unknown_tool', 'Unknown tool: ' . sanitize_key( $name ) );
+	}
+
+	// --- API-25: menus ---------------------------------------------------
+
+	/**
+	 * @param array $args Arguments.
+	 * @return array
+	 */
+	private static function list_menus( array $args ) {
+		self::require_scope( '/wp/v2/menus' );
+		self::require_cap( 'edit_theme_options', 'Listing navigation menus needs the edit_theme_options capability.' );
+		$assigned = (array) get_nav_menu_locations();
+		$by_menu  = array();
+		foreach ( $assigned as $location => $menu_id ) {
+			$by_menu[ (int) $menu_id ][] = (string) $location;
+		}
+		if ( ! empty( $args['menu_id'] ) ) {
+			$menu = wp_get_nav_menu_object( (int) $args['menu_id'] );
+			if ( ! $menu ) {
+				throw self::error( 404, 'asc_menu_not_found', 'No navigation menu with that id.' );
+			}
+			$items = wp_get_nav_menu_items( $menu->term_id, array( 'update_post_term_cache' => false ) );
+			return array(
+				'menu'  => self::menu_row( $menu, $by_menu ),
+				'items' => self::menu_tree( is_array( $items ) ? $items : array() ),
+			);
+		}
+		$menus = array();
+		foreach ( wp_get_nav_menus() as $menu ) {
+			$menus[] = self::menu_row( $menu, $by_menu );
+		}
+		$locations = array();
+		foreach ( (array) get_registered_nav_menus() as $location => $description ) {
+			$locations[] = array(
+				'location'    => (string) $location,
+				'description' => (string) $description,
+				'menu_id'     => isset( $assigned[ $location ] ) && $assigned[ $location ] ? (int) $assigned[ $location ] : null,
+			);
+		}
+		$navigation = array();
+		if ( post_type_exists( 'wp_navigation' ) ) {
+			$posts = get_posts(
+				array(
+					'post_type'        => 'wp_navigation',
+					'post_status'      => array( 'publish', 'draft' ),
+					'numberposts'      => 100,
+					'orderby'          => 'ID',
+					'order'            => 'ASC',
+					'suppress_filters' => false,
+				)
+			);
+			foreach ( $posts as $post ) {
+				$navigation[] = array(
+					'id'     => (int) $post->ID,
+					'title'  => (string) $post->post_title,
+					'status' => (string) $post->post_status,
+				);
+			}
+		}
+		return array(
+			'menus'      => $menus,
+			'locations'  => $locations,
+			'navigation' => $navigation,
+		);
+	}
+
+	/**
+	 * @param object $menu    Menu term.
+	 * @param array  $by_menu Menu id => location slugs.
+	 * @return array
+	 */
+	private static function menu_row( $menu, array $by_menu ) {
+		$id = (int) $menu->term_id;
+		return array(
+			'id'        => $id,
+			'name'      => (string) $menu->name,
+			'slug'      => (string) $menu->slug,
+			'count'     => isset( $menu->count ) ? (int) $menu->count : 0,
+			'locations' => isset( $by_menu[ $id ] ) ? $by_menu[ $id ] : array(),
+		);
+	}
+
+	/**
+	 * Nest flat menu items under their menu_item_parent. Items whose parent
+	 * is missing stay at the top level, so none are lost.
+	 *
+	 * @param array $items wp_get_nav_menu_items() result.
+	 * @return array[]
+	 */
+	public static function menu_tree( array $items ) {
+		$nodes = array();
+		$order = array();
+		foreach ( $items as $item ) {
+			if ( ! is_object( $item ) || empty( $item->ID ) ) {
+				continue;
+			}
+			$id           = (int) $item->ID;
+			$nodes[ $id ] = array(
+				'id'        => $id,
+				'title'     => isset( $item->title ) ? (string) $item->title : '',
+				'url'       => isset( $item->url ) ? (string) $item->url : '',
+				'type'      => isset( $item->type ) ? (string) $item->type : '',
+				'object'    => isset( $item->object ) ? (string) $item->object : '',
+				'object_id' => isset( $item->object_id ) ? (int) $item->object_id : 0,
+				'target'    => isset( $item->target ) ? (string) $item->target : '',
+				'classes'   => isset( $item->classes ) ? array_values( array_filter( array_map( 'strval', (array) $item->classes ) ) ) : array(),
+				'parent'    => isset( $item->menu_item_parent ) ? (int) $item->menu_item_parent : 0,
+				'children'  => array(),
+			);
+			$order[]      = $id;
+		}
+		$kids  = array();
+		$roots = array();
+		foreach ( $order as $id ) {
+			$parent = $nodes[ $id ]['parent'];
+			if ( $parent && $parent !== $id && isset( $nodes[ $parent ] ) ) {
+				$kids[ $parent ][] = $id;
+			} else {
+				$roots[] = $id;
+			}
+		}
+		$seen = array();
+		$tree = self::menu_branch( $roots, $nodes, $kids, $seen );
+		// Items caught in a parent cycle never hang off a root: keep them on top.
+		$rest = array_values( array_diff( $order, array_keys( $seen ) ) );
+		return array_merge( $tree, self::menu_branch( $rest, $nodes, $kids, $seen ) );
+	}
+
+	/**
+	 * @param int[]   $ids   Item ids at this level.
+	 * @param array[] $nodes Id => node.
+	 * @param array   $kids  Parent id => child ids.
+	 * @param array   $seen  Ids already placed (by reference).
+	 * @return array[]
+	 */
+	private static function menu_branch( array $ids, array $nodes, array $kids, array &$seen ) {
+		$out = array();
+		foreach ( $ids as $id ) {
+			if ( isset( $seen[ $id ] ) ) {
+				continue;
+			}
+			$seen[ $id ] = true;
+			$node        = $nodes[ $id ];
+			unset( $node['parent'] );
+			$node['children'] = isset( $kids[ $id ] ) ? self::menu_branch( $kids[ $id ], $nodes, $kids, $seen ) : array();
+			$out[]            = $node;
+		}
+		return $out;
+	}
+
+	// --- API-25: revisions -----------------------------------------------
+
+	/**
+	 * @param array $args Arguments.
+	 * @return array
+	 */
+	private static function list_revisions( array $args ) {
+		$post     = self::editable_post( (int) $args['post_id'], '/revisions' );
+		$per_page = isset( $args['per_page'] ) ? max( 1, min( 50, (int) $args['per_page'] ) ) : 10;
+		$with     = ! empty( $args['include_content'] ) && in_array( $args['include_content'], array( true, 'true', '1', 1 ), true );
+		$all_ids  = wp_get_post_revisions(
+			$post->ID,
+			array(
+				'fields'      => 'ids',
+				'numberposts' => -1,
+			)
+		);
+		// One extra revision, so the oldest one on this page can be compared too.
+		$revisions = array_values(
+			wp_get_post_revisions(
+				$post->ID,
+				array(
+					'posts_per_page' => $per_page + 1,
+					'order'          => 'DESC',
+					'orderby'        => 'date ID',
+				)
+			)
+		);
+		$total     = count( $all_ids );
+		return array(
+			'post_id'      => (int) $post->ID,
+			'post_type'    => (string) $post->post_type,
+			'modified_gmt' => (string) $post->post_modified_gmt,
+			'enabled'      => (bool) wp_revisions_enabled( $post ),
+			'total'        => $total,
+			'revisions'    => self::revision_rows( $revisions, $per_page, $with ),
+		);
+	}
+
+	/**
+	 * Revision rows, newest first, each with the fields that differ from the
+	 * next older revision (null when that one is not in $revisions).
+	 *
+	 * @param array $revisions    Revision posts, newest first (up to $limit + 1).
+	 * @param int   $limit        Rows to return.
+	 * @param bool  $with_content Include raw title/excerpt/content.
+	 * @return array[]
+	 */
+	public static function revision_rows( array $revisions, $limit, $with_content ) {
+		$rows   = array();
+		$fields = array(
+			'title'   => 'post_title',
+			'content' => 'post_content',
+			'excerpt' => 'post_excerpt',
+		);
+		foreach ( array_slice( $revisions, 0, $limit ) as $i => $rev ) {
+			$older   = isset( $revisions[ $i + 1 ] ) ? $revisions[ $i + 1 ] : null;
+			$changed = null;
+			if ( $older ) {
+				$changed = array();
+				foreach ( $fields as $label => $field ) {
+					if ( (string) $rev->$field !== (string) $older->$field ) {
+						$changed[] = $label;
+					}
+				}
+			}
+			$author = (int) $rev->post_author;
+			$user   = $author ? get_userdata( $author ) : false;
+			$row    = array(
+				'id'          => (int) $rev->ID,
+				'date_gmt'    => (string) $rev->post_date_gmt,
+				'author'      => $author,
+				'author_name' => $user ? (string) $user->display_name : '',
+				'autosave'    => false !== strpos( (string) $rev->post_name, 'autosave' ),
+				'changed'     => $changed,
+			);
+			if ( $with_content ) {
+				$row['title']   = (string) $rev->post_title;
+				$row['excerpt'] = (string) $rev->post_excerpt;
+				$row['content'] = self::cap_text( (string) $rev->post_content );
+			}
+			$rows[] = $row;
+		}
+		return $rows;
+	}
+
+	// --- API-25: block tree ----------------------------------------------
+
+	/**
+	 * @param array $args Arguments.
+	 * @return array
+	 */
+	private static function get_blocks( array $args ) {
+		$post   = self::editable_post( (int) $args['post_id'], '' );
+		$depth  = isset( $args['max_depth'] ) ? max( 1, min( 20, (int) $args['max_depth'] ) ) : 10;
+		$html   = ! empty( $args['include_html'] ) && in_array( $args['include_html'], array( true, 'true', '1', 1 ), true );
+		$parsed = function_exists( 'parse_blocks' ) ? parse_blocks( (string) $post->post_content ) : array();
+		$out    = self::block_tree( $parsed, $depth, $html );
+		return array_merge(
+			array(
+				'post_id'      => (int) $post->ID,
+				'post_type'    => (string) $post->post_type,
+				'modified_gmt' => (string) $post->post_modified_gmt,
+				'has_blocks'   => false !== strpos( (string) $post->post_content, '<!-- wp:' ),
+			),
+			$out
+		);
+	}
+
+	/**
+	 * Shape a parse_blocks() result: whitespace between blocks dropped,
+	 * classic content named core/freeform, depth and node count capped.
+	 *
+	 * @param array $parsed       parse_blocks() output.
+	 * @param int   $max_depth    Deepest level returned (1 = top level only).
+	 * @param bool  $include_html Add each block's own innerHTML.
+	 * @return array{blocks: array, block_counts: object, total: int, truncated: bool}
+	 */
+	public static function block_tree( array $parsed, $max_depth, $include_html ) {
+		$state  = array(
+			'counts'    => array(),
+			'total'     => 0,
+			'truncated' => false,
+		);
+		$blocks = self::block_nodes( $parsed, '', 1, (int) $max_depth, (bool) $include_html, $state );
+		ksort( $state['counts'] );
+		return array(
+			'blocks'       => $blocks,
+			'block_counts' => (object) $state['counts'],
+			'total'        => (int) $state['total'],
+			'truncated'    => (bool) $state['truncated'],
+		);
+	}
+
+	/**
+	 * @param array  $parsed  Blocks at one level.
+	 * @param string $prefix  Path of the parent ('' at the top).
+	 * @param int    $depth   Level of these blocks.
+	 * @param int    $max     Deepest level returned.
+	 * @param bool   $html    Include innerHTML.
+	 * @param array  $state   Counters (by reference).
+	 * @return array[]
+	 */
+	private static function block_nodes( array $parsed, $prefix, $depth, $max, $html, array &$state ) {
+		$nodes = array();
+		$index = 0;
+		foreach ( $parsed as $block ) {
+			if ( ! is_array( $block ) ) {
+				continue;
+			}
+			$name  = isset( $block['blockName'] ) && is_string( $block['blockName'] ) ? $block['blockName'] : null;
+			$inner = isset( $block['innerHTML'] ) ? (string) $block['innerHTML'] : '';
+			if ( null === $name ) {
+				if ( '' === trim( $inner ) ) {
+					continue;
+				}
+				$name = 'core/freeform';
+			}
+			$path = '' === $prefix ? (string) $index : $prefix . '.' . $index;
+			++$index;
+			if ( $state['total'] >= self::MAX_BLOCK_NODES ) {
+				$state['truncated'] = true;
+				break;
+			}
+			++$state['total'];
+			$state['counts'][ $name ] = isset( $state['counts'][ $name ] ) ? $state['counts'][ $name ] + 1 : 1;
+			$attrs                    = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+			$node                     = array(
+				'name'  => $name,
+				'path'  => $path,
+				'attrs' => (object) $attrs,
+			);
+			if ( 'core/block' === $name && isset( $attrs['ref'] ) ) {
+				$node['ref'] = (int) $attrs['ref'];
+			}
+			if ( $html ) {
+				$node['html'] = self::cap_text( trim( $inner ) );
+			}
+			$children = isset( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ? $block['innerBlocks'] : array();
+			if ( $children ) {
+				if ( $depth < $max ) {
+					$node['inner'] = self::block_nodes( $children, $path, $depth + 1, $max, $html, $state );
+				} else {
+					$node['inner_count'] = count( $children );
+					$state['truncated']  = true;
+				}
+			}
+			$nodes[] = $node;
+		}
+		return $nodes;
+	}
+
+	// --- API-27: comments ------------------------------------------------
+
+	/**
+	 * @param array $args Arguments.
+	 * @return AI_Site_Connector_MCP_Paged_Result
+	 */
+	private static function list_comments( array $args ) {
+		self::require_scope( '/wp/v2/comments' );
+		self::require_cap( 'moderate_comments', 'Listing comments needs the moderate_comments capability.' );
+		$per_page = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 20;
+		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
+		$status   = isset( $args['status'] ) && in_array( $args['status'], self::COMMENT_STATUSES, true ) ? (string) $args['status'] : 'hold';
+		$query    = array(
+			'status'  => $status,
+			'orderby' => 'comment_date_gmt',
+			'order'   => 'DESC',
+		);
+		if ( ! empty( $args['post_id'] ) ) {
+			$query['post_id'] = (int) $args['post_id'];
+		}
+		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
+			$query['search'] = (string) $args['search'];
+		}
+		$total    = (int) get_comments( array_merge( $query, array( 'count' => true ) ) );
+		$comments = get_comments(
+			array_merge(
+				$query,
+				array(
+					'number' => $per_page,
+					'offset' => ( $page - 1 ) * $per_page,
+				)
+			)
+		);
+		$items    = array();
+		foreach ( (array) $comments as $comment ) {
+			$items[] = self::comment_row( $comment );
+		}
+		return self::paged( $items, $total, $per_page, $page );
+	}
+
+	/**
+	 * @param object $comment WP_Comment.
+	 * @return array
+	 */
+	private static function comment_row( $comment ) {
+		$post_id = (int) $comment->comment_post_ID;
+		return array(
+			'id'          => (int) $comment->comment_ID,
+			'post_id'     => $post_id,
+			'post_title'  => $post_id ? (string) get_the_title( $post_id ) : '',
+			'parent'      => (int) $comment->comment_parent,
+			'status'      => (string) wp_get_comment_status( $comment ),
+			'type'        => '' === (string) $comment->comment_type ? 'comment' : (string) $comment->comment_type,
+			'date_gmt'    => (string) $comment->comment_date_gmt,
+			'author_name' => (string) $comment->comment_author,
+			'author_url'  => (string) $comment->comment_author_url,
+			'user_id'     => (int) $comment->user_id,
+			'content'     => self::cap_text( (string) $comment->comment_content ),
+			'link'        => (string) get_comment_link( $comment ),
+		);
+	}
+
+	// --- API-27: users ---------------------------------------------------
+
+	/**
+	 * @param array $args Arguments.
+	 * @return AI_Site_Connector_MCP_Paged_Result
+	 */
+	private static function list_users( array $args ) {
+		self::require_scope( '/wp/v2/users' );
+		$full     = current_user_can( 'list_users' );
+		$per_page = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 20;
+		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
+		$query    = array(
+			'number'      => $per_page,
+			'paged'       => $page,
+			'orderby'     => 'display_name',
+			'order'       => 'ASC',
+			'count_total' => true,
+			'fields'      => 'all',
+		);
+		if ( isset( $args['role'] ) && '' !== trim( (string) $args['role'] ) ) {
+			if ( ! $full ) {
+				throw self::error( 403, 'rest_user_cannot_view', 'Filtering users by role needs the list_users capability.' );
+			}
+			$query['role'] = sanitize_key( (string) $args['role'] );
+		}
+		$published = isset( $args['has_published_posts'] ) && in_array( $args['has_published_posts'], array( true, 'true', '1', 1 ), true );
+		if ( ! $full || $published ) {
+			// Without list_users only public authors, as core's view context.
+			$query['has_published_posts'] = get_post_types( array( 'show_in_rest' => true ), 'names' );
+		}
+		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
+			$query['search']         = '*' . trim( (string) $args['search'] ) . '*';
+			$query['search_columns'] = array( 'user_login', 'user_nicename', 'display_name' );
+		}
+		$user_query = new WP_User_Query( $query );
+		$users      = (array) $user_query->get_results();
+		$ids        = array();
+		foreach ( $users as $user ) {
+			$ids[] = (int) $user->ID;
+		}
+		$counts = $ids ? count_many_users_posts( $ids, 'post', true ) : array();
+		$items  = array();
+		foreach ( $users as $user ) {
+			$row = array(
+				'id'         => (int) $user->ID,
+				'name'       => (string) $user->display_name,
+				'slug'       => (string) $user->user_nicename,
+				'url'        => (string) get_author_posts_url( (int) $user->ID, (string) $user->user_nicename ),
+				'post_count' => isset( $counts[ $user->ID ] ) ? (int) $counts[ $user->ID ] : 0,
+			);
+			if ( $full ) {
+				$row['roles'] = array_values( (array) $user->roles );
+			}
+			$items[] = $row;
+		}
+		return self::paged( $items, (int) $user_query->get_total(), $per_page, $page );
+	}
+
+	// --- FEAT-29: patterns and template parts ----------------------------
+
+	/**
+	 * @param array $args Arguments.
+	 * @return array
+	 */
+	private static function list_block_parts( array $args ) {
+		$types   = isset( $args['type'] ) && in_array( $args['type'], self::PART_TYPES, true ) ? array( (string) $args['type'] ) : self::PART_TYPES;
+		$search  = isset( $args['search'] ) ? strtolower( trim( (string) $args['search'] ) ) : '';
+		$content = ! empty( $args['include_content'] ) && in_array( $args['include_content'], array( true, 'true', '1', 1 ), true );
+		$items   = array();
+		$skipped = array();
+		$denied  = null;
+		foreach ( $types as $type ) {
+			$scope = self::scope_error( self::part_route( $type ) );
+			if ( null !== $scope ) {
+				$denied    = $scope;
+				$skipped[] = array(
+					'type'   => $type,
+					'reason' => 'not allowed by this Application Password\'s route scopes',
+				);
+				continue;
+			}
+			$reason = self::part_type_unavailable( $type );
+			if ( null !== $reason ) {
+				$skipped[] = array(
+					'type'   => $type,
+					'reason' => $reason,
+				);
+				continue;
+			}
+			switch ( $type ) {
+				case 'wp_block':
+					$rows = self::synced_patterns( $search, $content );
+					break;
+				case 'pattern':
+					$rows = self::registered_patterns( $search, $content );
+					break;
+				default:
+					$rows = self::templates( $type, $search, $content );
+			}
+			$items = array_merge( $items, $rows );
+		}
+		if ( null !== $denied && count( $skipped ) === count( $types ) ) {
+			throw $denied;
+		}
+		return array(
+			'block_theme' => function_exists( 'wp_is_block_theme' ) ? (bool) wp_is_block_theme() : false,
+			'items'       => $items,
+			'skipped'     => $skipped,
+		);
+	}
+
+	/**
+	 * The core REST route a part type mirrors, for the scope check.
+	 *
+	 * @param string $type Part type.
+	 * @return string
+	 */
+	private static function part_route( $type ) {
+		if ( 'pattern' === $type ) {
+			return '/wp/v2/block-patterns/patterns';
+		}
+		$route = self::rest_route_of( $type );
+		if ( null !== $route ) {
+			return $route;
+		}
+		$bases = array(
+			'wp_block'         => 'blocks',
+			'wp_template_part' => 'template-parts',
+			'wp_template'      => 'templates',
+		);
+		return '/wp/v2/' . ( isset( $bases[ $type ] ) ? $bases[ $type ] : $type );
+	}
+
+	/**
+	 * Why a part type cannot be listed for this caller on this site, or null.
+	 *
+	 * @param string $type Part type.
+	 * @return string|null
+	 */
+	private static function part_type_unavailable( $type ) {
+		switch ( $type ) {
+			case 'wp_block':
+				return current_user_can( 'edit_posts' ) ? null : 'needs the edit_posts capability';
+			case 'pattern':
+				if ( ! class_exists( 'WP_Block_Patterns_Registry' ) ) {
+					return 'block patterns are not supported by this WordPress version';
+				}
+				return current_user_can( 'edit_posts' ) ? null : 'needs the edit_posts capability';
+			default:
+				if ( ! function_exists( 'get_block_templates' ) ) {
+					return 'block templates need WordPress 5.9 or later';
+				}
+				return current_user_can( 'edit_theme_options' ) ? null : 'needs the edit_theme_options capability';
+		}
+	}
+
+	/**
+	 * @param string $search  Lowercase search, or ''.
+	 * @param bool   $content Include markup.
+	 * @return array[]
+	 */
+	private static function synced_patterns( $search, $content ) {
+		$query = array(
+			'post_type'        => 'wp_block',
+			'post_status'      => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+			'numberposts'      => self::MAX_PARTS_PER_TYPE,
+			'orderby'          => 'title',
+			'order'            => 'ASC',
+			'suppress_filters' => false,
+		);
+		if ( '' !== $search ) {
+			$query['s'] = $search;
+		}
+		$rows = array();
+		foreach ( get_posts( $query ) as $post ) {
+			$sync = (string) get_post_meta( $post->ID, 'wp_pattern_sync_status', true );
+			$row  = array(
+				'type'         => 'wp_block',
+				'id'           => (int) $post->ID,
+				'title'        => (string) $post->post_title,
+				'slug'         => (string) $post->post_name,
+				'status'       => (string) $post->post_status,
+				'sync_status'  => 'unsynced' === $sync ? 'unsynced' : 'synced',
+				'modified_gmt' => (string) $post->post_modified_gmt,
+			);
+			if ( $content ) {
+				$row['content'] = self::cap_text( (string) $post->post_content );
+			}
+			$rows[] = $row;
+		}
+		return $rows;
+	}
+
+	/**
+	 * @param string $type    wp_template or wp_template_part.
+	 * @param string $search  Lowercase search, or ''.
+	 * @param bool   $content Include markup.
+	 * @return array[]
+	 */
+	private static function templates( $type, $search, $content ) {
+		$rows = array();
+		foreach ( get_block_templates( array(), $type ) as $template ) {
+			$title = (string) $template->title;
+			$slug  = (string) $template->slug;
+			if ( '' !== $search && ! self::matches( $search, array( $title, $slug ) ) ) {
+				continue;
+			}
+			$row = array(
+				'type'           => $type,
+				'id'             => (string) $template->id,
+				'slug'           => $slug,
+				'title'          => $title,
+				'source'         => (string) $template->source,
+				'theme'          => (string) $template->theme,
+				'wp_id'          => ! empty( $template->wp_id ) ? (int) $template->wp_id : null,
+				'has_theme_file' => ! empty( $template->has_theme_file ),
+			);
+			if ( 'wp_template_part' === $type ) {
+				$row['area'] = isset( $template->area ) ? (string) $template->area : '';
+			}
+			if ( $content ) {
+				$row['content'] = self::cap_text( (string) $template->content );
+			}
+			$rows[] = $row;
+			if ( count( $rows ) >= self::MAX_PARTS_PER_TYPE ) {
+				break;
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * @param string $search  Lowercase search, or ''.
+	 * @param bool   $content Include markup.
+	 * @return array[]
+	 */
+	private static function registered_patterns( $search, $content ) {
+		$rows = array();
+		foreach ( (array) WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
+			if ( empty( $pattern['name'] ) ) {
+				continue;
+			}
+			$title = isset( $pattern['title'] ) ? (string) $pattern['title'] : '';
+			$name  = (string) $pattern['name'];
+			if ( '' !== $search && ! self::matches( $search, array( $title, $name ) ) ) {
+				continue;
+			}
+			$row = array(
+				'type'       => 'pattern',
+				'name'       => $name,
+				'title'      => $title,
+				'categories' => isset( $pattern['categories'] ) ? array_values( array_map( 'strval', (array) $pattern['categories'] ) ) : array(),
+			);
+			if ( $content ) {
+				$row['content'] = self::cap_text( isset( $pattern['content'] ) ? (string) $pattern['content'] : '' );
+			}
+			$rows[] = $row;
+			if ( count( $rows ) >= self::MAX_PARTS_PER_TYPE ) {
+				break;
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * Case-insensitive substring match against any haystack.
+	 *
+	 * @param string   $needle    Lowercase needle.
+	 * @param string[] $haystacks Values.
+	 * @return bool
+	 */
+	private static function matches( $needle, array $haystacks ) {
+		foreach ( $haystacks as $value ) {
+			if ( false !== strpos( strtolower( $value ), $needle ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// --- shared ----------------------------------------------------------
+
+	/**
+	 * A post the caller may edit (raw content and revisions are edit data),
+	 * of a REST-enabled post type like wp_get_post, after the scope check
+	 * of its item route plus $suffix.
+	 *
+	 * @param int    $id     Post id.
+	 * @param string $suffix Route below the item, e.g. /revisions.
+	 * @return WP_Post
+	 * @throws AI_Site_Connector_MCP_Tool_Error 404 when missing, 400 for a
+	 *         type without REST, 403 when out of scope or not editable.
+	 */
+	private static function editable_post( $id, $suffix ) {
+		$post = $id > 0 ? get_post( $id ) : null;
+		if ( ! $post instanceof WP_Post || 'revision' === $post->post_type ) {
+			throw self::error( 404, 'rest_post_invalid_id', 'Invalid post ID.' );
+		}
+		$route = self::rest_route_of( (string) $post->post_type );
+		if ( null === $route ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw self::error( 400, 'asc_unsupported_post_type', sprintf( 'Post %d is a %s, which is not registered with show_in_rest.', (int) $post->ID, (string) $post->post_type ) );
+		}
+		self::require_scope( $route . '/' . (int) $post->ID . $suffix );
+		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+			throw self::error( 403, 'rest_forbidden', 'Sorry, you are not allowed to edit this post.' );
+		}
+		return $post;
+	}
+
+	/**
+	 * REST collection route of a post type, or null when it has none.
+	 *
+	 * @param string $post_type Post type slug.
+	 * @return string|null Route such as /wp/v2/posts.
+	 */
+	private static function rest_route_of( $post_type ) {
+		$obj = get_post_type_object( $post_type );
+		if ( ! $obj || empty( $obj->show_in_rest ) ) {
+			return null;
+		}
+		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
+		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
+		return '/' . trim( (string) $namespace, '/' ) . '/' . trim( (string) $base, '/' );
+	}
+
+	/**
+	 * Refuse a route the current Application Password is not scoped to,
+	 * exactly as the REST gate would for the core route this tool mirrors.
+	 *
+	 * @param string $route Core REST route.
+	 * @throws AI_Site_Connector_MCP_Tool_Error When out of scope.
+	 */
+	private static function require_scope( $route ) {
+		$error = self::scope_error( $route );
+		if ( null !== $error ) {
+			throw $error;
+		}
+	}
+
+	/**
+	 * @param string $route Core REST route.
+	 * @return AI_Site_Connector_MCP_Tool_Error|null Error when out of scope.
+	 */
+	private static function scope_error( $route ) {
+		$ok = AI_Site_Connector_Permissions::require_route_scope( $route, 'GET' );
+		if ( ! is_wp_error( $ok ) ) {
+			return null;
+		}
+		$data = $ok->get_error_data();
+		return self::error(
+			is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 403,
+			$ok->get_error_code(),
+			$ok->get_error_message(),
+			array( 'reason' => is_array( $data ) && isset( $data['reason'] ) ? (string) $data['reason'] : '' )
+		);
+	}
+
+	/**
+	 * @param string $cap     Capability.
+	 * @param string $message Refusal message.
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the caller lacks it.
+	 */
+	private static function require_cap( $cap, $message ) {
+		if ( ! current_user_can( $cap ) ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw self::error( 403, 'rest_forbidden', $message, array( 'data' => array( 'capability' => $cap ) ) );
+		}
+	}
+
+	/**
+	 * @param array[] $items    Page items.
+	 * @param int     $total    Total matches.
+	 * @param int     $per_page Page size.
+	 * @param int     $page     Page number.
+	 * @return AI_Site_Connector_MCP_Paged_Result
+	 */
+	public static function paged( array $items, $total, $per_page, $page ) {
+		$total_pages = $per_page > 0 ? (int) ceil( $total / $per_page ) : 1;
+		return new AI_Site_Connector_MCP_Paged_Result(
+			$items,
+			array(
+				'total'       => (int) $total,
+				'total_pages' => $total_pages,
+				'per_page'    => (int) $per_page,
+				'page'        => (int) $page,
+				'has_more'    => $page < $total_pages,
+				'next_page'   => $page < $total_pages ? $page + 1 : null,
+			)
+		);
+	}
+
+	/**
+	 * @param string $text Text.
+	 * @return string At most MAX_TEXT bytes, cut on a UTF-8 boundary.
+	 */
+	private static function cap_text( $text ) {
+		if ( strlen( $text ) <= self::MAX_TEXT ) {
+			return $text;
+		}
+		return ( function_exists( 'mb_strcut' ) ? mb_strcut( $text, 0, self::MAX_TEXT, 'UTF-8' ) : substr( $text, 0, self::MAX_TEXT ) ) . '…[truncated]';
+	}
+
+	/**
+	 * @param int    $status  HTTP-like status.
+	 * @param string $code    Error code.
+	 * @param string $message Message.
+	 * @param array  $extra   Extra payload members.
+	 * @return AI_Site_Connector_MCP_Tool_Error
+	 */
+	private static function error( $status, $code, $message, array $extra = array() ) {
+		return new AI_Site_Connector_MCP_Tool_Error(
+			array_merge(
+				array(
+					'status'  => (int) $status,
+					'code'    => (string) $code,
+					'message' => (string) $message,
+				),
+				$extra
+			)
+		);
+	}
+}

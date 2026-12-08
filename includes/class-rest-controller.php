@@ -721,15 +721,16 @@ class AI_Site_Connector_REST_Controller {
 				'extra_permissions' => array( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ),
 				'method'            => 'GET',
 				'route'             => '/export/bundle',
-				'description'       => 'One-call bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. No secrets. Admin only; also requires view_diagnostics. Read-only.',
+				'description'       => 'Bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. Resumable: sections not started within time_budget seconds (default 45) are listed in pending with complete=false; call again with sections=<pending>. No secrets. Admin only; also requires view_diagnostics. Read-only.',
 				'risk_level'        => 'read',
 				'read_only'         => true,
 				'supports_dry_run'  => false,
 				'input_schema'      => array(
 					'type'       => 'object',
 					'properties' => array(
-						'max_items' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS ),
-						'sections'  => array( 'type' => 'string' ),
+						'max_items'   => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS ),
+						'sections'    => array( 'type' => 'string' ),
+						'time_budget' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => AI_Site_Connector_Export_Bundle::MAX_TIME_BUDGET ),
 					),
 				),
 				'output_schema'     => array(
@@ -738,12 +739,17 @@ class AI_Site_Connector_REST_Controller {
 						'index'          => array( 'type' => 'object' ),
 						'manifest_index' => array( 'type' => 'object' ),
 						'files'          => array( 'type' => 'object' ),
+						'complete'       => array( 'type' => 'boolean' ),
+						'pending'        => array(
+							'type'  => 'array',
+							'items' => array( 'type' => 'string' ),
+						),
 					),
 				),
 				'mcp'               => array(
 					'name'        => 'wp_export_bundle',
 					'title'       => 'Export manifest bundle',
-					'description' => 'Deterministic, GitHub-ready manifest bundle (site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test) plus manifest_index with sha256 per file. Optional: max_items (per section, 1-5000, default 1000), sections (comma-separated file names). Commit the files yourself; WordPress never pushes anywhere. Read-only; admin only.',
+					'description' => 'Deterministic, GitHub-ready manifest bundle (site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test) plus manifest_index with sha256 per file. Optional: max_items (per section, 1-5000, default 1000), sections (comma-separated file names), time_budget (seconds, 0-600, default 45). When complete is false, call again with sections set to the returned pending list. Commit the files yourself; WordPress never pushes anywhere. Read-only; admin only.',
 				),
 				'cli'               => 'export',
 			),
@@ -1878,10 +1884,17 @@ class AI_Site_Connector_REST_Controller {
 						'maximum' => AI_Site_Connector_Export_Bundle::MAX_ITEMS,
 						'default' => AI_Site_Connector_Export_Bundle::DEFAULT_MAX_ITEMS,
 					),
-					'sections'  => array(
+					'sections'    => array(
 						'type'        => 'string',
 						'description' => 'Comma-separated manifest file names to include. Default: all.',
 						'default'     => '',
+					),
+					'time_budget' => array(
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'maximum'     => AI_Site_Connector_Export_Bundle::MAX_TIME_BUDGET,
+						'default'     => AI_Site_Connector_Export_Bundle::REST_TIME_BUDGET,
+						'description' => 'Seconds after which no further section starts; the rest are returned in pending (complete=false). Call again with sections=<pending>. 0 = no budget.',
 					),
 				),
 			)
@@ -2766,8 +2779,9 @@ class AI_Site_Connector_REST_Controller {
 		}
 		$res = AI_Site_Connector_Export_Bundle::build(
 			array(
-				'max_items' => (int) $request->get_param( 'max_items' ),
-				'sections'  => (string) $request->get_param( 'sections' ),
+				'max_items'   => (int) $request->get_param( 'max_items' ),
+				'sections'    => (string) $request->get_param( 'sections' ),
+				'time_budget' => null === $request->get_param( 'time_budget' ) ? AI_Site_Connector_Export_Bundle::REST_TIME_BUDGET : (int) $request->get_param( 'time_budget' ),
 			)
 		);
 		if ( is_wp_error( $res ) ) {

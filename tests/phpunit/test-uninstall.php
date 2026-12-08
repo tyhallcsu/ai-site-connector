@@ -21,17 +21,33 @@ class AI_Site_Connector_Uninstall_DB {
 	/** Rows of the network-wide usermeta table: umeta_id => object. */
 	public $usermeta_rows = array();
 	public $usermeta_reads = 0;
+	/** Option names per options table, as returned by the LIKE lookup. */
+	public $option_rows = array();
+	public $selects = array();
 
 	public function query( $query ) {
 		if ( $this->prefix === $this->fail_prefix ) {
 			throw new \RuntimeException( 'TEST_FAKE_DATABASE_FAILURE' );
 		}
+		if ( is_array( $query ) && 'usermeta_update' === $query[0] ) {
+			$this->usermeta_rows[ $query[2] ]->meta_value = $query[1];
+			return 1;
+		}
 		$this->queries[] = $query;
+	}
+
+	public function get_col( $query ) {
+		$this->selects[] = $query;
+		$table = (string) strtok( substr( $query, strpos( $query, 'FROM ' ) + 5 ), ' ' );
+		return $this->option_rows[ $table ] ?? array();
 	}
 
 	public function prepare( $query, ...$args ) {
 		if ( false !== strpos( $query, 'umeta_id >' ) ) {
 			return array( 'usermeta', (int) $args[1] );
+		}
+		if ( 0 === strpos( $query, 'UPDATE ' ) ) {
+			return array( 'usermeta_update', $args[0], (int) $args[1] );
 		}
 		if ( false !== strpos( $query, 'LIKE' ) ) {
 			$args = isset( $args[0] ) && is_array( $args[0] ) ? $args[0] : $args;
@@ -49,10 +65,6 @@ class AI_Site_Connector_Uninstall_DB {
 			}
 		}
 		return array_slice( $rows, 0, 200 );
-	}
-
-	public function update( $table, $data, $where ) {
-		$this->usermeta_rows[ $where['umeta_id'] ]->meta_value = $data['meta_value'];
 	}
 
 	public function esc_like( $value ) {
@@ -281,15 +293,54 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 	public function test_flash_transients_are_cleared_with_one_query_not_a_user_walk(): void {
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
 		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$GLOBALS['wpdb']->option_rows['wp_1_options'] = array( '_transient_ai_site_connector_flash_7', '_transient_timeout_ai_site_connector_flash_7' );
 		$this->run_uninstall();
 		$this->assertSame( 0, $this->user_walks, 'uninstall must not load every user (COMPAT-08)' );
-		$flash = array_values( array_filter( $GLOBALS['wpdb']->queries, function ( $q ) {
-			return false !== strpos( $q, 'flash' );
-		} ) );
+		$flash = $this->flash_deletes();
 		$this->assertCount( 1, $flash );
 		$this->assertStringContainsString( 'DELETE FROM wp_1_options WHERE option_name LIKE', $flash[0] );
 		$this->assertStringContainsString( '\\_transient\\_ai\\_site\\_connector\\_flash\\_%', $flash[0] );
 		$this->assertStringContainsString( '\\_transient\\_timeout\\_ai\\_site\\_connector\\_flash\\_%', $flash[0] );
+		$this->assertSame(
+			array( array( '_transient_ai_site_connector_flash_7', 'options' ), array( '_transient_timeout_ai_site_connector_flash_7', 'options' ) ),
+			$this->user_cache_cleared,
+			'the direct delete must not leave cached copies behind'
+		);
+	}
+
+	public function test_flash_transients_are_cleared_per_site_on_multisite(): void {
+		// Network removal runs in one request: each opted-in site's own options
+		// table and its in-request option cache must both lose the flash rows.
+		$this->network( array( 1, 5, 6 ) );
+		$this->options[5] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$GLOBALS['wpdb']->option_rows['wp_5_options'] = array( '_transient_ai_site_connector_flash_9', '_transient_timeout_ai_site_connector_flash_9' );
+		$GLOBALS['wpdb']->option_rows['wp_6_options'] = array( '_transient_ai_site_connector_flash_9' );
+		$this->run_uninstall();
+		$flash = $this->flash_deletes();
+		$this->assertCount( 1, $flash, 'one delete for the one opted-in site' );
+		$this->assertStringContainsString( 'DELETE FROM wp_5_options WHERE option_name LIKE', $flash[0] );
+		$this->assertSame(
+			array( array( '_transient_ai_site_connector_flash_9', 'options' ), array( '_transient_timeout_ai_site_connector_flash_9', 'options' ) ),
+			$this->user_cache_cleared,
+			'site 6 did not opt in, so its cached flash rows stay'
+		);
+		$this->assertSame( 1, $this->blog_id, 'blog context restored' );
+	}
+
+	public function test_no_flash_delete_when_none_exist(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertSame( array(), $this->flash_deletes() );
+		$this->assertCount( 1, array_filter( $GLOBALS['wpdb']->selects, function ( $q ) {
+			return false !== strpos( $q, 'flash' );
+		} ) );
+	}
+
+	private function flash_deletes(): array {
+		return array_values( array_filter( $GLOBALS['wpdb']->queries, function ( $q ) {
+			return is_string( $q ) && false !== strpos( $q, 'flash' );
+		} ) );
 	}
 
 	/** Seed two users' password extras in the network usermeta table. */

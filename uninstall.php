@@ -117,11 +117,23 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 		wp_clear_scheduled_hook( $ai_site_connector_hook );
 	}
 
-	// 5. Clear any flash transients we may have left behind: one query, not a
-	// get_users() walk over every member of a large site (COMPAT-08). Flash
-	// notices live 60 seconds, so object-cache copies expire on their own.
+	// 5. Clear any flash transients we may have left behind: a LIKE lookup and
+	// one delete against this site's options table, not a get_users() walk over
+	// every member of a large site (COMPAT-08). The direct delete bypasses the
+	// options cache, so drop each removed row from it too; otherwise a cached
+	// copy outlives the row for the rest of the request (multisite network
+	// removal switches through every site in one request). Flash notices live
+	// 60 seconds, so persistent object-cache copies expire on their own.
+	$ai_site_connector_flash_like = array( $wpdb->esc_like( '_transient_ai_site_connector_flash_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_flash_' ) . '%' );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_ai_site_connector_flash_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_flash_' ) . '%' ) );
+	$ai_site_connector_flash_rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like ) );
+	if ( array() !== $ai_site_connector_flash_rows ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like ) );
+		foreach ( $ai_site_connector_flash_rows as $ai_site_connector_flash_row ) {
+			wp_cache_delete( (string) $ai_site_connector_flash_row, 'options' );
+		}
+	}
 
 	// 6. Export JSON files written to this site's uploads by 0.16.0 and
 	// earlier (SEC2-20). They hold private post titles and stay publicly
@@ -217,8 +229,9 @@ if ( $ai_site_connector_wipe_all ) {
 				}
 			}
 			if ( $ai_site_connector_changed ) {
+				// Update the one row by primary key; no meta_value filter is involved.
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->update( $wpdb->usermeta, array( 'meta_value' => maybe_serialize( $ai_site_connector_extras ) ), array( 'umeta_id' => $ai_site_connector_meta_id ) );
+				$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->usermeta} SET meta_value = %s WHERE umeta_id = %d", maybe_serialize( $ai_site_connector_extras ), $ai_site_connector_meta_id ) );
 				wp_cache_delete( (int) $ai_site_connector_row->user_id, 'user_meta' );
 			}
 		}

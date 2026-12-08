@@ -267,7 +267,7 @@ asc_it(
 		global $wpdb;
 		$table  = AI_Site_Connector_Audit_Log::table_name();
 		$had    = isset( $_SERVER['REMOTE_ADDR'] );
-		$prev   = $had ? $_SERVER['REMOTE_ADDR'] : null;
+		$prev   = $had ? $_SERVER['REMOTE_ADDR'] : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Saved verbatim to restore it.
 		$latest = static function ( $action ) use ( $wpdb, $table ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			return $wpdb->get_row( $wpdb->prepare( "SELECT ip, ip_hash FROM {$table} WHERE action = %s ORDER BY id DESC LIMIT 1", $action ) );

@@ -316,7 +316,11 @@ class AI_Site_Connector_Url_Guard {
 			$packed[] = substr( $bin, 2, 4 );                // 2002:aabb:ccdd:: (6to4).
 		} elseif ( "\x20\x01\0\0" === substr( $bin, 0, 4 ) ) {
 			$packed[] = substr( $bin, 4, 4 );                // Teredo server.
-			$packed[] = substr( $bin, 12 ) ^ "\xff\xff\xff\xff"; // Teredo client (obfuscated).
+			$client = '';
+			for ( $i = 12; $i < 16; $i++ ) {
+				$client .= chr( 0xff ^ ord( $bin[ $i ] ) ); // Teredo client (bits inverted).
+			}
+			$packed[] = $client;
 		}
 		$out = array();
 		foreach ( $packed as $raw ) {

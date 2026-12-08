@@ -61,9 +61,9 @@ asc_it(
 		// Catalog tools with no WP-CLI command.
 		$no_cli = array(
 			'batch_update_content', 'edit_block',
-			'export_media_manifest', 'export_page_content', 'export_recent_changes', 'export_site_manifest',
-			'list_blocks', 'list_plugins', 'list_themes', 'network_site', 'network_sites', 'purge_cache', 'site_capability_report', 'site_info',
-			'upload_media', 'upload_media_inline', 'whoami',
+			'export_media_manifest', 'export_page_content', 'export_site_manifest',
+			'list_blocks', 'list_plugins', 'list_themes', 'network_site', 'network_sites', 'site_info',
+			'upload_media_inline', 'whoami',
 		);
 		// ACF / WooCommerce read tools exist only while those plugins are active (API-26).
 		foreach ( array( 'acf_fields', 'woocommerce_products' ) as $optional ) {

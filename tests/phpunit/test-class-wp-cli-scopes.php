@@ -1,0 +1,116 @@
+<?php
+/**
+ * `wp ai-connector generate-password --scopes` uses the Credentials form's
+ * parser, so "preset:mcp_all_tools" expands to the SEC-24 "MCP (all tools)"
+ * scopes (MCP_Server::dispatched_scopes(), the single source of truth),
+ * and an unknown preset refuses to mint a password instead of storing a
+ * scope that matches nothing.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+require_once __DIR__ . '/fixtures/wp-cli-doubles.php';
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class CliScopesTest extends TestCase {
+
+	const USER_ID = 7;
+	const UUID    = '00000000-0000-4000-8000-000000000001';
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		class_alias( Cli_Double::class, 'WP_CLI' );
+		class_alias( Application_Passwords_Double::class, 'AI_Site_Connector_Application_Passwords' );
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'extension-tools', 'content-batch', 'block-edit', 'integrations', 'network', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page', 'wp-cli' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		$types = array(
+			'post' => (object) array( 'name' => 'post', 'show_in_rest' => true, 'rest_base' => 'posts', 'rest_namespace' => 'wp/v2' ),
+			'page' => (object) array( 'name' => 'page', 'show_in_rest' => true, 'rest_base' => 'pages', 'rest_namespace' => 'wp/v2' ),
+		);
+		WP_Mock::userFunction( 'get_post_types' )->andReturn( array_combine( array_keys( $types ), array_keys( $types ) ) );
+		WP_Mock::userFunction( 'get_post_type_object' )->andReturnUsing(
+			static function ( $pt ) use ( $types ) {
+				return isset( $types[ $pt ] ) ? $types[ $pt ] : null;
+			}
+		);
+		WP_Mock::userFunction( 'get_user_by' )->andReturn( (object) array( 'ID' => self::USER_ID, 'user_login' => 'ai-agent' ) );
+		WP_Mock::userFunction( 'rest_url' )->andReturn( 'https://example.com/wp-json/' );
+		WP_Mock::userFunction( 'trailingslashit' )->andReturnUsing(
+			static function ( $s ) {
+				return rtrim( $s, '/' ) . '/';
+			}
+		);
+		$GLOBALS['asc_ut_user_meta'] = array();
+		Service_Calls::$returns['Application_Passwords::create_for_user'] = array(
+			array( 'uuid' => self::UUID, 'password' => 'TEST_FAKE_PASSWORD', 'name' => 'TEST_FAKE_NAME' ),
+		);
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	private static function generate( $scopes ) {
+		try {
+			( new \AI_Site_Connector_CLI() )->generate_password( array(), array( 'username' => 'ai-agent', 'format' => 'json', 'scopes' => $scopes ) );
+		} catch ( Cli_Exit $exit ) {
+			return $exit->getMessage();
+		}
+		return null;
+	}
+
+	private static function stored_scopes() {
+		return \AI_Site_Connector_App_Password_Meta::get_scopes( self::USER_ID, self::UUID );
+	}
+
+	public function test_mcp_preset_expands_to_the_shared_preset_scopes(): void {
+		$this->assertNull( self::generate( 'preset:' . \AI_Site_Connector_Admin_Page::MCP_PRESET_ID ) );
+		$stored = self::stored_scopes();
+		$this->assertEqualsCanonicalizing( \AI_Site_Connector_MCP_Server::dispatched_scopes(), $stored );
+		$this->assertGreaterThan( 20, count( $stored ) );
+		$this->assertContains( array( 'method' => 'POST', 'route' => '/ai-site-connector/v1/mcp' ), $stored );
+		foreach ( $stored as $scope ) {
+			$this->assertNotSame( 'DELETE', $scope['method'], $scope['route'] );
+			$this->assertNotSame( '*', $scope['method'], $scope['route'] );
+			$this->assertNotContains( $scope['route'], array( '/*', '/ai-site-connector/v1/*', '/wp/v2/*' ) );
+			$this->assertStringNotContainsString( '/wp/v2/users', $scope['route'] );
+			$this->assertStringNotContainsString( '/wp/v2/settings', $scope['route'] );
+		}
+	}
+
+	public function test_preset_combines_with_explicit_scopes(): void {
+		$this->assertNull( self::generate( 'GET:/wp/v2/users/me, preset:mcp_all_tools' ) );
+		$stored = self::stored_scopes();
+		$this->assertSame( array( 'method' => 'GET', 'route' => '/wp/v2/users/me' ), $stored[0] );
+		$this->assertCount( 1 + count( \AI_Site_Connector_MCP_Server::dispatched_scopes() ), $stored );
+	}
+
+	public function test_unknown_preset_refuses_before_minting(): void {
+		$message = self::generate( 'preset:everything' );
+		$this->assertStringContainsString( 'unknown scope preset', $message );
+		$this->assertStringContainsString( 'preset:mcp_all_tools', $message );
+		$this->assertSame( array(), Service_Calls::args_of( 'Application_Passwords::create_for_user' ) );
+		$this->assertSame( array(), $GLOBALS['asc_ut_user_meta'] );
+	}
+
+	public function test_plain_scopes_parse_as_before(): void {
+		$this->assertNull( self::generate( 'get:wp/v2/posts,/wp/v2/pages,POST:/wp/v2/posts/*,' ) );
+		$this->assertSame(
+			array(
+				array( 'method' => 'GET', 'route' => '/wp/v2/posts' ),
+				array( 'method' => '*', 'route' => '/wp/v2/pages' ),
+				array( 'method' => 'POST', 'route' => '/wp/v2/posts/*' ),
+			),
+			self::stored_scopes()
+		);
+	}
+}

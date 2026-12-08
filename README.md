@@ -189,6 +189,12 @@ Or via WP-CLI:
 wp ai-connector generate-password --username=ai-agent --format=json
 ```
 
+`--scopes` takes comma-separated `METHOD:/route` entries, or `preset:mcp_all_tools` for the **MCP (all tools)** preset (the MCP endpoint plus every route its tools call; never `DELETE`, users or settings). An unknown preset is refused and no password is created:
+
+```bash
+wp ai-connector generate-password --username=ai-agent --scopes=preset:mcp_all_tools --format=json
+```
+
 ## Health check / self-test (for CI, Ansible, cron)
 
 ```bash
@@ -387,7 +393,7 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 
 | REST endpoint | MCP tool | WP-CLI | Returns |
 | --- | --- | --- | --- |
-| `/diagnostics/site-report` | `wp_site_report` | — | Broad capability snapshot (WP/PHP, plugins, builders, SEO/cache detection, REST status, caps, ini limits, cron). |
+| `/diagnostics/site-report` | `wp_site_report` | `wp ai-connector site-report` | Broad capability snapshot (WP/PHP, plugins, builders, SEO/cache detection, REST status, caps, ini limits, cron). |
 | `/diagnostics/self-test` | `wp_self_test` | `wp ai-connector mcp-self-test` | Pass/warn/fail checks: plugin loaded, REST reachable, MCP route registered, caller capabilities, uploads/export/temp dirs writable, SEO/page-builder detection, audit log, SEO dry-run invariant. `{overall, checks:[…], summary:{pass,warn,fail}}`. Records one audit-log row per REST/MCP call. |
 | `/diagnostics/rest-routes` | `wp_rest_routes` | `wp ai-connector routes` | Route inventory: `namespace`, `route`, `methods[]`, `args` (type/required/enum/description), `has_permission_callback`, `public` (open or ungated endpoint). Optional `?namespace=wp/v2`. Never serialises callables or arg defaults. |
 | `/diagnostics/page-builder` | `wp_page_builder` | `wp ai-connector page-builder` | Site-level evidence (Elementor, Beaver Builder, Divi, Avada/Fusion, WPBakery, Oxygen, Bricks, block editor) plus per-post evidence for up to 100 `?post_ids=1,2,3`. |
@@ -396,7 +402,7 @@ Read-only diagnostics, gated by `manage_options` + the `view_diagnostics` tool p
 | `/redirects/delete` (POST) | `wp_delete_redirect` | `wp ai-connector redirect-delete` | Delete one Redirection or Rank Math redirect by `id` (from the export). Dry run by default; deleting needs `manage_redirects`. |
 | `/diagnostics/audit-log` | `wp_audit_log` | `wp ai-connector audit-log` | The plugin audit log, newest first, so an agent can answer "what did the AI change yesterday?". Filters `tool`, `action`, `status`, `actor` (user id, login or email), `since`/`until` (UTC date, ISO 8601, or `30m`/`24h`/`7d`), `search`; `limit` 1–200 (default 50), `offset`; `total`/`next_offset`. Rows carry `actor_login`, target, message and decoded `meta`, never IPs or user agents. |
 
-Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`), `wp_upload_media_inline` (`POST /media/upload`, same gates), `wp_update_media_metadata` (`POST /media/metadata`, dry run by default; writes need `upload_media`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`), `wp_export_page` (`GET /export/page/<id>`, `export_manifest`), `wp_media_manifest` (`GET /export/media-manifest`, `export_manifest`), `wp_site_manifest` (`GET /export/site-manifest`, `export_manifest`, admin only), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
+Write and export tools on MCP (same route, gates and audit rows as REST): `wp_purge_cache` (`POST /cache/purge`, `purge_cache` permission; WP-CLI `wp ai-connector cache-purge` with optional `--only` or `--skip` layer lists), `wp_upload_media` (`POST /media/sideload`, `upload_media` permission + `upload_files`; WP-CLI `wp ai-connector media-sideload <url>`), `wp_upload_media_inline` (`POST /media/upload`, same gates), `wp_update_media_metadata` (`POST /media/metadata`, dry run by default; writes need `upload_media`), `wp_recent_changes` (`GET /export/recent-changes`, `export_manifest`; WP-CLI `wp ai-connector recent-changes`), `wp_export_page` (`GET /export/page/<id>`, `export_manifest`), `wp_media_manifest` (`GET /export/media-manifest`, `export_manifest`), `wp_site_manifest` (`GET /export/site-manifest`, `export_manifest`, admin only), and `wp_whoami` (`GET /me/capabilities`, any signed-in user).
 
 URL lookup (`read_content` permission, `edit_posts`): `GET /resolve-url?url=…` · MCP `wp_resolve_url` · `wp ai-connector resolve-url <url>` turns a URL on this site, a path such as `/about/team/`, a slug, a `?p=`/preview link or a post ID into `{found, id, post_type, status, slug, title, link, can_edit, rest_route, matched_by}`, plus `edit_link` and (while unpublished) `preview_link` when the caller can edit it. The URL is never fetched; other hosts return `found:false, reason:"external_url"`; posts the caller may not read are reported as not found; a slug shared by several posts adds `ambiguous:true` and `candidates`.
 

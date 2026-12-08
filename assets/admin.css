@@ -73,3 +73,29 @@
 .ai-site-connector-wrap .asc-nav-group { display: inline-flex; align-items: flex-end; margin-right: 12px; }
 .ai-site-connector-wrap .asc-nav-group-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #646970; padding: 0 6px 8px 0; }
 .ai-site-connector-wrap .asc-nav .nav-tab { float: none; }
+
+/*
+ * Former inline style attributes (UX-25). Colours come from core admin
+ * classes or inherit, so admin colour schemes and forced-colours /
+ * high-contrast modes apply.
+ */
+.ai-site-connector-wrap .asc-admin-warn-row[hidden] { display: none; }
+.ai-site-connector-wrap .asc-danger-label { color: #d63638; font-weight: 600; }
+.ai-site-connector-wrap .asc-admin-warn-notice { margin: 0 0 8px; }
+.ai-site-connector-wrap .asc-scope-option { display: block; margin: 2px 0; }
+.ai-site-connector-wrap .asc-scope-preset-details { margin: 0 0 6px 24px; }
+.ai-site-connector-wrap .asc-scope-preset-list { margin: 4px 0 0; }
+.ai-site-connector-wrap .asc-inline-form { display: inline; }
+.ai-site-connector-wrap .asc-inline-form + .asc-inline-form { margin-left: 6px; }
+.ai-site-connector-wrap .asc-col-namespace { width: 110px; }
+.ai-site-connector-wrap .asc-col-methods { width: 240px; }
+.ai-site-connector-wrap .asc-col-action { width: 1%; white-space: nowrap; }
+.ai-site-connector-wrap .asc-pack-download { margin: 10px 0; padding: 10px 14px; background: #f0f6fc; border: 1px solid #c3d4e0; border-left: 4px solid #72aee6; border-radius: 4px; }
+.ai-site-connector-wrap .asc-pack-download .asc-codeblock { margin-top: 6px; }
+.ai-site-connector-wrap .asc-retention-form { margin-bottom: 12px; }
+.ai-site-connector-wrap .asc-export-csv-form { margin-top: 8px; }
+.ai-site-connector-wrap .asc-pagination { margin-top: 12px; }
+@media (forced-colors: active) {
+	.ai-site-connector-wrap .asc-badge, .ai-site-connector-wrap .asc-pack-download { border-color: CanvasText; }
+	.ai-site-connector-wrap .asc-danger-label { color: CanvasText; }
+}

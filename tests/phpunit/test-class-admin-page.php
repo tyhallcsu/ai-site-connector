@@ -271,6 +271,21 @@ class AdminPageTest extends TestCase {
 	}
 
 	/**
+	 * UX-24: the API Explorer gets its endpoint and nonce from the
+	 * localized config instead of an inline script.
+	 */
+	public function test_script_config_carries_the_explorer_endpoint(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-api-explorer.php';
+		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.com/wp-admin/admin-ajax.php' ) );
+		WP_Mock::userFunction( 'wp_create_nonce', array( 'args' => array( \AI_Site_Connector_API_Explorer::NONCE ), 'return' => 'TEST_FAKE_NONCE' ) );
+		$config = \AI_Site_Connector_Admin_Page::script_config();
+		$this->assertSame( 'https://example.com/wp-admin/admin-ajax.php', $config['explorer']['ajaxUrl'] );
+		$this->assertSame( \AI_Site_Connector_API_Explorer::AJAX_ACTION, $config['explorer']['action'] );
+		$this->assertSame( 'TEST_FAKE_NONCE', $config['explorer']['nonce'] );
+		$this->assertArrayHasKey( 'confirmWrite', $config['i18n'] );
+	}
+
+	/**
 	 * UX-07: stored slugs map to labels; unknown slugs stay out.
 	 */
 	public function test_status_and_webhook_labels_cover_stored_slugs(): void {

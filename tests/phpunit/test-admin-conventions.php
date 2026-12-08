@@ -203,6 +203,29 @@ class AdminConventionsTest extends TestCase {
 	}
 
 	/**
+	 * UX-24 / UX-25: admin screens carry no inline script, inline event
+	 * handler or inline style attribute; behaviour lives in assets/admin.js
+	 * and presentation in assets/admin.css. The webhook settings card is
+	 * excluded until the webhook lane rewrites it.
+	 */
+	public function test_admin_markup_has_no_inline_script_handlers_or_styles(): void {
+		foreach ( array( 'includes/class-admin-page.php', 'includes/class-onboarding.php' ) as $file ) {
+			$src = self::sources()[ $file ];
+			$start = strpos( $src, 'function render_audit_webhook_card' );
+			if ( false !== $start ) {
+				$end = strpos( $src, 'private static function', $start + 10 );
+				$src = substr( $src, 0, $start ) . substr( $src, (int) $end );
+			}
+			$this->assertSame( 0, preg_match( '/<script\b/i', $src ), $file . ' prints an inline <script>; move it to assets/admin.js' );
+			$this->assertSame( 0, preg_match( '/\son(?:click|submit|change|load)\s*=/i', $src ), $file . ' uses an inline event handler; use a data attribute handled in assets/admin.js' );
+			$this->assertSame( 0, preg_match( '/\sstyle\s*=\s*["\']/i', $src ), $file . ' uses an inline style attribute; add a class to assets/admin.css' );
+		}
+		$js = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/admin.js' );
+		$this->assertStringContainsString( 'data-asc-confirm', $js, 'admin.js must handle data-asc-confirm forms' );
+		$this->assertStringContainsString( 'asc-try-it', $js, 'admin.js must drive the API Explorer' );
+	}
+
+	/**
 	 * The parser rejects a handler that does work before its checks.
 	 */
 	public function test_parser_flags_a_handler_without_a_leading_nonce_check(): void {

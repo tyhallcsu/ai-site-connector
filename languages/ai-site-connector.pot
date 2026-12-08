@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-07T05:54:31+00:00\n"
+"POT-Creation-Date: 2026-12-08T08:48:49+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -154,6 +154,36 @@ msgstr ""
 msgid "The user cannot edit post #%1$d (403 %2$s)."
 msgstr ""
 
+#. translators: %s: HTTP method and REST route.
+#, php-format
+msgid "Tool check (mirrors %s)"
+msgstr ""
+
+msgid "Any signed-in user; the post access check decides."
+msgstr ""
+
+msgid "Needs list_users for every user and their roles; the user has it."
+msgstr ""
+
+msgid "Without list_users the tool lists only authors of published posts, without their roles, and cannot filter by role."
+msgstr ""
+
+msgid "Patterns need edit_posts and templates need edit_theme_options; the user has both."
+msgstr ""
+
+msgid "Patterns need edit_posts and templates need edit_theme_options; part types the user or the credential's route scopes cannot reach are skipped."
+msgstr ""
+
+#. translators: %s: capability.
+#, php-format
+msgid "Needs the %s capability; the user has it."
+msgstr ""
+
+#. translators: %s: capability.
+#, php-format
+msgid "Needs the %s capability, which this user lacks (403 rest_forbidden)."
+msgstr ""
+
 #. translators: 1: post ID, 2: post type.
 #, php-format
 msgid "Post #%1$d is a %2$s, which is not available over the REST API (400 asc_unsupported_post_type)."
@@ -174,16 +204,6 @@ msgid "Public route."
 msgstr ""
 
 msgid "Any signed-in user."
-msgstr ""
-
-#. translators: %s: capability.
-#, php-format
-msgid "Needs the %s capability; the user has it."
-msgstr ""
-
-#. translators: %s: capability.
-#, php-format
-msgid "Needs the %s capability, which this user lacks (403 rest_forbidden)."
 msgstr ""
 
 #. translators: %s: capability.
@@ -323,6 +343,36 @@ msgid "Copied to the clipboard."
 msgstr ""
 
 msgid "Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac)."
+msgstr ""
+
+#. translators: %s: path parameter name.
+#, php-format
+msgid "Enter a value for the path parameter \"%s\" first."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — running…"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route, 3: HTTP status code.
+#, php-format
+msgid "%1$s %2$s — HTTP %3$s"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — error"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — network error"
 msgstr ""
 
 msgid "Open Wordfence options"
@@ -680,7 +730,18 @@ msgstr ""
 msgid "Username"
 msgstr ""
 
+msgid "Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @."
+msgstr ""
+
 msgid "Email"
+msgstr ""
+
+msgid "Required: WordPress gives every user a unique email. It receives the expiry reminders for this user's Application Passwords and any password-reset email, so use an inbox you read."
+msgstr ""
+
+#. translators: %s: example email address.
+#, php-format
+msgid "A tagged copy of your own address, such as %s, usually works."
 msgstr ""
 
 msgid "Display name"
@@ -1013,20 +1074,13 @@ msgstr ""
 msgid "Response"
 msgstr ""
 
-#. translators: %s: path parameter name.
-#, php-format
-msgid "Enter a value for the path parameter \"%s\" first."
-msgstr ""
-
-#. translators: 1: HTTP method, 2: REST route.
-#, php-format
-msgid "Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content."
-msgstr ""
-
 msgid "Webhook forwarder"
 msgstr ""
 
 msgid "POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set."
+msgstr ""
+
+msgid "With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads."
 msgstr ""
 
 msgid "Webhook URL"
@@ -1057,6 +1111,12 @@ msgid "Auto-detect picks the format from the webhook URL host."
 msgstr ""
 
 msgid "Events to forward"
+msgstr ""
+
+msgid "Security events to forward"
+msgstr ""
+
+msgid "Content changes made by AI (off by default)"
 msgstr ""
 
 msgid "Save webhook settings"
@@ -1284,6 +1344,51 @@ msgstr ""
 msgid "Next »"
 msgstr ""
 
+msgid "Setup Wizard: create a dedicated AI user (role: AI Site Operator)."
+msgstr ""
+
+msgid "Credentials: generate an Application Password and check that the pre-flight shows verified."
+msgstr ""
+
+msgid "Ask the agent to call the health tool; Connection Test then shows the last successful request."
+msgstr ""
+
+msgid "Claude Desktop"
+msgstr ""
+
+msgid "Copy the \"Claude Desktop (MCP)\" snippet into claude_desktop_config.json (Settings → Developer → Edit Config)."
+msgstr ""
+
+msgid "Install Node 18 or later, then fully quit and reopen Claude Desktop."
+msgstr ""
+
+msgid "Claude Code"
+msgstr ""
+
+msgid "Run the \"Claude Code (CLI)\" command once in a terminal."
+msgstr ""
+
+msgid "Check the server with \"claude mcp list\", or /mcp inside Claude Code."
+msgstr ""
+
+msgid "Cursor / VS Code"
+msgstr ""
+
+msgid "Save the \"Cursor / VS Code (MCP)\" snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global)."
+msgstr ""
+
+msgid "Enable the server under Settings → MCP and reload the window."
+msgstr ""
+
+msgid "Codex, scripts and automation tools"
+msgstr ""
+
+msgid "Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab."
+msgstr ""
+
+msgid "Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS."
+msgstr ""
+
 msgid "README"
 msgstr ""
 
@@ -1302,7 +1407,18 @@ msgstr ""
 msgid "WordPress core: Application Passwords integration guide"
 msgstr ""
 
+msgid "Quick start"
+msgstr ""
+
+msgid "Pick your AI client. Every step happens on this page except the last one in the client."
+msgstr ""
+
 msgid "Documentation"
+msgstr ""
+
+#. translators: %s: installed plugin version.
+#, php-format
+msgid "Links open the documentation for the installed version (%s) on GitHub, in English."
 msgstr ""
 
 msgid "Application Passwords available"
@@ -1508,6 +1624,27 @@ msgstr ""
 msgid "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
 msgstr ""
 
+msgid "The signed-in user"
+msgstr ""
+
+msgid "Posts: list or create"
+msgstr ""
+
+msgid "Pages: list or create"
+msgstr ""
+
+msgid "Media library: list or upload"
+msgstr ""
+
+msgid "Categories: list or create"
+msgstr ""
+
+msgid "Tags: list or create"
+msgstr ""
+
+msgid "Site settings: read or update"
+msgstr ""
+
 msgid "Invalid route."
 msgstr ""
 
@@ -1583,9 +1720,6 @@ msgstr ""
 msgid "Application Passwords are not available on this site."
 msgstr ""
 
-msgid "Once Weekly"
-msgstr ""
-
 #. translators: 1: cadence, 2: recipient count.
 #, php-format
 msgid "Audit digest settings saved. Cadence: %1$s, recipients: %2$d."
@@ -1610,7 +1744,7 @@ msgstr ""
 msgid "AI Site Connector audit digest — %1$s (%2$s)"
 msgstr ""
 
-#. translators: 1: recipients, 2: event count, 3: is_test.
+#. translators: 1: recipients the digest was sent to, 2: recipients configured, 3: event count, 4: "true" for a test send, otherwise "false".
 #, php-format
 msgid "Digest sent to %1$d/%2$d recipients (%3$d events, test=%4$s)."
 msgstr ""
@@ -1621,6 +1755,11 @@ msgid "%1$d event in the last %2$d day."
 msgid_plural "%1$d events in the last %2$d days."
 msgstr[0] ""
 msgstr[1] ""
+
+#. translators: 1: events listed, 2: events in the window, 3: older events not listed.
+#, php-format
+msgid "Showing the most recent %1$d of %2$d events; %3$d older events are not listed. See the full audit log."
+msgstr ""
 
 msgid "Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
 msgstr ""
@@ -1765,6 +1904,11 @@ msgstr ""
 msgid "Pre-update backup failed for v%1$s: %2$s"
 msgstr ""
 
+#. translators: %d: seconds to wait.
+#, php-format
+msgid "Caches were purged moments ago. Retry in %d seconds."
+msgstr ""
+
 #. translators: 1: count purged, 2: count skipped, 3: count warnings
 #, php-format
 msgid "Cache purge complete: %1$d purged, %2$d skipped, %3$d warning(s)."
@@ -1879,6 +2023,21 @@ msgstr ""
 msgid "Application Passwords are not available on this site (HTTPS, environment type, or a security plugin disabled them)."
 msgstr ""
 
+#. translators: %d: maximum items per section.
+#, php-format
+msgid "max_items must be between 1 and %d."
+msgstr ""
+
+#. translators: %d: maximum time budget in seconds.
+#, php-format
+msgid "time_budget must be between 0 and %d seconds."
+msgstr ""
+
+#. translators: %s: comma-separated unknown section file names.
+#, php-format
+msgid "Unknown section(s): %s."
+msgstr ""
+
 #. translators: 1: rejected post types, 2: allowed post types.
 #, php-format
 msgid "Unsupported post_types: %1$s. Allowed: %2$s."
@@ -1918,9 +2077,9 @@ msgstr ""
 msgid "MCP resource %s read."
 msgstr ""
 
-#. translators: 1: tool name, 2: error.
+#. translators: 1: tool name, 2: error id.
 #, php-format
-msgid "MCP tool %1$s failed: %2$s"
+msgid "MCP tool %1$s failed (error id %2$s)."
 msgstr ""
 
 #. translators: 1: tool name, 2: arg count.
@@ -2239,6 +2398,9 @@ msgstr ""
 msgid "AI Site Connector scheduled events"
 msgstr ""
 
+msgid "AI Site Connector rollback snapshots"
+msgstr ""
+
 msgid "AI Site Connector authentication is available"
 msgstr ""
 
@@ -2264,6 +2426,29 @@ msgid "AI Site Connector scheduled events are healthy"
 msgstr ""
 
 msgid "AI Site Connector scheduled events need attention"
+msgstr ""
+
+msgid "AI Site Connector rollback snapshots could not be checked"
+msgstr ""
+
+msgid "The snapshot store could not be read. Content updates may fail until the database error is fixed."
+msgstr ""
+
+#. translators: 1: snapshots stored, 2: site limit, 3: stuck recovery snapshots.
+#, php-format
+msgid "%1$d of %2$d rollback snapshot slots are in use; %3$d are stuck recovery records from interrupted updates or failed rollbacks."
+msgstr ""
+
+msgid "AI Site Connector rollback snapshots have room"
+msgstr ""
+
+msgid "AI Site Connector rollback snapshots are nearly full"
+msgstr ""
+
+msgid "AI Site Connector has stuck rollback snapshots"
+msgstr ""
+
+msgid "When every slot is used, all content updates fail. Completed snapshots expire after 30 days; stuck ones never do. Roll the affected posts back, or review and discard stuck records with: wp ai-connector stuck-snapshots --user=admin"
 msgstr ""
 
 msgid "Open connector diagnostics"
@@ -2389,7 +2574,7 @@ msgstr ""
 msgid "Self-update completed: %1$s → %2$s."
 msgstr ""
 
-#. translators: %s: error message.
+#. translators: 1: new version, 2: error message.
 #, php-format
 msgid "Re-activation after self-update to %1$s failed: %2$s"
 msgstr ""
@@ -2545,7 +2730,9 @@ msgstr ""
 msgid "A valid email address is required."
 msgstr ""
 
-msgid "A user with that username already exists. Use the \"select existing user\" option instead."
+#. translators: 1: requested username, 2: a free alternative.
+#, php-format
+msgid "A user named \"%1$s\" already exists. Choose another username (for example \"%2$s\"), or generate an Application Password for the existing user on the Credentials tab."
 msgstr ""
 
 msgid "A user with that email address already exists."

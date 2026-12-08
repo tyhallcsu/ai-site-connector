@@ -356,20 +356,27 @@ class AI_Site_Connector_Audit_Log {
 			return;
 		}
 
-		// Backward compat: by default we keep the raw IP for old admin
-		// callers that pre-date the hash column. Sites that want stricter
-		// privacy can filter to '' to store only the hash.
+		// Only the salted ip_hash is stored by default (SEC-29): it is enough
+		// to correlate rows and throttle denials without keeping a recoverable
+		// IP at rest. Sites that need the raw address opt in below.
+		/**
+		 * Filter whether the raw client IP is stored in the audit log.
+		 *
+		 * @param bool   $store  Default false (store only the hash).
+		 * @param string $action Action slug being recorded.
+		 */
+		$raw_ip = apply_filters( 'ai_site_connector_store_raw_ip', false, $action ) ? $ip : '';
 		/**
 		 * Filter the raw IP that's about to be persisted.
 		 *
-		 * Return an empty string to store only the hashed form. Useful for
-		 * stricter privacy regimes (GDPR-leaning sites that want no
-		 * recoverable IP at rest).
+		 * Receives '' unless ai_site_connector_store_raw_ip returned true.
+		 * Return an empty string to store only the hashed form.
 		 *
-		 * @param string $ip      Raw IP.
-		 * @param string $action  Action slug being recorded.
+		 * @param string $raw_ip    IP to store ('' by default).
+		 * @param string $action    Action slug being recorded.
+		 * @param string $client_ip The client IP (REMOTE_ADDR).
 		 */
-		$ip = (string) apply_filters( 'ai_site_connector_log_raw_ip', $ip, $action );
+		$ip = (string) apply_filters( 'ai_site_connector_log_raw_ip', $raw_ip, $action, $ip );
 
 		$uuid = $args['app_password_uuid'];
 		if ( null === $uuid ) {

@@ -9,13 +9,22 @@
 		return typeof i18n[key] === 'string' && i18n[key] !== '' ? i18n[key] : fallback;
 	}
 
+	// sprintf-style placeholders from translated strings: %s, %1$s, %2$s...
+	function fmt(str, args) {
+		var next = 0;
+		return String(str).replace(/%(?:(\d+)\$)?s/g, function (match, pos) {
+			var idx = pos ? parseInt(pos, 10) - 1 : next++;
+			return idx < args.length ? String(args[idx]) : match;
+		});
+	}
+
 	function syncAdminWarning() {
 		var roleSelect = document.querySelector('[data-asc-role]');
 		var warnRow = document.getElementById('asc-admin-warn-row');
 		var confirm = document.getElementById('ai_admin_confirm');
 		if (!roleSelect || !warnRow) return;
 		var isAdmin = roleSelect.value === 'administrator';
-		warnRow.style.display = isAdmin ? '' : 'none';
+		warnRow.hidden = !isAdmin;
 		if (confirm) {
 			if (isAdmin) {
 				confirm.setAttribute('required', 'required');
@@ -171,5 +180,98 @@
 			selectNode(prev);
 			announce(btn, t('copyFailed', 'Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac).'));
 		});
+	});
+
+	/*
+	 * Confirmation before destructive admin-post forms (UX-24): the form
+	 * carries its translated question in data-asc-confirm instead of an
+	 * inline onclick/onsubmit handler.
+	 */
+	document.addEventListener('submit', function (e) {
+		var form = e.target;
+		if (!form || !form.getAttribute) return;
+		var question = form.getAttribute('data-asc-confirm');
+		if (question && !window.confirm(question)) {
+			e.preventDefault();
+		}
+	});
+
+	/*
+	 * API Explorer "Try it" (UX-04, UX-05). Endpoint, action and nonce come
+	 * from wp_localize_script (UX-24) rather than an inline script.
+	 */
+	var explorer = cfg.explorer || {};
+
+	function tryIt(btn) {
+		var row = btn.closest('.asc-explorer-row');
+		if (!row || !explorer.ajaxUrl) return;
+		var route = row.dataset.route;
+		var picker = row.querySelector('.asc-try-method');
+		var method = picker ? picker.value : 'GET';
+		var confirmWrite = method !== 'GET';
+		var params = {};
+		var missing = '';
+		row.querySelectorAll('.asc-try-param').forEach(function (input) {
+			params[input.dataset.param] = input.value.trim();
+			if (!missing && params[input.dataset.param] === '') {
+				missing = input.dataset.param;
+			}
+		});
+		if (missing) {
+			window.alert(fmt(t('missingParam', 'Enter a value for the path parameter "%s" first.'), [missing]));
+			var field = row.querySelector('.asc-try-param[data-param="' + missing + '"]');
+			if (field) field.focus();
+			return;
+		}
+		var bodyField = document.getElementById('asc-try-body');
+		var bodyText = bodyField ? bodyField.value.trim() : '';
+		// Non-GET requests run a real action as this admin: ask first (UX-04).
+		if (confirmWrite && !window.confirm(fmt(t('confirmWrite', 'Send a real %1$s request to %2$s as your administrator account?'), [method, route]))) {
+			return;
+		}
+
+		var meta = document.getElementById('asc-try-it-meta');
+		var body = document.getElementById('asc-try-it-body');
+		var wrap = document.getElementById('asc-try-it-result');
+		if (!meta || !body || !wrap) return;
+		wrap.hidden = false;
+		meta.textContent = fmt(t('running', '%1$s %2$s — running…'), [method, route]);
+		body.textContent = '';
+
+		var form = new FormData();
+		form.append('action', explorer.action);
+		form.append('nonce', explorer.nonce);
+		form.append('method', method);
+		form.append('route', route);
+		if (confirmWrite) {
+			form.append('confirm_write', '1');
+			if (bodyText !== '') {
+				form.append('body', bodyText);
+			}
+		}
+		Object.keys(params).forEach(function (name) {
+			form.append('params[' + name + ']', params[name]);
+		});
+
+		fetch(explorer.ajaxUrl, { method: 'POST', body: form, credentials: 'same-origin' })
+			.then(function (r) { return r.json(); })
+			.then(function (j) {
+				if (j && j.success) {
+					meta.textContent = fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, route, j.data && j.data.status]);
+					body.textContent = JSON.stringify(j.data && j.data.data, null, 2);
+				} else {
+					meta.textContent = fmt(t('requestError', '%1$s %2$s — error'), [method, route]);
+					body.textContent = JSON.stringify(j, null, 2);
+				}
+			})
+			.catch(function (err) {
+				meta.textContent = fmt(t('networkError', '%1$s %2$s — network error'), [method, route]);
+				body.textContent = String(err);
+			});
+	}
+
+	document.addEventListener('click', function (e) {
+		var btn = e.target.closest && e.target.closest('.asc-try-it');
+		if (btn) tryIt(btn);
 	});
 })();

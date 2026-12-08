@@ -26,6 +26,44 @@ def chip(text, cls=""):
     return f'<span class="chip {cls}">{E(str(text))}</span>'
 
 
+ROADMAP_STATUS = {"queued": "⏳", "running": "🏃", "pr-open": "🔍", "merged": "✅",
+                  "blocked": "⛔", "needs-tyler": "🔒"}
+
+
+def roadmap_section(items):
+    if not items:
+        return ""
+    counts = {}
+    areas = {}  # insertion order = order of first appearance in progress.json
+    for i in items:
+        st = i.get("status", "queued")
+        counts[st] = counts.get(st, 0) + 1
+        areas.setdefault(i.get("area", "Other"), []).append(i)
+    chips = " ".join(chip(f"{emoji} {st} {counts.get(st, 0)}") for st, emoji in ROADMAP_STATUS.items())
+    body = []
+    for area, group in areas.items():
+        body.append(f'<tr class="grp"><th colspan="5">{E(str(area))} ({len(group)})</th></tr>')
+        for i in group:
+            st = i.get("status", "queued")
+            body.append(
+                "<tr>"
+                f'<td class="id"><b>{E(str(i["id"]))}</b></td>'
+                f'<td class="star">{"⭐" if i.get("star") else ""}</td>'
+                f'<td class="title">{E(str(i["title"]))}</td>'
+                f'<td class="ev">{E(str(i.get("lane", "")))}</td>'
+                f'<td>{chip(ROADMAP_STATUS.get(st, "•") + " " + st)}</td>'
+                "</tr>"
+            )
+    starred = sum(1 for i in items if i.get("star"))
+    return (
+        "<h2>Roadmap</h2>"
+        f'<p class="why">{len(items)} items · ⭐ {starred} starred</p>'
+        f'<p class="chips">{chips}</p>'
+        '<div class="panel scroll"><table class="road"><thead><tr><th>ID</th><th>⭐</th><th>Title</th>'
+        f'<th>Lane</th><th>Status</th></tr></thead><tbody>{"".join(body)}</tbody></table></div>'
+    )
+
+
 def rows_backlog(items):
     out = []
     for i in items:
@@ -132,13 +170,16 @@ th{{font-weight:600;color:var(--mute)}}td.n{{text-align:right;white-space:nowrap
 .sums{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}}.sum{{background:var(--panel);padding:14px;border-radius:6px;font-size:14px}}
 ul{{padding-left:1.2em}}li{{margin:6px 0}}
 .scroll{{overflow-x:auto}}
+.chips{{display:flex;flex-wrap:wrap;gap:6px}}.road td .chip{{white-space:nowrap}}.road .grp th{{color:var(--ink);font-size:15px;padding-top:16px}}
 .q li{{background:var(--panel);list-style:none;padding:10px 12px;border-left:4px solid var(--red);border-radius:4px}}.q{{padding:0}}
+@media(max-width:600px){{.road thead{{display:none}}.road tbody,.road .grp,.road .grp th{{display:block}}.road tr:not(.grp){{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;padding-block:8px;border-bottom:1px solid var(--line)}}.road td{{border:0;padding:0}}.road td.title{{order:1;flex-basis:100%}}.road td:empty{{display:none}}}}
 @media(max-width:700px){{.top{{grid-template-columns:1fr}}}}
 @media(max-width:600px){{table{{font-size:13px}}.stack thead{{display:none}}.stack tr{{display:grid;padding-block:10px}}.stack td{{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}}.stack td::before{{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}}.stack td:empty{{display:none}}}}
 </style></head><body>
 <div class="band">
 <h1>{E(d.get("headline", "AI Site Connector development"))}</h1>
 <p class="why">Updated {E(d.get("updated", ""))} · {E(d.get("state", ""))}</p>
+{roadmap_section(d.get("roadmap", []))}
 <div class="top">
  <div class="read">
   <div>⭐ starred items done</div>

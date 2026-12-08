@@ -100,6 +100,11 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-cache.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-idempotency.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-export.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-batch.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-block-edit.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-integrations.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-network.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-extension-tools.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rest-controller.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-connection-formats.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-admin-page.php';
@@ -115,6 +120,9 @@ if ( file_exists( AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php' ) 
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-api-explorer.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-onboarding.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-mcp-server.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/mcp/class-mcp-prompts.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/mcp/class-mcp-read-tools.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/mcp/class-mcp-list-changed.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-abilities.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-access-preview.php';
 

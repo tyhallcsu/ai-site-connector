@@ -156,6 +156,76 @@ class AdminConventionsTest extends TestCase {
 	}
 
 	/**
+	 * Admin-post actions that still verify the legacy shared nonce. The
+	 * webhook settings forms move in their own change; keep this list
+	 * shrinking, never growing.
+	 */
+	const SHARED_NONCE_ALLOWED = array( 'ai_site_connector_save_webhook', 'ai_site_connector_test_webhook' );
+
+	/**
+	 * SEC-25: every handler verifies a nonce for its own admin-post action,
+	 * so one leaked nonce cannot authorize a different admin action.
+	 */
+	public function test_every_admin_post_handler_verifies_its_own_action_nonce(): void {
+		$sources = self::sources();
+		$checked = 0;
+		foreach ( self::admin_post_hooks() as $hook ) {
+			$action = substr( $hook['hook'], strlen( 'admin_post_' ) );
+			$stmts  = self::leading_statements( $sources[ $hook['file'] ], (string) $hook['method'], 2 );
+			$this->assertNotNull( $stmts, $hook['method'] . ' not found' );
+			if ( in_array( $action, self::SHARED_NONCE_ALLOWED, true ) ) {
+				continue;
+			}
+			$this->assertMatchesRegularExpression(
+				'/^check_admin_referer\(\'' . preg_quote( $action, '/' ) . '\'[,)]/',
+				$stmts[1],
+				$hook['file'] . '::' . $hook['method'] . " must verify the '" . $action . "' nonce, not a shared one"
+			);
+			++$checked;
+		}
+		$this->assertGreaterThanOrEqual( 20, $checked );
+	}
+
+	/**
+	 * SEC-25: each admin-post form on the admin page signs the action it
+	 * posts to.
+	 */
+	public function test_admin_page_forms_sign_their_own_action(): void {
+		$src = self::sources()['includes/class-admin-page.php'];
+		preg_match_all( '/self::nonce_field\(([^;]*)\);\s*\?>\s*<input type="hidden" name="action" value="([a-z_]+)"/', $src, $forms, PREG_SET_ORDER );
+		$this->assertGreaterThanOrEqual( 15, count( $forms ) );
+		foreach ( $forms as $form ) {
+			if ( in_array( $form[2], self::SHARED_NONCE_ALLOWED, true ) ) {
+				continue;
+			}
+			$this->assertMatchesRegularExpression( '/^\s*\'' . preg_quote( $form[2], '/' ) . '\'/', $form[1], 'form for ' . $form[2] . ' signs a different nonce action' );
+		}
+	}
+
+	/**
+	 * UX-24 / UX-25: admin screens carry no inline script, inline event
+	 * handler or inline style attribute; behaviour lives in assets/admin.js
+	 * and presentation in assets/admin.css. The webhook settings card is
+	 * excluded until the webhook lane rewrites it.
+	 */
+	public function test_admin_markup_has_no_inline_script_handlers_or_styles(): void {
+		foreach ( array( 'includes/class-admin-page.php', 'includes/class-onboarding.php' ) as $file ) {
+			$src = self::sources()[ $file ];
+			$start = strpos( $src, 'function render_audit_webhook_card' );
+			if ( false !== $start ) {
+				$end = strpos( $src, 'private static function', $start + 10 );
+				$src = substr( $src, 0, $start ) . substr( $src, (int) $end );
+			}
+			$this->assertSame( 0, preg_match( '/<script\b/i', $src ), $file . ' prints an inline <script>; move it to assets/admin.js' );
+			$this->assertSame( 0, preg_match( '/\son(?:click|submit|change|load)\s*=/i', $src ), $file . ' uses an inline event handler; use a data attribute handled in assets/admin.js' );
+			$this->assertSame( 0, preg_match( '/\sstyle\s*=\s*["\']/i', $src ), $file . ' uses an inline style attribute; add a class to assets/admin.css' );
+		}
+		$js = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/admin.js' );
+		$this->assertStringContainsString( 'data-asc-confirm', $js, 'admin.js must handle data-asc-confirm forms' );
+		$this->assertStringContainsString( 'asc-try-it', $js, 'admin.js must drive the API Explorer' );
+	}
+
+	/**
 	 * The parser rejects a handler that does work before its checks.
 	 */
 	public function test_parser_flags_a_handler_without_a_leading_nonce_check(): void {

@@ -19,6 +19,13 @@ class AI_Site_Connector_Audit_Digest {
 	const CADENCE_OPTION    = 'ai_site_connector_digest_cadence';
 	const RECIPIENTS_OPTION = 'ai_site_connector_digest_recipients';
 
+	/**
+	 * Most events listed in one digest (QAL-15). Older events in the window
+	 * are counted and reported as "N more", never silently dropped.
+	 * Filter: ai_site_connector_audit_digest_max_events (1..5000).
+	 */
+	const MAX_EVENTS = 1000;
+
 	public static function register_hooks() {
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_schedule_cron' ) );
 		add_action( self::CRON_HOOK, array( __CLASS__, 'run_digest' ) );
@@ -58,25 +65,12 @@ class AI_Site_Connector_Audit_Digest {
 			self::unschedule_cron();
 			return;
 		}
+		// WordPress 5.4+ ships the "weekly" interval; the plugin needs 5.6.
 		$recurrence = 'weekly' === $cadence ? 'weekly' : 'daily';
-		// Ensure WP knows the "weekly" interval (it doesn't by default).
-		if ( 'weekly' === $recurrence && ! wp_get_schedules() ) {
-			add_filter( 'cron_schedules', array( __CLASS__, 'register_weekly_schedule' ) );
-		}
 		$next = wp_next_scheduled( self::CRON_HOOK );
 		if ( ! $next ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, $recurrence, self::CRON_HOOK );
 		}
-	}
-
-	public static function register_weekly_schedule( $schedules ) {
-		if ( ! isset( $schedules['weekly'] ) ) {
-			$schedules['weekly'] = array(
-				'interval' => 7 * DAY_IN_SECONDS,
-				'display'  => __( 'Once Weekly', 'ai-site-connector' ),
-			);
-		}
-		return $schedules;
 	}
 
 	public static function unschedule_cron() {
@@ -100,7 +94,7 @@ class AI_Site_Connector_Audit_Digest {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_save_digest_settings', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$cadence_raw = isset( $_POST['digest_cadence'] ) ? sanitize_key( wp_unslash( $_POST['digest_cadence'] ) ) : 'off';
 		$cadence     = in_array( $cadence_raw, array( 'off', 'daily', 'weekly' ), true ) ? $cadence_raw : 'off';
@@ -142,7 +136,7 @@ class AI_Site_Connector_Audit_Digest {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_send_test_digest', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$result = self::send_digest( 7 * DAY_IN_SECONDS, true );
 		$msg    = $result['sent']
@@ -175,7 +169,14 @@ class AI_Site_Connector_Audit_Digest {
 		}
 
 		$cutoff = time() - (int) $window_seconds;
-		$events = AI_Site_Connector_Audit_Log::since( $cutoff );
+		$max    = max( 1, min( 5000, (int) apply_filters( 'ai_site_connector_audit_digest_max_events', self::MAX_EVENTS ) ) );
+		$events = (array) AI_Site_Connector_Audit_Log::since( $cutoff, $max );
+		// A full page may hide older rows: count the whole window so the
+		// email says how many it left out instead of under-reporting.
+		$total = count( $events );
+		if ( $total >= $max ) {
+			$total = max( $total, AI_Site_Connector_Audit_Log::count( array( 'since' => gmdate( 'Y-m-d H:i:s', $cutoff ) ) ) );
+		}
 
 		// Skip empty digests on auto-runs (still send on tests for verification).
 		if ( ! $is_test && empty( $events ) ) {
@@ -192,11 +193,13 @@ class AI_Site_Connector_Audit_Digest {
 			$subject = '[TEST] ' . $subject;
 		}
 
-		list( $html, $plain ) = self::compose_email( $events, $window_seconds, $is_test );
+		list( $html, $plain ) = self::compose_email( $events, $window_seconds, $is_test, $total );
 
+		// No From header: wp_mail() and the wp_mail_from filter (or an SMTP
+		// plugin) choose a sender the site's domain may send as. Forcing
+		// admin_email fails SPF/DMARC when it is on another domain (QAL-15).
 		$headers = array(
 			'Content-Type: text/html; charset=UTF-8',
-			'From: AI Site Connector <' . get_option( 'admin_email' ) . '>',
 		);
 
 		$sent_count = 0;
@@ -212,11 +215,11 @@ class AI_Site_Connector_Audit_Digest {
 				'digest_sent',
 				array(
 					'message' => sprintf(
-						/* translators: 1: recipients, 2: event count, 3: is_test. */
+						/* translators: 1: recipients the digest was sent to, 2: recipients configured, 3: event count, 4: "true" for a test send, otherwise "false". */
 						__( 'Digest sent to %1$d/%2$d recipients (%3$d events, test=%4$s).', 'ai-site-connector' ),
 						$sent_count,
 						count( $recipients ),
-						count( $events ),
+						$total,
 						$is_test ? 'true' : 'false'
 					),
 				)
@@ -228,7 +231,7 @@ class AI_Site_Connector_Audit_Digest {
 		return array(
 			'sent'       => $sent_count > 0,
 			'recipients' => $sent_count,
-			'events'     => count( $events ),
+			'events'     => $total,
 		);
 	}
 
@@ -238,9 +241,12 @@ class AI_Site_Connector_Audit_Digest {
 	 * @param array $events  Rows from AI_Site_Connector_Audit_Log::since().
 	 * @param int   $window  Window in seconds.
 	 * @param bool  $is_test Whether this is a test send.
+	 * @param int   $total   Events in the whole window; more than count( $events ) when the list was capped.
 	 * @return array{0:string,1:string} [html, plain]
 	 */
-	private static function compose_email( $events, $window, $is_test ) {
+	private static function compose_email( $events, $window, $is_test, $total ) {
+		$total   = max( (int) $total, count( $events ) );
+		$omitted = $total - count( $events );
 		$grouped = self::group_events( $events );
 		$days    = max( 1, (int) round( $window / DAY_IN_SECONDS ) );
 		$site    = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
@@ -253,15 +259,29 @@ class AI_Site_Connector_Audit_Digest {
 		$html .= '<p style="color: #50575e; font-size: 13px; margin: 0 0 16px;">';
 		$html .= esc_html( sprintf(
 			/* translators: 1: event count, 2: window in days. */
-			_n( '%1$d event in the last %2$d day.', '%1$d events in the last %2$d days.', count( $events ), 'ai-site-connector' ),
-			count( $events ),
+			_n( '%1$d event in the last %2$d day.', '%1$d events in the last %2$d days.', $total, 'ai-site-connector' ),
+			$total,
 			$days
 		) );
 		$html .= '</p>';
+		$notice = '';
+		if ( $omitted > 0 ) {
+			$notice = sprintf(
+				/* translators: 1: events listed, 2: events in the window, 3: older events not listed. */
+				__( 'Showing the most recent %1$d of %2$d events; %3$d older events are not listed. See the full audit log.', 'ai-site-connector' ),
+				count( $events ),
+				$total,
+				$omitted
+			);
+			$html .= '<p style="background: #fcf0f1; padding: 8px 12px; border-radius: 4px; margin: 0 0 16px; font-size: 13px;">' . esc_html( $notice ) . '</p>';
+		}
 
 		$plain  = $site . " — AI Site Connector digest\n";
 		$plain .= str_repeat( '=', 60 ) . "\n\n";
-		$plain .= sprintf( "%d events in the last %d day(s)\n\n", count( $events ), $days );
+		$plain .= sprintf( "%d events in the last %d day(s)\n\n", $total, $days );
+		if ( '' !== $notice ) {
+			$plain .= $notice . "\n\n";
+		}
 
 		if ( empty( $events ) ) {
 			$html  .= '<p>No audit events in this window. All quiet.</p>';

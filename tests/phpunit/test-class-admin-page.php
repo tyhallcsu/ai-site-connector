@@ -176,6 +176,37 @@ class AdminPageTest extends TestCase {
 		$this->assertSame( $expected, $without );
 	}
 
+	/**
+	 * UX-27: an unknown or hidden ?tab= renders Overview with Overview
+	 * highlighted; Get Started only while onboarding is open.
+	 */
+	public function test_resolve_tab_normalises_against_the_nav(): void {
+		$open   = \AI_Site_Connector_Admin_Page::nav_groups( true );
+		$closed = \AI_Site_Connector_Admin_Page::nav_groups( false );
+		$this->assertSame( 'audit', \AI_Site_Connector_Admin_Page::resolve_tab( 'audit', $closed ) );
+		$this->assertSame( 'docs', \AI_Site_Connector_Admin_Page::resolve_tab( 'docs', $closed ) );
+		$this->assertSame( 'overview', \AI_Site_Connector_Admin_Page::resolve_tab( 'no-such-tab', $closed ) );
+		$this->assertSame( 'overview', \AI_Site_Connector_Admin_Page::resolve_tab( '', $closed ) );
+		$this->assertSame( 'overview', \AI_Site_Connector_Admin_Page::resolve_tab( 'onboarding', $closed ) );
+		$this->assertSame( 'onboarding', \AI_Site_Connector_Admin_Page::resolve_tab( 'onboarding', $open ) );
+	}
+
+	/**
+	 * UX-20: warning and info keep their type, notices are dismissible,
+	 * and one carrying a new password is not.
+	 */
+	public function test_flash_notice_classes(): void {
+		$this->assertSame( 'notice notice-success is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'success' ) );
+		$this->assertSame( 'notice notice-warning is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'warning' ) );
+		$this->assertSame( 'notice notice-info is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'info' ) );
+		$this->assertSame( 'notice notice-error is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'error' ) );
+		$this->assertSame( 'notice notice-error is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'bogus' ) );
+		$this->assertSame( 'notice notice-warning is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'warning', array( 'cache_report' => array( 'purged' => array() ) ) ) );
+		$this->assertSame( 'notice notice-success', \AI_Site_Connector_Admin_Page::notice_classes( 'success', array( 'connection_pack' => array( 'username' => 'ai-agent' ) ) ) );
+		$this->assertSame( 'notice notice-success', \AI_Site_Connector_Admin_Page::notice_classes( 'success', array( 'download_url' => 'https://example.com/x' ) ) );
+		$this->assertSame( 'notice notice-success is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'success', array( 'download_url' => null ) ) );
+	}
+
 	public function test_expiry_blank_is_null(): void {
 		$this->assertNull( \AI_Site_Connector_Admin_Page::parse_expires_input( '  ', new \DateTimeZone( 'UTC' ) ) );
 	}
@@ -237,6 +268,40 @@ class AdminPageTest extends TestCase {
 		}
 		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-admin-page.php' );
 		$this->assertStringContainsString( "wp_localize_script( 'ai-site-connector-admin', 'aiSiteConnectorAdmin'", $src );
+	}
+
+	/**
+	 * UX-24: the API Explorer gets its endpoint and nonce from the
+	 * localized config instead of an inline script.
+	 */
+	public function test_script_config_carries_the_explorer_endpoint(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-api-explorer.php';
+		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.com/wp-admin/admin-ajax.php' ) );
+		WP_Mock::userFunction( 'wp_create_nonce', array( 'args' => array( \AI_Site_Connector_API_Explorer::NONCE ), 'return' => 'TEST_FAKE_NONCE' ) );
+		$config = \AI_Site_Connector_Admin_Page::script_config();
+		$this->assertSame( 'https://example.com/wp-admin/admin-ajax.php', $config['explorer']['ajaxUrl'] );
+		$this->assertSame( \AI_Site_Connector_API_Explorer::AJAX_ACTION, $config['explorer']['action'] );
+		$this->assertSame( 'TEST_FAKE_NONCE', $config['explorer']['nonce'] );
+		$this->assertArrayHasKey( 'confirmWrite', $config['i18n'] );
+	}
+
+	/**
+	 * UX-34: documentation links match the installed release tag, and the
+	 * Docs tab carries an offline quick start for each client.
+	 */
+	public function test_docs_link_to_the_installed_release(): void {
+		$this->assertSame( 'https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/', \AI_Site_Connector_Admin_Page::docs_base( '0.16.1' ) );
+		$this->assertSame( \AI_Site_Connector_Admin_Page::DOCS_BASE, \AI_Site_Connector_Admin_Page::docs_base( '0.17.0-beta.1' ) );
+		$this->assertSame( \AI_Site_Connector_Admin_Page::DOCS_BASE, \AI_Site_Connector_Admin_Page::docs_base( 'dev' ) );
+		$this->assertStringEndsWith( '/blob/v' . AI_SITE_CONNECTOR_VERSION . '/', \AI_Site_Connector_Admin_Page::docs_base() );
+		$guides = \AI_Site_Connector_Admin_Page::quick_starts();
+		$this->assertSame( array( 'claude_desktop', 'claude_code', 'cursor', 'other' ), array_keys( $guides ) );
+		foreach ( $guides as $guide ) {
+			$this->assertNotSame( '', $guide['label'] );
+			$this->assertGreaterThanOrEqual( 3, count( $guide['steps'] ) );
+		}
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-admin-page.php' );
+		$this->assertSame( 0, preg_match( '/self::DOCS_BASE\s*\./', $src ), 'build documentation links with docs_base()' );
 	}
 
 	/**

@@ -9,9 +9,9 @@
  *
  *   plugin    | read                                  | write (guarded)
  *   ----------+---------------------------------------+---------------------------------------
- *   rankmath  | all fields (post meta)                | every field except noindex
- *   yoast     | all fields (post meta)                | every field except noindex
- *   seopress  | all fields (post meta)                | every field except noindex
+ *   rankmath  | all fields (post meta)                | every field
+ *   yoast     | all fields (post meta)                | every field
+ *   seopress  | all fields (post meta)                | every field
  *   aioseo    | aioseo_posts table, legacy meta       | AIOSEO 4 table: title, description,
  *             |                                       | canonical, og_title, og_description,
  *             |                                       | twitter_title, twitter_description,
@@ -24,9 +24,20 @@
  * is listed in `would_write` as `twitter_use_og`, like `og_image_id` and
  * `twitter_image_id`.
  *
- * `noindex` is read-only everywhere: each plugin encodes robots directives
- * differently (Rank Math stores a serialized array), so a plain string write
- * would corrupt them.
+ * `noindex` is written through a per-plugin robots encoder (FEAT-16) under a
+ * virtual storage key `<meta key>#noindex` whose value is '1' (noindex),
+ * '' (explicit index) or 'default' (no directive stored, so the post-type
+ * default applies; read-only for callers, used to restore snapshots):
+ *   - Rank Math: toggles 'noindex' / 'index' inside the `rank_math_robots`
+ *     array and keeps every other directive (nofollow, noarchive, ...).
+ *   - Yoast: `_yoast_wpseo_meta-robots-noindex` '1' (noindex) or '2'
+ *     (explicit index).
+ *   - SEOPress: `_seopress_robots_index` 'yes', or deleted to index.
+ * Clearing noindex writes an explicit index directive where the plugin has
+ * one, so a post-type default of noindex does not silently re-apply.
+ * AIOSEO stays read-only: its per-post robots columns only apply once
+ * `robots_default` is turned off, which would also switch every other robots
+ * directive of the post from the site defaults to the stored values.
  *
  * Writes default to dry-run. A real write requires `$dry_run = false`, the
  * `update_seo` tool permission (default OFF), and `edit_post` on the target.
@@ -66,6 +77,23 @@ class AI_Site_Connector_SEO {
 
 	/** Storage key of the AIOSEO focus keyphrase (inside the keyphrases JSON column). */
 	const AIOSEO_FOCUS_KEY = 'aioseo_posts.keyphrases#focus';
+
+	/** Suffix of the virtual storage key that addresses a plugin's noindex flag. */
+	const NOINDEX_SUFFIX = '#noindex';
+
+	/**
+	 * Value of a virtual `#noindex` key when the post stores no index or
+	 * noindex directive at all, so the post-type default applies. Kept apart
+	 * from '' (explicit index) so a snapshot restores the original state.
+	 */
+	const NOINDEX_DEFAULT = 'default';
+
+	/** Plugin => robots meta key that has a noindex encoder. */
+	const NOINDEX_META = array(
+		'rankmath' => 'rank_math_robots',
+		'yoast'    => '_yoast_wpseo_meta-robots-noindex',
+		'seopress' => '_seopress_robots_index',
+	);
 
 	/** AIOSEO 4 columns this abstraction may write (all nullable text/tinyint). */
 	const AIOSEO_WRITABLE = array(
@@ -278,6 +306,9 @@ class AI_Site_Connector_SEO {
 			}
 			if ( ! is_scalar( $new_value ) || ( is_bool( $new_value ) && 'noindex' !== $field ) ) {
 				$invalid[ $field ] = 'invalid_type';
+			} elseif ( 'noindex' === $field && null === self::noindex_flag( $new_value ) ) {
+				// Never guess at an unrecognised robots value.
+				$invalid[ $field ] = 'invalid_type';
 			}
 		}
 		if ( $invalid ) {
@@ -298,7 +329,7 @@ class AI_Site_Connector_SEO {
 				$response['skipped'][ $field ] = 'unsupported_field';
 				continue;
 			}
-			$new = self::sanitize_value( $field, $new_value );
+			$new = 'noindex' === $field ? (string) self::noindex_flag( $new_value ) : self::sanitize_value( $field, $new_value );
 			if ( null === $new ) {
 				$response['skipped'][ $field ] = 'invalid_url';
 				continue;
@@ -416,6 +447,11 @@ class AI_Site_Connector_SEO {
 			$column = substr( $meta_key, strlen( self::AIOSEO_KEY_PREFIX ) );
 			return isset( $row[ $column ] ) ? self::scalar( $row[ $column ] ) : '';
 		}
+		$noindex_plugin = self::noindex_plugin( $meta_key );
+		if ( '' !== $noindex_plugin ) {
+			wp_cache_delete( (int) $post_id, 'post_meta' );
+			return self::noindex_state( $noindex_plugin, get_post_meta( (int) $post_id, self::NOINDEX_META[ $noindex_plugin ], true ) );
+		}
 		wp_cache_delete( (int) $post_id, 'post_meta' );
 		return self::scalar( get_post_meta( (int) $post_id, $meta_key, true ) );
 	}
@@ -436,6 +472,11 @@ class AI_Site_Connector_SEO {
 			if ( ! self::aioseo_write( $post_id, $meta_key, $value ) ) {
 				return false;
 			}
+		} elseif ( '' !== self::noindex_plugin( $meta_key ) ) {
+			if ( ! in_array( $value, array( '1', '', self::NOINDEX_DEFAULT ), true ) ) {
+				return false;
+			}
+			self::noindex_write( self::noindex_plugin( $meta_key ), $post_id, $value );
 		} elseif ( '' === $value ) {
 			delete_post_meta( $post_id, $meta_key );
 		} else {
@@ -501,6 +542,95 @@ class AI_Site_Connector_SEO {
 			);
 		}
 		return false !== $ok;
+	}
+
+	/**
+	 * Plugin whose noindex encoder owns a virtual `<meta key>#noindex`
+	 * storage key, or '' for any other key.
+	 */
+	private static function noindex_plugin( $meta_key ) {
+		$meta_key = (string) $meta_key;
+		foreach ( self::NOINDEX_META as $plugin => $robots_key ) {
+			if ( $robots_key . self::NOINDEX_SUFFIX === $meta_key ) {
+				return $plugin;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Encode a noindex flag in the plugin's own robots format, keeping any
+	 * other robots directive stored with it.
+	 *
+	 * @param string $plugin  Key of NOINDEX_META.
+	 * @param int    $post_id Post ID.
+	 * @param string $state   '1' to noindex, '' to index explicitly, or
+	 *                        NOINDEX_DEFAULT to drop the directive so the
+	 *                        post-type default applies again.
+	 */
+	private static function noindex_write( $plugin, $post_id, $state ) {
+		$meta_key = self::NOINDEX_META[ $plugin ];
+		$noindex  = '1' === $state;
+		$default  = self::NOINDEX_DEFAULT === $state;
+		switch ( $plugin ) {
+			case 'rankmath':
+				$raw    = get_post_meta( $post_id, $meta_key, true );
+				$robots = is_array( $raw ) ? $raw : array();
+				$robots = array_values(
+					array_filter(
+						$robots,
+						static function ( $directive ) {
+							return is_string( $directive ) && '' !== $directive && ! in_array( $directive, array( 'index', 'noindex' ), true );
+						}
+					)
+				);
+				if ( ! $default ) {
+					array_unshift( $robots, $noindex ? 'noindex' : 'index' );
+				}
+				if ( ! empty( $robots ) ) {
+					update_post_meta( $post_id, $meta_key, $robots );
+				} else {
+					delete_post_meta( $post_id, $meta_key );
+				}
+				break;
+			case 'yoast':
+				if ( $default ) {
+					delete_post_meta( $post_id, $meta_key );
+				} else {
+					update_post_meta( $post_id, $meta_key, $noindex ? '1' : '2' );
+				}
+				break;
+			case 'seopress':
+				if ( $noindex ) {
+					update_post_meta( $post_id, $meta_key, 'yes' );
+				} else {
+					delete_post_meta( $post_id, $meta_key );
+				}
+				break;
+		}
+	}
+
+	/**
+	 * Requested noindex value as '1' / '', or null when unrecognised.
+	 *
+	 * @param mixed $value Request value (bool, int or string).
+	 * @return string|null
+	 */
+	private static function noindex_flag( $value ) {
+		if ( is_bool( $value ) ) {
+			return $value ? '1' : '';
+		}
+		if ( ! is_scalar( $value ) ) {
+			return null;
+		}
+		$value = strtolower( trim( (string) $value ) );
+		if ( in_array( $value, array( '1', 'true', 'yes', 'on', 'noindex' ), true ) ) {
+			return '1';
+		}
+		if ( in_array( $value, array( '0', '', 'false', 'no', 'off', 'index' ), true ) ) {
+			return '';
+		}
+		return null;
 	}
 
 	/** AIOSEO column that makes Twitter reuse the Open Graph values. */
@@ -644,7 +774,37 @@ class AI_Site_Connector_SEO {
 			return $out;
 		}
 		unset( $map['noindex'] );
+		if ( isset( self::NOINDEX_META[ $plugin ] ) ) {
+			$map['noindex'] = self::NOINDEX_META[ $plugin ] . self::NOINDEX_SUFFIX;
+		}
 		return $map;
+	}
+
+	/**
+	 * Lossless state of a virtual `#noindex` key: '1' (noindex), ''
+	 * (explicit index) or NOINDEX_DEFAULT (no directive stored). SEOPress has
+	 * no explicit index value, so its absent meta reads as ''.
+	 *
+	 * @param string $plugin Key of NOINDEX_META.
+	 * @param mixed  $raw    Stored robots meta.
+	 * @return string
+	 */
+	private static function noindex_state( $plugin, $raw ) {
+		switch ( $plugin ) {
+			case 'rankmath':
+				if ( is_array( $raw ) && in_array( 'noindex', $raw, true ) ) {
+					return '1';
+				}
+				return is_array( $raw ) && in_array( 'index', $raw, true ) ? '' : self::NOINDEX_DEFAULT;
+			case 'yoast':
+				$raw = self::scalar( $raw );
+				if ( '1' === $raw ) {
+					return '1';
+				}
+				return '2' === $raw ? '' : self::NOINDEX_DEFAULT;
+			default:
+				return self::normalize_noindex( $plugin, $raw );
+		}
 	}
 
 	/**

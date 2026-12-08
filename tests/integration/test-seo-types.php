@@ -31,7 +31,8 @@ asc_it(
 					$res = AI_Site_Connector_SEO::update_seo_meta( $post, array( 'canonical' => array( 'https://example.com/' ) ), true );
 					asc_assert_same( array( 'canonical' => 'invalid_type' ), $res['skipped'], 'URL field given an array' );
 					$res = AI_Site_Connector_SEO::update_seo_meta( $post, array( 'noindex' => true ), true );
-					asc_assert_same( array( 'noindex' => 'unsupported_field' ), $res['skipped'], 'a boolean noindex is not a type error' );
+					asc_assert_same( array(), $res['skipped'], 'a boolean noindex is not a type error' );
+					asc_assert_same( '1', $res['would_write']['noindex']['new'], 'a boolean noindex plans a noindex write' );
 
 					$res = AI_Site_Connector_SEO::update_seo_meta( $post, array( 'title' => '' ), true );
 					asc_assert_same( array( 'Keep me', '' ), array( $res['would_write']['title']['old'], $res['would_write']['title']['new'] ), 'explicit empty string still clears' );

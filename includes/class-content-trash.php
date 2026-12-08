@@ -196,8 +196,10 @@ class AI_Site_Connector_Content_Trash {
 			AI_Site_Connector_Audit_Log::record(
 				$action,
 				array(
-					'tool'    => AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION,
-					'message' => sprintf( 'Post %d: %s', (int) $post_id, $message ),
+					'tool'        => AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION,
+					'target_type' => 'post',
+					'target_id'   => (int) $post_id,
+					'message'     => sprintf( 'Post %d: %s', (int) $post_id, $message ),
 				)
 			);
 		}

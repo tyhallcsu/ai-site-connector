@@ -57,11 +57,14 @@ asc_it(
 				array( 'purge_cache' => true ),
 				function () use ( $editor, &$calls ) {
 					$denied = asc_it_as_user( $editor, function () {
-						return asc_it_cache_admin_request( wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ) );
+						return asc_it_cache_admin_request( wp_create_nonce( 'ai_site_connector_purge_cache' ) );
 					} );
 					asc_assert_same( 'die', $denied['kind'], 'editor rejected even with valid nonce' );
 					asc_assert_same( 'Insufficient permissions.', $denied['message'], 'capability denial' );
-					foreach ( array( '', 'TEST_FAKE_INVALID_NONCE' ) as $nonce ) {
+					// SEC-25: a nonce minted for another form (the legacy shared
+					// action, or a different admin-post action) is not accepted.
+					$foreign = array( wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ), wp_create_nonce( 'ai_site_connector_prune_log' ) );
+					foreach ( array_merge( array( '', 'TEST_FAKE_INVALID_NONCE' ), $foreign ) as $nonce ) {
 						$denied = asc_it_cache_admin_request( $nonce );
 						asc_assert_same( 'die', $denied['kind'], 'admin invalid nonce rejected' );
 					}
@@ -105,7 +108,7 @@ asc_it(
 			asc_it_with_permissions(
 				array( 'purge_cache' => false ),
 				function () use ( &$calls, $flash_key ) {
-					$denied = asc_it_cache_admin_request( wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ) );
+					$denied = asc_it_cache_admin_request( wp_create_nonce( 'ai_site_connector_purge_cache' ) );
 					asc_assert_same( 'redirect', $denied['kind'], 'tool refusal returns to admin' );
 					asc_assert_same( 'error', get_transient( $flash_key )['type'], 'tool refusal notice' );
 					asc_assert_same( 0, $calls, 'disabled tool reached Cloudflare' );
@@ -114,7 +117,7 @@ asc_it(
 			asc_it_with_permissions(
 				array( 'purge_cache' => true ),
 				function () use ( &$calls, $flash_key ) {
-					$success = asc_it_cache_admin_request( wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION ) );
+					$success = asc_it_cache_admin_request( wp_create_nonce( 'ai_site_connector_purge_cache' ) );
 					asc_assert_same( 'redirect', $success['kind'], 'successful purge redirects' );
 					asc_assert( false !== strpos( $success['location'], 'tab=diagnostics' ), 'redirect targets diagnostics, got ' . wp_json_encode( array( $success, admin_url(), home_url(), AI_Site_Connector_Admin_Page::tab_url( 'diagnostics' ) ) ) );
 					asc_assert_same( 1, $calls, 'one Cloudflare request' );

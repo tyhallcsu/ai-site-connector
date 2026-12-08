@@ -87,6 +87,7 @@ require_once __DIR__ . '/rest/class-rest-media.php';
 require_once __DIR__ . '/rest/class-rest-export.php';
 require_once __DIR__ . '/rest/class-rest-content.php';
 require_once __DIR__ . '/rest/class-rest-diagnostics.php';
+require_once __DIR__ . '/rest/class-rest-read.php';
 
 class AI_Site_Connector_REST_Controller {
 
@@ -1330,89 +1331,7 @@ class AI_Site_Connector_REST_Controller {
 	public static function register_routes() {
 		$ns = AI_SITE_CONNECTOR_REST_NAMESPACE;
 
-		register_rest_route(
-			$ns,
-			'/health',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_health' ),
-				'permission_callback' => '__return_true',
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/me/capabilities',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_me_capabilities' ),
-				'permission_callback' => array( __CLASS__, 'auth_logged_in' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/site-info',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_site_info' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/plugins',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_plugins' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/themes',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_themes' ),
-				'permission_callback' => array( __CLASS__, 'auth_admin' ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/pages',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_pages' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_pages' ),
-				'args'                => self::legacy_list_args( 'page', 200 ),
-			)
-		);
-
-		register_rest_route(
-			$ns,
-			'/posts',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_posts' ),
-				'permission_callback' => array( __CLASS__, 'auth_edit_posts' ),
-				'args'                => self::legacy_list_args( 'post', 50 ),
-			)
-		);
-
-		// === MCP tool surface (v0.2.0) ============================================
-
-		register_rest_route(
-			$ns,
-			'/tools',
-			array(
-				'methods'             => 'GET',
-				'callback'            => array( __CLASS__, 'route_tools_list' ),
-				'permission_callback' => array( __CLASS__, 'auth_logged_in' ),
-			)
-		);
+		AI_Site_Connector_REST_Read::register_routes();
 
 		AI_Site_Connector_REST_Diagnostics::register_site_report_route();
 
@@ -1488,30 +1407,13 @@ class AI_Site_Connector_REST_Controller {
 	// Audit logging happens inside the worker classes (cache/media/export)
 	// so the same code path covers REST + CLI + admin-post.
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_tools_list()
+	 */
 	public static function route_tools_list( WP_REST_Request $request ) {
-		$catalog = self::tools_catalog();
-		// Reflect each tool's current allow state for the calling user.
-		foreach ( $catalog as &$tool ) {
-			$tool['allowed'] = self::tool_permitted( $tool );
-			// The same tool on the other surfaces (API-09).
-			$mcp = isset( $tool['mcp']['name'] ) ? (string) $tool['mcp']['name'] : '';
-			$cli = isset( $tool['cli'] ) ? (string) $tool['cli'] : '';
-			unset( $tool['mcp'], $tool['cli'] );
-			if ( '' !== $mcp ) {
-				$tool['mcp_tool'] = $mcp;
-			}
-			if ( '' !== $cli ) {
-				$tool['cli_command'] = 'wp ai-connector ' . $cli;
-			}
-		}
-		unset( $tool );
-		return rest_ensure_response(
-			array(
-				'tools'                  => $catalog,
-				'read_only_mode'         => AI_Site_Connector_Permissions::is_read_only(),
-				'last_successful_request' => (string) get_option( self::LAST_REQUEST_OPTION, '' ),
-			)
-		);
+		return AI_Site_Connector_REST_Read::route_tools_list( $request );
 	}
 
 	/**
@@ -1890,374 +1792,67 @@ class AI_Site_Connector_REST_Controller {
 		return is_user_logged_in() && current_user_can( 'edit_pages' );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_health()
+	 */
 	public static function route_health( WP_REST_Request $request ) {
-		$user    = wp_get_current_user();
-		$is_auth = $user && $user->ID > 0;
-
-		// Minimal payload for unauthenticated callers — does NOT leak WP/PHP versions,
-		// theme, plugin counts, multisite status, or current user details.
-		$payload = array(
-			'plugin'         => 'ai-site-connector',
-			'plugin_version' => AI_SITE_CONNECTOR_VERSION,
-			'site_url'       => home_url(),
-			'rest_url'       => rest_url(),
-			'https'          => AI_Site_Connector_Plugin::is_https(),
-			'authenticated'  => (bool) $is_auth,
-			'enabled'        => ! AI_Site_Connector_Permissions::is_disabled(),
-			'timestamp'      => gmdate( 'c' ),
-		);
-
-		if ( $is_auth ) {
-			$active_thm  = wp_get_theme();
-			$plugins_act = get_option( 'active_plugins', array() );
-
-			$payload['wp_version']          = get_bloginfo( 'version' );
-			$payload['php_version']         = PHP_VERSION;
-			$payload['is_multisite']        = is_multisite();
-			$payload['app_passwords']       = AI_Site_Connector_Plugin::app_passwords_available();
-			$payload['active_theme']        = $active_thm ? $active_thm->get( 'Name' ) : '';
-			$payload['active_plugin_count'] = is_array( $plugins_act ) ? count( $plugins_act ) : 0;
-			$payload['user']                = array(
-				'id'    => (int) $user->ID,
-				'login' => $user->user_login,
-				'roles' => array_values( (array) $user->roles ),
-			);
-
-			AI_Site_Connector_Audit_Log::record(
-				'health_accessed_authenticated',
-				array(
-					'message' => sprintf( 'Health endpoint accessed by authenticated user %s (id=%d).', $user->user_login, $user->ID ),
-				)
-			);
-		}
-
-		return rest_ensure_response( $payload );
+		return AI_Site_Connector_REST_Read::route_health( $request );
 	}
 
 	/**
-	 * Return ONLY the calling user's roles + a curated capability map.
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
 	 *
-	 * Lets an AI agent (or any authenticated client) introspect what it can
-	 * actually do on this site without making 5 speculative requests and
-	 * observing 403s. The endpoint never reveals another user's permissions
-	 * — current_user_can() is keyed to the authenticated user, period.
-	 *
-	 * The capability list is curated rather than comprehensive: it covers
-	 * the WP core caps that matter for content/site automation. Sites that
-	 * need additional caps reported can extend via:
-	 *
-	 *   add_filter( 'ai_site_connector_introspection_caps', function ( $caps ) {
-	 *       $caps[] = 'gf_full_access'; // e.g. a plugin's custom cap
-	 *       return $caps;
-	 *   } );
+	 * @see AI_Site_Connector_REST_Read::route_me_capabilities()
 	 */
 	public static function route_me_capabilities( WP_REST_Request $request ) {
-		$user = wp_get_current_user();
-
-		$caps = array(
-			// Reading.
-			'read',
-			// Posts and pages — own.
-			'edit_posts',
-			'edit_pages',
-			'edit_published_posts',
-			'edit_published_pages',
-			'publish_posts',
-			'publish_pages',
-			// Posts and pages — others.
-			'edit_others_posts',
-			'edit_others_pages',
-			// Deletes.
-			'delete_posts',
-			'delete_pages',
-			'delete_published_posts',
-			'delete_published_pages',
-			'delete_others_posts',
-			'delete_others_pages',
-			// Media.
-			'upload_files',
-			// Comments.
-			'moderate_comments',
-			// Users.
-			'list_users',
-			'edit_users',
-			'create_users',
-			'delete_users',
-			// Site administration — explicitly listed so AIs can confirm
-			// they do NOT have these (the common case).
-			'manage_options',
-			'manage_categories',
-			'install_plugins',
-			'activate_plugins',
-			'edit_plugins',
-			'install_themes',
-			'switch_themes',
-			'edit_themes',
-			'edit_files',
-			'export',
-			'import',
-			'unfiltered_html',
-		);
-
-		/**
-		 * Filter the capability list reported by /me/capabilities.
-		 *
-		 * Only adds keys to the introspection response — does not grant or
-		 * revoke any capability. Pure introspection extension.
-		 *
-		 * @param string[] $caps Capability slugs.
-		 */
-		$caps = (array) apply_filters( 'ai_site_connector_introspection_caps', $caps );
-		$caps = array_values( array_unique( array_filter( array_map( 'strval', $caps ) ) ) );
-
-		$capabilities = array();
-		foreach ( $caps as $cap ) {
-			$capabilities[ $cap ] = (bool) user_can( $user, $cap );
-		}
-
-		// Which tool permissions this user may use right now, so an agent
-		// can plan before calling (API-21). Same check as every route gate.
-		$tools = array();
-		foreach ( array_keys( AI_Site_Connector_Permissions::catalog() ) as $tool ) {
-			$tools[ $tool ] = AI_Site_Connector_Permissions::can( $tool );
-		}
-
-		return rest_ensure_response(
-			array(
-				'user_id'              => (int) $user->ID,
-				'login'                => $user->user_login,
-				'roles'                => array_values( (array) $user->roles ),
-				'capabilities'         => $capabilities,
-				'operator_role_active' => in_array( AI_SITE_CONNECTOR_OPERATOR_ROLE, (array) $user->roles, true ),
-				'connector_enabled'    => ! AI_Site_Connector_Permissions::is_disabled(),
-				'read_only_mode'       => AI_Site_Connector_Permissions::is_read_only(),
-				'tool_permissions'     => $tools,
-			)
-		);
+		return AI_Site_Connector_REST_Read::route_me_capabilities( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_site_info()
+	 */
 	public static function route_site_info( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$theme = wp_get_theme();
-		$info  = array(
-			'site_name'    => get_bloginfo( 'name' ),
-			'site_url'     => home_url(),
-			'language'     => get_bloginfo( 'language' ),
-			'wp_version'   => get_bloginfo( 'version' ),
-			'php_version'  => PHP_VERSION,
-			'active_theme' => array(
-				'name'    => $theme ? $theme->get( 'Name' ) : '',
-				'version' => $theme ? $theme->get( 'Version' ) : '',
-				'parent'  => $theme && $theme->parent() ? $theme->parent()->get( 'Name' ) : '',
-			),
-			'is_multisite' => is_multisite(),
-		);
-		// The administrator's contact address is for administrators only:
-		// any edit_posts credential (e.g. a Contributor) can call this route.
-		if ( current_user_can( 'manage_options' ) ) {
-			$info['admin_email'] = get_bloginfo( 'admin_email' );
-		}
-		return rest_ensure_response( $info );
+		return AI_Site_Connector_REST_Read::route_site_info( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_plugins()
+	 */
 	public static function route_plugins( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
-		$all    = get_plugins();
-		$active = array_flip( (array) get_option( 'active_plugins', array() ) );
-
-		$out = array();
-		foreach ( $all as $file => $data ) {
-			$out[] = array(
-				'file'        => $file,
-				'name'        => isset( $data['Name'] ) ? $data['Name'] : '',
-				'version'     => isset( $data['Version'] ) ? $data['Version'] : '',
-				'author'      => isset( $data['Author'] ) ? wp_strip_all_tags( $data['Author'] ) : '',
-				'description' => isset( $data['Description'] ) ? wp_strip_all_tags( $data['Description'] ) : '',
-				'active'      => isset( $active[ $file ] ),
-			);
-		}
-		return rest_ensure_response( $out );
+		return AI_Site_Connector_REST_Read::route_plugins( $request );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_REST_Read::route_themes()
+	 */
 	public static function route_themes( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		$themes = wp_get_themes();
-		$active = wp_get_theme();
-		$out    = array();
-		foreach ( $themes as $stylesheet => $theme ) {
-			$out[] = array(
-				'stylesheet' => $stylesheet,
-				'name'       => $theme->get( 'Name' ),
-				'version'    => $theme->get( 'Version' ),
-				'parent'     => $theme->parent() ? $theme->parent()->get_stylesheet() : '',
-				'active'     => $active && $active->get_stylesheet() === $stylesheet,
-			);
-		}
-		return rest_ensure_response( $out );
+		return AI_Site_Connector_REST_Read::route_themes( $request );
 	}
 
 	/**
-	 * Arguments of the legacy GET /posts and /pages lists (API-32).
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
 	 *
-	 * @param string $post_type Default post type.
-	 * @param int    $per_page  Default page size (the old fixed limit).
-	 * @return array
+	 * @see AI_Site_Connector_REST_Read::route_pages()
 	 */
-	private static function legacy_list_args( $post_type, $per_page ) {
-		return array(
-			'page'      => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-				'default' => 1,
-			),
-			'per_page'  => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-				'maximum' => self::LEGACY_LIST_MAX,
-				'default' => $per_page,
-			),
-			'post_type' => array(
-				'type'        => 'string',
-				'default'     => $post_type,
-				'description' => 'Post type to list; must be one you can edit. Totals are in the X-WP-Total and X-WP-TotalPages headers.',
-			),
-		);
-	}
-
 	public static function route_pages( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		// Published only, by title: what get_pages() returned before API-32.
-		return self::legacy_list(
-			$request,
-			'page',
-			array( 'publish' ),
-			array(
-				'title' => 'ASC',
-				'ID'    => 'ASC',
-			),
-			static function ( WP_Post $p ) {
-				return array(
-					'id'     => (int) $p->ID,
-					'title'  => $p->post_title,
-					'slug'   => $p->post_name,
-					'status' => $p->post_status,
-					'parent' => (int) $p->post_parent,
-					'link'   => get_permalink( $p->ID ),
-				);
-			}
-		);
-	}
-
-	public static function route_posts( WP_REST_Request $request ) {
-		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
-		if ( is_wp_error( $check ) ) {
-			return $check;
-		}
-		return self::legacy_list(
-			$request,
-			'post',
-			array( 'publish', 'draft', 'pending', 'private' ),
-			// ID breaks ties between posts saved in the same second, so pages never overlap.
-			array(
-				'date' => 'DESC',
-				'ID'   => 'DESC',
-			),
-			static function ( WP_Post $p ) {
-				return array(
-					'id'     => (int) $p->ID,
-					'title'  => $p->post_title,
-					'slug'   => $p->post_name,
-					'status' => $p->post_status,
-					'date'   => $p->post_date_gmt,
-					'link'   => get_permalink( $p->ID ),
-				);
-			}
-		);
+		return AI_Site_Connector_REST_Read::route_pages( $request );
 	}
 
 	/**
-	 * One page of a post type for GET /posts and /pages, with X-WP-Total
-	 * and X-WP-TotalPages headers (API-32). The body stays a bare array.
+	 * Moved to AI_Site_Connector_REST_Read (QAL-10); kept for existing callers.
 	 *
-	 * Unpublished posts are listed only to users who may edit them, so a
-	 * Contributor cannot enumerate other authors' drafts and private posts
-	 * (same rule as the export routes). That rule is applied in the query,
-	 * not after it, so the totals match what the caller can page through.
-	 *
-	 * @param WP_REST_Request $request    Request.
-	 * @param string          $default_pt Default post type.
-	 * @param string[]        $statuses   Statuses to list.
-	 * @param array           $orderby    WP_Query orderby.
-	 * @param callable        $row        Maps a WP_Post to an item.
-	 * @return WP_REST_Response|WP_Error
+	 * @see AI_Site_Connector_REST_Read::route_posts()
 	 */
-	private static function legacy_list( WP_REST_Request $request, $default_pt, array $statuses, array $orderby, $row ) {
-		$pt  = sanitize_key( (string) ( null !== $request->get_param( 'post_type' ) ? $request->get_param( 'post_type' ) : $default_pt ) );
-		$obj = get_post_type_object( $pt );
-		if ( ! $obj || 'attachment' === $pt || ( empty( $obj->public ) && empty( $obj->show_ui ) ) ) {
-			return new WP_Error( 'rest_invalid_param', sprintf( 'Unsupported post_type "%s": use a public or admin-visible post type such as post or page.', $pt ), array( 'status' => 400 ) );
-		}
-		if ( ! current_user_can( $obj->cap->edit_posts ) ) {
-			return new WP_Error( 'rest_forbidden', sprintf( 'You cannot list %s.', $pt ), array( 'status' => 403 ) );
-		}
-		$per_page = max( 1, min( self::LEGACY_LIST_MAX, (int) $request->get_param( 'per_page' ) ) );
-		$page     = max( 1, (int) $request->get_param( 'page' ) );
-
-		$unpublished = array_values( array_diff( $statuses, array( 'publish' ) ) );
-		$where       = null;
-		if ( $unpublished && ! current_user_can( $obj->cap->edit_others_posts ) ) {
-			global $wpdb;
-			$user  = get_current_user_id();
-			$where = static function ( $sql ) use ( $wpdb, $user ) {
-				return $sql . $wpdb->prepare( " AND ( {$wpdb->posts}.post_status = 'publish' OR {$wpdb->posts}.post_author = %d )", $user );
-			};
-			add_filter( 'posts_where', $where );
-		}
-		try {
-			$query = new WP_Query(
-				array(
-					'post_type'           => $pt,
-					'post_status'         => $statuses,
-					'posts_per_page'      => $per_page,
-					'paged'               => $page,
-					'orderby'             => $orderby,
-					'ignore_sticky_posts' => true,
-					'suppress_filters'    => false,
-				)
-			);
-		} finally {
-			if ( $where ) {
-				remove_filter( 'posts_where', $where );
-			}
-		}
-
-		$out = array();
-		foreach ( $query->posts as $p ) {
-			// Belt and braces: map_meta_cap filters may deny more than the query does.
-			if ( 'publish' !== $p->post_status && ! current_user_can( 'edit_post', $p->ID ) ) {
-				continue;
-			}
-			$out[] = $row( $p );
-		}
-		$total    = (int) $query->found_posts;
-		$response = rest_ensure_response( $out );
-		$response->header( 'X-WP-Total', (string) $total );
-		$response->header( 'X-WP-TotalPages', (string) ( $total > 0 ? (int) ceil( $total / $per_page ) : 0 ) );
-		return $response;
+	public static function route_posts( WP_REST_Request $request ) {
+		return AI_Site_Connector_REST_Read::route_posts( $request );
 	}
+
 }

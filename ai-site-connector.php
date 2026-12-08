@@ -111,6 +111,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-media.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-export.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-content.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-diagnostics.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-read.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rest-controller.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-connection-formats.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-admin-page.php';

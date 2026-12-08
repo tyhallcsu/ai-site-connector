@@ -47,6 +47,20 @@ class OnboardingTest extends TestCase {
 	}
 
 	/**
+	 * UX-15: the ✓/○/! marker is decorative (aria-hidden) and each step
+	 * states its status in screen-reader text, so status is not conveyed
+	 * by glyph and colour alone.
+	 */
+	public function test_step_markers_have_text_status(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-onboarding.php' );
+		$this->assertMatchesRegularExpression( '/<span class="asc-onboarding-marker" aria-hidden="true">/', $src );
+		$this->assertMatchesRegularExpression( '/<span class="screen-reader-text"><\?php echo esc_html\( \$step_status \); \?><\/span>/', $src );
+		foreach ( array( "'Done'", "'Not done yet'", "'Done, with a warning'" ) as $label ) {
+			$this->assertStringContainsString( '$step_status = __( ' . $label, $src );
+		}
+	}
+
+	/**
 	 * QA-19: AI users are the operator-role users plus every wizard-created
 	 * (flagged) user, de-duplicated and sorted.
 	 */

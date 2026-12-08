@@ -248,7 +248,10 @@ if ( '/' !== $path && file_exists( __DIR__ . $path ) ) {
 require __DIR__ . '/index.php';
 PHP
 
-php -S "127.0.0.1:${WP_PORT}" "$ROUTER" -t "$WP_DIR" >/tmp/asc-runtime-server.log 2>&1 &
+# -t must come before the router: anything after the script name is passed to
+# it as argv, which left the docroot at the cwd and 404ed real files such as
+# /wp-login.php and /wp-admin/*.php (UX-36 a11y login).
+php -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
 SERVER_PID="$!"
 
 log "Waiting for REST API."
@@ -680,6 +683,17 @@ if ( $pruned_event < 1 ) {
 	exit( 1 );
 }
 ' --path="$WP_DIR"
+
+# Opt-in: axe-core check of the admin tabs (UX-36). Needs Node plus
+# `npm install --prefix tests/a11y` and a Playwright Chromium.
+if [ "${ASC_A11Y:-0}" = "1" ]; then
+	log "Running admin accessibility check (UX-36)."
+	ASC_A11Y_URL="$WP_URL" \
+	ASC_A11Y_USER=admin \
+	ASC_A11Y_PASSWORD='admin-password-please-ignore' \
+	ASC_A11Y_REPORT="${ASC_A11Y_REPORT:-/tmp/asc-a11y-report.json}" \
+		node "$ROOT_DIR/tests/a11y/admin-a11y.mjs"
+fi
 
 log "Revoking Application Password."
 wp_cli ai-connector revoke-password --username="$AI_USER" --uuid="$APP_UUID" --path="$WP_DIR" >/dev/null

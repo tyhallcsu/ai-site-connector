@@ -129,4 +129,42 @@ class ConnectionFormatsTest extends TestCase {
 		$this->assertStringContainsString( "t('copyFailed'", $js );
 		$this->assertStringContainsString( 'aiSiteConnectorAdmin', $js, 'strings are not localized' );
 	}
+
+	/**
+	 * UX-30: a login with ' or " (possible outside the wizard) still gives
+	 * snippets whose literals decode back to the exact credential.
+	 */
+	public function test_snippets_quote_awkward_usernames(): void {
+		$user = "o'brien\"x";
+		$pass = 'TEST FAKE PASS WORD';
+		$pack = array(
+			'username'             => $user,
+			'application_password' => $pass,
+			'rest_api_base'        => 'https://example.com/wp-json/',
+			'site_url'             => 'https://example.com',
+			'mcp_endpoint'         => self::MCP_URL,
+			'site_host'            => 'example.com',
+		);
+		$formats = array();
+		foreach ( \AI_Site_Connector_Connection_Formats::all( $pack ) as $format ) {
+			$formats[ $format['id'] ] = $format['code'];
+		}
+		$cred = $user . ':' . $pass;
+
+		$shell = \AI_Site_Connector_Connection_Formats::shell_quote( $cred );
+		$this->assertStringContainsString( 'curl -s -u ' . $shell . ' ', $formats['curl'] );
+		// POSIX: close the quote, add a double-quoted ', reopen.
+		$this->assertSame( "'o'\"'\"'brien\"x:TEST FAKE PASS WORD'", $shell );
+
+		$py_user = \AI_Site_Connector_Connection_Formats::code_string( $user );
+		$this->assertSame( $user, json_decode( $py_user ) );
+		$this->assertStringContainsString( 'auth=(' . $py_user . ', "' . $pass . '")', $formats['python'] );
+
+		$js_cred = \AI_Site_Connector_Connection_Formats::code_string( $cred );
+		$this->assertSame( $cred, json_decode( $js_cred ) );
+		$this->assertStringContainsString( 'Buffer.from(' . $js_cred . ')', $formats['node'] );
+
+		// Line separators would end a JavaScript string literal in older engines.
+		$this->assertStringNotContainsString( "\u{2028}", \AI_Site_Connector_Connection_Formats::code_string( "a\u{2028}b" ) );
+	}
 }

@@ -1264,7 +1264,7 @@ class AI_Site_Connector_Content_Update {
 		}
 		try {
 			if ( ! self::prune_snapshot_storage( 1 ) ) {
-				return self::error( 'asc_snapshot_quota', 'Could not free snapshot capacity. Recover interrupted updates or retry maintenance; nothing was changed.', 503 );
+				return self::error( 'asc_snapshot_quota', 'Could not free snapshot capacity. Recover interrupted updates with rollback, or have an administrator review and discard stuck recovery snapshots (wp ai-connector stuck-snapshots); nothing was changed.', 503 );
 			}
 			// The lock makes quota admission atomic across different posts.
 			// Autoload off keeps snapshot payloads out of every page load.
@@ -1461,6 +1461,110 @@ class AI_Site_Connector_Content_Update {
 		}
 		try {
 			return self::prune_snapshot_storage();
+		} finally {
+			self::unlock_snapshots();
+		}
+	}
+
+	/** Site Health warns once stored snapshots reach this share of the quota (SEC2-19). */
+	const QUOTA_WARN_PERCENT = 80;
+
+	/**
+	 * Whether a snapshot is a stuck recovery record (SEC2-19): a failed
+	 * rollback (revert_incomplete) or an update interrupted more than
+	 * PENDING_GRACE seconds ago. These never expire on their own.
+	 *
+	 * @param array    $snap Stored snapshot.
+	 * @param int|null $now  Current Unix time.
+	 * @return bool
+	 */
+	public static function is_stuck( array $snap, $now = null ) {
+		$state = isset( $snap['state'] ) ? (string) $snap['state'] : '';
+		if ( 'revert_incomplete' === $state ) {
+			return true;
+		}
+		if ( 'pending' !== $state ) {
+			return false;
+		}
+		$created = isset( $snap['created_gmt'] ) ? strtotime( $snap['created_gmt'] . ' UTC' ) : false;
+		$now     = null === $now ? time() : (int) $now;
+		// No readable creation time: treat it as old rather than pinning it forever.
+		return false === $created || $now - $created >= self::PENDING_GRACE;
+	}
+
+	/**
+	 * Site-wide snapshot usage (SEC2-19): how many snapshots are stored
+	 * against the MAX_SITE_SNAPSHOTS quota and which are stuck recovery
+	 * records. Payloads are read one at a time and never returned.
+	 *
+	 * @return array{total:int, limit:int, percent:int, stuck:array<int, array{snapshot_id:string, post_id:int, state:string, created_gmt:string}>}|WP_Error
+	 */
+	public static function snapshot_usage() {
+		global $wpdb;
+		// Live read of the snapshot store for the admin usage card; caching would report stale quota.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name ASC", $wpdb->esc_like( self::OPTION_PREFIX ) . '%' ) );
+		if ( ! is_array( $names ) || '' !== $wpdb->last_error ) {
+			return self::error( 'asc_snapshot_usage_failed', 'Could not read the snapshot store.', 500 );
+		}
+		$stuck = array();
+		foreach ( $names as $name ) {
+			$id   = substr( $name, strlen( self::OPTION_PREFIX ) );
+			$snap = self::load_snapshot( $id );
+			wp_cache_delete( $name, 'options' );
+			if ( $snap && self::is_stuck( $snap ) ) {
+				$stuck[] = array(
+					'snapshot_id' => $id,
+					'post_id'     => isset( $snap['post_id'] ) ? (int) $snap['post_id'] : 0,
+					'state'       => (string) $snap['state'],
+					'created_gmt' => isset( $snap['created_gmt'] ) ? (string) $snap['created_gmt'] : '',
+				);
+			}
+		}
+		$total = count( $names );
+		return array(
+			'total'   => $total,
+			'limit'   => self::MAX_SITE_SNAPSHOTS,
+			'percent' => (int) floor( $total * 100 / self::MAX_SITE_SNAPSHOTS ),
+			'stuck'   => $stuck,
+		);
+	}
+
+	/**
+	 * Discard one stuck recovery snapshot (SEC2-19) so it no longer holds a
+	 * quota slot. Only stuck records qualify: applied snapshots expire on
+	 * their own, and a fresh pending one belongs to an update in progress.
+	 * Discarding gives up the ability to roll that update back, so the post
+	 * should be checked by hand first; the action is audited.
+	 *
+	 * @param string $snapshot_id Snapshot ID.
+	 * @return array{snapshot_id:string, post_id:int, state:string}|WP_Error
+	 */
+	public static function discard_stuck_snapshot( $snapshot_id ) {
+		$snapshot_id = (string) $snapshot_id;
+		if ( ! self::lock_snapshots() ) {
+			return self::error( 'asc_snapshot_busy', 'Snapshot maintenance is busy; retry.', 503 );
+		}
+		try {
+			wp_cache_delete( self::OPTION_PREFIX . $snapshot_id, 'options' );
+			$snap = self::load_snapshot( $snapshot_id );
+			if ( ! $snap ) {
+				return self::error( 'asc_snapshot_not_found', 'Snapshot not found.', 404 );
+			}
+			if ( ! self::is_stuck( $snap ) ) {
+				return self::error( 'asc_snapshot_not_stuck', sprintf( 'Snapshot is %s, not a stuck recovery record; only revert_incomplete or interrupted pending snapshots can be discarded.', (string) $snap['state'] ), 409 );
+			}
+			if ( ! delete_option( self::OPTION_PREFIX . $snapshot_id ) ) {
+				return self::error( 'asc_snapshot_discard_failed', 'Could not delete the snapshot.', 500 );
+			}
+			$post_id = isset( $snap['post_id'] ) ? (int) $snap['post_id'] : 0;
+			delete_post_meta( $post_id, self::INDEX_META, $snapshot_id );
+			self::audit( 'content_snapshot_discarded', $post_id, sprintf( 'stuck %s snapshot %s discarded; that update can no longer be rolled back.', (string) $snap['state'], $snapshot_id ) );
+			return array(
+				'snapshot_id' => $snapshot_id,
+				'post_id'     => $post_id,
+				'state'       => (string) $snap['state'],
+			);
 		} finally {
 			self::unlock_snapshots();
 		}

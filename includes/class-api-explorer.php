@@ -46,13 +46,14 @@ class AI_Site_Connector_API_Explorer {
 		if ( ! function_exists( 'rest_get_server' ) ) {
 			return array();
 		}
-		$server = rest_get_server();
-		$routes = $server->get_routes();
-		$out    = array();
+		$server    = rest_get_server();
+		$routes    = $server->get_routes();
+		$summaries = self::route_summaries( class_exists( 'AI_Site_Connector_REST_Controller' ) ? AI_Site_Connector_REST_Controller::tools_catalog() : array() );
+		$out       = array();
 		foreach ( $routes as $route => $handlers ) {
 			$keep = false;
 			$ns   = 'core';
-			if ( 0 === strpos( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE ) ) {
+			if ( self::under_prefix( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE ) ) {
 				$keep = true;
 				$ns   = 'ai-site-connector';
 			} elseif ( in_array( $route, self::$core_allowlist, true ) ) {
@@ -64,7 +65,6 @@ class AI_Site_Connector_API_Explorer {
 			}
 			// Collapse repeated handlers into the set of accepted methods.
 			$methods = array();
-			$desc    = '';
 			foreach ( $handlers as $h ) {
 				if ( ! is_array( $h ) ) {
 					continue;
@@ -76,21 +76,12 @@ class AI_Site_Connector_API_Explorer {
 						}
 					}
 				}
-				if ( '' === $desc && ! empty( $h['args'] ) ) {
-					// Best-effort: take the description from the first arg with a label.
-					foreach ( $h['args'] as $arg ) {
-						if ( ! empty( $arg['description'] ) ) {
-							$desc = (string) $arg['description'];
-							break;
-						}
-					}
-				}
 			}
 			$out[] = array(
 				'namespace'   => $ns,
 				'route'       => $route,
 				'methods'     => array_keys( $methods ),
-				'description' => $desc,
+				'description' => self::route_description( $route, $summaries ),
 			);
 		}
 		// Sort: plugin namespace first, then wordpress allowlist.
@@ -101,6 +92,104 @@ class AI_Site_Connector_API_Explorer {
 			return $a['namespace'] === 'ai-site-connector' ? -1 : 1;
 		} );
 		return $out;
+	}
+
+	/**
+	 * Whether $route is $prefix itself or a path below it.
+	 *
+	 * @param string $route  Route.
+	 * @param string $prefix Allowed prefix without a trailing slash.
+	 * @return bool
+	 */
+	public static function under_prefix( $route, $prefix ) {
+		$route  = (string) $route;
+		$prefix = rtrim( (string) $prefix, '/' );
+		return $route === $prefix || 0 === strpos( $route, $prefix . '/' );
+	}
+
+	/**
+	 * Route summaries from the tools catalog (UX-29), keyed by the full
+	 * route with every path parameter written as <name>, the catalog's own
+	 * notation. A route with several tools (one per method) lists each
+	 * summary once.
+	 *
+	 * @param array $catalog AI_Site_Connector_REST_Controller::tools_catalog().
+	 * @return array<string, string>
+	 */
+	public static function route_summaries( array $catalog ) {
+		$out = array();
+		foreach ( $catalog as $tool ) {
+			if ( ! is_array( $tool ) || empty( $tool['route'] ) ) {
+				continue;
+			}
+			$summary = ! empty( $tool['mcp']['title'] ) ? (string) $tool['mcp']['title'] : self::first_sentence( isset( $tool['description'] ) ? (string) $tool['description'] : '' );
+			if ( '' === $summary ) {
+				continue;
+			}
+			$key = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . (string) $tool['route'];
+			if ( ! isset( $out[ $key ] ) ) {
+				$out[ $key ] = $summary;
+			} elseif ( false === strpos( $out[ $key ], $summary ) ) {
+				$out[ $key ] .= ' / ' . $summary;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Summary for one registered route (UX-29): the plugin tools catalog
+	 * for plugin routes, a fixed label for the allow-listed core routes,
+	 * and '' otherwise. Never an argument's description, which used to show
+	 * text such as "Unique identifier for the post" as the route summary.
+	 *
+	 * @param string $route     Registered route pattern.
+	 * @param array  $summaries {@see route_summaries()} output.
+	 * @return string
+	 */
+	public static function route_description( $route, array $summaries ) {
+		$key = self::template_key( $route );
+		if ( isset( $summaries[ $key ] ) ) {
+			return $summaries[ $key ];
+		}
+		$core = array(
+			'/wp/v2/users/me'   => __( 'The signed-in user', 'ai-site-connector' ),
+			'/wp/v2/posts'      => __( 'Posts: list or create', 'ai-site-connector' ),
+			'/wp/v2/pages'      => __( 'Pages: list or create', 'ai-site-connector' ),
+			'/wp/v2/media'      => __( 'Media library: list or upload', 'ai-site-connector' ),
+			'/wp/v2/categories' => __( 'Categories: list or create', 'ai-site-connector' ),
+			'/wp/v2/tags'       => __( 'Tags: list or create', 'ai-site-connector' ),
+			'/wp/v2/settings'   => __( 'Site settings: read or update', 'ai-site-connector' ),
+		);
+		return isset( $core[ $route ] ) ? $core[ $route ] : '';
+	}
+
+	/**
+	 * A route pattern with each named group replaced by <name>.
+	 *
+	 * @param string $route Route pattern.
+	 * @return string
+	 */
+	private static function template_key( $route ) {
+		$route = (string) $route;
+		foreach ( array_reverse( self::route_groups( $route ) ) as $group ) {
+			$route = substr_replace( $route, '<' . $group['name'] . '>', $group['start'], $group['length'] );
+		}
+		return $route;
+	}
+
+	/**
+	 * Text up to the first sentence end or colon, for catalog entries
+	 * without an MCP title.
+	 *
+	 * @param string $text Description.
+	 * @return string
+	 */
+	private static function first_sentence( $text ) {
+		$text = trim( (string) $text );
+		if ( preg_match( '/^(.+?)(?:[.:](?:\s|$))/', $text, $m ) ) {
+			return $m[1];
+		}
+		return $text;
 	}
 
 	/**
@@ -135,10 +224,13 @@ class AI_Site_Connector_API_Explorer {
 			return new WP_Error( 'asc_explorer_invalid_method', __( 'Invalid HTTP method.', 'ai-site-connector' ) );
 		}
 
-		// Confine to known namespaces/allowlist to avoid being a generic REST proxy.
-		$allowed = 0 === strpos( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE );
+		// Confine to known namespaces/allowlist to avoid being a generic REST
+		// proxy. Prefixes end at a path boundary (SEC2-24): /wp/v2/posts
+		// admits /wp/v2/posts/12, never /wp/v2/posts-foo, and the plugin
+		// namespace never admits /ai-site-connector-pro/....
+		$allowed = self::under_prefix( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE );
 		foreach ( self::$core_allowlist as $allow_prefix ) {
-			if ( 0 === strpos( $route, $allow_prefix ) ) {
+			if ( self::under_prefix( $route, $allow_prefix ) ) {
 				$allowed = true;
 				break;
 			}

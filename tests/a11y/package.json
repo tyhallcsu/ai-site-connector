@@ -1,0 +1,17 @@
+{
+  "name": "ai-site-connector-admin-a11y",
+  "private": true,
+  "description": "axe-core accessibility check of the AI Site Connector admin tabs (UX-36). Runs against a disposable WordPress site started by tests/runtime-smoke.sh.",
+  "type": "module",
+  "license": "GPL-2.0-or-later",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "playwright": "^1.49.0"
+  },
+  "scripts": {
+    "check": "node admin-a11y.mjs"
+  }
+}

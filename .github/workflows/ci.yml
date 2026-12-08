@@ -266,7 +266,9 @@ jobs:
           test -s /tmp/asc-svg/banner.png
 
       - name: Check admin JavaScript syntax
-        run: node --check assets/admin.js
+        run: |
+          node --check assets/admin.js
+          node --check tests/a11y/admin-a11y.mjs
 
       # The stdio bridge must expose whatever tools the site advertises (#112).
       - name: Stdio MCP bridge contract test
@@ -538,6 +540,74 @@ jobs:
 
       - name: Validate generated OpenAPI document offline
         run: python -B tests/openapi/validate.py "$OPENAPI_OUTPUT"
+
+  # axe-core check of the admin tabs on a real WordPress (UX-36). Report-only
+  # for now (violations become warnings plus the uploaded report; a broken
+  # login or script still fails). Once main has a clean baseline, drop
+  # ASC_A11Y_FAIL_ON so serious/critical violations fail, and add the job to
+  # CI gate.
+  admin-a11y:
+    name: Admin accessibility (axe)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: asc_runtime_smoke
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: mysqli, curl, json
+          tools: none
+          ini-values: memory_limit=512M
+
+      - name: Install runtime tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends default-mysql-client curl jq rsync
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
+          chmod +x /tmp/wp
+          sudo mv /tmp/wp /usr/local/bin/wp
+
+      - name: Install axe-core and Chromium
+        run: |
+          npm install --prefix tests/a11y --no-package-lock --no-audit --no-fund
+          npx --prefix tests/a11y playwright install --with-deps chromium
+
+      - name: Run WordPress runtime smoke with the admin accessibility check
+        env:
+          WP_DB_NAME: asc_runtime_smoke
+          WP_DB_USER: root
+          WP_DB_PASSWORD: root
+          WP_DB_HOST: 127.0.0.1
+          WP_VERSION: latest
+          WP_PORT: 8765
+          WP_CLI_MEMORY_LIMIT: 512M
+          ASC_A11Y: '1'
+          ASC_A11Y_REPORT: /tmp/asc-a11y-report.json
+          ASC_A11Y_FAIL_ON: none
+        run: tests/runtime-smoke.sh
+
+      - name: Upload accessibility report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-a11y-report
+          path: /tmp/asc-a11y-report.json
+          if-no-files-found: ignore
 
   wordpress-version-compat:
     # Every row must pass. They have been stable since #52, and CI gate

@@ -90,7 +90,9 @@ function asc_it_with_digest( array $options, $fn ) {
  * @return array|false
  */
 function asc_it_digest_admin_post( $handler, array $post ) {
-	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION );
+	// Each handler verifies its own admin-post action (SEC-25).
+	$nonce_action = 'handle_send_test' === $handler[1] ? 'ai_site_connector_send_test_digest' : 'ai_site_connector_save_digest_settings';
+	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = wp_create_nonce( $nonce_action );
 	$saved_post    = $_POST;
 	$saved_request = $_REQUEST;
 	$_POST         = wp_slash( $post );

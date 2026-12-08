@@ -2,7 +2,7 @@
 /**
  * Unit tests for AI_Site_Connector_User_Manager (QA-19): AI user creation
  * validates every input, refuses roles outside the allowlist and never
- * reuses an existing account.
+ * reuses an existing account. UX-32: wizard username/email suggestions.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -204,5 +204,30 @@ class UserManagerTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_User_Manager::is_administrator( 1 ) );
 		$this->assertFalse( \AI_Site_Connector_User_Manager::is_administrator( 2 ) );
 		$this->assertFalse( \AI_Site_Connector_User_Manager::is_administrator( 99 ) );
+	}
+
+	/**
+	 * A second wizard run is prefilled with a login that is still free,
+	 * instead of a fixed "ai-agent" that fails after the redirect.
+	 */
+	public function test_suggest_username_skips_taken_logins(): void {
+		$taken = array( 'ai-agent', 'ai-agent-2' );
+		$exists = static function ( $login ) use ( $taken ) {
+			return in_array( $login, $taken, true );
+		};
+		$this->assertSame( 'ai-agent-3', \AI_Site_Connector_User_Manager::suggest_username( 'ai-agent', $exists ) );
+		$this->assertSame( 'ai-agent-3', \AI_Site_Connector_User_Manager::suggest_username( 'ai-agent-2', $exists ) );
+		$free = static function () {
+			return false;
+		};
+		$this->assertSame( 'ai-agent', \AI_Site_Connector_User_Manager::suggest_username( 'ai-agent', $free ) );
+		$this->assertSame( 'ai-agent', \AI_Site_Connector_User_Manager::suggest_username( '!!!', $free ) );
+	}
+
+	public function test_suggest_email_tags_the_admin_address(): void {
+		$this->assertSame( 'owner+ai-agent-2@example.com', \AI_Site_Connector_User_Manager::suggest_email( 'ai-agent-2', 'owner@example.com' ) );
+		$this->assertSame( 'owner+ai-agent@example.com', \AI_Site_Connector_User_Manager::suggest_email( 'ai-agent', 'owner+wp@example.com' ) );
+		$this->assertSame( '', \AI_Site_Connector_User_Manager::suggest_email( 'ai-agent', 'not-an-email' ) );
+		$this->assertSame( '', \AI_Site_Connector_User_Manager::suggest_email( 'ai-agent', '' ) );
 	}
 }

@@ -1,0 +1,1325 @@
+[
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/health",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_health",
+            "permission_callback": "__return_true"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/me/capabilities",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_me_capabilities",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_logged_in"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/site-info",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_site_info",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/plugins",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_plugins",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/themes",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_themes",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/pages",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_pages",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_pages",
+            "args": {
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 200
+                },
+                "post_type": {
+                    "type": "string",
+                    "default": "page",
+                    "description": "Post type to list; must be one you can edit. Totals are in the X-WP-Total and X-WP-TotalPages headers."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/posts",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_posts",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 50
+                },
+                "post_type": {
+                    "type": "string",
+                    "default": "post",
+                    "description": "Post type to list; must be one you can edit. Totals are in the X-WP-Total and X-WP-TotalPages headers."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/tools",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_tools_list",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_logged_in"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/diagnostics/site-report",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_site_report",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/cache/purge",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_cache_purge",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "object": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "object_global": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "rocket": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "litespeed": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "w3tc": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "elementor": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "cloudflare": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "siteground": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "super_cache": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "breeze": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "nginx_helper": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "kinsta": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "wp_engine": {
+                    "type": "boolean",
+                    "default": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/media/sideload",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_media_sideload",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_upload",
+            "args": {
+                "url": {
+                    "type": "string",
+                    "required": true,
+                    "sanitize_callback": "esc_url_raw"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "alt_text": {
+                    "type": "string"
+                },
+                "caption": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "post_id": {
+                    "type": "integer",
+                    "default": 0
+                },
+                "set_featured_image": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "seo_social_image": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "filename_override": {
+                    "type": "string"
+                },
+                "idempotency_key": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": "Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/media/upload",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_media_upload_inline",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_upload",
+            "args": {
+                "data": {
+                    "type": "string",
+                    "required": true
+                },
+                "filename": {
+                    "type": "string",
+                    "required": true
+                },
+                "title": {
+                    "type": "string"
+                },
+                "alt_text": {
+                    "type": "string"
+                },
+                "caption": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "post_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "set_featured_image": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "seo_social_image": {
+                    "type": "boolean",
+                    "default": false
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/media/metadata",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_media_metadata",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_upload",
+            "args": {
+                "items": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "type": "object"
+                    },
+                    "description": "Attachments to update: [{attachment_id, alt_text?, title?, caption?, description?}]."
+                },
+                "attachment_id": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "alt_text": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "caption": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/export/media-manifest",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_export_media_manifest",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "default": 1000
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "after_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0,
+                    "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
+                },
+                "include_sha256": {
+                    "type": "boolean",
+                    "default": false
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/export/recent-changes",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_export_recent_changes",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "default": 50
+                },
+                "since": {
+                    "type": "string"
+                },
+                "post_types": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "default": [
+                        "post",
+                        "page"
+                    ]
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/media/audit",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_media_audit",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_upload",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "default": 100
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "after_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0,
+                    "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
+                },
+                "mime": {
+                    "type": "string",
+                    "enum": [
+                        "image",
+                        "all"
+                    ],
+                    "default": "image"
+                },
+                "only_issues": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "max_dimension": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Flag images wider or taller than this (px). Default: the big_image_size_threshold (2560). 0 disables."
+                },
+                "max_bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Flag images larger than this many bytes. Default 1048576. 0 disables."
+                },
+                "issue": {
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "missing_alt",
+                        "missing_title",
+                        "title_is_filename",
+                        "missing_caption",
+                        "missing_description",
+                        "unattached",
+                        "oversized_dimensions",
+                        "oversized_file",
+                        "suspicious_filename",
+                        "missing_file"
+                    ],
+                    "default": "",
+                    "description": "Only return items with this issue code (summary still counts every issue)."
+                },
+                "include_context": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Add alt_context (image URLs, parent post, text around the image) to missing_alt items, for writing alt text."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/media/duplicates",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_media_duplicates",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_upload",
+            "args": {
+                "max_scan": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20000,
+                    "default": 5000
+                },
+                "scan_id": {
+                    "type": "string",
+                    "pattern": "^([0-9]{14}-[A-Za-z0-9]{8}-u[0-9]+)?$",
+                    "default": "",
+                    "description": "Continue a scan; omit to start one. Repeat until complete is true."
+                },
+                "after_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0,
+                    "description": "No longer supported (scans are library-wide); use scan_id."
+                },
+                "max_file_bytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 52428800,
+                    "default": 52428800
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/broken-links",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_broken_links",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 50
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "after_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0,
+                    "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
+                },
+                "post_type": {
+                    "type": "string",
+                    "description": "Comma-separated post types. Default: all content-inventory types.",
+                    "default": ""
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Comma-separated statuses of the posts to scan, or \"any\". Default: publish.",
+                    "default": "publish"
+                },
+                "max_links": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "default": 5000
+                },
+                "only_broken": {
+                    "type": "boolean",
+                    "default": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/taxonomies",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_taxonomies",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "post_type": {
+                    "type": "string",
+                    "description": "Only taxonomies registered for this post type.",
+                    "default": ""
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/terms",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_terms",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "default": 100
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "taxonomy": {
+                    "type": "string",
+                    "required": true
+                },
+                "search": {
+                    "type": "string",
+                    "description": "Name or slug substring.",
+                    "default": ""
+                },
+                "slug": {
+                    "type": "string",
+                    "description": "Comma-separated exact slugs.",
+                    "default": ""
+                },
+                "include": {
+                    "type": "string",
+                    "description": "Comma-separated term IDs.",
+                    "default": ""
+                },
+                "parent": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "default": -1,
+                    "description": "Direct children of this term ID; -1 for any."
+                },
+                "hide_empty": {
+                    "type": "boolean",
+                    "default": false
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/resolve-url",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_resolve_url",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "url": {
+                    "type": "string",
+                    "required": true,
+                    "description": "A URL on this site, a path such as /about/team/, a slug or a post ID."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/update",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_content_update",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "post_id": {
+                    "type": "integer",
+                    "required": true,
+                    "minimum": 1
+                },
+                "changes": {
+                    "type": "object",
+                    "required": true
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "expected_modified_gmt": {
+                    "type": "string",
+                    "default": ""
+                },
+                "text_diff": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Dry runs only: add a bounded unified diff of the content change."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/rollback",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_content_rollback",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "post_id": {
+                    "type": "integer",
+                    "required": true,
+                    "minimum": 1
+                },
+                "snapshot_id": {
+                    "type": "string",
+                    "required": true,
+                    "pattern": "^[0-9]{14}-[A-Za-z0-9]{6}$"
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/trash",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_content_trash",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "post_id": {
+                    "type": "integer",
+                    "required": true,
+                    "minimum": 1
+                },
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "trash",
+                        "restore"
+                    ],
+                    "default": "trash"
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/search-replace",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_content_search_replace",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "search": {
+                    "type": "string",
+                    "required": true,
+                    "minLength": 3,
+                    "maxLength": 1000
+                },
+                "replace": {
+                    "type": "string",
+                    "required": true,
+                    "maxLength": 1000
+                },
+                "fields": {
+                    "type": "string",
+                    "default": ""
+                },
+                "post_types": {
+                    "type": "string",
+                    "default": ""
+                },
+                "statuses": {
+                    "type": "string",
+                    "default": ""
+                },
+                "case_sensitive": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 20
+                },
+                "after_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "plan_token": {
+                    "type": "string",
+                    "default": ""
+                },
+                "text_diff": {
+                    "type": "boolean",
+                    "default": false
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/snapshots/(?P<id>\\d+)",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_content_snapshots",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/export/bundle",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_export_bundle",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "max_items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "default": 1000
+                },
+                "sections": {
+                    "type": "string",
+                    "description": "Comma-separated manifest file names to include. Default: all.",
+                    "default": ""
+                },
+                "time_budget": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 600,
+                    "default": 45,
+                    "description": "Seconds after which no further section starts; the rest are returned in pending (complete=false). Call again with sections=<pending>. 0 = no budget."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/export/content-inventory",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_export_content_inventory",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "default": 100
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "after_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0,
+                    "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
+                },
+                "post_type": {
+                    "type": "string",
+                    "description": "Comma-separated post types. Default: all admin-visible types except attachments.",
+                    "default": ""
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Comma-separated statuses, or \"any\" (excludes trash and auto-draft).",
+                    "default": "any"
+                },
+                "modified_after": {
+                    "type": "string",
+                    "description": "UTC date/time, exclusive.",
+                    "default": ""
+                },
+                "modified_before": {
+                    "type": "string",
+                    "description": "UTC date/time, exclusive.",
+                    "default": ""
+                },
+                "include_terms": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "include_seo": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "format": {
+                    "type": "string",
+                    "enum": [
+                        "json",
+                        "csv"
+                    ],
+                    "default": "json"
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/export/page/(?P<id>\\d+)",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_export_page_content",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "id": {
+                    "type": "integer",
+                    "required": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/export/site-manifest",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_export_site_manifest",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/credentials/rotate-password",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_rotate_password",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "user_id": {
+                    "type": "integer",
+                    "required": true
+                },
+                "uuid": {
+                    "type": "string",
+                    "required": true
+                },
+                "name": {
+                    "type": "string",
+                    "required": false
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/connection-pack/(?P<token>[A-Za-z0-9]+)",
+        "args": [
+            {
+                "methods": "GET",
+                "callback": "handler:route_pack_token_landing",
+                "permission_callback": "__return_true",
+                "args": {
+                    "token": {
+                        "type": "string",
+                        "required": true
+                    }
+                }
+            },
+            {
+                "methods": "POST",
+                "callback": "handler:route_consume_pack_token",
+                "permission_callback": "__return_true",
+                "args": {
+                    "token": {
+                        "type": "string",
+                        "required": true
+                    }
+                }
+            }
+        ],
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/diagnostics/self-test",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_self_test",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin"
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/diagnostics/rest-routes",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_rest_routes",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "namespace": {
+                    "type": "string",
+                    "description": "Only return routes in this exact namespace, e.g. wp/v2.",
+                    "default": ""
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/diagnostics/page-builder",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_page_builder",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "post_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "maxItems": 100,
+                    "description": "Optional post IDs to probe for per-post builder evidence (comma-separated or array).",
+                    "default": []
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/diagnostics/audit-log",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_audit_log",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "tool": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Exact tool slug."
+                },
+                "action": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Exact action slug."
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "success",
+                        "failure",
+                        "denied",
+                        "info"
+                    ]
+                },
+                "actor": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "User id, login or email."
+                },
+                "since": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "UTC lower bound: Y-m-d, Y-m-d H:i:s, ISO 8601, or 30m / 24h / 7d."
+                },
+                "until": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "UTC upper bound, same formats as since."
+                },
+                "search": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Substring of message, summary, tool or action."
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 50
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/redirects",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_redirect_create",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "source": {
+                    "type": "string",
+                    "required": true
+                },
+                "target": {
+                    "type": "string",
+                    "required": true
+                },
+                "status_code": {
+                    "type": "integer",
+                    "enum": [
+                        301,
+                        302,
+                        307,
+                        308
+                    ],
+                    "default": 301
+                },
+                "plugin": {
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "redirection",
+                        "rankmath"
+                    ],
+                    "default": ""
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/redirects/delete",
+        "args": {
+            "methods": "POST",
+            "callback": "handler:route_redirect_delete",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "id": {
+                    "type": "integer",
+                    "required": true,
+                    "minimum": 1
+                },
+                "plugin": {
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "redirection",
+                        "rankmath"
+                    ],
+                    "default": ""
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/diagnostics/redirects",
+        "args": {
+            "methods": "GET",
+            "callback": "handler:route_redirects",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_admin",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "default": 500
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "after_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Keyset paging: start at 0, then pass next_after_id. Skips total counts. Do not combine with offset."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/batch-update",
+        "args": {
+            "methods": "POST",
+            "callback": "AI_Site_Connector_Extension_Tools::route_batch_update",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "items": {
+                    "type": "array",
+                    "required": true,
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "plan_token": {
+                    "type": "string",
+                    "default": ""
+                },
+                "text_diff": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Dry runs only: add a bounded unified diff of each content change."
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/blocks/(?P<id>\\d+)",
+        "args": {
+            "methods": "GET",
+            "callback": "AI_Site_Connector_Extension_Tools::route_list_blocks",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "id": {
+                    "type": "integer",
+                    "required": true
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/content/block-edit",
+        "args": {
+            "methods": "POST",
+            "callback": "AI_Site_Connector_Extension_Tools::route_edit_block",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_edit_posts",
+            "args": {
+                "post_id": {
+                    "type": "integer",
+                    "required": true,
+                    "minimum": 1
+                },
+                "path": {
+                    "type": "string",
+                    "required": true
+                },
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "replace",
+                        "insert_before",
+                        "insert_after",
+                        "remove"
+                    ],
+                    "default": "replace"
+                },
+                "block": {
+                    "type": "string",
+                    "default": ""
+                },
+                "expected_block": {
+                    "type": "string",
+                    "default": ""
+                },
+                "expected_modified_gmt": {
+                    "type": "string",
+                    "default": ""
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "text_diff": {
+                    "type": "boolean",
+                    "default": false
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/network/sites",
+        "args": {
+            "methods": "GET",
+            "callback": "AI_Site_Connector_Extension_Tools::route_network_sites",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_logged_in",
+            "args": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 50
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                },
+                "search": {
+                    "type": "string",
+                    "default": ""
+                }
+            }
+        },
+        "override": false
+    },
+    {
+        "namespace": "ai-site-connector/v1",
+        "route": "/network/sites/(?P<id>\\d+)",
+        "args": {
+            "methods": "GET",
+            "callback": "AI_Site_Connector_Extension_Tools::route_network_site",
+            "permission_callback": "AI_Site_Connector_REST_Controller::auth_logged_in",
+            "args": {
+                "id": {
+                    "type": "integer",
+                    "required": true
+                }
+            }
+        },
+        "override": false
+    }
+]

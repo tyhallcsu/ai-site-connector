@@ -3,6 +3,8 @@
 <!-- autonomous-run:start -->
 ## Round 3 (started 2026-12-07 20:30 MST): 100 starred items, 13 lanes
 
+**Status 2026-12-08 04:51 MST:** round 3 complete. #241 (QAL-10 REST split) and #242 (QAL-11 admin split, HTML snapshots unchanged) merged; release PR #243 merged as 42b4369, main is 0.17.0 and CI green. **Waiting on Tyler:** tag v0.17.0 (`git tag -a v0.17.0 -m v0.17.0 42b4369 && git push origin v0.17.0`). Follow-ups: webhook forms still on the shared admin nonce; a11y CI is report-only; regenerate `tests/admin-snapshots/html/` (still 0.16.1); `subagent review` false still-failing proofs bug.
+
 **Status 2026-12-08 02:57 MST**
 - **Merged (13 of 13 lanes, main CI green after each):** #225 dashboard roadmap, #226 updater, #227 lifecycle/uninstall, #228 digest + export, #229 webhooks, #230 security, #231 MCP read tools, #232 batch/block/multisite tools, #233 admin UI + a11y CI, #234 docs + parity matrix, #235 WP-CLI commands + scope preset, #236 scanner/SEO/tests, #237 CI/QA. Also #238 (status) and #239 (ZIP budget 512 to 640 KiB, same precedent as #208).
 - **Review-proven defects fixed before merge:** purge cooldown wiped by a global object-cache flush; 429 without a real Retry-After header; multisite flash-transient wipe; status=future with a past date published at once; wp_list_users searched user_login for low-privilege callers; private/draft wp_block patterns leaked. CI-only findings fixed: Plugin Check (prepare() replacements, slow meta query, direct query), access preview missing new MCP tools, a11y login 404 (php -S argument order in runtime-smoke.sh).

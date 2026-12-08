@@ -71,6 +71,29 @@ class AI_Site_Connector_Cache {
 	}
 
 	/**
+	 * Full object-cache flush that keeps the agent purge cooldown (SEC2-17).
+	 *
+	 * With a persistent object cache, transients live in that cache, so
+	 * wp_cache_flush() would erase the cooldown the purge itself just set and
+	 * let a looping agent purge again immediately. Re-store it after the flush.
+	 *
+	 * @return bool Result of wp_cache_flush().
+	 */
+	private static function flush_object_cache_keep_cooldown() {
+		if ( ! wp_using_ext_object_cache() ) {
+			// Transients live in the options table, which a flush does not touch.
+			return wp_cache_flush();
+		}
+		$until = (int) get_transient( self::COOLDOWN_TRANSIENT );
+		$ok    = wp_cache_flush();
+		$left  = $until - time();
+		if ( $left > 0 ) {
+			set_transient( self::COOLDOWN_TRANSIENT, $until, $left );
+		}
+		return $ok;
+	}
+
+	/**
 	 * Run the multi-layer purge. Safe to call from REST, CLI, admin-post.
 	 *
 	 * @param array $opts {
@@ -121,7 +144,7 @@ class AI_Site_Connector_Cache {
 			$ok    = false;
 			$layer = 'object_cache';
 			if ( true === $opts['object_global'] || ! wp_using_ext_object_cache() ) {
-				$ok = wp_cache_flush();
+				$ok = self::flush_object_cache_keep_cooldown();
 			} elseif ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_runtime' ) && function_exists( 'wp_cache_flush_runtime' ) ) {
 				// Core polyfills may flush everything: the feature check is essential.
 				$layer = 'object_cache_runtime';

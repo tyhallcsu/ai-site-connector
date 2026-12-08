@@ -65,6 +65,8 @@ class CacheTest extends TestCase {
 	}
 
 	public function test_explicit_global_opt_in_flushes_persistent_cache(): void {
+		WP_Mock::userFunction( 'wp_using_ext_object_cache', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_transient', array( 'return' => false ) );
 		WP_Mock::userFunction( 'wp_cache_flush', array( 'times' => 1, 'return' => true ) );
 		$this->assertSame( array( 'object_cache' ), $this->purge( array( 'object_global' => true ) )['purged'] );
 	}
@@ -199,6 +201,7 @@ class CacheTest extends TestCase {
 	public function test_broad_plugin_purges_require_explicit_global_opt_in(): void {
 		$cache = \Mockery::mock( 'alias:LiteSpeed_Cache_API' );
 		$cache->shouldReceive( 'purge_all' )->once()->withNoArgs()->andReturnNull();
+		WP_Mock::userFunction( 'wp_using_ext_object_cache', array( 'return' => false ) );
 		WP_Mock::userFunction( 'wp_cache_flush', array( 'times' => 1, 'return' => true ) );
 		WP_Mock::userFunction( 'w3tc_flush_all', array( 'times' => 1, 'return' => true ) );
 		$result = $this->purge( array( 'object_global' => true, 'litespeed' => true, 'w3tc' => true ) );

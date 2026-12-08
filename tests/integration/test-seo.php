@@ -374,7 +374,7 @@ asc_it(
 );
 
 asc_it(
-	'seo: permitted write updates allowed fields and skips noindex, unknown and invalid URLs',
+	'seo: permitted write updates allowed fields and noindex, skips unknown and invalid URLs',
 	function () {
 		$post = asc_it_post();
 		try {
@@ -399,9 +399,9 @@ asc_it(
 					asc_assert_same( true, $res['applied'], 'applied' );
 					asc_assert_same( "Quote's title", get_post_meta( $post, 'rank_math_title', true ), 'stored title (sanitised, unslashed)' );
 					asc_assert_same( 'invalid_url', $res['skipped']['canonical'], 'canonical skipped' );
-					asc_assert_same( 'unsupported_field', $res['skipped']['noindex'], 'noindex skipped' );
+					asc_assert( ! isset( $res['skipped']['noindex'] ), 'noindex written (FEAT-16)' );
 					asc_assert_same( 'unknown_field', $res['skipped']['bogus'], 'unknown skipped' );
-					asc_assert_same( '', (string) get_post_meta( $post, 'rank_math_robots', true ), 'robots untouched' );
+					asc_assert_same( array( 'noindex' ), get_post_meta( $post, 'rank_math_robots', true ), 'robots stored as a Rank Math array' );
 				}
 			);
 		} finally {
@@ -535,6 +535,102 @@ asc_it(
 					asc_assert_same( array( 'title' ), $res['rolled_back'], 'rolled back' );
 					asc_assert_same( 'Original title', get_post_meta( $post, '_yoast_wpseo_title', true ), 'title restored' );
 					asc_assert_same( 'Original desc', get_post_meta( $post, '_yoast_wpseo_metadesc', true ), 'desc untouched' );
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'seo: noindex writes use each plugin robots encoding and keep other directives (FEAT-16)',
+	function () {
+		$post = asc_it_post();
+		try {
+			$write = static function ( $plugin, $value ) use ( $post ) {
+				return asc_it_as_seo_plugin(
+					$plugin,
+					function () use ( $post, $value ) {
+						return asc_it_with_permissions(
+							array( 'update_seo' => true ),
+							function () use ( $post, $value ) {
+								return AI_Site_Connector_SEO::update_seo_meta( $post, array( 'noindex' => $value ), false );
+							}
+						);
+					}
+				);
+			};
+
+			// Rank Math: serialized directive array, other directives kept.
+			update_post_meta( $post, 'rank_math_robots', array( 'index', 'nofollow' ) );
+			$res = $write( 'rankmath', true );
+			asc_assert_same( true, $res['applied'], 'rankmath applied' );
+			asc_assert_same( 'rank_math_robots#noindex', $res['would_write']['noindex']['meta_key'], 'rankmath storage key' );
+			asc_assert_same( array( '', '1' ), array( $res['would_write']['noindex']['old'], $res['would_write']['noindex']['new'] ), 'rankmath diff' );
+			asc_assert_same( array( 'noindex', 'nofollow' ), get_post_meta( $post, 'rank_math_robots', true ), 'rankmath robots' );
+			asc_assert_same( '1', asc_it_as_seo_plugin( 'rankmath', function () use ( $post ) { return AI_Site_Connector_SEO::get_seo_meta( $post )['fields']['noindex']; } ), 'rankmath read back' );
+			$res = $write( 'rankmath', false );
+			asc_assert_same( array( 'index', 'nofollow' ), get_post_meta( $post, 'rank_math_robots', true ), 'rankmath index again' );
+			asc_assert_same( 'no_op', $write( 'rankmath', '0' )['reason'], 'rankmath unchanged is a no-op' );
+
+			// Yoast: '1' noindex, '2' explicit index.
+			$res = $write( 'yoast', 'yes' );
+			asc_assert_same( true, $res['applied'], 'yoast applied' );
+			asc_assert_same( '1', get_post_meta( $post, '_yoast_wpseo_meta-robots-noindex', true ), 'yoast noindex' );
+			$write( 'yoast', false );
+			asc_assert_same( '2', get_post_meta( $post, '_yoast_wpseo_meta-robots-noindex', true ), 'yoast explicit index' );
+
+			// SEOPress: 'yes' noindex, deleted to index.
+			$write( 'seopress', 1 );
+			asc_assert_same( 'yes', get_post_meta( $post, '_seopress_robots_index', true ), 'seopress noindex' );
+			$write( 'seopress', 'false' );
+			asc_assert_same( false, metadata_exists( 'post', $post, '_seopress_robots_index' ), 'seopress index' );
+
+			// An unrecognised value is refused for the whole request.
+			$res = $write( 'yoast', 'nofollow' );
+			asc_assert_same( 'invalid_value', $res['reason'], 'bad noindex value refused' );
+			asc_assert_same( array( 'noindex' => 'invalid_type' ), $res['skipped'], 'bad noindex value named' );
+
+			// None: still not writable.
+			asc_assert_same( 'unsupported_field', $write( 'none', true )['skipped']['noindex'], 'none cannot write noindex' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'seo: content update applies noindex through the encoder and rollback restores it (FEAT-16)',
+	function () {
+		$post = asc_it_post();
+		update_post_meta( $post, 'rank_math_robots', array( 'nofollow' ) );
+		try {
+			asc_it_as_seo_plugin(
+				'rankmath',
+				function () use ( $post ) {
+					$perms = array(
+						'write_content' => true,
+						'update_seo'    => true,
+					);
+					$res   = asc_it_with_permissions(
+						$perms,
+						function () use ( $post ) {
+							return AI_Site_Connector_Content_Update::update( $post, array( 'seo' => array( 'noindex' => true ) ), array( 'dry_run' => false ) );
+						}
+					);
+					asc_assert( ! is_wp_error( $res ) && true === $res['applied'], 'update failed: ' . wp_json_encode( is_wp_error( $res ) ? $res->get_error_code() : $res ) );
+					asc_assert_same( array( 'noindex', 'nofollow' ), get_post_meta( $post, 'rank_math_robots', true ), 'robots after content update' );
+
+					$rb = asc_it_with_permissions(
+						$perms,
+						function () use ( $post, $res ) {
+							return AI_Site_Connector_Content_Update::rollback( $post, $res['snapshot_id'], false );
+						}
+					);
+					asc_assert( ! is_wp_error( $rb ) && true === $rb['applied'], 'rollback failed: ' . wp_json_encode( is_wp_error( $rb ) ? $rb->get_error_code() : $rb ) );
+					$robots = get_post_meta( $post, 'rank_math_robots', true );
+					asc_assert( is_array( $robots ) && ! in_array( 'noindex', $robots, true ) && in_array( 'nofollow', $robots, true ), 'rollback robots: ' . wp_json_encode( $robots ) );
 				}
 			);
 		} finally {

@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 3;
+	const SPEC_REVISION   = 4;
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -225,6 +225,9 @@ class AI_Site_Connector_OpenAPI {
 					$op['requestBody'] = $request_body;
 				}
 				$op['responses'] = self::responses( $tool );
+				if ( '/mcp' === $path && 'post' === $method ) {
+					$op = self::describe_mcp( $op );
+				}
 				if ( isset( $h['permission_callback'] ) && '__return_true' === $h['permission_callback'] ) {
 					// Public route: no credentials needed.
 					$op['security'] = array();
@@ -233,6 +236,95 @@ class AI_Site_Connector_OpenAPI {
 			}
 		}
 		return $ops;
+	}
+
+	/**
+	 * POST /mcp reads a JSON-RPC 2.0 message from the raw body, so the route
+	 * declares no args; describe the envelope here (API-16).
+	 *
+	 * @param array $op Operation object.
+	 * @return array
+	 */
+	private static function describe_mcp( array $op ) {
+		$id       = array(
+			'oneOf' => array(
+				array( 'type' => 'string' ),
+				array( 'type' => 'integer' ),
+			),
+		);
+		$version  = array(
+			'type' => 'string',
+			'enum' => array( '2.0' ),
+		);
+		$response = array(
+			'application/json' => array(
+				'schema' => array(
+					'type'       => 'object',
+					'required'   => array( 'jsonrpc' ),
+					'properties' => array(
+						'jsonrpc' => $version,
+						'id'      => array( 'description' => 'The request id; null when it could not be read.' ),
+						'result'  => array( 'type' => 'object' ),
+						'error'   => array(
+							'type'       => 'object',
+							'properties' => array(
+								'code'    => array( 'type' => 'integer' ),
+								'message' => array( 'type' => 'string' ),
+								'data'    => array( 'type' => 'object' ),
+							),
+						),
+					),
+				),
+			),
+		);
+
+		$op['description'] = 'Model Context Protocol over HTTP: one JSON-RPC 2.0 message per request (no batches). Methods: initialize, ping, tools/list, tools/call, resources/list, resources/templates/list, resources/read. A message without an id is a notification.';
+		$op['parameters']  = array(
+			array(
+				'name'        => 'MCP-Protocol-Version',
+				'in'          => 'header',
+				'required'    => false,
+				'description' => 'Protocol version negotiated by initialize. An unsupported value gets HTTP 400.',
+				'schema'      => array(
+					'type' => 'string',
+					'enum' => AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS,
+				),
+			),
+		);
+		$op['requestBody'] = array(
+			'required' => true,
+			'content'  => array(
+				'application/json' => array(
+					'schema' => array(
+						'type'       => 'object',
+						'required'   => array( 'jsonrpc', 'method' ),
+						'properties' => array(
+							'jsonrpc' => $version,
+							'id'      => $id,
+							'method'  => array(
+								'type'    => 'string',
+								'example' => 'tools/call',
+							),
+							'params'  => array(
+								'type'        => 'object',
+								'description' => 'Method parameters. tools/call takes name and arguments; resources/read takes uri.',
+							),
+						),
+					),
+				),
+			),
+		);
+
+		$op['responses']['200'] = array(
+			'description' => 'JSON-RPC response. Protocol errors arrive here as error; tool failures as result.isError.',
+			'content'     => $response,
+		);
+		$op['responses']['202'] = array( 'description' => 'Notification or client response accepted; no body.' );
+		$op['responses']['400'] = array(
+			'description' => 'Unsupported MCP-Protocol-Version, as a JSON-RPC error.',
+			'content'     => $response,
+		);
+		return $op;
 	}
 
 	/**
@@ -387,7 +479,7 @@ class AI_Site_Connector_OpenAPI {
 	 */
 	private static function arg_schema( array $spec ) {
 		$schema = array();
-		foreach ( array( 'type', 'default', 'enum', 'items', 'minimum', 'maximum', 'pattern', 'maxItems', 'properties', 'description' ) as $key ) {
+		foreach ( array( 'type', 'default', 'enum', 'items', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'minItems', 'maxItems', 'properties', 'description' ) as $key ) {
 			if ( isset( $spec[ $key ] ) ) {
 				$schema[ $key ] = $spec[ $key ];
 			}

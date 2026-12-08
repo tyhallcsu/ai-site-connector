@@ -11,7 +11,10 @@
  *           of the plugin.
  *
  * Supported MCP methods: `initialize`, `tools/list`, `tools/call`,
- * `resources/list`, `resources/templates/list`, `resources/read`, `ping`.
+ * `resources/list`, `resources/templates/list`, `resources/read`,
+ * `prompts/list`, `prompts/get` (FEAT-12, includes/mcp/class-mcp-prompts.php)
+ * and `ping`. tools.listChanged is declared: see
+ * includes/mcp/class-mcp-list-changed.php (FEAT-30).
  * GET (an SSE stream) and DELETE (session termination) get 405 with
  * Allow: POST, as Streamable HTTP asks of servers without them. A request
  * whose Origin header is not this site (or an origin added with the
@@ -27,7 +30,9 @@
  * AI_Site_Connector_REST_Controller::tools_catalog() with an `mcp` key (the
  * single source of truth shared with GET /tools, API-09), plus the core
  * /wp/v2 proxies in core_tools(): wp_list_posts, wp_list_pages,
- * wp_get_post, wp_create_post and wp_update_post.
+ * wp_get_post, wp_create_post and wp_update_post, and the in-process read
+ * tools of includes/mcp/class-mcp-read-tools.php (menus, revisions, blocks,
+ * comments, users, patterns and template parts).
  *
  * Resources (FEAT-11, read-only, see resource_definitions()):
  * wp://site/manifest, wp://media/manifest and the template wp://post/{id}.
@@ -61,6 +66,9 @@ class AI_Site_Connector_MCP_Server {
 	/** orderby values wp_list_posts accepts (core may still refuse e.g. menu_order on posts). */
 	const LIST_ORDERBY = array( 'date', 'modified', 'title', 'id', 'slug', 'author', 'parent', 'menu_order', 'relevance' );
 
+	/** Statuses wp_create_post accepts (API-30). */
+	const CREATE_STATUSES = array( 'draft', 'pending', 'private', 'publish', 'future' );
+
 	/** Fields wp_list_posts returns with compact=true (FEAT-07). */
 	const COMPACT_FIELDS = array( 'id', 'title', 'status', 'link', 'modified' );
 
@@ -83,6 +91,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
 		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_accepted' ), 10, 3 );
+		add_filter( 'rest_pre_serve_request', array( 'AI_Site_Connector_MCP_List_Changed', 'serve' ), 11, 3 );
 		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'allow_invalid_json' ), 10, 3 );
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'add_auth_challenge' ), 10, 3 );
 	}
@@ -316,6 +325,9 @@ class AI_Site_Connector_MCP_Server {
 		if ( ! $has_id ) {
 			return self::accepted();
 		}
+		if ( class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
+			AI_Site_Connector_MCP_List_Changed::observe( $request, $method );
+		}
 
 		switch ( $method ) {
 			case 'initialize':
@@ -332,6 +344,14 @@ class AI_Site_Connector_MCP_Server {
 				return new WP_REST_Response( self::jsonrpc_result( $id, array( 'resourceTemplates' => self::resource_templates_list() ) ), 200 );
 			case 'resources/read':
 				return self::handle_resource_read( $id, $params );
+			case 'prompts/list':
+				return new WP_REST_Response( self::jsonrpc_result( $id, array( 'prompts' => AI_Site_Connector_MCP_Prompts::list_prompts() ) ), 200 );
+			case 'prompts/get':
+				$prompt = AI_Site_Connector_MCP_Prompts::get_prompt( isset( $params['name'] ) ? $params['name'] : null, isset( $params['arguments'] ) ? $params['arguments'] : array() );
+				if ( is_wp_error( $prompt ) ) {
+					return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, $prompt->get_error_message(), $prompt->get_error_data() ), 200 );
+				}
+				return new WP_REST_Response( self::jsonrpc_result( $id, $prompt ), 200 );
 			default:
 				return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_METHOD_NF, 'Method not found: ' . $method ), 200 );
 		}
@@ -368,11 +388,13 @@ class AI_Site_Connector_MCP_Server {
 				'version' => defined( 'AI_SITE_CONNECTOR_VERSION' ) ? AI_SITE_CONNECTOR_VERSION : '0',
 			),
 			'capabilities'    => array(
-				'tools'     => array( 'listChanged' => false ),
+				// Sent on the next reply after access changes (FEAT-30).
+				'tools'     => array( 'listChanged' => true ),
 				'resources' => array(
 					'subscribe'   => false,
 					'listChanged' => false,
 				),
+				'prompts'   => array( 'listChanged' => false ),
 			),
 			'instructions'    => self::instructions(),
 		);
@@ -523,6 +545,11 @@ class AI_Site_Connector_MCP_Server {
 		foreach ( self::core_tools() as $def ) {
 			$defs[ $def['name'] ] = $def;
 		}
+		if ( class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) ) {
+			foreach ( AI_Site_Connector_MCP_Read_Tools::definitions() as $def ) {
+				$defs[ $def['name'] ] = $def;
+			}
+		}
 		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
 			if ( empty( $tool['mcp'] ) ) {
 				continue;
@@ -634,13 +661,21 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_create_post',
 				'title'        => 'Create post',
-				'description'  => 'Create a post. Required: title, content. Optional: status (default draft), post_type (default post; any REST-enabled type; unknown types are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). The result adds edit_link and, for drafts, preview_link to hand a human for review. Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
+				'description'  => 'Create a post. Required: title, content. Optional: status (draft, the default; pending, private, publish, or future with date), date (publish date in the site timezone, ISO 8601, e.g. 2030-01-31T09:00:00; required for future), excerpt, categories and tags (term ID arrays, from wp_list_terms; post types with those taxonomies only), featured_media (attachment ID), post_type (default post; any REST-enabled type; unknown types are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). The result adds edit_link and, for drafts, preview_link to hand a human for review. Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
-						'title'     => array( 'type' => 'string' ),
-						'content'   => array( 'type' => 'string' ),
-						'status'          => array( 'type' => 'string' ),
+						'title'           => array( 'type' => 'string' ),
+						'content'         => array( 'type' => 'string' ),
+						'status'          => array(
+							'type' => 'string',
+							'enum' => self::CREATE_STATUSES,
+						),
+						'date'            => array( 'type' => 'string' ),
+						'excerpt'         => array( 'type' => 'string' ),
+						'categories'      => $terms['categories'],
+						'tags'            => $terms['tags'],
+						'featured_media'  => array( 'type' => 'integer', 'minimum' => 0 ),
 						'post_type'       => array( 'type' => 'string' ),
 						'idempotency_key' => array(
 							'type'      => 'string',
@@ -732,6 +767,12 @@ class AI_Site_Connector_MCP_Server {
 				unset( $catalogs[ $def['catalog']['name'] ] );
 			} elseif ( isset( self::CORE_TOOL_METHODS[ $def['name'] ] ) ) {
 				$core_methods[ self::CORE_TOOL_METHODS[ $def['name'] ] ] = true;
+			}
+		}
+		if ( class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) ) {
+			// In-process read tools check these core routes themselves.
+			foreach ( AI_Site_Connector_MCP_Read_Tools::scopes() as $scope ) {
+				$add( $scope['method'], $scope['route'] );
 			}
 		}
 		foreach ( array_keys( $catalogs ) as $name ) {
@@ -910,7 +951,7 @@ class AI_Site_Connector_MCP_Server {
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_RESOURCE_NF, 'Resource not found', array( 'uri' => sanitize_text_field( $uri ) ) ), 200 );
 		}
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
-			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'AI Site Connector is disabled on this site.' ), 503 );
+			return self::disabled_error( $id );
 		}
 		try {
 			$data = self::dispatch_checked( 'GET', $route );
@@ -946,6 +987,30 @@ class AI_Site_Connector_MCP_Server {
 		);
 	}
 
+	/**
+	 * Defence in depth behind permission(), which already answers 503 for
+	 * the whole endpoint when the kill switch is on. Should a filter or a
+	 * reordering let a call through anyway, it is a JSON-RPC error with
+	 * HTTP 200 like every other JSON-RPC reply (API-33).
+	 *
+	 * @param mixed $id JSON-RPC id.
+	 * @return WP_REST_Response
+	 */
+	private static function disabled_error( $id ) {
+		return new WP_REST_Response(
+			self::jsonrpc_error(
+				$id,
+				self::JSONRPC_INTERNAL,
+				'AI Site Connector is disabled on this site.',
+				array(
+					'status' => 503,
+					'code'   => 'ai_site_connector_disabled',
+				)
+			),
+			200
+		);
+	}
+
 	private static function handle_tool_call( $id, $params ) {
 		$name = isset( $params['name'] ) && is_string( $params['name'] ) ? $params['name'] : '';
 		if ( '' === $name ) {
@@ -958,7 +1023,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
-			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'AI Site Connector is disabled on this site.' ), 503 );
+			return self::disabled_error( $id );
 		}
 
 		$args = array();
@@ -999,22 +1064,39 @@ class AI_Site_Connector_MCP_Server {
 		} catch ( Throwable $e ) {
 			// Throwable, not Exception: a PHP Error (TypeError, ...) in a
 			// service must still produce a JSON-RPC response and an audit row.
+			// Third-party exceptions (database, filesystem, cache SDKs) can
+			// carry paths, SQL or tokens, so neither the client nor the
+			// audit message (which webhooks forward) gets the text: only an
+			// error id. The detail stays in the local row's meta (SEC2-16).
+			$error_id = bin2hex( random_bytes( 6 ) );
 			AI_Site_Connector_Audit_Log::record(
 				'mcp_tool_failed',
 				array(
 					'message' => sprintf(
-						/* translators: 1: tool name, 2: error. */
-						__( 'MCP tool %1$s failed: %2$s', 'ai-site-connector' ),
+						/* translators: 1: tool name, 2: error id. */
+						__( 'MCP tool %1$s failed (error id %2$s).', 'ai-site-connector' ),
 						$name,
-						get_class( $e ) . ': ' . $e->getMessage()
+						$error_id
 					),
 					'tool'    => $name,
 					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+					'meta'    => array(
+						'error_id' => $error_id,
+						'class'    => get_class( $e ),
+						'detail'   => substr( (string) $e->getMessage(), 0, 1000 ),
+						'where'    => basename( (string) $e->getFile() ) . ':' . (int) $e->getLine(),
+					),
 				)
 			);
-			// PHP Errors can carry paths and internals; only Exceptions keep their message.
-			$message = $e instanceof Exception ? $e->getMessage() : 'internal error (' . get_class( $e ) . ')';
-			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, 'Tool error: ' . $message ), 200 );
+			return new WP_REST_Response(
+				self::jsonrpc_error(
+					$id,
+					self::JSONRPC_INTERNAL,
+					'Tool error: internal error (error id ' . $error_id . '). An administrator can find the details in the AI Site Connector audit log.',
+					array( 'error_id' => $error_id )
+				),
+				200
+			);
 		}
 
 		$target = self::audit_target( $args, $content );
@@ -1223,11 +1305,7 @@ class AI_Site_Connector_MCP_Server {
 				self::require_write_content();
 				$pt    = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
 				$route = self::post_type_route( $pt );
-				$body  = array(
-					'title'   => isset( $args['title'] ) ? (string) $args['title'] : '',
-					'content' => isset( $args['content'] ) ? (string) $args['content'] : '',
-					'status'  => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'draft',
-				);
+				$body  = self::create_post_body( $args, $pt );
 				// A retried call with the same key returns the first post (FEAT-23).
 				$created = AI_Site_Connector_Idempotency::run(
 					'mcp:wp_create_post',
@@ -1253,6 +1331,9 @@ class AI_Site_Connector_MCP_Server {
 				}
 				return self::with_review_links( self::dispatch( 'POST', self::post_type_route( $pt ) . '/' . $id, $body ) );
 		}
+		if ( empty( $def['catalog'] ) && class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) && AI_Site_Connector_MCP_Read_Tools::handles( $def['name'] ) ) {
+			return AI_Site_Connector_MCP_Read_Tools::call( $def['name'], $args );
+		}
 		if ( empty( $def['catalog'] ) ) {
 			// Unreachable: every core tool is handled above.
 			throw new LogicException( 'No dispatcher for tool ' . esc_html( $def['name'] ) );
@@ -1268,6 +1349,60 @@ class AI_Site_Connector_MCP_Server {
 		}
 		$props = isset( $def['input_schema']['properties'] ) && is_array( $def['input_schema']['properties'] ) ? array_keys( $def['input_schema']['properties'] ) : array();
 		return self::dispatch_checked( (string) $def['catalog']['method'], $route, self::pick( $args, $props ) );
+	}
+
+	/**
+	 * Core /wp/v2 body for wp_create_post (API-30). The inputSchema already
+	 * limits status to CREATE_STATUSES; this adds the checks core would
+	 * answer with an opaque error or silently ignore: future needs a future
+	 * date (core publishes a past one at once), and categories/tags only
+	 * apply to post types with that taxonomy.
+	 *
+	 * @param array  $args Validated arguments.
+	 * @param string $pt   Post type slug.
+	 * @return array
+	 * @throws AI_Site_Connector_MCP_Tool_Error On an invalid combination.
+	 */
+	public static function create_post_body( array $args, $pt ) {
+		$status = isset( $args['status'] ) ? strtolower( (string) $args['status'] ) : 'draft';
+		$errors = array();
+		if ( ! in_array( $status, self::CREATE_STATUSES, true ) ) {
+			$errors[] = 'status must be one of: ' . implode( ', ', self::CREATE_STATUSES );
+		}
+		$date = isset( $args['date'] ) ? trim( (string) $args['date'] ) : '';
+		if ( 'future' === $status && ! self::is_future_date( $date ) ) {
+			$errors[] = 'status future needs a date in the future';
+		}
+		foreach ( array( 'categories' => 'category', 'tags' => 'post_tag' ) as $arg => $taxonomy ) {
+			if ( ! empty( $args[ $arg ] ) && ! is_object_in_taxonomy( 'media' === $pt ? 'attachment' : $pt, $taxonomy ) ) {
+				$errors[] = sprintf( '%s cannot be set on post_type %s (it has no %s taxonomy)', $arg, $pt, $taxonomy );
+			}
+		}
+		if ( $errors ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw self::invalid_arguments( $errors );
+		}
+		$body = array(
+			'title'   => isset( $args['title'] ) ? (string) $args['title'] : '',
+			'content' => isset( $args['content'] ) ? (string) $args['content'] : '',
+			'status'  => $status,
+		);
+		if ( '' !== $date ) {
+			$body['date'] = self::rest_date( $date );
+		}
+		if ( isset( $args['excerpt'] ) ) {
+			$body['excerpt'] = (string) $args['excerpt'];
+		}
+		foreach ( array( 'categories', 'tags' ) as $key ) {
+			if ( isset( $args[ $key ] ) && is_array( $args[ $key ] ) ) {
+				$body[ $key ] = array_values( array_unique( array_map( 'absint', $args[ $key ] ) ) );
+			}
+		}
+		if ( isset( $args['featured_media'] ) ) {
+			$body['featured_media'] = absint( $args['featured_media'] );
+		}
+		return $body;
 	}
 
 	/**
@@ -1634,6 +1769,25 @@ class AI_Site_Connector_MCP_Server {
 			$query['order'] = 'asc' === strtolower( (string) $args['order'] ) ? 'asc' : 'desc';
 		}
 		return $query;
+	}
+
+	/**
+	 * Whether a site-local date is after now (unparseable: no).
+	 *
+	 * @param string $value Date argument.
+	 * @return bool
+	 */
+	private static function is_future_date( $value ) {
+		if ( '' === $value ) {
+			return false;
+		}
+		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		try {
+			$when = new DateTimeImmutable( self::rest_date( $value ), $tz );
+		} catch ( Exception $e ) {
+			return false;
+		}
+		return $when->getTimestamp() > time();
 	}
 
 	/**

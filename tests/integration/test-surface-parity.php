@@ -95,13 +95,14 @@ asc_it(
 		$rest = asc_it_rest( 'GET', '/tools' )->get_data();
 		asc_assert_same( $names, array_column( $rest['tools'], 'name' ), 'GET /tools names' );
 
-		// 3. MCP tools/list is the catalog's MCP tools plus the core proxies.
+		// 3. MCP tools/list is the catalog's MCP tools plus the core proxies
+		// and the in-process read tools (includes/mcp/class-mcp-read-tools.php).
 		$list = asc_it_mcp( 'tools/list' );
 		$mcp  = array();
 		foreach ( $list['result']['tools'] as $descriptor ) {
 			$mcp[ $descriptor['name'] ] = $descriptor;
 		}
-		$expected = array_column( AI_Site_Connector_MCP_Server::core_tools(), 'name' );
+		$expected = array_merge( array_column( AI_Site_Connector_MCP_Server::core_tools(), 'name' ), array_column( AI_Site_Connector_MCP_Read_Tools::definitions(), 'name' ) );
 		$missing  = array();
 		foreach ( $catalog as $tool ) {
 			if ( empty( $tool['mcp']['name'] ) ) {

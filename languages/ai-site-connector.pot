@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T08:18:20+00:00\n"
+"POT-Creation-Date: 2026-12-08T08:48:49+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -154,6 +154,36 @@ msgstr ""
 msgid "The user cannot edit post #%1$d (403 %2$s)."
 msgstr ""
 
+#. translators: %s: HTTP method and REST route.
+#, php-format
+msgid "Tool check (mirrors %s)"
+msgstr ""
+
+msgid "Any signed-in user; the post access check decides."
+msgstr ""
+
+msgid "Needs list_users for every user and their roles; the user has it."
+msgstr ""
+
+msgid "Without list_users the tool lists only authors of published posts, without their roles, and cannot filter by role."
+msgstr ""
+
+msgid "Patterns need edit_posts and templates need edit_theme_options; the user has both."
+msgstr ""
+
+msgid "Patterns need edit_posts and templates need edit_theme_options; part types the user or the credential's route scopes cannot reach are skipped."
+msgstr ""
+
+#. translators: %s: capability.
+#, php-format
+msgid "Needs the %s capability; the user has it."
+msgstr ""
+
+#. translators: %s: capability.
+#, php-format
+msgid "Needs the %s capability, which this user lacks (403 rest_forbidden)."
+msgstr ""
+
 #. translators: 1: post ID, 2: post type.
 #, php-format
 msgid "Post #%1$d is a %2$s, which is not available over the REST API (400 asc_unsupported_post_type)."
@@ -174,16 +204,6 @@ msgid "Public route."
 msgstr ""
 
 msgid "Any signed-in user."
-msgstr ""
-
-#. translators: %s: capability.
-#, php-format
-msgid "Needs the %s capability; the user has it."
-msgstr ""
-
-#. translators: %s: capability.
-#, php-format
-msgid "Needs the %s capability, which this user lacks (403 rest_forbidden)."
 msgstr ""
 
 #. translators: %s: capability.
@@ -2057,9 +2077,9 @@ msgstr ""
 msgid "MCP resource %s read."
 msgstr ""
 
-#. translators: 1: tool name, 2: error.
+#. translators: 1: tool name, 2: error id.
 #, php-format
-msgid "MCP tool %1$s failed: %2$s"
+msgid "MCP tool %1$s failed (error id %2$s)."
 msgstr ""
 
 #. translators: 1: tool name, 2: arg count.

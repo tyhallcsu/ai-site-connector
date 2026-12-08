@@ -120,6 +120,9 @@ if ( file_exists( AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php' ) 
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-api-explorer.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-onboarding.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-mcp-server.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/mcp/class-mcp-prompts.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/mcp/class-mcp-read-tools.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/mcp/class-mcp-list-changed.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-abilities.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-access-preview.php';
 

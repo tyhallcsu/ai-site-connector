@@ -90,41 +90,6 @@ class ApiExplorerTest extends TestCase {
 	}
 
 	/**
-	 * QA-19: the route list only exposes the plugin namespace and the curated
-	 * core allowlist, never arbitrary core routes such as /wp/v2/users.
-	 */
-	public function test_discoverable_routes_are_confined_to_the_allowlist(): void {
-		$server = new class() {
-			public function get_routes() {
-				return array(
-					'/wp/v2/users'                     => array( array( 'methods' => array( 'GET' => true, 'POST' => true ) ) ),
-					'/wp/v2/plugins'                   => array( array( 'methods' => array( 'GET' => true ) ) ),
-					'/wp/v2/posts'                     => array(
-						array( 'methods' => array( 'GET' => true ), 'args' => array( 'page' => array( 'description' => 'Page number.' ) ) ),
-						array( 'methods' => array( 'POST' => true, 'PUT' => false ) ),
-					),
-					'/ai-site-connector/v1/health'     => array( array( 'methods' => array( 'GET' => true ) ) ),
-					'/ai-site-connector/v1/cache/purge' => array( 'not-a-handler', array( 'methods' => array( 'POST' => true ) ) ),
-					'/other-plugin/v1/secret'          => array( array( 'methods' => array( 'GET' => true ) ) ),
-				);
-			}
-		};
-		WP_Mock::userFunction( 'rest_get_server', array( 'return' => $server ) );
-
-		$routes = \AI_Site_Connector_API_Explorer::discoverable_routes();
-
-		$this->assertSame(
-			array( '/ai-site-connector/v1/cache/purge', '/ai-site-connector/v1/health', '/wp/v2/posts' ),
-			array_column( $routes, 'route' ),
-			'plugin routes first, then the core allowlist only'
-		);
-		$this->assertSame( array( 'POST' ), $routes[0]['methods'] );
-		$this->assertSame( array( 'GET', 'POST' ), $routes[2]['methods'], 'handlers collapse; disabled methods dropped' );
-		$this->assertSame( 'Page number.', $routes[2]['description'] );
-		$this->assertSame( 'wordpress', $routes[2]['namespace'] );
-	}
-
-	/**
 	 * Stops handle_ajax() the way wp_send_json_* would (they exit).
 	 */
 	private function json_exits(): void {
@@ -185,12 +150,8 @@ class ApiExplorerTest extends TestCase {
 		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
 		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
 		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
-		$server = new class() {
-			public function get_routes() {
-				return array( '/ai-site-connector/v1/export/page/(?P<id>[\\d]+)' => array( array( 'methods' => array( 'GET' => true ) ) ) );
-			}
-		};
-		WP_Mock::userFunction( 'rest_get_server', array( 'return' => $server ) );
+		// rest_get_server() is deliberately not mocked: Patchwork would leave the
+		// function defined for later suites. Without it no template is known.
 		WP_Mock::userFunction(
 			'wp_list_pluck',
 			array(

@@ -114,10 +114,11 @@ The **admin Audit Log tab** has:
 Retention is filterable via `ai_site_connector_log_retention_days`. Set
 `ai_site_connector_log_skip_prune` to `true` to disable pruning entirely.
 
-Raw IP storage can be disabled per row:
+Only a salted hash of the client IP is stored by default. To also store
+the raw IP (for example, for an abuse investigation), opt in:
 
 ```php
-add_filter( 'ai_site_connector_log_raw_ip', '__return_empty_string' );
+add_filter( 'ai_site_connector_store_raw_ip', '__return_true' );
 ```
 
 ---

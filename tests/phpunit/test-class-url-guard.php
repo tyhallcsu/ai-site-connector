@@ -83,6 +83,30 @@ class UrlGuardTest extends TestCase {
 		$this->assertNull( \AI_Site_Connector_Url_Guard::embedded_ipv4( '2001:4860:4860::8888' ) );
 	}
 
+	/**
+	 * SEC2-14: 6to4, Teredo and local-use NAT64 addresses route to the IPv4
+	 * they embed, so a private embedded IPv4 must be refused.
+	 */
+	public function test_transition_addresses_embedding_private_ipv4_are_blocked(): void {
+		$guard = \AI_Site_Connector_Url_Guard::class;
+		$this->assertTrue( $guard::is_blocked_ip( '2002:7f00:1::' ), '6to4 loopback' );
+		$this->assertTrue( $guard::is_blocked_ip( '2002:a9fe:a9fe::1' ), '6to4 metadata' );
+		$this->assertTrue( $guard::is_blocked_ip( '2002:c0a8:101::' ), '6to4 RFC1918' );
+		$this->assertTrue( $guard::is_blocked_ip( '2001:0:4136:e378:8000:63bf:80ff:fffe' ), 'Teredo client 127.0.0.1' );
+		$this->assertTrue( $guard::is_blocked_ip( '2001:0:a9fe:a9fe::1' ), 'Teredo server 169.254.169.254' );
+		$this->assertTrue( $guard::is_blocked_ip( '64:ff9b:1::a9fe:a9fe' ), 'local-use NAT64 metadata' );
+		$this->assertTrue( $guard::is_blocked_ip( '64:ff9b:1:7f00:0:100::' ), 'local-use NAT64, non-/96 layout' );
+		$this->assertTrue( $guard::is_blocked_ip( '2001:db8::1' ), 'documentation range' );
+
+		$this->assertFalse( $guard::is_blocked_ip( '2002:808:808::1' ), '6to4 public' );
+		$this->assertFalse( $guard::is_blocked_ip( '2001:0:4136:e378:8000:63bf:f7f7:f7f7' ), 'Teredo public' );
+		$this->assertFalse( $guard::is_blocked_ip( '64:ff9b:1::808:808' ), 'local-use NAT64 public' );
+
+		$this->assertSame( array( '127.0.0.1' ), $guard::embedded_ipv4s( '2002:7f00:1::' ) );
+		$this->assertSame( array( '65.54.227.120', '8.8.8.8' ), $guard::embedded_ipv4s( '2001:0:4136:e378:8000:63bf:f7f7:f7f7' ) );
+		$this->assertSame( array(), $guard::embedded_ipv4s( '2001:4860:4860::8888' ) );
+	}
+
 	public function test_cgnat_and_unspecified_addresses_are_blocked(): void {
 		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '100.64.0.1' ) );
 		$this->assertTrue( \AI_Site_Connector_Url_Guard::is_blocked_ip( '100.127.255.254' ) );

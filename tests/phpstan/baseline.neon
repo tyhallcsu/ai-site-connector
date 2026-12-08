@@ -10,7 +10,7 @@ parameters:
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
-			path: ../../includes/class-admin-page.php
+			path: ../../includes/admin/class-admin-credentials.php
 
 		-
 			message: '#^Call to function is_wp_error\(\) with WP_REST_Response will always evaluate to false\.$#'

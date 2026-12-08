@@ -9,7 +9,7 @@
 asc_it(
 	'ip allowlist: the Credentials form refuses invalid CIDRs and names them (UX-01)',
 	function () {
-		$parse = new ReflectionMethod( 'AI_Site_Connector_Admin_Page', 'parse_ip_allowlist_input' );
+		$parse = new ReflectionMethod( 'AI_Site_Connector_Admin_Credentials', 'parse_ip_allowlist_input' );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$parse->setAccessible( true ); // Needed before PHP 8.1; deprecated no-op later.
 		}

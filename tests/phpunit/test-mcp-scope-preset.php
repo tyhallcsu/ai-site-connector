@@ -153,7 +153,7 @@ class MCPScopePresetTest extends TestCase {
 	}
 
 	public function test_presets_filter_receives_the_mcp_preset_and_legacy_presets_are_unchanged(): void {
-		$m = new \ReflectionMethod( 'AI_Site_Connector_Admin_Page', 'scope_presets' );
+		$m = new \ReflectionMethod( 'AI_Site_Connector_Admin_Credentials', 'scope_presets' );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$m->setAccessible( true );
 		}

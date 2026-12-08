@@ -106,7 +106,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-integrations.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-network.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-extension-tools.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-cache.php';
-require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-credentials.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-connection.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-media.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-export.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-content.php';

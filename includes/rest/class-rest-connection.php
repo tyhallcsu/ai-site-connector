@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class AI_Site_Connector_REST_Credentials {
+class AI_Site_Connector_REST_Connection {
 
 	/**
 	 * Register this group's routes (called by AI_Site_Connector_REST_Controller::register_routes()).

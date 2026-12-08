@@ -82,7 +82,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Route groups (QAL-10). The plugin bootstrap requires them too;
 // require_once keeps callers that load only this file working.
 require_once __DIR__ . '/rest/class-rest-cache.php';
-require_once __DIR__ . '/rest/class-rest-credentials.php';
+require_once __DIR__ . '/rest/class-rest-connection.php';
 require_once __DIR__ . '/rest/class-rest-media.php';
 require_once __DIR__ . '/rest/class-rest-export.php';
 require_once __DIR__ . '/rest/class-rest-content.php';
@@ -1344,45 +1344,45 @@ class AI_Site_Connector_REST_Controller {
 		AI_Site_Connector_REST_Media::register_audit_routes();
 		AI_Site_Connector_REST_Content::register_routes();
 		AI_Site_Connector_REST_Export::register_routes();
-		AI_Site_Connector_REST_Credentials::register_routes();
+		AI_Site_Connector_REST_Connection::register_routes();
 		AI_Site_Connector_REST_Diagnostics::register_routes();
 		AI_Site_Connector_Extension_Tools::register_routes( $ns );
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_REST_Credentials (QAL-10); kept for existing callers.
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_REST_Credentials::route_pack_token_landing()
+	 * @see AI_Site_Connector_REST_Connection::route_pack_token_landing()
 	 */
 	public static function route_pack_token_landing( WP_REST_Request $request ) {
-		return AI_Site_Connector_REST_Credentials::route_pack_token_landing( $request );
+		return AI_Site_Connector_REST_Connection::route_pack_token_landing( $request );
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_REST_Credentials (QAL-10); kept for existing callers.
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_REST_Credentials::serve_pack_landing_html()
+	 * @see AI_Site_Connector_REST_Connection::serve_pack_landing_html()
 	 */
 	public static function serve_pack_landing_html( $served, $result ) {
-		return AI_Site_Connector_REST_Credentials::serve_pack_landing_html( $served, $result );
+		return AI_Site_Connector_REST_Connection::serve_pack_landing_html( $served, $result );
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_REST_Credentials (QAL-10); kept for existing callers.
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_REST_Credentials::route_consume_pack_token()
+	 * @see AI_Site_Connector_REST_Connection::route_consume_pack_token()
 	 */
 	public static function route_consume_pack_token( WP_REST_Request $request ) {
-		return AI_Site_Connector_REST_Credentials::route_consume_pack_token( $request );
+		return AI_Site_Connector_REST_Connection::route_consume_pack_token( $request );
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_REST_Credentials (QAL-10); kept for existing callers.
+	 * Moved to AI_Site_Connector_REST_Connection (QAL-10); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_REST_Credentials::route_rotate_password()
+	 * @see AI_Site_Connector_REST_Connection::route_rotate_password()
 	 */
 	public static function route_rotate_password( WP_REST_Request $request ) {
-		return AI_Site_Connector_REST_Credentials::route_rotate_password( $request );
+		return AI_Site_Connector_REST_Connection::route_rotate_password( $request );
 	}
 
 	public static function auth_upload() {

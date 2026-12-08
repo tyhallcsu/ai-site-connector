@@ -2,23 +2,17 @@
 /**
  * Tools → AI Site Connector admin page.
  *
+ * The facade: menu, assets, routing (render_page()), flash notices and
+ * the shared form helpers. Each tab's renderer and admin-post handlers
+ * live in a class under includes/admin/ (QAL-11); the hooks and every
+ * public method stay here as delegating wrappers.
+ *
  * @package AI_Site_Connector
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
-
-require_once __DIR__ . '/admin/class-admin-docs.php';
-require_once __DIR__ . '/admin/class-admin-api.php';
-require_once __DIR__ . '/admin/class-admin-permissions.php';
-require_once __DIR__ . '/admin/class-admin-export.php';
-require_once __DIR__ . '/admin/class-admin-diagnostics.php';
-require_once __DIR__ . '/admin/class-admin-connection.php';
-require_once __DIR__ . '/admin/class-admin-overview.php';
-require_once __DIR__ . '/admin/class-admin-wizard.php';
-require_once __DIR__ . '/admin/class-admin-audit.php';
-require_once __DIR__ . '/admin/class-admin-credentials.php';
 
 class AI_Site_Connector_Admin_Page {
 

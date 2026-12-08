@@ -114,6 +114,16 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-diagnostics.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/rest/class-rest-read.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-rest-controller.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-connection-formats.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-api.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-audit.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-connection.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-credentials.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-diagnostics.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-docs.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-export.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-overview.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-permissions.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-wizard.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-admin-page.php';
 // The GitHub self-updater and its backup/rollback manager ship only in the
 // GitHub release ZIP; the WordPress.org build (bin/build-release-zip.sh

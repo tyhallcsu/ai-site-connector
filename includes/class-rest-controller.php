@@ -319,6 +319,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'site_capability_report',
+				'cli'              => 'site-report',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
 				'method'           => 'GET',
 				'route'            => '/diagnostics/site-report',
@@ -336,6 +337,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'purge_cache',
+				'cli'              => 'cache-purge',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_PURGE_CACHE,
 				'method'           => 'POST',
 				'route'            => '/cache/purge',
@@ -370,6 +372,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'upload_media',
+				'cli'              => 'media-sideload',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
 				'method'           => 'POST',
 				'route'            => '/media/sideload',
@@ -513,6 +516,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'export_recent_changes',
+				'cli'              => 'recent-changes',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/export/recent-changes',

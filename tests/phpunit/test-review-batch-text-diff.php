@@ -52,9 +52,7 @@ class ReviewBatchTextDiffTest extends TestCase {
 			}
 		);
 
-		if ( ! class_exists( 'WP_Post', false ) ) {
-			eval( 'class WP_Post { public $ID; public $post_modified_gmt; }' );
-		}
+		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 		$post                    = new \WP_Post();
 		$post->ID                = 4;
 		$post->post_modified_gmt = '2030-01-01 00:00:00';

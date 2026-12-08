@@ -98,10 +98,12 @@ forbid_path 'ai-site-connector/docs/RELEASE_CHECKLIST.md'
 
 # Size budget (#125): brand sources once made the ZIP 4x larger. Raised from
 # 400 KiB to 512 KiB once the security, updater and integrations lanes (#208)
-# took runtime code past 400 KiB; a 4x blow-up still fails here.
+# took runtime code past 400 KiB, then to 576 KiB when the MCP2 lanes (#232:
+# block edit, batch updates, extension tools, integrations, network) added
+# ~2,000 lines of runtime code; a 4x blow-up still fails here.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
-if [ "$ZIP_BYTES" -gt 524288 ]; then
-	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 512 KiB (#125)." >&2
+if [ "$ZIP_BYTES" -gt 589824 ]; then
+	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 576 KiB (#125)." >&2
 	exit 1
 fi
 MARK_BYTES="$(unzip -p "$ZIP_PATH" ai-site-connector/assets/ai-site-connector-mark-128.png | wc -c | tr -d '[:space:]')"

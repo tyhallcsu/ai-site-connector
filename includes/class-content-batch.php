@@ -64,7 +64,13 @@ class AI_Site_Connector_Content_Batch {
 			$ok         = ! is_wp_error( $res );
 			$versions[] = $ok ? (string) get_post_field( 'post_modified_gmt', $item['post_id'], 'raw' ) : '';
 			// The before/after values reviewed (modified_gmt alone has one-second resolution).
-			$reviewed[] = $ok ? hash( 'sha256', (string) wp_json_encode( $res['diff'] ) ) : '';
+			// The optional text_diff is presentation only (dry runs add it, the
+			// re-validation does not), so leave it out of the hash.
+			$hashed = $ok ? $res['diff'] : array();
+			if ( isset( $hashed['content'] ) && is_array( $hashed['content'] ) ) {
+				unset( $hashed['content']['text_diff'] );
+			}
+			$reviewed[] = $ok ? hash( 'sha256', (string) wp_json_encode( $hashed ) ) : '';
 			$rows[]     = self::row( $item, $res );
 			$valid     += $ok ? 1 : 0;
 			$no_op     += $ok && 'no_op' === $res['reason'] ? 1 : 0;

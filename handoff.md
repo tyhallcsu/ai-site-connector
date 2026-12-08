@@ -3,6 +3,8 @@
 <!-- autonomous-run:start -->
 ## Round 3 (started 2026-12-07 20:30 MST): 100 starred items, 13 lanes
 
+**Released 2026-12-08 05:23 MST:** v0.17.0 tagged on 42b4369 (Tyler approved) and published; release run 48058833810 success; releases/latest = v0.17.0; both ZIP .sha256 verified, ZIP embeds 0.17.0 (594,749 bytes, under the 640 KiB budget). Round 3: 100 of 100 starred items done.
+
 **Status 2026-12-08 04:51 MST:** round 3 complete. #241 (QAL-10 REST split) and #242 (QAL-11 admin split, HTML snapshots unchanged) merged; release PR #243 merged as 42b4369, main is 0.17.0 and CI green. **Waiting on Tyler:** tag v0.17.0 (`git tag -a v0.17.0 -m v0.17.0 42b4369 && git push origin v0.17.0`). Follow-ups: webhook forms still on the shared admin nonce; a11y CI is report-only; regenerate `tests/admin-snapshots/html/` (still 0.16.1); `subagent review` false still-failing proofs bug.
 
 **Status 2026-12-08 02:57 MST**

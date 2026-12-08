@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: round 3 (100 starred items)",
-  "updated": "2026-12-08 04:51 MST",
-  "state": "Round 3 done: all 13 lanes plus QAL-10 (#241) and QAL-11 (#242) merged; release PR #243 merged (main is 0.17.0, CI green). Tag v0.17.0 waits for Tyler's yes.",
+  "updated": "2026-12-08 05:23 MST",
+  "state": "v0.17.0 released 2026-12-08 (tag on 42b4369, release run 48058833810, both ZIP .sha256 verified). Round 3 complete: 100 of 100 starred items done.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -4961,6 +4961,11 @@
       "when": "2026-12-08",
       "what": "Round 3: #241 REST controller split, #242 admin page split, #243 release prep for 0.17.0 merged; main CI green.",
       "evidence": "gh pr view; main CI"
+    },
+    {
+      "when": "2026-12-08",
+      "what": "v0.17.0 tagged on 42b4369 and published (Tyler approved); releases/latest = v0.17.0; GitHub + WP.org ZIPs with .sha256 verified; ZIP embeds 0.17.0, no progress.json/.review.",
+      "evidence": "gh api releases/latest; shasum -c"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -4993,8 +4998,8 @@
       "id": "A3",
       "area": "Coordinator",
       "lane": "coordinator",
-      "title": "Release v0.17.0: PR #243 merged; tag needs Tyler yes",
-      "status": "needs-tyler",
+      "title": "Release v0.17.0: tagged on 42b4369, published, checksums verified",
+      "status": "merged",
       "star": true
     },
     {

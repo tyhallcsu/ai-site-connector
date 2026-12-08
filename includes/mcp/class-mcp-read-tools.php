@@ -670,7 +670,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 		}
 		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
 			$query['search']         = '*' . trim( (string) $args['search'] ) . '*';
-			$query['search_columns'] = array( 'user_login', 'user_nicename', 'display_name' );
+			// As core's users controller: without list_users, login names stay unsearchable.
+			$query['search_columns'] = $full ? array( 'user_login', 'user_nicename', 'display_name' ) : array( 'ID', 'user_nicename', 'display_name' );
 		}
 		$user_query = new WP_User_Query( $query );
 		$users      = (array) $user_query->get_results();

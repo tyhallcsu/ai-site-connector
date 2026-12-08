@@ -70,6 +70,12 @@ class AI_Site_Connector_Content_Batch {
 			if ( isset( $hashed['content'] ) && is_array( $hashed['content'] ) ) {
 				unset( $hashed['content']['text_diff'] );
 			}
+			// Publishing a scheduled post without date_gmt publishes "now":
+			// the planned date is the clock at plan time, so it differs on the
+			// real run. Bind the reviewed intent (publish now), not the second.
+			if ( isset( $hashed['date_gmt'] ) && is_array( $hashed['date_gmt'] ) && ! array_key_exists( 'date_gmt', $item['changes'] ) ) {
+				$hashed['date_gmt']['after'] = 'now';
+			}
 			$reviewed[] = $ok ? hash( 'sha256', (string) wp_json_encode( $hashed ) ) : '';
 			$rows[]     = self::row( $item, $res );
 			$valid     += $ok ? 1 : 0;

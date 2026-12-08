@@ -62,9 +62,7 @@ class ReviewBatchPublishNowTest extends TestCase {
 
 		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 		// WP_Post stub plus the publish date column (declared, not dynamic).
-		if ( ! class_exists( __NAMESPACE__ . '\\ReviewScheduledPost' ) ) {
-			eval( 'namespace ' . __NAMESPACE__ . '; class ReviewScheduledPost extends \\WP_Post { public $post_date_gmt = ""; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged
-		}
+		require_once __DIR__ . '/fixtures/class-review-scheduled-post-stub.php';
 		$post                    = new ReviewScheduledPost();
 		$post->ID                = 4;
 		$post->post_status       = 'future';

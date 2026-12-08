@@ -407,14 +407,25 @@ class AI_Site_Connector_Updater {
 		if ( ! $remote || empty( $remote['body'] ) ) {
 			return;
 		}
-		// Show first 280 chars of the release body as a teaser.
-		$body = wp_strip_all_tags( $remote['body'] );
-		$body = preg_replace( '/\s+/', ' ', $body );
-		if ( strlen( $body ) > 280 ) {
-			$body = substr( $body, 0, 280 ) . '…';
-		}
-		echo '<br /><strong>' . esc_html__( 'Release notes:', 'ai-site-connector' ) . '</strong> ' . esc_html( $body );
+		echo '<br /><strong>' . esc_html__( 'Release notes:', 'ai-site-connector' ) . '</strong> ' . esc_html( self::release_teaser( $remote['body'] ) );
 		unset( $response );
+	}
+
+	/**
+	 * The first 280 characters of the release notes as plain text. Counts
+	 * characters, not bytes, so a multibyte character is never split
+	 * (QA-25).
+	 *
+	 * @param string $body Release notes (Markdown/HTML).
+	 * @return string
+	 */
+	private static function release_teaser( $body ) {
+		$body = wp_strip_all_tags( (string) $body );
+		$body = trim( (string) preg_replace( '/\s+/u', ' ', $body ) );
+		if ( mb_strlen( $body, 'UTF-8' ) > 280 ) {
+			$body = mb_substr( $body, 0, 280, 'UTF-8' ) . '…';
+		}
+		return $body;
 	}
 
 	/**
@@ -807,6 +818,29 @@ class AI_Site_Connector_Updater {
 		self::redirect_back();
 	}
 
+	/**
+	 * Put this plugin's offer from the cached release into the update_plugins
+	 * transient, keeping every other plugin's entry (OPS-20). With no
+	 * transient yet, last_checked stays 0 so WordPress still runs its own
+	 * full check later.
+	 *
+	 * @return void
+	 */
+	private static function prime_update_transient() {
+		$transient = get_site_transient( 'update_plugins' );
+		if ( ! is_object( $transient ) ) {
+			$transient               = new stdClass();
+			$transient->last_checked = 0;
+			$transient->response     = array();
+			$transient->translations = array();
+			$transient->no_update    = array();
+			$transient->checked      = array();
+		}
+		// set_site_transient() runs inject_update() again through
+		// pre_set_site_transient_update_plugins; that pass is idempotent.
+		set_site_transient( 'update_plugins', self::inject_update( $transient ) );
+	}
+
 	public static function handle_run_update() {
 		if ( ! current_user_can( 'update_plugins' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions to update plugins.', 'ai-site-connector' ) );
@@ -831,9 +865,11 @@ class AI_Site_Connector_Updater {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 
-		// Force a fresh update transient so Plugin_Upgrader sees our zip URL.
-		delete_site_transient( 'update_plugins' );
-		wp_update_plugins();
+		// Plugin_Upgrader reads the package URL from the update_plugins
+		// transient. Add this plugin's offer to it directly rather than
+		// running a full core update check, which would re-check every installed
+		// plugin against wordpress.org inside this request (OPS-20).
+		self::prime_update_transient();
 
 		$from_version = AI_SITE_CONNECTOR_VERSION;
 		$to_version   = $remote['version'];
@@ -938,7 +974,7 @@ class AI_Site_Connector_Updater {
 						'update_reactivation_failed',
 						array(
 							'message' => sprintf(
-								/* translators: %s: error message. */
+								/* translators: 1: new version, 2: error message. */
 								__( 'Re-activation after self-update to %1$s failed: %2$s', 'ai-site-connector' ),
 								$to_version,
 								$activate->get_error_message()
@@ -1247,7 +1283,7 @@ class AI_Site_Connector_Updater {
 					'error'     => $release->get_error_code(),
 					'cached_at' => time(),
 				),
-				self::ERROR_TTL
+				self::error_ttl( $release )
 			);
 			return false;
 		}
@@ -1392,17 +1428,15 @@ class AI_Site_Connector_Updater {
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
-		if ( 403 === $code ) {
-			$remaining = wp_remote_retrieve_header( $response, 'x-ratelimit-remaining' );
-			if ( '0' === (string) $remaining ) {
-				AI_Site_Connector_Audit_Log::record(
-					'update_check_rate_limited',
-					array(
-						'message' => __( 'GitHub API rate limit reached during update check.', 'ai-site-connector' ),
-					)
-				);
-				return new WP_Error( 'rate_limited', 'rate_limited' );
-			}
+		$wait = self::rate_limit_wait( $code, $response, time() );
+		if ( null !== $wait ) {
+			AI_Site_Connector_Audit_Log::record(
+				'update_check_rate_limited',
+				array(
+					'message' => __( 'GitHub API rate limit reached during update check.', 'ai-site-connector' ),
+				)
+			);
+			return new WP_Error( 'rate_limited', 'rate_limited', array( 'retry_after' => $wait ) );
 		}
 		if ( 200 !== $code ) {
 			return new WP_Error( 'http_' . $code, 'github_status_' . $code );
@@ -1414,6 +1448,60 @@ class AI_Site_Connector_Updater {
 		}
 
 		return self::select_release( $data, $policy, time() );
+	}
+
+	/**
+	 * Whether a GitHub API response is a rate limit, and how long GitHub
+	 * asks us to wait (QA-24). Covers the primary limit (403/429 with
+	 * x-ratelimit-remaining: 0) and secondary limits (429, or 403 with
+	 * Retry-After or a "rate limit" message), which carry no remaining=0.
+	 *
+	 * @param int   $code     HTTP status.
+	 * @param array $response wp_remote_get() response.
+	 * @param int   $now      Current Unix time.
+	 * @return int|null Seconds to wait (0 when GitHub gave no hint), or null when not rate limited.
+	 */
+	private static function rate_limit_wait( $code, $response, $now ) {
+		if ( 403 !== $code && 429 !== $code ) {
+			return null;
+		}
+		$retry_after = trim( (string) wp_remote_retrieve_header( $response, 'retry-after' ) );
+		$remaining   = (string) wp_remote_retrieve_header( $response, 'x-ratelimit-remaining' );
+		$reset       = trim( (string) wp_remote_retrieve_header( $response, 'x-ratelimit-reset' ) );
+		$limited     = 429 === $code || '' !== $retry_after || '0' === $remaining
+			|| false !== stripos( (string) wp_remote_retrieve_body( $response ), 'rate limit' );
+		if ( ! $limited ) {
+			return null;
+		}
+		if ( ctype_digit( $retry_after ) ) {
+			return (int) $retry_after;
+		}
+		if ( '' !== $retry_after ) {
+			$at = strtotime( $retry_after ); // HTTP-date form.
+			if ( false !== $at ) {
+				return max( 0, $at - $now );
+			}
+		}
+		if ( '0' === $remaining && ctype_digit( $reset ) ) {
+			return max( 0, (int) $reset - $now );
+		}
+		return 0;
+	}
+
+	/**
+	 * How long to cache a failed check. A rate limit is cached until GitHub
+	 * says requests are allowed again, never shorter than ERROR_TTL and
+	 * never longer than TRANSIENT_TTL (QA-24).
+	 *
+	 * @param WP_Error $error Failed check.
+	 * @return int Seconds.
+	 */
+	private static function error_ttl( WP_Error $error ) {
+		$data = $error->get_error_data();
+		if ( is_array( $data ) && isset( $data['retry_after'] ) ) {
+			return (int) min( self::TRANSIENT_TTL, max( self::ERROR_TTL, (int) $data['retry_after'] ) );
+		}
+		return self::ERROR_TTL;
 	}
 
 	/**
@@ -1482,7 +1570,7 @@ class AI_Site_Connector_Updater {
 			return null;
 		}
 		$reason = trim( str_replace( '-->', '', $m[1] ) );
-		return substr( sanitize_text_field( $reason ), 0, 200 );
+		return mb_substr( sanitize_text_field( $reason ), 0, 200, 'UTF-8' );
 	}
 
 	/**

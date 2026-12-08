@@ -194,3 +194,73 @@ asc_it(
 		asc_assert_same( false, AI_Site_Connector_Updater::verify_package( false, 'https://downloads.wordpress.org/plugin/hello-dolly.zip' ), 'another plugin package was intercepted' );
 	}
 );
+
+asc_it(
+	'updater: source_selection renames a package that extracts to another folder (QA-32)',
+	function () {
+		global $wp_filesystem;
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		WP_Filesystem();
+		asc_assert( is_object( $wp_filesystem ), 'WP_Filesystem unavailable' );
+
+		$root = trailingslashit( get_temp_dir() ) . 'asc-it-source-' . wp_generate_password( 8, false );
+		$hook = array( 'plugin' => AI_SITE_CONNECTOR_BASENAME );
+		wp_mkdir_p( $root . '/ai-site-connector-main' );
+		file_put_contents( $root . '/ai-site-connector-main/ai-site-connector.php', '<?php // new' );
+		// A leftover folder with the target name is replaced, not merged.
+		wp_mkdir_p( $root . '/ai-site-connector' );
+		file_put_contents( $root . '/ai-site-connector/stale.txt', 'stale' );
+		try {
+			$result = AI_Site_Connector_Updater::source_selection( $root . '/ai-site-connector-main/', $root, null, $hook );
+			asc_assert_same( trailingslashit( $root . '/ai-site-connector' ), $result, 'renamed source' );
+			asc_assert( file_exists( $root . '/ai-site-connector/ai-site-connector.php' ), 'plugin file not moved' );
+			asc_assert( ! file_exists( $root . '/ai-site-connector/stale.txt' ), 'leftover folder merged into the new source' );
+			asc_assert( ! file_exists( $root . '/ai-site-connector-main' ), 'old folder left behind' );
+
+			// Correctly named source, and other plugins' packages, are untouched.
+			asc_assert_same( $result, AI_Site_Connector_Updater::source_selection( $result, $root, null, $hook ), 'correct name changed' );
+			asc_assert_same( $root . '/other/', AI_Site_Connector_Updater::source_selection( $root . '/other/', $root, null, array( 'plugin' => 'hello-dolly/hello.php' ) ), 'another plugin renamed' );
+			asc_assert_same( $root . '/other/', AI_Site_Connector_Updater::source_selection( $root . '/other/', $root, null, array() ), 'install without a plugin renamed' );
+		} finally {
+			$wp_filesystem->delete( $root, true );
+		}
+		asc_assert( ! file_exists( $root ), 'fixture not cleaned up' );
+	}
+);
+
+asc_it(
+	'updater: orphaned update-check event and release cache are cleared without the updater (OPS-18)',
+	function () {
+		$hook = AI_Site_Connector_Plugin::UPDATER_CRON_HOOK;
+		$key  = AI_Site_Connector_Plugin::UPDATER_TRANSIENT;
+		asc_assert_same( AI_Site_Connector_Updater::CRON_HOOK, $hook, 'cron hook name' );
+		asc_assert_same( AI_Site_Connector_Updater::TRANSIENT_KEY, $key, 'transient name' );
+
+		$had_event = wp_next_scheduled( $hook );
+		$prev      = get_site_transient( $key );
+		try {
+			wp_clear_scheduled_hook( $hook );
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', $hook );
+			set_site_transient( $key, array( 'error' => 'asc_it_marker', 'cached_at' => time() ), HOUR_IN_SECONDS );
+
+			AI_Site_Connector_Plugin::clear_orphaned_updater_state();
+			asc_assert( false === wp_next_scheduled( $hook ), 'update-check event still scheduled' );
+			asc_assert( false === get_site_transient( $key ), 'cached release left behind' );
+
+			// No event: the cache is left alone (nothing to clean up).
+			set_site_transient( $key, array( 'error' => 'asc_it_marker', 'cached_at' => time() ), HOUR_IN_SECONDS );
+			AI_Site_Connector_Plugin::clear_orphaned_updater_state();
+			$kept = get_site_transient( $key );
+			asc_assert( is_array( $kept ) && 'asc_it_marker' === $kept['error'], 'cache cleared without an orphaned event' );
+		} finally {
+			wp_clear_scheduled_hook( $hook );
+			delete_site_transient( $key );
+			if ( $had_event ) {
+				wp_schedule_event( $had_event, 'daily', $hook );
+			}
+			if ( false !== $prev ) {
+				set_site_transient( $key, $prev, HOUR_IN_SECONDS );
+			}
+		}
+	}
+);

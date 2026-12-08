@@ -17,9 +17,10 @@ class MCPScopePresetTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
+		require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-read-tools.php';
 		$types = array(
 			'post'       => (object) array( 'name' => 'post', 'show_in_rest' => true, 'rest_base' => 'posts', 'rest_namespace' => 'wp/v2' ),
 			'page'       => (object) array( 'name' => 'page', 'show_in_rest' => true, 'rest_base' => 'pages', 'rest_namespace' => 'wp/v2' ),
@@ -94,6 +95,17 @@ class MCPScopePresetTest extends TestCase {
 			}
 			$this->assertFalse( $this->allows( 'DELETE', $base . '/5' ), "DELETE {$base}/5 allowed" );
 		}
+	}
+
+	public function test_in_process_read_tool_routes_are_covered_exactly(): void {
+		foreach ( \AI_Site_Connector_MCP_Read_Tools::scopes() as $scope ) {
+			$this->assertTrue( $this->allows( $scope['method'], $scope['route'] ), $scope['route'] );
+			$this->assertFalse( $this->allows( 'POST', $scope['route'] ), 'POST ' . $scope['route'] );
+		}
+		$this->assertFalse( $this->allows( 'GET', '/wp/v2/users/1' ), 'single user' );
+		$this->assertFalse( $this->allows( 'GET', '/wp/v2/comments/5' ), 'single comment' );
+		// Revisions and block trees use the post type item routes.
+		$this->assertTrue( $this->allows( 'GET', '/wp/v2/posts/5/revisions' ) );
 	}
 
 	public function test_preset_stays_narrow(): void {

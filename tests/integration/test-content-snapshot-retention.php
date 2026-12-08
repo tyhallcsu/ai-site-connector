@@ -245,3 +245,53 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'content-update: a full quota of stuck recovery snapshots is reported and can be discarded (SEC2-19)',
+	function () {
+		$stuck_post = asc_it_post();
+		$post       = asc_it_post( array( 'post_title' => 'Before' ) );
+		$created    = time() - DAY_IN_SECONDS;
+		$ids        = array();
+		try {
+			for ( $i = 1; $i <= AI_Site_Connector_Content_Update::MAX_SITE_SNAPSHOTS; ++$i ) {
+				$ids[] = asc_it_cu_retention_fixture( $stuck_post, $i, 1 === $i % 2 ? 'pending' : 'revert_incomplete', $created );
+			}
+			$blocked = asc_it_with_write( function () use ( $post ) {
+				return asc_it_cu( $post, array( 'title' => 'After' ), array( 'dry_run' => false ) );
+			} );
+			asc_assert( is_wp_error( $blocked ) && 'asc_snapshot_quota' === $blocked->get_error_code(), 'full stuck quota blocks the update' );
+			asc_assert( false !== strpos( $blocked->get_error_message(), 'stuck-snapshots' ), 'quota error names the recovery command' );
+
+			$usage = AI_Site_Connector_Content_Update::snapshot_usage();
+			asc_assert_same( AI_Site_Connector_Content_Update::MAX_SITE_SNAPSHOTS, count( $usage['stuck'] ), 'every stuck record listed' );
+			$health = AI_Site_Connector_Site_Health::snapshot_test();
+			asc_assert_same( 'recommended', $health['status'], 'Site Health warns' );
+
+			$applied = asc_it_cu_retention_fixture( $stuck_post, 999, 'applied', $created );
+			$ids[]   = $applied;
+			$refused = AI_Site_Connector_Content_Update::discard_stuck_snapshot( $applied );
+			asc_assert( is_wp_error( $refused ) && 'asc_snapshot_not_stuck' === $refused->get_error_code(), 'applied snapshot is not discardable' );
+
+			$discarded = AI_Site_Connector_Content_Update::discard_stuck_snapshot( $ids[0] );
+			asc_assert( ! is_wp_error( $discarded ), 'stuck snapshot discarded' );
+			asc_assert_same( false, get_option( AI_Site_Connector_Content_Update::OPTION_PREFIX . $ids[0] ), 'discarded option removed' );
+			asc_assert( ! in_array( $ids[0], get_post_meta( $stuck_post, AI_Site_Connector_Content_Update::INDEX_META ), true ), 'discarded index removed' );
+			AI_Site_Connector_Content_Update::discard_stuck_snapshot( $ids[1] );
+
+			$result = asc_it_with_write( function () use ( $post ) {
+				return asc_it_cu( $post, array( 'title' => 'After' ), array( 'dry_run' => false ) );
+			} );
+			asc_assert( ! is_wp_error( $result ) && $result['applied'], 'update succeeds once slots are free' );
+			if ( ! is_wp_error( $result ) ) {
+				$ids[] = $result['snapshot_id'];
+			}
+		} finally {
+			foreach ( $ids as $id ) {
+				delete_option( AI_Site_Connector_Content_Update::OPTION_PREFIX . $id );
+			}
+			wp_delete_post( $stuck_post, true );
+			wp_delete_post( $post, true );
+		}
+	}
+);

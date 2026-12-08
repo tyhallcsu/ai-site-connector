@@ -17,13 +17,13 @@ A call needs the WordPress capability of its route **and**, where listed, the to
 | `GET /site-info` | `wp_site_info` | — | `read_content` | read |
 | `GET /plugins` | `wp_list_plugins` | — | `read_content` | read |
 | `GET /themes` | `wp_list_themes` | — | `read_content` | read |
-| `GET /diagnostics/site-report` | `wp_site_report` | — | `view_diagnostics` | read |
-| `POST /cache/purge` | `wp_purge_cache` | — | `purge_cache` | write |
-| `POST /media/sideload` | `wp_upload_media` | — | `upload_media` | write |
+| `GET /diagnostics/site-report` | `wp_site_report` | `wp ai-connector site-report` | `view_diagnostics` | read |
+| `POST /cache/purge` | `wp_purge_cache` | `wp ai-connector cache-purge` | `purge_cache` | write |
+| `POST /media/sideload` | `wp_upload_media` | `wp ai-connector media-sideload` | `upload_media` | write |
 | `POST /media/upload` | `wp_upload_media_inline` | — | `upload_media` | write |
 | `POST /media/metadata` | `wp_update_media_metadata` | `wp ai-connector update-media` | `upload_media` | write (dry run available) |
 | `GET /export/media-manifest` | `wp_media_manifest` | — | `export_manifest` | read |
-| `GET /export/recent-changes` | `wp_recent_changes` | — | `export_manifest` | read |
+| `GET /export/recent-changes` | `wp_recent_changes` | `wp ai-connector recent-changes` | `export_manifest` | read |
 | `GET /export/page/<id>` | `wp_export_page` | — | `export_manifest` | read |
 | `GET /export/site-manifest` | `wp_site_manifest` | — | `export_manifest` | read |
 | `GET /export/content-inventory` | `wp_content_inventory` | `wp ai-connector content-inventory` | `export_manifest` | read |
@@ -46,6 +46,11 @@ A call needs the WordPress capability of its route **and**, where listed, the to
 | `POST /redirects` | `wp_create_redirect` | `wp ai-connector redirect-create` | `manage_redirects` | write (dry run available) |
 | `POST /redirects/delete` | `wp_delete_redirect` | `wp ai-connector redirect-delete` | `manage_redirects` | write (dry run available) |
 | `GET /diagnostics/audit-log` | `wp_audit_log` | `wp ai-connector audit-log` | `view_diagnostics` | read |
+| `POST /content/batch-update` | `wp_batch_update_content` | — | `write_content` | write (dry run available) |
+| `GET /content/blocks/<id>` | `wp_list_blocks` | — | `read_content` | read |
+| `POST /content/block-edit` | `wp_edit_block` | — | `write_content` | write (dry run available) |
+| `GET /network/sites` | `wp_network_sites` | — | `read_content` | read |
+| `GET /network/sites/<id>` | `wp_network_site` | — | `read_content` | read |
 
 ## MCP tools over WordPress core routes
 
@@ -83,6 +88,7 @@ These call `/wp/v2` routes, so they have no plugin REST route.
 - `wp ai-connector revoke-password`
 - `wp ai-connector disable`
 - `wp ai-connector enable`
+- `wp ai-connector stuck-snapshots`
 - `wp ai-connector access-preview`
 
 ## Tool permissions
@@ -128,7 +134,7 @@ Return a structured capability report: WP/PHP versions, plugins, builders, SEO/c
 
 ### purge_cache
 
-Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine.
+Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine. One purge per 30 seconds per site; sooner calls get 429 with Retry-After.
 
 ### upload_media
 
@@ -176,7 +182,7 @@ Scan post/page/CPT content for internal links and flag broken ones (missing, tra
 
 ### export_bundle
 
-One-call bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. No secrets. Admin only; also requires view_diagnostics. Read-only.
+Bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. Resumable: sections not started within time_budget seconds (default 45) are listed in pending with complete=false; call again with sections=<pending>. No secrets. Admin only; also requires view_diagnostics. Read-only.
 
 ### list_taxonomies
 
@@ -237,3 +243,23 @@ Delete one Redirection or Rank Math redirect by id (ids from GET /diagnostics/re
 ### audit_log_read
 
 Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset. Rows never include IPs or user agents. Read-only.
+
+### batch_update_content
+
+Apply up to 50 update_content changes (one item per post) in one call. DRY-RUN BY DEFAULT and mandatory: the dry run validates every item and returns each diff, plus a plan_token only when all items are valid. A real run (dry_run=false) needs that plan_token and the write_content permission (update_seo for SEO fields); it is refused if any post changed since. All or report: if any item is invalid nothing is written, and if a write fails the items already applied in the call are rolled back. Each applied post gets its own rollback snapshot.
+
+### list_blocks
+
+Block outline of one post the caller can edit: each block's path (e.g. 2 or 2.0 for an inner block), name, depth, inner block count, a short text preview and small attrs, plus modified_gmt. Read-only.
+
+### edit_block
+
+Replace, insert before/after, or remove one block of a post by its path instead of sending the whole content. DRY-RUN BY DEFAULT. The edited content is written through update_content, so real writes need dry_run=false plus the write_content permission and get a rollback snapshot. Optional guards: expected_block (the target's block name) and expected_modified_gmt.
+
+### network_sites
+
+Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller's roles there, whether the connector is active there, and that site's REST base and MCP URL. The same Application Password works on each of those URLs. On a single site, returns just this site. Read-only.
+
+### network_site
+
+Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller's roles there and whether the connector is active there. Sites the caller cannot reach answer 404. Read-only.

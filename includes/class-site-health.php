@@ -47,6 +47,10 @@ class AI_Site_Connector_Site_Health {
 			'label' => __( 'AI Site Connector scheduled events', 'ai-site-connector' ),
 			'test' => array( __CLASS__, 'cron_test' ),
 		);
+		$tests['direct']['ai_site_connector_snapshots'] = array(
+			'label' => __( 'AI Site Connector rollback snapshots', 'ai-site-connector' ),
+			'test' => array( __CLASS__, 'snapshot_test' ),
+		);
 		return $tests;
 	}
 
@@ -77,6 +81,56 @@ class AI_Site_Connector_Site_Health {
 			empty( $issues ),
 			empty( $issues ) ? __( 'AI Site Connector scheduled events are healthy', 'ai-site-connector' ) : __( 'AI Site Connector scheduled events need attention', 'ai-site-connector' ),
 			$description
+		);
+	}
+
+	/**
+	 * Rollback snapshot quota (SEC2-19): warn at 80% of the site-wide limit
+	 * or when stuck recovery records exist, since a full quota blocks every
+	 * content update.
+	 */
+	public static function snapshot_test() {
+		$usage = AI_Site_Connector_Content_Update::snapshot_usage();
+		$state = self::snapshot_state( is_wp_error( $usage ) ? null : $usage );
+		return self::result( 'ai_site_connector_snapshots', $state['healthy'], $state['label'], $state['description'] );
+	}
+
+	/**
+	 * Verdict for {@see snapshot_test()}.
+	 *
+	 * @param array|null $usage AI_Site_Connector_Content_Update::snapshot_usage(), or null when it failed.
+	 * @return array{healthy:bool, label:string, description:string}
+	 */
+	public static function snapshot_state( $usage ) {
+		if ( ! is_array( $usage ) ) {
+			return array(
+				'healthy'     => false,
+				'label'       => __( 'AI Site Connector rollback snapshots could not be checked', 'ai-site-connector' ),
+				'description' => __( 'The snapshot store could not be read. Content updates may fail until the database error is fixed.', 'ai-site-connector' ),
+			);
+		}
+		$stuck   = count( $usage['stuck'] );
+		$full    = $usage['percent'] >= AI_Site_Connector_Content_Update::QUOTA_WARN_PERCENT;
+		$summary = sprintf(
+			/* translators: 1: snapshots stored, 2: site limit, 3: stuck recovery snapshots. */
+			__( '%1$d of %2$d rollback snapshot slots are in use; %3$d are stuck recovery records from interrupted updates or failed rollbacks.', 'ai-site-connector' ),
+			$usage['total'],
+			$usage['limit'],
+			$stuck
+		);
+		if ( ! $full && 0 === $stuck ) {
+			return array(
+				'healthy'     => true,
+				'label'       => __( 'AI Site Connector rollback snapshots have room', 'ai-site-connector' ),
+				'description' => $summary,
+			);
+		}
+		return array(
+			'healthy'     => false,
+			'label'       => $full
+				? __( 'AI Site Connector rollback snapshots are nearly full', 'ai-site-connector' )
+				: __( 'AI Site Connector has stuck rollback snapshots', 'ai-site-connector' ),
+			'description' => $summary . ' ' . __( 'When every slot is used, all content updates fail. Completed snapshots expire after 30 days; stuck ones never do. Roll the affected posts back, or review and discard stuck records with: wp ai-connector stuck-snapshots --user=admin', 'ai-site-connector' ),
 		);
 	}
 

@@ -46,6 +46,8 @@ class AI_Site_Connector_Plugin {
 		// Absent from the WordPress.org build (bin/build-release-zip.sh --wporg).
 		if ( class_exists( 'AI_Site_Connector_Updater' ) ) {
 			AI_Site_Connector_Updater::register_hooks();
+		} else {
+			self::clear_orphaned_updater_state();
 		}
 		if ( class_exists( 'AI_Site_Connector_Backup_Manager' ) ) {
 			AI_Site_Connector_Backup_Manager::register_hooks();
@@ -110,12 +112,17 @@ class AI_Site_Connector_Plugin {
 			'update-media'      => 'update_media',
 			'rollback-content'  => 'rollback_content',
 			'list-snapshots'    => 'list_snapshots',
+			'stuck-snapshots'   => 'stuck_snapshots',
 			'trash-content'     => 'trash_content',
 			'search-replace'    => 'search_replace',
 			'access-preview'    => 'access_preview',
 			'taxonomies'        => 'taxonomies',
 			'terms'             => 'terms',
 			'resolve-url'       => 'resolve_url',
+			'cache-purge'       => 'cache_purge',
+			'media-sideload'    => 'media_sideload',
+			'recent-changes'    => 'recent_changes',
+			'site-report'       => 'site_report',
 		);
 	}
 
@@ -129,6 +136,26 @@ class AI_Site_Connector_Plugin {
 	 */
 	public static function load_textdomain() {
 		load_plugin_textdomain( 'ai-site-connector', false, dirname( plugin_basename( AI_SITE_CONNECTOR_FILE ) ) . '/languages' );
+	}
+
+	/** The updater's cron hook and release cache, named here for builds without the updater. */
+	const UPDATER_CRON_HOOK = 'ai_site_connector_update_check';
+	const UPDATER_TRANSIENT = 'ai_site_connector_remote_release';
+
+	/**
+	 * A site switched from the GitHub build to the WordPress.org build
+	 * (which ships without class-updater.php) keeps the daily update-check
+	 * event and the cached release. Remove both once (OPS-18): the event is
+	 * the marker, so later requests only read the autoloaded cron option.
+	 *
+	 * @return void
+	 */
+	public static function clear_orphaned_updater_state() {
+		if ( ! wp_next_scheduled( self::UPDATER_CRON_HOOK ) ) {
+			return;
+		}
+		wp_clear_scheduled_hook( self::UPDATER_CRON_HOOK );
+		delete_site_transient( self::UPDATER_TRANSIENT );
 	}
 
 	/** Sites switched to per batch during a network activation. */
@@ -146,9 +173,7 @@ class AI_Site_Connector_Plugin {
 		// admin visit shows the current state of GitHub releases, not whatever
 		// was cached before activation (or stale data from a prior version).
 		// Site transients are network-wide, so once is enough.
-		if ( class_exists( 'AI_Site_Connector_Updater' ) ) {
-			delete_site_transient( AI_Site_Connector_Updater::TRANSIENT_KEY );
-		}
+		delete_site_transient( self::UPDATER_TRANSIENT );
 		delete_site_transient( 'update_plugins' );
 
 		if ( ! $network_wide || ! is_multisite() ) {
@@ -242,6 +267,8 @@ class AI_Site_Connector_Plugin {
 		AI_Site_Connector_Audit_Digest::unschedule_cron();
 		if ( class_exists( 'AI_Site_Connector_Updater' ) ) {
 			AI_Site_Connector_Updater::unschedule_cron();
+		} else {
+			wp_clear_scheduled_hook( self::UPDATER_CRON_HOOK );
 		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			AI_Site_Connector_App_Password_Meta::unschedule_cron();
@@ -252,6 +279,17 @@ class AI_Site_Connector_Plugin {
 				'message' => 'AI Site Connector deactivated. Logs, users, and application passwords are intentionally preserved.',
 			)
 		);
+		// Webhook drain events (QAL-25, SEC2-21). Cleared after record():
+		// recording plugin_deactivated can enqueue a webhook row and schedule
+		// a fresh drain. The queued rows stay in the option; the next
+		// enqueue after reactivation schedules a drain that delivers them.
+		// wp_unschedule_hook() removes every event for the hook whatever its
+		// args; wp_clear_scheduled_hook() without args would miss legacy
+		// per-row delivery events scheduled with array( $row_id ).
+		if ( class_exists( 'AI_Site_Connector_Audit_Webhook' ) ) {
+			wp_unschedule_hook( AI_Site_Connector_Audit_Webhook::DRAIN_HOOK );
+			wp_unschedule_hook( AI_Site_Connector_Audit_Webhook::DELIVERY_HOOK );
+		}
 		flush_rewrite_rules();
 	}
 

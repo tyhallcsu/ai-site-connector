@@ -74,6 +74,11 @@ asc_it(
 					asc_assert( asc_it_is_scope_denial( $read ), 'core read was not scope-denied: ' . wp_json_encode( $read['data'] ) );
 					$health = asc_it_mcp_call( 'wp_health' );
 					asc_assert( asc_it_is_scope_denial( $health ), 'plugin read was not scope-denied: ' . wp_json_encode( $health['data'] ) );
+					// In-process read tools check the core route they mirror themselves.
+					foreach ( array( 'wp_list_comments' => array(), 'wp_list_users' => array(), 'wp_list_menus' => array(), 'wp_get_blocks' => array( 'post_id' => $post ), 'wp_list_revisions' => array( 'post_id' => $post ), 'wp_list_block_parts' => array() ) as $tool => $args ) {
+						$res = asc_it_mcp_call( $tool, $args );
+						asc_assert( asc_it_is_scope_denial( $res ), $tool . ' was not scope-denied: ' . wp_json_encode( $res['data'] ) );
+					}
 
 					asc_it_with_permissions(
 						array( 'write_content' => true ),
@@ -125,6 +130,10 @@ asc_it(
 							asc_assert_same( $post, (int) $read['data']['id'], 'read the wrong post' );
 							$health = asc_it_mcp_call( 'wp_health' );
 							asc_assert( ! $health['is_error'], 'wp_health: ' . wp_json_encode( $health['data'] ) );
+							foreach ( array( 'wp_list_comments' => array(), 'wp_list_users' => array(), 'wp_list_menus' => array(), 'wp_get_blocks' => array( 'post_id' => $post ), 'wp_list_revisions' => array( 'post_id' => $post ), 'wp_list_block_parts' => array( 'type' => 'wp_block' ) ) as $tool => $args ) {
+								$res = asc_it_mcp_call( $tool, $args );
+								asc_assert( ! asc_it_is_scope_denial( $res ), $tool . ' was scope-denied with the preset: ' . wp_json_encode( $res['data'] ) );
+							}
 
 							asc_it_with_permissions(
 								array( 'write_content' => true ),

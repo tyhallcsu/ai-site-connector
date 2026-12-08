@@ -60,14 +60,22 @@ asc_it(
 		$rest_only = array();
 		// Catalog tools with no WP-CLI command.
 		$no_cli = array(
-			'export_media_manifest', 'export_page_content', 'export_recent_changes', 'export_site_manifest',
-			'list_plugins', 'list_themes', 'purge_cache', 'site_capability_report', 'site_info',
-			'upload_media', 'upload_media_inline', 'whoami',
+			'batch_update_content', 'edit_block',
+			'export_media_manifest', 'export_page_content', 'export_site_manifest',
+			'list_blocks', 'list_plugins', 'list_themes', 'network_site', 'network_sites', 'site_info',
+			'upload_media_inline', 'whoami',
 		);
+		// ACF / WooCommerce read tools exist only while those plugins are active (API-26).
+		foreach ( array( 'acf_fields', 'woocommerce_products' ) as $optional ) {
+			if ( in_array( $optional, $names, true ) ) {
+				$no_cli[] = $optional;
+			}
+		}
+		sort( $no_cli );
 		// WP-CLI commands for operators that are not agent tools.
 		$operator_cli = array(
 			'access-preview', 'create-user', 'disable', 'enable', 'generate-password',
-			'revoke-password', 'rotate-password', 'self-test', 'status',
+			'revoke-password', 'rotate-password', 'self-test', 'status', 'stuck-snapshots',
 		);
 
 		// 1. Every plugin route is a catalog tool or listed infrastructure.
@@ -87,13 +95,14 @@ asc_it(
 		$rest = asc_it_rest( 'GET', '/tools' )->get_data();
 		asc_assert_same( $names, array_column( $rest['tools'], 'name' ), 'GET /tools names' );
 
-		// 3. MCP tools/list is the catalog's MCP tools plus the core proxies.
+		// 3. MCP tools/list is the catalog's MCP tools plus the core proxies
+		// and the in-process read tools (includes/mcp/class-mcp-read-tools.php).
 		$list = asc_it_mcp( 'tools/list' );
 		$mcp  = array();
 		foreach ( $list['result']['tools'] as $descriptor ) {
 			$mcp[ $descriptor['name'] ] = $descriptor;
 		}
-		$expected = array_column( AI_Site_Connector_MCP_Server::core_tools(), 'name' );
+		$expected = array_merge( array_column( AI_Site_Connector_MCP_Server::core_tools(), 'name' ), array_column( AI_Site_Connector_MCP_Read_Tools::definitions(), 'name' ) );
 		$missing  = array();
 		foreach ( $catalog as $tool ) {
 			if ( empty( $tool['mcp']['name'] ) ) {

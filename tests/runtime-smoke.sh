@@ -248,7 +248,10 @@ if ( '/' !== $path && file_exists( __DIR__ . $path ) ) {
 require __DIR__ . '/index.php';
 PHP
 
-php -S "127.0.0.1:${WP_PORT}" "$ROUTER" -t "$WP_DIR" >/tmp/asc-runtime-server.log 2>&1 &
+# -t must come before the router: anything after the script name is passed to
+# it as argv, which left the docroot at the cwd and 404ed real files such as
+# /wp-login.php and /wp-admin/*.php (UX-36 a11y login).
+php -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
 SERVER_PID="$!"
 
 log "Waiting for REST API."
@@ -415,6 +418,40 @@ wp_cli ai-connector media-duplicates --user=admin --format=json --path="$WP_DIR"
 wp_cli ai-connector broken-links --user=admin --all --format=json --path="$WP_DIR" \
 	| jq -e '(.summary | has("broken")) and (.items | type == "array")' >/dev/null \
 	|| { echo "broken-links --format=json unexpected output" >&2; exit 1; }
+# API-23: CLI counterparts of /diagnostics/site-report, /export/recent-changes,
+# /cache/purge and /media/sideload, with the same tool permission gates.
+wp_cli ai-connector site-report --user=admin --path="$WP_DIR" \
+	| jq -e '(.wordpress | type == "object") and (.php | type == "object") and has("rest_mcp")' >/dev/null \
+	|| { echo "site-report unexpected output" >&2; exit 1; }
+wp_cli ai-connector recent-changes --user=admin --format=json --path="$WP_DIR" \
+	| jq -e '(.items | type == "array") and (.count == (.items | length))' >/dev/null \
+	|| { echo "recent-changes --format=json unexpected output" >&2; exit 1; }
+if wp_cli ai-connector recent-changes --user=admin --post_types=wp_block --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "recent-changes accepted an internal post type." >&2
+	exit 1
+fi
+if wp_cli ai-connector cache-purge --user=admin --path="$WP_DIR" >/tmp/asc-cache-purge.out 2>&1; then
+	echo "cache-purge ran although the purge_cache permission is off by default." >&2
+	exit 1
+fi
+grep -q 'whitelist_off' /tmp/asc-cache-purge.out \
+	|| { echo "cache-purge refusal did not name the permission gate" >&2; cat /tmp/asc-cache-purge.out >&2; exit 1; }
+if wp_cli ai-connector media-sideload https://example.com/a.jpg --user=admin --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "media-sideload ran although the upload_media permission is off by default." >&2
+	exit 1
+fi
+# CLI-PRESET: --scopes accepts the "MCP (all tools)" preset; an unknown
+# preset mints nothing.
+PRESET_PACK="$(wp_cli ai-connector generate-password --username="$AI_USER" --name='CI preset scopes' --scopes=preset:mcp_all_tools --format=json --path="$WP_DIR" 2>/dev/null)"
+PRESET_UUID="$(printf '%s' "$PRESET_PACK" | jq -r '.app_password_uuid')"
+PRESET_USER_ID="$(wp_cli user get "$AI_USER" --field=ID --path="$WP_DIR")"
+wp_cli eval "\$s = AI_Site_Connector_App_Password_Meta::get_scopes( $PRESET_USER_ID, '$PRESET_UUID' ); if ( count( \$s ) < 20 || ! in_array( array( 'method' => 'POST', 'route' => '/ai-site-connector/v1/mcp' ), \$s, true ) ) { exit( 1 ); }" --path="$WP_DIR" \
+	|| { echo "generate-password --scopes=preset:mcp_all_tools did not store the preset scopes" >&2; exit 1; }
+wp_cli ai-connector revoke-password --username="$AI_USER" --uuid="$PRESET_UUID" --path="$WP_DIR" >/dev/null
+if wp_cli ai-connector generate-password --username="$AI_USER" --scopes=preset:no_such_preset --format=json --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "generate-password accepted an unknown scope preset." >&2
+	exit 1
+fi
 # QAL-02: machine output must survive WP-CLI's global --quiet flag.
 wp_cli ai-connector health --quiet --path="$WP_DIR" | jq -e 'type == "object"' >/dev/null
 wp_cli ai-connector content-inventory --user=admin --format=json --quiet --path="$WP_DIR" | jq -e 'type == "object"' >/dev/null
@@ -656,6 +693,17 @@ if ( $pruned_event < 1 ) {
 	exit( 1 );
 }
 ' --path="$WP_DIR"
+
+# Opt-in: axe-core check of the admin tabs (UX-36). Needs Node plus
+# `npm install --prefix tests/a11y` and a Playwright Chromium.
+if [ "${ASC_A11Y:-0}" = "1" ]; then
+	log "Running admin accessibility check (UX-36)."
+	ASC_A11Y_URL="$WP_URL" \
+	ASC_A11Y_USER=admin \
+	ASC_A11Y_PASSWORD='admin-password-please-ignore' \
+	ASC_A11Y_REPORT="${ASC_A11Y_REPORT:-/tmp/asc-a11y-report.json}" \
+		node "$ROOT_DIR/tests/a11y/admin-a11y.mjs"
+fi
 
 log "Revoking Application Password."
 wp_cli ai-connector revoke-password --username="$AI_USER" --uuid="$APP_UUID" --path="$WP_DIR" >/dev/null

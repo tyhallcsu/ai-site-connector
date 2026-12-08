@@ -24,6 +24,11 @@
  * Each section runs in isolation: a failing section is reported in the
  * index and does not abort the bundle.
  *
+ * Resumable (PERF-14): with a time_budget, sections stop starting once the
+ * budget is spent and are listed in `pending`; call again with
+ * sections=<pending> to finish. At least one section runs per call, and
+ * each finished file is identical to a single-call build.
+ *
  * @package AI_Site_Connector
  */
 
@@ -53,6 +58,15 @@ class AI_Site_Connector_Export_Bundle {
 	const MAX_ITEMS         = 5000;
 
 	/**
+	 * Seconds after which no new section starts (PERF-14). REST defaults to
+	 * DEFAULT_TIME_BUDGET so a call ends well inside common 60-100 s proxy
+	 * and PHP limits; 0 means no budget (WP-CLI).
+	 */
+	const DEFAULT_TIME_BUDGET = 0;
+	const REST_TIME_BUDGET    = 45;
+	const MAX_TIME_BUDGET     = 600;
+
+	/**
 	 * Section-level keys removed so output does not change between runs.
 	 * Applied to the top level of each manifest only — nested data (e.g. a
 	 * route argument named "offset") is never touched.
@@ -67,25 +81,43 @@ class AI_Site_Connector_Export_Bundle {
 	 *
 	 * @param array $args {
 	 *   @type int      $max_items Items collected per paginated section, 1..5000 (default 1000).
-	 *   @type string[] $sections  Subset of FILES to build (default all).
+	 *   @type string[] $sections    Subset of FILES to build (default all).
+	 *   @type int      $time_budget Seconds after which no further section starts, 0..600; 0 = none (default).
 	 * }
 	 * @return array|WP_Error {
-	 *   @type string $generated_at Envelope-only timestamp.
-	 *   @type array  $index        Deterministic per-file status: { file: { ok, truncated, items, sha256, error? } }.
-	 *   @type array  $files        file name => decoded manifest data.
+	 *   @type string   $generated_at Envelope-only timestamp.
+	 *   @type array    $index        Deterministic per-file status: { file: { ok, truncated, items, sha256, error? } }.
+	 *   @type array    $files        file name => decoded manifest data.
+	 *   @type bool     $complete     False when sections were deferred by the time budget.
+	 *   @type string[] $pending      Deferred sections; pass them as `sections` to continue.
 	 * }
 	 */
 	public static function build( $args = array() ) {
 		$args      = wp_parse_args(
 			$args,
 			array(
-				'max_items' => self::DEFAULT_MAX_ITEMS,
-				'sections'  => self::FILES,
+				'max_items'   => self::DEFAULT_MAX_ITEMS,
+				'sections'    => self::FILES,
+				'time_budget' => self::DEFAULT_TIME_BUDGET,
 			)
 		);
 		$max_items = (int) $args['max_items'];
 		if ( $max_items < 1 || $max_items > self::MAX_ITEMS ) {
-			return new WP_Error( 'asc_invalid_param', sprintf( 'max_items must be between 1 and %d.', self::MAX_ITEMS ), array( 'status' => 400, 'param' => 'max_items' ) );
+			return new WP_Error(
+				'asc_invalid_param',
+				/* translators: %d: maximum items per section. */
+				sprintf( __( 'max_items must be between 1 and %d.', 'ai-site-connector' ), self::MAX_ITEMS ),
+				array( 'status' => 400, 'param' => 'max_items' )
+			);
+		}
+		$time_budget = (int) $args['time_budget'];
+		if ( $time_budget < 0 || $time_budget > self::MAX_TIME_BUDGET ) {
+			return new WP_Error(
+				'asc_invalid_param',
+				/* translators: %d: maximum time budget in seconds. */
+				sprintf( __( 'time_budget must be between 0 and %d seconds.', 'ai-site-connector' ), self::MAX_TIME_BUDGET ),
+				array( 'status' => 400, 'param' => 'time_budget' )
+			);
 		}
 		$sections = is_array( $args['sections'] ) ? array_values( array_map( 'strval', $args['sections'] ) ) : array_filter( array_map( 'trim', explode( ',', (string) $args['sections'] ) ) );
 		if ( empty( $sections ) ) {
@@ -93,15 +125,30 @@ class AI_Site_Connector_Export_Bundle {
 		}
 		$unknown = array_diff( $sections, self::FILES );
 		if ( ! empty( $unknown ) ) {
-			return new WP_Error( 'asc_invalid_param', sprintf( 'Unknown section(s): %s.', implode( ',', $unknown ) ), array( 'status' => 400, 'param' => 'sections' ) );
+			return new WP_Error(
+				'asc_invalid_param',
+				/* translators: %s: comma-separated unknown section file names. */
+				sprintf( __( 'Unknown section(s): %s.', 'ai-site-connector' ), implode( ',', $unknown ) ),
+				array( 'status' => 400, 'param' => 'sections' )
+			);
 		}
 
-		$files = array();
-		$index = array();
+		$files   = array();
+		$index   = array();
+		$pending = array();
+		$started = microtime( true );
+		$ran     = 0;
 		foreach ( self::FILES as $file ) {
 			if ( ! in_array( $file, $sections, true ) ) {
 				continue;
 			}
+			// Never start a section after the budget is spent, but always
+			// run one so every call makes progress.
+			if ( $time_budget > 0 && $ran > 0 && microtime( true ) - $started >= $time_budget ) {
+				$pending[] = $file;
+				continue;
+			}
+			++$ran;
 			try {
 				$res = self::section( $file, $max_items );
 				if ( is_wp_error( $res ) ) {
@@ -136,6 +183,8 @@ class AI_Site_Connector_Export_Bundle {
 			'max_items'      => $max_items,
 			'index'          => $index,
 			'files'          => $files,
+			'complete'       => empty( $pending ),
+			'pending'        => $pending,
 		);
 	}
 

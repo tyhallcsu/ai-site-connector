@@ -21,9 +21,13 @@ $root = dirname( __DIR__ );
 define( 'ABSPATH', $root . '/' );
 define( 'AI_SITE_CONNECTOR_REST_NAMESPACE', 'ai-site-connector/v1' );
 
-// The only WordPress function the catalogs call.
+// The only WordPress functions the catalogs call.
 function __( $text ) {
 	return $text;
+}
+
+function apply_filters( $hook, $value ) {
+	return $value;
 }
 
 foreach ( glob( $root . '/includes/class-*.php' ) as $file ) {

@@ -102,12 +102,25 @@ class AI_Site_Connector_CLI {
 	 * [--name=<name>]
 	 * : App password name; default: "Claude AI Connector - <host> - <date>".
 	 *
+	 * [--scopes=<scopes>]
+	 * : Comma-separated route scopes: METHOD:/route (a trailing * matches a
+	 * prefix) or /route for any method. preset:mcp_all_tools adds the
+	 * "MCP (all tools)" preset: the MCP endpoint plus every route its tools
+	 * call (never DELETE, users or settings). Omit for no restriction.
+	 *
+	 * [--ip-allowlist=<cidrs>]
+	 * : Comma-separated IPs or CIDR ranges allowed to use the password.
+	 *
+	 * [--expires=<when>]
+	 * : Future date/time after which the password is refused.
+	 *
 	 * [--format=<format>]
 	 * : json|table|yaml. Default: table.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *   wp ai-connector generate-password --username=ai-agent
+	 *   wp ai-connector generate-password --username=ai-agent --scopes=preset:mcp_all_tools --format=json
 	 */
 	public function generate_password( $args, $assoc ) {
 		$username = isset( $assoc['username'] ) ? $assoc['username'] : '';
@@ -126,19 +139,14 @@ class AI_Site_Connector_CLI {
 				WP_CLI::error( '--expires must parse to a future date/time.' );
 			}
 		}
+		// Same parser as the Credentials form, so "preset:<id>" expands to
+		// the preset's stored scopes (SEC-24) and an unknown preset refuses
+		// to mint an unrestricted password.
 		$scopes = array();
 		if ( ! empty( $assoc['scopes'] ) ) {
-			foreach ( explode( ',', (string) $assoc['scopes'] ) as $entry ) {
-				$entry = trim( $entry );
-				if ( '' === $entry ) {
-					continue;
-				}
-				if ( false !== strpos( $entry, ':' ) ) {
-					list( $m, $r ) = explode( ':', $entry, 2 );
-					$scopes[] = array( 'method' => strtoupper( trim( $m ) ), 'route' => '/' . ltrim( trim( $r ), '/' ) );
-				} else {
-					$scopes[] = array( 'method' => '*', 'route' => '/' . ltrim( $entry, '/' ) );
-				}
+			$scopes = AI_Site_Connector_Admin_Page::parse_scopes_input( explode( ',', (string) $assoc['scopes'] ) );
+			if ( is_wp_error( $scopes ) ) {
+				WP_CLI::error( sprintf( '--scopes: unknown scope preset. Known presets: %s. No Application Password was created.', implode( ', ', AI_Site_Connector_Admin_Page::multi_scope_preset_ids() ) ) );
 			}
 		}
 		$ip_allowlist = array();
@@ -1791,6 +1799,77 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * List stuck recovery snapshots and optionally discard them (SEC2-19).
+	 *
+	 * Interrupted updates (pending) and failed rollbacks (revert_incomplete)
+	 * keep their snapshot until recovered and count toward the 100-snapshot
+	 * site quota. When the quota is full every content update fails with
+	 * asc_snapshot_quota. Try rollback-content on the post first; discard a
+	 * record only after checking the post by hand, because that update can
+	 * then no longer be rolled back. Each discard is audited.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--discard=<snapshot_id>]
+	 * : Discard one stuck snapshot.
+	 *
+	 * [--discard-all]
+	 * : Discard every stuck snapshot.
+	 *
+	 * [--yes]
+	 * : Skip the confirmation prompt when discarding.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json|yaml. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector stuck-snapshots --user=admin
+	 *   wp ai-connector stuck-snapshots --discard=20260101120000-abc123 --user=admin
+	 *   wp ai-connector stuck-snapshots --discard-all --yes --user=admin
+	 */
+	public function stuck_snapshots( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
+		$usage  = AI_Site_Connector_Content_Update::snapshot_usage();
+		if ( is_wp_error( $usage ) ) {
+			WP_CLI::error( $usage->get_error_message() );
+		}
+		$ids = array();
+		if ( ! empty( $assoc['discard-all'] ) ) {
+			$ids = wp_list_pluck( $usage['stuck'], 'snapshot_id' );
+		} elseif ( isset( $assoc['discard'] ) ) {
+			$ids = array( (string) $assoc['discard'] );
+		}
+		if ( ! $ids ) {
+			if ( in_array( $format, array( 'json', 'yaml' ), true ) ) {
+				WP_CLI::print_value( $usage, array( 'format' => $format ) );
+				return;
+			}
+			WP_CLI::log( sprintf( '%d of %d snapshot slots used (%d%%); %d stuck.', $usage['total'], $usage['limit'], $usage['percent'], count( $usage['stuck'] ) ) );
+			if ( $usage['stuck'] ) {
+				\WP_CLI\Utils\format_items( $format, $usage['stuck'], array( 'snapshot_id', 'post_id', 'state', 'created_gmt' ) );
+			}
+			return;
+		}
+		WP_CLI::confirm( sprintf( 'Discard %d stuck snapshot(s)? Those updates can no longer be rolled back.', count( $ids ) ), $assoc );
+		$failed = 0;
+		foreach ( $ids as $id ) {
+			$result = AI_Site_Connector_Content_Update::discard_stuck_snapshot( $id );
+			if ( is_wp_error( $result ) ) {
+				++$failed;
+				WP_CLI::warning( sprintf( '%s: %s', $id, $result->get_error_message() ) );
+				continue;
+			}
+			WP_CLI::log( sprintf( 'Discarded %s snapshot %s (post %d).', $result['state'], $result['snapshot_id'], $result['post_id'] ) );
+		}
+		if ( $failed ) {
+			WP_CLI::error( sprintf( '%d of %d snapshot(s) were not discarded.', $failed, count( $ids ) ) );
+		}
+		WP_CLI::success( sprintf( 'Discarded %d snapshot(s).', count( $ids ) ) );
+	}
+
+	/**
 	 * Explain whether a user, optionally through one of their Application
 	 * Passwords, could run an operation, and which check would refuse it
 	 * (#167): Credentials → Effective access preview (#124) on the command
@@ -1891,6 +1970,274 @@ class AI_Site_Connector_CLI {
 			'conditional' => 2,
 		);
 		WP_CLI::halt( $codes[ $result['verdict'] ] );
+	}
+
+	/** Cache layers cache-purge can select (keys of AI_Site_Connector_Cache::purge() options). */
+	const CACHE_LAYERS = array( 'object', 'rocket', 'litespeed', 'w3tc', 'elementor', 'cloudflare', 'siteground', 'super_cache', 'breeze', 'nginx_helper', 'kinsta', 'wp_engine' );
+
+	/**
+	 * Purge cache layers (same service as REST POST /cache/purge and MCP
+	 * wp_purge_cache). Needs the purge_cache tool permission (off by
+	 * default) and is refused in read-only mode. Run as an administrator.
+	 * Never changes content.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--only=<layers>]
+	 * : Comma-separated layers to purge; every other layer is skipped.
+	 * Layers: object, rocket, litespeed, w3tc, elementor, cloudflare,
+	 * siteground, super_cache, breeze, nginx_helper, kinsta, wp_engine.
+	 *
+	 * [--skip=<layers>]
+	 * : Comma-separated layers to leave alone. Not with --only.
+	 *
+	 * [--object-global]
+	 * : Allow a full persistent object-cache flush, which affects every site
+	 * sharing the cache backend. Without it only safe scopes are flushed.
+	 *
+	 * [--format=<format>]
+	 * : table|json|yaml. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector cache-purge --user=admin
+	 *   wp ai-connector cache-purge --user=admin --only=rocket,cloudflare --format=json
+	 */
+	public function cache_purge( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'table', 'json', 'yaml' ) );
+		if ( isset( $assoc['only'] ) && isset( $assoc['skip'] ) ) {
+			WP_CLI::error( 'Use either --only or --skip, not both.' );
+		}
+		$opts = array_fill_keys( self::CACHE_LAYERS, true );
+		foreach ( array( 'only', 'skip' ) as $flag ) {
+			if ( ! isset( $assoc[ $flag ] ) ) {
+				continue;
+			}
+			$layers = array();
+			foreach ( explode( ',', (string) $assoc[ $flag ] ) as $layer ) {
+				$layer = trim( $layer );
+				if ( '' !== $layer ) {
+					$layers[] = $layer;
+				}
+			}
+			$unknown = array_diff( $layers, self::CACHE_LAYERS );
+			if ( empty( $layers ) || $unknown ) {
+				WP_CLI::error( sprintf( 'Unknown --%s layer(s): %s. Use: %s.', $flag, implode( ', ', $unknown ), implode( ', ', self::CACHE_LAYERS ) ) );
+			}
+			if ( 'only' === $flag ) {
+				$opts = array_fill_keys( self::CACHE_LAYERS, false );
+			}
+			foreach ( $layers as $layer ) {
+				$opts[ $layer ] = 'only' === $flag;
+			}
+		}
+		$opts['object_global'] = (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'object-global', false );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
+
+		$result = AI_Site_Connector_Cache::purge( $opts );
+		if ( 'table' === $format ) {
+			$rows = array();
+			foreach ( array( 'purged', 'skipped' ) as $state ) {
+				foreach ( $result[ $state ] as $layer ) {
+					$rows[] = array(
+						'layer'  => $layer,
+						'result' => $state,
+					);
+				}
+			}
+			\WP_CLI\Utils\format_items( 'table', $rows, array( 'layer', 'result' ) );
+			foreach ( $result['warnings'] as $warning ) {
+				WP_CLI::warning( $warning );
+			}
+		} else {
+			WP_CLI::print_value( $result, array( 'format' => $format ) );
+		}
+		if ( empty( $result['success'] ) ) {
+			WP_CLI::error( 'At least one cache layer failed to purge; see the warnings.' );
+		}
+	}
+
+	/**
+	 * Download a URL into the Media Library with metadata (same service as
+	 * REST POST /media/sideload and MCP wp_upload_media). The same SSRF
+	 * guard applies: private, loopback and reserved addresses are refused.
+	 * Needs the upload_media tool permission (off by default) and the
+	 * upload_files capability.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <url>
+	 * : Public http(s) URL of the file.
+	 *
+	 * [--title=<title>]
+	 * : Attachment title.
+	 *
+	 * [--alt=<text>]
+	 * : Alt text.
+	 *
+	 * [--caption=<caption>]
+	 * : Caption.
+	 *
+	 * [--description=<description>]
+	 * : Description.
+	 *
+	 * [--post-id=<id>]
+	 * : Attach to this post.
+	 *
+	 * [--set-featured-image]
+	 * : Make it the featured image of --post-id.
+	 *
+	 * [--seo-social-image]
+	 * : Make it the SEO social image of --post-id.
+	 *
+	 * [--filename=<name>]
+	 * : File name to store, e.g. hero.jpg (sanitized).
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector media-sideload https://example.com/hero.jpg --alt="Team photo" --post-id=42 --set-featured-image --user=editor
+	 */
+	public function media_sideload( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		if ( ! current_user_can( 'upload_files' ) ) {
+			WP_CLI::error( 'The --user needs the upload_files capability.' );
+		}
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
+		$params = array(
+			'url'                => isset( $args[0] ) ? (string) $args[0] : '',
+			'title'              => isset( $assoc['title'] ) ? (string) $assoc['title'] : '',
+			'alt_text'           => isset( $assoc['alt'] ) ? (string) $assoc['alt'] : '',
+			'caption'            => isset( $assoc['caption'] ) ? (string) $assoc['caption'] : '',
+			'description'        => isset( $assoc['description'] ) ? (string) $assoc['description'] : '',
+			'post_id'            => isset( $assoc['post-id'] ) ? (int) $assoc['post-id'] : 0,
+			'set_featured_image' => (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'set-featured-image', false ),
+			'seo_social_image'   => (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'seo-social-image', false ),
+			'filename_override'  => isset( $assoc['filename'] ) ? (string) $assoc['filename'] : '',
+		);
+		$result = AI_Site_Connector_Media::sideload( $params );
+		if ( is_wp_error( $result ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'media_upload_failed',
+				array(
+					'tool'    => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+					'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+					'summary' => 'Media sideload failed (WP-CLI): ' . $result->get_error_message(),
+					'meta'    => array( 'source_host' => (string) wp_parse_url( $params['url'], PHP_URL_HOST ) ),
+				)
+			);
+		}
+		self::print_content_result( $result, $format );
+	}
+
+	/**
+	 * List posts and pages modified recently, newest first, with a content
+	 * hash for diffing (same service as REST /export/recent-changes and MCP
+	 * wp_recent_changes). Read-only. Posts the --user cannot edit are
+	 * omitted and counted.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--since=<datetime>]
+	 * : UTC date/time; only posts modified after it.
+	 *
+	 * [--post_types=<types>]
+	 * : Comma-separated content post types. Default: post,page.
+	 *
+	 * [--limit=<n>]
+	 * : 1-500. Default: 50.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector recent-changes --since=2026-12-01 --user=editor
+	 *   wp ai-connector recent-changes --post_types=page --format=json --user=editor
+	 */
+	public function recent_changes( $args, $assoc ) {
+		self::require_user_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			WP_CLI::error( 'The --user needs the edit_posts capability.' );
+		}
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
+		$result = AI_Site_Connector_Export::recent_changes(
+			array(
+				'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 50,
+				'since'      => isset( $assoc['since'] ) ? (string) $assoc['since'] : '',
+				'post_types' => isset( $assoc['post_types'] ) ? explode( ',', (string) $assoc['post_types'] ) : array( 'post', 'page' ),
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		\WP_CLI\Utils\format_items( $format, $result['items'], array( 'id', 'type', 'status', 'slug', 'title', 'modified_gmt', 'content_hash' ) );
+		if ( 'table' === $format ) {
+			WP_CLI::log( sprintf( 'count=%d omitted_forbidden=%d since=%s', $result['count'], $result['omitted_forbidden'], '' === $result['since'] ? '-' : $result['since'] ) );
+		}
+	}
+
+	/**
+	 * Print the site capability report: WordPress/PHP versions, plugins,
+	 * theme, page builders, SEO/cache detection, REST/MCP status, PHP limits
+	 * and cron (same service as REST /diagnostics/site-report and MCP
+	 * wp_site_report). Read-only; needs the view_diagnostics tool
+	 * permission. Run as an administrator.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--format=<format>]
+	 * : json|yaml. Default: json.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector site-report --user=admin > site-report.json
+	 */
+	public function site_report( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
+		$report = AI_Site_Connector_Diagnostics::generate();
+		AI_Site_Connector_Audit_Log::record(
+			'diagnostics_report',
+			array(
+				'tool'    => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
+				'status'  => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
+				'summary' => 'Site capability report generated via WP-CLI.',
+			)
+		);
+		if ( 'json' === $format ) {
+			WP_CLI::line( wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
+		WP_CLI::print_value( $report, array( 'format' => $format ) );
+	}
+
+	/**
+	 * Apply the same tool permission gate as REST and MCP (kill switch,
+	 * read-only mode, WordPress capability, Permissions tab toggle and the
+	 * ai_site_connector_can_execute_tool filter). A refusal is audited by
+	 * the gate and exits 1.
+	 *
+	 * @param string $tool Tool slug from AI_Site_Connector_Permissions.
+	 */
+	private static function require_tool( $tool ) {
+		$check = AI_Site_Connector_Permissions::require_permission( $tool );
+		if ( is_wp_error( $check ) ) {
+			$data   = $check->get_error_data();
+			$reason = is_array( $data ) && isset( $data['reason'] ) ? (string) $data['reason'] : '';
+			$hint   = 'whitelist_off' === $reason ? sprintf( ' Enable "%s" under Tools > AI Site Connector > Permissions.', $tool ) : '';
+			WP_CLI::error( sprintf( '%s (tool: %s, reason: %s)%s', $check->get_error_message(), $tool, $reason, $hint ) );
+		}
 	}
 
 	/**

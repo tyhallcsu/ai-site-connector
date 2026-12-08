@@ -12,6 +12,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Admin_Page {
 
 	const PAGE_SLUG    = 'ai-site-connector';
+	/**
+	 * Legacy shared nonce action. Every admin-post form now signs its own
+	 * admin-post action name instead (SEC-25), so a nonce leaked from one
+	 * form cannot authorize another; only the webhook settings forms still
+	 * use this until their own change lands.
+	 */
 	const NONCE_ACTION = 'ai_site_connector_action';
 	const NONCE_FIELD  = 'ai_site_connector_nonce';
 	const FLASH_OPTION = 'ai_site_connector_flash';
@@ -20,7 +26,7 @@ class AI_Site_Connector_Admin_Page {
 	/** Id of the "MCP (all tools)" scope preset (SEC-24). */
 	const MCP_PRESET_ID = 'mcp_all_tools';
 
-	/** GitHub base for documentation links. */
+	/** GitHub base for documentation links; see {@see docs_base()}. */
 	const DOCS_BASE = 'https://github.com/tyhallcsu/ai-site-connector/blob/main/';
 
 	public static function register_hooks() {
@@ -81,7 +87,25 @@ class AI_Site_Connector_Admin_Page {
 		}
 		wp_enqueue_style( 'ai-site-connector-admin', AI_SITE_CONNECTOR_URL . 'assets/admin.css', array(), AI_SITE_CONNECTOR_VERSION );
 		wp_enqueue_script( 'ai-site-connector-admin', AI_SITE_CONNECTOR_URL . 'assets/admin.js', array(), AI_SITE_CONNECTOR_VERSION, true );
-		wp_localize_script( 'ai-site-connector-admin', 'aiSiteConnectorAdmin', array( 'i18n' => self::script_strings() ) );
+		wp_localize_script( 'ai-site-connector-admin', 'aiSiteConnectorAdmin', self::script_config() );
+	}
+
+	/**
+	 * Everything assets/admin.js needs (UX-24): translated strings and the
+	 * API Explorer's AJAX endpoint and nonce. The page carries no inline
+	 * script, so it works under a strict admin Content-Security-Policy.
+	 *
+	 * @return array{i18n: array<string, string>, explorer: array<string, string>}
+	 */
+	public static function script_config() {
+		return array(
+			'i18n'     => self::script_strings(),
+			'explorer' => array(
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'action'  => AI_Site_Connector_API_Explorer::AJAX_ACTION,
+				'nonce'   => wp_create_nonce( AI_Site_Connector_API_Explorer::NONCE ),
+			),
+		);
 	}
 
 	/**
@@ -94,6 +118,18 @@ class AI_Site_Connector_Admin_Page {
 			'copied'       => __( 'Copied!', 'ai-site-connector' ),
 			'copiedStatus' => __( 'Copied to the clipboard.', 'ai-site-connector' ),
 			'copyFailed'   => __( 'Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac).', 'ai-site-connector' ),
+			/* translators: %s: path parameter name. */
+			'missingParam' => __( 'Enter a value for the path parameter "%s" first.', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
+			'confirmWrite' => __( 'Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content.', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
+			'running'      => __( '%1$s %2$s — running…', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route, 3: HTTP status code. */
+			'httpStatus'   => __( '%1$s %2$s — HTTP %3$s', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
+			'requestError' => __( '%1$s %2$s — error', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
+			'networkError' => __( '%1$s %2$s — network error', 'ai-site-connector' ),
 		);
 	}
 
@@ -102,6 +138,9 @@ class AI_Site_Connector_Admin_Page {
 	 * id attribute: tabs render several forms, and repeated ids are invalid
 	 * markup. check_admin_referer() reads the field by name, so handlers are
 	 * unchanged.
+	 *
+	 * Pass the form's admin-post action as $action (SEC-25): its handler
+	 * verifies exactly that action, never a nonce shared across forms.
 	 *
 	 * @param string $action Nonce action.
 	 * @param string $name   Request field name.
@@ -153,7 +192,7 @@ class AI_Site_Connector_Admin_Page {
 	 * clear.
 	 *
 	 * @param string $msg   Message.
-	 * @param string $type  'success' or 'error'.
+	 * @param string $type  'success', 'warning', 'info' or 'error' (UX-20).
 	 * @param array  $extra Extra render data.
 	 */
 	private static function flash( $msg, $type = 'success', $extra = array() ) {
@@ -177,6 +216,25 @@ class AI_Site_Connector_Admin_Page {
 			}
 		}
 		set_transient( self::FLASH_OPTION . '_' . get_current_user_id(), $data, 60 );
+	}
+
+	/**
+	 * CSS classes for a flash notice (UX-20): success, warning and info keep
+	 * their own colour, anything else is an error. Notices are dismissible,
+	 * except one that carries a new password or its download link, which
+	 * must stay on screen until the admin has copied it.
+	 *
+	 * @param string $type   Flash type.
+	 * @param array  $extra  Flash extras.
+	 * @return string
+	 */
+	public static function notice_classes( $type, array $extra = array() ) {
+		$type    = in_array( $type, array( 'success', 'warning', 'info' ), true ) ? $type : 'error';
+		$classes = 'notice notice-' . $type;
+		if ( ! array_intersect( self::FLASH_SECRET_EXTRAS, array_keys( array_filter( $extra ) ) ) ) {
+			$classes .= ' is-dismissible';
+		}
+		return $classes;
 	}
 
 	/**
@@ -261,7 +319,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_create_user', self::NONCE_FIELD );
 
 		$username = isset( $_POST['ai_username'] ) ? sanitize_user( wp_unslash( $_POST['ai_username'] ), true ) : '';
 		$email    = isset( $_POST['ai_email'] ) ? sanitize_email( wp_unslash( $_POST['ai_email'] ) ) : '';
@@ -314,7 +372,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_generate_password', self::NONCE_FIELD );
 
 		$user_id  = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$app_name = isset( $_POST['ai_app_name'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_app_name'] ) ) : AI_Site_Connector_Application_Passwords::suggested_name();
@@ -467,6 +525,21 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
+	 * "preset:<id>" values of the multi-scope presets, for error messages.
+	 *
+	 * @return string[]
+	 */
+	public static function multi_scope_preset_ids() {
+		$ids = array();
+		foreach ( self::scope_presets() as $preset ) {
+			if ( is_array( $preset ) && ! empty( $preset['id'] ) && ! empty( $preset['scopes'] ) ) {
+				$ids[] = 'preset:' . sanitize_key( (string) $preset['id'] );
+			}
+		}
+		return $ids;
+	}
+
+	/**
 	 * Parse the scope checkbox/textarea input from the Credentials form.
 	 *
 	 * Accepts either an array of strings shaped like "METHOD:/route" (from
@@ -475,10 +548,13 @@ class AI_Site_Connector_Admin_Page {
 	 * an error rather than being dropped, since dropping the only checked
 	 * box would leave the password unrestricted.
 	 *
+	 * Also parses `wp ai-connector generate-password --scopes`, so the
+	 * form and WP-CLI share one preset definition.
+	 *
 	 * @param array|string $raw
 	 * @return array|WP_Error Array of { method, route } scope entries; empty = no restriction.
 	 */
-	private static function parse_scopes_input( $raw ) {
+	public static function parse_scopes_input( $raw ) {
 		$out = array();
 		if ( is_string( $raw ) ) {
 			$decoded = json_decode( $raw, true );
@@ -753,7 +829,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_revoke_password', self::NONCE_FIELD );
 
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
@@ -774,7 +850,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_rotate_password', self::NONCE_FIELD );
 
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
@@ -806,7 +882,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_save_uninstall_pref', self::NONCE_FIELD );
 
 		$wipe = ! empty( $_POST['ai_wipe_on_uninstall'] );
 		update_option( 'ai_site_connector_wipe_on_uninstall', $wipe ? 1 : 0 );
@@ -833,7 +909,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_prune_log', self::NONCE_FIELD );
 
 		$deleted = AI_Site_Connector_Audit_Log::prune();
 		if ( false === $deleted ) {
@@ -855,7 +931,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_test_rest', self::NONCE_FIELD );
 
 		// Internal REST dispatch — runs in-process with the current admin's
 		// capabilities. No HTTP loopback, no $_COOKIE forwarding, no WAF/SSL surprises.
@@ -899,7 +975,7 @@ class AI_Site_Connector_Admin_Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_live_signin_check', self::NONCE_FIELD );
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$allowed = wp_list_pluck( AI_Site_Connector_User_Manager::list_candidate_users(), 'ID' );
 		$user    = in_array( $user_id, array_map( 'intval', $allowed ), true ) ? get_userdata( $user_id ) : false;
@@ -928,7 +1004,11 @@ class AI_Site_Connector_Admin_Page {
 				$result['hint']
 			);
 		}
-		self::flash( $message, 'pass' === $result['status'] ? 'success' : 'error' );
+		$types = array(
+			'pass'    => 'success',
+			'skipped' => 'warning',
+		);
+		self::flash( $message, isset( $types[ $result['status'] ] ) ? $types[ $result['status'] ] : 'error' );
 		self::redirect_back( 'connection' );
 	}
 
@@ -962,6 +1042,7 @@ class AI_Site_Connector_Admin_Page {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$flash = self::consume_flash();
 		$nav   = self::nav_groups( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() );
+		$tab   = self::resolve_tab( $tab, $nav );
 		?>
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
@@ -975,7 +1056,7 @@ class AI_Site_Connector_Admin_Page {
 			<hr class="wp-header-end">
 
 			<?php if ( $flash ) : ?>
-				<div class="notice notice-<?php echo esc_attr( in_array( $flash['type'], array( 'success', 'warning' ), true ) ? $flash['type'] : 'error' ); ?>">
+				<div class="<?php echo esc_attr( self::notice_classes( $flash['type'], $flash['extra'] ) ); ?>">
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
@@ -1057,6 +1138,25 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
+	 * The tab to render (UX-27): the requested key when the nav shows it,
+	 * otherwise Overview. A stale bookmark (or Get Started once setup is
+	 * complete) then renders a tab that is also highlighted, rather than
+	 * Overview content under no active tab.
+	 *
+	 * @param string $requested Sanitized ?tab= value.
+	 * @param array  $nav       {@see nav_groups()} output.
+	 * @return string
+	 */
+	public static function resolve_tab( $requested, array $nav ) {
+		foreach ( $nav as $group ) {
+			if ( isset( $group['tabs'] ) && is_array( $group['tabs'] ) && array_key_exists( (string) $requested, $group['tabs'] ) ) {
+				return (string) $requested;
+			}
+		}
+		return 'overview';
+	}
+
+	/**
 	 * Page tabs in labelled groups (UX-26): setting a connection up,
 	 * controlling what it may do, and tools for working with it. Tab keys
 	 * are unchanged so existing links keep working.
@@ -1129,7 +1229,7 @@ class AI_Site_Connector_Admin_Page {
 				</table>
 				<?php self::render_app_passwords_blocker( '' ); ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<?php self::nonce_field(); ?>
+					<?php self::nonce_field( 'ai_site_connector_test_rest' ); ?>
 					<input type="hidden" name="action" value="ai_site_connector_test_rest" />
 					<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Test REST API', 'ai-site-connector' ); ?></button></p>
 				</form>
@@ -1301,10 +1401,10 @@ class AI_Site_Connector_Admin_Page {
 						?></summary>
 						<p class="description"><?php esc_html_e( 'A snapshot of the previous plugin folder is kept after each update. Click below to swap a backup back in. The plugin is deactivated and reactivated automatically.', 'ai-site-connector' ); ?></p>
 						<?php foreach ( $backups as $bk ) : ?>
-							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-rollback-row" onsubmit="return confirm('<?php
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-rollback-row" data-asc-confirm="<?php
 								/* translators: %s: version. */
-								echo esc_js( sprintf( __( 'Rollback to v%s now? The plugin will be deactivated and reactivated.', 'ai-site-connector' ), $bk['version'] ) );
-							?>');">
+								echo esc_attr( sprintf( __( 'Rollback to v%s now? The plugin will be deactivated and reactivated.', 'ai-site-connector' ), $bk['version'] ) );
+							?>">
 								<?php self::nonce_field( 'ai_site_connector_rollback', '_wpnonce' ); ?>
 								<input type="hidden" name="action" value="ai_site_connector_rollback" />
 								<input type="hidden" name="to_version" value="<?php echo esc_attr( $bk['version'] ); ?>" />
@@ -1335,19 +1435,35 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	private static function render_wizard() {
-		$roles = AI_Site_Connector_User_Manager::allowed_roles();
+		$roles         = AI_Site_Connector_User_Manager::allowed_roles();
+		$suggested     = AI_Site_Connector_User_Manager::suggest_username( 'ai-agent' );
+		$email_example = AI_Site_Connector_User_Manager::suggest_email( $suggested, (string) get_option( 'admin_email', '' ) );
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
 			<p><?php esc_html_e( 'Application Passwords inherit the user\'s permissions. We recommend "AI Site Operator" for least privilege. Avoid Administrator unless absolutely required.', 'ai-site-connector' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_create_user' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_create_user" />
 				<table class="form-table">
 					<tr><th><label for="ai_username"><?php esc_html_e( 'Username', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="ai_username" name="ai_username" value="ai-agent" class="regular-text" required /></td></tr>
+						<td>
+							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $suggested ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help" />
+							<p class="description" id="ai_username_help"><?php esc_html_e( 'Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ); ?></p>
+						</td></tr>
 					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>
-						<td><input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required placeholder="ai-agent@<?php echo esc_attr( wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" /></td></tr>
+						<td>
+							<input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" />
+							<p class="description" id="ai_email_help">
+								<?php esc_html_e( 'Required: WordPress gives every user a unique email. It receives the expiry reminders for this user\'s Application Passwords and any password-reset email, so use an inbox you read.', 'ai-site-connector' ); ?>
+								<?php if ( '' !== $email_example ) : ?>
+									<?php
+									/* translators: %s: example email address. */
+									echo esc_html( sprintf( __( 'A tagged copy of your own address, such as %s, usually works.', 'ai-site-connector' ), $email_example ) );
+									?>
+								<?php endif; ?>
+							</p>
+						</td></tr>
 					<tr><th><label for="ai_display"><?php esc_html_e( 'Display name', 'ai-site-connector' ); ?></label></th>
 						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" /></td></tr>
 					<tr><th><label for="ai_role"><?php esc_html_e( 'Role', 'ai-site-connector' ); ?></label></th>
@@ -1359,10 +1475,10 @@ class AI_Site_Connector_Admin_Page {
 							</select>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
 						</td></tr>
-					<tr id="asc-admin-warn-row" style="display:none">
-						<th><label for="ai_admin_confirm" style="color:#b3261e"><?php esc_html_e( 'Confirm Administrator', 'ai-site-connector' ); ?></label></th>
+					<tr id="asc-admin-warn-row" class="asc-admin-warn-row" hidden>
+						<th><label for="ai_admin_confirm" class="asc-danger-label"><?php esc_html_e( 'Confirm Administrator', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<div class="notice notice-error inline" style="margin:0 0 8px"><p><strong><?php esc_html_e( 'DANGER:', 'ai-site-connector' ); ?></strong> <?php esc_html_e( 'Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.', 'ai-site-connector' ); ?></p></div>
+							<div class="notice notice-error inline asc-admin-warn-notice"><p><strong><?php esc_html_e( 'DANGER:', 'ai-site-connector' ); ?></strong> <?php esc_html_e( 'Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.', 'ai-site-connector' ); ?></p></div>
 							<p><?php
 								/* translators: %s: required confirmation phrase */
 								echo esc_html( sprintf( __( 'To proceed, type the exact phrase below into this field: %s', 'ai-site-connector' ), self::ADMIN_CONFIRM_PHRASE ) );
@@ -1391,7 +1507,7 @@ class AI_Site_Connector_Admin_Page {
 				<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only).', 'ai-site-connector' ); ?></p>
 			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_generate_password' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_generate_password" />
 				<table class="form-table">
 					<tr><th><label for="ai_user_id"><?php esc_html_e( 'User', 'ai-site-connector' ); ?></label></th>
@@ -1431,20 +1547,20 @@ class AI_Site_Connector_Admin_Page {
 									$multi = ! empty( $preset['id'] ) && ! empty( $preset['scopes'] ) && is_array( $preset['scopes'] );
 									$value = $multi ? 'preset:' . sanitize_key( (string) $preset['id'] ) : $preset['method'] . ':' . $preset['route'];
 									?>
-									<label style="display:block; margin: 2px 0;">
+									<label class="asc-scope-option">
 										<input type="checkbox" name="ai_scopes[]" value="<?php echo esc_attr( $value ); ?>" />
 										<code><?php echo esc_html( $preset['method'] . ' ' . $preset['route'] ); ?></code>
 										<span class="description">— <?php echo esc_html( $preset['label'] ); ?></span>
 									</label>
 									<?php if ( $multi ) : ?>
-										<details style="margin: 0 0 6px 24px;">
+										<details class="asc-scope-preset-details">
 											<summary>
 												<?php
 												/* translators: %d: number of route scopes the preset stores. */
 												echo esc_html( sprintf( _n( 'Stores %d route scope', 'Stores %d route scopes', count( $preset['scopes'] ), 'ai-site-connector' ), count( $preset['scopes'] ) ) );
 												?>
 											</summary>
-											<ul style="margin: 4px 0 0 0;">
+											<ul class="asc-scope-preset-list">
 												<?php foreach ( $preset['scopes'] as $scope ) : ?>
 													<li><code><?php echo esc_html( ( isset( $scope['method'] ) ? $scope['method'] : '*' ) . ' ' . ( isset( $scope['route'] ) ? $scope['route'] : '' ) ); ?></code></li>
 												<?php endforeach; ?>
@@ -1574,19 +1690,19 @@ class AI_Site_Connector_Admin_Page {
 								<?php endif; ?>
 							</td>
 							<td>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline; margin-right: 6px;">
-									<?php self::nonce_field(); ?>
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php esc_attr_e( 'Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward.', 'ai-site-connector' ); ?>">
+									<?php self::nonce_field( 'ai_site_connector_rotate_password' ); ?>
 									<input type="hidden" name="action" value="ai_site_connector_rotate_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button" onclick="return confirm('<?php echo esc_js( __( 'Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward.', 'ai-site-connector' ) ); ?>');"><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button"><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
 								</form>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
-									<?php self::nonce_field(); ?>
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php esc_attr_e( 'Revoke this Application Password? AI tools using it will lose access immediately.', 'ai-site-connector' ); ?>">
+									<?php self::nonce_field( 'ai_site_connector_revoke_password' ); ?>
 									<input type="hidden" name="action" value="ai_site_connector_revoke_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button button-link-delete" onclick="return confirm('<?php echo esc_js( __( 'Revoke this Application Password? AI tools using it will lose access immediately.', 'ai-site-connector' ) ); ?>');"><?php esc_html_e( 'Revoke', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button button-link-delete"><?php esc_html_e( 'Revoke', 'ai-site-connector' ); ?></button>
 								</form>
 							</td>
 						</tr>
@@ -1886,10 +2002,10 @@ class AI_Site_Connector_Admin_Page {
 			<table class="widefat striped asc-explorer-table">
 				<thead>
 					<tr>
-						<th style="width: 110px;"><?php esc_html_e( 'Namespace', 'ai-site-connector' ); ?></th>
-						<th style="width: 240px;"><?php esc_html_e( 'Methods', 'ai-site-connector' ); ?></th>
+						<th class="asc-col-namespace"><?php esc_html_e( 'Namespace', 'ai-site-connector' ); ?></th>
+						<th class="asc-col-methods"><?php esc_html_e( 'Methods', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Route', 'ai-site-connector' ); ?></th>
-						<th style="width: 1%; white-space: nowrap;"><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th>
+						<th class="asc-col-action"><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -1929,87 +2045,6 @@ class AI_Site_Connector_Admin_Page {
 				<p class="description"><span id="asc-try-it-meta"></span></p>
 				<pre class="asc-codeblock" id="asc-try-it-body"></pre>
 			</div>
-			<script type="text/javascript">
-			(function () {
-				var ajaxUrl = <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>;
-				var nonce   = <?php echo wp_json_encode( wp_create_nonce( AI_Site_Connector_API_Explorer::NONCE ) ); ?>;
-				var action  = <?php echo wp_json_encode( AI_Site_Connector_API_Explorer::AJAX_ACTION ); ?>;
-				var missingText = <?php
-					/* translators: %s: path parameter name. */
-					echo wp_json_encode( __( 'Enter a value for the path parameter "%s" first.', 'ai-site-connector' ) );
-				?>;
-				var confirmText = <?php
-					/* translators: 1: HTTP method, 2: REST route. */
-					echo wp_json_encode( __( 'Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content.', 'ai-site-connector' ) );
-				?>;
-
-				document.querySelectorAll('.asc-try-it').forEach(function (btn) {
-					btn.addEventListener('click', function () {
-						var row    = btn.closest('.asc-explorer-row');
-						var route  = row.dataset.route;
-						var picker = row.querySelector('.asc-try-method');
-						var method = picker ? picker.value : 'GET';
-						var confirmWrite = method !== 'GET';
-						var params = {};
-						var missing = '';
-						row.querySelectorAll('.asc-try-param').forEach(function (input) {
-							params[input.dataset.param] = input.value.trim();
-							if (! missing && params[input.dataset.param] === '') {
-								missing = input.dataset.param;
-							}
-						});
-						if (missing) {
-							window.alert(missingText.replace('%s', missing));
-							row.querySelector('.asc-try-param[data-param="' + missing + '"]').focus();
-							return;
-						}
-						var bodyText = document.getElementById('asc-try-body').value.trim();
-						// Non-GET requests run a real action as this admin: ask first (UX-04).
-						if (confirmWrite && ! window.confirm(confirmText.replace('%1$s', method).replace('%2$s', route))) {
-							return;
-						}
-
-						var meta = document.getElementById('asc-try-it-meta');
-						var body = document.getElementById('asc-try-it-body');
-						var wrap = document.getElementById('asc-try-it-result');
-						wrap.hidden = false;
-						meta.textContent = method + ' ' + route + ' — running…';
-						body.textContent = '';
-
-						var form = new FormData();
-						form.append('action', action);
-						form.append('nonce', nonce);
-						form.append('method', method);
-						form.append('route', route);
-						if (confirmWrite) {
-							form.append('confirm_write', '1');
-							if (bodyText !== '') {
-								form.append('body', bodyText);
-							}
-						}
-						Object.keys(params).forEach(function (name) {
-							form.append('params[' + name + ']', params[name]);
-						});
-
-						fetch(ajaxUrl, { method: 'POST', body: form, credentials: 'same-origin' })
-							.then(function (r) { return r.json(); })
-							.then(function (j) {
-								if (j && j.success) {
-									meta.textContent = method + ' ' + route + ' — HTTP ' + (j.data && j.data.status);
-									body.textContent = JSON.stringify(j.data && j.data.data, null, 2);
-								} else {
-									meta.textContent = method + ' ' + route + ' — error';
-									body.textContent = JSON.stringify(j, null, 2);
-								}
-							})
-							.catch(function (err) {
-								meta.textContent = method + ' ' + route + ' — network error';
-								body.textContent = String(err);
-							});
-					});
-				});
-			})();
-			</script>
 		</div>
 		<?php
 	}
@@ -2023,10 +2058,12 @@ class AI_Site_Connector_Admin_Page {
 		$format = AI_Site_Connector_Audit_Webhook::configured_format();
 		$events = AI_Site_Connector_Audit_Webhook::configured_filter();
 		$defaults = AI_Site_Connector_Audit_Webhook::default_filter_list();
+		$content_events = AI_Site_Connector_Audit_Webhook::content_event_list();
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Webhook forwarder', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.', 'ai-site-connector' ); ?></p>
+			<p class="description"><?php esc_html_e( 'With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.', 'ai-site-connector' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php self::nonce_field(); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
@@ -2058,7 +2095,17 @@ class AI_Site_Connector_Admin_Page {
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
 						<td>
 							<fieldset>
+								<legend class="screen-reader-text"><?php esc_html_e( 'Security events to forward', 'ai-site-connector' ); ?></legend>
 								<?php foreach ( $defaults as $evt ) : ?>
+									<label style="display:block">
+										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
+										<code><?php echo esc_html( $evt ); ?></code>
+									</label>
+								<?php endforeach; ?>
+							</fieldset>
+							<fieldset style="margin-top:1em">
+								<legend><?php esc_html_e( 'Content changes made by AI (off by default)', 'ai-site-connector' ); ?></legend>
+								<?php foreach ( $content_events as $evt ) : ?>
 									<label style="display:block">
 										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
 										<code><?php echo esc_html( $evt ); ?></code>
@@ -2093,7 +2140,7 @@ class AI_Site_Connector_Admin_Page {
 				<?php esc_html_e( 'Optional periodic summary of audit events sent by email. Lighter-weight alternative to a real-time webhook. Empty windows (no events) are skipped automatically.', 'ai-site-connector' ); ?>
 			</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_save_digest_settings' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_digest_settings" />
 				<table class="asc-kv">
 					<tr>
@@ -2131,7 +2178,7 @@ class AI_Site_Connector_Admin_Page {
 				</p>
 			</form>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_send_test_digest' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_send_test_digest" />
 				<p>
 					<button type="submit" class="button button-secondary"><?php esc_html_e( 'Send test digest now', 'ai-site-connector' ); ?></button>
@@ -2148,7 +2195,7 @@ class AI_Site_Connector_Admin_Page {
 		}
 		$minutes = max( 1, (int) round( $ttl_seconds / 60 ) );
 		?>
-		<div class="asc-pack-download" style="margin: 10px 0; padding: 10px 14px; background: #f0f6fc; border: 1px solid #c3d4e0; border-radius: 4px;">
+		<div class="asc-pack-download">
 			<strong><?php esc_html_e( 'One-time-token download:', 'ai-site-connector' ); ?></strong>
 			<?php
 			echo esc_html(
@@ -2165,7 +2212,7 @@ class AI_Site_Connector_Admin_Page {
 			);
 			?>
 			<br />
-			<pre class="asc-codeblock" data-copy style="margin-top: 6px;"><?php echo esc_html( $download_url ); ?></pre>
+			<pre class="asc-codeblock" data-copy><?php echo esc_html( $download_url ); ?></pre>
 			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy download URL', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 		</div>
 		<?php
@@ -2311,7 +2358,7 @@ class AI_Site_Connector_Admin_Page {
 					),
 				)
 			),
-			esc_url( self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' )
+			esc_url( self::docs_base() . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' )
 		);
 	}
 
@@ -2372,8 +2419,8 @@ class AI_Site_Connector_Admin_Page {
 				<?php endif; ?>
 			</p>
 			<?php $filter_override = (int) apply_filters( 'ai_site_connector_log_retention_days', $retention_days ) !== (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ); ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-bottom: 12px;">
-				<?php self::nonce_field(); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-retention-form">
+				<?php self::nonce_field( 'ai_site_connector_save_retention' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
 				<label>
 					<?php esc_html_e( 'Retention window (days):', 'ai-site-connector' ); ?>
@@ -2386,11 +2433,11 @@ class AI_Site_Connector_Admin_Page {
 					<span class="description"><?php esc_html_e( 'Locked by ai_site_connector_log_retention_days filter in code.', 'ai-site-connector' ); ?></span>
 				<?php endif; ?>
 			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-confirm="<?php esc_attr_e( 'Prune audit log entries older than the retention window now? Recent rows are preserved.', 'ai-site-connector' ); ?>">
+				<?php self::nonce_field( 'ai_site_connector_prune_log' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_prune_log" />
 				<p>
-					<button type="submit" class="button button-secondary" onclick="return confirm('<?php echo esc_js( __( 'Prune audit log entries older than the retention window now? Recent rows are preserved.', 'ai-site-connector' ) ); ?>');">
+					<button type="submit" class="button button-secondary">
 						<?php esc_html_e( 'Prune now', 'ai-site-connector' ); ?>
 					</button>
 				</p>
@@ -2406,7 +2453,7 @@ class AI_Site_Connector_Admin_Page {
 				<?php esc_html_e( 'By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted.', 'ai-site-connector' ); ?>
 			</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_save_uninstall_pref' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_uninstall_pref" />
 				<p>
 					<label>
@@ -2478,8 +2525,8 @@ class AI_Site_Connector_Admin_Page {
 				<button type="submit" class="button"><?php esc_html_e( 'Filter', 'ai-site-connector' ); ?></button>
 				<a class="button" href="<?php echo esc_url( self::tab_url( 'audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
 			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:8px">
-				<?php self::nonce_field(); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-export-csv-form">
+				<?php self::nonce_field( 'ai_site_connector_export_audit_csv' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
 				<input type="hidden" name="filter_action" value="<?php echo esc_attr( $filters['action'] ); ?>" />
 				<input type="hidden" name="filter_tool" value="<?php echo esc_attr( $filters['tool'] ); ?>" />
@@ -2535,7 +2582,7 @@ class AI_Site_Connector_Admin_Page {
 				</tbody>
 			</table>
 			<?php if ( $total_pages > 1 || $total_rows > $per_page ) : ?>
-				<p class="asc-pagination" style="margin-top: 12px;">
+				<p class="asc-pagination">
 					<?php
 					echo esc_html(
 						sprintf(
@@ -2578,18 +2625,109 @@ class AI_Site_Connector_Admin_Page {
 		<?php
 	}
 
+	/**
+	 * GitHub base for documentation that matches the installed release
+	 * (UX-34): the vX.Y.Z tag for a release build, main for anything else
+	 * (a development or pre-release copy).
+	 *
+	 * @param string|null $version Plugin version; defaults to the installed one.
+	 * @return string
+	 */
+	public static function docs_base( $version = null ) {
+		$version = null === $version ? AI_SITE_CONNECTOR_VERSION : (string) $version;
+		if ( preg_match( '/^\d+\.\d+\.\d+$/', $version ) ) {
+			return 'https://github.com/tyhallcsu/ai-site-connector/blob/v' . $version . '/';
+		}
+		return self::DOCS_BASE;
+	}
+
+	/**
+	 * Offline quick-start checklists for the Docs tab (UX-34): one per
+	 * client, short enough to follow without opening GitHub.
+	 *
+	 * @return array<string, array{label:string, steps:string[]}>
+	 */
+	public static function quick_starts() {
+		$create = __( 'Setup Wizard: create a dedicated AI user (role: AI Site Operator).', 'ai-site-connector' );
+		$pack   = __( 'Credentials: generate an Application Password and check that the pre-flight shows verified.', 'ai-site-connector' );
+		$test   = __( 'Ask the agent to call the health tool; Connection Test then shows the last successful request.', 'ai-site-connector' );
+		return array(
+			'claude_desktop' => array(
+				'label' => __( 'Claude Desktop', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Copy the "Claude Desktop (MCP)" snippet into claude_desktop_config.json (Settings → Developer → Edit Config).', 'ai-site-connector' ),
+					__( 'Install Node 18 or later, then fully quit and reopen Claude Desktop.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+			'claude_code'    => array(
+				'label' => __( 'Claude Code', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Run the "Claude Code (CLI)" command once in a terminal.', 'ai-site-connector' ),
+					__( 'Check the server with "claude mcp list", or /mcp inside Claude Code.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+			'cursor'         => array(
+				'label' => __( 'Cursor / VS Code', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Save the "Cursor / VS Code (MCP)" snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global).', 'ai-site-connector' ),
+					__( 'Enable the server under Settings → MCP and reload the window.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+			'other'          => array(
+				'label' => __( 'Codex, scripts and automation tools', 'ai-site-connector' ),
+				'steps' => array(
+					$create,
+					$pack,
+					__( 'Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab.', 'ai-site-connector' ),
+					__( 'Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS.', 'ai-site-connector' ),
+					$test,
+				),
+			),
+		);
+	}
+
 	private static function render_docs() {
+		$base  = self::docs_base();
 		$links = array(
-			self::DOCS_BASE . 'README.md'                        => __( 'README', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md' => __( 'Connection guide: Claude Code, Claude Desktop, Cursor, Codex', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' => __( 'ChatGPT and claude.ai web connectors (not supported yet)', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/SECURITY_MODEL.md'          => __( 'Security model', 'ai-site-connector' ),
-			self::DOCS_BASE . 'docs/FEATURES.md'                => __( 'Features', 'ai-site-connector' ),
+			$base . 'README.md'                        => __( 'README', 'ai-site-connector' ),
+			$base . 'docs/CLAUDE_CONNECTION_GUIDE.md' => __( 'Connection guide: Claude Code, Claude Desktop, Cursor, Codex', 'ai-site-connector' ),
+			$base . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' => __( 'ChatGPT and claude.ai web connectors (not supported yet)', 'ai-site-connector' ),
+			$base . 'docs/SECURITY_MODEL.md'          => __( 'Security model', 'ai-site-connector' ),
+			$base . 'docs/FEATURES.md'                => __( 'Features', 'ai-site-connector' ),
 			'https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/' => __( 'WordPress core: Application Passwords integration guide', 'ai-site-connector' ),
 		);
 		?>
 		<div class="asc-card">
+			<h2><?php esc_html_e( 'Quick start', 'ai-site-connector' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Pick your AI client. Every step happens on this page except the last one in the client.', 'ai-site-connector' ); ?></p>
+			<?php foreach ( self::quick_starts() as $key => $guide ) : ?>
+				<details class="asc-quick-start" id="<?php echo esc_attr( 'asc-quick-start-' . $key ); ?>">
+					<summary><?php echo esc_html( $guide['label'] ); ?></summary>
+					<ol>
+						<?php foreach ( $guide['steps'] as $step ) : ?>
+							<li><?php echo esc_html( $step ); ?></li>
+						<?php endforeach; ?>
+					</ol>
+				</details>
+			<?php endforeach; ?>
+		</div>
+		<div class="asc-card">
 			<h2><?php esc_html_e( 'Documentation', 'ai-site-connector' ); ?></h2>
+			<p class="description">
+				<?php
+				/* translators: %s: installed plugin version. */
+				echo esc_html( sprintf( __( 'Links open the documentation for the installed version (%s) on GitHub, in English.', 'ai-site-connector' ), AI_SITE_CONNECTOR_VERSION ) );
+				?>
+			</p>
 			<ul>
 				<?php foreach ( $links as $href => $label ) : ?>
 					<li><a href="<?php echo esc_url( $href ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $label ); ?></a></li>
@@ -2677,8 +2815,8 @@ class AI_Site_Connector_Admin_Page {
 				);
 				?>
 			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
-				<?php self::nonce_field(); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form">
+				<?php self::nonce_field( 'ai_site_connector_test_rest' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_test_rest" />
 				<input type="hidden" name="return_tab" value="connection" />
 				<button type="submit" class="button button-secondary"><?php esc_html_e( 'Run REST self-test', 'ai-site-connector' ); ?></button>
@@ -2690,7 +2828,7 @@ class AI_Site_Connector_Admin_Page {
 			<p class="description"><?php esc_html_e( 'Signs in over HTTP exactly as an AI tool does, using a temporary Application Password for the chosen user that is revoked immediately. It detects hosts, CDNs and security plugins that strip the Authorization header or block Basic auth, which the in-process REST self-test cannot see.', 'ai-site-connector' ); ?></p>
 			<?php $live_users = AI_Site_Connector_User_Manager::list_candidate_users(); ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_live_signin_check' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_live_signin_check" />
 				<p>
 					<label for="asc-live-user"><?php esc_html_e( 'Sign in as', 'ai-site-connector' ); ?></label>
@@ -2776,7 +2914,7 @@ Do not commit the Application Password to git.</pre>
 				<?php esc_html_e( 'Each tool consults this list BEFORE executing. WP capability checks still apply on top — disabling a tool here cannot grant access, only deny it.', 'ai-site-connector' ); ?>
 			</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_save_permissions' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_permissions" />
 				<p>
 					<label>
@@ -2835,7 +2973,7 @@ Do not commit the Application Password to git.</pre>
 			<h2><?php esc_html_e( 'Cache purge', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options.', 'ai-site-connector' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_purge_cache' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_purge_cache" />
 				<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Purge all caches now', 'ai-site-connector' ); ?></button></p>
 			</form>
@@ -2844,8 +2982,8 @@ Do not commit the Application Password to git.</pre>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Site capability report', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread.', 'ai-site-connector' ); ?></p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
-				<?php self::nonce_field(); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form">
+				<?php self::nonce_field( 'ai_site_connector_export_diagnostics' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_export_diagnostics" />
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Download diagnostic report (JSON)', 'ai-site-connector' ); ?></button></p>
 			</form>
@@ -2862,7 +3000,7 @@ Do not commit the Application Password to git.</pre>
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_save_retention', self::NONCE_FIELD );
 
 		$old_days = (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION );
 		$new_days = isset( $_POST['retention_days'] ) ? (int) $_POST['retention_days'] : $old_days;
@@ -2892,7 +3030,7 @@ Do not commit the Application Password to git.</pre>
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_export_diagnostics', self::NONCE_FIELD );
 
 		$report = AI_Site_Connector_Diagnostics::generate();
 		/**
@@ -2930,7 +3068,7 @@ Do not commit the Application Password to git.</pre>
 				<?php esc_html_e( 'Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*.', 'ai-site-connector' ); ?>
 			</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
+				<?php self::nonce_field( 'ai_site_connector_export_write' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_export_write" />
 				<p>
 					<label>
@@ -2986,7 +3124,7 @@ Do not commit the Application Password to git.</pre>
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_export_write', self::NONCE_FIELD );
 
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
 		if ( is_wp_error( $check ) ) {
@@ -3072,7 +3210,7 @@ Do not commit the Application Password to git.</pre>
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( self::NONCE_ACTION, self::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_export_audit_csv', self::NONCE_FIELD );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$filters = array(

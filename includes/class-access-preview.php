@@ -40,9 +40,11 @@ class AI_Site_Connector_Access_Preview {
 	 * (permissions always checked), apply_tools (checked only when changes
 	 * are applied), seo (update_seo is checked when SEO fields change) and
 	 * object (content: the safe-update rules; edit_post: the post must be
-	 * editable). MCP tools backed by the tools catalog are derived from it;
-	 * the core /wp/v2 proxies are listed here, and a test fails when an MCP
-	 * tool is missing.
+	 * editable), and in_process (an MCP tool that runs in process: the
+	 * check it runs instead of the mirrored route's). MCP tools backed by
+	 * the tools catalog are derived from it; the core /wp/v2 proxies and
+	 * the in-process read tools are listed here, and a test fails when an
+	 * MCP tool is missing.
 	 *
 	 * @return array
 	 */
@@ -68,6 +70,36 @@ class AI_Site_Connector_Access_Preview {
 			'wp_update_post' => array( 'POST', '{base}/{post}', $write ),
 		);
 
+		// In-process read tools (AI_Site_Connector_MCP_Read_Tools): each
+		// checks the route scope of the core route it mirrors, then its own
+		// capability ('in_process') or post access ('object'), without
+		// dispatching that route.
+		$mcp_read = array(
+			'wp_list_menus'       => array( 'GET', '/wp/v2/menus', array( 'in_process' => 'edit_theme_options' ) ),
+			'wp_list_revisions'   => array(
+				'GET',
+				'{base}/{post}/revisions',
+				array(
+					'in_process' => 'signed_in',
+					'object'     => 'edit_post',
+				),
+			),
+			'wp_get_blocks'       => array(
+				'GET',
+				'{base}/{post}',
+				array(
+					'in_process' => 'signed_in',
+					'object'     => 'edit_post',
+				),
+			),
+			'wp_list_comments'    => array( 'GET', '/wp/v2/comments', array( 'in_process' => 'moderate_comments' ) ),
+			'wp_list_users'       => array( 'GET', '/wp/v2/users', array( 'in_process' => 'users' ) ),
+			'wp_list_block_parts' => array( 'GET', '/wp/v2/block-patterns/patterns', array( 'in_process' => 'block_parts' ) ),
+		);
+		foreach ( $mcp_read as $name => $def ) {
+			$mcp[ $name ] = array( $def[0], $def[1], array_merge( $read, $def[2] ) );
+		}
+
 		// Catalog tools take method, route and permissions from the tools
 		// catalog; these add the object-level rules their routes apply.
 		$rest = array(
@@ -85,6 +117,19 @@ class AI_Site_Connector_Access_Preview {
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
 			),
+			// Extension tools (FEAT-25, FEAT-28, API-26).
+			'batch_update_content'   => array(
+				'tools'       => array(),
+				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
+				'seo'         => true,
+			),
+			'edit_block'             => array(
+				'tools'       => array(),
+				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
+				'object'      => 'content',
+			),
+			'list_blocks'            => array( 'object' => 'edit_post' ),
+			'acf_fields'             => array( 'object' => 'edit_post' ),
 		);
 
 		$ops = array();
@@ -298,7 +343,9 @@ class AI_Site_Connector_Access_Preview {
 	private static function wordpress_checks( WP_User $user, array $op, array $routes, $post_id, $post ) {
 		$checks = array();
 		foreach ( $routes as $r ) {
-			$checks[] = self::route_check( $user, $r, $post_id, $post );
+			$checks[] = 'inner' === $r['role'] && '' !== $op['in_process'] && false === strpos( $r['route'], '{base}' )
+				? self::in_process_check( $user, $op['in_process'], $r )
+				: self::route_check( $user, $r, $post_id, $post );
 		}
 		if ( '' === $op['object'] ) {
 			return $checks;
@@ -333,6 +380,43 @@ class AI_Site_Connector_Access_Preview {
 			$checks[] = self::check( 'wordpress', $label, self::DENY, sprintf( __( 'The user cannot edit post #%1$d (403 %2$s).', 'ai-site-connector' ), $post->ID, 'content' === $op['object'] ? 'asc_forbidden_post' : 'rest_forbidden' ) );
 		}
 		return $checks;
+	}
+
+	/**
+	 * The check an in-process MCP read tool runs in place of the route it
+	 * mirrors (AI_Site_Connector_MCP_Read_Tools).
+	 *
+	 * @param WP_User $user User.
+	 * @param string  $need Capability, or signed_in, users or block_parts.
+	 * @param array   $r    Route: role, method, route.
+	 * @return array Check.
+	 */
+	private static function in_process_check( WP_User $user, $need, array $r ) {
+		/* translators: %s: HTTP method and REST route. */
+		$label = sprintf( __( 'Tool check (mirrors %s)', 'ai-site-connector' ), $r['method'] . ' ' . $r['route'] );
+		if ( 'signed_in' === $need ) {
+			return self::check( 'wordpress', $label, self::PASS, __( 'Any signed-in user; the post access check decides.', 'ai-site-connector' ) );
+		}
+		if ( 'users' === $need ) {
+			if ( user_can( $user, 'list_users' ) ) {
+				return self::check( 'wordpress', $label, self::PASS, __( 'Needs list_users for every user and their roles; the user has it.', 'ai-site-connector' ) );
+			}
+			return self::check( 'wordpress', $label, self::CONDITIONAL, __( 'Without list_users the tool lists only authors of published posts, without their roles, and cannot filter by role.', 'ai-site-connector' ) );
+		}
+		if ( 'block_parts' === $need ) {
+			$posts = user_can( $user, 'edit_posts' );
+			$theme = user_can( $user, 'edit_theme_options' );
+			if ( $posts && $theme ) {
+				return self::check( 'wordpress', $label, self::PASS, __( 'Patterns need edit_posts and templates need edit_theme_options; the user has both.', 'ai-site-connector' ) );
+			}
+			return self::check( 'wordpress', $label, self::CONDITIONAL, __( 'Patterns need edit_posts and templates need edit_theme_options; part types the user or the credential\'s route scopes cannot reach are skipped.', 'ai-site-connector' ) );
+		}
+		if ( user_can( $user, $need ) ) {
+			/* translators: %s: capability. */
+			return self::check( 'wordpress', $label, self::PASS, sprintf( __( 'Needs the %s capability; the user has it.', 'ai-site-connector' ), $need ) );
+		}
+		/* translators: %s: capability. */
+		return self::check( 'wordpress', $label, self::DENY, sprintf( __( 'Needs the %s capability, which this user lacks (403 rest_forbidden).', 'ai-site-connector' ), $need ) );
 	}
 
 	/**
@@ -717,6 +801,7 @@ class AI_Site_Connector_Access_Preview {
 				'apply_tools' => array(),
 				'seo'         => false,
 				'object'      => '',
+				'in_process'  => '',
 			),
 			$extra
 		);

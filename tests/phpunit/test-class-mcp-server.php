@@ -18,8 +18,11 @@ class MCPServerTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		// tools/list is built from the REST tools catalog (API-09).
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-' . $file . '.php';
 		}
 	}
 
@@ -103,7 +106,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_unknown_method_is_32601(): void {
-		$res = $this->request( 'prompts/list' )->get_data();
+		$res = $this->request( 'completion/complete' )->get_data();
 		$this->assertSame( -32601, $res['error']['code'] );
 		$this->assertSame( 7, $res['id'] );
 	}
@@ -246,7 +249,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata', 'wp_create_redirect', 'wp_delete_redirect' );
+		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata', 'wp_create_redirect', 'wp_delete_redirect', 'wp_batch_update_content', 'wp_edit_block' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
@@ -262,7 +265,7 @@ class MCPServerTest extends TestCase {
 		}
 		// Tools that can overwrite existing content must ask for confirmation.
 		// A new redirect can shadow a live URL; deleting one removes site configuration.
-		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_create_redirect', 'wp_delete_redirect' ) as $name ) {
+		foreach ( array( 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_create_redirect', 'wp_delete_redirect', 'wp_batch_update_content', 'wp_edit_block' ) as $name ) {
 			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
@@ -276,7 +279,7 @@ class MCPServerTest extends TestCase {
 	public function test_mcp_tools_are_built_from_the_rest_catalog(): void {
 		$tools   = $this->tools();
 		$catalog = \AI_Site_Connector_REST_Controller::tools_catalog();
-		$core    = array_column( \AI_Site_Connector_MCP_Server::core_tools(), 'name' );
+		$core    = array_merge( array_column( \AI_Site_Connector_MCP_Server::core_tools(), 'name' ), array_column( \AI_Site_Connector_MCP_Read_Tools::definitions(), 'name' ) );
 		$names   = array_column( $catalog, 'name' );
 		$this->assertSame( array_unique( $names ), $names, 'catalog names are unique' );
 
@@ -297,7 +300,7 @@ class MCPServerTest extends TestCase {
 		sort( $listed );
 		$expected = array_merge( $core, $backed );
 		sort( $expected );
-		$this->assertSame( $expected, $listed, 'tools/list is exactly the core proxies plus the catalog MCP tools' );
+		$this->assertSame( $expected, $listed, 'tools/list is exactly the core proxies, the in-process read tools and the catalog MCP tools' );
 	}
 
 	public function test_no_argument_schemas_encode_as_json_objects(): void {

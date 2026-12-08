@@ -32,6 +32,11 @@ class AI_Site_Connector_Audit_Webhook {
 	const SECRET_MAX_LENGTH = 1024;
 	const TEST_ACTION   = 'webhook_test_event';
 	const QUEUE_LOCK_WAIT = 5;
+	// Receivers answer with a status code; the body is never read, so cap
+	// what a hostile receiver can stream into PHP memory (SEC2-13).
+	const RESPONSE_MAX_BYTES = 65536;
+	// Default replay window a receiver should allow for X-AISC-Timestamp (SEC-27).
+	const SIGNATURE_TOLERANCE = 300;
 
 	/**
 	 * Default event filter — "critical" events forwarded out of the box.
@@ -53,8 +58,25 @@ class AI_Site_Connector_Audit_Webhook {
 		'application_password_expired_use',
 	);
 
+	/**
+	 * Content-change events (FEAT-22). Not forwarded by default: an admin
+	 * ticks them on the Audit tab so Slack, CI deploys or repo sync can
+	 * react to AI edits.
+	 *
+	 * @var string[]
+	 */
+	private static $content_events = array(
+		'content_published',
+		'content_updated',
+		'content_rolled_back',
+		'content_trashed',
+		'content_restored',
+		'content_search_replace',
+	);
+
 	public static function register_hooks() {
 		add_action( 'ai_site_connector_audit_recorded', array( __CLASS__, 'maybe_enqueue' ), 10, 2 );
+		add_action( 'transition_post_status', array( __CLASS__, 'on_transition_post_status' ), 10, 3 );
 		add_action( self::DELIVERY_HOOK, array( __CLASS__, 'deliver' ), 10, 1 );
 		add_action( self::DRAIN_HOOK, array( __CLASS__, 'drain_queue' ) );
 		add_action( 'admin_post_ai_site_connector_save_webhook', array( __CLASS__, 'handle_save' ) );
@@ -203,6 +225,66 @@ class AI_Site_Connector_Audit_Webhook {
 		return self::$default_filter;
 	}
 
+	/**
+	 * Opt-in content-change events offered on the Audit tab (FEAT-22).
+	 *
+	 * @return string[]
+	 */
+	public static function content_event_list() {
+		return self::$content_events;
+	}
+
+	/**
+	 * transition_post_status callback: audit a post an AI credential
+	 * published (FEAT-22). The row reaches the webhook like any other audit
+	 * row when content_published is ticked. Updates, rollbacks and trash
+	 * through the plugin's own content tools already write their own rows.
+	 *
+	 * @param string       $new_status New status.
+	 * @param string       $old_status Old status.
+	 * @param object|null  $post       Post (WP_Post; any object with ID, post_type, post_title).
+	 */
+	public static function on_transition_post_status( $new_status, $old_status, $post ) {
+		if ( 'publish' !== $new_status || 'publish' === $old_status || ! is_object( $post ) || empty( $post->ID ) ) {
+			return;
+		}
+		$type = isset( $post->post_type ) ? (string) $post->post_type : '';
+		if ( in_array( $type, array( 'revision', 'nav_menu_item', 'customize_changeset', 'wp_global_styles' ), true ) ) {
+			return;
+		}
+		if ( ! self::is_ai_request() ) {
+			return;
+		}
+		$title = isset( $post->post_title ) ? wp_strip_all_tags( (string) $post->post_title ) : '';
+		AI_Site_Connector_Audit_Log::record(
+			'content_published',
+			array(
+				'tool'        => 'content',
+				'status'      => 'success',
+				'target_type' => 'post',
+				'target_id'   => (int) $post->ID,
+				'message'     => sprintf( 'Post %d (%s) published by an AI credential (was %s).', (int) $post->ID, $type, (string) $old_status ),
+				'summary'     => function_exists( 'mb_substr' ) ? mb_substr( $title, 0, 120 ) : substr( $title, 0, 120 ),
+			)
+		);
+	}
+
+	/**
+	 * Did this request authenticate with an AI credential (an Application
+	 * Password minted by this plugin or owned by an AI Site Operator)?
+	 *
+	 * @return bool
+	 */
+	private static function is_ai_request() {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
+			return false;
+		}
+		if ( null === AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
+			return false;
+		}
+		return AI_Site_Connector_Permissions::is_ai_credential( get_current_user_id(), AI_Site_Connector_App_Password_Resolver::current_app_id() );
+	}
+
 	public static function maybe_enqueue( $row_id, $action ) {
 		$row_id = (int) $row_id;
 		if ( $row_id <= 0 || '' === self::configured_url() ) {
@@ -284,8 +366,9 @@ class AI_Site_Connector_Audit_Webhook {
 		$outcomes = array();
 		if ( ! empty( $due ) ) {
 			// Re-check the URL at delivery time, not just at save time (DNS
-			// rebinding defence). One check covers the whole batch.
-			$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_delivery' );
+			// rebinding defence). One check (one DNS lookup) covers the whole
+			// batch; every request in it is pinned to the IP approved here.
+			$guard = AI_Site_Connector_Url_Guard::inspect( $url, 'webhook_delivery' );
 			if ( is_wp_error( $guard ) ) {
 				self::log_delivery_failure( $url, 'url_guard_' . $guard->get_error_code(), $guard->get_error_message() );
 				foreach ( $due as $entry ) {
@@ -298,7 +381,7 @@ class AI_Site_Connector_Audit_Webhook {
 						$outcomes[ $entry['id'] ] = 'defer';
 						continue;
 					}
-					$result = self::send_row( $url, $entry['id'] );
+					$result = self::send_row( $url, $entry['id'], $guard );
 					if ( 'fail' === $result['result'] ) {
 						self::log_delivery_failure( $url, $result['code'], $result['detail'] );
 					}
@@ -395,12 +478,12 @@ class AI_Site_Connector_Audit_Webhook {
 		// change between when the operator typed it and when WP-Cron fires —
 		// re-resolving on every send is the standard defense-in-depth pattern
 		// against DNS rebinding for SSRF.
-		$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_delivery' );
+		$guard = AI_Site_Connector_Url_Guard::inspect( $url, 'webhook_delivery' );
 		if ( is_wp_error( $guard ) ) {
 			self::log_delivery_failure( $url, 'url_guard_' . $guard->get_error_code(), $guard->get_error_message() );
 			return;
 		}
-		$result = self::send_row( $url, (int) $row_id );
+		$result = self::send_row( $url, (int) $row_id, $guard );
 		if ( 'fail' === $result['result'] || 'retry' === $result['result'] ) {
 			self::log_delivery_failure( $url, $result['code'], $result['detail'] );
 		}
@@ -409,12 +492,13 @@ class AI_Site_Connector_Audit_Webhook {
 	/**
 	 * POST one audit row. The caller has already run the URL guard.
 	 *
-	 * @param string $url    Guarded receiver URL.
-	 * @param int    $row_id Audit row id.
+	 * @param string              $url    Guarded receiver URL.
+	 * @param int                 $row_id Audit row id.
+	 * @param array<string,mixed> $guard  Url_Guard::inspect() result for $url.
 	 * @return array{result:string,code:string,detail:string} result is
 	 *         'ok' | 'skip' (row gone) | 'retry' (transient) | 'fail' (permanent).
 	 */
-	private static function send_row( $url, $row_id ) {
+	private static function send_row( $url, $row_id, $guard ) {
 		$row = AI_Site_Connector_Audit_Log::get_row( (int) $row_id );
 		if ( ! $row ) {
 			return array( 'result' => 'skip', 'code' => '', 'detail' => '' );
@@ -426,7 +510,7 @@ class AI_Site_Connector_Audit_Webhook {
 
 		$headers = array( 'Content-Type' => 'application/json' );
 		if ( '' !== $secret && is_string( $body ) ) {
-			$headers['X-AISC-Signature'] = 'sha256=' . hash_hmac( 'sha256', $body, $secret );
+			$headers = array_merge( $headers, self::signature_headers( $body, $secret ) );
 		}
 
 		// Guarded request: re-checks the URL, pins the connection to the
@@ -434,13 +518,15 @@ class AI_Site_Connector_Audit_Webhook {
 		// (redirection is forced to 0): a 30x Location could point at an
 		// internal or metadata IP the guard never saw. Receivers that move
 		// must be re-saved by an admin, which re-runs the guard.
-		$response = AI_Site_Connector_Url_Guard::request(
+		$response = AI_Site_Connector_Url_Guard::request_checked(
 			'POST',
 			$url,
+			$guard,
 			array(
-				'timeout' => 5,
-				'headers' => $headers,
-				'body'    => $body,
+				'timeout'             => 5,
+				'headers'             => $headers,
+				'body'                => $body,
+				'limit_response_size' => self::RESPONSE_MAX_BYTES,
 			),
 			'webhook_delivery'
 		);
@@ -461,6 +547,61 @@ class AI_Site_Connector_Audit_Webhook {
 			return array( 'result' => 'retry', 'code' => $code, 'detail' => '' );
 		}
 		return array( 'result' => 'fail', 'code' => $code, 'detail' => '' );
+	}
+
+	/**
+	 * Signature headers for one delivery (SEC-27).
+	 *
+	 * X-AISC-Signature (sha256 HMAC of the body alone) is kept for existing
+	 * receivers. X-AISC-Signature-V2 signs "timestamp.nonce.body", so a
+	 * receiver that checks it, rejects timestamps older than
+	 * SIGNATURE_TOLERANCE seconds and remembers nonces inside that window
+	 * cannot be fed a captured payload again. Every attempt (including
+	 * retries) gets a fresh timestamp and nonce.
+	 *
+	 * @param string   $body   Exact request body.
+	 * @param string   $secret Shared secret.
+	 * @param int|null $now    Unix time (tests).
+	 * @param string   $nonce  Nonce (tests); random when ''.
+	 * @return array<string,string>
+	 */
+	public static function signature_headers( $body, $secret, $now = null, $nonce = '' ) {
+		$timestamp = (string) ( null === $now ? time() : (int) $now );
+		$nonce     = '' === (string) $nonce ? bin2hex( random_bytes( 16 ) ) : (string) $nonce;
+		return array(
+			'X-AISC-Signature'    => 'sha256=' . hash_hmac( 'sha256', (string) $body, (string) $secret ),
+			'X-AISC-Timestamp'    => $timestamp,
+			'X-AISC-Nonce'        => $nonce,
+			'X-AISC-Signature-V2' => 'sha256=' . hash_hmac( 'sha256', $timestamp . '.' . $nonce . '.' . (string) $body, (string) $secret ),
+		);
+	}
+
+	/**
+	 * Reference receiver check for X-AISC-Signature-V2 (SEC-27). PHP
+	 * receivers can copy it; docs/WEBHOOKS.md describes it for others.
+	 * Nonce replay inside the window must be tracked by the receiver.
+	 *
+	 * @param string   $body      Raw request body.
+	 * @param string   $timestamp X-AISC-Timestamp header.
+	 * @param string   $nonce     X-AISC-Nonce header.
+	 * @param string   $signature X-AISC-Signature-V2 header.
+	 * @param string   $secret    Shared secret.
+	 * @param int      $tolerance Allowed clock skew / age in seconds.
+	 * @param int|null $now       Unix time (tests).
+	 * @return bool
+	 */
+	public static function verify_signature( $body, $timestamp, $nonce, $signature, $secret, $tolerance = self::SIGNATURE_TOLERANCE, $now = null ) {
+		$timestamp = (string) $timestamp;
+		$nonce     = (string) $nonce;
+		if ( '' === (string) $secret || '' === $nonce || ! ctype_digit( $timestamp ) ) {
+			return false;
+		}
+		$now = null === $now ? time() : (int) $now;
+		if ( abs( $now - (int) $timestamp ) > (int) $tolerance ) {
+			return false;
+		}
+		$expected = 'sha256=' . hash_hmac( 'sha256', $timestamp . '.' . $nonce . '.' . (string) $body, (string) $secret );
+		return hash_equals( $expected, (string) $signature );
 	}
 
 	/**
@@ -672,8 +813,14 @@ class AI_Site_Connector_Audit_Webhook {
 				'app_password_uuid' => isset( $row->app_password_uuid ) ? (string) $row->app_password_uuid : '',
 				'message'       => (string) $row->message,
 				'summary'       => (string) $row->summary,
+				'target_type'   => isset( $row->target_type ) ? (string) $row->target_type : '',
+				'target_id'     => isset( $row->target_id ) ? (int) $row->target_id : 0,
 			),
 		);
+		$post = self::payload_post( $row );
+		if ( null !== $post ) {
+			$base['post'] = $post;
+		}
 		$text = sprintf(
 			'[%s] %s — %s: %s',
 			$base['site_name'],
@@ -689,13 +836,17 @@ class AI_Site_Connector_Audit_Webhook {
 		switch ( $format ) {
 			case 'slack':
 				$text = self::slack_escape( $text );
-				return array( 'text' => $text, 'attachments' => array( array( 'fallback' => $text, 'fields' => array(
+				$fields = array(
 					array( 'title' => 'Action',  'value' => self::slack_escape( $row->action ),  'short' => true ),
 					array( 'title' => 'Status',  'value' => self::slack_escape( $row->status ),  'short' => true ),
 					array( 'title' => 'Tool',    'value' => self::slack_escape( $row->tool ),    'short' => true ),
 					array( 'title' => 'Site',    'value' => self::slack_escape( home_url() ),    'short' => true ),
 					array( 'title' => 'Message', 'value' => self::slack_escape( $row->message ) ),
-				) ) ) );
+				);
+				if ( ! empty( $base['post']['url'] ) ) {
+					$fields[] = array( 'title' => 'Post', 'value' => self::slack_escape( $base['post']['url'] ) );
+				}
+				return array( 'text' => $text, 'attachments' => array( array( 'fallback' => $text, 'fields' => $fields ) ) );
 			case 'discord':
 				return array(
 					'content'          => self::discord_escape( $text ),
@@ -715,6 +866,30 @@ class AI_Site_Connector_Audit_Webhook {
 			default:
 				return $base;
 		}
+	}
+
+	/**
+	 * Post details for content-change rows (FEAT-22), or null.
+	 *
+	 * @param object $row Audit row.
+	 * @return array<string,mixed>|null
+	 */
+	private static function payload_post( $row ) {
+		if ( ! isset( $row->target_type, $row->target_id ) || 'post' !== (string) $row->target_type || (int) $row->target_id <= 0 ) {
+			return null;
+		}
+		$post = get_post( (int) $row->target_id );
+		if ( ! is_object( $post ) ) {
+			return array( 'id' => (int) $row->target_id );
+		}
+		$link = (string) get_permalink( $post );
+		return array(
+			'id'     => (int) $post->ID,
+			'type'   => (string) $post->post_type,
+			'status' => (string) $post->post_status,
+			'title'  => wp_specialchars_decode( (string) $post->post_title, ENT_QUOTES ),
+			'url'    => $link,
+		);
 	}
 
 	/**

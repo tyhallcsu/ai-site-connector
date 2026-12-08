@@ -1,0 +1,433 @@
+<?php
+/**
+ * WP-CLI command tests (QA-17, API-23): each command passes its flags to
+ * the same service as REST and MCP, applies the same user/admin context
+ * and tool permission gates, validates --format, and exits non-zero on a
+ * service error. Services are doubles; the real services have their own
+ * tests and the integration suite checks REST/MCP/CLI parity.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+require_once __DIR__ . '/fixtures/wp-cli-doubles.php';
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class CliCommandsTest extends TestCase {
+
+	/** @var string[] Capabilities of the current CLI user. */
+	public static $caps = array( 'manage_options', 'upload_files', 'edit_posts' );
+
+	/** @var int Current CLI user id (0 = no --user). */
+	public static $user_id = 1;
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		$aliases = array(
+			Cli_Double::class             => 'WP_CLI',
+			Permissions_Double::class     => 'AI_Site_Connector_Permissions',
+			Cache_Double::class           => 'AI_Site_Connector_Cache',
+			Media_Double::class           => 'AI_Site_Connector_Media',
+			Export_Double::class          => 'AI_Site_Connector_Export',
+			Diagnostics_Double::class     => 'AI_Site_Connector_Diagnostics',
+			Content_Update_Double::class  => 'AI_Site_Connector_Content_Update',
+			Content_Trash_Double::class   => 'AI_Site_Connector_Content_Trash',
+			Search_Replace_Double::class  => 'AI_Site_Connector_Content_Search_Replace',
+			Redirects_Double::class       => 'AI_Site_Connector_Redirects',
+			Taxonomies_Double::class      => 'AI_Site_Connector_Taxonomies',
+			Url_Resolver_Double::class    => 'AI_Site_Connector_URL_Resolver',
+		);
+		foreach ( $aliases as $double => $name ) {
+			class_alias( $double, $name );
+		}
+		require_once dirname( __DIR__, 2 ) . '/includes/class-wp-cli.php';
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturnUsing(
+			static function () {
+				return CliCommandsTest::$user_id;
+			}
+		);
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			static function ( $cap ) {
+				return in_array( $cap, CliCommandsTest::$caps, true );
+			}
+		);
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	private static function cli() {
+		return new \AI_Site_Connector_CLI();
+	}
+
+	/** Run a command and return the exit message, or null when it did not exit. */
+	private static function run_cli( $method, array $args = array(), array $assoc = array() ) {
+		try {
+			self::cli()->$method( $args, $assoc );
+		} catch ( Cli_Exit $exit ) {
+			return $exit->getMessage();
+		}
+		return null;
+	}
+
+	private static function denied( $reason ) {
+		return new \WP_Error( 'rest_forbidden_tool', 'Denied for test.', array( 'status' => 403, 'reason' => $reason ) );
+	}
+
+	private static function purge_report( $success = true ) {
+		return array(
+			'success'  => $success,
+			'purged'   => array( 'object_cache', 'wp_rocket' ),
+			'skipped'  => array( 'litespeed' ),
+			'warnings' => $success ? array() : array( 'litespeed: purge failed; check the cache provider logs.' ),
+		);
+	}
+
+	// --- cache-purge (API-23) ---------------------------------------------
+
+	public function test_cache_purge_defaults_to_every_layer_without_global_object_flush(): void {
+		Service_Calls::$returns['Cache::purge'] = array( self::purge_report() );
+		$this->assertNull( self::run_cli( 'cache_purge', array(), array( 'format' => 'json' ) ) );
+		$opts = Service_Calls::args_of( 'Cache::purge' )[0][0];
+		foreach ( \AI_Site_Connector_CLI::CACHE_LAYERS as $layer ) {
+			$this->assertTrue( $opts[ $layer ], $layer );
+		}
+		$this->assertFalse( $opts['object_global'] );
+		$this->assertSame( array( array( 'Permissions::require_permission', array( 'purge_cache' ) ) ), array_slice( Service_Calls::$calls, 0, 1 ) );
+		$this->assertSame( self::purge_report(), Cli_Double::$printed[0]['value'] );
+	}
+
+	public function test_cache_purge_only_and_skip_select_layers(): void {
+		Service_Calls::$returns['Cache::purge'] = array( self::purge_report(), self::purge_report() );
+		self::run_cli( 'cache_purge', array(), array( 'only' => 'rocket, cloudflare', 'object-global' => true ) );
+		self::run_cli( 'cache_purge', array(), array( 'skip' => 'object,kinsta' ) );
+		list( $only, $skip ) = array_column( Service_Calls::args_of( 'Cache::purge' ), 0 );
+		$this->assertSame( array( 'rocket', 'cloudflare', 'object_global' ), array_keys( array_filter( $only ) ) );
+		$this->assertFalse( $skip['object'] );
+		$this->assertFalse( $skip['kinsta'] );
+		$this->assertTrue( $skip['rocket'] );
+		$this->assertFalse( $skip['object_global'] );
+		$this->assertSame( array( 'layer', 'result' ), Cli_Double::$items[0]['fields'] );
+	}
+
+	public function test_cache_purge_refuses_bad_layer_lists_before_purging(): void {
+		$this->assertStringContainsString( 'Unknown --only layer(s): varnish', self::run_cli( 'cache_purge', array(), array( 'only' => 'rocket,varnish' ) ) );
+		$this->assertStringContainsString( 'either --only or --skip', self::run_cli( 'cache_purge', array(), array( 'only' => 'rocket', 'skip' => 'object' ) ) );
+		$this->assertStringContainsString( 'Unknown --skip', self::run_cli( 'cache_purge', array(), array( 'skip' => ' , ' ) ) );
+		$this->assertSame( array(), Service_Calls::args_of( 'Cache::purge' ) );
+	}
+
+	public function test_cache_purge_needs_an_administrator_and_the_tool_permission(): void {
+		self::$caps = array( 'edit_posts' );
+		$this->assertStringContainsString( 'administrator', self::run_cli( 'cache_purge' ) );
+		self::$caps                                   = array( 'manage_options' );
+		Permissions_Double::$deny['purge_cache'] = self::denied( 'whitelist_off' );
+		$message                                      = self::run_cli( 'cache_purge' );
+		$this->assertStringContainsString( 'reason: whitelist_off', $message );
+		$this->assertStringContainsString( 'Enable "purge_cache"', $message );
+		Permissions_Double::$deny['purge_cache'] = self::denied( 'read_only_mode' );
+		$this->assertStringContainsString( 'reason: read_only_mode', self::run_cli( 'cache_purge' ) );
+		$this->assertSame( array(), Service_Calls::args_of( 'Cache::purge' ) );
+	}
+
+	public function test_cache_purge_exits_non_zero_when_a_layer_failed(): void {
+		Service_Calls::$returns['Cache::purge'] = array( self::purge_report( false ) );
+		$this->assertStringContainsString( 'failed to purge', self::run_cli( 'cache_purge' ) );
+		$this->assertSame( array( 'litespeed: purge failed; check the cache provider logs.' ), Cli_Double::$warnings );
+	}
+
+	// --- media-sideload (API-23) ------------------------------------------
+
+	public function test_media_sideload_passes_every_flag_to_the_rest_service(): void {
+		Service_Calls::$returns['Media::sideload'] = array( array( 'attachment_id' => 7, 'url' => 'https://example.com/wp-content/uploads/hero.jpg' ) );
+		$this->assertNull(
+			self::run_cli(
+				'media_sideload',
+				array( 'https://example.com/hero.jpg' ),
+				array(
+					'title'              => 'Hero',
+					'alt'                => 'Team photo',
+					'caption'            => 'Cap',
+					'description'        => 'Desc',
+					'post-id'            => '42',
+					'set-featured-image' => true,
+					'seo-social-image'   => true,
+					'filename'           => 'hero-2.jpg',
+				)
+			)
+		);
+		$this->assertSame(
+			array(
+				'url'                => 'https://example.com/hero.jpg',
+				'title'              => 'Hero',
+				'alt_text'           => 'Team photo',
+				'caption'            => 'Cap',
+				'description'        => 'Desc',
+				'post_id'            => 42,
+				'set_featured_image' => true,
+				'seo_social_image'   => true,
+				'filename_override'  => 'hero-2.jpg',
+			),
+			Service_Calls::args_of( 'Media::sideload' )[0][0]
+		);
+		$this->assertSame( 7, Cli_Double::$printed[0]['value']['attachment_id'] );
+		$this->assertSame( 'json', Cli_Double::$printed[0]['format'] );
+		$this->assertContains( array( 'Permissions::require_permission', array( 'upload_media' ) ), Service_Calls::$calls );
+	}
+
+	public function test_media_sideload_failure_is_audited_and_exits_with_the_code(): void {
+		Service_Calls::$returns['Media::sideload'] = array( new \WP_Error( 'asc_url_private', 'Refusing a private address.', array( 'status' => 400 ) ) );
+		$message = self::run_cli( 'media_sideload', array( 'http://127.0.0.1/x.jpg' ) );
+		$this->assertStringStartsWith( 'asc_url_private: Refusing a private address.', $message );
+		$this->assertSame( 'media_upload_failed', \AI_Site_Connector_Audit_Log::$recorded[0][0] );
+		$this->assertSame( 'failure', \AI_Site_Connector_Audit_Log::$recorded[0][1]['status'] );
+		$this->assertSame( '127.0.0.1', \AI_Site_Connector_Audit_Log::$recorded[0][1]['meta']['source_host'] );
+	}
+
+	public function test_media_sideload_needs_a_user_upload_files_and_the_tool_permission(): void {
+		self::$user_id = 0;
+		$this->assertStringContainsString( '--user', self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ) ) );
+		self::$user_id = 1;
+		self::$caps    = array( 'edit_posts' );
+		$this->assertStringContainsString( 'upload_files', self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ) ) );
+		self::$caps                                    = array( 'upload_files' );
+		Permissions_Double::$deny['upload_media'] = self::denied( 'whitelist_off' );
+		$this->assertStringContainsString( 'tool: upload_media', self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ) ) );
+		$this->assertSame( array(), Service_Calls::args_of( 'Media::sideload' ) );
+	}
+
+	// --- recent-changes (API-23) ------------------------------------------
+
+	private static function changes() {
+		return array(
+			'generated_at'      => '2099-01-01T00:00:00+00:00',
+			'site_url'          => 'https://example.com',
+			'since'             => '2099-01-01',
+			'count'             => 1,
+			'omitted_forbidden' => 2,
+			'items'             => array(
+				array( 'id' => 5, 'type' => 'page', 'status' => 'publish', 'title' => 'About', 'slug' => 'about', 'modified_gmt' => '2099-01-02 00:00:00', 'content_hash' => 'abc' ),
+			),
+		);
+	}
+
+	public function test_recent_changes_maps_flags_and_prints_json(): void {
+		Service_Calls::$returns['Export::recent_changes'] = array( self::changes() );
+		$this->assertNull( self::run_cli( 'recent_changes', array(), array( 'since' => '2099-01-01', 'post_types' => 'page,post', 'limit' => '5', 'format' => 'json' ) ) );
+		$this->assertSame(
+			array( 'limit' => 5, 'since' => '2099-01-01', 'post_types' => array( 'page', 'post' ) ),
+			Service_Calls::args_of( 'Export::recent_changes' )[0][0]
+		);
+		$this->assertSame( self::changes(), Cli_Double::last_json() );
+		$this->assertContains( array( 'Permissions::require_permission', array( 'export_manifest' ) ), Service_Calls::$calls );
+	}
+
+	public function test_recent_changes_defaults_and_table_output(): void {
+		Service_Calls::$returns['Export::recent_changes'] = array( self::changes() );
+		self::run_cli( 'recent_changes' );
+		$this->assertSame( array( 'limit' => 50, 'since' => '', 'post_types' => array( 'post', 'page' ) ), Service_Calls::args_of( 'Export::recent_changes' )[0][0] );
+		$this->assertSame( 'table', Cli_Double::$items[0]['format'] );
+		$this->assertSame( array( 'id', 'type', 'status', 'slug', 'title', 'modified_gmt', 'content_hash' ), Cli_Double::$items[0]['fields'] );
+		$this->assertSame( 'count=1 omitted_forbidden=2 since=2099-01-01', Cli_Double::$logs[0] );
+	}
+
+	public function test_recent_changes_errors_exit_and_gates_apply(): void {
+		Service_Calls::$returns['Export::recent_changes'] = array( new \WP_Error( 'rest_invalid_param', 'Unsupported post_types: wp_block.' ) );
+		$this->assertSame( 'Unsupported post_types: wp_block.', self::run_cli( 'recent_changes', array(), array( 'post_types' => 'wp_block' ) ) );
+		self::$caps = array();
+		$this->assertStringContainsString( 'edit_posts', self::run_cli( 'recent_changes' ) );
+		self::$caps = array( 'edit_posts' );
+		Permissions_Double::$deny['export_manifest'] = self::denied( 'connector_disabled' );
+		$this->assertStringContainsString( 'reason: connector_disabled', self::run_cli( 'recent_changes' ) );
+		$this->assertCount( 1, Service_Calls::args_of( 'Export::recent_changes' ) );
+	}
+
+	// --- site-report (API-23) ---------------------------------------------
+
+	public function test_site_report_prints_the_diagnostics_report_and_audits_it(): void {
+		Service_Calls::$returns['Diagnostics::generate'] = array( array( 'generated_at' => 'now', 'plugin' => array( 'version' => '0.9.0' ) ) );
+		$this->assertNull( self::run_cli( 'site_report' ) );
+		$this->assertSame( array( 'generated_at' => 'now', 'plugin' => array( 'version' => '0.9.0' ) ), Cli_Double::last_json() );
+		$this->assertSame( 'diagnostics_report', \AI_Site_Connector_Audit_Log::$recorded[0][0] );
+		$this->assertSame( 'view_diagnostics', \AI_Site_Connector_Audit_Log::$recorded[0][1]['tool'] );
+		Service_Calls::$returns['Diagnostics::generate'] = array( array( 'a' => 1 ) );
+		self::run_cli( 'site_report', array(), array( 'format' => 'yaml' ) );
+		$this->assertSame( array( 'value' => array( 'a' => 1 ), 'format' => 'yaml' ), Cli_Double::$printed[0] );
+	}
+
+	public function test_site_report_needs_an_administrator_and_view_diagnostics(): void {
+		self::$caps = array( 'edit_posts' );
+		$this->assertStringContainsString( 'administrator', self::run_cli( 'site_report' ) );
+		self::$caps                                        = array( 'manage_options' );
+		Permissions_Double::$deny['view_diagnostics'] = self::denied( 'whitelist_off' );
+		$this->assertStringContainsString( 'tool: view_diagnostics', self::run_cli( 'site_report' ) );
+		$this->assertSame( array(), Service_Calls::args_of( 'Diagnostics::generate' ) );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	// --- shared rules (QA-17) ---------------------------------------------
+
+	/**
+	 * @dataProvider unsupported_formats
+	 */
+	public function test_unsupported_format_is_refused_before_the_service_runs( $method, $args, $format ): void {
+		$message = self::run_cli( $method, $args, array( 'format' => $format, 'title' => 'x' ) );
+		$this->assertStringStartsWith( 'Unsupported --format=' . $format, (string) $message );
+		$this->assertSame( array(), array_diff( array_column( Service_Calls::$calls, 0 ), array( 'Permissions::require_permission' ) ) );
+	}
+
+	public static function unsupported_formats(): array {
+		return array(
+			'cache-purge csv'      => array( 'cache_purge', array(), 'csv' ),
+			'media-sideload table' => array( 'media_sideload', array( 'https://example.com/a.jpg' ), 'table' ),
+			'recent-changes yaml'  => array( 'recent_changes', array(), 'yaml' ),
+			'site-report table'    => array( 'site_report', array(), 'table' ),
+			'taxonomies yaml'      => array( 'taxonomies', array(), 'yaml' ),
+			'terms yaml'           => array( 'terms', array( 'category' ), 'yaml' ),
+			'resolve-url csv'      => array( 'resolve_url', array( '/about/' ), 'csv' ),
+			'update-content table' => array( 'update_content', array( '42' ), 'table' ),
+			'trash-content csv'    => array( 'trash_content', array( '42' ), 'csv' ),
+			'search-replace table' => array( 'search_replace', array( 'aaa', 'bbb' ), 'table' ),
+			'list-snapshots xml'   => array( 'list_snapshots', array( '42' ), 'xml' ),
+			'redirect-create csv'  => array( 'redirect_create', array( '/a', '/b' ), 'csv' ),
+		);
+	}
+
+	/**
+	 * @dataProvider per_user_commands
+	 */
+	public function test_per_user_commands_refuse_to_run_as_nobody( $method, $args ): void {
+		self::$user_id = 0;
+		$this->assertStringContainsString( 'Run with --user=<login>', (string) self::run_cli( $method, $args, array( 'title' => 'x' ) ) );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
+	public static function per_user_commands(): array {
+		return array(
+			'recent-changes'   => array( 'recent_changes', array() ),
+			'media-sideload'   => array( 'media_sideload', array( 'https://example.com/a.jpg' ) ),
+			'taxonomies'       => array( 'taxonomies', array() ),
+			'terms'            => array( 'terms', array( 'category' ) ),
+			'resolve-url'      => array( 'resolve_url', array( '/about/' ) ),
+			'update-content'   => array( 'update_content', array( '42' ) ),
+			'rollback-content' => array( 'rollback_content', array( '42', 'snap' ) ),
+			'trash-content'    => array( 'trash_content', array( '42' ) ),
+			'search-replace'   => array( 'search_replace', array( 'aaa', 'bbb' ) ),
+			'list-snapshots'   => array( 'list_snapshots', array( '42' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider admin_commands
+	 */
+	public function test_site_wide_commands_need_an_administrator( $method, $args ): void {
+		self::$caps = array( 'edit_posts', 'upload_files' );
+		$this->assertStringContainsString( 'administrator', (string) self::run_cli( $method, $args ) );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
+	public static function admin_commands(): array {
+		return array(
+			'cache-purge'     => array( 'cache_purge', array() ),
+			'site-report'     => array( 'site_report', array() ),
+			'redirect-create' => array( 'redirect_create', array( '/a', '/b' ) ),
+			'redirect-delete' => array( 'redirect_delete', array( '3' ) ),
+		);
+	}
+
+	// --- existing commands (QA-17) ----------------------------------------
+
+	public function test_update_content_is_a_dry_run_unless_apply(): void {
+		Service_Calls::$returns['Content_Update::update'] = array( array( 'reason' => 'dry_run' ), array( 'snapshot_id' => 's1' ) );
+		self::run_cli( 'update_content', array( '42' ), array( 'title' => 'New', 'date-gmt' => '2099-01-01 00:00:00', 'featured-image' => '9', 'seo' => '{"title":"T"}' ) );
+		self::run_cli( 'update_content', array( '42' ), array( 'status' => 'draft', 'apply' => true, 'expected-modified-gmt' => '2099-01-01 00:00:00', 'text-diff' => true ) );
+		list( $dry, $real ) = Service_Calls::args_of( 'Content_Update::update' );
+		$this->assertSame( array( 42, array( 'title' => 'New', 'date_gmt' => '2099-01-01 00:00:00', 'featured_image' => 9, 'seo' => array( 'title' => 'T' ) ), array( 'dry_run' => true, 'expected_modified_gmt' => '', 'text_diff' => false ) ), $dry );
+		$this->assertSame( array( 'dry_run' => false, 'expected_modified_gmt' => '2099-01-01 00:00:00', 'text_diff' => true ), $real[2] );
+		$this->assertSame( array( 'reason' => 'dry_run' ), Cli_Double::$printed[0]['value'] );
+	}
+
+	public function test_update_content_input_errors(): void {
+		$this->assertStringContainsString( 'Nothing to change', self::run_cli( 'update_content', array( '42' ) ) );
+		$this->assertSame( '--terms must be a JSON object.', self::run_cli( 'update_content', array( '42' ), array( 'terms' => 'category=news' ) ) );
+		$this->assertStringContainsString( 'not both', self::run_cli( 'update_content', array( '42' ), array( 'content' => 'a', 'content-file' => 'b.html' ) ) );
+		$this->assertStringContainsString( 'Cannot read --content-file', self::run_cli( 'update_content', array( '42' ), array( 'content-file' => __DIR__ . '/fixtures/does-not-exist.html' ) ) );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
+	public function test_content_errors_carry_code_and_detail(): void {
+		WP_Mock::userFunction( 'wp_json_encode' )->andReturnUsing(
+			static function ( $value ) {
+				return json_encode( $value );
+			}
+		);
+		Service_Calls::$returns['Content_Update::rollback'] = array( new \WP_Error( 'asc_conflict', 'Changed since.', array( 'status' => 409, 'fields' => array( 'title' ) ) ) );
+		$this->assertSame( 'asc_conflict: Changed since. {"fields":["title"]}', self::run_cli( 'rollback_content', array( '42', 'snap' ), array( 'apply' => true ) ) );
+		$this->assertSame( array( 42, 'snap', false ), Service_Calls::args_of( 'Content_Update::rollback' )[0] );
+	}
+
+	public function test_trash_content_and_search_replace_map_flags(): void {
+		self::run_cli( 'trash_content', array( '42' ) );
+		self::run_cli( 'trash_content', array( '42' ), array( 'restore' => true, 'apply' => true ) );
+		$this->assertSame( array( array( 42, 'trash', true ), array( 42, 'restore', false ) ), Service_Calls::args_of( 'Content_Trash::run' ) );
+
+		self::run_cli( 'search_replace', array( 'http://old.example.com', 'https://example.com' ), array( 'fields' => 'content', 'case-insensitive' => true, 'after-id' => '10', 'plan-token' => 'TEST_FAKE_TOKEN', 'apply' => true ) );
+		$sr = Service_Calls::args_of( 'Search_Replace::run' )[0][0];
+		$this->assertSame( 'http://old.example.com', $sr['search'] );
+		$this->assertFalse( $sr['case_sensitive'] );
+		$this->assertSame( 10, $sr['after_id'] );
+		$this->assertSame( 20, $sr['limit'] );
+		$this->assertSame( 'TEST_FAKE_TOKEN', $sr['plan_token'] );
+		$this->assertFalse( $sr['dry_run'] );
+	}
+
+	public function test_redirect_commands_are_dry_runs_unless_apply(): void {
+		self::run_cli( 'redirect_create', array( '/old', '/new' ), array( 'status-code' => '302' ) );
+		self::run_cli( 'redirect_delete', array( '12' ), array( 'plugin' => 'rankmath', 'apply' => true ) );
+		$this->assertSame( array( 'source' => '/old', 'target' => '/new', 'status_code' => 302, 'plugin' => '', 'dry_run' => true ), Service_Calls::args_of( 'Redirects::create' )[0][0] );
+		$this->assertSame( array( 'id' => 12, 'plugin' => 'rankmath', 'dry_run' => false ), Service_Calls::args_of( 'Redirects::delete' )[0][0] );
+	}
+
+	public function test_terms_and_list_snapshots_tables(): void {
+		Service_Calls::$returns['Taxonomies::list_terms'] = array( array( 'taxonomy' => 'category', 'total' => 1, 'next_offset' => null, 'items' => array( array( 'id' => 3, 'name' => 'News', 'slug' => 'news', 'parent' => 0, 'count' => 4 ) ) ) );
+		self::run_cli( 'terms', array( 'category' ), array( 'search' => 'ne', 'hide_empty' => true ) );
+		$args = Service_Calls::args_of( 'Taxonomies::list_terms' )[0][0];
+		$this->assertSame( 'category', $args['taxonomy'] );
+		$this->assertTrue( $args['hide_empty'] );
+		$this->assertSame( -1, $args['parent'] );
+		$this->assertSame( 100, $args['limit'] );
+		$this->assertSame( 'taxonomy=category total=1 next_offset=-', Cli_Double::$logs[0] );
+
+		Service_Calls::$returns['Content_Update::snapshots'] = array(
+			array( 'post_id' => 42, 'snapshots' => array() ),
+			array( 'post_id' => 42, 'snapshots' => array( array( 'snapshot_id' => 's1', 'created_gmt' => 'x', 'user_id' => 1, 'state' => 'available', 'fields' => array( 'title', 'content' ) ) ) ),
+		);
+		self::run_cli( 'list_snapshots', array( '42' ) );
+		$this->assertSame( 'No snapshots for post 42.', Cli_Double::$logs[1] );
+		self::run_cli( 'list_snapshots', array( '42' ), array( 'format' => 'csv' ) );
+		$this->assertSame( 'title,content', end( Cli_Double::$items )['items'][0]['fields'] );
+	}
+
+	public function test_resolve_url_exits_1_when_nothing_matches(): void {
+		WP_Mock::userFunction( 'wp_list_pluck' )->andReturn( array() );
+		Service_Calls::$returns['URL_Resolver::resolve'] = array( array( 'found' => false, 'reason' => 'not_found' ) );
+		$this->assertSame( 'halt', self::run_cli( 'resolve_url', array( '/missing/' ) ) );
+		$this->assertSame( array( 'field' => 'found', 'value' => 'no' ), Cli_Double::$items[0]['items'][0] );
+	}
+
+	public function test_redirects_export_maps_paging(): void {
+		Service_Calls::$returns['Diagnostics::redirects'] = array( array( 'plugin_detected' => 'none', 'total' => null, 'next_after_id' => null, 'redirects' => array() ) );
+		self::run_cli( 'redirects', array(), array( 'after_id' => '0', 'limit' => '10' ) );
+		$this->assertSame( array( 'limit' => 10, 'offset' => 0, 'after_id' => 0 ), Service_Calls::args_of( 'Diagnostics::redirects' )[0][0] );
+		$this->assertSame( 'plugin_detected=none total=not counted next_after_id=none', Cli_Double::$logs[0] );
+	}
+}

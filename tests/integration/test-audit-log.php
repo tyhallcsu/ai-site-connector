@@ -260,3 +260,41 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'audit log: only the ip_hash is stored unless the site opts in to raw IPs (SEC-29)',
+	function () {
+		global $wpdb;
+		$table  = AI_Site_Connector_Audit_Log::table_name();
+		$had    = isset( $_SERVER['REMOTE_ADDR'] );
+		$prev   = $had ? $_SERVER['REMOTE_ADDR'] : null;
+		$latest = static function ( $action ) use ( $wpdb, $table ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			return $wpdb->get_row( $wpdb->prepare( "SELECT ip, ip_hash FROM {$table} WHERE action = %s ORDER BY id DESC LIMIT 1", $action ) );
+		};
+		try {
+			$_SERVER['REMOTE_ADDR'] = '203.0.113.9';
+			AI_Site_Connector_Audit_Log::record( 'asc_it_rawip_default', array( 'message' => 'x' ) );
+			$row = $latest( 'asc_it_rawip_default' );
+			asc_assert_same( '', $row->ip, 'raw IP stored by default' );
+			asc_assert_same( AI_Site_Connector_Audit_Log::hash_ip( '203.0.113.9' ), $row->ip_hash, 'ip_hash missing' );
+
+			asc_it_with_filter(
+				'ai_site_connector_store_raw_ip',
+				'__return_true',
+				function () {
+					AI_Site_Connector_Audit_Log::record( 'asc_it_rawip_optin', array( 'message' => 'x' ) );
+				}
+			);
+			asc_assert_same( '203.0.113.9', $latest( 'asc_it_rawip_optin' )->ip, 'opt-in raw IP not stored' );
+		} finally {
+			if ( $had ) {
+				$_SERVER['REMOTE_ADDR'] = $prev;
+			} else {
+				unset( $_SERVER['REMOTE_ADDR'] );
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DELETE FROM {$table} WHERE action LIKE 'asc\\_it\\_rawip\\_%'" );
+		}
+	}
+);

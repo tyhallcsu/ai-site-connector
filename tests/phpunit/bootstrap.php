@@ -14,7 +14,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', __DIR__ . '/' );
 }
 if ( ! defined( 'AI_SITE_CONNECTOR_VERSION' ) ) {
-	define( 'AI_SITE_CONNECTOR_VERSION', '0.9.0' );
+	// QA-31: track the shipped plugin version, never a hard-coded copy.
+	$asc_plugin_main = (string) file_get_contents( dirname( __DIR__, 2 ) . '/ai-site-connector.php' );
+	if ( ! preg_match( "/define\\(\\s*'AI_SITE_CONNECTOR_VERSION',\\s*'([^']+)'\\s*\\)/", $asc_plugin_main, $asc_version_match ) ) {
+		fwrite( STDERR, "Could not read AI_SITE_CONNECTOR_VERSION from ai-site-connector.php.\n" );
+		exit( 1 );
+	}
+	define( 'AI_SITE_CONNECTOR_VERSION', $asc_version_match[1] );
+	unset( $asc_plugin_main, $asc_version_match );
 }
 if ( ! defined( 'AI_SITE_CONNECTOR_REST_NAMESPACE' ) ) {
 	define( 'AI_SITE_CONNECTOR_REST_NAMESPACE', 'ai-site-connector/v1' );

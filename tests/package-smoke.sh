@@ -111,15 +111,35 @@ if [ "$MARK_BYTES" -gt 20480 ]; then
 	exit 1
 fi
 
-VERSION="$(
-	grep -E '^[[:space:]]*\*[[:space:]]*Version:' "$ROOT_DIR/ai-site-connector.php" \
-		| head -1 \
-		| sed -E 's/.*Version:[[:space:]]*//' \
-		| tr -d '[:space:]'
-)"
-
-if ! grep -q "Stable tag: ${VERSION}" "$ROOT_DIR/readme.txt"; then
-	echo "readme.txt Stable tag does not match plugin version ${VERSION}." >&2
+# QA-35: assert on what ships. Every version field is read from the ZIP,
+# then compared with the version this tree (or the caller) asked for.
+# Here-strings, not pipes: grep -q closing early would SIGPIPE unzip and
+# trip pipefail.
+header_version() {
+	sed -nE 's/^[[:space:]]*\*[[:space:]]*Version:[[:space:]]*([^[:space:]]+).*/\1/p' <<< "$1" | head -n 1
+}
+ZIP_MAIN="$(unzip -p "$ZIP_PATH" ai-site-connector/ai-site-connector.php)"
+ZIP_README="$(unzip -p "$ZIP_PATH" ai-site-connector/readme.txt)"
+VERSION="$(header_version "$ZIP_MAIN")"
+if [ -z "$VERSION" ]; then
+	echo "Release ZIP main file has no plugin header Version." >&2
+	exit 1
+fi
+EXPECTED_VERSION="${1:-}"
+if [ -z "$EXPECTED_VERSION" ]; then
+	EXPECTED_VERSION="$(header_version "$(cat "$ROOT_DIR/ai-site-connector.php")")"
+fi
+if [ "$VERSION" != "$EXPECTED_VERSION" ]; then
+	echo "Release ZIP header Version is ${VERSION}; expected ${EXPECTED_VERSION}." >&2
+	exit 1
+fi
+ZIP_CONSTANT="$(sed -nE "s/.*define\([[:space:]]*'AI_SITE_CONNECTOR_VERSION',[[:space:]]*'([^']+)'.*/\1/p" <<< "$ZIP_MAIN" | head -n 1)"
+if [ "$ZIP_CONSTANT" != "$VERSION" ]; then
+	echo "Release ZIP AI_SITE_CONNECTOR_VERSION is '${ZIP_CONSTANT}'; header Version is ${VERSION}." >&2
+	exit 1
+fi
+if ! grep -qx "Stable tag: ${VERSION}" <<< "$ZIP_README"; then
+	echo "Release ZIP readme.txt Stable tag does not match plugin version ${VERSION}." >&2
 	exit 1
 fi
 

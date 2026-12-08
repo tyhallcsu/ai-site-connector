@@ -288,7 +288,7 @@ class AI_Site_Connector_Media {
 		);
 
 		if ( isset( $sideloaded['error'] ) ) {
-			@unlink( $tmp );
+			wp_delete_file( $tmp );
 			return new WP_Error( 'rest_upload_rejected', (string) $sideloaded['error'], array( 'status' => 415 ) );
 		}
 
@@ -303,7 +303,7 @@ class AI_Site_Connector_Media {
 
 		$attachment_id = wp_insert_attachment( $attachment, (string) $sideloaded['file'], (int) $args['post_id'], true );
 		if ( is_wp_error( $attachment_id ) ) {
-			@unlink( (string) $sideloaded['file'] );
+			wp_delete_file( (string) $sideloaded['file'] );
 			return $attachment_id;
 		}
 

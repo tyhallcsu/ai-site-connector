@@ -107,7 +107,7 @@ class AI_Site_Connector_Connection_Pack_Token {
 			$wpdb->esc_like( '_transient_' . self::TRANSIENT_PRE ) . '%',
 			$wpdb->esc_like( '_transient_timeout_' . self::TRANSIENT_PRE ) . '%',
 		);
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of our own rows.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Bulk cleanup of our own rows; $patterns holds exactly four values.
 		$deleted = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $patterns ) );
 		if ( is_multisite() && ! empty( $wpdb->sitemeta ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk cleanup of our own rows.

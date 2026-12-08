@@ -112,6 +112,7 @@ class AI_Site_Connector_Audit_Log {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- Maintenance query, no caching.
 			$batch = $wpdb->query(
 				$wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is self::table_name().
 					"DELETE FROM {$table} WHERE id < %d AND created_at < %s ORDER BY id ASC LIMIT 5000",
 					(int) $floor_id,
 					$cutoff
@@ -516,7 +517,7 @@ class AI_Site_Connector_Audit_Log {
 		$prepare[] = $offset;
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$sql = "SELECT * FROM {$table} WHERE {$where_sql} ORDER BY id DESC LIMIT %d OFFSET %d";
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $where_sql holds only fixed placeholder clauses from build_filter_where().
 		return $wpdb->get_results( $wpdb->prepare( $sql, $prepare ) );
 	}
 
@@ -531,10 +532,10 @@ class AI_Site_Connector_Audit_Log {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$sql = "SELECT COUNT(*) FROM {$table} WHERE {$where_sql}";
 		if ( ! empty( $prepare ) ) {
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $where_sql holds only fixed placeholder clauses from build_filter_where().
 			return (int) $wpdb->get_var( $wpdb->prepare( $sql, $prepare ) );
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery -- No filters: $where_sql is the literal 1=1.
 		return (int) $wpdb->get_var( $sql );
 	}
 
@@ -614,7 +615,7 @@ class AI_Site_Connector_Audit_Log {
 	 */
 	public static function export_csv( $filters = array() ) {
 		$rows = self::recent( 500, $filters );
-		$fh   = fopen( 'php://temp', 'r+' );
+		$fh   = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- In-memory CSV buffer, not a filesystem write.
 		if ( false === $fh ) {
 			return '';
 		}
@@ -645,7 +646,7 @@ class AI_Site_Connector_Audit_Log {
 		}
 		rewind( $fh );
 		$csv = stream_get_contents( $fh );
-		fclose( $fh );
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes the php://temp buffer above.
 		return is_string( $csv ) ? $csv : '';
 	}
 
@@ -815,8 +816,8 @@ class AI_Site_Connector_Audit_Log {
 		$table  = self::table_name();
 		$limit  = max( 1, min( 5000, (int) $limit ) );
 		$cutoff = gmdate( 'Y-m-d H:i:s', (int) $cutoff_unix_timestamp );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return $wpdb->get_results(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is self::table_name().
 			$wpdb->prepare( "SELECT * FROM {$table} WHERE created_at >= %s ORDER BY id DESC LIMIT %d", $cutoff, $limit )
 		);
 	}

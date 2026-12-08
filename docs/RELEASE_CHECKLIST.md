@@ -17,10 +17,17 @@ On a branch from current `main`:
       (no `v` prefix — the workflow matches this exact form) and start a new
       empty `## [Unreleased]`.
 - [ ] `bin/check-version.sh --release --expect X.Y.Z` passes.
-- [ ] Local gates (see `handoff.md` for the disposable MySQL container):
-  - `composer test` (must report `OK (N tests…)`, N ≥ 1)
-  - `composer lint`, `composer phpcs`, `tests/security-grep.sh`
-  - `tests/package-smoke.sh`
+- [ ] `bin/ci-local.sh` passes. It runs every CI job that needs no
+      database or Docker (composer validate/audit, lint, PHPCS, PHPStan,
+      PHPUnit, coverage floors, structure checks, MCP bridge test and audit,
+      security grep, package smoke) and prints a PASS/FAIL/SKIP table.
+      A SKIP row (no pcov, npm or PyYAML; `--offline`) did not run: run it
+      elsewhere or note it in the PR. `--list` shows the gates, `--only NAME`
+      reruns one, `--keep-going` runs all after a failure. Logs are in
+      `.tmp/ci-local/`. `tests/ci/test_ci_local.py` fails if a new CI job has
+      no local gate.
+- [ ] Service-backed gates `bin/ci-local.sh` does not cover (see `handoff.md`
+      for the disposable MySQL container):
   - `tests/runtime-smoke.sh` (includes the `tests/integration` suite)
   - `tests/zip-upgrade-smoke.sh "$(bin/build-release-zip.sh | tail -n1)"`
     — clean install of the ZIP, then upgrade from the previous release ZIP.

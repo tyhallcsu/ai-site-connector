@@ -19,7 +19,7 @@ Run through these on a fresh WordPress install (single-site and multisite) befor
 
 - [ ] Tools → AI Site Connector loads for `manage_options` users.
 - [ ] Loads with HTTP 403 / `wp_die` for non-admins.
-- [ ] All four tabs render (Overview, Setup Wizard, Credentials, Audit Log, Docs).
+- [ ] Every tab renders: Get Started (until onboarding is finished), Overview, Setup Wizard, Credentials, Connection Test, Permissions, Audit Log, API Explorer, Diagnostics, Export, Docs.
 - [ ] Status cards correctly identify HTTPS / REST / App-Pwd availability.
 
 ## User wizard
@@ -78,5 +78,5 @@ Run through these on a fresh WordPress install (single-site and multisite) befor
 ## Negative paths
 
 - [ ] Forms reject missing/invalid nonces (`check_admin_referer` fires).
-- [ ] Application Password creation refuses over plain HTTP unless `WP_DEBUG` or `AI_SITE_CONNECTOR_ALLOW_HTTP`.
+- [ ] Application Password creation refuses over plain HTTP unless `AI_SITE_CONNECTOR_ALLOW_HTTP` is `true` (`WP_DEBUG` does not relax it).
 - [ ] All inputs round-trip through `sanitize_*` / `esc_*` (spot-check with `'<script>'`).

@@ -27,6 +27,42 @@ This document explains the security posture of the AI Site Connector plugin and 
 - WAF / Cloudflare misconfiguration that strips `Authorization` headers. The plugin reports symptoms but cannot fix the upstream config.
 - A leaked Application Password — the plugin makes revoke easy but cannot retroactively un-leak.
 
+## Route scope semantics
+
+Per-password scopes, expiry and IP allowlists are extras this plugin stores for an Application Password. What they do and do not mean:
+
+- **Scopes are a REST route allowlist**, each entry a method plus a route. A trailing `*` matches that path and everything below it. They narrow which requests a password may make; they never grant a capability, and they do not replace tool permissions or read-only mode.
+- **No scopes means no restriction.** The password can call whatever its user can.
+- **They cover plugin and core REST routes**, including the internal requests MCP tools make, so an MCP password needs the scopes of the routes its tools call (the “MCP (all tools)” preset).
+- **They do not restrict what a route does.** A password allowed to update posts can change any field that route accepts on any post the user may edit.
+- **XML-RPC has no REST route.** A scoped password is refused there unless one of its scopes is a bare `/*` (method `*` or `POST`). A password without scopes works over XML-RPC with the user's full capabilities, where tool permissions do not apply.
+- **WP-CLI is not scoped.** Anyone with shell access to the site is already trusted.
+- **Only while the plugin is active.** WordPress core knows nothing about these extras, so deactivating the plugin leaves every Application Password valid and unrestricted. Revoke passwords when removing access.
+
+## XML-RPC
+
+Core accepts Application Passwords over XML-RPC. At sign-in the plugin enforces expiry, scopes (as above), the IP allowlist and, for AI credentials, the disable switch and read-only mode. It does not filter individual XML-RPC methods, apply tool permissions or rate-limit XML-RPC calls. Sites that do not need XML-RPC should disable it at the host or with a security plugin.
+
+## Multisite
+
+- Application Passwords, and their scopes, expiry and IP allowlist, belong to the **user** and are network-wide. The same password signs in on every site of the network the user can access.
+- Tool permissions, read-only mode and the disable switch are **per site**. Disabling the connector on one site does not disable it on another.
+- Scopes, expiry and IP allowlists are enforced only on sites where the plugin is active. With per-site activation, the same password is unrestricted by this plugin on a site that does not run it. Network-activate the plugin, or keep AI users members of one site.
+- A super admin's password carries super admin authority on every site. Use a dedicated AI user that is not a super admin.
+
+## Outbound requests and redirects
+
+The URL guard covers the two places where a user-influenced URL is fetched: media sideload and the audit-log webhook. It refuses non-HTTP(S) schemes and private, loopback, link-local and reserved addresses, checks every redirect hop of a download (webhook delivery does not follow redirects), and pins the connection to the checked IP.
+
+It does **not**:
+
+- block public addresses, including this server's own public IP, or restrict ports;
+- apply to hosts an operator allows through `ai_site_connector_url_guard_allow_host` (those are not checked or pinned);
+- keep DNS-rebinding protection if `ai_site_connector_url_guard_pinning_unavailable` is used to send unpinned requests;
+- cover other outbound traffic: the plugin's updater, Cloudflare purge and self-checks, or requests made by WordPress core, themes and other plugins (for example embeds of URLs that an agent wrote into content).
+
+**Redirect rules** are a different thing. A caller with `manage_redirects` (default off) and `manage_options` may point a path on this site at **any** absolute `http(s)` URL, including another domain. Protected paths (the site root, `wp-admin`, `wp-login.php`, REST, XML-RPC and cron) cannot be redirected, but an external target is an intentional feature: review redirects an agent creates.
+
 ## Capability-to-endpoint matrix
 
 | Endpoint                            | Required capability   | Method |

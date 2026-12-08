@@ -59,6 +59,9 @@ class Review231R2Test extends TestCase {
 			}
 		);
 		$m   = new \ReflectionMethod( 'AI_Site_Connector_MCP_Read_Tools', 'list_block_parts' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
 		$out = $m->invoke( null, array( 'type' => 'wp_block', 'include_content' => true ) );
 		$this->assertNotContains( 501, array_column( $out['items'], 'id' ), 'another author\'s private wp_block leaked: ' . json_encode( $out['items'] ) );
 	}

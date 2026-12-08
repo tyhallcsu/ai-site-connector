@@ -45,6 +45,9 @@ namespace AISiteConnector\Tests {
 			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 5 );
 			WP_Mock::userFunction( 'get_post_types' )->andReturn( array( 'post' => 'post' ) );
 			$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Read_Tools', 'list_users' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$m->setAccessible( true );
+			}
 			$m->invoke( null, array( 'search' => 'adm' ) );
 			$args = \WP_User_Query::$last;
 			$this->assertIsArray( $args );

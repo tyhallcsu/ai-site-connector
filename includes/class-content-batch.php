@@ -1,0 +1,284 @@
+<?php
+/**
+ * Batch content updates (FEAT-25): review N update_content dry runs in one
+ * call, then apply all of them with one plan_token, or none.
+ *
+ * Safety model ("all or report"):
+ *  - Dry-run by default. The dry run validates every item through
+ *    AI_Site_Connector_Content_Update and returns each diff. A plan_token
+ *    is returned only when every item is valid.
+ *  - A real run (dry_run=false) needs that plan_token; it binds the run to
+ *    the same user, items and post versions, so anything edited since the
+ *    review is refused (409 asc_plan_changed).
+ *  - Every item is validated again before the first write; if any fails,
+ *    nothing is written and each item's reason is reported.
+ *  - Items are applied in order, each with its own snapshot. If one fails,
+ *    the items already applied in this call are rolled back (newest first)
+ *    and the response says which were restored.
+ *
+ * @package AI_Site_Connector
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class AI_Site_Connector_Content_Batch {
+
+	const MAX_ITEMS = 50;
+
+	/**
+	 * Validate and (optionally) apply a batch of content updates.
+	 *
+	 * @param array $args {
+	 *     @type array  $items      List of { post_id, changes, expected_modified_gmt? }.
+	 *     @type bool   $dry_run    Default true.
+	 *     @type string $plan_token From the dry run; required to apply.
+	 *     @type bool   $text_diff  Dry runs: add a unified diff of each content change.
+	 * }
+	 * @return array|WP_Error
+	 */
+	public static function run( array $args ) {
+		$dry_run = rest_sanitize_boolean( isset( $args['dry_run'] ) ? $args['dry_run'] : true );
+		$items   = self::normalise( isset( $args['items'] ) ? $args['items'] : null );
+		if ( is_wp_error( $items ) ) {
+			return $items;
+		}
+
+		// Validate every item (a dry run of each) before anything is written.
+		$rows     = array();
+		$versions = array();
+		$reviewed = array();
+		$valid    = 0;
+		$no_op    = 0;
+		foreach ( $items as $item ) {
+			$res = AI_Site_Connector_Content_Update::update(
+				$item['post_id'],
+				$item['changes'],
+				array(
+					'dry_run'               => true,
+					'expected_modified_gmt' => $item['expected_modified_gmt'],
+					'text_diff'             => $dry_run && ! empty( $args['text_diff'] ),
+				)
+			);
+			$ok         = ! is_wp_error( $res );
+			$versions[] = $ok ? (string) get_post_field( 'post_modified_gmt', $item['post_id'], 'raw' ) : '';
+			// The before/after values reviewed (modified_gmt alone has one-second resolution).
+			// The optional text_diff is presentation only (dry runs add it, the
+			// re-validation does not), so leave it out of the hash.
+			$hashed = $ok ? $res['diff'] : array();
+			if ( isset( $hashed['content'] ) && is_array( $hashed['content'] ) ) {
+				unset( $hashed['content']['text_diff'] );
+			}
+			// Publishing a scheduled post without date_gmt publishes "now":
+			// the planned date is the clock at plan time, so it differs on the
+			// real run. Bind the reviewed intent (publish now), not the second.
+			if ( isset( $hashed['date_gmt'] ) && is_array( $hashed['date_gmt'] ) && ! array_key_exists( 'date_gmt', $item['changes'] ) ) {
+				$hashed['date_gmt']['after'] = 'now';
+			}
+			$reviewed[] = $ok ? hash( 'sha256', (string) wp_json_encode( $hashed ) ) : '';
+			$rows[]     = self::row( $item, $res );
+			$valid     += $ok ? 1 : 0;
+			$no_op     += $ok && 'no_op' === $res['reason'] ? 1 : 0;
+		}
+
+		$result = array(
+			'dry_run'    => $dry_run,
+			'applied'    => false,
+			'count'      => count( $items ),
+			'valid'      => $valid,
+			'items'      => $rows,
+			'plan_token' => '',
+			'reason'     => '',
+		);
+		if ( $valid < count( $items ) ) {
+			// All or report: one invalid item blocks the whole batch.
+			$result['reason'] = 'invalid_items';
+			return $result;
+		}
+		if ( count( $items ) === $no_op ) {
+			$result['reason'] = 'no_op';
+			return $result;
+		}
+		$token = self::token( $items, $versions, $reviewed );
+		if ( $dry_run ) {
+			$result['plan_token'] = $token;
+			$result['reason']     = 'dry_run';
+			return $result;
+		}
+
+		$given = isset( $args['plan_token'] ) ? (string) $args['plan_token'] : '';
+		if ( '' === $given ) {
+			return self::error( 'asc_plan_token_required', 'Run a dry run first and pass its plan_token with dry_run=false.', 400 );
+		}
+		if ( ! hash_equals( $token, $given ) ) {
+			return self::error( 'asc_plan_changed', 'The items or the posts changed since the dry run. Run the dry run again and review it.', 409 );
+		}
+		$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT );
+		if ( is_wp_error( $gate ) ) {
+			return $gate;
+		}
+		foreach ( $items as $item ) {
+			if ( isset( $item['changes']['seo'] ) ) {
+				$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPDATE_SEO );
+				if ( is_wp_error( $gate ) ) {
+					return $gate;
+				}
+				break;
+			}
+		}
+
+		$applied = array(); // Index => snapshot_id, in apply order.
+		$failed  = null;
+		foreach ( $items as $i => $item ) {
+			$res        = AI_Site_Connector_Content_Update::update(
+				$item['post_id'],
+				$item['changes'],
+				array(
+					'dry_run'               => false,
+					'expected_modified_gmt' => $versions[ $i ],
+				)
+			);
+			$rows[ $i ] = self::row( $item, $res );
+			if ( ! is_wp_error( $res ) && ( ! empty( $res['applied'] ) || 'no_op' === $res['reason'] ) ) {
+				if ( ! empty( $res['applied'] ) ) {
+					$applied[ $i ] = (string) $res['snapshot_id'];
+				}
+				continue;
+			}
+			$failed = $i;
+			break;
+		}
+
+		$result['items'] = $rows;
+		if ( null === $failed ) {
+			$result['applied'] = true;
+			$result['changed'] = count( $applied );
+			$result['reason']  = 'ok';
+			self::audit( sprintf( 'Batch update applied to %d post(s); each has its own snapshot.', count( $applied ) ) );
+			return $result;
+		}
+
+		// Undo this call's earlier writes, newest first.
+		$incomplete = array();
+		foreach ( array_reverse( $applied, true ) as $i => $snapshot_id ) {
+			$undo = AI_Site_Connector_Content_Update::rollback( $items[ $i ]['post_id'], $snapshot_id, false );
+			$done = ! is_wp_error( $undo ) && ! empty( $undo['applied'] );
+			$result['items'][ $i ]['rolled_back'] = $done;
+			if ( ! $done ) {
+				$result['items'][ $i ]['rollback_error'] = is_wp_error( $undo ) ? $undo->get_error_code() : (string) $undo['reason'];
+				$incomplete[]                            = $items[ $i ]['post_id'];
+			}
+		}
+		$count = count( $items );
+		for ( $i = $failed + 1; $i < $count; $i++ ) {
+			$result['items'][ $i ]['status'] = 'not_attempted';
+		}
+		$result['failed_index'] = $failed;
+		$result['reason']       = $incomplete ? 'failed_rollback_incomplete' : 'failed_rolled_back';
+		$result['changed']      = count( $incomplete );
+		self::audit(
+			$incomplete
+				? sprintf( 'Batch update failed at item %1$d; rollback incomplete for post(s) %2$s.', $failed, implode( ',', $incomplete ) )
+				: sprintf( 'Batch update failed at item %d; %d earlier item(s) rolled back.', $failed, count( $applied ) )
+		);
+		return $result;
+	}
+
+	/**
+	 * Validate the items list shape.
+	 *
+	 * @param mixed $items Raw items.
+	 * @return array|WP_Error List of { post_id, changes, expected_modified_gmt }.
+	 */
+	public static function normalise( $items ) {
+		if ( ! is_array( $items ) || ! $items || array_keys( $items ) !== range( 0, count( $items ) - 1 ) ) {
+			return self::error( 'asc_batch_items', 'items must be a non-empty list of { post_id, changes } objects.', 400 );
+		}
+		if ( count( $items ) > self::MAX_ITEMS ) {
+			return self::error( 'asc_batch_items', sprintf( 'At most %d items per batch.', self::MAX_ITEMS ), 400 );
+		}
+		$out  = array();
+		$seen = array();
+		foreach ( $items as $i => $item ) {
+			$post_id = is_array( $item ) && isset( $item['post_id'] ) && is_numeric( $item['post_id'] ) ? (int) $item['post_id'] : 0;
+			if ( $post_id <= 0 ) {
+				return self::error( 'asc_batch_items', sprintf( 'items[%d].post_id must be a positive integer.', $i ), 400 );
+			}
+			if ( ! isset( $item['changes'] ) || ! is_array( $item['changes'] ) || ! $item['changes'] ) {
+				return self::error( 'asc_batch_items', sprintf( 'items[%d].changes must be a non-empty object.', $i ), 400 );
+			}
+			if ( isset( $seen[ $post_id ] ) ) {
+				return self::error( 'asc_batch_items', sprintf( 'items[%1$d]: post %2$d appears more than once; merge its changes into one item.', $i, $post_id ), 400 );
+			}
+			$seen[ $post_id ] = true;
+			$out[]            = array(
+				'post_id'               => $post_id,
+				'changes'               => $item['changes'],
+				'expected_modified_gmt' => isset( $item['expected_modified_gmt'] ) && is_scalar( $item['expected_modified_gmt'] ) ? (string) $item['expected_modified_gmt'] : '',
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Binds a real run to the dry run: same user, items, post versions and
+	 * reviewed diffs.
+	 *
+	 * @param array    $items    Normalised items.
+	 * @param string[] $versions post_modified_gmt per item.
+	 * @param string[] $reviewed Hash of each item's dry-run diff.
+	 * @return string
+	 */
+	public static function token( array $items, array $versions, array $reviewed ) {
+		$data = wp_json_encode( array( get_current_user_id(), $items, $versions, $reviewed ) );
+		return hash_hmac( 'sha256', (string) $data, wp_salt( 'nonce' ) );
+	}
+
+	/**
+	 * Response row for one item: the update result, or its error.
+	 *
+	 * @param array          $item Normalised item.
+	 * @param array|WP_Error $res  Content update result.
+	 * @return array
+	 */
+	private static function row( array $item, $res ) {
+		if ( is_wp_error( $res ) ) {
+			$data = $res->get_error_data();
+			return array(
+				'post_id' => $item['post_id'],
+				'status'  => 'error',
+				'error'   => array(
+					'code'    => $res->get_error_code(),
+					'message' => $res->get_error_message(),
+					'status'  => is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 400,
+				),
+			);
+		}
+		$row = $res;
+		if ( ! empty( $res['applied'] ) ) {
+			$row['status'] = 'applied';
+		} elseif ( 'no_op' === $res['reason'] || 'dry_run' === $res['reason'] ) {
+			$row['status'] = 'ok';
+		} else {
+			$row['status'] = 'error';
+		}
+		return $row;
+	}
+
+	private static function audit( $message ) {
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'content_batch_update',
+				array(
+					'tool'    => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+					'message' => $message,
+				)
+			);
+		}
+	}
+
+	private static function error( $code, $message, $status ) {
+		return new WP_Error( $code, $message, array( 'status' => $status ) );
+	}
+}

@@ -1417,7 +1417,9 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	private static function render_wizard() {
-		$roles = AI_Site_Connector_User_Manager::allowed_roles();
+		$roles         = AI_Site_Connector_User_Manager::allowed_roles();
+		$suggested     = AI_Site_Connector_User_Manager::suggest_username( 'ai-agent' );
+		$email_example = AI_Site_Connector_User_Manager::suggest_email( $suggested, (string) get_option( 'admin_email', '' ) );
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
@@ -1427,9 +1429,23 @@ class AI_Site_Connector_Admin_Page {
 				<input type="hidden" name="action" value="ai_site_connector_create_user" />
 				<table class="form-table">
 					<tr><th><label for="ai_username"><?php esc_html_e( 'Username', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="ai_username" name="ai_username" value="ai-agent" class="regular-text" required /></td></tr>
+						<td>
+							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $suggested ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help" />
+							<p class="description" id="ai_username_help"><?php esc_html_e( 'Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ); ?></p>
+						</td></tr>
 					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>
-						<td><input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required placeholder="ai-agent@<?php echo esc_attr( wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" /></td></tr>
+						<td>
+							<input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" />
+							<p class="description" id="ai_email_help">
+								<?php esc_html_e( 'Required: WordPress gives every user a unique email. It receives the expiry reminders for this user\'s Application Passwords and any password-reset email, so use an inbox you read.', 'ai-site-connector' ); ?>
+								<?php if ( '' !== $email_example ) : ?>
+									<?php
+									/* translators: %s: example email address. */
+									echo esc_html( sprintf( __( 'A tagged copy of your own address, such as %s, usually works.', 'ai-site-connector' ), $email_example ) );
+									?>
+								<?php endif; ?>
+							</p>
+						</td></tr>
 					<tr><th><label for="ai_display"><?php esc_html_e( 'Display name', 'ai-site-connector' ); ?></label></th>
 						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" /></td></tr>
 					<tr><th><label for="ai_role"><?php esc_html_e( 'Role', 'ai-site-connector' ); ?></label></th>

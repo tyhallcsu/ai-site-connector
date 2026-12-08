@@ -176,6 +176,37 @@ class AdminPageTest extends TestCase {
 		$this->assertSame( $expected, $without );
 	}
 
+	/**
+	 * UX-27: an unknown or hidden ?tab= renders Overview with Overview
+	 * highlighted; Get Started only while onboarding is open.
+	 */
+	public function test_resolve_tab_normalises_against_the_nav(): void {
+		$open   = \AI_Site_Connector_Admin_Page::nav_groups( true );
+		$closed = \AI_Site_Connector_Admin_Page::nav_groups( false );
+		$this->assertSame( 'audit', \AI_Site_Connector_Admin_Page::resolve_tab( 'audit', $closed ) );
+		$this->assertSame( 'docs', \AI_Site_Connector_Admin_Page::resolve_tab( 'docs', $closed ) );
+		$this->assertSame( 'overview', \AI_Site_Connector_Admin_Page::resolve_tab( 'no-such-tab', $closed ) );
+		$this->assertSame( 'overview', \AI_Site_Connector_Admin_Page::resolve_tab( '', $closed ) );
+		$this->assertSame( 'overview', \AI_Site_Connector_Admin_Page::resolve_tab( 'onboarding', $closed ) );
+		$this->assertSame( 'onboarding', \AI_Site_Connector_Admin_Page::resolve_tab( 'onboarding', $open ) );
+	}
+
+	/**
+	 * UX-20: warning and info keep their type, notices are dismissible,
+	 * and one carrying a new password is not.
+	 */
+	public function test_flash_notice_classes(): void {
+		$this->assertSame( 'notice notice-success is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'success' ) );
+		$this->assertSame( 'notice notice-warning is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'warning' ) );
+		$this->assertSame( 'notice notice-info is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'info' ) );
+		$this->assertSame( 'notice notice-error is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'error' ) );
+		$this->assertSame( 'notice notice-error is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'bogus' ) );
+		$this->assertSame( 'notice notice-warning is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'warning', array( 'cache_report' => array( 'purged' => array() ) ) ) );
+		$this->assertSame( 'notice notice-success', \AI_Site_Connector_Admin_Page::notice_classes( 'success', array( 'connection_pack' => array( 'username' => 'ai-agent' ) ) ) );
+		$this->assertSame( 'notice notice-success', \AI_Site_Connector_Admin_Page::notice_classes( 'success', array( 'download_url' => 'https://example.com/x' ) ) );
+		$this->assertSame( 'notice notice-success is-dismissible', \AI_Site_Connector_Admin_Page::notice_classes( 'success', array( 'download_url' => null ) ) );
+	}
+
 	public function test_expiry_blank_is_null(): void {
 		$this->assertNull( \AI_Site_Connector_Admin_Page::parse_expires_input( '  ', new \DateTimeZone( 'UTC' ) ) );
 	}

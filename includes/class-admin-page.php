@@ -162,7 +162,7 @@ class AI_Site_Connector_Admin_Page {
 	 * clear.
 	 *
 	 * @param string $msg   Message.
-	 * @param string $type  'success' or 'error'.
+	 * @param string $type  'success', 'warning', 'info' or 'error' (UX-20).
 	 * @param array  $extra Extra render data.
 	 */
 	private static function flash( $msg, $type = 'success', $extra = array() ) {
@@ -186,6 +186,25 @@ class AI_Site_Connector_Admin_Page {
 			}
 		}
 		set_transient( self::FLASH_OPTION . '_' . get_current_user_id(), $data, 60 );
+	}
+
+	/**
+	 * CSS classes for a flash notice (UX-20): success, warning and info keep
+	 * their own colour, anything else is an error. Notices are dismissible,
+	 * except one that carries a new password or its download link, which
+	 * must stay on screen until the admin has copied it.
+	 *
+	 * @param string $type   Flash type.
+	 * @param array  $extra  Flash extras.
+	 * @return string
+	 */
+	public static function notice_classes( $type, array $extra = array() ) {
+		$type    = in_array( $type, array( 'success', 'warning', 'info' ), true ) ? $type : 'error';
+		$classes = 'notice notice-' . $type;
+		if ( ! array_intersect( self::FLASH_SECRET_EXTRAS, array_keys( array_filter( $extra ) ) ) ) {
+			$classes .= ' is-dismissible';
+		}
+		return $classes;
 	}
 
 	/**
@@ -937,7 +956,11 @@ class AI_Site_Connector_Admin_Page {
 				$result['hint']
 			);
 		}
-		self::flash( $message, 'pass' === $result['status'] ? 'success' : 'error' );
+		$types = array(
+			'pass'    => 'success',
+			'skipped' => 'warning',
+		);
+		self::flash( $message, isset( $types[ $result['status'] ] ) ? $types[ $result['status'] ] : 'error' );
 		self::redirect_back( 'connection' );
 	}
 
@@ -971,6 +994,7 @@ class AI_Site_Connector_Admin_Page {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$flash = self::consume_flash();
 		$nav   = self::nav_groups( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() );
+		$tab   = self::resolve_tab( $tab, $nav );
 		?>
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
@@ -984,7 +1008,7 @@ class AI_Site_Connector_Admin_Page {
 			<hr class="wp-header-end">
 
 			<?php if ( $flash ) : ?>
-				<div class="notice notice-<?php echo esc_attr( in_array( $flash['type'], array( 'success', 'warning' ), true ) ? $flash['type'] : 'error' ); ?>">
+				<div class="<?php echo esc_attr( self::notice_classes( $flash['type'], $flash['extra'] ) ); ?>">
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
@@ -1063,6 +1087,25 @@ class AI_Site_Connector_Admin_Page {
 			?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * The tab to render (UX-27): the requested key when the nav shows it,
+	 * otherwise Overview. A stale bookmark (or Get Started once setup is
+	 * complete) then renders a tab that is also highlighted, rather than
+	 * Overview content under no active tab.
+	 *
+	 * @param string $requested Sanitized ?tab= value.
+	 * @param array  $nav       {@see nav_groups()} output.
+	 * @return string
+	 */
+	public static function resolve_tab( $requested, array $nav ) {
+		foreach ( $nav as $group ) {
+			if ( isset( $group['tabs'] ) && is_array( $group['tabs'] ) && array_key_exists( (string) $requested, $group['tabs'] ) ) {
+				return (string) $requested;
+			}
+		}
+		return 'overview';
 	}
 
 	/**

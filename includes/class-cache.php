@@ -318,7 +318,8 @@ class AI_Site_Connector_Cache {
 				count( $report['skipped'] ),
 				count( $report['warnings'] )
 			),
-			empty( $report['warnings'] ) ? 'success' : 'error',
+			// Partial purge: a warning, not a hard error (UX-20).
+			empty( $report['warnings'] ) ? 'success' : 'warning',
 			array( 'cache_report' => $report )
 		);
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'diagnostics' );

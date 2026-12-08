@@ -237,9 +237,38 @@ class AI_Site_Connector_Connection_Formats {
 	 * Scripting languages.
 	 * ------------------------------------------------------------------ */
 
+	/*
+	 * Values are quoted per language (UX-30): a login created outside the
+	 * wizard can contain ' or " (sanitize_user() without strict mode), and
+	 * concatenating it into a literal produced a broken or injectable
+	 * snippet.
+	 */
+
+	/**
+	 * POSIX shell single-quoted word: ' becomes '"'"'.
+	 *
+	 * @param string $value Raw value.
+	 * @return string
+	 */
+	public static function shell_quote( $value ) {
+		return "'" . str_replace( "'", "'\"'\"'", (string) $value ) . "'";
+	}
+
+	/**
+	 * A double-quoted string literal valid in both Python and JavaScript:
+	 * JSON string syntax, with non-ASCII and line separators escaped.
+	 *
+	 * @param string $value Raw value.
+	 * @return string
+	 */
+	public static function code_string( $value ) {
+		$out = wp_json_encode( (string) $value, JSON_UNESCAPED_SLASHES );
+		return is_string( $out ) ? $out : '""';
+	}
+
 	private static function curl_snippet( $rest_base, $user, $pass ) {
-		$code  = "curl -s -u '" . $user . ':' . $pass . "' \\\n";
-		$code .= "  '" . $rest_base . "wp/v2/users/me'";
+		$code  = 'curl -s -u ' . self::shell_quote( $user . ':' . $pass ) . " \\\n";
+		$code .= '  ' . self::shell_quote( $rest_base . 'wp/v2/users/me' );
 		return array(
 			'id'       => 'curl',
 			'label'    => __( 'curl', 'ai-site-connector' ),
@@ -253,8 +282,8 @@ class AI_Site_Connector_Connection_Formats {
 		$code  = "import requests\n";
 		$code .= "\n";
 		$code .= "r = requests.get(\n";
-		$code .= "    \"" . $rest_base . "wp/v2/users/me\",\n";
-		$code .= "    auth=(\"" . $user . "\", \"" . $pass . "\"),\n";
+		$code .= '    ' . self::code_string( $rest_base . 'wp/v2/users/me' ) . ",\n";
+		$code .= '    auth=(' . self::code_string( $user ) . ', ' . self::code_string( $pass ) . "),\n";
 		$code .= "    timeout=15,\n";
 		$code .= ")\n";
 		$code .= "r.raise_for_status()\n";
@@ -269,8 +298,8 @@ class AI_Site_Connector_Connection_Formats {
 	}
 
 	private static function node_snippet( $rest_base, $user, $pass ) {
-		$code  = "const auth = 'Basic ' + Buffer.from('" . $user . ":" . $pass . "').toString('base64');\n";
-		$code .= "const r = await fetch('" . $rest_base . "wp/v2/users/me', {\n";
+		$code  = "const auth = 'Basic ' + Buffer.from(" . self::code_string( $user . ':' . $pass ) . ").toString('base64');\n";
+		$code .= 'const r = await fetch(' . self::code_string( $rest_base . 'wp/v2/users/me' ) . ", {\n";
 		$code .= "  headers: { Authorization: auth },\n";
 		$code .= "});\n";
 		$code .= "console.log(r.status, await r.json());";

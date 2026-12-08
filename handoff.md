@@ -3,14 +3,15 @@
 <!-- autonomous-run:start -->
 ## Round 3 (started 2026-12-07 20:30 MST): 100 starred items, 13 lanes
 
-**Status 2026-12-07 23:38 MST**
-- **Merged (main CI green after each):** #225 dashboard roadmap, #226 updater, #228 audit digest + export, #229 webhooks.
-- **Landing queue (one at a time; review gate + CI, then main CI):** #231 mcp, #230 sec, #232 mcp2, #233 admin, #235 cli, #236 misc, #234 docs, #237 ci, then #227 lifecycle once its fix lane lands.
-- **In fix lanes:** #227 lifecycle (multisite flash-transient wipe; one new Plugin Check finding in uninstall.php). #230 sec needed two fixes (the purge cooldown survives a global object-cache flush; the 429 now sends a real Retry-After header); both are pushed and waiting for a fresh review.
-- **Smoke tests (A2):** `tests/runtime-smoke.sh` and `tests/zip-upgrade-smoke.sh` both pass locally against v0.16.1 (303 integration passed; upgrade v0.16.0 to v0.16.1).
-- **Release v0.17.0 (A3):** after the queue lands; tagging needs Tyler's yes.
-- **Landing tools:** `~/.cache/cli-subagents/briefs/asc3/` (`land.sh` loop, `prep.sh` merges main + regenerates the .pot, `queue.txt`, `land.log`). Lanes must regenerate `languages/ai-site-connector.pot` (CI checks it).
-- **Machine:** disk fell to 3-6 GB free and load to 330 from other sessions; reviews run with `SUBAGENT_MIN_FREE_GB=3`.
+**Status 2026-12-08 02:57 MST**
+- **Merged (13 of 13 lanes, main CI green after each):** #225 dashboard roadmap, #226 updater, #227 lifecycle/uninstall, #228 digest + export, #229 webhooks, #230 security, #231 MCP read tools, #232 batch/block/multisite tools, #233 admin UI + a11y CI, #234 docs + parity matrix, #235 WP-CLI commands + scope preset, #236 scanner/SEO/tests, #237 CI/QA. Also #238 (status) and #239 (ZIP budget 512 to 640 KiB, same precedent as #208).
+- **Review-proven defects fixed before merge:** purge cooldown wiped by a global object-cache flush; 429 without a real Retry-After header; multisite flash-transient wipe; status=future with a past date published at once; wp_list_users searched user_login for low-privilege callers; private/draft wp_block patterns leaked. CI-only findings fixed: Plugin Check (prepare() replacements, slow meta query, direct query), access preview missing new MCP tools, a11y login 404 (php -S argument order in runtime-smoke.sh).
+- **Running:** refactor lane `asc3-refactor` (QAL-10 split class-rest-controller.php, QAL-11 split class-admin-page.php), pure move with delegating wrappers; lands alone.
+- **Next:** v0.17.0 release prep after the refactor lands (CHANGELOG from the PR bodies' Changelog lines). Tagging needs Tyler's yes.
+- **Smoke tests (A2):** runtime + ZIP-upgrade smoke pass locally against v0.16.1.
+- **Private repo:** all 12 starred items landed; see that repo's HANDOFF.md.
+- **Landing tools:** `~/.cache/cli-subagents/briefs/asc3/` (`land.sh`, `prep.sh`, `queue.txt`, `land.log`); `asc-land/ready.sh` now reads the CI gate for the exact head SHA.
+- **Known tooling bug:** `subagent review` re-runs earlier proofs in the reviewer worktree after a fixer round and can report them "still failing" when they pass on the branch; a fresh review run gets past it.
 - **Still open (Tyler):** Q3 WP.org distribution, Q4 client-context source, Q6 old PR #178 commits, Q9 signing key / WP.org slug.
 
 ## Round 2 (started 2026-12-05 08:13 MST): next top 100 after v0.15.0

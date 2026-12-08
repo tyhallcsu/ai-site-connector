@@ -328,4 +328,20 @@ class UrlGuardFetchTest extends TestCase {
 	public function test_pinning_available_with_curl_and_no_proxy(): void {
 		$this->assertSame( '', \AI_Site_Connector_Url_Guard::pinning_unavailable_reason( 'https://cdn.example.com/a.png' ) );
 	}
+	public function test_request_checked_reinspects_when_approval_is_for_another_url(): void {
+		$this->script( array() );
+		$approved = \AI_Site_Connector_Url_Guard::inspect( 'https://93.184.216.34/hook' );
+		$this->assertIsArray( $approved );
+		$res = \AI_Site_Connector_Url_Guard::request_checked( 'POST', 'http://127.0.0.1/hook', $approved );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_url_internal', $res->get_error_code() );
+		$this->assertSame( array(), $this->calls, 'no request with a stale approval' );
+	}
+
+	public function test_request_checked_passes_guard_errors_through(): void {
+		$this->script( array() );
+		$err = new \WP_Error( 'asc_url_internal', 'TEST_FAKE' );
+		$this->assertSame( $err, \AI_Site_Connector_Url_Guard::request_checked( 'POST', 'https://93.184.216.34/hook', $err ) );
+		$this->assertSame( array(), $this->calls );
+	}
 }

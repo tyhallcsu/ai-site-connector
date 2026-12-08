@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: v0.14.0 review and roadmap",
-  "updated": "2026-12-06 23:02 MST",
-  "state": "v0.16.1 released 2026-12-06 (SEC-24 MCP (all tools) scope preset #222; Dependabot #212-#217; release PR #223, tag on 338a4fa). v0.16.0 released earlier the same day (#220). Checksums verified.",
+  "headline": "AI Site Connector: round 3 (100 starred items)",
+  "updated": "2026-12-07 23:38 MST",
+  "state": "Round 3: 4 of 13 lane PRs merged (#225, #226, #228, #229); the rest are landing one at a time.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -4946,6 +4946,11 @@
       "when": "2026-12-06",
       "what": "PR #208 merged (integrations: SEO fields, redirects create/delete, OAuth protected-resource metadata, Abilities API, multisite activation/uninstall) with review-gate override approved by Tyler; review proofs r1 r2 r4 r5 r6 pass in CI.",
       "evidence": "merge c725d83; main CI success"
+    },
+    {
+      "when": "2026-12-07",
+      "what": "Round 3: merged #225 (roadmap), #226 (updater), #228 (digest/export), #229 (webhooks); local runtime + ZIP-upgrade smoke pass on v0.16.1.",
+      "evidence": "gh pr view; main CI"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -4955,5 +4960,835 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 2
+  "round": 3,
+  "roadmap": [
+    {
+      "id": "A1",
+      "area": "Coordinator",
+      "lane": "asc3-dash",
+      "title": "Roadmap section on the dashboard",
+      "status": "merged",
+      "star": true,
+      "pr": 225
+    },
+    {
+      "id": "A2",
+      "area": "Coordinator",
+      "lane": "asc3-smoke",
+      "title": "Runtime + ZIP-upgrade smoke tests against v0.16.1 (both pass)",
+      "status": "merged",
+      "star": true
+    },
+    {
+      "id": "A3",
+      "area": "Coordinator",
+      "lane": "coordinator",
+      "title": "Release v0.17.0 (tag needs Tyler yes)",
+      "status": "needs-tyler",
+      "star": true
+    },
+    {
+      "id": "B1-B12",
+      "area": "Other repo (private)",
+      "lane": "av5-*",
+      "title": "12 starred items in a private repo, tracked in that repo's HANDOFF.md",
+      "status": "running",
+      "star": true
+    },
+    {
+      "id": "SEC-26",
+      "area": "Webhooks",
+      "lane": "asc3-webhook",
+      "title": "Mask webhook secret in admin form; keep on blank submit",
+      "status": "merged",
+      "star": true,
+      "pr": 229
+    },
+    {
+      "id": "SEC-27",
+      "area": "Webhooks",
+      "lane": "asc3-webhook",
+      "title": "Add timestamp + nonce to webhook HMAC to prevent replay",
+      "status": "merged",
+      "star": true,
+      "pr": 229
+    },
+    {
+      "id": "SEC2-13",
+      "area": "Webhooks",
+      "lane": "asc3-webhook",
+      "title": "Webhook delivery: cap response size and resolve DNS once per batch",
+      "status": "merged",
+      "star": true,
+      "pr": 229
+    },
+    {
+      "id": "SEC2-26",
+      "area": "Webhooks",
+      "lane": "asc3-webhook",
+      "title": "Tests: webhook Slack/Discord/Datadog payload shape and escaping",
+      "status": "merged",
+      "star": true,
+      "pr": 229
+    },
+    {
+      "id": "FEAT-22",
+      "area": "Webhooks",
+      "lane": "asc3-webhook",
+      "title": "Content-change webhook events (post published/updated/rolled back by AI)",
+      "status": "merged",
+      "star": true,
+      "pr": 229
+    },
+    {
+      "id": "UX-33",
+      "area": "Webhooks",
+      "lane": "asc3-webhook",
+      "title": "Webhook events fieldset lacks a legend; format select shows raw slugs",
+      "status": "merged",
+      "star": true,
+      "pr": 229
+    },
+    {
+      "id": "OPS-18",
+      "area": "Updater",
+      "lane": "asc3-updater",
+      "title": "Clear orphaned update_check cron + remote_release transient when updater file is absent",
+      "status": "merged",
+      "star": true,
+      "pr": 226
+    },
+    {
+      "id": "OPS-20",
+      "area": "Updater",
+      "lane": "asc3-updater",
+      "title": "Replace in-request wp_update_plugins() in handle_run_update",
+      "status": "merged",
+      "star": true,
+      "pr": 226
+    },
+    {
+      "id": "QA-24",
+      "area": "Updater",
+      "lane": "asc3-updater",
+      "title": "Updater: handle 429 and secondary rate limits; honor Retry-After for error TTL",
+      "status": "merged",
+      "star": true,
+      "pr": 226
+    },
+    {
+      "id": "QA-25",
+      "area": "Updater",
+      "lane": "asc3-updater",
+      "title": "Fix multibyte truncation and translator comment in updater messages",
+      "status": "merged",
+      "star": true,
+      "pr": 226
+    },
+    {
+      "id": "QA-26",
+      "area": "Updater",
+      "lane": "asc3-updater",
+      "title": "Stale defaults in build_plugin_info (tested '6.5')",
+      "status": "merged",
+      "star": true,
+      "pr": 226
+    },
+    {
+      "id": "QA-32",
+      "area": "Updater",
+      "lane": "asc3-updater",
+      "title": "Integration test for updater source_selection folder rename",
+      "status": "merged",
+      "star": true,
+      "pr": 226
+    },
+    {
+      "id": "SEC2-15",
+      "area": "Updater",
+      "lane": "asc3-updater",
+      "title": "Updater: reject dot-segments and encoded chars in release URLs",
+      "status": "merged",
+      "star": true,
+      "pr": 226
+    },
+    {
+      "id": "COMPAT-08",
+      "area": "Lifecycle / uninstall",
+      "lane": "asc3-lifecycle",
+      "title": "Uninstall loops get_users() over all users to clear flash transients",
+      "status": "pr-open",
+      "star": true,
+      "pr": 227
+    },
+    {
+      "id": "COMPAT-09",
+      "area": "Lifecycle / uninstall",
+      "lane": "asc3-lifecycle",
+      "title": "Uninstall wipe misses usage/expiry user_meta and per-password extras",
+      "status": "pr-open",
+      "star": true,
+      "pr": 227
+    },
+    {
+      "id": "SEC2-20",
+      "area": "Lifecycle / uninstall",
+      "lane": "asc3-lifecycle",
+      "title": "Uninstall leaves export JSON files in uploads",
+      "status": "pr-open",
+      "star": true,
+      "pr": 227
+    },
+    {
+      "id": "QAL-25",
+      "area": "Lifecycle / uninstall",
+      "lane": "asc3-lifecycle",
+      "title": "Deactivation leaves the webhook drain cron event scheduled",
+      "status": "pr-open",
+      "star": true,
+      "pr": 227
+    },
+    {
+      "id": "SEC2-21",
+      "area": "Lifecycle / uninstall",
+      "lane": "asc3-lifecycle",
+      "title": "Unschedule the webhook drain event on deactivation",
+      "status": "pr-open",
+      "star": true,
+      "pr": 227
+    },
+    {
+      "id": "UX-15",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Onboarding markers ✓/○ convey status only by glyph and colour",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-20",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Flash notices are not dismissible and lose the 'warning' type",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-24",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Inline scripts and onclick/confirm handlers; move them into admin.js",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-25",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Inline style attributes throughout; move them to admin.css",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-27",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Unknown ?tab= silently falls back to Overview; ?tab=onboarding works after completion",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-29",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "API Explorer route description is the first argument's description, not the route's",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-30",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Snippet quoting breaks for usernames containing ' or \"",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-32",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Wizard: no live username availability check; email required with no hint",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-34",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Docs tab: hardcoded English links to GitHub main; add in-app quick-start per client",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "SEC-25",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Per-action nonces instead of one shared NONCE_ACTION",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "SEC2-24",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "API Explorer allowlist prefix lacks a path boundary",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "SEC2-19",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Stuck recovery snapshots can fill the 100 quota; add discard + warning",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "UX-36",
+      "area": "Admin UI",
+      "lane": "asc3-admin",
+      "title": "Automated a11y check (axe/pa11y) on each admin tab in CI",
+      "status": "pr-open",
+      "star": true,
+      "pr": 233
+    },
+    {
+      "id": "FEAT-12",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "MCP prompts: 'SEO audit', 'fix broken links', 'safe content edit' templates",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "FEAT-30",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "Declare tools.listChanged and notify when permissions/read-only toggle",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "API-25",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "New read tools: navigation menus, revisions, block tree (parse_blocks)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "API-27",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "Comments and users read tools (moderation queue, author list)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "API-30",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "wp_create_post: validate status and support excerpt/terms/featured image",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "API-33",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "Dead/inconsistent disabled branch in handle_tool_call returns HTTP 503",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "SEC2-16",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "MCP leaks raw Exception messages to clients and webhooks",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "FEAT-29",
+      "area": "MCP tools",
+      "lane": "asc3-mcp",
+      "title": "Reusable blocks / patterns (wp_block) and FSE template parts read tool",
+      "status": "pr-open",
+      "star": true,
+      "pr": 231
+    },
+    {
+      "id": "FEAT-25",
+      "area": "MCP tools",
+      "lane": "asc3-mcp2",
+      "title": "Batch content updates: apply N reviewed dry-runs in one call with all-or-report",
+      "status": "pr-open",
+      "star": true,
+      "pr": 232
+    },
+    {
+      "id": "FEAT-28",
+      "area": "MCP tools",
+      "lane": "asc3-mcp2",
+      "title": "Block-level edit op: replace/insert a single block by path instead of full content",
+      "status": "pr-open",
+      "star": true,
+      "pr": 232
+    },
+    {
+      "id": "API-26",
+      "area": "MCP tools",
+      "lane": "asc3-mcp2",
+      "title": "Optional ACF + WooCommerce read tools (fields, products) when plugins active",
+      "status": "pr-open",
+      "star": true,
+      "pr": 232
+    },
+    {
+      "id": "FEAT-27",
+      "area": "MCP tools",
+      "lane": "asc3-mcp2",
+      "title": "Multisite: network-level tool to list sites and target a blog_id",
+      "status": "pr-open",
+      "star": true,
+      "pr": 232
+    },
+    {
+      "id": "SEC-12",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "Make pack-token consume atomic (delete-then-check)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "SEC-21",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "Limit admin_email in /site-info to manage_options",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "SEC-29",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "Don't store raw IP in audit log by default",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "SEC2-14",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "URL guard: unwrap 6to4/Teredo/local-NAT64 and block 2001:db8::/32",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "SEC2-17",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "Add cooldown to cache purge (Cloudflare purge_everything per call)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "SEC2-18",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "IPv4 allowlist never matches IPv4-mapped REMOTE_ADDR (::ffff:a.b.c.d)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "SEC2-22",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "Cache purge: wrap WP Rocket call like other adapters",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "SEC2-23",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "Taxonomy error message enumerates admin-only taxonomy names",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "OPS-22",
+      "area": "Security",
+      "lane": "asc3-sec",
+      "title": "Don't log absolute server paths in backup audit rows / webhooks",
+      "status": "pr-open",
+      "star": true,
+      "pr": 230
+    },
+    {
+      "id": "QAL-13",
+      "area": "Digest + export",
+      "lane": "asc3-export",
+      "title": "Audit_Digest: dead weekly-schedule branch (wp_get_schedules() never empty)",
+      "status": "merged",
+      "star": true,
+      "pr": 228
+    },
+    {
+      "id": "QAL-14",
+      "area": "Digest + export",
+      "lane": "asc3-export",
+      "title": "Digest log message: translator comment lists 3 placeholders, string has 4",
+      "status": "merged",
+      "star": true,
+      "pr": 228
+    },
+    {
+      "id": "QAL-15",
+      "area": "Digest + export",
+      "lane": "asc3-export",
+      "title": "Digest silently truncates to 1000 events; From header spoofs admin_email",
+      "status": "merged",
+      "star": true,
+      "pr": 228
+    },
+    {
+      "id": "QAL-20",
+      "area": "Digest + export",
+      "lane": "asc3-export",
+      "title": "Fix the undefined $data path in handle_export_write and drop its baseline entry",
+      "status": "merged",
+      "star": true,
+      "pr": 228
+    },
+    {
+      "id": "QAL-26",
+      "area": "Digest + export",
+      "lane": "asc3-export",
+      "title": "Export bundle 400 messages are untranslated, unlike sibling endpoints",
+      "status": "merged",
+      "star": true,
+      "pr": 228
+    },
+    {
+      "id": "PERF-14",
+      "area": "Digest + export",
+      "lane": "asc3-export",
+      "title": "Export bundle runs every section synchronously in one HTTP request",
+      "status": "merged",
+      "star": true,
+      "pr": 228
+    },
+    {
+      "id": "SEC-32",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "Document threat model gaps in SECURITY_MODEL.md",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "API-16",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "OpenAPI: describe /mcp JSON-RPC body and copy minimum/maximum/pattern",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "API-34",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "Discovery: conflicting cache headers; advertise MCP protocol + capabilities URL",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "API-36",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "Snapshots route: declare id arg as integer for schema/OpenAPI",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "API-38",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "Docs: generated REST↔MCP↔CLI parity matrix in FEATURES.md",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "DOCS-01",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "Refresh or retire docs/FEATURES.md (describes v0.2.0)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "QAL-17",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "REST controller header docblock lists ~half of the registered routes",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "QAL-21",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "tests/phpstan/README baseline count stale (says 107; file has 106)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "QAL-27",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "Stale TESTING_CHECKLIST (\"All four tabs\") and README doc library gaps",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "DIST-06",
+      "area": "Docs",
+      "lane": "asc3-docs",
+      "title": "Add Upgrade Notice, Screenshots and Domain Path/i18n assets",
+      "status": "pr-open",
+      "star": true,
+      "pr": 234
+    },
+    {
+      "id": "QA-11",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "Expand phpcs ruleset to WordPress-Extra (or WordPress-Core) incrementally",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "QA-29",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "Add composer audit + npm audit step for examples/mcp-server",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "QA-30",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "Add PHPUnit coverage report (pcov) and per-class coverage floor",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "QA-31",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "Sync PHPUnit bootstrap AI_SITE_CONNECTOR_VERSION with plugin header",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "QA-33",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "Add CI concurrency cancel-in-progress for PR runs",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "QA-35",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "package-smoke: clean up mktemp listing and verify header/constant inside ZIP",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "QA-36",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "Document and script a one-command local CI (gates parity)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "COMPAT-10",
+      "area": "CI / QA",
+      "lane": "asc3-ci",
+      "title": "Add an explicit WP 7.1 CI row to match 'Tested up to: 7.1'",
+      "status": "pr-open",
+      "star": true,
+      "pr": 237
+    },
+    {
+      "id": "API-23",
+      "area": "WP-CLI",
+      "lane": "asc3-cli",
+      "title": "WP-CLI: cache purge, media sideload, recent-changes, site-report commands",
+      "status": "pr-open",
+      "star": true,
+      "pr": 235
+    },
+    {
+      "id": "QA-17",
+      "area": "WP-CLI",
+      "lane": "asc3-cli",
+      "title": "Unit/integration tests for WP-CLI commands (1.3k lines)",
+      "status": "pr-open",
+      "star": true,
+      "pr": 235
+    },
+    {
+      "id": "PERF-13",
+      "area": "Scanner / SEO / tests",
+      "lane": "asc3-misc",
+      "title": "Link scanner: resolve() rebuilds uploads/home/post-type data for every link",
+      "status": "pr-open",
+      "star": true,
+      "pr": 236
+    },
+    {
+      "id": "FEAT-16",
+      "area": "Scanner / SEO / tests",
+      "lane": "asc3-misc",
+      "title": "Safe noindex writes via per-plugin robots encoders",
+      "status": "pr-open",
+      "star": true,
+      "pr": 236
+    },
+    {
+      "id": "QA-19",
+      "area": "Scanner / SEO / tests",
+      "lane": "asc3-misc",
+      "title": "Tests for Onboarding, User_Manager, App_Password_Resolver, API_Explorer",
+      "status": "pr-open",
+      "star": true,
+      "pr": 236
+    },
+    {
+      "id": "SEC2-27",
+      "area": "Scanner / SEO / tests",
+      "lane": "asc3-misc",
+      "title": "Tests: taxonomy/term access control and recent-changes post_type limits",
+      "status": "pr-open",
+      "star": true,
+      "pr": 236
+    },
+    {
+      "id": "CLI-PRESET",
+      "area": "WP-CLI",
+      "lane": "asc3-cli",
+      "title": "WP-CLI --scopes accepts the MCP (all tools) preset",
+      "status": "pr-open",
+      "star": true,
+      "pr": 235
+    },
+    {
+      "id": "QAL-10",
+      "area": "Refactors (last)",
+      "lane": "asc3-refactor",
+      "title": "Split class-rest-controller.php",
+      "status": "queued",
+      "star": true
+    },
+    {
+      "id": "QAL-11",
+      "area": "Refactors (last)",
+      "lane": "asc3-refactor",
+      "title": "Split class-admin-page.php",
+      "status": "queued",
+      "star": true
+    },
+    {
+      "id": "DX-01",
+      "area": "Not starred",
+      "lane": "-",
+      "title": "Remove untracked root duplicates of docs/development prompt files",
+      "status": "queued",
+      "star": false
+    },
+    {
+      "id": "Q3",
+      "area": "Not starred",
+      "lane": "-",
+      "title": "WP.org submission decision",
+      "status": "needs-tyler",
+      "star": false
+    },
+    {
+      "id": "Q9",
+      "area": "Not starred",
+      "lane": "-",
+      "title": "Release-signing key / WP.org slug",
+      "status": "needs-tyler",
+      "star": false
+    },
+    {
+      "id": "Q4",
+      "area": "Not starred",
+      "lane": "-",
+      "title": "/refresh-client-context: which client repo, if any",
+      "status": "needs-tyler",
+      "star": false
+    }
+  ]
 }

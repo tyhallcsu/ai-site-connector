@@ -1,6 +1,18 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 3 (started 2026-12-07 20:30 MST): 100 starred items, 13 lanes
+
+**Status 2026-12-07 23:38 MST**
+- **Merged (main CI green after each):** #225 dashboard roadmap, #226 updater, #228 audit digest + export, #229 webhooks.
+- **Landing queue (one at a time; review gate + CI, then main CI):** #231 mcp, #230 sec, #232 mcp2, #233 admin, #235 cli, #236 misc, #234 docs, #237 ci, then #227 lifecycle once its fix lane lands.
+- **In fix lanes:** #227 lifecycle (multisite flash-transient wipe; one new Plugin Check finding in uninstall.php). #230 sec needed two fixes (the purge cooldown survives a global object-cache flush; the 429 now sends a real Retry-After header); both are pushed and waiting for a fresh review.
+- **Smoke tests (A2):** `tests/runtime-smoke.sh` and `tests/zip-upgrade-smoke.sh` both pass locally against v0.16.1 (303 integration passed; upgrade v0.16.0 to v0.16.1).
+- **Release v0.17.0 (A3):** after the queue lands; tagging needs Tyler's yes.
+- **Landing tools:** `~/.cache/cli-subagents/briefs/asc3/` (`land.sh` loop, `prep.sh` merges main + regenerates the .pot, `queue.txt`, `land.log`). Lanes must regenerate `languages/ai-site-connector.pot` (CI checks it).
+- **Machine:** disk fell to 3-6 GB free and load to 330 from other sessions; reviews run with `SUBAGENT_MIN_FREE_GB=3`.
+- **Still open (Tyler):** Q3 WP.org distribution, Q4 client-context source, Q6 old PR #178 commits, Q9 signing key / WP.org slug.
+
 ## Round 2 (started 2026-12-05 08:13 MST): next top 100 after v0.15.0
 
 **v0.15.0 is released** (latest; GitHub + WP.org ZIPs with .sha256, checksum verified). #194 release, #197 release-workflow fix; the unpublished v0.15.0 tag was re-pointed from 5c3a8eb to 1daa2ce before publishing.

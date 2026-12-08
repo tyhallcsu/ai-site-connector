@@ -32,6 +32,18 @@ class AI_Site_Connector_Link_Scanner {
 	private static $cache = array();
 
 	/**
+	 * Site context (home URL parts, uploads path, archive and taxonomy
+	 * prefixes) shared by every link in one scan. Built once per scan()
+	 * instead of once per unresolved link (PERF-13).
+	 *
+	 * @var array<string,mixed>|null
+	 */
+	private static $context = null;
+
+	/** @var bool True while scan() runs; only then is $context reused. */
+	private static $scanning = false;
+
+	/**
 	 * Scan post content for internal links.
 	 *
 	 * @param array $args {
@@ -115,8 +127,10 @@ class AI_Site_Connector_Link_Scanner {
 			return $query;
 		}
 
-		self::$cache = array();
-		$summary     = array_fill_keys( self::STATUSES, 0 );
+		self::$cache    = array();
+		self::$context  = null;
+		self::$scanning = true;
+		$summary        = array_fill_keys( self::STATUSES, 0 );
 		$external    = 0;
 		$non_http    = 0;
 		$examined    = 0;
@@ -188,6 +202,8 @@ class AI_Site_Connector_Link_Scanner {
 				);
 			}
 		}
+		self::$scanning = false;
+		self::$context  = null;
 
 		// With after_id, found_posts counts only the posts after it.
 		$total = (int) $query->found_posts;
@@ -282,8 +298,8 @@ class AI_Site_Connector_Link_Scanner {
 		if ( false === $parts ) {
 			return self::result( 'invalid', 'malformed_url' );
 		}
-		$home      = wp_parse_url( home_url( '/' ) );
-		$home_host = isset( $home['host'] ) ? strtolower( $home['host'] ) : '';
+		$ctx       = self::context();
+		$home_host = $ctx['home_host'];
 		if ( isset( $parts['host'] ) && '' !== $parts['host'] ) {
 			$host = strtolower( $parts['host'] );
 			if ( $host !== $home_host && 'www.' . $host !== $home_host && $host !== 'www.' . $home_host ) {
@@ -297,11 +313,11 @@ class AI_Site_Connector_Link_Scanner {
 		}
 
 		$path      = isset( $parts['path'] ) ? $parts['path'] : '/';
-		$home_path = isset( $home['path'] ) ? rtrim( $home['path'], '/' ) : '';
+		$home_path = $ctx['home_path'];
 		if ( '' !== $path && '/' !== $path[0] ) {
 			// Relative path: resolve against the linking document, as a
 			// browser would, then normalise dot segments.
-			$base_path = (string) wp_parse_url( '' !== $base ? $base : home_url( '/' ), PHP_URL_PATH );
+			$base_path = (string) ( '' !== $base ? wp_parse_url( $base, PHP_URL_PATH ) : $ctx['home_url_path'] );
 			$dir       = '/' === substr( $base_path, -1 ) ? $base_path : dirname( $base_path ) . '/';
 			$path      = $dir . $path;
 		}
@@ -315,26 +331,28 @@ class AI_Site_Connector_Link_Scanner {
 		if ( isset( self::$cache[ $key ] ) ) {
 			return self::$cache[ $key ];
 		}
-		self::$cache[ $key ] = self::resolve( $rel, isset( $parts['query'] ) ? $parts['query'] : '' );
+		self::$cache[ $key ] = self::resolve( $rel, isset( $parts['query'] ) ? $parts['query'] : '', $ctx );
 		return self::$cache[ $key ];
 	}
 
 	/**
 	 * Resolve a site-relative path (no leading slash) and query string.
+	 *
+	 * @param string              $rel   Site-relative path.
+	 * @param string              $query Query string.
+	 * @param array<string,mixed> $ctx   Site context from context().
 	 */
-	private static function resolve( $rel, $query ) {
+	private static function resolve( $rel, $query, $ctx ) {
 		foreach ( self::SYSTEM_PREFIXES as $prefix ) {
 			if ( $rel === $prefix || 0 === strpos( $rel, $prefix . '/' ) || 0 === strpos( $rel, $prefix . '?' ) ) {
 				return self::result( 'skipped', 'system_path' );
 			}
 		}
 
-		$uploads = wp_upload_dir( null, false );
-		$up_url  = isset( $uploads['baseurl'] ) ? wp_parse_url( $uploads['baseurl'] ) : array();
-		$up_rel  = isset( $up_url['path'] ) ? ltrim( (string) substr( $up_url['path'], strlen( rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' ) ) ), '/' ) : '';
+		$up_rel = $ctx['upload_rel'];
 		if ( '' !== $up_rel && 0 === strpos( $rel, trailingslashit( $up_rel ) ) ) {
 			$file = rawurldecode( substr( $rel, strlen( trailingslashit( $up_rel ) ) ) );
-			$base = realpath( (string) $uploads['basedir'] );
+			$base = $ctx['upload_base'];
 			if ( false === $base || false !== strpos( $file, '..' ) || false !== strpos( $file, "\0" ) || false !== strpos( $file, '\\' ) ) {
 				return self::result( 'invalid', 'bad_upload_path' );
 			}
@@ -365,8 +383,7 @@ class AI_Site_Connector_Link_Scanner {
 		$trimmed = trim( $rel, '/' );
 		$trimmed = (string) preg_replace( '#(^|/)(feed(/(rss2?|rdf|atom))?|embed|page/\d+|comment-page-\d+)$#', '', $trimmed );
 		$trimmed = trim( $trimmed, '/' );
-		global $wp_rewrite;
-		$front = $wp_rewrite ? trim( (string) $wp_rewrite->front, '/' ) : '';
+		$front = $ctx['front'];
 		if ( '' !== $front && 0 === strpos( $trimmed . '/', $front . '/' ) ) {
 			$trimmed = trim( (string) substr( $trimmed, strlen( $front ) ), '/' );
 		}
@@ -381,25 +398,21 @@ class AI_Site_Connector_Link_Scanner {
 		}
 		$segs = explode( '/', $trimmed );
 
-		foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $pt ) {
-			$archive = get_post_type_archive_link( $pt->name );
-			if ( $archive && ltrim( (string) substr( trim( (string) wp_parse_url( $archive, PHP_URL_PATH ), '/' ), strlen( trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' ) ) ), '/' ) === $trimmed ) {
-				return self::result( 'ok', 'post_type_archive' );
-			}
+		if ( in_array( $trimmed, $ctx['archives'], true ) ) {
+			return self::result( 'ok', 'post_type_archive' );
 		}
 
-		foreach ( get_taxonomies( array( 'public' => true ), 'objects' ) as $tax ) {
-			$slug = is_array( $tax->rewrite ) && ! empty( $tax->rewrite['slug'] ) ? trim( $tax->rewrite['slug'], '/' ) : '';
-			if ( '' === $slug || 0 !== strpos( $trimmed . '/', $slug . '/' ) ) {
+		foreach ( $ctx['taxonomies'] as $slug => $taxonomy ) {
+			if ( 0 !== strpos( $trimmed . '/', $slug . '/' ) ) {
 				continue;
 			}
 			$term_slug = end( $segs );
-			return get_term_by( 'slug', sanitize_title( $term_slug ), $tax->name )
+			return get_term_by( 'slug', sanitize_title( $term_slug ), $taxonomy )
 				? self::result( 'ok', 'term_archive' )
 				: self::result( 'broken', 'term_not_found' );
 		}
 
-		$author_base = $wp_rewrite && $wp_rewrite->author_base ? $wp_rewrite->author_base : 'author';
+		$author_base = $ctx['author_base'];
 		if ( 2 <= count( $segs ) && $author_base === $segs[0] ) {
 			return get_user_by( 'slug', $segs[1] ) ? self::result( 'ok', 'author_archive' ) : self::result( 'broken', 'author_not_found' );
 		}
@@ -409,6 +422,65 @@ class AI_Site_Connector_Link_Scanner {
 
 		// A path that matches no post, page, attachment, archive or term.
 		return self::result( 'broken', 'not_found' );
+	}
+
+	/**
+	 * Site context shared by every link of one scan (PERF-13).
+	 *
+	 * Inside scan() it is computed once; a direct classify() call outside a
+	 * scan always reads the current site state.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function context() {
+		if ( self::$scanning && null !== self::$context ) {
+			return self::$context;
+		}
+		global $wp_rewrite;
+
+		$home          = wp_parse_url( home_url( '/' ) );
+		$home          = is_array( $home ) ? $home : array();
+		$home_url_path = isset( $home['path'] ) ? (string) $home['path'] : '';
+		$home_path     = rtrim( $home_url_path, '/' );
+
+		$uploads     = wp_upload_dir( null, false );
+		$up_url      = isset( $uploads['baseurl'] ) ? wp_parse_url( $uploads['baseurl'] ) : array();
+		$upload_rel  = isset( $up_url['path'] ) ? ltrim( (string) substr( $up_url['path'], strlen( $home_path ) ), '/' ) : '';
+		$upload_base = isset( $uploads['basedir'] ) ? realpath( (string) $uploads['basedir'] ) : false;
+
+		$home_trim = trim( $home_url_path, '/' );
+		$archives  = array();
+		foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $pt ) {
+			$archive = get_post_type_archive_link( $pt->name );
+			if ( $archive ) {
+				$archives[] = ltrim( (string) substr( trim( (string) wp_parse_url( $archive, PHP_URL_PATH ), '/' ), strlen( $home_trim ) ), '/' );
+			}
+		}
+
+		// Rewrite slug => taxonomy name; the first taxonomy wins a shared slug.
+		$taxonomies = array();
+		foreach ( get_taxonomies( array( 'public' => true ), 'objects' ) as $tax ) {
+			$slug = is_array( $tax->rewrite ) && ! empty( $tax->rewrite['slug'] ) ? trim( $tax->rewrite['slug'], '/' ) : '';
+			if ( '' !== $slug && ! isset( $taxonomies[ $slug ] ) ) {
+				$taxonomies[ $slug ] = $tax->name;
+			}
+		}
+
+		$context = array(
+			'home_host'     => isset( $home['host'] ) ? strtolower( $home['host'] ) : '',
+			'home_path'     => $home_path,
+			'home_url_path' => $home_url_path,
+			'upload_rel'    => $upload_rel,
+			'upload_base'   => $upload_base,
+			'archives'      => $archives,
+			'taxonomies'    => $taxonomies,
+			'front'         => $wp_rewrite ? trim( (string) $wp_rewrite->front, '/' ) : '',
+			'author_base'   => $wp_rewrite && $wp_rewrite->author_base ? $wp_rewrite->author_base : 'author',
+		);
+		if ( self::$scanning ) {
+			self::$context = $context;
+		}
+		return $context;
 	}
 
 	/**

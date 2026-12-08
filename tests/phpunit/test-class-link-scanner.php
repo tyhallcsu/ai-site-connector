@@ -1,0 +1,121 @@
+<?php
+/**
+ * Unit tests for AI_Site_Connector_Link_Scanner site-context caching (PERF-13).
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class LinkScannerTest extends TestCase {
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-link-scanner.php';
+		$this->set_static( 'cache', array() );
+		$this->set_static( 'context', null );
+		$this->set_static( 'scanning', false );
+	}
+
+	protected function tearDown(): void {
+		$this->set_static( 'cache', array() );
+		$this->set_static( 'context', null );
+		$this->set_static( 'scanning', false );
+		WP_Mock::tearDown();
+	}
+
+	private function set_static( string $name, $value ): void {
+		$prop = new \ReflectionProperty( \AI_Site_Connector_Link_Scanner::class, $name );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$prop->setAccessible( true );
+		}
+		$prop->setValue( null, $value );
+	}
+
+	/**
+	 * Mocks the site-wide lookups resolve() needs for a path that matches
+	 * nothing, expecting each to run $times times.
+	 */
+	private function mock_site( int $times ): void {
+		WP_Mock::userFunction(
+			'wp_upload_dir',
+			array(
+				'times'  => $times,
+				'return' => array(
+					'baseurl' => 'https://example.com/wp-content/uploads',
+					'basedir' => __DIR__,
+				),
+			)
+		);
+		WP_Mock::userFunction(
+			'get_post_types',
+			array(
+				'times'  => $times,
+				'return' => array(
+					'post'    => (object) array( 'name' => 'post' ),
+					'product' => (object) array( 'name' => 'product' ),
+				),
+			)
+		);
+		WP_Mock::userFunction(
+			'get_post_type_archive_link',
+			array(
+				'times'  => $times * 2,
+				'return' => static function ( $name ) {
+					return 'product' === $name ? 'https://example.com/shop/' : false;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'get_taxonomies',
+			array(
+				'times'  => $times,
+				'return' => array(
+					'category' => (object) array(
+						'name'    => 'category',
+						'rewrite' => array( 'slug' => 'category' ),
+					),
+				),
+			)
+		);
+		WP_Mock::userFunction(
+			'trailingslashit',
+			array(
+				'return' => static function ( $s ) {
+					return rtrim( (string) $s, '/' ) . '/';
+				},
+			)
+		);
+		WP_Mock::userFunction( 'url_to_postid', array( 'return' => 0 ) );
+	}
+
+	/**
+	 * PERF-13: a scan resolving many distinct unresolved links builds the
+	 * uploads / post-type / taxonomy context once, not once per link.
+	 */
+	public function test_context_is_built_once_per_scan(): void {
+		$this->mock_site( 1 );
+		$this->set_static( 'scanning', true );
+
+		for ( $i = 0; $i < 5; $i++ ) {
+			$res = \AI_Site_Connector_Link_Scanner::classify( '/asc-missing-' . $i . '/' );
+			$this->assertSame( 'broken', $res['status'] );
+			$this->assertSame( 'not_found', $res['reason'] );
+		}
+		$this->assertSame( 'ok', \AI_Site_Connector_Link_Scanner::classify( '/shop/' )['status'], 'cached archive list still matches' );
+	}
+
+	/**
+	 * Outside a scan, classify() reads the current site state on every call
+	 * so a changed permalink structure is never served stale.
+	 */
+	public function test_direct_classify_outside_a_scan_is_not_cached(): void {
+		$this->mock_site( 2 );
+
+		$this->assertSame( 'broken', \AI_Site_Connector_Link_Scanner::classify( '/asc-missing-a/' )['status'] );
+		$this->assertSame( 'broken', \AI_Site_Connector_Link_Scanner::classify( '/asc-missing-b/' )['status'] );
+	}
+}

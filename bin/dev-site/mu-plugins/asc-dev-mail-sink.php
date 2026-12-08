@@ -21,6 +21,7 @@ add_filter(
 			'attachments' => $atts['attachments'],
 			'message'     => $atts['message'],
 		);
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Dev-only container mail sink.
 		file_put_contents( '/asc-dev-state/mail.log', wp_json_encode( $entry ) . "\n", FILE_APPEND | LOCK_EX );
 		return true;
 	},

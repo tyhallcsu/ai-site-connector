@@ -235,7 +235,7 @@ class AI_Site_Connector_Backup_Manager {
 
 		$manifest_file = $dir . '/' . self::MANIFEST;
 		if ( file_exists( $manifest_file ) ) {
-			$manifest = json_decode( (string) file_get_contents( $manifest_file ), true );
+			$manifest = json_decode( (string) file_get_contents( $manifest_file ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local backup file.
 			if ( ! is_array( $manifest ) || ! isset( $manifest['version'], $manifest['files'] ) || ! is_array( $manifest['files'] ) || (string) $manifest['version'] !== (string) $version ) {
 				return new WP_Error( 'backup_manifest_invalid', __( 'The backup manifest is unreadable or for another version.', 'ai-site-connector' ) );
 			}
@@ -252,7 +252,7 @@ class AI_Site_Connector_Backup_Manager {
 		if ( (string) $header['Version'] !== (string) $version ) {
 			return new WP_Error( 'backup_version_mismatch', __( 'The backup main file declares a different version.', 'ai-site-connector' ) );
 		}
-		preg_match_all( "/require_once\s+AI_SITE_CONNECTOR_DIR\s*\.\s*'([^']+)'/", (string) file_get_contents( $main ), $requires );
+		preg_match_all( "/require_once\s+AI_SITE_CONNECTOR_DIR\s*\.\s*'([^']+)'/", (string) file_get_contents( $main ), $requires ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local backup file.
 		if ( empty( $requires[1] ) ) {
 			return new WP_Error( 'backup_incomplete', __( 'The backup main file loads no plugin classes.', 'ai-site-connector' ) );
 		}

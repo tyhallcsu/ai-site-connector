@@ -13,6 +13,7 @@ require_once __DIR__ . '/admin/class-admin-docs.php';
 require_once __DIR__ . '/admin/class-admin-api.php';
 require_once __DIR__ . '/admin/class-admin-permissions.php';
 require_once __DIR__ . '/admin/class-admin-export.php';
+require_once __DIR__ . '/admin/class-admin-diagnostics.php';
 
 class AI_Site_Connector_Admin_Page {
 
@@ -1124,7 +1125,7 @@ class AI_Site_Connector_Admin_Page {
 					AI_Site_Connector_Admin_API::render_api_explorer();
 					break;
 				case 'diagnostics':
-					self::render_diagnostics();
+					AI_Site_Connector_Admin_Diagnostics::render_diagnostics();
 					break;
 				case 'export':
 					AI_Site_Connector_Admin_Export::render_export();
@@ -2247,7 +2248,7 @@ class AI_Site_Connector_Admin_Page {
 	/**
 	 * Live region that follows a copy button and reports the outcome (UX-21).
 	 */
-	private static function render_copy_status() {
+	public static function render_copy_status() {
 		echo '<span class="asc-copy-status" role="status" aria-live="polite"></span>';
 	}
 
@@ -2746,37 +2747,6 @@ Do not commit the Application Password to git.</pre>
 		<?php
 	}
 
-	/** Diagnostics tab — renders the capability report + a cache purge button. */
-	private static function render_diagnostics() {
-		$report = AI_Site_Connector_Diagnostics::generate();
-		?>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Cache purge', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options.', 'ai-site-connector' ); ?></p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field( 'ai_site_connector_purge_cache' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_purge_cache" />
-				<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Purge all caches now', 'ai-site-connector' ); ?></button></p>
-			</form>
-		</div>
-
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Site capability report', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread.', 'ai-site-connector' ); ?></p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form">
-				<?php self::nonce_field( 'ai_site_connector_export_diagnostics' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_export_diagnostics" />
-				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Download diagnostic report (JSON)', 'ai-site-connector' ); ?></button></p>
-			</form>
-			<details>
-				<summary><?php esc_html_e( 'Preview JSON', 'ai-site-connector' ); ?></summary>
-				<pre class="asc-codeblock" data-copy><?php echo esc_html( (string) wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
-				<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
-			</details>
-		</div>
-		<?php
-	}
-
 	public static function handle_save_retention() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -2807,37 +2777,13 @@ Do not commit the Application Password to git.</pre>
 		self::redirect_back( 'audit' );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_Admin_Diagnostics (QAL-11); kept for existing callers and the admin_post hook.
+	 *
+	 * @see AI_Site_Connector_Admin_Diagnostics::handle_export_diagnostics()
+	 */
 	public static function handle_export_diagnostics() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
-		}
-		check_admin_referer( 'ai_site_connector_export_diagnostics', self::NONCE_FIELD );
-
-		$report = AI_Site_Connector_Diagnostics::generate();
-		/**
-		 * Filter the diagnostic report before download. Used by future
-		 * features to redact extra secret keys; the report itself is built
-		 * to not include passwords / tokens, but defensive filters can
-		 * scrub additional values if needed.
-		 *
-		 * @param array $report
-		 */
-		$report = (array) apply_filters( 'ai_site_connector_diagnostic_report', $report );
-
-		AI_Site_Connector_Audit_Log::record(
-			'diagnostic_report_exported',
-			array( 'message' => sprintf( 'Diagnostic report exported by user id %d.', get_current_user_id() ) )
-		);
-
-		$host     = wp_parse_url( home_url(), PHP_URL_HOST );
-		$host     = $host ? preg_replace( '/[^A-Za-z0-9.\-]+/', '', $host ) : 'site';
-		$filename = 'ai-site-connector-diagnostic-' . $host . '-' . gmdate( 'Ymd-His' ) . '.json';
-
-		nocache_headers();
-		header( 'Content-Type: application/json; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename=' . $filename );
-		echo wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
-		exit;
+		AI_Site_Connector_Admin_Diagnostics::handle_export_diagnostics();
 	}
 
 	/** Helper to render the cache report stored on a flash $extra. */

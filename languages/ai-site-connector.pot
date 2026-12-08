@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T04:44:08+00:00\n"
+"POT-Creation-Date: 2026-12-08T04:51:23+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1029,6 +1029,9 @@ msgstr ""
 msgid "POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set."
 msgstr ""
 
+msgid "With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads."
+msgstr ""
+
 msgid "Webhook URL"
 msgstr ""
 
@@ -1057,6 +1060,12 @@ msgid "Auto-detect picks the format from the webhook URL host."
 msgstr ""
 
 msgid "Events to forward"
+msgstr ""
+
+msgid "Security events to forward"
+msgstr ""
+
+msgid "Content changes made by AI (off by default)"
 msgstr ""
 
 msgid "Save webhook settings"

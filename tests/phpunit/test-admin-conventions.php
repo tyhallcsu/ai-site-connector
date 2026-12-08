@@ -9,6 +9,11 @@
  * - QAL-06: only the admin page knows the parent screen (tools.php); every
  *   other link goes through Admin_Page::tab_url().
  *
+ * QAL-11 splits the admin page into per-tab classes under includes/admin/.
+ * The hooks stay on AI_Site_Connector_Admin_Page as thin delegating
+ * wrappers, so the handler checks follow a wrapper to the method that
+ * does the work and check that body instead.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -18,15 +23,22 @@ use PHPUnit\Framework\TestCase;
 
 class AdminConventionsTest extends TestCase {
 
+	/** The admin page facade. */
+	const FACADE = 'includes/class-admin-page.php';
+
 	/**
 	 * Plugin PHP sources: includes/*.php, the REST route groups in
-	 * includes/rest/ (QAL-10) and the main plugin file.
+	 * includes/rest/ (QAL-10), the admin tab classes in includes/admin/
+	 * (QAL-11) and the main plugin file.
 	 *
 	 * @return array<string, string> Relative path => source.
 	 */
 	private static function sources(): array {
 		$root  = dirname( __DIR__, 2 );
-		$files = array_merge( glob( $root . '/includes/*.php' ), glob( $root . '/includes/rest/*.php' ) );
+		$files = array();
+		foreach ( array( '/includes/*.php', '/includes/rest/*.php', '/includes/admin/*.php' ) as $pattern ) {
+			$files = array_merge( $files, glob( $root . $pattern ) ?: array() );
+		}
 		$files[] = $root . '/ai-site-connector.php';
 		$out = array();
 		foreach ( $files as $file ) {
@@ -36,27 +48,101 @@ class AdminConventionsTest extends TestCase {
 	}
 
 	/**
-	 * Every admin_post_* hook: hook name, file, and handler method name.
+	 * Files that make up the admin page: the facade and every tab class
+	 * under includes/admin/.
 	 *
-	 * @return array<int, array{hook:string, file:string, method:string|null}>
+	 * @param array<string, string> $sources {@see sources()}.
+	 * @return array<string, string> Relative path => source.
 	 */
-	private static function admin_post_hooks(): array {
+	private static function admin_page_sources( array $sources ): array {
+		$out = array();
+		foreach ( $sources as $file => $src ) {
+			if ( self::FACADE === $file || 0 === strpos( $file, 'includes/admin/' ) ) {
+				$out[ $file ] = $src;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Class name => file for every class declared in $sources.
+	 *
+	 * @param array<string, string> $sources {@see sources()}.
+	 * @return array<string, string>
+	 */
+	private static function class_files( array $sources ): array {
+		$map = array();
+		foreach ( $sources as $file => $src ) {
+			preg_match_all( '/^\\s*(?:final\\s+|abstract\\s+)?class\\s+([A-Za-z_][A-Za-z0-9_]*)/m', $src, $m );
+			foreach ( $m[1] as $class ) {
+				$map[ $class ] = $file;
+			}
+		}
+		return $map;
+	}
+
+	/**
+	 * Every admin_post_* hook: hook name, file, handler class and method.
+	 *
+	 * @param array<string, string> $sources {@see sources()}.
+	 * @return array<int, array{hook:string, file:string, class:string|null, method:string|null}>
+	 */
+	private static function admin_post_hooks( array $sources ): array {
 		$hooks = array();
-		foreach ( self::sources() as $file => $src ) {
+		foreach ( $sources as $file => $src ) {
 			preg_match_all( "/add_action\\(\\s*'(admin_post_(?:nopriv_)?[a-z0-9_]+)'\\s*,\\s*(.+?)\\)\\s*;/s", $src, $m, PREG_SET_ORDER );
+			$own_class = preg_match( '/^\\s*(?:final\\s+|abstract\\s+)?class\\s+([A-Za-z_][A-Za-z0-9_]*)/m', $src, $cm ) ? $cm[1] : null;
 			foreach ( $m as $match ) {
+				$class  = null;
 				$method = null;
-				if ( preg_match( "/^array\\(\\s*(?:__CLASS__|self::class|'[A-Za-z_]+')\\s*,\\s*'([a-z0-9_]+)'\\s*\\)$/i", trim( $match[2] ), $mm ) ) {
-					$method = $mm[1];
+				if ( preg_match( "/^array\\(\\s*(__CLASS__|self::class|'[A-Za-z_]+')\\s*,\\s*'([a-z0-9_]+)'\\s*\\)$/i", trim( $match[2] ), $mm ) ) {
+					$class  = "'" === $mm[1][0] ? trim( $mm[1], "'" ) : $own_class;
+					$method = $mm[2];
 				}
 				$hooks[] = array(
 					'hook'   => $match[1],
 					'file'   => $file,
+					'class'  => $class,
 					'method' => $method,
 				);
 			}
 		}
 		return $hooks;
+	}
+
+	/**
+	 * Follow thin delegating wrappers (a method whose whole body is
+	 * [return] Other_Class::method(); or self::method();) to the method
+	 * that does the work.
+	 *
+	 * @param array<string, string> $sources {@see sources()}.
+	 * @param string                $class   Class the hook names.
+	 * @param string                $method  Method the hook names.
+	 * @return array{file:string, method:string, statements:string[]}|null Null when a method in the chain is missing.
+	 */
+	private static function resolve_handler( array $sources, string $class, string $method ): ?array {
+		$classes = self::class_files( $sources );
+		for ( $hops = 0; $hops < 5; $hops++ ) {
+			if ( ! isset( $classes[ $class ] ) ) {
+				return null;
+			}
+			$file  = $classes[ $class ];
+			$stmts = self::leading_statements( $sources[ $file ], $method, 3 );
+			if ( null === $stmts ) {
+				return null;
+			}
+			if ( 1 === count( $stmts ) && preg_match( '/^(?:return)?(self|[A-Za-z_][A-Za-z0-9_]*)::([a-z0-9_]+)\\(\\);$/', $stmts[0], $call ) ) {
+				$class  = 'self' === $call[1] ? $class : $call[1];
+				$method = $call[2];
+				continue;
+			}
+			return array(
+				'file'       => $file,
+				'method'     => $method,
+				'statements' => $stmts,
+			);
+		}
+		return null;
 	}
 
 	/**
@@ -125,37 +211,6 @@ class AdminConventionsTest extends TestCase {
 		return null;
 	}
 
-	public function test_admin_post_hooks_are_found(): void {
-		// Guards the scan itself: a regex that stops matching must not
-		// turn the handler check below into a vacuous pass.
-		$this->assertGreaterThanOrEqual( 20, count( self::admin_post_hooks() ) );
-	}
-
-	/**
-	 * QAL-29: capability check first, nonce check second, in every
-	 * admin_post_* handler.
-	 */
-	public function test_every_admin_post_handler_checks_capability_then_nonce(): void {
-		$sources = self::sources();
-		foreach ( self::admin_post_hooks() as $hook ) {
-			$this->assertStringNotContainsString( 'nopriv', $hook['hook'], $hook['hook'] . ' in ' . $hook['file'] . ': unauthenticated admin-post hooks are not allowed' );
-			$this->assertNotNull( $hook['method'], $hook['hook'] . ' in ' . $hook['file'] . ' must use a named static method so its checks can be verified' );
-			$stmts = self::leading_statements( $sources[ $hook['file'] ], $hook['method'], 2 );
-			$this->assertNotNull( $stmts, $hook['method'] . ' not found in ' . $hook['file'] );
-			$this->assertCount( 2, $stmts, $hook['method'] . ' is too short to hold the capability and nonce checks' );
-			$this->assertMatchesRegularExpression(
-				'/^if\(!current_user_can\(\'[a-z_]+\'\)\)\{wp_die\(/',
-				$stmts[0],
-				$hook['file'] . '::' . $hook['method'] . ' must start with if ( ! current_user_can( ... ) ) { wp_die( ... ) }'
-			);
-			$this->assertMatchesRegularExpression(
-				'/^check_admin_referer\(/',
-				$stmts[1],
-				$hook['file'] . '::' . $hook['method'] . ' must call check_admin_referer() right after the capability check'
-			);
-		}
-	}
-
 	/**
 	 * Admin-post actions that still verify the legacy shared nonce. The
 	 * webhook settings forms move in their own change; keep this list
@@ -164,43 +219,91 @@ class AdminConventionsTest extends TestCase {
 	const SHARED_NONCE_ALLOWED = array( 'ai_site_connector_save_webhook', 'ai_site_connector_test_webhook' );
 
 	/**
-	 * SEC-25: every handler verifies a nonce for its own admin-post action,
-	 * so one leaked nonce cannot authorize a different admin action.
+	 * QAL-29 and SEC-25 violations in $sources: every admin_post_* handler,
+	 * after following delegating wrappers, starts with a capability check
+	 * and then verifies the nonce of its own admin-post action.
+	 *
+	 * @param array<string, string> $sources {@see sources()}.
+	 * @param int                   $checked Set to the number of handlers checked.
+	 * @return string[] One message per violation.
 	 */
-	public function test_every_admin_post_handler_verifies_its_own_action_nonce(): void {
-		$sources = self::sources();
+	private static function handler_violations( array $sources, ?int &$checked = 0 ): array {
+		$errors  = array();
 		$checked = 0;
-		foreach ( self::admin_post_hooks() as $hook ) {
-			$action = substr( $hook['hook'], strlen( 'admin_post_' ) );
-			$stmts  = self::leading_statements( $sources[ $hook['file'] ], (string) $hook['method'], 2 );
-			$this->assertNotNull( $stmts, $hook['method'] . ' not found' );
-			if ( in_array( $action, self::SHARED_NONCE_ALLOWED, true ) ) {
+		foreach ( self::admin_post_hooks( $sources ) as $hook ) {
+			$where = $hook['hook'] . ' in ' . $hook['file'];
+			if ( false !== strpos( $hook['hook'], 'nopriv' ) ) {
+				$errors[] = $where . ': unauthenticated admin-post hooks are not allowed';
 				continue;
 			}
-			$this->assertMatchesRegularExpression(
-				'/^check_admin_referer\(\'' . preg_quote( $action, '/' ) . '\'[,)]/',
-				$stmts[1],
-				$hook['file'] . '::' . $hook['method'] . " must verify the '" . $action . "' nonce, not a shared one"
-			);
+			if ( null === $hook['method'] || null === $hook['class'] ) {
+				$errors[] = $where . ' must use a named static method so its checks can be verified';
+				continue;
+			}
+			$handler = self::resolve_handler( $sources, $hook['class'], $hook['method'] );
+			if ( null === $handler ) {
+				$errors[] = $hook['class'] . '::' . $hook['method'] . ' (' . $where . ') not found';
+				continue;
+			}
 			++$checked;
+			$name  = $handler['file'] . '::' . $handler['method'];
+			$stmts = $handler['statements'];
+			if ( count( $stmts ) < 2 ) {
+				$errors[] = $name . ' is too short to hold the capability and nonce checks';
+				continue;
+			}
+			// QAL-29: capability check first, nonce check second.
+			if ( ! preg_match( '/^if\(!current_user_can\(\'[a-z_]+\'\)\)\{wp_die\(/', $stmts[0] ) ) {
+				$errors[] = $name . ' must start with if ( ! current_user_can( ... ) ) { wp_die( ... ) }';
+			}
+			if ( ! preg_match( '/^check_admin_referer\(/', $stmts[1] ) ) {
+				$errors[] = $name . ' must call check_admin_referer() right after the capability check';
+				continue;
+			}
+			// SEC-25: the nonce is the handler's own admin-post action.
+			$action = substr( $hook['hook'], strlen( 'admin_post_' ) );
+			if ( ! in_array( $action, self::SHARED_NONCE_ALLOWED, true ) && ! preg_match( '/^check_admin_referer\(\'' . preg_quote( $action, '/' ) . '\'[,)]/', $stmts[1] ) ) {
+				$errors[] = $name . " must verify the '" . $action . "' nonce, not a shared one";
+			}
 		}
+		return $errors;
+	}
+
+	public function test_admin_post_hooks_are_found(): void {
+		// Guards the scan itself: a regex that stops matching must not
+		// turn the handler check below into a vacuous pass.
+		$this->assertGreaterThanOrEqual( 20, count( self::admin_post_hooks( self::sources() ) ) );
+	}
+
+	/**
+	 * QAL-29 / SEC-25: capability check first, then a nonce check for the
+	 * handler's own action, in every admin_post_* handler, wherever the
+	 * handler body lives (facade or includes/admin/).
+	 */
+	public function test_every_admin_post_handler_checks_capability_then_its_own_nonce(): void {
+		$checked = 0;
+		$errors  = self::handler_violations( self::sources(), $checked );
+		$this->assertSame( array(), $errors, implode( "\n", $errors ) );
 		$this->assertGreaterThanOrEqual( 20, $checked );
 	}
 
 	/**
-	 * SEC-25: each admin-post form on the admin page signs the action it
-	 * posts to.
+	 * SEC-25: each admin-post form on the admin page (facade or a tab class
+	 * under includes/admin/) signs the action it posts to.
 	 */
 	public function test_admin_page_forms_sign_their_own_action(): void {
-		$src = self::sources()['includes/class-admin-page.php'];
-		preg_match_all( '/self::nonce_field\(([^;]*)\);\s*\?>\s*<input type="hidden" name="action" value="([a-z_]+)"/', $src, $forms, PREG_SET_ORDER );
-		$this->assertGreaterThanOrEqual( 15, count( $forms ) );
-		foreach ( $forms as $form ) {
-			if ( in_array( $form[2], self::SHARED_NONCE_ALLOWED, true ) ) {
-				continue;
+		$count = 0;
+		foreach ( self::admin_page_sources( self::sources() ) as $file => $src ) {
+			preg_match_all( '/(?:self|AI_Site_Connector_Admin_Page)::nonce_field\(([^;]*)\);\s*\?>\s*<input type="hidden" name="action" value="([a-z_]+)"/', $src, $forms, PREG_SET_ORDER );
+			$count += count( $forms );
+			foreach ( $forms as $form ) {
+				if ( in_array( $form[2], self::SHARED_NONCE_ALLOWED, true ) ) {
+					continue;
+				}
+				$this->assertMatchesRegularExpression( '/^\s*\'' . preg_quote( $form[2], '/' ) . '\'/', $form[1], $file . ': form for ' . $form[2] . ' signs a different nonce action' );
 			}
-			$this->assertMatchesRegularExpression( '/^\s*\'' . preg_quote( $form[2], '/' ) . '\'/', $form[1], 'form for ' . $form[2] . ' signs a different nonce action' );
 		}
+		$this->assertGreaterThanOrEqual( 15, $count );
 	}
 
 	/**
@@ -210,11 +313,13 @@ class AdminConventionsTest extends TestCase {
 	 * excluded until the webhook lane rewrites it.
 	 */
 	public function test_admin_markup_has_no_inline_script_handlers_or_styles(): void {
-		foreach ( array( 'includes/class-admin-page.php', 'includes/class-onboarding.php' ) as $file ) {
-			$src = self::sources()[ $file ];
+		$sources = self::sources();
+		$files   = self::admin_page_sources( $sources );
+		$files['includes/class-onboarding.php'] = $sources['includes/class-onboarding.php'];
+		foreach ( $files as $file => $src ) {
 			$start = strpos( $src, 'function render_audit_webhook_card' );
 			if ( false !== $start ) {
-				$end = strpos( $src, 'private static function', $start + 10 );
+				$end = preg_match( '/\n\t(?:\/\*\*|(?:public|private|protected) static function)/', $src, $next, PREG_OFFSET_CAPTURE, $start + 10 ) ? $next[0][1] : strlen( $src );
 				$src = substr( $src, 0, $start ) . substr( $src, (int) $end );
 			}
 			$this->assertSame( 0, preg_match( '/<script\b/i', $src ), $file . ' prints an inline <script>; move it to assets/admin.js' );
@@ -234,6 +339,56 @@ class AdminConventionsTest extends TestCase {
 		$stmts = self::leading_statements( $src, 'h', 2 );
 		$this->assertSame( "if(!current_user_can('manage_options')){wp_die('no');}", $stmts[0] );
 		$this->assertDoesNotMatchRegularExpression( '/^check_admin_referer\(/', $stmts[1] );
+	}
+
+	/**
+	 * Synthetic facade + tab class: the hook stays on the facade as a thin
+	 * wrapper, the work happens in a class under includes/admin/.
+	 *
+	 * @param string $body Body of the tab class handler.
+	 * @return array<string, string>
+	 */
+	private static function split_sources( string $body ): array {
+		return array(
+			'includes/class-admin-page.php'    => "<?php\nclass Facade {\n\tpublic static function register_hooks() {\n\t\tadd_action( 'admin_post_demo_save', array( __CLASS__, 'handle_save' ) );\n\t}\n\tpublic static function handle_save() {\n\t\tDemo_Tab::handle_save();\n\t}\n}\n",
+			'includes/admin/class-admin-demo.php' => "<?php\nclass Demo_Tab {\n\tpublic static function handle_save() {\n" . $body . "\n\t}\n}\n",
+		);
+	}
+
+	/**
+	 * QAL-11: a wrapper on the facade is followed into includes/admin/, so a
+	 * moved handler is still checked, and passes when it is correct.
+	 */
+	public function test_checker_follows_a_facade_wrapper_into_the_tab_class(): void {
+		$checked = 0;
+		$errors  = self::handler_violations( self::split_sources( "if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'no' ); }\ncheck_admin_referer( 'demo_save', 'n' );\nupdate_option( 'a', 1 );" ), $checked );
+		$this->assertSame( array(), $errors );
+		$this->assertSame( 1, $checked );
+	}
+
+	/**
+	 * QAL-11: a moved handler that skips its nonce check fails the check,
+	 * and the message names the tab class file, not the facade wrapper.
+	 */
+	public function test_checker_flags_a_moved_handler_that_skips_its_nonce(): void {
+		$errors = self::handler_violations( self::split_sources( "if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'no' ); }\nupdate_option( 'a', 1 );" ) );
+		$this->assertSame( array( "includes/admin/class-admin-demo.php::handle_save must call check_admin_referer() right after the capability check" ), $errors );
+
+		$errors = self::handler_violations( self::split_sources( "if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'no' ); }\ncheck_admin_referer( 'other_action', 'n' );\nupdate_option( 'a', 1 );" ) );
+		$this->assertSame( array( "includes/admin/class-admin-demo.php::handle_save must verify the 'demo_save' nonce, not a shared one" ), $errors );
+
+		$errors = self::handler_violations( self::split_sources( "check_admin_referer( 'demo_save', 'n' );\nupdate_option( 'a', 1 );" ) );
+		$this->assertContains( 'includes/admin/class-admin-demo.php::handle_save must start with if ( ! current_user_can( ... ) ) { wp_die( ... ) }', $errors );
+	}
+
+	/**
+	 * A wrapper that points at a missing class or method is a violation,
+	 * not a silent pass.
+	 */
+	public function test_checker_flags_a_wrapper_to_a_missing_handler(): void {
+		$sources = self::split_sources( '' );
+		unset( $sources['includes/admin/class-admin-demo.php'] );
+		$this->assertSame( array( 'Facade::handle_save (admin_post_demo_save in includes/class-admin-page.php) not found' ), self::handler_violations( $sources ) );
 	}
 
 	/**

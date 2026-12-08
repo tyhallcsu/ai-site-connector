@@ -1791,6 +1791,77 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * List stuck recovery snapshots and optionally discard them (SEC2-19).
+	 *
+	 * Interrupted updates (pending) and failed rollbacks (revert_incomplete)
+	 * keep their snapshot until recovered and count toward the 100-snapshot
+	 * site quota. When the quota is full every content update fails with
+	 * asc_snapshot_quota. Try rollback-content on the post first; discard a
+	 * record only after checking the post by hand, because that update can
+	 * then no longer be rolled back. Each discard is audited.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--discard=<snapshot_id>]
+	 * : Discard one stuck snapshot.
+	 *
+	 * [--discard-all]
+	 * : Discard every stuck snapshot.
+	 *
+	 * [--yes]
+	 * : Skip the confirmation prompt when discarding.
+	 *
+	 * [--format=<format>]
+	 * : table|csv|json|yaml. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector stuck-snapshots --user=admin
+	 *   wp ai-connector stuck-snapshots --discard=20260101120000-abc123 --user=admin
+	 *   wp ai-connector stuck-snapshots --discard-all --yes --user=admin
+	 */
+	public function stuck_snapshots( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
+		$usage  = AI_Site_Connector_Content_Update::snapshot_usage();
+		if ( is_wp_error( $usage ) ) {
+			WP_CLI::error( $usage->get_error_message() );
+		}
+		$ids = array();
+		if ( ! empty( $assoc['discard-all'] ) ) {
+			$ids = wp_list_pluck( $usage['stuck'], 'snapshot_id' );
+		} elseif ( isset( $assoc['discard'] ) ) {
+			$ids = array( (string) $assoc['discard'] );
+		}
+		if ( ! $ids ) {
+			if ( in_array( $format, array( 'json', 'yaml' ), true ) ) {
+				WP_CLI::print_value( $usage, array( 'format' => $format ) );
+				return;
+			}
+			WP_CLI::log( sprintf( '%d of %d snapshot slots used (%d%%); %d stuck.', $usage['total'], $usage['limit'], $usage['percent'], count( $usage['stuck'] ) ) );
+			if ( $usage['stuck'] ) {
+				\WP_CLI\Utils\format_items( $format, $usage['stuck'], array( 'snapshot_id', 'post_id', 'state', 'created_gmt' ) );
+			}
+			return;
+		}
+		WP_CLI::confirm( sprintf( 'Discard %d stuck snapshot(s)? Those updates can no longer be rolled back.', count( $ids ) ), $assoc );
+		$failed = 0;
+		foreach ( $ids as $id ) {
+			$result = AI_Site_Connector_Content_Update::discard_stuck_snapshot( $id );
+			if ( is_wp_error( $result ) ) {
+				++$failed;
+				WP_CLI::warning( sprintf( '%s: %s', $id, $result->get_error_message() ) );
+				continue;
+			}
+			WP_CLI::log( sprintf( 'Discarded %s snapshot %s (post %d).', $result['state'], $result['snapshot_id'], $result['post_id'] ) );
+		}
+		if ( $failed ) {
+			WP_CLI::error( sprintf( '%d of %d snapshot(s) were not discarded.', $failed, count( $ids ) ) );
+		}
+		WP_CLI::success( sprintf( 'Discarded %d snapshot(s).', count( $ids ) ) );
+	}
+
+	/**
 	 * Explain whether a user, optionally through one of their Application
 	 * Passwords, could run an operation, and which check would refuse it
 	 * (#167): Credentials → Effective access preview (#124) on the command

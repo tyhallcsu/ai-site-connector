@@ -67,7 +67,7 @@ asc_it(
 		// WP-CLI commands for operators that are not agent tools.
 		$operator_cli = array(
 			'access-preview', 'create-user', 'disable', 'enable', 'generate-password',
-			'revoke-password', 'rotate-password', 'self-test', 'status',
+			'revoke-password', 'rotate-password', 'self-test', 'status', 'stuck-snapshots',
 		);
 
 		// 1. Every plugin route is a catalog tool or listed infrastructure.

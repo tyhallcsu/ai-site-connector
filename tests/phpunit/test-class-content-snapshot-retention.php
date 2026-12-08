@@ -200,4 +200,86 @@ class ContentSnapshotRetentionTest extends TestCase {
 		$GLOBALS['wpdb']->shouldNotReceive( 'get_col' );
 		$this->assertFalse( \AI_Site_Connector_Content_Update::prune_snapshots() );
 	}
+
+	private function seed_at( $number, $state, $created_gmt ) {
+		$key = $this->seed( $number, $state );
+		$this->snapshots[ $key ]['created_gmt'] = $created_gmt;
+		return $key;
+	}
+
+	/**
+	 * SEC2-19: revert_incomplete and long-interrupted pending records are
+	 * stuck; a fresh pending one belongs to an update still running.
+	 */
+	public function test_is_stuck_classifies_recovery_records(): void {
+		$now = 1900000000;
+		$old = gmdate( 'Y-m-d H:i:s', $now - \AI_Site_Connector_Content_Update::PENDING_GRACE - 1 );
+		$new = gmdate( 'Y-m-d H:i:s', $now - 10 );
+		$this->assertTrue( \AI_Site_Connector_Content_Update::is_stuck( array( 'state' => 'revert_incomplete', 'created_gmt' => $new ), $now ) );
+		$this->assertTrue( \AI_Site_Connector_Content_Update::is_stuck( array( 'state' => 'pending', 'created_gmt' => $old ), $now ) );
+		$this->assertFalse( \AI_Site_Connector_Content_Update::is_stuck( array( 'state' => 'pending', 'created_gmt' => $new ), $now ) );
+		$this->assertFalse( \AI_Site_Connector_Content_Update::is_stuck( array( 'state' => 'applied', 'created_gmt' => $old ), $now ) );
+		$this->assertTrue( \AI_Site_Connector_Content_Update::is_stuck( array( 'state' => 'pending' ), $now ) );
+	}
+
+	private function expect_name_scan(): void {
+		$GLOBALS['wpdb']->shouldReceive( 'get_col' )->once()->andReturnUsing( function () {
+			$names = array_keys( $this->snapshots );
+			sort( $names );
+			return $names;
+		} );
+	}
+
+	public function test_snapshot_usage_counts_slots_and_lists_stuck_records(): void {
+		$old = gmdate( 'Y-m-d H:i:s', time() - 3600 );
+		for ( $i = 1; $i <= 80; ++$i ) {
+			$this->seed_at( $i, 'applied', $old );
+		}
+		$stuck = $this->seed_at( 81, 'revert_incomplete', $old );
+		$this->seed_at( 82, 'pending', gmdate( 'Y-m-d H:i:s' ) );
+		$this->expect_name_scan();
+		$usage = \AI_Site_Connector_Content_Update::snapshot_usage();
+		$this->assertSame( 82, $usage['total'] );
+		$this->assertSame( 100, $usage['limit'] );
+		$this->assertSame( 82, $usage['percent'] );
+		$this->assertCount( 1, $usage['stuck'] );
+		$this->assertSame( substr( $stuck, strlen( \AI_Site_Connector_Content_Update::OPTION_PREFIX ) ), $usage['stuck'][0]['snapshot_id'] );
+		$this->assertSame( 81, $usage['stuck'][0]['post_id'] );
+		$this->assertArrayNotHasKey( 'fields', $usage['stuck'][0] );
+	}
+
+	/**
+	 * SEC2-19: a stuck record can be discarded to free its quota slot; an
+	 * applied snapshot or a fresh pending one cannot.
+	 */
+	public function test_discard_only_removes_stuck_records(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		$old     = gmdate( 'Y-m-d H:i:s', time() - 3600 );
+		$stuck   = $this->seed_at( 1, 'revert_incomplete', $old );
+		$applied = $this->seed_at( 2, 'applied', $old );
+		$running = $this->seed_at( 3, 'pending', gmdate( 'Y-m-d H:i:s' ) );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT GET_LOCK(%s, %d)' )->times( 4 )->andReturn( '1' );
+		$GLOBALS['wpdb']->shouldReceive( 'get_var' )->with( 'SELECT RELEASE_LOCK(%s)' )->times( 4 )->andReturn( '1' );
+		WP_Mock::userFunction( 'delete_option', array( 'return' => function ( $key ) {
+			unset( $this->snapshots[ $key ] );
+			return true;
+		} ) );
+		$id = static function ( $key ) {
+			return substr( $key, strlen( \AI_Site_Connector_Content_Update::OPTION_PREFIX ) );
+		};
+
+		$result = \AI_Site_Connector_Content_Update::discard_stuck_snapshot( $id( $stuck ) );
+		$this->assertSame( array( 'snapshot_id' => $id( $stuck ), 'post_id' => 1, 'state' => 'revert_incomplete' ), $result );
+		$this->assertArrayNotHasKey( $stuck, $this->snapshots );
+		$this->assertSame( array( array( 1, \AI_Site_Connector_Content_Update::INDEX_META, $id( $stuck ) ) ), $this->deleted_indexes );
+
+		foreach ( array( $applied, $running ) as $key ) {
+			$refused = \AI_Site_Connector_Content_Update::discard_stuck_snapshot( $id( $key ) );
+			$this->assertInstanceOf( \WP_Error::class, $refused );
+			$this->assertSame( 'asc_snapshot_not_stuck', $refused->get_error_code() );
+			$this->assertArrayHasKey( $key, $this->snapshots );
+		}
+		$this->assertSame( 'asc_snapshot_not_found', \AI_Site_Connector_Content_Update::discard_stuck_snapshot( '../etc' )->get_error_code() );
+	}
 }
+

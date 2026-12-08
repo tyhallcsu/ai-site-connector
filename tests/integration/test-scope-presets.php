@@ -8,7 +8,7 @@
 asc_it(
 	'scope presets: create/update presets allow item updates but not deletes or other collections (#113)',
 	function () {
-		$presets = new ReflectionMethod( 'AI_Site_Connector_Admin_Credentials', 'scope_presets' );
+		$presets = new ReflectionMethod( 'AI_Site_Connector_Admin_App_Passwords', 'scope_presets' );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$presets->setAccessible( true ); // Needed before PHP 8.1; deprecated no-op later.
 		}

@@ -12,7 +12,7 @@
  * @return array{0:string,1:array} HTML and the formats it was built from.
  */
 function asc_it_render_pack() {
-	$build  = new ReflectionMethod( 'AI_Site_Connector_Admin_Credentials', 'build_connection_pack' );
+	$build  = new ReflectionMethod( 'AI_Site_Connector_Admin_App_Passwords', 'build_connection_pack' );
 	$render = new ReflectionMethod( 'AI_Site_Connector_Admin_Page', 'render_connection_pack' );
 	if ( PHP_VERSION_ID < 80100 ) {
 		$build->setAccessible( true ); // Needed before PHP 8.1; deprecated no-op later.

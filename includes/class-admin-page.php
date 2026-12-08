@@ -335,39 +335,39 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers and the admin_post hook.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers and the admin_post hook.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::handle_generate_password()
+	 * @see AI_Site_Connector_Admin_App_Passwords::handle_generate_password()
 	 */
 	public static function handle_generate_password() {
-		AI_Site_Connector_Admin_Credentials::handle_generate_password();
+		AI_Site_Connector_Admin_App_Passwords::handle_generate_password();
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::multi_scope_preset_ids()
+	 * @see AI_Site_Connector_Admin_App_Passwords::multi_scope_preset_ids()
 	 */
 	public static function multi_scope_preset_ids() {
-		return AI_Site_Connector_Admin_Credentials::multi_scope_preset_ids();
+		return AI_Site_Connector_Admin_App_Passwords::multi_scope_preset_ids();
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::parse_scopes_input()
+	 * @see AI_Site_Connector_Admin_App_Passwords::parse_scopes_input()
 	 */
 	public static function parse_scopes_input( $raw ) {
-		return AI_Site_Connector_Admin_Credentials::parse_scopes_input( $raw );
+		return AI_Site_Connector_Admin_App_Passwords::parse_scopes_input( $raw );
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::parse_expires_input()
+	 * @see AI_Site_Connector_Admin_App_Passwords::parse_expires_input()
 	 */
 	public static function parse_expires_input( $raw, $tz = null, $now = null ) {
-		return AI_Site_Connector_Admin_Credentials::parse_expires_input( $raw, $tz, $now );
+		return AI_Site_Connector_Admin_App_Passwords::parse_expires_input( $raw, $tz, $now );
 	}
 
 	/**
@@ -421,30 +421,30 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::connection_pack_extras()
+	 * @see AI_Site_Connector_Admin_App_Passwords::connection_pack_extras()
 	 */
 	public static function connection_pack_extras( $user_id, array $cred ) {
-		return AI_Site_Connector_Admin_Credentials::connection_pack_extras( $user_id, $cred );
+		return AI_Site_Connector_Admin_App_Passwords::connection_pack_extras( $user_id, $cred );
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers and the admin_post hook.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers and the admin_post hook.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::handle_revoke_password()
+	 * @see AI_Site_Connector_Admin_App_Passwords::handle_revoke_password()
 	 */
 	public static function handle_revoke_password() {
-		AI_Site_Connector_Admin_Credentials::handle_revoke_password();
+		AI_Site_Connector_Admin_App_Passwords::handle_revoke_password();
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers and the admin_post hook.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers and the admin_post hook.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::handle_rotate_password()
+	 * @see AI_Site_Connector_Admin_App_Passwords::handle_rotate_password()
 	 */
 	public static function handle_rotate_password() {
-		AI_Site_Connector_Admin_Credentials::handle_rotate_password();
+		AI_Site_Connector_Admin_App_Passwords::handle_rotate_password();
 	}
 
 	/**
@@ -566,7 +566,7 @@ class AI_Site_Connector_Admin_Page {
 					AI_Site_Connector_Admin_Wizard::render_wizard();
 					break;
 				case 'credentials':
-					AI_Site_Connector_Admin_Credentials::render_credentials();
+					AI_Site_Connector_Admin_App_Passwords::render_credentials();
 					break;
 				case 'permissions':
 					AI_Site_Connector_Admin_Permissions::render_permissions();
@@ -663,12 +663,12 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Moved to AI_Site_Connector_Admin_Credentials (QAL-11); kept for existing callers.
+	 * Moved to AI_Site_Connector_Admin_App_Passwords (QAL-11); kept for existing callers.
 	 *
-	 * @see AI_Site_Connector_Admin_Credentials::credential_restrictions()
+	 * @see AI_Site_Connector_Admin_App_Passwords::credential_restrictions()
 	 */
 	public static function credential_restrictions( array $extras, $now = null ) {
-		return AI_Site_Connector_Admin_Credentials::credential_restrictions( $extras, $now );
+		return AI_Site_Connector_Admin_App_Passwords::credential_restrictions( $extras, $now );
 	}
 
 	/**

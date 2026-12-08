@@ -28,7 +28,7 @@ function asc_it_snippet_mcp_url( array $pack, $id ) {
 asc_it(
 	'connection formats: generated MCP snippets reach the registered MCP route and initialize (#119)',
 	function () {
-		$build = new ReflectionMethod( 'AI_Site_Connector_Admin_Credentials', 'build_connection_pack' );
+		$build = new ReflectionMethod( 'AI_Site_Connector_Admin_App_Passwords', 'build_connection_pack' );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$build->setAccessible( true ); // Needed before PHP 8.1; deprecated no-op later.
 		}

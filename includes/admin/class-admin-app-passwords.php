@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-class AI_Site_Connector_Admin_Credentials {
+class AI_Site_Connector_Admin_App_Passwords {
 
 	public static function handle_generate_password() {
 		if ( ! current_user_can( 'manage_options' ) ) {

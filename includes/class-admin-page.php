@@ -17,6 +17,7 @@ require_once __DIR__ . '/admin/class-admin-diagnostics.php';
 require_once __DIR__ . '/admin/class-admin-connection.php';
 require_once __DIR__ . '/admin/class-admin-overview.php';
 require_once __DIR__ . '/admin/class-admin-wizard.php';
+require_once __DIR__ . '/admin/class-admin-audit.php';
 
 class AI_Site_Connector_Admin_Page {
 
@@ -675,46 +676,12 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Turn an audit Since/Until date (Y-m-d from a date picker) into the
-	 * UTC bound the audit table is queried with. The admin means a day in
-	 * the site timezone, so Since is that day's local midnight and Until
-	 * the last second before the next local midnight (UX-22). Any other
-	 * value (an explicit 'Y-m-d H:i:s', documented as UTC) passes through.
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers.
 	 *
-	 * @param string            $value      Filter input.
-	 * @param bool              $end_of_day True for Until.
-	 * @param DateTimeZone|null $tz         Site timezone; defaults to wp_timezone().
-	 * @return string
+	 * @see AI_Site_Connector_Admin_Audit::audit_filter_bound()
 	 */
 	public static function audit_filter_bound( $value, $end_of_day, $tz = null ) {
-		$value = trim( (string) $value );
-		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value ) ) {
-			return $value;
-		}
-		if ( ! $tz instanceof DateTimeZone ) {
-			$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
-		}
-		$dt = DateTimeImmutable::createFromFormat( '!Y-m-d', $value, $tz );
-		if ( ! $dt || $dt->format( 'Y-m-d' ) !== $value ) {
-			return $value;
-		}
-		if ( $end_of_day ) {
-			// Next local midnight minus one second, so DST days stay whole.
-			$dt = $dt->modify( '+1 day' )->modify( '-1 second' );
-		}
-		return $dt->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
-	}
-
-	/**
-	 * The audit filters with Since/Until converted to UTC query bounds.
-	 *
-	 * @param array $filters Filters as entered.
-	 * @return array
-	 */
-	private static function audit_query_filters( array $filters ) {
-		$filters['since'] = self::audit_filter_bound( $filters['since'], false );
-		$filters['until'] = self::audit_filter_bound( $filters['until'], true );
-		return $filters;
+		return AI_Site_Connector_Admin_Audit::audit_filter_bound( $value, $end_of_day, $tz );
 	}
 
 	/**
@@ -722,7 +689,7 @@ class AI_Site_Connector_Admin_Page {
 	 *
 	 * @return string e.g. "America/Denver" or "UTC+05:30".
 	 */
-	private static function site_timezone_label() {
+	public static function site_timezone_label() {
 		$name = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : 'UTC';
 		if ( preg_match( '/^[+-]\d{2}:\d{2}$/', $name ) ) {
 			$name = 'UTC' . $name;
@@ -848,53 +815,22 @@ class AI_Site_Connector_Admin_Page {
 		self::redirect_back( 'credentials' );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers and the admin_post hook.
+	 *
+	 * @see AI_Site_Connector_Admin_Audit::handle_save_uninstall_pref()
+	 */
 	public static function handle_save_uninstall_pref() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
-		}
-		check_admin_referer( 'ai_site_connector_save_uninstall_pref', self::NONCE_FIELD );
-
-		$wipe = ! empty( $_POST['ai_wipe_on_uninstall'] );
-		update_option( 'ai_site_connector_wipe_on_uninstall', $wipe ? 1 : 0 );
-
-		AI_Site_Connector_Audit_Log::record(
-			'uninstall_preference_changed',
-			array(
-				'message' => $wipe
-					? 'Operator opted IN: uninstall will drop the audit log table, remove the operator role, and delete plugin options.'
-					: 'Operator opted OUT: uninstall will preserve all plugin data (default).',
-			)
-		);
-
-		self::flash(
-			$wipe
-				? __( 'Saved: uninstall will wipe plugin data (audit table + role + options). AI user and Application Passwords are still preserved.', 'ai-site-connector' )
-				: __( 'Saved: uninstall will preserve all plugin data (default).', 'ai-site-connector' ),
-			'success'
-		);
-		self::redirect_back( 'audit' );
+		AI_Site_Connector_Admin_Audit::handle_save_uninstall_pref();
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers and the admin_post hook.
+	 *
+	 * @see AI_Site_Connector_Admin_Audit::handle_prune_log()
+	 */
 	public static function handle_prune_log() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
-		}
-		check_admin_referer( 'ai_site_connector_prune_log', self::NONCE_FIELD );
-
-		$deleted = AI_Site_Connector_Audit_Log::prune();
-		if ( false === $deleted ) {
-			self::flash( __( 'Audit log prune failed. See server error log for details.', 'ai-site-connector' ), 'error' );
-		} else {
-			self::flash(
-				sprintf(
-					/* translators: %d: number of rows deleted */
-					_n( 'Pruned %d audit log row.', 'Pruned %d audit log rows.', (int) $deleted, 'ai-site-connector' ),
-					(int) $deleted
-				),
-				'success'
-			);
-		}
-		self::redirect_back( 'audit' );
+		AI_Site_Connector_Admin_Audit::handle_prune_log();
 	}
 
 	/**
@@ -1025,7 +961,7 @@ class AI_Site_Connector_Admin_Page {
 					AI_Site_Connector_Admin_Permissions::render_permissions();
 					break;
 				case 'audit':
-					self::render_audit();
+					AI_Site_Connector_Admin_Audit::render_audit();
 					break;
 				case 'api':
 					AI_Site_Connector_Admin_API::render_api_explorer();
@@ -1387,26 +1323,12 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Which of the actor's Application Passwords an audit row came from
-	 * (SEC-30): its name when it still exists, otherwise the first 8
-	 * characters of the UUID (revoked or rotated credentials).
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers.
 	 *
-	 * @param int    $user_id Actor.
-	 * @param string $uuid    Recorded app_password_uuid; '' when not an Application Password.
-	 * @return string '' when the row has no credential.
+	 * @see AI_Site_Connector_Admin_Audit::audit_credential_label()
 	 */
 	public static function audit_credential_label( $user_id, $uuid ) {
-		$uuid = (string) $uuid;
-		if ( '' === $uuid ) {
-			return '';
-		}
-		if ( $user_id > 0 && class_exists( 'WP_Application_Passwords' ) ) {
-			$item = WP_Application_Passwords::get_user_application_password( (int) $user_id, $uuid );
-			if ( is_array( $item ) && ! empty( $item['name'] ) ) {
-				return (string) $item['name'];
-			}
-		}
-		return substr( $uuid, 0, 8 );
+		return AI_Site_Connector_Admin_Audit::audit_credential_label( $user_id, $uuid );
 	}
 
 	/**
@@ -1606,146 +1528,6 @@ class AI_Site_Connector_Admin_Page {
 		<?php
 	}
 
-	private static function render_audit_webhook_card() {
-		if ( ! class_exists( 'AI_Site_Connector_Audit_Webhook' ) ) {
-			return;
-		}
-		$url    = AI_Site_Connector_Audit_Webhook::configured_url();
-		$secret = AI_Site_Connector_Audit_Webhook::secret_field_state();
-		$format = AI_Site_Connector_Audit_Webhook::configured_format();
-		$events = AI_Site_Connector_Audit_Webhook::configured_filter();
-		$defaults = AI_Site_Connector_Audit_Webhook::default_filter_list();
-		$content_events = AI_Site_Connector_Audit_Webhook::content_event_list();
-		?>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Webhook forwarder', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.', 'ai-site-connector' ); ?></p>
-			<p class="description"><?php esc_html_e( 'With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.', 'ai-site-connector' ); ?></p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field(); ?>
-				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
-				<table class="asc-kv">
-					<tr><th><label for="webhook_url"><?php esc_html_e( 'Webhook URL', 'ai-site-connector' ); ?></label></th>
-						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="<?php echo esc_attr( $url ); ?>" placeholder="https://hooks.slack.com/services/..." /></td></tr>
-					<tr><th><label for="webhook_secret"><?php esc_html_e( 'Shared secret (optional)', 'ai-site-connector' ); ?></label></th>
-						<td>
-							<?php if ( ! $secret['editable'] ) : ?>
-								<input type="password" id="webhook_secret" class="regular-text" value="" placeholder="<?php esc_attr_e( 'Set in wp-config.php', 'ai-site-connector' ); ?>" disabled="disabled" autocomplete="off" />
-								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
-							<?php else : ?>
-								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
-								<?php if ( $secret['has_secret'] ) : ?>
-									<label style="display:block"><input type="checkbox" name="webhook_secret_clear" value="1" /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
-								<?php endif; ?>
-								<p class="description"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
-							<?php endif; ?>
-						</td></tr>
-					<tr><th><label for="webhook_format"><?php esc_html_e( 'Format', 'ai-site-connector' ); ?></label></th>
-						<td>
-							<select id="webhook_format" name="webhook_format">
-								<?php foreach ( self::webhook_format_labels() as $f => $f_label ) : ?>
-									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $format, $f ); ?>><?php echo esc_html( $f_label ); ?></option>
-								<?php endforeach; ?>
-							</select>
-							<p class="description"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
-						</td></tr>
-					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
-						<td>
-							<fieldset>
-								<legend class="screen-reader-text"><?php esc_html_e( 'Security events to forward', 'ai-site-connector' ); ?></legend>
-								<?php foreach ( $defaults as $evt ) : ?>
-									<label style="display:block">
-										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
-										<code><?php echo esc_html( $evt ); ?></code>
-									</label>
-								<?php endforeach; ?>
-							</fieldset>
-							<fieldset style="margin-top:1em">
-								<legend><?php esc_html_e( 'Content changes made by AI (off by default)', 'ai-site-connector' ); ?></legend>
-								<?php foreach ( $content_events as $evt ) : ?>
-									<label style="display:block">
-										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
-										<code><?php echo esc_html( $evt ); ?></code>
-									</label>
-								<?php endforeach; ?>
-							</fieldset>
-						</td></tr>
-				</table>
-				<p>
-					<button type="submit" class="button button-primary"><?php esc_html_e( 'Save webhook settings', 'ai-site-connector' ); ?></button>
-				</p>
-			</form>
-			<?php if ( '' !== $url ) : ?>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<?php self::nonce_field(); ?>
-					<input type="hidden" name="action" value="ai_site_connector_test_webhook" />
-					<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Send test event', 'ai-site-connector' ); ?></button></p>
-				</form>
-			<?php endif; ?>
-		</div>
-		<?php
-	}
-
-	private static function render_audit_digest_card() {
-		$cadence    = AI_Site_Connector_Audit_Digest::cadence();
-		$recipients = (string) get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, '' );
-		$next_send  = wp_next_scheduled( AI_Site_Connector_Audit_Digest::CRON_HOOK );
-		?>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Email digest', 'ai-site-connector' ); ?></h2>
-			<p class="description">
-				<?php esc_html_e( 'Optional periodic summary of audit events sent by email. Lighter-weight alternative to a real-time webhook. Empty windows (no events) are skipped automatically.', 'ai-site-connector' ); ?>
-			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field( 'ai_site_connector_save_digest_settings' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_save_digest_settings" />
-				<table class="asc-kv">
-					<tr>
-						<th><label for="digest_cadence"><?php esc_html_e( 'Cadence', 'ai-site-connector' ); ?></label></th>
-						<td>
-							<select name="digest_cadence" id="digest_cadence">
-								<option value="off" <?php selected( $cadence, 'off' ); ?>><?php esc_html_e( 'Off (no email)', 'ai-site-connector' ); ?></option>
-								<option value="daily" <?php selected( $cadence, 'daily' ); ?>><?php esc_html_e( 'Daily', 'ai-site-connector' ); ?></option>
-								<option value="weekly" <?php selected( $cadence, 'weekly' ); ?>><?php esc_html_e( 'Weekly', 'ai-site-connector' ); ?></option>
-							</select>
-						</td>
-					</tr>
-					<tr>
-						<th><label for="digest_recipients"><?php esc_html_e( 'Recipients', 'ai-site-connector' ); ?></label></th>
-						<td>
-							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" value="<?php echo esc_attr( $recipients ); ?>" placeholder="<?php echo esc_attr( get_option( 'admin_email' ) ); ?>" />
-							<p class="description"><?php esc_html_e( 'Comma-separated emails. Defaults to the WordPress admin email if blank.', 'ai-site-connector' ); ?></p>
-						</td>
-					</tr>
-					<?php if ( $next_send ) : ?>
-					<tr>
-						<th><?php esc_html_e( 'Next send', 'ai-site-connector' ); ?></th>
-						<td>
-							<?php
-							echo esc_html(
-								human_time_diff( time(), (int) $next_send ) . ' (' . self::format_local_time( (int) $next_send ) . ')'
-							);
-							?>
-						</td>
-					</tr>
-					<?php endif; ?>
-				</table>
-				<p>
-					<button type="submit" class="button button-primary"><?php esc_html_e( 'Save digest settings', 'ai-site-connector' ); ?></button>
-				</p>
-			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field( 'ai_site_connector_send_test_digest' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_send_test_digest" />
-				<p>
-					<button type="submit" class="button button-secondary"><?php esc_html_e( 'Send test digest now', 'ai-site-connector' ); ?></button>
-					<span class="description"><?php esc_html_e( 'Sends a one-off email covering the last 7 days to the configured recipients.', 'ai-site-connector' ); ?></span>
-				</p>
-			</form>
-		</div>
-		<?php
-	}
-
 	private static function render_pack_download_url( $download_url, $ttl_seconds ) {
 		if ( empty( $download_url ) ) {
 			return;
@@ -1870,32 +1652,21 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Audit-log webhook formats: stored slug => translated label (UX-07).
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers.
 	 *
-	 * @return array<string, string>
+	 * @see AI_Site_Connector_Admin_Audit::webhook_format_labels()
 	 */
 	public static function webhook_format_labels() {
-		return array(
-			'auto'    => __( 'Auto-detect', 'ai-site-connector' ),
-			'generic' => __( 'Generic JSON', 'ai-site-connector' ),
-			'slack'   => __( 'Slack', 'ai-site-connector' ),
-			'discord' => __( 'Discord', 'ai-site-connector' ),
-			'datadog' => __( 'Datadog', 'ai-site-connector' ),
-		);
+		return AI_Site_Connector_Admin_Audit::webhook_format_labels();
 	}
 
 	/**
-	 * Audit-log statuses: stored slug => translated label (UX-07).
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers.
 	 *
-	 * @return array<string, string>
+	 * @see AI_Site_Connector_Admin_Audit::audit_status_labels()
 	 */
 	public static function audit_status_labels() {
-		return array(
-			'success' => __( 'Success', 'ai-site-connector' ),
-			'failure' => __( 'Failure', 'ai-site-connector' ),
-			'denied'  => __( 'Denied', 'ai-site-connector' ),
-			'info'    => __( 'Info', 'ai-site-connector' ),
-		);
+		return AI_Site_Connector_Admin_Audit::audit_status_labels();
 	}
 
 	/**
@@ -1919,269 +1690,6 @@ class AI_Site_Connector_Admin_Page {
 		);
 	}
 
-	private static function render_audit() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only filters, no state change.
-		$filters = array(
-			'action' => isset( $_GET['filter_action'] ) ? sanitize_key( wp_unslash( $_GET['filter_action'] ) ) : '',
-			'tool'   => isset( $_GET['filter_tool'] ) ? sanitize_key( wp_unslash( $_GET['filter_tool'] ) ) : '',
-			'status' => isset( $_GET['filter_status'] ) ? sanitize_key( wp_unslash( $_GET['filter_status'] ) ) : '',
-			'since'  => isset( $_GET['filter_since'] ) ? sanitize_text_field( wp_unslash( $_GET['filter_since'] ) ) : '',
-			'until'  => isset( $_GET['filter_until'] ) ? sanitize_text_field( wp_unslash( $_GET['filter_until'] ) ) : '',
-			'search' => isset( $_GET['filter_search'] ) ? sanitize_text_field( wp_unslash( $_GET['filter_search'] ) ) : '',
-		);
-		$paged    = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
-		$per_page = 50;
-		$filters['offset'] = ( $paged - 1 ) * $per_page;
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		// Since/Until are whole days in the site timezone; the form,
-		// pagination and CSV export keep the dates as entered (UX-22).
-		$query          = self::audit_query_filters( $filters );
-		$rows           = AI_Site_Connector_Audit_Log::recent( $per_page, $query );
-		$total_rows     = AI_Site_Connector_Audit_Log::count( $query );
-		$total_pages    = (int) ceil( $total_rows / $per_page );
-		$retention_days = AI_Site_Connector_Audit_Log::retention_days();
-		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
-		$tools          = AI_Site_Connector_Audit_Log::distinct_tools();
-		$status_labels  = self::audit_status_labels();
-		self::render_audit_digest_card();
-		self::render_audit_webhook_card();
-		?>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Retention', 'ai-site-connector' ); ?></h2>
-			<p>
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: 1: retention window in days, 2: minimum number of rows always preserved */
-						__( 'Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging.', 'ai-site-connector' ),
-						(int) $retention_days,
-						(int) AI_Site_Connector_Audit_Log::MIN_KEEP_ROWS
-					)
-				);
-				?>
-			</p>
-			<p class="description">
-				<?php esc_html_e( 'Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune.', 'ai-site-connector' ); ?>
-				<?php if ( $next_run ) : ?>
-					<br>
-					<?php
-					echo esc_html(
-						sprintf(
-							/* translators: %s: human-readable time-from-now until next prune */
-							__( 'Next scheduled prune: %s.', 'ai-site-connector' ),
-							human_time_diff( time(), (int) $next_run ) . ' (' . self::format_local_time( (int) $next_run ) . ')'
-						)
-					);
-					?>
-				<?php endif; ?>
-			</p>
-			<?php $filter_override = (int) apply_filters( 'ai_site_connector_log_retention_days', $retention_days ) !== (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ); ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-retention-form">
-				<?php self::nonce_field( 'ai_site_connector_save_retention' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
-				<label>
-					<?php esc_html_e( 'Retention window (days):', 'ai-site-connector' ); ?>
-					<input type="number" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ) ); ?>" />
-				</label>
-				<button type="submit" class="button button-secondary" <?php disabled( $filter_override ); ?>>
-					<?php esc_html_e( 'Save retention', 'ai-site-connector' ); ?>
-				</button>
-				<?php if ( $filter_override ) : ?>
-					<span class="description"><?php esc_html_e( 'Locked by ai_site_connector_log_retention_days filter in code.', 'ai-site-connector' ); ?></span>
-				<?php endif; ?>
-			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-confirm="<?php esc_attr_e( 'Prune audit log entries older than the retention window now? Recent rows are preserved.', 'ai-site-connector' ); ?>">
-				<?php self::nonce_field( 'ai_site_connector_prune_log' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_prune_log" />
-				<p>
-					<button type="submit" class="button button-secondary">
-						<?php esc_html_e( 'Prune now', 'ai-site-connector' ); ?>
-					</button>
-				</p>
-			</form>
-		</div>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Plugin removal', 'ai-site-connector' ); ?></h2>
-			<?php
-			$wipe_on_uninstall = (bool) get_option( 'ai_site_connector_wipe_on_uninstall', false );
-			$constant_force    = defined( 'AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL' ) && AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL;
-			?>
-			<p class="description">
-				<?php esc_html_e( 'By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted.', 'ai-site-connector' ); ?>
-			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php self::nonce_field( 'ai_site_connector_save_uninstall_pref' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_save_uninstall_pref" />
-				<p>
-					<label>
-						<input type="checkbox" name="ai_wipe_on_uninstall" value="1" <?php checked( $wipe_on_uninstall || $constant_force ); ?> <?php disabled( $constant_force ); ?> />
-						<?php esc_html_e( 'On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options.', 'ai-site-connector' ); ?>
-					</label>
-				</p>
-				<p class="description">
-					<?php esc_html_e( 'Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone.', 'ai-site-connector' ); ?>
-					<?php if ( $constant_force ) : ?>
-						<br><strong><?php esc_html_e( 'Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php.', 'ai-site-connector' ); ?></strong>
-					<?php endif; ?>
-				</p>
-				<?php if ( ! $constant_force ) : ?>
-					<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Save uninstall preference', 'ai-site-connector' ); ?></button></p>
-				<?php endif; ?>
-			</form>
-		</div>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Filter & export', 'ai-site-connector' ); ?></h2>
-			<p class="description">
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: %s: site timezone, e.g. America/Denver. */
-						__( 'Dates and times on this screen use the site timezone (%s). Since and Until cover whole days in that timezone. The CSV export keeps UTC.', 'ai-site-connector' ),
-						self::site_timezone_label()
-					)
-				);
-				?>
-			</p>
-			<form method="get" action="<?php echo esc_url( self::page_base_url() ); ?>" class="asc-filter-form">
-				<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE_SLUG ); ?>" />
-				<input type="hidden" name="tab" value="audit" />
-				<label>
-					<?php esc_html_e( 'Action', 'ai-site-connector' ); ?>
-					<input type="text" name="filter_action" value="<?php echo esc_attr( $filters['action'] ); ?>" placeholder="<?php esc_attr_e( 'e.g. cache_purged', 'ai-site-connector' ); ?>" />
-				</label>
-				<label>
-					<?php esc_html_e( 'Tool', 'ai-site-connector' ); ?>
-					<select name="filter_tool">
-						<option value=""><?php esc_html_e( '(any)', 'ai-site-connector' ); ?></option>
-						<?php foreach ( $tools as $tool_slug ) : ?>
-							<option value="<?php echo esc_attr( $tool_slug ); ?>" <?php selected( $filters['tool'], $tool_slug ); ?>><?php echo esc_html( $tool_slug ); ?></option>
-						<?php endforeach; ?>
-					</select>
-				</label>
-				<label>
-					<?php esc_html_e( 'Status', 'ai-site-connector' ); ?>
-					<select name="filter_status">
-						<option value=""><?php esc_html_e( '(any)', 'ai-site-connector' ); ?></option>
-						<?php foreach ( self::audit_status_labels() as $s => $s_label ) : ?>
-							<option value="<?php echo esc_attr( $s ); ?>" <?php selected( $filters['status'], $s ); ?>><?php echo esc_html( $s_label ); ?></option>
-						<?php endforeach; ?>
-					</select>
-				</label>
-				<label>
-					<?php esc_html_e( 'Since', 'ai-site-connector' ); ?>
-					<input type="date" name="filter_since" value="<?php echo esc_attr( substr( $filters['since'], 0, 10 ) ); ?>" />
-				</label>
-				<label>
-					<?php esc_html_e( 'Until', 'ai-site-connector' ); ?>
-					<input type="date" name="filter_until" value="<?php echo esc_attr( substr( $filters['until'], 0, 10 ) ); ?>" />
-				</label>
-				<label>
-					<?php esc_html_e( 'Search', 'ai-site-connector' ); ?>
-					<input type="text" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" placeholder="<?php esc_attr_e( 'free-text in message / summary / tool / action', 'ai-site-connector' ); ?>" />
-				</label>
-				<button type="submit" class="button"><?php esc_html_e( 'Filter', 'ai-site-connector' ); ?></button>
-				<a class="button" href="<?php echo esc_url( self::tab_url( 'audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
-			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-export-csv-form">
-				<?php self::nonce_field( 'ai_site_connector_export_audit_csv' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
-				<input type="hidden" name="filter_action" value="<?php echo esc_attr( $filters['action'] ); ?>" />
-				<input type="hidden" name="filter_tool" value="<?php echo esc_attr( $filters['tool'] ); ?>" />
-				<input type="hidden" name="filter_status" value="<?php echo esc_attr( $filters['status'] ); ?>" />
-				<input type="hidden" name="filter_since" value="<?php echo esc_attr( $filters['since'] ); ?>" />
-				<input type="hidden" name="filter_until" value="<?php echo esc_attr( $filters['until'] ); ?>" />
-				<input type="hidden" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" />
-				<button type="submit" class="button"><?php esc_html_e( 'Download filtered rows as CSV', 'ai-site-connector' ); ?></button>
-			</form>
-		</div>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Recent audit events', 'ai-site-connector' ); ?></h2>
-			<table class="widefat striped">
-				<thead>
-					<tr>
-						<th><?php esc_html_e( 'When', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Tool', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Status', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Actor', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Target', 'ai-site-connector' ); ?></th>
-						<th><?php esc_html_e( 'Summary / Message', 'ai-site-connector' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-				<?php if ( empty( $rows ) ) : ?>
-					<tr><td colspan="7"><?php esc_html_e( 'No events match the current filter.', 'ai-site-connector' ); ?></td></tr>
-				<?php else : ?>
-					<?php foreach ( $rows as $r ) : ?>
-						<?php
-						$actor_user  = $r->actor_user_id ? get_userdata( $r->actor_user_id ) : null;
-						$credential  = self::audit_credential_label( (int) $r->actor_user_id, isset( $r->app_password_uuid ) ? (string) $r->app_password_uuid : '' );
-						$summary     = '' !== (string) ( isset( $r->summary ) ? $r->summary : '' ) ? $r->summary : $r->message;
-						$target_lbl  = '';
-						if ( ! empty( $r->target_type ) && ! empty( $r->target_id ) ) {
-							$target_lbl = $r->target_type . '#' . $r->target_id;
-						} elseif ( ! empty( $r->target_user_id ) ) {
-							$tu = get_userdata( (int) $r->target_user_id );
-							$target_lbl = $tu ? 'user:' . $tu->user_login : 'user#' . (int) $r->target_user_id;
-						}
-						?>
-						<tr>
-							<td><time datetime="<?php echo esc_attr( str_replace( ' ', 'T', (string) $r->created_at ) . 'Z' ); ?>" title="<?php echo esc_attr( $r->created_at . ' UTC' ); ?>"><?php echo esc_html( self::format_local_mysql( $r->created_at ) ); ?></time></td>
-							<td><code><?php echo esc_html( $r->action ); ?></code></td>
-							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
-							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
-							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?><?php echo $credential ? '<br /><code>' . esc_html( $credential ) . '</code>' : ''; ?></td>
-							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
-							<td><?php echo esc_html( $summary ); ?></td>
-						</tr>
-					<?php endforeach; ?>
-				<?php endif; ?>
-				</tbody>
-			</table>
-			<?php if ( $total_pages > 1 || $total_rows > $per_page ) : ?>
-				<p class="asc-pagination">
-					<?php
-					echo esc_html(
-						sprintf(
-							/* translators: 1: rows shown on this page, 2: total matching rows, 3: current page, 4: total pages. */
-							__( 'Showing %1$d of %2$d rows. Page %3$d of %4$d.', 'ai-site-connector' ),
-							count( $rows ),
-							$total_rows,
-							$paged,
-							max( 1, $total_pages )
-						)
-					);
-					?>
-					<?php
-					$base_args = array_filter(
-						array(
-							'filter_action'  => $filters['action'],
-							'filter_tool'    => $filters['tool'],
-							'filter_status'  => $filters['status'],
-							'filter_since'   => $filters['since'],
-							'filter_until'   => $filters['until'],
-							'filter_search'  => $filters['search'],
-						),
-						static function ( $v ) {
-							return '' !== (string) $v;
-						}
-					);
-					if ( $paged > 1 ) :
-						$prev_url = self::tab_url( 'audit', array_merge( $base_args, array( 'paged' => $paged - 1 ) ) );
-						?>
-						<a href="<?php echo esc_url( $prev_url ); ?>" class="button"><?php esc_html_e( '« Previous', 'ai-site-connector' ); ?></a>
-					<?php endif; ?>
-					<?php if ( $paged < $total_pages ) :
-						$next_url = self::tab_url( 'audit', array_merge( $base_args, array( 'paged' => $paged + 1 ) ) );
-						?>
-						<a href="<?php echo esc_url( $next_url ); ?>" class="button"><?php esc_html_e( 'Next »', 'ai-site-connector' ); ?></a>
-					<?php endif; ?>
-				</p>
-			<?php endif; ?>
-		</div>
-		<?php
-	}
-
 	/**
 	 * Moved to AI_Site_Connector_Admin_Docs (QAL-11); kept for existing callers.
 	 *
@@ -2202,34 +1710,13 @@ class AI_Site_Connector_Admin_Page {
 
 	// === New tabs (v0.2.0) ====================================================
 
+	/**
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers and the admin_post hook.
+	 *
+	 * @see AI_Site_Connector_Admin_Audit::handle_save_retention()
+	 */
 	public static function handle_save_retention() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
-		}
-		check_admin_referer( 'ai_site_connector_save_retention', self::NONCE_FIELD );
-
-		$old_days = (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION );
-		$new_days = isset( $_POST['retention_days'] ) ? (int) $_POST['retention_days'] : $old_days;
-		$new_days = max( 1, min( 3650, $new_days ) );
-		update_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, $new_days );
-
-		AI_Site_Connector_Audit_Log::record(
-			'audit_retention_updated',
-			array(
-				'message' => sprintf( 'Audit retention window updated from %d to %d days.', $old_days, $new_days ),
-				'meta'    => array( 'old_days' => $old_days, 'new_days' => $new_days ),
-			)
-		);
-
-		self::flash(
-			sprintf(
-				/* translators: %d: new retention days. */
-				__( 'Audit retention saved: %d days.', 'ai-site-connector' ),
-				$new_days
-			),
-			'success'
-		);
-		self::redirect_back( 'audit' );
+		AI_Site_Connector_Admin_Audit::handle_save_retention();
 	}
 
 	/**
@@ -2275,28 +1762,12 @@ class AI_Site_Connector_Admin_Page {
 		return AI_Site_Connector_Admin_Export::partial_export_message( $data, $bytes );
 	}
 
+	/**
+	 * Moved to AI_Site_Connector_Admin_Audit (QAL-11); kept for existing callers and the admin_post hook.
+	 *
+	 * @see AI_Site_Connector_Admin_Audit::handle_export_audit_csv()
+	 */
 	public static function handle_export_audit_csv() {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
-		}
-		check_admin_referer( 'ai_site_connector_export_audit_csv', self::NONCE_FIELD );
-
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing
-		$filters = array(
-			'action' => isset( $_POST['filter_action'] ) ? sanitize_key( wp_unslash( $_POST['filter_action'] ) ) : '',
-			'tool'   => isset( $_POST['filter_tool'] ) ? sanitize_key( wp_unslash( $_POST['filter_tool'] ) ) : '',
-			'status' => isset( $_POST['filter_status'] ) ? sanitize_key( wp_unslash( $_POST['filter_status'] ) ) : '',
-			'since'  => isset( $_POST['filter_since'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_since'] ) ) : '',
-			'until'  => isset( $_POST['filter_until'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_until'] ) ) : '',
-			'search' => isset( $_POST['filter_search'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_search'] ) ) : '',
-		);
-		$csv = AI_Site_Connector_Audit_Log::export_csv( self::audit_query_filters( $filters ) );
-		$filename = 'ai-site-connector-audit-' . gmdate( 'Ymd-His' ) . '.csv';
-
-		nocache_headers();
-		header( 'Content-Type: text/csv; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename=' . $filename );
-		echo $csv; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- raw CSV stream.
-		exit;
+		AI_Site_Connector_Admin_Audit::handle_export_audit_csv();
 	}
 }

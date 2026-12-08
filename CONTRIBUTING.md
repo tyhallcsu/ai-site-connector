@@ -100,6 +100,10 @@ bash bin/check-version.sh
 rm -rf build
 ```
 
+After changing the tool catalog, tool permissions or WP-CLI commands, run
+`php bin/generate-features-doc.php` and commit `docs/FEATURES.md` (CI runs it
+with `--check` and fails when the file is stale).
+
 For new or changed translatable strings, run `composer make-pot` using
 WP-CLI 2.12.0, commit `languages/ai-site-connector.pot`, then run
 `bin/make-pot.sh --check` (the same normalization CI uses). Keep runtime

@@ -83,6 +83,10 @@ jobs:
       - name: Run WordPress coding standards
         run: composer phpcs
 
+      # docs/FEATURES.md must match the tool catalog (API-38).
+      - name: Feature reference is current
+        run: php bin/generate-features-doc.php --check
+
       # The committed POT must match the source strings (UX-06).
       # WP-CLI is pinned: make-pot output (header order, which translators
       # comments it keeps) changes between WP-CLI builds, so an unpinned phar

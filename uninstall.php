@@ -126,10 +126,10 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 	// 60 seconds, so persistent object-cache copies expire on their own.
 	$ai_site_connector_flash_like = array( $wpdb->esc_like( '_transient_ai_site_connector_flash_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_flash_' ) . '%' );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-	$ai_site_connector_flash_rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like ) );
+	$ai_site_connector_flash_rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like[0], $ai_site_connector_flash_like[1] ) );
 	if ( array() !== $ai_site_connector_flash_rows ) {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like[0], $ai_site_connector_flash_like[1] ) );
 		foreach ( $ai_site_connector_flash_rows as $ai_site_connector_flash_row ) {
 			wp_cache_delete( (string) $ai_site_connector_flash_row, 'options' );
 		}

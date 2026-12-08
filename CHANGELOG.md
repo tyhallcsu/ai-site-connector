@@ -6,6 +6,118 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-08
+
+Minor: the round-3 release after v0.16.1 (#226–#237, #239, #241, #242). It
+adds MCP tools and prompts, WP-CLI commands and content-change webhook
+events, hardens security and the admin page, and splits the REST controller
+and admin page into smaller classes. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No breaking changes to existing routes are intended, but some defaults
+  change.
+- The audit log stores only the salted IP hash. Opt back in to raw IPs with
+  `add_filter( 'ai_site_connector_store_raw_ip', '__return_true' );` (#230).
+- Agent cache purges (REST and MCP) inside 30 seconds of the last one get
+  429 with `Retry-After` (#230).
+- REST and MCP export bundles may return `complete: false` after 45 seconds;
+  pass `time_budget=0` for the old behaviour (#228).
+- Passwords already created with the "MCP (all tools)" preset keep their
+  stored scopes and are not widened; create a new one to use the new tools
+  (#231, #232).
+
+### Added
+
+- FEAT-12: MCP prompts `seo_audit`, `fix_broken_links` and `safe_content_edit` (`prompts/list`, `prompts/get`) encode the dry-run, review, apply and rollback flow (#231).
+- FEAT-30: MCP declares `tools.listChanged` and sends `notifications/tools/list_changed` (SSE) on the next request after tool permissions, read-only mode or the caller's capabilities change (#231).
+- API-25: Read-only MCP tools `wp_list_menus`, `wp_list_revisions` and `wp_get_blocks` (#231).
+- API-27: Read-only MCP tools `wp_list_comments` and `wp_list_users`; they return no emails or IPs (#231).
+- FEAT-29: Read-only MCP tool `wp_list_block_parts`: synced patterns, template parts, templates and registered patterns (#231).
+- FEAT-25: `wp_batch_update_content` / `POST /content/batch-update` applies up to 50 reviewed changes in one call, with a mandatory dry run and `plan_token`; a failed write rolls back the earlier items (#232).
+- FEAT-28: `wp_list_blocks` / `wp_edit_block` list a post's blocks by path and replace, insert or remove one block, dry run by default, with snapshot and rollback (#232).
+- API-26: `wp_acf_fields` and `wp_woocommerce_products`, only while those plugins are active; password fields and user emails are never returned (#232).
+- FEAT-27: `wp_network_sites` / `wp_network_site` list the multisite sites a credential can reach, with each site's REST base and MCP URL (#232).
+- API-23: `wp ai-connector cache-purge`, `media-sideload`, `recent-changes` and `site-report`, with the same permission gates and audit rows as REST and MCP (#235).
+- CLI-PRESET: `wp ai-connector generate-password --scopes=preset:mcp_all_tools`; an unknown preset is refused and no password is created (#235).
+- SEC2-19: `wp ai-connector stuck-snapshots` lists and discards stuck rollback snapshots, and Site Health warns at 80% of the snapshot quota (#233).
+- FEAT-22: Optional webhook events `content_published`, `content_updated`, `content_rolled_back`, `content_trashed`, `content_restored` and `content_search_replace`, with post id, type, status, title and URL (#229).
+- FEAT-16: `noindex` is writable on Rank Math, Yoast and SEOPress, keeping other robots directives; still read-only on AIOSEO (#236).
+- PERF-14: Export bundle `time_budget` parameter (REST/MCP default 45 s); sections not started in time are returned in `pending` (#228).
+- API-38: The feature reference has a generated REST, MCP and WP-CLI parity matrix (#234).
+- DIST-06: `readme.txt` has a Screenshots section (#234).
+
+### Changed
+
+- API-30: `wp_create_post` validates `status` and accepts `date`, `excerpt`, `categories`, `tags` and `featured_media` (#231).
+- API-33: A tool call or resource read that reaches a disabled connector returns a JSON-RPC error with HTTP 200 instead of 503 (#231).
+- API-16: OpenAPI describes the MCP JSON-RPC request and responses and includes length and minimum-item limits (#234).
+- API-36: The snapshots route declares its id as an integer (#234).
+- UX-20: Admin notices can be dismissed and keep their warning or info type (#233).
+- UX-24: The admin page has no inline scripts or handlers (works under a strict CSP), and API Explorer text is translatable (#233).
+- UX-25: Inline styles moved to `admin.css` (the webhook card keeps a few), so admin colour schemes and high-contrast mode apply (#233).
+- UX-29: The API Explorer shows each route's real summary (#233).
+- UX-32: The Setup Wizard suggests a free username and explains why an email is required (#233).
+- UX-33: Webhook event checkbox groups have fieldset legends (#229).
+- UX-34: Docs tab links match the installed version, and a Quick start has an offline checklist per AI client (#233).
+- PERF-13: The link scanner builds site context once per scan (#236).
+- QAL-10: The REST controller is split into route-group classes under `includes/rest/`; routes, args, permissions and hooks are unchanged (#241).
+- QAL-11: The admin page is split into per-tab classes under `includes/admin/`; hooks, public methods and HTML are unchanged (#242).
+- QAL-13: Removed a dead weekly-schedule branch from the audit digest (#228).
+- QAL-14: Corrected the translator comment for the digest-sent log message (#228).
+- QAL-26: Export bundle 400 errors are translatable (#228).
+- DOCS-01: The feature reference is generated from the code (#234).
+- QAL-21: The PHPStan baseline count is computed rather than written down (#234).
+- QAL-27: Testing checklist and README documentation list updated (#234).
+- QA-11: PHPCS enforces the WordPress-Extra DB, AlternativeFunctions and naming sniffs; media cleanup uses `wp_delete_file()` (#237).
+- QA-29: CI audits Composer and MCP bridge npm dependencies (#237).
+- QA-30: CI enforces per-class PHPUnit coverage floors (#237).
+- QA-31: The PHPUnit bootstrap reads the plugin version (#237).
+- QA-33: CI cancels superseded pull-request runs (#237).
+- QA-35: The package smoke test checks the versions inside the built ZIP (#237).
+- QA-36: `bin/ci-local.sh` runs every service-free CI gate (#237).
+- UX-36: CI runs a report-only axe-core accessibility check of the admin tabs (#233).
+- UX-15: Regression test for the onboarding step marker status text (#233).
+- QA-17: Unit and runtime-smoke tests for the WP-CLI commands (#235).
+- QA-19: Unit tests for User_Manager, App_Password_Resolver, Onboarding and API_Explorer (#236).
+- SEC2-27: Integration tests for hidden taxonomy and recent-changes post type limits (#236).
+- QA-26: Regression test for the plugin-info "Tested up to" fallback (#226).
+- QA-32: Integration test for the updater's package folder rename (#226).
+- SEC2-26: Tests lock in Slack, Discord and Datadog payload shape and escaping (#229).
+- Release ZIP size budget raised from 512 KiB to 640 KiB (#239).
+
+### Fixed
+
+- OPS-18: The WordPress.org build removes the GitHub build's orphaned update-check event and cached release (#226).
+- OPS-20: "Update now" no longer re-checks every installed plugin inside the request (#226).
+- QA-24: GitHub secondary rate limits and HTTP 429 are reported as rate limits and cached until GitHub allows requests again (#226).
+- QA-25: Release notes and withdrawal reasons are never truncated mid-character (#226).
+- QAL-25: Deactivation unschedules the webhook drain event (#227).
+- SEC2-21: Deactivation also clears the legacy webhook delivery event (#227).
+- COMPAT-08: Uninstall clears flash notices with one query (#227).
+- COMPAT-09: An opted-in uninstall wipe removes per-password usage counters; password restrictions and expiry are kept (#227).
+- QAL-15: The audit digest reports the true total when events are omitted and no longer forces a From header (#228).
+- UX-27: An unknown or retired `?tab=` opens Overview (#233).
+- UX-30: curl, Python and Node.js snippets quote usernames containing quotes correctly (#233).
+- SEC2-22: A WP Rocket purge exception no longer aborts the other cache layers or the audit row (#230).
+- API-34: Discovery documents send consistent cache headers and list the MCP protocol versions and capabilities URL (#234).
+
+### Security
+
+- SEC-27: Webhook deliveries add `X-AISC-Timestamp`, `X-AISC-Nonce` and `X-AISC-Signature-V2` so receivers can reject replays; `X-AISC-Signature` is unchanged (#229).
+- SEC2-13: Webhook delivery reads at most 64 KB of the response and resolves the receiver once per batch (#229).
+- SEC-25: Admin forms use their own nonces; the two webhook forms still use the shared one (#233).
+- SEC2-24: The API Explorer allowlist stops at a path boundary (#233).
+- SEC-29: The audit log no longer stores raw client IPs by default (#230).
+- SEC2-14: The URL guard blocks 6to4, Teredo and local-use NAT64 addresses that embed private IPv4, and `2001:db8::/32` (#230).
+- SEC2-17: Agent cache purges are limited to one per 30 seconds per site (#230).
+- SEC2-18: IPv4 allowlists match IPv4-mapped client addresses (#230).
+- SEC2-23: The unknown-taxonomy error lists only taxonomies the caller may read (#230).
+- OPS-22: Backup and rollback audit rows and webhooks no longer include absolute server paths (#230).
+- SEC2-16: Internal MCP tool errors return only an error id (#231).
+- SEC2-20: An opted-in uninstall wipe removes export JSON files left in uploads by 0.16.0 and earlier (#227).
+- SEC-32: The security model documents scope semantics, XML-RPC, multisite and URL guard limits (#234).
+
 ## [0.16.1] - 2026-12-06
 
 Patch: adds the "MCP (all tools)" REST scope preset (SEC-24, #222) and

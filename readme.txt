@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.16.1
+Stable tag: 0.17.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,14 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.17.0 =
+* New: MCP read tools for menus, revisions, blocks, comments, users, patterns and templates, ACF fields, WooCommerce products and multisite sites; MCP prompts; batch content updates and single-block edits with dry run and rollback.
+* New: WP-CLI cache-purge, media-sideload, recent-changes, site-report and stuck-snapshots commands; optional content-change webhook events; noindex writes for Rank Math, Yoast and SEOPress.
+* Security: webhooks add a timestamped, nonced V2 signature; per-form admin nonces (webhook forms excepted); raw client IPs are no longer stored in the audit log by default; stronger outbound URL guard and IP allowlist matching.
+* Changed: agent cache purges are limited to one per 30 seconds (429 with Retry-After); export bundles stop starting new sections after 45 seconds and list the rest as pending.
+* Changed: admin page works under a strict CSP, notices can be dismissed, and form and fieldset accessibility is improved.
+* Fixed: updater rate-limit handling, cron and uninstall cleanup, and audit digest totals and sender. Full list in CHANGELOG.md.
+
 = 0.16.1 =
 * New: an "MCP (all tools)" REST scope preset on the Credentials tab, so a password limited to MCP use can call every MCP tool and resource.
 * Security: existing Application Passwords are not widened, and an unknown preset is refused instead of saving an unrestricted password. The 0.16.0 changelog wrongly said scoped MCP-only passwords already worked; this release is the fix.
@@ -145,13 +153,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 = 0.14.0 =
 * New: WP-CLI command wp ai-connector access-preview explains whether a credential can run an MCP tool, a REST tool or any REST route, and which check would refuse it. It exits 0 when allowed, 1 when denied and 2 when the result depends on the request. Read-only: nothing is sent, written or run, and no password is printed.
 
-= 0.13.1 =
-* Changed: the plugin download is about 73% smaller (1.15 MB to about 313 KB). Brand source images are no longer shipped; nothing at runtime used them.
-* Changed: the admin header shows the approved icon as a small, versioned PNG, so upgraded sites never show a cached old image.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.17.0 =
+Raw client IPs are no longer logged by default, and agent cache purges are limited to one per 30 seconds. To use the new MCP tools, create a new "MCP (all tools)" password.
 = 0.16.1 =
 Adds the "MCP (all tools)" scope preset. Existing passwords are not changed: if an MCP-only password is refused on tool calls, generate a new one with this preset.
 = 0.16.0 =

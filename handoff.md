@@ -1,6 +1,14 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 4 (started 2026-12-08 18:46 MST): top 10 after v0.17.0
+
+- **Lanes** (sparse worktrees `.claude/worktrees/asc4-<lane>`, branches `fix/asc4-<lane>`, briefs `~/.cache/cli-subagents/briefs/asc4/`): webhooknonce (R4-01, R4-10), admintests (R4-02, R4-03), blocks (R4-05), preset (R4-06), coverage (R4-07), devx (R4-15, R4-16), smoke (R4-08, no commits).
+- **Landing:** same loop as round 3 (`asc3/land.sh` with `queue.txt`), one PR at a time, review gate + CI, main CI after each.
+- **Reconcile 2026-12-08:** no local branches besides main, no stashes, no open PRs/issues; only `preserve/*` remote branches remain (kept on purpose). Primary checkout main is behind origin (not pulled: sessions don't pull in the primary checkout).
+- **Filed:** essremodel/claude-subagents#104 (review tool false still-failing proofs).
+- **Not run:** /refresh-client-context (public repo, no client config; Q4).
+
 ## Round 3 (started 2026-12-07 20:30 MST): 100 starred items, 13 lanes
 
 **Released 2026-12-08 05:23 MST:** v0.17.0 tagged on 42b4369 (Tyler approved) and published; release run 48058833810 success; releases/latest = v0.17.0; both ZIP .sha256 verified, ZIP embeds 0.17.0 (594,749 bytes, under the 640 KiB budget). Round 3: 100 of 100 starred items done.

@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 3 (100 starred items)",
-  "updated": "2026-12-08 05:23 MST",
-  "state": "v0.17.0 released 2026-12-08 (tag on 42b4369, release run 48058833810, both ZIP .sha256 verified). Round 3 complete: 100 of 100 starred items done.",
+  "headline": "AI Site Connector: round 4 (top 10 after v0.17.0)",
+  "updated": "2026-12-08 18:46 MST",
+  "state": "v0.17.0 released 2026-12-08. Round 4 started: 7 lanes for the top 10 follow-ups.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -4975,7 +4975,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 3,
+  "round": 4,
   "roadmap": [
     {
       "id": "A1",
@@ -4984,7 +4984,8 @@
       "title": "Roadmap section on the dashboard",
       "status": "merged",
       "star": true,
-      "pr": 225
+      "pr": 225,
+      "round": 3
     },
     {
       "id": "A2",
@@ -4992,7 +4993,8 @@
       "lane": "asc3-smoke",
       "title": "Runtime + ZIP-upgrade smoke tests against v0.16.1 (both pass)",
       "status": "merged",
-      "star": true
+      "star": true,
+      "round": 3
     },
     {
       "id": "A3",
@@ -5000,7 +5002,8 @@
       "lane": "coordinator",
       "title": "Release v0.17.0: tagged on 42b4369, published, checksums verified",
       "status": "merged",
-      "star": true
+      "star": true,
+      "round": 3
     },
     {
       "id": "B1-B12",
@@ -5008,7 +5011,8 @@
       "lane": "av5-*",
       "title": "12 starred items in a private repo: all landed (tracked in that repo's HANDOFF.md)",
       "status": "merged",
-      "star": true
+      "star": true,
+      "round": 3
     },
     {
       "id": "SEC-26",
@@ -5017,7 +5021,8 @@
       "title": "Mask webhook secret in admin form; keep on blank submit",
       "status": "merged",
       "star": true,
-      "pr": 229
+      "pr": 229,
+      "round": 3
     },
     {
       "id": "SEC-27",
@@ -5026,7 +5031,8 @@
       "title": "Add timestamp + nonce to webhook HMAC to prevent replay",
       "status": "merged",
       "star": true,
-      "pr": 229
+      "pr": 229,
+      "round": 3
     },
     {
       "id": "SEC2-13",
@@ -5035,7 +5041,8 @@
       "title": "Webhook delivery: cap response size and resolve DNS once per batch",
       "status": "merged",
       "star": true,
-      "pr": 229
+      "pr": 229,
+      "round": 3
     },
     {
       "id": "SEC2-26",
@@ -5044,7 +5051,8 @@
       "title": "Tests: webhook Slack/Discord/Datadog payload shape and escaping",
       "status": "merged",
       "star": true,
-      "pr": 229
+      "pr": 229,
+      "round": 3
     },
     {
       "id": "FEAT-22",
@@ -5053,7 +5061,8 @@
       "title": "Content-change webhook events (post published/updated/rolled back by AI)",
       "status": "merged",
       "star": true,
-      "pr": 229
+      "pr": 229,
+      "round": 3
     },
     {
       "id": "UX-33",
@@ -5062,7 +5071,8 @@
       "title": "Webhook events fieldset lacks a legend; format select shows raw slugs",
       "status": "merged",
       "star": true,
-      "pr": 229
+      "pr": 229,
+      "round": 3
     },
     {
       "id": "OPS-18",
@@ -5071,7 +5081,8 @@
       "title": "Clear orphaned update_check cron + remote_release transient when updater file is absent",
       "status": "merged",
       "star": true,
-      "pr": 226
+      "pr": 226,
+      "round": 3
     },
     {
       "id": "OPS-20",
@@ -5080,7 +5091,8 @@
       "title": "Replace in-request wp_update_plugins() in handle_run_update",
       "status": "merged",
       "star": true,
-      "pr": 226
+      "pr": 226,
+      "round": 3
     },
     {
       "id": "QA-24",
@@ -5089,7 +5101,8 @@
       "title": "Updater: handle 429 and secondary rate limits; honor Retry-After for error TTL",
       "status": "merged",
       "star": true,
-      "pr": 226
+      "pr": 226,
+      "round": 3
     },
     {
       "id": "QA-25",
@@ -5098,7 +5111,8 @@
       "title": "Fix multibyte truncation and translator comment in updater messages",
       "status": "merged",
       "star": true,
-      "pr": 226
+      "pr": 226,
+      "round": 3
     },
     {
       "id": "QA-26",
@@ -5107,7 +5121,8 @@
       "title": "Stale defaults in build_plugin_info (tested '6.5')",
       "status": "merged",
       "star": true,
-      "pr": 226
+      "pr": 226,
+      "round": 3
     },
     {
       "id": "QA-32",
@@ -5116,7 +5131,8 @@
       "title": "Integration test for updater source_selection folder rename",
       "status": "merged",
       "star": true,
-      "pr": 226
+      "pr": 226,
+      "round": 3
     },
     {
       "id": "SEC2-15",
@@ -5125,7 +5141,8 @@
       "title": "Updater: reject dot-segments and encoded chars in release URLs",
       "status": "merged",
       "star": true,
-      "pr": 226
+      "pr": 226,
+      "round": 3
     },
     {
       "id": "COMPAT-08",
@@ -5134,7 +5151,8 @@
       "title": "Uninstall loops get_users() over all users to clear flash transients",
       "status": "merged",
       "star": true,
-      "pr": 227
+      "pr": 227,
+      "round": 3
     },
     {
       "id": "COMPAT-09",
@@ -5143,7 +5161,8 @@
       "title": "Uninstall wipe misses usage/expiry user_meta and per-password extras",
       "status": "merged",
       "star": true,
-      "pr": 227
+      "pr": 227,
+      "round": 3
     },
     {
       "id": "SEC2-20",
@@ -5152,7 +5171,8 @@
       "title": "Uninstall leaves export JSON files in uploads",
       "status": "merged",
       "star": true,
-      "pr": 227
+      "pr": 227,
+      "round": 3
     },
     {
       "id": "QAL-25",
@@ -5161,7 +5181,8 @@
       "title": "Deactivation leaves the webhook drain cron event scheduled",
       "status": "merged",
       "star": true,
-      "pr": 227
+      "pr": 227,
+      "round": 3
     },
     {
       "id": "SEC2-21",
@@ -5170,7 +5191,8 @@
       "title": "Unschedule the webhook drain event on deactivation",
       "status": "merged",
       "star": true,
-      "pr": 227
+      "pr": 227,
+      "round": 3
     },
     {
       "id": "UX-15",
@@ -5179,7 +5201,8 @@
       "title": "Onboarding markers ✓/○ convey status only by glyph and colour",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-20",
@@ -5188,7 +5211,8 @@
       "title": "Flash notices are not dismissible and lose the 'warning' type",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-24",
@@ -5197,7 +5221,8 @@
       "title": "Inline scripts and onclick/confirm handlers; move them into admin.js",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-25",
@@ -5206,7 +5231,8 @@
       "title": "Inline style attributes throughout; move them to admin.css",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-27",
@@ -5215,7 +5241,8 @@
       "title": "Unknown ?tab= silently falls back to Overview; ?tab=onboarding works after completion",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-29",
@@ -5224,7 +5251,8 @@
       "title": "API Explorer route description is the first argument's description, not the route's",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-30",
@@ -5233,7 +5261,8 @@
       "title": "Snippet quoting breaks for usernames containing ' or \"",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-32",
@@ -5242,7 +5271,8 @@
       "title": "Wizard: no live username availability check; email required with no hint",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-34",
@@ -5251,7 +5281,8 @@
       "title": "Docs tab: hardcoded English links to GitHub main; add in-app quick-start per client",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "SEC-25",
@@ -5260,7 +5291,8 @@
       "title": "Per-action nonces instead of one shared NONCE_ACTION",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "SEC2-24",
@@ -5269,7 +5301,8 @@
       "title": "API Explorer allowlist prefix lacks a path boundary",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "SEC2-19",
@@ -5278,7 +5311,8 @@
       "title": "Stuck recovery snapshots can fill the 100 quota; add discard + warning",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "UX-36",
@@ -5287,7 +5321,8 @@
       "title": "Automated a11y check (axe/pa11y) on each admin tab in CI",
       "status": "merged",
       "star": true,
-      "pr": 233
+      "pr": 233,
+      "round": 3
     },
     {
       "id": "FEAT-12",
@@ -5296,7 +5331,8 @@
       "title": "MCP prompts: 'SEO audit', 'fix broken links', 'safe content edit' templates",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "FEAT-30",
@@ -5305,7 +5341,8 @@
       "title": "Declare tools.listChanged and notify when permissions/read-only toggle",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "API-25",
@@ -5314,7 +5351,8 @@
       "title": "New read tools: navigation menus, revisions, block tree (parse_blocks)",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "API-27",
@@ -5323,7 +5361,8 @@
       "title": "Comments and users read tools (moderation queue, author list)",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "API-30",
@@ -5332,7 +5371,8 @@
       "title": "wp_create_post: validate status and support excerpt/terms/featured image",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "API-33",
@@ -5341,7 +5381,8 @@
       "title": "Dead/inconsistent disabled branch in handle_tool_call returns HTTP 503",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "SEC2-16",
@@ -5350,7 +5391,8 @@
       "title": "MCP leaks raw Exception messages to clients and webhooks",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "FEAT-29",
@@ -5359,7 +5401,8 @@
       "title": "Reusable blocks / patterns (wp_block) and FSE template parts read tool",
       "status": "merged",
       "star": true,
-      "pr": 231
+      "pr": 231,
+      "round": 3
     },
     {
       "id": "FEAT-25",
@@ -5368,7 +5411,8 @@
       "title": "Batch content updates: apply N reviewed dry-runs in one call with all-or-report",
       "status": "merged",
       "star": true,
-      "pr": 232
+      "pr": 232,
+      "round": 3
     },
     {
       "id": "FEAT-28",
@@ -5377,7 +5421,8 @@
       "title": "Block-level edit op: replace/insert a single block by path instead of full content",
       "status": "merged",
       "star": true,
-      "pr": 232
+      "pr": 232,
+      "round": 3
     },
     {
       "id": "API-26",
@@ -5386,7 +5431,8 @@
       "title": "Optional ACF + WooCommerce read tools (fields, products) when plugins active",
       "status": "merged",
       "star": true,
-      "pr": 232
+      "pr": 232,
+      "round": 3
     },
     {
       "id": "FEAT-27",
@@ -5395,7 +5441,8 @@
       "title": "Multisite: network-level tool to list sites and target a blog_id",
       "status": "merged",
       "star": true,
-      "pr": 232
+      "pr": 232,
+      "round": 3
     },
     {
       "id": "SEC-12",
@@ -5404,7 +5451,8 @@
       "title": "Make pack-token consume atomic (delete-then-check)",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "SEC-21",
@@ -5413,7 +5461,8 @@
       "title": "Limit admin_email in /site-info to manage_options",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "SEC-29",
@@ -5422,7 +5471,8 @@
       "title": "Don't store raw IP in audit log by default",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "SEC2-14",
@@ -5431,7 +5481,8 @@
       "title": "URL guard: unwrap 6to4/Teredo/local-NAT64 and block 2001:db8::/32",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "SEC2-17",
@@ -5440,7 +5491,8 @@
       "title": "Add cooldown to cache purge (Cloudflare purge_everything per call)",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "SEC2-18",
@@ -5449,7 +5501,8 @@
       "title": "IPv4 allowlist never matches IPv4-mapped REMOTE_ADDR (::ffff:a.b.c.d)",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "SEC2-22",
@@ -5458,7 +5511,8 @@
       "title": "Cache purge: wrap WP Rocket call like other adapters",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "SEC2-23",
@@ -5467,7 +5521,8 @@
       "title": "Taxonomy error message enumerates admin-only taxonomy names",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "OPS-22",
@@ -5476,7 +5531,8 @@
       "title": "Don't log absolute server paths in backup audit rows / webhooks",
       "status": "merged",
       "star": true,
-      "pr": 230
+      "pr": 230,
+      "round": 3
     },
     {
       "id": "QAL-13",
@@ -5485,7 +5541,8 @@
       "title": "Audit_Digest: dead weekly-schedule branch (wp_get_schedules() never empty)",
       "status": "merged",
       "star": true,
-      "pr": 228
+      "pr": 228,
+      "round": 3
     },
     {
       "id": "QAL-14",
@@ -5494,7 +5551,8 @@
       "title": "Digest log message: translator comment lists 3 placeholders, string has 4",
       "status": "merged",
       "star": true,
-      "pr": 228
+      "pr": 228,
+      "round": 3
     },
     {
       "id": "QAL-15",
@@ -5503,7 +5561,8 @@
       "title": "Digest silently truncates to 1000 events; From header spoofs admin_email",
       "status": "merged",
       "star": true,
-      "pr": 228
+      "pr": 228,
+      "round": 3
     },
     {
       "id": "QAL-20",
@@ -5512,7 +5571,8 @@
       "title": "Fix the undefined $data path in handle_export_write and drop its baseline entry",
       "status": "merged",
       "star": true,
-      "pr": 228
+      "pr": 228,
+      "round": 3
     },
     {
       "id": "QAL-26",
@@ -5521,7 +5581,8 @@
       "title": "Export bundle 400 messages are untranslated, unlike sibling endpoints",
       "status": "merged",
       "star": true,
-      "pr": 228
+      "pr": 228,
+      "round": 3
     },
     {
       "id": "PERF-14",
@@ -5530,7 +5591,8 @@
       "title": "Export bundle runs every section synchronously in one HTTP request",
       "status": "merged",
       "star": true,
-      "pr": 228
+      "pr": 228,
+      "round": 3
     },
     {
       "id": "SEC-32",
@@ -5539,7 +5601,8 @@
       "title": "Document threat model gaps in SECURITY_MODEL.md",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "API-16",
@@ -5548,7 +5611,8 @@
       "title": "OpenAPI: describe /mcp JSON-RPC body and copy minimum/maximum/pattern",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "API-34",
@@ -5557,7 +5621,8 @@
       "title": "Discovery: conflicting cache headers; advertise MCP protocol + capabilities URL",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "API-36",
@@ -5566,7 +5631,8 @@
       "title": "Snapshots route: declare id arg as integer for schema/OpenAPI",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "API-38",
@@ -5575,7 +5641,8 @@
       "title": "Docs: generated REST↔MCP↔CLI parity matrix in FEATURES.md",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "DOCS-01",
@@ -5584,7 +5651,8 @@
       "title": "Refresh or retire docs/FEATURES.md (describes v0.2.0)",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "QAL-17",
@@ -5593,7 +5661,8 @@
       "title": "REST controller header docblock lists ~half of the registered routes",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "QAL-21",
@@ -5602,7 +5671,8 @@
       "title": "tests/phpstan/README baseline count stale (says 107; file has 106)",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "QAL-27",
@@ -5611,7 +5681,8 @@
       "title": "Stale TESTING_CHECKLIST (\"All four tabs\") and README doc library gaps",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "DIST-06",
@@ -5620,7 +5691,8 @@
       "title": "Add Upgrade Notice, Screenshots and Domain Path/i18n assets",
       "status": "merged",
       "star": true,
-      "pr": 234
+      "pr": 234,
+      "round": 3
     },
     {
       "id": "QA-11",
@@ -5629,7 +5701,8 @@
       "title": "Expand phpcs ruleset to WordPress-Extra (or WordPress-Core) incrementally",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "QA-29",
@@ -5638,7 +5711,8 @@
       "title": "Add composer audit + npm audit step for examples/mcp-server",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "QA-30",
@@ -5647,7 +5721,8 @@
       "title": "Add PHPUnit coverage report (pcov) and per-class coverage floor",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "QA-31",
@@ -5656,7 +5731,8 @@
       "title": "Sync PHPUnit bootstrap AI_SITE_CONNECTOR_VERSION with plugin header",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "QA-33",
@@ -5665,7 +5741,8 @@
       "title": "Add CI concurrency cancel-in-progress for PR runs",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "QA-35",
@@ -5674,7 +5751,8 @@
       "title": "package-smoke: clean up mktemp listing and verify header/constant inside ZIP",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "QA-36",
@@ -5683,7 +5761,8 @@
       "title": "Document and script a one-command local CI (gates parity)",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "COMPAT-10",
@@ -5692,7 +5771,8 @@
       "title": "Add an explicit WP 7.1 CI row to match 'Tested up to: 7.1'",
       "status": "merged",
       "star": true,
-      "pr": 237
+      "pr": 237,
+      "round": 3
     },
     {
       "id": "API-23",
@@ -5701,7 +5781,8 @@
       "title": "WP-CLI: cache purge, media sideload, recent-changes, site-report commands",
       "status": "merged",
       "star": true,
-      "pr": 235
+      "pr": 235,
+      "round": 3
     },
     {
       "id": "QA-17",
@@ -5710,7 +5791,8 @@
       "title": "Unit/integration tests for WP-CLI commands (1.3k lines)",
       "status": "merged",
       "star": true,
-      "pr": 235
+      "pr": 235,
+      "round": 3
     },
     {
       "id": "PERF-13",
@@ -5719,7 +5801,8 @@
       "title": "Link scanner: resolve() rebuilds uploads/home/post-type data for every link",
       "status": "merged",
       "star": true,
-      "pr": 236
+      "pr": 236,
+      "round": 3
     },
     {
       "id": "FEAT-16",
@@ -5728,7 +5811,8 @@
       "title": "Safe noindex writes via per-plugin robots encoders",
       "status": "merged",
       "star": true,
-      "pr": 236
+      "pr": 236,
+      "round": 3
     },
     {
       "id": "QA-19",
@@ -5737,7 +5821,8 @@
       "title": "Tests for Onboarding, User_Manager, App_Password_Resolver, API_Explorer",
       "status": "merged",
       "star": true,
-      "pr": 236
+      "pr": 236,
+      "round": 3
     },
     {
       "id": "SEC2-27",
@@ -5746,7 +5831,8 @@
       "title": "Tests: taxonomy/term access control and recent-changes post_type limits",
       "status": "merged",
       "star": true,
-      "pr": 236
+      "pr": 236,
+      "round": 3
     },
     {
       "id": "CLI-PRESET",
@@ -5755,7 +5841,8 @@
       "title": "WP-CLI --scopes accepts the MCP (all tools) preset",
       "status": "merged",
       "star": true,
-      "pr": 235
+      "pr": 235,
+      "round": 3
     },
     {
       "id": "QAL-10",
@@ -5764,7 +5851,8 @@
       "title": "Split class-rest-controller.php",
       "status": "merged",
       "star": true,
-      "pr": 241
+      "pr": 241,
+      "round": 3
     },
     {
       "id": "QAL-11",
@@ -5773,7 +5861,8 @@
       "title": "Split class-admin-page.php",
       "status": "merged",
       "star": true,
-      "pr": 242
+      "pr": 242,
+      "round": 3
     },
     {
       "id": "DX-01",
@@ -5781,7 +5870,8 @@
       "lane": "-",
       "title": "Remove untracked root duplicates of docs/development prompt files",
       "status": "queued",
-      "star": false
+      "star": false,
+      "round": 3
     },
     {
       "id": "Q3",
@@ -5789,7 +5879,8 @@
       "lane": "-",
       "title": "WP.org submission decision",
       "status": "needs-tyler",
-      "star": false
+      "star": false,
+      "round": 3
     },
     {
       "id": "Q9",
@@ -5797,7 +5888,8 @@
       "lane": "-",
       "title": "Release-signing key / WP.org slug",
       "status": "needs-tyler",
-      "star": false
+      "star": false,
+      "round": 3
     },
     {
       "id": "Q4",
@@ -5805,7 +5897,125 @@
       "lane": "-",
       "title": "/refresh-client-context: which client repo, if any",
       "status": "needs-tyler",
-      "star": false
+      "star": false,
+      "round": 3
+    },
+    {
+      "id": "R4-01",
+      "area": "Webhooks",
+      "lane": "asc4-webhooknonce",
+      "title": "Per-action nonces for the two webhook forms (SEC-25 follow-up)",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-10",
+      "area": "Webhooks",
+      "lane": "asc4-webhooknonce",
+      "title": "Move the webhook card inline styles into admin.css (UX-25 remainder)",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-02",
+      "area": "Admin tests",
+      "lane": "asc4-admintests",
+      "title": "Make the axe accessibility CI job fail on serious/critical",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-03",
+      "area": "Admin tests",
+      "lane": "asc4-admintests",
+      "title": "Version-normalised admin HTML snapshots, regenerated, checked in CI",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-05",
+      "area": "MCP tools",
+      "lane": "asc4-blocks",
+      "title": "One canonical block read tool whose paths feed wp_edit_block",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-06",
+      "area": "Credentials",
+      "lane": "asc4-preset",
+      "title": "Refresh old \"MCP (all tools)\" passwords to the new tool set (admin + WP-CLI, no widening)",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-07",
+      "area": "CI / QA",
+      "lane": "asc4-coverage",
+      "title": "Coverage floors from measured CI coverage after the REST/admin splits",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-08",
+      "area": "Release",
+      "lane": "asc4-smoke",
+      "title": "Runtime + ZIP-upgrade smoke for v0.16.1 to v0.17.0",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-15",
+      "area": "CI / QA",
+      "lane": "asc4-devx",
+      "title": "Anchor phpcs exclude patterns (docs/* matched any path)",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-16",
+      "area": "CI / QA",
+      "lane": "asc4-devx",
+      "title": "Smoke scripts robust to WP-CLI deprecation noise on PHP 8.5",
+      "status": "running",
+      "star": true,
+      "round": 4
+    },
+    {
+      "id": "R4-04",
+      "area": "Tooling",
+      "lane": "-",
+      "title": "subagent review false \"still failing\" proofs: filed as essremodel/claude-subagents#104 (another session owns that repo)",
+      "status": "queued",
+      "star": false,
+      "round": 4
+    },
+    {
+      "id": "R4-09",
+      "area": "Review",
+      "lane": "-",
+      "title": "Round 4 read-only review lanes to build the next backlog",
+      "status": "queued",
+      "star": false,
+      "round": 4
+    },
+    {
+      "id": "R4-11",
+      "area": "Release",
+      "lane": "-",
+      "title": "Trim the release ZIP back toward 512 KiB (README.md, docs)",
+      "status": "queued",
+      "star": false,
+      "round": 4
     }
   ]
 }

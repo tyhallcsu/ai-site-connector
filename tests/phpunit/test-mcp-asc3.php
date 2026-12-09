@@ -340,6 +340,15 @@ class MCPAsc3Test extends TestCase {
 	}
 
 	public function test_block_tree_paths_counts_refs_and_depth_cap(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-block-edit.php';
+		WP_Mock::userFunction(
+			'wp_strip_all_tags',
+			array(
+				'return' => static function ( $s ) {
+					return strip_tags( (string) $s ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags
+				},
+			)
+		);
 		$parsed = array(
 			array( 'blockName' => 'core/group', 'attrs' => array( 'tagName' => 'header' ), 'innerHTML' => '<header></header>', 'innerBlocks' => array(
 				array( 'blockName' => 'core/heading', 'attrs' => array( 'level' => 1 ), 'innerHTML' => '<h1>Hi</h1>', 'innerBlocks' => array() ),
@@ -356,6 +365,9 @@ class MCPAsc3Test extends TestCase {
 		$this->assertSame( '0.1', $tree['blocks'][0]['inner'][1]['path'] );
 		$this->assertSame( 77, $tree['blocks'][0]['inner'][1]['ref'] );
 		$this->assertSame( '<h1>Hi</h1>', $tree['blocks'][0]['inner'][0]['html'] );
+		$this->assertSame( 'Hi', $tree['blocks'][0]['inner'][0]['text'] );
+		$this->assertSame( 1, $tree['blocks'][0]['inner'][0]['depth'] );
+		$this->assertSame( 2, $tree['blocks'][0]['inner_blocks'] );
 		$this->assertSame( '{}', json_encode( $tree['blocks'][1]['attrs'] ), 'empty attrs stay a JSON object' );
 
 		$shallow = \AI_Site_Connector_MCP_Read_Tools::block_tree( $parsed, 1, false );

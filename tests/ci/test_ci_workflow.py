@@ -1,7 +1,8 @@
 """CI workflow policy: concurrency, dependency audits, coverage gate.
 
 Covers QA-33 (cancel superseded PR runs), QA-29 (composer + bridge npm
-audits) and QA-30 (coverage floors job gated by ci-gate).
+audits), QA-30 (coverage floors job gated by ci-gate), R4-02 (axe job
+fails on serious/critical) and R4-03 (admin HTML snapshots in CI).
 """
 
 from pathlib import Path
@@ -51,6 +52,22 @@ class CiWorkflowTest(unittest.TestCase):
         runs = step_runs(job)
         self.assertIn("--coverage-clover /tmp/asc-clover.xml", runs)
         self.assertIn("bin/check-coverage.py /tmp/asc-clover.xml", runs)
+
+    def test_admin_a11y_fails_on_serious_and_critical_violations(self):
+        # R4-02: the axe job gates, it no longer only reports.
+        job = self.jobs["admin-a11y"]
+        smoke = next(step for step in job["steps"] if "tests/runtime-smoke.sh" in str(step.get("run", "")))
+        env = smoke.get("env", {})
+        self.assertEqual("1", str(env.get("ASC_A11Y")))
+        fail_on = {impact.strip() for impact in str(env.get("ASC_A11Y_FAIL_ON", "serious,critical")).split(",")}
+        self.assertNotIn("none", fail_on)
+        self.assertLessEqual({"serious", "critical"}, fail_on)
+
+    def test_admin_snapshots_are_compared_on_a_fresh_site(self):
+        # R4-03: the snapshot harness runs in CI and never rewrites snapshots there.
+        runs = step_runs(self.jobs["admin-snapshots"])
+        self.assertRegex(runs, r"(?m)^bash tests/admin-snapshot\.sh --install$")
+        self.assertNotIn("--update", runs)
 
     def test_ci_gate_needs_every_other_job(self):
         needs = set(self.jobs["ci-gate"]["needs"])

@@ -618,11 +618,9 @@ jobs:
       - name: Validate generated OpenAPI document offline
         run: python -B tests/openapi/validate.py "$OPENAPI_OUTPUT"
 
-  # axe-core check of the admin tabs on a real WordPress (UX-36). Report-only
-  # for now (violations become warnings plus the uploaded report; a broken
-  # login or script still fails). Once main has a clean baseline, drop
-  # ASC_A11Y_FAIL_ON so serious/critical violations fail, and add the job to
-  # CI gate.
+  # axe-core check of the admin tabs on a real WordPress (UX-36). Serious and
+  # critical violations fail the job (R4-02: main had no violations on any
+  # tab); minor and moderate ones are warnings plus the uploaded report.
   admin-a11y:
     name: Admin accessibility (axe)
     runs-on: ubuntu-latest
@@ -675,7 +673,7 @@ jobs:
           WP_CLI_MEMORY_LIMIT: 512M
           ASC_A11Y: '1'
           ASC_A11Y_REPORT: /tmp/asc-a11y-report.json
-          ASC_A11Y_FAIL_ON: none
+          ASC_A11Y_FAIL_ON: serious,critical
         run: tests/runtime-smoke.sh
 
       - name: Upload accessibility report
@@ -685,6 +683,54 @@ jobs:
           name: admin-a11y-report
           path: /tmp/asc-a11y-report.json
           if-no-files-found: ignore
+
+  # Admin HTML snapshots (QAL-11, R4-03): render every admin tab and flash
+  # notice on a fresh WordPress and compare with tests/admin-snapshots/html/.
+  # The WordPress version is pinned in tests/admin-snapshot.sh; plugin, PHP
+  # and theme versions are normalised, so a release bump does not churn them.
+  # An intended markup change: bash tests/admin-snapshot.sh --install --update.
+  admin-snapshots:
+    name: Admin HTML snapshots
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          extensions: mysqli, curl, json
+          tools: none
+          ini-values: memory_limit=512M
+
+      - name: Install runtime tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends default-mysql-client rsync
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
+          chmod +x /tmp/wp
+          sudo mv /tmp/wp /usr/local/bin/wp
+
+      - name: Compare admin HTML with the committed snapshots
+        env:
+          WP_DB_NAME: asc_admin_snapshot
+          WP_DB_USER: root
+          WP_DB_PASSWORD: root
+          WP_DB_HOST: 127.0.0.1
+        run: bash tests/admin-snapshot.sh --install
 
   wordpress-version-compat:
     # Every row must pass. They have been stable since #52, and CI gate
@@ -863,6 +909,7 @@ jobs:
       - wordpress-version-compat
       - multisite-activation
       - admin-a11y
+      - admin-snapshots
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded

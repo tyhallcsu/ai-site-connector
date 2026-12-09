@@ -1480,11 +1480,11 @@ class AI_Site_Connector_REST_Controller {
 	 */
 	private static function route_permitted( $method, $route ) {
 		$path = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . preg_replace( '/<[a-z_]+>/', '1', $route );
-		foreach ( rest_get_server()->get_routes() as $pattern => $handlers ) {
+		foreach ( AI_Site_Connector_Params::rest_routes( rest_get_server() ) as $pattern => $handlers ) {
 			if ( ! preg_match( '@^' . $pattern . '$@i', $path ) ) {
 				continue;
 			}
-			foreach ( $handlers as $handler ) {
+			foreach ( (array) $handlers as $handler ) {
 				if ( empty( $handler['methods'][ $method ] ) ) {
 					continue;
 				}

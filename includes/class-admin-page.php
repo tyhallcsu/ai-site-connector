@@ -20,8 +20,9 @@ class AI_Site_Connector_Admin_Page {
 	/**
 	 * Legacy shared nonce action. Every admin-post form now signs its own
 	 * admin-post action name instead (SEC-25), so a nonce leaked from one
-	 * form cannot authorize another; only the webhook settings forms still
-	 * use this until their own change lands.
+	 * form cannot authorize another. No form or handler uses it any more
+	 * (the webhook forms were the last, R4-01); it stays defined so older
+	 * add-ons and tests that reference it keep loading.
 	 */
 	const NONCE_ACTION = 'ai_site_connector_action';
 	const NONCE_FIELD  = 'ai_site_connector_nonce';

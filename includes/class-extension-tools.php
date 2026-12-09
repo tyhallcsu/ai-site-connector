@@ -421,7 +421,7 @@ class AI_Site_Connector_Extension_Tools {
 			'mcp'              => array(
 				'name'         => 'wp_list_blocks',
 				'title'        => 'List blocks of a post',
-				'description'  => 'Outline the Gutenberg blocks of one post you can edit, to find the block to change with wp_edit_block: path ("2" = third top-level block, "2.0" = its first inner block), name (core/paragraph, ...), depth, inner_blocks, a text preview and small attrs. Also returns modified_gmt: pass it to wp_edit_block as expected_modified_gmt. Required: post_id. Read-only.',
+				'description'  => 'Canonical block reader for wp_edit_block. Outline the Gutenberg blocks of one post you can edit as a flat list, to find the block to change with wp_edit_block: path ("2" = third top-level block, "2.0" = its first inner block), name (core/paragraph, ...), depth, inner_blocks, a text preview and small attrs. Also returns modified_gmt: pass it to wp_edit_block as expected_modified_gmt. wp_get_blocks returns the same paths and row fields nested as a tree. Required: post_id. Read-only.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -475,7 +475,7 @@ class AI_Site_Connector_Extension_Tools {
 			'mcp'              => array(
 				'name'        => 'wp_edit_block',
 				'title'       => 'Edit one block (dry run by default)',
-				'description' => 'Change one Gutenberg block without resending the whole page. First call wp_list_blocks to get the path. Required: post_id, path ("2" or "2.0"). action: replace (default), insert_before, insert_after or remove. block: serialized block markup for the new block(s), e.g. <!-- wp:paragraph --><p>New text</p><!-- /wp:paragraph --> (not needed for remove; up to 20 blocks). Guards: expected_block (e.g. core/paragraph) and expected_modified_gmt from wp_list_blocks. DRY-RUN BY DEFAULT: returns the diff and block_edit {before, after}; text_diff=true adds a unified diff. Set dry_run=false to write (requires write_content); a snapshot_id is returned for wp_rollback_content.',
+				'description' => 'Change one Gutenberg block without resending the whole page. First call wp_list_blocks (or wp_get_blocks: same paths) to get the path. Required: post_id, path ("2" or "2.0"). action: replace (default), insert_before, insert_after or remove. block: serialized block markup for the new block(s), e.g. <!-- wp:paragraph --><p>New text</p><!-- /wp:paragraph --> (not needed for remove; up to 20 blocks). Guards: expected_block (e.g. core/paragraph) and expected_modified_gmt from wp_list_blocks. DRY-RUN BY DEFAULT: returns the diff and block_edit {before, after}; text_diff=true adds a unified diff. Set dry_run=false to write (requires write_content); a snapshot_id is returned for wp_rollback_content.',
 			),
 		);
 	}

@@ -1,6 +1,6 @@
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
-				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver={PLUGIN_VERSION}" alt="" width="64" height="64" />
 				<div>
 					<h1>AI Site Connector</h1>
 					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
@@ -22,7 +22,7 @@
 																				<div class="asc-pack asc-format-picker" data-asc-tabs>
 			<h3>Connection pack — copy now, you will not see this password again</h3>
 			<p class="description"><strong>Save this in a password manager. Do not commit it to git.</strong></p>
-			<p class="description">ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="https://github.com/tyhallcsu/ai-site-connector/blob/v0.16.1/docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors" target="_blank" rel="noopener">Why, and what to use instead</a>.</p>
+			<p class="description">ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="https://github.com/tyhallcsu/ai-site-connector/blob/v{PLUGIN_VERSION}/docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors" target="_blank" rel="noopener">Why, and what to use instead</a>.</p>
 
 						<div class="asc-fmt-tabs" role="tablist" aria-label="Connection format" hidden>
 									<button
@@ -395,7 +395,7 @@ Do not commit this password to git. Revoke it from Tools → AI Site Connector w
 			<table class="asc-kv">
 				<tr>
 					<th>Installed version</th>
-					<td><code>0.16.1</code></td>
+					<td><code>{PLUGIN_VERSION}</code></td>
 				</tr>
 				<tr>
 					<th>Status</th>
@@ -411,7 +411,7 @@ Do not commit this password to git. Revoke it from Tools → AI Site Connector w
 																<tr>
 					<th>Latest release</th>
 					<td>
-						{DATETIME}													 — <a href="https://github.com/tyhallcsu/ai-site-connector/releases/tag/v0.16.1" target="_blank" rel="noopener">release notes</a>
+						{DATETIME}													 — <a href="https://github.com/tyhallcsu/ai-site-connector/releases/tag/v{PLUGIN_VERSION}" target="_blank" rel="noopener">release notes</a>
 											</td>
 				</tr>
 							</table>

@@ -50,4 +50,32 @@ class AI_Site_Connector_Params {
 			)
 		);
 	}
+
+	/**
+	 * Uploads directory info as WordPress returned it, typed loosely.
+	 *
+	 * The upload_dir filter lets any plugin rewrite or drop keys, so callers
+	 * must not trust the core stub shape (which changes between
+	 * php-stubs/wordpress-stubs releases). Read keys with isset() and treat a
+	 * non-empty 'error' as failure.
+	 *
+	 * @param bool $create Whether WordPress may create the month directory.
+	 * @return array<string, mixed>
+	 */
+	public static function upload_dir( $create = false ) {
+		return (array) wp_upload_dir( null, $create );
+	}
+
+	/**
+	 * REST route map as the server returned it, typed loosely.
+	 *
+	 * The rest_endpoints filter can inject handlers of any shape, so callers
+	 * must keep validating each handler instead of trusting the stub shape.
+	 *
+	 * @param WP_REST_Server $server REST server.
+	 * @return array<string, mixed>
+	 */
+	public static function rest_routes( $server ) {
+		return (array) $server->get_routes();
+	}
 }

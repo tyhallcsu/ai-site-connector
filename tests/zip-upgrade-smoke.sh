@@ -33,8 +33,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-WP_CLI_BIN="$(command -v wp)"
-wp_cli() { php -d "memory_limit=${WP_CLI_MEMORY_LIMIT:-512M}" "$WP_CLI_BIN" --path="$WORK/wp" "$@"; }
+# shellcheck source=tests/wp-cli.sh
+source "$ROOT_DIR/tests/wp-cli.sh"
+wp_cli() { wp_cli_php --path="$WORK/wp" "$@"; }
 
 mysql_args=(-h "${WP_DB_HOST%%:*}" -u "$WP_DB_USER")
 if [ "${WP_DB_HOST#*:}" != "$WP_DB_HOST" ]; then

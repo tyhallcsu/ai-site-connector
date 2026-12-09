@@ -3,13 +3,20 @@
     <description>WordPress + PHP compatibility coding standards for AI Site Connector.</description>
 
     <file>.</file>
-    <exclude-pattern>vendor/*</exclude-pattern>
-    <exclude-pattern>node_modules/*</exclude-pattern>
-    <exclude-pattern>build/*</exclude-pattern>
-    <exclude-pattern>dist/*</exclude-pattern>
-    <exclude-pattern>/\.github/*</exclude-pattern>
-    <exclude-pattern>docs/*</exclude-pattern>
-    <exclude-pattern>/\.review/*</exclude-pattern>
+    <!--
+        R4-15: exclude patterns are regexes, and an unanchored "docs/*" also
+        matches the checkout's own path (a worktree named asc3-docs/ skipped
+        every file). type="relative" matches against the path relative to the
+        scanned directory, so "^" anchors each one to the repo root.
+    -->
+    <exclude-pattern type="relative">^vendor/*</exclude-pattern>
+    <exclude-pattern type="relative">^node_modules/*</exclude-pattern>
+    <exclude-pattern type="relative">^build/*</exclude-pattern>
+    <exclude-pattern type="relative">^dist/*</exclude-pattern>
+    <exclude-pattern type="relative">^\.github/*</exclude-pattern>
+    <exclude-pattern type="relative">^docs/*</exclude-pattern>
+    <exclude-pattern type="relative">^\.review/*</exclude-pattern>
+    <exclude-pattern type="relative">^\.tmp/*</exclude-pattern>
 
     <arg value="sp"/>
     <arg name="colors"/>
@@ -42,23 +49,28 @@
         (deliberate custom-table queries need per-call review), then the
         WordPress-Core formatting sniffs once phpcbf can run tree-wide.
     -->
+    <!--
+        Per-rule exclude patterns below are matched against the absolute file
+        path (PHPCS 3 ignores type="relative" there), so they start with "/"
+        to match a whole tests/ directory, never a checkout named *-tests/.
+    -->
     <rule ref="WordPress.DB.PreparedSQL">
         <!-- Integration fixtures bulk-insert value tuples that were each
              built with $wpdb->prepare(); plugin code gets no exemption. -->
-        <exclude-pattern>tests/integration/*</exclude-pattern>
+        <exclude-pattern>/tests/integration/*</exclude-pattern>
     </rule>
     <rule ref="WordPress.DB.PreparedSQLPlaceholders"/>
     <rule ref="WordPress.DB.RestrictedClasses"/>
     <rule ref="WordPress.DB.RestrictedFunctions"/>
     <rule ref="WordPress.WP.AlternativeFunctions">
         <!-- Tests and CI helpers read fixtures and write reports directly. -->
-        <exclude-pattern>tests/*</exclude-pattern>
+        <exclude-pattern>/tests/*</exclude-pattern>
     </rule>
     <rule ref="WordPress.NamingConventions.ValidFunctionName"/>
     <rule ref="WordPress.NamingConventions.ValidHookName"/>
     <rule ref="WordPress.NamingConventions.ValidPostTypeSlug"/>
     <rule ref="WordPress.NamingConventions.ValidVariableName">
         <!-- Tests read PHPUnit/WP_Mock camelCase properties. -->
-        <exclude-pattern>tests/*</exclude-pattern>
+        <exclude-pattern>/tests/*</exclude-pattern>
     </rule>
 </ruleset>

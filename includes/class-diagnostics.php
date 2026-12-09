@@ -46,7 +46,7 @@ class AI_Site_Connector_Diagnostics {
 		$all_plugins     = get_plugins();
 		$active_normalized = self::normalize_active_plugins( $all_plugins, $active_plugins );
 
-		$uploads = wp_upload_dir();
+		$uploads = AI_Site_Connector_Params::upload_dir( true );
 
 		$report = array(
 			'generated_at'  => gmdate( 'c' ),
@@ -401,8 +401,8 @@ class AI_Site_Connector_Diagnostics {
 			$checks[] = self::check( 'authenticated_user', 'warn', 'Self-test called without an authenticated user.' );
 		}
 
-		$uploads     = wp_upload_dir( null, false );
-		$uploads_dir = ( is_array( $uploads ) && empty( $uploads['error'] ) && isset( $uploads['basedir'] ) ) ? (string) $uploads['basedir'] : '';
+		$uploads     = AI_Site_Connector_Params::upload_dir();
+		$uploads_dir = ( empty( $uploads['error'] ) && isset( $uploads['basedir'] ) ) ? (string) $uploads['basedir'] : '';
 		$uploads_ok  = '' !== $uploads_dir && is_dir( $uploads_dir ) && wp_is_writable( $uploads_dir );
 		$checks[]    = self::check(
 			'uploads_writable',
@@ -615,7 +615,7 @@ class AI_Site_Connector_Diagnostics {
 
 		$out        = array();
 		$namespaces = array();
-		foreach ( $server->get_routes() as $route => $handlers ) {
+		foreach ( AI_Site_Connector_Params::rest_routes( $server ) as $route => $handlers ) {
 			$bare      = ltrim( (string) $route, '/' );
 			$namespace = '';
 			foreach ( $registered as $ns ) {

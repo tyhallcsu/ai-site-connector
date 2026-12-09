@@ -447,7 +447,13 @@ class AI_Site_Connector_Block_Edit {
 		return empty( $block['blockName'] ) ? 'core/freeform' : (string) $block['blockName'];
 	}
 
-	private static function preview( $html ) {
+	/**
+	 * Short plain-text preview of a block's HTML (also used by wp_get_blocks).
+	 *
+	 * @param string $html Block innerHTML.
+	 * @return string
+	 */
+	public static function preview( $html ) {
 		$text = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $html ) ) );
 		if ( function_exists( 'mb_substr' ) && mb_strlen( $text ) > self::PREVIEW_CHARS ) {
 			return mb_substr( $text, 0, self::PREVIEW_CHARS ) . '…';

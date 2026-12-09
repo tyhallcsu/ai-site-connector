@@ -95,6 +95,22 @@ if ( ! $asc_pwds ) {
 }
 $asc_uuid = $asc_pwds[0]['uuid'];
 
+// The Updates card reads a cached GitHub release. Seed "this version is the
+// latest" every run so the card never depends on the network, on whether a
+// previous check ran, or on the release being tested.
+set_site_transient(
+	AI_Site_Connector_Updater::TRANSIENT_KEY,
+	array(
+		'version'             => AI_SITE_CONNECTOR_VERSION,
+		'tag'                 => 'v' . AI_SITE_CONNECTOR_VERSION,
+		'published_at'        => '2026-01-01T00:00:00Z',
+		'html_url'            => 'https://github.com/tyhallcsu/ai-site-connector/releases/tag/v' . AI_SITE_CONNECTOR_VERSION,
+		'is_prerelease'       => false,
+		'installed_withdrawn' => null,
+	),
+	DAY_IN_SECONDS
+);
+
 /*
  * Flash fixtures: one per notice shape render_page() knows.
  */
@@ -226,6 +242,48 @@ function asc_snapshot_normalise( $html, array $known ) {
 	$html = preg_replace( '/\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?\b/i', '{TIME}', $html );
 	$html = preg_replace( '/\b\d+ (?:sec|secs|second|seconds|min|mins|minute|minutes|hour|hours|day|days)( ago)?\b/', '{AGO}$1', $html );
 	$html = preg_replace( '/\b1[6-9]\d{8}\b/', '{UNIX}', $html );
+	// Application Password labels end in the first 8 hex digits of the UUID.
+	$html = preg_replace( '/\([0-9a-f]{8}\x{2026}\)/u', "({UUID8}\u{2026})", $html );
+	return asc_snapshot_normalise_release( $html );
+}
+
+/**
+ * Replace release- and machine-varying values (R4-03): the plugin version
+ * (asset ?ver=, GitHub blob/tag links, the Overview version cell, the
+ * Diagnostics report) and the PHP ini / theme values in the Diagnostics
+ * report. Without this every version bump rewrites most snapshots.
+ *
+ * @param string $html Rendered HTML.
+ * @return string
+ */
+function asc_snapshot_normalise_release( $html ) {
+	$versions = array(
+		AI_SITE_CONNECTOR_VERSION => '{PLUGIN_VERSION}',
+		get_bloginfo( 'version' ) => '{WP_VERSION}',
+		PHP_VERSION               => '{PHP_VERSION}',
+	);
+	// The plugin header can briefly disagree with the constant mid-bump.
+	if ( ! function_exists( 'get_plugin_data' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+	$header = get_plugin_data( WP_PLUGIN_DIR . '/ai-site-connector/ai-site-connector.php', false, false );
+	if ( ! empty( $header['Version'] ) ) {
+		$versions[ (string) $header['Version'] ] = '{PLUGIN_VERSION}';
+	}
+	$theme = wp_get_theme();
+	if ( $theme->exists() && '' !== (string) $theme->get( 'Version' ) ) {
+		$versions[ (string) $theme->get( 'Version' ) ] = '{THEME_VERSION}';
+	}
+	foreach ( $versions as $version => $placeholder ) {
+		// Whole version tokens only: 6.9 must not match inside 6.9.1 or 16.9.
+		$html = preg_replace( '/(?<![0-9.])' . preg_quote( (string) $version, '/' ) . '(?![0-9]|\.[0-9])/', $placeholder, $html );
+	}
+	// Diagnostics report: PHP limits, extensions and upload sizes describe
+	// the machine, not the plugin.
+	$machine_keys = 'memory_limit|memory_limit_raw|max_execution_time|max_input_vars|post_max_size|post_max_size_raw|upload_max_filesize|upload_max_filesize_raw|curl_available|mbstring_available|imagick_available|gd_available|max_upload_size|db_version';
+	$html = preg_replace( '/(&quot;(?:' . $machine_keys . ')&quot;: )(?:&quot;[^&]*&quot;|[^,\s]+)/', '$1{ENV}', $html );
+	// Cron health: how many seconds an event is overdue depends on timing.
+	$html = preg_replace( '/(&quot;overdue_seconds&quot;: )\d+/', '$1{SECONDS}', $html );
 	return $html;
 }
 

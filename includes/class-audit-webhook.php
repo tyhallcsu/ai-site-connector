@@ -920,7 +920,7 @@ class AI_Site_Connector_Audit_Webhook {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_save_webhook', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$url    = isset( $_POST['webhook_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['webhook_url'] ) ) : '';
 		// Not sanitize_text_field(): it strips %XX octets, <...> runs and
@@ -982,7 +982,7 @@ class AI_Site_Connector_Audit_Webhook {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
-		check_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		check_admin_referer( 'ai_site_connector_test_webhook', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		AI_Site_Connector_Audit_Log::record(
 			self::TEST_ACTION,

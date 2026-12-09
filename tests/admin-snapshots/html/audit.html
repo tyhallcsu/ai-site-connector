@@ -1,6 +1,6 @@
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
-				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver={PLUGIN_VERSION}" alt="" width="64" height="64" />
 				<div>
 					<h1>AI Site Connector</h1>
 					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
@@ -98,82 +98,82 @@
 						<td>
 							<fieldset>
 								<legend class="screen-reader-text">Security events to forward</legend>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="connection_pack_generated"  checked='checked' />
 										<code>connection_pack_generated</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="connection_pack_downloaded"  checked='checked' />
 										<code>connection_pack_downloaded</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="pack_download_token_minted"  checked='checked' />
 										<code>pack_download_token_minted</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="application_password_revoked"  checked='checked' />
 										<code>application_password_revoked</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="application_password_rotated"  checked='checked' />
 										<code>application_password_rotated</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="application_password_expired"  checked='checked' />
 										<code>application_password_expired</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="ai_user_admin_refused"  checked='checked' />
 										<code>ai_user_admin_refused</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="update_started"  checked='checked' />
 										<code>update_started</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="update_completed"  checked='checked' />
 										<code>update_completed</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="update_failed"  checked='checked' />
 										<code>update_failed</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="route_scope_denied"  checked='checked' />
 										<code>route_scope_denied</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="ip_allowlist_denied"  checked='checked' />
 										<code>ip_allowlist_denied</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="application_password_expired_use"  checked='checked' />
 										<code>application_password_expired_use</code>
 									</label>
 															</fieldset>
-							<fieldset style="margin-top:1em">
+							<fieldset class="asc-webhook-content-events">
 								<legend>Content changes made by AI (off by default)</legend>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="content_published"  />
 										<code>content_published</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="content_updated"  />
 										<code>content_updated</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="content_rolled_back"  />
 										<code>content_rolled_back</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="content_trashed"  />
 										<code>content_trashed</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="content_restored"  />
 										<code>content_restored</code>
 									</label>
-																	<label style="display:block">
+																	<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="content_search_replace"  />
 										<code>content_search_replace</code>
 									</label>
@@ -338,7 +338,7 @@
 							<td>—</td>
 							<td>—</td>
 							<td>—</td>
-							<td>AI Site Connector v0.16.1 activated.</td>
+							<td>AI Site Connector v{PLUGIN_VERSION} activated.</td>
 						</tr>
 													</tbody>
 			</table>

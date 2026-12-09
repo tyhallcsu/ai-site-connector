@@ -212,13 +212,6 @@ class AdminConventionsTest extends TestCase {
 	}
 
 	/**
-	 * Admin-post actions that still verify the legacy shared nonce. The
-	 * webhook settings forms move in their own change; keep this list
-	 * shrinking, never growing.
-	 */
-	const SHARED_NONCE_ALLOWED = array( 'ai_site_connector_save_webhook', 'ai_site_connector_test_webhook' );
-
-	/**
 	 * QAL-29 and SEC-25 violations in $sources: every admin_post_* handler,
 	 * after following delegating wrappers, starts with a capability check
 	 * and then verifies the nonce of its own admin-post action.
@@ -262,7 +255,7 @@ class AdminConventionsTest extends TestCase {
 			}
 			// SEC-25: the nonce is the handler's own admin-post action.
 			$action = substr( $hook['hook'], strlen( 'admin_post_' ) );
-			if ( ! in_array( $action, self::SHARED_NONCE_ALLOWED, true ) && ! preg_match( '/^check_admin_referer\(\'' . preg_quote( $action, '/' ) . '\'[,)]/', $stmts[1] ) ) {
+			if ( ! preg_match( '/^check_admin_referer\(\'' . preg_quote( $action, '/' ) . '\'[,)]/', $stmts[1] ) ) {
 				$errors[] = $name . " must verify the '" . $action . "' nonce, not a shared one";
 			}
 		}
@@ -292,36 +285,84 @@ class AdminConventionsTest extends TestCase {
 	 * under includes/admin/) signs the action it posts to.
 	 */
 	public function test_admin_page_forms_sign_their_own_action(): void {
-		$count = 0;
-		foreach ( self::admin_page_sources( self::sources() ) as $file => $src ) {
+		$count  = 0;
+		$errors = self::form_violations( self::admin_page_sources( self::sources() ), $count );
+		$this->assertSame( array(), $errors, implode( "\n", $errors ) );
+		$this->assertGreaterThanOrEqual( 17, $count );
+	}
+
+	/**
+	 * SEC-25 violations in admin page forms: a form whose nonce_field() call
+	 * does not sign the admin-post action it posts to (no argument means the
+	 * legacy shared NONCE_ACTION).
+	 *
+	 * @param array<string, string> $sources Relative path => source.
+	 * @param int                   $count   Set to the number of forms checked.
+	 * @return string[] One message per violation.
+	 */
+	private static function form_violations( array $sources, ?int &$count = 0 ): array {
+		$errors = array();
+		$count  = 0;
+		foreach ( $sources as $file => $src ) {
 			preg_match_all( '/(?:self|AI_Site_Connector_Admin_Page)::nonce_field\(([^;]*)\);\s*\?>\s*<input type="hidden" name="action" value="([a-z_]+)"/', $src, $forms, PREG_SET_ORDER );
 			$count += count( $forms );
 			foreach ( $forms as $form ) {
-				if ( in_array( $form[2], self::SHARED_NONCE_ALLOWED, true ) ) {
-					continue;
+				if ( ! preg_match( '/^\s*\'' . preg_quote( $form[2], '/' ) . '\'/', $form[1] ) ) {
+					$errors[] = $file . ': form for ' . $form[2] . ' signs a different nonce action';
 				}
-				$this->assertMatchesRegularExpression( '/^\s*\'' . preg_quote( $form[2], '/' ) . '\'/', $form[1], $file . ': form for ' . $form[2] . ' signs a different nonce action' );
 			}
 		}
-		$this->assertGreaterThanOrEqual( 15, $count );
+		return $errors;
+	}
+
+	/**
+	 * R4-01: the webhook forms were the last on the shared nonce. A form
+	 * that falls back to nonce_field()'s default, or names NONCE_ACTION,
+	 * fails the form check; a form signing its own action passes.
+	 */
+	public function test_form_check_flags_a_form_on_the_shared_nonce(): void {
+		$form = static function ( string $args ): array {
+			return array( 'includes/admin/class-admin-demo.php' => "<?php ?>\n<form>\n\t<?php AI_Site_Connector_Admin_Page::nonce_field(" . $args . "); ?>\n\t<input type=\"hidden\" name=\"action\" value=\"ai_site_connector_save_webhook\" />\n</form>\n" );
+		};
+		$expected = array( 'includes/admin/class-admin-demo.php: form for ai_site_connector_save_webhook signs a different nonce action' );
+		$this->assertSame( $expected, self::form_violations( $form( '' ) ) );
+		$this->assertSame( $expected, self::form_violations( $form( ' AI_Site_Connector_Admin_Page::NONCE_ACTION ' ) ) );
+		$this->assertSame( $expected, self::form_violations( $form( " 'ai_site_connector_test_webhook' " ) ) );
+		$count = 0;
+		$this->assertSame( array(), self::form_violations( $form( " 'ai_site_connector_save_webhook' " ), $count ) );
+		$this->assertSame( 1, $count );
+	}
+
+	/**
+	 * R4-01: a handler that verifies the legacy shared nonce fails the
+	 * handler check; no admin-post action is exempt any more.
+	 */
+	public function test_checker_flags_a_handler_on_the_shared_nonce(): void {
+		$errors = self::handler_violations( self::split_sources( "if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'no' ); }\ncheck_admin_referer( AI_Site_Connector_Admin_Page::NONCE_ACTION, AI_Site_Connector_Admin_Page::NONCE_FIELD );\nupdate_option( 'a', 1 );" ) );
+		$this->assertSame( array( "includes/admin/class-admin-demo.php::handle_save must verify the 'demo_save' nonce, not a shared one" ), $errors );
+	}
+
+	/**
+	 * R4-01: no plugin source verifies or signs the legacy shared nonce.
+	 */
+	public function test_no_source_uses_the_shared_nonce_action(): void {
+		foreach ( self::sources() as $file => $src ) {
+			$this->assertSame( 0, preg_match( '/(?:check_admin_referer|wp_verify_nonce|wp_create_nonce|nonce_field)\(\s*(?:self|AI_Site_Connector_Admin_Page)::NONCE_ACTION/', $src ), $file . ' uses the shared NONCE_ACTION; sign the admin-post action instead' );
+			$this->assertSame( 0, preg_match( '/::nonce_field\(\s*\)/', $src ), $file . ' calls nonce_field() without an action; pass the admin-post action' );
+		}
 	}
 
 	/**
 	 * UX-24 / UX-25: admin screens carry no inline script, inline event
 	 * handler or inline style attribute; behaviour lives in assets/admin.js
-	 * and presentation in assets/admin.css. The webhook settings card is
-	 * excluded until the webhook lane rewrites it.
+	 * and presentation in assets/admin.css. No card is exempt (R4-10: the
+	 * webhook card was the last one).
 	 */
 	public function test_admin_markup_has_no_inline_script_handlers_or_styles(): void {
 		$sources = self::sources();
 		$files   = self::admin_page_sources( $sources );
 		$files['includes/class-onboarding.php'] = $sources['includes/class-onboarding.php'];
 		foreach ( $files as $file => $src ) {
-			$start = strpos( $src, 'function render_audit_webhook_card' );
-			if ( false !== $start ) {
-				$end = preg_match( '/\n\t(?:\/\*\*|(?:public|private|protected) static function)/', $src, $next, PREG_OFFSET_CAPTURE, $start + 10 ) ? $next[0][1] : strlen( $src );
-				$src = substr( $src, 0, $start ) . substr( $src, (int) $end );
-			}
 			$this->assertSame( 0, preg_match( '/<script\b/i', $src ), $file . ' prints an inline <script>; move it to assets/admin.js' );
 			$this->assertSame( 0, preg_match( '/\son(?:click|submit|change|load)\s*=/i', $src ), $file . ' uses an inline event handler; use a data attribute handled in assets/admin.js' );
 			$this->assertSame( 0, preg_match( '/\sstyle\s*=\s*["\']/i', $src ), $file . ' uses an inline style attribute; add a class to assets/admin.css' );

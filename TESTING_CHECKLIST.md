@@ -22,6 +22,21 @@ Run through these on a fresh WordPress install (single-site and multisite) befor
 - [ ] Every tab renders: Get Started (until onboarding is finished), Overview, Setup Wizard, Credentials, Connection Test, Permissions, Audit Log, API Explorer, Diagnostics, Export, Docs.
 - [ ] Status cards correctly identify HTTPS / REST / App-Pwd availability.
 
+### Admin HTML snapshots
+
+CI (`Admin HTML snapshots` job) renders every tab and flash notice on a fresh
+WordPress and compares it with `tests/admin-snapshots/html/`. Plugin, PHP,
+WordPress and theme versions, PHP ini values, nonces, ids and dates are
+replaced with placeholders, so a version bump does not change the snapshots.
+
+- Compare locally: `WP_DB_HOST=127.0.0.1:33306 bash tests/admin-snapshot.sh --install`
+  (needs WP-CLI, rsync and a disposable MySQL; it drops and recreates the
+  `WP_DB_NAME` database, default `asc_admin_snapshot`).
+- Regenerate after an intended markup change: add `--update`, review the
+  diff of `tests/admin-snapshots/html/`, and commit it with the change.
+- The WordPress version is pinned in `tests/admin-snapshot.sh`
+  (`ASC_SNAPSHOT_WP_VERSION`); bumping it means regenerating the snapshots.
+
 ## User wizard
 
 - [ ] Creates a user with default username `ai-agent`.

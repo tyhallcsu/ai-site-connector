@@ -15,6 +15,7 @@ SCRIPT = ROOT / "bin/ci-local.sh"
 SERVICE_JOBS = {
     "plugin-check", "zip-install-upgrade", "wordpress-runtime",
     "wordpress-version-compat", "multisite-activation", "admin-a11y",
+    "admin-snapshots",
 }
 
 

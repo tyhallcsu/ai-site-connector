@@ -4,30 +4,6 @@
   "findings": [
     {
       "file": "includes/class-audit-log.php",
-      "type": "ERROR",
-      "code": "WordPress.DB.PreparedSQL.NotPrepared",
-      "message": "Use placeholders and $wpdb->prepare(); found $sql",
-      "count": 3,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-audit-log.php",
-      "type": "ERROR",
-      "code": "WordPress.WP.AlternativeFunctions.file_system_operations_fclose",
-      "message": "File operations should use WP_Filesystem methods instead of direct PHP filesystem calls. Found: fclose().",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-audit-log.php",
-      "type": "ERROR",
-      "code": "WordPress.WP.AlternativeFunctions.file_system_operations_fopen",
-      "message": "File operations should use WP_Filesystem methods instead of direct PHP filesystem calls. Found: fopen().",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-audit-log.php",
       "type": "WARNING",
       "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
       "message": "Unescaped parameter $sql used in $wpdb->get_results()\\n$sql assigned unsafely at line <n>.",
@@ -59,22 +35,6 @@
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {
-      "file": "includes/class-audit-log.php",
-      "type": "WARNING",
-      "code": "WordPress.DB.PreparedSQL.InterpolatedNotPrepared",
-      "message": "Use placeholders and $wpdb->prepare(); found interpolated variable {$table} at \"DELETE FROM {$table} WHERE id < %d AND created_at < %s ORDER BY id ASC LIMIT 5000\"",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-audit-log.php",
-      "type": "WARNING",
-      "code": "WordPress.DB.PreparedSQL.InterpolatedNotPrepared",
-      "message": "Use placeholders and $wpdb->prepare(); found interpolated variable {$table} at \"SELECT * FROM {$table} WHERE created_at >= %s ORDER BY id DESC LIMIT %d\"",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
       "file": "includes/class-cache.php",
       "type": "WARNING",
       "code": "WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound",
@@ -87,14 +47,6 @@
       "type": "WARNING",
       "code": "WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound",
       "message": "Hook names invoked by a theme/plugin should start with the theme/plugin prefix. Found: \"rt_nginx_helper_purge_all\".",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-connection-pack-token.php",
-      "type": "WARNING",
-      "code": "WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber",
-      "message": "Incorrect number of replacements passed to $wpdb->prepare(). Found 1 replacement parameters, expected 4.",
       "count": 1,
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
@@ -184,14 +136,6 @@
       "code": "WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound",
       "message": "Hook names invoked by a theme/plugin should start with the theme/plugin prefix. Found: \"big_image_size_threshold\".",
       "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-media.php",
-      "type": "ERROR",
-      "code": "WordPress.WP.AlternativeFunctions.unlink_unlink",
-      "message": "unlink() is discouraged. Use wp_delete_file() to delete a file.",
-      "count": 2,
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {

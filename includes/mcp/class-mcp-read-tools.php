@@ -6,7 +6,9 @@
  * - wp_list_menus        classic navigation menus, locations and items, plus
  *                        block-theme wp_navigation posts;
  * - wp_list_revisions    a post's revisions and which fields each changed;
- * - wp_get_blocks        the parse_blocks() tree of a post;
+ * - wp_get_blocks        the parse_blocks() tree of a post: the same paths
+ *                        and row fields as wp_list_blocks (the canonical
+ *                        source of wp_edit_block paths), nested;
  * - wp_list_comments     the comment moderation queue;
  * - wp_list_users        authors (everyone with list_users);
  * - wp_list_block_parts  synced patterns (wp_block), FSE template parts and
@@ -94,7 +96,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_get_blocks',
 				'title'        => 'Get block tree',
-				'description'  => 'The block tree of one post, page, synced pattern (wp_block), Navigation or template part, from parse_blocks(): name, attrs, path (e.g. "2.0" = first inner block of the third block) and inner blocks; core/block references carry ref (the wp_block id). Also block_counts per block name. Required: post_id. Optional: include_html (adds each block\'s own HTML), max_depth (1-20, default 10). Classic (non-block) content comes back as one core/freeform block. Needs permission to edit the post. Read-only; edit the markup with wp_update_content.',
+				'description'  => 'Nested view of wp_list_blocks: the block tree of one post, page, synced pattern (wp_block), Navigation or template part. Every node has the same path as wp_list_blocks ("2.0" = first inner block of the third block; pass it to wp_edit_block as path) and the same row fields (path, name, depth, inner_blocks, text), plus full attrs and inner (child nodes); core/block references carry ref (the wp_block id). Also block_counts per block name and modified_gmt (wp_edit_block\'s expected_modified_gmt). Required: post_id. Optional: include_html (adds each block\'s own HTML), max_depth (1-20, default 10). Classic (non-block) content comes back as one core/freeform block with has_blocks=false; change that with wp_update_content. Needs permission to edit the post. Read-only; for a flat list of paths to edit prefer wp_list_blocks.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -534,14 +536,13 @@ class AI_Site_Connector_MCP_Read_Tools {
 			if ( ! is_array( $block ) ) {
 				continue;
 			}
-			$name  = isset( $block['blockName'] ) && is_string( $block['blockName'] ) ? $block['blockName'] : null;
-			$inner = isset( $block['innerHTML'] ) ? (string) $block['innerHTML'] : '';
-			if ( null === $name ) {
-				if ( '' === trim( $inner ) ) {
-					continue;
-				}
-				$name = 'core/freeform';
+			// Skip exactly what wp_list_blocks / wp_edit_block skip, so a
+			// path read here addresses the same block there (R4-05).
+			if ( AI_Site_Connector_Block_Edit::is_blank( $block ) ) {
+				continue;
 			}
+			$name  = isset( $block['blockName'] ) && is_string( $block['blockName'] ) && '' !== $block['blockName'] ? $block['blockName'] : 'core/freeform';
+			$inner = isset( $block['innerHTML'] ) ? (string) $block['innerHTML'] : '';
 			$path = '' === $prefix ? (string) $index : $prefix . '.' . $index;
 			++$index;
 			if ( $state['total'] >= self::MAX_BLOCK_NODES ) {
@@ -551,10 +552,15 @@ class AI_Site_Connector_MCP_Read_Tools {
 			++$state['total'];
 			$state['counts'][ $name ] = isset( $state['counts'][ $name ] ) ? $state['counts'][ $name ] + 1 : 1;
 			$attrs                    = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
-			$node                     = array(
-				'name'  => $name,
-				'path'  => $path,
-				'attrs' => (object) $attrs,
+			$children                 = isset( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ? $block['innerBlocks'] : array();
+			// The fields of a wp_list_blocks row, then the tree extras.
+			$node = array(
+				'path'         => $path,
+				'name'         => $name,
+				'depth'        => $depth - 1,
+				'inner_blocks' => count( $children ),
+				'text'         => AI_Site_Connector_Block_Edit::preview( $inner ),
+				'attrs'        => (object) $attrs,
 			);
 			if ( 'core/block' === $name && isset( $attrs['ref'] ) ) {
 				$node['ref'] = (int) $attrs['ref'];
@@ -562,7 +568,6 @@ class AI_Site_Connector_MCP_Read_Tools {
 			if ( $html ) {
 				$node['html'] = self::cap_text( trim( $inner ) );
 			}
-			$children = isset( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ? $block['innerBlocks'] : array();
 			if ( $children ) {
 				if ( $depth < $max ) {
 					$node['inner'] = self::block_nodes( $children, $path, $depth + 1, $max, $html, $state );

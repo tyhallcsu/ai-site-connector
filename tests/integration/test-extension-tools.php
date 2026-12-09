@@ -38,6 +38,26 @@ asc_it(
 			asc_assert( ! $mcp['is_error'], 'wp_list_blocks: ' . wp_json_encode( $mcp['data'] ) );
 			asc_assert_same( 4, $mcp['data']['count'], 'MCP outline count' );
 
+			// R4-05: wp_get_blocks is the nested view of the same rows.
+			$tree = asc_it_mcp_call( 'wp_get_blocks', array( 'post_id' => $post ) );
+			asc_assert( ! $tree['is_error'], 'wp_get_blocks: ' . wp_json_encode( $tree['data'] ) );
+			$flat = array();
+			$walk = static function ( array $nodes ) use ( &$walk, &$flat ) {
+				foreach ( $nodes as $node ) {
+					$flat[] = array( $node['path'], $node['name'], $node['depth'], $node['inner_blocks'], $node['text'] );
+					if ( isset( $node['inner'] ) ) {
+						$walk( $node['inner'] );
+					}
+				}
+			};
+			$walk( $tree['data']['blocks'] );
+			$rows = array();
+			foreach ( $mcp['data']['blocks'] as $row ) {
+				$rows[] = array( $row['path'], $row['name'], $row['depth'], $row['inner_blocks'], $row['text'] );
+			}
+			asc_assert_same( $rows, $flat, 'wp_get_blocks and wp_list_blocks agree on paths and row fields' );
+			asc_assert_same( $mcp['data']['modified_gmt'], $tree['data']['modified_gmt'], 'same modified_gmt' );
+
 			$new    = "<!-- wp:paragraph -->\n<p>Changed</p>\n<!-- /wp:paragraph -->";
 			$edit   = array(
 				'post_id'               => $post,

@@ -190,6 +190,234 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
+	 * Route scopes each release added to the "MCP (all tools)" preset
+	 * (R4-06), keyed by the release that added them, oldest first. The
+	 * preset expands to explicit scopes when a password is saved, so a
+	 * password saved before a release lacks that release's routes.
+	 *
+	 * A release that adds MCP tools or routes appends an entry here, with
+	 * the scopes it added to MCP_Server::dispatched_scopes(). "{ns}" is the
+	 * plugin REST namespace.
+	 *
+	 * @return array<string, string[]> Release => "METHOD /route" keys.
+	 */
+	public static function mcp_preset_additions() {
+		return array(
+			'0.17.0' => array(
+				'GET /{ns}/content/blocks/*',
+				'GET /{ns}/network/sites',
+				'GET /{ns}/network/sites/*',
+				'POST /{ns}/content/batch-update',
+				'POST /{ns}/content/block-edit',
+				'GET /wp/v2/block-patterns/patterns',
+				'GET /wp/v2/comments',
+				'GET /wp/v2/menus',
+				'GET /wp/v2/users',
+			),
+		);
+	}
+
+	/**
+	 * "METHOD /route" keys of a scope list, unique and sorted.
+	 *
+	 * @param array $scopes Scope entries.
+	 * @return string[]
+	 */
+	private static function scope_keys( array $scopes ) {
+		$keys = array();
+		foreach ( $scopes as $scope ) {
+			if ( ! is_array( $scope ) || empty( $scope['route'] ) ) {
+				continue;
+			}
+			$method = isset( $scope['method'] ) ? strtoupper( (string) $scope['method'] ) : '*';
+			$keys[ $method . ' /' . ltrim( (string) $scope['route'], '/' ) ] = true;
+		}
+		$keys = array_keys( $keys );
+		sort( $keys );
+		return $keys;
+	}
+
+	/**
+	 * Whether stored scopes are an older expansion of the "MCP (all tools)"
+	 * preset (R4-06), and which. Only an exact match counts: a password
+	 * whose scopes were edited by hand (a scope added or removed) or that
+	 * combined the preset with other scopes never matches, so refreshing
+	 * it would never widen access its owner chose.
+	 *
+	 * The older expansion is today's expansion minus the scopes added by
+	 * every later release, so the post type and extension tool routes on
+	 * this site are compared as they are now.
+	 *
+	 * @param array      $stored  Stored scopes of one password.
+	 * @param array|null $current Current preset scopes; null reads them.
+	 * @return string|null The release whose routes the password lacks (the
+	 *                     oldest missing one), or null when the scopes are
+	 *                     current, empty or not a preset expansion.
+	 */
+	public static function stale_mcp_preset_release( array $stored, $current = null ) {
+		if ( null === $current ) {
+			$current = self::preset_scopes( AI_Site_Connector_Admin_Page::MCP_PRESET_ID );
+		}
+		if ( empty( $stored ) || empty( $current ) ) {
+			return null;
+		}
+		$stored_keys = self::scope_keys( $stored );
+		$expansion   = self::scope_keys( $current );
+		if ( $stored_keys === $expansion ) {
+			return null;
+		}
+		$ns     = trim( AI_SITE_CONNECTOR_REST_NAMESPACE, '/' );
+		$later  = array();
+		$result = null;
+		// Walk newest first, removing each release's additions in turn.
+		foreach ( array_reverse( self::mcp_preset_additions(), true ) as $release => $added ) {
+			foreach ( $added as $key ) {
+				$later[ str_replace( '{ns}', $ns, $key ) ] = true;
+			}
+			$older = array_values( array_diff( $expansion, array_keys( $later ) ) );
+			if ( $older === $expansion ) {
+				continue; // This site's expansion has none of the release's routes.
+			}
+			if ( $older === $stored_keys ) {
+				$result = (string) $release;
+				break;
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Application Passwords whose stored scopes are an older expansion of
+	 * the "MCP (all tools)" preset (R4-06).
+	 *
+	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int}>
+	 */
+	public static function stale_mcp_preset_passwords() {
+		$out = array();
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			return $out;
+		}
+		$current = self::preset_scopes( AI_Site_Connector_Admin_Page::MCP_PRESET_ID );
+		if ( empty( $current ) ) {
+			return $out;
+		}
+		foreach ( array_unique( AI_Site_Connector_App_Password_Meta::all_users_with_extras() ) as $user_id ) {
+			$all = get_user_meta( (int) $user_id, AI_Site_Connector_App_Password_Meta::META_KEY, true );
+			if ( ! is_array( $all ) ) {
+				continue;
+			}
+			foreach ( $all as $uuid => $extras ) {
+				if ( ! is_array( $extras ) || empty( $extras['scopes'] ) || ! is_array( $extras['scopes'] ) ) {
+					continue;
+				}
+				$release = self::stale_mcp_preset_release( $extras['scopes'], $current );
+				if ( null !== $release ) {
+					$out[] = array(
+						'user_id' => (int) $user_id,
+						'uuid'    => (string) $uuid,
+						'release' => $release,
+						'missing' => count( self::scope_keys( $current ) ) - count( self::scope_keys( $extras['scopes'] ) ),
+					);
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Re-expand the "MCP (all tools)" preset on every password that holds
+	 * an older expansion of it (R4-06). Each password is re-checked right
+	 * before its write; anything else is left untouched.
+	 *
+	 * @param bool $dry_run Report only, write nothing.
+	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int}> Passwords refreshed (or that would be).
+	 */
+	public static function refresh_stale_mcp_preset_passwords( $dry_run = false ) {
+		$stale = self::stale_mcp_preset_passwords();
+		if ( $dry_run || empty( $stale ) ) {
+			return $stale;
+		}
+		$current = self::preset_scopes( AI_Site_Connector_Admin_Page::MCP_PRESET_ID );
+		$done    = array();
+		foreach ( $stale as $row ) {
+			$stored = AI_Site_Connector_App_Password_Meta::get_scopes( $row['user_id'], $row['uuid'] );
+			if ( null === self::stale_mcp_preset_release( $stored, $current ) ) {
+				continue;
+			}
+			AI_Site_Connector_App_Password_Meta::set_scopes( $row['user_id'], $row['uuid'], (array) $current );
+			AI_Site_Connector_Audit_Log::record(
+				'app_password_preset_refreshed',
+				array(
+					'target_user_id' => $row['user_id'],
+					'message'        => sprintf( 'MCP (all tools) scopes of Application Password %s (user id %d) refreshed from the %s expansion: %d route scopes added.', $row['uuid'], $row['user_id'], $row['release'], $row['missing'] ),
+				)
+			);
+			$done[] = $row;
+		}
+		return $done;
+	}
+
+	/**
+	 * Admin action: refresh stale "MCP (all tools)" passwords (R4-06).
+	 */
+	public static function handle_refresh_mcp_preset() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
+		}
+		check_admin_referer( 'ai_site_connector_refresh_mcp_preset', AI_Site_Connector_Admin_Page::NONCE_FIELD );
+
+		$done = self::refresh_stale_mcp_preset_passwords();
+		AI_Site_Connector_Admin_Page::flash_public(
+			sprintf(
+				/* translators: %d: number of Application Passwords updated. */
+				_n( 'Updated %d Application Password to the current "MCP (all tools)" scopes.', 'Updated %d Application Passwords to the current "MCP (all tools)" scopes.', count( $done ), 'ai-site-connector' ),
+				count( $done )
+			),
+			'success'
+		);
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/**
+	 * Notice + one-click refresh on the Credentials tab when passwords hold
+	 * an older "MCP (all tools)" expansion (R4-06).
+	 */
+	private static function render_stale_mcp_preset_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$stale = self::stale_mcp_preset_passwords();
+		if ( empty( $stale ) ) {
+			return;
+		}
+		?>
+		<div class="notice notice-warning inline asc-stale-preset-notice">
+			<p>
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %d: number of Application Passwords. */
+						_n(
+							'%d Application Password was saved with an older "MCP (all tools)" preset and cannot call the MCP tools added since. Updating adds only the routes of those tools; passwords whose scopes were edited by hand are not changed.',
+							'%d Application Passwords were saved with an older "MCP (all tools)" preset and cannot call the MCP tools added since. Updating adds only the routes of those tools; passwords whose scopes were edited by hand are not changed.',
+							count( $stale ),
+							'ai-site-connector'
+						),
+						count( $stale )
+					)
+				);
+				?>
+			</p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_refresh_mcp_preset' ); ?>
+				<input type="hidden" name="action" value="ai_site_connector_refresh_mcp_preset" />
+				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Update MCP preset scopes', 'ai-site-connector' ); ?></button></p>
+			</form>
+		</div>
+		<?php
+	}
+
+	/**
 	 * Parse the scope checkbox/textarea input from the Credentials form.
 	 *
 	 * Accepts either an array of strings shaped like "METHOD:/route" (from
@@ -471,6 +699,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only preselection.
 		$preselect = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
 		?>
+		<?php self::render_stale_mcp_preset_notice(); ?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
 			<?php if ( ! AI_Site_Connector_Plugin::app_passwords_available() ) : ?>

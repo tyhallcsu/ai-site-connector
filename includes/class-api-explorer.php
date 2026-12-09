@@ -47,7 +47,7 @@ class AI_Site_Connector_API_Explorer {
 			return array();
 		}
 		$server    = rest_get_server();
-		$routes    = $server->get_routes();
+		$routes    = AI_Site_Connector_Params::rest_routes( $server );
 		$summaries = self::route_summaries( class_exists( 'AI_Site_Connector_REST_Controller' ) ? AI_Site_Connector_REST_Controller::tools_catalog() : array() );
 		$out       = array();
 		foreach ( $routes as $route => $handlers ) {
@@ -65,7 +65,7 @@ class AI_Site_Connector_API_Explorer {
 			}
 			// Collapse repeated handlers into the set of accepted methods.
 			$methods = array();
-			foreach ( $handlers as $h ) {
+			foreach ( (array) $handlers as $h ) {
 				if ( ! is_array( $h ) ) {
 					continue;
 				}

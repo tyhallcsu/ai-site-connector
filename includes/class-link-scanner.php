@@ -443,10 +443,10 @@ class AI_Site_Connector_Link_Scanner {
 		$home_url_path = isset( $home['path'] ) ? (string) $home['path'] : '';
 		$home_path     = rtrim( $home_url_path, '/' );
 
-		$uploads     = wp_upload_dir( null, false );
+		$uploads     = AI_Site_Connector_Params::upload_dir();
 		$up_url      = isset( $uploads['baseurl'] ) ? wp_parse_url( $uploads['baseurl'] ) : array();
 		$upload_rel  = isset( $up_url['path'] ) ? ltrim( (string) substr( $up_url['path'], strlen( $home_path ) ), '/' ) : '';
-		$upload_base = realpath( (string) $uploads['basedir'] );
+		$upload_base = isset( $uploads['basedir'] ) ? realpath( (string) $uploads['basedir'] ) : false;
 
 		$home_trim = trim( $home_url_path, '/' );
 		$archives  = array();

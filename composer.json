@@ -12,6 +12,7 @@
     "require-dev": {
         "10up/wp_mock": "^1.0",
         "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+        "php-stubs/wordpress-stubs": "^7.2",
         "php-stubs/wp-cli-stubs": "^3.0",
         "phpcompatibility/phpcompatibility-wp": "^2.1",
         "phpstan/phpstan": "^2.1",

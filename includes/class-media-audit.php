@@ -334,8 +334,8 @@ class AI_Site_Connector_Media_Audit {
 			}
 		}
 		if ( ! $offloaded ) {
-			$uploads = wp_upload_dir( null, false );
-			$basedir = (string) $uploads['basedir'];
+			$uploads = AI_Site_Connector_Params::upload_dir();
+			$basedir = isset( $uploads['basedir'] ) ? (string) $uploads['basedir'] : '';
 			if ( '' !== $basedir && wp_is_stream( $basedir ) ) {
 				$offloaded = true;
 			} else {
@@ -499,7 +499,7 @@ class AI_Site_Connector_Media_Audit {
 		if ( '' === $path ) {
 			return '';
 		}
-		$uploads = wp_upload_dir( null, false );
+		$uploads = AI_Site_Connector_Params::upload_dir();
 		$base    = isset( $uploads['basedir'] ) ? realpath( (string) $uploads['basedir'] ) : false;
 		$real    = realpath( $path );
 		if ( false === $base || false === $real ) {

@@ -926,7 +926,7 @@ class AI_Site_Connector_Updater {
 				),
 				'error'
 			);
-		} elseif ( false === $result || null === $result ) {
+		} elseif ( true !== $result ) {
 			$skin_errors = method_exists( $skin, 'get_errors' ) ? $skin->get_errors() : null;
 			$msg         = ( $skin_errors && is_wp_error( $skin_errors ) && $skin_errors->has_errors() )
 				? $skin_errors->get_error_message()

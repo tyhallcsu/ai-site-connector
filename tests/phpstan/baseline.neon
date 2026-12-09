@@ -1,12 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Offset ''uuid'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: int\|null, last_ip\: string\|null\} in isset\(\) always exists and is not nullable\.$#'
-			identifier: isset.offset
-			count: 1
-			path: ../../includes/class-access-preview.php
-
-		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
@@ -25,6 +19,18 @@ parameters:
 			path: ../../includes/admin/class-admin-overview.php
 
 		-
+			message: '#^Offset ''uuid'' on array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: int\|null, last_ip\: string\|null\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-access-preview.php
+
+		-
+			message: '#^Call to function is_array\(\) with array\{methods\: array\<string, true\>, callback\?\: \(callable\(\)\: mixed\)\|null, permission_callback\?\: \(callable\(\)\: mixed\)\|null, validate_callback\?\: \(callable\(\)\: mixed\)\|null, args\: array\<non\-empty\-string, array\{required\?\: bool, default\?\: mixed, type\?\: list\<string\>\|string, validate_callback\?\: \(callable\(\)\: mixed\)\|false\|null, sanitize_callback\?\: \(callable\(\)\: mixed\)\|false\|null, \.\.\.\}\>, accept_json\: bool, accept_raw\: bool, show_in_index\: bool, \.\.\., \.\.\.\} will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-api-explorer.php
+
+		-
 			message: '#^Call to function method_exists\(\) with WP_REST_Response and ''get_data'' will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
@@ -33,6 +39,18 @@ parameters:
 		-
 			message: '#^Call to function method_exists\(\) with WP_REST_Response and ''get_status'' will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-api-explorer.php
+
+		-
+			message: '#^If condition is always true\.$#'
+			identifier: if.alwaysTrue
+			count: 1
+			path: ../../includes/class-api-explorer.php
+
+		-
+			message: '#^Offset ''methods'' on array\{methods\: array\<string, true\>, callback\?\: \(callable\(\)\: mixed\)\|null, permission_callback\?\: \(callable\(\)\: mixed\)\|null, validate_callback\?\: \(callable\(\)\: mixed\)\|null, args\: array\<non\-empty\-string, array\{required\?\: bool, default\?\: mixed, type\?\: list\<string\>\|string, validate_callback\?\: \(callable\(\)\: mixed\)\|false\|null, sanitize_callback\?\: \(callable\(\)\: mixed\)\|false\|null, \.\.\.\}\>, accept_json\: bool, accept_raw\: bool, show_in_index\: bool, \.\.\., \.\.\.\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
 			count: 1
 			path: ../../includes/class-api-explorer.php
 
@@ -157,7 +175,13 @@ parameters:
 			path: ../../includes/class-diagnostics.php
 
 		-
-			message: '#^Call to function is_array\(\) with array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} will always evaluate to true\.$#'
+			message: '#^Call to function is_array\(\) with array\{methods\: array\<string, true\>, callback\?\: \(callable\(\)\: mixed\)\|null, permission_callback\?\: \(callable\(\)\: mixed\)\|null, validate_callback\?\: \(callable\(\)\: mixed\)\|null, args\: array\<non\-empty\-string, array\{required\?\: bool, default\?\: mixed, type\?\: list\<string\>\|string, validate_callback\?\: \(callable\(\)\: mixed\)\|false\|null, sanitize_callback\?\: \(callable\(\)\: mixed\)\|false\|null, \.\.\.\}\>, accept_json\: bool, accept_raw\: bool, show_in_index\: bool, \.\.\., \.\.\.\} will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Call to function is_array\(\) with array\{path\: non\-empty\-string, url\: non\-empty\-string, subdir\: string, basedir\: non\-empty\-string, baseurl\: non\-empty\-string, error\: non\-empty\-string\|false\} will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
 			path: ../../includes/class-diagnostics.php
@@ -187,20 +211,50 @@ parameters:
 			path: ../../includes/class-diagnostics.php
 
 		-
-			message: '#^Offset ''basedir'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: ''''\|''0''\|false\} in isset\(\) always exists and is not nullable\.$#'
+			message: '#^Offset ''args'' on array\{methods\: array\<string, true\>, callback\?\: \(callable\(\)\: mixed\)\|null, permission_callback\?\: \(callable\(\)\: mixed\)\|null, validate_callback\?\: \(callable\(\)\: mixed\)\|null, args\: array\<non\-empty\-string, array\{required\?\: bool, default\?\: mixed, type\?\: list\<string\>\|string, validate_callback\?\: \(callable\(\)\: mixed\)\|false\|null, sanitize_callback\?\: \(callable\(\)\: mixed\)\|false\|null, \.\.\.\}\>, accept_json\: bool, accept_raw\: bool, show_in_index\: bool, \.\.\., \.\.\.\} in isset\(\) always exists and is not nullable\.$#'
 			identifier: isset.offset
 			count: 1
 			path: ../../includes/class-diagnostics.php
 
 		-
-			message: '#^Offset ''basedir'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			message: '#^Offset ''basedir'' on array\{path\: non\-empty\-string, url\: non\-empty\-string, subdir\: string, basedir\: non\-empty\-string, baseurl\: non\-empty\-string, error\: ''0''\|false\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Offset ''basedir'' on array\{path\: non\-empty\-string, url\: non\-empty\-string, subdir\: string, basedir\: non\-empty\-string, baseurl\: non\-empty\-string, error\: non\-empty\-string\|false\} in isset\(\) always exists and is not nullable\.$#'
 			identifier: isset.offset
 			count: 2
 			path: ../../includes/class-diagnostics.php
 
 		-
-			message: '#^Offset ''baseurl'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			message: '#^Offset ''baseurl'' on array\{path\: non\-empty\-string, url\: non\-empty\-string, subdir\: string, basedir\: non\-empty\-string, baseurl\: non\-empty\-string, error\: non\-empty\-string\|false\} in isset\(\) always exists and is not nullable\.$#'
 			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Offset ''methods'' on array\{methods\: array\<string, true\>, callback\?\: \(callable\(\)\: mixed\)\|null, permission_callback\?\: \(callable\(\)\: mixed\)\|null, validate_callback\?\: \(callable\(\)\: mixed\)\|null, args\: array\<non\-empty\-string, array\{required\?\: bool, default\?\: mixed, type\?\: list\<string\>\|string, validate_callback\?\: \(callable\(\)\: mixed\)\|false\|null, sanitize_callback\?\: \(callable\(\)\: mixed\)\|false\|null, \.\.\.\}\>, accept_json\: bool, accept_raw\: bool, show_in_index\: bool, \.\.\., \.\.\.\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Parameter \#1 \$array \(array\<string, true\>\) to function array_filter does not contain falsy values, the array will always stay the same\.$#'
+			identifier: arrayFilter.same
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Right side of && is always true\.$#'
+			identifier: booleanAnd.rightAlwaysTrue
+			count: 1
+			path: ../../includes/class-diagnostics.php
+
+		-
+			message: '#^Ternary operator condition is always false\.$#'
+			identifier: ternary.alwaysFalse
 			count: 1
 			path: ../../includes/class-diagnostics.php
 
@@ -223,7 +277,7 @@ parameters:
 			path: ../../includes/class-export-bundle.php
 
 		-
-			message: '#^Offset ''baseurl'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			message: '#^Offset ''baseurl'' on array\{path\: non\-empty\-string, url\: non\-empty\-string, subdir\: string, basedir\: non\-empty\-string, baseurl\: non\-empty\-string, error\: non\-empty\-string\|false\} in isset\(\) always exists and is not nullable\.$#'
 			identifier: isset.offset
 			count: 1
 			path: ../../includes/class-link-scanner.php
@@ -253,7 +307,7 @@ parameters:
 			path: ../../includes/class-mcp-server.php
 
 		-
-			message: '#^Offset ''basedir'' on array\{path\: string, url\: string, subdir\: string, basedir\: string, baseurl\: string, error\: string\|false\} in isset\(\) always exists and is not nullable\.$#'
+			message: '#^Offset ''basedir'' on array\{path\: non\-empty\-string, url\: non\-empty\-string, subdir\: string, basedir\: non\-empty\-string, baseurl\: non\-empty\-string, error\: non\-empty\-string\|false\} in isset\(\) always exists and is not nullable\.$#'
 			identifier: isset.offset
 			count: 1
 			path: ../../includes/class-media-audit.php
@@ -262,6 +316,12 @@ parameters:
 			message: '#^Parameter \#4 \$autoload of function add_option expects bool\|null, string given\.$#'
 			identifier: argument.type
 			count: 2
+			path: ../../includes/class-media-audit.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between '''' and non\-empty\-string will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
 			path: ../../includes/class-media-audit.php
 
 		-
@@ -385,16 +445,10 @@ parameters:
 			path: ../../includes/class-rest-controller.php
 
 		-
-			message: '#^Left side of && is always true\.$#'
-			identifier: booleanAnd.leftAlwaysTrue
-			count: 3
-			path: ../../includes/rest/class-rest-read.php
-
-		-
-			message: '#^Ternary operator condition is always true\.$#'
-			identifier: ternary.alwaysTrue
-			count: 3
-			path: ../../includes/rest/class-rest-read.php
+			message: '#^Negated boolean expression is always false\.$#'
+			identifier: booleanNot.alwaysFalse
+			count: 1
+			path: ../../includes/class-rest-controller.php
 
 		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
@@ -411,12 +465,6 @@ parameters:
 		-
 			message: '#^Call to function method_exists\(\) with Automatic_Upgrader_Skin and ''get_errors'' will always evaluate to false\.$#'
 			identifier: function.impossibleType
-			count: 1
-			path: ../../includes/class-updater.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between null and true will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
 			count: 1
 			path: ../../includes/class-updater.php
 
@@ -461,3 +509,15 @@ parameters:
 			identifier: booleanAnd.leftAlwaysTrue
 			count: 1
 			path: ../../includes/class-wp-cli.php
+
+		-
+			message: '#^Left side of && is always true\.$#'
+			identifier: booleanAnd.leftAlwaysTrue
+			count: 3
+			path: ../../includes/rest/class-rest-read.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 3
+			path: ../../includes/rest/class-rest-read.php

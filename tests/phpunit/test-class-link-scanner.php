@@ -39,12 +39,13 @@ class LinkScannerTest extends TestCase {
 	 * Mocks the site-wide lookups resolve() needs for a path that matches
 	 * nothing, expecting each to run $times times.
 	 */
-	private function mock_site( int $times ): void {
+	private function mock_site( int $times, ?array $uploads = null ): void {
 		WP_Mock::userFunction(
 			'wp_upload_dir',
 			array(
 				'times'  => $times,
-				'return' => array(
+				'args'   => array( null, false ),
+				'return' => null !== $uploads ? $uploads : array(
 					'baseurl' => 'https://example.com/wp-content/uploads',
 					'basedir' => __DIR__,
 				),
@@ -117,5 +118,18 @@ class LinkScannerTest extends TestCase {
 
 		$this->assertSame( 'broken', \AI_Site_Connector_Link_Scanner::classify( '/asc-missing-a/' )['status'] );
 		$this->assertSame( 'broken', \AI_Site_Connector_Link_Scanner::classify( '/asc-missing-b/' )['status'] );
+	}
+
+	/**
+	 * HOTFIX-72b: an upload_dir filter that drops basedir must not make
+	 * realpath('') resolve the uploads base to the working directory, which
+	 * would report any file there as an existing upload.
+	 */
+	public function test_missing_upload_basedir_rejects_upload_links(): void {
+		$this->mock_site( 1, array( 'baseurl' => 'https://example.com/wp-content/uploads' ) );
+
+		$res = \AI_Site_Connector_Link_Scanner::classify( '/wp-content/uploads/' . basename( __FILE__ ) );
+		$this->assertSame( 'invalid', $res['status'] );
+		$this->assertSame( 'bad_upload_path', $res['reason'] );
 	}
 }

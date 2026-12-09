@@ -160,7 +160,7 @@ class AI_Site_Connector_Admin_Audit {
 							<?php else : ?>
 								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
 								<?php if ( $secret['has_secret'] ) : ?>
-									<label style="display:block"><input type="checkbox" name="webhook_secret_clear" value="1" /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
+									<label class="asc-webhook-option"><input type="checkbox" name="webhook_secret_clear" value="1" /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
 								<?php endif; ?>
 								<p class="description"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
 							<?php endif; ?>
@@ -179,16 +179,16 @@ class AI_Site_Connector_Admin_Audit {
 							<fieldset>
 								<legend class="screen-reader-text"><?php esc_html_e( 'Security events to forward', 'ai-site-connector' ); ?></legend>
 								<?php foreach ( $defaults as $evt ) : ?>
-									<label style="display:block">
+									<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
 										<code><?php echo esc_html( $evt ); ?></code>
 									</label>
 								<?php endforeach; ?>
 							</fieldset>
-							<fieldset style="margin-top:1em">
+							<fieldset class="asc-webhook-content-events">
 								<legend><?php esc_html_e( 'Content changes made by AI (off by default)', 'ai-site-connector' ); ?></legend>
 								<?php foreach ( $content_events as $evt ) : ?>
-									<label style="display:block">
+									<label class="asc-webhook-option">
 										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
 										<code><?php echo esc_html( $evt ); ?></code>
 									</label>

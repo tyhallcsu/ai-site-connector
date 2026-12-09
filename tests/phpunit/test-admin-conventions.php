@@ -355,19 +355,14 @@ class AdminConventionsTest extends TestCase {
 	/**
 	 * UX-24 / UX-25: admin screens carry no inline script, inline event
 	 * handler or inline style attribute; behaviour lives in assets/admin.js
-	 * and presentation in assets/admin.css. The webhook settings card is
-	 * excluded until the webhook lane rewrites it.
+	 * and presentation in assets/admin.css. No card is exempt (R4-10: the
+	 * webhook card was the last one).
 	 */
 	public function test_admin_markup_has_no_inline_script_handlers_or_styles(): void {
 		$sources = self::sources();
 		$files   = self::admin_page_sources( $sources );
 		$files['includes/class-onboarding.php'] = $sources['includes/class-onboarding.php'];
 		foreach ( $files as $file => $src ) {
-			$start = strpos( $src, 'function render_audit_webhook_card' );
-			if ( false !== $start ) {
-				$end = preg_match( '/\n\t(?:\/\*\*|(?:public|private|protected) static function)/', $src, $next, PREG_OFFSET_CAPTURE, $start + 10 ) ? $next[0][1] : strlen( $src );
-				$src = substr( $src, 0, $start ) . substr( $src, (int) $end );
-			}
 			$this->assertSame( 0, preg_match( '/<script\b/i', $src ), $file . ' prints an inline <script>; move it to assets/admin.js' );
 			$this->assertSame( 0, preg_match( '/\son(?:click|submit|change|load)\s*=/i', $src ), $file . ' uses an inline event handler; use a data attribute handled in assets/admin.js' );
 			$this->assertSame( 0, preg_match( '/\sstyle\s*=\s*["\']/i', $src ), $file . ' uses an inline style attribute; add a class to assets/admin.css' );

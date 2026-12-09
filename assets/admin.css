@@ -102,3 +102,5 @@
 .ai-site-connector-wrap .asc-quick-start { margin: 8px 0; }
 .ai-site-connector-wrap .asc-quick-start summary { cursor: pointer; font-weight: 600; }
 .ai-site-connector-wrap .asc-quick-start ol { margin: 8px 0 4px 24px; }
+.ai-site-connector-wrap .asc-webhook-option { display: block; }
+.ai-site-connector-wrap .asc-webhook-content-events { margin-top: 1em; }

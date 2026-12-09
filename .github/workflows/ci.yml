@@ -618,11 +618,9 @@ jobs:
       - name: Validate generated OpenAPI document offline
         run: python -B tests/openapi/validate.py "$OPENAPI_OUTPUT"
 
-  # axe-core check of the admin tabs on a real WordPress (UX-36). Report-only
-  # for now (violations become warnings plus the uploaded report; a broken
-  # login or script still fails). Once main has a clean baseline, drop
-  # ASC_A11Y_FAIL_ON so serious/critical violations fail, and add the job to
-  # CI gate.
+  # axe-core check of the admin tabs on a real WordPress (UX-36). Serious and
+  # critical violations fail the job (R4-02: main had no violations on any
+  # tab); minor and moderate ones are warnings plus the uploaded report.
   admin-a11y:
     name: Admin accessibility (axe)
     runs-on: ubuntu-latest
@@ -675,7 +673,7 @@ jobs:
           WP_CLI_MEMORY_LIMIT: 512M
           ASC_A11Y: '1'
           ASC_A11Y_REPORT: /tmp/asc-a11y-report.json
-          ASC_A11Y_FAIL_ON: none
+          ASC_A11Y_FAIL_ON: serious,critical
         run: tests/runtime-smoke.sh
 
       - name: Upload accessibility report

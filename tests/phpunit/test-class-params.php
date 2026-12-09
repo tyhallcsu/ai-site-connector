@@ -50,4 +50,45 @@ class ParamsTest extends TestCase {
 		$this->assertSame( 'limit must be positive.', $error->get_error_message() );
 		$this->assertSame( array( 'status' => 400, 'param' => 'limit' ), $error->get_error_data() );
 	}
+
+	/**
+	 * HOTFIX-72b: filtered upload_dir values pass through untouched, keys
+	 * dropped by a filter stay absent, and the create flag is forwarded.
+	 */
+	public function test_upload_dir_passes_filtered_values_through(): void {
+		WP_Mock::userFunction(
+			'wp_upload_dir',
+			array(
+				'times'  => 1,
+				'args'   => array( null, false ),
+				'return' => array( 'error' => 'Unable to create directory.' ),
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_upload_dir',
+			array(
+				'times'  => 1,
+				'args'   => array( null, true ),
+				'return' => array( 'basedir' => '/tmp/uploads', 'error' => false ),
+			)
+		);
+
+		$this->assertSame( array( 'error' => 'Unable to create directory.' ), \AI_Site_Connector_Params::upload_dir() );
+		$this->assertSame( array( 'basedir' => '/tmp/uploads', 'error' => false ), \AI_Site_Connector_Params::upload_dir( true ) );
+	}
+
+	public function test_rest_routes_returns_the_server_route_map(): void {
+		$routes = array( '/asc/v1/ping' => array( array( 'methods' => array( 'GET' => true ) ) ) );
+		$server = new class( $routes ) {
+			private $routes;
+			public function __construct( $routes ) {
+				$this->routes = $routes;
+			}
+			public function get_routes() {
+				return $this->routes;
+			}
+		};
+
+		$this->assertSame( $routes, \AI_Site_Connector_Params::rest_routes( $server ) );
+	}
 }

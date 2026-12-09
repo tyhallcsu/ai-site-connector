@@ -1,6 +1,6 @@
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
-				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver=0.16.1" alt="" width="64" height="64" />
+				<img class="asc-page-logo" src="{SITE_URL}/wp-content/plugins/ai-site-connector/assets/ai-site-connector-mark-128.png?ver={PLUGIN_VERSION}" alt="" width="64" height="64" />
 				<div>
 					<h1>AI Site Connector</h1>
 					<p class="description">Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required.</p>
@@ -54,10 +54,10 @@
     &quot;generated_at&quot;: &quot;{DATETIME}&quot;,
     &quot;plugin&quot;: {
         &quot;name&quot;: &quot;ai-site-connector&quot;,
-        &quot;version&quot;: &quot;0.16.1&quot;
+        &quot;version&quot;: &quot;{PLUGIN_VERSION}&quot;
     },
     &quot;wordpress&quot;: {
-        &quot;version&quot;: &quot;6.9&quot;,
+        &quot;version&quot;: &quot;{WP_VERSION}&quot;,
         &quot;is_multisite&quot;: false,
         &quot;site_url&quot;: &quot;{SITE_URL}&quot;,
         &quot;rest_url&quot;: &quot;{SITE_URL}/index.php?rest_route=/&quot;,
@@ -67,32 +67,32 @@
         &quot;https&quot;: false,
         &quot;app_passwords_available&quot;: true,
         &quot;app_passwords_blocked_by&quot;: null,
-        &quot;db_version&quot;: &quot;&quot;
+        &quot;db_version&quot;: {ENV}
     },
     &quot;php&quot;: {
-        &quot;version&quot;: &quot;8.5.5&quot;,
-        &quot;memory_limit&quot;: -1,
-        &quot;memory_limit_raw&quot;: &quot;-1&quot;,
-        &quot;max_execution_time&quot;: 0,
-        &quot;max_input_vars&quot;: 1000,
-        &quot;post_max_size&quot;: 8388608,
-        &quot;post_max_size_raw&quot;: &quot;8M&quot;,
-        &quot;upload_max_filesize&quot;: 2097152,
-        &quot;upload_max_filesize_raw&quot;: &quot;2M&quot;,
-        &quot;curl_available&quot;: true,
-        &quot;mbstring_available&quot;: true,
-        &quot;imagick_available&quot;: false,
-        &quot;gd_available&quot;: true
+        &quot;version&quot;: &quot;{PHP_VERSION}&quot;,
+        &quot;memory_limit&quot;: {ENV},
+        &quot;memory_limit_raw&quot;: {ENV},
+        &quot;max_execution_time&quot;: {ENV},
+        &quot;max_input_vars&quot;: {ENV},
+        &quot;post_max_size&quot;: {ENV},
+        &quot;post_max_size_raw&quot;: {ENV},
+        &quot;upload_max_filesize&quot;: {ENV},
+        &quot;upload_max_filesize_raw&quot;: {ENV},
+        &quot;curl_available&quot;: {ENV},
+        &quot;mbstring_available&quot;: {ENV},
+        &quot;imagick_available&quot;: {ENV},
+        &quot;gd_available&quot;: {ENV}
     },
     &quot;wp_uploads&quot;: {
         &quot;basedir&quot;: &quot;{ABSPATH}/wp-content/uploads&quot;,
         &quot;baseurl&quot;: &quot;{SITE_URL}/wp-content/uploads&quot;,
         &quot;writable&quot;: true,
-        &quot;max_upload_size&quot;: 2097152
+        &quot;max_upload_size&quot;: {ENV}
     },
     &quot;theme&quot;: {
         &quot;name&quot;: &quot;Twenty Twenty-Five&quot;,
-        &quot;version&quot;: &quot;1.4&quot;,
+        &quot;version&quot;: &quot;{THEME_VERSION}&quot;,
         &quot;template&quot;: &quot;twentytwentyfive&quot;,
         &quot;stylesheet&quot;: &quot;twentytwentyfive&quot;,
         &quot;is_block_theme&quot;: true,
@@ -103,7 +103,7 @@
             &quot;file&quot;: &quot;ai-site-connector/ai-site-connector.php&quot;,
             &quot;slug&quot;: &quot;ai-site-connector&quot;,
             &quot;name&quot;: &quot;AI Site Connector&quot;,
-            &quot;version&quot;: &quot;0.16.1&quot;
+            &quot;version&quot;: &quot;{PLUGIN_VERSION}&quot;
         }
     ],
     &quot;detected&quot;: {
@@ -258,31 +258,31 @@
             &quot;ai_site_connector_audit_log_prune&quot;: {
                 &quot;required&quot;: true,
                 &quot;next_run&quot;: {UNIX},
-                &quot;overdue_seconds&quot;: 0,
+                &quot;overdue_seconds&quot;: {SECONDS},
                 &quot;status&quot;: &quot;scheduled&quot;
             },
             &quot;ai_site_connector_app_password_sweep&quot;: {
                 &quot;required&quot;: true,
                 &quot;next_run&quot;: false,
-                &quot;overdue_seconds&quot;: 0,
+                &quot;overdue_seconds&quot;: {SECONDS},
                 &quot;status&quot;: &quot;missing&quot;
             },
             &quot;ai_site_connector_audit_digest&quot;: {
                 &quot;required&quot;: false,
                 &quot;next_run&quot;: false,
-                &quot;overdue_seconds&quot;: 0,
+                &quot;overdue_seconds&quot;: {SECONDS},
                 &quot;status&quot;: &quot;not_required&quot;
             },
             &quot;ai_site_connector_webhook_drain&quot;: {
                 &quot;required&quot;: false,
                 &quot;next_run&quot;: false,
-                &quot;overdue_seconds&quot;: 0,
+                &quot;overdue_seconds&quot;: {SECONDS},
                 &quot;status&quot;: &quot;not_required&quot;
             },
             &quot;ai_site_connector_update_check&quot;: {
                 &quot;required&quot;: true,
                 &quot;next_run&quot;: false,
-                &quot;overdue_seconds&quot;: 0,
+                &quot;overdue_seconds&quot;: {SECONDS},
                 &quot;status&quot;: &quot;missing&quot;
             }
         },

@@ -29,6 +29,8 @@ On a branch from current `main`:
 - [ ] Service-backed gates `bin/ci-local.sh` does not cover (see `handoff.md`
       for the disposable MySQL container):
   - `tests/runtime-smoke.sh` (includes the `tests/integration` suite)
+  - `bash tests/admin-snapshot.sh --install` (admin HTML snapshots; CI runs it
+    too)
   - `tests/zip-upgrade-smoke.sh "$(bin/build-release-zip.sh | tail -n1)"`
     — clean install of the ZIP, then upgrade from the previous release ZIP.
 - [ ] Open the PR, wait for CI, merge (squash).

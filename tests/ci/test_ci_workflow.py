@@ -1,8 +1,8 @@
 """CI workflow policy: concurrency, dependency audits, coverage gate.
 
 Covers QA-33 (cancel superseded PR runs), QA-29 (composer + bridge npm
-audits), QA-30 (coverage floors job gated by ci-gate) and R4-02 (axe job
-fails on serious/critical).
+audits), QA-30 (coverage floors job gated by ci-gate), R4-02 (axe job
+fails on serious/critical) and R4-03 (admin HTML snapshots in CI).
 """
 
 from pathlib import Path
@@ -62,6 +62,12 @@ class CiWorkflowTest(unittest.TestCase):
         fail_on = {impact.strip() for impact in str(env.get("ASC_A11Y_FAIL_ON", "serious,critical")).split(",")}
         self.assertNotIn("none", fail_on)
         self.assertLessEqual({"serious", "critical"}, fail_on)
+
+    def test_admin_snapshots_are_compared_on_a_fresh_site(self):
+        # R4-03: the snapshot harness runs in CI and never rewrites snapshots there.
+        runs = step_runs(self.jobs["admin-snapshots"])
+        self.assertRegex(runs, r"(?m)^bash tests/admin-snapshot\.sh --install$")
+        self.assertNotIn("--update", runs)
 
     def test_ci_gate_needs_every_other_job(self):
         needs = set(self.jobs["ci-gate"]["needs"])

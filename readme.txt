@@ -2,7 +2,7 @@
 Contributors: sharmanhall
 Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 0.17.0
 License: MIT

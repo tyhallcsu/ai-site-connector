@@ -242,6 +242,14 @@ asc_it(
 class ASC_IT_Webhook_Redirect extends Exception {}
 
 /**
+ * Admin-post action each webhook handler signs its nonce for (SEC-25, R4-01).
+ */
+const ASC_IT_WEBHOOK_NONCE_ACTIONS = array(
+	'handle_save' => 'ai_site_connector_save_webhook',
+	'handle_test' => 'ai_site_connector_test_webhook',
+);
+
+/**
  * Run an admin-post handler with $post as the form body; returns the flash.
  *
  * @param callable $handler Handler callable.
@@ -249,7 +257,7 @@ class ASC_IT_Webhook_Redirect extends Exception {}
  * @return array|false Flash transient.
  */
 function asc_it_webhook_admin_post( $handler, array $post ) {
-	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION );
+	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = wp_create_nonce( ASC_IT_WEBHOOK_NONCE_ACTIONS[ $handler[1] ] );
 	$saved_post    = $_POST;
 	$saved_request = $_REQUEST;
 	$_POST         = wp_slash( $post );
@@ -274,6 +282,81 @@ function asc_it_webhook_admin_post( $handler, array $post ) {
 	delete_transient( $flash_key );
 	return $flash;
 }
+
+/**
+ * Run a webhook admin-post handler with a given nonce; returns 'die' when
+ * the nonce check stops it and 'redirect' when the handler ran.
+ *
+ * @param callable $handler Handler callable.
+ * @param string   $nonce   Nonce to submit.
+ * @param array    $post    Form fields.
+ * @return string
+ */
+function asc_it_webhook_nonce_outcome( $handler, $nonce, array $post = array() ) {
+	$post[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = $nonce;
+	$saved_post    = $_POST;
+	$saved_request = $_REQUEST;
+	$_POST         = wp_slash( $post );
+	$_REQUEST      = $_POST;
+	$outcome       = 'none';
+	$die = static function () use ( &$outcome ) {
+		return static function () use ( &$outcome ) {
+			$outcome = 'die';
+			throw new ASC_IT_Webhook_Redirect();
+		};
+	};
+	$stop = static function () use ( &$outcome ) {
+		$outcome = 'redirect';
+		throw new ASC_IT_Webhook_Redirect();
+	};
+	add_filter( 'wp_die_handler', $die );
+	add_filter( 'wp_redirect', $stop, 1 );
+	try {
+		call_user_func( $handler );
+	} catch ( ASC_IT_Webhook_Redirect $e ) {
+		unset( $e );
+	} finally {
+		remove_filter( 'wp_die_handler', $die );
+		remove_filter( 'wp_redirect', $stop, 1 );
+		$_POST    = $saved_post;
+		$_REQUEST = $saved_request;
+		delete_transient( AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id() );
+	}
+	return $outcome;
+}
+
+asc_it(
+	'webhook: each form accepts only its own nonce, never the shared one (R4-01)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				$save   = array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' );
+				$test   = array( 'AI_Site_Connector_Audit_Webhook', 'handle_test' );
+				$form   = array(
+					'webhook_url'    => 'https://webhook.example.org/other',
+					'webhook_format' => 'generic',
+				);
+				$before = get_option( AI_Site_Connector_Audit_Webhook::URL_OPTION );
+				$shared = wp_create_nonce( AI_Site_Connector_Admin_Page::NONCE_ACTION );
+				foreach ( array( $shared, wp_create_nonce( 'ai_site_connector_test_webhook' ), 'TEST_FAKE_INVALID_NONCE' ) as $nonce ) {
+					asc_assert_same( 'die', asc_it_webhook_nonce_outcome( $save, $nonce, $form ), 'save accepted a foreign nonce' );
+				}
+				asc_assert_same( $before, get_option( AI_Site_Connector_Audit_Webhook::URL_OPTION ), 'rejected save changed the URL' );
+
+				$queued = count( AI_Site_Connector_Audit_Webhook::get_queue() );
+				foreach ( array( $shared, wp_create_nonce( 'ai_site_connector_save_webhook' ) ) as $nonce ) {
+					asc_assert_same( 'die', asc_it_webhook_nonce_outcome( $test, $nonce ), 'test accepted a foreign nonce' );
+				}
+				asc_assert_same( $queued, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'rejected test queued an event' );
+
+				asc_assert_same( 'redirect', asc_it_webhook_nonce_outcome( $save, wp_create_nonce( 'ai_site_connector_save_webhook' ), $form ), 'save rejected its own nonce' );
+				asc_assert_same( 'https://webhook.example.org/other', get_option( AI_Site_Connector_Audit_Webhook::URL_OPTION ), 'own-nonce save not stored' );
+				asc_assert_same( 'redirect', asc_it_webhook_nonce_outcome( $test, wp_create_nonce( 'ai_site_connector_test_webhook' ) ), 'test rejected its own nonce' );
+			}
+		);
+	}
+);
 
 asc_it(
 	'webhook: saving the form stores the secret byte-for-byte and refuses control characters (SEC2-06)',

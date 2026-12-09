@@ -147,7 +147,7 @@ class AI_Site_Connector_Admin_Audit {
 			<p class="description"><?php esc_html_e( 'POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.', 'ai-site-connector' ); ?></p>
 			<p class="description"><?php esc_html_e( 'With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.', 'ai-site-connector' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php AI_Site_Connector_Admin_Page::nonce_field(); ?>
+				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_webhook' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
 				<table class="asc-kv">
 					<tr><th><label for="webhook_url"><?php esc_html_e( 'Webhook URL', 'ai-site-connector' ); ?></label></th>
@@ -202,7 +202,7 @@ class AI_Site_Connector_Admin_Audit {
 			</form>
 			<?php if ( '' !== $url ) : ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<?php AI_Site_Connector_Admin_Page::nonce_field(); ?>
+					<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_test_webhook' ); ?>
 					<input type="hidden" name="action" value="ai_site_connector_test_webhook" />
 					<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Send test event', 'ai-site-connector' ); ?></button></p>
 				</form>

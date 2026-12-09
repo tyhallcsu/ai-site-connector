@@ -86,6 +86,7 @@ These call `/wp/v2` routes, so they have no plugin REST route.
 - `wp ai-connector create-user`
 - `wp ai-connector generate-password`
 - `wp ai-connector revoke-password`
+- `wp ai-connector refresh-mcp-preset`
 - `wp ai-connector disable`
 - `wp ai-connector enable`
 - `wp ai-connector stuck-snapshots`

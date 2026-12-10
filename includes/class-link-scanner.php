@@ -116,7 +116,6 @@ class AI_Site_Connector_Link_Scanner {
 				'offset'                 => $offset,
 				'orderby'                => 'ID',
 				'order'                  => 'ASC',
-				'suppress_filters'       => true,
 				'ignore_sticky_posts'    => true,
 				'update_post_meta_cache' => false,
 				'update_post_term_cache' => false,

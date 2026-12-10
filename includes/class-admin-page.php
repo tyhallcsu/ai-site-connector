@@ -41,6 +41,7 @@ class AI_Site_Connector_Admin_Page {
 		add_action( 'admin_post_ai_site_connector_generate_password', array( __CLASS__, 'handle_generate_password' ) );
 		add_action( 'admin_post_ai_site_connector_revoke_password', array( __CLASS__, 'handle_revoke_password' ) );
 		add_action( 'admin_post_ai_site_connector_rotate_password', array( __CLASS__, 'handle_rotate_password' ) );
+		add_action( 'admin_post_ai_site_connector_refresh_mcp_preset', array( __CLASS__, 'handle_refresh_mcp_preset' ) );
 		add_action( 'admin_post_ai_site_connector_test_rest', array( __CLASS__, 'handle_test_rest' ) );
 		add_action( 'admin_post_ai_site_connector_live_signin_check', array( __CLASS__, 'handle_live_signin_check' ) );
 		add_action( 'admin_post_ai_site_connector_prune_log', array( __CLASS__, 'handle_prune_log' ) );
@@ -446,6 +447,15 @@ class AI_Site_Connector_Admin_Page {
 	 */
 	public static function handle_rotate_password() {
 		AI_Site_Connector_Admin_App_Passwords::handle_rotate_password();
+	}
+
+	/**
+	 * Admin-post hook for the stale "MCP (all tools)" preset refresh (R4-06).
+	 *
+	 * @see AI_Site_Connector_Admin_App_Passwords::handle_refresh_mcp_preset()
+	 */
+	public static function handle_refresh_mcp_preset() {
+		AI_Site_Connector_Admin_App_Passwords::handle_refresh_mcp_preset();
 	}
 
 	/**

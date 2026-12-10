@@ -130,4 +130,50 @@ class RateLimiterTest extends TestCase {
 		$other = new \WP_REST_Response( array( 'code' => 'other' ), 429 );
 		$this->assertArrayNotHasKey( 'Retry-After', \AI_Site_Connector_Rate_Limiter::add_retry_after( $other )->get_headers() );
 	}
+
+	/** Load the tools catalog the default expensive routes come from. */
+	private function load_catalog(): void {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		\AI_Site_Connector_Rate_Limiter::reset_request_state();
+	}
+
+	/**
+	 * R5SEC-04: the heavy routes added since SEC-19 (batch update, search
+	 * and replace, media audit, content inventory, sideload) count against
+	 * the expensive bucket, and the list comes from the catalog flag.
+	 */
+	public function test_default_expensive_routes_come_from_the_catalog_flag(): void {
+		$this->load_catalog();
+		$ns     = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		$routes = \AI_Site_Connector_Rate_Limiter::limits()['expensive_routes'];
+		foreach ( array( '/media/duplicates', '/content/broken-links', '/export/bundle', '/export/site-manifest', '/diagnostics/self-test', '/content/batch-update', '/content/search-replace', '/media/audit', '/export/content-inventory', '/media/sideload' ) as $route ) {
+			$this->assertContains( $ns . $route, $routes, $route . ' is an expensive route' );
+		}
+		$flagged = array();
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			if ( ! empty( $tool['expensive'] ) ) {
+				$flagged[] = $ns . $tool['route'];
+			}
+		}
+		sort( $flagged );
+		$sorted = $routes;
+		sort( $sorted );
+		$this->assertSame( $flagged, $sorted, 'defaults are exactly the catalog entries flagged expensive' );
+		$this->assertNotContains( $ns . '/site-info', $routes, 'cheap reads stay out of the expensive bucket' );
+	}
+
+	public function test_batch_update_counts_against_the_expensive_bucket_by_default(): void {
+		$this->load_catalog();
+		$ns       = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		$defaults = \AI_Site_Connector_Rate_Limiter::limits();
+		WP_Mock::onFilter( 'ai_site_connector_rate_limits' )
+			->with( $defaults )
+			->reply( array_merge( $defaults, array( 'expensive_per_minute' => 1 ) ) );
+		$this->assertNull( $this->call( $ns . '/content/batch-update' ) );
+		$second = $this->call( $ns . '/content/batch-update' );
+		$this->assertInstanceOf( \WP_Error::class, $second );
+		$this->assertSame( 'expensive', $second->get_error_data()['bucket'] );
+	}
 }

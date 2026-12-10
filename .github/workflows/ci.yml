@@ -24,7 +24,7 @@ env:
 jobs:
   php-lint:
     name: PHP ${{ matrix.php }} syntax
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -55,7 +55,7 @@ jobs:
 
   coding-standards:
     name: Composer and PHPCS
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -115,7 +115,7 @@ jobs:
 
   static-analysis:
     name: PHPStan (level 5)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -142,7 +142,7 @@ jobs:
 
   phpunit:
     name: PHPUnit (PHP ${{ matrix.php }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -180,7 +180,7 @@ jobs:
   # QA-30: line coverage per class, gated by tests/ci/coverage-floors.json.
   coverage:
     name: PHPUnit coverage floors
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -225,7 +225,7 @@ jobs:
 
   structure:
     name: Plugin structure
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -308,7 +308,7 @@ jobs:
 
   assets:
     name: JS and SVG assets
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -355,7 +355,7 @@ jobs:
 
   security-grep:
     name: Dangerous-pattern grep
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -364,7 +364,7 @@ jobs:
 
   package-smoke:
     name: Release ZIP smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -393,7 +393,7 @@ jobs:
 
   plugin-check:
     name: Official Plugin Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       mysql:
@@ -475,7 +475,7 @@ jobs:
     # published release ZIP to it — catches packaging and upgrade breakage
     # that the source-tree runtime smoke cannot see.
     name: Release ZIP install + upgrade
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       mysql:
@@ -535,7 +535,7 @@ jobs:
 
   wordpress-runtime:
     name: WordPress runtime smoke (PHP ${{ matrix.php }}, ${{ matrix.database }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -623,7 +623,7 @@ jobs:
   # tab); minor and moderate ones are warnings plus the uploaded report.
   admin-a11y:
     name: Admin accessibility (axe)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mysql:
         image: mysql:8.0
@@ -691,7 +691,7 @@ jobs:
   # An intended markup change: bash tests/admin-snapshot.sh --install --update.
   admin-snapshots:
     name: Admin HTML snapshots
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mysql:
         image: mysql:8.0
@@ -736,7 +736,7 @@ jobs:
     # Every row must pass. They have been stable since #52, and CI gate
     # counts them (#170).
     name: WP ${{ matrix.wp }} / PHP ${{ matrix.php }} compat
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -814,7 +814,7 @@ jobs:
   # two-site network and runs tests/multisite/activation.php.
   multisite-activation:
     name: Multisite activation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mysql:
         image: mysql:8.0
@@ -910,7 +910,7 @@ jobs:
       - multisite-activation
       - admin-a11y
       - admin-snapshots
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Every job succeeded
         env:

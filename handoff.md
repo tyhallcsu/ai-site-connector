@@ -1,6 +1,14 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 5 (started 2026-12-10 08:51 MST)
+
+- **Round 4 so far:** #253 WP 7.2 hotfix (WordPress 7.2 made Plugin Check fail on Tested up to 7.1; new wordpress-stubs broke PHPStan on unchanged code; both fixed), #247 webhook nonces + styles, #249 canonical block reader, #248 axe gate + version-free admin snapshots, #252 phpcs anchors + smoke robustness. Smoke v0.16.1 to v0.17.0 passes. #250 coverage and #251 preset refresh (snapshot regen) are landing. #246 closed (superseded).
+- **Round 5 lanes:** asc5-cirepro (R5-04), asc5-devsite (R5-05), asc5-zip (R5-09), asc5-debt (R5-10); read-only reviews rv5-sec/api/ux (R5-06..08) into the next backlog.
+- **Landing:** `~/.cache/cli-subagents/briefs/asc4/land.sh` loop; `prep.sh` takes `asc5/<lane>` for round 5 branches.
+- **Reconcile 2026-12-10:** merged round 4 worktrees/branches deleted; only `preserve/*` remote branches remain by design.
+- **Not run:** /refresh-client-context (public repo, Q4).
+
 ## Round 3 (started 2026-12-07 20:30 MST): 100 starred items, 13 lanes
 
 **Released 2026-12-08 05:23 MST:** v0.17.0 tagged on 42b4369 (Tyler approved) and published; release run 48058833810 success; releases/latest = v0.17.0; both ZIP .sha256 verified, ZIP embeds 0.17.0 (594,749 bytes, under the 640 KiB budget). Round 3: 100 of 100 starred items done.

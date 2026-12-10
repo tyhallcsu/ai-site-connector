@@ -111,3 +111,27 @@ WP-CLI 2.12.0, commit `languages/ai-site-connector.pot`, then run
 behavior, route documentation and OpenAPI contracts in sync. Report which
 checks actually ran and any unavailable integration environment in the PR;
 CI's `CI gate` must be green on the current PR head.
+
+## Dev dependencies and drift
+
+`composer.lock` is committed, so PR and main CI install exactly the locked
+dev tooling (PHPStan, WordPress/WP-CLI stubs, WPCS, PHPUnit, WP_Mock) and an
+upstream release can no longer break every open PR. `config.platform.php` is
+`7.4.33`, so one lock installs on every PHP version in the CI matrix
+(7.4 through 8.5); do not remove that setting. The release ZIP excludes
+`composer.json` and `composer.lock`.
+
+- `composer install` uses the lock. To bump a tool, run
+  `composer update <vendor/package>` and commit `composer.json` (if the range
+  changed) together with `composer.lock`. `composer validate --strict` in CI
+  fails when the lock is out of date with `composer.json`.
+- Dependabot (`composer` ecosystem, weekly) opens PRs that bump the lock;
+  they go through the same CI as any other PR.
+- The official Plugin Check version is pinned in `.github/workflows/ci.yml`.
+- `.github/workflows/dependency-drift.yml` runs every Monday (and on manual
+  dispatch): PHPStan and PHPCS after `composer update` (latest allowed
+  versions, lock ignored), and Plugin Check at its latest version on the
+  latest WordPress. On failure it opens, or comments on, the issue titled
+  "CI drift: latest dev dependencies or WordPress fail checks"; the next
+  passing run closes it. Fix drift on a branch by bumping the lock, the
+  Plugin Check pin or `tests/ci/plugin-check-baseline.json`.

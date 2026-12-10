@@ -81,6 +81,19 @@ class CheckCoverageTest(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file())
                 self.assertTrue(0 < float(floor) <= 100)
 
+    def test_split_classes_have_a_floor_or_are_listed_as_unfloored(self):
+        floors = json.loads((ROOT / "tests/ci/coverage-floors.json").read_text())
+        split = {
+            path.relative_to(ROOT).as_posix()
+            for folder in ("includes/admin", "includes/rest")
+            for path in (ROOT / folder).glob("*.php")
+        }
+        floored = split & set(floors["files"])
+        unfloored = set(floors.get("unfloored", []))
+        self.assertTrue(split)
+        self.assertEqual(set(), floored & unfloored, "floored files must leave unfloored")
+        self.assertEqual(split, floored | unfloored)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -70,15 +70,15 @@ jobs:
       - name: Validate composer metadata
         run: composer validate --strict --no-interaction
 
-      # Cache downloads only; install still resolves and validates dependencies.
+      # Cache downloads only; install uses the committed composer.lock (R5-04).
       - name: Cache Composer downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
-          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-8.3-
 
-      - name: Install dev dependencies
+      - name: Install locked dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
       # QA-29: fail on any published advisory for a locked dependency.
@@ -126,15 +126,15 @@ jobs:
           coverage: none
           tools: composer:v2
 
-      # Cache downloads only; install still resolves and validates dependencies.
+      # Cache downloads only; install uses the committed composer.lock (R5-04).
       - name: Cache Composer downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
-          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-8.3-
 
-      - name: Install dev dependencies
+      - name: Install locked dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Analyze plugin PHP for the minimum supported runtime
@@ -158,15 +158,15 @@ jobs:
           tools: composer:v2
           ini-values: memory_limit=512M
 
-      # Cache downloads only; install still resolves and validates dependencies.
+      # Cache downloads only; install uses the committed composer.lock (R5-04).
       - name: Cache Composer downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
-          key: ${{ runner.os }}-composer-${{ matrix.php }}-${{ hashFiles('composer.json') }}
+          key: ${{ runner.os }}-composer-${{ matrix.php }}-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-${{ matrix.php }}-
 
-      - name: Install dev dependencies
+      - name: Install locked dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
       # PHPUnit 9 exits 0 on "No tests executed!", which once hid a
@@ -192,15 +192,15 @@ jobs:
           tools: composer:v2
           ini-values: memory_limit=1G, pcov.directory=${{ github.workspace }}
 
-      # Cache downloads only; install still resolves and validates dependencies.
+      # Cache downloads only; install uses the committed composer.lock (R5-04).
       - name: Cache Composer downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.COMPOSER_CACHE_DIR }}/files
-          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.json') }}
+          key: ${{ runner.os }}-composer-8.3-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-8.3-
 
-      - name: Install dev dependencies
+      - name: Install locked dev dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Run PHPUnit with coverage

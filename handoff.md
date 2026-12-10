@@ -1,6 +1,13 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 6 (started 2026-12-10 13:40 MST)
+
+- **Picked:** top 10 starred round-5 findings: R5API-01..04 (asc6-tools), R5SEC-01 (asc6-proxyscope), R5API-05 (asc6-errors), R5SEC-02 + R5SEC-04 (asc6-auditsec), R5UX-01 + R5UX-03 (asc6-adminux).
+- **CI hotfix #259:** ubuntu-latest moved to 26.04 (no default-mysql-client); runners pinned to ubuntu-24.04. Main went red after #254 (docs-only) for that reason.
+- **Queue:** #259, then #251 (review re-run after a fixer false block), #255-#258 (round 5 lanes), then round 6 PRs as they open (`~/.cache/cli-subagents/briefs/asc6/autoqueue.sh`).
+- **Round 5 reviews:** 85 findings ingested (#254); 84 round-2 leftovers marked done.
+
 ## Round 5 (started 2026-12-10 08:51 MST)
 
 - **Round 4 so far:** #253 WP 7.2 hotfix (WordPress 7.2 made Plugin Check fail on Tested up to 7.1; new wordpress-stubs broke PHPStan on unchanged code; both fixed), #247 webhook nonces + styles, #249 canonical block reader, #248 axe gate + version-free admin snapshots, #252 phpcs anchors + smoke robustness. Smoke v0.16.1 to v0.17.0 passes. #250 coverage and #251 preset refresh (snapshot regen) are landing. #246 closed (superseded).

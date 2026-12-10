@@ -473,7 +473,78 @@ class AI_Site_Connector_MCP_Server {
 		if ( ! empty( $def['catalog'] ) ) {
 			return AI_Site_Connector_REST_Controller::tool_access( $def['catalog'] );
 		}
-		return AI_Site_Connector_REST_Controller::tool_access( array( 'permission' => $def['permission'] ) );
+		$tool  = array( 'permission' => $def['permission'] );
+		$scope = self::core_scope( (string) $def['name'] );
+		if ( null !== $scope ) {
+			$tool['scope'] = $scope;
+		}
+		return AI_Site_Connector_REST_Controller::tool_access( $tool );
+	}
+
+	/**
+	 * Core REST routes a tool without a catalog entry calls, so tool_access()
+	 * can apply the Application Password's route scopes and the core-route
+	 * switches to it (R5API-01). Post-type tools accept any REST-enabled
+	 * post type, so any one of those routes being in scope is enough;
+	 * calls for other types are still refused by the live gate.
+	 * wp_list_block_parts checks several routes and drops the out-of-scope
+	 * ones, so it is never flagged.
+	 *
+	 * @param string $name Tool name.
+	 * @return array{method:string, routes:string[]}|null
+	 */
+	private static function core_scope( $name ) {
+		$fixed = array(
+			'wp_list_menus'    => '/wp/v2/menus',
+			'wp_list_comments' => '/wp/v2/comments',
+			'wp_list_users'    => '/wp/v2/users',
+		);
+		if ( isset( $fixed[ $name ] ) ) {
+			return array( 'method' => 'GET', 'routes' => array( $fixed[ $name ] ) );
+		}
+		$suffix = array(
+			'wp_list_posts'     => '',
+			'wp_list_pages'     => '',
+			'wp_create_post'    => '',
+			'wp_get_post'       => '/1',
+			'wp_update_post'    => '/1',
+			'wp_get_blocks'     => '/1',
+			'wp_list_revisions' => '/1/revisions',
+		);
+		if ( ! isset( $suffix[ $name ] ) ) {
+			return null;
+		}
+		$routes = array();
+		foreach ( self::post_type_routes() as $route ) {
+			$routes[] = $route . $suffix[ $name ];
+		}
+		if ( ! $routes ) {
+			return null;
+		}
+		return array(
+			'method' => isset( self::CORE_TOOL_METHODS[ $name ] ) ? self::CORE_TOOL_METHODS[ $name ] : 'GET',
+			'routes' => $routes,
+		);
+	}
+
+	/**
+	 * Collection routes of every REST-enabled post type.
+	 *
+	 * @return string[]
+	 */
+	private static function post_type_routes() {
+		$routes = array();
+		if ( ! function_exists( 'get_post_types' ) || ! function_exists( 'get_post_type_object' ) ) {
+			return $routes;
+		}
+		foreach ( array_keys( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) ) as $pt ) {
+			try {
+				$routes[] = self::post_type_route( (string) $pt );
+			} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+				continue;
+			}
+		}
+		return $routes;
 	}
 
 	/**

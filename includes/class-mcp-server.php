@@ -661,7 +661,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_create_post',
 				'title'        => 'Create post',
-				'description'  => 'Create a post. Required: title, content. Optional: status (draft, the default; pending, private, publish, or future with date), date (publish date in the site timezone, ISO 8601, e.g. 2030-01-31T09:00:00; required for future), excerpt, categories and tags (term ID arrays, from wp_list_terms; post types with those taxonomies only), featured_media (attachment ID), post_type (default post; any REST-enabled type; unknown types are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). The result adds edit_link and, for drafts, preview_link to hand a human for review. Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
+				'description'  => 'Create a post. Required: title, content. Optional: status (draft, the default; pending, private, publish, or future with date), date (publish date in the site timezone, ISO 8601, e.g. 2030-01-31T09:00:00; required for future), excerpt, categories and tags (term ID arrays, from wp_list_terms; post types with those taxonomies only), featured_media (attachment ID), post_type (default post; public REST-enabled types only, the same set wp_update_content accepts; templates, global styles, navigation, fonts, reusable blocks and attachments are rejected), idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of creating a duplicate). Writes immediately (no dry run). The result adds edit_link and, for drafts, preview_link to hand a human for review. Requires the write_content permission (off by default); blocked in read-only mode. To change an existing post, use wp_update_content instead.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -692,7 +692,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_update_post',
 				'title'        => 'Update post (legacy, no rollback)',
-				'description'  => 'Update a post by ID. Required: id. Optional: title, content, status, post_type (REST-enabled types only). Legacy: writes immediately with no dry run, no snapshot and no rollback. Requires the write_content permission (off by default); blocked in read-only mode. Prefer wp_update_content, which previews the change first and returns a snapshot_id for wp_rollback_content.',
+				'description'  => 'Update a post by ID. Required: id. Optional: title, content, status, post_type (public REST-enabled types only, the same set wp_update_content accepts). Legacy: writes immediately with no dry run, no snapshot and no rollback. Requires the write_content permission (off by default); blocked in read-only mode. Prefer wp_update_content, which previews the change first and returns a snapshot_id for wp_rollback_content.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -784,6 +784,10 @@ class AI_Site_Connector_MCP_Server {
 		if ( $core_methods && function_exists( 'get_post_types' ) ) {
 			$types = array_keys( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
 			sort( $types );
+			// Writes reach only the types the guarded tools may change
+			// (R5SEC-01): never templates, global styles, fonts, navigation,
+			// reusable blocks or attachments.
+			$writable = self::writable_post_types();
 			foreach ( $types as $pt ) {
 				try {
 					$route = self::post_type_route( (string) $pt );
@@ -791,6 +795,9 @@ class AI_Site_Connector_MCP_Server {
 					continue;
 				}
 				foreach ( array_keys( $core_methods ) as $method ) {
+					if ( 'GET' !== $method && ! in_array( (string) $pt, $writable, true ) ) {
+						continue;
+					}
 					$add( $method, $route . '/*' );
 				}
 			}
@@ -1304,7 +1311,7 @@ class AI_Site_Connector_MCP_Server {
 			case 'wp_create_post':
 				self::require_write_content();
 				$pt    = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
-				$route = self::post_type_route( $pt );
+				$route = self::writable_post_type_route( $pt );
 				$body  = self::create_post_body( $args, $pt );
 				// A retried call with the same key returns the first post (FEAT-23).
 				$created = AI_Site_Connector_Idempotency::run(
@@ -1329,7 +1336,7 @@ class AI_Site_Connector_MCP_Server {
 						$body[ $k ] = (string) $args[ $k ];
 					}
 				}
-				return self::with_review_links( self::dispatch( 'POST', self::post_type_route( $pt ) . '/' . $id, $body ) );
+				return self::with_review_links( self::dispatch( 'POST', self::writable_post_type_route( $pt ) . '/' . $id, $body ) );
 		}
 		if ( empty( $def['catalog'] ) && class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) && AI_Site_Connector_MCP_Read_Tools::handles( $def['name'] ) ) {
 			return AI_Site_Connector_MCP_Read_Tools::call( $def['name'], $args );
@@ -1930,6 +1937,46 @@ class AI_Site_Connector_MCP_Server {
 		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
 		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
 		return '/' . trim( $namespace, '/' ) . '/' . trim( $base, '/' );
+	}
+
+	/**
+	 * Post types the core write proxies (wp_create_post, wp_update_post)
+	 * and the MCP scope preset may write: the same public + show_in_rest
+	 * rule as wp_update_content (R5SEC-01).
+	 *
+	 * @return string[]
+	 */
+	private static function writable_post_types() {
+		return class_exists( 'AI_Site_Connector_Content_Update' ) ? AI_Site_Connector_Content_Update::writable_post_types() : array();
+	}
+
+	/**
+	 * Collection route for a post type the write proxies may change.
+	 * Templates, global styles, fonts, navigation, reusable blocks and
+	 * attachments are refused: they have no dry run or snapshot here
+	 * (R5SEC-01).
+	 *
+	 * @param string $pt Post type slug; "media" is accepted for attachment.
+	 * @return string Route such as /wp/v2/posts.
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the type is not writable.
+	 */
+	private static function writable_post_type_route( $pt ) {
+		$route    = self::post_type_route( $pt );
+		$pt       = 'media' === $pt ? 'attachment' : (string) $pt;
+		$writable = self::writable_post_types();
+		if ( ! in_array( $pt, $writable, true ) ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new AI_Site_Connector_MCP_Tool_Error(
+				array(
+					'status'  => 400,
+					'code'    => 'asc_unsupported_post_type',
+					'message' => sprintf( 'post_type "%s" cannot be written with this tool. Writable types: %s.', $pt, $writable ? implode( ', ', $writable ) : 'none' ),
+				)
+			);
+			// phpcs:enable
+		}
+		return $route;
 	}
 
 	private static function jsonrpc_result( $id, $result ) {

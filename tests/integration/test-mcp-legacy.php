@@ -119,3 +119,38 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp legacy: core write proxies refuse templates, global styles, navigation, blocks and attachments (R5SEC-01)',
+	function () {
+		$block = (int) wp_insert_post(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'ASC IT pattern',
+				'post_content' => '<!-- wp:paragraph --><p>Pattern</p><!-- /wp:paragraph -->',
+			)
+		);
+		try {
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $block ) {
+					foreach ( array( 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'wp_block', 'media' ) as $type ) {
+						if ( 'media' !== $type && ! post_type_exists( $type ) ) {
+							continue;
+						}
+						$res = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'Should not exist', 'content' => 'x', 'post_type' => $type ) );
+						asc_assert( $res['is_error'], "wp_create_post accepted post_type {$type}" );
+						asc_assert_same( 'asc_unsupported_post_type', $res['data']['code'], "create {$type} code" );
+					}
+					$res = asc_it_mcp_call( 'wp_update_post', array( 'id' => $block, 'post_type' => 'wp_block', 'content' => 'overwritten' ) );
+					asc_assert( $res['is_error'], 'wp_update_post accepted wp_block' );
+					asc_assert_same( 'asc_unsupported_post_type', $res['data']['code'], 'update wp_block code' );
+				}
+			);
+			asc_assert( false !== strpos( (string) get_post_field( 'post_content', $block ), 'Pattern' ), 'reusable block was overwritten' );
+		} finally {
+			wp_delete_post( $block, true );
+		}
+	}
+);

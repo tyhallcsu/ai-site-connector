@@ -49,7 +49,7 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 	// 1. Drop the audit log table. After this, any record() calls that somehow
 	// fire will silently no-op against a missing table — which is fine, we're
 	// uninstalling.
-	$ai_site_connector_table = $wpdb->prefix . 'ai_site_connector_log';
+	$ai_site_connector_table = esc_sql( $wpdb->prefix . 'ai_site_connector_log' );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- Uninstall path.
 	$wpdb->query( "DROP TABLE IF EXISTS `{$ai_site_connector_table}`" );
 

@@ -106,7 +106,6 @@ class AI_Site_Connector_Media_Audit {
 				'offset'                 => $offset,
 				'orderby'                => 'ID',
 				'order'                  => 'ASC',
-				'suppress_filters'       => true,
 				'update_post_term_cache' => false,
 			),
 			$after_id
@@ -989,7 +988,7 @@ class AI_Site_Connector_Media_Audit {
 			$preserve_keys = ! in_array( $field, array( 'queue', 'large' ), true );
 			foreach ( array_chunk( $state[ $field ], self::DUP_CHUNK_SIZE, $preserve_keys ) as $chunk ) {
 				$key = self::chunk_key( $scan_id, $field, $state['chunks'][ $field ] );
-				if ( ! add_option( $key, $chunk, '', 'no' ) ) {
+				if ( ! add_option( $key, $chunk, '', false ) ) {
 					return self::scan_storage_error( $scan_id );
 				}
 				++$state['chunks'][ $field ];
@@ -1003,7 +1002,7 @@ class AI_Site_Connector_Media_Audit {
 		}
 		$key = self::DUP_STATE_PREFIX . $scan_id;
 		// Calls always advances, so a false update means a storage failure.
-		$ok = false === get_option( $key, false ) ? add_option( $key, $metadata, '', 'no' ) : update_option( $key, $metadata, false );
+		$ok = false === get_option( $key, false ) ? add_option( $key, $metadata, '', false ) : update_option( $key, $metadata, false );
 		return $ok ? true : self::scan_storage_error( $scan_id );
 	}
 

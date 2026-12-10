@@ -866,7 +866,7 @@ class AI_Site_Connector_SEO {
 		if ( ! self::aioseo_table_exists() ) {
 			return null;
 		}
-		$table = $wpdb->prefix . 'aioseo_posts';
+		$table = esc_sql( $wpdb->prefix . 'aioseo_posts' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE post_id = %d LIMIT 1", $post_id ), ARRAY_A );
 		return is_array( $row ) ? $row : null;

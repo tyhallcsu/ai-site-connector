@@ -124,3 +124,36 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'keyset paging: id_query always ignores third-party query filters, with or without after_id (R5-10)',
+	function () {
+		$id   = asc_it_post( array( 'post_title' => 'ASC IT id_query suppress' ) );
+		$hide = static function ( $where ) {
+			return $where . ' AND 1 = 0';
+		};
+		add_filter( 'posts_where', $hide );
+		try {
+			// Callers no longer pass suppress_filters; id_query() must force it.
+			foreach ( array( 0, $id - 1 ) as $after ) {
+				$query = AI_Site_Connector_Content_Inventory::id_query(
+					array(
+						'post_type'      => 'post',
+						'post_status'    => 'any',
+						'posts_per_page' => 1,
+						'orderby'        => 'ID',
+						'order'          => 'ASC',
+						'p'              => $id,
+					),
+					$after
+				);
+				asc_assert( ! is_wp_error( $query ), 'id_query failed' );
+				asc_assert_same( true, (bool) $query->get( 'suppress_filters' ), 'suppress_filters forced (after_id ' . $after . ')' );
+				asc_assert_same( array( $id ), wp_list_pluck( $query->posts, 'ID' ), 'posts_where filter ignored (after_id ' . $after . ')' );
+			}
+		} finally {
+			remove_filter( 'posts_where', $hide );
+			wp_delete_post( $id, true );
+		}
+	}
+);

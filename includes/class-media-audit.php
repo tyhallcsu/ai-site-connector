@@ -106,7 +106,6 @@ class AI_Site_Connector_Media_Audit {
 				'offset'                 => $offset,
 				'orderby'                => 'ID',
 				'order'                  => 'ASC',
-				'suppress_filters'       => true,
 				'update_post_term_cache' => false,
 			),
 			$after_id

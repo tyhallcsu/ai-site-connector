@@ -76,7 +76,7 @@ class MCPPresetRefreshTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page', 'application-passwords' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-read-tools.php';
@@ -254,6 +254,7 @@ class MCPPresetRefreshTest extends TestCase {
 	public function test_admin_action_verifies_its_nonce_then_refreshes(): void {
 		self::seed();
 		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_user', self::USER_ID )->andReturn( true );
 		WP_Mock::userFunction( 'check_admin_referer' )->once()->with( 'ai_site_connector_refresh_mcp_preset', \AI_Site_Connector_Admin_Page::NONCE_FIELD )->andReturn( 1 );
 		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
 		WP_Mock::userFunction( 'set_transient' )->andReturn( true );
@@ -277,6 +278,7 @@ class MCPPresetRefreshTest extends TestCase {
 	public function test_credentials_notice_posts_the_refresh_action_with_its_nonce(): void {
 		self::seed();
 		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_user', self::USER_ID )->andReturn( true );
 		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/admin-post.php' );
 		WP_Mock::userFunction( 'wp_create_nonce' )->with( 'ai_site_connector_refresh_mcp_preset' )->andReturn( 'TEST_FAKE_NONCE' );
 		WP_Mock::userFunction( 'wp_referer_field' )->andReturn( '' );

@@ -329,11 +329,32 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * an older expansion of it (R4-06). Each password is re-checked right
 	 * before its write; anything else is left untouched.
 	 *
-	 * @param bool $dry_run Report only, write nothing.
+	 * The admin action passes $authorize so each password owner goes
+	 * through the SEC-01 per-user check (authorize_target): on multisite a
+	 * site admin must not rewrite a super admin's or another site's user's
+	 * passwords. WP-CLI runs without an interactive user and skips it.
+	 *
+	 * @param bool $dry_run   Report only, write nothing.
+	 * @param bool $authorize Only touch passwords the current user may manage.
 	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int}> Passwords refreshed (or that would be).
 	 */
-	public static function refresh_stale_mcp_preset_passwords( $dry_run = false ) {
+	public static function refresh_stale_mcp_preset_passwords( $dry_run = false, $authorize = false ) {
 		$stale = self::stale_mcp_preset_passwords();
+		if ( $authorize ) {
+			$allowed = array();
+			$stale   = array_values(
+				array_filter(
+					$stale,
+					static function ( $row ) use ( &$allowed ) {
+						$uid = (int) $row['user_id'];
+						if ( ! isset( $allowed[ $uid ] ) ) {
+							$allowed[ $uid ] = true === AI_Site_Connector_Application_Passwords::authorize_target( $uid );
+						}
+						return $allowed[ $uid ];
+					}
+				)
+			);
+		}
 		if ( $dry_run || empty( $stale ) ) {
 			return $stale;
 		}
@@ -366,7 +387,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 		}
 		check_admin_referer( 'ai_site_connector_refresh_mcp_preset', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
-		$done = self::refresh_stale_mcp_preset_passwords();
+		$done = self::refresh_stale_mcp_preset_passwords( false, true );
 		AI_Site_Connector_Admin_Page::flash_public(
 			sprintf(
 				/* translators: %d: number of Application Passwords updated. */
@@ -386,7 +407,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$stale = self::stale_mcp_preset_passwords();
+		$stale = array_filter(
+			self::stale_mcp_preset_passwords(),
+			static function ( $row ) {
+				return AI_Site_Connector_Application_Passwords::may_manage_target( $row['user_id'] );
+			}
+		);
 		if ( empty( $stale ) ) {
 			return;
 		}

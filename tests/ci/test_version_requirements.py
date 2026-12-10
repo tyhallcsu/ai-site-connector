@@ -39,7 +39,7 @@ class VersionRequirementsTest(unittest.TestCase):
         cases = (
             ("readme.txt", r"Requires at least: [^\n]+", "Requires at least: 99.0", "Requires at least"),
             ("readme.txt", r"Requires PHP: [^\n]+", "Requires PHP: 99.0", "Requires PHP"),
-            ("composer.json", r'"php": "[^"]+"', '"php": ">=99.0"', "require.php"),
+            ("composer.json", r'"php": ">=[^"]+"', '"php": ">=99.0"', "require.php"),
             ("phpcs.xml.dist", r'name="minimum_supported_wp_version" value="[^"]+"',
              'name="minimum_supported_wp_version" value="99.0"', "minimum_supported_wp_version"),
             ("phpcs.xml.dist", r'name="testVersion" value="[^"]+"',

@@ -5,8 +5,17 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+  # R5-04: composer.lock is committed. Dependabot bumps it (respecting
+  # config.platform.php = 7.4.33); minor and patch bumps of the dev tooling
+  # arrive as one grouped PR, majors stay separate.
   - package-ecosystem: composer
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      dev-tooling:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch

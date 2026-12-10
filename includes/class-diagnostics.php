@@ -145,7 +145,33 @@ class AI_Site_Connector_Diagnostics {
 		 *
 		 * @param array $report
 		 */
-		return (array) apply_filters( 'ai_site_connector_diagnostics_report', $report );
+		$report = (array) apply_filters( 'ai_site_connector_diagnostics_report', $report );
+
+		return self::redact_report( $report );
+	}
+
+	/**
+	 * Run the redaction filter on a finished report (R5UX-01).
+	 *
+	 * Applied inside generate(), so every entry point (REST
+	 * /diagnostics/site-report, MCP wp_site_report, WP-CLI site-report, the
+	 * Diagnostics tab preview and the JSON download) returns the same
+	 * redacted payload. It runs after ai_site_connector_diagnostics_report,
+	 * so values added by that filter can be redacted too.
+	 *
+	 * @param array $report Assembled report.
+	 * @return array
+	 */
+	public static function redact_report( array $report ) {
+		/**
+		 * Filter the diagnostic report to redact values before any caller
+		 * sees it: REST, MCP, WP-CLI, the admin preview and the download.
+		 * The report is built without passwords or tokens; use this to scrub
+		 * additional site-specific values.
+		 *
+		 * @param array $report
+		 */
+		return (array) apply_filters( 'ai_site_connector_diagnostic_report', $report );
 	}
 
 	/**

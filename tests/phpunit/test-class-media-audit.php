@@ -35,7 +35,7 @@ class MediaAuditTest extends TestCase {
 		} ) );
 		WP_Mock::userFunction( 'add_option', array( 'return' => static function ( $key, $value, $deprecated = '', $autoload = 'yes' ) use ( &$options, &$writes ) {
 			$writes[] = $key;
-			self::assertSame( 'no', $autoload );
+			self::assertFalse( $autoload ); // R5-10: bool, not the legacy 'no' string.
 			self::assertArrayNotHasKey( $key, $options );
 			$options[ $key ] = $value;
 			return true;

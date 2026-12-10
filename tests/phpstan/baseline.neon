@@ -133,12 +133,6 @@ parameters:
 			path: ../../includes/class-content-update.php
 
 		-
-			message: '#^Parameter \#4 \$autoload of function add_option expects bool\|null, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../includes/class-content-update.php
-
-		-
 			message: '#^Right side of && is always true\.$#'
 			identifier: booleanAnd.rightAlwaysTrue
 			count: 2
@@ -221,12 +215,6 @@ parameters:
 			identifier: instanceof.alwaysTrue
 			count: 1
 			path: ../../includes/class-mcp-server.php
-
-		-
-			message: '#^Parameter \#4 \$autoload of function add_option expects bool\|null, string given\.$#'
-			identifier: argument.type
-			count: 2
-			path: ../../includes/class-media-audit.php
 
 		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'

@@ -88,9 +88,14 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 	private $uploads_fixture = '';
 	private $user_walks = 0;
 	private $user_cache_cleared = array();
+	private $escaped = array();
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
+		WP_Mock::userFunction( 'esc_sql', array( 'return' => function ( $value ) {
+			$this->escaped[] = $value;
+			return addslashes( $value );
+		} ) );
 		$this->previous_db = $GLOBALS['wpdb'] ?? null;
 		$GLOBALS['wpdb'] = new AI_Site_Connector_Uninstall_DB();
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
@@ -182,6 +187,15 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		$this->assertSame( array(), $this->removed_roles );
 		$this->assertSame( array(), $this->shared_transients );
 		$this->assertSame( 1, $this->blog_id );
+	}
+
+	/** R5-10: the audit-log table name goes through esc_sql() before DROP TABLE. */
+	public function test_wipe_escapes_the_log_table_name_before_dropping_it(): void {
+		$this->network( array( 1 ) );
+		$this->options = array( 1 => array( 'ai_site_connector_wipe_on_uninstall' => true ) );
+		$this->run_uninstall();
+		$this->assertSame( array( 'wp_1_ai_site_connector_log' ), $this->escaped );
+		$this->assertContains( 'DROP TABLE IF EXISTS `wp_1_ai_site_connector_log`', $GLOBALS['wpdb']->queries );
 	}
 
 	public function test_subsite_opt_in_is_checked_even_when_current_site_did_not_opt_in(): void {

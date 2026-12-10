@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T11:24:47+00:00\n"
+"POT-Creation-Date: 2026-12-09T02:23:59+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -117,6 +117,23 @@ msgid "All plugin routes"
 msgstr ""
 
 msgid "MCP (all tools): the MCP endpoint plus every route its tools call"
+msgstr ""
+
+#. translators: %d: number of Application Passwords updated.
+#, php-format
+msgid "Updated %d Application Password to the current \"MCP (all tools)\" scopes."
+msgid_plural "Updated %d Application Passwords to the current \"MCP (all tools)\" scopes."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of Application Passwords.
+#, php-format
+msgid "%d Application Password was saved with an older \"MCP (all tools)\" preset and cannot call the MCP tools added since. Updating adds only the routes of those tools; passwords whose scopes were edited by hand are not changed."
+msgid_plural "%d Application Passwords were saved with an older \"MCP (all tools)\" preset and cannot call the MCP tools added since. Updating adds only the routes of those tools; passwords whose scopes were edited by hand are not changed."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Update MCP preset scopes"
 msgstr ""
 
 msgid "Unknown scope preset. Reload the Credentials tab and try again."

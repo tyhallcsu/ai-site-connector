@@ -65,7 +65,6 @@ class AI_Site_Connector_Export {
 				'orderby'        => 'ID',
 				'order'          => 'ASC',
 				'no_found_rows'  => false,
-				'suppress_filters' => true,
 				'ignore_sticky_posts' => true,
 			),
 			$after_id

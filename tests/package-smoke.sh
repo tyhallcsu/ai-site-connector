@@ -54,7 +54,7 @@ require_file 'ai-site-connector/assets/admin.js'
 require_file 'ai-site-connector/assets/ai-site-connector-mark-128.png'
 require_file 'ai-site-connector/scripts/diagnose-hosting-auth.sh'
 require_file 'ai-site-connector/readme.txt'
-require_file 'ai-site-connector/README.md'
+require_file 'ai-site-connector/CHANGELOG.md'
 require_file 'ai-site-connector/LICENSE'
 require_file 'ai-site-connector/languages/ai-site-connector.pot'
 
@@ -80,7 +80,7 @@ forbid_path 'ai-site-connector/\.review/'
 # Allowlist of top-level entries: anything else (stray scratch files, logs,
 # local directories) fails the build.
 unexpected="$(awk -F/ 'NF >= 2 && $2 != "" { print $2 }' "$LISTING" | sort -u \
-	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|README\.md|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|languages|scripts' || true)"
+	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|languages|scripts' || true)"
 if [ -n "$unexpected" ]; then
 	echo "Release ZIP contains unexpected top-level entries:" >&2
 	printf '%s\n' "$unexpected" >&2
@@ -95,14 +95,32 @@ forbid_path 'ai-site-connector/docs/BRAND_ASSETS.md'
 forbid_path 'ai-site-connector/docs/ICON_ARTWORK.md'
 forbid_path 'ai-site-connector/docs/README_ARTWORK.md'
 forbid_path 'ai-site-connector/docs/RELEASE_CHECKLIST.md'
+# R5-09: the developer runtime-testing notes are not read at runtime. README.md
+# (the GitHub landing page) is kept out by the top-level allowlist above;
+# readme.txt and the admin Docs tab's GitHub links cover both.
+forbid_path 'ai-site-connector/docs/RUNTIME_TESTING_REQUIRED\.md$'
+# R5-09: the shipped CHANGELOG.md holds the latest release only, plus a link
+# to the full history on GitHub.
+ZIP_CHANGELOG="$(unzip -p "$ZIP_PATH" ai-site-connector/CHANGELOG.md)"
+CHANGELOG_RELEASES="$(grep -cE '^## \[[0-9]' <<< "$ZIP_CHANGELOG" || true)"
+if [ "$CHANGELOG_RELEASES" -gt 1 ]; then
+	echo "Release ZIP CHANGELOG.md has $CHANGELOG_RELEASES release sections; the build ships the latest one only (R5-09)." >&2
+	exit 1
+fi
+if ! grep -qF 'https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md' <<< "$ZIP_CHANGELOG"; then
+	echo "Release ZIP CHANGELOG.md does not link the full changelog on GitHub (R5-09)." >&2
+	exit 1
+fi
 
 # Size budget (#125): brand sources once made the ZIP 4x larger. Raised from
 # 400 KiB to 512 KiB once the security, updater and integrations lanes (#208)
 # took runtime code past 400 KiB, then to 640 KiB for the round 3 lanes (new
-# MCP read tools, WP-CLI commands, webhook events); a 4x blow-up still fails here.
+# MCP read tools, WP-CLI commands, webhook events). R5-09 stopped shipping
+# README.md and the full CHANGELOG.md (538,475 bytes at 0.17.0), so the budget
+# is now 576 KiB, about 10% headroom; a 4x blow-up still fails here.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
-if [ "$ZIP_BYTES" -gt 655360 ]; then
-	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 640 KiB (#125)." >&2
+if [ "$ZIP_BYTES" -gt 589824 ]; then
+	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 576 KiB (#125, R5-09)." >&2
 	exit 1
 fi
 MARK_BYTES="$(unzip -p "$ZIP_PATH" ai-site-connector/assets/ai-site-connector-mark-128.png | wc -c | tr -d '[:space:]')"

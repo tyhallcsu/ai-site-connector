@@ -120,8 +120,30 @@ rsync -a \
 	--exclude='/.review/' \
 	--exclude='/docs/development/' \
 	--exclude='/docs/RELEASE_NOTES_*.md' \
+	--exclude='/README.md' \
+	--exclude='/docs/RUNTIME_TESTING_REQUIRED.md' \
 	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
+
+# Size budget (R5-09): README.md is the GitHub landing page (readme.txt is the
+# plugin readme, and the admin Docs tab links the versioned GitHub copy), and
+# the full CHANGELOG.md grew past 70 KB. Ship the changelog header, the
+# Unreleased section and the latest release, then a link to the full history.
+# Nothing in the plugin reads either file at runtime.
+STAGED_CHANGELOG="$STAGE_DIR/CHANGELOG.md"
+if [ -f "$STAGED_CHANGELOG" ]; then
+	awk '
+		/^## \[[0-9]/ { releases++ }
+		releases >= 2 { exit }
+		{ print }
+	' "$STAGED_CHANGELOG" > "$STAGED_CHANGELOG.tmp"
+	printf '%s\n' \
+		'## Older releases' \
+		'' \
+		'The full history is in [CHANGELOG.md on GitHub](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).' \
+		>> "$STAGED_CHANGELOG.tmp"
+	mv "$STAGED_CHANGELOG.tmp" "$STAGED_CHANGELOG"
+fi
 
 # WordPress.org supplies translations and updates itself. Transform the staging
 # tree only, so the GitHub release keeps its translation loader and update docs.

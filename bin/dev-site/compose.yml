@@ -46,7 +46,7 @@ services:
     restart: unless-stopped
 
   wordpress:
-    image: "wordpress:${ASC_DEV_WP:-7.1}-php${ASC_DEV_PHP:-8.2}-apache"
+    image: "wordpress:${ASC_DEV_WP:-7.2}-php${ASC_DEV_PHP:-8.2}-apache"
     depends_on:
       db:
         condition: service_healthy

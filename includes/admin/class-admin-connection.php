@@ -100,6 +100,63 @@ class AI_Site_Connector_Admin_Connection {
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'connection' );
 	}
 
+	/** Placeholder used in the agent prompt when no single AI user is known. */
+	const PROMPT_USERNAME_PLACEHOLDER = 'AI_USERNAME';
+
+	/**
+	 * Login to show in the copy-paste agent prompt (R5UX-03).
+	 *
+	 * The prompt pairs this login with an Application Password, so it must
+	 * be the AI user the password belongs to, never the signed-in admin.
+	 * Uses the only AI user (AI Site Operator role or created by the Setup
+	 * Wizard); with several, the only one that has an Application Password.
+	 * Otherwise returns PROMPT_USERNAME_PLACEHOLDER.
+	 *
+	 * @return string
+	 */
+	public static function prompt_username() {
+		if ( ! class_exists( 'AI_Site_Connector_Onboarding' ) ) {
+			return self::PROMPT_USERNAME_PLACEHOLDER;
+		}
+		$candidates = array();
+		foreach ( AI_Site_Connector_Onboarding::ai_user_ids() as $user_id ) {
+			$user = get_userdata( (int) $user_id );
+			if ( ! $user ) {
+				continue;
+			}
+			$candidates[] = array(
+				'login'        => (string) $user->user_login,
+				'has_password' => class_exists( 'AI_Site_Connector_Application_Passwords' )
+					&& ! empty( AI_Site_Connector_Application_Passwords::list_for_user( (int) $user_id ) ),
+			);
+		}
+		return self::select_prompt_username( $candidates );
+	}
+
+	/**
+	 * Pick the prompt login from AI-user candidates.
+	 *
+	 * @param array<int, array{login:string, has_password:bool}> $candidates AI users.
+	 * @return string Login, or PROMPT_USERNAME_PLACEHOLDER when ambiguous or empty.
+	 */
+	public static function select_prompt_username( array $candidates ) {
+		if ( 1 === count( $candidates ) ) {
+			return $candidates[0]['login'];
+		}
+		$with_password = array_values(
+			array_filter(
+				$candidates,
+				static function ( $c ) {
+					return ! empty( $c['has_password'] );
+				}
+			)
+		);
+		if ( 1 === count( $with_password ) ) {
+			return $with_password[0]['login'];
+		}
+		return self::PROMPT_USERNAME_PLACEHOLDER;
+	}
+
 	/**
 	 * Connection Test tab — verifies every link in the MCP chain and shows
 	 * pass/fail badges plus a copyable Claude/Codex agent prompt.
@@ -110,6 +167,8 @@ class AI_Site_Connector_Admin_Connection {
 		$tools = AI_Site_Connector_REST_Controller::tools_catalog();
 		$user  = wp_get_current_user();
 		$base  = trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		// R5UX-03: the prompt names the AI user, never the signed-in admin.
+		$ai_login = self::prompt_username();
 
 		$checks = array(
 			array(
@@ -247,7 +306,10 @@ class AI_Site_Connector_Admin_Connection {
 
 Base URL: <?php echo esc_html( $base ); ?>
 
-Auth: HTTP Basic — header "Authorization: Basic base64(<?php echo esc_html( $user->user_login ); ?>:APPLICATION_PASSWORD)"
+Auth: HTTP Basic — header "Authorization: Basic base64(<?php echo esc_html( $ai_login ); ?>:APPLICATION_PASSWORD)"
+<?php if ( self::PROMPT_USERNAME_PLACEHOLDER === $ai_login ) : ?>
+Replace <?php echo esc_html( self::PROMPT_USERNAME_PLACEHOLDER ); ?> with the login of the WordPress user the Application Password belongs to (the AI user, not an administrator).
+<?php endif; ?>
 
 Available tools (gated by per-tool whitelist in wp-admin → Tools → AI Site Connector → Permissions):
 <?php foreach ( $tools as $t ) :

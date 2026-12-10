@@ -1,4 +1,28 @@
 #!/usr/bin/env bash
+# End-to-end smoke: fresh WordPress + MySQL, REST, MCP and WP-CLI checks.
+# DROPS AND RECREATES WP_DB_NAME: point it only at a disposable database.
+#
+# Local runs (R4-16). WP-CLI runs through tests/wp-cli.sh, which hides
+# WP-CLI's own phar deprecation notices (WP-CLI 2.12 on PHP 8.5) so they do
+# not corrupt the JSON jq reads; WordPress and plugin deprecations still
+# print. Any throwaway MySQL works, for example:
+#
+#   docker run -d --name asc-mysql-test -e MYSQL_ROOT_PASSWORD=root \
+#     -p 127.0.0.1:33306:3306 mysql:8.0
+#   WP_DB_HOST=127.0.0.1:33306 WP_DB_PASSWORD=root WP_PORT=8775 \
+#     TMPDIR="$PWD/.tmp" bash tests/runtime-smoke.sh
+#
+# or a private mysqld with its datadir under the gitignored .tmp/ (an empty
+# WP_DB_PASSWORD falls back to "root", so give root that password):
+#
+#   mysqld --no-defaults --initialize-insecure --datadir="$PWD/.tmp/mysql"
+#   mysqld --no-defaults --datadir="$PWD/.tmp/mysql" --port=33307 \
+#     --socket="$PWD/.tmp/mysql.sock" --mysqlx=OFF &
+#   mysqladmin -h 127.0.0.1 -P 33307 -u root password root
+#   WP_DB_HOST=127.0.0.1:33307 WP_DB_PASSWORD=root WP_PORT=8775 \
+#     TMPDIR="$PWD/.tmp" bash tests/runtime-smoke.sh
+#
+# tests/zip-upgrade-smoke.sh takes the same WP_DB_* variables.
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -81,9 +105,10 @@ require_command curl
 require_command jq
 require_command rsync
 
-WP_CLI_BIN="$(command -v wp)"
+# shellcheck source=tests/wp-cli.sh
+source "$ROOT_DIR/tests/wp-cli.sh"
 wp_cli() {
-	php -d "memory_limit=${WP_CLI_MEMORY_LIMIT:-512M}" "$WP_CLI_BIN" "$@"
+	wp_cli_php "$@"
 }
 
 # WP_DB_HOST may carry a port ("127.0.0.1:33306") for local runs against a

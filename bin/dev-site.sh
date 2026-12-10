@@ -30,7 +30,7 @@
 #
 # ASC_DEV_PORT (default 8790) changes the port. Use the same value for every
 # command: the site URL is stored in the database at install time.
-# ASC_DEV_WP (default 7.1) and ASC_DEV_PHP (default 8.2) select image tags.
+# ASC_DEV_WP (default 7.2) and ASC_DEV_PHP (default 8.2) select image tags.
 # ASC_DEV_DB_IMAGE (default mysql:8.0) also accepts MariaDB (e.g. mariadb:11.4).
 # Use a separate COMPOSE_PROJECT_NAME and port when changing database engines.
 # ASC_DEV_DOCKER_TIMEOUT (default 15) is how many seconds Docker gets to answer

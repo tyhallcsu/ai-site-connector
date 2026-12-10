@@ -9,7 +9,7 @@ dev site ([#97](https://github.com/tyhallcsu/ai-site-connector/issues/97),
 |------|-------|
 | URL | http://localhost:8790 (bound to 127.0.0.1 only) |
 | Admin | http://localhost:8790/wp-admin/ — user `asc-dev-admin`; password generated at install, stored in `/asc-dev-state/admin-password` inside the containers, never printed |
-| Default stack | Docker Compose project `asc-dev`: `wordpress:7.1-php8.2-apache`, `mysql:8.0`, `wordpress:cli-php8.2` (run on demand); configurable below |
+| Default stack | Docker Compose project `asc-dev`: `wordpress:7.2-php8.2-apache`, `mysql:8.0`, `wordpress:cli-php8.2` (run on demand); configurable below |
 | Environment | `WP_ENVIRONMENT_TYPE=local`, `WP_DEBUG` on (log only: `/asc-dev-state/debug.log`), `AI_SITE_CONNECTOR_ALLOW_HTTP`, `DISALLOW_FILE_EDIT`, search engines discouraged |
 | Persistence | named volumes `asc-dev_db`, `asc-dev_wp`, `asc-dev_state` (survive `stop`, checkout and worktree changes) |
 | Shared with production | nothing: own database, uploads and state; mail is captured, never sent; no webhooks configured |
@@ -32,7 +32,7 @@ writable `TMPDIR` (e.g. the session scratchpad).
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `ASC_DEV_WP` | `7.1` | WordPress image version: `wordpress:VERSION-phpPHP-apache`. |
+| `ASC_DEV_WP` | `7.2` | WordPress image version: `wordpress:VERSION-phpPHP-apache`. |
 | `ASC_DEV_PHP` | `8.2` | PHP image tag for both Apache and the matching `wordpress:cli-phpPHP` image. |
 | `ASC_DEV_DB_IMAGE` | `mysql:8.0` | Database image; `mariadb:11.4` uses MariaDB with matching health, dump and restore clients. |
 | `ASC_DEV_PORT` | `8790` | Loopback-only published port and installed site URL. |
@@ -44,11 +44,25 @@ when its image changes; selecting another image does not downgrade that
 core. MySQL and MariaDB must never share a database data volume. A separate
 project preserves the canonical dev site's data.
 
+This also applies when the default version moves: a dev site installed from
+the 7.1 image stays on WordPress 7.1 after the default became 7.2. To upgrade
+its core in place and keep its data:
+
+```bash
+bin/dev-site.sh up
+mkdir -p .tmp   # snapshot the database first (git-ignored file)
+docker compose -f bin/dev-site/compose.yml exec -T db \
+  sh /asc-dev-db-client.sh dump > .tmp/pre-wp-7.2.sql
+bin/dev-site.sh wp core update --version=7.2
+bin/dev-site.sh wp core update-db
+bin/dev-site.sh wp core version
+```
+
 For example, start an isolated MariaDB reproduction:
 
 ```bash
 export COMPOSE_PROJECT_NAME=asc-dev-mariadb ASC_DEV_PORT=8791
-export ASC_DEV_WP=7.1 ASC_DEV_PHP=8.5 ASC_DEV_DB_IMAGE=mariadb:11.4
+export ASC_DEV_WP=7.2 ASC_DEV_PHP=8.5 ASC_DEV_DB_IMAGE=mariadb:11.4
 bin/dev-site.sh up
 bin/dev-site.sh wp core version
 bin/dev-site.sh wp eval 'echo PHP_VERSION;'
@@ -59,7 +73,7 @@ bin/dev-site.sh stop
 For a PHP 7.4 reproduction, use another fresh project/port with
 `ASC_DEV_WP=6.1 ASC_DEV_PHP=7.4`. Both example WordPress/PHP tag pairs and
 matching CLI tags were checked in the [official image registry](https://hub.docker.com/_/wordpress)
-on 2026-12-05. Choose a published pair from its tag list; arbitrary
+on 2026-12-10. Choose a published pair from its tag list; arbitrary
 WordPress/PHP combinations may not exist. Old images are for isolated
 compatibility testing. Check the actual core/PHP/database versions as above.
 

@@ -6,9 +6,93 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-10
+
+Minor: the round 4–6 release after v0.17.0 (#247–#253, #255–#259,
+#261–#265). It tightens the MCP write proxies and the "MCP (all tools)"
+preset, makes `tools/list`, `wp_whoami` and `GET /tools` honour Application
+Password route scopes, adds a one-click refresh for passwords saved with an
+older preset, strips internal detail from the audit-log read tool, and moves
+CI to a committed `composer.lock` and WordPress 7.2. Read **Upgrade notes**
+before updating.
+
+### Upgrade notes
+
+- No routes are removed, but some responses and defaults change.
+- `wp_create_post`, `wp_update_post` and the "MCP (all tools)" preset now
+  write only public, REST-enabled content types (the set `wp_update_content`
+  accepts). Templates, template parts, global styles, navigation, fonts,
+  reusable blocks and attachments get 400 `asc_unsupported_post_type` from
+  the tools and 403 from a preset password. Passwords saved with an older
+  preset keep their old write scopes until refreshed (#262).
+- Passwords saved with the 0.16.1 or 0.17.0 "MCP (all tools)" preset are
+  flagged on the Credentials tab. **Update MCP preset scopes** or
+  `wp ai-connector refresh-mcp-preset [--dry-run]` brings them to the
+  current tool routes and drops the structural write scopes
+  (`scopes_removed`). Passwords whose scopes were edited by hand are never
+  touched (#251, #262).
+- MCP `tools/list`, `resources/list` and `wp_whoami` now hide or mark
+  unavailable (`reason=scope_off`) the tools a scoped password cannot reach,
+  and apply read-only mode and the disable switch to core-route tools for AI
+  credentials. `wp_whoami` adds `route_scoped` and a per-tool `tools` map
+  (#261).
+- `GET /tools` reports `allowed`, `reason` and `dry_run_only` with the MCP
+  rules: dry-run tools whose write permission is off now show
+  `allowed=true, dry_run_only=true`, and admin-only tools show
+  `allowed=false, reason=wp_cap` (#261).
+- REST `/diagnostics/audit-log` and MCP `wp_audit_log` return only
+  allow-listed meta keys; the rest are named under `meta.redacted`. The
+  admin screen and CSV export still show full rows. Extend the list with
+  `ai_site_connector_audit_public_meta_keys` (#264).
+- Batch update, search-replace, media audit, media sideload and the
+  content-inventory export now count against the expensive rate-limit
+  bucket. The `ai_site_connector_rate_limits` filter still overrides it
+  (#264).
+- The `ai_site_connector_diagnostic_report` redaction filter now applies to
+  REST, MCP, WP-CLI and the Diagnostics tab preview, not only the JSON
+  download (#265).
+- The webhook settings and "Send test event" forms each verify their own
+  nonce; a page opened before the update must be reloaded (#247).
+
+### Added
+
+- R4-06: Credentials tab notice and **Update MCP preset scopes** action, plus `wp ai-connector refresh-mcp-preset [--dry-run] [--format=...]`, that update Application Passwords saved with an older "MCP (all tools)" preset to the current tool routes. Hand-edited passwords are never widened; each refresh writes an `app_password_preset_refreshed` audit row (#251).
+- R5API-01: `wp_whoami` returns `route_scoped` and a per-tool `tools` map (`allowed`, `reason`, `dry_run_only`) (#261).
+- R5API-05: Every emitted `asc_*` error code has a canonical `ai_site_connector_*` alias (54 added), listed in `docs/ERROR_CODES.md` and OpenAPI `x-error-code-aliases`, and enforced by a test (#263).
+
+### Changed
+
+- R5API-01: MCP `tools/list`, `resources/list`, `wp_whoami`, `GET /tools` and the Abilities permission callback share one access check that applies Application Password route scopes and the core-route switches (#261).
+- R5API-02: `tools/list` and `resources/list` read the REST route map once per request instead of once per tool; permission callbacks still run on every check (#261).
+- R5API-03: `GET /tools` reports `allowed`, `reason` and `dry_run_only` with the same rules as MCP `tools/list` (#261).
+- R5API-04: `tools.listChanged` also fires when the credential's route scopes change or ACF/WooCommerce is activated or deactivated (#261).
+- R4-05: `wp_list_blocks` is the canonical block reader for `wp_edit_block`; `wp_get_blocks` returns the same paths and row fields (`path`, `name`, `depth`, `inner_blocks`, `text`) nested as a tree, so a path from either tool works in `wp_edit_block` (#249).
+- R4-10: The webhook settings card's last inline styles moved to `assets/admin.css` (#247).
+- R5UX-01: The diagnostic report redaction filter runs once, inside report generation, for every entry point (#265).
+- R5UX-03: The Connection tab agent prompt's Basic-auth snippet names the AI user, or an `AI_USERNAME` placeholder, instead of the signed-in administrator (#265).
+- R5SEC-04: The default expensive-route list is built from an `expensive` flag in the tools catalog instead of a hand-kept list (#264).
+- R5-09: The GitHub release ZIP no longer ships `README.md` or the developer runtime-testing notes, and its `CHANGELOG.md` holds only the latest release with a link to the full history (about 595 KB to 538 KB). The package budget is now 576 KiB (#256).
+- R5-10: Reduced Plugin Check and PHPStan baseline debt: keyset listings force `suppress_filters` in one place, SQL identifiers go through `esc_sql()`, and snapshot and duplicate-scan options pass a boolean autoload flag. No behaviour change (#258).
+- HOTFIX-72a: Tested up to WordPress 7.2 (#253).
+- Internal: CI runtime matrix covers WordPress 7.2 on PHP 8.0 and 8.5; PHPStan passes with `php-stubs/wordpress-stubs` 7.2; 7 resolved Plugin Check baseline entries removed (#253).
+- Internal (R5-04): CI installs a committed `composer.lock` resolved for PHP 7.4, so upstream dev-tool releases no longer break PRs; a weekly dependency-drift workflow runs PHPStan, PHPCS and Plugin Check with the latest dependencies and WordPress and files an issue on failure (#255).
+- Internal: CI runners are pinned to `ubuntu-24.04` (Ubuntu 26.04 lacks `default-mysql-client`) (#259).
+- Internal (R4-02, R4-03): The admin axe-core check now fails on serious and critical violations, and CI compares admin HTML snapshots rendered on a fresh, version-independent site (#248).
+- Internal (R4-07): Per-class coverage floors reset from measured main coverage, including the split REST and admin classes; total floor raised to 38% (#250).
+- Internal (R4-15, R4-16): PHPCS excludes are anchored to the repo root, and smoke tests hide WP-CLI's own PHP deprecation notices from JSON output (#252).
+- Internal (R5-05): The local development stack defaults to WordPress 7.2 (#257).
+
+### Fixed
+
+- HOTFIX-72b: When a filter drops `basedir` from the uploads dir, the link scanner rejects upload links (`bad_upload_path`) instead of treating the working directory as the uploads base; filtered uploads dir and REST route data are validated defensively (#253).
+
 ### Security
 
-- R5SEC-01: `wp_create_post` / `wp_update_post` and the "MCP (all tools)" preset write only to public REST-enabled post types (the `wp_update_content` set), never templates, global styles, navigation, fonts, reusable blocks or attachments. Passwords saved with an older preset are flagged on the Credentials tab and by `wp ai-connector refresh-mcp-preset`; refreshing them drops those write scopes (`scopes_removed`).
+- R5SEC-01: `wp_create_post` / `wp_update_post` and the "MCP (all tools)" preset write only to public REST-enabled post types (the `wp_update_content` set), never templates, global styles, navigation, fonts, reusable blocks or attachments. Passwords saved with an older preset are flagged on the Credentials tab and by `wp ai-connector refresh-mcp-preset`; refreshing them drops those write scopes (`scopes_removed`) (#262).
+- R5SEC-02: The audit-log read tool (REST `/diagnostics/audit-log`, MCP `wp_audit_log`) returns only allow-listed meta keys; exception text, file:line, credential UUIDs and IP hashes stay in the admin view (#264).
+- R5SEC-04: Batch update, search-replace, media audit, content-inventory export and media sideload count against the expensive rate-limit bucket (#264).
+- R4-01: The webhook settings and "Send test event" forms each use their own nonce instead of the shared admin nonce (SEC-25 follow-up) (#247).
+- R5API-01: Scoped Application Passwords no longer see out-of-scope tools listed as available (#261).
 
 ## [0.17.0] - 2026-12-08
 

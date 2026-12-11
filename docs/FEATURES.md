@@ -115,7 +115,7 @@ Plugin health check: plugin version, HTTPS, REST and Application Password status
 
 ### whoami
 
-The calling user only: id, login, roles, a curated WordPress capability map, whether the connector is enabled, whether read-only mode is on, and which tool permissions this user may use right now. Call it first to avoid trial-and-error 403s.
+The calling user only: id, login, roles, a curated WordPress capability map, whether the connector is enabled, whether read-only mode is on, which tool permissions this user may use right now, whether this Application Password is limited to route scopes, and per tool the same allowed/reason/dry_run_only verdict as GET /tools. Call it first to avoid trial-and-error 403s.
 
 ### site_info
 

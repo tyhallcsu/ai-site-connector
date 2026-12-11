@@ -260,7 +260,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => '',
 				'method'           => 'GET',
 				'route'            => '/me/capabilities',
-				'description'      => 'The calling user only: id, login, roles, a curated WordPress capability map, whether the connector is enabled, whether read-only mode is on, and which tool permissions this user may use right now. Call it first to avoid trial-and-error 403s.',
+				'description'      => 'The calling user only: id, login, roles, a curated WordPress capability map, whether the connector is enabled, whether read-only mode is on, which tool permissions this user may use right now, whether this Application Password is limited to route scopes, and per tool the same allowed/reason/dry_run_only verdict as GET /tools. Call it first to avoid trial-and-error 403s.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
 				'supports_dry_run' => false,
@@ -274,12 +274,14 @@ class AI_Site_Connector_REST_Controller {
 						'connector_enabled' => array( 'type' => 'boolean' ),
 						'read_only_mode'    => array( 'type' => 'boolean' ),
 						'tool_permissions'  => array( 'type' => 'object' ),
+						'route_scoped'      => array( 'type' => 'boolean' ),
+						'tools'             => array( 'type' => 'object' ),
 					),
 				),
 				'mcp'              => array(
 					'name'        => 'wp_whoami',
 					'title'       => 'Who am I',
-					'description' => 'Your own identity and access on this site: user id, login, roles, a WordPress capability map (edit_posts, publish_posts, upload_files, manage_options, ...), connector_enabled, read_only_mode, and tool_permissions (read_content, write_content, upload_media, update_seo, purge_cache, export_manifest, view_diagnostics: true when you may use them now). Call this first to plan around what you cannot do. Read-only.',
+					'description' => 'Your own identity and access on this site: user id, login, roles, a WordPress capability map (edit_posts, publish_posts, upload_files, manage_options, ...), connector_enabled, read_only_mode, and tool_permissions (read_content, write_content, upload_media, update_seo, purge_cache, export_manifest, view_diagnostics: true when you may use them now), route_scoped (this Application Password is limited to some routes) and tools (per catalog tool: allowed, reason such as scope_off or wp_cap, dry_run_only; the same verdict tools/list shows). Call this first to plan around what you cannot do. Read-only.',
 				),
 			),
 			array(
@@ -1445,11 +1447,18 @@ class AI_Site_Connector_REST_Controller {
 
 	/**
 	 * Whether the current user can use a tool right now, and why not (API-19).
-	 * Checks the WordPress capability of the tool's route (its own
-	 * permission callback) and every tool permission it needs. A dry-run
-	 * tool whose write permission is off is still usable for dry runs.
+	 * The one access model behind MCP tools/list, resources, wp_whoami,
+	 * GET /tools and the Abilities API (R5API-01, R5API-03). Checks, in
+	 * order: the kill switch, the Application Password's route scopes
+	 * (reason scope_off), the WordPress capability of the tool's route (its
+	 * own permission callback), every tool permission it needs, and the
+	 * core-route switches for tools that call core routes. A dry-run tool
+	 * whose write permission is off is still usable for dry runs.
 	 *
-	 * @param array $tool       Catalog entry, or an MCP core tool (no route).
+	 * @param array $tool Catalog entry, or an MCP tool with no route. An
+	 *                    entry may carry 'scope' => array( 'method' => ...,
+	 *                    'routes' => string[] ): the core REST routes it
+	 *                    dispatches to; one of them must be in scope.
 	 * @return array { allowed: bool, reason: string ('' when allowed), dry_run_only: bool }
 	 */
 	public static function tool_access( array $tool ) {
@@ -1461,10 +1470,14 @@ class AI_Site_Connector_REST_Controller {
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {
 			return array_merge( $result, array( 'allowed' => false, 'reason' => 'connector_disabled' ) );
 		}
+		$target = self::scope_target( $tool );
+		if ( null !== $target && ! self::credential_scope_allows( $target['method'], $target['routes'] ) ) {
+			return array_merge( $result, array( 'allowed' => false, 'reason' => 'scope_off' ) );
+		}
 		if ( ! empty( $tool['route'] ) && ! self::route_permitted( (string) $tool['method'], (string) $tool['route'] ) ) {
 			return array_merge( $result, array( 'allowed' => false, 'reason' => 'wp_cap' ) );
 		}
-		$perms = array_merge( array( (string) $tool['permission'] ), isset( $tool['extra_permissions'] ) ? (array) $tool['extra_permissions'] : array() );
+		$perms = array_merge( array( isset( $tool['permission'] ) ? (string) $tool['permission'] : '' ), isset( $tool['extra_permissions'] ) ? (array) $tool['extra_permissions'] : array() );
 		foreach ( array_filter( $perms ) as $perm ) {
 			if ( AI_Site_Connector_Permissions::can( $perm ) ) {
 				continue;
@@ -1477,35 +1490,214 @@ class AI_Site_Connector_REST_Controller {
 				$result['reason']       = $perm . ':' . $reason;
 				continue;
 			}
-			return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason ) );
+			// A refused tool is never dry-run-only, even if an earlier
+			// permission was dry-run eligible (same verdict as tools/list).
+			return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason, 'dry_run_only' => false ) );
+		}
+		if ( null !== $target ) {
+			$switch = self::core_switch_block( $target['method'], $target['routes'] );
+			if ( '' !== $switch ) {
+				return array_merge( $result, array( 'allowed' => false, 'reason' => $switch, 'dry_run_only' => false ) );
+			}
 		}
 		return $result;
 	}
 
 	/**
+	 * REST method and concrete routes a tool calls, for the scope and
+	 * core-switch checks; null when it has none to check.
+	 *
+	 * @param array $tool See tool_access().
+	 * @return array{method:string, routes:string[]}|null
+	 */
+	private static function scope_target( array $tool ) {
+		if ( ! empty( $tool['route'] ) ) {
+			return array(
+				'method' => strtoupper( isset( $tool['method'] ) ? (string) $tool['method'] : 'GET' ),
+				'routes' => array( self::concrete_path( (string) $tool['route'] ) ),
+			);
+		}
+		if ( ! empty( $tool['scope']['routes'] ) && is_array( $tool['scope']['routes'] ) ) {
+			return array(
+				'method' => strtoupper( isset( $tool['scope']['method'] ) ? (string) $tool['scope']['method'] : 'GET' ),
+				'routes' => array_values( array_map( 'strval', $tool['scope']['routes'] ) ),
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Full REST path of a catalog route with each placeholder filled in,
+	 * e.g. /content/snapshots/<id> -> /ai-site-connector/v1/content/snapshots/1.
+	 *
+	 * @param string $route Catalog route.
+	 * @return string
+	 */
+	private static function concrete_path( $route ) {
+		return '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . preg_replace( '/<[a-z_]+>/', '1', $route );
+	}
+
+	/**
+	 * Whether the current Application Password's route scopes allow one of
+	 * $routes (same matcher as the rest_pre_dispatch gate, without its
+	 * audit entry: this is a preview, not a refused call). True when the
+	 * request is not App-Password authenticated or the password is unscoped.
+	 *
+	 * @param string   $method HTTP method.
+	 * @param string[] $routes Candidate REST routes.
+	 * @return bool
+	 */
+	private static function credential_scope_allows( $method, array $routes ) {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			return true;
+		}
+		$uuid    = AI_Site_Connector_App_Password_Resolver::current_uuid();
+		$user_id = (int) get_current_user_id();
+		if ( ! $uuid || ! $user_id ) {
+			return true;
+		}
+		$scopes = AI_Site_Connector_App_Password_Meta::get_scopes( $user_id, $uuid );
+		if ( empty( $scopes ) ) {
+			return true;
+		}
+		foreach ( $routes as $route ) {
+			if ( AI_Site_Connector_App_Password_Meta::route_matches_scopes( $method, $route, $scopes ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Reason the core-route switches (kill switch, read-only mode) refuse
+	 * this AI credential on every one of $routes, or '' when they do not
+	 * (SEC2-01). Plugin-namespace routes are left to their own gates.
+	 *
+	 * @param string   $method HTTP method.
+	 * @param string[] $routes REST routes.
+	 * @return string 'connector_disabled', 'read_only_mode' or ''.
+	 */
+	private static function core_switch_block( $method, array $routes ) {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {
+			return '';
+		}
+		$ns   = '/' . strtolower( AI_SITE_CONNECTOR_REST_NAMESPACE ) . '/';
+		$core = false;
+		foreach ( $routes as $route ) {
+			if ( 0 !== strpos( strtolower( untrailingslashit( (string) $route ) ) . '/', $ns ) ) {
+				$core = true;
+				break;
+			}
+		}
+		$uuid = AI_Site_Connector_App_Password_Resolver::current_uuid();
+		if ( ! $core || ! $uuid ) {
+			return '';
+		}
+		$user = wp_get_current_user();
+		if ( ! $user->ID ) {
+			return '';
+		}
+		$reason = AI_Site_Connector_Permissions::core_switch_reason( $user, AI_Site_Connector_App_Password_Resolver::current_app_id(), $method );
+		return in_array( $reason, array( 'connector_disabled', 'read_only_mode' ), true ) ? $reason : '';
+	}
+
+	/**
+	 * Per-request route lookup memo (R5API-02): this plugin's routes, read
+	 * once per REST server, and the handler list each concrete path
+	 * resolved to. tools/list and resources/list check about 50 tools, so
+	 * without it every list rebuilt the full route map (the rest_endpoints
+	 * filter runs on each get_routes() call) once per tool.
+	 *
+	 * @var array{server:string, routes:array<string, mixed>|null, paths:array<string, array>, builds:int}
+	 */
+	private static $route_memo = array(
+		'server' => '',
+		'routes' => null,
+		'paths'  => array(),
+		'builds' => 0,
+	);
+
+	/**
+	 * Drop the route memo, e.g. after routes are registered on a fresh
+	 * server in tests.
+	 */
+	public static function reset_route_memo() {
+		self::$route_memo = array(
+			'server' => '',
+			'routes' => null,
+			'paths'  => array(),
+			'builds' => 0,
+		);
+	}
+
+	/**
+	 * How many times the route map was read since the last reset. For tests.
+	 *
+	 * @return int
+	 */
+	public static function route_memo_builds() {
+		return (int) self::$route_memo['builds'];
+	}
+
+	/**
+	 * Handlers of every plugin route a concrete path matches (memoized).
+	 *
+	 * @param string $path Full REST path, e.g. /ai-site-connector/v1/health.
+	 * @return array Handlers, empty when no route matches.
+	 */
+	private static function handlers_for( $path ) {
+		$server = rest_get_server();
+		$id     = spl_object_hash( $server );
+		if ( null === self::$route_memo['routes'] || $id !== self::$route_memo['server'] ) {
+			$ns     = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+			$routes = array();
+			foreach ( AI_Site_Connector_Params::rest_routes( $server ) as $pattern => $handlers ) {
+				$pattern = (string) $pattern;
+				if ( $pattern === $ns || 0 === strpos( $pattern, $ns . '/' ) ) {
+					$routes[ $pattern ] = $handlers;
+				}
+			}
+			self::$route_memo = array(
+				'server' => $id,
+				'routes' => $routes,
+				'paths'  => array(),
+				'builds' => self::$route_memo['builds'] + 1,
+			);
+		}
+		if ( isset( self::$route_memo['paths'][ $path ] ) ) {
+			return self::$route_memo['paths'][ $path ];
+		}
+		// Every matching route, in registration order, as before memoizing.
+		$found = array();
+		foreach ( self::$route_memo['routes'] as $pattern => $handlers ) {
+			if ( preg_match( '@^' . $pattern . '$@i', $path ) ) {
+				$found = array_merge( $found, array_values( (array) $handlers ) );
+			}
+		}
+		self::$route_memo['paths'][ $path ] = $found;
+		return $found;
+	}
+
+	/**
 	 * Whether the current user passes the permission callback of one of
-	 * this plugin's routes.
+	 * this plugin's routes. The route lookup is memoized; the callback runs
+	 * every time, so a capability change is seen at once.
 	 *
 	 * @param string $method HTTP method.
 	 * @param string $route  Catalog route, e.g. /content/snapshots/<id>.
 	 * @return bool
 	 */
 	private static function route_permitted( $method, $route ) {
-		$path = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . preg_replace( '/<[a-z_]+>/', '1', $route );
-		foreach ( AI_Site_Connector_Params::rest_routes( rest_get_server() ) as $pattern => $handlers ) {
-			if ( ! preg_match( '@^' . $pattern . '$@i', $path ) ) {
+		$path = self::concrete_path( $route );
+		foreach ( self::handlers_for( $path ) as $handler ) {
+			if ( ! is_array( $handler ) || empty( $handler['methods'][ $method ] ) ) {
 				continue;
 			}
-			foreach ( (array) $handlers as $handler ) {
-				if ( empty( $handler['methods'][ $method ] ) ) {
-					continue;
-				}
-				if ( empty( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
-					return true;
-				}
-				$ok = call_user_func( $handler['permission_callback'], new WP_REST_Request( $method, $path ) );
-				return true === $ok;
+			if ( empty( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
+				return true;
 			}
+			$ok = call_user_func( $handler['permission_callback'], new WP_REST_Request( $method, $path ) );
+			return true === $ok;
 		}
 		return false;
 	}

@@ -4,7 +4,8 @@
  *
  * tools/list marks each tool available, dry-run only or UNAVAILABLE for
  * the caller. Clients cache that list, so after an administrator changes
- * tool permissions, read-only mode or the caller's role they keep offering
+ * tool permissions, read-only mode, the caller's role or the password's
+ * route scopes, or activates ACF or WooCommerce, they keep offering
  * tools that are now refused, or hide ones that were just enabled.
  *
  * The endpoint has no standing server-to-client stream (GET answers 405),
@@ -36,9 +37,11 @@ class AI_Site_Connector_MCP_List_Changed {
 
 	/**
 	 * Fingerprint of everything an administrator can change that alters
-	 * the caller's tools/list access flags: tool permissions, read-only
-	 * mode, the core-route switch, the kill switch and the caller's
-	 * capabilities.
+	 * the caller's tools/list: tool permissions, read-only mode, the
+	 * core-route switch, the kill switch, the caller's capabilities, the
+	 * route scopes of the Application Password in use, and whether ACF and
+	 * WooCommerce are active (their tools appear and disappear with them)
+	 * (R5API-04).
 	 *
 	 * @return string
 	 */
@@ -52,14 +55,44 @@ class AI_Site_Connector_MCP_List_Changed {
 			}
 		}
 		$state = array(
-			'permissions' => (array) get_option( AI_Site_Connector_Permissions::OPTION_KEY, array() ),
-			'read_only'   => (bool) get_option( AI_Site_Connector_Permissions::READ_ONLY_OPTION, false ),
-			'core'        => (bool) get_option( AI_Site_Connector_Permissions::CORE_SWITCHES_OPTION, 1 ),
-			'disabled'    => (bool) get_option( AI_Site_Connector_Permissions::DISABLED_OPTION, false ),
-			'caps'        => $caps,
+			'permissions'  => (array) get_option( AI_Site_Connector_Permissions::OPTION_KEY, array() ),
+			'read_only'    => (bool) get_option( AI_Site_Connector_Permissions::READ_ONLY_OPTION, false ),
+			'core'         => (bool) get_option( AI_Site_Connector_Permissions::CORE_SWITCHES_OPTION, 1 ),
+			'disabled'     => (bool) get_option( AI_Site_Connector_Permissions::DISABLED_OPTION, false ),
+			'caps'         => $caps,
+			'scopes'       => self::current_scopes(),
+			'integrations' => class_exists( 'AI_Site_Connector_Integrations' ) ? array(
+				'acf'         => AI_Site_Connector_Integrations::acf_active(),
+				'woocommerce' => AI_Site_Connector_Integrations::woocommerce_active(),
+			) : array(),
 		);
 		ksort( $state['permissions'] );
 		return substr( md5( (string) wp_json_encode( $state ) ), 0, 16 );
+	}
+
+	/**
+	 * Route scopes of the Application Password in use (empty when none or
+	 * unscoped), in a stable order.
+	 *
+	 * @return array
+	 */
+	private static function current_scopes() {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			return array();
+		}
+		$uuid = AI_Site_Connector_App_Password_Resolver::current_uuid();
+		$user = (int) get_current_user_id();
+		if ( ! $uuid || ! $user ) {
+			return array();
+		}
+		$scopes = array();
+		foreach ( AI_Site_Connector_App_Password_Meta::get_scopes( $user, $uuid ) as $scope ) {
+			if ( is_array( $scope ) && isset( $scope['route'] ) ) {
+				$scopes[] = strtoupper( isset( $scope['method'] ) ? (string) $scope['method'] : '*' ) . ' ' . (string) $scope['route'];
+			}
+		}
+		sort( $scopes );
+		return $scopes;
 	}
 
 	/**

@@ -112,7 +112,12 @@ class AI_Site_Connector_REST_Read {
 		$catalog = AI_Site_Connector_REST_Controller::tools_catalog();
 		// Reflect each tool's current allow state for the calling user.
 		foreach ( $catalog as &$tool ) {
-			$tool['allowed'] = AI_Site_Connector_REST_Controller::tool_permitted( $tool );
+			// Same verdict as MCP tools/list (R5API-03): route capability,
+			// Application Password scopes and dry-run-only state included.
+			$access               = AI_Site_Connector_REST_Controller::tool_access( $tool );
+			$tool['allowed']      = (bool) $access['allowed'];
+			$tool['reason']       = (string) $access['reason'];
+			$tool['dry_run_only'] = (bool) $access['dry_run_only'];
 			// The same tool on the other surfaces (API-09).
 			$mcp = isset( $tool['mcp']['name'] ) ? (string) $tool['mcp']['name'] : '';
 			$cli = isset( $tool['cli'] ) ? (string) $tool['cli'] : '';
@@ -265,6 +270,17 @@ class AI_Site_Connector_REST_Read {
 		foreach ( array_keys( AI_Site_Connector_Permissions::catalog() ) as $tool ) {
 			$tools[ $tool ] = AI_Site_Connector_Permissions::can( $tool );
 		}
+		// Per tool, the verdict MCP tools/list and GET /tools give, which
+		// also applies this Application Password's route scopes (R5API-01).
+		$access = array();
+		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $entry ) {
+			$access[ (string) $entry['name'] ] = AI_Site_Connector_REST_Controller::tool_access( $entry );
+		}
+		$scoped = false;
+		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) && class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			$uuid   = AI_Site_Connector_App_Password_Resolver::current_uuid();
+			$scoped = $uuid && array() !== AI_Site_Connector_App_Password_Meta::get_scopes( (int) $user->ID, $uuid );
+		}
 
 		return rest_ensure_response(
 			array(
@@ -276,6 +292,8 @@ class AI_Site_Connector_REST_Read {
 				'connector_enabled'    => ! AI_Site_Connector_Permissions::is_disabled(),
 				'read_only_mode'       => AI_Site_Connector_Permissions::is_read_only(),
 				'tool_permissions'     => $tools,
+				'route_scoped'         => (bool) $scoped,
+				'tools'                => $access,
 			)
 		);
 	}

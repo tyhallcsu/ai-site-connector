@@ -2346,7 +2346,7 @@ class AI_Site_Connector_CLI {
 	 * @return string
 	 */
 	private static function requested_format( $assoc ) {
-		return is_array( $assoc ) && isset( $assoc['format'] ) ? (string) $assoc['format'] : '';
+		return isset( $assoc['format'] ) ? (string) $assoc['format'] : '';
 	}
 
 	/**

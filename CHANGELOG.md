@@ -6,6 +6,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Security
+
+- R5SEC-01: `wp_create_post` / `wp_update_post` and the "MCP (all tools)" preset write only to public REST-enabled post types (the `wp_update_content` set), never templates, global styles, navigation, fonts, reusable blocks or attachments. Passwords saved with an older preset are flagged on the Credentials tab and by `wp ai-connector refresh-mcp-preset`; refreshing them drops those write scopes (`scopes_removed`).
+
 ## [0.17.0] - 2026-12-08
 
 Minor: the round-3 release after v0.16.1 (#226–#237, #239, #241, #242). It

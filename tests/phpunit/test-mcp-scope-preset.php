@@ -17,17 +17,38 @@ class MCPScopePresetTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'content-update', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-meta', 'secret-box', 'admin-page' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-read-tools.php';
+		$type = static function ( $name, $base, $public, $ns = 'wp/v2' ) {
+			return (object) array( 'name' => $name, 'public' => $public, 'show_ui' => true, 'show_in_rest' => true, 'rest_base' => $base, 'rest_namespace' => $ns );
+		};
 		$types = array(
-			'post'       => (object) array( 'name' => 'post', 'show_in_rest' => true, 'rest_base' => 'posts', 'rest_namespace' => 'wp/v2' ),
-			'page'       => (object) array( 'name' => 'page', 'show_in_rest' => true, 'rest_base' => 'pages', 'rest_namespace' => 'wp/v2' ),
-			'attachment' => (object) array( 'name' => 'attachment', 'show_in_rest' => true, 'rest_base' => 'media', 'rest_namespace' => 'wp/v2' ),
-			'book'       => (object) array( 'name' => 'book', 'show_in_rest' => true, 'rest_base' => 'books', 'rest_namespace' => 'library/v1' ),
+			'post'             => $type( 'post', 'posts', true ),
+			'page'             => $type( 'page', 'pages', true ),
+			'attachment'       => $type( 'attachment', 'media', true ),
+			'book'             => $type( 'book', 'books', true, 'library/v1' ),
+			'wp_block'         => $type( 'wp_block', 'blocks', false ),
+			'wp_template'      => $type( 'wp_template', 'templates', false ),
+			'wp_global_styles' => $type( 'wp_global_styles', 'global-styles', false ),
+			'wp_navigation'    => $type( 'wp_navigation', 'navigation', false ),
+			'wp_font_family'   => $type( 'wp_font_family', 'font-families', false ),
 		);
-		WP_Mock::userFunction( 'get_post_types' )->andReturn( array_combine( array_keys( $types ), array_keys( $types ) ) );
+		WP_Mock::userFunction( 'get_post_types' )->andReturnUsing(
+			static function ( $args = array() ) use ( $types ) {
+				$out = array();
+				foreach ( $types as $name => $obj ) {
+					foreach ( (array) $args as $k => $v ) {
+						if ( (bool) $obj->$k !== (bool) $v ) {
+							continue 2;
+						}
+					}
+					$out[ $name ] = $name;
+				}
+				return $out;
+			}
+		);
 		WP_Mock::userFunction( 'get_post_type_object' )->andReturnUsing(
 			static function ( $pt ) use ( $types ) {
 				return isset( $types[ $pt ] ) ? $types[ $pt ] : null;
@@ -87,14 +108,62 @@ class MCPScopePresetTest extends TestCase {
 		}
 	}
 
-	public function test_core_proxies_cover_every_rest_post_type_for_read_and_write(): void {
-		foreach ( array( '/wp/v2/posts', '/wp/v2/pages', '/wp/v2/media', '/library/v1/books' ) as $base ) {
+	public function test_core_proxies_read_every_rest_post_type_and_write_only_public_content_types(): void {
+		foreach ( array( '/wp/v2/posts', '/wp/v2/pages', '/library/v1/books' ) as $base ) {
 			foreach ( array( 'GET', 'POST' ) as $method ) {
 				$this->assertTrue( $this->allows( $method, $base ), "{$method} {$base}" );
 				$this->assertTrue( $this->allows( $method, $base . '/5' ), "{$method} {$base}/5" );
 			}
 			$this->assertFalse( $this->allows( 'DELETE', $base . '/5' ), "DELETE {$base}/5 allowed" );
 		}
+		$this->assertTrue( $this->allows( 'GET', '/wp/v2/media/5' ), 'GET media' );
+	}
+
+	/**
+	 * R5SEC-01: the preset never lets the password itself write site
+	 * structure the guarded tools refuse (templates, global styles, fonts,
+	 * navigation, reusable blocks, attachments).
+	 */
+	public function test_preset_does_not_grant_writes_to_structural_post_types(): void {
+		foreach ( array( '/wp/v2/media', '/wp/v2/blocks', '/wp/v2/templates', '/wp/v2/global-styles', '/wp/v2/navigation', '/wp/v2/font-families' ) as $base ) {
+			$this->assertFalse( $this->allows( 'POST', $base ), "POST {$base}" );
+			$this->assertFalse( $this->allows( 'POST', $base . '/5' ), "POST {$base}/5" );
+		}
+		$this->assertTrue( $this->allows( 'GET', '/wp/v2/templates/5' ), 'reads stay available' );
+	}
+
+	private static function write_route( $pt ) {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'writable_post_type_route' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		return $m->invoke( null, $pt );
+	}
+
+	/**
+	 * R5SEC-01: wp_create_post and wp_update_post resolve their route
+	 * through the same public + show_in_rest rule as wp_update_content.
+	 */
+	public function test_write_proxies_refuse_structural_post_types(): void {
+		$this->assertSame( '/wp/v2/posts', self::write_route( 'post' ) );
+		$this->assertSame( '/wp/v2/pages', self::write_route( 'page' ) );
+		$this->assertSame( '/library/v1/books', self::write_route( 'book' ) );
+		$this->assertSame( \AI_Site_Connector_Content_Update::writable_post_types(), array( 'book', 'page', 'post' ) );
+		foreach ( array( 'media', 'attachment', 'wp_block', 'wp_template', 'wp_global_styles', 'wp_navigation', 'wp_font_family' ) as $pt ) {
+			try {
+				self::write_route( $pt );
+				$this->fail( "post_type {$pt} was writable through the core proxies" );
+			} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+				$this->assertSame( 'asc_unsupported_post_type', $e->payload['code'], $pt );
+				$this->assertSame( 400, $e->payload['status'], $pt );
+			}
+		}
+	}
+
+	public function test_create_and_update_dispatch_through_the_writable_route(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php' );
+		$this->assertSame( 2, substr_count( $src, 'self::writable_post_type_route( $pt )' ), 'wp_create_post and wp_update_post must both use writable_post_type_route' );
+		$this->assertDoesNotMatchRegularExpression( "/dispatch\\( 'POST', self::post_type_route/", $src );
 	}
 
 	public function test_in_process_read_tool_routes_are_covered_exactly(): void {

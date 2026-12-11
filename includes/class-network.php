@@ -5,13 +5,19 @@
  *
  * Application Passwords and this plugin's per-credential settings (scopes,
  * expiry) live in network-wide user meta, so the same credential works on
- * every site the user belongs to. To act on another site an agent calls
+ * every site the user belongs to unless its site allowlist (blog_ids,
+ * R5SEC-05) names only some of them. To act on another site an agent calls
  * that site's own REST base or MCP URL from this list: each site then
  * applies its own roles, tool permissions and read-only mode. Nothing here
  * switches blogs for a request, and nothing is written.
  *
  * Super admins see every site; other users see the sites they are a member
  * of. Sites outside that set are reported as not found.
+ *
+ * Cost (R5API-08): one get_sites() call returns WP_Site objects with the
+ * site cache primed, and each row switches to its blog once, so the home,
+ * blogname and active_plugins reads come from that blog's autoloaded
+ * options and the URL helpers' own same-blog switches are no-ops.
  *
  * @package AI_Site_Connector
  */
@@ -59,32 +65,40 @@ class AI_Site_Connector_Network {
 			if ( '' !== $search ) {
 				$query['search'] = $search;
 			}
-			$ids   = array_map( 'intval', (array) get_sites( array_merge( $query, array( 'fields' => 'ids' ) ) ) );
+			$sites = (array) get_sites( array_merge( $query, array( 'update_site_meta_cache' => false ) ) );
 			$total = (int) get_sites( array_merge( $query, array( 'count' => true, 'number' => 0, 'offset' => 0 ) ) );
 			$scope = 'network';
 		} else {
-			$ids = array_map( 'intval', array_keys( (array) get_blogs_of_user( get_current_user_id(), true ) ) );
-			sort( $ids );
+			// get_blogs_of_user() already loads each blog's name, domain and
+			// path, so the search needs no extra lookups.
+			$blogs = (array) get_blogs_of_user( get_current_user_id(), true );
+			ksort( $blogs );
 			if ( '' !== $search ) {
-				$ids = array_values(
-					array_filter(
-						$ids,
-						static function ( $id ) use ( $search ) {
-							$details = get_blog_details( $id );
-							$hay     = $details ? $details->blogname . ' ' . $details->domain . $details->path : '';
-							return false !== stripos( $hay, $search );
-						}
-					)
+				$blogs = array_filter(
+					$blogs,
+					static function ( $blog ) use ( $search ) {
+						return false !== stripos( $blog->blogname . ' ' . $blog->domain . $blog->path, $search );
+					}
 				);
 			}
-			$total = count( $ids );
-			$ids   = array_slice( $ids, $offset, $limit );
+			$total = count( $blogs );
+			$ids   = array_map( 'intval', array_keys( array_slice( $blogs, $offset, $limit, true ) ) );
+			// One query for the page's WP_Site objects, cache primed.
+			$sites = $ids ? (array) get_sites(
+				array(
+					'site__in'               => $ids,
+					'number'                 => count( $ids ),
+					'orderby'                => 'id',
+					'order'                  => 'ASC',
+					'update_site_meta_cache' => false,
+				)
+			) : array();
 			$scope = 'member';
 		}
 
 		$items = array();
-		foreach ( $ids as $id ) {
-			$items[] = self::row( $id );
+		foreach ( $sites as $site ) {
+			$items[] = self::row( $site );
 		}
 		return array(
 			'multisite'       => true,
@@ -132,11 +146,13 @@ class AI_Site_Connector_Network {
 	/**
 	 * Site summary and its endpoints.
 	 *
-	 * @param int $blog_id Blog ID.
+	 * @param int|WP_Site $blog_id Blog ID, or the site object when the caller
+	 *                             already has it.
 	 * @return array
 	 */
 	public static function row( $blog_id ) {
-		$blog_id = (int) $blog_id;
+		$site    = $blog_id instanceof WP_Site ? $blog_id : null;
+		$blog_id = $site ? (int) $site->blog_id : (int) $blog_id;
 		$ns      = AI_SITE_CONNECTOR_REST_NAMESPACE;
 		$row     = array(
 			'blog_id'          => $blog_id,
@@ -159,19 +175,26 @@ class AI_Site_Connector_Network {
 			return $row;
 		}
 
-		$site    = get_site( $blog_id );
-		$details = get_blog_details( $blog_id );
+		if ( ! $site ) {
+			$site = get_site( $blog_id );
+		}
 		$user_id = get_current_user_id();
 		$prefix  = $GLOBALS['wpdb']->get_blog_prefix( $blog_id );
 		$caps    = get_user_meta( $user_id, $prefix . 'capabilities', true );
 
-		$row['name']             = $details ? html_entity_decode( (string) $details->blogname, ENT_QUOTES, 'UTF-8' ) : '';
+		$row['member'] = is_user_member_of_blog( $user_id, $blog_id );
+		$row['roles']  = is_array( $caps ) ? array_keys( array_filter( $caps ) ) : array();
+
+		// One switch per row (R5API-08). Inside it, get_home_url(),
+		// get_rest_url() and get_blog_option() for this blog_id see the
+		// current blog and read its cached options without switching again.
+		switch_to_blog( $blog_id );
+		$row['name']             = html_entity_decode( (string) get_option( 'blogname' ), ENT_QUOTES, 'UTF-8' );
 		$row['url']              = (string) get_home_url( $blog_id, '/' );
-		$row['member']           = is_user_member_of_blog( $user_id, $blog_id );
-		$row['roles']            = is_array( $caps ) ? array_keys( array_filter( $caps ) ) : array();
 		$row['connector_active'] = self::connector_active( $blog_id );
 		$row['rest_api_base']    = (string) get_rest_url( $blog_id );
 		$row['mcp_url']          = (string) get_rest_url( $blog_id, $ns . '/mcp' );
+		restore_current_blog();
 		if ( $site ) {
 			$row['status'] = array(
 				'public'   => (bool) (int) $site->public,

@@ -305,6 +305,14 @@ class AI_Site_Connector_Access_Preview {
 			$checks[] = self::check( 'credential', __( 'IP allowlist', 'ai-site-connector' ), self::PASS, __( 'None: any IP address.', 'ai-site-connector' ) );
 		}
 
+		$blog_ids = AI_Site_Connector_App_Password_Meta::get_site_allowlist( $user->ID, $uuid );
+		if ( $blog_ids ) {
+			$here = AI_Site_Connector_App_Password_Meta::site_allowed( $user->ID, $uuid, get_current_blog_id() );
+			/* translators: %s: comma-separated blog IDs. */
+			$detail   = sprintf( __( 'Only on sites %s. Requests to any other site are refused (403 rest_forbidden_site).', 'ai-site-connector' ), implode( ', ', $blog_ids ) );
+			$checks[] = self::check( 'credential', __( 'Site allowlist', 'ai-site-connector' ), $here ? self::PASS : self::DENY, $detail );
+		}
+
 		$scopes = AI_Site_Connector_App_Password_Meta::get_scopes( $user->ID, $uuid );
 		if ( ! $scopes ) {
 			$checks[] = self::check( 'scope', __( 'Route scopes', 'ai-site-connector' ), self::PASS, __( 'None set: any route the role allows.', 'ai-site-connector' ) );

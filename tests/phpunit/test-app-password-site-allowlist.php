@@ -1,0 +1,102 @@
+<?php
+/**
+ * R5SEC-05: per-credential site allowlist for network-wide Application
+ * Passwords. An empty list keeps every site; a non-empty list refuses the
+ * password on any other blog with 403 rest_forbidden_site.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class AppPasswordSiteAllowlistTest extends TestCase {
+
+	const USER = 7;
+	const UUID = 'uuid-site-allowlist';
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		$GLOBALS['asc_ut_user_meta'] = array();
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+	}
+
+	protected function tearDown(): void {
+		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'] );
+		WP_Mock::tearDown();
+	}
+
+	private function on_blog( int $blog_id ): void {
+		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => $blog_id ) );
+	}
+
+	public function test_no_allowlist_allows_every_site(): void {
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'created_by' => 1 ) );
+		$this->assertSame( array(), \AI_Site_Connector_App_Password_Meta::get_site_allowlist( self::USER, self::UUID ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::site_allowed( self::USER, self::UUID, 5 ) );
+
+		$this->on_blog( 5 );
+		$this->assertTrue( \AI_Site_Connector_Permissions::check_app_password_extras( self::USER, self::UUID, '/wp/v2/posts', 'GET' ) );
+	}
+
+	public function test_allowlisted_site_passes(): void {
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( '3', 1, 3 ) ) );
+		$this->assertSame( array( 1, 3 ), \AI_Site_Connector_App_Password_Meta::get_site_allowlist( self::USER, self::UUID ) );
+
+		$this->on_blog( 3 );
+		$this->assertTrue( \AI_Site_Connector_Permissions::check_app_password_extras( self::USER, self::UUID, '/wp/v2/posts', 'GET' ) );
+	}
+
+	public function test_other_site_is_refused_and_audited(): void {
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( 1 ) ) );
+
+		$this->on_blog( 2 );
+		$result = \AI_Site_Connector_Permissions::check_app_password_extras( self::USER, self::UUID, '/wp/v2/posts', 'GET' );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'rest_forbidden_site', $result->get_error_code() );
+		$this->assertSame( 403, $result->get_error_data()['status'] );
+		$this->assertSame( 'site_off', $result->get_error_data()['reason'] );
+
+		$actions = array_column( \AI_Site_Connector_Audit_Log::$recorded, 0 );
+		$this->assertContains( 'site_allowlist_denied', $actions );
+	}
+
+	public function test_allowlist_survives_rotation_copy(): void {
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( 4 ) ) );
+		\AI_Site_Connector_App_Password_Meta::copy_extras( self::USER, self::UUID, 'uuid-rotated' );
+		$this->assertSame( array( 4 ), \AI_Site_Connector_App_Password_Meta::get_site_allowlist( self::USER, 'uuid-rotated' ) );
+	}
+
+	public function test_all_invalid_stored_list_fails_closed(): void {
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( 'abc', -2 ) ) );
+		$this->assertSame( array( 0 ), \AI_Site_Connector_App_Password_Meta::get_site_allowlist( self::USER, self::UUID ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::site_allowed( self::USER, self::UUID, 1 ) );
+	}
+
+	public function test_validate_blog_ids_on_multisite(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
+		WP_Mock::userFunction(
+			'get_site',
+			array(
+				'return' => static function ( $id ) {
+					return in_array( (int) $id, array( 1, 3 ), true ) ? (object) array( 'blog_id' => (string) $id ) : null;
+				},
+			)
+		);
+		$result = \AI_Site_Connector_App_Password_Meta::validate_blog_ids( "3, 1\n9 x 3" );
+		$this->assertSame( array( 1, 3 ), $result['valid'] );
+		$this->assertSame( array( '9', 'x' ), $result['invalid'] );
+	}
+
+	public function test_validate_blog_ids_on_single_site_accepts_only_the_site(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->on_blog( 1 );
+		$result = \AI_Site_Connector_App_Password_Meta::validate_blog_ids( '1,2' );
+		$this->assertSame( array( 1 ), $result['valid'] );
+		$this->assertSame( array( '2' ), $result['invalid'] );
+	}
+}

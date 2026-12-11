@@ -314,3 +314,27 @@ asc_it(
 		asc_assert_same( true, AI_Site_Connector_API_Explorer::check_request( 'GET', '/wp/v2/posts/1', false ), 'child route still allowed' );
 	}
 );
+
+asc_it(
+	'admin ux: connection prompt pairs the AI user login, not the signed-in admin, with the password (R5UX-03)',
+	function () {
+		$admin_login = wp_get_current_user()->user_login;
+		$ai_user     = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		try {
+			$ai_login = get_userdata( $ai_user )->user_login;
+			$expected = AI_Site_Connector_Admin_Connection::prompt_username();
+			// Other cases may leave AI users behind; the sole-user pick is
+			// only checked when this fixture is the only one.
+			if ( array( $ai_user ) === AI_Site_Connector_Onboarding::ai_user_ids() ) {
+				asc_assert_same( $ai_login, $expected, 'sole AI user not chosen for the prompt' );
+			}
+			asc_assert( $admin_login !== $expected, 'prompt names the signed-in admin' );
+
+			$html = asc_it_render_admin_tab( 'connection' );
+			asc_assert( false !== strpos( $html, 'base64(' . esc_html( $expected ) . ':APPLICATION_PASSWORD)' ), 'Basic auth snippet does not use the AI login' );
+			asc_assert( false === strpos( $html, 'base64(' . esc_html( $admin_login ) . ':APPLICATION_PASSWORD)' ), 'Basic auth snippet uses the admin login' );
+		} finally {
+			asc_it_delete_user( $ai_user );
+		}
+	}
+);

@@ -85,12 +85,16 @@ class AI_Site_Connector_Content_Inventory {
 	 * are added or removed between pages. With after_id, found_posts counts
 	 * the matching rows after it.
 	 *
+	 * Third-party query filters never reshape these service listings, so
+	 * suppress_filters is always forced on here rather than at each caller.
+	 *
 	 * @param array $args     WP_Query arguments (must order by ID ASC).
 	 * @param int   $after_id Resume after this ID; 0 uses $args as given.
 	 * @return WP_Query|WP_Error
 	 */
 	public static function id_query( array $args, $after_id ) {
-		$after_id = (int) $after_id;
+		$args['suppress_filters'] = true;
+		$after_id                 = (int) $after_id;
 		if ( $after_id <= 0 ) {
 			return new WP_Query( $args );
 		}
@@ -268,7 +272,6 @@ class AI_Site_Connector_Content_Inventory {
 				'order'                  => 'ASC',
 				'date_query'             => $date_query,
 				'ignore_sticky_posts'    => true,
-				'suppress_filters'       => true,
 				'no_found_rows'          => false,
 				'update_post_meta_cache' => true,
 				'update_post_term_cache' => $include_terms,

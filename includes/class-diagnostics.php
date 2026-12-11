@@ -560,13 +560,12 @@ class AI_Site_Connector_Diagnostics {
 	private static function seo_dry_run_check() {
 		$ids = get_posts(
 			array(
-				'post_type'        => 'any',
-				'post_status'      => 'any',
-				'posts_per_page'   => 5,
-				'orderby'          => 'ID',
-				'order'            => 'DESC',
-				'fields'           => 'ids',
-				'suppress_filters' => true,
+				'post_type'      => 'any',
+				'post_status'    => 'any',
+				'posts_per_page' => 5,
+				'orderby'        => 'ID',
+				'order'          => 'DESC',
+				'fields'         => 'ids',
 			)
 		);
 		$target = 0;
@@ -1023,6 +1022,9 @@ class AI_Site_Connector_Diagnostics {
 	 * adapters below, never supplied by request input.
 	 */
 	private static function redirects_table_page( $wpdb, $table, $columns, $limit, $offset, $after_id ) {
+		// Fixed identifiers: escaping is a no-op for them but keeps the SQL provably safe.
+		$table   = esc_sql( $table );
+		$columns = esc_sql( $columns );
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		if ( null !== $after_id ) {
 			$rows = (array) $wpdb->get_results(

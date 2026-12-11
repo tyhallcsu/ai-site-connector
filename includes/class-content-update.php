@@ -1268,7 +1268,7 @@ class AI_Site_Connector_Content_Update {
 			}
 			// The lock makes quota admission atomic across different posts.
 			// Autoload off keeps snapshot payloads out of every page load.
-			if ( ! add_option( self::OPTION_PREFIX . $id, $data, '', 'no' ) || ! add_post_meta( $post_id, self::INDEX_META, $id ) ) {
+			if ( ! add_option( self::OPTION_PREFIX . $id, $data, '', false ) || ! add_post_meta( $post_id, self::INDEX_META, $id ) ) {
 				delete_option( self::OPTION_PREFIX . $id );
 				return self::error( 'asc_snapshot_failed', 'Could not store a rollback snapshot; nothing was changed.', 500 );
 			}

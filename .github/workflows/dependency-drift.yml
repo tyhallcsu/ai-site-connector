@@ -1,0 +1,157 @@
+name: Dependency drift
+
+# R5-04: PR and main CI install the committed composer.lock and a pinned
+# Plugin Check, so an upstream release can no longer break every open PR.
+# This workflow runs the same static checks against the LATEST dev
+# dependencies (composer update, lock ignored), the latest Plugin Check and
+# the latest WordPress once a week, and opens or updates one tracking issue
+# when they fail. Fix the drift on a branch (bump composer.lock, the
+# Plugin Check pin or the baseline), then this run closes the issue.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-drift
+  cancel-in-progress: false
+
+env:
+  DRIFT_ISSUE_TITLE: 'CI drift: latest dev dependencies or WordPress fail checks'
+
+jobs:
+  phpstan-latest:
+    name: PHPStan + PHPCS (latest dev dependencies)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer:v2
+          ini-values: memory_limit=512M
+
+      # Ignore the committed lock on purpose: resolve the newest versions the
+      # composer.json ranges allow (config.platform still applies).
+      - name: Resolve latest dev dependencies
+        run: |
+          composer update --no-interaction --prefer-dist --no-progress
+          composer show --direct
+
+      - name: PHPStan
+        run: composer phpstan
+
+      - name: PHPCS
+        run: composer phpcs
+
+  plugin-check-latest:
+    name: Plugin Check (latest Plugin Check, latest WordPress)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: asc_plugin_check
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          coverage: none
+          tools: none
+
+      # Unlike ci.yml, no --version pin on Plugin Check and no core cache.
+      - name: Install tools, latest WordPress and latest Plugin Check
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends default-mysql-client rsync zip unzip
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
+          chmod +x /tmp/wp
+          sudo mv /tmp/wp /usr/local/bin/wp
+          wp core download --path="$RUNNER_TEMP/plugin-check-wp"
+          wp config create --path="$RUNNER_TEMP/plugin-check-wp" --dbname=asc_plugin_check --dbuser=root --dbpass=root --dbhost=127.0.0.1
+          wp core install --path="$RUNNER_TEMP/plugin-check-wp" --url=http://localhost --title='Plugin Check' --admin_user=admin --admin_password=plugin-check-ci-only --admin_email=admin@example.org --skip-email
+          wp plugin install plugin-check --activate --path="$RUNNER_TEMP/plugin-check-wp"
+          wp core version --path="$RUNNER_TEMP/plugin-check-wp"
+          wp plugin get plugin-check --field=version --path="$RUNNER_TEMP/plugin-check-wp"
+
+      - name: Build and install the WordPress.org variant
+        run: |
+          zip_path="$(bin/build-release-zip.sh --wporg)"
+          wp plugin install "$zip_path" --activate --path="$RUNNER_TEMP/plugin-check-wp"
+
+      - name: Run official WordPress Plugin Check
+        run: |
+          wp plugin check ai-site-connector --format=json --path="$RUNNER_TEMP/plugin-check-wp" \
+            --require="$RUNNER_TEMP/plugin-check-wp/wp-content/plugins/plugin-check/cli.php" \
+            > "$RUNNER_TEMP/plugin-check-results.txt"
+          cat "$RUNNER_TEMP/plugin-check-results.txt"
+
+      - name: Block findings outside the reviewed baseline
+        run: python3 bin/check-plugin-check.py "$RUNNER_TEMP/plugin-check-results.txt"
+
+      - name: Upload Plugin Check report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-check-latest-results
+          path: ${{ runner.temp }}/plugin-check-results.txt
+          if-no-files-found: ignore
+
+  report:
+    name: Open, update or close the drift issue
+    needs: [phpstan-latest, plugin-check-latest]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Sync tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PHPSTAN_RESULT: ${{ needs.phpstan-latest.result }}
+          PLUGIN_CHECK_RESULT: ${{ needs.plugin-check-latest.result }}
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --state open --limit 100 --json number,title \
+            --jq '.[] | select(.title == env.DRIFT_ISSUE_TITLE) | .number' | head -n 1)"
+          body="Scheduled dependency-drift run: $RUN_URL
+
+          - PHPStan + PHPCS with latest dev dependencies: $PHPSTAN_RESULT
+          - Plugin Check (latest) on latest WordPress: $PLUGIN_CHECK_RESULT
+
+          PR and main CI use the committed composer.lock and the pinned Plugin Check, so they keep passing. Fix on a branch: update composer.lock (composer update <package>), the Plugin Check pin in ci.yml or tests/ci/plugin-check-baseline.json, then re-run this workflow. See CONTRIBUTING.md (Dependency drift)."
+          if [ "$PHPSTAN_RESULT" = "success" ] && [ "$PLUGIN_CHECK_RESULT" = "success" ]; then
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --comment "Drift check passes again: $RUN_URL"
+            fi
+            echo "No drift."
+            exit 0
+          fi
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+            echo "Updated issue #$existing"
+          else
+            gh issue create --title "$DRIFT_ISSUE_TITLE" --body "$body"
+          fi

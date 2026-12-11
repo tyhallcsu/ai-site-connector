@@ -29,7 +29,7 @@ class DevSiteConfigTest(unittest.TestCase):
         config = self.config()
         self.assertEqual("asc-dev", config["name"])
         services = config["services"]
-        self.assertEqual("wordpress:7.1-php8.2-apache", services["wordpress"]["image"])
+        self.assertEqual("wordpress:7.2-php8.2-apache", services["wordpress"]["image"])
         self.assertEqual("wordpress:cli-php8.2", services["cli"]["image"])
         self.assertEqual("mysql:8.0", services["db"]["image"])
         self.assertEqual("127.0.0.1", services["wordpress"]["ports"][0]["host_ip"])

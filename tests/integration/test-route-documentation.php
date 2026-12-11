@@ -11,7 +11,11 @@ function asc_it_documented_route_path( $path ) {
 	return preg_replace( '/<([a-zA-Z_][a-zA-Z0-9_]*)>/', '{$1}', $path );
 }
 
-/** Return missing method/path pairs for each independently maintained reference. */
+/**
+ * Return missing method/path pairs for each independently maintained reference.
+ * The README key is absent when README.md is not in the plugin directory: the
+ * release ZIP omits it, and the source-tree runtime smoke still checks it.
+ */
 function asc_it_route_documentation_missing( $spec ) {
 	$prefix     = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/';
 	$registered = array();
@@ -33,17 +37,25 @@ function asc_it_route_documentation_missing( $spec ) {
 	sort( $registered );
 	asc_assert( count( $registered ) > 20, 'registered operation inventory is unexpectedly empty' );
 
-	$documented = array( 'OpenAPI' => array(), 'README' => array(), 'FEATURES' => array(), 'route docblock' => array() );
+	$documented = array( 'OpenAPI' => array(), 'FEATURES' => array(), 'route docblock' => array() );
 	foreach ( $spec['paths'] as $path => $operations ) {
 		foreach ( $operations as $method => $operation ) {
 			$documented['OpenAPI'][] = strtoupper( $method ) . ' ' . $path;
 		}
 	}
-	$root   = dirname( __DIR__, 2 );
-	$readme = file_get_contents( $root . '/README.md' );
-	preg_match_all( '/^\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`\s*\|/m', $readme, $rows, PREG_SET_ORDER );
-	foreach ( $rows as $row ) {
-		$documented['README'][] = $row[1] . ' ' . asc_it_documented_route_path( $row[2] );
+	$root = dirname( __DIR__, 2 );
+	if ( is_file( $root . '/README.md' ) ) {
+		$documented['README'] = array();
+		preg_match_all( '/^\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`\s*\|/m', file_get_contents( $root . '/README.md' ), $rows, PREG_SET_ORDER );
+		foreach ( $rows as $row ) {
+			$documented['README'][] = $row[1] . ' ' . asc_it_documented_route_path( $row[2] );
+		}
+	} else {
+		static $noticed = false;
+		if ( ! $noticed ) {
+			echo "  SKIP route documentation: README.md is not in the plugin directory (installed release ZIP); README tables not checked\n";
+			$noticed = true;
+		}
 	}
 	// The generated parity matrix and "other routes" table (API-38).
 	preg_match_all( '/^\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`\s*\|/m', file_get_contents( $root . '/docs/FEATURES.md' ), $rows, PREG_SET_ORDER );
@@ -94,7 +106,9 @@ asc_it(
 			$expected = array( 'GET /asc-it-undocumented/{id}', 'POST /asc-it-undocumented/{id}' );
 			$missing  = asc_it_route_documentation_missing( $spec );
 			asc_assert_same( array(), $missing['OpenAPI'], 'live OpenAPI did not include the new operation' );
-			asc_assert_same( $expected, $missing['README'], 'README drift escaped detection' );
+			if ( isset( $missing['README'] ) ) {
+				asc_assert_same( $expected, $missing['README'], 'README drift escaped detection' );
+			}
 			asc_assert_same( $expected, $missing['FEATURES'], 'FEATURES.md drift escaped detection' );
 			asc_assert_same( $expected, $missing['route docblock'], 'docblock drift escaped detection' );
 			unset( $spec['paths']['/asc-it-undocumented/{id}']['post'] );

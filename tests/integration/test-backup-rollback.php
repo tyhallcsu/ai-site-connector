@@ -128,7 +128,7 @@ asc_it(
 			asc_assert_same( true, AI_Site_Connector_Backup_Manager::validate_backup( $dest, '0.0.5' ), 'fresh backup validates' );
 			asc_assert_same( array( '0.0.5' ), asc_it_fixture_backups(), 'fresh backup offered' );
 
-			file_put_contents( $dest . '/README.md', "\nchanged", FILE_APPEND );
+			file_put_contents( $dest . '/readme.txt', "\nchanged", FILE_APPEND );
 			asc_assert( is_wp_error( AI_Site_Connector_Backup_Manager::validate_backup( $dest, '0.0.5' ) ), 'changed file still validates' );
 			asc_assert_same( array(), asc_it_fixture_backups(), 'changed backup still offered' );
 		} finally {

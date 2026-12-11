@@ -487,6 +487,7 @@ class AI_Site_Connector_MCP_Server {
 	 * switches to it (R5API-01). Post-type tools accept any REST-enabled
 	 * post type, so any one of those routes being in scope is enough;
 	 * calls for other types are still refused by the live gate.
+	 * wp_list_pages only ever calls the page route, so only that counts.
 	 * wp_list_block_parts checks several routes and drops the out-of-scope
 	 * ones, so it is never flagged.
 	 *
@@ -502,9 +503,16 @@ class AI_Site_Connector_MCP_Server {
 		if ( isset( $fixed[ $name ] ) ) {
 			return array( 'method' => 'GET', 'routes' => array( $fixed[ $name ] ) );
 		}
+		if ( 'wp_list_pages' === $name ) {
+			// Always lists the page post type, so only its route counts.
+			try {
+				return array( 'method' => 'GET', 'routes' => array( self::post_type_route( 'page' ) ) );
+			} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+				return null;
+			}
+		}
 		$suffix = array(
 			'wp_list_posts'     => '',
-			'wp_list_pages'     => '',
 			'wp_create_post'    => '',
 			'wp_get_post'       => '/1',
 			'wp_update_post'    => '/1',

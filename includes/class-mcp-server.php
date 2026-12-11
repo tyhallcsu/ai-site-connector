@@ -760,13 +760,10 @@ class AI_Site_Connector_MCP_Server {
 		foreach ( self::resource_definitions() as $def ) {
 			$catalogs[ $def['catalog'] ] = true;
 		}
-		$core_methods = array();
 		foreach ( self::tool_definitions() as $def ) {
 			if ( ! empty( $def['catalog'] ) ) {
 				$add( $def['catalog']['method'], $ns . $def['catalog']['route'] );
 				unset( $catalogs[ $def['catalog']['name'] ] );
-			} elseif ( isset( self::CORE_TOOL_METHODS[ $def['name'] ] ) ) {
-				$core_methods[ self::CORE_TOOL_METHODS[ $def['name'] ] ] = true;
 			}
 		}
 		if ( class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) ) {
@@ -781,28 +778,70 @@ class AI_Site_Connector_MCP_Server {
 				$add( $entry['method'], $ns . $entry['route'] );
 			}
 		}
-		if ( $core_methods && function_exists( 'get_post_types' ) ) {
-			$types = array_keys( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
-			sort( $types );
-			// Writes reach only the types the guarded tools may change
-			// (R5SEC-01): never templates, global styles, fonts, navigation,
-			// reusable blocks or attachments.
-			$writable = self::writable_post_types();
-			foreach ( $types as $pt ) {
-				try {
-					$route = self::post_type_route( (string) $pt );
-				} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
-					continue;
-				}
-				foreach ( array_keys( $core_methods ) as $method ) {
-					if ( 'GET' !== $method && ! in_array( (string) $pt, $writable, true ) ) {
-						continue;
-					}
-					$add( $method, $route . '/*' );
-				}
+		foreach ( self::core_type_scopes() as $scope ) {
+			if ( $scope['granted'] ) {
+				$add( $scope['method'], $scope['route'] );
 			}
 		}
 		return array_values( $scopes );
+	}
+
+	/**
+	 * Write scopes on REST-enabled post types that the "MCP (all tools)"
+	 * preset no longer grants (R5SEC-01): templates, global styles, fonts,
+	 * navigation, reusable blocks, attachments and other non-public types.
+	 * Before R5SEC-01 the preset granted them, so stale-preset detection
+	 * (R4-06) adds them back when it rebuilds an older expansion.
+	 *
+	 * @return string[] "METHOD /route" keys.
+	 */
+	public static function withheld_write_scopes() {
+		$keys = array();
+		foreach ( self::core_type_scopes() as $scope ) {
+			if ( ! $scope['granted'] ) {
+				$keys[] = $scope['method'] . ' ' . $scope['route'];
+			}
+		}
+		return $keys;
+	}
+
+	/**
+	 * Prefix scopes the core proxies (wp_list_posts, wp_create_post, ...)
+	 * use on each REST-enabled post type route, because their post_type
+	 * argument picks the route. Writes are granted only on the types the
+	 * guarded tools may change (R5SEC-01).
+	 *
+	 * @return array<int, array{method:string, route:string, granted:bool}>
+	 */
+	private static function core_type_scopes() {
+		$methods = array();
+		foreach ( self::tool_definitions() as $def ) {
+			if ( empty( $def['catalog'] ) && isset( self::CORE_TOOL_METHODS[ $def['name'] ] ) ) {
+				$methods[ self::CORE_TOOL_METHODS[ $def['name'] ] ] = true;
+			}
+		}
+		if ( ! $methods || ! function_exists( 'get_post_types' ) ) {
+			return array();
+		}
+		$types = array_keys( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+		sort( $types );
+		$writable = self::writable_post_types();
+		$out      = array();
+		foreach ( $types as $pt ) {
+			try {
+				$route = self::post_type_route( (string) $pt );
+			} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+				continue;
+			}
+			foreach ( array_keys( $methods ) as $method ) {
+				$out[] = array(
+					'method'  => (string) $method,
+					'route'   => $route . '/*',
+					'granted' => 'GET' === $method || in_array( (string) $pt, $writable, true ),
+				);
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -1947,7 +1986,7 @@ class AI_Site_Connector_MCP_Server {
 	 * @return string[]
 	 */
 	private static function writable_post_types() {
-		return class_exists( 'AI_Site_Connector_Content_Update' ) ? AI_Site_Connector_Content_Update::writable_post_types() : array();
+		return class_exists( 'AI_Site_Connector_Content_Inventory' ) ? AI_Site_Connector_Content_Inventory::writable_post_types() : array();
 	}
 
 	/**

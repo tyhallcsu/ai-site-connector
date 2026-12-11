@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.17.0
+Stable tag: 0.18.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,14 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.18.0 =
+* Security: wp_create_post, wp_update_post and the "MCP (all tools)" preset write only public content types; templates, global styles, navigation, fonts, reusable blocks and attachments are refused.
+* Security: the audit-log read tool returns only allow-listed meta, and batch update, search-replace, media audit, sideload and inventory export count against the expensive rate limit.
+* New: a Credentials tab action and wp ai-connector refresh-mcp-preset update passwords saved with an older "MCP (all tools)" preset; hand-edited passwords are never widened.
+* Changed: MCP tools/list, wp_whoami and GET /tools apply Application Password route scopes and report the same allowed, reason and dry_run_only verdicts.
+* Changed: the diagnostic report redaction filter covers REST, MCP, WP-CLI and the admin preview; the Connection prompt names the AI user; every asc_ error code has a canonical alias.
+* Changed: tested up to WordPress 7.2; smaller release ZIP. Full list in CHANGELOG.md.
+
 = 0.17.0 =
 * New: MCP read tools for menus, revisions, blocks, comments, users, patterns and templates, ACF fields, WooCommerce products and multisite sites; MCP prompts; batch content updates and single-block edits with dry run and rollback.
 * New: WP-CLI cache-purge, media-sideload, recent-changes, site-report and stuck-snapshots commands; optional content-change webhook events; noindex writes for Rank Math, Yoast and SEOPress.
@@ -150,12 +158,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: MCP protocol compliance (notifications, protocolVersion negotiation, argument validation, error codes); API Explorer path parameters; expiry in the site timezone.
 * Changed: more cache plugins and hosts supported, faster page loads, and batched audit webhook delivery. Full list in CHANGELOG.md.
 
-= 0.14.0 =
-* New: WP-CLI command wp ai-connector access-preview explains whether a credential can run an MCP tool, a REST tool or any REST route, and which check would refuse it. It exits 0 when allowed, 1 when denied and 2 when the result depends on the request. Read-only: nothing is sent, written or run, and no password is printed.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.18.0 =
+MCP write tools and the "MCP (all tools)" preset no longer write templates, global styles, navigation, fonts, reusable blocks or attachments. Use the new Credentials tab action (or wp ai-connector refresh-mcp-preset) to update older preset passwords.
 = 0.17.0 =
 Raw client IPs are no longer logged by default, and agent cache purges are limited to one per 30 seconds. To use the new MCP tools, create a new "MCP (all tools)" password.
 = 0.16.1 =

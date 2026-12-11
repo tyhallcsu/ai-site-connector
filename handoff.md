@@ -1,6 +1,16 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## v0.18.0 released (2026-12-10 19:26 MST)
+
+- **Release:** #266 merged as 0ea9894; tag v0.18.0 pushed; release-zip run 48697838052 succeeded. Assets: ai-site-connector-v0.18.0.zip (549,540 B, down from 594,749 in v0.17.0) and the wporg ZIP (458,359 B); both .sha256 verified locally; header and constant read 0.18.0.
+- **Round 6 merged:** #261 one tool access model (R5API-01..04), #262 proxy/preset scope (R5SEC-01), #263 error aliases (R5API-05), #264 audit meta + rate limits (R5SEC-02/04), #265 diagnostics filter + connection login (R5UX-01/03).
+- **Round 5 merged:** #255 CI dep lock + weekly canary, #256 ZIP trim, #257 dev site 7.2, #258 baseline debt. Round 4: #250, #251.
+- **CI incidents:** #259 pinned runners to ubuntu-24.04 (26.04 has no default-mysql-client). Flakes seen: GitHub 504/403 downloads, Microsoft apt 403, axe login timeout; `~/.cache/cli-subagents/briefs/asc4/retrier.sh` reruns failed jobs (max 2 per PR).
+- **Review tool:** false 'fixer ended done and head did not move' blocks on #251, #261, #262 (essremodel/claude-subagents#104); a fresh review clears them.
+- **Reconcile:** all round 4-6 worktrees and local branches removed (each matched its merged PR head); only asc-review2 and `preserve/*` remain. Primary checkout main is behind origin (not pulled by rule).
+- **Next:** 46 open starred round-5 findings in progress.json backlog; v0.18.0 post-release smoke.
+
 ## Round 6 (started 2026-12-10 13:40 MST)
 
 - **Picked:** top 10 starred round-5 findings: R5API-01..04 (asc6-tools), R5SEC-01 (asc6-proxyscope), R5API-05 (asc6-errors), R5SEC-02 + R5SEC-04 (asc6-auditsec), R5UX-01 + R5UX-03 (asc6-adminux).

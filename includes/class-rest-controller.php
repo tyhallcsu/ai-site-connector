@@ -224,6 +224,9 @@ class AI_Site_Connector_REST_Controller {
 	 * medium, high, destructive}, read_only, supports_dry_run, input_schema,
 	 * output_schema. Optional:
 	 *  - extra_permissions: further tool permissions the route also checks.
+	 *  - expensive: true when the route hashes media, crawls links, scans
+	 *    or rewrites many posts or builds bundles; it then also counts
+	 *    against the rate limiter's expensive bucket (R5SEC-04).
 	 *  - title: short summary (OpenAPI); defaults to mcp.title.
  *  - mcp: { name, title, description (default: description),
 	 *          input_schema (default: input_schema), path_args
@@ -395,6 +398,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
 				'method'           => 'POST',
 				'route'            => '/media/sideload',
+				'expensive'        => true,
 				'description'      => 'Sideload a URL into the Media Library with title/alt/caption/description; optionally set featured image and social-image SEO meta.',
 				'risk_level'       => 'medium',
 				'read_only'        => false,
@@ -588,6 +592,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/export/site-manifest',
+				'expensive'        => true,
 				'description'      => 'Aggregate manifest: counts + recent changes + detected plugins for a one-call overview.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
@@ -605,6 +610,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/export/content-inventory',
+				'expensive'        => true,
 				'description'      => 'Paginated inventory of posts, pages and CPTs: ids, slugs, status, dates, permalink, excerpt, featured image, parent, menu order, taxonomy terms and SEO title/description/canonical. Filters: post_type, status, modified_after/before. JSON or CSV. Only posts the caller can edit are listed. Read-only.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
@@ -642,6 +648,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/media/audit',
+				'expensive'        => true,
 				'description'      => 'Audit attachments for missing alt/title/caption/description, unattached media, oversized dimensions or file size, suspicious filenames and missing files. Paginated; only media the caller can access. Read-only.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
@@ -677,6 +684,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/media/duplicates',
+				'expensive'        => true,
 				'description'      => 'Find duplicate media across the whole library by filename (exact and WordPress -1/-scaled re-uploads) and SHA-256 of locally readable files, hashing only size collisions. Resumable: repeat with the returned scan_id until complete is true (groups are only reported when complete). Reports missing/unreadable files. Never deletes anything. Read-only.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
@@ -710,6 +718,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/content/broken-links',
+				'expensive'        => true,
 				'description'      => 'Scan post/page/CPT content for internal links and flag broken ones (missing, trashed or unpublished targets, unknown paths, missing uploads, malformed URLs). Resolved offline against the database and uploads directory — never makes HTTP requests; external links are ignored. Paginated by post. Read-only.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
@@ -744,6 +753,7 @@ class AI_Site_Connector_REST_Controller {
 				'extra_permissions' => array( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS ),
 				'method'            => 'GET',
 				'route'             => '/export/bundle',
+				'expensive'         => true,
 				'description'       => 'Bundle of deterministic, GitHub-ready manifests: site-inventory, media-seo-audit, duplicate-media, broken-links, redirects, plugin-builder-detection, rest-routes, mcp-self-test (+ manifest_index with sha256 per file). No timestamps inside manifests; per-section item caps; a failing section is reported, not fatal. Resumable: sections not started within time_budget seconds (default 45) are listed in pending with complete=false; call again with sections=<pending>. No secrets. Admin only; also requires view_diagnostics. Read-only.',
 				'risk_level'        => 'read',
 				'read_only'         => true,
@@ -1016,6 +1026,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'method'           => 'POST',
 				'route'            => '/content/search-replace',
+				'expensive'        => true,
 				'description'      => 'Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.',
 				'risk_level'       => 'high',
 				'read_only'        => false,
@@ -1059,6 +1070,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
 				'method'           => 'GET',
 				'route'            => '/diagnostics/self-test',
+				'expensive'        => true,
 				'description'      => 'Structured pass/warn/fail self-test of the MCP surface — plugin loaded, REST reachable, MCP route registered, caller capabilities, uploads/export/temp dirs writable, SEO/page-builder detected, audit log present, SEO dry-run invariant. Site content is not modified; each call records one audit-log row.',
 				'risk_level'       => 'read',
 				'read_only'        => true,

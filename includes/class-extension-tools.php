@@ -348,6 +348,7 @@ class AI_Site_Connector_Extension_Tools {
 			'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 			'method'           => 'POST',
 			'route'            => '/content/batch-update',
+			'expensive'        => true,
 			'description'      => 'Apply up to 50 update_content changes (one item per post) in one call. DRY-RUN BY DEFAULT and mandatory: the dry run validates every item and returns each diff, plus a plan_token only when all items are valid. A real run (dry_run=false) needs that plan_token and the write_content permission (update_seo for SEO fields); it is refused if any post changed since. All or report: if any item is invalid nothing is written, and if a write fails the items already applied in the call are rolled back. Each applied post gets its own rollback snapshot.',
 			'risk_level'       => 'high',
 			'read_only'        => false,

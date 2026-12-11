@@ -770,7 +770,131 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
-	 * Agent-facing shape of one row: no raw IP, IP hash or user agent.
+	 * Meta keys an AI credential may read back through the audit-log tool
+	 * (REST /diagnostics/audit-log, MCP wp_audit_log). Everything else is
+	 * dropped: exception text, class and file:line (mcp_tool_failed), other
+	 * credentials' Application Password UUIDs, IP hashes and free-form
+	 * messages. The admin screen and CSV export read the full row (R5SEC-02).
+	 *
+	 * @return string[]
+	 */
+	public static function public_meta_keys() {
+		$keys = array(
+			'error_id',
+			'code',
+			'http',
+			'reason',
+			'status',
+			'route',
+			'method',
+			'bucket',
+			'limit',
+			'tool',
+			'arguments',
+			'dry_run',
+			'destructive',
+			'read_only',
+			'readonly',
+			'idempotent',
+			'kind',
+			'format',
+			'source',
+			'source_host',
+			'mime_type',
+			'attachment_ids',
+			'parent_post',
+			'set_featured_image',
+			'seo_social_image',
+			'has_url',
+			'bytes',
+			'complete',
+			'enabled',
+			'disabled',
+			'public',
+			'show_in_rest',
+			'cover_core',
+			'events_count',
+			'error_count',
+			'warning_count',
+			'pruned',
+			'revoked',
+			'reminded',
+			'old_days',
+			'new_days',
+			'ttl_seconds',
+		);
+		/**
+		 * Filter the audit-row meta keys the audit-log read tool returns to
+		 * AI credentials. Keep secrets, paths and exception text out.
+		 *
+		 * @param string[] $keys Allowed top-level meta keys.
+		 */
+		return array_values( array_map( 'strval', (array) apply_filters( 'ai_site_connector_audit_public_meta_keys', $keys ) ) );
+	}
+
+	/**
+	 * Agent-facing meta: only public_meta_keys(), each a scalar (strings
+	 * capped at 200 characters) or a flat list of scalars. Dropped keys are
+	 * listed under `redacted` so the reader knows the admin screen has more.
+	 *
+	 * @param mixed $meta Decoded meta; anything but an array (a raw,
+	 *                    non-JSON string decodes to null) is withheld whole.
+	 * @return array
+	 */
+	public static function public_meta( $meta ) {
+		if ( ! is_array( $meta ) ) {
+			return array( 'redacted' => array( '*' ) );
+		}
+		$allowed  = array_flip( self::public_meta_keys() );
+		$out      = array();
+		$redacted = array();
+		foreach ( $meta as $key => $value ) {
+			$key = (string) $key;
+			if ( isset( $allowed[ $key ] ) ) {
+				$clean = self::public_meta_value( $value );
+				if ( null !== $clean || null === $value ) {
+					$out[ $key ] = $clean;
+					continue;
+				}
+			}
+			$redacted[] = $key;
+		}
+		if ( $redacted ) {
+			$out['redacted'] = $redacted;
+		}
+		return $out;
+	}
+
+	/**
+	 * One allowed meta value: a scalar or a flat list of scalars, strings
+	 * capped at 200 characters; null for anything else.
+	 *
+	 * @param mixed $value Value.
+	 * @return mixed
+	 */
+	private static function public_meta_value( $value ) {
+		if ( is_string( $value ) ) {
+			return substr( $value, 0, 200 );
+		}
+		if ( null === $value || is_bool( $value ) || is_int( $value ) || is_float( $value ) ) {
+			return $value;
+		}
+		if ( ! is_array( $value ) || array_values( $value ) !== $value ) {
+			return null;
+		}
+		$list = array();
+		foreach ( array_slice( $value, 0, 100 ) as $item ) {
+			if ( is_array( $item ) || is_object( $item ) ) {
+				return null;
+			}
+			$list[] = is_string( $item ) ? substr( $item, 0, 200 ) : $item;
+		}
+		return $list;
+	}
+
+	/**
+	 * Agent-facing shape of one row: no raw IP, IP hash or user agent, and
+	 * meta filtered through public_meta().
 	 *
 	 * @param object $row   Table row.
 	 * @param array  $users Login cache, user id => login (by reference).
@@ -784,8 +908,7 @@ class AI_Site_Connector_Audit_Log {
 		}
 		$meta = null;
 		if ( isset( $row->meta ) && is_string( $row->meta ) && '' !== $row->meta ) {
-			$decoded = json_decode( $row->meta, true );
-			$meta    = null === $decoded ? $row->meta : $decoded;
+			$meta = self::public_meta( json_decode( $row->meta, true ) );
 		}
 		return array(
 			'id'             => (int) $row->id,

@@ -52,16 +52,8 @@ class AI_Site_Connector_Admin_Diagnostics {
 		}
 		check_admin_referer( 'ai_site_connector_export_diagnostics', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
+		// generate() already applies ai_site_connector_diagnostic_report (R5UX-01).
 		$report = AI_Site_Connector_Diagnostics::generate();
-		/**
-		 * Filter the diagnostic report before download. Used by future
-		 * features to redact extra secret keys; the report itself is built
-		 * to not include passwords / tokens, but defensive filters can
-		 * scrub additional values if needed.
-		 *
-		 * @param array $report
-		 */
-		$report = (array) apply_filters( 'ai_site_connector_diagnostic_report', $report );
 
 		AI_Site_Connector_Audit_Log::record(
 			'diagnostic_report_exported',

@@ -13,9 +13,10 @@
  * namespace (MCP included, /health excluded):
  *
  *  - requests: every top-level request (default 120 per minute);
- *  - expensive: routes that hash media, crawl links or build bundles,
- *    counted on every dispatch so MCP tool calls count too (default 10
- *    per minute).
+ *  - expensive: routes flagged `expensive` in the tools catalog (they
+ *    hash media, crawl links, scan or rewrite many posts, sideload or
+ *    build bundles), counted on every dispatch so MCP tool calls count
+ *    too (default 10 per minute).
  *
  * Over the limit the request is answered 429 ai_site_connector_rate_limited
  * with a Retry-After header. Limits are filterable
@@ -44,6 +45,13 @@ class AI_Site_Connector_Rate_Limiter {
 	 */
 	private static $counted = false;
 
+	/**
+	 * Catalog-derived expensive routes, built once per PHP request.
+	 *
+	 * @var string[]|null
+	 */
+	private static $expensive_routes = null;
+
 	public static function register_hooks() {
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'enforce' ), 6, 3 );
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'add_retry_after' ), 10, 1 );
@@ -55,17 +63,10 @@ class AI_Site_Connector_Rate_Limiter {
 	 * @return array{requests_per_minute:int, expensive_per_minute:int, expensive_routes:string[]}
 	 */
 	public static function limits() {
-		$ns       = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
 		$defaults = array(
 			'requests_per_minute'  => 120,
 			'expensive_per_minute' => 10,
-			'expensive_routes'     => array(
-				$ns . '/media/duplicates',
-				$ns . '/content/broken-links',
-				$ns . '/export/bundle',
-				$ns . '/export/site-manifest',
-				$ns . '/diagnostics/self-test',
-			),
+			'expensive_routes'     => self::default_expensive_routes(),
 		);
 		/**
 		 * Filter the per-credential rate limits. A limit of 0 turns that
@@ -84,6 +85,31 @@ class AI_Site_Connector_Rate_Limiter {
 			'expensive_per_minute' => max( 0, (int) $limits['expensive_per_minute'] ),
 			'expensive_routes'     => array_map( 'strtolower', array_map( 'strval', (array) $limits['expensive_routes'] ) ),
 		);
+	}
+
+	/**
+	 * Expensive routes: every tools-catalog entry flagged `expensive`, so a
+	 * new heavy route joins the bucket by declaring it there instead of in
+	 * a list here that can drift (R5SEC-04).
+	 *
+	 * @return string[] Route paths with the namespace, no /wp-json prefix.
+	 */
+	public static function default_expensive_routes() {
+		if ( null !== self::$expensive_routes ) {
+			return self::$expensive_routes;
+		}
+		if ( ! class_exists( 'AI_Site_Connector_REST_Controller' ) ) {
+			return array();
+		}
+		$ns     = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		$routes = array();
+		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			if ( ! empty( $tool['expensive'] ) && ! empty( $tool['route'] ) ) {
+				$routes[] = $ns . (string) $tool['route'];
+			}
+		}
+		self::$expensive_routes = array_values( array_unique( $routes ) );
+		return self::$expensive_routes;
 	}
 
 	/**
@@ -257,6 +283,7 @@ class AI_Site_Connector_Rate_Limiter {
 	 * Forget that this PHP request was counted (tests, long-running workers).
 	 */
 	public static function reset_request_state() {
-		self::$counted = false;
+		self::$counted          = false;
+		self::$expensive_routes = null;
 	}
 }

@@ -447,3 +447,87 @@ asc_it(
 		asc_assert_same( 'pass', AI_Site_Connector_Diagnostics::trusted_proxies_check( null )['status'], 'undefined' );
 	}
 );
+
+// --- site report redaction filter (R5UX-01) -------------------------------
+
+asc_it(
+	'site-report: ai_site_connector_diagnostic_report redacts REST, MCP, WP-CLI and the admin preview (R5UX-01)',
+	function () {
+		$marker = 'asc-it-redacted-r5ux01';
+		$redact = function ( $report ) use ( $marker ) {
+			$report['wordpress']['admin_email'] = $marker;
+			return $report;
+		};
+		$admin_email = (string) get_bloginfo( 'admin_email' );
+		asc_assert( '' !== $admin_email, 'fixture site has no admin_email to redact' );
+
+		asc_it_with_filter(
+			'ai_site_connector_diagnostic_report',
+			$redact,
+			function () use ( $marker, $admin_email ) {
+				$direct = AI_Site_Connector_Diagnostics::generate();
+				asc_assert_same( $marker, $direct['wordpress']['admin_email'], 'generate() did not apply the redaction filter' );
+
+				$rest = asc_it_rest( 'GET', '/diagnostics/site-report' );
+				asc_assert_same( 200, $rest->get_status(), 'REST site-report status' );
+				$rest_data = $rest->get_data();
+				asc_assert_same( $marker, $rest_data['wordpress']['admin_email'], 'REST site-report is unredacted' );
+
+				$mcp = asc_it_mcp_call( 'wp_site_report' );
+				asc_assert( ! $mcp['is_error'], 'wp_site_report failed: ' . wp_json_encode( $mcp['data'] ) );
+				asc_assert_same( $marker, $mcp['data']['wordpress']['admin_email'], 'MCP wp_site_report is unredacted' );
+
+				ob_start();
+				AI_Site_Connector_Admin_Diagnostics::render_diagnostics();
+				$html = (string) ob_get_clean();
+				asc_assert( false !== strpos( $html, $marker ), 'admin Preview JSON is missing the redacted value' );
+				asc_assert( false === strpos( $html, esc_html( $admin_email ) ), 'admin Preview JSON leaks the unredacted value' );
+
+				if ( class_exists( 'WP_CLI' ) && class_exists( 'AI_Site_Connector_CLI' ) ) {
+					ob_start();
+					try {
+						( new AI_Site_Connector_CLI() )->site_report( array(), array( 'format' => 'json' ) );
+					} finally {
+						$out = (string) ob_get_clean();
+					}
+					$cli = json_decode( $out, true );
+					asc_assert( is_array( $cli ), 'WP-CLI site-report printed no JSON: ' . substr( $out, 0, 200 ) );
+					asc_assert_same( $marker, $cli['wordpress']['admin_email'], 'WP-CLI site-report is unredacted' );
+				}
+			}
+		);
+	}
+);
+
+asc_it(
+	'site-report: the redaction filter runs once per report, after ai_site_connector_diagnostics_report (R5UX-01)',
+	function () {
+		$calls  = 0;
+		$extend = function ( $report ) {
+			$report['asc_it_extra'] = 'added-by-extension';
+			return $report;
+		};
+		$redact = function ( $report ) use ( &$calls ) {
+			++$calls;
+			if ( isset( $report['asc_it_extra'] ) ) {
+				$report['asc_it_extra'] = 'scrubbed';
+			}
+			return $report;
+		};
+		asc_it_with_filter(
+			'ai_site_connector_diagnostics_report',
+			$extend,
+			function () use ( $redact, &$calls ) {
+				asc_it_with_filter(
+					'ai_site_connector_diagnostic_report',
+					$redact,
+					function () use ( &$calls ) {
+						$report = AI_Site_Connector_Diagnostics::generate();
+						asc_assert_same( 'scrubbed', $report['asc_it_extra'], 'redaction ran before the extension filter' );
+						asc_assert_same( 1, $calls, 'redaction filter call count' );
+					}
+				);
+			}
+		);
+	}
+);

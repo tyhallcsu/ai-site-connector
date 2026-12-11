@@ -1,6 +1,13 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 7 (started 2026-12-11 11:54 MST)
+
+- **Picked:** R5SEC-03 (asc7-ratelimit); R5SEC-05 + R5API-08 (asc7-network); R5SEC-06 (asc7-preset, may already be covered by #251); R5UX-02 + R5UX-10 (asc7-audit); R5UX-04 + R5UX-05 (asc7-a11y); R5API-06 + R5API-12 (asc7-api).
+- **Landing:** `~/.cache/cli-subagents/briefs/asc4/land.sh` + `retrier.sh`; PRs queued by `asc7/autoqueue.sh` as lanes finish.
+- **Disk:** about 8.8 GB free at start (safe cleanup freed nothing; other sessions hold the rest).
+- **Not run:** /refresh-client-context (public repo, Q4).
+
 ## v0.18.0 released (2026-12-10 19:26 MST)
 
 - **Release:** #266 merged as 0ea9894; tag v0.18.0 pushed; release-zip run 48697838052 succeeded. Assets: ai-site-connector-v0.18.0.zip (549,540 B, down from 594,749 in v0.17.0) and the wporg ZIP (458,359 B); both .sha256 verified locally; header and constant read 0.18.0.

@@ -28,10 +28,7 @@ class AI_Site_Connector_Application_Passwords {
 	 */
 	public static function authorize_target( $user_id ) {
 		$user_id = (int) $user_id;
-		if ( $user_id > 0 && current_user_can( 'edit_user', $user_id ) ) {
-			return true;
-		}
-		if ( $user_id > 0 && self::site_admin_may_manage_operator( $user_id ) ) {
+		if ( self::may_manage_target( $user_id ) ) {
 			return true;
 		}
 		AI_Site_Connector_Audit_Log::record(
@@ -47,6 +44,21 @@ class AI_Site_Connector_Application_Passwords {
 			__( 'You are not allowed to manage Application Passwords for this user.', 'ai-site-connector' ),
 			array( 'status' => 403 )
 		);
+	}
+
+	/**
+	 * Side-effect-free form of authorize_target(): no audit entry, no error.
+	 * For read paths such as notices that only decide what to show.
+	 *
+	 * @param int $user_id Target WP user ID.
+	 * @return bool
+	 */
+	public static function may_manage_target( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id > 0 && current_user_can( 'edit_user', $user_id ) ) {
+			return true;
+		}
+		return $user_id > 0 && self::site_admin_may_manage_operator( $user_id );
 	}
 
 	/**

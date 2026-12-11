@@ -73,3 +73,4 @@ spl_autoload_register(
 );
 
 require_once dirname( __DIR__, 2 ) . '/includes/class-errors.php';
+require_once dirname( __DIR__, 2 ) . '/includes/class-request-id.php';

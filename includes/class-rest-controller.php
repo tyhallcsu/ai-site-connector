@@ -1490,7 +1490,9 @@ class AI_Site_Connector_REST_Controller {
 				$result['reason']       = $perm . ':' . $reason;
 				continue;
 			}
-			return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason ) );
+			// A refused tool is never dry-run-only, even if an earlier
+			// permission was dry-run eligible (same verdict as tools/list).
+			return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason, 'dry_run_only' => false ) );
 		}
 		if ( null !== $target ) {
 			$switch = self::core_switch_block( $target['method'], $target['routes'] );

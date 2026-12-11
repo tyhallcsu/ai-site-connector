@@ -36,10 +36,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$scopes_raw  = isset( $_POST['ai_scopes'] ) ? wp_unslash( $_POST['ai_scopes'] ) : array();
 		$ip_raw      = isset( $_POST['ai_ip_allowlist'] ) ? (string) wp_unslash( $_POST['ai_ip_allowlist'] ) : '';
 		$expires_raw = isset( $_POST['ai_expires_at'] ) ? trim( (string) wp_unslash( $_POST['ai_expires_at'] ) ) : '';
+		$sites_raw   = isset( $_POST['ai_site_allowlist'] ) ? (string) wp_unslash( $_POST['ai_site_allowlist'] ) : '';
 		// phpcs:enable
 		$scopes_parsed  = self::parse_scopes_input( is_array( $scopes_raw ) ? $scopes_raw : array() );
 		$ip_parsed      = self::parse_ip_allowlist_input( $ip_raw );
 		$expires_parsed = self::parse_expires_input( $expires_raw );
+		$sites_parsed   = self::parse_site_allowlist_input( $sites_raw );
 		if ( is_wp_error( $scopes_parsed ) ) {
 			AI_Site_Connector_Admin_Page::flash_public( $scopes_parsed->get_error_message(), 'error' );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
@@ -50,6 +52,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 		}
 		if ( is_wp_error( $expires_parsed ) ) {
 			AI_Site_Connector_Admin_Page::flash_public( $expires_parsed->get_error_message(), 'error' );
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+		}
+		if ( is_wp_error( $sites_parsed ) ) {
+			AI_Site_Connector_Admin_Page::flash_public( $sites_parsed->get_error_message(), 'error' );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
 		}
 
@@ -76,6 +82,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 			}
 			if ( null !== $expires_parsed ) {
 				$extras['expires_at'] = $expires_parsed;
+			}
+			if ( ! empty( $sites_parsed ) ) {
+				$extras['blog_ids'] = $sites_parsed;
 			}
 			if ( count( $extras ) > 1 ) { // more than just created_by
 				AI_Site_Connector_App_Password_Meta::set_extras( $user_id, $res['uuid'], $extras );
@@ -562,6 +571,29 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
+	 * Parse the multisite site allowlist (R5SEC-05): blog IDs separated by
+	 * commas, spaces or new lines. Blank means every site.
+	 *
+	 * @param string $raw Unsanitized input.
+	 * @return int[]|WP_Error Blog IDs, or a WP_Error naming every entry
+	 *                        that is not an existing site.
+	 */
+	public static function parse_site_allowlist_input( $raw ) {
+		$result = AI_Site_Connector_App_Password_Meta::validate_blog_ids( sanitize_text_field( str_replace( array( "\r", "\n" ), ',', (string) $raw ) ) );
+		if ( ! empty( $result['invalid'] ) ) {
+			return new WP_Error(
+				'invalid_site_allowlist',
+				sprintf(
+					/* translators: %s: comma-separated list of rejected entries. */
+					__( 'Site allowlist has entries that are not sites on this network: %s. Use blog IDs such as 1, 3. No Application Password was created.', 'ai-site-connector' ),
+					implode( ', ', $result['invalid'] )
+				)
+			);
+		}
+		return $result['valid'];
+	}
+
+	/**
 	 * Parse the datetime-local input. The browser sends a wall-clock time
 	 * with no offset ("2030-06-01T17:00"), which the admin typed in the
 	 * site's timezone, so it is read in wp_timezone() rather than PHP's
@@ -794,6 +826,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 							<textarea id="ai_ip_allowlist" name="ai_ip_allowlist" rows="3" class="regular-text" placeholder="<?php echo esc_attr__( 'One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32', 'ai-site-connector' ); ?>"></textarea>
 							<p class="description"><?php esc_html_e( 'Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported.', 'ai-site-connector' ); ?></p>
 						</td></tr>
+					<?php if ( is_multisite() ) : ?>
+					<tr><th><label for="ai_site_allowlist"><?php esc_html_e( 'Sites (optional)', 'ai-site-connector' ); ?></label></th>
+						<td>
+							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="" class="regular-text" placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
+							<p class="description"><?php esc_html_e( 'Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site.', 'ai-site-connector' ); ?></p>
+						</td></tr>
+					<?php endif; ?>
 					<tr><th><?php esc_html_e( 'REST scopes (optional)', 'ai-site-connector' ); ?></th>
 						<td>
 							<fieldset>

@@ -111,6 +111,10 @@ class AI_Site_Connector_CLI {
 	 * [--ip-allowlist=<cidrs>]
 	 * : Comma-separated IPs or CIDR ranges allowed to use the password.
 	 *
+	 * [--sites=<blog_ids>]
+	 * : Multisite: comma-separated blog IDs the password may be used on.
+	 * Omit for every site the user can reach.
+	 *
 	 * [--expires=<when>]
 	 * : Future date/time after which the password is refused.
 	 *
@@ -157,6 +161,14 @@ class AI_Site_Connector_CLI {
 			}
 			$ip_allowlist = $checked['valid'];
 		}
+		$blog_ids = array();
+		if ( ! empty( $assoc['sites'] ) ) {
+			$checked = AI_Site_Connector_App_Password_Meta::validate_blog_ids( (string) $assoc['sites'] );
+			if ( ! empty( $checked['invalid'] ) ) {
+				WP_CLI::error( sprintf( '--sites has entries that are not sites on this network: %s. Use blog IDs such as 1,3. No Application Password was created.', implode( ', ', $checked['invalid'] ) ) );
+			}
+			$blog_ids = $checked['valid'];
+		}
 
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user->ID, $name );
 		if ( is_wp_error( $res ) ) {
@@ -171,6 +183,9 @@ class AI_Site_Connector_CLI {
 			}
 			if ( ! empty( $ip_allowlist ) ) {
 				$extras['ip_allowlist'] = $ip_allowlist;
+			}
+			if ( ! empty( $blog_ids ) ) {
+				$extras['blog_ids'] = $blog_ids;
 			}
 			if ( null !== $expires_at ) {
 				$extras['expires_at'] = $expires_at;

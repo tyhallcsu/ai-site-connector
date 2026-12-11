@@ -16,6 +16,7 @@
  *     '<uuid>' => [
  *       'scopes'         => [ ['method' => 'GET', 'route' => '/wp/v2/posts'], ... ],
  *       'ip_allowlist'   => [ '192.0.2.0/24', '2001:db8::/32' ],
+ *       'blog_ids'       => [ 1, 3 ],                   // multisite site allowlist; empty = every site
  *       'expires_at'     => 1735689600,                 // unix ts, nullable
  *       'created_by'     => 7,                          // admin user id who minted
  *       'reminder_sent'  => false,                      // expiry reminder flag
@@ -223,6 +224,71 @@ class AI_Site_Connector_App_Password_Meta {
 		$extras                = self::get_extras( $user_id, $uuid );
 		$extras['ip_allowlist'] = self::normalize_cidrs( $cidrs );
 		return self::set_extras( $user_id, $uuid, $extras );
+	}
+
+	/**
+	 * Site allowlist (R5SEC-05). Application Passwords and these extras are
+	 * network-wide user meta, so on multisite one credential works on every
+	 * site its user can reach. A non-empty list limits it to those blog IDs;
+	 * an empty list (the default) keeps every site.
+	 *
+	 * @param int    $user_id
+	 * @param string $uuid
+	 * @return int[]
+	 */
+	public static function get_site_allowlist( $user_id, $uuid ) {
+		$extras = self::get_extras( $user_id, $uuid );
+		return isset( $extras['blog_ids'] ) && is_array( $extras['blog_ids'] ) ? array_map( 'intval', $extras['blog_ids'] ) : array();
+	}
+
+	public static function set_site_allowlist( $user_id, $uuid, array $blog_ids ) {
+		$extras             = self::get_extras( $user_id, $uuid );
+		$extras['blog_ids'] = self::normalize_blog_ids( $blog_ids );
+		return self::set_extras( $user_id, $uuid, $extras );
+	}
+
+	/**
+	 * Whether a password may be used on a site. True when no site allowlist
+	 * is set.
+	 *
+	 * @param int    $user_id
+	 * @param string $uuid
+	 * @param int    $blog_id Site being called.
+	 * @return bool
+	 */
+	public static function site_allowed( $user_id, $uuid, $blog_id ) {
+		$allowed = self::get_site_allowlist( $user_id, $uuid );
+		return empty( $allowed ) || in_array( (int) $blog_id, $allowed, true );
+	}
+
+	/**
+	 * Split admin/CLI input (comma, space or newline separated blog IDs)
+	 * into valid and invalid entries. An entry is valid when it is a
+	 * positive integer naming an existing site (on multisite).
+	 *
+	 * @param string|array $raw Input.
+	 * @return array{valid:int[], invalid:string[]}
+	 */
+	public static function validate_blog_ids( $raw ) {
+		$entries = is_array( $raw ) ? $raw : preg_split( '/[\s,]+/', (string) $raw );
+		$valid   = array();
+		$invalid = array();
+		foreach ( (array) $entries as $entry ) {
+			$entry = trim( (string) $entry );
+			if ( '' === $entry ) {
+				continue;
+			}
+			$id     = ctype_digit( $entry ) ? (int) $entry : 0;
+			$exists = $id > 0 && ( is_multisite() ? (bool) get_site( $id ) : (int) get_current_blog_id() === $id );
+			if ( $exists ) {
+				$valid[] = $id;
+			} else {
+				$invalid[] = $entry;
+			}
+		}
+		$valid = array_values( array_unique( $valid ) );
+		sort( $valid );
+		return array( 'valid' => $valid, 'invalid' => $invalid );
 	}
 
 	/**
@@ -695,6 +761,9 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( isset( $extras['ip_allowlist'] ) && is_array( $extras['ip_allowlist'] ) ) {
 			$out['ip_allowlist'] = self::normalize_cidrs( $extras['ip_allowlist'] );
 		}
+		if ( isset( $extras['blog_ids'] ) && is_array( $extras['blog_ids'] ) ) {
+			$out['blog_ids'] = self::normalize_blog_ids( $extras['blog_ids'] );
+		}
 		if ( array_key_exists( 'expires_at', $extras ) ) {
 			$out['expires_at'] = $extras['expires_at'] ? (int) $extras['expires_at'] : null;
 		}
@@ -723,6 +792,38 @@ class AI_Site_Connector_App_Password_Meta {
 			}
 			$out[] = array( 'method' => $method, 'route' => $route );
 		}
+		return $out;
+	}
+
+	/**
+	 * Positive, unique, sorted blog IDs. Fails closed like normalize_cidrs():
+	 * a non-empty list with no usable ID becomes array( 0 ), which matches no
+	 * site, instead of an empty list that would mean "every site".
+	 *
+	 * @param array $blog_ids Raw entries.
+	 * @return int[]
+	 */
+	private static function normalize_blog_ids( array $blog_ids ) {
+		$out  = array();
+		$seen = false;
+		foreach ( $blog_ids as $id ) {
+			if ( is_string( $id ) ) {
+				$id = trim( $id );
+				if ( '' === $id ) {
+					continue;
+				}
+			}
+			$seen = true;
+			$id   = is_int( $id ) || ( is_string( $id ) && ctype_digit( $id ) ) ? (int) $id : 0;
+			if ( $id > 0 ) {
+				$out[] = $id;
+			}
+		}
+		if ( empty( $out ) && $seen ) {
+			return array( 0 );
+		}
+		$out = array_values( array_unique( $out ) );
+		sort( $out );
 		return $out;
 	}
 

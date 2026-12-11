@@ -161,6 +161,7 @@ Dynamic updater `http_NNN` codes map to `ai_site_connector_http_NNN`.
 | `invalid_expires` | `ai_site_connector_invalid_expires` |
 | `invalid_input` | `ai_site_connector_invalid_input` |
 | `invalid_ip_allowlist` | `ai_site_connector_invalid_ip_allowlist` |
+| `invalid_site_allowlist` | `ai_site_connector_invalid_site_allowlist` |
 | `invalid_name` | `ai_site_connector_invalid_name` |
 | `invalid_release` | `ai_site_connector_invalid_release` |
 | `invalid_role` | `ai_site_connector_invalid_role` |
@@ -186,6 +187,7 @@ Dynamic updater `http_NNN` codes map to `ai_site_connector_http_NNN`.
 | `rest_forbidden_ip` | `ai_site_connector_forbidden_ip` |
 | `rest_forbidden_read_only` | `ai_site_connector_forbidden_read_only` |
 | `rest_forbidden_scope` | `ai_site_connector_forbidden_scope` |
+| `rest_forbidden_site` | `ai_site_connector_forbidden_site` |
 | `rest_forbidden_target_user` | `ai_site_connector_forbidden_target_user` |
 | `rest_forbidden_tool` | `ai_site_connector_forbidden_tool` |
 | `rest_invalid_json` | `ai_site_connector_invalid_json` |

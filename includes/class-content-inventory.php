@@ -60,6 +60,33 @@ class AI_Site_Connector_Content_Inventory {
 	}
 
 	/**
+	 * Post types the guarded write tools (wp_update_content and friends)
+	 * and the MCP core write proxies may change: the inventory list,
+	 * REST-enabled and not declared non-public. Templates, global styles,
+	 * navigation, reusable blocks and attachments never qualify
+	 * (R5SEC-01).
+	 *
+	 * @return string[]
+	 */
+	public static function writable_post_types() {
+		$out = array();
+		foreach ( self::allowed_post_types() as $type ) {
+			$obj = get_post_type_object( $type );
+			if ( ! $obj ) {
+				continue;
+			}
+			// WP_Post_Type always declares $public; a missing value is not
+			// read as a refusal, but an explicit false is.
+			$vars = get_object_vars( $obj );
+			if ( empty( $vars['show_in_rest'] ) || ( array_key_exists( 'public', $vars ) && ! $vars['public'] ) ) {
+				continue;
+			}
+			$out[] = $type;
+		}
+		return $out;
+	}
+
+	/**
 	 * Author restriction for list queries: callers who cannot edit others'
 	 * items of every requested type only see their own, so totals and counts
 	 * never reveal other users' drafts or private posts.

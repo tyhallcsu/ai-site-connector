@@ -318,16 +318,17 @@ class AI_Site_Connector_CLI {
 		foreach ( $rows as $row ) {
 			$user    = get_userdata( $row['user_id'] );
 			$items[] = array(
-				'user'          => $user ? $user->user_login : (string) $row['user_id'],
-				'uuid'          => $row['uuid'],
-				'saved_before'  => $row['release'],
-				'scopes_added'  => $row['missing'],
+				'user'           => $user ? $user->user_login : (string) $row['user_id'],
+				'uuid'           => $row['uuid'],
+				'saved_before'   => $row['release'],
+				'scopes_added'   => $row['missing'],
+				'scopes_removed' => $row['removed'],
 			);
 		}
 		if ( 'json' === $format ) {
 			WP_CLI::line( (string) wp_json_encode( $items, JSON_PRETTY_PRINT ) );
 		} else {
-			\WP_CLI\Utils\format_items( $format, $items, array( 'user', 'uuid', 'saved_before', 'scopes_added' ) );
+			\WP_CLI\Utils\format_items( $format, $items, array( 'user', 'uuid', 'saved_before', 'scopes_added', 'scopes_removed' ) );
 		}
 		if ( $dry_run ) {
 			WP_CLI::success( sprintf( '%d Application Password(s) would be updated. Run again without --dry-run to update them.', count( $items ) ) );

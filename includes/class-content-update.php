@@ -87,14 +87,7 @@ class AI_Site_Connector_Content_Update {
 	 * @return string[]
 	 */
 	public static function writable_post_types() {
-		$out = array();
-		foreach ( AI_Site_Connector_Content_Inventory::allowed_post_types() as $type ) {
-			$obj = get_post_type_object( $type );
-			if ( $obj && $obj->public && ! empty( $obj->show_in_rest ) ) {
-				$out[] = $type;
-			}
-		}
-		return $out;
+		return AI_Site_Connector_Content_Inventory::writable_post_types();
 	}
 
 	/**

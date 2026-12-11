@@ -188,6 +188,11 @@ asc_it(
 				asc_assert_same( 403, $res->get_status(), 'GET /wp/v2/users/me with the MCP preset' );
 				$res = asc_it_response( rest_do_request( new WP_REST_Request( 'POST', '/wp/v2/settings' ) ) );
 				asc_assert_same( 403, $res->get_status(), 'POST /wp/v2/settings with the MCP preset' );
+				// R5SEC-01: no writes to site structure through the password itself.
+				foreach ( array( '/wp/v2/templates', '/wp/v2/global-styles/1', '/wp/v2/navigation', '/wp/v2/blocks', '/wp/v2/media' ) as $route ) {
+					$res = asc_it_response( rest_do_request( new WP_REST_Request( 'POST', $route ) ) );
+					asc_assert_same( 403, $res->get_status(), "POST {$route} with the MCP preset" );
+				}
 			}
 		);
 	}

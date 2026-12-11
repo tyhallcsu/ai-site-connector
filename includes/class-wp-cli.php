@@ -86,7 +86,7 @@ class AI_Site_Connector_CLI {
 			)
 		);
 		if ( is_wp_error( $res ) ) {
-			WP_CLI::error( $res->get_error_message() );
+			self::fail( $res, self::requested_format( $assoc ) );
 		}
 		WP_CLI::success( sprintf( 'Created user %s with id %d.', $username, $res ) );
 	}
@@ -160,7 +160,7 @@ class AI_Site_Connector_CLI {
 
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user->ID, $name );
 		if ( is_wp_error( $res ) ) {
-			WP_CLI::error( $res->get_error_message() );
+			self::fail( $res, self::requested_format( $assoc ) );
 		}
 
 		// Persist extras now that we have the UUID.
@@ -222,7 +222,7 @@ class AI_Site_Connector_CLI {
 		}
 		$res = AI_Site_Connector_Application_Passwords::revoke( $user->ID, $uuid );
 		if ( is_wp_error( $res ) ) {
-			WP_CLI::error( $res->get_error_message() );
+			self::fail( $res, self::requested_format( $assoc ) );
 		}
 		WP_CLI::success( 'Application Password revoked.' );
 	}
@@ -263,7 +263,7 @@ class AI_Site_Connector_CLI {
 		}
 		$res = AI_Site_Connector_Application_Passwords::rotate( $user->ID, $uuid, $new_name );
 		if ( is_wp_error( $res ) ) {
-			WP_CLI::error( $res->get_error_message() );
+			self::fail( $res, self::requested_format( $assoc ) );
 		}
 		$pack = array(
 			'site_url'             => home_url(),
@@ -584,7 +584,7 @@ class AI_Site_Connector_CLI {
 	public function page_builder( $args, $assoc ) {
 		$result = AI_Site_Connector_Diagnostics::page_builder( array( 'post_ids' => isset( $assoc['post_ids'] ) ? (string) $assoc['post_ids'] : '' ) );
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === self::format( $assoc, array( 'table', 'json' ) ) ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -638,7 +638,7 @@ class AI_Site_Connector_CLI {
 			)
 		);
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
@@ -702,7 +702,7 @@ class AI_Site_Connector_CLI {
 		}
 		$result = AI_Site_Connector_Audit_Log::tool_query( $query );
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
@@ -736,7 +736,7 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		$result = AI_Site_Connector_Taxonomies::list_taxonomies( array( 'post_type' => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '' ) );
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -809,7 +809,7 @@ class AI_Site_Connector_CLI {
 			)
 		);
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -843,7 +843,7 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'json' ) );
 		$result = AI_Site_Connector_URL_Resolver::resolve( isset( $args[0] ) ? (string) $args[0] : '' );
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === $format ) {
 			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -930,7 +930,7 @@ class AI_Site_Connector_CLI {
 		do {
 			$result = AI_Site_Connector_Content_Inventory::query( $query );
 			if ( is_wp_error( $result ) ) {
-				WP_CLI::error( $result->get_error_message() );
+				self::fail( $result, self::requested_format( $assoc ) );
 			}
 			// With after_id, a page's total counts only the rows after it: keep the first page's.
 			if ( null === $total ) {
@@ -1030,7 +1030,7 @@ class AI_Site_Connector_CLI {
 			)
 		);
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -1112,7 +1112,7 @@ class AI_Site_Connector_CLI {
 				)
 			);
 			if ( is_wp_error( $result ) ) {
-				WP_CLI::error( $result->get_error_message() );
+				self::fail( $result, self::requested_format( $assoc ) );
 			}
 			$scan_id = $result['scan_id'];
 			if ( ! $result['complete'] && ! empty( $result['time_budget_exhausted'] ) && ! self::duplicate_call_progressed( $result, $pending ) ) {
@@ -1192,7 +1192,7 @@ class AI_Site_Connector_CLI {
 		do {
 			$result = AI_Site_Connector_Link_Scanner::scan( $query );
 			if ( is_wp_error( $result ) ) {
-				WP_CLI::error( $result->get_error_message() );
+				self::fail( $result, self::requested_format( $assoc ) );
 			}
 			// With after_id, a page's total_posts counts only the posts after it: keep the first page's.
 			if ( ! isset( $totals['total_posts'] ) ) {
@@ -1269,7 +1269,7 @@ class AI_Site_Connector_CLI {
 			)
 		);
 		if ( is_wp_error( $bundle ) ) {
-			WP_CLI::error( $bundle->get_error_message() );
+			self::fail( $bundle, self::requested_format( $assoc ) );
 		}
 		$bundle['manifest_index'] = AI_Site_Connector_Export_Bundle::index_document( $bundle );
 		$failed                   = array();
@@ -1511,7 +1511,7 @@ class AI_Site_Connector_CLI {
 				'text_diff'             => ! empty( $assoc['text-diff'] ),
 			)
 		);
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -1557,7 +1557,7 @@ class AI_Site_Connector_CLI {
 				'dry_run'     => empty( $assoc['apply'] ),
 			)
 		);
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -1594,7 +1594,7 @@ class AI_Site_Connector_CLI {
 				'dry_run' => empty( $assoc['apply'] ),
 			)
 		);
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -1667,7 +1667,7 @@ class AI_Site_Connector_CLI {
 				'dry_run' => empty( $assoc['apply'] ),
 			)
 		);
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -1698,7 +1698,7 @@ class AI_Site_Connector_CLI {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Update::rollback( (int) $args[0], (string) $args[1], empty( $assoc['apply'] ) );
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -1736,7 +1736,7 @@ class AI_Site_Connector_CLI {
 			empty( $assoc['restore'] ) ? 'trash' : 'restore',
 			empty( $assoc['apply'] )
 		);
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -1808,7 +1808,7 @@ class AI_Site_Connector_CLI {
 				'text_diff'      => ! empty( $assoc['text-diff'] ),
 			)
 		);
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -1836,11 +1836,11 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Update::snapshots( isset( $args[0] ) ? (int) $args[0] : 0 );
 		if ( in_array( $format, array( 'json', 'yaml' ), true ) ) {
-			self::print_content_result( $result, $format );
+			self::print_content_result( $result, $format, $assoc );
 			return;
 		}
 		if ( is_wp_error( $result ) ) {
-			self::print_content_result( $result, 'json' );
+			self::print_content_result( $result, 'json', $assoc );
 		}
 		if ( empty( $result['snapshots'] ) ) {
 			WP_CLI::log( sprintf( 'No snapshots for post %d.', $result['post_id'] ) );
@@ -1888,7 +1888,7 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
 		$usage  = AI_Site_Connector_Content_Update::snapshot_usage();
 		if ( is_wp_error( $usage ) ) {
-			WP_CLI::error( $usage->get_error_message() );
+			self::fail( $usage, self::requested_format( $assoc ) );
 		}
 		$ids = array();
 		if ( ! empty( $assoc['discard-all'] ) ) {
@@ -1999,7 +1999,7 @@ class AI_Site_Connector_CLI {
 			$hint = 'asc_preview_operation' === $result->get_error_code()
 				? ' Operations: ' . implode( ', ', array_keys( AI_Site_Connector_Access_Preview::operations() ) ) . ', ' . AI_Site_Connector_Access_Preview::CUSTOM . '.'
 				: '';
-			WP_CLI::error( $result->get_error_message() . $hint );
+			self::fail( $result, self::requested_format( $assoc ), $result->get_error_message() . $hint );
 		}
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( '%s: %s, %s', strtoupper( $result['verdict'] ), $result['user'], $result['operation'] ) );
@@ -2088,7 +2088,7 @@ class AI_Site_Connector_CLI {
 			}
 		}
 		$opts['object_global'] = (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'object-global', false );
-		self::require_tool( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE, $assoc );
 
 		$result = AI_Site_Connector_Cache::purge( $opts );
 		if ( 'table' === $format ) {
@@ -2162,7 +2162,7 @@ class AI_Site_Connector_CLI {
 		if ( ! current_user_can( 'upload_files' ) ) {
 			WP_CLI::error( 'The --user needs the upload_files capability.' );
 		}
-		self::require_tool( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA, $assoc );
 		$params = array(
 			'url'                => isset( $args[0] ) ? (string) $args[0] : '',
 			'title'              => isset( $assoc['title'] ) ? (string) $assoc['title'] : '',
@@ -2186,7 +2186,7 @@ class AI_Site_Connector_CLI {
 				)
 			);
 		}
-		self::print_content_result( $result, $format );
+		self::print_content_result( $result, $format, $assoc );
 	}
 
 	/**
@@ -2220,7 +2220,7 @@ class AI_Site_Connector_CLI {
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			WP_CLI::error( 'The --user needs the edit_posts capability.' );
 		}
-		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
 		$result = AI_Site_Connector_Export::recent_changes(
 			array(
 				'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 50,
@@ -2229,7 +2229,7 @@ class AI_Site_Connector_CLI {
 			)
 		);
 		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
+			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -2260,7 +2260,7 @@ class AI_Site_Connector_CLI {
 	public function site_report( $args, $assoc ) {
 		self::require_admin_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
-		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$report = AI_Site_Connector_Diagnostics::generate();
 		AI_Site_Connector_Audit_Log::record(
 			'diagnostics_report',
@@ -2283,15 +2283,16 @@ class AI_Site_Connector_CLI {
 	 * ai_site_connector_can_execute_tool filter). A refusal is audited by
 	 * the gate and exits 1.
 	 *
-	 * @param string $tool Tool slug from AI_Site_Connector_Permissions.
+	 * @param string $tool  Tool slug from AI_Site_Connector_Permissions.
+	 * @param array  $assoc Associative CLI arguments (for --format=json errors).
 	 */
-	private static function require_tool( $tool ) {
+	private static function require_tool( $tool, $assoc = array() ) {
 		$check = AI_Site_Connector_Permissions::require_permission( $tool );
 		if ( is_wp_error( $check ) ) {
 			$data   = $check->get_error_data();
 			$reason = is_array( $data ) && isset( $data['reason'] ) ? (string) $data['reason'] : '';
 			$hint   = 'whitelist_off' === $reason ? sprintf( ' Enable "%s" under Tools > AI Site Connector > Permissions.', $tool ) : '';
-			WP_CLI::error( sprintf( '%s (tool: %s, reason: %s)%s', $check->get_error_message(), $tool, $reason, $hint ) );
+			self::fail( $check, self::requested_format( $assoc ), sprintf( '%s (tool: %s, reason: %s)%s', $check->get_error_message(), $tool, $reason, $hint ) );
 		}
 	}
 
@@ -2301,12 +2302,13 @@ class AI_Site_Connector_CLI {
 	 *
 	 * @param array|WP_Error $result Service result.
 	 * @param string         $format json|yaml.
+	 * @param array          $assoc  Associative CLI arguments (--format=json errors).
 	 */
-	private static function print_content_result( $result, $format ) {
+	private static function print_content_result( $result, $format, $assoc = array() ) {
 		if ( is_wp_error( $result ) ) {
 			$data   = $result->get_error_data();
 			$detail = is_array( $data ) ? array_diff_key( $data, array( 'status' => true ) ) : array();
-			WP_CLI::error( $result->get_error_code() . ': ' . $result->get_error_message() . ( $detail ? ' ' . wp_json_encode( $detail ) : '' ) );
+			self::fail( $result, self::requested_format( $assoc ), $result->get_error_code() . ': ' . $result->get_error_message() . ( $detail ? ' ' . wp_json_encode( $detail ) : '' ) );
 		}
 		WP_CLI::print_value( $result, array( 'format' => $format ) );
 	}
@@ -2328,6 +2330,67 @@ class AI_Site_Connector_CLI {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			WP_CLI::error( 'Run this as an administrator, e.g. --user=admin.' );
 		}
+	}
+
+	/**
+	 * Stream JSON errors are written to; null means STDERR (tests swap it).
+	 *
+	 * @var resource|null
+	 */
+	public static $error_stream = null;
+
+	/**
+	 * The --format the caller asked for, or '' when none was given.
+	 *
+	 * @param array $assoc Associative CLI arguments.
+	 * @return string
+	 */
+	private static function requested_format( $assoc ) {
+		return is_array( $assoc ) && isset( $assoc['format'] ) ? (string) $assoc['format'] : '';
+	}
+
+	/**
+	 * The machine-readable error document REST and MCP clients get:
+	 * legacy code, stable canonical_code, message and data.
+	 *
+	 * @param WP_Error $error Service error.
+	 * @return array<string, mixed>
+	 */
+	private static function error_document( $error ) {
+		$code      = (string) $error->get_error_code();
+		$canonical = class_exists( 'AI_Site_Connector_Errors' ) ? AI_Site_Connector_Errors::canonical_code( $code ) : $code;
+		$data      = $error->get_error_data();
+		if ( null === $data || '' === $data ) {
+			$data = array();
+		}
+		if ( is_array( $data ) ) {
+			$data['canonical_code'] = $canonical;
+		}
+		return array(
+			'code'           => $code,
+			'canonical_code' => $canonical,
+			'message'        => (string) $error->get_error_message(),
+			'data'           => $data,
+		);
+	}
+
+	/**
+	 * Exit 1 on a service error. With --format=json the error is one JSON
+	 * document on stderr ({code, canonical_code, message, data}) so scripts
+	 * can branch on it the way REST and MCP clients do; otherwise plain text.
+	 *
+	 * @param WP_Error $error   Service error.
+	 * @param string   $format  Requested output format.
+	 * @param string   $message Plain-text message override (hints, detail);
+	 *                          the JSON document carries the raw message and data.
+	 */
+	private static function fail( $error, $format, $message = '' ) {
+		if ( 'json' !== $format ) {
+			WP_CLI::error( '' !== $message ? $message : $error->get_error_message() );
+		}
+		$stream = null !== self::$error_stream ? self::$error_stream : STDERR;
+		fwrite( $stream, wp_json_encode( self::error_document( $error ) ) . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI stderr, not the filesystem.
+		WP_CLI::halt( 1 );
 	}
 
 	/**

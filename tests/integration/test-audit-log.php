@@ -110,9 +110,10 @@ asc_it(
 			$header = fgetcsv( $fh, 0, ',', '"', '' );
 			$row    = fgetcsv( $fh, 0, ',', '"', '' );
 			fclose( $fh );
-			// app_password_uuid (SEC-30) is appended, so older columns keep their positions.
-			asc_assert_same( 14, count( $header ), 'CSV header' );
-			asc_assert_same( 'app_password_uuid', $header[13], 'new column is last' );
+			// app_password_uuid (SEC-30) and request_id (R5UX-10) are appended, so older columns keep their positions.
+			asc_assert_same( 15, count( $header ), 'CSV header' );
+			asc_assert_same( 'app_password_uuid', $header[13], 'SEC-30 column position' );
+			asc_assert_same( 'request_id', $header[14], 'new column is last' );
 			asc_assert_same( count( $header ), count( $row ), 'CSV row width' );
 			asc_assert_same( $message, $row[12], 'slashes, quotes, commas and newlines must round-trip' );
 		} finally {
@@ -169,7 +170,7 @@ asc_it(
 			AI_Site_Connector_Audit_Log::maybe_upgrade();
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			asc_assert( null !== $wpdb->get_var( "SHOW COLUMNS FROM {$table} LIKE 'app_password_uuid'" ), 'v2 table not upgraded' );
-			asc_assert_same( '3', get_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION ), 'schema version' );
+			asc_assert_same( AI_Site_Connector_Audit_Log::DB_VERSION, get_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION ), 'schema version' );
 
 			AI_Site_Connector_App_Password_Resolver::reset_cache();
 			AI_Site_Connector_App_Password_Resolver::capture_uuid( wp_get_current_user(), array( 'uuid' => $uuid ) );
@@ -295,6 +296,134 @@ asc_it(
 			}
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( "DELETE FROM {$table} WHERE action LIKE 'asc\\_it\\_rawip\\_%'" );
+		}
+	}
+);
+
+asc_it(
+	'audit log: CSV export includes every matching row past 500, in bounded batches (R5UX-02)',
+	function () {
+		global $wpdb;
+		$table   = AI_Site_Connector_Audit_Log::table_name();
+		$action  = 'asc_it_csv_bulk';
+		$total   = AI_Site_Connector_Audit_Log::EXPORT_BATCH * 2 + 3;
+		$selects = array();
+		$watch   = static function ( $sql ) use ( &$selects, $table ) {
+			if ( 0 === strpos( $sql, "SELECT * FROM {$table} WHERE" ) && false !== strpos( $sql, 'asc_it_csv_bulk' ) ) {
+				$selects[] = $sql;
+			}
+			return $sql;
+		};
+		try {
+			for ( $done = 0; $done < $total; $done += 250 ) {
+				$values = array();
+				for ( $i = $done; $i < min( $total, $done + 250 ); $i++ ) {
+					$values[] = $wpdb->prepare( '(%s, %s, %s)', gmdate( 'Y-m-d H:i:s' ), $action, 'bulk row ' . $i );
+				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- Fixture rows, values prepared above.
+				$wpdb->query( "INSERT INTO {$table} (created_at, action, message) VALUES " . implode( ',', $values ) );
+			}
+			asc_assert_same( $total, AI_Site_Connector_Audit_Log::count( array( 'action' => $action ) ), 'fixture rows' );
+
+			add_filter( 'query', $watch );
+			$csv = AI_Site_Connector_Audit_Log::export_csv( array( 'action' => $action, 'offset' => 50 ) );
+			remove_filter( 'query', $watch );
+
+			$fh = fopen( 'php://temp', 'r+' );
+			fwrite( $fh, $csv );
+			rewind( $fh );
+			fgetcsv( $fh, 0, ',', '"', '' );
+			$ids = array();
+			while ( false !== ( $row = fgetcsv( $fh, 0, ',', '"', '' ) ) ) {
+				$ids[] = (int) $row[0];
+			}
+			fclose( $fh );
+			asc_assert_same( $total, count( $ids ), 'every matching row exported, offset ignored' );
+			asc_assert_same( $total, count( array_unique( $ids ) ), 'no row exported twice' );
+			$sorted = $ids;
+			rsort( $sorted );
+			asc_assert_same( $sorted, $ids, 'newest first' );
+			asc_assert_same( 3, count( $selects ), 'one bounded query per batch' );
+			foreach ( $selects as $sql ) {
+				asc_assert( false !== strpos( $sql, 'LIMIT ' . AI_Site_Connector_Audit_Log::EXPORT_BATCH ), 'batch is bounded: ' . $sql );
+			}
+		} finally {
+			remove_filter( 'query', $watch );
+			$wpdb->delete( $table, array( 'action' => $action ) );
+		}
+	}
+);
+
+asc_it(
+	'audit log: rows store the request correlation ID; v3 tables gain the column (R5UX-10)',
+	function () {
+		global $wpdb;
+		$table  = AI_Site_Connector_Audit_Log::table_name();
+		$latest = static function ( $action ) use ( $wpdb, $table ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE action = %s ORDER BY id DESC LIMIT 1", $action ) );
+		};
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( "ALTER TABLE {$table} DROP COLUMN request_id" );
+			update_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION, '3' );
+			AI_Site_Connector_Audit_Log::maybe_upgrade();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			asc_assert( null !== $wpdb->get_var( "SHOW COLUMNS FROM {$table} LIKE 'request_id'" ), 'v3 table not upgraded' );
+			asc_assert_same( '4', get_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION ), 'schema version' );
+
+			AI_Site_Connector_Request_Id::reset();
+			AI_Site_Connector_Audit_Log::record( 'asc_it_reqid_none', array( 'message' => 'x' ) );
+			asc_assert_same( '', $latest( 'asc_it_reqid_none' )->request_id, 'CLI rows carry no request id' );
+
+			AI_Site_Connector_Request_Id::start( 'agent-trace-r5ux10' );
+			AI_Site_Connector_Audit_Log::record( 'asc_it_reqid', array( 'message' => 'x' ) );
+			asc_assert_same( 'agent-trace-r5ux10', $latest( 'asc_it_reqid' )->request_id, 'current request id recorded' );
+			AI_Site_Connector_Audit_Log::record( 'asc_it_reqid_junk', array( 'message' => 'x', 'request_id' => "x' OR 1=1" ) );
+			asc_assert_same( '', $latest( 'asc_it_reqid_junk' )->request_id, 'junk request id stored' );
+
+			asc_assert_same( 1, AI_Site_Connector_Audit_Log::count( array( 'search' => 'agent-trace-r5ux10' ) ), 'search by request id' );
+			asc_assert_same( 1, AI_Site_Connector_Audit_Log::count( array( 'request_id' => 'agent-trace-r5ux10' ) ), 'filter by request id' );
+			asc_assert( false !== strpos( AI_Site_Connector_Audit_Log::export_csv( array( 'action' => 'asc_it_reqid' ) ), 'agent-trace-r5ux10' ), 'request id missing from CSV' );
+			$read = AI_Site_Connector_Audit_Log::tool_query( array( 'action' => 'asc_it_reqid' ) );
+			asc_assert_same( 'agent-trace-r5ux10', $read['rows'][0]['request_id'], 'audit-log read tool returns the request id' );
+		} finally {
+			AI_Site_Connector_Request_Id::reset();
+			update_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION, '0' );
+			AI_Site_Connector_Audit_Log::maybe_upgrade();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "DELETE FROM {$table} WHERE action LIKE 'asc\\_it\\_reqid%'" );
+		}
+	}
+);
+
+asc_it(
+	'request id: REST responses send X-Request-Id, plugin errors and MCP tool errors carry it (R5UX-10)',
+	function () {
+		AI_Site_Connector_Request_Id::reset();
+		try {
+			$req = new WP_REST_Request( 'GET', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/no-such-route' );
+			$req->set_header( 'X-Request-Id', 'agent-trace-rest-01' );
+			// serve_request() order: dispatch (rest_pre_dispatch), then rest_post_dispatch.
+			$res = asc_it_response( rest_get_server()->dispatch( $req ) );
+			$res = apply_filters( 'rest_post_dispatch', $res, rest_get_server(), $req );
+			asc_assert_same( 'agent-trace-rest-01', $res->get_headers()['X-Request-Id'], 'response header' );
+			$data = $res->get_data();
+			asc_assert_same( 'agent-trace-rest-01', $data['data']['request_id'], 'REST error data' );
+			asc_assert( in_array( 'X-Request-Id', apply_filters( 'rest_exposed_cors_headers', array() ), true ), 'CORS exposes the header' );
+
+			AI_Site_Connector_Request_Id::reset();
+			$mcp = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
+			$mcp->set_header( 'content-type', 'application/json' );
+			$mcp->set_header( 'X-Request-Id', 'agent-trace-mcp-01' );
+			$mcp->set_body( wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array( 'name' => 'wp_get_post', 'arguments' => array( 'id' => 'not-a-number' ) ) ) ) );
+			$out = (array) asc_it_response( rest_do_request( $mcp ) )->get_data();
+			asc_assert( ! empty( $out['result']['isError'] ), 'tool error expected: ' . wp_json_encode( $out ) );
+			asc_assert_same( 'agent-trace-mcp-01', $out['result']['structuredContent']['request_id'], 'MCP tool error payload' );
+			$text = json_decode( $out['result']['content'][0]['text'], true );
+			asc_assert_same( 'agent-trace-mcp-01', $text['request_id'], 'MCP tool error text' );
+		} finally {
+			AI_Site_Connector_Request_Id::reset();
 		}
 	}
 );

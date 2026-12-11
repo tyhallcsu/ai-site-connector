@@ -12,13 +12,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Audit_Log {
 
 	const DB_VERSION_OPTION    = 'ai_site_connector_db_version';
-	const DB_VERSION           = '3';
+	const DB_VERSION           = '4';
 	const RETENTION_OPTION     = 'ai_site_connector_log_retention_days';
 	const DEFAULT_RETENTION    = 90;
 	const MIN_KEEP_ROWS        = 100;
 	const CRON_HOOK            = 'ai_site_connector_audit_log_prune';
 	const TOOL_DEFAULT_LIMIT   = 50;
 	const TOOL_MAX_LIMIT       = 200;
+	const EXPORT_BATCH         = 500;
 
 	const STATUS_SUCCESS = 'success';
 	const STATUS_FAILURE = 'failure';
@@ -251,6 +252,9 @@ class AI_Site_Connector_Audit_Log {
 		// Schema v3 (Dec 2026): app_password_uuid, the Application Password
 		// that made the request, so one of a user's N credentials can be
 		// told apart from the others (SEC-30).
+		// Schema v4 (Dec 2026): request_id, the correlation ID of the REST /
+		// MCP request that wrote the row, also sent to the client as the
+		// X-Request-Id header (R5UX-10).
 		$sql = "CREATE TABLE {$table} (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -268,6 +272,7 @@ class AI_Site_Connector_Audit_Log {
 			message TEXT NOT NULL,
 			summary TEXT NULL,
 			request_hash VARCHAR(64) NOT NULL DEFAULT '',
+			request_id VARCHAR(64) NOT NULL DEFAULT '',
 			meta LONGTEXT NULL,
 			PRIMARY KEY  (id),
 			KEY idx_action (action),
@@ -277,7 +282,8 @@ class AI_Site_Connector_Audit_Log {
 			KEY idx_app_password (app_password_uuid),
 			KEY idx_target (target_user_id),
 			KEY idx_target_obj (target_type, target_id),
-			KEY idx_created (created_at)
+			KEY idx_created (created_at),
+			KEY idx_request_id (request_id)
 		) {$charset_collate};";
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -317,7 +323,8 @@ class AI_Site_Connector_Audit_Log {
 	 * message }) and the v2 tool-attribution args ({ tool, target_type,
 	 * target_id, status, summary, request_hash, meta }). app_password_uuid
 	 * defaults to the Application Password that authenticated the current
-	 * request ('' for cookie, CLI and cron). Unknown args are
+	 * request ('' for cookie, CLI and cron). request_id defaults to the
+	 * current REST / MCP request's correlation ID. Unknown args are
 	 * silently ignored — forward-compatible callers can pass extra keys
 	 * without checking the running plugin version.
 	 *
@@ -344,6 +351,7 @@ class AI_Site_Connector_Audit_Log {
 				'status'            => '',
 				'summary'           => '',
 				'request_hash'      => '',
+				'request_id'        => null,
 				'meta'              => null,
 			)
 		);
@@ -383,6 +391,12 @@ class AI_Site_Connector_Audit_Log {
 			$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
 		}
 
+		$request_id = $args['request_id'];
+		if ( null === $request_id ) {
+			$request_id = class_exists( 'AI_Site_Connector_Request_Id' ) ? AI_Site_Connector_Request_Id::for_audit() : '';
+		}
+		$request_id = self::sanitize_request_id( $request_id );
+
 		$meta = $args['meta'];
 		if ( null !== $meta && ! is_string( $meta ) ) {
 			$encoded = wp_json_encode( $meta );
@@ -412,9 +426,10 @@ class AI_Site_Connector_Audit_Log {
 				'message'           => wp_kses_post( (string) $args['message'] ),
 				'summary'           => wp_kses_post( (string) $args['summary'] ),
 				'request_hash'      => substr( preg_replace( '/[^a-f0-9]/i', '', (string) $args['request_hash'] ), 0, 64 ),
+				'request_id'        => $request_id,
 				'meta'              => $meta,
 			),
-			array( '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 		$row_id = (int) $wpdb->insert_id;
 		if ( $row_id > 0 ) {
@@ -440,6 +455,18 @@ class AI_Site_Connector_Audit_Log {
 	public static function sanitize_uuid( $uuid ) {
 		$uuid = strtolower( is_scalar( $uuid ) ? (string) $uuid : '' );
 		return 1 === preg_match( '/^[a-f0-9-]{1,36}$/', $uuid ) ? $uuid : '';
+	}
+
+	/**
+	 * A request correlation ID as stored: the AI_Site_Connector_Request_Id
+	 * shape (8-64 of letters, digits, dot, underscore, colon, dash), else ''.
+	 *
+	 * @param mixed $request_id ID.
+	 * @return string
+	 */
+	public static function sanitize_request_id( $request_id ) {
+		$request_id = is_scalar( $request_id ) ? (string) $request_id : '';
+		return 1 === preg_match( '/^[A-Za-z0-9][A-Za-z0-9._:\-]{7,63}$/', $request_id ) ? $request_id : '';
 	}
 
 	/**
@@ -542,9 +569,9 @@ class AI_Site_Connector_Audit_Log {
 	/**
 	 * Build the WHERE clause + prepared-statement values shared by recent()
 	 * and count(). Supports filters: action, tool, status, actor_user_id,
-	 * app_password_uuid,
+	 * app_password_uuid, request_id,
 	 * since (Y-m-d or Y-m-d H:i:s UTC), until (same), search (LIKE on
-	 * message+summary+tool+action).
+	 * message+summary+tool+action, or an exact request_id).
 	 *
 	 * @return array{0:string, 1:array}
 	 */
@@ -571,6 +598,10 @@ class AI_Site_Connector_Audit_Log {
 			$where[]   = 'app_password_uuid = %s';
 			$prepare[] = self::sanitize_uuid( $filters['app_password_uuid'] );
 		}
+		if ( ! empty( $filters['request_id'] ) ) {
+			$where[]   = 'request_id = %s';
+			$prepare[] = self::sanitize_request_id( $filters['request_id'] );
+		}
 		if ( ! empty( $filters['since'] ) ) {
 			$where[]   = 'created_at >= %s';
 			$prepare[] = (string) $filters['since'];
@@ -584,11 +615,12 @@ class AI_Site_Connector_Audit_Log {
 			if ( '' !== $like_raw ) {
 				global $wpdb;
 				$like      = '%' . $wpdb->esc_like( $like_raw ) . '%';
-				$where[]   = '(message LIKE %s OR summary LIKE %s OR tool LIKE %s OR action LIKE %s)';
+				$where[]   = '(message LIKE %s OR summary LIKE %s OR tool LIKE %s OR action LIKE %s OR request_id = %s)';
 				$prepare[] = $like;
 				$prepare[] = $like;
 				$prepare[] = $like;
 				$prepare[] = $like;
+				$prepare[] = $like_raw;
 			}
 		}
 		return array( implode( ' AND ', $where ), $prepare );
@@ -608,46 +640,95 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
-	 * CSV export of audit rows — streamed via admin_post handler.
+	 * CSV export of every audit row matching $filters, as a string. Built
+	 * through stream_csv() on a php://temp buffer (spills to disk past
+	 * 2 MB). The admin download streams straight to the client instead.
 	 *
-	 * @param array $filters See recent().
+	 * @param array $filters See recent(); offset is ignored.
 	 * @return string CSV bytes.
 	 */
 	public static function export_csv( $filters = array() ) {
-		$rows = self::recent( 500, $filters );
-		$fh   = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- In-memory CSV buffer, not a filesystem write.
+		$fh = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- In-memory CSV buffer, not a filesystem write.
 		if ( false === $fh ) {
 			return '';
 		}
-		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message', 'app_password_uuid' ), ',', '"', '' );
-		foreach ( $rows as $r ) {
-			fputcsv(
-				$fh,
-				array_map( array( __CLASS__, 'csv_cell' ), array(
-					$r->id,
-					$r->created_at,
-					$r->action,
-					$r->tool,
-					$r->status,
-					$r->actor_user_id,
-					$r->target_type,
-					$r->target_id,
-					$r->target_user_id,
-					$r->ip_hash,
-					$r->user_agent,
-					$r->summary,
-					$r->message,
-					isset( $r->app_password_uuid ) ? $r->app_password_uuid : '',
-				) ),
-				',',
-				'"',
-				''
-			);
-		}
+		self::stream_csv( $filters, $fh );
 		rewind( $fh );
 		$csv = stream_get_contents( $fh );
 		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes the php://temp buffer above.
 		return is_string( $csv ) ? $csv : '';
+	}
+
+	/**
+	 * Write the CSV header and every row matching $filters to $fh, newest
+	 * first, EXPORT_BATCH rows per query (keyset paging on id, so memory
+	 * stays bounded and rows logged during the export cannot shift pages).
+	 * There is no row cap: a compliance export must be complete (R5UX-02).
+	 *
+	 * @param array    $filters See recent(); offset is ignored.
+	 * @param resource $fh      Writable stream (php://output, php://temp).
+	 * @return int Rows written.
+	 */
+	public static function stream_csv( $filters, $fh ) {
+		global $wpdb;
+		$filters = (array) $filters;
+		unset( $filters['offset'] );
+		list( $where_sql, $base ) = self::build_filter_where( $filters );
+		$table = self::table_name();
+
+		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message', 'app_password_uuid', 'request_id' ), ',', '"', '' );
+		$written   = 0;
+		$before_id = 0;
+		do {
+			$prepare = $base;
+			$keyset  = '';
+			if ( $before_id > 0 ) {
+				$keyset    = ' AND id < %d';
+				$prepare[] = $before_id;
+			}
+			$prepare[] = self::EXPORT_BATCH;
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is self::table_name(); $where_sql holds only fixed placeholder clauses.
+			$sql = "SELECT * FROM {$table} WHERE {$where_sql}{$keyset} ORDER BY id DESC LIMIT %d";
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Prepared here; export reads live rows.
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql, $prepare ) );
+			$rows = is_array( $rows ) ? $rows : array();
+			foreach ( $rows as $r ) {
+				fputcsv( $fh, self::csv_row( $r ), ',', '"', '' );
+				$before_id = (int) $r->id;
+				++$written;
+			}
+			fflush( $fh );
+		} while ( count( $rows ) === self::EXPORT_BATCH && $before_id > 0 );
+		return $written;
+	}
+
+	/**
+	 * One audit row as CSV cells, formula-neutralized.
+	 *
+	 * @param object $r Table row.
+	 * @return string[]
+	 */
+	private static function csv_row( $r ) {
+		return array_map(
+			array( __CLASS__, 'csv_cell' ),
+			array(
+				$r->id,
+				$r->created_at,
+				$r->action,
+				$r->tool,
+				$r->status,
+				$r->actor_user_id,
+				$r->target_type,
+				$r->target_id,
+				$r->target_user_id,
+				$r->ip_hash,
+				$r->user_agent,
+				$r->summary,
+				$r->message,
+				isset( $r->app_password_uuid ) ? $r->app_password_uuid : '',
+				isset( $r->request_id ) ? $r->request_id : '',
+			)
+		);
 	}
 
 	/** Neutralize spreadsheet formulas, including whitespace-prefixed input. */
@@ -923,6 +1004,7 @@ class AI_Site_Connector_Audit_Log {
 			'target_user_id' => (int) $row->target_user_id,
 			'summary'        => (string) $row->summary,
 			'message'        => (string) $row->message,
+			'request_id'     => isset( $row->request_id ) ? (string) $row->request_id : '',
 			'meta'           => $meta,
 		);
 	}

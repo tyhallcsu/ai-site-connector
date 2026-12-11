@@ -523,7 +523,12 @@ class AI_Site_Connector_MCP_Server {
 			return null;
 		}
 		$routes = array();
-		foreach ( self::post_type_routes() as $route ) {
+		// The write proxies only ever write public types (R5SEC-01), so only
+		// those routes count; a scope on, say, /wp/v2/media must not make
+		// wp_create_post look allowed when every call would be refused.
+		$writes     = in_array( $name, array( 'wp_create_post', 'wp_update_post' ), true );
+		$candidates = $writes ? self::writable_post_type_routes() : self::post_type_routes();
+		foreach ( $candidates as $route ) {
 			$routes[] = $route . $suffix[ $name ];
 		}
 		if ( ! $routes ) {
@@ -548,6 +553,23 @@ class AI_Site_Connector_MCP_Server {
 		foreach ( array_keys( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) ) as $pt ) {
 			try {
 				$routes[] = self::post_type_route( (string) $pt );
+			} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+				continue;
+			}
+		}
+		return $routes;
+	}
+
+	/**
+	 * Collection routes of every post type the write proxies may write.
+	 *
+	 * @return string[]
+	 */
+	private static function writable_post_type_routes() {
+		$routes = array();
+		foreach ( self::writable_post_types() as $pt ) {
+			try {
+				$routes[] = self::writable_post_type_route( (string) $pt );
 			} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 				continue;
 			}

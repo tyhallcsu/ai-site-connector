@@ -10,7 +10,13 @@
  * in short-lived transients otherwise.
  *
  * Two buckets apply to authenticated requests in this plugin's REST
- * namespace (MCP included, /health excluded):
+ * namespace (MCP included, /health excluded). Requests that an AI
+ * credential (Permissions::is_ai_credential(): a plugin-minted Application
+ * Password or one owned by an AI Site Operator) sends to any other route,
+ * such as core /wp/v2/* or /batch/v1, count against the same request
+ * bucket; a /batch/v1 call counts once per sub-request (R5SEC-03). Other
+ * traffic outside the namespace (cookie sessions, ordinary Application
+ * Passwords) is never counted.
  *
  *  - requests: every top-level request (default 120 per minute);
  *  - expensive: routes flagged `expensive` in the tools catalog (they
@@ -73,7 +79,7 @@ class AI_Site_Connector_Rate_Limiter {
 		 * bucket off.
 		 *
 		 * @param array $limits {
-		 *     @type int      $requests_per_minute  Plugin REST/MCP requests per minute.
+		 *     @type int      $requests_per_minute  Plugin REST/MCP requests (and AI-credential core REST requests) per minute.
 		 *     @type int      $expensive_per_minute Calls to expensive_routes per minute.
 		 *     @type string[] $expensive_routes     Route paths (no /wp-json prefix).
 		 * }
@@ -132,19 +138,21 @@ class AI_Site_Connector_Rate_Limiter {
 	 *
 	 * @param string $key    Counter identity (hashed).
 	 * @param int    $window Window length in seconds.
+	 * @param int    $amount How much to add (at least 1).
 	 * @return int
 	 */
-	public static function hit( $key, $window = self::WINDOW ) {
+	public static function hit( $key, $window = self::WINDOW, $amount = 1 ) {
 		$window = max( 1, (int) $window );
+		$amount = max( 1, (int) $amount );
 		$name   = 'asc_rl_' . md5( (string) $key ) . '_' . (int) floor( time() / $window );
 		if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
 			wp_cache_add( $name, 0, self::CACHE_GROUP, $window * 2 );
-			$count = wp_cache_incr( $name, 1, self::CACHE_GROUP );
+			$count = wp_cache_incr( $name, $amount, self::CACHE_GROUP );
 			if ( false !== $count ) {
 				return (int) $count;
 			}
 		}
-		$count = (int) get_transient( $name ) + 1;
+		$count = (int) get_transient( $name ) + $amount;
 		set_transient( $name, $count, $window * 2 );
 		return $count;
 	}
@@ -187,7 +195,11 @@ class AI_Site_Connector_Rate_Limiter {
 		}
 		$route  = strtolower( untrailingslashit( (string) $request->get_route() ) );
 		$prefix = '/' . strtolower( AI_SITE_CONNECTOR_REST_NAMESPACE );
-		if ( 0 !== strpos( $route . '/', $prefix . '/' ) || $route === $prefix . '/health' ) {
+		$ours   = 0 === strpos( $route . '/', $prefix . '/' );
+		if ( $route === $prefix . '/health' ) {
+			return $result;
+		}
+		if ( ! $ours && ( self::$counted || ! self::is_ai_request() ) ) {
 			return $result;
 		}
 		if ( ! self::enabled() ) {
@@ -201,7 +213,7 @@ class AI_Site_Connector_Rate_Limiter {
 
 		if ( ! self::$counted && $limits['requests_per_minute'] > 0 ) {
 			self::$counted = true;
-			$count         = self::hit( 'req|' . $who );
+			$count         = self::hit( 'req|' . $who, self::WINDOW, $ours ? 1 : self::request_weight( $route, $request ) );
 			if ( $count > $limits['requests_per_minute'] ) {
 				return self::refuse( 'requests', $limits['requests_per_minute'], $count, $route, $who );
 			}
@@ -214,6 +226,39 @@ class AI_Site_Connector_Rate_Limiter {
 			}
 		}
 		return $result;
+	}
+
+	/**
+	 * Was this request authenticated by an AI credential's Application
+	 * Password? Cookie sessions and ordinary Application Passwords are not.
+	 *
+	 * @return bool
+	 */
+	private static function is_ai_request() {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
+			return false;
+		}
+		$user_id = get_current_user_id();
+		if ( ! $user_id || null === AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
+			return false;
+		}
+		return AI_Site_Connector_Permissions::is_ai_credential( $user_id, AI_Site_Connector_App_Password_Resolver::current_app_id() );
+	}
+
+	/**
+	 * Request-bucket cost of a request outside the plugin namespace: one,
+	 * or one per sub-request for core /batch/v1.
+	 *
+	 * @param string          $route   Lower-cased route.
+	 * @param WP_REST_Request $request Request.
+	 * @return int
+	 */
+	private static function request_weight( $route, $request ) {
+		if ( '/batch/v1' !== $route ) {
+			return 1;
+		}
+		$subs = $request->get_param( 'requests' );
+		return is_array( $subs ) ? max( 1, count( $subs ) ) : 1;
 	}
 
 	/**

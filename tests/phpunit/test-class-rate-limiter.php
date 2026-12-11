@@ -20,6 +20,7 @@ class RateLimiterTest extends TestCase {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-rate-limiter.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
 		\AI_Site_Connector_Rate_Limiter::reset_request_state();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		$this->store = array();
@@ -49,6 +50,7 @@ class RateLimiterTest extends TestCase {
 
 	protected function tearDown(): void {
 		\AI_Site_Connector_Rate_Limiter::reset_request_state();
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
 	}
 
@@ -175,5 +177,80 @@ class RateLimiterTest extends TestCase {
 		$second = $this->call( $ns . '/content/batch-update' );
 		$this->assertInstanceOf( \WP_Error::class, $second );
 		$this->assertSame( 'expensive', $second->get_error_data()['bucket'] );
+	}
+
+	/** Authenticate this PHP request with an Application Password. */
+	private function app_password( $app_id ): void {
+		WP_Mock::userFunction( 'get_userdata', array( 'return' => false ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid(
+			null,
+			array(
+				'uuid'   => 'TEST_FAKE_UUID',
+				'app_id' => $app_id,
+			)
+		);
+	}
+
+	/**
+	 * R5SEC-03: an AI credential's requests to core REST routes count
+	 * against the same request bucket as plugin routes.
+	 */
+	public function test_ai_credential_is_limited_on_core_routes(): void {
+		$this->limits( 2, 0 );
+		$this->app_password( \AI_Site_Connector_Permissions::PLUGIN_APP_ID );
+		$ns = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		$this->assertNull( $this->call( '/wp/v2/posts' ) );
+		$this->assertNull( $this->call( $ns . '/site-info' ) );
+		$res = $this->call( '/wp/v2/users/me' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 429, $res->get_error_data()['status'] );
+		$this->assertSame( 'requests', $res->get_error_data()['bucket'] );
+	}
+
+	/** R5SEC-03: a core /batch/v1 call costs one request per sub-request. */
+	public function test_ai_credential_batch_counts_each_sub_request(): void {
+		$this->limits( 4, 0 );
+		$this->app_password( \AI_Site_Connector_Permissions::PLUGIN_APP_ID );
+		$batch = function ( $n ) {
+			\AI_Site_Connector_Rate_Limiter::reset_request_state();
+			$req = new RateLimiterBatchRequest( 'POST', '/batch/v1' );
+			$req->params['requests'] = array_fill( 0, $n, array( 'path' => '/wp/v2/posts' ) );
+			return \AI_Site_Connector_Rate_Limiter::enforce( null, null, $req );
+		};
+		$this->assertNull( $batch( 3 ) );
+		$res = $batch( 2 );
+		$this->assertInstanceOf( \WP_Error::class, $res, '3 + 2 sub-requests exceed 4 per minute' );
+		$this->assertSame( 429, $res->get_error_data()['status'] );
+	}
+
+	/** Sub-requests a counted batch or MCP call dispatches are not counted again. */
+	public function test_ai_credential_inner_core_dispatch_counts_once(): void {
+		$this->limits( 1, 0 );
+		$this->app_password( \AI_Site_Connector_Permissions::PLUGIN_APP_ID );
+		\AI_Site_Connector_Rate_Limiter::reset_request_state();
+		$ns = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		$this->assertNull( \AI_Site_Connector_Rate_Limiter::enforce( null, null, new \WP_REST_Request( 'POST', $ns . '/mcp' ) ) );
+		$this->assertNull( \AI_Site_Connector_Rate_Limiter::enforce( null, null, new \WP_REST_Request( 'POST', '/wp/v2/posts' ) ) );
+		$this->assertNull( \AI_Site_Connector_Rate_Limiter::enforce( null, null, new \WP_REST_Request( 'POST', '/wp/v2/pages' ) ) );
+	}
+
+	/** Ordinary Application Passwords on core routes stay unlimited. */
+	public function test_non_ai_app_password_is_not_counted_on_core_routes(): void {
+		$this->limits( 1, 0 );
+		$this->app_password( 'TEST_FAKE_OTHER_APP' );
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->assertNull( $this->call( '/wp/v2/posts' ) );
+		}
+		$this->assertSame( array(), $this->store );
+	}
+}
+
+/** WP_REST_Request stub with get_param() for /batch/v1 bodies. */
+class RateLimiterBatchRequest extends \WP_REST_Request {
+	/** @var array */
+	public $params = array();
+
+	public function get_param( $key ) {
+		return isset( $this->params[ $key ] ) ? $this->params[ $key ] : null;
 	}
 }

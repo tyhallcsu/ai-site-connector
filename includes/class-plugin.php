@@ -94,6 +94,7 @@ class AI_Site_Connector_Plugin {
 			'generate-password' => 'generate_password',
 			'revoke-password'   => 'revoke_password',
 			'rotate-password'   => 'rotate_password',
+			'refresh-mcp-preset' => 'refresh_mcp_preset',
 			'mcp-self-test'     => 'mcp_self_test',
 			'routes'            => 'routes',
 			'page-builder'      => 'page_builder',

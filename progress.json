@@ -1,7 +1,7 @@
 {
   "headline": "AI Site Connector: rounds 4-5 (follow-ups after v0.17.0)",
   "updated": "2026-12-10 08:51 MST",
-  "state": "Round 4: #253 (WP 7.2 hotfix), #247, #248, #249, #252 merged; #250, #251 landing. Round 5 started: 4 lanes + 3 read-only reviews.",
+  "state": "Round 6: top 10 round-5 findings in 5 lanes (tools, proxyscope, errors, auditsec, adminux). #259 CI hotfix landing; then #251, #255-#258.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -141,7 +141,7 @@
       "value": 5,
       "evidence": "includes/class-rest-controller.php:1443-1471 tool_access() checks only route permission_callback + tool perms; scope gate lives only in maybe_enforce_app_password_extras :141-155 (require_route_scope/require_core_switches); class-rest-read.php:265 tool_permissions uses can() only",
       "why": "A scoped credential is shown out-of-scope tools as allowed, which contradicts the initialize instructions (class-mcp-server.php:421), and agents waste calls on rest_forbidden_scope errors.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 1,
       "score": 55,
@@ -157,7 +157,7 @@
       "value": 5,
       "evidence": "includes/class-mcp-server.php:1304-1332 and 1915-1933 (any show_in_rest type) and 784-797 (POST prefix scope on every REST post type route) vs includes/class-content-update.php:91-93,454 (public+show_in_rest only)",
       "why": "wp_create_post/wp_update_post (and the password itself, via the preset) can rewrite wp_template, wp_global_styles, wp_navigation, wp_font_family, wp_block and attachments with no dry run or snapshot. The guarded tool refuses all of those types.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 2,
       "score": 55,
@@ -173,7 +173,7 @@
       "value": 4,
       "evidence": "includes/class-rest-controller.php:1481-1499 route_permitted() calls Params::rest_routes(rest_get_server()) (class-params.php:78, re-runs rest_endpoints filter) and preg_matches every route; invoked per tool from class-mcp-server.php:455 and per resource :867",
       "why": "On WooCommerce or large sites (400+ routes, about 50 tools) every tools/list and resources/list rebuilds the route map about 50 times. Memoize routes and the per-request access results.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 3,
       "score": 49,
@@ -189,7 +189,7 @@
       "value": 4,
       "evidence": "includes/rest/class-rest-read.php:115 uses tool_permitted() (no route-cap check, no dry_run_only/reason) while MCP uses tool_access() (class-mcp-server.php:472-477)",
       "why": "REST clients see allowed=true for admin-only tools that MCP marks UNAVAILABLE (wp_cap). Return the same {allowed, reason, dry_run_only} on both surfaces.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 4,
       "score": 39,
@@ -205,7 +205,7 @@
       "value": 4,
       "evidence": "includes/mcp/class-mcp-list-changed.php:45-62 hashes only permissions options + user caps; tool set changes with Integrations::acf_active()/woocommerce_active() (class-extension-tools.php:36-41) and app-password scopes",
       "why": "Clients never get notifications/tools/list_changed when a tool appears or disappears for these reasons, so they keep calling stale tools.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 5,
       "score": 39,
@@ -221,7 +221,7 @@
       "value": 4,
       "evidence": "includes/class-errors.php:14-128 lacks asc_unknown_tool, asc_menu_not_found, asc_site_not_found, asc_mcp_origin_forbidden, asc_mcp_method_not_allowed, asc_plan_changed, asc_plan_token_required, asc_block_*, asc_invalid_block_path, asc_redirect_* (12), asc_idempotency_*, asc_woocommerce_inactive, asc_acf_inactive, asc_trash_disabled, asc_upload_too_large ...",
       "why": "The canonical_code vocabulary and OpenAPI x-error-code-aliases are incomplete for the newest tools. Add the aliases and a test that every asc_ literal in includes/ is in ALIASES.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 6,
       "score": 39,
@@ -237,7 +237,7 @@
       "value": 4,
       "evidence": "includes/class-audit-log.php:785-803 (public_row returns decoded meta as-is); includes/class-mcp-server.php:1083-1088 (mcp_tool_failed meta.detail/where)",
       "why": "SEC2-16 kept exception text away from clients, but /diagnostics/audit-log hands it (plus other credentials' uuids and ip_hash) back to any admin AI credential that has view_diagnostics. Allow only listed meta keys and redact the rest.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 7,
       "score": 39,
@@ -253,7 +253,7 @@
       "value": 4,
       "evidence": "includes/class-rate-limiter.php:62-68 lists only 5 routes; /content/batch-update (50 dry runs plus diffs), /content/search-replace, /media/audit, /export/content-inventory, /media/sideload are absent",
       "why": "The heaviest new endpoints only count against the 120/min bucket. Drive this from a catalog 'expensive' flag so new routes can't drift out of it.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 8,
       "score": 39,
@@ -269,7 +269,7 @@
       "value": 4,
       "evidence": "includes/admin/class-admin-diagnostics.php:64 is the only apply_filters; unfiltered generate() at class-admin-diagnostics.php:20,42, rest/class-rest-diagnostics.php:207, class-wp-cli.php:2209",
       "why": "A site that adds redactions through the documented filter still exposes those values to AI agents over REST and on the Preview JSON panel.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 9,
       "score": 39,
@@ -285,7 +285,7 @@
       "value": 4,
       "evidence": "includes/admin/class-admin-connection.php:111 wp_get_current_user(), :250 Basic base64(<admin login>:APPLICATION_PASSWORD)",
       "why": "Agents (or users) pair the admin login with the AI user's password and get 401s, or are nudged toward admin credentials.",
-      "status": "proposed",
+      "status": "running",
       "round": 5,
       "rank": 10,
       "score": 39,
@@ -6253,7 +6253,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 5,
+  "round": 6,
   "roadmap": [
     {
       "id": "A1",
@@ -7100,25 +7100,27 @@
       "area": "CI / QA",
       "lane": "asc5-cirepro",
       "title": "Reproducible CI deps + weekly latest-deps canary",
-      "status": "running",
+      "status": "pr-open",
       "star": true,
-      "round": 5
+      "round": 5,
+      "pr": 255
     },
     {
       "id": "R5-05",
       "area": "Dev site",
       "lane": "asc5-devsite",
       "title": "Dev-site image to wordpress:7.2",
-      "status": "running",
+      "status": "pr-open",
       "star": true,
-      "round": 5
+      "round": 5,
+      "pr": 257
     },
     {
       "id": "R5-06",
       "area": "Review",
       "lane": "rv5-sec",
-      "title": "Security review for the next backlog (read-only)",
-      "status": "running",
+      "title": "Security review for the next backlog (read-only) (85 findings ingested)",
+      "status": "merged",
       "star": true,
       "round": 5
     },
@@ -7126,8 +7128,8 @@
       "id": "R5-07",
       "area": "Review",
       "lane": "rv5-api",
-      "title": "MCP/REST/CLI API review (read-only)",
-      "status": "running",
+      "title": "MCP/REST/CLI API review (read-only) (85 findings ingested)",
+      "status": "merged",
       "star": true,
       "round": 5
     },
@@ -7135,8 +7137,8 @@
       "id": "R5-08",
       "area": "Review",
       "lane": "rv5-ux",
-      "title": "Admin/UX + ops review (read-only)",
-      "status": "running",
+      "title": "Admin/UX + ops review (read-only) (85 findings ingested)",
+      "status": "merged",
       "star": true,
       "round": 5
     },
@@ -7145,18 +7147,20 @@
       "area": "Release",
       "lane": "asc5-zip",
       "title": "Trim the release ZIP back toward 512 KiB",
-      "status": "running",
+      "status": "pr-open",
       "star": true,
-      "round": 5
+      "round": 5,
+      "pr": 256
     },
     {
       "id": "R5-10",
       "area": "CI / QA",
       "lane": "asc5-debt",
       "title": "Pay down Plugin Check + PHPStan baseline debt",
-      "status": "running",
+      "status": "pr-open",
       "star": true,
-      "round": 5
+      "round": 5,
+      "pr": 258
     },
     {
       "id": "R5-11",
@@ -7175,6 +7179,106 @@
       "status": "queued",
       "star": false,
       "round": 5
+    },
+    {
+      "id": "R5API-01",
+      "area": "MCP / API",
+      "lane": "asc6-tools",
+      "title": "tools/list & whoami ignore per-password route scopes and core switches",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5API-02",
+      "area": "MCP / API",
+      "lane": "asc6-tools",
+      "title": "tools/list cost: get_routes()+regex over every route, per tool",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5API-03",
+      "area": "MCP / API",
+      "lane": "asc6-tools",
+      "title": "GET /tools 'allowed' disagrees with MCP tools/list access",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5API-04",
+      "area": "MCP / API",
+      "lane": "asc6-tools",
+      "title": "listChanged fingerprint misses scope edits and ACF/Woo activation",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5SEC-01",
+      "area": "Security",
+      "lane": "asc6-proxyscope",
+      "title": "MCP core write proxies and MCP preset reach templates/global-styles/fonts",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5API-05",
+      "area": "MCP / API",
+      "lane": "asc6-errors",
+      "title": "~40 emitted asc_* error codes have no canonical alias",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5SEC-02",
+      "area": "Security",
+      "lane": "asc6-auditsec",
+      "title": "Audit-log read tool returns raw meta, including exception detail and file:line",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5SEC-04",
+      "area": "Security",
+      "lane": "asc6-auditsec",
+      "title": "Expensive-route list is stale: batch, search-replace, audit, inventory missing",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5UX-01",
+      "area": "Admin UI",
+      "lane": "asc6-adminux",
+      "title": "Diagnostic report filter bypassed by REST, WP-CLI and the on-screen preview",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "R5UX-03",
+      "area": "Admin UI",
+      "lane": "asc6-adminux",
+      "title": "Connection tab agent prompt uses the admin's username, not the AI user's",
+      "status": "running",
+      "star": true,
+      "round": 6
+    },
+    {
+      "id": "HOTFIX-2604",
+      "area": "CI / QA",
+      "lane": "ci-mysqlclient",
+      "title": "Pin CI runners to ubuntu-24.04 (26.04 lacks default-mysql-client)",
+      "status": "pr-open",
+      "star": true,
+      "round": 6,
+      "pr": 259
     }
   ]
 }

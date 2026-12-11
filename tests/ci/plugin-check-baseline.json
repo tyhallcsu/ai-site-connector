@@ -56,7 +56,7 @@
       "code": "WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters",
       "message": "Setting `suppress_filters` to `true` is prohibited.",
       "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
+      "reason": "R5-10 consolidated the four keyset service queries' suppress_filters into AI_Site_Connector_Content_Inventory::id_query(). Deliberate: inventory, media audit, media manifest and link-scanner listings must not be reshaped by third-party query filters; the after_id keyset clause uses posts_pre_query, which still runs."
     },
     {
       "file": "includes/class-content-search-replace.php",
@@ -83,54 +83,6 @@
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {
-      "file": "includes/class-diagnostics.php",
-      "type": "ERROR",
-      "code": "WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters",
-      "message": "Setting `suppress_filters` to `true` is prohibited.",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-diagnostics.php",
-      "type": "WARNING",
-      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $columns used in $wpdb->get_results()\\n$columns used without escaping.",
-      "count": 2,
-      "reason": "Main #210 moved the redirect-table queries into redirects_table_page(); $table is $wpdb->prefix plus a literal table name and $columns is a literal column list, so the SQL is not user-controlled. Re-baselined from PR #209 CI run 47559994801."
-    },
-    {
-      "file": "includes/class-diagnostics.php",
-      "type": "WARNING",
-      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $table used in $wpdb->get_var()",
-      "count": 2,
-      "reason": "Main #210 moved the redirect-table queries into redirects_table_page(); $table is $wpdb->prefix plus a literal table name and $columns is a literal column list, so the SQL is not user-controlled. Re-baselined from PR #209 CI run 47559994801."
-    },
-    {
-      "file": "includes/class-export.php",
-      "type": "ERROR",
-      "code": "WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters",
-      "message": "Setting `suppress_filters` to `true` is prohibited.",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-link-scanner.php",
-      "type": "ERROR",
-      "code": "WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters",
-      "message": "Setting `suppress_filters` to `true` is prohibited.",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-media-audit.php",
-      "type": "ERROR",
-      "code": "WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters",
-      "message": "Setting `suppress_filters` to `true` is prohibited.",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
       "file": "includes/class-media-audit.php",
       "type": "WARNING",
       "code": "WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound",
@@ -149,26 +101,10 @@
     {
       "file": "includes/class-seo-abstraction.php",
       "type": "WARNING",
-      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $table used in $wpdb->get_row()\\n$table assigned unsafely at line <n>.",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-seo-abstraction.php",
-      "type": "WARNING",
       "code": "WordPress.DB.SlowDBQuery.slow_db_query_meta_key",
       "message": "Detected usage of meta_key, possible slow query.",
       "count": 3,
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review. PR #208 (FEAT-15) adds a third hit: the 'meta_key' array key of the twitter_use_og row in the would_write diff payload, which is response output, not a query argument."
-    },
-    {
-      "file": "uninstall.php",
-      "type": "WARNING",
-      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $ai_site_connector_table used in $wpdb->query()\\n$ai_site_connector_table assigned unsafely at line <n>.",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {
       "file": "uninstall.php",

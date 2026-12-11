@@ -283,6 +283,60 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
+	 * Update Application Passwords saved with an older "MCP (all tools)" preset.
+	 *
+	 * The preset expands to explicit route scopes when a password is saved,
+	 * so a password saved before a release that added MCP tools cannot call
+	 * them. This re-expands the preset on every password whose stored scopes
+	 * equal an older expansion of it exactly. Passwords whose scopes were
+	 * edited by hand, or that combine the preset with other scopes, are
+	 * never changed. Same action as the Credentials tab notice.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : List the passwords that would be updated without changing them.
+	 *
+	 * [--format=<format>]
+	 * : table|json|yaml|csv. Default: table.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *   wp ai-connector refresh-mcp-preset --dry-run --user=admin
+	 *   wp ai-connector refresh-mcp-preset --user=admin
+	 */
+	public function refresh_mcp_preset( $args, $assoc ) {
+		self::require_admin_context();
+		$format  = self::format( $assoc, array( 'table', 'json', 'yaml', 'csv' ) );
+		$dry_run = ! empty( $assoc['dry-run'] );
+		$rows    = AI_Site_Connector_Admin_App_Passwords::refresh_stale_mcp_preset_passwords( $dry_run );
+		if ( empty( $rows ) ) {
+			WP_CLI::success( 'No Application Password holds an older "MCP (all tools)" expansion. Nothing to update.' );
+			return;
+		}
+		$items = array();
+		foreach ( $rows as $row ) {
+			$user    = get_userdata( $row['user_id'] );
+			$items[] = array(
+				'user'          => $user ? $user->user_login : (string) $row['user_id'],
+				'uuid'          => $row['uuid'],
+				'saved_before'  => $row['release'],
+				'scopes_added'  => $row['missing'],
+			);
+		}
+		if ( 'json' === $format ) {
+			WP_CLI::line( (string) wp_json_encode( $items, JSON_PRETTY_PRINT ) );
+		} else {
+			\WP_CLI\Utils\format_items( $format, $items, array( 'user', 'uuid', 'saved_before', 'scopes_added' ) );
+		}
+		if ( $dry_run ) {
+			WP_CLI::success( sprintf( '%d Application Password(s) would be updated. Run again without --dry-run to update them.', count( $items ) ) );
+		} else {
+			WP_CLI::success( sprintf( 'Updated %d Application Password(s) to the current "MCP (all tools)" scopes.', count( $items ) ) );
+		}
+	}
+
+	/**
 	 * Run an end-to-end self-test of the plugin install.
 	 *
 	 * Exits 0 if every check passes, non-zero on any failure. Designed for use

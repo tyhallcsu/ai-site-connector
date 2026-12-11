@@ -159,6 +159,21 @@ class MCPServerTest extends TestCase {
 		return \AI_Site_Connector_MCP_Server::validate_arguments( $this->tools()[ $tool ]['inputSchema'], $args );
 	}
 
+	public function test_jsonrpc_errors_carry_the_request_id_once_started(): void {
+		\AI_Site_Connector_Request_Id::reset();
+		try {
+			$before = $this->request( 'completion/complete' )->get_data();
+			$this->assertArrayNotHasKey( 'data', $before['error'], 'no id outside a request' );
+
+			\AI_Site_Connector_Request_Id::start( 'mcp-trace-0099' );
+			$res = $this->request( 'completion/complete' )->get_data();
+			$this->assertSame( -32601, $res['error']['code'] );
+			$this->assertSame( 'mcp-trace-0099', $res['error']['data']['request_id'] );
+		} finally {
+			\AI_Site_Connector_Request_Id::reset();
+		}
+	}
+
 	public function test_unknown_tool_is_invalid_params_not_internal_error(): void {
 		$res = $this->request( 'tools/call', array( 'name' => 'wp_no_such_tool', 'arguments' => (object) array() ) )->get_data();
 		$this->assertSame( -32602, $res['error']['code'] );

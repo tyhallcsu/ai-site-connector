@@ -37,6 +37,7 @@
     "includes/class-params.php": 84.0,
     "includes/class-permissions.php": 40.0,
     "includes/class-rate-limiter.php": 84.0,
+    "includes/class-request-id.php": 70.0,
     "includes/class-rest-controller.php": 84.0,
     "includes/class-roles.php": 91.0,
     "includes/class-secret-box.php": 73.0,

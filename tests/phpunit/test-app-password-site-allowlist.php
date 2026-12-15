@@ -202,7 +202,7 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 	 * is exercised end to end on a real multisite by the review repro.
 	 */
 	public function test_site_guard_defers_to_the_connector_where_it_runs(): void {
-		require_once dirname( __DIR__, 2 ) . '/includes/site-guard.php';
+		require_once dirname( __DIR__, 2 ) . '/mu-plugin/site-guard.php';
 		$this->assertTrue( function_exists( 'ai_site_connector_site_guard_check' ) );
 		$error = new class() extends \WP_Error {
 			/** @var string[] */

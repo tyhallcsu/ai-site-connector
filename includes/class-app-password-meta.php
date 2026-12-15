@@ -225,7 +225,7 @@ class AI_Site_Connector_App_Password_Meta {
 	public static function site_guard_active() {
 		if ( null === self::$site_guard_active ) {
 			$path   = self::site_guard_path();
-			$source = __DIR__ . '/site-guard.php';
+			$source = dirname( __DIR__ ) . '/mu-plugin/site-guard.php';
 			self::$site_guard_active = '' !== $path && is_readable( $path ) && is_readable( $source )
 				&& md5_file( $path ) === md5_file( $source );
 		}
@@ -262,7 +262,7 @@ class AI_Site_Connector_App_Password_Meta {
 				// Copy to a non-.php name first, then rename: must-use plugins
 				// load on every request, so a half-written guard must never load.
 				$tmp = $path . '.tmp';
-				if ( @copy( __DIR__ . '/site-guard.php', $tmp ) && ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- Unwritable mu-plugins dir: fall back to wrapping.
+				if ( @copy( dirname( __DIR__ ) . '/mu-plugin/site-guard.php', $tmp ) && ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- Unwritable mu-plugins dir: fall back to wrapping.
 					wp_delete_file( $tmp );
 				}
 			}

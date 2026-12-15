@@ -826,13 +826,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 							<textarea id="ai_ip_allowlist" name="ai_ip_allowlist" rows="3" class="regular-text" placeholder="<?php echo esc_attr__( 'One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32', 'ai-site-connector' ); ?>"></textarea>
 							<p class="description"><?php esc_html_e( 'Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported.', 'ai-site-connector' ); ?></p>
 						</td></tr>
-					<?php if ( is_multisite() ) : ?>
+<?php if ( is_multisite() ) : ?>
 					<tr><th><label for="ai_site_allowlist"><?php esc_html_e( 'Sites (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="" class="regular-text" placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
 							<p class="description"><?php esc_html_e( 'Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site.', 'ai-site-connector' ); ?></p>
 						</td></tr>
-					<?php endif; ?>
+<?php endif; ?>
 					<tr><th><?php esc_html_e( 'REST scopes (optional)', 'ai-site-connector' ); ?></th>
 						<td>
 							<fieldset>

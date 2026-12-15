@@ -49,6 +49,8 @@ class AI_Site_Connector_App_Password_Meta {
 	private static $raw_core_read = false;
 	/** @var bool Inside our own core password meta write. */
 	private static $writing_core = false;
+	/** @var array<string,bool> Per-request needs_wrap() answers by allowlist. */
+	private static $wrap_cache = array();
 
 	/* ---------------------------------------------------------------------
 	 * Public API.
@@ -74,6 +76,11 @@ class AI_Site_Connector_App_Password_Meta {
 		add_filter( 'get_user_metadata', array( __CLASS__, 'filter_get_core_passwords' ), 10, 4 );
 		add_filter( 'update_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
 		add_filter( 'add_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
+		// Where the connector runs decides which hashes are wrapped (D2).
+		add_action( 'activated_plugin', array( __CLASS__, 'schedule_resync_all' ) );
+		add_action( 'deactivated_plugin', array( __CLASS__, 'schedule_resync_all' ) );
+		add_action( 'wp_initialize_site', array( __CLASS__, 'schedule_resync_all' ) );
+		add_action( 'wp_uninitialize_site', array( __CLASS__, 'schedule_resync_all' ) );
 	}
 
 	/**
@@ -143,8 +150,9 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Wrap the hash of each password that has a site allowlist (multisite
-	 * only); unwrap the rest.
+	 * Wrap the hash of each site-limited password that core alone would
+	 * otherwise accept on a site outside its allowlist (multisite only);
+	 * unwrap the rest.
 	 *
 	 * @param int   $user_id Owner.
 	 * @param array $records Core password records.
@@ -159,11 +167,93 @@ class AI_Site_Connector_App_Password_Meta {
 			if ( ! is_array( $item ) || empty( $item['uuid'] ) || ! isset( $item['password'] ) || ! is_string( $item['password'] ) ) {
 				continue;
 			}
-			if ( array() !== self::get_site_allowlist( $user_id, (string) $item['uuid'] ) ) {
+			if ( self::needs_wrap( self::get_site_allowlist( $user_id, (string) $item['uuid'] ) ) ) {
 				$records[ $i ]['password'] = self::WRAP_PREFIX . $item['password'];
 			}
 		}
 		return $records;
+	}
+
+	/**
+	 * Whether a site-limited hash must be wrapped (D1, D2): only when some
+	 * site outside the allowlist does not run the connector, so core alone
+	 * would accept the password there. When every such site is allowlisted
+	 * (or the connector is network-active), the hash stays verifiable by
+	 * core, so allowlisted sites without the connector keep working, and
+	 * the connector enforces the allowlist everywhere else.
+	 *
+	 * @param int[] $allowlist Site allowlist (empty: no limit).
+	 * @return bool
+	 */
+	private static function needs_wrap( array $allowlist ) {
+		if ( array() === $allowlist ) {
+			return false;
+		}
+		$allowlist = array_values( array_unique( array_map( 'intval', $allowlist ) ) );
+		sort( $allowlist );
+		$key = implode( ',', $allowlist );
+		if ( isset( self::$wrap_cache[ $key ] ) ) {
+			return self::$wrap_cache[ $key ];
+		}
+		$basename = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
+		$network  = (array) get_site_option( 'active_sitewide_plugins', array() );
+		$wrap     = false;
+		if ( ! isset( $network[ $basename ] ) ) {
+			// Bounded batches: never load the whole network into memory.
+			$offset = 0;
+			do {
+				$ids = get_sites(
+					array(
+						'fields'       => 'ids',
+						'number'       => 100,
+						'offset'       => $offset,
+						'site__not_in' => $allowlist,
+						'orderby'      => 'id',
+						'order'        => 'ASC',
+					)
+				);
+				foreach ( $ids as $blog_id ) {
+					if ( ! in_array( $basename, (array) get_blog_option( (int) $blog_id, 'active_plugins', array() ), true ) ) {
+						$wrap = true;
+						break 2;
+					}
+				}
+				$offset += 100;
+			} while ( 100 === count( $ids ) );
+		}
+		self::$wrap_cache[ $key ] = $wrap;
+		return $wrap;
+	}
+
+	/**
+	 * Re-store the core password records of every user with a site-limited
+	 * password, so the wrapping follows changes to where the connector runs
+	 * (activation, deactivation, new sites). Runs at shutdown, after core
+	 * has stored the new active plugin lists.
+	 *
+	 * @return void
+	 */
+	public static function schedule_resync_all() {
+		if ( function_exists( 'is_multisite' ) && is_multisite() && false === has_action( 'shutdown', array( __CLASS__, 'resync_all' ) ) ) {
+			add_action( 'shutdown', array( __CLASS__, 'resync_all' ) );
+		}
+	}
+
+	/**
+	 * Re-apply the wrapping for every user with a site-limited password.
+	 *
+	 * @return void
+	 */
+	public static function resync_all() {
+		self::$wrap_cache = array();
+		foreach ( self::all_users_with_extras() as $user_id ) {
+			foreach ( self::all_for_user( $user_id ) as $extras ) {
+				if ( ! empty( $extras['blog_ids'] ) ) {
+					self::sync_core_password_wrapping( $user_id );
+					break;
+				}
+			}
+		}
 	}
 
 	/**

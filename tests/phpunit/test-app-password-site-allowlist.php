@@ -23,6 +23,11 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
 		$GLOBALS['asc_ut_user_meta'] = array();
 		\AI_Site_Connector_Audit_Log::$recorded = array();
+		$cache = new \ReflectionProperty( \AI_Site_Connector_App_Password_Meta::class, 'wrap_cache' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$cache->setAccessible( true );
+		}
+		$cache->setValue( null, array() );
 	}
 
 	protected function tearDown(): void {
@@ -107,6 +112,10 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 	public function test_site_limited_hash_is_wrapped_on_save(): void {
 		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( 1 ) ) );
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
+		// Blog 2 is outside the allowlist and does not run the connector.
+		WP_Mock::userFunction( 'get_site_option', array( 'return' => array() ) );
+		WP_Mock::userFunction( 'get_sites', array( 'return' => array( 2 ) ) );
+		WP_Mock::userFunction( 'get_blog_option', array( 'return' => array() ) );
 		WP_Mock::userFunction( 'current_filter', array( 'return' => 'update_user_metadata' ) );
 		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
 		$stored = null;
@@ -131,6 +140,45 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 		// Other meta keys and short-circuited writes are left alone.
 		$this->assertNull( \AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( null, self::USER, 'other', $records, '' ) );
 		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( false, self::USER, '_application_passwords', $records, '' ) );
+	}
+
+	/**
+	 * D2: when every site outside the allowlist runs the connector (or it is
+	 * network-active), the hash is stored verifiable by core so allowlisted
+	 * sites without the connector still accept the password.
+	 *
+	 * @dataProvider provide_no_wrap_networks
+	 */
+	public function test_site_limited_hash_not_wrapped_when_core_cannot_bypass( array $sitewide, array $outside, array $active ): void {
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( 1, 2 ) ) );
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_site_option', array( 'return' => $sitewide ) );
+		WP_Mock::userFunction( 'get_sites', array( 'return' => $outside ) );
+		WP_Mock::userFunction( 'get_blog_option', array( 'return' => $active ) );
+		WP_Mock::userFunction( 'current_filter', array( 'return' => 'update_user_metadata' ) );
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		$stored = null;
+		WP_Mock::userFunction(
+			'update_metadata',
+			array(
+				'return' => static function ( $type, $id, $key, $value ) use ( &$stored ) {
+					$stored = $value;
+					return true;
+				},
+			)
+		);
+		$records = array( array( 'uuid' => self::UUID, 'password' => '$generic$abc' ) );
+		\AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( null, self::USER, '_application_passwords', $records, '' );
+		$this->assertSame( '$generic$abc', $stored[0]['password'] );
+	}
+
+	public function provide_no_wrap_networks(): array {
+		$base = 'ai-site-connector/ai-site-connector.php';
+		return array(
+			'every site allowlisted'           => array( array(), array(), array() ),
+			'outside sites run the connector'  => array( array(), array( 3 ), array( $base ) ),
+			'connector network-active'         => array( array( $base => 1 ), array( 3 ), array() ),
+		);
 	}
 
 	public function test_wrapped_hash_is_unwrapped_where_the_connector_runs(): void {

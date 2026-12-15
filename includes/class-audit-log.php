@@ -569,7 +569,7 @@ class AI_Site_Connector_Audit_Log {
 	/**
 	 * Build the WHERE clause + prepared-statement values shared by recent()
 	 * and count(). Supports filters: action, tool, status, actor_user_id,
-	 * app_password_uuid, request_id,
+	 * app_password_uuid, request_id, before_id (keyset paging: id < N),
 	 * since (Y-m-d or Y-m-d H:i:s UTC), until (same), search (LIKE on
 	 * message+summary+tool+action, or an exact request_id).
 	 *
@@ -601,6 +601,10 @@ class AI_Site_Connector_Audit_Log {
 		if ( ! empty( $filters['request_id'] ) ) {
 			$where[]   = 'request_id = %s';
 			$prepare[] = self::sanitize_request_id( $filters['request_id'] );
+		}
+		if ( ! empty( $filters['before_id'] ) ) {
+			$where[]   = 'id < %d';
+			$prepare[] = (int) $filters['before_id'];
 		}
 		if ( ! empty( $filters['since'] ) ) {
 			$where[]   = 'created_at >= %s';
@@ -670,27 +674,22 @@ class AI_Site_Connector_Audit_Log {
 	 * @return int Rows written.
 	 */
 	public static function stream_csv( $filters, $fh ) {
-		global $wpdb;
 		$filters = (array) $filters;
 		unset( $filters['offset'] );
-		list( $where_sql, $base ) = self::build_filter_where( $filters );
-		$table = self::table_name();
 
 		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message', 'app_password_uuid', 'request_id' ), ',', '"', '' );
 		$written   = 0;
 		$before_id = 0;
 		do {
-			$prepare = $base;
-			$keyset  = '';
+			// Keyset pagination through recent(): each batch reads ids below
+			// the last row written, so no page is skipped or repeated while
+			// new rows arrive.
+			$batch = $filters;
+			unset( $batch['before_id'] );
 			if ( $before_id > 0 ) {
-				$keyset    = ' AND id < %d';
-				$prepare[] = $before_id;
+				$batch['before_id'] = $before_id;
 			}
-			$prepare[] = self::EXPORT_BATCH;
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is self::table_name(); $where_sql holds only fixed placeholder clauses.
-			$sql = "SELECT * FROM {$table} WHERE {$where_sql}{$keyset} ORDER BY id DESC LIMIT %d";
-			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Prepared here; export reads live rows.
-			$rows = $wpdb->get_results( $wpdb->prepare( $sql, $prepare ) );
+			$rows = self::recent( self::EXPORT_BATCH, $batch );
 			$rows = is_array( $rows ) ? $rows : array();
 			foreach ( $rows as $r ) {
 				fputcsv( $fh, self::csv_row( $r ), ',', '"', '' );

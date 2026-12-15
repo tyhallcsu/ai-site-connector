@@ -329,3 +329,64 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp site structure: wp_list_comments primes posts and skips per-row comment-page queries (R5API-06)',
+	function () {
+		global $wpdb;
+		$posts    = array( asc_it_post(), asc_it_post() );
+		$comments = array();
+		foreach ( $posts as $post ) {
+			for ( $i = 0; $i < 2; $i++ ) {
+				$comments[] = wp_insert_comment(
+					array(
+						'comment_post_ID'  => $post,
+						'comment_author'   => 'ASC IT Commenter',
+						'comment_content'  => 'asc-it-r5api06 comment ' . $i,
+						'comment_approved' => 1,
+					)
+				);
+			}
+		}
+		$count_rows = function ( $per_page ) use ( $wpdb ) {
+			$queries = 0;
+			$watch   = function ( $sql ) use ( &$queries, $wpdb ) {
+				if ( false !== strpos( $sql, $wpdb->comments ) || false !== strpos( $sql, $wpdb->posts ) ) {
+					++$queries;
+				}
+				return $sql;
+			};
+			wp_cache_flush();
+			add_filter( 'query', $watch );
+			try {
+				$res = asc_it_mcp_call( 'wp_list_comments', array( 'status' => 'approve', 'search' => 'asc-it-r5api06', 'per_page' => $per_page ) );
+			} finally {
+				remove_filter( 'query', $watch );
+			}
+			asc_assert( ! $res['is_error'], 'wp_list_comments: ' . wp_json_encode( $res ) );
+			return array( $queries, $res['data'] );
+		};
+		$page_comments = get_option( 'page_comments' );
+		$per_page_opt  = get_option( 'comments_per_page' );
+		update_option( 'page_comments', 1 );
+		update_option( 'comments_per_page', 1 );
+		try {
+			list( $one ) = $count_rows( 1 );
+			list( $four, $items ) = $count_rows( 4 );
+			asc_assert_same( 4, count( $items ), 'four comments listed' );
+			asc_assert( $four - $one <= 1, sprintf( 'comment/post queries grow with rows: %d for 1 row, %d for 4', $one, $four ) );
+			foreach ( $items as $item ) {
+				asc_assert_same( get_permalink( $item['post_id'] ) . '#comment-' . $item['id'], $item['link'], 'link without a comment-page lookup' );
+			}
+		} finally {
+			update_option( 'page_comments', $page_comments );
+			update_option( 'comments_per_page', $per_page_opt );
+			foreach ( $comments as $comment ) {
+				wp_delete_comment( $comment, true );
+			}
+			foreach ( $posts as $post ) {
+				wp_delete_post( $post, true );
+			}
+		}
+	}
+);

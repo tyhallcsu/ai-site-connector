@@ -112,67 +112,12 @@ set_site_transient(
 );
 
 /*
- * Flash fixtures: one per notice shape render_page() knows.
+ * Flash fixtures: one per notice shape render_page() knows. Shared with
+ * the axe gate (tests/a11y/asc-a11y-fixtures.php, R5UX-05) so both check
+ * the same post-action states.
  */
-$asc_pack = array(
-	'site_name'              => 'Snapshot site',
-	'site_url'               => home_url(),
-	'rest_api_base'          => trailingslashit( rest_url() ),
-	'mcp_endpoint'           => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ),
-	'auth_method'            => 'basic_auth_application_password',
-	'username'               => 'ai-snapshot',
-	'application_password'   => 'TEST FAKE PASS WORD XXXX YYYY',
-	'app_password_uuid'      => $asc_uuid,
-	'app_password_name'      => 'Snapshot agent',
-	'test_endpoint'          => trailingslashit( rest_url() ) . 'wp/v2/users/me',
-	'plugin_health_endpoint' => trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE . '/health',
-	'site_host'              => 'example.test',
-	'generated_at'           => '2026-01-01T00:00:00+00:00',
-	'notes'                  => 'Snapshot fixture.',
-);
-$asc_flashes = array(
-	'success'      => array( 'Saved.', 'success', array() ),
-	'warning'      => array( 'Careful.', 'warning', array() ),
-	'info'         => array( 'For your information.', 'info', array() ),
-	'error'        => array( 'Something failed.', 'error', array() ),
-	'pack'         => array(
-		'Application Password generated.',
-		'success',
-		array(
-			'connection_pack' => $asc_pack,
-			'preflight'       => array(
-				'status' => 'fail',
-				'code'   => 401,
-				'hint'   => 'Snapshot preflight hint.',
-			),
-			'download_url'    => home_url( '/?asc_pack=TEST_FAKE_TOKEN' ),
-			'download_ttl'    => 300,
-		),
-	),
-	'preflight-pass' => array(
-		'Rotated.',
-		'success',
-		array(
-			'preflight' => array(
-				'status' => 'pass',
-				'code'   => 200,
-				'hint'   => 'OK.',
-			),
-		),
-	),
-	'withheld'     => array( 'Generated.', 'success', array( 'secrets_withheld' => true ) ),
-	'cache-report' => array(
-		'Caches purged.',
-		'success',
-		array(
-			'cache_report' => array(
-				'purged'   => array( 'object' ),
-				'skipped'  => array( 'rocket', 'litespeed' ),
-				'warnings' => array( 'Snapshot warning one.', 'Snapshot warning two.' ),
-			),
-		),
-	),
-);
+require_once __DIR__ . '/flashes.php';
+$asc_flashes = asc_snapshot_flashes( $asc_uuid );
 
 /*
  * Screens: name => GET args (plus an optional flash key). Credentials

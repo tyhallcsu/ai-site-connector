@@ -4,14 +4,25 @@
  *
  * Signs in to a disposable WordPress site, opens each admin tab and runs
  * axe-core (WCAG 2.0/2.1 A and AA rules) on the plugin's own markup
- * (.ai-site-connector-wrap). Serious and critical violations fail the run;
- * everything found is written to the JSON report.
+ * (.ai-site-connector-wrap). Every WAI-ARIA tab strip on a page is then
+ * driven (each tab selected in turn, and a copy button pressed) and checked
+ * again, because axe skips hidden panels. Serious and critical violations
+ * fail the run; everything found is written to the JSON report.
+ *
+ * tests/runtime-smoke.sh (ASC_A11Y=1) runs php -S with several workers and
+ * installs tests/a11y/asc-a11y-fixtures.php, so tabs that make a loopback
+ * request to the site do not deadlock and nothing waits on GitHub (R5UX-04).
  *
  * Environment:
  *   ASC_A11Y_URL       Site URL, e.g. http://127.0.0.1:8765 (required)
  *   ASC_A11Y_USER      Administrator login (required)
  *   ASC_A11Y_PASSWORD  Its password (required; a disposable fixture value)
- *   ASC_A11Y_TABS      Comma-separated tab keys (default: the offline tabs)
+ *   ASC_A11Y_TABS      Comma-separated tab keys (default: every tab)
+ *   ASC_A11Y_STATES    Comma-separated post-action states (default: every flash
+ *                      fixture in tests/admin-snapshots/flashes.php; "none" skips
+ *                      them). Each is loaded with ?asc_a11y_flash=<key>, which the
+ *                      test-only mu-plugin tests/a11y/asc-a11y-fixtures.php turns
+ *                      into the notice a real action would leave (R5UX-05).
  *   ASC_A11Y_REPORT    JSON report path (default: ./a11y-report.json)
  *   ASC_A11Y_FAIL_ON   Comma-separated impacts that fail (default: serious,critical;
  *                      "none" reports without failing)
@@ -23,10 +34,24 @@ import { AxeBuilder } from '@axe-core/playwright';
 const base = (process.env.ASC_A11Y_URL || '').replace(/\/+$/, '');
 const user = process.env.ASC_A11Y_USER || '';
 const password = process.env.ASC_A11Y_PASSWORD || '';
-// Tabs that render without loopback or GitHub requests: PHP's built-in
-// server is single-threaded, so a loopback from the page would deadlock.
-const tabs = (process.env.ASC_A11Y_TABS || 'wizard,credentials,permissions,audit,api,export,docs')
-	.split(',').map((t) => t.trim()).filter(Boolean);
+const list = (value) => value.split(',').map((t) => t.trim()).filter((t) => t && t !== 'none');
+// Every tab (R5UX-04). Overview, Connection, Diagnostics and Onboarding make
+// a loopback request, which needs php -S with PHP_CLI_SERVER_WORKERS > 1.
+const tabs = list(process.env.ASC_A11Y_TABS
+	|| 'overview,connection,diagnostics,onboarding,wizard,credentials,permissions,audit,api,export,docs');
+// Post-action states (R5UX-05): flash fixture key => text its notice shows,
+// so a missing fixture plugin fails loudly instead of checking a clean tab.
+const stateText = {
+	pack: 'Application Password generated.',
+	'preflight-pass': 'Rotated.',
+	withheld: 'Generated.',
+	'cache-report': 'Caches purged.',
+	success: 'Saved.',
+	warning: 'Careful.',
+	info: 'For your information.',
+	error: 'Something failed.',
+};
+const states = list(process.env.ASC_A11Y_STATES ?? Object.keys(stateText).join(','));
 const report = process.env.ASC_A11Y_REPORT || 'a11y-report.json';
 const failOn = (process.env.ASC_A11Y_FAIL_ON || 'serious,critical').split(',').map((s) => s.trim());
 
@@ -46,10 +71,16 @@ try {
 	await page.fill('#user_pass', password);
 	await Promise.all([page.waitForURL(/wp-admin/), page.click('#wp-submit')]);
 
-	for (const tab of tabs) {
-		const url = `${base}/wp-admin/tools.php?page=ai-site-connector&tab=${encodeURIComponent(tab)}`;
-		await page.goto(url, { waitUntil: 'networkidle' });
-		await page.waitForSelector('.ai-site-connector-wrap');
+	const pages = [
+		...tabs.map((tab) => ({ name: tab, query: `tab=${encodeURIComponent(tab)}` })),
+		...states.map((state) => ({
+			name: `state:${state}`,
+			state,
+			query: `tab=overview&asc_a11y_flash=${encodeURIComponent(state)}`,
+		})),
+	];
+
+	const check = async (name, url) => {
 		const axe = await new AxeBuilder({ page })
 			.include('.ai-site-connector-wrap')
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -63,12 +94,12 @@ try {
 		}));
 		const blocking = violations.filter((v) => failOn.includes(v.impact));
 		failures += blocking.length;
-		results.push({ tab, url, violations });
-		console.log(`${tab}: ${violations.length} violation(s), ${blocking.length} blocking`);
+		results.push({ tab: name, url, violations });
+		console.log(`${name}: ${violations.length} violation(s), ${blocking.length} blocking`);
 		for (const v of violations) {
 			if (process.env.GITHUB_ACTIONS) {
 				// Workflow annotation, so report-only runs are still visible.
-				console.log(`::warning title=a11y ${tab}::[${v.impact}] ${v.id}: ${v.help} (${v.nodes.length} node(s))`);
+				console.log(`::warning title=a11y ${name}::[${v.impact}] ${v.id}: ${v.help} (${v.nodes.length} node(s))`);
 			}
 		}
 		for (const v of blocking) {
@@ -76,6 +107,48 @@ try {
 			for (const n of v.nodes.slice(0, 5)) {
 				console.log(`    ${n.target.join(' ')}`);
 			}
+		}
+	};
+
+	for (const entry of pages) {
+		const url = `${base}/wp-admin/tools.php?page=ai-site-connector&${entry.query}`;
+		const response = await page.goto(url, { waitUntil: 'networkidle' });
+		if (!response || response.status() >= 400) {
+			throw new Error(`${entry.name}: HTTP ${response ? response.status() : 'no response'} for ${url}`);
+		}
+		await page.waitForSelector('.ai-site-connector-wrap');
+		if (entry.state) {
+			const expected = stateText[entry.state];
+			const notice = page.locator('.ai-site-connector-wrap .notice', { hasText: expected || '' });
+			if (!expected || await notice.count() === 0) {
+				throw new Error(`${entry.name}: the post-action notice did not render. Is tests/a11y/asc-a11y-fixtures.php installed as a mu-plugin?`);
+			}
+		}
+		await check(entry.name, url);
+
+		// Drive each visible WAI-ARIA tab strip: axe only checks what is shown.
+		const strips = page.locator('.ai-site-connector-wrap [role="tablist"]:visible');
+		const stripCount = await strips.count();
+		for (let s = 0; s < stripCount; s++) {
+			const tabButtons = strips.nth(s).locator('[role="tab"]');
+			const tabCount = await tabButtons.count();
+			for (let t = 1; t < tabCount; t++) {
+				const button = tabButtons.nth(t);
+				await button.click();
+				if (await button.getAttribute('aria-selected') !== 'true') {
+					throw new Error(`${entry.name}: tab ${t} of strip ${s} did not become selected.`);
+				}
+				await check(`${entry.name} [tab ${s}.${t}: ${(await button.innerText()).trim()}]`, url);
+			}
+		}
+
+		// Copy feedback is announced through a role="status" region; check
+		// the page after a copy so that state is covered too.
+		const copy = page.locator('.ai-site-connector-wrap [data-asc-copy]:visible').first();
+		if (entry.state === 'pack' && await copy.count() > 0) {
+			await copy.click();
+			await page.waitForTimeout(200);
+			await check(`${entry.name} [after copy]`, url);
 		}
 	}
 } finally {

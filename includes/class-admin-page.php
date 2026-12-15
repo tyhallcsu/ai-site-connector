@@ -714,7 +714,7 @@ class AI_Site_Connector_Admin_Page {
 			);
 			?>
 			<br />
-			<pre class="asc-codeblock" data-copy><?php echo esc_html( $download_url ); ?></pre>
+			<pre class="asc-codeblock" data-copy tabindex="0"><?php echo esc_html( $download_url ); ?></pre>
 			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy download URL', 'ai-site-connector' ); ?></button><?php self::render_copy_status(); ?>
 		</div>
 		<?php
@@ -794,7 +794,7 @@ class AI_Site_Connector_Admin_Page {
 					>
 						<h4 class="asc-fmt-panel-title"><?php echo esc_html( $fmt['label'] ); ?></h4>
 						<p class="description"><?php echo esc_html( $fmt['hint'] ); ?></p>
-						<pre class="asc-codeblock" data-copy><?php echo esc_html( $fmt['code'] ); ?></pre>
+						<pre class="asc-codeblock" data-copy tabindex="0"><?php echo esc_html( $fmt['code'] ); ?></pre>
 						<button type="button" class="button" data-asc-copy="prev"><?php
 							/* translators: %s: format label, e.g. "Claude Desktop (MCP)". */
 							echo esc_html( sprintf( __( 'Copy %s', 'ai-site-connector' ), $fmt['label'] ) );
@@ -900,7 +900,7 @@ class AI_Site_Connector_Admin_Page {
 				<tr><th><?php esc_html_e( 'Purged', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( implode( ', ', (array) $report['purged'] ) ); ?></code></td></tr>
 				<tr><th><?php esc_html_e( 'Skipped', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( implode( ', ', (array) $report['skipped'] ) ); ?></code></td></tr>
 				<?php if ( ! empty( $report['warnings'] ) ) : ?>
-					<tr><th><?php esc_html_e( 'Warnings', 'ai-site-connector' ); ?></th><td><pre class="asc-codeblock"><?php echo esc_html( implode( "\n", (array) $report['warnings'] ) ); ?></pre></td></tr>
+					<tr><th><?php esc_html_e( 'Warnings', 'ai-site-connector' ); ?></th><td><pre class="asc-codeblock" tabindex="0"><?php echo esc_html( implode( "\n", (array) $report['warnings'] ) ); ?></pre></td></tr>
 				<?php endif; ?>
 			</table>
 		</div>

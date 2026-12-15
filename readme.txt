@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.18.0
+Stable tag: 0.19.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,14 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.19.0 =
+* Security: per-credential rate limits now also cover AI credentials on WordPress core REST routes; a /batch/v1 call counts once per sub-request.
+* New: on multisite, an Application Password can be limited to listed sites (Credentials form "Sites", or wp ai-connector generate-password --sites=); other sites refuse it.
+* New: every REST and MCP request gets a correlation ID, sent as the X-Request-Id header, added to error data and stored in the audit log (new Request ID column, searchable).
+* New: WP-CLI commands run with --format=json report errors as a JSON document on stderr.
+* Fixed: the audit log CSV export includes every matching row instead of stopping at 500.
+* Changed: faster wp_list_comments and wp_network_sites; more keyboard-accessible admin code blocks. Full list in CHANGELOG.md.
+
 = 0.18.0 =
 * Security: wp_create_post, wp_update_post and the "MCP (all tools)" preset write only public content types; templates, global styles, navigation, fonts, reusable blocks and attachments are refused.
 * Security: the audit-log read tool returns only allow-listed meta, and batch update, search-replace, media audit, sideload and inventory export count against the expensive rate limit.
@@ -149,18 +157,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: MCP errors keep field detail; webhook secrets and queued alerts are no longer mangled or dropped; the media audit no longer flags offloaded media as missing; Export to disk writes the whole media library; multisite network activation sets up every site.
 * Changed: Update URI header added, admin tabs grouped, times use the site timezone. Full list in CHANGELOG.md.
 
-= 0.15.0 =
-* Security: the updater installs only the release ZIP and only when it matches the release's published .sha256 checksum. Update checks no longer send the site URL to GitHub.
-* Security: media sideload re-checks every redirect and pins the approved IP (SSRF, DNS rebinding); the audit webhook no longer follows redirects and its secret is write-only.
-* Security: Read content, route scopes, expiry and IP allowlists are enforced on more paths, including XML-RPC. Managing another user's Application Passwords needs edit_user.
-* Security: one-time connection-pack links need a button click (POST), so chat link previews cannot use them up.
-* New: MCP tools wp_whoami, wp_purge_cache, wp_upload_media, wp_recent_changes, wp_site_report, wp_list_taxonomies and wp_list_terms; keyset paging; a Claude Code (CLI) connection-pack tab; translation support.
-* Fixed: MCP protocol compliance (notifications, protocolVersion negotiation, argument validation, error codes); API Explorer path parameters; expiry in the site timezone.
-* Changed: more cache plugins and hosts supported, faster page loads, and batched audit webhook delivery. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.19.0 =
+AI credentials are now rate-limited on WordPress core REST routes too, and the audit log table gains a request_id column (schema 4). On multisite, passwords can be limited to listed sites.
 = 0.18.0 =
 MCP write tools and the "MCP (all tools)" preset no longer write templates, global styles, navigation, fonts, reusable blocks or attachments. Use the new Credentials tab action (or wp ai-connector refresh-mcp-preset) to update older preset passwords.
 = 0.17.0 =

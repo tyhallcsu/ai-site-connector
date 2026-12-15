@@ -6,6 +6,75 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-15
+
+Minor: the round 7 release after v0.18.0 (#269–#274). It rate-limits AI
+credentials on WordPress core REST routes, lets a multisite Application
+Password be limited to listed sites, adds a request correlation ID to every
+REST and MCP response and audit row, makes the audit CSV export complete,
+returns WP-CLI errors as JSON on request, and trims queries in
+`wp_list_comments` and `wp_network_sites`. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- No routes are removed, but some responses and limits change.
+- AI credentials (plugin-minted Application Passwords, or any Application
+  Password owned by an AI Site Operator) now count against the
+  per-credential `requests` rate-limit bucket on WordPress core REST routes
+  too, not only on `ai-site-connector/v1`. A core `/batch/v1` call costs one
+  request per sub-request. Cookie sessions and ordinary non-AI Application
+  Passwords are still unlimited outside the plugin namespace (#269).
+- The audit log table moves to schema version 4: a `request_id` column and
+  index are added through the usual `dbDelta` upgrade on first load. The
+  audit CSV gains a `request_id` column, appended last so existing column
+  positions are unchanged (#272).
+- Every REST response sends an `X-Request-Id` header (exposed to CORS).
+  Plugin error bodies add `data.request_id`; MCP JSON-RPC errors add
+  `error.data.request_id` and `isError` tool results add `request_id`. A
+  well-formed incoming `X-Request-Id` is reused; turn that off with the
+  `ai_site_connector_honour_incoming_request_id` filter (#272).
+- The audit CSV download now contains every matching row instead of
+  stopping at 500, and the download is streamed (#272).
+- Multisite: when a password has a site allowlist and the connector is not
+  network-active, the connector installs a must-use plugin
+  (`wp-content/mu-plugins/ai-site-connector-site-guard.php`). If it cannot
+  write that file, site-limited passwords are stored so that core alone
+  cannot verify them, and they stop working on any site where the connector
+  is not running. Passwords without an allowlist are unchanged (#271).
+- WP-CLI commands run with an explicit `--format=json` now report errors as
+  one JSON line on stderr (`code`, `canonical_code`, `message`, `data`) and
+  exit 1. Other formats keep the plain-text message (#270).
+- `wp_list_comments` links point at the post permalink plus `#comment-ID`.
+  When comments are paged, the link opens the post's default comment page
+  rather than the comment's own page (#270).
+
+### Added
+
+- R5SEC-05: Multisite per-credential site allowlist. The Credentials form has a "Sites (optional)" field (multisite only) and `wp ai-connector generate-password --sites=1,3` does the same; unknown blog IDs are refused before a password is minted (`invalid_site_allowlist`). Other sites refuse the password with 403 `rest_forbidden_site` (reason `site_off`) and log `site_allowlist_denied`. Access preview shows a "Site allowlist" check. An empty list keeps every site (#271).
+- R5UX-10: Request correlation ID (`AI_Site_Connector_Request_Id`) for every REST and MCP request, returned as `X-Request-Id`, in plugin error data and MCP error payloads, and stored in the new audit-log `request_id` column. The Audit tab shows a "Request ID" column, and the audit search (admin, REST, MCP, WP-CLI) matches an exact request ID (#272).
+- R5API-12: WP-CLI `--format=json` errors are a JSON document `{code, canonical_code, message, data}` on stderr with exit 1, across every command that can fail with a `WP_Error`, the tool permission gate and content results (#270).
+
+### Changed
+
+- R5SEC-05: The site guard must-use plugin template lives in a new top-level `mu-plugin/` folder (`mu-plugin/site-guard.php`), not under `includes/`. The release and WordPress.org ZIPs ship it, and the connector copies it into `wp-content/mu-plugins` on multisite when needed (#271).
+- R5API-08: `wp_network_sites` / `GET /network/sites` loads each page of sites in one cached `get_sites()` query and switches to each blog once per row instead of about five times (#271).
+- R5API-06: `wp_list_comments` primes parent posts in one query and builds comment links without a per-row comment-page COUNT query (#270).
+- R5UX-02: The audit CSV export streams every matching row in keyset-paged batches of 500, and the button reads "Download all N filtered rows as CSV" (#272).
+- R5UX-05: The connection-pack format code blocks, the one-time download URL and the cache-report warnings are keyboard-focusable scroll regions (`tabindex="0"`) (#274).
+- Internal (R5UX-04, R5UX-05): The admin axe gate checks all eleven tabs, including Overview, Connection, Diagnostics and Onboarding (`php -S` now runs with workers so their loopback request no longer deadlocks), plus post-action states: the connection pack and each format tab, preflight result, cache report and each notice type. Flash fixtures are shared with the admin HTML snapshots (#274).
+- Internal: CI removes the Microsoft apt source before `apt-get update`, because packages.microsoft.com intermittently returned 403 and failed jobs (#273).
+
+### Fixed
+
+- R5UX-02: The audit CSV export no longer stops silently at 500 rows (#272).
+- R5UX-05: Scrollable connection-pack code blocks could not be reached by keyboard (axe `scrollable-region-focusable`, serious) (#274).
+
+### Security
+
+- R5SEC-03: Per-credential rate limits apply to AI credentials on WordPress core REST routes; a `/batch/v1` call counts once per sub-request, and inner dispatches (batch sub-requests, MCP proxy calls) are not double-counted (#269).
+- R5SEC-05: A network-wide Application Password can be limited to listed sites. The limit holds on sites where the connector is not active, through a must-use site guard or, failing that, a stored hash core cannot verify on its own (fail closed) (#271).
+
 ## [0.18.0] - 2026-12-10
 
 Minor: the round 4–6 release after v0.17.0 (#247–#253, #255–#259,

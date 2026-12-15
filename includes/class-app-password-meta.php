@@ -49,8 +49,14 @@ class AI_Site_Connector_App_Password_Meta {
 	private static $raw_core_read = false;
 	/** @var bool Inside our own core password meta write. */
 	private static $writing_core = false;
-	/** @var array<string,bool> Per-request needs_wrap() answers by allowlist. */
-	private static $wrap_cache = array();
+	/** @var bool|null Per-request needs_wrap() answer for site-limited hashes. */
+	private static $wrap_needed = null;
+	/** @var bool|null Per-request answer: is the current site guard installed (D3). */
+	private static $site_guard_active = null;
+	/** Must-use plugin file name of the site guard (D3). */
+	const SITE_GUARD_FILE = 'ai-site-connector-site-guard.php';
+	/** Network option: last seen site guard state (1 installed, 0 not). */
+	const SITE_GUARD_OPTION = 'ai_site_connector_site_guard';
 
 	/* ---------------------------------------------------------------------
 	 * Public API.
@@ -76,11 +82,12 @@ class AI_Site_Connector_App_Password_Meta {
 		add_filter( 'get_user_metadata', array( __CLASS__, 'filter_get_core_passwords' ), 10, 4 );
 		add_filter( 'update_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
 		add_filter( 'add_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
-		// Where the connector runs decides which hashes are wrapped (D2).
+		// Network activation and the site guard decide which hashes are
+		// wrapped (D2, D3).
 		add_action( 'activated_plugin', array( __CLASS__, 'schedule_resync_all' ) );
 		add_action( 'deactivated_plugin', array( __CLASS__, 'schedule_resync_all' ) );
-		add_action( 'wp_initialize_site', array( __CLASS__, 'schedule_resync_all' ) );
-		add_action( 'wp_uninitialize_site', array( __CLASS__, 'schedule_resync_all' ) );
+		// Self-heal a missing or stale site guard (e.g. after an update).
+		add_action( 'admin_init', array( __CLASS__, 'heal_site_guard' ) );
 	}
 
 	/**
@@ -175,12 +182,16 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Whether a site-limited hash must be wrapped (D1, D2): only when some
-	 * site outside the allowlist does not run the connector, so core alone
-	 * would accept the password there. When every such site is allowlisted
-	 * (or the connector is network-active), the hash stays verifiable by
-	 * core, so allowlisted sites without the connector keep working, and
-	 * the connector enforces the allowlist everywhere else.
+	 * Whether a site-limited hash must be wrapped (D1, D2, D3): only when
+	 * core alone could accept it on a site outside its allowlist.
+	 *
+	 * Not when the connector is network-active (it runs on every site,
+	 * including sites created later), and not when the site guard
+	 * must-use plugin is installed (it refuses the password on every site
+	 * where the connector does not run, including sites created later), so
+	 * allowlisted sites without the connector keep accepting it. Otherwise
+	 * any site, even one created later while the connector is not loaded,
+	 * could run without the connector, so the hash is wrapped (fail closed).
 	 *
 	 * @param int[] $allowlist Site allowlist (empty: no limit).
 	 * @return bool
@@ -189,40 +200,82 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( array() === $allowlist ) {
 			return false;
 		}
-		$allowlist = array_values( array_unique( array_map( 'intval', $allowlist ) ) );
-		sort( $allowlist );
-		$key = implode( ',', $allowlist );
-		if ( isset( self::$wrap_cache[ $key ] ) ) {
-			return self::$wrap_cache[ $key ];
+		if ( null === self::$wrap_needed ) {
+			$basename          = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
+			$network           = (array) get_site_option( 'active_sitewide_plugins', array() );
+			self::$wrap_needed = ! isset( $network[ $basename ] ) && ! self::site_guard_active();
 		}
-		$basename = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
-		$network  = (array) get_site_option( 'active_sitewide_plugins', array() );
-		$wrap     = false;
-		if ( ! isset( $network[ $basename ] ) ) {
-			// Bounded batches: never load the whole network into memory.
-			$offset = 0;
-			do {
-				$ids = get_sites(
-					array(
-						'fields'       => 'ids',
-						'number'       => 100,
-						'offset'       => $offset,
-						'site__not_in' => $allowlist,
-						'orderby'      => 'id',
-						'order'        => 'ASC',
-					)
-				);
-				foreach ( $ids as $blog_id ) {
-					if ( ! in_array( $basename, (array) get_blog_option( (int) $blog_id, 'active_plugins', array() ), true ) ) {
-						$wrap = true;
-						break 2;
-					}
+		return self::$wrap_needed;
+	}
+
+	/**
+	 * Path of the installed site guard must-use plugin ('' when unknown).
+	 *
+	 * @return string
+	 */
+	public static function site_guard_path() {
+		return defined( 'WPMU_PLUGIN_DIR' ) ? rtrim( (string) WPMU_PLUGIN_DIR, '/\\' ) . '/' . self::SITE_GUARD_FILE : '';
+	}
+
+	/**
+	 * Whether the current site guard is installed as a must-use plugin.
+	 *
+	 * @return bool
+	 */
+	public static function site_guard_active() {
+		if ( null === self::$site_guard_active ) {
+			$path   = self::site_guard_path();
+			$source = __DIR__ . '/site-guard.php';
+			self::$site_guard_active = '' !== $path && is_readable( $path ) && is_readable( $source )
+				&& md5_file( $path ) === md5_file( $source );
+		}
+		return self::$site_guard_active;
+	}
+
+	/**
+	 * admin_init callback: install a missing or stale site guard.
+	 *
+	 * @return void
+	 */
+	public static function heal_site_guard() {
+		self::ensure_site_guard();
+	}
+
+	/**
+	 * Install (or refresh) the site guard must-use plugin on multisite
+	 * (D3). It enforces site allowlists on sites where the connector does
+	 * not run, which no hook of this plugin can reach (e.g. a site created
+	 * from the network admin while the connector is not active there). On
+	 * success the wrapping is re-synced; when the file cannot be written,
+	 * site-limited hashes stay wrapped (fail closed).
+	 *
+	 * @return bool Whether the guard is installed.
+	 */
+	public static function ensure_site_guard() {
+		if ( ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return false;
+		}
+		self::$site_guard_active = null;
+		if ( ! self::site_guard_active() ) {
+			$path = self::site_guard_path();
+			if ( '' !== $path && wp_mkdir_p( dirname( $path ) ) ) {
+				// Copy to a non-.php name first, then rename: must-use plugins
+				// load on every request, so a half-written guard must never load.
+				$tmp = $path . '.tmp';
+				if ( @copy( __DIR__ . '/site-guard.php', $tmp ) && ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- Unwritable mu-plugins dir: fall back to wrapping.
+					wp_delete_file( $tmp );
 				}
-				$offset += 100;
-			} while ( 100 === count( $ids ) );
+			}
+			self::$site_guard_active = null;
 		}
-		self::$wrap_cache[ $key ] = $wrap;
-		return $wrap;
+		$active = self::site_guard_active();
+		// Re-sync the wrapping only when the guard state changes.
+		if ( (int) get_site_option( self::SITE_GUARD_OPTION, -1 ) !== (int) $active ) {
+			update_site_option( self::SITE_GUARD_OPTION, (int) $active );
+			self::$wrap_needed = null;
+			self::schedule_resync_all();
+		}
+		return $active;
 	}
 
 	/**
@@ -245,7 +298,8 @@ class AI_Site_Connector_App_Password_Meta {
 	 * @return void
 	 */
 	public static function resync_all() {
-		self::$wrap_cache = array();
+		self::ensure_site_guard();
+		self::$wrap_needed = null;
 		foreach ( self::all_users_with_extras() as $user_id ) {
 			foreach ( self::all_for_user( $user_id ) as $extras ) {
 				if ( ! empty( $extras['blog_ids'] ) ) {
@@ -447,6 +501,9 @@ class AI_Site_Connector_App_Password_Meta {
 		$updated      = (bool) update_user_meta( $user_id, self::META_KEY, $all );
 		$after        = isset( $all[ $uuid ]['blog_ids'] ) ? (array) $all[ $uuid ]['blog_ids'] : array();
 		if ( $before !== $after ) {
+			if ( array() !== $after ) {
+				self::ensure_site_guard();
+			}
 			self::sync_core_password_wrapping( $user_id );
 		}
 		return $updated;

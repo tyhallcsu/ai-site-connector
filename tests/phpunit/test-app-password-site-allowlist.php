@@ -23,11 +23,22 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
 		$GLOBALS['asc_ut_user_meta'] = array();
 		\AI_Site_Connector_Audit_Log::$recorded = array();
-		$cache = new \ReflectionProperty( \AI_Site_Connector_App_Password_Meta::class, 'wrap_cache' );
+		$this->set_state( 'wrap_needed', null );
+		$this->set_state( 'site_guard_active', null );
+	}
+
+	/**
+	 * Set a private static per-request cache of the meta class.
+	 *
+	 * @param string    $name  Property.
+	 * @param bool|null $value Value.
+	 */
+	private function set_state( string $name, $value ): void {
+		$prop = new \ReflectionProperty( \AI_Site_Connector_App_Password_Meta::class, $name );
 		if ( PHP_VERSION_ID < 80100 ) {
-			$cache->setAccessible( true );
+			$prop->setAccessible( true );
 		}
-		$cache->setValue( null, array() );
+		$prop->setValue( null, $value );
 	}
 
 	protected function tearDown(): void {
@@ -143,18 +154,21 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 	}
 
 	/**
-	 * D2: when every site outside the allowlist runs the connector (or it is
-	 * network-active), the hash is stored verifiable by core so allowlisted
-	 * sites without the connector still accept the password.
+	 * D2, D3: the hash stays verifiable by core (so allowlisted sites without
+	 * the connector still accept it) only when no site, including one created
+	 * later, can run without an allowlist check: the connector is
+	 * network-active or the site guard must-use plugin is installed.
+	 * Otherwise it is wrapped, even when every current site outside the
+	 * allowlist runs the connector (a site created later may not).
 	 *
-	 * @dataProvider provide_no_wrap_networks
+	 * @dataProvider provide_wrap_networks
 	 */
-	public function test_site_limited_hash_not_wrapped_when_core_cannot_bypass( array $sitewide, array $outside, array $active ): void {
+	public function test_site_limited_hash_wrapping_follows_network_and_guard( array $sitewide, bool $guard, bool $wrapped ): void {
 		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( 1, 2 ) ) );
+		$this->set_state( 'wrap_needed', null );
+		$this->set_state( 'site_guard_active', $guard );
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
 		WP_Mock::userFunction( 'get_site_option', array( 'return' => $sitewide ) );
-		WP_Mock::userFunction( 'get_sites', array( 'return' => $outside ) );
-		WP_Mock::userFunction( 'get_blog_option', array( 'return' => $active ) );
 		WP_Mock::userFunction( 'current_filter', array( 'return' => 'update_user_metadata' ) );
 		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
 		$stored = null;
@@ -169,16 +183,36 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 		);
 		$records = array( array( 'uuid' => self::UUID, 'password' => '$generic$abc' ) );
 		\AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( null, self::USER, '_application_passwords', $records, '' );
-		$this->assertSame( '$generic$abc', $stored[0]['password'] );
+		$this->assertSame( $wrapped ? '$asc-site$$generic$abc' : '$generic$abc', $stored[0]['password'] );
 	}
 
-	public function provide_no_wrap_networks(): array {
+	public function provide_wrap_networks(): array {
 		$base = 'ai-site-connector/ai-site-connector.php';
 		return array(
-			'every site allowlisted'           => array( array(), array(), array() ),
-			'outside sites run the connector'  => array( array(), array( 3 ), array( $base ) ),
-			'connector network-active'         => array( array( $base => 1 ), array( 3 ), array() ),
+			'site guard installed'            => array( array(), true, false ),
+			'connector network-active'        => array( array( $base => 1 ), false, false ),
+			'per-site, no guard (fail closed)' => array( array(), false, true ),
 		);
+	}
+
+	/**
+	 * D3: the site guard must-use plugin loads safely beside the connector
+	 * and defers to it where the connector runs (the connector class is
+	 * loaded in this process). Its refusal on sites without the connector
+	 * is exercised end to end on a real multisite by the review repro.
+	 */
+	public function test_site_guard_defers_to_the_connector_where_it_runs(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/site-guard.php';
+		$this->assertTrue( function_exists( 'ai_site_connector_site_guard_check' ) );
+		$error = new class() extends \WP_Error {
+			/** @var string[] */
+			public $added = array();
+			public function add( $code, $message = '', $data = null ) {
+				$this->added[] = $code;
+			}
+		};
+		\ai_site_connector_site_guard_check( $error, null, array( 'uuid' => self::UUID ) );
+		$this->assertSame( array(), $error->added );
 	}
 
 	public function test_wrapped_hash_is_unwrapped_where_the_connector_runs(): void {

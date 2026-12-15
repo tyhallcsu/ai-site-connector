@@ -80,7 +80,7 @@ forbid_path 'ai-site-connector/\.review/'
 # Allowlist of top-level entries: anything else (stray scratch files, logs,
 # local directories) fails the build.
 unexpected="$(awk -F/ 'NF >= 2 && $2 != "" { print $2 }' "$LISTING" | sort -u \
-	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|languages|scripts' || true)"
+	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|languages|mu-plugin|scripts' || true)"
 if [ -n "$unexpected" ]; then
 	echo "Release ZIP contains unexpected top-level entries:" >&2
 	printf '%s\n' "$unexpected" >&2

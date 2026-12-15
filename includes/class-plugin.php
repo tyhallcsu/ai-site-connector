@@ -176,6 +176,10 @@ class AI_Site_Connector_Plugin {
 		// Site transients are network-wide, so once is enough.
 		delete_site_transient( self::UPDATER_TRANSIENT );
 		delete_site_transient( 'update_plugins' );
+		// Unwrap site-limited hashes that core may verify now (D2).
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			AI_Site_Connector_App_Password_Meta::schedule_resync_all();
+		}
 
 		if ( ! $network_wide || ! is_multisite() ) {
 			self::activate_site();
@@ -273,6 +277,8 @@ class AI_Site_Connector_Plugin {
 		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			AI_Site_Connector_App_Password_Meta::unschedule_cron();
+			// Wrap site-limited hashes for sites that no longer run us.
+			AI_Site_Connector_App_Password_Meta::schedule_resync_all();
 		}
 		AI_Site_Connector_Audit_Log::record(
 			'plugin_deactivated',

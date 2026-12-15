@@ -180,6 +180,15 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 		}
 	}
 }
+if ( ! class_exists( 'WP_Site' ) ) {
+	class WP_Site {
+		public $blog_id  = '0';
+		public $public   = '1';
+		public $archived = '0';
+		public $spam     = '0';
+		public $deleted  = '0';
+	}
+}
 if ( ! class_exists( 'WP_Application_Passwords' ) ) {
 	class WP_Application_Passwords {
 		public static $deleted_with = null;

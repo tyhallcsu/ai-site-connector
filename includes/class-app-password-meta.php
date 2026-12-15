@@ -16,6 +16,7 @@
  *     '<uuid>' => [
  *       'scopes'         => [ ['method' => 'GET', 'route' => '/wp/v2/posts'], ... ],
  *       'ip_allowlist'   => [ '192.0.2.0/24', '2001:db8::/32' ],
+ *       'blog_ids'       => [ 1, 3 ],                   // multisite site allowlist; empty = every site
  *       'expires_at'     => 1735689600,                 // unix ts, nullable
  *       'created_by'     => 7,                          // admin user id who minted
  *       'reminder_sent'  => false,                      // expiry reminder flag
@@ -39,6 +40,23 @@ class AI_Site_Connector_App_Password_Meta {
 	const USAGE_LOCK_WAIT = 2;
 	const CRON_HOOK      = 'ai_site_connector_app_password_sweep';
 	const REMINDER_DAYS  = 7;
+	/** Core's Application Password user-meta key. */
+	const CORE_PASSWORDS_KEY = '_application_passwords';
+	/** Marks a site-limited hash so core alone cannot verify it (D1). */
+	const WRAP_PREFIX = '$asc-site$';
+
+	/** @var bool Read core password meta without unwrapping. */
+	private static $raw_core_read = false;
+	/** @var bool Inside our own core password meta write. */
+	private static $writing_core = false;
+	/** @var bool|null Per-request needs_wrap() answer for site-limited hashes. */
+	private static $wrap_needed = null;
+	/** @var bool|null Per-request answer: is the current site guard installed (D3). */
+	private static $site_guard_active = null;
+	/** Must-use plugin file name of the site guard (D3). */
+	const SITE_GUARD_FILE = 'ai-site-connector-site-guard.php';
+	/** Network option: last seen site guard state (1 installed, 0 not). */
+	const SITE_GUARD_OPTION = 'ai_site_connector_site_guard';
 
 	/* ---------------------------------------------------------------------
 	 * Public API.
@@ -54,6 +72,285 @@ class AI_Site_Connector_App_Password_Meta {
 		// reminder emails, and prunes old usage counters.
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_schedule_cron' ) );
 		add_action( self::CRON_HOOK, array( __CLASS__, 'run_sweep' ) );
+
+		// Site allowlist on sites where this plugin does not run (D1). On a
+		// multisite with per-site activation, blogs without the connector
+		// never load our checks, so core alone would accept a password that
+		// is limited to other blogs. The stored hash of such a password is
+		// wrapped so core cannot verify it; wherever the connector runs,
+		// reads unwrap it and the allowlist check answers instead.
+		add_filter( 'get_user_metadata', array( __CLASS__, 'filter_get_core_passwords' ), 10, 4 );
+		add_filter( 'update_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
+		add_filter( 'add_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
+		// Network activation and the site guard decide which hashes are
+		// wrapped (D2, D3).
+		add_action( 'activated_plugin', array( __CLASS__, 'schedule_resync_all' ) );
+		add_action( 'deactivated_plugin', array( __CLASS__, 'schedule_resync_all' ) );
+		// Self-heal a missing or stale site guard (e.g. after an update).
+		add_action( 'admin_init', array( __CLASS__, 'heal_site_guard' ) );
+	}
+
+	/**
+	 * get_user_metadata callback: unwrap site-limited password hashes so
+	 * core verifies them on sites where the connector runs (the site
+	 * allowlist check in AI_Site_Connector_Permissions then decides).
+	 *
+	 * @param mixed  $value     Short-circuit value (null to read normally).
+	 * @param int    $object_id User ID.
+	 * @param string $meta_key  Meta key.
+	 * @param bool   $single    Whether one value is wanted.
+	 * @return mixed
+	 */
+	public static function filter_get_core_passwords( $value, $object_id, $meta_key, $single ) {
+		if ( null !== $value || self::CORE_PASSWORDS_KEY !== $meta_key || self::$raw_core_read || ! function_exists( 'get_metadata_raw' ) ) {
+			return $value;
+		}
+		self::$raw_core_read = true;
+		try {
+			$raw = get_metadata_raw( 'user', (int) $object_id, $meta_key, false );
+		} finally {
+			self::$raw_core_read = false;
+		}
+		if ( ! is_array( $raw ) ) {
+			return $value;
+		}
+		$out = array();
+		foreach ( $raw as $entry ) {
+			$out[] = self::unwrap_core_passwords( $entry );
+		}
+		if ( $single ) {
+			return empty( $out ) ? array( '' ) : array( $out[0] );
+		}
+		return $out;
+	}
+
+	/**
+	 * update_user_metadata / add_user_metadata callback: store core password
+	 * records with the hash of every site-limited password wrapped (multisite
+	 * only) and every other hash unwrapped.
+	 *
+	 * @param mixed  $check      Short-circuit value (null to write normally).
+	 * @param int    $object_id  User ID.
+	 * @param string $meta_key   Meta key.
+	 * @param mixed  $meta_value Value about to be stored (already unslashed).
+	 * @param mixed  $prev_value update: previous value to match; add: unique flag.
+	 * @return mixed
+	 */
+	public static function filter_save_core_passwords( $check, $object_id, $meta_key, $meta_value, $prev_value = '' ) {
+		if ( null !== $check || self::CORE_PASSWORDS_KEY !== $meta_key || self::$writing_core || ! is_array( $meta_value ) ) {
+			return $check;
+		}
+		$records = self::wrap_core_passwords( (int) $object_id, $meta_value );
+		$adding  = 'add_user_metadata' === current_filter();
+		self::$writing_core  = true;
+		self::$raw_core_read = true;
+		try {
+			// Core unslashes the value again; slash it so it is stored as given.
+			$result = $adding
+				? add_metadata( 'user', (int) $object_id, $meta_key, wp_slash( $records ), (bool) $prev_value )
+				: update_metadata( 'user', (int) $object_id, $meta_key, wp_slash( $records ), $prev_value );
+		} finally {
+			self::$writing_core  = false;
+			self::$raw_core_read = false;
+		}
+		return $result;
+	}
+
+	/**
+	 * Wrap the hash of each site-limited password that core alone would
+	 * otherwise accept on a site outside its allowlist (multisite only);
+	 * unwrap the rest.
+	 *
+	 * @param int   $user_id Owner.
+	 * @param array $records Core password records.
+	 * @return array
+	 */
+	private static function wrap_core_passwords( $user_id, array $records ) {
+		$records = self::unwrap_core_passwords( $records );
+		if ( $user_id <= 0 || ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return $records;
+		}
+		foreach ( $records as $i => $item ) {
+			if ( ! is_array( $item ) || empty( $item['uuid'] ) || ! isset( $item['password'] ) || ! is_string( $item['password'] ) ) {
+				continue;
+			}
+			if ( self::needs_wrap( self::get_site_allowlist( $user_id, (string) $item['uuid'] ) ) ) {
+				$records[ $i ]['password'] = self::WRAP_PREFIX . $item['password'];
+			}
+		}
+		return $records;
+	}
+
+	/**
+	 * Whether a site-limited hash must be wrapped (D1, D2, D3): only when
+	 * core alone could accept it on a site outside its allowlist.
+	 *
+	 * Not when the connector is network-active (it runs on every site,
+	 * including sites created later), and not when the site guard
+	 * must-use plugin is installed (it refuses the password on every site
+	 * where the connector does not run, including sites created later), so
+	 * allowlisted sites without the connector keep accepting it. Otherwise
+	 * any site, even one created later while the connector is not loaded,
+	 * could run without the connector, so the hash is wrapped (fail closed).
+	 *
+	 * @param int[] $allowlist Site allowlist (empty: no limit).
+	 * @return bool
+	 */
+	private static function needs_wrap( array $allowlist ) {
+		if ( array() === $allowlist ) {
+			return false;
+		}
+		if ( null === self::$wrap_needed ) {
+			$basename          = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
+			$network           = (array) get_site_option( 'active_sitewide_plugins', array() );
+			self::$wrap_needed = ! isset( $network[ $basename ] ) && ! self::site_guard_active();
+		}
+		return self::$wrap_needed;
+	}
+
+	/**
+	 * Path of the installed site guard must-use plugin ('' when unknown).
+	 *
+	 * @return string
+	 */
+	public static function site_guard_path() {
+		return defined( 'WPMU_PLUGIN_DIR' ) ? rtrim( (string) WPMU_PLUGIN_DIR, '/\\' ) . '/' . self::SITE_GUARD_FILE : '';
+	}
+
+	/**
+	 * Whether the current site guard is installed as a must-use plugin.
+	 *
+	 * @return bool
+	 */
+	public static function site_guard_active() {
+		if ( null === self::$site_guard_active ) {
+			$path   = self::site_guard_path();
+			$source = dirname( __DIR__ ) . '/mu-plugin/site-guard.php';
+			self::$site_guard_active = '' !== $path && is_readable( $path ) && is_readable( $source )
+				&& md5_file( $path ) === md5_file( $source );
+		}
+		return self::$site_guard_active;
+	}
+
+	/**
+	 * admin_init callback: install a missing or stale site guard.
+	 *
+	 * @return void
+	 */
+	public static function heal_site_guard() {
+		self::ensure_site_guard();
+	}
+
+	/**
+	 * Install (or refresh) the site guard must-use plugin on multisite
+	 * (D3). It enforces site allowlists on sites where the connector does
+	 * not run, which no hook of this plugin can reach (e.g. a site created
+	 * from the network admin while the connector is not active there). On
+	 * success the wrapping is re-synced; when the file cannot be written,
+	 * site-limited hashes stay wrapped (fail closed).
+	 *
+	 * @return bool Whether the guard is installed.
+	 */
+	public static function ensure_site_guard() {
+		if ( ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return false;
+		}
+		self::$site_guard_active = null;
+		if ( ! self::site_guard_active() ) {
+			$path = self::site_guard_path();
+			if ( '' !== $path && wp_mkdir_p( dirname( $path ) ) ) {
+				// Copy to a non-.php name first, then rename: must-use plugins
+				// load on every request, so a half-written guard must never load.
+				$tmp = $path . '.tmp';
+				if ( @copy( dirname( __DIR__ ) . '/mu-plugin/site-guard.php', $tmp ) && ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- Unwritable mu-plugins dir: fall back to wrapping.
+					wp_delete_file( $tmp );
+				}
+			}
+			self::$site_guard_active = null;
+		}
+		$active = self::site_guard_active();
+		// Re-sync the wrapping only when the guard state changes.
+		if ( (int) get_site_option( self::SITE_GUARD_OPTION, -1 ) !== (int) $active ) {
+			update_site_option( self::SITE_GUARD_OPTION, (int) $active );
+			self::$wrap_needed = null;
+			self::schedule_resync_all();
+		}
+		return $active;
+	}
+
+	/**
+	 * Re-store the core password records of every user with a site-limited
+	 * password, so the wrapping follows changes to where the connector runs
+	 * (activation, deactivation, new sites). Runs at shutdown, after core
+	 * has stored the new active plugin lists.
+	 *
+	 * @return void
+	 */
+	public static function schedule_resync_all() {
+		if ( function_exists( 'is_multisite' ) && is_multisite() && false === has_action( 'shutdown', array( __CLASS__, 'resync_all' ) ) ) {
+			add_action( 'shutdown', array( __CLASS__, 'resync_all' ) );
+		}
+	}
+
+	/**
+	 * Re-apply the wrapping for every user with a site-limited password.
+	 *
+	 * @return void
+	 */
+	public static function resync_all() {
+		self::ensure_site_guard();
+		self::$wrap_needed = null;
+		foreach ( self::all_users_with_extras() as $user_id ) {
+			foreach ( self::all_for_user( $user_id ) as $extras ) {
+				if ( ! empty( $extras['blog_ids'] ) ) {
+					self::sync_core_password_wrapping( $user_id );
+					break;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Strip the wrap marker from every record's hash.
+	 *
+	 * @param mixed $records Core password records.
+	 * @return mixed
+	 */
+	private static function unwrap_core_passwords( $records ) {
+		if ( ! is_array( $records ) ) {
+			return $records;
+		}
+		foreach ( $records as $i => $item ) {
+			if ( is_array( $item ) && isset( $item['password'] ) && is_string( $item['password'] ) && 0 === strpos( $item['password'], self::WRAP_PREFIX ) ) {
+				$records[ $i ]['password'] = substr( $item['password'], strlen( self::WRAP_PREFIX ) );
+			}
+		}
+		return $records;
+	}
+
+	/**
+	 * Re-store a user's core password records so each hash is wrapped or
+	 * unwrapped to match its current site allowlist.
+	 *
+	 * @param int $user_id User ID.
+	 * @return void
+	 */
+	public static function sync_core_password_wrapping( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || ! function_exists( 'get_metadata_raw' ) || ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return;
+		}
+		self::$raw_core_read = true;
+		try {
+			$stored = get_metadata_raw( 'user', $user_id, self::CORE_PASSWORDS_KEY, true );
+		} finally {
+			self::$raw_core_read = false;
+		}
+		if ( ! is_array( $stored ) || empty( $stored ) ) {
+			return;
+		}
+		// The update_user_metadata callback re-applies the wrapping.
+		update_user_meta( $user_id, self::CORE_PASSWORDS_KEY, wp_slash( self::unwrap_core_passwords( $stored ) ) );
 	}
 
 	public static function maybe_schedule_cron() {
@@ -199,8 +496,17 @@ class AI_Site_Connector_App_Password_Meta {
 			return false;
 		}
 		$all          = self::all_for_user( $user_id );
+		$before       = isset( $all[ $uuid ]['blog_ids'] ) ? (array) $all[ $uuid ]['blog_ids'] : array();
 		$all[ $uuid ] = self::normalize_extras( $extras );
-		return (bool) update_user_meta( $user_id, self::META_KEY, $all );
+		$updated      = (bool) update_user_meta( $user_id, self::META_KEY, $all );
+		$after        = isset( $all[ $uuid ]['blog_ids'] ) ? (array) $all[ $uuid ]['blog_ids'] : array();
+		if ( $before !== $after ) {
+			if ( array() !== $after ) {
+				self::ensure_site_guard();
+			}
+			self::sync_core_password_wrapping( $user_id );
+		}
+		return $updated;
 	}
 
 	public static function get_scopes( $user_id, $uuid ) {
@@ -223,6 +529,71 @@ class AI_Site_Connector_App_Password_Meta {
 		$extras                = self::get_extras( $user_id, $uuid );
 		$extras['ip_allowlist'] = self::normalize_cidrs( $cidrs );
 		return self::set_extras( $user_id, $uuid, $extras );
+	}
+
+	/**
+	 * Site allowlist (R5SEC-05). Application Passwords and these extras are
+	 * network-wide user meta, so on multisite one credential works on every
+	 * site its user can reach. A non-empty list limits it to those blog IDs;
+	 * an empty list (the default) keeps every site.
+	 *
+	 * @param int    $user_id
+	 * @param string $uuid
+	 * @return int[]
+	 */
+	public static function get_site_allowlist( $user_id, $uuid ) {
+		$extras = self::get_extras( $user_id, $uuid );
+		return isset( $extras['blog_ids'] ) && is_array( $extras['blog_ids'] ) ? array_map( 'intval', $extras['blog_ids'] ) : array();
+	}
+
+	public static function set_site_allowlist( $user_id, $uuid, array $blog_ids ) {
+		$extras             = self::get_extras( $user_id, $uuid );
+		$extras['blog_ids'] = self::normalize_blog_ids( $blog_ids );
+		return self::set_extras( $user_id, $uuid, $extras );
+	}
+
+	/**
+	 * Whether a password may be used on a site. True when no site allowlist
+	 * is set.
+	 *
+	 * @param int    $user_id
+	 * @param string $uuid
+	 * @param int    $blog_id Site being called.
+	 * @return bool
+	 */
+	public static function site_allowed( $user_id, $uuid, $blog_id ) {
+		$allowed = self::get_site_allowlist( $user_id, $uuid );
+		return empty( $allowed ) || in_array( (int) $blog_id, $allowed, true );
+	}
+
+	/**
+	 * Split admin/CLI input (comma, space or newline separated blog IDs)
+	 * into valid and invalid entries. An entry is valid when it is a
+	 * positive integer naming an existing site (on multisite).
+	 *
+	 * @param string|array $raw Input.
+	 * @return array{valid:int[], invalid:string[]}
+	 */
+	public static function validate_blog_ids( $raw ) {
+		$entries = is_array( $raw ) ? $raw : preg_split( '/[\s,]+/', (string) $raw );
+		$valid   = array();
+		$invalid = array();
+		foreach ( (array) $entries as $entry ) {
+			$entry = trim( (string) $entry );
+			if ( '' === $entry ) {
+				continue;
+			}
+			$id     = ctype_digit( $entry ) ? (int) $entry : 0;
+			$exists = $id > 0 && ( is_multisite() ? (bool) get_site( $id ) : (int) get_current_blog_id() === $id );
+			if ( $exists ) {
+				$valid[] = $id;
+			} else {
+				$invalid[] = $entry;
+			}
+		}
+		$valid = array_values( array_unique( $valid ) );
+		sort( $valid );
+		return array( 'valid' => $valid, 'invalid' => $invalid );
 	}
 
 	/**
@@ -274,11 +645,15 @@ class AI_Site_Connector_App_Password_Meta {
 		}
 		$all = self::all_for_user( $user_id );
 		if ( isset( $all[ $uuid ] ) ) {
+			$had_sites = ! empty( $all[ $uuid ]['blog_ids'] );
 			unset( $all[ $uuid ] );
 			if ( empty( $all ) ) {
 				delete_user_meta( $user_id, self::META_KEY );
 			} else {
 				update_user_meta( $user_id, self::META_KEY, $all );
+			}
+			if ( $had_sites ) {
+				self::sync_core_password_wrapping( $user_id );
 			}
 		}
 	}
@@ -695,6 +1070,9 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( isset( $extras['ip_allowlist'] ) && is_array( $extras['ip_allowlist'] ) ) {
 			$out['ip_allowlist'] = self::normalize_cidrs( $extras['ip_allowlist'] );
 		}
+		if ( isset( $extras['blog_ids'] ) && is_array( $extras['blog_ids'] ) ) {
+			$out['blog_ids'] = self::normalize_blog_ids( $extras['blog_ids'] );
+		}
 		if ( array_key_exists( 'expires_at', $extras ) ) {
 			$out['expires_at'] = $extras['expires_at'] ? (int) $extras['expires_at'] : null;
 		}
@@ -723,6 +1101,38 @@ class AI_Site_Connector_App_Password_Meta {
 			}
 			$out[] = array( 'method' => $method, 'route' => $route );
 		}
+		return $out;
+	}
+
+	/**
+	 * Positive, unique, sorted blog IDs. Fails closed like normalize_cidrs():
+	 * a non-empty list with no usable ID becomes array( 0 ), which matches no
+	 * site, instead of an empty list that would mean "every site".
+	 *
+	 * @param array $blog_ids Raw entries.
+	 * @return int[]
+	 */
+	private static function normalize_blog_ids( array $blog_ids ) {
+		$out  = array();
+		$seen = false;
+		foreach ( $blog_ids as $id ) {
+			if ( is_string( $id ) ) {
+				$id = trim( $id );
+				if ( '' === $id ) {
+					continue;
+				}
+			}
+			$seen = true;
+			$id   = is_int( $id ) || ( is_string( $id ) && ctype_digit( $id ) ) ? (int) $id : 0;
+			if ( $id > 0 ) {
+				$out[] = $id;
+			}
+		}
+		if ( empty( $out ) && $seen ) {
+			return array( 0 );
+		}
+		$out = array_values( array_unique( $out ) );
+		sort( $out );
 		return $out;
 	}
 

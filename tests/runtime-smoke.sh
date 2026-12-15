@@ -80,6 +80,9 @@ cleanup() {
 		wp_cli ai-connector enable --yes --user=admin --path="$WP_DIR" >/dev/null 2>&1 || true
 	fi
 	if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+		# php -S with PHP_CLI_SERVER_WORKERS forks workers that outlive a
+		# killed parent and keep the port; stop them first.
+		pkill -P "$SERVER_PID" 2>/dev/null || true
 		kill "$SERVER_PID"
 		wait "$SERVER_PID" 2>/dev/null || true
 	fi
@@ -276,7 +279,12 @@ PHP
 # -t must come before the router: anything after the script name is passed to
 # it as argv, which left the docroot at the cwd and 404ed real files such as
 # /wp-login.php and /wp-admin/*.php (UX-36 a11y login).
-php -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
+# PHP_CLI_SERVER_WORKERS (R5UX-04): the built-in server is single-threaded by
+# default, so a page that makes a loopback request to the site (REST
+# reachability on Overview, Connection, Diagnostics and Onboarding) waits on
+# itself until the request times out. Workers let the loopback be served.
+PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}" \
+	php -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
 SERVER_PID="$!"
 
 log "Waiting for REST API."
@@ -723,11 +731,23 @@ if ( $pruned_event < 1 ) {
 # `npm install --prefix tests/a11y` and a Playwright Chromium.
 if [ "${ASC_A11Y:-0}" = "1" ]; then
 	log "Running admin accessibility check (UX-36)."
+	# Test-only must-use plugin (R5UX-04, R5UX-05): no outbound HTTP except
+	# loopback, and ?asc_a11y_flash=<key> queues a post-action notice.
+	A11Y_MU_DIR="$WP_DIR/wp-content/mu-plugins"
+	mkdir -p "$A11Y_MU_DIR/asc-a11y"
+	cp "$ROOT_DIR/tests/a11y/asc-a11y-fixtures.php" "$A11Y_MU_DIR/asc-a11y-fixtures.php"
+	cp "$ROOT_DIR/tests/admin-snapshots/flashes.php" "$A11Y_MU_DIR/asc-a11y/flashes.php"
+	a11y_status=0
 	ASC_A11Y_URL="$WP_URL" \
 	ASC_A11Y_USER=admin \
 	ASC_A11Y_PASSWORD='admin-password-please-ignore' \
 	ASC_A11Y_REPORT="${ASC_A11Y_REPORT:-/tmp/asc-a11y-report.json}" \
-		node "$ROOT_DIR/tests/a11y/admin-a11y.mjs"
+		node "$ROOT_DIR/tests/a11y/admin-a11y.mjs" || a11y_status=$?
+	rm -f "$A11Y_MU_DIR/asc-a11y-fixtures.php" "$A11Y_MU_DIR/asc-a11y/flashes.php"
+	rmdir "$A11Y_MU_DIR/asc-a11y" 2>/dev/null || true
+	if [ "$a11y_status" -ne 0 ]; then
+		exit "$a11y_status"
+	fi
 fi
 
 log "Revoking Application Password."

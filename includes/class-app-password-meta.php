@@ -40,6 +40,15 @@ class AI_Site_Connector_App_Password_Meta {
 	const USAGE_LOCK_WAIT = 2;
 	const CRON_HOOK      = 'ai_site_connector_app_password_sweep';
 	const REMINDER_DAYS  = 7;
+	/** Core's Application Password user-meta key. */
+	const CORE_PASSWORDS_KEY = '_application_passwords';
+	/** Marks a site-limited hash so core alone cannot verify it (D1). */
+	const WRAP_PREFIX = '$asc-site$';
+
+	/** @var bool Read core password meta without unwrapping. */
+	private static $raw_core_read = false;
+	/** @var bool Inside our own core password meta write. */
+	private static $writing_core = false;
 
 	/* ---------------------------------------------------------------------
 	 * Public API.
@@ -55,6 +64,149 @@ class AI_Site_Connector_App_Password_Meta {
 		// reminder emails, and prunes old usage counters.
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_schedule_cron' ) );
 		add_action( self::CRON_HOOK, array( __CLASS__, 'run_sweep' ) );
+
+		// Site allowlist on sites where this plugin does not run (D1). On a
+		// multisite with per-site activation, blogs without the connector
+		// never load our checks, so core alone would accept a password that
+		// is limited to other blogs. The stored hash of such a password is
+		// wrapped so core cannot verify it; wherever the connector runs,
+		// reads unwrap it and the allowlist check answers instead.
+		add_filter( 'get_user_metadata', array( __CLASS__, 'filter_get_core_passwords' ), 10, 4 );
+		add_filter( 'update_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
+		add_filter( 'add_user_metadata', array( __CLASS__, 'filter_save_core_passwords' ), 10, 5 );
+	}
+
+	/**
+	 * get_user_metadata callback: unwrap site-limited password hashes so
+	 * core verifies them on sites where the connector runs (the site
+	 * allowlist check in AI_Site_Connector_Permissions then decides).
+	 *
+	 * @param mixed  $value     Short-circuit value (null to read normally).
+	 * @param int    $object_id User ID.
+	 * @param string $meta_key  Meta key.
+	 * @param bool   $single    Whether one value is wanted.
+	 * @return mixed
+	 */
+	public static function filter_get_core_passwords( $value, $object_id, $meta_key, $single ) {
+		if ( null !== $value || self::CORE_PASSWORDS_KEY !== $meta_key || self::$raw_core_read || ! function_exists( 'get_metadata_raw' ) ) {
+			return $value;
+		}
+		self::$raw_core_read = true;
+		try {
+			$raw = get_metadata_raw( 'user', (int) $object_id, $meta_key, false );
+		} finally {
+			self::$raw_core_read = false;
+		}
+		if ( ! is_array( $raw ) ) {
+			return $value;
+		}
+		$out = array();
+		foreach ( $raw as $entry ) {
+			$out[] = self::unwrap_core_passwords( $entry );
+		}
+		if ( $single ) {
+			return empty( $out ) ? array( '' ) : array( $out[0] );
+		}
+		return $out;
+	}
+
+	/**
+	 * update_user_metadata / add_user_metadata callback: store core password
+	 * records with the hash of every site-limited password wrapped (multisite
+	 * only) and every other hash unwrapped.
+	 *
+	 * @param mixed  $check      Short-circuit value (null to write normally).
+	 * @param int    $object_id  User ID.
+	 * @param string $meta_key   Meta key.
+	 * @param mixed  $meta_value Value about to be stored (already unslashed).
+	 * @param mixed  $prev_value update: previous value to match; add: unique flag.
+	 * @return mixed
+	 */
+	public static function filter_save_core_passwords( $check, $object_id, $meta_key, $meta_value, $prev_value = '' ) {
+		if ( null !== $check || self::CORE_PASSWORDS_KEY !== $meta_key || self::$writing_core || ! is_array( $meta_value ) ) {
+			return $check;
+		}
+		$records = self::wrap_core_passwords( (int) $object_id, $meta_value );
+		$adding  = 'add_user_metadata' === current_filter();
+		self::$writing_core  = true;
+		self::$raw_core_read = true;
+		try {
+			// Core unslashes the value again; slash it so it is stored as given.
+			$result = $adding
+				? add_metadata( 'user', (int) $object_id, $meta_key, wp_slash( $records ), (bool) $prev_value )
+				: update_metadata( 'user', (int) $object_id, $meta_key, wp_slash( $records ), $prev_value );
+		} finally {
+			self::$writing_core  = false;
+			self::$raw_core_read = false;
+		}
+		return $result;
+	}
+
+	/**
+	 * Wrap the hash of each password that has a site allowlist (multisite
+	 * only); unwrap the rest.
+	 *
+	 * @param int   $user_id Owner.
+	 * @param array $records Core password records.
+	 * @return array
+	 */
+	private static function wrap_core_passwords( $user_id, array $records ) {
+		$records = self::unwrap_core_passwords( $records );
+		if ( $user_id <= 0 || ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return $records;
+		}
+		foreach ( $records as $i => $item ) {
+			if ( ! is_array( $item ) || empty( $item['uuid'] ) || ! isset( $item['password'] ) || ! is_string( $item['password'] ) ) {
+				continue;
+			}
+			if ( array() !== self::get_site_allowlist( $user_id, (string) $item['uuid'] ) ) {
+				$records[ $i ]['password'] = self::WRAP_PREFIX . $item['password'];
+			}
+		}
+		return $records;
+	}
+
+	/**
+	 * Strip the wrap marker from every record's hash.
+	 *
+	 * @param mixed $records Core password records.
+	 * @return mixed
+	 */
+	private static function unwrap_core_passwords( $records ) {
+		if ( ! is_array( $records ) ) {
+			return $records;
+		}
+		foreach ( $records as $i => $item ) {
+			if ( is_array( $item ) && isset( $item['password'] ) && is_string( $item['password'] ) && 0 === strpos( $item['password'], self::WRAP_PREFIX ) ) {
+				$records[ $i ]['password'] = substr( $item['password'], strlen( self::WRAP_PREFIX ) );
+			}
+		}
+		return $records;
+	}
+
+	/**
+	 * Re-store a user's core password records so each hash is wrapped or
+	 * unwrapped to match its current site allowlist.
+	 *
+	 * @param int $user_id User ID.
+	 * @return void
+	 */
+	public static function sync_core_password_wrapping( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || ! function_exists( 'get_metadata_raw' ) || ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return;
+		}
+		self::$raw_core_read = true;
+		try {
+			$stored = get_metadata_raw( 'user', $user_id, self::CORE_PASSWORDS_KEY, true );
+		} finally {
+			self::$raw_core_read = false;
+		}
+		if ( ! is_array( $stored ) || empty( $stored ) ) {
+			return;
+		}
+		// The update_user_metadata callback re-applies the wrapping.
+		update_user_meta( $user_id, self::CORE_PASSWORDS_KEY, wp_slash( self::unwrap_core_passwords( $stored ) ) );
 	}
 
 	public static function maybe_schedule_cron() {
@@ -200,8 +352,14 @@ class AI_Site_Connector_App_Password_Meta {
 			return false;
 		}
 		$all          = self::all_for_user( $user_id );
+		$before       = isset( $all[ $uuid ]['blog_ids'] ) ? (array) $all[ $uuid ]['blog_ids'] : array();
 		$all[ $uuid ] = self::normalize_extras( $extras );
-		return (bool) update_user_meta( $user_id, self::META_KEY, $all );
+		$updated      = (bool) update_user_meta( $user_id, self::META_KEY, $all );
+		$after        = isset( $all[ $uuid ]['blog_ids'] ) ? (array) $all[ $uuid ]['blog_ids'] : array();
+		if ( $before !== $after ) {
+			self::sync_core_password_wrapping( $user_id );
+		}
+		return $updated;
 	}
 
 	public static function get_scopes( $user_id, $uuid ) {
@@ -340,11 +498,15 @@ class AI_Site_Connector_App_Password_Meta {
 		}
 		$all = self::all_for_user( $user_id );
 		if ( isset( $all[ $uuid ] ) ) {
+			$had_sites = ! empty( $all[ $uuid ]['blog_ids'] );
 			unset( $all[ $uuid ] );
 			if ( empty( $all ) ) {
 				delete_user_meta( $user_id, self::META_KEY );
 			} else {
 				update_user_meta( $user_id, self::META_KEY, $all );
+			}
+			if ( $had_sites ) {
+				self::sync_core_password_wrapping( $user_id );
 			}
 		}
 	}

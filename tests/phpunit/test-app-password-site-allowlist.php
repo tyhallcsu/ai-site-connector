@@ -99,4 +99,55 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 		$this->assertSame( array( 1 ), $result['valid'] );
 		$this->assertSame( array( '2' ), $result['invalid'] );
 	}
+	/**
+	 * D1: on multisite the stored hash of a site-limited password is wrapped
+	 * so core alone (a site where the connector is not active) cannot verify
+	 * it; other passwords are stored as given.
+	 */
+	public function test_site_limited_hash_is_wrapped_on_save(): void {
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, array( 'blog_ids' => array( 1 ) ) );
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => true ) );
+		WP_Mock::userFunction( 'current_filter', array( 'return' => 'update_user_metadata' ) );
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		$stored = null;
+		WP_Mock::userFunction(
+			'update_metadata',
+			array(
+				'return' => static function ( $type, $id, $key, $value ) use ( &$stored ) {
+					$stored = $value;
+					return true;
+				},
+			)
+		);
+		$records = array(
+			array( 'uuid' => self::UUID, 'password' => '$generic$abc' ),
+			array( 'uuid' => 'uuid-open', 'password' => '$generic$def' ),
+		);
+		$result = \AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( null, self::USER, '_application_passwords', $records, '' );
+		$this->assertTrue( $result );
+		$this->assertSame( '$asc-site$$generic$abc', $stored[0]['password'] );
+		$this->assertSame( '$generic$def', $stored[1]['password'] );
+
+		// Other meta keys and short-circuited writes are left alone.
+		$this->assertNull( \AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( null, self::USER, 'other', $records, '' ) );
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( false, self::USER, '_application_passwords', $records, '' ) );
+	}
+
+	public function test_wrapped_hash_is_unwrapped_where_the_connector_runs(): void {
+		WP_Mock::userFunction(
+			'get_metadata_raw',
+			array(
+				'return' => array(
+					array(
+						array( 'uuid' => self::UUID, 'password' => '$asc-site$$generic$abc' ),
+						array( 'uuid' => 'uuid-open', 'password' => '$generic$def' ),
+					),
+				),
+			)
+		);
+		$single = \AI_Site_Connector_App_Password_Meta::filter_get_core_passwords( null, self::USER, '_application_passwords', true );
+		$this->assertSame( '$generic$abc', $single[0][0]['password'] );
+		$this->assertSame( '$generic$def', $single[0][1]['password'] );
+		$this->assertNull( \AI_Site_Connector_App_Password_Meta::filter_get_core_passwords( null, self::USER, 'other', true ) );
+	}
 }

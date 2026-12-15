@@ -609,8 +609,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array_merge(
 				$query,
 				array(
-					'number' => $per_page,
-					'offset' => ( $page - 1 ) * $per_page,
+					'number'                    => $per_page,
+					'offset'                    => ( $page - 1 ) * $per_page,
+					// R5API-06: one query primes every parent post, so
+					// get_the_title()/get_permalink() per row hit the cache.
+					'update_comment_post_cache' => true,
 				)
 			)
 		);
@@ -639,7 +642,10 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'author_url'  => (string) $comment->comment_author_url,
 			'user_id'     => (int) $comment->user_id,
 			'content'     => self::cap_text( (string) $comment->comment_content ),
-			'link'        => (string) get_comment_link( $comment ),
+			// cpage 0: no get_page_of_comment() COUNT query per row when
+			// comments are paged (R5API-06); the link is the post permalink
+			// plus #comment-ID and still passes the get_comment_link filter.
+			'link'        => (string) get_comment_link( $comment, array( 'cpage' => 0 ) ),
 		);
 	}
 

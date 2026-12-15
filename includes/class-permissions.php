@@ -654,6 +654,28 @@ class AI_Site_Connector_Permissions {
 			}
 		}
 
+		// 4. Site allowlist (R5SEC-05). Passwords are network-wide user meta,
+		// so on multisite one credential reaches every site its user can;
+		// a non-empty blog_ids list limits it to those sites.
+		$blog_id = (int) get_current_blog_id();
+		if ( ! AI_Site_Connector_App_Password_Meta::site_allowed( $user_id, $uuid, $blog_id ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'site_allowlist_denied',
+				array(
+					'tool'    => $channel,
+					'status'  => 'denied',
+					'message' => sprintf( 'Site allowlist denied: blog_id=%d route=%s uuid=%s.', $blog_id, $route, $uuid ),
+					'meta'    => array( 'uuid' => $uuid, 'route' => $route, 'blog_id' => $blog_id ),
+					'app_password_uuid' => $uuid,
+				)
+			);
+			return new WP_Error(
+				'rest_forbidden_site',
+				__( 'This Application Password is not allowed on this site.', 'ai-site-connector' ),
+				array( 'status' => 403, 'reason' => 'site_off' )
+			);
+		}
+
 		return true;
 	}
 

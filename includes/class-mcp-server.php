@@ -1191,6 +1191,7 @@ class AI_Site_Connector_MCP_Server {
 			// is a successful JSON-RPC result carrying isError=true. Audited
 			// too, so repeated refused attempts are visible (API-31).
 			self::audit_tool_error( $name, $args, $e->payload );
+			$payload = self::with_request_id( $e->payload );
 			return new WP_REST_Response(
 				self::jsonrpc_result(
 					$id,
@@ -1198,11 +1199,11 @@ class AI_Site_Connector_MCP_Server {
 						'content' => array(
 							array(
 								'type' => 'text',
-								'text' => (string) wp_json_encode( $e->payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
+								'text' => (string) wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
 							),
 						),
 						// An object, so it also satisfies every tool's outputSchema.
-						'structuredContent' => $e->payload,
+						'structuredContent' => $payload,
 						'isError'           => true,
 					)
 				),
@@ -2119,6 +2120,21 @@ class AI_Site_Connector_MCP_Server {
 		return $route;
 	}
 
+	/**
+	 * Add the request correlation ID (R5UX-10) to an error payload, so the
+	 * client can quote it and an administrator can find the audit row.
+	 *
+	 * @param array $payload Error payload or JSON-RPC error data.
+	 * @return array
+	 */
+	private static function with_request_id( array $payload ) {
+		$request_id = class_exists( 'AI_Site_Connector_Request_Id' ) ? AI_Site_Connector_Request_Id::get() : '';
+		if ( '' !== $request_id && ! isset( $payload['request_id'] ) ) {
+			$payload['request_id'] = $request_id;
+		}
+		return $payload;
+	}
+
 	private static function jsonrpc_result( $id, $result ) {
 		return array(
 			'jsonrpc' => '2.0',
@@ -2129,7 +2145,11 @@ class AI_Site_Connector_MCP_Server {
 
 	private static function jsonrpc_error( $id, $code, $message, $data = null ) {
 		$err = array( 'code' => (int) $code, 'message' => (string) $message );
-		if ( null !== $data ) {
+		$has_data = null !== $data;
+		if ( null === $data || is_array( $data ) ) {
+			$data = self::with_request_id( (array) $data );
+		}
+		if ( $has_data || array() !== $data ) {
 			$err['data'] = $data;
 		}
 		return array(

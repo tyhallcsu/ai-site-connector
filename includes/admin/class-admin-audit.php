@@ -324,6 +324,9 @@ class AI_Site_Connector_Admin_Audit {
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
 		$tools          = AI_Site_Connector_Audit_Log::distinct_tools();
 		$status_labels  = self::audit_status_labels();
+		// The export streams every matching row; the count says so (R5UX-02).
+		/* translators: %s: number of audit rows matching the filter. */
+		$csv_label = sprintf( _n( 'Download %s filtered row as CSV', 'Download all %s filtered rows as CSV', $total_rows, 'ai-site-connector' ), number_format_i18n( $total_rows ) );
 		self::render_audit_digest_card();
 		self::render_audit_webhook_card();
 		?>
@@ -458,7 +461,7 @@ class AI_Site_Connector_Admin_Audit {
 				</label>
 				<label>
 					<?php esc_html_e( 'Search', 'ai-site-connector' ); ?>
-					<input type="text" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" placeholder="<?php esc_attr_e( 'free-text in message / summary / tool / action', 'ai-site-connector' ); ?>" />
+					<input type="text" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" placeholder="<?php esc_attr_e( 'free-text in message / summary / tool / action, or a request ID', 'ai-site-connector' ); ?>" />
 				</label>
 				<button type="submit" class="button"><?php esc_html_e( 'Filter', 'ai-site-connector' ); ?></button>
 				<a class="button" href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
@@ -472,7 +475,7 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="filter_since" value="<?php echo esc_attr( $filters['since'] ); ?>" />
 				<input type="hidden" name="filter_until" value="<?php echo esc_attr( $filters['until'] ); ?>" />
 				<input type="hidden" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" />
-				<button type="submit" class="button"><?php esc_html_e( 'Download filtered rows as CSV', 'ai-site-connector' ); ?></button>
+				<button type="submit" class="button"><?php echo esc_html( $csv_label ); ?></button>
 			</form>
 		</div>
 		<div class="asc-card">
@@ -487,11 +490,12 @@ class AI_Site_Connector_Admin_Audit {
 						<th><?php esc_html_e( 'Actor', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Target', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Summary / Message', 'ai-site-connector' ); ?></th>
+						<th><?php esc_html_e( 'Request ID', 'ai-site-connector' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
 				<?php if ( empty( $rows ) ) : ?>
-					<tr><td colspan="7"><?php esc_html_e( 'No events match the current filter.', 'ai-site-connector' ); ?></td></tr>
+					<tr><td colspan="8"><?php esc_html_e( 'No events match the current filter.', 'ai-site-connector' ); ?></td></tr>
 				<?php else : ?>
 					<?php foreach ( $rows as $r ) : ?>
 						<?php
@@ -514,6 +518,7 @@ class AI_Site_Connector_Admin_Audit {
 							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?><?php echo $credential ? '<br /><code>' . esc_html( $credential ) . '</code>' : ''; ?></td>
 							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
 							<td><?php echo esc_html( $summary ); ?></td>
+							<td><?php echo ! empty( $r->request_id ) ? '<code>' . esc_html( $r->request_id ) . '</code>' : '—'; ?></td>
 						</tr>
 					<?php endforeach; ?>
 				<?php endif; ?>
@@ -608,13 +613,24 @@ class AI_Site_Connector_Admin_Audit {
 			'until'  => isset( $_POST['filter_until'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_until'] ) ) : '',
 			'search' => isset( $_POST['filter_search'] ) ? sanitize_text_field( wp_unslash( $_POST['filter_search'] ) ) : '',
 		);
-		$csv = AI_Site_Connector_Audit_Log::export_csv( self::audit_query_filters( $filters ) );
 		$filename = 'ai-site-connector-audit-' . gmdate( 'Ymd-His' ) . '.csv';
 
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename=' . $filename );
-		echo $csv; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- raw CSV stream.
+		// Stream every matching row in batches instead of building the whole
+		// file in memory; there is no row cap (R5UX-02).
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Large exports must not stop half-written.
+		}
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+		$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Response body stream, not a filesystem write.
+		if ( false !== $out ) {
+			AI_Site_Connector_Audit_Log::stream_csv( self::audit_query_filters( $filters ), $out );
+			fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes php://output above.
+		}
 		exit;
 	}
 }

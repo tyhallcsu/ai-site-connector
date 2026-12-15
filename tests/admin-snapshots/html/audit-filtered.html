@@ -255,7 +255,7 @@
 					Until					<input type="date" name="filter_until" value="{DATE}" />
 				</label>
 				<label>
-					Search					<input type="text" name="filter_search" value="Snapshot" placeholder="free-text in message / summary / tool / action" />
+					Search					<input type="text" name="filter_search" value="Snapshot" placeholder="free-text in message / summary / tool / action, or a request ID" />
 				</label>
 				<button type="submit" class="button">Filter</button>
 				<a class="button" href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit">Clear</a>
@@ -268,7 +268,7 @@
 				<input type="hidden" name="filter_since" value="{DATE}" />
 				<input type="hidden" name="filter_until" value="{DATE}" />
 				<input type="hidden" name="filter_search" value="Snapshot" />
-				<button type="submit" class="button">Download filtered rows as CSV</button>
+				<button type="submit" class="button">Download all 0 filtered rows as CSV</button>
 			</form>
 		</div>
 		<div class="asc-card">
@@ -283,10 +283,11 @@
 						<th>Actor</th>
 						<th>Target</th>
 						<th>Summary / Message</th>
+						<th>Request ID</th>
 					</tr>
 				</thead>
 				<tbody>
-									<tr><td colspan="7">No events match the current filter.</td></tr>
+									<tr><td colspan="8">No events match the current filter.</td></tr>
 								</tbody>
 			</table>
 					</div>

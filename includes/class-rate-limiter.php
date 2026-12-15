@@ -213,9 +213,10 @@ class AI_Site_Connector_Rate_Limiter {
 
 		if ( ! self::$counted && $limits['requests_per_minute'] > 0 ) {
 			self::$counted = true;
-			$count         = self::hit( 'req|' . $who, self::WINDOW, $ours ? 1 : self::request_weight( $route, $request ) );
+			$weight        = $ours ? 1 : self::request_weight( $route, $request );
+			$count         = self::hit( 'req|' . $who, self::WINDOW, $weight );
 			if ( $count > $limits['requests_per_minute'] ) {
-				return self::refuse( 'requests', $limits['requests_per_minute'], $count, $route, $who );
+				return self::refuse( 'requests', $limits['requests_per_minute'], $count, $route, $who, $weight );
 			}
 		}
 
@@ -269,11 +270,14 @@ class AI_Site_Connector_Rate_Limiter {
 	 * @param int    $count  Current count.
 	 * @param string $route  Route.
 	 * @param string $who    Credential key.
+	 * @param int    $amount Amount this request added to the counter.
 	 * @return WP_Error
 	 */
-	private static function refuse( $bucket, $limit, $count, $route, $who ) {
+	private static function refuse( $bucket, $limit, $count, $route, $who, $amount = 1 ) {
 		$retry = self::retry_after();
-		if ( $count === $limit + 1 && class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+		// First refusal of the window: the counter was within the limit
+		// before this hit. A weighted batch can jump straight past limit + 1.
+		if ( $count - $amount <= $limit && class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			AI_Site_Connector_Audit_Log::record(
 				'rate_limited',
 				array(

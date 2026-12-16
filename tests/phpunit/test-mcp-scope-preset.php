@@ -132,6 +132,29 @@ class MCPScopePresetTest extends TestCase {
 		$this->assertTrue( $this->allows( 'GET', '/wp/v2/templates/5' ), 'reads stay available' );
 	}
 
+	/**
+	 * R5SEC-23: inspect the stored scope list itself, not only the matcher.
+	 * No POST scope may name a structural type's collection or item route,
+	 * and every withheld write scope is one the preset does not store.
+	 */
+	public function test_dispatched_scopes_hold_no_post_scope_on_structural_routes(): void {
+		$stored = array();
+		foreach ( \AI_Site_Connector_MCP_Server::dispatched_scopes() as $scope ) {
+			$stored[ $scope['method'] . ' ' . $scope['route'] ] = true;
+		}
+		foreach ( array( 'templates', 'global-styles', 'font-families', 'navigation', 'blocks', 'media' ) as $base ) {
+			foreach ( array( '/wp/v2/' . $base, '/wp/v2/' . $base . '/*' ) as $route ) {
+				$this->assertArrayNotHasKey( 'POST ' . $route, $stored, "POST {$route} stored in the preset" );
+			}
+		}
+		$this->assertArrayHasKey( 'POST /wp/v2/posts/*', $stored, 'public content writes must stay granted' );
+		$withheld = \AI_Site_Connector_MCP_Server::withheld_write_scopes();
+		foreach ( array( 'POST /wp/v2/templates/*', 'POST /wp/v2/global-styles/*', 'POST /wp/v2/font-families/*' ) as $key ) {
+			$this->assertContains( $key, $withheld, "{$key} not reported as withheld" );
+			$this->assertArrayNotHasKey( $key, $stored, "{$key} is both withheld and stored" );
+		}
+	}
+
 	private static function write_route( $pt ) {
 		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'writable_post_type_route' );
 		if ( PHP_VERSION_ID < 80100 ) {

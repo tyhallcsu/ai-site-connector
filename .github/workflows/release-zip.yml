@@ -33,6 +33,9 @@ jobs:
     permissions:
       contents: write
       actions: read
+      # R5UX-18: OIDC token and attestation store for build provenance.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -144,6 +147,7 @@ jobs:
             echo
             echo "**Install / upgrade:** download \`ai-site-connector-v${v}.zip\` and upload it under Plugins → Add New → Upload, or let the built-in updater pick it up. Verify with the attached \`.sha256\`."
             echo "**WordPress.org variant:** \`ai-site-connector-wporg-v${v}.zip\` is the same plugin without the GitHub self-updater and rollback manager. It has no GitHub self-updater, so install new versions by hand until it is listed on WordPress.org."
+            echo "**Provenance:** both ZIPs carry a GitHub build-provenance attestation. Check one with \`gh attestation verify ai-site-connector-v${v}.zip --repo ${GITHUB_REPOSITORY} --source-ref refs/tags/v${v}\` (docs/RELEASE_CHECKLIST.md)."
             echo "**Rollback:** reinstall the previous release ZIP from the Releases page; data and settings are preserved."
           } >> build/release-notes.md
 
@@ -187,6 +191,19 @@ jobs:
           echo >> "$zip.sig"
           echo "sig=$zip.sig" >> "$GITHUB_OUTPUT"
 
+      # R5UX-18: GitHub build-provenance (SLSA) attestation for both ZIPs,
+      # signed with this workflow's OIDC identity through Sigstore. It needs
+      # no repository secret, so releases carry verifiable provenance while
+      # the Ed25519 key above is optional. Verify with gh attestation verify
+      # (docs/RELEASE_CHECKLIST.md, "Verify build provenance").
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            build/ai-site-connector-v${{ steps.ver.outputs.version }}.zip
+            build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -224,6 +241,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      attestations: read
     steps:
       # A fresh checkout and rebuild must match the public bytes; an
       # artifact passed from the publisher would not verify the tag.
@@ -247,3 +265,21 @@ jobs:
 
       - name: Verify public metadata, checksums and rebuilt assets
         run: python3 bin/verify-published-release.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_SHA"
+
+      # R5UX-18: the published ZIPs must carry provenance from this workflow
+      # at this tag, exactly as a user would check them.
+      - name: Verify build provenance of the published ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          dir="$RUNNER_TEMP/attest"
+          mkdir -p "$dir"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$dir" \
+            --pattern "ai-site-connector-v${v}.zip" --pattern "ai-site-connector-wporg-v${v}.zip"
+          for zip in "$dir/ai-site-connector-v${v}.zip" "$dir/ai-site-connector-wporg-v${v}.zip"; do
+            gh attestation verify "$zip" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-zip.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done

@@ -66,6 +66,11 @@ class AI_Site_Connector_REST_Media {
 					'post_id'            => array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 ),
 					'set_featured_image' => array( 'type' => 'boolean', 'default' => false ),
 					'seo_social_image'   => array( 'type' => 'boolean', 'default' => false ),
+					'idempotency_key'    => array(
+						'type'        => 'string',
+						'maxLength'   => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						'description' => 'Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result.',
+					),
 				),
 			)
 		);
@@ -197,19 +202,15 @@ class AI_Site_Connector_REST_Media {
 			'filename_override'  => (string) $request->get_param( 'filename_override' ),
 		);
 		// Client retries must not download the file twice (FEAT-23).
-		$key = (string) $request->get_header( 'idempotency_key' );
-		if ( '' === $key && null !== $request->get_param( 'idempotency_key' ) ) {
-			$key = (string) $request->get_param( 'idempotency_key' );
-		}
-		$res = AI_Site_Connector_Idempotency::run(
+		$res = self::run_idempotent(
+			$request,
 			'rest:media_sideload',
-			$key,
 			$args,
 			function () use ( $args ) {
 				return AI_Site_Connector_Media::sideload( $args );
 			}
 		);
-		if ( is_wp_error( $res ) && in_array( $res->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true ) ) {
+		if ( is_wp_error( $res ) && self::is_idempotency_error( $res ) ) {
 			// Nothing was attempted: not a failed upload.
 			return $res;
 		}
@@ -225,6 +226,51 @@ class AI_Site_Connector_REST_Media {
 			);
 			return $res;
 		}
+		return self::idempotent_response( $res );
+	}
+
+	/**
+	 * Run an upload once per client idempotency key (FEAT-23, R5API-10).
+	 *
+	 * The key comes from the Idempotency-Key header or the idempotency_key
+	 * parameter; without one $fn simply runs. A base64 "data" argument is
+	 * fingerprinted by its SHA-256, so the stored entry never holds the
+	 * file and a different file under the same key is still refused.
+	 *
+	 * @param WP_REST_Request $request   Request.
+	 * @param string          $operation Idempotency operation name.
+	 * @param array           $args      Upload arguments (fingerprinted).
+	 * @param callable        $fn        The upload.
+	 * @return mixed|WP_Error
+	 */
+	public static function run_idempotent( WP_REST_Request $request, $operation, array $args, callable $fn ) {
+		$key = (string) $request->get_header( 'idempotency_key' );
+		if ( '' === $key && null !== $request->get_param( 'idempotency_key' ) ) {
+			$key = (string) $request->get_param( 'idempotency_key' );
+		}
+		if ( isset( $args['data'] ) ) {
+			$args['data'] = 'sha256:' . hash( 'sha256', (string) $args['data'] );
+		}
+		return AI_Site_Connector_Idempotency::run( $operation, $key, $args, $fn );
+	}
+
+	/**
+	 * Whether an error came from the idempotency guard (nothing was attempted).
+	 *
+	 * @param WP_Error $error Error.
+	 * @return bool
+	 */
+	private static function is_idempotency_error( WP_Error $error ) {
+		return in_array( $error->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true );
+	}
+
+	/**
+	 * REST response for an upload result, flagged when it was replayed.
+	 *
+	 * @param mixed $res Upload result.
+	 * @return WP_REST_Response
+	 */
+	private static function idempotent_response( $res ) {
 		$response = rest_ensure_response( $res );
 		if ( AI_Site_Connector_Idempotency::last_replayed() ) {
 			$response->header( 'Idempotent-Replayed', 'true' );
@@ -237,19 +283,30 @@ class AI_Site_Connector_REST_Media {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
-		$res = AI_Site_Connector_Media::upload_inline(
-			array(
-				'data'               => (string) $request->get_param( 'data' ),
-				'filename'           => (string) $request->get_param( 'filename' ),
-				'title'              => (string) $request->get_param( 'title' ),
-				'alt_text'           => (string) $request->get_param( 'alt_text' ),
-				'caption'            => (string) $request->get_param( 'caption' ),
-				'description'        => (string) $request->get_param( 'description' ),
-				'post_id'            => (int) $request->get_param( 'post_id' ),
-				'set_featured_image' => (bool) $request->get_param( 'set_featured_image' ),
-				'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
-			)
+		$args = array(
+			'data'               => (string) $request->get_param( 'data' ),
+			'filename'           => (string) $request->get_param( 'filename' ),
+			'title'              => (string) $request->get_param( 'title' ),
+			'alt_text'           => (string) $request->get_param( 'alt_text' ),
+			'caption'            => (string) $request->get_param( 'caption' ),
+			'description'        => (string) $request->get_param( 'description' ),
+			'post_id'            => (int) $request->get_param( 'post_id' ),
+			'set_featured_image' => (bool) $request->get_param( 'set_featured_image' ),
+			'seo_social_image'   => (bool) $request->get_param( 'seo_social_image' ),
 		);
+		// Base64 uploads are the slowest calls and the most often retried (R5API-10).
+		$res = self::run_idempotent(
+			$request,
+			'rest:media_upload_inline',
+			$args,
+			function () use ( $args ) {
+				return AI_Site_Connector_Media::upload_inline( $args );
+			}
+		);
+		if ( is_wp_error( $res ) && self::is_idempotency_error( $res ) ) {
+			// Nothing was attempted: not a failed upload.
+			return $res;
+		}
 		if ( is_wp_error( $res ) ) {
 			AI_Site_Connector_Audit_Log::record(
 				'media_upload_failed',
@@ -262,7 +319,7 @@ class AI_Site_Connector_REST_Media {
 			);
 			return $res;
 		}
-		return rest_ensure_response( $res );
+		return self::idempotent_response( $res );
 	}
 
 	public static function route_media_metadata( WP_REST_Request $request ) {

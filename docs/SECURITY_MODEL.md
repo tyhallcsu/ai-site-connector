@@ -63,6 +63,10 @@ It does **not**:
 
 **Redirect rules** are a different thing. A caller with `manage_redirects` (default off) and `manage_options` may point a path on this site at **any** absolute `http(s)` URL, including another domain. Protected paths (the site root, `wp-admin`, `wp-login.php`, REST, XML-RPC and cron) cannot be redirected, but an external target is an intentional feature: review redirects an agent creates.
 
+## WordPress Abilities API and the official MCP adapter
+
+On WordPress 6.9+ every catalog tool is also a core ability (`ai-site-connector/<tool>`). An ability runs the tool's REST route in-process, so WordPress capabilities, tool permissions, read-only mode, per-password scopes and dry-run defaults apply, and each execution writes an `ability_executed`, `ability_denied` or `ability_error` audit row (argument names only). The official WordPress MCP adapter serves its own endpoint, where this plugin's MCP Origin check and `mcp_tool_*` audit rows do not apply, so only read-only tools are published to it (`meta.mcp.public`) by default. Write tools reach the adapter only when the site opts in with the `ai_site_connector_ability_mcp_public` filter. Turn abilities off entirely with `ai_site_connector_register_abilities`.
+
 ## Capability-to-endpoint matrix
 
 | Endpoint                            | Required capability   | Method |

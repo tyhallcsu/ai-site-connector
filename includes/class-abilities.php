@@ -218,6 +218,12 @@ class AI_Site_Connector_Abilities {
 			return false;
 		}
 		$access = AI_Site_Connector_REST_Controller::tool_access( $tool );
+		if ( empty( $access['allowed'] ) ) {
+			// Core refuses before execute_callback runs, so the denial is
+			// audited here. Denied rows are deduplicated and rate-limited
+			// per actor by the audit log.
+			self::audit( $tool_name, array(), 403, new WP_Error( 'ability_invalid_permissions', '' ), isset( $access['reason'] ) ? (string) $access['reason'] : '' );
+		}
 		return (bool) $access['allowed'];
 	}
 
@@ -264,16 +270,18 @@ class AI_Site_Connector_Abilities {
 
 	/**
 	 * Audit one ability execution (R5SEC-07): ability_executed,
-	 * ability_denied (401/403) or ability_error. Argument values are not
-	 * stored, only their names.
+	 * ability_denied (401/403, or a refused permission check) or
+	 * ability_error. Neither argument values nor route error messages
+	 * (which can echo them) are stored: argument names, code and status.
 	 *
 	 * @param string        $tool_name Catalog name.
 	 * @param array         $arg_names Input argument names.
 	 * @param int           $status    HTTP status of the route response.
 	 * @param WP_Error|null $error     Route error, if any.
+	 * @param string        $reason    Tool-access refusal reason, if any.
 	 * @return void
 	 */
-	private static function audit( $tool_name, array $arg_names, $status, $error ) {
+	private static function audit( $tool_name, array $arg_names, $status, $error, $reason = '' ) {
 		if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			return;
 		}
@@ -299,6 +307,9 @@ class AI_Site_Connector_Abilities {
 		$denied       = in_array( (int) $status, array( 401, 403 ), true );
 		$code         = (string) $error->get_error_code();
 		$meta['code'] = $code;
+		if ( '' !== $reason ) {
+			$meta['reason'] = $reason;
+		}
 		AI_Site_Connector_Audit_Log::record(
 			$denied ? 'ability_denied' : 'ability_error',
 			array(
@@ -309,7 +320,7 @@ class AI_Site_Connector_Abilities {
 					$code,
 					(int) $status
 				),
-				'summary' => (string) $error->get_error_message(),
+				// No error message: route messages can echo argument values.
 				'tool'    => $tool_name,
 				'status'  => $denied ? AI_Site_Connector_Audit_Log::STATUS_DENIED : AI_Site_Connector_Audit_Log::STATUS_FAILURE,
 				'meta'    => $meta,

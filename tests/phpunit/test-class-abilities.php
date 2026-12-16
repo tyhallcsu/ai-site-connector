@@ -132,6 +132,27 @@ class AbilitiesTest extends TestCase {
 		$this->assertSame( 'ability_error', $rows[1][0] );
 		$this->assertSame( 'failure', $rows[1][1]['status'] );
 		$this->assertSame( 500, $rows[1][1]['meta']['http'] );
+		foreach ( $rows as $row ) {
+			$this->assertArrayNotHasKey( 'summary', $row[1], 'route messages can echo argument values' );
+		}
+	}
+
+	public function test_refused_permission_checks_are_audited(): void {
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		WP_Mock::userFunction( 'is_user_logged_in' )->andReturn( true );
+		// The disable switch is the first tool-access refusal.
+		WP_Mock::userFunction( 'get_option' )->andReturnUsing(
+			static function ( $key, $fallback = false ) {
+				return \AI_Site_Connector_Permissions::DISABLED_OPTION === $key ? true : $fallback;
+			}
+		);
+		$this->assertFalse( \AI_Site_Connector_Abilities::permitted( 'trash_content' ) );
+		$rows = $this->ability_rows();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'ability_denied', $rows[0][0] );
+		$this->assertSame( 'trash_content', $rows[0][1]['tool'] );
+		$this->assertSame( 'denied', $rows[0][1]['status'] );
+		$this->assertSame( 'connector_disabled', $rows[0][1]['meta']['reason'] );
 	}
 
 	public function test_annotations_follow_the_catalog_risk(): void {

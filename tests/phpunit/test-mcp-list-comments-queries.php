@@ -38,6 +38,7 @@ class MCPListCommentsQueriesTest extends TestCase {
 			'comment_author_url' => '',
 			'user_id'            => 0,
 			'comment_content'    => 'Hello.',
+			'comment_approved'   => '1',
 		);
 	}
 
@@ -51,6 +52,19 @@ class MCPListCommentsQueriesTest extends TestCase {
 				return ! empty( $query['count'] ) ? 2 : array( self::comment( 7, 11 ), self::comment( 8, 12 ) );
 			}
 		);
+		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
+			static function ( $id ) {
+				return (object) array(
+					'ID'            => $id,
+					'post_type'     => 'post',
+					'post_status'   => 'publish',
+					'post_password' => '',
+					'post_parent'   => 0,
+				);
+			}
+		);
+		WP_Mock::userFunction( 'get_post_type_object' )->andReturn( (object) array( 'show_in_rest' => true ) );
+		WP_Mock::userFunction( 'remove_filter' )->andReturn( true );
 		WP_Mock::userFunction( 'get_the_title' )->andReturn( 'TEST_FAKE_TITLE' );
 		WP_Mock::userFunction( 'wp_get_comment_status' )->andReturn( 'unapproved' );
 		$link_args = array();

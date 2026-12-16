@@ -392,6 +392,87 @@ asc_it(
 );
 
 asc_it(
+	'mcp site structure: wp_list_comments search ignores email/IP, lists public types only and hides unreadable posts (R5SEC-15, R5SEC-16)',
+	function () {
+		$moderator = asc_it_user( 'author' );
+		$other     = asc_it_user( 'author' );
+		( new WP_User( $moderator ) )->add_cap( 'moderate_comments' );
+		$public    = asc_it_post( array( 'post_author' => $moderator ) );
+		$private   = asc_it_post( array( 'post_author' => $other, 'post_status' => 'private' ) );
+		$insert    = function ( $post, $content, $extra = array() ) {
+			return wp_insert_comment(
+				array_merge(
+					array(
+						'comment_post_ID'      => $post,
+						'comment_author'       => 'ASC IT Commenter',
+						'comment_author_email' => 'r5sec15-hidden@example.test',
+						'comment_author_IP'    => '192.0.2.155',
+						'comment_content'      => $content,
+						'comment_approved'     => 1,
+					),
+					$extra
+				)
+			);
+		};
+		$comments = array(
+			'visible' => $insert( $public, 'asc-it-r5sec visible' ),
+			'note'    => $insert( $public, 'asc-it-r5sec internal note', array( 'comment_type' => 'note' ) ),
+			'ping'    => $insert( $public, 'asc-it-r5sec ping', array( 'comment_type' => 'pingback' ) ),
+			'private' => $insert( $private, 'asc-it-r5sec on a private post' ),
+		);
+		try {
+			$list = function ( $arguments ) use ( $moderator ) {
+				return asc_it_as_user(
+					$moderator,
+					function () use ( $arguments ) {
+						$res = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_comments', 'arguments' => (object) $arguments ) );
+						asc_assert( empty( $res['result']['isError'] ), 'wp_list_comments: ' . wp_json_encode( $res ) );
+						return $res['result']['structuredContent'];
+					}
+				);
+			};
+
+			// R5SEC-15: an email or IP search finds nothing, a content search does.
+			foreach ( array( 'r5sec15-hidden@example.test', '192.0.2.155' ) as $probe ) {
+				$res = $list( array( 'status' => 'all', 'type' => 'all', 'search' => $probe ) );
+				asc_assert_same( 0, $res['total'], 'search matched ' . $probe );
+			}
+			$res = $list( array( 'status' => 'all', 'search' => 'asc-it-r5sec visible' ) );
+			asc_assert_same( array( $comments['visible'] ), array_map( 'intval', array_column( $res['items'], 'id' ) ), 'content search' );
+			$res = $list( array( 'status' => 'all', 'post_id' => $public, 'search' => 'ASC IT Commenter' ) );
+			asc_assert_same( array( $comments['visible'] ), array_map( 'intval', array_column( $res['items'], 'id' ) ), 'author name search' );
+
+			// R5SEC-16: type defaults to comment; internal types never listed.
+			$res = $list( array( 'status' => 'all', 'search' => 'asc-it-r5sec' ) );
+			asc_assert_same( array( $comments['visible'] ), array_map( 'intval', array_column( $res['items'], 'id' ) ), 'default type, readable posts only' );
+			asc_assert_same( 1, $res['total'], 'total counts readable comments only' );
+			asc_assert_same( true, $res['total_exact'], 'exact total' );
+			$res = $list( array( 'status' => 'all', 'type' => 'all', 'search' => 'asc-it-r5sec' ) );
+			$ids = array_map( 'intval', array_column( $res['items'], 'id' ) );
+			sort( $ids );
+			$expected = array( $comments['visible'], $comments['ping'] );
+			sort( $expected );
+			asc_assert_same( $expected, $ids, 'type all: public types on readable posts' );
+			$res = $list( array( 'status' => 'all', 'type' => 'note' ) );
+			asc_assert( ! in_array( $comments['note'], array_map( 'intval', array_column( $res['items'], 'id' ) ), true ), 'internal type listed' );
+
+			// An administrator still sees the private post's comment.
+			$res = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_comments', 'arguments' => (object) array( 'status' => 'all', 'post_id' => $private ) ) );
+			asc_assert_same( array( $comments['private'] ), array_map( 'intval', array_column( $res['result']['structuredContent']['items'], 'id' ) ), 'admin reads private post comments' );
+			asc_assert( false === strpos( wp_json_encode( $res ), 'r5sec15-hidden@example.test' ), 'email leaked' );
+		} finally {
+			foreach ( $comments as $comment ) {
+				wp_delete_comment( $comment, true );
+			}
+			wp_delete_post( $public, true );
+			wp_delete_post( $private, true );
+			asc_it_delete_user( $moderator );
+			asc_it_delete_user( $other );
+		}
+	}
+);
+
+asc_it(
 	'mcp site structure: wp_list_revisions pages older revisions with a stable keyset cursor (R5API-07)',
 	function () {
 		$post = asc_it_post( array( 'post_title' => 'Paged rev', 'post_content' => 'v0', 'post_author' => get_current_user_id() ) );

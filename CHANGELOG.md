@@ -6,6 +6,109 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-16
+
+Minor: the round 9 release after v0.20.0 (#288–#295). It expires batch
+update plan tokens and binds them to the credential and blog, makes
+idempotent replays re-check access instead of returning a stored copy,
+keeps security alerts when the webhook queue overflows, accepts JSON-RPC
+batches on older MCP protocol versions with stricter argument validation,
+closes an email/IP oracle in `wp_list_comments` search and checks
+per-comment readability, makes rate-limit counters atomic without a
+persistent object cache, widens the opt-in uninstall wipe, and puts a
+timeout on every CI job. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes are removed, but some outputs, defaults and error codes change.
+- Batch updates: a `plan_token` from a `wp_batch_update_content` (or
+  REST) dry run now has the form `v2.<issued_at>.<hmac>`, expires
+  after 1 hour (410 `asc_plan_expired`; change it with the
+  `ai_site_connector_batch_plan_ttl` filter) and is bound to the
+  Application Password and blog that ran the dry run (409
+  `asc_plan_changed` otherwise). Tokens issued before upgrading are refused
+  with 409 `asc_plan_changed`: run the dry run again (#289).
+- Idempotency keys (`wp_create_post`, media sideload and inline upload) now
+  store only the created object's id, status, type and code. A retry
+  re-reads the object with the caller's current permissions and returns
+  403 `asc_idempotency_replay_forbidden` if access was lost or 404
+  `asc_idempotency_replay_missing` if the object was deleted, instead of the
+  stored result. Entries written by 0.20.0 are replayed the same way.
+  Developers: `AI_Site_Connector_Idempotency::run()` gained a required
+  fifth `$replay` callable (#290).
+- MCP: a JSON array body is now accepted as a JSON-RPC batch (at most 20
+  messages) when `MCP-Protocol-Version` is `2025-03-26`, `2024-11-05` or
+  absent; `2025-06-18` and newer still get `-32600`. Each batched message
+  costs one unit of the per-credential `requests` rate-limit bucket and is
+  audited as if sent alone; `initialize` may not be batched (#292).
+- MCP argument validation now enforces `minItems`, `minLength`,
+  `maxLength` and `pattern`, and checks nested object fields, required
+  keys and `additionalProperties: false` (for example
+  `wp_batch_update_content` items), so some malformed calls that were
+  passed through before are now refused by the MCP validator (#292).
+- Refused or failed MCP calls (`mcp_tool_denied`, `mcp_tool_error`) no
+  longer set the audit row's `target_type` / `target_id` from caller
+  arguments; the requested id is in `meta.requested_id`. Webhooks attach
+  post title and permalink only to `content_*` events (#292).
+- `wp_list_comments`: `search` matches comment text and author name only,
+  no longer author email, URL or IP. A new `type` argument defaults to
+  `comment`, so pingbacks and trackbacks need `type=pingback`,
+  `trackback` or `all`; internal types such as `note` are refused.
+  Comments the caller could not read through the REST comments endpoint
+  are dropped, totals count readable comments only, and pagination adds
+  `total_exact` (`false` when the scan stopped early and the total is a
+  lower bound) (#295).
+- Without a persistent object cache, rate-limit counters are stored as
+  non-autoloaded option rows named `asc_rl_<window end>_<hash>` instead
+  of transients. Rows are swept 10 minutes after their window ends and
+  removed by the opt-in uninstall wipe. Sites with a persistent object
+  cache are unchanged (#294).
+- When the webhook queue (500 entries) is full, routine rows are dropped
+  before security alerts, and a `webhook_queue_overflow` audit row is
+  written at most once an hour. Dropped counts between notices are kept in
+  the new non-autoloaded option `ai_site_connector_webhook_overflow`,
+  removed on uninstall (#291).
+- The opt-in uninstall wipe also removes rate-limit counters, MCP
+  tools/list fingerprints (`asc_mcp_tools_seen_*`), the cache purge
+  cooldown and the updater health token. The default uninstall still keeps
+  everything (#288, #294).
+
+### Added
+
+- R5API-09: MCP accepts JSON-RPC batches of up to 20 messages for protocol versions `2025-03-26` and `2024-11-05` (or no version header). Each element runs through the same permission checks, validation and audit as a single message; notifications get no entry, and a batch of only notifications gets 202 with no body. `AI_Site_Connector_MCP_Server::request_weight()` weights the rate-limit hit by message count (#292).
+- R5SEC-09: Filter `ai_site_connector_batch_plan_ttl` sets the batch `plan_token` lifetime in seconds (default 3600; values below 1 fall back to 3600), and the canonical error `asc_plan_expired` (410) (#289).
+- R5SEC-17: Error codes `asc_idempotency_replay_forbidden` (403) and `asc_idempotency_replay_missing` (404) (#290).
+- R5SEC-16: `wp_list_comments` accepts `type` (`comment`, `pingback`, `trackback` or `all`), and its pagination reports `total_exact` (#295).
+- Internal (R5UX-28): `tests/ci-timeouts.sh`, run in the `security-grep` CI job, fails if any workflow job lacks `timeout-minutes` (#293).
+
+### Changed
+
+- R5API-16: MCP argument validation enforces `minItems`, `minLength` / `maxLength` (counted in characters, as WordPress does) and `pattern` (matched as `rest_validate_json_schema_pattern` does; a pattern that does not compile is left to REST), and recurses into object `properties`, list-form `required` and `additionalProperties: false`, with nested error labels such as `items[0].changes is required` (#292).
+- R5SEC-09: The batch `plan_token` is `v2.<issued_at>.<hmac>`, keyed with `wp_salt( 'auth' )` and covering the user, Application Password uuid, blog id, items, versions and reviewed diffs (#289).
+- R5SEC-17: Idempotency entries hold a minimal `{id, status, type, code}` envelope; `wp_create_post` replays re-read the post through the core REST route in the edit context, and media replays rebuild the upload result (including the featured-image warning) from the current attachment (#290).
+- R5SEC-14: Webhook queue entries carry a priority (alert or routine); entries queued by older versions count as alerts, and retries keep their priority (#291).
+- R5SEC-18: Without a persistent object cache, rate-limit counters use `INSERT IGNORE` plus a compare-and-swap `UPDATE` on an option row per window (up to 8 attempts, then a single increment that only errs towards refusing), falling back to transients when no usable `$wpdb` is available (#294).
+- R5SEC-16: `wp_list_comments` reads in chunks of 200 and stops after 2000 comments once the page is full (never past 2000 plus the requested depth), reporting `has_more`, `next_page` and `total_exact: false` when it stops early (#295).
+- R5SEC-20: The opt-in uninstall wipe sweeps `ai_site_connector_flash_`, `asc_rl_` and `asc_mcp_tools_seen_` transients in one prepared lookup per site, deletes the purge cooldown per site, and deletes the updater health token on a global wipe (#288).
+- Internal (R5UX-28): Every job in `ci.yml` and `dependency-drift.yml` has a job-level `timeout-minutes` (5–20 minutes) (#293).
+
+### Fixed
+
+- R5SEC-18: Parallel requests could read the same rate-limit count and go over the per-credential limit when there is no persistent object cache; the same race affected audit denial dedupe (#294).
+- R5SEC-14: A flood of low-value audit rows could push queued security alerts out of a full webhook queue before they were delivered (#291).
+- R5SEC-20: The opt-in uninstall wipe left rate-limit counters, tools/list fingerprints, the purge cooldown and the health token behind (#288).
+- R5API-09: The list_changed check runs once per batch, and rejected batch messages do not record the tools/list fingerprint (#292).
+
+### Security
+
+- R5SEC-09: A batch `plan_token` can no longer be replayed indefinitely or by another Application Password or blog (#289).
+- R5SEC-17: An idempotent retry no longer returns a stored copy of a post or attachment the caller can no longer read, and no post content is kept in the idempotency store (#290).
+- R5SEC-10: Refused or failed MCP calls no longer record caller-chosen targets in the audit log or attach those posts' details to webhooks (#292).
+- R5SEC-15: `wp_list_comments` search no longer confirms whether an email address or IP has commented (#295).
+- R5SEC-16: `wp_list_comments` no longer lists internal comment types or comments on posts the caller cannot read (#295).
+- R5SEC-18: Rate limits hold under concurrent requests without a persistent object cache (#294).
+- R5SEC-14: Security alerts survive webhook queue overflow (#291).
+
 ## [0.20.0] - 2026-12-15
 
 Minor: the round 8 release after v0.19.0 (#278–#284). It stops publishing

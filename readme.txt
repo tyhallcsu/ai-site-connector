@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.20.0
+Stable tag: 0.21.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,13 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.21.0 =
+* Security: batch update plan tokens expire after an hour and only work for the Application Password and site that ran the dry run; idempotent retries re-check access instead of returning a stored copy.
+* Security: wp_list_comments search no longer matches author emails or IPs, lists public comment types only (new type argument, default comment) and drops comments the caller cannot read.
+* Security: rate-limit counters are atomic without a persistent object cache, and a full webhook queue drops routine rows before security alerts.
+* New: MCP accepts JSON-RPC batches (up to 20 messages) on protocol versions 2025-03-26 and 2024-11-05; argument validation checks lengths, patterns and nested fields.
+* Changed: the opt-in uninstall wipe also removes rate-limit counters, tools/list fingerprints, the purge cooldown and the health token. Full list in CHANGELOG.md.
+
 = 0.20.0 =
 * Security: the Abilities API publishes only read-only tools to the official WordPress MCP adapter by default (opt in with the ai_site_connector_ability_mcp_public filter), and every ability run or refusal is audited.
 * New: the Audit tab webhook card shows delivery health: queued events, last success, last failure and its message.
@@ -151,14 +158,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: admin page works under a strict CSP, notices can be dismissed, and form and fieldset accessibility is improved.
 * Fixed: updater rate-limit handling, cron and uninstall cleanup, and audit digest totals and sender. Full list in CHANGELOG.md.
 
-= 0.16.1 =
-* New: an "MCP (all tools)" REST scope preset on the Credentials tab, so a password limited to MCP use can call every MCP tool and resource.
-* Security: existing Application Passwords are not widened, and an unknown preset is refused instead of saving an unrestricted password. The 0.16.0 changelog wrongly said scoped MCP-only passwords already worked; this release is the fix.
-* Developer: build and CI dependency updates.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.21.0 =
+Batch update plan tokens made before upgrading must be re-issued with a new dry run. wp_list_comments now lists only regular comments by default (type=all for pings), and its search ignores emails and IPs.
 = 0.20.0 =
 Write tools are no longer published to the official WordPress MCP adapter by default; add the ai_site_connector_ability_mcp_public filter to restore them. MCP text blocks are now compact JSON (structuredContent is unchanged).
 = 0.19.0 =

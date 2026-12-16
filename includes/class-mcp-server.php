@@ -382,7 +382,9 @@ class AI_Site_Connector_MCP_Server {
 		if ( class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
 			$methods = array();
 			foreach ( $batch as $msg ) {
-				if ( is_array( $msg ) && isset( $msg['method'] ) && is_string( $msg['method'] ) && array_key_exists( 'id', $msg ) ) {
+				// Only requests handle_message() will execute: not batched
+				// initialize, not malformed messages.
+				if ( is_array( $msg ) && isset( $msg['jsonrpc'], $msg['method'] ) && '2.0' === $msg['jsonrpc'] && is_string( $msg['method'] ) && '' !== $msg['method'] && 'initialize' !== $msg['method'] && array_key_exists( 'id', $msg ) ) {
 					$methods[] = $msg['method'];
 				}
 			}

@@ -128,6 +128,33 @@ class MCPAsc9Test extends TestCase {
 		$this->assertArrayHasKey( 'result', $data[1] );
 	}
 
+	public function test_rejected_batch_messages_do_not_record_the_tools_list(): void {
+		$store = array();
+		WP_Mock::userFunction( 'get_option' )->andReturn( false );
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 3 );
+		WP_Mock::userFunction( 'get_userdata' )->andReturn( (object) array( 'allcaps' => array( 'edit_posts' => true ) ) );
+		WP_Mock::userFunction( 'get_transient' )->andReturnUsing(
+			static function ( $key ) use ( &$store ) {
+				return isset( $store[ $key ] ) ? $store[ $key ] : false;
+			}
+		);
+		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
+			static function ( $key, $value ) use ( &$store ) {
+				$store[ $key ] = $value;
+				return true;
+			}
+		);
+		$this->send(
+			array(
+				array( 'jsonrpc' => '1.0', 'id' => 1, 'method' => 'tools/list' ),
+				array( 'jsonrpc' => '2.0', 'id' => 2, 'method' => 'initialize' ),
+			)
+		);
+		$this->assertSame( array(), $store, 'no list fingerprint recorded' );
+		$this->send( array( array( 'jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list' ) ) );
+		$this->assertCount( 1, $store, 'a valid batched tools/list records it' );
+	}
+
 	public function test_each_batched_tool_call_is_audited(): void {
 		WP_Mock::userFunction( 'get_option' )->andReturn( false );
 		$call = static function ( $id ) {

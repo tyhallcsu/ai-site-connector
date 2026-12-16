@@ -18,12 +18,18 @@ class ReviewRateLimiterAuditTest extends TestCase {
 	/** @var array */
 	private $store = array();
 
+	/** @var mixed Previous $wpdb. */
+	private $prev_wpdb;
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		\AI_Site_Connector_Audit_Log::$recorded = array(); // Stub from stubs.php.
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-rate-limiter.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		require_once __DIR__ . '/fixtures/class-rate-limit-fake-wpdb.php';
+		$this->prev_wpdb = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null;
+		$GLOBALS['wpdb'] = new Rate_Limit_Fake_WPDB();
 		\AI_Site_Connector_Rate_Limiter::reset_request_state();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		$store = &$this->store;
@@ -46,6 +52,7 @@ class ReviewRateLimiterAuditTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->prev_wpdb;
 		\AI_Site_Connector_Rate_Limiter::reset_request_state();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();

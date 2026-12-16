@@ -106,8 +106,9 @@ Every tagged release also gets a GitHub build-provenance attestation
 (SLSA v1, signed through Sigstore with the release workflow's OIDC
 identity) for both ZIPs. It needs no secret and does not depend on the
 Ed25519 key above. The `Published release verification` job checks it after
-publishing. Anyone can verify a downloaded ZIP with the GitHub CLI (2.49 or
-later):
+publishing. Anyone can verify a downloaded ZIP with the GitHub CLI
+(2.68 or later for `--source-ref`; prefer the current release, which carries
+the latest attestation-verification fixes):
 
 ```bash
 gh attestation verify ai-site-connector-vX.Y.Z.zip \

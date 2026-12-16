@@ -1,6 +1,22 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 9 started (2026-12-16 00:32 MST)
+
+- **Release in force:** v0.20.0 is the current release. Round 9 is running.
+- **Lanes (8) and items (11 starred):**
+  - asc9-idem (opus): R5SEC-17.
+  - asc9-mcp (opus): R5API-09, R5API-16, R5SEC-10.
+  - asc9-webhookq (opus): R5SEC-14.
+  - asc9-comments (opus): R5SEC-15, R5SEC-16.
+  - asc9-batch (opus): R5SEC-09.
+  - asc9-cleanup (opus): R5SEC-20.
+  - asc9-ratelimit (opus): R5SEC-18.
+  - asc9-ci (sonnet): R5UX-28.
+- **Accounts:** spread by the cli-subagents picker across tyler2, apbpa, xinfantry and essremodel.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.21.0 (R9-REL).
+
 ## Round 8 done, v0.20.0 released (2026-12-15 23:14 MST)
 
 - **Release:** #285 merged as eb2f949; tag v0.20.0; release-zip run 49730120424 succeeded (verification job rerun once after a GitHub API 403 rate limit). ai-site-connector-v0.20.0.zip is 569,144 B and the wporg ZIP is 478,245 B; `shasum -a 256 -c` OK for both; version 0.20.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK for both (SLSA provenance v1).

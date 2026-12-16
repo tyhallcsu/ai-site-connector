@@ -15,6 +15,12 @@
  *   the run ends or the connection dies.
  * - Only successful results are stored; a failed run can be retried with
  *   the same key.
+ * - Only a minimal envelope (object id, status, type, HTTP code) is stored,
+ *   never the result itself (R5SEC-17). A replay hands the envelope to the
+ *   caller's $replay callable, which re-reads the object through the normal
+ *   read path with the current caller's permission checks, so draft content
+ *   never sits in wp_options and a caller who lost access gets 403, not a
+ *   stale copy.
  *
  * Shared by REST (POST /media/sideload and /media/upload, Idempotency-Key
  * header or idempotency_key parameter) and MCP (wp_create_post,
@@ -70,10 +76,14 @@ class AI_Site_Connector_Idempotency {
 	 * @param string|null $key       Client key; '' or null runs $fn without idempotency.
 	 * @param array       $args      Arguments that define the request (fingerprinted).
 	 * @param callable    $fn        The write. Returns its result or a WP_Error; may throw.
-	 * @return mixed|WP_Error The result, the stored result of an earlier run, or
+	 * @param callable    $replay    Rebuilds the result of an earlier run from its
+	 *                               envelope (see envelope()) with the current caller's
+	 *                               permission checks. Returns the result or a WP_Error
+	 *                               (403 when access was lost); may throw.
+	 * @return mixed|WP_Error The result, the re-read result of an earlier run, or
 	 *                        a WP_Error (invalid key 400, key reused 422, in progress 409).
 	 */
-	public static function run( $operation, $key, array $args, callable $fn ) {
+	public static function run( $operation, $key, array $args, callable $fn, callable $replay ) {
 		self::$replayed = false;
 		if ( null === $key || '' === $key ) {
 			return $fn();
@@ -87,7 +97,7 @@ class AI_Site_Connector_Idempotency {
 
 		$stored = self::stored( $hash, $fingerprint );
 		if ( null !== $stored ) {
-			return $stored;
+			return is_wp_error( $stored ) ? $stored : $replay( $stored );
 		}
 
 		$lock = self::lock( $hash );
@@ -102,15 +112,16 @@ class AI_Site_Connector_Idempotency {
 			// The first run may have finished while this one waited.
 			$stored = self::stored( $hash, $fingerprint );
 			if ( null !== $stored ) {
-				return $stored;
+				return is_wp_error( $stored ) ? $stored : $replay( $stored );
 			}
 			$result = $fn();
 			if ( ! is_wp_error( $result ) ) {
+				// The envelope only: never the post or attachment data (R5SEC-17).
 				set_transient(
 					self::PREFIX . $hash,
 					array(
 						'fingerprint' => $fingerprint,
-						'result'      => $result,
+						'envelope'    => self::envelope( $result ),
 					),
 					self::TTL
 				);
@@ -131,16 +142,60 @@ class AI_Site_Connector_Idempotency {
 	}
 
 	/**
-	 * Stored result for a key, a WP_Error when the key was used with other
+	 * The minimal replay envelope of a result: { id, status, type, code }.
+	 * id comes from "id" or "attachment_id"; status and type are kept only
+	 * when they are short slugs; code is the HTTP status (200 unless the
+	 * result is a response object).
+	 *
+	 * @param mixed $result Result of the write.
+	 * @return array{id:int,status:string,type:string,code:int}
+	 */
+	public static function envelope( $result ) {
+		$code = 200;
+		if ( is_object( $result ) && method_exists( $result, 'get_data' ) ) {
+			$code   = method_exists( $result, 'get_status' ) ? (int) $result->get_status() : 200;
+			$result = $result->get_data();
+		}
+		$data = is_array( $result ) ? $result : array();
+		$id   = 0;
+		foreach ( array( 'id', 'attachment_id' ) as $k ) {
+			if ( isset( $data[ $k ] ) && is_numeric( $data[ $k ] ) && (int) $data[ $k ] > 0 ) {
+				$id = (int) $data[ $k ];
+				break;
+			}
+		}
+		$short = function ( $k ) use ( $data ) {
+			return isset( $data[ $k ] ) && is_string( $data[ $k ] ) && 1 === preg_match( '/^[a-z0-9_-]{1,64}$/', $data[ $k ] ) ? $data[ $k ] : '';
+		};
+		return array(
+			'id'     => $id,
+			'status' => $short( 'status' ),
+			'type'   => $short( 'type' ),
+			'code'   => $code,
+		);
+	}
+
+	/**
+	 * Stored envelope for a key, a WP_Error when the key was used with other
 	 * arguments, or null when the key is unused.
+	 *
+	 * Entries written before R5SEC-17 hold the full result; only its
+	 * envelope is used, so the replay re-reads the object either way.
 	 *
 	 * @param string $hash        Key hash.
 	 * @param string $fingerprint Fingerprint of this request's arguments.
-	 * @return mixed|WP_Error|null
+	 * @return array|WP_Error|null
 	 */
 	private static function stored( $hash, $fingerprint ) {
 		$entry = get_transient( self::PREFIX . $hash );
-		if ( ! is_array( $entry ) || ! array_key_exists( 'result', $entry ) ) {
+		if ( ! is_array( $entry ) ) {
+			return null;
+		}
+		if ( isset( $entry['envelope'] ) && is_array( $entry['envelope'] ) ) {
+			$envelope = $entry['envelope'];
+		} elseif ( array_key_exists( 'result', $entry ) ) {
+			$envelope = self::envelope( $entry['result'] );
+		} else {
 			return null;
 		}
 		if ( ! isset( $entry['fingerprint'] ) || ! hash_equals( (string) $entry['fingerprint'], $fingerprint ) ) {
@@ -154,7 +209,38 @@ class AI_Site_Connector_Idempotency {
 			);
 		}
 		self::$replayed = true;
-		return $entry['result'];
+		return array(
+			'id'     => isset( $envelope['id'] ) ? (int) $envelope['id'] : 0,
+			'status' => isset( $envelope['status'] ) ? (string) $envelope['status'] : '',
+			'type'   => isset( $envelope['type'] ) ? (string) $envelope['type'] : '',
+			'code'   => isset( $envelope['code'] ) ? (int) $envelope['code'] : 200,
+		);
+	}
+
+	/**
+	 * Error for a replay whose object the current caller may no longer see.
+	 *
+	 * @return WP_Error 403.
+	 */
+	public static function replay_forbidden() {
+		return new WP_Error(
+			'asc_idempotency_replay_forbidden',
+			__( 'The result of this idempotency_key belongs to an object you can no longer access.', 'ai-site-connector' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * Error for a replay whose object no longer exists.
+	 *
+	 * @return WP_Error 404.
+	 */
+	public static function replay_missing() {
+		return new WP_Error(
+			'asc_idempotency_replay_missing',
+			__( 'The object created with this idempotency_key no longer exists. Use a new key to create it again.', 'ai-site-connector' ),
+			array( 'status' => 404 )
+		);
 	}
 
 	/**

@@ -42,33 +42,31 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$ip_parsed      = self::parse_ip_allowlist_input( $ip_raw );
 		$expires_parsed = self::parse_expires_input( $expires_raw );
 		$sites_parsed   = self::parse_site_allowlist_input( $sites_raw );
-		if ( is_wp_error( $scopes_parsed ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $scopes_parsed->get_error_message(), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
-		}
-		if ( is_wp_error( $ip_parsed ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $ip_parsed->get_error_message(), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
-		}
-		if ( is_wp_error( $expires_parsed ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $expires_parsed->get_error_message(), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
-		}
-		if ( is_wp_error( $sites_parsed ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $sites_parsed->get_error_message(), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+
+		// R5UX-11: what the form gets back if this submission is refused.
+		// Nothing here is a secret; the password is minted only on success.
+		$input = array(
+			'user_id'        => $user_id,
+			'app_name'       => $app_name,
+			'expires_at'     => sanitize_text_field( $expires_raw ),
+			'ip_allowlist'   => sanitize_textarea_field( $ip_raw ),
+			'site_allowlist' => sanitize_text_field( $sites_raw ),
+			'scopes'         => self::checked_scope_values( $scopes_raw ),
+		);
+		foreach ( array( $scopes_parsed, $ip_parsed, $expires_parsed, $sites_parsed ) as $parsed ) {
+			if ( is_wp_error( $parsed ) ) {
+				self::refuse( $parsed, $input );
+			}
 		}
 
 		$authorized = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
 		if ( is_wp_error( $authorized ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $authorized->get_error_message(), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+			self::refuse( $authorized, $input );
 		}
 
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user_id, $app_name );
 		if ( is_wp_error( $res ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $res->get_error_message(), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+			self::refuse( $res, $input );
 		}
 
 		// Persist extras now that we have the new UUID.
@@ -107,6 +105,60 @@ class AI_Site_Connector_Admin_App_Passwords {
 		);
 
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/** Form_State key of the Generate form. */
+	const FORM_KEY = 'generate';
+
+	/**
+	 * Refuse a Generate submission: flash the error, keep the input for
+	 * the next render (R5UX-11) and go back to the Credentials tab.
+	 *
+	 * @param WP_Error             $error Why the submission was refused.
+	 * @param array<string, mixed> $input Sanitized, non-secret form input.
+	 */
+	private static function refuse( WP_Error $error, array $input ) {
+		AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
+		AI_Site_Connector_Admin_Page::flash_public( $error->get_error_message(), 'error' );
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/**
+	 * Checkbox values of the scope tree, sanitized, for re-checking the
+	 * same boxes after a refused submission.
+	 *
+	 * @param mixed $raw Unsanitized ai_scopes input.
+	 * @return string[]
+	 */
+	private static function checked_scope_values( $raw ) {
+		$out = array();
+		foreach ( is_array( $raw ) ? $raw : array() as $item ) {
+			if ( is_scalar( $item ) ) {
+				$out[] = sanitize_text_field( (string) $item );
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Take the input a refused Generate submission left behind, shaped
+	 * for the form (R5UX-11).
+	 *
+	 * @return array{user_id: int, app_name: string, expires_at: string, ip_allowlist: string, site_allowlist: string, scopes: string[]}|null Null when there is none.
+	 */
+	public static function take_generate_input() {
+		$state = AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
+		if ( ! $state ) {
+			return null;
+		}
+		return array(
+			'user_id'        => isset( $state['user_id'] ) ? absint( $state['user_id'] ) : 0,
+			'app_name'       => isset( $state['app_name'] ) ? (string) $state['app_name'] : '',
+			'expires_at'     => isset( $state['expires_at'] ) ? (string) $state['expires_at'] : '',
+			'ip_allowlist'   => isset( $state['ip_allowlist'] ) ? (string) $state['ip_allowlist'] : '',
+			'site_allowlist' => isset( $state['site_allowlist'] ) ? (string) $state['site_allowlist'] : '',
+			'scopes'         => self::checked_scope_values( isset( $state['scopes'] ) ? $state['scopes'] : array() ),
+		);
 	}
 
 	/**
@@ -785,6 +837,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 		// Set by the Setup Wizard after it creates a user (UX-16).
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only preselection.
 		$preselect = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
+		// Input of a refused submission, refilled below (R5UX-11).
+		$kept = self::take_generate_input();
+		if ( $kept && $kept['user_id'] ) {
+			$preselect = $kept['user_id'];
+		}
+		$app_name_value = $kept && '' !== $kept['app_name'] ? $kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name();
+		$kept_scopes    = $kept ? $kept['scopes'] : array();
 		?>
 		<?php self::render_stale_mcp_preset_notice(); ?>
 		<div class="asc-card">
@@ -809,10 +868,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 							</select>
 						</td></tr>
 					<tr><th><label for="ai_app_name"><?php esc_html_e( 'App Password name', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="ai_app_name" name="ai_app_name" value="<?php echo esc_attr( AI_Site_Connector_Application_Passwords::suggested_name() ); ?>" class="regular-text" required /></td></tr>
+						<td><input type="text" id="ai_app_name" name="ai_app_name" value="<?php echo esc_attr( $app_name_value ); ?>" class="regular-text" required /></td></tr>
 					<tr><th><label for="ai_expires_at"><?php esc_html_e( 'Expires (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="" aria-describedby="ai_expires_at_tz" />
+							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="<?php echo esc_attr( $kept ? $kept['expires_at'] : '' ); ?>" aria-describedby="ai_expires_at_tz" />
 							<span id="ai_expires_at_tz" class="asc-expires-tz">
 								<?php
 								/* translators: %s: site timezone name, e.g. America/Denver. */
@@ -823,13 +882,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 						</td></tr>
 					<tr><th><label for="ai_ip_allowlist"><?php esc_html_e( 'IP allowlist (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<textarea id="ai_ip_allowlist" name="ai_ip_allowlist" rows="3" class="regular-text" placeholder="<?php echo esc_attr__( 'One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32', 'ai-site-connector' ); ?>"></textarea>
+							<textarea id="ai_ip_allowlist" name="ai_ip_allowlist" rows="3" class="regular-text" placeholder="<?php echo esc_attr__( 'One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32', 'ai-site-connector' ); ?>"><?php echo esc_textarea( $kept ? $kept['ip_allowlist'] : '' ); ?></textarea>
 							<p class="description"><?php esc_html_e( 'Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 <?php if ( is_multisite() ) : ?>
 					<tr><th><label for="ai_site_allowlist"><?php esc_html_e( 'Sites (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="" class="regular-text" placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
+							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="<?php echo esc_attr( $kept ? $kept['site_allowlist'] : '' ); ?>" class="regular-text" placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
 							<p class="description"><?php esc_html_e( 'Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 <?php endif; ?>
@@ -844,7 +903,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 									$value = $multi ? 'preset:' . sanitize_key( (string) $preset['id'] ) : $preset['method'] . ':' . $preset['route'];
 									?>
 									<label class="asc-scope-option">
-										<input type="checkbox" name="ai_scopes[]" value="<?php echo esc_attr( $value ); ?>" />
+										<input type="checkbox" name="ai_scopes[]" value="<?php echo esc_attr( $value ); ?>" <?php checked( in_array( $value, $kept_scopes, true ) ); ?>/>
 										<code><?php echo esc_html( $preset['method'] . ' ' . $preset['route'] ); ?></code>
 										<span class="description">— <?php echo esc_html( $preset['label'] ); ?></span>
 									</label>

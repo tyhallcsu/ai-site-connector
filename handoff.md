@@ -1,6 +1,22 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 7 complete / v0.19.0 released (2026-12-15 17:12 MST)
+
+- **Release:** #275 merged as 44e1946; tag v0.19.0; release-zip run 49676193876 succeeded. ai-site-connector-v0.19.0.zip is 560,516 B and the wporg ZIP is 470,062 B; both .sha256 checksums OK; version 0.19.0 inside both; `mu-plugin/site-guard.php` present in both.
+- **Round 7 PRs (#268-#275):**
+  - #268 round 7 roadmap and handoff (docs).
+  - #269 R5SEC-03: rate limits now cover AI credentials on core /wp/v2 and /batch/v1 routes.
+  - #270 R5API-06, R5API-12: wp_list_comments query fixes; WP-CLI JSON errors.
+  - #271 R5SEC-05, R5API-08: site allowlist for credentials; network sites cache priming.
+  - #272 R5UX-02, R5UX-10: full audit CSV export; request correlation ID.
+  - #273 HOTFIX-APT: remove the Microsoft apt source before apt-get update in CI.
+  - #274 R5UX-04, R5UX-05: axe gate covers every tab and post-action states.
+  - #275 chore(release): 0.19.0.
+  - R5SEC-06 needed no change: #251 already covered it.
+- **CI incidents:** Microsoft apt 403 broke apt-get update; fixed permanently by #273. Docker Hub pull denied on main after #271; a rerun went green. #271 include manifest fix moved `site-guard.php` to `mu-plugin/`. #272 Plugin Check UnescapedDBParameter was fixed in code, without a baseline entry.
+- **Next:** round 8 candidates (all starred, status proposed, Tyler picks): R7-11 (upgrade smoke), R5SEC-07, R5UX-09, R5API-07, R5API-10, R5API-13, R5API-14, R5SEC-23, R5UX-06, R5UX-18, R5UX-11.
+
 ## Round 7 (started 2026-12-11 11:54 MST)
 
 - **Picked:** R5SEC-03 (asc7-ratelimit); R5SEC-05 + R5API-08 (asc7-network); R5SEC-06 (asc7-preset, may already be covered by #251); R5UX-02 + R5UX-10 (asc7-audit); R5UX-04 + R5UX-05 (asc7-a11y); R5API-06 + R5API-12 (asc7-api).

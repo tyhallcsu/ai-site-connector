@@ -324,6 +324,23 @@ class RateLimiterTest extends TestCase {
 		$this->assertSame( 429, $res->get_error_data()['status'] );
 	}
 
+	/** R5API-09: an MCP JSON-RPC batch costs one request per message. */
+	public function test_mcp_batch_counts_each_message(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
+		$this->limits( 4, 0 );
+		$ns   = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		$send = function ( $n ) use ( $ns ) {
+			\AI_Site_Connector_Rate_Limiter::reset_request_state();
+			$req = new \WP_REST_Request( 'POST', $ns . '/mcp' );
+			$req->set_body( (string) json_encode( array_fill( 0, $n, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping' ) ) ) );
+			return \AI_Site_Connector_Rate_Limiter::enforce( null, null, $req );
+		};
+		$this->assertNull( $send( 3 ) );
+		$res = $send( 2 );
+		$this->assertInstanceOf( \WP_Error::class, $res, '3 + 2 batched messages exceed 4 per minute' );
+		$this->assertSame( 429, $res->get_error_data()['status'] );
+	}
+
 	/** Sub-requests a counted batch or MCP call dispatches are not counted again. */
 	public function test_ai_credential_inner_core_dispatch_counts_once(): void {
 		$this->limits( 1, 0 );

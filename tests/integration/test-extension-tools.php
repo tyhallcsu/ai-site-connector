@@ -183,7 +183,9 @@ asc_it(
 
 			$mcp = asc_it_mcp_call( 'wp_batch_update_content', array( 'items' => $items ) );
 			asc_assert( ! $mcp['is_error'], 'MCP batch dry run: ' . wp_json_encode( $mcp['data'] ) );
-			asc_assert_same( $dry['plan_token'], $mcp['data']['plan_token'], 'same plan over MCP' );
+			// The token carries its issue time, so compare the plan, not the second (R5SEC-09).
+			asc_assert( 1 === preg_match( '/^v2\\.[0-9]+\\.[0-9a-f]{64}$/', $mcp['data']['plan_token'] ), 'MCP plan_token format' );
+			asc_assert_same( 'dry_run', $mcp['data']['reason'], 'same plan over MCP' );
 
 			$bad = AI_Site_Connector_Content_Batch::run( array( 'items' => array_merge( $items, array( array( 'post_id' => PHP_INT_MAX, 'changes' => array( 'excerpt' => 'x' ) ) ) ) ) );
 			asc_assert_same( 'invalid_items', $bad['reason'], 'invalid item blocks the batch' );

@@ -184,6 +184,26 @@ asc_it(
 				$created[] = (int) $retry['data']['id'];
 				asc_assert_same( $created[0], $created[1], 'retry created a second post' );
 
+				// R5SEC-17: the stored entry holds no post content, and a caller
+				// who lost edit access gets 403 instead of a stored copy.
+				global $wpdb;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Test inspection of stored transients.
+				$stored = (string) $wpdb->get_var( $wpdb->prepare( "SELECT GROUP_CONCAT(option_value) FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( '_transient_' . AI_Site_Connector_Idempotency::PREFIX ) . '%' ) );
+				asc_assert( '' !== $stored, 'no idempotency entry stored' );
+				asc_assert( false === strpos( $stored, 'Body.' ), 'idempotency entry stores post content' );
+				$deny = static function ( $caps, $cap, $user_id, $args ) use ( $created ) {
+					return 'edit_post' === $cap && isset( $args[0] ) && (int) $args[0] === $created[0] ? array( 'do_not_allow' ) : $caps;
+				};
+				add_filter( 'map_meta_cap', $deny, 10, 4 );
+				try {
+					$lost = asc_it_mcp_call( 'wp_create_post', $args );
+				} finally {
+					remove_filter( 'map_meta_cap', $deny, 10 );
+				}
+				asc_assert( $lost['is_error'], 'replay after access loss returned the post: ' . wp_json_encode( $lost['data'] ) );
+				asc_assert_same( 'asc_idempotency_replay_forbidden', $lost['data']['code'], 'replay after access loss code' );
+				asc_assert_same( 403, $lost['data']['status'], 'replay after access loss status' );
+
 				$reused = asc_it_mcp_call( 'wp_create_post', array_merge( $args, array( 'title' => 'Different' ) ) );
 				asc_assert( $reused['is_error'], 'key reused with other arguments was accepted' );
 				asc_assert_same( 'asc_idempotency_key_reused', $reused['data']['code'], 'reuse code' );

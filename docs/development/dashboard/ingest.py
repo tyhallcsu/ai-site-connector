@@ -50,10 +50,11 @@ for dup, kept in dups.items():
 ROUND = data.get("round", 1)
 for i in items.values():
     i.setdefault("round", ROUND)
-CLOSED = ("duplicate", "done")
+DONE = ("done", "merged")  # "merged" = shipped via a roadmap PR
+CLOSED = ("duplicate",) + DONE
 live = sorted((i for i in items.values() if i.get("status") not in CLOSED),
               key=lambda i: (-score(i), i["id"]))
-done = sorted((i for i in items.values() if i.get("status") == "done"), key=lambda i: i["id"])
+done = sorted((i for i in items.values() if i.get("status") in DONE), key=lambda i: i["id"])
 ranked = live + done + [i for i in items.values() if i.get("status") == "duplicate"]
 
 
@@ -63,7 +64,7 @@ def kept_star(i):
     A star with no recorded star_round can't be proven current, so it
     is not sticky (otherwise a round bump would keep every old star)."""
     prev = old.get(i["id"], {})
-    return i.get("status") == "done" and prev.get("star") and prev.get("star_round") == ROUND
+    return i.get("status") in DONE and prev.get("star") and prev.get("star_round") == ROUND
 
 
 sticky = {i["id"] for i in done if kept_star(i)}

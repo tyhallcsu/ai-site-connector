@@ -296,7 +296,21 @@ MCP `401` responses carry a `WWW-Authenticate` challenge. If your site runs an O
 
 ### WordPress Abilities API and the official MCP adapter (WordPress 6.9+)
 
-On WordPress 6.9 and later every tool in `GET /tools` is also registered as a core ability named `ai-site-connector/<tool>` (for example `ai-site-connector/content-inventory`, `ai-site-connector/update-content`) in the `ai-site-connector` category, with `show_in_rest` and `mcp.public` set, so the official WordPress MCP adapter and other Abilities API clients can use them. An ability runs the tool's own REST route, so permissions, read-only mode, per-password restrictions and dry-run defaults are identical. Turn it off with `add_filter( 'ai_site_connector_register_abilities', '__return_false' )`; adjust or skip one ability with `ai_site_connector_ability_args`. Older WordPress versions register nothing.
+On WordPress 6.9 and later every tool in `GET /tools` is also registered as a core ability named `ai-site-connector/<tool>` (for example `ai-site-connector/content-inventory`, `ai-site-connector/update-content`) in the `ai-site-connector` category, with `show_in_rest` set, so Abilities API clients can use them. An ability runs the tool's own REST route, so permissions, read-only mode, per-password restrictions and dry-run defaults are identical, and every execution is recorded in the audit log (`ability_executed`, `ability_denied` or `ability_error`; argument names only, never values).
+
+Only **read-only** tools set `mcp.public`, so by default the official WordPress MCP adapter publishes read tools only. The adapter serves its own endpoint, where this plugin's MCP Origin check and MCP tool-call audit rows do not apply. To publish write tools (including dry-run-first and destructive ones such as `trash-content`, `delete-redirect` and `search-replace-content`) to the adapter, opt in per tool or for all:
+
+```php
+// Every tool, writes included.
+add_filter( 'ai_site_connector_ability_mcp_public', '__return_true' );
+
+// Or one tool.
+add_filter( 'ai_site_connector_ability_mcp_public', function ( $public, $tool ) {
+	return $public || 'update_content' === $tool['name'];
+}, 10, 2 );
+```
+
+Upgrading from 0.19.0 or earlier: write tools were published to the adapter by default; after upgrading they are not until you add the filter above. Abilities themselves (REST `/wp-abilities/v1`, `wp_get_ability()->execute()`) are unchanged. Turn it off with `add_filter( 'ai_site_connector_register_abilities', '__return_false' )`; adjust or skip one ability with `ai_site_connector_ability_args`. Older WordPress versions register nothing.
 
 ---
 

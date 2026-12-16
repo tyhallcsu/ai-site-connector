@@ -82,6 +82,7 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 	private $options = array();
 	private $removed_roles = array();
 	private $shared_transients = array();
+	private $site_transients = array();
 	private $site_queries = array();
 	private $previous_db;
 	private $backup_fixture = '';
@@ -110,7 +111,10 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		WP_Mock::userFunction( 'remove_role', array( 'return' => function ( $role ) {
 			$this->removed_roles[] = array( $this->blog_id, $role );
 		} ) );
-		WP_Mock::userFunction( 'delete_transient', array( 'return' => true ) );
+		WP_Mock::userFunction( 'delete_transient', array( 'return' => function ( $key ) {
+			$this->site_transients[] = array( $this->blog_id, $key );
+			return true;
+		} ) );
 		WP_Mock::userFunction( 'delete_site_transient', array( 'return' => function ( $key ) {
 			$this->shared_transients[] = $key;
 		} ) );
@@ -249,7 +253,7 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		$this->run_uninstall();
 		$this->assertSame( array( 1 => array(), 2 => array() ), $this->options );
 		$this->assertSame( array( array( 1, 'ai_site_operator' ), array( 2, 'ai_site_operator' ) ), $this->removed_roles );
-		$this->assertSame( array( 'ai_site_connector_openapi_cache', 'ai_site_connector_remote_release' ), $this->shared_transients );
+		$this->assertSame( array( 'ai_site_connector_openapi_cache', 'ai_site_connector_remote_release', 'ai_site_connector_health_token' ), $this->shared_transients );
 		$this->assertSame( 1, $this->blog_id );
 	}
 
@@ -258,7 +262,7 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
 		$this->run_uninstall();
 		$this->assertSame( array(), $this->options[1] );
-		$this->assertSame( array( 'ai_site_connector_openapi_cache', 'ai_site_connector_remote_release' ), $this->shared_transients );
+		$this->assertSame( array( 'ai_site_connector_openapi_cache', 'ai_site_connector_remote_release', 'ai_site_connector_health_token' ), $this->shared_transients );
 		$this->assertSame( array(), $this->site_queries );
 	}
 
@@ -351,9 +355,63 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		} ) );
 	}
 
+	/** R5SEC-20: credential-keyed counters and fingerprints go with the flash rows. */
+	public function test_wipe_removes_rate_limit_counters_and_tools_list_fingerprints(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$rows = array( '_transient_asc_rl_TEST_FAKE_HASH_1', '_transient_timeout_asc_rl_TEST_FAKE_HASH_1', '_transient_asc_mcp_tools_seen_7', '_transient_timeout_asc_mcp_tools_seen_7' );
+		$GLOBALS['wpdb']->option_rows['wp_1_options'] = $rows;
+		$this->run_uninstall();
+		$deletes = $this->flash_deletes();
+		$this->assertCount( 1, $deletes, 'one delete covers every per-site transient prefix' );
+		foreach ( array( '\\_transient\\_asc\\_rl\\_%', '\\_transient\\_timeout\\_asc\\_rl\\_%', '\\_transient\\_asc\\_mcp\\_tools\\_seen\\_%', '\\_transient\\_timeout\\_asc\\_mcp\\_tools\\_seen\\_%' ) as $pattern ) {
+			$this->assertStringContainsString( $pattern, $deletes[0] );
+		}
+		$this->assertSame(
+			array_map( function ( $row ) {
+				return array( $row, 'options' );
+			}, $rows ),
+			$this->user_cache_cleared
+		);
+	}
+
+	/** R5SEC-20: the cache purge cooldown and the updater health token are removed. */
+	public function test_wipe_removes_purge_cooldown_and_health_token(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$this->assertContains( array( 1, 'ai_site_connector_purge_cooldown' ), $this->site_transients );
+		$this->assertContains( 'ai_site_connector_health_token', $this->shared_transients );
+	}
+
+	public function test_subsite_opt_in_removes_only_that_sites_counters_and_keeps_health_token(): void {
+		$this->network( array( 1, 2 ) );
+		$this->options[2] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$GLOBALS['wpdb']->option_rows['wp_1_options'] = array( '_transient_asc_rl_TEST_FAKE_HASH_1' );
+		$GLOBALS['wpdb']->option_rows['wp_2_options'] = array( '_transient_asc_rl_TEST_FAKE_HASH_2' );
+		$this->run_uninstall();
+		$deletes = $this->flash_deletes();
+		$this->assertCount( 1, $deletes );
+		$this->assertStringContainsString( 'DELETE FROM wp_2_options', $deletes[0] );
+		$this->assertSame( array( array( '_transient_asc_rl_TEST_FAKE_HASH_2', 'options' ) ), $this->user_cache_cleared );
+		$this->assertSame( array( array( 2, 'ai_site_connector_purge_cooldown' ) ), array_values( array_filter( $this->site_transients, function ( $t ) {
+			return 'ai_site_connector_purge_cooldown' === $t[1];
+		} ) ) );
+		$this->assertSame( array(), $this->shared_transients, 'the network health token stays for a subsite opt-in' );
+	}
+
+	public function test_default_uninstall_keeps_counters_cooldown_and_health_token(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$GLOBALS['wpdb']->option_rows['wp_1_options'] = array( '_transient_asc_rl_TEST_FAKE_HASH_1' );
+		$this->run_uninstall();
+		$this->assertSame( array(), $GLOBALS['wpdb']->queries );
+		$this->assertSame( array(), $this->site_transients );
+		$this->assertSame( array(), $this->shared_transients );
+	}
+
 	private function flash_deletes(): array {
 		return array_values( array_filter( $GLOBALS['wpdb']->queries, function ( $q ) {
-			return is_string( $q ) && false !== strpos( $q, 'flash' );
+			return is_string( $q ) && 0 === strpos( $q, 'DELETE FROM' ) && false !== strpos( $q, 'flash' );
 		} ) );
 	}
 

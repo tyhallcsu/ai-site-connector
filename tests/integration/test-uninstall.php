@@ -43,6 +43,12 @@ asc_it(
 					'_transient_timeout_ai_site_connector_pack_token_TEST_FAKE_KEY',
 					'_transient_ai_site_connector_idem_TEST_FAKE_KEY',
 					'_transient_timeout_ai_site_connector_idem_TEST_FAKE_KEY',
+					'_transient_asc_rl_TEST_FAKE_KEY',
+					'_transient_timeout_asc_rl_TEST_FAKE_KEY',
+					'_transient_asc_mcp_tools_seen_TEST_FAKE_KEY',
+					'_transient_timeout_asc_mcp_tools_seen_TEST_FAKE_KEY',
+					'_transient_ai_site_connector_purge_cooldown',
+					'_transient_timeout_ai_site_connector_purge_cooldown',
 				) as $option_name ) {
 					$rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name = %s", $option_name ) );
 					asc_assert_same( $wiped ? 0 : 1, $rows, $phase . ': row ' . $option_name . ' for site ' . $site_id );
@@ -82,6 +88,10 @@ asc_it(
 					asc_assert_same( true, set_transient( 'ai_site_connector_pack_token_TEST_FAKE_KEY', 'TEST_FAKE_TOKEN', HOUR_IN_SECONDS ), 'seed token transient' );
 					asc_assert_same( true, set_transient( 'ai_site_connector_idem_TEST_FAKE_KEY', array( 'result' => array( 'id' => 1 ) ), HOUR_IN_SECONDS ), 'seed idempotency transient' );
 					asc_assert_same( true, set_transient( 'ai_site_connector_flash_' . $user_id, 'TEST_FAKE_FLASH', HOUR_IN_SECONDS ), 'seed flash transient' );
+					// R5SEC-20: rate-limit counter, tools/list fingerprint, purge cooldown.
+					asc_assert_same( true, set_transient( 'asc_rl_TEST_FAKE_KEY', 3, HOUR_IN_SECONDS ), 'seed rate-limit counter' );
+					asc_assert_same( true, set_transient( 'asc_mcp_tools_seen_TEST_FAKE_KEY', 'TEST_FAKE_HASH', HOUR_IN_SECONDS ), 'seed tools/list fingerprint' );
+					asc_assert_same( true, set_transient( 'ai_site_connector_purge_cooldown', time() + 60, HOUR_IN_SECONDS ), 'seed purge cooldown' );
 					// Network activation already schedules the daily prune on every
 					// site (COMPAT-06); replace it so the seed is not a rejected duplicate.
 					wp_clear_scheduled_hook( 'ai_site_connector_audit_log_prune' );
@@ -96,6 +106,7 @@ asc_it(
 				$check( $site_id, $posts[ $site_id ], false, 'fixture seed' );
 			}
 			asc_assert_same( true, set_site_transient( 'ai_site_connector_remote_release', 'TEST_FAKE_RELEASE', HOUR_IN_SECONDS ), 'seed network transient' );
+			asc_assert_same( true, set_site_transient( 'ai_site_connector_health_token', 'TEST_FAKE_TOKEN', HOUR_IN_SECONDS ), 'seed health token' );
 			if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 				define( 'WP_UNINSTALL_PLUGIN', AI_SITE_CONNECTOR_BASENAME );
 			}
@@ -112,6 +123,7 @@ asc_it(
 			$check( $sites[0], $posts[ $sites[0] ], false, 'site opt-in' );
 			$check( $sites[1], $posts[ $sites[1] ], true, 'site opt-in' );
 			asc_assert_same( 'TEST_FAKE_RELEASE', get_site_transient( 'ai_site_connector_remote_release' ), 'site toggle must preserve shared network cache' );
+			asc_assert_same( 'TEST_FAKE_TOKEN', get_site_transient( 'ai_site_connector_health_token' ), 'site toggle must preserve the network health token' );
 			asc_assert_same( $original_blog, get_current_blog_id(), 'blog context restored after site opt-in' );
 
 			// The explicit configuration constant authorizes every site.
@@ -121,6 +133,8 @@ asc_it(
 				$check( $site_id, $posts[ $site_id ], true, 'global opt-in' );
 			}
 			asc_assert_same( false, get_site_transient( 'ai_site_connector_remote_release' ), 'network cache removed with global opt-in' );
+			asc_assert_same( false, get_site_transient( 'ai_site_connector_health_token' ), 'health token removed with global opt-in' );
+			asc_assert_same( 0, (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s", '%' . $wpdb->esc_like( 'ai_site_connector_health_token' ) ) ), 'no health-token rows left in sitemeta' );
 			asc_assert_same( $original_blog, get_current_blog_id(), 'blog context restored after global opt-in' );
 			asc_assert( (bool) get_userdata( $user_id ), 'user must survive uninstall' );
 			asc_assert_same( $passwords, WP_Application_Passwords::get_user_application_passwords( $user_id ), 'Application Passwords must survive uninstall' );
@@ -131,6 +145,7 @@ asc_it(
 			}
 			wpmu_delete_user( $user_id );
 			delete_site_transient( 'ai_site_connector_remote_release' );
+			delete_site_transient( 'ai_site_connector_health_token' );
 		}
 	}
 );

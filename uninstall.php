@@ -19,7 +19,9 @@
  * wp-content/upgrade-backups/ai-site-connector and the per-password usage
  * counters in user meta (both network-wide, so only with the constant on
  * multisite), plus each opted-in site's legacy export JSON files under
- * uploads/ai-site-connector/exports.
+ * uploads/ai-site-connector/exports. Each opted-in site also loses its
+ * rate-limit counters, MCP tools/list fingerprints and cache purge cooldown;
+ * the network-wide updater health token goes with the global wipe.
  *
  * Even when opted in, this script intentionally does NOT delete:
  *   - The dedicated AI user (may own content; deletion is the operator's call)
@@ -88,6 +90,7 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 		delete_option( $ai_site_connector_option );
 	}
 	delete_transient( 'ai_site_connector_openapi_cache' );
+	delete_transient( 'ai_site_connector_purge_cooldown' ); // Cache purge cooldown (R5SEC-20).
 	// Unused one-time connection-pack download tokens (each holds a plaintext
 	// Application Password). They are site transients: options on single site,
 	// sitemeta on multisite (SEC-10). Legacy per-site rows live in this site's
@@ -119,19 +122,28 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 		wp_clear_scheduled_hook( $ai_site_connector_hook );
 	}
 
-	// 5. Clear any flash transients we may have left behind: a LIKE lookup and
-	// one delete against this site's options table, not a get_users() walk over
-	// every member of a large site (COMPAT-08). The direct delete bypasses the
-	// options cache, so drop each removed row from it too; otherwise a cached
-	// copy outlives the row for the rest of the request (multisite network
-	// removal switches through every site in one request). Flash notices live
-	// 60 seconds, so persistent object-cache copies expire on their own.
-	$ai_site_connector_flash_like = array( $wpdb->esc_like( '_transient_ai_site_connector_flash_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_flash_' ) . '%' );
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-	$ai_site_connector_flash_rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like[0], $ai_site_connector_flash_like[1] ) );
+	// 5. Clear the per-site transients we may have left behind: flash notices,
+	// per-credential rate-limit counters (asc_rl_*, keyed by a hash of the
+	// credential) and MCP tools/list fingerprints (asc_mcp_tools_seen_*, keyed
+	// by user) (R5SEC-20). One LIKE lookup and one delete against this site's
+	// options table, not a get_users() walk over every member of a large site
+	// (COMPAT-08). The direct delete bypasses the options cache, so drop each
+	// removed row from it too; otherwise a cached copy outlives the row for
+	// the rest of the request (multisite network removal switches through
+	// every site in one request). With a persistent object cache these rows
+	// never reach the database; their copies there expire on their own (at
+	// most a day).
+	$ai_site_connector_flash_like = array();
+	foreach ( array( 'ai_site_connector_flash_', 'asc_rl_', 'asc_mcp_tools_seen_' ) as $ai_site_connector_prefix ) {
+		$ai_site_connector_flash_like[] = $wpdb->esc_like( '_transient_' . $ai_site_connector_prefix ) . '%';
+		$ai_site_connector_flash_like[] = $wpdb->esc_like( '_transient_timeout_' . $ai_site_connector_prefix ) . '%';
+	}
+	$ai_site_connector_flash_where = implode( ' OR ', array_fill( 0, count( $ai_site_connector_flash_like ), 'option_name LIKE %s' ) );
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The WHERE clause holds only literal placeholders.
+	$ai_site_connector_flash_rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE {$ai_site_connector_flash_where}", $ai_site_connector_flash_like ) );
 	if ( array() !== $ai_site_connector_flash_rows ) {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $ai_site_connector_flash_like[0], $ai_site_connector_flash_like[1] ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The WHERE clause holds only literal placeholders.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE {$ai_site_connector_flash_where}", $ai_site_connector_flash_like ) );
 		foreach ( $ai_site_connector_flash_rows as $ai_site_connector_flash_row ) {
 			wp_cache_delete( (string) $ai_site_connector_flash_row, 'options' );
 		}
@@ -200,6 +212,9 @@ if ( is_multisite() ) {
 if ( $ai_site_connector_wipe_all ) {
 	delete_site_transient( 'ai_site_connector_openapi_cache' ); // Network-wide copy written before 0.12.5.
 	delete_site_transient( 'ai_site_connector_remote_release' );
+	// Loopback health-probe token (R5SEC-20): a site transient, so sitemeta on
+	// multisite and options on single site.
+	delete_site_transient( 'ai_site_connector_health_token' );
 
 	// Per-password usage counters and reminder flags (COMPAT-09). User meta
 	// is network-wide, so only a global wipe (or the opted-in single site)

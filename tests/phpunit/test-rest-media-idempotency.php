@@ -130,6 +130,14 @@ class RestMediaIdempotencyTest extends TestCase {
 		$this->assertSame( 403, $res->data['status'] );
 	}
 
+	public function test_replay_reports_a_featured_image_that_is_not_set(): void {
+		$this->attachment_exists( 501, true );
+		WP_Mock::userFunction( 'get_post_thumbnail_id' )->with( 8 )->andReturn( 0 );
+		$res = \AI_Site_Connector_REST_Media::replay_attachment( array( 'id' => 501 ), array( 'post_id' => 8, 'set_featured_image' => true ) );
+		$this->assertSame( array( 'Attachment 501 is not the featured image of post 8.' ), $res['warnings'] );
+		$this->assertSame( array(), \AI_Site_Connector_REST_Media::replay_attachment( array( 'id' => 501 ) )['warnings'] );
+	}
+
 	public function test_replay_of_a_deleted_attachment_is_404(): void {
 		WP_Mock::userFunction( 'get_post' )->with( 9 )->andReturn( null );
 		$res = \AI_Site_Connector_REST_Media::replay_attachment( array( 'id' => 9 ) );

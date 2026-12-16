@@ -251,7 +251,19 @@ class AI_Site_Connector_REST_Media {
 		if ( isset( $args['data'] ) ) {
 			$args['data'] = 'sha256:' . hash( 'sha256', (string) $args['data'] );
 		}
-		return AI_Site_Connector_Idempotency::run( $operation, $key, $args, $fn, array( __CLASS__, 'replay_attachment' ) );
+		$replay_args = array(
+			'post_id'            => isset( $args['post_id'] ) ? (int) $args['post_id'] : 0,
+			'set_featured_image' => ! empty( $args['set_featured_image'] ),
+		);
+		return AI_Site_Connector_Idempotency::run(
+			$operation,
+			$key,
+			$args,
+			$fn,
+			function ( array $envelope ) use ( $replay_args ) {
+				return self::replay_attachment( $envelope, $replay_args );
+			}
+		);
 	}
 
 	/**
@@ -259,11 +271,14 @@ class AI_Site_Connector_REST_Media {
 	 * holds only the attachment id, so the upload result is rebuilt from the
 	 * attachment as it is now, after an edit_post check for the current
 	 * caller. A caller who lost access gets 403, a deleted attachment 404.
+	 * A requested featured image that is not set now is reported in
+	 * warnings, as the first run would have.
 	 *
 	 * @param array $envelope Envelope from AI_Site_Connector_Idempotency.
+	 * @param array $args     { post_id, set_featured_image } of the request.
 	 * @return array|WP_Error Same shape as AI_Site_Connector_Media::sideload().
 	 */
-	public static function replay_attachment( array $envelope ) {
+	public static function replay_attachment( array $envelope, array $args = array() ) {
 		$id   = isset( $envelope['id'] ) ? (int) $envelope['id'] : 0;
 		$post = $id > 0 ? get_post( $id ) : null;
 		if ( ! $post || 'attachment' !== $post->post_type ) {
@@ -272,8 +287,13 @@ class AI_Site_Connector_REST_Media {
 		if ( ! current_user_can( 'edit_post', $id ) ) {
 			return AI_Site_Connector_Idempotency::replay_forbidden();
 		}
-		$meta = wp_get_attachment_metadata( $id );
-		$file = get_attached_file( $id );
+		$meta     = wp_get_attachment_metadata( $id );
+		$file     = get_attached_file( $id );
+		$warnings = array();
+		$parent   = isset( $args['post_id'] ) ? (int) $args['post_id'] : 0;
+		if ( $parent > 0 && ! empty( $args['set_featured_image'] ) && (int) get_post_thumbnail_id( $parent ) !== $id ) {
+			$warnings[] = sprintf( 'Attachment %d is not the featured image of post %d.', $id, $parent );
+		}
 		return array(
 			'attachment_id' => $id,
 			'url'           => (string) wp_get_attachment_url( $id ),
@@ -281,7 +301,7 @@ class AI_Site_Connector_REST_Media {
 			'filename'      => is_string( $file ) && '' !== $file ? wp_basename( $file ) : '',
 			'metadata'      => is_array( $meta ) ? $meta : array(),
 			'parent_post'   => (int) $post->post_parent,
-			'warnings'      => array(),
+			'warnings'      => $warnings,
 		);
 	}
 

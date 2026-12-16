@@ -67,6 +67,7 @@
     "includes/admin/class-admin-connection.php",
     "includes/admin/class-admin-diagnostics.php",
     "includes/admin/class-admin-export.php",
+    "includes/admin/class-admin-form-state.php",
     "includes/admin/class-admin-overview.php",
     "includes/admin/class-admin-permissions.php",
     "includes/admin/class-admin-wizard.php"

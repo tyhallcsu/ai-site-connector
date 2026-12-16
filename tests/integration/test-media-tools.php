@@ -283,6 +283,72 @@ asc_it(
 );
 
 asc_it(
+	'inline upload (R5API-10): an idempotency_key makes a retried base64 upload return the first attachment',
+	function () {
+		$created = array();
+		try {
+			asc_it_with_permissions(
+				array( 'upload_media' => true ),
+				function () use ( &$created ) {
+					$key  = 'asc-it-inline-' . wp_generate_password( 12, false );
+					$args = array(
+						'data'            => ASC_IT_PNG_BASE64,
+						'filename'        => 'idem-dot.png',
+						'title'           => 'ASC IT inline idem',
+						'idempotency_key' => $key,
+					);
+					$first = asc_it_rest( 'POST', '/media/upload', $args );
+					asc_assert_same( 200, $first->get_status(), 'inline upload: ' . wp_json_encode( $first->get_data() ) );
+					$created[] = (int) $first->get_data()['attachment_id'];
+
+					$retry = asc_it_rest( 'POST', '/media/upload', $args );
+					asc_assert_same( 200, $retry->get_status(), 'retry: ' . wp_json_encode( $retry->get_data() ) );
+					$created[] = (int) $retry->get_data()['attachment_id'];
+					asc_assert_same( $created[0], $created[1], 'retry created a second attachment' );
+					$headers = $retry->get_headers();
+					asc_assert_same( 'true', isset( $headers['Idempotent-Replayed'] ) ? $headers['Idempotent-Replayed'] : null, 'replay not flagged' );
+
+					// The header form is the same key.
+					$req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/media/upload' );
+					$req->set_header( 'Idempotency-Key', $key );
+					$req->set_body_params( array_diff_key( $args, array( 'idempotency_key' => true ) ) );
+					$header = asc_it_response( rest_do_request( $req ) );
+					asc_assert_same( 200, $header->get_status(), 'header retry: ' . wp_json_encode( $header->get_data() ) );
+					$created[] = (int) $header->get_data()['attachment_id'];
+					asc_assert_same( $created[0], $created[2], 'header retry created a second attachment' );
+
+					// Same key, different bytes: refused, nothing uploaded.
+					$other = asc_it_rest( 'POST', '/media/upload', array_merge( $args, array( 'data' => base64_encode( 'GIF89a' . str_repeat( "\0", 32 ) ) ) ) );
+					asc_assert_same( 422, $other->get_status(), 'key reused with other data' );
+					asc_assert_same( 'asc_idempotency_key_reused', $other->get_data()['code'], 'reuse code' );
+
+					// MCP passes the key through to the same route.
+					$mcp_key = 'asc-it-mcp-inline-' . wp_generate_password( 12, false );
+					$mcp     = array(
+						'data'            => ASC_IT_PNG_BASE64,
+						'filename'        => 'idem-mcp-dot.png',
+						'idempotency_key' => $mcp_key,
+					);
+					$one = asc_it_mcp_call( 'wp_upload_media_inline', $mcp );
+					asc_assert( ! $one['is_error'], 'mcp inline upload failed: ' . wp_json_encode( $one['data'] ) );
+					$two = asc_it_mcp_call( 'wp_upload_media_inline', $mcp );
+					asc_assert( ! $two['is_error'], 'mcp retry failed: ' . wp_json_encode( $two['data'] ) );
+					$created[] = (int) $one['data']['attachment_id'];
+					$created[] = (int) $two['data']['attachment_id'];
+					asc_assert_same( $created[3], $created[4], 'mcp retry created a second attachment' );
+				}
+			);
+		} finally {
+			foreach ( array_unique( $created ) as $id ) {
+				if ( $id > 0 ) {
+					wp_delete_attachment( $id, true );
+				}
+			}
+		}
+	}
+);
+
+asc_it(
 	'admin export (QAL-04): media_manifest_all walks every page and reports a truncated manifest',
 	function () {
 		$ids = array();

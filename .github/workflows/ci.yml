@@ -626,9 +626,14 @@ jobs:
   # axe-core check of the admin tabs on a real WordPress (UX-36). Serious and
   # critical violations fail the job (R4-02: main had no violations on any
   # tab); minor and moderate ones are warnings plus the uploaded report.
+  # Reproducible and bounded (R5UX-06): Node, axe-core and Playwright come
+  # from tests/a11y/package-lock.json via npm ci (exact versions; bump them
+  # on purpose in a PR), the Chromium build is cached per Playwright version,
+  # and the job and its steps have timeouts.
   admin-a11y:
     name: Admin accessibility (axe)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     services:
       mysql:
         image: mysql:8.0
@@ -663,12 +668,43 @@ jobs:
           chmod +x /tmp/wp
           sudo mv /tmp/wp /usr/local/bin/wp
 
-      - name: Install axe-core and Chromium
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.12'
+          cache: npm
+          cache-dependency-path: tests/a11y/package-lock.json
+
+      - name: Install locked axe-core and Playwright
+        timeout-minutes: 5
         run: |
-          npm install --prefix tests/a11y --no-package-lock --no-audit --no-fund
-          npx --prefix tests/a11y playwright install --with-deps chromium
+          npm ci --prefix tests/a11y --no-audit --no-fund
+          echo "PLAYWRIGHT_VERSION=$(node -p "require('./tests/a11y/node_modules/playwright/package.json').version")" >> "$GITHUB_ENV"
+
+      - name: A11y login helper tests
+        timeout-minutes: 2
+        run: node --test tests/a11y/login.test.mjs
+
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Install Chromium
+        timeout-minutes: 8
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" = "true" ]; then
+            npx --prefix tests/a11y --no-install playwright install-deps chromium
+          else
+            npx --prefix tests/a11y --no-install playwright install --with-deps chromium
+          fi
 
       - name: Run WordPress runtime smoke with the admin accessibility check
+        timeout-minutes: 12
         env:
           WP_DB_NAME: asc_runtime_smoke
           WP_DB_USER: root

@@ -1,6 +1,21 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 8 started (2026-12-15 18:00 MST)
+
+- **Release in force:** v0.19.0 is the current release. Round 8 is running.
+- **Lanes (7) and items (10 starred):**
+  - asc8-abilities (account tyler2): R5SEC-07.
+  - asc8-webhookui (essremodel): R5UX-09.
+  - asc8-mcpread (essremodel): R5API-07, R5API-13, R5API-14.
+  - asc8-upload (essremodel): R5API-10.
+  - asc8-sectests (essremodel): R5SEC-23.
+  - asc8-ci (apbpa): R5UX-06, R5UX-18.
+  - asc8-forms (xinfantry): R5UX-11.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.20.0 (R8-REL, approved).
+- **Proposed, not started (not starred):** R7-11, R5API-09, R5API-11, R5SEC-22.
+
 ## Round 7 complete / v0.19.0 released (2026-12-15 17:12 MST)
 
 - **Release:** #275 merged as 44e1946; tag v0.19.0; release-zip run 49676193876 succeeded. ai-site-connector-v0.19.0.zip is 560,516 B and the wporg ZIP is 470,062 B; both .sha256 checksums OK; version 0.19.0 inside both; `mu-plugin/site-guard.php` present in both.

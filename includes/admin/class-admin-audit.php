@@ -141,11 +141,22 @@ class AI_Site_Connector_Admin_Audit {
 		$events = AI_Site_Connector_Audit_Webhook::configured_filter();
 		$defaults = AI_Site_Connector_Audit_Webhook::default_filter_list();
 		$content_events = AI_Site_Connector_Audit_Webhook::content_event_list();
+		$health         = AI_Site_Connector_Audit_Webhook::delivery_health();
+		$show_health    = '' !== $url || $health['queue_depth'] > 0 || $health['last_success'] > 0 || $health['last_failure'] > 0;
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Webhook forwarder', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.', 'ai-site-connector' ); ?></p>
 			<p class="description"><?php esc_html_e( 'With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.', 'ai-site-connector' ); ?></p>
+<?php if ( $show_health ) : ?>
+				<h3><?php esc_html_e( 'Delivery health', 'ai-site-connector' ); ?></h3>
+				<table class="asc-kv asc-webhook-health">
+					<?php foreach ( self::webhook_health_rows( $health, time() ) as $health_row ) : ?>
+						<tr><th><?php echo esc_html( $health_row['label'] ); ?></th>
+							<td><?php echo esc_html( $health_row['value'] ); ?></td></tr>
+					<?php endforeach; ?>
+				</table>
+<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_webhook' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
@@ -269,6 +280,79 @@ class AI_Site_Connector_Admin_Audit {
 			</form>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Rows for the webhook card's delivery-health table (R5UX-09).
+	 *
+	 * @param array{queue_depth:int,last_success:int,last_failure:int,last_failure_message:string,last_outcome?:string} $health
+	 *        AI_Site_Connector_Audit_Webhook::delivery_health().
+	 * @param int $now Current Unix time.
+	 * @return array<int, array{label:string, value:string}>
+	 */
+	public static function webhook_health_rows( array $health, $now ) {
+		$depth   = (int) $health['queue_depth'];
+		$success = (int) $health['last_success'];
+		$failure = (int) $health['last_failure'];
+
+		$outcome = isset( $health['last_outcome'] ) ? (string) $health['last_outcome'] : '';
+		if ( '' === $outcome && ( $failure > 0 || $success > 0 ) ) {
+			$outcome = $failure > $success ? 'failure' : 'success';
+		}
+		if ( 'failure' === $outcome ) {
+			$status = __( 'Failing: the last delivery attempt failed', 'ai-site-connector' );
+		} elseif ( 'success' === $outcome ) {
+			$status = __( 'Healthy: the last delivery succeeded', 'ai-site-connector' );
+		} elseif ( $depth > 0 ) {
+			$status = __( 'Waiting: events are queued, none delivered yet', 'ai-site-connector' );
+		} else {
+			$status = __( 'No deliveries yet', 'ai-site-connector' );
+		}
+
+		$rows = array(
+			array(
+				'label' => __( 'Status', 'ai-site-connector' ),
+				'value' => $status,
+			),
+			array(
+				'label' => __( 'Queued events', 'ai-site-connector' ),
+				'value' => (string) $depth,
+			),
+			array(
+				'label' => __( 'Last success', 'ai-site-connector' ),
+				'value' => self::webhook_health_time( $success, $now ),
+			),
+			array(
+				'label' => __( 'Last failure', 'ai-site-connector' ),
+				'value' => self::webhook_health_time( $failure, $now ),
+			),
+		);
+		if ( $failure > 0 && '' !== (string) $health['last_failure_message'] ) {
+			$rows[] = array(
+				'label' => __( 'Last failure message', 'ai-site-connector' ),
+				'value' => (string) $health['last_failure_message'],
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * "5 mins ago (date time)" or "Never".
+	 *
+	 * @param int $timestamp Unix time, 0 for never.
+	 * @param int $now       Current Unix time.
+	 * @return string
+	 */
+	private static function webhook_health_time( $timestamp, $now ) {
+		if ( $timestamp <= 0 ) {
+			return __( 'Never', 'ai-site-connector' );
+		}
+		return sprintf(
+			/* translators: 1: human-readable time difference such as "5 mins", 2: local date and time. */
+			__( '%1$s ago (%2$s)', 'ai-site-connector' ),
+			human_time_diff( $timestamp, max( $timestamp, (int) $now ) ),
+			AI_Site_Connector_Admin_Page::format_local_time( $timestamp )
+		);
 	}
 
 	/**

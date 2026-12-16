@@ -150,6 +150,12 @@ wp_cli config create \
 define( 'WP_DEBUG', true );
 define( 'WP_ENVIRONMENT_TYPE', 'local' );
 define( 'AI_SITE_CONNECTOR_ALLOW_HTTP', true );
+// Pin the core version under test: a background core update spawned
+// through wp-cron by the php -S requests can overwrite core files
+// mid-run and leave a mixed tree (WP 6.5 + 7.x fatals on a redeclared
+// register_block_pattern_category()).
+define( 'AUTOMATIC_UPDATER_DISABLED', true );
+define( 'WP_AUTO_UPDATE_CORE', false );
 PHP
 
 log "Installing WordPress at ${WP_URL}."
@@ -163,7 +169,8 @@ wp_cli core install \
 	--skip-email \
 	--quiet
 
-log "Installed WordPress $(wp_cli core version --path="$WP_DIR")."
+INSTALLED_WP_VERSION="$(wp_cli core version --path="$WP_DIR")"
+log "Installed WordPress ${INSTALLED_WP_VERSION}."
 log "Activating AI Site Connector."
 PLUGIN_DIR="$WP_DIR/wp-content/plugins/ai-site-connector"
 mkdir -p "$PLUGIN_DIR"
@@ -728,7 +735,8 @@ if ( $pruned_event < 1 ) {
 ' --path="$WP_DIR"
 
 # Opt-in: axe-core check of the admin tabs (UX-36). Needs Node plus
-# `npm install --prefix tests/a11y` and a Playwright Chromium.
+# `npm ci --prefix tests/a11y` (locked versions, R5UX-06) and a Playwright
+# Chromium (`npx --prefix tests/a11y playwright install chromium`).
 if [ "${ASC_A11Y:-0}" = "1" ]; then
 	log "Running admin accessibility check (UX-36)."
 	# Test-only must-use plugin (R5UX-04, R5UX-05): no outbound HTTP except
@@ -761,6 +769,13 @@ fi
 count="$(wp_cli db query "SELECT COUNT(*) FROM \`${AUDIT_TABLE}\` WHERE action = 'application_password_revoked';" --path="$WP_DIR" --skip-column-names)"
 if [ "${count:-0}" -lt 1 ]; then
 	echo "Expected application_password_revoked audit event not found." >&2
+	exit 1
+fi
+
+# Guard: core must still be the version under test (no background update).
+CURRENT_WP_VERSION="$(wp_cli core version --path="$WP_DIR")"
+if [ "$CURRENT_WP_VERSION" != "$INSTALLED_WP_VERSION" ]; then
+	echo "WordPress core changed mid-run: ${INSTALLED_WP_VERSION} -> ${CURRENT_WP_VERSION} (background core update?)." >&2
 	exit 1
 fi
 

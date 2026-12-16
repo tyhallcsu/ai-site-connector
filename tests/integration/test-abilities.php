@@ -81,3 +81,65 @@ asc_it(
 		asc_assert_same( false, $disabled, 'tool filter denial reaches the ability permission check' );
 	}
 );
+
+asc_it(
+	'abilities: only read-only tools reach the official MCP adapter by default, and executions are audited (R5SEC-07)',
+	function () {
+		global $wpdb;
+		if ( ! function_exists( 'wp_get_ability' ) ) {
+			return;
+		}
+		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			$meta   = wp_get_ability( AI_Site_Connector_Abilities::ability_name( $tool['name'] ) )->get_meta();
+			$public = isset( $meta['mcp']['public'] ) ? $meta['mcp']['public'] : null;
+			asc_assert_same( ! empty( $tool['read_only'] ), $public, 'mcp.public for ' . $tool['name'] );
+		}
+
+		$table = AI_Site_Connector_Audit_Log::table_name();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test reads its own table.
+		$before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+		$me     = wp_get_ability( 'ai-site-connector/whoami' )->execute();
+		asc_assert( ! is_wp_error( $me ), 'whoami ability ran' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test reads its own table.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT action, tool, status FROM {$table} WHERE id > %d AND action LIKE %s ORDER BY id DESC LIMIT 1", $before, 'ability\_%' ), ARRAY_A );
+		asc_assert( is_array( $row ), 'ability execution left an audit row' );
+		asc_assert_same( 'ability_executed', $row['action'], 'audit action' );
+		asc_assert_same( 'whoami', $row['tool'], 'audit tool' );
+		asc_assert_same( 'success', $row['status'], 'audit status' );
+
+		// Core refuses before execute_callback runs; the denial is still audited.
+		$sub = asc_it_user( 'subscriber' );
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test reads its own table.
+			$before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+			// The first test's subscriber check made the same denial; turn
+			// the audit log's denial dedupe off so this one is recorded.
+			$result = asc_it_with_filter(
+				'ai_site_connector_audit_denial_limits',
+				function () {
+					return array(
+						'dedupe_seconds'       => 0,
+						'per_actor_per_minute' => 0,
+					);
+				},
+				function () use ( $sub ) {
+					return asc_it_as_user(
+						$sub,
+						function () {
+							return wp_get_ability( 'ai-site-connector/site-capability-report' )->execute();
+						}
+					);
+				}
+			);
+			asc_assert( is_wp_error( $result ), 'subscriber refused' );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test reads its own table.
+			$row = $wpdb->get_row( $wpdb->prepare( "SELECT action, tool, status, actor_user_id FROM {$table} WHERE id > %d AND action = %s ORDER BY id DESC LIMIT 1", $before, 'ability_denied' ), ARRAY_A );
+			asc_assert( is_array( $row ), 'refused ability left an ability_denied row' );
+			asc_assert_same( 'site_capability_report', $row['tool'], 'denied tool' );
+			asc_assert_same( 'denied', $row['status'], 'denied status' );
+			asc_assert_same( (int) $sub, (int) $row['actor_user_id'], 'denied actor' );
+		} finally {
+			asc_it_delete_user( $sub );
+		}
+	}
+);

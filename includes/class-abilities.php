@@ -16,6 +16,11 @@
  * argument validation and dry-run defaults are those of REST. The
  * permission callback reports the same verdict as GET /tools.
  *
+ * Only read-only tools are published to the official MCP adapter
+ * (meta.mcp.public) by default; write tools opt in through the
+ * `ai_site_connector_ability_mcp_public` filter (R5SEC-07). Every
+ * execution is recorded in the audit log.
+ *
  * On older WordPress nothing is registered and nothing changes. Turn the
  * integration off with the `ai_site_connector_register_abilities` filter.
  *
@@ -139,8 +144,9 @@ class AI_Site_Connector_Abilities {
 						'destructive' => in_array( $tool['risk_level'], array( 'high', 'destructive' ), true ),
 						'idempotent'  => $read_only,
 					),
-					// Picked up by the official WordPress MCP adapter.
-					'mcp'          => array( 'public' => true ),
+					// Picked up by the official WordPress MCP adapter. Read-only
+					// tools only by default (R5SEC-07): see mcp_public().
+					'mcp'          => array( 'public' => self::mcp_public( $tool ) ),
 				),
 			);
 			/**
@@ -155,6 +161,33 @@ class AI_Site_Connector_Abilities {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether the official WordPress MCP adapter may publish a tool
+	 * (meta.mcp.public). Read-only tools only by default (R5SEC-07): the
+	 * adapter's transport has its own endpoint, so this plugin's MCP Origin
+	 * check and MCP tool-call auditing do not apply there. Every ability is
+	 * still registered and runs through its REST route with the same
+	 * permissions; only the adapter publication is opt-in.
+	 *
+	 * @param array $tool Tools catalog entry.
+	 * @return bool
+	 */
+	public static function mcp_public( $tool ) {
+		$public = ! empty( $tool['read_only'] );
+		/**
+		 * Publish a tool to the official WordPress MCP adapter.
+		 *
+		 * Default true for read-only tools and false for every tool that can
+		 * write (including dry-run-first tools). Return true to opt a write
+		 * tool in, e.g. add_filter( 'ai_site_connector_ability_mcp_public', '__return_true' )
+		 * for all of them.
+		 *
+		 * @param bool  $public Default: whether the tool is read-only.
+		 * @param array $tool   Tools catalog entry.
+		 */
+		return (bool) apply_filters( 'ai_site_connector_ability_mcp_public', $public, $tool );
 	}
 
 	/**
@@ -185,6 +218,12 @@ class AI_Site_Connector_Abilities {
 			return false;
 		}
 		$access = AI_Site_Connector_REST_Controller::tool_access( $tool );
+		if ( empty( $access['allowed'] ) ) {
+			// Core refuses before execute_callback runs, so the denial is
+			// audited here. Denied rows are deduplicated and rate-limited
+			// per actor by the audit log.
+			self::audit( $tool_name, array(), 403, new WP_Error( 'ability_invalid_permissions', '' ), isset( $access['reason'] ) ? (string) $access['reason'] : '' );
+		}
 		return (bool) $access['allowed'];
 	}
 
@@ -222,9 +261,70 @@ class AI_Site_Connector_Abilities {
 		// Abilities exist only on WordPress 6.9+, where rest_do_request()
 		// always returns a response (errors included).
 		$response = rest_do_request( $request );
+		self::audit( $tool_name, array_keys( $params ), (int) $response->get_status(), $response->is_error() ? $response->as_error() : null );
 		if ( $response->is_error() ) {
 			return $response->as_error();
 		}
 		return $response->get_data();
+	}
+
+	/**
+	 * Audit one ability execution (R5SEC-07): ability_executed,
+	 * ability_denied (401/403, or a refused permission check) or
+	 * ability_error. Neither argument values nor route error messages
+	 * (which can echo them) are stored: argument names, code and status.
+	 *
+	 * @param string        $tool_name Catalog name.
+	 * @param array         $arg_names Input argument names.
+	 * @param int           $status    HTTP status of the route response.
+	 * @param WP_Error|null $error     Route error, if any.
+	 * @param string        $reason    Tool-access refusal reason, if any.
+	 * @return void
+	 */
+	private static function audit( $tool_name, array $arg_names, $status, $error, $reason = '' ) {
+		if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			return;
+		}
+		$meta = array(
+			'source'    => 'abilities_api',
+			'ability'   => self::ability_name( $tool_name ),
+			'http'      => (int) $status,
+			'arg_names' => array_values( array_map( 'strval', $arg_names ) ),
+		);
+		if ( null === $error ) {
+			AI_Site_Connector_Audit_Log::record(
+				'ability_executed',
+				array(
+					/* translators: %s: tool name. */
+					'message' => sprintf( __( 'Ability %s executed.', 'ai-site-connector' ), $tool_name ),
+					'tool'    => $tool_name,
+					'status'  => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
+					'meta'    => $meta,
+				)
+			);
+			return;
+		}
+		$denied       = in_array( (int) $status, array( 401, 403 ), true );
+		$code         = (string) $error->get_error_code();
+		$meta['code'] = $code;
+		if ( '' !== $reason ) {
+			$meta['reason'] = $reason;
+		}
+		AI_Site_Connector_Audit_Log::record(
+			$denied ? 'ability_denied' : 'ability_error',
+			array(
+				'message' => sprintf(
+					/* translators: 1: tool name, 2: error code, 3: HTTP status. */
+					__( 'Ability %1$s returned an error: %2$s (%3$d).', 'ai-site-connector' ),
+					$tool_name,
+					$code,
+					(int) $status
+				),
+				// No error message: route messages can echo argument values.
+				'tool'    => $tool_name,
+				'status'  => $denied ? AI_Site_Connector_Audit_Log::STATUS_DENIED : AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				'meta'    => $meta,
+			)
+		);
 	}
 }

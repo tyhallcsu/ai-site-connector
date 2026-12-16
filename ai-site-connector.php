@@ -122,6 +122,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-connection.php'
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-diagnostics.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-docs.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-export.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-form-state.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-overview.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-permissions.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-wizard.php';

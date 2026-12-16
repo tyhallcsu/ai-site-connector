@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 9 running, v0.20.0 is the current release",
-  "updated": "2026-12-16 00:35 MST",
-  "state": "Round 9 running: 11 starred items in 8 lanes (idem, mcp, webhookq, comments, batch, cleanup, ratelimit, ci). v0.20.0 is the current release. Lanes run on opus except ci on sonnet; accounts are spread by the cli-subagents picker across tyler2, apbpa, xinfantry and essremodel. Each lane runs a Codex CLI second-opinion review before opening its PR. Plan: land one at a time via review gate + CI, then release v0.21.0.",
+  "headline": "AI Site Connector: round 9 done, v0.21.0 released",
+  "updated": "2026-12-16 05:15 MST",
+  "state": "Round 9 done: 11 starred items merged (#288-#295). v0.21.0 released (#296, tag v0.21.0 on 1300e66; release-zip run 49793722328; ZIP 581,148 B, wporg 489,398 B; checksums OK; SLSA provenance verified). Remaining proposed items are on the roadmap; Tyler picks round 10.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -147,56 +147,56 @@
       "id": "asc9-idem",
       "what": "Round 9: R5SEC-17. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc9-mcp",
       "what": "Round 9: R5API-09, R5API-16, R5SEC-10. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc9-webhookq",
       "what": "Round 9: R5SEC-14. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc9-comments",
       "what": "Round 9: R5SEC-15, R5SEC-16. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc9-batch",
       "what": "Round 9: R5SEC-09. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc9-cleanup",
       "what": "Round 9: R5SEC-20. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc9-ratelimit",
       "what": "Round 9: R5SEC-18. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc9-ci",
       "what": "Round 9: R5UX-28. Model: sonnet. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     }
   ],
@@ -7631,9 +7631,11 @@
       "area": "MCP / API",
       "lane": "asc9-mcp",
       "title": "JSON-RPC batch requests unsupported while 2025-03-26 is advertised",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 292,
+      "sha": "e6327e7"
     },
     {
       "id": "R5API-11",
@@ -7669,9 +7671,11 @@
       "area": "Release",
       "lane": "",
       "title": "Release v0.21.0 after round 9 lands",
-      "status": "queued",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 296,
+      "note": "tag v0.21.0 on 1300e66; ZIPs + sha256 + attestations verified"
     },
     {
       "id": "R5SEC-08",
@@ -7687,18 +7691,22 @@
       "area": "Security",
       "lane": "asc9-batch",
       "title": "Batch plan_token: add expiry, bind to App Password uuid and blog",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 289,
+      "sha": "8648821"
     },
     {
       "id": "R5SEC-10",
       "area": "Security",
       "lane": "asc9-mcp",
       "title": "Denied MCP calls record caller-chosen target ids; webhook leaks their titles",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 292,
+      "sha": "e6327e7"
     },
     {
       "id": "R5SEC-11",
@@ -7723,9 +7731,11 @@
       "area": "Security",
       "lane": "asc9-webhookq",
       "title": "Webhook queue overflow evicts the oldest rows, alerts included",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 291,
+      "sha": "7a8275d"
     },
     {
       "id": "R5UX-07",
@@ -7804,9 +7814,11 @@
       "area": "Security",
       "lane": "asc9-comments",
       "title": "wp_list_comments: limit comment types and check per-comment readability",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 295,
+      "sha": "5300ad7"
     },
     {
       "id": "R5UX-19",
@@ -7840,9 +7852,11 @@
       "area": "MCP / API",
       "lane": "asc9-mcp",
       "title": "MCP validator ignores minItems/minLength/maxLength/pattern/nested required",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 292,
+      "sha": "e6327e7"
     },
     {
       "id": "R5API-18",
@@ -7948,27 +7962,33 @@
       "area": "Security",
       "lane": "asc9-comments",
       "title": "wp_list_comments search is an email/IP existence oracle",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 295,
+      "sha": "5300ad7"
     },
     {
       "id": "R5SEC-17",
       "area": "Security",
       "lane": "asc9-idem",
       "title": "Idempotent replay returns a stored result without re-checking access",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 290,
+      "sha": "c0a89bf"
     },
     {
       "id": "R5SEC-18",
       "area": "MCP / API",
       "lane": "asc9-ratelimit",
       "title": "Atomic rate-limit counter when no persistent object cache",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 294,
+      "sha": "f9a2fbb"
     },
     {
       "id": "R5SEC-19",
@@ -7984,9 +8004,11 @@
       "area": "MCP / API",
       "lane": "asc9-cleanup",
       "title": "Uninstall misses asc_rl_*, asc_mcp_tools_seen_*, purge cooldown, health token",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 288,
+      "sha": "7472c1c"
     },
     {
       "id": "R5SEC-21",
@@ -8083,9 +8105,11 @@
       "area": "CI / QA",
       "lane": "asc9-ci",
       "title": "Most CI jobs lack timeout-minutes and default to 6 hours",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 9
+      "round": 9,
+      "pr": 293,
+      "sha": "bc86f3a"
     },
     {
       "id": "R5UX-30",
@@ -8142,5 +8166,5 @@
       "round": 8
     }
   ],
-  "version": "0.20.0"
+  "version": "0.21.0"
 }

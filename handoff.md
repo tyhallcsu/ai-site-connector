@@ -1,6 +1,23 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 9 done, v0.21.0 released (2026-12-16 05:15 MST)
+
+- **Release:** #296 merged as 1300e66; tag v0.21.0; release-zip run 49793722328 succeeded first try. ai-site-connector-v0.21.0.zip is 581,148 B and the wporg ZIP is 489,398 B; `shasum -a 256 -c` OK for both; version 0.21.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK for both (SLSA provenance v1).
+- **Round 9 PRs (#288-#296), main green after each merge:**
+  - #288 R5SEC-20: wipe uninstall removes rate-limit counters, fingerprints, purge cooldown and health token (7472c1c).
+  - #289 R5SEC-09: batch plan_token expiry, bound to App Password uuid and blog (8648821).
+  - #290 R5SEC-17: idempotent replay re-checks access before returning a stored result (c0a89bf).
+  - #291 R5SEC-14: webhook queue overflow no longer evicts alerts (7a8275d).
+  - #292 R5API-09, R5API-16, R5SEC-10: JSON-RPC batch requests, fuller MCP schema validation, denied-call target ids and webhook title leak (e6327e7).
+  - #293 R5UX-28: timeout-minutes on every CI job (bc86f3a).
+  - #294 R5SEC-18: atomic rate-limit counter (f9a2fbb).
+  - #295 R5SEC-15, R5SEC-16: wp_list_comments search, types and readability (5300ad7).
+  - #296 chore(release): 0.21.0.
+  - #287 (round 9 started status PR) was closed unmerged: its review gate timed out under load. Its commit is carried into this PR.
+- **Incidents:** #294 CI failed 5 integration tests because the new asc_rl_* rate-limit option rows changed the DB fingerprint; the fix lane made the fingerprint skip asc_rl_% rows. #288 and #287 hit reviewer-launch timeouts at load average about 200; #288 was requeued and landed.
+- **Next (proposed, not starred; Tyler picks round 10):** R5API-11 WP-CLI parity for round-3 tools, R5SEC-22 multisite cross-site credential tests, R7-11 upgrade smoke (v0.20.0 -> v0.21.0 is the useful form), then the P3 items by value: R5SEC-08 block outline post-type allowlist, R5SEC-11 webhook URL port policy, R5SEC-12 stop sending the v1 webhook signature, R5UX-07 prune failure message, R5UX-08 updater flash. All remaining proposed items are on the roadmap.
+
 ## Round 9 started (2026-12-16 00:32 MST)
 
 - **Release in force:** v0.20.0 is the current release. Round 9 is running.

@@ -123,6 +123,7 @@ Dynamic updater `http_NNN` codes map to `ai_site_connector_http_NNN`.
 | `asc_meta_not_allowed` | `ai_site_connector_meta_not_allowed` |
 | `asc_not_block_content` | `ai_site_connector_not_block_content` |
 | `asc_plan_changed` | `ai_site_connector_plan_changed` |
+| `asc_plan_expired` | `ai_site_connector_plan_expired` |
 | `asc_plan_token_required` | `ai_site_connector_plan_token_required` |
 | `asc_protected_page` | `ai_site_connector_protected_page` |
 | `asc_redirect_exists` | `ai_site_connector_redirect_exists` |

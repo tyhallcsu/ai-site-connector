@@ -37,6 +37,10 @@ class AI_Site_Connector_Audit_Webhook {
 	const RESPONSE_MAX_BYTES = 65536;
 	// Default replay window a receiver should allow for X-AISC-Timestamp (SEC-27).
 	const SIGNATURE_TOLERANCE = 300;
+	// Last delivery outcome for the admin card (R5UX-09). Not autoloaded.
+	const HEALTH_OPTION = 'ai_site_connector_webhook_health';
+	// Longest failure message kept in HEALTH_OPTION.
+	const HEALTH_MESSAGE_MAX = 200;
 
 	/**
 	 * Default event filter — "critical" events forwarded out of the box.
@@ -382,10 +386,16 @@ class AI_Site_Connector_Audit_Webhook {
 						continue;
 					}
 					$result = self::send_row( $url, $entry['id'], $guard );
+					if ( 'ok' === $result['result'] ) {
+						self::record_health_success();
+					}
 					if ( 'fail' === $result['result'] ) {
 						self::log_delivery_failure( $url, $result['code'], $result['detail'] );
 					}
 					if ( 'retry' === $result['result'] ) {
+						// No audit row until retries run out, but the card
+						// shows the receiver is failing right away.
+						self::record_health_failure( self::failure_message( $url, $result['code'], $result['detail'] ) );
 						$deferring = true;
 					}
 					$outcomes[ $entry['id'] ] = $result;
@@ -484,6 +494,9 @@ class AI_Site_Connector_Audit_Webhook {
 			return;
 		}
 		$result = self::send_row( $url, (int) $row_id, $guard );
+		if ( 'ok' === $result['result'] ) {
+			self::record_health_success();
+		}
 		if ( 'fail' === $result['result'] || 'retry' === $result['result'] ) {
 			self::log_delivery_failure( $url, $result['code'], $result['detail'] );
 		}
@@ -640,6 +653,65 @@ class AI_Site_Connector_Audit_Webhook {
 		return $out;
 	}
 
+	/**
+	 * Delivery health for the admin webhook card (R5UX-09): pending queue
+	 * depth plus the time of the last successful delivery and the time and
+	 * message of the last failed attempt. Times are Unix timestamps, 0 when
+	 * never.
+	 *
+	 * @return array{queue_depth:int,last_success:int,last_failure:int,last_failure_message:string}
+	 */
+	public static function delivery_health() {
+		$raw = self::health_raw();
+		return array(
+			'queue_depth'          => count( self::get_queue() ),
+			'last_success'         => isset( $raw['last_success'] ) ? max( 0, (int) $raw['last_success'] ) : 0,
+			'last_failure'         => isset( $raw['last_failure'] ) ? max( 0, (int) $raw['last_failure'] ) : 0,
+			'last_failure_message' => isset( $raw['last_failure_message'] ) && is_scalar( $raw['last_failure_message'] ) ? (string) $raw['last_failure_message'] : '',
+		);
+	}
+
+	/**
+	 * Stored HEALTH_OPTION value, or an empty array.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function health_raw() {
+		$raw = get_option( self::HEALTH_OPTION, array() );
+		return is_array( $raw ) ? $raw : array();
+	}
+
+	private static function record_health_success() {
+		$raw                 = self::health_raw();
+		$raw['last_success'] = time();
+		update_option( self::HEALTH_OPTION, $raw, false );
+	}
+
+	/**
+	 * @param string $message Operator-facing failure summary.
+	 */
+	private static function record_health_failure( $message ) {
+		$raw                         = self::health_raw();
+		$raw['last_failure']         = time();
+		$raw['last_failure_message'] = substr( (string) $message, 0, self::HEALTH_MESSAGE_MAX );
+		update_option( self::HEALTH_OPTION, $raw, false );
+	}
+
+	/**
+	 * One-line failure summary: receiver host, result code and detail.
+	 *
+	 * @param string $url    Receiver URL.
+	 * @param string $code   Result code (http_503, wp_error, url_guard_...).
+	 * @param string $detail Optional detail.
+	 * @return string
+	 */
+	private static function failure_message( $url, $code, $detail ) {
+		$host    = wp_parse_url( $url, PHP_URL_HOST );
+		$message = sprintf( 'Delivery to %s failed (%s).', $host ? $host : '?', $code );
+		$detail  = trim( (string) $detail );
+		return '' === $detail ? $message : $message . ' ' . $detail;
+	}
+
 	private static function save_queue( array $queue ) {
 		if ( empty( $queue ) ) {
 			delete_option( self::QUEUE_OPTION );
@@ -768,6 +840,7 @@ class AI_Site_Connector_Audit_Webhook {
 	}
 
 	private static function log_delivery_failure( $url, $code, $detail ) {
+		self::record_health_failure( self::failure_message( $url, $code, $detail ) );
 		$host = wp_parse_url( $url, PHP_URL_HOST );
 		AI_Site_Connector_Audit_Log::record(
 			'webhook_delivery_failed',
@@ -959,6 +1032,10 @@ class AI_Site_Connector_Audit_Webhook {
 			}
 		}
 
+		if ( $url !== self::configured_url() ) {
+			// Health from the old receiver says nothing about the new one.
+			delete_option( self::HEALTH_OPTION );
+		}
 		update_option( self::URL_OPTION, $url, false );
 		self::apply_posted_secret( $secret, $clear );
 		update_option( self::FORMAT_OPTION, $format );

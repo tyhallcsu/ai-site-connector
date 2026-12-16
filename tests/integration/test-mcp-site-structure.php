@@ -8,6 +8,21 @@
  * @package AI_Site_Connector_Tests
  */
 
+/**
+ * R5SEC-16: a post type whose REST controller refuses every read, so
+ * wp_list_comments must hide its comments as core's comments route does.
+ */
+class AI_Site_Connector_Test_Locked_Posts_Controller extends WP_REST_Posts_Controller {
+
+	/**
+	 * @param WP_Post $post Post.
+	 * @return bool
+	 */
+	public function check_read_permission( $post ) {
+		return false;
+	}
+}
+
 asc_it(
 	'mcp site structure: wp_list_menus lists menus with locations and nests items; editors without edit_theme_options are refused (API-25)',
 	function () {
@@ -453,17 +468,41 @@ asc_it(
 			$expected = array( $comments['visible'], $comments['ping'] );
 			sort( $expected );
 			asc_assert_same( $expected, $ids, 'type all: public types on readable posts' );
-			$res = $list( array( 'status' => 'all', 'type' => 'note' ) );
-			asc_assert( ! in_array( $comments['note'], array_map( 'intval', array_column( $res['items'], 'id' ) ), true ), 'internal type listed' );
+			$note = asc_it_as_user(
+				$moderator,
+				function () {
+					return asc_it_mcp_call( 'wp_list_comments', array( 'type' => 'note' ) );
+				}
+			);
+			asc_assert( $note['is_error'], 'internal type accepted' );
 
 			// An administrator still sees the private post's comment.
 			$res = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_comments', 'arguments' => (object) array( 'status' => 'all', 'post_id' => $private ) ) );
 			asc_assert_same( array( $comments['private'] ), array_map( 'intval', array_column( $res['result']['structuredContent']['items'], 'id' ) ), 'admin reads private post comments' );
 			asc_assert( false === strpos( wp_json_encode( $res ), 'r5sec15-hidden@example.test' ), 'email leaked' );
+
+			// The post type's own REST controller decides, as in core.
+			register_post_type(
+				'asc_it_locked',
+				array(
+					'public'                => true,
+					'show_in_rest'          => true,
+					'rest_controller_class' => 'AI_Site_Connector_Test_Locked_Posts_Controller',
+				)
+			);
+			$locked             = asc_it_post( array( 'post_type' => 'asc_it_locked', 'post_author' => $other ) );
+			$comments['locked'] = $insert( $locked, 'asc-it-r5sec locked' );
+			$res                = $list( array( 'status' => 'approve', 'post_id' => $locked ) );
+			asc_assert_same( array(), $res['items'], 'comment on a post its REST controller refuses' );
+			asc_assert_same( 0, $res['total'], 'locked total' );
 		} finally {
 			foreach ( $comments as $comment ) {
 				wp_delete_comment( $comment, true );
 			}
+			if ( isset( $locked ) ) {
+				wp_delete_post( $locked, true );
+			}
+			unregister_post_type( 'asc_it_locked' );
 			wp_delete_post( $public, true );
 			wp_delete_post( $private, true );
 			asc_it_delete_user( $moderator );

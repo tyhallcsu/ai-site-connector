@@ -219,12 +219,13 @@ class MCPListCommentsAccessTest extends TestCase {
 		);
 	}
 
-	public function test_scan_stops_past_the_limit_once_the_page_is_full_and_flags_the_total(): void {
+	public function test_scan_stops_past_the_limit_once_the_page_is_full_and_counts_only_checked_comments(): void {
 		$queries  = array();
 		$filters  = array();
 		$comments = array();
-		$count    = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_LIMIT + 3 * \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_CHUNK;
-		for ( $i = 0; $i < $count; $i++ ) {
+		$limit    = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_LIMIT;
+		$chunk    = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_CHUNK;
+		for ( $i = 0; $i < $limit + 3 * $chunk; $i++ ) {
 			$comments[] = self::comment( 1, 11 );
 		}
 		$this->mock_site( $comments, $queries, $filters );
@@ -232,7 +233,28 @@ class MCPListCommentsAccessTest extends TestCase {
 		$result = self::list_comments( array( 'per_page' => 5 ) );
 		$this->assertCount( 5, $result->items );
 		$this->assertFalse( $result->pagination['total_exact'] );
-		$this->assertSame( $count, $result->pagination['total'] );
-		$this->assertCount( 1 + \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_LIMIT / \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_CHUNK, $queries, 'Count query plus chunks up to the scan limit.' );
+		$this->assertSame( $limit, $result->pagination['total'], 'Unchecked comments are not counted.' );
+		$this->assertTrue( $result->pagination['has_more'] );
+		$this->assertSame( 2, $result->pagination['next_page'] );
+		$this->assertCount( 1 + $limit / $chunk, $queries, 'Count query plus chunks up to the scan limit.' );
+	}
+
+	public function test_scan_is_bounded_when_nothing_is_readable(): void {
+		$queries  = array();
+		$filters  = array();
+		$comments = array();
+		$limit    = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_LIMIT;
+		$chunk    = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_CHUNK;
+		for ( $i = 0; $i < 3 * $limit; $i++ ) {
+			$comments[] = self::comment( 20, 12 );
+		}
+		$this->mock_site( $comments, $queries, $filters );
+
+		$result = self::list_comments( array( 'per_page' => 5, 'page' => 3 ) );
+		$this->assertSame( array(), $result->items );
+		$this->assertSame( 0, $result->pagination['total'], 'Unreadable comments are never counted.' );
+		$this->assertFalse( $result->pagination['total_exact'] );
+		$budget = $limit + 3 * 5;
+		$this->assertCount( 1 + (int) ceil( $budget / $chunk ), $queries, 'Scan stops at the limit plus the requested depth.' );
 	}
 }

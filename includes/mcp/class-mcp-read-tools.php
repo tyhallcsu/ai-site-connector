@@ -60,9 +60,10 @@ class AI_Site_Connector_MCP_Read_Tools {
 	const COMMENT_SCAN_CHUNK = 200;
 
 	/**
-	 * Comments wp_list_comments checks for readability before it stops
-	 * scanning past the requested page (R5SEC-16). Within it the total is
-	 * exact; beyond it unchecked comments are counted as matches.
+	 * Comments wp_list_comments checks for readability beyond the requested
+	 * page (R5SEC-16). A call scans at most this many plus the comments up to
+	 * the end of the page; within that the total is exact, past it the total
+	 * counts only the readable comments seen so far and is flagged inexact.
 	 */
 	const COMMENT_SCAN_LIMIT = 2000;
 
@@ -745,15 +746,16 @@ class AI_Site_Connector_MCP_Read_Tools {
 	private static function scan_comments( array $query, $per_page, $page ) {
 		$matched  = (int) get_comments( array_merge( $query, array( 'count' => true ) ) );
 		$skip     = ( $page - 1 ) * $per_page;
+		$budget   = self::COMMENT_SCAN_LIMIT + $skip + $per_page;
 		$readable = 0;
 		$scanned  = 0;
 		$items    = array();
 		$posts    = array();
-		while ( $scanned < $matched ) {
+		while ( $scanned < $matched && $scanned < $budget ) {
 			if ( $scanned >= self::COMMENT_SCAN_LIMIT && $readable >= $skip + $per_page ) {
 				break;
 			}
-			$chunk = get_comments(
+			$chunk = (array) get_comments(
 				array_merge(
 					$query,
 					array(
@@ -766,7 +768,6 @@ class AI_Site_Connector_MCP_Read_Tools {
 					)
 				)
 			);
-			$chunk = (array) $chunk;
 			foreach ( $chunk as $comment ) {
 				++$scanned;
 				if ( ! self::comment_readable( $comment, $posts ) ) {
@@ -782,11 +783,19 @@ class AI_Site_Connector_MCP_Read_Tools {
 				break;
 			}
 		}
-		$exact  = $scanned >= $matched;
-		$result = self::paged( $items, $readable + max( 0, $matched - $scanned ), $per_page, $page );
-		// Past COMMENT_SCAN_LIMIT unchecked comments count as matches, so
-		// the total may run high; say so instead of pretending.
-		$result->pagination['total_exact'] = $exact;
+		if ( $scanned >= $matched ) {
+			$result                            = self::paged( $items, $readable, $per_page, $page );
+			$result->pagination['total_exact'] = true;
+			return $result;
+		}
+		// Stopped before the end: the unchecked rest may hold unreadable
+		// comments, so count none of them (their number would itself leak)
+		// and report the total as a lower bound with more to come.
+		$result = self::paged( $items, $readable, $per_page, $page );
+		$result->pagination['total_pages'] = max( $page + 1, (int) $result->pagination['total_pages'] );
+		$result->pagination['has_more']    = true;
+		$result->pagination['next_page']   = $page + 1;
+		$result->pagination['total_exact'] = false;
 		return $result;
 	}
 
@@ -860,10 +869,23 @@ class AI_Site_Connector_MCP_Read_Tools {
 			return false;
 		}
 		$type = get_post_type_object( $post->post_type );
-		if ( ! $type || empty( $type->show_in_rest ) ) {
+		if ( ! $type ) {
 			return false;
 		}
 		if ( '' !== (string) $post->post_password && ! current_user_can( 'edit_post', (int) $post->ID ) ) {
+			return false;
+		}
+		// Ask the post type's own REST controller, as core does, so a
+		// custom controller's read restrictions apply here too.
+		if ( class_exists( 'WP_REST_Posts_Controller' ) ) {
+			$controller = $type->get_rest_controller();
+			if ( ! $controller instanceof WP_REST_Posts_Controller ) {
+				$controller = new WP_REST_Posts_Controller( $post->post_type );
+			}
+			return (bool) $controller->check_read_permission( $post );
+		}
+		// Without the REST classes: WP_REST_Posts_Controller::check_read_permission().
+		if ( empty( $type->show_in_rest ) ) {
 			return false;
 		}
 		if ( 'publish' === $post->post_status || current_user_can( 'read_post', (int) $post->ID ) ) {

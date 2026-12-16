@@ -213,7 +213,7 @@ class AI_Site_Connector_Rate_Limiter {
 
 		if ( ! self::$counted && $limits['requests_per_minute'] > 0 ) {
 			self::$counted = true;
-			$weight        = $ours ? 1 : self::request_weight( $route, $request );
+			$weight        = $ours ? self::own_weight( $route, $request ) : self::request_weight( $route, $request );
 			$count         = self::hit( 'req|' . $who, self::WINDOW, $weight );
 			if ( $count > $limits['requests_per_minute'] ) {
 				return self::refuse( 'requests', $limits['requests_per_minute'], $count, $route, $who, $weight );
@@ -260,6 +260,21 @@ class AI_Site_Connector_Rate_Limiter {
 		}
 		$subs = $request->get_param( 'requests' );
 		return is_array( $subs ) ? max( 1, count( $subs ) ) : 1;
+	}
+
+	/**
+	 * Request-bucket cost of a request to this plugin's namespace: one, or
+	 * one per message of an MCP JSON-RPC batch (R5API-09).
+	 *
+	 * @param string          $route   Lower-cased route.
+	 * @param WP_REST_Request $request Request.
+	 * @return int
+	 */
+	private static function own_weight( $route, $request ) {
+		if ( '/' . strtolower( AI_SITE_CONNECTOR_REST_NAMESPACE ) . '/mcp' !== $route || ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
+			return 1;
+		}
+		return AI_Site_Connector_MCP_Server::request_weight( $request );
 	}
 
 	/**

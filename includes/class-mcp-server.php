@@ -55,6 +55,10 @@ class AI_Site_Connector_MCP_Server {
 	const PROTOCOL_VERSION     = '2025-06-18';
 	/** Newest first; the first entry answers clients asking for an unknown version. */
 	const SUPPORTED_PROTOCOL_VERSIONS = array( '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05' );
+	/** Revisions that allow JSON-RPC batches; 2025-06-18 removed them (R5API-09). */
+	const BATCH_PROTOCOL_VERSIONS = array( '2025-03-26', '2024-11-05' );
+	/** Most messages one JSON-RPC batch may carry. */
+	const MAX_BATCH = 20;
 	const JSONRPC_PARSE_ERROR  = -32700;
 	const JSONRPC_INVALID_REQ  = -32600;
 	const JSONRPC_METHOD_NF    = -32601;
@@ -288,8 +292,135 @@ class AI_Site_Connector_MCP_Server {
 		if ( ! is_array( $msg ) ) {
 			return new WP_REST_Response( self::jsonrpc_error( null, self::JSONRPC_PARSE_ERROR, 'Parse error' ), 200 );
 		}
+		if ( self::is_batch_body( $raw, $msg ) ) {
+			return self::handle_batch( $request, $msg );
+		}
+		return self::handle_message( $request, $msg, true );
+	}
 
-		// Optional: support batch arrays in a future iteration. For now, single objects.
+	/**
+	 * Whether a decoded body is a JSON-RPC batch (a JSON array, even an
+	 * empty one) rather than a single message object.
+	 *
+	 * @param string $raw Raw body.
+	 * @param array  $msg Decoded body.
+	 * @return bool
+	 */
+	private static function is_batch_body( $raw, array $msg ) {
+		return self::is_list( $msg ) && '[' === substr( ltrim( (string) $raw ), 0, 1 );
+	}
+
+	/**
+	 * Rate-limit weight of an MCP HTTP request (R5API-09): one per batch
+	 * element (at most MAX_BATCH), so a batch costs what its messages
+	 * would cost sent one by one; 1 for anything else.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return int
+	 */
+	public static function request_weight( WP_REST_Request $request ) {
+		$raw = (string) $request->get_body();
+		if ( '[' !== substr( ltrim( $raw ), 0, 1 ) ) {
+			return 1;
+		}
+		$msg = json_decode( $raw, true );
+		return is_array( $msg ) && self::is_list( $msg ) ? max( 1, min( count( $msg ), self::MAX_BATCH ) ) : 1;
+	}
+
+	/**
+	 * A JSON-RPC batch (R5API-09). Protocol revisions 2024-11-05 and
+	 * 2025-03-26 allow them; 2025-06-18 removed batching, so a client that
+	 * declared a newer version in MCP-Protocol-Version gets one Invalid
+	 * Request. Without the header the server assumes 2025-03-26, as the
+	 * Streamable HTTP transport specifies. Each element goes through
+	 * handle_message(), so tool calls are permission-checked and audited
+	 * one by one; the request is rate-limited by its element count (see
+	 * request_weight()). Notifications and client responses get no entry;
+	 * a batch of only those is answered 202 with no body.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @param array           $batch   Decoded batch (a list).
+	 * @return WP_REST_Response
+	 */
+	private static function handle_batch( WP_REST_Request $request, array $batch ) {
+		$header = $request->get_header( 'mcp_protocol_version' );
+		if ( null !== $header && '' !== $header && ! in_array( (string) $header, self::BATCH_PROTOCOL_VERSIONS, true ) ) {
+			if ( ! in_array( (string) $header, self::SUPPORTED_PROTOCOL_VERSIONS, true ) ) {
+				return new WP_REST_Response(
+					self::jsonrpc_error(
+						null,
+						self::JSONRPC_INVALID_REQ,
+						'Unsupported MCP-Protocol-Version: ' . sanitize_text_field( (string) $header ),
+						array( 'supported' => self::SUPPORTED_PROTOCOL_VERSIONS )
+					),
+					400
+				);
+			}
+			return new WP_REST_Response(
+				self::jsonrpc_error(
+					null,
+					self::JSONRPC_INVALID_REQ,
+					'Invalid Request: JSON-RPC batches are not supported in MCP protocol version ' . sanitize_text_field( (string) $header ),
+					array( 'batch_protocol_versions' => self::BATCH_PROTOCOL_VERSIONS )
+				),
+				200
+			);
+		}
+		if ( array() === $batch ) {
+			return new WP_REST_Response( self::jsonrpc_error( null, self::JSONRPC_INVALID_REQ, 'Invalid Request: empty batch' ), 200 );
+		}
+		if ( count( $batch ) > self::MAX_BATCH ) {
+			return new WP_REST_Response(
+				self::jsonrpc_error( null, self::JSONRPC_INVALID_REQ, 'Invalid Request: a batch may hold at most ' . self::MAX_BATCH . ' messages', array( 'max_batch' => self::MAX_BATCH ) ),
+				200
+			);
+		}
+
+		// One list_changed check per HTTP reply, not per element: observe()
+		// starts a fresh queue each call and would drop an earlier element's
+		// notification. A batch that re-lists tools just records the list.
+		if ( class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
+			$methods = array();
+			foreach ( $batch as $msg ) {
+				if ( is_array( $msg ) && isset( $msg['method'] ) && is_string( $msg['method'] ) && array_key_exists( 'id', $msg ) ) {
+					$methods[] = $msg['method'];
+				}
+			}
+			if ( $methods ) {
+				AI_Site_Connector_MCP_List_Changed::observe( $request, in_array( 'tools/list', $methods, true ) ? 'tools/list' : $methods[0] );
+			}
+		}
+
+		$out = array();
+		foreach ( $batch as $msg ) {
+			if ( ! is_array( $msg ) || ( array() !== $msg && self::is_list( $msg ) ) ) {
+				$out[] = self::jsonrpc_error( null, self::JSONRPC_INVALID_REQ, 'Invalid Request' );
+				continue;
+			}
+			if ( isset( $msg['method'] ) && 'initialize' === $msg['method'] && array_key_exists( 'id', $msg ) ) {
+				// 2025-03-26: the initialize request MUST NOT be part of a batch.
+				$out[] = self::jsonrpc_error( $msg['id'], self::JSONRPC_INVALID_REQ, 'Invalid Request: initialize must not be part of a JSON-RPC batch' );
+				continue;
+			}
+			$res  = self::handle_message( $request, $msg, false );
+			$data = $res->get_data();
+			if ( 202 === $res->get_status() || ! is_array( $data ) ) {
+				continue;
+			}
+			$out[] = $data;
+		}
+		return $out ? new WP_REST_Response( $out, 200 ) : self::accepted();
+	}
+
+	/**
+	 * One JSON-RPC message (a request, notification or client response).
+	 *
+	 * @param WP_REST_Request $request Request (headers).
+	 * @param array           $msg     Decoded message.
+	 * @param bool            $observe Whether to run the list_changed check (false inside a batch, which runs it once).
+	 * @return WP_REST_Response
+	 */
+	private static function handle_message( WP_REST_Request $request, array $msg, $observe ) {
 		$has_id = array_key_exists( 'id', $msg );
 		$id     = $has_id ? $msg['id'] : null;
 		if ( empty( $msg['jsonrpc'] ) || '2.0' !== $msg['jsonrpc'] ) {
@@ -325,7 +456,7 @@ class AI_Site_Connector_MCP_Server {
 		if ( ! $has_id ) {
 			return self::accepted();
 		}
-		if ( class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
+		if ( $observe && class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
 			AI_Site_Connector_MCP_List_Changed::observe( $request, $method );
 		}
 
@@ -1282,15 +1413,21 @@ class AI_Site_Connector_MCP_Server {
 	 * (401/403) as mcp_tool_denied, anything else as mcp_tool_error.
 	 * Argument values are not stored, only their names.
 	 *
+	 * No target_type/target_id (R5SEC-10): the call may have been refused
+	 * before or by the access check, so the id is only what the caller
+	 * asked for, possibly a post it cannot read. Webhook receivers and
+	 * dashboards resolve targets, so the requested id is kept in meta
+	 * (requested_id) for the local log instead.
+	 *
 	 * @param string $name    Tool name.
 	 * @param array  $args    Arguments as received.
 	 * @param array  $payload Tool error payload {status, code, message, ...}.
 	 */
 	private static function audit_tool_error( $name, array $args, array $payload ) {
-		$status = isset( $payload['status'] ) ? (int) $payload['status'] : 0;
-		$code   = isset( $payload['code'] ) ? (string) $payload['code'] : 'error';
-		$denied = in_array( $status, array( 401, 403 ), true );
-		$target = self::audit_target( $args, null );
+		$status    = isset( $payload['status'] ) ? (int) $payload['status'] : 0;
+		$code      = isset( $payload['code'] ) ? (string) $payload['code'] : 'error';
+		$denied    = in_array( $status, array( 401, 403 ), true );
+		$requested = self::audit_target( $args, null );
 		AI_Site_Connector_Audit_Log::record(
 			$denied ? 'mcp_tool_denied' : 'mcp_tool_error',
 			array(
@@ -1304,13 +1441,12 @@ class AI_Site_Connector_MCP_Server {
 				'summary'     => isset( $payload['message'] ) ? (string) $payload['message'] : '',
 				'tool'        => $name,
 				'status'      => $denied ? AI_Site_Connector_Audit_Log::STATUS_DENIED : AI_Site_Connector_Audit_Log::STATUS_FAILURE,
-				'target_type' => $target[0],
-				'target_id'   => $target[1],
 				'meta'        => array(
-					'code'      => $code,
-					'http'      => $status,
-					'reason'    => isset( $payload['reason'] ) ? (string) $payload['reason'] : '',
-					'arguments' => array_map( 'sanitize_key', array_slice( array_map( 'strval', array_keys( $args ) ), 0, 50 ) ),
+					'code'         => $code,
+					'http'         => $status,
+					'reason'       => isset( $payload['reason'] ) ? (string) $payload['reason'] : '',
+					'arguments'    => array_map( 'sanitize_key', array_slice( array_map( 'strval', array_keys( $args ) ), 0, 50 ) ),
+					'requested_id' => $requested[1],
 				),
 			)
 		);
@@ -1615,34 +1751,53 @@ class AI_Site_Connector_MCP_Server {
 	 * Validate tools/call arguments against a tool's inputSchema.
 	 *
 	 * Implements the JSON Schema subset the descriptors use (type, enum,
-	 * required, properties, additionalProperties: false, items, maxItems,
-	 * minimum, maximum) identically on every supported WordPress version.
-	 * null counts as "not provided". Integers may arrive as integral floats
-	 * or digit strings; booleans as true/false, "true"/"false", 1/0.
+	 * required, properties, additionalProperties: false, items, minItems,
+	 * maxItems, minLength, maxLength, pattern, minimum, maximum), recursing
+	 * into nested objects and array items, identically on every supported
+	 * WordPress version and for in-process tools that never reach REST
+	 * argument validation (R5API-16). null counts as "not provided".
+	 * Integers may arrive as integral floats or digit strings; booleans as
+	 * true/false, "true"/"false", 1/0.
 	 *
 	 * @param array $schema Object schema.
 	 * @param array $args   Decoded arguments.
 	 * @return string[] Error messages; empty when valid.
 	 */
 	public static function validate_arguments( array $schema, array $args ) {
+		return self::object_errors( $schema, $args, '' );
+	}
+
+	/**
+	 * Errors for an object value: required, properties and
+	 * additionalProperties: false.
+	 *
+	 * @param array  $schema Object schema.
+	 * @param array  $value  Decoded object.
+	 * @param string $prefix Label prefix for nested objects ('' at the top).
+	 * @return string[]
+	 */
+	private static function object_errors( array $schema, array $value, $prefix ) {
 		$errors = array();
 		$props  = isset( $schema['properties'] ) && is_array( $schema['properties'] ) ? $schema['properties'] : array();
-		foreach ( isset( $schema['required'] ) ? (array) $schema['required'] : array() as $key ) {
-			if ( ! isset( $args[ $key ] ) ) {
-				$errors[] = $key . ' is required';
+		// A boolean "required" is the draft-03 per-property form WordPress
+		// handles itself; only the list form names required keys.
+		$required = isset( $schema['required'] ) && is_array( $schema['required'] ) ? $schema['required'] : array();
+		foreach ( $required as $key ) {
+			if ( is_scalar( $key ) && ! isset( $value[ $key ] ) ) {
+				$errors[] = $prefix . $key . ' is required';
 			}
 		}
-		foreach ( $args as $key => $value ) {
-			if ( null === $value ) {
+		foreach ( $value as $key => $item ) {
+			if ( null === $item ) {
 				continue;
 			}
-			if ( ! isset( $props[ $key ] ) ) {
+			if ( ! isset( $props[ $key ] ) || ! is_array( $props[ $key ] ) ) {
 				if ( isset( $schema['additionalProperties'] ) && false === $schema['additionalProperties'] ) {
-					$errors[] = $key . ' is not a known argument';
+					$errors[] = $prefix . $key . ' is not a known argument';
 				}
 				continue;
 			}
-			$error = self::validate_value( $props[ $key ], $value, (string) $key );
+			$error = self::validate_value( $props[ $key ], $item, $prefix . $key );
 			if ( null !== $error ) {
 				$errors[] = $error;
 			}
@@ -1678,6 +1833,10 @@ class AI_Site_Connector_MCP_Server {
 				if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) ) {
 					return $label . ' must be a string';
 				}
+				$error = self::string_error( $schema, (string) $value, $label );
+				if ( null !== $error ) {
+					return $error;
+				}
 				break;
 			case 'boolean':
 				if ( ! is_bool( $value ) && ! in_array( $value, array( 'true', 'false', '1', '0', 1, 0 ), true ) ) {
@@ -1688,10 +1847,17 @@ class AI_Site_Connector_MCP_Server {
 				if ( ! is_array( $value ) || ( array() !== $value && self::is_list( $value ) ) ) {
 					return $label . ' must be an object';
 				}
+				$errors = self::object_errors( $schema, $value, $label . '.' );
+				if ( $errors ) {
+					return $errors[0];
+				}
 				break;
 			case 'array':
 				if ( ! is_array( $value ) || ! self::is_list( $value ) ) {
 					return $label . ' must be an array';
+				}
+				if ( isset( $schema['minItems'] ) && count( $value ) < $schema['minItems'] ) {
+					return $label . ' must have at least ' . $schema['minItems'] . ' items';
 				}
 				if ( isset( $schema['maxItems'] ) && count( $value ) > $schema['maxItems'] ) {
 					return $label . ' must have at most ' . $schema['maxItems'] . ' items';
@@ -1706,8 +1872,41 @@ class AI_Site_Connector_MCP_Server {
 				}
 				break;
 		}
-		if ( isset( $schema['enum'] ) && ! in_array( $value, $schema['enum'], true ) ) {
-			return $label . ' must be one of: ' . implode( ', ', $schema['enum'] );
+		if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) && ! in_array( $value, $schema['enum'], true ) ) {
+			return $label . ' must be one of: ' . implode( ', ', array_map( 'strval', array_filter( $schema['enum'], 'is_scalar' ) ) );
+		}
+		return null;
+	}
+
+	/**
+	 * minLength / maxLength (in characters, as WordPress counts them) and
+	 * pattern (an unanchored ECMA-style regex without delimiters, matched the
+	 * way rest_validate_json_schema_pattern() does).
+	 *
+	 * @param array  $schema String schema.
+	 * @param string $value  Value.
+	 * @param string $label  Name used in the message.
+	 * @return string|null
+	 */
+	private static function string_error( array $schema, $value, $label ) {
+		$length = function_exists( 'mb_strlen' ) ? mb_strlen( $value, 'UTF-8' ) : strlen( $value );
+		if ( isset( $schema['minLength'] ) && $length < (int) $schema['minLength'] ) {
+			return $label . ' must be at least ' . (int) $schema['minLength'] . ' characters long';
+		}
+		if ( isset( $schema['maxLength'] ) && $length > (int) $schema['maxLength'] ) {
+			return $label . ' must be at most ' . (int) $schema['maxLength'] . ' characters long';
+		}
+		if ( isset( $schema['pattern'] ) && is_string( $schema['pattern'] ) && '' !== $schema['pattern'] ) {
+			$regex = '#' . str_replace( '#', '\\#', $schema['pattern'] ) . '#u';
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- An invalid pattern in a schema must not warn on every call.
+			$match = @preg_match( $regex, $value );
+			// false with a pattern that compiles means the value is not valid
+			// UTF-8: refused. A pattern that does not compile is skipped; the
+			// REST route behind the tool still validates.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- See above.
+			if ( 0 === $match || ( false === $match && false !== @preg_match( $regex, '' ) ) ) {
+				return $label . ' does not match pattern ' . $schema['pattern'];
+			}
 		}
 		return null;
 	}

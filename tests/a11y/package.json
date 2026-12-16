@@ -5,13 +5,14 @@
   "type": "module",
   "license": "GPL-2.0-or-later",
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12"
   },
   "dependencies": {
-    "@axe-core/playwright": "^4.10.0",
-    "playwright": "^1.49.0"
+    "@axe-core/playwright": "4.14.1",
+    "playwright": "1.66.0"
   },
   "scripts": {
-    "check": "node admin-a11y.mjs"
+    "check": "node admin-a11y.mjs",
+    "test": "node --test login.test.mjs"
   }
 }

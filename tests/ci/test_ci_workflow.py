@@ -2,10 +2,13 @@
 
 Covers QA-33 (cancel superseded PR runs), QA-29 (composer + bridge npm
 audits), QA-30 (coverage floors job gated by ci-gate), R4-02 (axe job
-fails on serious/critical) and R4-03 (admin HTML snapshots in CI).
+fails on serious/critical), R4-03 (admin HTML snapshots in CI) and
+R5UX-06 (axe job installs locked dependencies and is time-bounded).
 """
 
 from pathlib import Path
+import json
+import re
 import unittest
 
 import yaml
@@ -62,6 +65,59 @@ class CiWorkflowTest(unittest.TestCase):
         fail_on = {impact.strip() for impact in str(env.get("ASC_A11Y_FAIL_ON", "serious,critical")).split(",")}
         self.assertNotIn("none", fail_on)
         self.assertLessEqual({"serious", "critical"}, fail_on)
+
+    def test_admin_a11y_installs_locked_dependencies(self):
+        # R5UX-06: a new axe or Playwright release must not change the gate.
+        job = self.jobs["admin-a11y"]
+        runs = step_runs(job)
+        self.assertNotIn("--no-package-lock", runs)
+        self.assertNotRegex(runs, r"npm install\b[^\n]*tests/a11y")
+        self.assertRegex(runs, r"(?m)^npm ci --prefix tests/a11y\b")
+        self.assertIn("node --test tests/a11y/login.test.mjs", runs)
+
+        package = json.loads((ROOT / "tests/a11y/package.json").read_text())
+        lock = json.loads((ROOT / "tests/a11y/package-lock.json").read_text())
+        self.assertEqual(package["dependencies"], lock["packages"][""]["dependencies"],
+                         "tests/a11y/package-lock.json is stale; run npm install --package-lock-only in tests/a11y")
+        for name, spec in package["dependencies"].items():
+            with self.subTest(dependency=name):
+                self.assertRegex(spec, r"^\d+\.\d+\.\d+$", "pin an exact version, not a range")
+                self.assertEqual(spec, lock["packages"]["node_modules/" + name]["version"])
+        self.assertIn("node_modules/axe-core", lock["packages"], "axe-core itself must be locked")
+
+        node = next(step for step in job["steps"] if "actions/setup-node" in str(step.get("uses", "")))
+        self.assertRegex(str(node["with"]["node-version"]), r"^\d+\.\d+")
+        self.assertEqual("tests/a11y/package-lock.json", node["with"]["cache-dependency-path"])
+
+    def test_admin_a11y_caches_chromium_per_playwright_version(self):
+        job = self.jobs["admin-a11y"]
+        cache = next((step for step in job["steps"]
+                      if "actions/cache" in str(step.get("uses", ""))
+                      and "ms-playwright" in str(step.get("with", {}).get("path", ""))), None)
+        self.assertIsNotNone(cache, "cache ~/.cache/ms-playwright so Chromium is not re-downloaded")
+        self.assertIn("env.PLAYWRIGHT_VERSION", cache["with"]["key"])
+        self.assertIn("playwright install --with-deps chromium", step_runs(job))
+
+    def test_admin_a11y_is_time_bounded(self):
+        job = self.jobs["admin-a11y"]
+        self.assertIsInstance(job.get("timeout-minutes"), int)
+        self.assertLessEqual(job["timeout-minutes"], 30)
+        for step in job["steps"]:
+            run = str(step.get("run", ""))
+            if re.search(r"npm ci|playwright install|runtime-smoke\.sh|node --test", run):
+                with self.subTest(step=step.get("name")):
+                    self.assertIsInstance(step.get("timeout-minutes"), int)
+                    self.assertLess(step["timeout-minutes"], job["timeout-minutes"])
+
+    def test_admin_a11y_login_waits_long_enough_and_retries(self):
+        script = (ROOT / "tests/a11y/admin-a11y.mjs").read_text()
+        self.assertIn("from './login.mjs'", script)
+        self.assertNotRegex(script, r"waitForURL\(/wp-admin/\)", "bare 30 s waitForURL flaked (R5UX-06)")
+
+    def test_admin_a11y_runner_and_apt_sources_are_pinned(self):
+        job = self.jobs["admin-a11y"]
+        self.assertEqual("ubuntu-24.04", job["runs-on"])
+        self.assertIn("sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list", step_runs(job))
 
     def test_admin_snapshots_are_compared_on_a_fresh_site(self):
         # R4-03: the snapshot harness runs in CI and never rewrites snapshots there.

@@ -25,6 +25,7 @@ jobs:
   php-lint:
     name: PHP ${{ matrix.php }} syntax
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +57,7 @@ jobs:
   coding-standards:
     name: Composer and PHPCS
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -116,6 +118,7 @@ jobs:
   static-analysis:
     name: PHPStan (level 5)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -143,6 +146,7 @@ jobs:
   phpunit:
     name: PHPUnit (PHP ${{ matrix.php }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -181,6 +185,7 @@ jobs:
   coverage:
     name: PHPUnit coverage floors
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -226,6 +231,7 @@ jobs:
   structure:
     name: Plugin structure
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -309,6 +315,7 @@ jobs:
   assets:
     name: JS and SVG assets
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -357,15 +364,20 @@ jobs:
   security-grep:
     name: Dangerous-pattern grep
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Forbidden functions and credential patterns
         run: tests/security-grep.sh
 
+      - name: Every workflow job sets timeout-minutes
+        run: bash tests/ci-timeouts.sh
+
   package-smoke:
     name: Release ZIP smoke test
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -540,6 +552,7 @@ jobs:
   wordpress-runtime:
     name: WordPress runtime smoke (PHP ${{ matrix.php }}, ${{ matrix.database }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -734,6 +747,7 @@ jobs:
   admin-snapshots:
     name: Admin HTML snapshots
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     services:
       mysql:
         image: mysql:8.0
@@ -780,6 +794,7 @@ jobs:
     # counts them (#170).
     name: WP ${{ matrix.wp }} / PHP ${{ matrix.php }} compat
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -859,6 +874,7 @@ jobs:
   multisite-activation:
     name: Multisite activation
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     services:
       mysql:
         image: mysql:8.0
@@ -955,6 +971,7 @@ jobs:
       - admin-a11y
       - admin-snapshots
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Every job succeeded
         env:

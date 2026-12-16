@@ -81,3 +81,30 @@ asc_it(
 		asc_assert_same( false, $disabled, 'tool filter denial reaches the ability permission check' );
 	}
 );
+
+asc_it(
+	'abilities: only read-only tools reach the official MCP adapter by default, and executions are audited (R5SEC-07)',
+	function () {
+		global $wpdb;
+		if ( ! function_exists( 'wp_get_ability' ) ) {
+			return;
+		}
+		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			$meta   = wp_get_ability( AI_Site_Connector_Abilities::ability_name( $tool['name'] ) )->get_meta();
+			$public = isset( $meta['mcp']['public'] ) ? $meta['mcp']['public'] : null;
+			asc_assert_same( ! empty( $tool['read_only'] ), $public, 'mcp.public for ' . $tool['name'] );
+		}
+
+		$table = AI_Site_Connector_Audit_Log::table_name();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test reads its own table.
+		$before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+		$me     = wp_get_ability( 'ai-site-connector/whoami' )->execute();
+		asc_assert( ! is_wp_error( $me ), 'whoami ability ran' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test reads its own table.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT action, tool, status FROM {$table} WHERE id > %d AND action LIKE %s ORDER BY id DESC LIMIT 1", $before, 'ability\_%' ), ARRAY_A );
+		asc_assert( is_array( $row ), 'ability execution left an audit row' );
+		asc_assert_same( 'ability_executed', $row['action'], 'audit action' );
+		asc_assert_same( 'whoami', $row['tool'], 'audit tool' );
+		asc_assert_same( 'success', $row['status'], 'audit status' );
+	}
+);

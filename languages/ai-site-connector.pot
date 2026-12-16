@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-15T23:24:11+00:00\n"
+"POT-Creation-Date: 2026-12-16T00:53:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1220,6 +1220,16 @@ msgid "Create AI user"
 msgstr ""
 
 msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
+msgstr ""
+
+#. translators: %s: tool name.
+#, php-format
+msgid "Ability %s executed."
+msgstr ""
+
+#. translators: 1: tool name, 2: error code, 3: HTTP status.
+#, php-format
+msgid "Ability %1$s returned an error: %2$s (%3$d)."
 msgstr ""
 
 msgid "Choose an existing user."

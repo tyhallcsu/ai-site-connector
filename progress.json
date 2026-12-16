@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 8 done, v0.20.0 released",
-  "updated": "2026-12-15 23:13 MST",
-  "state": "Round 8 done: 10 starred items merged (#278-#284). v0.20.0 released (#285, tag v0.20.0 on eb2f949; release-zip run 49730120424; ZIP 569,144 B, wporg 478,245 B; checksums OK; SLSA provenance verified). Remaining proposed items are on the roadmap; Tyler picks round 9.",
+  "headline": "AI Site Connector: round 9 running, v0.20.0 is the current release",
+  "updated": "2026-12-16 00:35 MST",
+  "state": "Round 9 running: 11 starred items in 8 lanes (idem, mcp, webhookq, comments, batch, cleanup, ratelimit, ci). v0.20.0 is the current release. Lanes run on opus except ci on sonnet; accounts are spread by the cli-subagents picker across tyler2, apbpa, xinfantry and essremodel. Each lane runs a Codex CLI second-opinion review before opening its PR. Plan: land one at a time via review gate + CI, then release v0.21.0.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -141,6 +141,62 @@
       "what": "Round 8: R5UX-11. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (xinfantry) + Codex review",
       "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc9-idem",
+      "what": "Round 9: R5SEC-17. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc9-mcp",
+      "what": "Round 9: R5API-09, R5API-16, R5SEC-10. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc9-webhookq",
+      "what": "Round 9: R5SEC-14. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc9-comments",
+      "what": "Round 9: R5SEC-15, R5SEC-16. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc9-batch",
+      "what": "Round 9: R5SEC-09. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc9-cleanup",
+      "what": "Round 9: R5SEC-20. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc9-ratelimit",
+      "what": "Round 9: R5SEC-18. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc9-ci",
+      "what": "Round 9: R5UX-28. Model: sonnet. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
       "result": ""
     }
   ],
@@ -654,8 +710,8 @@
       "value": 3,
       "evidence": "includes/class-mcp-server.php:57 SUPPORTED_PROTOCOL_VERSIONS includes 2025-03-26 and 2024-11-05; :292 'support batch arrays in a future iteration'; an array body gets -32600 with id null",
       "why": "Clients that negotiate those versions may batch requests (allowed by those revisions) and get a single Invalid Request back. Support batches for those versions or stop advertising them.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 30,
       "score": 28,
       "star": true,
@@ -734,8 +790,8 @@
       "value": 3,
       "evidence": "includes/class-content-batch.php:233-236 (HMAC of user id, items, versions; wp_salt('nonce'), no issued_at, no domain prefix)",
       "why": "A reviewed plan stays valid indefinitely, for any credential of the same user, on any site sharing salts. Add issued_at (about 1h), the uuid, get_current_blog_id() and an 'asc-batch|' domain tag.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 35,
       "score": 23,
       "star": true,
@@ -750,8 +806,8 @@
       "value": 3,
       "evidence": "includes/class-mcp-server.php:1135-1150 (audit_target from raw args on denied calls); includes/class-audit-webhook.php:877-893 (payload_post resolves any target id at delivery)",
       "why": "A refused call with id=<private post> pushes that post's title and permalink to Slack/Discord. Set targets only after the access check passes, and attach post details only to content_* events.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 36,
       "score": 23,
       "star": true,
@@ -798,8 +854,8 @@
       "value": 3,
       "evidence": "includes/class-audit-webhook.php:745-749 (array_slice to the last QUEUE_MAX=500)",
       "why": "A flood of low-value rows (e.g. repeated denied calls) can push earlier security alerts out before delivery. Evict success/info rows first and record a webhook_queue_overflow row.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 39,
       "score": 23,
       "star": true,
@@ -942,8 +998,8 @@
       "value": 3,
       "evidence": "includes/mcp/class-mcp-read-tools.php:596-621 (no type filter, no check_read_permission equivalent)",
       "why": "status=all returns internal comment types (block notes, plugin notes) and comments on posts the caller cannot read, which core's comments controller filters out.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 48,
       "score": 18,
       "star": true,
@@ -1006,8 +1062,8 @@
       "value": 2,
       "evidence": "includes/class-mcp-server.php:1496-1550 validate_value handles type/enum/min/max/maxItems only; 'object' does not recurse (batch items required post_id/changes, class-extension-tools.php:365)",
       "why": "Declared constraints (idempotency_key maxLength, search minLength, batch item shape) are not enforced the same way on every tool, especially in-process tools that never reach REST validation.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 52,
       "score": 17,
       "star": true,
@@ -1191,11 +1247,11 @@
       "value": 2,
       "evidence": "includes/mcp/class-mcp-read-tools.php:604-606 passes search to WP_Comment_Query, which also matches comment_author_email and comment_author_IP",
       "why": "The tool promises never to return emails or IPs, but hit and miss counts confirm them. Restrict the searched columns via comments_clauses, or post-filter on content and author.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 64,
       "score": 17,
-      "star": false
+      "star": true
     },
     {
       "id": "R5SEC-17",
@@ -1206,11 +1262,11 @@
       "value": 2,
       "evidence": "includes/class-idempotency.php:106-116 stores the full result for 24h; 140-157 returns it with no edit_post re-check",
       "why": "Raw draft content stays in wp_options and is replayed after the caller loses access to the post. Store only id/status and re-fetch through REST.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 65,
       "score": 17,
-      "star": false
+      "star": true
     },
     {
       "id": "R5SEC-18",
@@ -1221,11 +1277,11 @@
       "value": 2,
       "evidence": "includes/class-rate-limiter.php:121-123 (get_transient +1 then set_transient)",
       "why": "Parallel requests read the same count, so a concurrent client exceeds the limit. Use an atomic UPDATE ... SET value=value+1 or add_option-based increment.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 66,
       "score": 17,
-      "star": false
+      "star": true
     },
     {
       "id": "R5SEC-19",
@@ -1251,11 +1307,11 @@
       "value": 2,
       "evidence": "uninstall.php:68-106 removes only ai_site_connector_* option/idem/flash rows; class-mcp-list-changed.php:32, class-rate-limiter.php:113, class-cache.php:29, class-updater.php:53 use other names",
       "why": "A wipe should leave no plugin rows. Credential-keyed fingerprints and counters persist after uninstall.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 68,
       "score": 17,
-      "star": false
+      "star": true
     },
     {
       "id": "R5SEC-21",
@@ -1416,11 +1472,11 @@
       "value": 2,
       "evidence": ".github/workflows/ci.yml: php-lint :26, coding-standards :57, phpunit :144, wordpress-runtime :537, admin-a11y :624, admin-snapshots :692, compat :738 and multisite :815 have none (only plugin-check :397 and zip :479 do)",
       "why": "A hung php -S or MySQL wait burns runner minutes and holds the required gate.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 9,
       "rank": 79,
       "score": 17,
-      "star": false
+      "star": true
     },
     {
       "id": "R5UX-30",
@@ -6302,7 +6358,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 8,
+  "round": 9,
   "roadmap": [
     {
       "id": "A1",
@@ -7573,11 +7629,11 @@
     {
       "id": "R5API-09",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc9-mcp",
       "title": "JSON-RPC batch requests unsupported while 2025-03-26 is advertised",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5API-11",
@@ -7609,6 +7665,15 @@
       "note": "tag v0.20.0 on eb2f949; ZIPs + sha256 + attestations verified"
     },
     {
+      "id": "R9-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.21.0 after round 9 lands",
+      "status": "queued",
+      "star": true,
+      "round": 9
+    },
+    {
       "id": "R5SEC-08",
       "area": "Security",
       "lane": "",
@@ -7620,20 +7685,20 @@
     {
       "id": "R5SEC-09",
       "area": "Security",
-      "lane": "",
+      "lane": "asc9-batch",
       "title": "Batch plan_token: add expiry, bind to App Password uuid and blog",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5SEC-10",
       "area": "Security",
-      "lane": "",
+      "lane": "asc9-mcp",
       "title": "Denied MCP calls record caller-chosen target ids; webhook leaks their titles",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5SEC-11",
@@ -7656,11 +7721,11 @@
     {
       "id": "R5SEC-14",
       "area": "Security",
-      "lane": "",
+      "lane": "asc9-webhookq",
       "title": "Webhook queue overflow evicts the oldest rows, alerts included",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5UX-07",
@@ -7737,11 +7802,11 @@
     {
       "id": "R5SEC-16",
       "area": "Security",
-      "lane": "",
+      "lane": "asc9-comments",
       "title": "wp_list_comments: limit comment types and check per-comment readability",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5UX-19",
@@ -7773,11 +7838,11 @@
     {
       "id": "R5API-16",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc9-mcp",
       "title": "MCP validator ignores minItems/minLength/maxLength/pattern/nested required",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5API-18",
@@ -7881,29 +7946,29 @@
     {
       "id": "R5SEC-15",
       "area": "Security",
-      "lane": "",
+      "lane": "asc9-comments",
       "title": "wp_list_comments search is an email/IP existence oracle",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5SEC-17",
       "area": "Security",
-      "lane": "",
+      "lane": "asc9-idem",
       "title": "Idempotent replay returns a stored result without re-checking access",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5SEC-18",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc9-ratelimit",
       "title": "Atomic rate-limit counter when no persistent object cache",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5SEC-19",
@@ -7917,11 +7982,11 @@
     {
       "id": "R5SEC-20",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc9-cleanup",
       "title": "Uninstall misses asc_rl_*, asc_mcp_tools_seen_*, purge cooldown, health token",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5SEC-21",
@@ -8016,11 +8081,11 @@
     {
       "id": "R5UX-28",
       "area": "CI / QA",
-      "lane": "",
+      "lane": "asc9-ci",
       "title": "Most CI jobs lack timeout-minutes and default to 6 hours",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 9
     },
     {
       "id": "R5UX-30",

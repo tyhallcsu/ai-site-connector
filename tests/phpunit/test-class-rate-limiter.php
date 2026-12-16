@@ -112,6 +112,22 @@ class RateLimiterTest extends TestCase {
 	}
 
 	/** R5SEC-18: concurrent weighted hits (batch) add their full amounts. */
+	/**
+	 * R5SEC-18 (Codex review): the count returned is this request's own,
+	 * not one read back after a concurrent request also incremented it.
+	 * Otherwise both requests at the limit boundary see the higher value,
+	 * both are refused, and identical audit denials are both deduplicated.
+	 */
+	public function test_count_is_exact_when_a_request_lands_right_after(): void {
+		$this->assertSame( 1, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
+		$inner                  = null;
+		$this->db->after_update = function () use ( &$inner ) {
+			$inner = \AI_Site_Connector_Rate_Limiter::hit( 'k' );
+		};
+		$this->assertSame( 2, \AI_Site_Connector_Rate_Limiter::hit( 'k' ), 'the later increment leaked into this count' );
+		$this->assertSame( 3, $inner );
+	}
+
 	public function test_concurrent_weighted_hits_add_up(): void {
 		\AI_Site_Connector_Rate_Limiter::hit( 'k', 60, 3 );
 		$this->db->before_update = function () {
@@ -129,6 +145,10 @@ class RateLimiterTest extends TestCase {
 		$old     = \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 60, $now - 3600 );
 		$recent  = \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 60, $now - 60 );
 		$foreign = 'asc_rl_not_a_counter';
+		// Many live counters (longer windows) do not keep the expired one alive.
+		for ( $i = 0; $i < 250; $i++ ) {
+			$this->db->rows[ \AI_Site_Connector_Rate_Limiter::counter_option( 'live' . $i, 3600, $now ) ] = '1';
+		}
 		$this->db->rows[ $old ]     = '99';
 		$this->db->rows[ $recent ]  = '50';
 		$this->db->rows[ $foreign ] = '1';
@@ -137,13 +157,14 @@ class RateLimiterTest extends TestCase {
 		$this->assertArrayNotHasKey( $old, $this->db->rows, 'expired counter swept' );
 		$this->assertArrayHasKey( $recent, $this->db->rows, 'a window that just ended is kept for the grace period' );
 		$this->assertArrayHasKey( $foreign, $this->db->rows, 'rows that are not counters are left alone' );
+		$this->assertCount( 253, $this->db->rows, '250 live counters, the recent one, the foreign row and the new one' );
 		$this->assertSame( 2, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
 	}
 
 	/** Window lengths do not share a row, and names fit option_name. */
 	public function test_counter_option_name(): void {
 		$name = \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 60, 1000 );
-		$this->assertMatchesRegularExpression( '/^asc_rl_[0-9a-f]{32}_1020$/', $name );
+		$this->assertMatchesRegularExpression( '/^asc_rl_1020_[0-9a-f]{32}$/', $name );
 		$this->assertNotSame( $name, \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 30, 1000 ) );
 		$this->assertLessThanOrEqual( 191, strlen( $name ) );
 	}

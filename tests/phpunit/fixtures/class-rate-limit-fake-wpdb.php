@@ -3,7 +3,7 @@
  * In-memory $wpdb for the rate limiter's option-row counters (R5SEC-18).
  * It understands exactly the statements AI_Site_Connector_Rate_Limiter
  * runs. Each statement is atomic, like a single SQL statement; the
- * $before_update hook runs between a request's INSERT IGNORE and its
+ * $before_update and $after_update hooks run just before / after the next
  * UPDATE so a test can interleave a second, concurrent request there.
  *
  * @package AI_Site_Connector_Tests
@@ -25,6 +25,9 @@ class Rate_Limit_Fake_WPDB {
 	/** @var callable|null Runs once, before the next UPDATE. */
 	public $before_update = null;
 
+	/** @var callable|null Runs once, after the next UPDATE. */
+	public $after_update = null;
+
 	public function prepare( $sql, ...$args ) {
 		return array( $sql, $args );
 	}
@@ -43,24 +46,32 @@ class Rate_Limit_Fake_WPDB {
 			$this->rows[ $args[0] ] = (string) $args[1];
 			return 1;
 		}
-		if ( 0 === strpos( $sql, 'UPDATE wp_options SET option_value = option_value + %d' ) ) {
+		if ( 0 === strpos( $sql, 'UPDATE wp_options SET option_value = ' ) ) {
 			if ( $this->before_update ) {
 				$hook                = $this->before_update;
 				$this->before_update = null;
 				$hook();
 			}
 			$this->log[] = 'update';
-			if ( ! isset( $this->rows[ $args[1] ] ) ) {
-				return 0;
+			$result      = $this->update( $sql, $args );
+			if ( $this->after_update ) {
+				$hook               = $this->after_update;
+				$this->after_update = null;
+				$hook();
 			}
-			$this->rows[ $args[1] ] = (string) ( (int) $this->rows[ $args[1] ] + (int) $args[0] );
-			return 1;
+			return $result;
 		}
-		if ( 0 === strpos( $sql, 'DELETE FROM wp_options WHERE option_name = %s' ) ) {
-			$this->log[] = 'delete';
-			$had         = isset( $this->rows[ $args[0] ] );
-			unset( $this->rows[ $args[0] ] );
-			return $had ? 1 : 0;
+		if ( 0 === strpos( $sql, 'DELETE FROM wp_options WHERE option_name LIKE %s AND option_name < %s' ) ) {
+			$this->log[] = 'sweep';
+			$prefix      = stripslashes( substr( $args[0], 0, -1 ) );
+			$deleted     = 0;
+			foreach ( array_keys( $this->rows ) as $name ) {
+				if ( 0 === strpos( $name, $prefix ) && strcmp( $name, $args[1] ) < 0 ) {
+					unset( $this->rows[ $name ] );
+					++$deleted;
+				}
+			}
+			return $deleted;
 		}
 		throw new \RuntimeException( 'Unexpected query: ' . $sql ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- test double.
 	}
@@ -73,18 +84,22 @@ class Rate_Limit_Fake_WPDB {
 		throw new \RuntimeException( 'Unexpected get_var: ' . $sql ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- test double.
 	}
 
-	public function get_col( $prepared ) {
-		list( $sql, $args ) = $prepared;
-		if ( false !== strpos( $sql, 'SELECT option_name FROM wp_options WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d' ) ) {
-			$prefix = stripslashes( substr( $args[0], 0, -1 ) );
-			$out    = array();
-			foreach ( array_keys( $this->rows ) as $name ) {
-				if ( 0 === strpos( $name, $prefix ) ) {
-					$out[] = $name;
-				}
+	/** Compare-and-swap SET value WHERE value = old, or the plain increment. */
+	private function update( $sql, $args ) {
+		if ( false !== strpos( $sql, 'SET option_value = %s WHERE option_name = %s AND option_value = %s' ) ) {
+			if ( ! isset( $this->rows[ $args[1] ] ) || $this->rows[ $args[1] ] !== (string) $args[2] ) {
+				return 0;
 			}
-			return array_slice( $out, 0, (int) $args[1] );
+			$this->rows[ $args[1] ] = (string) $args[0];
+			return 1;
 		}
-		throw new \RuntimeException( 'Unexpected get_col: ' . $sql ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- test double.
+		if ( false !== strpos( $sql, 'SET option_value = option_value + %d WHERE option_name = %s' ) ) {
+			if ( ! isset( $this->rows[ $args[1] ] ) ) {
+				return 0;
+			}
+			$this->rows[ $args[1] ] = (string) ( (int) $this->rows[ $args[1] ] + (int) $args[0] );
+			return 1;
+		}
+		throw new \RuntimeException( 'Unexpected update: ' . $sql ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- test double.
 	}
 }

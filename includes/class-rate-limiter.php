@@ -43,11 +43,14 @@ class AI_Site_Connector_Rate_Limiter {
 	const CACHE_GROUP = 'ai_site_connector_rl';
 	const ERROR_CODE  = 'ai_site_connector_rate_limited';
 
-	/** Option-row counters (no persistent object cache): asc_rl_{md5}_{window end}. */
+	/** Option-row counters (no persistent object cache): asc_rl_{window end}_{md5}. */
 	const OPTION_PREFIX = 'asc_rl_';
 
 	/** Seconds after a window ends before its counter row is swept. */
 	const SWEEP_GRACE = 600;
+
+	/** Compare-and-swap attempts before a plain increment. */
+	const CAS_ATTEMPTS = 8;
 
 	/**
 	 * Whether this PHP request's top-level REST request has been counted.
@@ -175,27 +178,30 @@ class AI_Site_Connector_Rate_Limiter {
 	}
 
 	/**
-	 * Option row holding a counter's current window. The name carries the
-	 * window's end time so expired rows can be swept without knowing each
+	 * Option row holding a counter's current window. The name starts with
+	 * the window's end time (ten digits until 2286), so expired rows sort
+	 * below a cutoff name and are swept with one range DELETE whatever each
 	 * counter's window length.
 	 *
 	 * @param string   $key    Counter identity.
 	 * @param int      $window Window length in seconds.
 	 * @param int|null $now    Unix time (default: now).
-	 * @return string asc_rl_{md5}_{window end}, at most 50 characters.
+	 * @return string asc_rl_{window end}_{md5}, at most 50 characters.
 	 */
 	public static function counter_option( $key, $window = self::WINDOW, $now = null ) {
 		$window = max( 1, (int) $window );
 		$now    = null === $now ? time() : (int) $now;
 		$ends   = ( (int) floor( $now / $window ) + 1 ) * $window;
-		return self::OPTION_PREFIX . md5( $window . '|' . (string) $key ) . '_' . $ends;
+		return self::OPTION_PREFIX . $ends . '_' . md5( $window . '|' . (string) $key );
 	}
 
 	/**
-	 * Atomic database counter: INSERT IGNORE claims the window's row, and
-	 * otherwise one UPDATE adds $amount in the database. The value read
-	 * back afterwards can include other requests' increments, which only
-	 * errs towards refusing.
+	 * Atomic database counter. INSERT IGNORE claims the window's row;
+	 * otherwise a compare-and-swap UPDATE (WHERE option_value = the value
+	 * read) adds $amount, retried when another request got there first. The
+	 * returned count is exactly this request's, so two parallel requests
+	 * never see the same value (R5SEC-18). Plain SQL, so it also runs on
+	 * the SQLite Database Integration plugin.
 	 *
 	 * @param string $key    Counter identity.
 	 * @param int    $window Window length in seconds.
@@ -208,50 +214,52 @@ class AI_Site_Connector_Rate_Limiter {
 			return null;
 		}
 		$option = self::counter_option( $key, $window );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $option, (string) $amount ) );
-		if ( false === $inserted ) {
-			return null;
-		}
-		if ( 1 === (int) $inserted ) {
-			// First hit of this counter's window: drop expired counters.
-			self::sweep();
-			return $amount;
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = option_value + %d WHERE option_name = %s", $amount, $option ) );
-		if ( false === $updated ) {
-			return null;
-		}
-		if ( 0 === (int) $updated ) {
-			// The row vanished between the two statements: claim it again.
+		for ( $try = 0; $try < self::CAS_ATTEMPTS; $try++ ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $option, (string) $amount ) );
+			$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $option, (string) $amount ) );
+			if ( false === $inserted ) {
+				return null;
+			}
+			if ( 1 === (int) $inserted ) {
+				// First hit of this counter's window: drop expired counters.
+				self::sweep();
+				return $amount;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$current = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
+			if ( null === $current ) {
+				continue; // Swept between the two statements: claim it again.
+			}
+			$next = (int) $current + $amount;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$swapped = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $next, $option, (string) $current ) );
+			if ( false === $swapped ) {
+				return null;
+			}
+			if ( 1 === (int) $swapped ) {
+				return $next;
+			}
 		}
+		// Heavy contention: add in one statement and read back. The read can
+		// include other requests' increments, which only errs towards refusing.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = option_value + %d WHERE option_name = %s", $amount, $option ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$count = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
-		return null === $count ? $amount : max( $amount, (int) $count );
+		return max( $amount, (int) $count );
 	}
 
 	/**
-	 * Delete counter rows whose window ended more than SWEEP_GRACE seconds
-	 * ago, oldest rows first and bounded per call. A row is only read
-	 * during its own window; the grace covers a request that computed the
-	 * name just before the window ended.
+	 * Delete every counter row whose window ended more than SWEEP_GRACE
+	 * seconds ago, in one range DELETE on the option_name index. A row is
+	 * only read during its own window; the grace covers a request that
+	 * computed the name just before the window ended.
 	 */
 	private static function sweep() {
 		global $wpdb;
+		$cutoff = self::OPTION_PREFIX . ( time() - self::SWEEP_GRACE ) . '_';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$rows = (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like( self::OPTION_PREFIX ) . '%', 200 ) );
-		$cutoff = time() - self::SWEEP_GRACE;
-		foreach ( $rows as $row ) {
-			$row = (string) $row;
-			if ( ! preg_match( '/^asc_rl_[0-9a-f]{32}_(\d+)$/', $row, $m ) || (int) $m[1] >= $cutoff ) {
-				continue;
-			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", $row ) );
-		}
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name < %s", $wpdb->esc_like( self::OPTION_PREFIX ) . '%', $cutoff ) );
 	}
 
 	/**

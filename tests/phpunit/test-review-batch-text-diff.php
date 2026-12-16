@@ -45,6 +45,7 @@ class ReviewBatchTextDiffTest extends TestCase {
 		);
 		WP_Mock::userFunction( 'get_post_field' )->andReturn( '2030-01-01 00:00:00' );
 		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
+		WP_Mock::userFunction( 'get_current_blog_id' )->andReturn( 1 );
 		WP_Mock::userFunction( 'wp_salt' )->andReturn( 'TEST_FAKE_SALT' );
 		WP_Mock::userFunction( 'wp_json_encode' )->andReturnUsing(
 			static function ( $v ) {

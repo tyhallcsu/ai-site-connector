@@ -1614,6 +1614,9 @@ class AI_Site_Connector_MCP_Server {
 					array_merge( $body, array( 'route' => $route ) ),
 					function () use ( $route, $body ) {
 						return self::dispatch( 'POST', $route, $body );
+					},
+					function ( array $envelope ) use ( $route ) {
+						return self::replay_created_post( $route, $envelope );
 					}
 				);
 				return is_wp_error( $created ) ? self::checked_data( $created ) : self::with_review_links( $created );
@@ -1650,6 +1653,28 @@ class AI_Site_Connector_MCP_Server {
 		}
 		$props = isset( $def['input_schema']['properties'] ) && is_array( $def['input_schema']['properties'] ) ? array_keys( $def['input_schema']['properties'] ) : array();
 		return self::dispatch_checked( (string) $def['catalog']['method'], $route, self::pick( $args, $props ) );
+	}
+
+	/**
+	 * Replay of a wp_create_post idempotency key (R5SEC-17): the stored
+	 * envelope holds only the post id, so the post is re-read through the
+	 * core REST route with the current caller's permissions. A caller who
+	 * can no longer edit the post gets 403 instead of its content.
+	 *
+	 * @param string $route    Collection route, e.g. /wp/v2/posts.
+	 * @param array  $envelope Envelope from AI_Site_Connector_Idempotency.
+	 * @return mixed|WP_Error Post data, or a WP_Error (403 no access, 404 gone).
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the REST read fails.
+	 */
+	public static function replay_created_post( $route, array $envelope ) {
+		$id = isset( $envelope['id'] ) ? (int) $envelope['id'] : 0;
+		if ( $id <= 0 || ! get_post( $id ) ) {
+			return AI_Site_Connector_Idempotency::replay_missing();
+		}
+		if ( ! current_user_can( 'edit_post', $id ) ) {
+			return AI_Site_Connector_Idempotency::replay_forbidden();
+		}
+		return self::get_post( $route . '/' . $id );
 	}
 
 	/**

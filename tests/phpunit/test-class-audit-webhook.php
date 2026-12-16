@@ -856,4 +856,123 @@ class AuditWebhookTest extends TestCase {
 		$this->assertSame( 0, $health['last_success'] );
 		$this->assertSame( '', $health['last_failure_message'] );
 	}
+
+	// --- R5SEC-14: overflow evicts routine rows before alerts ----------------
+
+	/**
+	 * A full queue: $alerts alert entries (ids 1..) followed by routine
+	 * entries up to QUEUE_MAX.
+	 */
+	private function fill_queue( $alerts ) {
+		$queue = array();
+		for ( $id = 1; $id <= \AI_Site_Connector_Audit_Webhook::QUEUE_MAX; $id++ ) {
+			$queue[] = array( 'id' => $id, 'attempts' => 0, 'next' => 0, 'p' => $id <= $alerts ? 1 : 0 );
+		}
+		$this->options['ai_site_connector_webhook_queue']        = $queue;
+		$this->options['ai_site_connector_webhook_event_filter'] = array(); // Forward every event.
+	}
+
+	private function overflow_rows() {
+		return array_values(
+			array_filter(
+				\AI_Site_Connector_Audit_Log::$recorded,
+				function ( $rec ) {
+					return 'webhook_queue_overflow' === $rec[0];
+				}
+			)
+		);
+	}
+
+	public function test_overflow_evicts_oldest_routine_row_not_the_older_alert(): void {
+		$this->fill_queue( 1 );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9001, 'content_published' );
+		$ids = array_column( $this->queue(), 'id' );
+		$this->assertCount( \AI_Site_Connector_Audit_Webhook::QUEUE_MAX, $ids );
+		$this->assertSame( 1, $ids[0], 'the oldest row is an alert and must survive' );
+		$this->assertNotContains( 2, $ids, 'the oldest routine row is evicted instead' );
+		$this->assertSame( 9001, end( $ids ) );
+	}
+
+	public function test_full_queue_of_alerts_drops_new_routine_row(): void {
+		$this->fill_queue( \AI_Site_Connector_Audit_Webhook::QUEUE_MAX );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9001, 'mcp_tool_called' );
+		$ids = array_column( $this->queue(), 'id' );
+		$this->assertSame( range( 1, \AI_Site_Connector_Audit_Webhook::QUEUE_MAX ), $ids );
+		$this->assertSame( 0, $this->overflow_rows()[0][1]['meta']['dropped_alerts'] );
+	}
+
+	public function test_full_queue_of_alerts_evicts_oldest_alert_for_a_new_alert(): void {
+		$this->fill_queue( \AI_Site_Connector_Audit_Webhook::QUEUE_MAX );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9001, 'application_password_revoked' );
+		$ids = array_column( $this->queue(), 'id' );
+		$this->assertNotContains( 1, $ids );
+		$this->assertSame( 9001, end( $ids ) );
+		$this->assertSame( 1, $this->overflow_rows()[0][1]['meta']['dropped_alerts'] );
+	}
+
+	public function test_legacy_entries_without_priority_count_as_alerts(): void {
+		$this->fill_queue( 0 );
+		unset( $this->options['ai_site_connector_webhook_queue'][0]['p'] );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9001, 'content_updated' );
+		$ids = array_column( $this->queue(), 'id' );
+		$this->assertSame( 1, $ids[0] );
+		$this->assertNotContains( 2, $ids );
+	}
+
+	public function test_retry_keeps_the_entry_priority(): void {
+		$this->options['ai_site_connector_webhook_queue'] = array( array( 'id' => 7, 'attempts' => 0, 'next' => 0, 'p' => 0 ) );
+		$this->status = 503;
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$this->assertSame( 0, $this->queue()[0]['p'] );
+	}
+
+	public function test_overflow_records_one_rate_limited_audit_row(): void {
+		$this->fill_queue( 0 );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9001, 'content_updated' );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9002, 'route_scope_denied' );
+		$rows = $this->overflow_rows();
+		$this->assertCount( 1, $rows, 'one overflow row per interval, not one per push' );
+		$this->assertSame( 'failure', $rows[0][1]['status'] );
+		$this->assertSame( array( 'queue_max' => \AI_Site_Connector_Audit_Webhook::QUEUE_MAX, 'dropped' => 1, 'dropped_alerts' => 0 ), $rows[0][1]['meta'] );
+		$state = $this->options['ai_site_connector_webhook_overflow'];
+		$this->assertSame( 1, $state['rows'], 'drops inside the interval are counted for the next row' );
+
+		// Interval elapsed: the next overflow reports the carried-over drops too.
+		$this->options['ai_site_connector_webhook_overflow']['last'] = time() - \AI_Site_Connector_Audit_Webhook::OVERFLOW_LOG_INTERVAL - 1;
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9003, 'content_updated' );
+		$rows = $this->overflow_rows();
+		$this->assertCount( 2, $rows );
+		$this->assertSame( 2, $rows[1][1]['meta']['dropped'] );
+		$this->assertSame( 0, $this->options['ai_site_connector_webhook_overflow']['rows'] );
+	}
+
+	public function test_overflow_notice_reentry_never_displaces_an_alert(): void {
+		$this->fill_queue( \AI_Site_Connector_Audit_Webhook::QUEUE_MAX );
+		// Simulate the real audit log: recording a row fires the enqueue hook.
+		\AI_Site_Connector_Audit_Log::$on_record = function ( $action ) {
+			static $next = 9500;
+			\AI_Site_Connector_Audit_Webhook::maybe_enqueue( ++$next, $action );
+		};
+		try {
+			\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9001, 'route_scope_denied' );
+		} finally {
+			\AI_Site_Connector_Audit_Log::$on_record = null;
+		}
+		$ids = array_column( $this->queue(), 'id' );
+		$this->assertCount( \AI_Site_Connector_Audit_Webhook::QUEUE_MAX, $ids );
+		$this->assertSame( 2, $ids[0], 'only one alert (for the new alert) was evicted' );
+		$this->assertSame( 9001, end( $ids ) );
+		$this->assertNotContains( 9501, $ids, 'the overflow notice was dropped, not an alert' );
+		$this->assertCount( 1, $this->overflow_rows() );
+		$this->assertSame( 1, $this->options['ai_site_connector_webhook_overflow']['rows'], 'the notice drop is counted for next time' );
+	}
+
+	public function test_alert_classification(): void {
+		foreach ( array( 'route_scope_denied', 'application_password_revoked', 'update_failed', 'mcp_tool_denied', 'rate_limited', 'connection_pack_generated' ) as $action ) {
+			$this->assertTrue( \AI_Site_Connector_Audit_Webhook::is_alert_action( $action ), $action );
+		}
+		foreach ( array( 'mcp_tool_called', 'content_published', 'cache_purged', 'webhook_test_event', 'webhook_queue_overflow' ) as $action ) {
+			$this->assertFalse( \AI_Site_Connector_Audit_Webhook::is_alert_action( $action ), $action );
+		}
+	}
 }

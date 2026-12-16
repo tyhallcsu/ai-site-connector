@@ -8,8 +8,11 @@
  *    AI_Site_Connector_Content_Update and returns each diff. A plan_token
  *    is returned only when every item is valid.
  *  - A real run (dry_run=false) needs that plan_token; it binds the run to
- *    the same user, items and post versions, so anything edited since the
- *    review is refused (409 asc_plan_changed).
+ *    the same user, Application Password, site (blog id), items and post
+ *    versions, so anything edited since the review is refused (409
+ *    asc_plan_changed). A plan expires an hour after the dry run (filter
+ *    ai_site_connector_batch_plan_ttl); an expired one is refused with 410
+ *    asc_plan_expired.
  *  - Every item is validated again before the first write; if any fails,
  *    nothing is written and each item's reason is reported.
  *  - Items are applied in order, each with its own snapshot. If one fails,
@@ -26,6 +29,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Content_Batch {
 
 	const MAX_ITEMS = 50;
+
+	/** Version prefix of the plan_token format (issued_at + HMAC). */
+	const TOKEN_VERSION = 'v2';
+
+	/** Domain tag mixed into the HMAC so no other plugin token can collide. */
+	const TOKEN_DOMAIN = 'asc-batch|';
+
+	/** Default plan lifetime in seconds (filter: ai_site_connector_batch_plan_ttl). */
+	const TOKEN_TTL = 3600;
+
+	/** Clock skew tolerated for an issued_at in the future, in seconds. */
+	const TOKEN_SKEW = 60;
 
 	/**
 	 * Validate and (optionally) apply a batch of content updates.
@@ -100,9 +115,8 @@ class AI_Site_Connector_Content_Batch {
 			$result['reason'] = 'no_op';
 			return $result;
 		}
-		$token = self::token( $items, $versions, $reviewed );
 		if ( $dry_run ) {
-			$result['plan_token'] = $token;
+			$result['plan_token'] = self::token( $items, $versions, $reviewed );
 			$result['reason']     = 'dry_run';
 			return $result;
 		}
@@ -111,8 +125,9 @@ class AI_Site_Connector_Content_Batch {
 		if ( '' === $given ) {
 			return self::error( 'asc_plan_token_required', 'Run a dry run first and pass its plan_token with dry_run=false.', 400 );
 		}
-		if ( ! hash_equals( $token, $given ) ) {
-			return self::error( 'asc_plan_changed', 'The items or the posts changed since the dry run. Run the dry run again and review it.', 409 );
+		$check = self::verify( $given, $items, $versions, $reviewed );
+		if ( is_wp_error( $check ) ) {
+			return $check;
 		}
 		$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT );
 		if ( is_wp_error( $gate ) ) {
@@ -222,17 +237,79 @@ class AI_Site_Connector_Content_Batch {
 	}
 
 	/**
-	 * Binds a real run to the dry run: same user, items, post versions and
-	 * reviewed diffs.
+	 * Binds a real run to the dry run: same user, Application Password,
+	 * blog, items, post versions and reviewed diffs, issued at a known time.
 	 *
+	 * Format: "v2.<issued_at>.<hmac>". The HMAC (wp_salt auth) covers the
+	 * 'asc-batch|' domain tag and issued_at, so neither can be altered.
+	 *
+	 * @param array    $items     Normalised items.
+	 * @param string[] $versions  post_modified_gmt per item.
+	 * @param string[] $reviewed  Hash of each item's dry-run diff.
+	 * @param int|null $issued_at Unix time the plan was issued; default now.
+	 * @return string
+	 */
+	public static function token( array $items, array $versions, array $reviewed, $issued_at = null ) {
+		$issued_at = null === $issued_at ? time() : (int) $issued_at;
+		return self::TOKEN_VERSION . '.' . $issued_at . '.' . self::mac( $issued_at, $items, $versions, $reviewed );
+	}
+
+	/**
+	 * Check a plan_token against the current request and plan.
+	 *
+	 * @param string   $given    Token from the caller.
 	 * @param array    $items    Normalised items.
 	 * @param string[] $versions post_modified_gmt per item.
 	 * @param string[] $reviewed Hash of each item's dry-run diff.
+	 * @return true|WP_Error
+	 */
+	private static function verify( $given, array $items, array $versions, array $reviewed ) {
+		$changed = self::error( 'asc_plan_changed', 'The items, the posts or the credential changed since the dry run. Run the dry run again and review it.', 409 );
+		// Pre-v2 tokens (a bare HMAC) carry no issue time: refuse them like a changed plan.
+		if ( ! preg_match( '/^' . self::TOKEN_VERSION . '\.([0-9]{1,12})\.([0-9a-f]{64})$/D', $given, $m ) ) {
+			return $changed;
+		}
+		$issued_at = (int) $m[1];
+		if ( ! hash_equals( self::mac( $issued_at, $items, $versions, $reviewed ), $m[2] ) ) {
+			return $changed;
+		}
+		/**
+		 * Filters how long a batch plan_token stays valid, in seconds.
+		 *
+		 * @param int $ttl Default 3600 (one hour). Values below 1 use the default.
+		 */
+		$ttl = (int) apply_filters( 'ai_site_connector_batch_plan_ttl', self::TOKEN_TTL );
+		$ttl = $ttl > 0 ? $ttl : self::TOKEN_TTL;
+		$now = time();
+		if ( $issued_at > $now + self::TOKEN_SKEW || $now - $issued_at > $ttl ) {
+			return self::error( 'asc_plan_expired', 'The plan_token has expired. Run the dry run again and review it.', 410 );
+		}
+		return true;
+	}
+
+	/**
+	 * HMAC over the domain tag, issue time, caller, credential, site and plan.
+	 *
+	 * @param int      $issued_at Unix time the plan was issued.
+	 * @param array    $items     Normalised items.
+	 * @param string[] $versions  post_modified_gmt per item.
+	 * @param string[] $reviewed  Hash of each item's dry-run diff.
 	 * @return string
 	 */
-	public static function token( array $items, array $versions, array $reviewed ) {
-		$data = wp_json_encode( array( get_current_user_id(), $items, $versions, $reviewed ) );
-		return hash_hmac( 'sha256', (string) $data, wp_salt( 'nonce' ) );
+	private static function mac( $issued_at, array $items, array $versions, array $reviewed ) {
+		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? AI_Site_Connector_App_Password_Resolver::current_uuid() : null;
+		$data = wp_json_encode(
+			array(
+				(int) $issued_at,
+				get_current_user_id(),
+				null === $uuid ? '' : (string) $uuid,
+				(int) get_current_blog_id(),
+				$items,
+				$versions,
+				$reviewed,
+			)
+		);
+		return hash_hmac( 'sha256', self::TOKEN_DOMAIN . (string) $data, wp_salt( 'auth' ) );
 	}
 
 	/**

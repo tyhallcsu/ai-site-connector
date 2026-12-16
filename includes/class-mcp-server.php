@@ -2066,14 +2066,22 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
-	 * Collapse every {raw, rendered} field of one REST item to a single
-	 * string: raw when present (edit context), else rendered (R5API-14).
+	 * Core fields that are {raw, rendered} objects. Only these collapse, so
+	 * meta or plugin fields that happen to have a raw key stay intact.
+	 */
+	const RENDERED_FIELDS = array( 'title', 'content', 'excerpt', 'guid', 'caption', 'description' );
+
+	/**
+	 * Collapse each {raw, rendered} core field (RENDERED_FIELDS) of one REST
+	 * item to a single string: raw when present (edit context), else
+	 * rendered (R5API-14).
 	 *
 	 * @param array $item REST item.
 	 * @return array
 	 */
 	public static function compact_item( array $item ) {
-		foreach ( $item as $key => $value ) {
+		foreach ( self::RENDERED_FIELDS as $key ) {
+			$value = isset( $item[ $key ] ) ? $item[ $key ] : null;
 			if ( ! is_array( $value ) ) {
 				continue;
 			}

@@ -429,9 +429,15 @@ class MCPAsc3Test extends TestCase {
 		}
 
 		$defs = \AI_Site_Connector_MCP_Server::tool_definitions();
-		$this->assertArrayHasKey( 'before_id', $defs['wp_list_revisions']['input_schema']['properties'] );
-		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::validate_arguments( $defs['wp_list_revisions']['input_schema'], array( 'post_id' => 1, 'before_id' => 5 ) ) );
-		$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $defs['wp_list_revisions']['input_schema'], array( 'post_id' => 1, 'before_id' => 0 ) ) );
+		$this->assertArrayHasKey( 'cursor', $defs['wp_list_revisions']['input_schema']['properties'] );
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::validate_arguments( $defs['wp_list_revisions']['input_schema'], array( 'post_id' => 1, 'cursor' => '2026-01-02 03:04:05|42' ) ) );
+
+		// The cursor keeps the boundary date it was issued with.
+		$cursor = \AI_Site_Connector_MCP_Read_Tools::revision_cursor( (object) array( 'ID' => 42, 'post_date' => '2026-01-02 03:04:05' ) );
+		$this->assertSame( array( '2026-01-02 03:04:05', 42 ), \AI_Site_Connector_MCP_Read_Tools::parse_revision_cursor( $cursor ) );
+		foreach ( array( '42', '2026-01-02|42', "2026-01-02 03:04:05|42' OR 1=1", '2026-01-02 03:04:05|0' ) as $bad ) {
+			$this->assertNull( \AI_Site_Connector_MCP_Read_Tools::parse_revision_cursor( $bad ), $bad );
+		}
 	}
 
 	public function test_paged_result_shape(): void {

@@ -80,16 +80,16 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_revisions',
 				'title'        => 'List post revisions',
-				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page (1-50, default 10), before_id (keyset cursor: pass next_before_id from the previous page to get the next older page; stable while new revisions are added), include_content (adds each revision\'s raw title, excerpt and content; large). Also returns total, has_more and next_before_id (null on the last page). Needs permission to edit the post. Read-only; restore with wp_update_content.',
+				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page (1-50, default 10), cursor (keyset cursor: pass next_cursor from the previous page to get the next older page; stable while revisions are added or an autosave is updated), include_content (adds each revision\'s raw title, excerpt and content; large). Also returns total, has_more and next_cursor (null on the last page). Needs permission to edit the post. Read-only; restore with wp_update_content.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
 						'post_id'         => $post_id,
 						'per_page'        => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
-						'before_id'       => array(
-							'type'        => 'integer',
-							'minimum'     => 1,
-							'description' => 'Revision id cursor (next_before_id of the previous page): only revisions older than it are returned.',
+						'cursor'          => array(
+							'type'        => 'string',
+							'maxLength'   => 64,
+							'description' => 'Opaque keyset cursor: next_cursor of the previous page. Only revisions after it (older) are returned.',
 						),
 						'include_content' => array( 'type' => 'boolean' ),
 					),
@@ -403,10 +403,10 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$with     = ! empty( $args['include_content'] ) && in_array( $args['include_content'], array( true, 'true', '1', 1 ), true );
 		$enabled  = (bool) wp_revisions_enabled( $post );
 		$cursor   = null;
-		if ( isset( $args['before_id'] ) && (int) $args['before_id'] > 0 ) {
-			$cursor = get_post( (int) $args['before_id'] );
-			if ( ! $cursor instanceof WP_Post || 'revision' !== $cursor->post_type || (int) $cursor->post_parent !== (int) $post->ID ) {
-				throw self::error( 400, 'rest_invalid_param', 'before_id is not a revision of this post.' );
+		if ( isset( $args['cursor'] ) && '' !== (string) $args['cursor'] ) {
+			$cursor = self::parse_revision_cursor( (string) $args['cursor'] );
+			if ( null === $cursor ) {
+				throw self::error( 400, 'rest_invalid_param', 'cursor is not a next_cursor value from wp_list_revisions.' );
 			}
 		}
 		$total     = 0;
@@ -416,7 +416,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			$total = self::revision_count( (int) $post->ID );
 			// One extra revision, so the oldest one on this page can be
 			// compared too and has_more is known without another query.
-			$ids = self::revision_page_ids( (int) $post->ID, $per_page + 1, $cursor ? (string) $cursor->post_date : '', $cursor ? (int) $cursor->ID : 0 );
+			$ids = self::revision_page_ids( (int) $post->ID, $per_page + 1, $cursor ? $cursor[0] : '', $cursor ? $cursor[1] : 0 );
 			if ( $ids && function_exists( '_prime_post_caches' ) ) {
 				_prime_post_caches( $ids, false, false );
 			}
@@ -429,7 +429,9 @@ class AI_Site_Connector_MCP_Read_Tools {
 		}
 		$has_more = count( $revisions ) > $per_page;
 		$rows     = self::revision_rows( $revisions, $per_page, $with );
-		$last     = $rows ? end( $rows ) : null;
+		// The cursor carries the boundary's (post_date, ID) as read now, so
+		// an autosave updated in place later cannot move it.
+		$last = $has_more ? $revisions[ $per_page - 1 ] : null;
 		return array(
 			'post_id'        => (int) $post->ID,
 			'post_type'      => (string) $post->post_type,
@@ -437,11 +439,34 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'enabled'        => $enabled,
 			'total'          => $total,
 			'per_page'       => $per_page,
-			'before_id'      => $cursor ? (int) $cursor->ID : null,
 			'has_more'       => $has_more,
-			'next_before_id' => $has_more && $last ? (int) $last['id'] : null,
+			'next_cursor'    => $last ? self::revision_cursor( $last ) : null,
 			'revisions'      => $rows,
 		);
+	}
+
+	/**
+	 * Keyset cursor for the revision after which the next page starts:
+	 * "<post_date>|<ID>".
+	 *
+	 * @param WP_Post|object $rev Revision.
+	 * @return string
+	 */
+	public static function revision_cursor( $rev ) {
+		return (string) $rev->post_date . '|' . (int) $rev->ID;
+	}
+
+	/**
+	 * Parse revision_cursor() output.
+	 *
+	 * @param string $cursor Cursor.
+	 * @return array{0: string, 1: int}|null [post_date, ID], or null when malformed.
+	 */
+	public static function parse_revision_cursor( $cursor ) {
+		if ( 1 !== preg_match( '/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\|([1-9]\d{0,19})$/', $cursor, $m ) ) {
+			return null;
+		}
+		return array( $m[1], (int) $m[2] );
 	}
 
 	/**

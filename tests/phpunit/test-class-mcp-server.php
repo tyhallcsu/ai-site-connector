@@ -256,10 +256,10 @@ class MCPServerTest extends TestCase {
 			'title'   => array( 'raw' => 'T', 'rendered' => '<b>T</b>' ),
 			'content' => array( 'raw' => '<!-- wp:p -->x', 'rendered' => '<p>x</p>', 'protected' => false ),
 			'excerpt' => array( 'rendered' => '<p>e</p>' ),
-			'meta'    => array( 'k' => 'v' ),
+			'meta'    => array( 'raw' => 'source', 'other' => 'value' ),
 		);
 		$this->assertSame(
-			array( 'id' => 5, 'title' => 'T', 'content' => '<!-- wp:p -->x', 'excerpt' => '<p>e</p>', 'meta' => array( 'k' => 'v' ) ),
+			array( 'id' => 5, 'title' => 'T', 'content' => '<!-- wp:p -->x', 'excerpt' => '<p>e</p>', 'meta' => array( 'raw' => 'source', 'other' => 'value' ) ),
 			\AI_Site_Connector_MCP_Server::compact_item( $item )
 		);
 	}

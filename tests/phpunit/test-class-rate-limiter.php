@@ -1,7 +1,7 @@
 <?php
 /**
  * Unit tests for AI_Site_Connector_Rate_Limiter (SEC-19). Counters run on
- * an in-memory transient stub.
+ * an in-memory $wpdb fake (option rows, R5SEC-18).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -13,17 +13,27 @@ use WP_Mock;
 
 class RateLimiterTest extends TestCase {
 
-	/** @var array In-memory transients. */
+	/** @var array In-memory transients (must stay unused: counters live in option rows). */
 	private $store = array();
+
+	/** @var Rate_Limit_Fake_WPDB */
+	private $db;
+
+	/** @var mixed Previous $wpdb. */
+	private $prev_wpdb;
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-rate-limiter.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		require_once __DIR__ . '/fixtures/class-rate-limit-fake-wpdb.php';
 		\AI_Site_Connector_Rate_Limiter::reset_request_state();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
-		$this->store = array();
+		$this->prev_wpdb = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null;
+		$this->db        = new Rate_Limit_Fake_WPDB();
+		$GLOBALS['wpdb'] = $this->db;
+		$this->store     = array();
 		$store       = &$this->store;
 		WP_Mock::userFunction( 'wp_using_ext_object_cache', array( 'return' => false ) );
 		WP_Mock::userFunction(
@@ -49,6 +59,7 @@ class RateLimiterTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->prev_wpdb;
 		\AI_Site_Connector_Rate_Limiter::reset_request_state();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
@@ -77,6 +88,96 @@ class RateLimiterTest extends TestCase {
 		$this->assertSame( 1, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
 		$this->assertSame( 2, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
 		$this->assertSame( 1, \AI_Site_Connector_Rate_Limiter::hit( 'other' ) );
+		$this->assertSame( array(), $this->store, 'no transient read-modify-write' );
+		$this->assertSame( '2', $this->db->rows[ \AI_Site_Connector_Rate_Limiter::counter_option( 'k' ) ] );
+	}
+
+	/**
+	 * R5SEC-18: two requests that hit the same counter at once both count.
+	 * The second request runs between the first one's INSERT IGNORE and its
+	 * increment; with a read-then-write counter both would read the same
+	 * value and one increment would be lost.
+	 */
+	public function test_concurrent_hits_are_not_lost(): void {
+		$this->assertSame( 1, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
+		$inner           = null;
+		$this->db->before_update = function () use ( &$inner ) {
+			$inner = \AI_Site_Connector_Rate_Limiter::hit( 'k' );
+		};
+		$outer = \AI_Site_Connector_Rate_Limiter::hit( 'k' );
+		$this->assertSame( 2, $inner );
+		$this->assertSame( 3, $outer, 'the interleaved request is counted too' );
+		$this->assertSame( '3', $this->db->rows[ \AI_Site_Connector_Rate_Limiter::counter_option( 'k' ) ] );
+		$this->assertSame( array(), $this->store, 'counters never fall back to transients' );
+	}
+
+	/** R5SEC-18: concurrent weighted hits (batch) add their full amounts. */
+	/**
+	 * R5SEC-18 (Codex review): the count returned is this request's own,
+	 * not one read back after a concurrent request also incremented it.
+	 * Otherwise both requests at the limit boundary see the higher value,
+	 * both are refused, and identical audit denials are both deduplicated.
+	 */
+	public function test_count_is_exact_when_a_request_lands_right_after(): void {
+		$this->assertSame( 1, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
+		$inner                  = null;
+		$this->db->after_update = function () use ( &$inner ) {
+			$inner = \AI_Site_Connector_Rate_Limiter::hit( 'k' );
+		};
+		$this->assertSame( 2, \AI_Site_Connector_Rate_Limiter::hit( 'k' ), 'the later increment leaked into this count' );
+		$this->assertSame( 3, $inner );
+	}
+
+	public function test_concurrent_weighted_hits_add_up(): void {
+		\AI_Site_Connector_Rate_Limiter::hit( 'k', 60, 3 );
+		$this->db->before_update = function () {
+			\AI_Site_Connector_Rate_Limiter::hit( 'k', 60, 5 );
+		};
+		$this->assertSame( 10, \AI_Site_Connector_Rate_Limiter::hit( 'k', 60, 2 ) );
+	}
+
+	/**
+	 * R5SEC-18: a new window starts at the hit's amount, and counters from
+	 * windows that ended long ago are swept when a new row is created.
+	 */
+	public function test_window_reset_and_expired_rows_are_swept(): void {
+		$now     = time();
+		$old     = \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 60, $now - 3600 );
+		$recent  = \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 60, $now - 60 );
+		$foreign = 'asc_rl_not_a_counter';
+		// Many live counters (longer windows) do not keep the expired one alive.
+		for ( $i = 0; $i < 250; $i++ ) {
+			$this->db->rows[ \AI_Site_Connector_Rate_Limiter::counter_option( 'live' . $i, 3600, $now ) ] = '1';
+		}
+		$this->db->rows[ $old ]     = '99';
+		$this->db->rows[ $recent ]  = '50';
+		$this->db->rows[ $foreign ] = '1';
+		$this->assertNotSame( $old, \AI_Site_Connector_Rate_Limiter::counter_option( 'k' ) );
+		$this->assertSame( 1, \AI_Site_Connector_Rate_Limiter::hit( 'k' ), 'a new window starts from zero' );
+		$this->assertArrayNotHasKey( $old, $this->db->rows, 'expired counter swept' );
+		$this->assertArrayHasKey( $recent, $this->db->rows, 'a window that just ended is kept for the grace period' );
+		$this->assertArrayHasKey( $foreign, $this->db->rows, 'rows that are not counters are left alone' );
+		$this->assertCount( 253, $this->db->rows, '250 live counters, the recent one, the foreign row and the new one' );
+		$this->assertSame( 2, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
+	}
+
+	/** Window lengths do not share a row, and names fit option_name. */
+	public function test_counter_option_name(): void {
+		$name = \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 60, 1000 );
+		$this->assertMatchesRegularExpression( '/^asc_rl_1020_[0-9a-f]{32}$/', $name );
+		$this->assertNotSame( $name, \AI_Site_Connector_Rate_Limiter::counter_option( 'k', 30, 1000 ) );
+		$this->assertLessThanOrEqual( 191, strlen( $name ) );
+	}
+
+	/** A row deleted between INSERT IGNORE and UPDATE is claimed again. */
+	public function test_row_removed_mid_hit_is_recreated(): void {
+		\AI_Site_Connector_Rate_Limiter::hit( 'k' );
+		$name                    = \AI_Site_Connector_Rate_Limiter::counter_option( 'k' );
+		$this->db->before_update = function () use ( $name ) {
+			unset( $this->db->rows[ $name ] );
+		};
+		$this->assertSame( 1, \AI_Site_Connector_Rate_Limiter::hit( 'k' ) );
+		$this->assertSame( '1', $this->db->rows[ $name ] );
 	}
 
 	public function test_request_budget_returns_429_over_limit(): void {
@@ -98,7 +199,7 @@ class RateLimiterTest extends TestCase {
 			$this->assertNull( $this->call( '/wp/v2/posts' ) );
 			$this->assertNull( $this->call( $ns . '/health' ) );
 		}
-		$this->assertSame( array(), $this->store );
+		$this->assertSame( array(), $this->db->rows );
 	}
 
 	public function test_nested_dispatch_counts_once_but_expensive_routes_each_time(): void {
@@ -258,7 +359,7 @@ class RateLimiterTest extends TestCase {
 		for ( $i = 0; $i < 3; $i++ ) {
 			$this->assertNull( $this->call( '/wp/v2/posts' ) );
 		}
-		$this->assertSame( array(), $this->store );
+		$this->assertSame( array(), $this->db->rows );
 	}
 }
 

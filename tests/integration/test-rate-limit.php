@@ -183,3 +183,43 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'rate limit: without a persistent object cache counters are atomic option rows, swept when expired (R5SEC-18)',
+	function () {
+		global $wpdb;
+		if ( wp_using_ext_object_cache() ) {
+			return; // Counters use wp_cache_incr() here.
+		}
+		asc_it_rl_avoid_window_edge();
+		$key  = 'it-r5sec18|' . wp_generate_uuid4();
+		$name = AI_Site_Connector_Rate_Limiter::counter_option( $key );
+		$old  = AI_Site_Connector_Rate_Limiter::counter_option( $key, 60, time() - 3600 );
+		$read = static function ( $option ) use ( $wpdb ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			return $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
+		};
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->insert(
+				$wpdb->options,
+				array(
+					'option_name'  => $old,
+					'option_value' => '99',
+					'autoload'     => 'no',
+				)
+			);
+			asc_assert_same( 1, AI_Site_Connector_Rate_Limiter::hit( $key ), 'first hit of the window' );
+			asc_assert_same( null, $read( $old ), 'expired counter row was not swept' );
+			asc_assert_same( 3, AI_Site_Connector_Rate_Limiter::hit( $key, 60, 2 ), 'weighted hit' );
+			asc_assert_same( '3', (string) $read( $name ), 'counter row value' );
+			asc_assert_same( false, (bool) get_transient( 'asc_rl_' . md5( $key ) . '_' . (int) floor( time() / 60 ) ), 'counter fell back to a transient' );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$autoload = (string) $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+			asc_assert( in_array( $autoload, array( 'no', 'off' ), true ), 'counter row must not autoload' );
+		} finally {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name IN (%s, %s)", $name, $old ) );
+		}
+	}
+);

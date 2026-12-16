@@ -110,6 +110,10 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_ai_site_connector_idem_' ) . '%', $wpdb->esc_like( '_transient_timeout_ai_site_connector_idem_' ) . '%' ) );
 
+	// Rate-limit counter rows (R5SEC-18): hashed counters, swept as they expire.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'asc_rl_' ) . '%' ) );
+
 	// 4. Unschedule the daily prune (deactivation already did this, but if
 	// uninstall is called without prior deactivation — possible via wp-cli's
 	// `wp plugin uninstall --deactivate` order in some setups — clear it now).

@@ -308,6 +308,23 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		$this->assertFileExists( $dir . '/ai-site-connector/0.14.0/ai-site-connector.php' );
 	}
 
+	/** R5SEC-18: the wipe removes this site's rate-limit counter rows. */
+	public function test_wipe_removes_rate_limit_counter_rows(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$this->run_uninstall();
+		$hits = array_values(
+			array_filter(
+				$GLOBALS['wpdb']->queries,
+				static function ( $q ) {
+					return is_string( $q ) && false !== strpos( $q, 'asc\\_rl\\_%' );
+				}
+			)
+		);
+		$this->assertCount( 1, $hits );
+		$this->assertStringContainsString( 'DELETE FROM wp_1_options WHERE option_name LIKE', $hits[0] );
+	}
+
 	public function test_flash_transients_are_cleared_with_one_query_not_a_user_walk(): void {
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
 		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );

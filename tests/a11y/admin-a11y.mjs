@@ -30,6 +30,7 @@
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
+import { login } from './login.mjs';
 
 const base = (process.env.ASC_A11Y_URL || '').replace(/\/+$/, '');
 const user = process.env.ASC_A11Y_USER || '';
@@ -66,10 +67,11 @@ let failures = 0;
 try {
 	const context = await browser.newContext();
 	const page = await context.newPage();
-	await page.goto(`${base}/wp-login.php`, { waitUntil: 'domcontentloaded' });
-	await page.fill('#user_login', user);
-	await page.fill('#user_pass', password);
-	await Promise.all([page.waitForURL(/wp-admin/), page.click('#wp-submit')]);
+	// Bounded waits (R5UX-06): a hung site fails the step with a message
+	// instead of running until the job timeout.
+	page.setDefaultTimeout(60000);
+	page.setDefaultNavigationTimeout(90000);
+	await login(page, { base, user, password });
 
 	const pages = [
 		...tabs.map((tab) => ({ name: tab, query: `tab=${encodeURIComponent(tab)}` })),

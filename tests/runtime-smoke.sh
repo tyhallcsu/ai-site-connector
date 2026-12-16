@@ -728,7 +728,8 @@ if ( $pruned_event < 1 ) {
 ' --path="$WP_DIR"
 
 # Opt-in: axe-core check of the admin tabs (UX-36). Needs Node plus
-# `npm install --prefix tests/a11y` and a Playwright Chromium.
+# `npm ci --prefix tests/a11y` (locked versions, R5UX-06) and a Playwright
+# Chromium (`npx --prefix tests/a11y playwright install chromium`).
 if [ "${ASC_A11Y:-0}" = "1" ]; then
 	log "Running admin accessibility check (UX-36)."
 	# Test-only must-use plugin (R5UX-04, R5UX-05): no outbound HTTP except

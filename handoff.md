@@ -1,6 +1,22 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 8 done, v0.20.0 released (2026-12-15 23:14 MST)
+
+- **Release:** #285 merged as eb2f949; tag v0.20.0; release-zip run 49730120424 succeeded (verification job rerun once after a GitHub API 403 rate limit). ai-site-connector-v0.20.0.zip is 569,144 B and the wporg ZIP is 478,245 B; `shasum -a 256 -c` OK for both; version 0.20.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK for both (SLSA provenance v1).
+- **Round 8 PRs (#277-#285):**
+  - #277 round 8 started (docs).
+  - #278 R5SEC-07: Abilities API no longer publishes destructive tools to the WP MCP adapter by default (79df537).
+  - #279 R5UX-09: webhook card shows delivery health (c5bc4e1).
+  - #280 R5SEC-23: tests that MCP preset and core proxies refuse non-public post types (fb13025).
+  - #281 R5API-10: idempotency_key for inline base64 uploads (65ac0dd).
+  - #282 R5UX-06, R5UX-18: reproducible a11y CI job; release provenance attestation (1702511).
+  - #283 R5UX-11: wizard and Generate forms keep input after a validation error (c778f2a).
+  - #284 R5API-07, R5API-13, R5API-14: revision paging, compact MCP results, wp_get_post fields option (f86d6db).
+  - #285 chore(release): 0.20.0.
+- **CI incidents:** #278 WP 6.5 runtime job broke when a WordPress background auto-update ran mid-job; fixed in the PR (auto-updates disabled on the test site plus a core-changed guard). #279 admin snapshot whitespace from indented if/endif; fixed. Main after #281 failed once on the axe login 30 s timeout flake; rerun green. Main was green after each merge.
+- **Next (proposed, not starred; Tyler picks round 9):** R7-11 upgrade smoke v0.17.0 -> v0.18.0 (now due: a v0.19.0 -> v0.20.0 smoke is the useful form), R5API-09 JSON-RPC batch requests, R5API-11 WP-CLI parity for round-3 tools, R5SEC-22 multisite cross-site credential tests. The remaining round-5 backlog items (R5SEC-08..R5SEC-25, R5UX-07..R5UX-27, R5API-15..R5API-30) are now all listed on the roadmap as proposed.
+
 ## Round 8 started (2026-12-15 18:00 MST)
 
 - **Release in force:** v0.19.0 is the current release. Round 8 is running.

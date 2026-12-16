@@ -44,6 +44,10 @@ function asc_assert_same( $expected, $actual, $message ) {
  * Snapshot everything a read-only/dry-run tool could plausibly mutate:
  * posts, postmeta, term relationships, options touched by the plugin.
  * Compared before/after to prove zero mutation.
+ *
+ * Bookkeeping rows are excluded: transients, cron, the last-request stamp,
+ * dupscan caches and the per-credential rate-limit counters (asc_rl_*,
+ * R5SEC-18), which every request, including a denied one, bumps.
  */
 function asc_it_db_fingerprint() {
 	global $wpdb;
@@ -52,7 +56,7 @@ function asc_it_db_fingerprint() {
 		$wpdb->get_var( "SELECT CONCAT(COUNT(*), ':', COALESCE(MAX(post_modified_gmt), ''), ':', COALESCE(SUM(CRC32(CONCAT_WS('|', ID, post_title, post_name, post_status, post_content, post_excerpt, post_parent))), 0)) FROM {$wpdb->posts}" ),
 		$wpdb->get_var( "SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT_WS('|', post_id, meta_key, meta_value))), 0)) FROM {$wpdb->postmeta}" ),
 		$wpdb->get_var( "SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT_WS('|', object_id, term_taxonomy_id))), 0)) FROM {$wpdb->term_relationships}" ),
-		$wpdb->get_var( "SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT_WS('|', option_name, option_value))), 0)) FROM {$wpdb->options} WHERE option_name NOT LIKE '\\_transient%' AND option_name NOT LIKE '\\_site\\_transient%' AND option_name NOT LIKE 'ai\\_site\\_connector\\_dupscan\\_%' AND option_name NOT IN ('cron', 'ai_site_connector_last_request_at')" ),
+		$wpdb->get_var( "SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT_WS('|', option_name, option_value))), 0)) FROM {$wpdb->options} WHERE option_name NOT LIKE '\\_transient%' AND option_name NOT LIKE '\\_site\\_transient%' AND option_name NOT LIKE 'ai\\_site\\_connector\\_dupscan\\_%' AND option_name NOT LIKE 'asc\\_rl\\_%' AND option_name NOT IN ('cron', 'ai_site_connector_last_request_at')" ),
 	);
 	// phpcs:enable
 	return implode( '#', $parts );

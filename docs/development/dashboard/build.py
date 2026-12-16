@@ -18,7 +18,7 @@ CAT_EMOJI = {
     "perf": "⚡", "ux": "🎨", "dx": "🛠️", "release": "📦", "compat": "🧩",
 }
 SEV_CLASS = {"P0": "p0", "P1": "p1", "P2": "p2", "P3": "p3"}
-STATUS_EMOJI = {"done": "✅", "running": "🔄", "queued": "⏳", "blocked": "⛔",
+STATUS_EMOJI = {"done": "✅", "merged": "✅", "running": "🔄", "queued": "⏳", "blocked": "⛔",
                 "picked": "👉", "proposed": "💡", "failed": "❌"}
 
 
@@ -92,7 +92,7 @@ stars = [i for i in items if i.get("star")]
 by_status = {}
 for i in items:
     by_status[i.get("status", "proposed")] = by_status.get(i.get("status", "proposed"), 0) + 1
-done_n = sum(1 for i in stars if i.get("status") == "done")  # same set as the denominator
+done_n = sum(1 for i in stars if i.get("status") in ("done", "merged"))  # same set as the denominator
 pct = round(100 * done_n / len(stars)) if stars else 0
 
 cats = {}

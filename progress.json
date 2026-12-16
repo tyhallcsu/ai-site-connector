@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 8 running (v0.19.0 is the current release)",
-  "updated": "2026-12-15 18:00 MST",
-  "state": "Round 8 running: 10 starred items in 7 lanes (abilities, webhookui, mcpread, upload, sectests, ci, forms). v0.19.0 is the current release. Each lane runs a Codex CLI second-opinion review before opening its PR. Plan: land one at a time via review gate + CI, then release v0.20.0.",
+  "headline": "AI Site Connector: round 8 done, v0.20.0 released",
+  "updated": "2026-12-15 23:13 MST",
+  "state": "Round 8 done: 10 starred items merged (#278-#284). v0.20.0 released (#285, tag v0.20.0 on eb2f949; release-zip run 49730120424; ZIP 569,144 B, wporg 478,245 B; checksums OK; SLSA provenance verified). Remaining proposed items are on the roadmap; Tyler picks round 9.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -98,49 +98,49 @@
       "id": "asc8-abilities",
       "what": "Round 8: R5SEC-07. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (tyler2) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc8-webhookui",
       "what": "Round 8: R5UX-09. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (essremodel) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc8-mcpread",
       "what": "Round 8: R5API-07, R5API-13, R5API-14. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (essremodel) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc8-upload",
       "what": "Round 8: R5API-10. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (essremodel) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc8-sectests",
       "what": "Round 8: R5SEC-23. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (essremodel) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc8-ci",
       "what": "Round 8: R5UX-06, R5UX-18. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (apbpa) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc8-forms",
       "what": "Round 8: R5UX-11. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (xinfantry) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     }
   ],
@@ -446,7 +446,7 @@
       "value": 4,
       "evidence": "includes/admin/class-admin-audit.php:134-211 renders settings only; failures recorded as webhook_delivery_failed (class-audit-webhook.php:773) and the queue lives in QUEUE_OPTION",
       "why": "A broken SIEM forwarder goes unnoticed unless someone searches the audit log.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 17,
       "score": 34,
@@ -494,7 +494,7 @@
       "value": 3,
       "evidence": "includes/mcp/class-mcp-read-tools.php:399-405 numberposts=-1 just to count; schema :84-90 has per_page<=50 but no page/offset/before_id",
       "why": "Posts with thousands of revisions do a large query on every call, and revisions past the newest 50 can't be reached. Use a COUNT query and add a keyset cursor.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 20,
       "score": 33,
@@ -526,7 +526,7 @@
       "value": 3,
       "evidence": "includes/class-rest-controller.php:438-452 upload_media_inline schema lacks idempotency_key; class-rest-media.php:200 only sideload reads it",
       "why": "Base64 uploads are the slowest calls and the most likely to time out and be retried, so a retry creates a duplicate attachment.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 22,
       "score": 33,
@@ -558,7 +558,7 @@
       "value": 3,
       "evidence": "includes/class-mcp-server.php:1204,1215,1054,981 JSON_PRETTY_PRINT in text blocks; :1211,1223 structuredContent repeats the same payload",
       "why": "Indentation adds roughly 15-30% tokens to large lists, and the payload is sent twice. Use compact JSON (and optionally omit structuredContent for clients that did not negotiate 2025-06-18+).",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 24,
       "score": 33,
@@ -574,7 +574,7 @@
       "value": 3,
       "evidence": "includes/class-mcp-server.php:645-659 schema has only id/post_type; get_post() :1874-1882 returns raw+rendered content, excerpt, links, _links",
       "why": "Long pages cost tens of thousands of tokens when the agent only needs raw content or meta. Reuse list_fields()/_fields as wp_list_posts already does.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 25,
       "score": 33,
@@ -590,7 +590,7 @@
       "value": 3,
       "evidence": "includes/class-abilities.php:135-144 sets meta.mcp.public=true for every catalog tool, including trash, redirects delete, search-replace and batch-update",
       "why": "The official adapter's transport bypasses this plugin's MCP Origin check, isError/denied auditing and access flags. Default to read-only tools only, with an opt-in filter, and audit ability executions.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 26,
       "score": 33,
@@ -606,7 +606,7 @@
       "value": 3,
       "evidence": "tests/integration/test-mcp-scope-preset.php covers preset coverage, not over-grant",
       "why": "Lock in R5SEC-01: assert no POST scope on /wp/v2/templates|global-styles|font-families and that wp_update_post on a wp_template is refused.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 27,
       "score": 33,
@@ -622,7 +622,7 @@
       "value": 3,
       "evidence": ".github/workflows/ci.yml:660-663 npm install --no-package-lock with ^ ranges (tests/a11y/package.json); no timeout-minutes at :624; Chromium not cached",
       "why": "A new axe minor release can add serious rules and turn the required CI gate red with no code change.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 28,
       "score": 33,
@@ -638,7 +638,7 @@
       "value": 3,
       "evidence": ".github/workflows/release-zip.yml has no attest step; Ed25519 signing is optional and skipped while no key is pinned (:159-169, Q9 open)",
       "why": "It gives verifiable provenance now, without waiting for the signing-key decision.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 29,
       "score": 33,
@@ -702,7 +702,7 @@
       "value": 3,
       "evidence": "includes/admin/class-admin-app-passwords.php:43-65 redirect without state (scopes, IP list, expiry lost); includes/admin/class-admin-wizard.php:45,58 lose username and email",
       "why": "One bad CIDR or a past expiry forces re-entering the whole scope and IP selection.",
-      "status": "proposed",
+      "status": "done",
       "round": 5,
       "rank": 33,
       "score": 28,
@@ -7475,90 +7475,100 @@
       "area": "Security",
       "lane": "asc8-abilities",
       "title": "Abilities API publishes destructive tools to the WP MCP adapter by default",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 278
     },
     {
       "id": "R5UX-09",
       "area": "Admin UI",
       "lane": "asc8-webhookui",
       "title": "Webhook card shows no delivery health (queue depth, last success or failure)",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 279
     },
     {
       "id": "R5API-07",
       "area": "MCP / API",
       "lane": "asc8-mcpread",
       "title": "wp_list_revisions loads every revision id and cannot page older ones",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 284
     },
     {
       "id": "R5API-10",
       "area": "MCP / API",
       "lane": "asc8-upload",
       "title": "Inline base64 upload has no idempotency_key",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 281
     },
     {
       "id": "R5API-13",
       "area": "MCP / API",
       "lane": "asc8-mcpread",
       "title": "MCP tool results pretty-printed and duplicated in structuredContent",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 284
     },
     {
       "id": "R5API-14",
       "area": "MCP / API",
       "lane": "asc8-mcpread",
       "title": "wp_get_post has no fields/compact option; always edit-context full post",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 284
     },
     {
       "id": "R5SEC-23",
       "area": "Security",
       "lane": "asc8-sectests",
       "title": "Tests: MCP preset and core proxies refuse non-public post types",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 280
     },
     {
       "id": "R5UX-06",
       "area": "CI / QA",
       "lane": "asc8-ci",
       "title": "a11y CI job is non-reproducible and unbounded",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 282
     },
     {
       "id": "R5UX-18",
       "area": "Release",
       "lane": "asc8-ci",
       "title": "Add GitHub build-provenance attestation to release ZIPs",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 282
     },
     {
       "id": "R5UX-11",
       "area": "Admin UI",
       "lane": "asc8-forms",
       "title": "Wizard and Generate forms lose all input after a validation error",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 8
+      "round": 8,
+      "pr": 283
     },
     {
       "id": "R5API-09",
@@ -7592,10 +7602,480 @@
       "area": "Release",
       "lane": "",
       "title": "v0.20.0 release after round 8 lands (approved)",
-      "status": "queued",
+      "status": "merged",
       "star": true,
+      "round": 8,
+      "pr": 285,
+      "note": "tag v0.20.0 on eb2f949; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "R5SEC-08",
+      "area": "Security",
+      "lane": "",
+      "title": "Block outline route lacks post-type allowlist and core scope parity",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-09",
+      "area": "Security",
+      "lane": "",
+      "title": "Batch plan_token: add expiry, bind to App Password uuid and blog",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-10",
+      "area": "Security",
+      "lane": "",
+      "title": "Denied MCP calls record caller-chosen target ids; webhook leaks their titles",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-11",
+      "area": "Security",
+      "lane": "",
+      "title": "Add a webhook URL port policy (80/443/8080/8443 plus filter)",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-12",
+      "area": "Security",
+      "lane": "",
+      "title": "Option to stop sending the replayable v1 webhook signature",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-14",
+      "area": "Security",
+      "lane": "",
+      "title": "Webhook queue overflow evicts the oldest rows, alerts included",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-07",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Prune failure says 'see server error log' but nothing is ever logged",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-08",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Updater 'did not complete' flash drops the skin error it already has",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-12",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Digest recipients: invalid addresses silently dropped and a success flash shown",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-13",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Overview jumps from h1 to h3; turn on axe best-practice rules (report-only)",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-14",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "API Explorer: response not announced, Try it not disabled while running, no timeout",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-15",
+      "area": "Docs",
+      "lane": "",
+      "title": "Docs tab omits RECOVERY, HOSTING_LIMITS, ERROR_CODES, WEBHOOKS and COOKBOOK",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-21",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "No link to the admin page from the Plugins screen",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-17",
+      "area": "CI / QA",
+      "lane": "",
+      "title": "Paging vocabulary differs across tools",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-16",
+      "area": "Security",
+      "lane": "",
+      "title": "wp_list_comments: limit comment types and check per-comment readability",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-19",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Audit tab buries the log under four settings cards",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-23",
+      "area": "MCP tools",
+      "lane": "",
+      "title": "Audit rows have no detail view (meta, ip_hash, user agent, credential)",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-15",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Core-proxy schemas omit bounds the code enforces silently",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-16",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "MCP validator ignores minItems/minLength/maxLength/pattern/nested required",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-18",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "wp_list_block_parts and wp_navigation silently cap at 100",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-19",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "WooCommerce products: totals counted before per-row read filter",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-20",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "wp_list_users post_count counts only the 'post' type",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-21",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "MCP tool errors (non-denial) are not deduped in the audit log",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-22",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Authenticated /health writes an audit row on every poll",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-23",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "resources/read failures are not audited, unlike tools/call",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-24",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "OpenAPI cache not invalidated when ACF/WooCommerce routes appear",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-25",
+      "area": "MCP tools",
+      "lane": "",
+      "title": "GET /tools omits MCP-only tools (core proxies and read tools)",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-26",
+      "area": "Docs",
+      "lane": "",
+      "title": "MCP descriptions drift from catalog descriptions",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-30",
+      "area": "CI / QA",
+      "lane": "",
+      "title": "Test: tools/list payload size and route-map call budget",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-13",
+      "area": "Security",
+      "lane": "",
+      "title": "Webhook secret: minimum length and a 'Generate secret' button",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-15",
+      "area": "Security",
+      "lane": "",
+      "title": "wp_list_comments search is an email/IP existence oracle",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-17",
+      "area": "Security",
+      "lane": "",
+      "title": "Idempotent replay returns a stored result without re-checking access",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-18",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Atomic rate-limit counter when no persistent object cache",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-19",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "tools.listChanged fingerprint ignores credential scope/expiry/IP edits",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-20",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Uninstall misses asc_rl_*, asc_mcp_tools_seen_*, purge cooldown, health token",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-21",
+      "area": "Security",
+      "lane": "",
+      "title": "Network sites list shows deleted/spam/archived sites to plain members",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-24",
+      "area": "Release",
+      "lane": "",
+      "title": "Clear the 7 UnescapedDBParameter Plugin Check baseline entries",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-25",
+      "area": "Docs",
+      "lane": "",
+      "title": "SECURITY_MODEL: multisite reach, Abilities exposure, rate-limit coverage",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-16",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Connection tab 'Last successful request' shows raw ISO-8601 UTC",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-17",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Credentials 'Expires' column hard-codes 'Y-m-d H:i T' instead of the site format",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-20",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "No way to reopen the Get Started checklist after completing or skipping it",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-22",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "target=_blank links have no 'opens in a new tab' cue",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-24",
+      "area": "MCP tools",
+      "lane": "",
+      "title": "API Explorer GET cannot send query arguments",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-25",
+      "area": "MCP tools",
+      "lane": "",
+      "title": "Permissions tab has no bulk enable/disable or reset to defaults",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-27",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "i18n slips in the digest: localized audit message and non-plural 'recipient(s)'",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-28",
+      "area": "CI / QA",
+      "lane": "",
+      "title": "Most CI jobs lack timeout-minutes and default to 6 hours",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-30",
+      "area": "CI / QA",
+      "lane": "",
+      "title": "Dev-site admin audit should also run axe",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-29",
+      "area": "MCP tools",
+      "lane": "",
+      "title": "Add completion/complete for prompt args and wp://post/{id}",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-27",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Truncation via byte substr can split UTF-8 in ACF/Woo outputs",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-28",
+      "area": "Other",
+      "lane": "",
+      "title": "JSON-RPC id type not validated (null/object ids accepted)",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-26",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Administrator confirm row is rendered hidden, so it can't be used without JS",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5UX-29",
+      "area": "Docs",
+      "lane": "",
+      "title": "Release notes' Rollback line ignores the built-in rollback and withdraw marker",
+      "status": "proposed",
+      "star": false,
       "round": 8
     }
   ],
-  "version": "0.19.0"
+  "version": "0.20.0"
 }

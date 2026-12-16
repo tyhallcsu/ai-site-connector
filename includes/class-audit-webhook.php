@@ -1120,10 +1120,19 @@ class AI_Site_Connector_Audit_Webhook {
 	/**
 	 * Post details for content-change rows (FEAT-22), or null.
 	 *
+	 * Only content_* rows get them (R5SEC-10): those are written after the
+	 * change went through, so the post is one the caller could act on.
+	 * Other rows (a refused MCP call, a tool error) may carry a target id
+	 * the caller chose, and resolving it would push a private post's title
+	 * and permalink to the receiver.
+	 *
 	 * @param object $row Audit row.
 	 * @return array<string,mixed>|null
 	 */
 	private static function payload_post( $row ) {
+		if ( ! isset( $row->action ) || 0 !== strpos( (string) $row->action, 'content_' ) ) {
+			return null;
+		}
 		if ( ! isset( $row->target_type, $row->target_id ) || 'post' !== (string) $row->target_type || (int) $row->target_id <= 0 ) {
 			return null;
 		}

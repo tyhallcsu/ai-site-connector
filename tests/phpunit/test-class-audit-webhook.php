@@ -730,6 +730,22 @@ class AuditWebhookTest extends TestCase {
 		$this->assertSame( '', $body['row']['target_type'] );
 	}
 
+	public function test_non_content_rows_never_resolve_their_target_post(): void {
+		// R5SEC-10: a refused MCP call may name a private post the caller
+		// cannot read; its title and permalink must not reach the receiver.
+		foreach ( array( 'mcp_tool_denied', 'mcp_tool_error', 'mcp_tool_called' ) as $i => $action ) {
+			$row              = $this->row( 7 );
+			$row->action      = $action;
+			$row->target_type = 'post';
+			$row->target_id   = 42;
+			\AI_Site_Connector_Audit_Log::$rows[7] = $row;
+			\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+			$body = json_decode( $this->posts[ $i ][1]['body'], true );
+			$this->assertArrayNotHasKey( 'post', $body, $action );
+		}
+		$this->assertCount( 3, $this->posts );
+	}
+
 	// R5UX-09: delivery health for the admin webhook card.
 
 	public function test_health_is_empty_before_any_delivery(): void {

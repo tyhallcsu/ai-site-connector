@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-16T01:03:17+00:00\n"
+"POT-Creation-Date: 2026-12-16T00:53:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -461,9 +461,6 @@ msgstr ""
 msgid "With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads."
 msgstr ""
 
-msgid "Delivery health"
-msgstr ""
-
 msgid "Webhook URL"
 msgstr ""
 
@@ -540,38 +537,6 @@ msgid "Send test digest now"
 msgstr ""
 
 msgid "Sends a one-off email covering the last 7 days to the configured recipients."
-msgstr ""
-
-msgid "Failing: the last delivery attempt failed"
-msgstr ""
-
-msgid "Healthy: the last delivery succeeded"
-msgstr ""
-
-msgid "Waiting: events are queued, none delivered yet"
-msgstr ""
-
-msgid "No deliveries yet"
-msgstr ""
-
-msgid "Status"
-msgstr ""
-
-msgid "Queued events"
-msgstr ""
-
-msgid "Last success"
-msgstr ""
-
-msgid "Last failure"
-msgstr ""
-
-msgid "Last failure message"
-msgstr ""
-
-#. translators: 1: human-readable time difference such as "5 mins", 2: local date and time.
-#, php-format
-msgid "%1$s ago (%2$s)"
 msgstr ""
 
 msgid "Auto-detect"
@@ -669,6 +634,9 @@ msgid "Tool"
 msgstr ""
 
 msgid "(any)"
+msgstr ""
+
+msgid "Status"
 msgstr ""
 
 msgid "Since"
@@ -1252,6 +1220,16 @@ msgid "Create AI user"
 msgstr ""
 
 msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
+msgstr ""
+
+#. translators: %s: tool name.
+#, php-format
+msgid "Ability %s executed."
+msgstr ""
+
+#. translators: 1: tool name, 2: error code, 3: HTTP status.
+#, php-format
+msgid "Ability %1$s returned an error: %2$s (%3$d)."
 msgstr ""
 
 msgid "Choose an existing user."
@@ -1842,11 +1820,6 @@ msgstr ""
 #. translators: %d: maximum length in bytes.
 #, php-format
 msgid "Webhook secret not saved: it is longer than %d bytes."
-msgstr ""
-
-#. translators: 1: webhook receiver host, 2: result code such as http_503 or wp_error.
-#, php-format
-msgid "Delivery to %1$s failed (%2$s)."
 msgstr ""
 
 #. translators: %s: guard error message.

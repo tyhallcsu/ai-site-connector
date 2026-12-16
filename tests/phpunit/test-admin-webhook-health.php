@@ -93,6 +93,18 @@ class AdminWebhookHealthTest extends TestCase {
 		$this->assertSame( 'Delivery to siem.example failed (http_503).', $rows['Last failure message'] );
 	}
 
+	public function test_last_outcome_wins_over_equal_timestamps(): void {
+		$rows = $this->rows(
+			array(
+				'queue_depth'  => 0,
+				'last_success' => self::NOW - 5,
+				'last_failure' => self::NOW - 5,
+				'last_outcome' => 'success',
+			)
+		);
+		$this->assertStringStartsWith( 'Healthy', $rows['Status'] );
+	}
+
 	public function test_card_renders_health_table_escaped(): void {
 		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-audit.php' );
 		$this->assertStringContainsString( 'AI_Site_Connector_Audit_Webhook::delivery_health()', $src );

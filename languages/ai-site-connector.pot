@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-16T00:55:25+00:00\n"
+"POT-Creation-Date: 2026-12-16T01:03:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1842,6 +1842,11 @@ msgstr ""
 #. translators: %d: maximum length in bytes.
 #, php-format
 msgid "Webhook secret not saved: it is longer than %d bytes."
+msgstr ""
+
+#. translators: 1: webhook receiver host, 2: result code such as http_503 or wp_error.
+#, php-format
+msgid "Delivery to %1$s failed (%2$s)."
 msgstr ""
 
 #. translators: %s: guard error message.

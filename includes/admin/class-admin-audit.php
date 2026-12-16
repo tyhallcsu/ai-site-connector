@@ -285,7 +285,7 @@ class AI_Site_Connector_Admin_Audit {
 	/**
 	 * Rows for the webhook card's delivery-health table (R5UX-09).
 	 *
-	 * @param array{queue_depth:int,last_success:int,last_failure:int,last_failure_message:string} $health
+	 * @param array{queue_depth:int,last_success:int,last_failure:int,last_failure_message:string,last_outcome?:string} $health
 	 *        AI_Site_Connector_Audit_Webhook::delivery_health().
 	 * @param int $now Current Unix time.
 	 * @return array<int, array{label:string, value:string}>
@@ -295,9 +295,13 @@ class AI_Site_Connector_Admin_Audit {
 		$success = (int) $health['last_success'];
 		$failure = (int) $health['last_failure'];
 
-		if ( $failure > 0 && $failure >= $success ) {
+		$outcome = isset( $health['last_outcome'] ) ? (string) $health['last_outcome'] : '';
+		if ( '' === $outcome && ( $failure > 0 || $success > 0 ) ) {
+			$outcome = $failure > $success ? 'failure' : 'success';
+		}
+		if ( 'failure' === $outcome ) {
 			$status = __( 'Failing: the last delivery attempt failed', 'ai-site-connector' );
-		} elseif ( $success > 0 ) {
+		} elseif ( 'success' === $outcome ) {
 			$status = __( 'Healthy: the last delivery succeeded', 'ai-site-connector' );
 		} elseif ( $depth > 0 ) {
 			$status = __( 'Waiting: events are queued, none delivered yet', 'ai-site-connector' );

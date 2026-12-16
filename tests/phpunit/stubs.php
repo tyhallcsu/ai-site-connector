@@ -171,8 +171,13 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 		const TOOL_MAX_LIMIT     = 200;
 		public static $recorded = array();
 		public static $rows     = array();
+		/** @var callable|null Test hook run after each record() (fires like the audit hook). */
+		public static $on_record = null;
 		public static function record( $action, $args = array() ) {
 			self::$recorded[] = array( $action, $args );
+			if ( null !== self::$on_record ) {
+				call_user_func( self::$on_record, $action );
+			}
 		}
 		public static function hash_ip( $ip ) { return ''; }
 		public static function get_row( $id ) {

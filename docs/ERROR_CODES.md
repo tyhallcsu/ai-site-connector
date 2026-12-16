@@ -105,6 +105,8 @@ Dynamic updater `http_NNN` codes map to `ai_site_connector_http_NNN`.
 | `asc_forbidden_meta` | `ai_site_connector_forbidden_meta` |
 | `asc_idempotency_in_progress` | `ai_site_connector_idempotency_in_progress` |
 | `asc_idempotency_key_reused` | `ai_site_connector_idempotency_key_reused` |
+| `asc_idempotency_replay_forbidden` | `ai_site_connector_idempotency_replay_forbidden` |
+| `asc_idempotency_replay_missing` | `ai_site_connector_idempotency_replay_missing` |
 | `asc_invalid_action` | `ai_site_connector_invalid_action` |
 | `asc_invalid_block` | `ai_site_connector_invalid_block` |
 | `asc_invalid_block_action` | `ai_site_connector_invalid_block_action` |

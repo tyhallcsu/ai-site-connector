@@ -83,8 +83,58 @@ class RestMediaIdempotencyTest extends TestCase {
 	private function upload( &$calls ) {
 		return function () use ( &$calls ) {
 			++$calls;
-			return array( 'attachment_id' => 500 + $calls );
+			return array(
+				'attachment_id' => 500 + $calls,
+				'url'           => 'https://example.test/uploads/TEST_FAKE_PRIVATE_NAME.png',
+				'metadata'      => array( 'image_meta' => array( 'caption' => 'TEST_FAKE_EXIF_CAPTION' ) ),
+			);
 		};
+	}
+
+	/**
+	 * WordPress reads used by the replay: attachment $id exists and the
+	 * current user may or may not edit it.
+	 */
+	private function attachment_exists( $id, $can_edit ) {
+		$post                 = new \stdClass();
+		$post->ID             = $id;
+		$post->post_type      = 'attachment';
+		$post->post_mime_type = 'image/png';
+		$post->post_parent    = 0;
+		WP_Mock::userFunction( 'get_post' )->with( $id )->andReturn( $post );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_post', $id )->andReturn( $can_edit );
+		WP_Mock::userFunction( 'wp_get_attachment_metadata' )->andReturn( array( 'width' => 1 ) );
+		WP_Mock::userFunction( 'get_attached_file' )->andReturn( '/uploads/hero.png' );
+		WP_Mock::userFunction( 'wp_get_attachment_url' )->andReturn( 'https://example.test/uploads/hero.png' );
+		WP_Mock::userFunction( 'wp_basename' )->andReturnUsing( 'basename' );
+	}
+
+	/**
+	 * R5SEC-17: a retry after the caller lost edit access to the attachment
+	 * gets 403, and the stored entry never held the upload result.
+	 */
+	public function test_replay_after_access_loss_is_refused_and_nothing_raw_is_stored(): void {
+		$calls  = 0;
+		$params = array( 'data' => 'iVBORw0KGgo=', 'filename' => 'hero.png' );
+		$req    = $this->request( array( 'idempotency_key' => 'TEST_FAKE_KEY-3' ) );
+		\AI_Site_Connector_REST_Media::run_idempotent( $req, 'rest:media_upload_inline', $params, $this->upload( $calls ) );
+		$blob = serialize( $this->store );
+		$this->assertStringNotContainsString( 'TEST_FAKE_PRIVATE_NAME', $blob );
+		$this->assertStringNotContainsString( 'TEST_FAKE_EXIF_CAPTION', $blob );
+
+		$this->attachment_exists( 501, false );
+		$res = \AI_Site_Connector_REST_Media::run_idempotent( $req, 'rest:media_upload_inline', $params, $this->upload( $calls ) );
+		$this->assertSame( 1, $calls );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_idempotency_replay_forbidden', $res->code );
+		$this->assertSame( 403, $res->data['status'] );
+	}
+
+	public function test_replay_of_a_deleted_attachment_is_404(): void {
+		WP_Mock::userFunction( 'get_post' )->with( 9 )->andReturn( null );
+		$res = \AI_Site_Connector_REST_Media::replay_attachment( array( 'id' => 9 ) );
+		$this->assertSame( 'asc_idempotency_replay_missing', $res->code );
+		$this->assertSame( 404, $res->data['status'] );
 	}
 
 	public function test_inline_upload_schemas_accept_an_idempotency_key(): void {
@@ -110,14 +160,17 @@ class RestMediaIdempotencyTest extends TestCase {
 		$req    = $this->request( $params + array( 'idempotency_key' => 'TEST_FAKE_KEY-1' ) );
 		$first  = \AI_Site_Connector_REST_Media::run_idempotent( $req, 'rest:media_upload_inline', $params, $this->upload( $calls ) );
 		$this->assertFalse( \AI_Site_Connector_Idempotency::last_replayed() );
+		$this->attachment_exists( 501, true );
 		$again  = \AI_Site_Connector_REST_Media::run_idempotent( $req, 'rest:media_upload_inline', $params, $this->upload( $calls ) );
 		$this->assertSame( 1, $calls, 'the upload ran twice' );
-		$this->assertSame( $first, $again );
+		$this->assertSame( 501, $again['attachment_id'] );
+		$this->assertSame( 'https://example.test/uploads/hero.png', $again['url'] );
+		$this->assertSame( 'hero.png', $again['filename'] );
 		$this->assertTrue( \AI_Site_Connector_Idempotency::last_replayed() );
 
 		// The Idempotency-Key header is the same key.
 		$header = $this->request( $params, array( 'Idempotency-Key' => 'TEST_FAKE_KEY-1' ) );
-		$this->assertSame( $first, \AI_Site_Connector_REST_Media::run_idempotent( $header, 'rest:media_upload_inline', $params, $this->upload( $calls ) ) );
+		$this->assertSame( $again, \AI_Site_Connector_REST_Media::run_idempotent( $header, 'rest:media_upload_inline', $params, $this->upload( $calls ) ) );
 		$this->assertSame( 1, $calls );
 	}
 

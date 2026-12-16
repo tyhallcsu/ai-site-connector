@@ -251,7 +251,38 @@ class AI_Site_Connector_REST_Media {
 		if ( isset( $args['data'] ) ) {
 			$args['data'] = 'sha256:' . hash( 'sha256', (string) $args['data'] );
 		}
-		return AI_Site_Connector_Idempotency::run( $operation, $key, $args, $fn );
+		return AI_Site_Connector_Idempotency::run( $operation, $key, $args, $fn, array( __CLASS__, 'replay_attachment' ) );
+	}
+
+	/**
+	 * Replay of an upload idempotency key (R5SEC-17): the stored envelope
+	 * holds only the attachment id, so the upload result is rebuilt from the
+	 * attachment as it is now, after an edit_post check for the current
+	 * caller. A caller who lost access gets 403, a deleted attachment 404.
+	 *
+	 * @param array $envelope Envelope from AI_Site_Connector_Idempotency.
+	 * @return array|WP_Error Same shape as AI_Site_Connector_Media::sideload().
+	 */
+	public static function replay_attachment( array $envelope ) {
+		$id   = isset( $envelope['id'] ) ? (int) $envelope['id'] : 0;
+		$post = $id > 0 ? get_post( $id ) : null;
+		if ( ! $post || 'attachment' !== $post->post_type ) {
+			return AI_Site_Connector_Idempotency::replay_missing();
+		}
+		if ( ! current_user_can( 'edit_post', $id ) ) {
+			return AI_Site_Connector_Idempotency::replay_forbidden();
+		}
+		$meta = wp_get_attachment_metadata( $id );
+		$file = get_attached_file( $id );
+		return array(
+			'attachment_id' => $id,
+			'url'           => (string) wp_get_attachment_url( $id ),
+			'mime_type'     => (string) $post->post_mime_type,
+			'filename'      => is_string( $file ) && '' !== $file ? wp_basename( $file ) : '',
+			'metadata'      => is_array( $meta ) ? $meta : array(),
+			'parent_post'   => (int) $post->post_parent,
+			'warnings'      => array(),
+		);
 	}
 
 	/**
@@ -261,7 +292,7 @@ class AI_Site_Connector_REST_Media {
 	 * @return bool
 	 */
 	private static function is_idempotency_error( WP_Error $error ) {
-		return in_array( $error->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress' ), true );
+		return in_array( $error->get_error_code(), array( 'asc_invalid_idempotency_key', 'asc_idempotency_key_reused', 'asc_idempotency_in_progress', 'asc_idempotency_replay_forbidden', 'asc_idempotency_replay_missing' ), true );
 	}
 
 	/**

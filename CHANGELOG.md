@@ -6,6 +6,72 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-15
+
+Minor: the round 8 release after v0.19.0 (#278–#284). It stops publishing
+write tools to the official WordPress MCP adapter by default and audits
+every Abilities API execution, shows webhook delivery health on the Audit
+tab, adds an `idempotency_key` to inline base64 uploads, keeps form input
+after a validation error, pages `wp_list_revisions` with a keyset cursor,
+adds `fields` / `compact` to `wp_get_post`, returns compact JSON in MCP text
+blocks, and attaches build-provenance attestations to the release ZIPs.
+Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes are removed, but some outputs and defaults change.
+- Abilities API: only read-only abilities are published to the official
+  WordPress MCP adapter (`meta.mcp.public` follows the tool's `read_only`
+  flag). Sites that use the adapter lose the write tools (including
+  `update-content`, `trash-content`, `delete-redirect`,
+  `search-replace-content` and batch updates) from its tool list after
+  upgrading. Restore them all with
+  `add_filter( 'ai_site_connector_ability_mcp_public', '__return_true' );`
+  or opt in per tool (README). Abilities over REST `/wp-abilities/v1` and
+  `wp_get_ability()->execute()` are unchanged, and a value already set
+  through `ai_site_connector_ability_args` still wins (#278).
+- The audit log gains `ability_executed`, `ability_denied` and
+  `ability_error` rows for Abilities API runs (#278).
+- MCP tool results, error results, paged results and `resources/read` text
+  blocks are compact JSON instead of pretty-printed. The text decodes to the
+  same value and `structuredContent` is unchanged; clients that matched on
+  the pretty-printed layout (line breaks, indentation) must parse the JSON
+  instead. WP-CLI output stays pretty-printed (#284).
+- `wp_list_revisions` results add `next_cursor`, `has_more` and `per_page`,
+  and a malformed `cursor` returns 400 `rest_invalid_param` (#284).
+- A new non-autoloaded option `ai_site_connector_webhook_health` stores
+  webhook delivery health; it is reset when the receiver URL changes and
+  removed on uninstall (#279).
+
+### Added
+
+- R5SEC-07: Filter `ai_site_connector_ability_mcp_public( bool $public, array $tool )` decides whether an ability is published to the WordPress MCP adapter (default: the tool's `read_only` flag), and `AI_Site_Connector_Abilities::mcp_public()` exposes the default (#278).
+- R5UX-09: The Audit tab webhook card has a **Delivery health** table: status (Failing / Healthy / Waiting / No deliveries yet), queued events, last success, last failure and last failure message. A failing receiver shows on its first failed attempt instead of after retries run out (#279).
+- R5API-10: `POST /media/upload` and MCP `wp_upload_media_inline` accept an `idempotency_key` (or `Idempotency-Key` header). A retry with the same key and arguments returns the first attachment with `Idempotent-Replayed: true`; the same key with other bytes gets 422 and a key still running gets 409. The stored fingerprint holds a SHA-256 of the data, never the file bytes (#281).
+- R5API-07: `wp_list_revisions` takes an optional keyset `cursor` and returns `next_cursor` / `has_more` / `per_page`, so pages stay stable when revisions are added or an autosave is updated (#284).
+- R5API-14: `wp_get_post` accepts `fields` (top-level REST fields, passed to core as `_fields`) and `compact` (core `{raw, rendered}` fields become one string: raw in the edit context, otherwise rendered) (#284).
+- R5UX-18: Release ZIPs (plugin and WordPress.org variant) carry a GitHub build-provenance attestation, made before publishing and verified against the published assets. Check a download with `gh attestation verify ai-site-connector-vX.Y.Z.zip --repo tyhallcsu/ai-site-connector --source-ref refs/tags/vX.Y.Z` (gh 2.68+); see docs/RELEASE_CHECKLIST.md. The `.sha256` files and optional Ed25519 signing are unchanged (#282).
+
+### Changed
+
+- R5SEC-07: Every Abilities API execution is audited (`source=abilities_api`, ability name, HTTP status, argument names only, error code, tool-access reason); argument values and route error messages are never stored (#278).
+- R5UX-11: The Setup Wizard and Generate Application Password forms keep the submitted input after a validation error (user, name, expiry, IP list, sites, scopes; username, email, role, display name) for one render, in a per-user 5-minute transient. Passwords and the Administrator confirmation phrase are never kept (#283).
+- R5API-07: `wp_list_revisions` counts revisions with one `COUNT(*)` query instead of loading every revision ID (#284).
+- R5API-13: MCP text blocks are compact JSON (no `JSON_PRETTY_PRINT`) (#284).
+- Internal (R5UX-06): The `admin-a11y` CI job installs lockfile-pinned axe-core 4.14.1 and Playwright 1.66.0 with `npm ci` on Node 22.12, caches Chromium per Playwright version, has job and step timeouts, and its WordPress login waits 60 s, retries once and reports diagnostics (#282).
+- Internal (R5SEC-23): Tests lock in that the "MCP (all tools)" preset's stored scopes hold no POST on templates, global styles, font families, navigation, blocks or media, and that `wp_update_post` refuses a real `wp_template`. Tests only (#280).
+
+### Fixed
+
+- R5UX-11: A validation error on the Wizard or Generate form no longer empties the form (#283).
+- R5UX-09: Transient webhook failures (5xx, 429, timeout) were invisible until retries ran out about 7 minutes later (#279).
+- R5API-10: A retried inline base64 upload created a duplicate attachment (#281).
+
+### Security
+
+- R5SEC-07: The Abilities API no longer publishes write and destructive tools to the official WordPress MCP adapter unless the site opts in with `ai_site_connector_ability_mcp_public`, and ability executions and refusals (including permission-callback refusals) are recorded in the audit log (#278).
+- R5UX-18: Build-provenance attestations let users check that a release ZIP was built by this repository's `release-zip.yml` from the tagged commit (#282).
+
 ## [0.19.0] - 2026-12-15
 
 Minor: the round 7 release after v0.18.0 (#269–#274). It rate-limits AI

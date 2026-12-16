@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.19.0
+Stable tag: 0.20.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,14 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.20.0 =
+* Security: the Abilities API publishes only read-only tools to the official WordPress MCP adapter by default (opt in with the ai_site_connector_ability_mcp_public filter), and every ability run or refusal is audited.
+* New: the Audit tab webhook card shows delivery health: queued events, last success, last failure and its message.
+* New: inline base64 uploads (POST /media/upload, wp_upload_media_inline) accept an idempotency_key, so a retry returns the first attachment.
+* New: wp_list_revisions pages with a stable cursor; wp_get_post accepts fields and compact.
+* New: release ZIPs carry a GitHub build-provenance attestation (check with gh attestation verify).
+* Changed: MCP text blocks are compact JSON; the Wizard and Generate forms keep your input after a validation error. Full list in CHANGELOG.md.
+
 = 0.19.0 =
 * Security: per-credential rate limits now also cover AI credentials on WordPress core REST routes; a /batch/v1 call counts once per sub-request.
 * New: on multisite, an Application Password can be limited to listed sites (Credentials form "Sites", or wp ai-connector generate-password --sites=); other sites refuse it.
@@ -148,18 +156,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Security: existing Application Passwords are not widened, and an unknown preset is refused instead of saving an unrestricted password. The 0.16.0 changelog wrongly said scoped MCP-only passwords already worked; this release is the fix.
 * Developer: build and CI dependency updates.
 
-= 0.16.0 =
-* Security: the disable switch and read-only mode now also stop AI credentials on WordPress core REST routes and XML-RPC; per-credential rate limits return 429; the URL guard refuses fetches it cannot pin to the checked IP.
-* Security: connection packs and the admin notice that carries a new password are stored encrypted, not as plaintext in the database.
-* Security: the Export tab no longer writes guessable files to the public uploads folder; Slack and Discord alerts escape audit text.
-* New: MCP read tools get compact lists, filters, wp_resolve_url, draft preview links and MCP resources; content writes gain scheduling, trash and restore, post meta and site-wide search-replace; media metadata, inline base64 upload and a bulk alt-text workflow; SEO and redirect writes; wp_audit_log; WordPress Site Health tests; Abilities API support.
-* New: updater rollout controls (version pin, soak window, withdrawn releases), a post-update health check that rolls back automatically, and optional Ed25519 release signing.
-* Fixed: MCP errors keep field detail; webhook secrets and queued alerts are no longer mangled or dropped; the media audit no longer flags offloaded media as missing; Export to disk writes the whole media library; multisite network activation sets up every site.
-* Changed: Update URI header added, admin tabs grouped, times use the site timezone. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.20.0 =
+Write tools are no longer published to the official WordPress MCP adapter by default; add the ai_site_connector_ability_mcp_public filter to restore them. MCP text blocks are now compact JSON (structuredContent is unchanged).
 = 0.19.0 =
 AI credentials are now rate-limited on WordPress core REST routes too, and the audit log table gains a request_id column (schema 4). On multisite, passwords can be limited to listed sites.
 = 0.18.0 =

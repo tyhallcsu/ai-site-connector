@@ -197,3 +197,62 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'mcp scope preset: the stored scopes hold no POST on templates, global styles or font families (R5SEC-23)',
+	function () {
+		$scopes = asc_it_scopes_from_form( array( 'preset:' . AI_Site_Connector_Admin_Page::MCP_PRESET_ID ) );
+		$keys   = array();
+		foreach ( $scopes as $scope ) {
+			$keys[] = $scope['method'] . ' ' . $scope['route'];
+		}
+		foreach ( array( 'templates', 'global-styles', 'font-families' ) as $base ) {
+			foreach ( $keys as $key ) {
+				$is_post = 0 === strpos( $key, 'POST ' );
+				asc_assert( ! ( $is_post && false !== strpos( $key, '/wp/v2/' . $base ) ), "preset stores {$key}" );
+			}
+		}
+		asc_assert( in_array( 'POST /wp/v2/posts/*', $keys, true ), 'public content write scope missing: ' . wp_json_encode( $keys ) );
+	}
+);
+
+asc_it(
+	'mcp scope preset: wp_update_post on a wp_template is refused and the template is untouched (R5SEC-23)',
+	function () {
+		if ( ! post_type_exists( 'wp_template' ) ) {
+			return; // Block templates need WordPress 5.8+.
+		}
+		$template = (int) wp_insert_post(
+			array(
+				'post_type'    => 'wp_template',
+				'post_status'  => 'publish',
+				'post_title'   => 'ASC IT template',
+				'post_name'    => 'asc-it-template',
+				'post_content' => '<!-- wp:paragraph --><p>Original template</p><!-- /wp:paragraph -->',
+			)
+		);
+		asc_assert( $template > 0, 'could not create template fixture' );
+		$scopes = asc_it_scopes_from_form( array( 'preset:' . AI_Site_Connector_Admin_Page::MCP_PRESET_ID ) );
+		try {
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $template, $scopes ) {
+					$attempts = function () use ( $template ) {
+						$res = asc_it_mcp_call( 'wp_update_post', array( 'id' => $template, 'post_type' => 'wp_template', 'content' => 'overwritten' ) );
+						asc_assert( $res['is_error'], 'wp_update_post accepted a wp_template' );
+						asc_assert_same( 'asc_unsupported_post_type', $res['data']['code'], 'wp_template update code' );
+						// Without post_type the id is looked up as a post and must not reach the template.
+						$res = asc_it_mcp_call( 'wp_update_post', array( 'id' => $template, 'content' => 'overwritten' ) );
+						asc_assert( $res['is_error'], 'wp_update_post reached a wp_template through the default post type' );
+					};
+					$attempts();
+					// And again as a password scoped with the preset.
+					asc_it_with_scoped_password( $scopes, $attempts );
+				}
+			);
+			asc_assert( false !== strpos( (string) get_post_field( 'post_content', $template ), 'Original template' ), 'template content was overwritten' );
+		} finally {
+			wp_delete_post( $template, true );
+		}
+	}
+);

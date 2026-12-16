@@ -455,13 +455,17 @@ class AI_Site_Connector_REST_Controller {
 						'post_id'            => array( 'type' => 'integer', 'minimum' => 0 ),
 						'set_featured_image' => array( 'type' => 'boolean' ),
 						'seo_social_image'   => array( 'type' => 'boolean' ),
+						'idempotency_key'    => array(
+							'type'      => 'string',
+							'maxLength' => AI_Site_Connector_Idempotency::MAX_KEY_LENGTH,
+						),
 					),
 				),
 				'output_schema'    => array( 'type' => 'object' ),
 				'mcp'              => array(
 					'name'        => 'wp_upload_media_inline',
 					'title'       => 'Upload media from base64',
-					'description' => 'Upload an image or file you have as bytes but no public URL (e.g. one you generated): send it base64-encoded. Required: data (base64; a data: URI prefix is fine), filename (with extension, e.g. hero.png; the type must match the bytes). Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image, seo_social_image. Size limit: the site upload limit. Returns the attachment id and URL. Prefer wp_upload_media when the file has a public URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
+					'description' => 'Upload an image or file you have as bytes but no public URL (e.g. one you generated): send it base64-encoded. Required: data (base64; a data: URI prefix is fine), filename (with extension, e.g. hero.png; the type must match the bytes). Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image, seo_social_image, idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of uploading a duplicate). Size limit: the site upload limit. Returns the attachment id and URL. Prefer wp_upload_media when the file has a public URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
 				),
 			),
 			array(

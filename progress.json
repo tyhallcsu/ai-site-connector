@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: v0.19.0 released",
-  "updated": "2026-12-15 17:11 MST",
-  "state": "Round 7 complete: 10 starred round-5 findings merged (#269-#275). v0.19.0 released (tag on 44e1946; release run 49676193876; ZIP 560,516 B, wporg 470,062 B; checksums OK). Round 8 candidates proposed; Tyler picks.",
+  "headline": "AI Site Connector: round 8 running (v0.19.0 is the current release)",
+  "updated": "2026-12-15 18:00 MST",
+  "state": "Round 8 running: 10 starred items in 7 lanes (abilities, webhookui, mcpread, upload, sectests, ci, forms). v0.19.0 is the current release. Each lane runs a Codex CLI second-opinion review before opening its PR. Plan: land one at a time via review gate + CI, then release v0.20.0.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -93,6 +93,55 @@
       "account": "Codex",
       "status": "done",
       "result": "PR #199 merged (c1690ca); all done"
+    },
+    {
+      "id": "asc8-abilities",
+      "what": "Round 8: R5SEC-07. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (tyler2) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc8-webhookui",
+      "what": "Round 8: R5UX-09. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (essremodel) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc8-mcpread",
+      "what": "Round 8: R5API-07, R5API-13, R5API-14. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (essremodel) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc8-upload",
+      "what": "Round 8: R5API-10. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (essremodel) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc8-sectests",
+      "what": "Round 8: R5SEC-23. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (essremodel) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc8-ci",
+      "what": "Round 8: R5UX-06, R5UX-18. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (apbpa) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc8-forms",
+      "what": "Round 8: R5UX-11. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (xinfantry) + Codex review",
+      "status": "running",
+      "result": ""
     }
   ],
   "questions": [
@@ -6253,7 +6302,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 7,
+  "round": 8,
   "roadmap": [
     {
       "id": "A1",
@@ -7398,7 +7447,7 @@
       "lane": "",
       "title": "Upgrade smoke v0.17.0 -> v0.18.0 (runtime + zip-upgrade)",
       "status": "proposed",
-      "star": true,
+      "star": false,
       "round": 8
     },
     {
@@ -7424,90 +7473,126 @@
     {
       "id": "R5SEC-07",
       "area": "Security",
-      "lane": "",
+      "lane": "asc8-abilities",
       "title": "Abilities API publishes destructive tools to the WP MCP adapter by default",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5UX-09",
       "area": "Admin UI",
-      "lane": "",
+      "lane": "asc8-webhookui",
       "title": "Webhook card shows no delivery health (queue depth, last success or failure)",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5API-07",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc8-mcpread",
       "title": "wp_list_revisions loads every revision id and cannot page older ones",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5API-10",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc8-upload",
       "title": "Inline base64 upload has no idempotency_key",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5API-13",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc8-mcpread",
       "title": "MCP tool results pretty-printed and duplicated in structuredContent",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5API-14",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc8-mcpread",
       "title": "wp_get_post has no fields/compact option; always edit-context full post",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5SEC-23",
       "area": "Security",
-      "lane": "",
+      "lane": "asc8-sectests",
       "title": "Tests: MCP preset and core proxies refuse non-public post types",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5UX-06",
       "area": "CI / QA",
-      "lane": "",
+      "lane": "asc8-ci",
       "title": "a11y CI job is non-reproducible and unbounded",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5UX-18",
       "area": "Release",
-      "lane": "",
+      "lane": "asc8-ci",
       "title": "Add GitHub build-provenance attestation to release ZIPs",
-      "status": "proposed",
+      "status": "running",
       "star": true,
       "round": 8
     },
     {
       "id": "R5UX-11",
       "area": "Admin UI",
-      "lane": "",
+      "lane": "asc8-forms",
       "title": "Wizard and Generate forms lose all input after a validation error",
+      "status": "running",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5API-09",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "JSON-RPC batch requests unsupported while 2025-03-26 is advertised",
       "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5API-11",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "WP-CLI parity gaps for the round-3 tools",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-22",
+      "area": "Security",
+      "lane": "",
+      "title": "Multisite tests: cross-site credential obeys target site's switches",
+      "status": "proposed",
+      "star": false,
+      "round": 8
+    },
+    {
+      "id": "R8-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "v0.20.0 release after round 8 lands (approved)",
+      "status": "queued",
       "star": true,
       "round": 8
     }

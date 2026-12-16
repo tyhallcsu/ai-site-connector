@@ -729,4 +729,115 @@ class AuditWebhookTest extends TestCase {
 		$this->assertArrayNotHasKey( 'post', $body );
 		$this->assertSame( '', $body['row']['target_type'] );
 	}
+
+	// R5UX-09: delivery health for the admin webhook card.
+
+	public function test_health_is_empty_before_any_delivery(): void {
+		$this->enqueue_three();
+		$this->assertSame(
+			array(
+				'queue_depth'          => 3,
+				'last_success'         => 0,
+				'last_failure'         => 0,
+				'last_failure_message' => '',
+				'last_outcome'         => '',
+			),
+			\AI_Site_Connector_Audit_Webhook::delivery_health()
+		);
+	}
+
+	public function test_successful_drain_records_last_success(): void {
+		$this->enqueue_three();
+		$before = time();
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertSame( 0, $health['queue_depth'] );
+		$this->assertGreaterThanOrEqual( $before, $health['last_success'] );
+		$this->assertSame( 0, $health['last_failure'] );
+	}
+
+	public function test_transient_failure_shows_on_the_card_before_retries_run_out(): void {
+		$this->enqueue_three();
+		$this->status = 503;
+		$before       = time();
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertSame( array(), $this->failure_codes(), 'still no audit row' );
+		$this->assertSame( 3, $health['queue_depth'] );
+		$this->assertSame( 0, $health['last_success'] );
+		$this->assertGreaterThanOrEqual( $before, $health['last_failure'] );
+		$this->assertSame( 'Delivery to 93.184.216.34 failed (http_503).', $health['last_failure_message'] );
+	}
+
+	public function test_permanent_failure_records_failure_message(): void {
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'update_failed' );
+		$this->status = 301;
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertSame( 'Delivery to 93.184.216.34 failed (http_301). redirect not followed', $health['last_failure_message'] );
+		$this->assertGreaterThan( 0, $health['last_failure'] );
+	}
+
+	public function test_success_after_failure_keeps_failure_details(): void {
+		$this->options['ai_site_connector_webhook_health'] = array(
+			'receiver'     => md5( self::URL ),
+			'last_failure' => time(),
+			'last_outcome' => 'failure',
+			'failure_host' => 'example',
+			'failure_code' => 'http_500',
+		);
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'update_failed' );
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertSame( 'Delivery to example failed (http_500).', $health['last_failure_message'] );
+		$this->assertGreaterThanOrEqual( $health['last_failure'], $health['last_success'] );
+		$this->assertSame( 'success', $health['last_outcome'], 'a success in the same second as a failure still wins' );
+	}
+
+	public function test_failure_message_is_capped(): void {
+		$this->options['ai_site_connector_webhook_url'] = 'http://127.0.0.1/hook';
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertStringStartsWith( 'Delivery to 127.0.0.1 failed (url_guard_', $health['last_failure_message'] );
+		$this->assertSame( 'failure', $health['last_outcome'] );
+		$this->assertLessThanOrEqual( \AI_Site_Connector_Audit_Webhook::HEALTH_MESSAGE_MAX, strlen( $this->options['ai_site_connector_webhook_health']['failure_detail'] ) );
+	}
+
+	public function test_utf8_cut_never_splits_a_character(): void {
+		$cut = \AI_Site_Connector_Audit_Webhook::utf8_cut( str_repeat( "\u{754C}", 100 ), 200 );
+		$this->assertSame( 1, preg_match( '//u', $cut ) );
+		$this->assertSame( 198, strlen( $cut ) );
+		$this->assertSame( 'short', \AI_Site_Connector_Audit_Webhook::utf8_cut( 'short', 200 ) );
+	}
+
+	public function test_health_from_another_receiver_is_ignored(): void {
+		$this->options['ai_site_connector_webhook_health'] = array(
+			'receiver'     => md5( 'https://old.example/hook' ),
+			'last_success' => time(),
+			'last_outcome' => 'success',
+		);
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertSame( 0, $health['last_success'] );
+		$this->assertSame( '', $health['last_outcome'] );
+	}
+
+	public function test_stale_drain_result_does_not_mark_new_receiver_healthy(): void {
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'update_failed' );
+		$self          = $this;
+		$this->on_send = static function () use ( $self ) {
+			// An admin saves a new receiver URL while the old one is answering.
+			$self->options['ai_site_connector_webhook_url'] = 'https://93.184.216.35/new';
+		};
+		\AI_Site_Connector_Audit_Webhook::drain_queue();
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertSame( 0, $health['last_success'] );
+		$this->assertSame( '', $health['last_outcome'] );
+	}
+
+	public function test_corrupt_health_option_reads_as_empty(): void {
+		$this->options['ai_site_connector_webhook_health'] = 'garbage';
+		$health = \AI_Site_Connector_Audit_Webhook::delivery_health();
+		$this->assertSame( 0, $health['last_success'] );
+		$this->assertSame( '', $health['last_failure_message'] );
+	}
 }

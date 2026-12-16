@@ -930,11 +930,32 @@ class AuditWebhookTest extends TestCase {
 		$this->assertSame( 0, $this->options['ai_site_connector_webhook_overflow']['rows'] );
 	}
 
+	public function test_overflow_notice_reentry_never_displaces_an_alert(): void {
+		$this->fill_queue( \AI_Site_Connector_Audit_Webhook::QUEUE_MAX );
+		// Simulate the real audit log: recording a row fires the enqueue hook.
+		\AI_Site_Connector_Audit_Log::$on_record = function ( $action ) {
+			static $next = 9500;
+			\AI_Site_Connector_Audit_Webhook::maybe_enqueue( ++$next, $action );
+		};
+		try {
+			\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9001, 'route_scope_denied' );
+		} finally {
+			\AI_Site_Connector_Audit_Log::$on_record = null;
+		}
+		$ids = array_column( $this->queue(), 'id' );
+		$this->assertCount( \AI_Site_Connector_Audit_Webhook::QUEUE_MAX, $ids );
+		$this->assertSame( 2, $ids[0], 'only one alert (for the new alert) was evicted' );
+		$this->assertSame( 9001, end( $ids ) );
+		$this->assertNotContains( 9501, $ids, 'the overflow notice was dropped, not an alert' );
+		$this->assertCount( 1, $this->overflow_rows() );
+		$this->assertSame( 1, $this->options['ai_site_connector_webhook_overflow']['rows'], 'the notice drop is counted for next time' );
+	}
+
 	public function test_alert_classification(): void {
-		foreach ( array( 'route_scope_denied', 'application_password_revoked', 'update_failed', 'mcp_tool_denied', 'rate_limited', 'connection_pack_generated', 'webhook_queue_overflow' ) as $action ) {
+		foreach ( array( 'route_scope_denied', 'application_password_revoked', 'update_failed', 'mcp_tool_denied', 'rate_limited', 'connection_pack_generated' ) as $action ) {
 			$this->assertTrue( \AI_Site_Connector_Audit_Webhook::is_alert_action( $action ), $action );
 		}
-		foreach ( array( 'mcp_tool_called', 'content_published', 'cache_purged', 'webhook_test_event' ) as $action ) {
+		foreach ( array( 'mcp_tool_called', 'content_published', 'cache_purged', 'webhook_test_event', 'webhook_queue_overflow' ) as $action ) {
 			$this->assertFalse( \AI_Site_Connector_Audit_Webhook::is_alert_action( $action ), $action );
 		}
 	}

@@ -330,13 +330,15 @@ class AI_Site_Connector_Audit_Webhook {
 	 */
 	public static function is_alert_action( $action ) {
 		$action = (string) $action;
-		if ( self::TEST_ACTION === $action ) {
+		// The admin test event and our own overflow notice are routine: a
+		// notice about dropped rows must never displace a queued alert.
+		if ( self::TEST_ACTION === $action || self::OVERFLOW_ACTION === $action ) {
 			return false;
 		}
 		if ( in_array( $action, self::$default_filter, true ) ) {
 			return true;
 		}
-		return 1 === preg_match( '/(denied|failed|failure|refused|revoked|expired|blocked|error|rate_limited|rollback|overflow)/', $action );
+		return 1 === preg_match( '/(denied|failed|failure|refused|revoked|expired|blocked|error|rate_limited|rollback)/', $action );
 	}
 
 	/**
@@ -891,22 +893,22 @@ class AI_Site_Connector_Audit_Webhook {
 	}
 
 	/**
-	 * Queue a row id under the queue lock, then log any overflow after the
-	 * lock is released (logging records an audit row, which re-enters
+	 * Queue a row id under the queue lock, then record any overflow notice
+	 * after the lock is released (recording an audit row re-enters
 	 * maybe_enqueue()).
 	 *
 	 * @param int $row_id   Audit row id.
 	 * @param int $priority 1 alert, 0 routine.
 	 */
 	private static function queue_push( $row_id, $priority ) {
-		$evicted = array( 'rows' => 0, 'alerts' => 0 );
+		$notice = null;
 		self::with_queue_lock(
-			static function () use ( $row_id, $priority, &$evicted ) {
-				$evicted = self::queue_push_locked( $row_id, $priority );
+			static function () use ( $row_id, $priority, &$notice ) {
+				$notice = self::queue_push_locked( $row_id, $priority );
 			}
 		);
-		if ( $evicted['rows'] > 0 ) {
-			self::note_overflow( $evicted['rows'], $evicted['alerts'] );
+		if ( null !== $notice ) {
+			self::record_overflow( $notice['rows'], $notice['alerts'] );
 		}
 	}
 
@@ -915,14 +917,14 @@ class AI_Site_Connector_Audit_Webhook {
 	 *
 	 * @param int $row_id   Audit row id.
 	 * @param int $priority 1 alert, 0 routine.
-	 * @return array{rows:int,alerts:int} Entries evicted to stay within QUEUE_MAX.
+	 * @return array{rows:int,alerts:int}|null Evictions to report in a
+	 *                                         webhook_queue_overflow row, or null.
 	 */
 	private static function queue_push_locked( $row_id, $priority ) {
-		$evicted = array( 'rows' => 0, 'alerts' => 0 );
-		$queue   = self::fresh_queue();
+		$queue = self::fresh_queue();
 		foreach ( $queue as $entry ) {
 			if ( $entry['id'] === $row_id ) {
-				return $evicted;
+				return null;
 			}
 		}
 		$queue[] = array( 'id' => $row_id, 'attempts' => 0, 'next' => 0, 'p' => $priority ? 1 : 0 );
@@ -930,6 +932,8 @@ class AI_Site_Connector_Audit_Webhook {
 		// the option without limit (the rows stay in the audit log itself).
 		// Routine rows go first, oldest first, so a flood of low-value rows
 		// cannot push queued security alerts out before delivery (R5SEC-14).
+		$rows   = 0;
+		$alerts = 0;
 		while ( count( $queue ) > self::QUEUE_MAX ) {
 			$victim = 0;
 			foreach ( $queue as $i => $entry ) {
@@ -939,54 +943,60 @@ class AI_Site_Connector_Audit_Webhook {
 				}
 			}
 			if ( 1 === $queue[ $victim ]['p'] ) {
-				++$evicted['alerts'];
+				++$alerts;
 			}
-			++$evicted['rows'];
+			++$rows;
 			array_splice( $queue, $victim, 1 );
 		}
 		self::save_queue( $queue );
-		return $evicted;
+		return $rows > 0 ? self::overflow_notice_locked( $rows, $alerts ) : null;
 	}
 
 	/**
-	 * Record a webhook_queue_overflow audit row, at most one per
-	 * OVERFLOW_LOG_INTERVAL. Evictions inside the interval are counted and
-	 * reported by the next row, so a sustained flood costs one audit row
-	 * (and one queued delivery) per interval instead of one per push.
+	 * Count evictions and decide whether to report them, at most once per
+	 * OVERFLOW_LOG_INTERVAL. Caller holds the queue lock, so concurrent
+	 * requests neither lose counts nor emit duplicate notices. Evictions
+	 * inside the interval (including any caused by the notice's own
+	 * enqueue) are carried into the next notice.
 	 *
 	 * @param int $rows   Entries just evicted.
 	 * @param int $alerts How many of them were alerts.
+	 * @return array{rows:int,alerts:int}|null Totals to report now, or null.
 	 */
-	private static function note_overflow( $rows, $alerts ) {
-		static $logging = false;
-		if ( $logging ) {
-			return; // The overflow row's own enqueue overflowed: already counted.
-		}
-		$state = get_option( self::OVERFLOW_OPTION, array() );
-		$state = is_array( $state ) ? $state : array();
-		$last  = isset( $state['last'] ) ? (int) $state['last'] : 0;
+	private static function overflow_notice_locked( $rows, $alerts ) {
+		wp_cache_delete( self::OVERFLOW_OPTION, 'options' );
+		$state   = get_option( self::OVERFLOW_OPTION, array() );
+		$state   = is_array( $state ) ? $state : array();
+		$last    = isset( $state['last'] ) ? (int) $state['last'] : 0;
 		$rows   += isset( $state['rows'] ) ? max( 0, (int) $state['rows'] ) : 0;
 		$alerts += isset( $state['alerts'] ) ? max( 0, (int) $state['alerts'] ) : 0;
 		$now     = time();
-		if ( $last > 0 && $now - $last < self::OVERFLOW_LOG_INTERVAL && $now >= $last ) {
+		if ( $last > 0 && $now >= $last && $now - $last < self::OVERFLOW_LOG_INTERVAL ) {
 			update_option( self::OVERFLOW_OPTION, array( 'last' => $last, 'rows' => $rows, 'alerts' => $alerts ), false );
-			return;
+			return null;
 		}
+		// Stamp the interval before the row is recorded: its own enqueue
+		// then lands inside the interval and cannot trigger another notice.
 		update_option( self::OVERFLOW_OPTION, array( 'last' => $now, 'rows' => 0, 'alerts' => 0 ), false );
-		$logging = true;
-		try {
-			AI_Site_Connector_Audit_Log::record(
-				self::OVERFLOW_ACTION,
-				array(
-					'tool'    => 'webhook',
-					'status'  => 'failure',
-					'message' => sprintf( 'Webhook queue full (%d rows): %d undelivered rows dropped, %d of them alerts. The rows remain in the audit log.', self::QUEUE_MAX, $rows, $alerts ),
-					'meta'    => array( 'queue_max' => self::QUEUE_MAX, 'dropped' => $rows, 'dropped_alerts' => $alerts ),
-				)
-			);
-		} finally {
-			$logging = false;
-		}
+		return array( 'rows' => $rows, 'alerts' => $alerts );
+	}
+
+	/**
+	 * Record the webhook_queue_overflow audit row. Not under the queue lock.
+	 *
+	 * @param int $rows   Entries dropped.
+	 * @param int $alerts How many of them were alerts.
+	 */
+	private static function record_overflow( $rows, $alerts ) {
+		AI_Site_Connector_Audit_Log::record(
+			self::OVERFLOW_ACTION,
+			array(
+				'tool'    => 'webhook',
+				'status'  => 'failure',
+				'message' => sprintf( 'Webhook queue full (%d rows): %d undelivered rows dropped, %d of them alerts. The rows remain in the audit log.', self::QUEUE_MAX, $rows, $alerts ),
+				'meta'    => array( 'queue_max' => self::QUEUE_MAX, 'dropped' => $rows, 'dropped_alerts' => $alerts ),
+			)
+		);
 	}
 
 	/**

@@ -50,6 +50,26 @@ class AI_Site_Connector_MCP_Read_Tools {
 	const COMMENT_STATUSES = array( 'hold', 'approve', 'spam', 'trash', 'all' );
 
 	/**
+	 * Comment types wp_list_comments lists (R5SEC-16): core's public
+	 * types only, never internal ones such as block notes or plugin
+	 * notes. 'all' means every type on this list.
+	 */
+	const COMMENT_TYPES = array( 'comment', 'pingback', 'trackback' );
+
+	/** Comments read per query while wp_list_comments filters for readability. */
+	const COMMENT_SCAN_CHUNK = 200;
+
+	/**
+	 * Comments wp_list_comments checks for readability before it stops
+	 * scanning past the requested page (R5SEC-16). Within it the total is
+	 * exact; beyond it unchecked comments are counted as matches.
+	 */
+	const COMMENT_SCAN_LIMIT = 2000;
+
+	/** Query var tagging the wp_list_comments search for comments_clauses. */
+	const COMMENT_SEARCH_VAR = 'ai_site_connector_comment_search';
+
+	/**
 	 * Tool definitions, in the field layout of
 	 * AI_Site_Connector_MCP_Server::tool_definitions().
 	 *
@@ -117,13 +137,17 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_comments',
 				'title'        => 'List comments',
-				'description'  => 'Comments for moderation, newest first. Optional: status (hold = the moderation queue, the default; approve, spam, trash or all), post_id, search, per_page (1-100, default 20), page. Each item: id, post_id, post_title, parent, status, type, date_gmt, author_name, author_url, user_id, content and link; never email addresses or IPs. The second text block gives pagination. Needs the moderate_comments capability. Read-only.',
+				'description'  => 'Comments for moderation, newest first. Optional: status (hold = the moderation queue, the default; approve, spam, trash or all), type (comment, the default; pingback, trackback or all of those three), post_id, search (matches comment text and author name only), per_page (1-100, default 20), page. Only comments the caller may read are listed, as in the REST comments endpoint. Each item: id, post_id, post_title, parent, status, type, date_gmt, author_name, author_url, user_id, content and link; never email addresses or IPs. The second text block gives pagination. Needs the moderate_comments capability. Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
 						'status'   => array(
 							'type' => 'string',
 							'enum' => self::COMMENT_STATUSES,
+						),
+						'type'     => array(
+							'type' => 'string',
+							'enum' => array_merge( self::COMMENT_TYPES, array( 'all' ) ),
 						),
 						'post_id'  => $post_id,
 						'search'   => array( 'type' => 'string' ),
@@ -675,35 +699,187 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$per_page = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 20;
 		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
 		$status   = isset( $args['status'] ) && in_array( $args['status'], self::COMMENT_STATUSES, true ) ? (string) $args['status'] : 'hold';
+		$type     = isset( $args['type'] ) && in_array( $args['type'], array_merge( self::COMMENT_TYPES, array( 'all' ) ), true ) ? (string) $args['type'] : 'comment';
 		$query    = array(
-			'status'  => $status,
-			'orderby' => 'comment_date_gmt',
-			'order'   => 'DESC',
+			'status'   => $status,
+			// R5SEC-16: public comment types only; core matches 'comment'
+			// against both '' and 'comment'.
+			'type__in' => 'all' === $type ? self::COMMENT_TYPES : array( $type ),
+			'orderby'  => 'comment_date_gmt',
+			'order'    => 'DESC',
 		);
 		if ( ! empty( $args['post_id'] ) ) {
 			$query['post_id'] = (int) $args['post_id'];
 		}
-		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
-			$query['search'] = (string) $args['search'];
+		$search = isset( $args['search'] ) ? trim( (string) $args['search'] ) : '';
+		if ( '' !== $search ) {
+			// R5SEC-15: core's search also matches author email, URL and IP,
+			// so hit counts would confirm an email or IP the tool never
+			// shows. Keep 'search' (it varies the query cache key) and AND a
+			// content/author-only clause onto it in comments_clauses.
+			$query['search']                   = $search;
+			$query[ self::COMMENT_SEARCH_VAR ] = $search;
+			// Keeps these results out of the cache entry an unfiltered
+			// query with the same arguments would share (the cache key
+			// covers only core's query vars).
+			$query['comment__not_in'] = array( 0 );
 		}
-		$total    = (int) get_comments( array_merge( $query, array( 'count' => true ) ) );
-		$comments = get_comments(
-			array_merge(
-				$query,
-				array(
-					'number'                    => $per_page,
-					'offset'                    => ( $page - 1 ) * $per_page,
-					// R5API-06: one query primes every parent post, so
-					// get_the_title()/get_permalink() per row hit the cache.
-					'update_comment_post_cache' => true,
-				)
-			)
-		);
+		add_filter( 'comments_clauses', array( __CLASS__, 'restrict_comment_search' ), 10, 2 );
+		try {
+			$result = self::scan_comments( $query, $per_page, $page );
+		} finally {
+			remove_filter( 'comments_clauses', array( __CLASS__, 'restrict_comment_search' ), 10 );
+		}
+		return $result;
+	}
+
+	/**
+	 * Page through the matching comments, dropping those the caller may not
+	 * read (R5SEC-16), so the page and the total count readable comments.
+	 *
+	 * @param array $query    get_comments() arguments.
+	 * @param int   $per_page Page size.
+	 * @param int   $page     Page number.
+	 * @return AI_Site_Connector_MCP_Paged_Result
+	 */
+	private static function scan_comments( array $query, $per_page, $page ) {
+		$matched  = (int) get_comments( array_merge( $query, array( 'count' => true ) ) );
+		$skip     = ( $page - 1 ) * $per_page;
+		$readable = 0;
+		$scanned  = 0;
 		$items    = array();
-		foreach ( (array) $comments as $comment ) {
-			$items[] = self::comment_row( $comment );
+		$posts    = array();
+		while ( $scanned < $matched ) {
+			if ( $scanned >= self::COMMENT_SCAN_LIMIT && $readable >= $skip + $per_page ) {
+				break;
+			}
+			$chunk = get_comments(
+				array_merge(
+					$query,
+					array(
+						'number'                    => self::COMMENT_SCAN_CHUNK,
+						'offset'                    => $scanned,
+						// R5API-06: one query primes every parent post, so
+						// the readability check, get_the_title() and
+						// get_permalink() per row hit the cache.
+						'update_comment_post_cache' => true,
+					)
+				)
+			);
+			$chunk = (array) $chunk;
+			foreach ( $chunk as $comment ) {
+				++$scanned;
+				if ( ! self::comment_readable( $comment, $posts ) ) {
+					continue;
+				}
+				if ( $readable >= $skip && count( $items ) < $per_page ) {
+					$items[] = self::comment_row( $comment );
+				}
+				++$readable;
+			}
+			if ( count( $chunk ) < self::COMMENT_SCAN_CHUNK ) {
+				$matched = $scanned;
+				break;
+			}
 		}
-		return self::paged( $items, $total, $per_page, $page );
+		$exact  = $scanned >= $matched;
+		$result = self::paged( $items, $readable + max( 0, $matched - $scanned ), $per_page, $page );
+		// Past COMMENT_SCAN_LIMIT unchecked comments count as matches, so
+		// the total may run high; say so instead of pretending.
+		$result->pagination['total_exact'] = $exact;
+		return $result;
+	}
+
+	/**
+	 * comments_clauses callback for the wp_list_comments query only (it
+	 * carries COMMENT_SEARCH_VAR): the search must also match comment_content
+	 * or comment_author, never only the author email, URL or IP (R5SEC-15).
+	 *
+	 * @param mixed $clauses Query clauses (filter input, so unchecked).
+	 * @param mixed $query   WP_Comment_Query.
+	 * @return mixed The clauses, restricted when the query is tagged.
+	 */
+	public static function restrict_comment_search( $clauses, $query ) {
+		$vars = is_object( $query ) && isset( $query->query_vars ) && is_array( $query->query_vars ) ? $query->query_vars : array();
+		if ( ! isset( $vars[ self::COMMENT_SEARCH_VAR ] ) || ! is_array( $clauses ) ) {
+			return $clauses;
+		}
+		global $wpdb;
+		$like             = '%' . $wpdb->esc_like( (string) $vars[ self::COMMENT_SEARCH_VAR ] ) . '%';
+		$where            = isset( $clauses['where'] ) ? (string) $clauses['where'] : '';
+		$clauses['where'] = ( '' === trim( $where ) ? '' : $where . ' AND ' ) . $wpdb->prepare(
+			"( {$wpdb->comments}.comment_content LIKE %s OR {$wpdb->comments}.comment_author LIKE %s )",
+			$like,
+			$like
+		);
+		return $clauses;
+	}
+
+	/**
+	 * Mirror of WP_REST_Comments_Controller::check_read_permission() for a
+	 * caller already holding moderate_comments (R5SEC-16).
+	 *
+	 * @param object $comment WP_Comment.
+	 * @param array  $posts   Per-post readability memo (by reference).
+	 * @return bool
+	 */
+	private static function comment_readable( $comment, array &$posts ) {
+		$post_id = (int) $comment->comment_post_ID;
+		if ( $post_id ) {
+			if ( ! isset( $posts[ $post_id ] ) ) {
+				$posts[ $post_id ] = self::comment_post_readable( $post_id );
+			}
+			if ( $posts[ $post_id ] && 1 === (int) $comment->comment_approved ) {
+				return true;
+			}
+		}
+		$user_id = (int) get_current_user_id();
+		if ( 0 === $user_id ) {
+			return false;
+		}
+		if ( ! $post_id && ! current_user_can( 'moderate_comments' ) ) {
+			return false;
+		}
+		if ( ! empty( $comment->user_id ) && $user_id === (int) $comment->user_id ) {
+			return true;
+		}
+		return current_user_can( 'edit_comment', (int) $comment->comment_ID );
+	}
+
+	/**
+	 * Mirror of WP_REST_Comments_Controller::check_read_post_permission():
+	 * may the caller read the post a comment belongs to.
+	 *
+	 * @param int $post_id Post ID.
+	 * @param int $depth   Recursion guard for inherit-status parents.
+	 * @return bool
+	 */
+	private static function comment_post_readable( $post_id, $depth = 0 ) {
+		$post = get_post( $post_id );
+		if ( ! $post ) {
+			return false;
+		}
+		$type = get_post_type_object( $post->post_type );
+		if ( ! $type || empty( $type->show_in_rest ) ) {
+			return false;
+		}
+		if ( '' !== (string) $post->post_password && ! current_user_can( 'edit_post', (int) $post->ID ) ) {
+			return false;
+		}
+		if ( 'publish' === $post->post_status || current_user_can( 'read_post', (int) $post->ID ) ) {
+			return true;
+		}
+		$status = get_post_status_object( $post->post_status );
+		if ( $status && ! empty( $status->public ) ) {
+			return true;
+		}
+		if ( 'inherit' === $post->post_status ) {
+			if ( (int) $post->post_parent > 0 ) {
+				return $depth < 1 && self::comment_post_readable( (int) $post->post_parent, $depth + 1 );
+			}
+			return true;
+		}
+		return false;
 	}
 
 	/**

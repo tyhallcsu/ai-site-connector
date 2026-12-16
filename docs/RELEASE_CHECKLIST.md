@@ -100,6 +100,34 @@ xxd -r -p ai-site-connector-vX.Y.Z.zip.sig > sig.bin
 openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey pub.der -in ai-site-connector-vX.Y.Z.zip -sigfile sig.bin
 ```
 
+### Build provenance (R5UX-18)
+
+Every tagged release also gets a GitHub build-provenance attestation
+(SLSA v1, signed through Sigstore with the release workflow's OIDC
+identity) for both ZIPs. It needs no secret and does not depend on the
+Ed25519 key above. The `Published release verification` job checks it after
+publishing. Anyone can verify a downloaded ZIP with the GitHub CLI (2.49 or
+later):
+
+```bash
+gh attestation verify ai-site-connector-vX.Y.Z.zip \
+  --repo tyhallcsu/ai-site-connector \
+  --signer-workflow tyhallcsu/ai-site-connector/.github/workflows/release-zip.yml \
+  --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
+gh attestation verify ai-site-connector-wporg-vX.Y.Z.zip \
+  --repo tyhallcsu/ai-site-connector \
+  --signer-workflow tyhallcsu/ai-site-connector/.github/workflows/release-zip.yml \
+  --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
+```
+
+A pass proves the bytes were built by `release-zip.yml` in this repository
+from tag `vX.Y.Z` on a GitHub-hosted runner. Add `--format json` to see the
+source commit. Releases before the first one built with this step have no
+attestation; verify those with the `.sha256` only. Without the GitHub CLI,
+fetch the bundle from
+`https://api.github.com/repos/tyhallcsu/ai-site-connector/attestations/sha256:<digest>`
+and check it with `cosign verify-blob-attestation` or the Sigstore tools.
+
 ## 3. Verify the published release
 
 ```bash
@@ -107,12 +135,15 @@ gh run watch -R tyhallcsu/ai-site-connector $(gh run list -R tyhallcsu/ai-site-c
 gh release view vX.Y.Z -R tyhallcsu/ai-site-connector --json isPrerelease,isDraft,assets
 gh release download vX.Y.Z -R tyhallcsu/ai-site-connector -D /tmp/asc-vX.Y.Z
 cd /tmp/asc-vX.Y.Z && shasum -a 256 -c ai-site-connector-vX.Y.Z.zip.sha256 ai-site-connector-wporg-vX.Y.Z.zip.sha256
+gh attestation verify ai-site-connector-vX.Y.Z.zip --repo tyhallcsu/ai-site-connector --source-ref refs/tags/vX.Y.Z
+gh attestation verify ai-site-connector-wporg-vX.Y.Z.zip --repo tyhallcsu/ai-site-connector --source-ref refs/tags/vX.Y.Z
 unzip -p ai-site-connector-vX.Y.Z.zip ai-site-connector/ai-site-connector.php | grep -E 'Version:|AI_SITE_CONNECTOR_VERSION'
 ```
 
 - [ ] Status (stable / prerelease) is as intended; exactly two ZIPs (release
       and `-wporg-`), each with its checksum.
 - [ ] Each downloaded ZIP matches its checksum and embeds `X.Y.Z`.
+- [ ] Each ZIP passes `gh attestation verify` (build provenance, R5UX-18).
 - [ ] Rebuilding the tag gives the same bytes. Builds are reproducible
       since 0.13.0, so this check must match:
       `mkdir /tmp/asc-src && git archive vX.Y.Z | tar -x -C /tmp/asc-src && /tmp/asc-src/bin/build-release-zip.sh`,

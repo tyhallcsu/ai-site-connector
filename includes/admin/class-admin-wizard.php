@@ -15,6 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class AI_Site_Connector_Admin_Wizard {
 
+	/** Form_State key of the Create AI user form. */
+	const FORM_KEY = 'wizard';
+
 	public static function handle_create_user() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -26,6 +29,16 @@ class AI_Site_Connector_Admin_Wizard {
 		$role     = isset( $_POST['ai_role'] ) ? sanitize_key( wp_unslash( $_POST['ai_role'] ) ) : AI_SITE_CONNECTOR_OPERATOR_ROLE;
 		$display  = isset( $_POST['ai_display'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_display'] ) ) : 'AI Agent';
 		$confirm  = isset( $_POST['ai_admin_confirm'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['ai_admin_confirm'] ) ) ) : '';
+		// R5UX-11: the form gets these back if the submission is refused.
+		// The raw email is kept (sanitize_email() empties an invalid one) so
+		// the admin can fix a typo; the Administrator confirmation phrase is
+		// never kept and has to be typed again.
+		$input = array(
+			'username' => $username,
+			'email'    => isset( $_POST['ai_email'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_email'] ) ) : '',
+			'role'     => $role,
+			'display'  => $display,
+		);
 
 		if ( 'administrator' === $role && AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE !== $confirm ) {
 			AI_Site_Connector_Admin_Page::flash_public(
@@ -42,6 +55,7 @@ class AI_Site_Connector_Admin_Wizard {
 					'message' => sprintf( 'Refused to create AI user with Administrator role for username "%s" — typed confirmation missing or wrong.', $username ),
 				)
 			);
+			AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
 		}
 
@@ -54,6 +68,7 @@ class AI_Site_Connector_Admin_Wizard {
 			)
 		);
 		if ( is_wp_error( $result ) ) {
+			AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
 			AI_Site_Connector_Admin_Page::flash_public( $result->get_error_message(), 'error' );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
 		}
@@ -68,10 +83,33 @@ class AI_Site_Connector_Admin_Wizard {
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials', array( 'ai_user' => (int) $result ) );
 	}
 
+	/**
+	 * Take the input a refused Create AI user submission left behind,
+	 * shaped for the form (R5UX-11).
+	 *
+	 * @return array{username: string, email: string, role: string, display: string}|null Null when there is none.
+	 */
+	public static function take_wizard_input() {
+		$state = AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
+		if ( ! $state ) {
+			return null;
+		}
+		$out = array();
+		foreach ( array( 'username', 'email', 'role', 'display' ) as $field ) {
+			$out[ $field ] = isset( $state[ $field ] ) && is_scalar( $state[ $field ] ) ? (string) $state[ $field ] : '';
+		}
+		return $out;
+	}
+
 	public static function render_wizard() {
 		$roles         = AI_Site_Connector_User_Manager::allowed_roles();
 		$suggested     = AI_Site_Connector_User_Manager::suggest_username( 'ai-agent' );
 		$email_example = AI_Site_Connector_User_Manager::suggest_email( $suggested, (string) get_option( 'admin_email', '' ) );
+		// Input of a refused submission, refilled below (R5UX-11).
+		$kept          = self::take_wizard_input();
+		$username      = $kept && '' !== $kept['username'] ? $kept['username'] : $suggested;
+		$display       = $kept ? $kept['display'] : 'AI Agent';
+		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : AI_SITE_CONNECTOR_OPERATOR_ROLE;
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
@@ -82,12 +120,12 @@ class AI_Site_Connector_Admin_Wizard {
 				<table class="form-table">
 					<tr><th><label for="ai_username"><?php esc_html_e( 'Username', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $suggested ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help" />
+							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $username ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help" />
 							<p class="description" id="ai_username_help"><?php esc_html_e( 'Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" />
+							<input type="email" id="ai_email" name="ai_email" value="<?php echo esc_attr( $kept ? $kept['email'] : '' ); ?>" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" />
 							<p class="description" id="ai_email_help">
 								<?php esc_html_e( 'Required: WordPress gives every user a unique email. It receives the expiry reminders for this user\'s Application Passwords and any password-reset email, so use an inbox you read.', 'ai-site-connector' ); ?>
 								<?php if ( '' !== $email_example ) : ?>
@@ -99,12 +137,12 @@ class AI_Site_Connector_Admin_Wizard {
 							</p>
 						</td></tr>
 					<tr><th><label for="ai_display"><?php esc_html_e( 'Display name', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" /></td></tr>
+						<td><input type="text" id="ai_display" name="ai_display" value="<?php echo esc_attr( $display ); ?>" class="regular-text" /></td></tr>
 					<tr><th><label for="ai_role"><?php esc_html_e( 'Role', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<select id="ai_role" name="ai_role" data-asc-role>
 								<?php foreach ( $roles as $slug => $label ) : ?>
-									<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $slug, AI_SITE_CONNECTOR_OPERATOR_ROLE ); ?>><?php echo esc_html( $label ); ?></option>
+									<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $slug, $role_selected ); ?>><?php echo esc_html( $label ); ?></option>
 								<?php endforeach; ?>
 							</select>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>

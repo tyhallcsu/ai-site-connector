@@ -200,16 +200,33 @@ class AdminFormStateTest extends TestCase {
 		);
 	}
 
+	/**
+	 * A create_user() refusal (here an invalid email) keeps the input,
+	 * with the email exactly as typed so the admin can correct it.
+	 */
 	public function test_invalid_email_is_kept_as_typed(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-user-manager.php';
 		$this->expect_admin_post( 'ai_site_connector_create_user' );
+		WP_Mock::userFunction( 'wp_parse_args' )->andReturnUsing(
+			static function ( $args, $defaults ) {
+				return array_merge( $defaults, $args );
+			}
+		);
+		WP_Mock::userFunction( 'is_email' )->andReturn( false );
 		$_POST = array(
 			'ai_username' => 'ai-agent-3',
 			'ai_email'    => 'agent-at-example.test',
-			'ai_role'     => 'administrator',
+			'ai_role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
 		);
 		$this->run_handler( array( 'AI_Site_Connector_Admin_Wizard', 'handle_create_user' ) );
+
+		$flash = $this->transients['ai_site_connector_flash_7'];
+		$this->assertSame( 'error', $flash['type'] );
+		$this->assertSame( 'A valid email address is required.', $flash['msg'] );
 		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
+		$this->assertSame( 'ai-agent-3', $kept['username'] );
 		$this->assertSame( 'agent-at-example.test', $kept['email'] );
+		$this->assertSame( AI_SITE_CONNECTOR_OPERATOR_ROLE, $kept['role'] );
 		$this->assertSame( 'AI Agent', $kept['display'] );
 	}
 

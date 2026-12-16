@@ -31,11 +31,11 @@ asc_it(
 		asc_assert( false !== strpos( $html, 'name="ai_app_name" value="Kept &lt;name&gt;"' ), 'app name not refilled (or not escaped)' );
 		asc_assert( false !== strpos( $html, 'name="ai_expires_at" value="2099-01-02T03:04"' ), 'expiry not refilled' );
 		asc_assert( 1 === preg_match( "#<textarea id=\"ai_ip_allowlist\"[^>]*>192\\.0\\.2\\.0/24\nnot-a-cidr</textarea>#", $html ), 'IP allowlist not refilled' );
-		asc_assert( false !== strpos( $html, 'value="GET:/wp/v2/posts" checked=\'checked\'' ), 'scope checkbox not re-checked' );
+		asc_assert( 1 === preg_match( '#value="GET:/wp/v2/posts"\s+checked=\'checked\'#', $html ), 'scope checkbox not re-checked' );
 		asc_assert( 1 === substr_count( $html, "name=\"ai_scopes[]\" value=\"GET:/wp/v2/pages\" />" ), 'unchosen scope must stay unchecked' );
 		asc_assert( 1 === preg_match( '#<select id="ai_user_id".*?<option value="' . $user . '"\s+selected#s', $html ), 'user not reselected' );
 		asc_assert( false === strpos( $again, 'not-a-cidr' ), 'kept input must show only once' );
-		asc_assert( false === strpos( $again, 'value="GET:/wp/v2/posts" checked' ), 'scope still checked on the second render' );
+		asc_assert( 0 === preg_match( '#value="GET:/wp/v2/posts"\s+checked#', $again ), 'scope still checked on the second render' );
 	}
 );
 

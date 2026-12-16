@@ -278,6 +278,11 @@
                 "seo_social_image": {
                     "type": "boolean",
                     "default": false
+                },
+                "idempotency_key": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": "Retry-safe key (e.g. a UUID); also accepted as the Idempotency-Key header. A repeat with the same key and arguments within a day returns the first result."
                 }
             }
         },

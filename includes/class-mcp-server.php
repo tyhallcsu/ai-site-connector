@@ -428,7 +428,7 @@ class AI_Site_Connector_MCP_Server {
 			}
 		}
 		$lines[] = 'Safe edit flow: read with wp_get_post (content.raw keeps block markup); preview with wp_update_content, whose dry_run defaults to true and returns a diff; apply by repeating the same call with dry_run=false, which returns a snapshot_id; undo with wp_rollback_content. Prefer wp_update_content to the legacy wp_update_post. Look up term ids with wp_list_terms rather than guessing.';
-		$lines[] = 'Writes that create something (wp_create_post, wp_upload_media) accept an idempotency_key: send a fresh UUID per intended write and reuse it when retrying a timed-out call, so the retry cannot create a duplicate.';
+		$lines[] = 'Writes that create something (wp_create_post, wp_upload_media, wp_upload_media_inline) accept an idempotency_key: send a fresh UUID per intended write and reuse it when retrying a timed-out call, so the retry cannot create a duplicate.';
 		$lines[] = 'Errors come back as isError results with status, code, message and, when known, data naming the field that failed.';
 		return implode( "\n", $lines );
 	}

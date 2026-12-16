@@ -16,8 +16,9 @@
  * - Only successful results are stored; a failed run can be retried with
  *   the same key.
  *
- * Shared by REST (POST /media/sideload, Idempotency-Key header or
- * idempotency_key parameter) and MCP (wp_create_post, wp_upload_media).
+ * Shared by REST (POST /media/sideload and /media/upload, Idempotency-Key
+ * header or idempotency_key parameter) and MCP (wp_create_post,
+ * wp_upload_media, wp_upload_media_inline).
  *
  * @package AI_Site_Connector
  */

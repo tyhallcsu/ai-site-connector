@@ -300,3 +300,27 @@ asc_it(
 		asc_assert( $saw, 'no tool needs write_content' );
 	}
 );
+
+asc_it(
+	'mcp protocol: text blocks are compact JSON and wp_get_post honours fields and compact (R5API-13, R5API-14)',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'Lean', 'post_content' => '<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph -->', 'post_author' => get_current_user_id() ) );
+		try {
+			$full = asc_it_mcp( 'tools/call', array( 'name' => 'wp_get_post', 'arguments' => (object) array( 'id' => $post ) ) );
+			$text = $full['result']['content'][0]['text'];
+			asc_assert( false === strpos( $text, "\n" ), 'text block is pretty-printed' );
+			asc_assert_same( json_decode( $text, true ), $full['result']['structuredContent'], 'structuredContent still matches the text' );
+
+			$lean = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post, 'fields' => array( 'id', 'content' ) ) );
+			asc_assert( ! $lean['is_error'], 'fields: ' . wp_json_encode( $lean['data'] ) );
+			asc_assert_same( array( 'id', 'content' ), array_keys( $lean['data'] ), 'only the requested fields' );
+			asc_assert( isset( $lean['data']['content']['raw'] ), 'edit context kept with fields' );
+
+			$compact = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post, 'fields' => array( 'id', 'title', 'content' ), 'compact' => true ) );
+			asc_assert_same( 'Lean', $compact['data']['title'], 'compact title is the raw string' );
+			asc_assert_same( '<!-- wp:paragraph --><p>Body</p><!-- /wp:paragraph -->', $compact['data']['content'], 'compact content is the raw markup' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);

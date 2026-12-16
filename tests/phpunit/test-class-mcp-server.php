@@ -241,6 +241,37 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( array( 'value' => 'id,title' ), $text['structuredContent'] );
 	}
 
+	public function test_tool_result_text_is_compact_json(): void {
+		$payload = array( 'items' => array( array( 'id' => 1, 'title' => 'A/B' ) ), 'n' => 2 );
+		$object  = \AI_Site_Connector_MCP_Server::tool_result( $payload );
+		$this->assertSame( '{"items":[{"id":1,"title":"A/B"}],"n":2}', $object['content'][0]['text'] );
+		$paged = \AI_Site_Connector_MCP_Server::tool_result( new \AI_Site_Connector_MCP_Paged_Result( array( array( 'id' => 1 ) ), array( 'total' => 1 ) ) );
+		$this->assertSame( '[{"id":1}]', $paged['content'][0]['text'] );
+		$this->assertSame( $payload, $object['structuredContent'], 'structuredContent stays the canonical payload' );
+	}
+
+	public function test_compact_item_prefers_raw_then_rendered(): void {
+		$item = array(
+			'id'      => 5,
+			'title'   => array( 'raw' => 'T', 'rendered' => '<b>T</b>' ),
+			'content' => array( 'raw' => '<!-- wp:p -->x', 'rendered' => '<p>x</p>', 'protected' => false ),
+			'excerpt' => array( 'rendered' => '<p>e</p>' ),
+			'meta'    => array( 'k' => 'v' ),
+		);
+		$this->assertSame(
+			array( 'id' => 5, 'title' => 'T', 'content' => '<!-- wp:p -->x', 'excerpt' => '<p>e</p>', 'meta' => array( 'k' => 'v' ) ),
+			\AI_Site_Connector_MCP_Server::compact_item( $item )
+		);
+	}
+
+	public function test_get_post_schema_offers_fields_and_compact(): void {
+		$props = $this->tools()['wp_get_post']['inputSchema']['properties'];
+		$this->assertSame( 'array', $props['fields']['type'] );
+		$this->assertSame( 'boolean', $props['compact']['type'] );
+		$this->assertSame( array(), $this->errors( 'wp_get_post', array( 'id' => 1, 'fields' => array( 'id', 'content' ), 'compact' => true ) ) );
+		$this->assertNotEmpty( $this->errors( 'wp_get_post', array( 'id' => 1, 'fields' => 'content' ) ) );
+	}
+
 	public function test_every_tool_declares_an_object_output_schema(): void {
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertArrayHasKey( 'outputSchema', $tool, $name );

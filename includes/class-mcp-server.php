@@ -745,12 +745,22 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_get_post',
 				'title'        => 'Get post',
-				'description'  => 'Fetch a single post by ID. Required: id. Optional: post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). Uses the edit context when you can edit the post, so title/content/excerpt include raw (block markup and shortcodes intact) next to rendered; edit the raw value with wp_update_content.',
+				'description'  => 'Fetch a single post by ID. Required: id. Optional: post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected), fields (top-level REST fields to return, e.g. ["id","content","meta"]; core skips preparing the rest), compact (true: title/content/excerpt/guid become one string each, the raw value when you can edit the post, else the rendered one, instead of a {raw, rendered} object; far fewer tokens on long pages). Uses the edit context when you can edit the post, so title/content/excerpt include raw (block markup and shortcodes intact) next to rendered; edit the raw value with wp_update_content.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
 						'id'        => array( 'type' => 'integer', 'minimum' => 1 ),
 						'post_type' => array( 'type' => 'string' ),
+						'fields'    => array(
+							'type'        => 'array',
+							'items'       => array( 'type' => 'string' ),
+							'maxItems'    => 30,
+							'description' => 'Top-level REST fields to keep, e.g. ["id","modified_gmt","content"].',
+						),
+						'compact'   => array(
+							'type'        => 'boolean',
+							'description' => 'Collapse {raw, rendered} objects to one string (raw when available).',
+						),
 					),
 					'required'   => array( 'id' ),
 				),
@@ -1125,7 +1135,7 @@ class AI_Site_Connector_MCP_Server {
 						array(
 							'uri'      => $uri,
 							'mimeType' => 'application/json',
-							'text'     => (string) wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
+							'text'     => (string) wp_json_encode( $data, JSON_UNESCAPED_SLASHES ),
 						),
 					),
 				)
@@ -1199,7 +1209,7 @@ class AI_Site_Connector_MCP_Server {
 						'content' => array(
 							array(
 								'type' => 'text',
-								'text' => (string) wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
+								'text' => (string) wp_json_encode( $payload, JSON_UNESCAPED_SLASHES ),
 							),
 						),
 						// An object, so it also satisfies every tool's outputSchema.
@@ -1334,7 +1344,8 @@ class AI_Site_Connector_MCP_Server {
 
 	/**
 	 * MCP tools/call result: the JSON text block (unchanged for older
-	 * clients) plus structuredContent, which always matches the tool's
+	 * clients; compact, not pretty-printed, to save tokens, R5API-13) plus
+	 * structuredContent, which always matches the tool's
 	 * outputSchema (an object; lists are wrapped as {items}). Error results
 	 * carry their {status, code, message} payload the same way.
 	 *
@@ -1349,7 +1360,7 @@ class AI_Site_Connector_MCP_Server {
 				'content'           => array(
 					array(
 						'type' => 'text',
-						'text' => (string) wp_json_encode( $content->items, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ),
+						'text' => (string) wp_json_encode( $content->items, JSON_UNESCAPED_SLASHES ),
 					),
 					array(
 						'type' => 'text',
@@ -1360,7 +1371,7 @@ class AI_Site_Connector_MCP_Server {
 				'isError'           => false,
 			);
 		}
-		$text = is_string( $content ) ? $content : (string) wp_json_encode( $content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+		$text = is_string( $content ) ? $content : (string) wp_json_encode( $content, JSON_UNESCAPED_SLASHES );
 		return array(
 			'content'           => array(
 				array(
@@ -1448,7 +1459,11 @@ class AI_Site_Connector_MCP_Server {
 				if ( $id <= 0 ) {
 					throw self::invalid_arguments( array( 'id must be a positive integer' ) );
 				}
-				return self::get_post( self::post_type_route( $pt ) . '/' . $id );
+				return self::get_post(
+					self::post_type_route( $pt ) . '/' . $id,
+					self::list_fields( array( 'fields' => isset( $args['fields'] ) ? $args['fields'] : null ) ),
+					! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true )
+				);
 			case 'wp_create_post':
 				self::require_write_content();
 				$pt    = isset( $args['post_type'] ) ? sanitize_key( $args['post_type'] ) : 'post';
@@ -2016,17 +2031,59 @@ class AI_Site_Connector_MCP_Server {
 	 * round-trip them through wp_update_content. Callers who may read but
 	 * not edit the post get the view context, as before.
 	 *
-	 * @param string $path Item route, e.g. /wp/v2/posts/5.
+	 * With $fields only those top-level fields are prepared (_fields) and
+	 * returned; with $compact {raw, rendered} objects collapse to one
+	 * string (R5API-14).
+	 *
+	 * @param string   $path    Item route, e.g. /wp/v2/posts/5.
+	 * @param string[] $fields  Top-level fields to keep (empty: all).
+	 * @param bool     $compact Collapse {raw, rendered} objects.
 	 * @return mixed
 	 */
-	private static function get_post( $path ) {
+	private static function get_post( $path, array $fields = array(), $compact = false ) {
+		$query = array( 'context' => 'edit' );
+		if ( $fields ) {
+			$query['_fields'] = implode( ',', $fields );
+		}
 		$req = new WP_REST_Request( 'GET', $path );
-		$req->set_query_params( array( 'context' => 'edit' ) );
+		$req->set_query_params( $query );
 		$resp = rest_do_request( $req );
 		if ( 'rest_forbidden_context' === self::error_code( $resp ) ) {
-			$resp = rest_do_request( new WP_REST_Request( 'GET', $path ) );
+			unset( $query['context'] );
+			$req = new WP_REST_Request( 'GET', $path );
+			$req->set_query_params( $query );
+			$resp = rest_do_request( $req );
 		}
-		return self::checked_data( $resp );
+		$data = self::checked_data( $resp );
+		if ( ! is_array( $data ) ) {
+			return $data;
+		}
+		if ( $fields ) {
+			$rows = self::project_items( array( $data ), $fields, false );
+			$data = isset( $rows[0] ) ? $rows[0] : array();
+		}
+		return $compact ? self::compact_item( $data ) : $data;
+	}
+
+	/**
+	 * Collapse every {raw, rendered} field of one REST item to a single
+	 * string: raw when present (edit context), else rendered (R5API-14).
+	 *
+	 * @param array $item REST item.
+	 * @return array
+	 */
+	public static function compact_item( array $item ) {
+		foreach ( $item as $key => $value ) {
+			if ( ! is_array( $value ) ) {
+				continue;
+			}
+			if ( array_key_exists( 'raw', $value ) && is_string( $value['raw'] ) ) {
+				$item[ $key ] = $value['raw'];
+			} elseif ( array_key_exists( 'rendered', $value ) && is_string( $value['rendered'] ) ) {
+				$item[ $key ] = $value['rendered'];
+			}
+		}
+		return $item;
 	}
 
 	/**

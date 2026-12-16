@@ -390,3 +390,45 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp site structure: wp_list_revisions pages older revisions with a stable before_id cursor (R5API-07)',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'Paged rev', 'post_content' => 'v0', 'post_author' => get_current_user_id() ) );
+		try {
+			if ( ! wp_revisions_enabled( get_post( $post ) ) ) {
+				return;
+			}
+			for ( $i = 1; $i <= 5; $i++ ) {
+				wp_update_post( array( 'ID' => $post, 'post_content' => 'v' . $i ) );
+			}
+			$all = wp_get_post_revisions( $post, array( 'fields' => 'ids' ) );
+			$res = asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post, 'per_page' => 2 ) );
+			asc_assert( ! $res['is_error'], 'page 1: ' . wp_json_encode( $res['data'] ) );
+			asc_assert_same( count( $all ), $res['data']['total'], 'COUNT total matches core' );
+			asc_assert_same( 2, count( $res['data']['revisions'] ), 'page 1 size' );
+			asc_assert_same( true, $res['data']['has_more'], 'page 1 has_more' );
+			$seen   = array_column( $res['data']['revisions'], 'id' );
+			$cursor = $res['data']['next_before_id'];
+			asc_assert_same( end( $seen ), $cursor, 'cursor is the last id on the page' );
+
+			// A new revision after page 1 must not shift the next page.
+			wp_update_post( array( 'ID' => $post, 'post_content' => 'v6' ) );
+			$guard = 0;
+			while ( null !== $cursor && $guard++ < 10 ) {
+				$next = asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post, 'per_page' => 2, 'before_id' => $cursor ) );
+				asc_assert( ! $next['is_error'], 'next page: ' . wp_json_encode( $next['data'] ) );
+				$ids = array_column( $next['data']['revisions'], 'id' );
+				asc_assert_same( array(), array_values( array_intersect( $seen, $ids ) ), 'a revision repeated across pages' );
+				$seen   = array_merge( $seen, $ids );
+				$cursor = $next['data']['next_before_id'];
+			}
+			asc_assert_same( array_map( 'intval', array_values( $all ) ), $seen, 'every revision reached exactly once, newest first' );
+
+			$bad = asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post, 'before_id' => $post ) );
+			asc_assert( $bad['is_error'] && 400 === $bad['data']['status'], 'cursor that is not a revision of the post is a 400' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);

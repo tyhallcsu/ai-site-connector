@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: v0.18.0 released",
-  "updated": "2026-12-11 11:54 MST",
-  "state": "Round 7: 10 starred round-5 findings in 6 lanes (ratelimit, network, preset, audit, a11y, api). v0.18.0 released.",
+  "headline": "AI Site Connector: v0.19.0 released",
+  "updated": "2026-12-15 17:11 MST",
+  "state": "Round 7 complete: 10 starred round-5 findings merged (#269-#275). v0.19.0 released (tag on 44e1946; release run 49676193876; ZIP 560,516 B, wporg 470,062 B; checksums OK). Round 8 candidates proposed; Tyler picks.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -301,7 +301,7 @@
       "value": 4,
       "evidence": "includes/class-rate-limiter.php:164 (returns early outside the plugin namespace)",
       "why": "An AI Application Password can hit core REST (up to 25 sub-requests per /batch/v1 call) with no limit, while plugin routes allow 120/min. Apply the bucket when is_ai_credential() is true.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 11,
       "score": 34,
@@ -317,7 +317,7 @@
       "value": 4,
       "evidence": "includes/class-network.php:6-11 (same credential works on every member site); includes/class-permissions.php:588-658 checks expiry/scope/IP but not blog_id",
       "why": "A credential minted by site A's admin silently works on site B (and on all sites for a super admin) without site B's operator ever approving it.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 12,
       "score": 34,
@@ -333,7 +333,7 @@
       "value": 4,
       "evidence": "includes/admin/class-admin-app-passwords.php:133-140 copies dispatched_scopes() at save time; no refresh path exists (no matches for refresh/preset in admin or CLI)",
       "why": "After an upgrade adds tools (e.g. wp_list_menus routes) or a new CPT is registered, preset passwords get scope_off refusals with no warning. Store a preset marker and version, flag drift on Credentials/Overview, and offer a reviewed diff refresh plus `wp ai-connector` support.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 13,
       "score": 34,
@@ -349,7 +349,7 @@
       "value": 4,
       "evidence": "includes/class-audit-log.php:617 recent(500) and the clamp at :512; button 'Download filtered rows as CSV' at includes/admin/class-admin-audit.php:475",
       "why": "Compliance exports look complete but drop every row past 500; stream in batches or warn and offer paging.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 14,
       "score": 34,
@@ -365,7 +365,7 @@
       "value": 4,
       "evidence": "tests/a11y/admin-a11y.mjs:30-32 default tabs exclude them because of loopback deadlock on the single-threaded php -S",
       "why": "The 4 most-visited tabs have no a11y regression gate; stub pre_http_request in a test mu-plugin or set PHP_CLI_SERVER_WORKERS.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 15,
       "score": 34,
@@ -381,7 +381,7 @@
       "value": 4,
       "evidence": "tests/admin-snapshots/html/notice-pack.html etc. exist, but admin-a11y.mjs:49-56 only visits clean tab URLs",
       "why": "The ARIA tablist and live regions shown right after a password is minted are the most complex markup on the page and are never checked.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 16,
       "score": 34,
@@ -413,7 +413,7 @@
       "value": 4,
       "evidence": "grep request_id/X-Request-Id in includes/ returns nothing; audit rows and REST/MCP errors can't be tied to a specific agent call",
       "why": "Debugging 'the agent said it failed' needs an ID the agent can quote that matches an audit row.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 18,
       "score": 34,
@@ -429,7 +429,7 @@
       "value": 3,
       "evidence": "includes/mcp/class-mcp-read-tools.php:607-616 get_comments without update_comment_post_cache; comment_row :633 get_the_title and :642 get_comment_link (get_page_of_comment COUNT query per comment when page_comments is on)",
       "why": "A 100-row moderation page can run 200+ queries on busy sites. Prime the post cache and skip the paged link (or use the comment permalink only).",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 19,
       "score": 33,
@@ -461,7 +461,7 @@
       "value": 3,
       "evidence": "includes/class-network.php:62 get_sites fields=ids then row() :162-174 get_site, get_blog_details, get_home_url, get_rest_url x2, get_blog_option per site",
       "why": "A 100-site page (MAX_LIMIT) does hundreds of blog switches and option queries. Fetch WP_Site objects with update_site_cache and build URLs without switching.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 21,
       "score": 33,
@@ -493,7 +493,7 @@
       "value": 3,
       "evidence": "includes/class-wp-cli.php:89,163,532,586,650,684,757,791,878,978 WP_CLI::error($e->get_error_message()) drops code/canonical_code/data.param",
       "why": "Scripts can't branch on errors the way REST and MCP clients can (QAL-09). With json format, emit {code, canonical_code, message, data} and exit 1.",
-      "status": "running",
+      "status": "done",
       "round": 5,
       "rank": 23,
       "score": 33,
@@ -7296,109 +7296,221 @@
       "area": "Security",
       "lane": "asc7-ratelimit",
       "title": "Rate limits skip AI credentials on core /wp/v2 and /batch/v1 routes",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 269
     },
     {
       "id": "R5SEC-05",
       "area": "Security",
       "lane": "asc7-network",
       "title": "Per-credential site allowlist for network-wide Application Passwords",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 271
     },
     {
       "id": "R5API-08",
       "area": "MCP / API",
       "lane": "asc7-network",
       "title": "wp_network_sites: switch_to_blog several times per row, no cache priming",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 271
     },
     {
       "id": "R5SEC-06",
       "area": "Security",
       "lane": "asc7-preset",
       "title": "Detect and refresh stale 'MCP (all tools)' preset scopes",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 251,
+      "note": "#251 already covered it (no change needed)"
     },
     {
       "id": "R5UX-02",
       "area": "Admin UI",
       "lane": "asc7-audit",
       "title": "Audit CSV export silently truncates to 500 rows",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 272
     },
     {
       "id": "R5UX-10",
       "area": "Admin UI",
       "lane": "asc7-audit",
       "title": "Add a request correlation ID: response header plus audit row column",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 272
     },
     {
       "id": "R5UX-04",
       "area": "Admin UI",
       "lane": "asc7-a11y",
       "title": "axe gate skips the overview, connection, diagnostics and onboarding tabs",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 274
     },
     {
       "id": "R5UX-05",
       "area": "Admin UI",
       "lane": "asc7-a11y",
       "title": "axe never checks post-action states (connection pack tabs, preflight, notices)",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 274
     },
     {
       "id": "R5API-06",
       "area": "MCP / API",
       "lane": "asc7-api",
       "title": "wp_list_comments: N+1 post loads and per-row comment-page queries",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 270
     },
     {
       "id": "R5API-12",
       "area": "MCP / API",
       "lane": "asc7-api",
       "title": "WP-CLI --format=json errors are plain text with no code",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 7
+      "round": 7,
+      "pr": 270
     },
     {
       "id": "R7-11",
       "area": "Release",
-      "lane": "-",
+      "lane": "",
       "title": "Upgrade smoke v0.17.0 -> v0.18.0 (runtime + zip-upgrade)",
-      "status": "queued",
-      "star": false,
-      "round": 7
+      "status": "proposed",
+      "star": true,
+      "round": 8
     },
     {
       "id": "R7-12",
       "area": "Release",
       "lane": "-",
-      "title": "v0.19.0 release after round 7 (tag needs Tyler yes)",
-      "status": "queued",
+      "title": "v0.19.0 released (#275, tag v0.19.0 on 44e1946; ZIPs + sha256 verified)",
+      "status": "merged",
       "star": false,
-      "round": 7
+      "round": 7,
+      "pr": 275
+    },
+    {
+      "id": "HOTFIX-APT",
+      "area": "CI / QA",
+      "lane": "-",
+      "title": "Remove Microsoft apt source before apt-get update",
+      "status": "merged",
+      "star": false,
+      "round": 7,
+      "pr": 273
+    },
+    {
+      "id": "R5SEC-07",
+      "area": "Security",
+      "lane": "",
+      "title": "Abilities API publishes destructive tools to the WP MCP adapter by default",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5UX-09",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Webhook card shows no delivery health (queue depth, last success or failure)",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5API-07",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "wp_list_revisions loads every revision id and cannot page older ones",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5API-10",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "Inline base64 upload has no idempotency_key",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5API-13",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "MCP tool results pretty-printed and duplicated in structuredContent",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5API-14",
+      "area": "MCP / API",
+      "lane": "",
+      "title": "wp_get_post has no fields/compact option; always edit-context full post",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5SEC-23",
+      "area": "Security",
+      "lane": "",
+      "title": "Tests: MCP preset and core proxies refuse non-public post types",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5UX-06",
+      "area": "CI / QA",
+      "lane": "",
+      "title": "a11y CI job is non-reproducible and unbounded",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5UX-18",
+      "area": "Release",
+      "lane": "",
+      "title": "Add GitHub build-provenance attestation to release ZIPs",
+      "status": "proposed",
+      "star": true,
+      "round": 8
+    },
+    {
+      "id": "R5UX-11",
+      "area": "Admin UI",
+      "lane": "",
+      "title": "Wizard and Generate forms lose all input after a validation error",
+      "status": "proposed",
+      "star": true,
+      "round": 8
     }
   ],
-  "version": "0.18.0"
+  "version": "0.19.0"
 }

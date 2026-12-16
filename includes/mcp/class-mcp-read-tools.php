@@ -80,12 +80,17 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_revisions',
 				'title'        => 'List post revisions',
-				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page (1-50, default 10), include_content (adds each revision\'s raw title, excerpt and content; large). Needs permission to edit the post. Read-only; restore with wp_update_content.',
+				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page (1-50, default 10), cursor (keyset cursor: pass next_cursor from the previous page to get the next older page; stable while revisions are added or an autosave is updated), include_content (adds each revision\'s raw title, excerpt and content; large). Also returns total, has_more and next_cursor (null on the last page). Needs permission to edit the post. Read-only; restore with wp_update_content.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
 						'post_id'         => $post_id,
 						'per_page'        => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+						'cursor'          => array(
+							'type'        => 'string',
+							'maxLength'   => 64,
+							'description' => 'Opaque keyset cursor: next_cursor of the previous page. Only revisions after it (older) are returned.',
+						),
 						'include_content' => array( 'type' => 'boolean' ),
 					),
 					'required'             => array( 'post_id' ),
@@ -396,33 +401,110 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$post     = self::editable_post( (int) $args['post_id'], '/revisions' );
 		$per_page = isset( $args['per_page'] ) ? max( 1, min( 50, (int) $args['per_page'] ) ) : 10;
 		$with     = ! empty( $args['include_content'] ) && in_array( $args['include_content'], array( true, 'true', '1', 1 ), true );
-		$all_ids  = wp_get_post_revisions(
-			$post->ID,
-			array(
-				'fields'      => 'ids',
-				'numberposts' => -1,
-			)
-		);
-		// One extra revision, so the oldest one on this page can be compared too.
-		$revisions = array_values(
-			wp_get_post_revisions(
-				$post->ID,
-				array(
-					'posts_per_page' => $per_page + 1,
-					'order'          => 'DESC',
-					'orderby'        => 'date ID',
-				)
-			)
-		);
-		$total     = count( $all_ids );
+		$enabled  = (bool) wp_revisions_enabled( $post );
+		$cursor   = null;
+		if ( isset( $args['cursor'] ) && '' !== (string) $args['cursor'] ) {
+			$cursor = self::parse_revision_cursor( (string) $args['cursor'] );
+			if ( null === $cursor ) {
+				throw self::error( 400, 'rest_invalid_param', 'cursor is not a next_cursor value from wp_list_revisions.' );
+			}
+		}
+		$total     = 0;
+		$revisions = array();
+		// Matches wp_get_post_revisions(): nothing when revisions are off.
+		if ( $enabled ) {
+			$total = self::revision_count( (int) $post->ID );
+			// One extra revision, so the oldest one on this page can be
+			// compared too and has_more is known without another query.
+			$ids = self::revision_page_ids( (int) $post->ID, $per_page + 1, $cursor ? $cursor[0] : '', $cursor ? $cursor[1] : 0 );
+			if ( $ids && function_exists( '_prime_post_caches' ) ) {
+				_prime_post_caches( $ids, false, false );
+			}
+			foreach ( $ids as $id ) {
+				$rev = get_post( $id );
+				if ( $rev instanceof WP_Post ) {
+					$revisions[] = $rev;
+				}
+			}
+		}
+		$has_more = count( $revisions ) > $per_page;
+		$rows     = self::revision_rows( $revisions, $per_page, $with );
+		// The cursor carries the boundary's (post_date, ID) as read now, so
+		// an autosave updated in place later cannot move it.
+		$last = $has_more ? $revisions[ $per_page - 1 ] : null;
 		return array(
-			'post_id'      => (int) $post->ID,
-			'post_type'    => (string) $post->post_type,
-			'modified_gmt' => (string) $post->post_modified_gmt,
-			'enabled'      => (bool) wp_revisions_enabled( $post ),
-			'total'        => $total,
-			'revisions'    => self::revision_rows( $revisions, $per_page, $with ),
+			'post_id'        => (int) $post->ID,
+			'post_type'      => (string) $post->post_type,
+			'modified_gmt'   => (string) $post->post_modified_gmt,
+			'enabled'        => $enabled,
+			'total'          => $total,
+			'per_page'       => $per_page,
+			'has_more'       => $has_more,
+			'next_cursor'    => $last ? self::revision_cursor( $last ) : null,
+			'revisions'      => $rows,
 		);
+	}
+
+	/**
+	 * Keyset cursor for the revision after which the next page starts:
+	 * "<post_date>|<ID>".
+	 *
+	 * @param WP_Post|object $rev Revision.
+	 * @return string
+	 */
+	public static function revision_cursor( $rev ) {
+		return (string) $rev->post_date . '|' . (int) $rev->ID;
+	}
+
+	/**
+	 * Parse revision_cursor() output.
+	 *
+	 * @param string $cursor Cursor.
+	 * @return array{0: string, 1: int}|null [post_date, ID], or null when malformed.
+	 */
+	public static function parse_revision_cursor( $cursor ) {
+		if ( 1 !== preg_match( '/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\|([1-9]\d{0,19})$/', $cursor, $m ) ) {
+			return null;
+		}
+		return array( $m[1], (int) $m[2] );
+	}
+
+	/**
+	 * Number of revisions of a post: one COUNT query instead of loading
+	 * every revision id (R5API-07).
+	 *
+	 * @param int $post_id Parent post id.
+	 * @return int
+	 */
+	public static function revision_count( $post_id ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One indexed COUNT per call; a cache would go stale on every save.
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'revision' AND post_status = 'inherit'", (int) $post_id ) );
+	}
+
+	/**
+	 * Ids of one page of revisions, newest first in wp_get_post_revisions()
+	 * order (post_date DESC, ID DESC). With a cursor, only revisions after
+	 * it in that order: a keyset, so pages stay stable while new revisions
+	 * are added (R5API-07).
+	 *
+	 * @param int    $post_id     Parent post id.
+	 * @param int    $limit       Rows to fetch.
+	 * @param string $before_date Cursor revision's post_date ('' for the first page).
+	 * @param int    $before_id   Cursor revision's ID (0 for the first page).
+	 * @return int[]
+	 */
+	public static function revision_page_ids( $post_id, $limit, $before_date = '', $before_id = 0 ) {
+		global $wpdb;
+		$limit = max( 1, (int) $limit );
+		if ( $before_id > 0 ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Keyset page of ids; posts are then read through the object cache.
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'revision' AND post_status = 'inherit' AND ( post_date < %s OR ( post_date = %s AND ID < %d ) ) ORDER BY post_date DESC, ID DESC LIMIT %d", (int) $post_id, (string) $before_date, (string) $before_date, (int) $before_id, $limit ) );
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- First page of ids; posts are then read through the object cache.
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'revision' AND post_status = 'inherit' ORDER BY post_date DESC, ID DESC LIMIT %d", (int) $post_id, $limit ) );
+		}
+		return array_map( 'intval', is_array( $ids ) ? $ids : array() );
 	}
 
 	/**

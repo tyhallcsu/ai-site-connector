@@ -394,6 +394,52 @@ class MCPAsc3Test extends TestCase {
 		$this->assertSame( 'old', $last[0]['content'] );
 	}
 
+	public function test_revision_paging_uses_count_and_a_keyset_cursor(): void {
+		$GLOBALS['wpdb'] = new class() {
+			public $posts   = 'wp_posts';
+			public $queries = array();
+			public function prepare( $sql, ...$args ) {
+				foreach ( $args as $arg ) {
+					$sql = preg_replace( '/%[ds]/', is_int( $arg ) ? (string) $arg : "'" . $arg . "'", $sql, 1 );
+				}
+				return $sql;
+			}
+			public function get_var( $sql ) {
+				$this->queries[] = $sql;
+				return '1234';
+			}
+			public function get_col( $sql ) {
+				$this->queries[] = $sql;
+				return array( '9', '8' );
+			}
+		};
+		try {
+			$this->assertSame( 1234, \AI_Site_Connector_MCP_Read_Tools::revision_count( 7 ) );
+			$this->assertStringStartsWith( 'SELECT COUNT(*) FROM wp_posts WHERE post_parent = 7', $GLOBALS['wpdb']->queries[0] );
+
+			$this->assertSame( array( 9, 8 ), \AI_Site_Connector_MCP_Read_Tools::revision_page_ids( 7, 11 ) );
+			$first = $GLOBALS['wpdb']->queries[1];
+			$this->assertStringContainsString( 'ORDER BY post_date DESC, ID DESC LIMIT 11', $first );
+			$this->assertStringNotContainsString( 'ID <', $first );
+
+			\AI_Site_Connector_MCP_Read_Tools::revision_page_ids( 7, 11, '2026-01-02 03:04:05', 42 );
+			$this->assertStringContainsString( "( post_date < '2026-01-02 03:04:05' OR ( post_date = '2026-01-02 03:04:05' AND ID < 42 ) )", $GLOBALS['wpdb']->queries[2] );
+		} finally {
+			unset( $GLOBALS['wpdb'] );
+		}
+
+		$defs = \AI_Site_Connector_MCP_Server::tool_definitions();
+		$this->assertArrayHasKey( 'cursor', $defs['wp_list_revisions']['input_schema']['properties'] );
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::validate_arguments( $defs['wp_list_revisions']['input_schema'], array( 'post_id' => 1, 'cursor' => '2026-01-02 03:04:05|42' ) ) );
+
+		// The cursor keeps the boundary date it was issued with.
+		$cursor = \AI_Site_Connector_MCP_Read_Tools::revision_cursor( (object) array( 'ID' => 42, 'post_date' => '2026-01-02 03:04:05' ) );
+		$this->assertSame( array( '2026-01-02 03:04:05', 42 ), \AI_Site_Connector_MCP_Read_Tools::parse_revision_cursor( $cursor ) );
+		foreach ( array( '42', '2026-01-02|42', "2026-01-02 03:04:05|42' OR 1=1", '2026-01-02 03:04:05|0' ) as $bad ) {
+			$this->assertNull( \AI_Site_Connector_MCP_Read_Tools::parse_revision_cursor( $bad ), $bad );
+		}
+	}
+
 	public function test_paged_result_shape(): void {
 		$page = \AI_Site_Connector_MCP_Read_Tools::paged( array( array( 'id' => 1 ) ), 41, 20, 2 );
 		$this->assertSame( array( 'total' => 41, 'total_pages' => 3, 'per_page' => 20, 'page' => 2, 'has_more' => true, 'next_page' => 3 ), $page->pagination );

@@ -8,12 +8,93 @@
 namespace AISiteConnector\Tests;
 
 use PHPUnit\Framework\TestCase;
+use WP_Mock;
 
 class OpenApiTest extends TestCase {
 
 	protected function setUp(): void {
+		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-openapi.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-integrations.php';
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	/** A route registry shaped like WP_REST_Server::get_routes(). */
+	private static function routes( bool $acf ): array {
+		$routes = array(
+			'/ai-site-connector/v1/site-info' => array( array( 'methods' => array( 'GET' => true ) ) ),
+			'/wp/v2/posts'                    => array( array( 'methods' => array( 'GET' => true ) ) ),
+		);
+		if ( $acf ) {
+			$routes['/ai-site-connector/v1/integrations/acf/(?P<id>\\d+)'] = array( array( 'methods' => array( 'GET' => true ) ) );
+		}
+		return $routes;
+	}
+
+	public function test_cache_is_dropped_when_plugins_change(): void {
+		foreach ( array( 'activated_plugin', 'deactivated_plugin', 'upgrader_process_complete' ) as $hook ) {
+			WP_Mock::expectActionAdded( $hook, array( \AI_Site_Connector_OpenAPI::class, 'invalidate_cache' ) );
+		}
+		\AI_Site_Connector_OpenAPI::register_hooks();
+
+		WP_Mock::userFunction( 'delete_transient' )->once()->with( \AI_Site_Connector_OpenAPI::CACHE_TRANSIENT )->andReturn( true );
+		\AI_Site_Connector_OpenAPI::invalidate_cache();
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_fingerprint_follows_conditional_routes(): void {
+		$without = \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) );
+		$this->assertSame( $without, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) ) );
+		$this->assertNotSame( $without, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( true ) ) );
+
+		// Routes outside the plugin namespace do not churn the cache.
+		$other                  = self::routes( false );
+		$other['/wp/v2/pages']  = array( array( 'methods' => array( 'GET' => true ) ) );
+		$this->assertSame( $without, \AI_Site_Connector_OpenAPI::fingerprint( $other ) );
+
+		// A method added to an existing route does.
+		$post = self::routes( false );
+		$post['/ai-site-connector/v1/site-info'][] = array( 'methods' => array( 'POST' => true ) );
+		$this->assertNotSame( $without, \AI_Site_Connector_OpenAPI::fingerprint( $post ) );
+	}
+
+	public function test_fingerprint_follows_integration_flags(): void {
+		$before = \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) );
+		WP_Mock::onFilter( 'ai_site_connector_woocommerce_active' )->with( false )->reply( true );
+		$this->assertNotSame( $before, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) ) );
+	}
+
+	public function test_cached_spec_is_rejected_after_routes_change(): void {
+		$server = 'https://example.com/wp-json/ai-site-connector/v1';
+		$old    = \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) );
+		$cached = array(
+			'version'     => AI_SITE_CONNECTOR_VERSION,
+			'revision'    => \AI_Site_Connector_OpenAPI::SPEC_REVISION,
+			'server'      => $server,
+			'fingerprint' => $old,
+			'spec'        => array( 'openapi' => '3.0.3' ),
+		);
+		WP_Mock::userFunction( 'get_transient' )->with( \AI_Site_Connector_OpenAPI::CACHE_TRANSIENT )->andReturn( $cached );
+
+		$this->assertSame( $cached['spec'], \AI_Site_Connector_OpenAPI::cached_spec( $server, $old ) );
+		$this->assertNull( \AI_Site_Connector_OpenAPI::cached_spec( $server, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( true ) ) ) );
+	}
+
+	public function test_cache_written_before_the_fingerprint_is_rebuilt(): void {
+		$server = 'https://example.com/wp-json/ai-site-connector/v1';
+		WP_Mock::userFunction( 'get_transient' )->andReturn(
+			array(
+				'version'  => AI_SITE_CONNECTOR_VERSION,
+				'revision' => \AI_Site_Connector_OpenAPI::SPEC_REVISION,
+				'server'   => $server,
+				'spec'     => array( 'openapi' => '3.0.3' ),
+			)
+		);
+		$this->assertNull( \AI_Site_Connector_OpenAPI::cached_spec( $server, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) ) ) );
 	}
 
 	/** Operations of one route, built without a live REST server. */

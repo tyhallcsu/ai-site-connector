@@ -1,0 +1,281 @@
+<?php
+/**
+ * MCP completion/complete (R5API-29): the completions capability, prompt
+ * argument completion, wp://post/{id} id completion with read and edit
+ * filtering, the 100-value cap and -32602 for unknown refs. WordPress-backed
+ * behaviour is covered in tests/integration/test-mcp-completions.php.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class MCPCompletionsR5API29Test extends TestCase {
+
+	/** @var mixed Previous $wpdb. */
+	private $prev_wpdb;
+
+	/** @var array<int, object> Fake posts by id. */
+	private $posts = array();
+
+	/** @var int[] Post ids the current user can edit. */
+	private $editable = array();
+
+	/** @var array<string, mixed> Option overrides. */
+	private $options = array();
+
+	/** @var array Last get_posts() args. */
+	private $get_posts_args = array();
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'rest-controller', 'mcp-server' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		foreach ( array( 'prompts', 'read-tools', 'list-changed', 'completions' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-' . $file . '.php';
+		}
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		$this->prev_wpdb = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null;
+
+		WP_Mock::userFunction( 'get_option' )->andReturnUsing(
+			function ( $name, $fallback = false ) {
+				return array_key_exists( $name, $this->options ) ? $this->options[ $name ] : $fallback;
+			}
+		);
+		WP_Mock::userFunction( 'get_post_types' )->andReturn(
+			array(
+				'post'       => 'post',
+				'page'       => 'page',
+				'attachment' => 'attachment',
+				'product'    => 'product',
+			)
+		);
+		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
+			function ( $id ) {
+				return isset( $this->posts[ (int) $id ] ) ? $this->posts[ (int) $id ] : null;
+			}
+		);
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			function ( $cap, $id = 0 ) {
+				if ( 'edit_post' === $cap ) {
+					return in_array( (int) $id, $this->editable, true );
+				}
+				if ( 'read_post' === $cap ) {
+					return isset( $this->posts[ (int) $id ] );
+				}
+				return false;
+			}
+		);
+		WP_Mock::userFunction( 'get_posts' )->andReturnUsing(
+			function ( $args ) {
+				$this->get_posts_args = $args;
+				return array_keys( $this->posts );
+			}
+		);
+	}
+
+	protected function tearDown(): void {
+		$GLOBALS['wpdb'] = $this->prev_wpdb;
+		WP_Mock::tearDown();
+	}
+
+	private function request( $method, $params = array() ) {
+		$req = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$req->set_body(
+			json_encode(
+				array(
+					'jsonrpc' => '2.0',
+					'id'      => 3,
+					'method'  => $method,
+					'params'  => (object) $params,
+				)
+			)
+		);
+		return \AI_Site_Connector_MCP_Server::handle( $req )->get_data();
+	}
+
+	private function complete( array $ref, $name, $value ) {
+		return $this->request(
+			'completion/complete',
+			array(
+				'ref'      => $ref,
+				'argument' => array(
+					'name'  => $name,
+					'value' => $value,
+				),
+			)
+		);
+	}
+
+	private function post( $id, $status, $type = 'post', $password = '' ) {
+		$this->posts[ $id ] = (object) array(
+			'ID'            => $id,
+			'post_status'   => $status,
+			'post_type'     => $type,
+			'post_password' => $password,
+		);
+	}
+
+	/**
+	 * A $wpdb whose get_col() returns the given ids and records the query.
+	 *
+	 * @param int[] $ids Ids returned.
+	 * @return object
+	 */
+	private function fake_wpdb( array $ids ) {
+		$GLOBALS['wpdb'] = new class( $ids ) {
+			public $posts = 'wp_posts';
+			public $prepared = array();
+			private $ids;
+			public function __construct( $ids ) {
+				$this->ids = $ids;
+			}
+			public function esc_like( $text ) {
+				return addcslashes( $text, '_%\\' );
+			}
+			public function prepare( $sql, $args ) {
+				$this->prepared = array( $sql, $args );
+				return $sql;
+			}
+			public function get_col( $sql ) {
+				return array_map( 'strval', $this->ids );
+			}
+		};
+		return $GLOBALS['wpdb'];
+	}
+
+	public function test_initialize_declares_completions(): void {
+		$caps = $this->request( 'initialize', array( 'protocolVersion' => '2025-06-18' ) )['result']['capabilities'];
+		$this->assertArrayHasKey( 'completions', $caps );
+		$this->assertSame( '{}', json_encode( $caps['completions'] ) );
+	}
+
+	public function test_post_type_argument_completes_public_types_by_prefix(): void {
+		$res = $this->complete( array( 'type' => 'ref/prompt', 'name' => 'fix_broken_links' ), 'post_type', 'p' );
+		$this->assertSame( array( 'page', 'post', 'product' ), $res['result']['completion']['values'] );
+		$this->assertSame( 3, $res['result']['completion']['total'] );
+		$this->assertFalse( $res['result']['completion']['hasMore'] );
+
+		$res = $this->complete( array( 'type' => 'ref/prompt', 'name' => 'fix_broken_links' ), 'post_type', 'PA' );
+		$this->assertSame( array( 'page' ), $res['result']['completion']['values'] );
+	}
+
+	public function test_free_text_prompt_argument_has_no_suggestions(): void {
+		$res = $this->complete( array( 'type' => 'ref/prompt', 'name' => 'safe_content_edit' ), 'change', 'fix' );
+		$this->assertSame(
+			array(
+				'values'  => array(),
+				'total'   => 0,
+				'hasMore' => false,
+			),
+			$res['result']['completion']
+		);
+	}
+
+	public function test_post_template_id_prefix_only_suggests_editable_posts(): void {
+		$this->post( 5, 'publish' );
+		$this->post( 50, 'draft' );
+		$this->post( 51, 'draft' );
+		$this->post( 52, 'publish' );
+		$this->post( 53, 'publish', 'nav_menu_item' );
+		$this->editable = array( 5, 50, 53 );
+		$wpdb           = $this->fake_wpdb( array( 5, 50, 51, 52, 53 ) );
+
+		$res = $this->complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', '5' );
+		// 51 is a draft the caller cannot edit, 52 is readable but not
+		// editable (export needs edit_post), 53 is not a public post type.
+		$this->assertSame( array( '5', '50' ), $res['result']['completion']['values'] );
+		$this->assertSame( 2, $res['result']['completion']['total'] );
+		$this->assertFalse( $res['result']['completion']['hasMore'] );
+		$this->assertStringContainsString( 'CAST(ID AS CHAR) LIKE %s', $wpdb->prepared[0] );
+		$this->assertSame( '5%', $wpdb->prepared[1][0] );
+		$this->assertSame( array( 'page', 'post', 'product' ), array_slice( $wpdb->prepared[1], 1, 3 ) );
+	}
+
+	public function test_prompt_target_adds_readable_published_posts_but_never_unedited_drafts(): void {
+		$this->post( 5, 'publish' );
+		$this->post( 50, 'draft' );
+		$this->post( 51, 'private' );
+		$this->post( 52, 'publish' );
+		$this->post( 54, 'publish', 'post', 'TEST_FAKE_PASSWORD' );
+		$this->editable = array( 50 );
+		$this->fake_wpdb( array( 5, 50, 51, 52, 54 ) );
+
+		foreach ( array( 'seo_audit', 'safe_content_edit' ) as $prompt ) {
+			$res = $this->complete( array( 'type' => 'ref/prompt', 'name' => $prompt ), 'target', '5' );
+			$this->assertSame( array( '5', '50', '52' ), $res['result']['completion']['values'], $prompt );
+		}
+	}
+
+	public function test_values_are_capped_at_100_with_has_more(): void {
+		$ids = range( 1000, 1149 );
+		foreach ( $ids as $id ) {
+			$this->post( $id, 'publish' );
+		}
+		$this->editable = $ids;
+		$this->fake_wpdb( $ids );
+		$res = $this->complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', '1' );
+		$this->assertCount( 100, $res['result']['completion']['values'] );
+		$this->assertSame( '1000', $res['result']['completion']['values'][0] );
+		$this->assertSame( 150, $res['result']['completion']['total'] );
+		$this->assertTrue( $res['result']['completion']['hasMore'] );
+	}
+
+	public function test_text_searches_titles_and_empty_lists_recent_posts(): void {
+		$this->post( 7, 'publish' );
+		$this->post( 8, 'draft' );
+		$this->editable = array( 7 );
+
+		$res = $this->complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', 'About' );
+		$this->assertSame( array( '7' ), $res['result']['completion']['values'] );
+		$this->assertSame( 'About', $this->get_posts_args['s'] );
+		$this->assertSame( array( 'post_title' ), $this->get_posts_args['search_columns'] );
+		$this->assertSame( 'any', $this->get_posts_args['post_status'] );
+		$this->assertSame( 'ids', $this->get_posts_args['fields'] );
+
+		$res = $this->complete( array( 'type' => 'ref/prompt', 'name' => 'seo_audit' ), 'target', '' );
+		$this->assertSame( array( '7' ), $res['result']['completion']['values'] );
+		$this->assertSame( 'modified', $this->get_posts_args['orderby'] );
+		$this->assertArrayNotHasKey( 's', $this->get_posts_args );
+	}
+
+	public function test_leading_zero_or_overlong_ids_complete_to_nothing(): void {
+		$this->fake_wpdb( array( 1 ) );
+		$res = $this->complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', '0' );
+		$this->assertSame( array(), $res['result']['completion']['values'] );
+		$res = $this->complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', str_repeat( '9', 19 ) );
+		$this->assertSame( array(), $res['result']['completion']['values'] );
+	}
+
+	public function test_unknown_refs_and_arguments_are_invalid_params(): void {
+		$cases = array(
+			'unknown ref type'  => array( array( 'type' => 'ref/tool', 'name' => 'x' ), 'id', '' ),
+			'unknown prompt'    => array( array( 'type' => 'ref/prompt', 'name' => 'nope' ), 'target', '' ),
+			'unknown prompt arg' => array( array( 'type' => 'ref/prompt', 'name' => 'seo_audit' ), 'nope', '' ),
+			'static resource'   => array( array( 'type' => 'ref/resource', 'uri' => 'wp://site/manifest' ), 'id', '' ),
+			'unknown template'  => array( array( 'type' => 'ref/resource', 'uri' => 'wp://user/{id}' ), 'id', '' ),
+			'wrong template arg' => array( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'slug', '' ),
+			'non-string value'  => array( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', 5 ),
+		);
+		foreach ( $cases as $label => $case ) {
+			$res = $this->complete( $case[0], $case[1], $case[2] );
+			$this->assertArrayNotHasKey( 'result', $res, $label );
+			$this->assertSame( -32602, $res['error']['code'], $label );
+		}
+		$res = $this->request( 'completion/complete', array() );
+		$this->assertSame( -32602, $res['error']['code'], 'missing ref' );
+		$res = $this->request( 'completion/complete', array( 'ref' => array( 'type' => 'ref/prompt', 'name' => 'seo_audit' ) ) );
+		$this->assertSame( -32602, $res['error']['code'], 'missing argument' );
+	}
+
+	public function test_disabled_connector_refuses_completion(): void {
+		$this->options[ \AI_Site_Connector_Permissions::DISABLED_OPTION ] = true;
+		$res = $this->complete( array( 'type' => 'ref/prompt', 'name' => 'fix_broken_links' ), 'post_type', '' );
+		$this->assertSame( -32603, $res['error']['code'] );
+		$this->assertSame( 503, $res['error']['data']['status'] );
+	}
+}

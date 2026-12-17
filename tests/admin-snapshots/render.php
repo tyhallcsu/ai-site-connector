@@ -174,6 +174,10 @@ foreach ( array_keys( $asc_flashes ) as $asc_key ) {
 function asc_snapshot_normalise( $html, array $known ) {
 	$html = strtr( $html, $known );
 	$html = preg_replace( '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', '{UUID}', $html );
+	// Audit details (R5UX-23): the IP hash is keyed by the install's salt,
+	// and WP-CLI sends its own version as the user agent.
+	$html = preg_replace( '/\b[0-9a-f]{64}\b/', '{SHA256}', $html );
+	$html = preg_replace( '/\bWP CLI \d+(?:\.\d+)+(?:-[0-9A-Za-z.-]+)?/', 'WP CLI {WP_CLI_VERSION}', $html );
 	// Nonces: hidden fields, query args and data attributes.
 	$html = preg_replace( '/(name="(?:[a-z_]*nonce[a-z_]*)" value=")[0-9a-f]{10}"/i', '$1{NONCE}"', $html );
 	$html = preg_replace( '/((?:_wpnonce|nonce)(?:=|&#038;|%3D))[0-9a-f]{10}\b/i', '$1{NONCE}', $html );

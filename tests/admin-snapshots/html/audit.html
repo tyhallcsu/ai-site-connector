@@ -32,6 +32,265 @@
 																		</span>
 							</nav>
 
+					<p class="asc-audit-jump">
+			<a href="#asc-audit-settings">Jump to audit settings: email digest, webhook, retention and plugin removal</a>
+		</p>
+		<div class="asc-card">
+			<h2>Filter &amp; export</h2>
+			<p class="description">
+				Dates and times on this screen use the site timezone (UTC+{TIME}). Since and Until cover whole days in that timezone. The CSV export keeps UTC.			</p>
+			<form method="get" action="{SITE_URL}/wp-admin/tools.php" class="asc-filter-form">
+				<input type="hidden" name="page" value="ai-site-connector" />
+				<input type="hidden" name="tab" value="audit" />
+				<label>
+					Action					<input type="text" name="filter_action" value="" placeholder="e.g. cache_purged" />
+				</label>
+				<label>
+					Tool					<select name="filter_tool">
+						<option value="">(any)</option>
+											</select>
+				</label>
+				<label>
+					Status					<select name="filter_status">
+						<option value="">(any)</option>
+													<option value="success" >Success</option>
+													<option value="failure" >Failure</option>
+													<option value="denied" >Denied</option>
+													<option value="info" >Info</option>
+											</select>
+				</label>
+				<label>
+					Since					<input type="date" name="filter_since" value="" />
+				</label>
+				<label>
+					Until					<input type="date" name="filter_until" value="" />
+				</label>
+				<label>
+					Search					<input type="text" name="filter_search" value="" placeholder="free-text in message / summary / tool / action, or a request ID" />
+				</label>
+				<button type="submit" class="button">Filter</button>
+				<a class="button" href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit">Clear</a>
+			</form>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-export-csv-form">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" />				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
+				<input type="hidden" name="filter_action" value="" />
+				<input type="hidden" name="filter_tool" value="" />
+				<input type="hidden" name="filter_status" value="" />
+				<input type="hidden" name="filter_since" value="" />
+				<input type="hidden" name="filter_until" value="" />
+				<input type="hidden" name="filter_search" value="" />
+				<button type="submit" class="button">Download all 6 filtered rows as CSV</button>
+			</form>
+		</div>
+		<div class="asc-card">
+			<h2>Recent audit events</h2>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th>When</th>
+						<th>Action</th>
+						<th>Tool</th>
+						<th>Status</th>
+						<th>Actor</th>
+						<th>Target</th>
+						<th>Summary / Message</th>
+						<th>Request ID</th>
+						<th>Details</th>
+					</tr>
+				</thead>
+				<tbody>
+																					<tr>
+							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
+							<td><code>plugin_activated</code></td>
+							<td>—</td>
+							<td>—</td>
+							<td>admin</td>
+							<td>user:ai-snapshot</td>
+							<td>Snapshot fixture: plugin_activated</td>
+							<td>—</td>
+							<td class="asc-audit-details-cell">		<details class="asc-audit-details">
+			<summary>
+				Details				<span class="screen-reader-text">
+					for event 6				</span>
+			</summary>
+			<dl>
+									<dt>Event ID</dt>
+											<dd><code>6</code></dd>
+														<dt>Time (UTC)</dt>
+											<dd><code>{DATETIME}</code></dd>
+														<dt>Message</dt>
+											<dd>Snapshot fixture: plugin_activated</dd>
+														<dt>Credential</dt>
+											<dd>None (cookie, WP-CLI or cron)</dd>
+														<dt>IP hash</dt>
+											<dd><code>{SHA256}</code></dd>
+														<dt>User agent</dt>
+											<dd>WP CLI {WP_CLI_VERSION}</dd>
+												</dl>
+		</details>
+		</td>
+						</tr>
+																	<tr>
+							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
+							<td><code>ai_user_created</code></td>
+							<td>—</td>
+							<td>—</td>
+							<td>admin</td>
+							<td>user:ai-snapshot</td>
+							<td>Snapshot fixture: ai_user_created</td>
+							<td>—</td>
+							<td class="asc-audit-details-cell">		<details class="asc-audit-details">
+			<summary>
+				Details				<span class="screen-reader-text">
+					for event 5				</span>
+			</summary>
+			<dl>
+									<dt>Event ID</dt>
+											<dd><code>5</code></dd>
+														<dt>Time (UTC)</dt>
+											<dd><code>{DATETIME}</code></dd>
+														<dt>Message</dt>
+											<dd>Snapshot fixture: ai_user_created</dd>
+														<dt>Credential</dt>
+											<dd>None (cookie, WP-CLI or cron)</dd>
+														<dt>IP hash</dt>
+											<dd><code>{SHA256}</code></dd>
+														<dt>User agent</dt>
+											<dd>WP CLI {WP_CLI_VERSION}</dd>
+												</dl>
+		</details>
+		</td>
+						</tr>
+																	<tr>
+							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
+							<td><code>connection_pack_generated</code></td>
+							<td>—</td>
+							<td>—</td>
+							<td>admin</td>
+							<td>user:ai-snapshot</td>
+							<td>Snapshot fixture: connection_pack_generated</td>
+							<td>—</td>
+							<td class="asc-audit-details-cell">		<details class="asc-audit-details">
+			<summary>
+				Details				<span class="screen-reader-text">
+					for event 4				</span>
+			</summary>
+			<dl>
+									<dt>Event ID</dt>
+											<dd><code>4</code></dd>
+														<dt>Time (UTC)</dt>
+											<dd><code>{DATETIME}</code></dd>
+														<dt>Message</dt>
+											<dd>Snapshot fixture: connection_pack_generated</dd>
+														<dt>Credential</dt>
+											<dd>None (cookie, WP-CLI or cron)</dd>
+														<dt>IP hash</dt>
+											<dd><code>{SHA256}</code></dd>
+														<dt>User agent</dt>
+											<dd>WP CLI {WP_CLI_VERSION}</dd>
+												</dl>
+		</details>
+		</td>
+						</tr>
+																	<tr>
+							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
+							<td><code>application_password_created</code></td>
+							<td>—</td>
+							<td>—</td>
+							<td>admin</td>
+							<td>user:ai-snapshot</td>
+							<td>Application Password &quot;Snapshot agent&quot; generated for user &quot;ai-snapshot&quot; (uuid={UUID}).</td>
+							<td>—</td>
+							<td class="asc-audit-details-cell">		<details class="asc-audit-details">
+			<summary>
+				Details				<span class="screen-reader-text">
+					for event 3				</span>
+			</summary>
+			<dl>
+									<dt>Event ID</dt>
+											<dd><code>3</code></dd>
+														<dt>Time (UTC)</dt>
+											<dd><code>{DATETIME}</code></dd>
+														<dt>Message</dt>
+											<dd>Application Password &quot;Snapshot agent&quot; generated for user &quot;ai-snapshot&quot; (uuid={UUID}).</dd>
+														<dt>Credential</dt>
+											<dd>None (cookie, WP-CLI or cron)</dd>
+														<dt>IP hash</dt>
+											<dd><code>{SHA256}</code></dd>
+														<dt>User agent</dt>
+											<dd>WP CLI {WP_CLI_VERSION}</dd>
+												</dl>
+		</details>
+		</td>
+						</tr>
+																	<tr>
+							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
+							<td><code>ai_user_created</code></td>
+							<td>—</td>
+							<td>—</td>
+							<td>admin</td>
+							<td>user:ai-snapshot</td>
+							<td>AI user &quot;ai-snapshot&quot; (id={AI_USER_ID}) created with role &quot;ai_site_operator&quot;.</td>
+							<td>—</td>
+							<td class="asc-audit-details-cell">		<details class="asc-audit-details">
+			<summary>
+				Details				<span class="screen-reader-text">
+					for event 2				</span>
+			</summary>
+			<dl>
+									<dt>Event ID</dt>
+											<dd><code>2</code></dd>
+														<dt>Time (UTC)</dt>
+											<dd><code>{DATETIME}</code></dd>
+														<dt>Message</dt>
+											<dd>AI user &quot;ai-snapshot&quot; (id={AI_USER_ID}) created with role &quot;ai_site_operator&quot;.</dd>
+														<dt>Credential</dt>
+											<dd>None (cookie, WP-CLI or cron)</dd>
+														<dt>IP hash</dt>
+											<dd><code>{SHA256}</code></dd>
+														<dt>User agent</dt>
+											<dd>WP CLI {WP_CLI_VERSION}</dd>
+												</dl>
+		</details>
+		</td>
+						</tr>
+																	<tr>
+							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
+							<td><code>plugin_activated</code></td>
+							<td>—</td>
+							<td>—</td>
+							<td>—</td>
+							<td>—</td>
+							<td>AI Site Connector v{PLUGIN_VERSION} activated.</td>
+							<td>—</td>
+							<td class="asc-audit-details-cell">		<details class="asc-audit-details">
+			<summary>
+				Details				<span class="screen-reader-text">
+					for event 1				</span>
+			</summary>
+			<dl>
+									<dt>Event ID</dt>
+											<dd><code>1</code></dd>
+														<dt>Time (UTC)</dt>
+											<dd><code>{DATETIME}</code></dd>
+														<dt>Message</dt>
+											<dd>AI Site Connector v{PLUGIN_VERSION} activated.</dd>
+														<dt>Credential</dt>
+											<dd>None (cookie, WP-CLI or cron)</dd>
+														<dt>IP hash</dt>
+											<dd><code>{SHA256}</code></dd>
+														<dt>User agent</dt>
+											<dd>WP CLI {WP_CLI_VERSION}</dd>
+												</dl>
+		</details>
+		</td>
+						</tr>
+													</tbody>
+			</table>
+					</div>
+		<section id="asc-audit-settings" class="asc-audit-settings" aria-labelledby="asc-audit-settings-heading">
+			<h2 id="asc-audit-settings-heading">Audit settings</h2>
+			<p class="description">Email digest, webhook forwarding, log retention and what happens to the log when the plugin is deleted.</p>
 					<div class="asc-card">
 			<h2>Email digest</h2>
 			<p class="description">
@@ -217,7 +476,7 @@
 				</p>
 			</form>
 		</div>
-		<div class="asc-card">
+				<div class="asc-card">
 			<h2>Plugin removal</h2>
 						<p class="description">
 				By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted.			</p>
@@ -233,131 +492,6 @@
 									<p><button type="submit" class="button button-secondary">Save uninstall preference</button></p>
 							</form>
 		</div>
-		<div class="asc-card">
-			<h2>Filter &amp; export</h2>
-			<p class="description">
-				Dates and times on this screen use the site timezone (UTC+{TIME}). Since and Until cover whole days in that timezone. The CSV export keeps UTC.			</p>
-			<form method="get" action="{SITE_URL}/wp-admin/tools.php" class="asc-filter-form">
-				<input type="hidden" name="page" value="ai-site-connector" />
-				<input type="hidden" name="tab" value="audit" />
-				<label>
-					Action					<input type="text" name="filter_action" value="" placeholder="e.g. cache_purged" />
-				</label>
-				<label>
-					Tool					<select name="filter_tool">
-						<option value="">(any)</option>
-											</select>
-				</label>
-				<label>
-					Status					<select name="filter_status">
-						<option value="">(any)</option>
-													<option value="success" >Success</option>
-													<option value="failure" >Failure</option>
-													<option value="denied" >Denied</option>
-													<option value="info" >Info</option>
-											</select>
-				</label>
-				<label>
-					Since					<input type="date" name="filter_since" value="" />
-				</label>
-				<label>
-					Until					<input type="date" name="filter_until" value="" />
-				</label>
-				<label>
-					Search					<input type="text" name="filter_search" value="" placeholder="free-text in message / summary / tool / action, or a request ID" />
-				</label>
-				<button type="submit" class="button">Filter</button>
-				<a class="button" href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit">Clear</a>
-			</form>
-			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-export-csv-form">
-				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" />				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
-				<input type="hidden" name="filter_action" value="" />
-				<input type="hidden" name="filter_tool" value="" />
-				<input type="hidden" name="filter_status" value="" />
-				<input type="hidden" name="filter_since" value="" />
-				<input type="hidden" name="filter_until" value="" />
-				<input type="hidden" name="filter_search" value="" />
-				<button type="submit" class="button">Download all 6 filtered rows as CSV</button>
-			</form>
-		</div>
-		<div class="asc-card">
-			<h2>Recent audit events</h2>
-			<table class="widefat striped">
-				<thead>
-					<tr>
-						<th>When</th>
-						<th>Action</th>
-						<th>Tool</th>
-						<th>Status</th>
-						<th>Actor</th>
-						<th>Target</th>
-						<th>Summary / Message</th>
-						<th>Request ID</th>
-					</tr>
-				</thead>
-				<tbody>
-																					<tr>
-							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
-							<td><code>plugin_activated</code></td>
-							<td>—</td>
-							<td>—</td>
-							<td>admin</td>
-							<td>user:ai-snapshot</td>
-							<td>Snapshot fixture: plugin_activated</td>
-							<td>—</td>
-						</tr>
-																	<tr>
-							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
-							<td><code>ai_user_created</code></td>
-							<td>—</td>
-							<td>—</td>
-							<td>admin</td>
-							<td>user:ai-snapshot</td>
-							<td>Snapshot fixture: ai_user_created</td>
-							<td>—</td>
-						</tr>
-																	<tr>
-							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
-							<td><code>connection_pack_generated</code></td>
-							<td>—</td>
-							<td>—</td>
-							<td>admin</td>
-							<td>user:ai-snapshot</td>
-							<td>Snapshot fixture: connection_pack_generated</td>
-							<td>—</td>
-						</tr>
-																	<tr>
-							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
-							<td><code>application_password_created</code></td>
-							<td>—</td>
-							<td>—</td>
-							<td>admin</td>
-							<td>user:ai-snapshot</td>
-							<td>Application Password &quot;Snapshot agent&quot; generated for user &quot;ai-snapshot&quot; (uuid={UUID}).</td>
-							<td>—</td>
-						</tr>
-																	<tr>
-							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
-							<td><code>ai_user_created</code></td>
-							<td>—</td>
-							<td>—</td>
-							<td>admin</td>
-							<td>user:ai-snapshot</td>
-							<td>AI user &quot;ai-snapshot&quot; (id={AI_USER_ID}) created with role &quot;ai_site_operator&quot;.</td>
-							<td>—</td>
-						</tr>
-																	<tr>
-							<td><time datetime="{DATETIME}" title="{DATETIME}">{DATETIME}</time></td>
-							<td><code>plugin_activated</code></td>
-							<td>—</td>
-							<td>—</td>
-							<td>—</td>
-							<td>—</td>
-							<td>AI Site Connector v{PLUGIN_VERSION} activated.</td>
-							<td>—</td>
-						</tr>
-													</tbody>
-			</table>
-					</div>
+				</section>
 				</div>
 		

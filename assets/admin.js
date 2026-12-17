@@ -18,6 +18,11 @@
 		});
 	}
 
+	/*
+	 * Administrator confirmation row (R5UX-26): the server renders it
+	 * visible so the confirmation works without JavaScript; this hides it
+	 * unless Administrator is selected and makes the phrase required then.
+	 */
 	function syncAdminWarning() {
 		var roleSelect = document.querySelector('[data-asc-role]');
 		var warnRow = document.getElementById('asc-admin-warn-row');

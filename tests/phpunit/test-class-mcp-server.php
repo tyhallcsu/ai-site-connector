@@ -76,10 +76,12 @@ class MCPServerTest extends TestCase {
 		$this->assertNull( $res->get_data() );
 	}
 
-	public function test_explicit_null_id_is_a_request_not_a_notification(): void {
+	public function test_explicit_null_id_is_an_invalid_request_not_a_notification(): void {
+		// MCP request ids are strings or integers, never null (R5API-28).
 		$res = $this->send( array( 'jsonrpc' => '2.0', 'id' => null, 'method' => 'ping' ) );
 		$this->assertSame( 200, $res->get_status() );
-		$this->assertArrayHasKey( 'result', $res->get_data() );
+		$this->assertSame( -32600, $res->get_data()['error']['code'] );
+		$this->assertNull( $res->get_data()['id'] );
 	}
 
 	public function test_serve_accepted_suppresses_the_null_body_only_for_mcp_202(): void {

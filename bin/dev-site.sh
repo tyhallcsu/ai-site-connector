@@ -16,9 +16,11 @@
 #   bin/dev-site.sh wp ARGS...             run WP-CLI against the dev site
 #   bin/dev-site.sh with-admin -- CMD...   run CMD with ASC_DEV_URL, ASC_DEV_ADMIN_USER and
 #                                          ASC_DEV_ADMIN_PASSWORD set (never printed)
-#   bin/dev-site.sh audit [OUT_DIR]        headless audit of every admin tab (desktop + phone);
+#   bin/dev-site.sh audit [--no-axe] [OUT_DIR]   headless audit of every admin tab (desktop +
+#                                          phone), axe-core included unless --no-axe;
 #                                          exits 1 on findings. Needs node; installs
-#                                          playwright into ASC_DEV_CACHE on first use
+#                                          playwright and @axe-core/playwright into
+#                                          ASC_DEV_CACHE on first use
 #   bin/dev-site.sh backups                list database snapshots (one is taken before
 #                                          every deploy and rollback; newest 10 kept)
 #   bin/dev-site.sh restore-db FILE --yes-overwrite-dev-db   restore a snapshot
@@ -420,16 +422,30 @@ cmd_with_admin() {
 cmd_audit() {
 	require_running
 	command -v node >/dev/null 2>&1 || die "node is required for audit"
-	local cache="${ASC_DEV_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/asc-dev-site}" out="${1:-}"
+	local cache="${ASC_DEV_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/asc-dev-site}" out="" axe=1 arg axe_version
+	for arg in "$@"; do
+		case "$arg" in
+			--no-axe) axe=0 ;;
+			-*) die "unknown audit option: $arg" ;;
+			*) out="$arg" ;;
+		esac
+	done
+	case "${ASC_DEV_AUDIT_AXE:-1}" in 0 | false | no | off) axe=0 ;; esac
 	if [ ! -d "$cache/node_modules/playwright" ]; then
 		note "installing playwright@$PLAYWRIGHT_VERSION into $cache (first use)"
 		npm install --prefix "$cache" --no-audit --no-fund --silent "playwright@$PLAYWRIGHT_VERSION" >&2
+	fi
+	# R5UX-30: the same @axe-core/playwright version as the CI a11y gate.
+	if [ "$axe" = 1 ] && [ ! -d "$cache/node_modules/@axe-core/playwright" ]; then
+		axe_version="$(node -p "require(process.argv[1]).dependencies['@axe-core/playwright']" "$ROOT_DIR/tests/a11y/package.json")"
+		note "installing @axe-core/playwright@$axe_version into $cache (first use)"
+		npm install --prefix "$cache" --no-audit --no-fund --silent "playwright@$PLAYWRIGHT_VERSION" "@axe-core/playwright@$axe_version" >&2
 	fi
 	(cd "$cache" && npx --no-install playwright install chromium-headless-shell >&2)
 	if [ -z "$out" ]; then
 		out="$(mktemp -d "${TMPDIR:-/tmp}/asc-dev-audit.XXXXXX")"
 	fi
-	cmd_with_admin -- env NODE_PATH="$cache/node_modules" node "$ROOT_DIR/bin/dev-site/admin-audit.cjs" "$out"
+	cmd_with_admin -- env NODE_PATH="$cache/node_modules" ASC_DEV_AUDIT_AXE="$axe" node "$ROOT_DIR/bin/dev-site/admin-audit.cjs" "$out"
 }
 
 cmd_destroy() {

@@ -1038,7 +1038,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 									);
 									$expiry_badge  = $expiry_badges[ $limits['expiry_state'] ];
 									?>
-									<?php echo esc_html( wp_date( 'Y-m-d H:i T', $limits['expires_at'] ) ); ?>
+									<?php echo wp_kses( self::expires_html( $limits['expires_at'] ), array( 'time' => array( 'datetime' => true ) ) ); ?>
 									<?php if ( '' !== $expiry_badge[1] ) : ?>
 										<br /><span class="asc-badge <?php echo esc_attr( $expiry_badge[0] ); ?>"><?php echo esc_html( $expiry_badge[1] ); ?></span>
 									<?php endif; ?>
@@ -1073,6 +1073,21 @@ class AI_Site_Connector_Admin_App_Passwords {
 		</div>
 		<?php
 		self::render_access_preview( $users );
+	}
+
+	/**
+	 * Expires cell value (R5UX-17): the same site timezone and formats as
+	 * Created and Last used (UX-22), with the UTC ISO-8601 value in a
+	 * <time datetime> attribute.
+	 *
+	 * @param int $expires_at Unix time.
+	 * @return string HTML.
+	 */
+	public static function expires_html( $expires_at ) {
+		$expires_at = (int) $expires_at;
+		return '<time datetime="' . esc_attr( gmdate( DATE_ATOM, $expires_at ) ) . '">'
+			. esc_html( AI_Site_Connector_Admin_Page::format_local_time( $expires_at ) )
+			. '</time>';
 	}
 
 	/**

@@ -157,6 +157,9 @@ class AI_Site_Connector_Admin_Page {
 			/* translators: 1: HTTP method, 2: REST route. */
 			'confirmWrite' => __( 'Send a real %1$s request to %2$s as your administrator account? It can change this site, for example purge caches or update content.', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */
+			'confirmWriteBody' => __( 'Send a real %1$s request to %2$s with the JSON body from the box below as your administrator account? It can change this site, for example purge caches or update content.', 'ai-site-connector' ),
+			'invalidBody'  => __( 'The JSON body is not a valid JSON object, so nothing was sent. Fix the body, for example remove a trailing comma or quote the keys, or clear it to send no body.', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
 			'running'      => __( '%1$s %2$s — running…', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route, 3: HTTP status code. */
 			'httpStatus'   => __( '%1$s %2$s — HTTP %3$s', 'ai-site-connector' ),
@@ -166,6 +169,12 @@ class AI_Site_Connector_Admin_Page {
 			'networkError' => __( '%1$s %2$s — network error', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */
 			'timedOut'     => __( '%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again.', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
+			'sessionExpired' => __( '%1$s %2$s — your session expired. Reload the page, then try again.', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
+			'signedOut'    => __( '%1$s %2$s — you are signed out. Sign in again, then reload the page.', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route, 3: HTTP status code. */
+			'serverError'  => __( '%1$s %2$s — the server returned HTTP %3$s instead of a response', 'ai-site-connector' ),
 		);
 	}
 

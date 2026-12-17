@@ -345,7 +345,7 @@ jobs:
           node --check tests/a11y/admin-a11y.mjs
           node --check tests/a11y/axe-rules.mjs
           node --check bin/dev-site/admin-audit.cjs
-          node --test tests/js/admin-perm-bulk.test.mjs
+          node --test tests/js/admin-perm-bulk.test.mjs tests/js/admin-try-it.test.mjs
 
       # The stdio bridge must expose whatever tools the site advertises (#112).
       - name: Stdio MCP bridge contract test

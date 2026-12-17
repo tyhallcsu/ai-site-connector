@@ -45,6 +45,7 @@ Dynamic updater `http_NNN` codes map to `ai_site_connector_http_NNN`.
 | `asc_download_tmp` | `ai_site_connector_download_tmp` |
 | `asc_download_too_large` | `ai_site_connector_download_too_large` |
 | `asc_download_too_many_redirects` | `ai_site_connector_download_too_many_redirects` |
+| `asc_explorer_invalid_body` | `ai_site_connector_explorer_invalid_body` |
 | `asc_explorer_invalid_method` | `ai_site_connector_explorer_invalid_method` |
 | `asc_explorer_invalid_param` | `ai_site_connector_explorer_invalid_param` |
 | `asc_explorer_invalid_route` | `ai_site_connector_explorer_invalid_route` |

@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T13:08:46+00:00\n"
+"POT-Creation-Date: 2026-12-17T13:45:54+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -74,12 +74,6 @@ msgstr ""
 msgid "HTTP method for %s"
 msgstr ""
 
-#. translators: %s: REST route.
-#, php-format
-msgid "Try it: %s"
-msgstr ""
-
-#. translators: %s: REST route.
 msgid "Try it"
 msgstr ""
 
@@ -92,7 +86,7 @@ msgstr ""
 msgid "JSON body for POST, PUT and PATCH (optional)"
 msgstr ""
 
-msgid "Sent with any non-GET Try it. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it."
+msgid "Sent with any non-GET Try it. It must be a JSON object: an invalid body is refused and nothing is sent. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it."
 msgstr ""
 
 msgid "Response"
@@ -318,33 +312,19 @@ msgstr ""
 msgid "Expired"
 msgstr ""
 
+msgid "Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
+msgstr ""
+
 msgid "Rotate"
+msgstr ""
+
+msgid "Revoke this Application Password? AI tools using it will lose access immediately."
 msgstr ""
 
 msgid "Revoke"
 msgstr ""
 
 msgid "No Application Passwords found for any visible user yet."
-msgstr ""
-
-#. translators: 1: Application Password name, 2: user login.
-#, php-format
-msgid "Rotate %1$s (%2$s)"
-msgstr ""
-
-#. translators: 1: Application Password name, 2: user login.
-#, php-format
-msgid "Revoke %1$s (%2$s)"
-msgstr ""
-
-#. translators: 1: Application Password name, 2: user login.
-#, php-format
-msgid "Rotate the Application Password \"%1$s\" for %2$s? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
-msgstr ""
-
-#. translators: 1: Application Password name, 2: user login.
-#, php-format
-msgid "Revoke the Application Password \"%1$s\" for %2$s? AI tools using it will lose access immediately."
 msgstr ""
 
 #. translators: %d: number of further items.
@@ -1733,6 +1713,14 @@ msgstr ""
 
 #. translators: 1: HTTP method, 2: REST route.
 #, php-format
+msgid "Send a real %1$s request to %2$s with the JSON body from the box below as your administrator account? It can change this site, for example purge caches or update content."
+msgstr ""
+
+msgid "The JSON body is not a valid JSON object, so nothing was sent. Fix the body, for example remove a trailing comma or quote the keys, or clear it to send no body."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
 msgid "%1$s %2$s — running…"
 msgstr ""
 
@@ -1754,6 +1742,21 @@ msgstr ""
 #. translators: 1: HTTP method, 2: REST route.
 #, php-format
 msgid "%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — your session expired. Reload the page, then try again."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — you are signed out. Sign in again, then reload the page."
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route, 3: HTTP status code.
+#, php-format
+msgid "%1$s %2$s — the server returned HTTP %3$s instead of a response"
 msgstr ""
 
 msgid "Open Wordfence options"
@@ -2355,6 +2358,11 @@ msgid "This Origin may not call the MCP endpoint."
 msgstr ""
 
 msgid "MCP requires authentication (Basic Auth with an Application Password)."
+msgstr ""
+
+#. translators: 1: JSON-RPC method, 2: error id.
+#, php-format
+msgid "MCP request %1$s failed (error id %2$s)."
 msgstr ""
 
 #. translators: %s: resource URI.

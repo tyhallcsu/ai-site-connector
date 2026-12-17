@@ -6,10 +6,14 @@
 Each plugin class lives in its own includes/ file, so floors are keyed by the
 file path relative to the repository root. The floors file holds:
 
-    {"total": 20.0, "files": {"includes/class-url-guard.php": 80.0}}
+    {"total": 20.0, "files": {"includes/class-url-guard.php": 80.0},
+     "unfloored": ["includes/class-new.php"]}
 
 A listed file that is missing from the report, or below its floor, fails.
-So does the total. Raise floors as tests land; never lower one to pass CI.
+So does the total. A file in the report that is neither floored nor listed in
+"unfloored" fails too (R14QA-03), so a new class cannot ship without a
+decision about its floor; so does a file listed in both. Raise floors as tests
+land; never lower one to pass CI.
 """
 import argparse
 import json
@@ -60,6 +64,16 @@ def check(files, total, floors):
         pct = percent(*files[path])
         if pct + 1e-9 < float(floor):
             failures.append(f'{path}: {pct:.2f}% is below its {float(floor):.2f}% floor')
+    floored = set(floors.get('files', {}))
+    unfloored = set(floors.get('unfloored', []))
+    for path in sorted(floored & unfloored):
+        failures.append(f'{path}: listed in both "files" and "unfloored"; remove it from "unfloored"')
+    for path in sorted(set(files) - floored - unfloored):
+        pct = percent(*files[path])
+        failures.append(
+            f'{path}: {pct:.2f}% has no coverage floor; add it to "files" in '
+            f'tests/ci/coverage-floors.json (at or just below {pct:.2f}%) or to "unfloored"'
+        )
     return failures
 
 

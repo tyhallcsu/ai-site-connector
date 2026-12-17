@@ -128,6 +128,23 @@ function asc_it_user( $role ) {
 	return $id;
 }
 
+/**
+ * Block until at least $needed seconds remain in the current fixed window of
+ * length $window (AI_Site_Connector_Rate_Limiter buckets by floor(time() /
+ * $window)), so a check that makes several requests cannot straddle a window
+ * edge. Sleeps at most $needed + 1 seconds, and only near an edge.
+ *
+ * @param int $window Window length in seconds.
+ * @param int $needed Seconds the check needs inside one window.
+ */
+function asc_it_wait_for_window_room( $window, $needed = 15 ) {
+	$window = max( 1, (int) $window );
+	$left   = $window - ( time() % $window );
+	if ( $left <= $needed ) {
+		sleep( $left + 1 );
+	}
+}
+
 function asc_it_delete_user( $id ) {
 	require_once ABSPATH . 'wp-admin/includes/user.php';
 	wp_delete_user( $id );

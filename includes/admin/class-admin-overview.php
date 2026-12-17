@@ -20,7 +20,7 @@ class AI_Site_Connector_Admin_Overview {
 		?>
 		<div class="asc-grid">
 			<div class="asc-card">
-				<h3><?php esc_html_e( 'Site', 'ai-site-connector' ); ?></h3>
+				<h2><?php esc_html_e( 'Site', 'ai-site-connector' ); ?></h2>
 				<table class="asc-kv">
 					<tr><th><?php esc_html_e( 'Site URL', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( home_url() ); ?></code></td></tr>
 					<tr><th><?php esc_html_e( 'REST API base', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( rest_url() ); ?></code></td></tr>
@@ -32,7 +32,7 @@ class AI_Site_Connector_Admin_Overview {
 			</div>
 
 			<div class="asc-card">
-				<h3><?php esc_html_e( 'Connectivity checks', 'ai-site-connector' ); ?></h3>
+				<h2><?php esc_html_e( 'Connectivity checks', 'ai-site-connector' ); ?></h2>
 				<table class="asc-kv">
 					<tr><th><?php esc_html_e( 'HTTPS', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::is_https(), __( 'Enabled', 'ai-site-connector' ), __( 'Plain HTTP — not recommended', 'ai-site-connector' ) ) ); ?></td></tr>
 					<tr><th><?php esc_html_e( 'REST API reachable', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::rest_reachable(), __( 'OK', 'ai-site-connector' ), __( 'Not reachable', 'ai-site-connector' ) ) ); ?></td></tr>
@@ -48,7 +48,7 @@ class AI_Site_Connector_Admin_Overview {
 			</div>
 
 			<div class="asc-card">
-				<h3><?php esc_html_e( 'Recommended next steps', 'ai-site-connector' ); ?></h3>
+				<h2><?php esc_html_e( 'Recommended next steps', 'ai-site-connector' ); ?></h2>
 				<ol>
 					<li><?php esc_html_e( 'Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator).', 'ai-site-connector' ); ?></li>
 					<li><?php esc_html_e( 'Open the Credentials tab and generate an Application Password.', 'ai-site-connector' ); ?></li>
@@ -68,7 +68,7 @@ class AI_Site_Connector_Admin_Overview {
 		if ( ! class_exists( 'AI_Site_Connector_Updater' ) ) {
 			?>
 			<div class="asc-card">
-				<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
+				<h2><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h2>
 				<table class="asc-kv">
 					<tr>
 						<th><?php esc_html_e( 'Installed version', 'ai-site-connector' ); ?></th>
@@ -93,7 +93,7 @@ class AI_Site_Connector_Admin_Overview {
 		$withdrawn   = AI_Site_Connector_Updater::installed_withdrawn();
 		?>
 		<div class="asc-card">
-			<h3><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h3>
+			<h2><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h2>
 			<table class="asc-kv">
 				<tr>
 					<th><?php esc_html_e( 'Installed version', 'ai-site-connector' ); ?></th>

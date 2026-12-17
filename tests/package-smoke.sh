@@ -120,10 +120,12 @@ fi
 # took runtime code past 400 KiB, then to 640 KiB for the round 3 lanes (new
 # MCP read tools, WP-CLI commands, webhook events). R5-09 stopped shipping
 # README.md and the full CHANGELOG.md (538,475 bytes at 0.17.0), so the budget
-# is now 576 KiB, about 10% headroom; a 4x blow-up still fails here.
+# was 576 KiB. Round 11 runtime code took main to 587,979 bytes, so the budget
+# is now 640 KiB (655,360 bytes): about 11% headroom over main plus room for the
+# open round 11 PRs. A 4x blow-up still fails here.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
-if [ "$ZIP_BYTES" -gt 589824 ]; then
-	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 576 KiB (#125, R5-09)." >&2
+if [ "$ZIP_BYTES" -gt 655360 ]; then
+	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 640 KiB (#125, R5-09)." >&2
 	exit 1
 fi
 MARK_BYTES="$(unzip -p "$ZIP_PATH" ai-site-connector/assets/ai-site-connector-mark-128.png | wc -c | tr -d '[:space:]')"

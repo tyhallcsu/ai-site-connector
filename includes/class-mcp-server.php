@@ -384,7 +384,7 @@ class AI_Site_Connector_MCP_Server {
 			foreach ( $batch as $msg ) {
 				// Only requests handle_message() will execute: not batched
 				// initialize, not malformed messages.
-				if ( is_array( $msg ) && isset( $msg['jsonrpc'], $msg['method'] ) && '2.0' === $msg['jsonrpc'] && is_string( $msg['method'] ) && '' !== $msg['method'] && 'initialize' !== $msg['method'] && array_key_exists( 'id', $msg ) ) {
+				if ( is_array( $msg ) && isset( $msg['jsonrpc'], $msg['method'] ) && '2.0' === $msg['jsonrpc'] && is_string( $msg['method'] ) && '' !== $msg['method'] && 'initialize' !== $msg['method'] && array_key_exists( 'id', $msg ) && self::is_valid_id( $msg['id'] ) ) {
 					$methods[] = $msg['method'];
 				}
 			}
@@ -401,7 +401,7 @@ class AI_Site_Connector_MCP_Server {
 			}
 			if ( isset( $msg['method'] ) && 'initialize' === $msg['method'] && array_key_exists( 'id', $msg ) ) {
 				// 2025-03-26: the initialize request MUST NOT be part of a batch.
-				$out[] = self::jsonrpc_error( $msg['id'], self::JSONRPC_INVALID_REQ, 'Invalid Request: initialize must not be part of a JSON-RPC batch' );
+				$out[] = self::jsonrpc_error( self::is_valid_id( $msg['id'] ) ? $msg['id'] : null, self::JSONRPC_INVALID_REQ, 'Invalid Request: initialize must not be part of a JSON-RPC batch' );
 				continue;
 			}
 			$res  = self::handle_message( $request, $msg, false );
@@ -423,17 +423,25 @@ class AI_Site_Connector_MCP_Server {
 	 * @return WP_REST_Response
 	 */
 	private static function handle_message( WP_REST_Request $request, array $msg, $observe ) {
-		$has_id = array_key_exists( 'id', $msg );
-		$id     = $has_id ? $msg['id'] : null;
+		$has_id   = array_key_exists( 'id', $msg );
+		$valid_id = ! $has_id || self::is_valid_id( $msg['id'] );
+		// An id that is not a string or an integer cannot be echoed back
+		// (R5API-28): the error reply carries id null, as JSON-RPC requires
+		// when the request id cannot be determined.
+		$id = $has_id && $valid_id ? $msg['id'] : null;
 		if ( empty( $msg['jsonrpc'] ) || '2.0' !== $msg['jsonrpc'] ) {
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_REQ, 'Invalid Request' ), 200 );
 		}
 		if ( empty( $msg['method'] ) ) {
 			// A client's response to a server request: nothing to answer.
-			if ( $has_id && ( array_key_exists( 'result', $msg ) || array_key_exists( 'error', $msg ) ) ) {
+			// A client error response may carry id null (JSON-RPC 5.1).
+			if ( $has_id && ( $valid_id || null === $msg['id'] ) && ( array_key_exists( 'result', $msg ) || array_key_exists( 'error', $msg ) ) ) {
 				return self::accepted();
 			}
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_REQ, 'Invalid Request' ), 200 );
+		}
+		if ( ! $valid_id ) {
+			return new WP_REST_Response( self::jsonrpc_error( null, self::JSONRPC_INVALID_REQ, 'Invalid Request: id must be a string or an integer' ), 200 );
 		}
 
 		$method = (string) $msg['method'];
@@ -488,6 +496,18 @@ class AI_Site_Connector_MCP_Server {
 			default:
 				return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_METHOD_NF, 'Method not found: ' . $method ), 200 );
 		}
+	}
+
+	/**
+	 * Whether a JSON-RPC request id is one MCP allows: a string or an
+	 * integer, never null, a float, a boolean, an array or an object
+	 * (R5API-28).
+	 *
+	 * @param mixed $id Decoded id.
+	 * @return bool
+	 */
+	private static function is_valid_id( $id ) {
+		return is_string( $id ) || is_int( $id );
 	}
 
 	/**
@@ -1248,6 +1268,7 @@ class AI_Site_Connector_MCP_Server {
 		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 			$status = isset( $e->payload['status'] ) ? (int) $e->payload['status'] : 500;
 			$code   = 404 === $status ? self::JSONRPC_RESOURCE_NF : ( 400 === $status ? self::JSONRPC_INVALID_PARM : self::JSONRPC_INTERNAL );
+			self::audit_resource_error( $uri, $e->payload );
 			return new WP_REST_Response( self::jsonrpc_error( $id, $code, (string) $e->payload['message'], array_merge( array( 'uri' => $uri ), $e->payload ) ), 200 );
 		}
 		AI_Site_Connector_Audit_Log::record(
@@ -1274,6 +1295,44 @@ class AI_Site_Connector_MCP_Server {
 				)
 			),
 			200
+		);
+	}
+
+	/**
+	 * Audit a resources/read that the REST route refused or failed
+	 * (R5API-23), like a failed tools/call (API-31): refusals (401/403) as
+	 * mcp_resource_denied, anything else as mcp_resource_error. Only the
+	 * URI, error code and HTTP status are kept; for a templated URI the
+	 * requested id goes to meta, not the row target (R5SEC-10).
+	 *
+	 * @param string $uri     Resource URI (matched a resource definition).
+	 * @param array  $payload Error payload {status, code, message, ...}.
+	 */
+	private static function audit_resource_error( $uri, array $payload ) {
+		$status = isset( $payload['status'] ) ? (int) $payload['status'] : 0;
+		$code   = isset( $payload['code'] ) ? (string) $payload['code'] : 'error';
+		$denied = in_array( $status, array( 401, 403 ), true );
+		$uri    = substr( sanitize_text_field( $uri ), 0, 200 );
+		AI_Site_Connector_Audit_Log::record(
+			$denied ? 'mcp_resource_denied' : 'mcp_resource_error',
+			array(
+				'message' => sprintf(
+					/* translators: 1: resource URI, 2: error code, 3: HTTP status. */
+					__( 'MCP resource %1$s returned an error: %2$s (%3$d).', 'ai-site-connector' ),
+					$uri,
+					$code,
+					$status
+				),
+				'summary' => isset( $payload['message'] ) ? (string) $payload['message'] : '',
+				'status'  => $denied ? AI_Site_Connector_Audit_Log::STATUS_DENIED : AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				'meta'    => array(
+					'uri'          => $uri,
+					'code'         => $code,
+					'http'         => $status,
+					'reason'       => isset( $payload['reason'] ) ? (string) $payload['reason'] : '',
+					'requested_id' => 1 === preg_match( '#^wp://post/([1-9][0-9]{0,17})$#', $uri, $m ) ? (int) $m[1] : 0,
+				),
+			)
 		);
 	}
 
@@ -1390,6 +1449,14 @@ class AI_Site_Connector_MCP_Server {
 			);
 		}
 
+		$result = self::tool_result( $content );
+		if ( ! empty( $result['isError'] ) ) {
+			// The output could not be encoded: audited as a tool error, not
+			// as a successful call.
+			self::audit_tool_error( $name, $args, (array) $result['structuredContent'] );
+			return new WP_REST_Response( self::jsonrpc_result( $id, $result ), 200 );
+		}
+
 		$target = self::audit_target( $args, $content );
 		AI_Site_Connector_Audit_Log::record(
 			'mcp_tool_called',
@@ -1407,7 +1474,7 @@ class AI_Site_Connector_MCP_Server {
 			)
 		);
 
-		return new WP_REST_Response( self::jsonrpc_result( $id, self::tool_result( $content ) ), 200 );
+		return new WP_REST_Response( self::jsonrpc_result( $id, $result ), 200 );
 	}
 
 	/**
@@ -1487,29 +1554,45 @@ class AI_Site_Connector_MCP_Server {
 	 * outputSchema (an object; lists are wrapped as {items}). Error results
 	 * carry their {status, code, message} payload the same way.
 	 *
+	 * Output JSON cannot encode (INF/NAN, nesting too deep) is an isError
+	 * result instead of an empty text block; the unencodable data is left
+	 * out of structuredContent too, which the REST reply could not encode.
+	 *
 	 * @param mixed $content Tool output.
 	 * @return array
 	 */
 	public static function tool_result( $content ) {
 		if ( $content instanceof AI_Site_Connector_MCP_Paged_Result ) {
+			// Checked one at a time: a later encode resets json_last_error().
+			$items = wp_json_encode( $content->items, JSON_UNESCAPED_SLASHES );
+			if ( false === $items ) {
+				return self::unencodable_result();
+			}
+			$paging = wp_json_encode( array( 'pagination' => $content->pagination ), JSON_UNESCAPED_SLASHES );
+			if ( false === $paging ) {
+				return self::unencodable_result();
+			}
 			// Block 1 stays the bare item array older clients parse; block 2
 			// tells text-only clients whether more pages exist.
 			return array(
 				'content'           => array(
 					array(
 						'type' => 'text',
-						'text' => (string) wp_json_encode( $content->items, JSON_UNESCAPED_SLASHES ),
+						'text' => $items,
 					),
 					array(
 						'type' => 'text',
-						'text' => (string) wp_json_encode( array( 'pagination' => $content->pagination ), JSON_UNESCAPED_SLASHES ),
+						'text' => $paging,
 					),
 				),
 				'structuredContent' => array_merge( array( 'items' => $content->items ), $content->pagination ),
 				'isError'           => false,
 			);
 		}
-		$text = is_string( $content ) ? $content : (string) wp_json_encode( $content, JSON_UNESCAPED_SLASHES );
+		$text = is_string( $content ) ? $content : wp_json_encode( $content, JSON_UNESCAPED_SLASHES );
+		if ( false === $text ) {
+			return self::unencodable_result();
+		}
 		return array(
 			'content'           => array(
 				array(
@@ -1519,6 +1602,32 @@ class AI_Site_Connector_MCP_Server {
 			),
 			'structuredContent' => self::structured( $content ),
 			'isError'           => false,
+		);
+	}
+
+	/**
+	 * isError tools/call result for output wp_json_encode() rejected.
+	 *
+	 * @return array
+	 */
+	private static function unencodable_result() {
+		$payload = self::with_request_id(
+			array(
+				'status'  => 500,
+				'code'    => 'ai_site_connector_result_not_encodable',
+				'message' => 'Tool error: the result could not be encoded as JSON.',
+				'reason'  => function_exists( 'json_last_error_msg' ) ? json_last_error_msg() : '',
+			)
+		);
+		return array(
+			'content'           => array(
+				array(
+					'type' => 'text',
+					'text' => (string) wp_json_encode( $payload, JSON_UNESCAPED_SLASHES ),
+				),
+			),
+			'structuredContent' => $payload,
+			'isError'           => true,
 		);
 	}
 

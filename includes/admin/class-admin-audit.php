@@ -189,10 +189,32 @@ class AI_Site_Connector_Admin_Audit {
 								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
 							<?php else : ?>
 								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
+								<button type="button" class="button" data-asc-generate-secret="webhook_secret" hidden="hidden"><?php esc_html_e( 'Generate secret', 'ai-site-connector' ); ?></button>
+								<span class="screen-reader-text" role="status" aria-live="polite"></span>
 								<?php if ( $secret['has_secret'] ) : ?>
 									<label class="asc-webhook-option"><input type="checkbox" name="webhook_secret_clear" value="1" /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
 								<?php endif; ?>
 								<p class="description"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
+								<p class="description">
+									<?php
+									printf(
+										/* translators: %d: minimum length in bytes. */
+										esc_html__( 'At least %d characters. "Generate secret" fills in a random 64-character secret: copy it to your receiver before saving.', 'ai-site-connector' ),
+										(int) AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH
+									);
+									?>
+								</p>
+							<?php endif; ?>
+							<?php if ( $secret['weak'] ) : ?>
+								<div class="notice notice-warning inline asc-webhook-weak-secret"><p>
+									<?php
+									printf(
+										/* translators: %d: minimum length in bytes. */
+										esc_html__( 'The current webhook secret is shorter than %d characters, so its signatures can be forged by brute force. Deliveries are still signed with it; replace it with a longer secret.', 'ai-site-connector' ),
+										(int) AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH
+									);
+									?>
+								</p></div>
 							<?php endif; ?>
 						</td></tr>
 					<tr><th><label for="webhook_format"><?php esc_html_e( 'Format', 'ai-site-connector' ); ?></label></th>

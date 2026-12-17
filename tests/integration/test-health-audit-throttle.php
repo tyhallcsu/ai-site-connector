@@ -11,10 +11,18 @@ asc_it(
 	function () {
 		global $wpdb;
 		$table = AI_Site_Connector_Audit_Log::table_name();
-		$count = static function ( $user_id ) use ( $wpdb, $table ) {
+		// Only rows written by this check count: a reused user id or an earlier
+		// check's health row must not leak in.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$marker = (int) $wpdb->get_var( "SELECT COALESCE(MAX(id), 0) FROM {$table}" );
+		$count  = static function ( $user_id ) use ( $wpdb, $table, $marker ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE action = %s AND actor_user_id = %d", 'health_accessed_authenticated', $user_id ) );
+			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE action = %s AND actor_user_id = %d AND id > %d", 'health_accessed_authenticated', $user_id, $marker ) );
 		};
+		// The throttle is a fixed window (floor(time() / interval)). Polls that
+		// straddle an hour edge are two windows and rightly write two rows, so
+		// start well inside one; two-hour edges are a subset of hour edges.
+		asc_it_wait_for_window_room( HOUR_IN_SECONDS );
 		$subscriber = asc_it_user( 'subscriber' );
 		$key        = AI_Site_Connector_REST_Read::HEALTH_AUDIT_KEY . $subscriber . '|';
 		$counters   = array(

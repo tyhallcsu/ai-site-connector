@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T08:10:12+00:00\n"
+"POT-Creation-Date: 2026-12-17T10:17:41+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1269,6 +1269,18 @@ msgstr ""
 msgid "Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused."
 msgstr ""
 
+msgid "Every tool switch is now on. Save permissions to apply."
+msgstr ""
+
+msgid "Enable all"
+msgstr ""
+
+msgid "Every tool switch is now off. Save permissions to apply."
+msgstr ""
+
+msgid "Disable all"
+msgstr ""
+
 msgid "Category"
 msgstr ""
 
@@ -1288,6 +1300,15 @@ msgid "off"
 msgstr ""
 
 msgid "Save permissions"
+msgstr ""
+
+msgid "Reset every tool switch to the Default column? Unsaved changes above are discarded. Read-only mode and the core-routes switch are not changed."
+msgstr ""
+
+msgid "Reset to defaults"
+msgstr ""
+
+msgid "Sets every tool switch back to the Default column and saves. Read-only mode and the core-routes switch are not changed."
 msgstr ""
 
 #. translators: %s: required confirmation phrase
@@ -1917,11 +1938,6 @@ msgstr ""
 msgid "Application Passwords are not available on this site."
 msgstr ""
 
-#. translators: 1: cadence, 2: recipient count.
-#, php-format
-msgid "Audit digest settings saved. Cadence: %1$s, recipients: %2$d."
-msgstr ""
-
 #. translators: %s: comma-separated list of rejected recipient entries.
 #, php-format
 msgid "Audit digest settings saved, but these recipients are not valid email addresses and were not saved: %s"
@@ -1930,10 +1946,24 @@ msgstr ""
 msgid "Audit digest settings saved."
 msgstr ""
 
-#. translators: 1: recipient count, 2: event count.
+#. translators: 1: number of recipients (e.g. "2 recipients"), 2: number of events (e.g. "5 events").
 #, php-format
-msgid "Test digest sent to %1$d recipient(s) covering %2$d event(s)."
+msgid "Test digest sent to %1$s covering %2$s."
 msgstr ""
+
+#. translators: %d: number of recipients.
+#, php-format
+msgid "%d recipient"
+msgid_plural "%d recipients"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of events.
+#, php-format
+msgid "%d event"
+msgid_plural "%d events"
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "No recipients configured."
 msgstr ""
@@ -1944,11 +1974,6 @@ msgstr ""
 #. translators: 1: site name, 2: date.
 #, php-format
 msgid "AI Site Connector audit digest — %1$s (%2$s)"
-msgstr ""
-
-#. translators: 1: recipients the digest was sent to, 2: recipients configured, 3: event count, 4: "true" for a test send, otherwise "false".
-#, php-format
-msgid "Digest sent to %1$d/%2$d recipients (%3$d events, test=%4$s)."
 msgstr ""
 
 #. translators: 1: event count, 2: window in days.
@@ -2542,6 +2567,9 @@ msgid "This Application Password is not allowed from your IP."
 msgstr ""
 
 msgid "This Application Password is not allowed on this site."
+msgstr ""
+
+msgid "Tool permissions reset to their defaults. Read-only mode and the core-routes switch were not changed."
 msgstr ""
 
 msgid "Tool permissions saved."

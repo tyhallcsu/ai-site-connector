@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 13 done and v0.25.0 released; round 14 running",
-  "updated": "2026-12-17 05:58 MST",
-  "state": "Round 13 done: 12 starred items merged (#328-#335, incl. R13-FLAKE). v0.25.0 released (#336, tag v0.25.0 on 548ba3a; release-zip run 50056300466; ZIP 613,822 B, wporg 527,356 B; checksums OK; SLSA provenance verified). Round 14 audit done (4 read-only lanes on v0.25.0): 20 findings added to the backlog. Round 14 running: 20 starred items in 8 opus lanes (Codex CLI review in every lane); R14-REL (v0.26.0) queued after the lanes land. R14UX-04 is the same defect as R14QA-02. Only DX-01 stays proposed (primary checkout, not worker-doable). Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 14 done and v0.26.0 released",
+  "updated": "2026-12-17 08:00 MST",
+  "state": "Round 14 done, v0.26.0 released (#346, tag v0.26.0 on ea4008b). All 20 starred round 14 items merged (#338-#345), main CI green after each. No lanes running. Next: round 15 audit, or the 3 proposed follow-ups (R15-01, R15-02, R15-03). Only DX-01 and R15-01..03 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -434,57 +434,57 @@
       "id": "asc14-sec",
       "what": "Round 14: R14SEC-01..03. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #344 merged"
     },
     {
       "id": "asc14-mcp",
       "what": "Round 14: R14API-01,02,03,05,06. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #340 merged"
     },
     {
       "id": "asc14-cli",
       "what": "Round 14: R14API-04. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #339 merged"
     },
     {
       "id": "asc14-explorer",
       "what": "Round 14: R14UX-01,07,08. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #341 merged"
     },
     {
       "id": "asc14-a11y",
       "what": "Round 14: R14UX-02,03. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #343 merged"
     },
     {
       "id": "asc14-i18n",
       "what": "Round 14: R14QA-02, R14UX-04,05,06. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #342 merged"
     },
     {
       "id": "asc14-completion",
       "what": "Round 14: R14QA-01. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #345 merged"
     },
     {
       "id": "asc14-coverage",
       "what": "Round 14: R14QA-03. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #338 merged"
     }
   ],
   "questions": [
@@ -6470,7 +6470,7 @@
       "evidence": "includes/rest/class-rest-connection.php:153-176 refuses the plugin's own rotate route for Application-Password callers because a leaked credential 'must not ... mint a replacement that outlives revocation of the original'. The same applies to core's /wp/v2/users/<id>/application-passwords routes, which get no such guard: includes/class-rest-controller.php:131-157 (maybe_enforce_app_password_extras) checks only scopes and the core kill/read-only switches, and nothing in includes/ references 'application-passwords' or those routes (rg). Core's create permission check only requires create_app_password, which any user has for their own account (not verified against core source here). So an unscoped credential with an expiry, IP allowlist or site allowlist (class-permissions.php:589-680) can POST /wp/v2/users/me/application-passwords and get a new password with no expiry, no IP allowlist and no site allowlist. It can also choose an app_id other than 'ai-site-connector', so for a non-Operator user the new password escapes the kill switch and read-only mode too (class-permissions.php:422-436, 466-481). DELETE on the same routes lets it revoke the user's other passwords (the lockout SEC-08 cites). Read-only mode blocks this only while it is switched on.",
       "why": "A leaked, time-boxed or IP-pinned AI credential can turn itself into a permanent, unrestricted one that survives expiry and revocation of the original.",
       "fix": "In maybe_enforce_app_password_extras, refuse non-GET requests to routes matching ^/wp/v2/users/[^/]+/application-passwords when the request was authenticated with an Application Password (at least for AI credentials and passwords with extras), audit the refusal, and add an integration test.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 88,
       "star": true,
@@ -6486,7 +6486,7 @@
       "evidence": "includes/class-usage-tracker.php:39 hooks rest_request_after_callbacks, which core runs even when the matched handler returns 404 or a permission error. observe_request (:94-124) records any Application-Password request (class-app-password-resolver.php:41-49 captures every App Password, not only plugin-minted ones), with sampling 1.0 by default (:46-51). canonical_route (:392-397) and App_Password_Meta::canonicalize_route (class-app-password-meta.php:1171-1179) only collapse numeric segments. add_usage (class-app-password-meta.php:693-750) adds a new by_route and latency_by_route key for every distinct string, with no limit on the number of keys or key length. Core routes such as /wp/v2/types/(?P<type>[\\w-]+), /wp/v2/taxonomies/<slug> and /wp/v2/statuses/<slug> match any slug, so each request to /wp/v2/types/<random> adds a new key. Usage-counter retention is the audit-log retention (90 days when the audit log class is absent; the configured default was not read). Non-AI App Passwords are never rate-limited on core routes (docs/SECURITY_MODEL.md:91), so a subscriber who created a password on their profile can do this at full speed. The whole per-user extras blob, which also holds that user's scopes, IP and site allowlists and expiry, is read and rewritten under a lock on every flush.",
       "why": "Any account with an Application Password, even a subscriber's, can grow its user meta without limit, which slows every request that reads the blob and can make writes to the row holding that user's password restrictions fail.",
       "fix": "Count only routes this plugin owns or the matched route pattern ($request->get_attributes() / handler route) instead of the raw path, and cap by_route and latency_by_route keys per day (for example top 50 plus an 'other' bucket).",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 89,
       "star": true,
@@ -6502,7 +6502,7 @@
       "evidence": "includes/rest/class-rest-read.php:35-39 registers /health with permission_callback __return_true. route_health (:260-291) adds wp_version, php_version, active_theme, active_plugin_count, is_multisite and the caller's login and roles whenever user ID > 0, with no capability check. Subscribers can create their own Application Passwords, and /health is excluded from rate limiting (docs/SECURITY_MODEL.md:90-91). Every other richer read route needs edit_posts or manage_options.",
       "why": "On sites with open registration, any subscriber can collect exact PHP, WordPress and theme versions to pick exploits.",
       "fix": "Return the richer fields only when current_user_can('edit_posts') (or the view_diagnostics gate); everyone else gets the minimal payload.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 90,
       "star": true,
@@ -6518,7 +6518,7 @@
       "evidence": "includes/class-mcp-server.php:2371 list_query() defaults 'status' to 'publish' for every post type, and list_posts() (:2306-2326) forwards it to /wp/v2/media. Core's attachments controller limits status to inherit|private|trash (default inherit), so the call returns a 400 rest_invalid_param. The tool description (core_tools, wp_list_posts) advertises 'post_type ... e.g. page or attachment'. tests/integration/test-mcp-legacy.php:101 only passes because it sends status=inherit explicitly, which works around the bug.",
       "why": "A documented use (listing media through wp_list_posts) fails on the first try with an opaque core validation error. Agents then waste calls or decide media listing is unsupported.",
       "fix": "In list_query(), default status to 'inherit' when the resolved post type is attachment (or leave status out so core's per-type default applies). Add a test that calls without a status.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 91,
       "star": true,
@@ -6534,7 +6534,7 @@
       "evidence": "includes/class-mcp-server.php:1394-1400 handle_resource_read() catches only AI_Site_Connector_MCP_Tool_Error around dispatch_checked(), and rest_do_request() does not catch callback errors. handle_completion() :1298-1307 calls AI_Site_Connector_MCP_Completions::complete() (get_posts with suppress_filters=false, $wpdb queries) with no try. prompts/get :500-505 has no try either. Only handle_tool_call() :1566-1600 has the Throwable catch, error_id and audit row that API-06 (done) added.",
       "why": "A TypeError or Error in the export route, or in a third-party posts filter during completion, becomes a WordPress fatal HTML 500 instead of a JSON-RPC error, with no audit row. API-06 was meant to rule this out.",
       "fix": "Catch Throwable once in handle_message() (or in each of these three handlers). Reply with -32603 plus an error_id, and record an mcp_*_failed audit row, the same way handle_tool_call() does.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 92,
       "star": true,
@@ -6550,7 +6550,7 @@
       "evidence": "includes/class-openapi.php:351 description: 'one JSON-RPC 2.0 message per request (no batches). Methods: initialize, ping, tools/list, tools/call, resources/list, resources/templates/list, resources/read'. :364-386 requestBody schema is type object only. But class-mcp-server.php:306-307/355-427 accepts JSON-RPC batches (arrays) for 2024-11-05/2025-03-26, and :498-506 serves prompts/list, prompts/get and completion/complete. The 403 asc_mcp_origin_forbidden reply (:288-290) isn't documented either.",
       "why": "Codegen and GPT-Actions clients built from /openapi.json get a wrong picture of the MCP endpoint: no batch body, and three methods missing.",
       "fix": "Make the requestBody a oneOf of object or array of messages (only allowed when the protocol version is below 2025-06-18). List every method from handle_message(), preferably generated from one constant, and document 403 origin refusals.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 93,
       "star": true,
@@ -6566,7 +6566,7 @@
       "evidence": "includes/class-wp-cli.php:1171-1205 documents only --post_type/--status/--limit/--all/--all-links. The query hard-codes 'offset' => 0 and 'after_id' => 0, and table/csv output (:1249-1252) prints only summary counts, not next_after_id. REST /content/broken-links and MCP wp_broken_links accept offset/after_id (class-rest-controller.php:738 paging_args) and return next_after_id. Sibling commands content-inventory (:915) and media-audit (:1015) do offer --after_id.",
       "why": "Without --all, the CLI only ever returns the first page (50 posts), and the only alternative is one unbounded --all run. That breaks REST/MCP/CLI parity and makes resuming a large scan impossible.",
       "fix": "Add [--offset] and [--after_id] passed through to Link_Scanner::scan(), and log next_after_id in table mode, as content-inventory does.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 94,
       "star": true,
@@ -6582,7 +6582,7 @@
       "evidence": "includes/class-mcp-server.php:299-304 handle(): $msg = json_decode($raw, true); if (!is_array($msg)) returns JSONRPC_PARSE_ERROR. A body that parses as a scalar or null is valid JSON, but it still gets -32700.",
       "why": "JSON-RPC 2.0 reserves -32700 for invalid JSON. A valid JSON value that isn't a Request object must get -32600 Invalid Request, so strict clients and conformance suites flag this.",
       "fix": "Return -32700 only when json_last_error() !== JSON_ERROR_NONE. Return -32600 (id null) for valid JSON that is not an object or array.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 95,
       "star": true,
@@ -6598,7 +6598,7 @@
       "evidence": "includes/class-mcp-server.php:1422-1430 builds contents[0].text with (string) wp_json_encode($data, ...). If encoding fails (INF/NAN in meta, nesting depth), this yields '' and a successful result. tool_result() (:1692-1739) handles the same case with unencodable_result() and audits it as an error.",
       "why": "A client gets a 'successful' empty resource for the site/media manifest or post export and can't tell it from real data. The failure is audited as a successful mcp_resource_read.",
       "fix": "Check for false from wp_json_encode. Return a JSON-RPC -32603 error with reason json_last_error_msg() and audit it via audit_resource_error().",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 96,
       "star": true,
@@ -6614,7 +6614,7 @@
       "evidence": "includes/class-api-explorer.php:471-478 calls json_decode($body) and attaches the body only when the result is an array. Malformed JSON (a trailing comma, an unquoted key) is thrown away with no error, and rest_do_request() runs anyway. assets/admin.js:288-289 and :316-321 send the textarea text without checking it, and the confirm dialog at :296 never mentions the body. includes/admin/class-admin-api.php:76-78 does not say an invalid body is ignored.",
       "why": "A confirmed POST with a typo in the body runs with no arguments. For example, POST /wp/v2/settings with {title:\"x\"} returns HTTP 200 with nothing changed, and a mistyped {\"dry_run\": false,} silently becomes a dry run, so the admin believes the action happened.",
       "fix": "Validate the body with JSON.parse in admin.js before the confirm step (focus the textarea and show an error), and have handle_ajax() reject a non-empty body that does not decode to an object with a 400 'asc_explorer_invalid_body'.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 97,
       "star": true,
@@ -6630,7 +6630,7 @@
       "evidence": "assets/admin.css:33 gives .asc-codeblock overflow-x:auto and white-space:pre, and :119 gives audit detail <pre> max-height:320px with overflow:auto. The connection-pack blocks set tabindex=\"0\" (class-admin-page.php:744, :824, :968), but these do not: the Try it response (includes/admin/class-admin-api.php:83, single-line HTML in GET /wp/v2/posts always overflows), the agent prompt (includes/admin/class-admin-connection.php:335), the diagnostics JSON preview (includes/admin/class-admin-diagnostics.php:42) and the audit row details (includes/admin/class-admin-audit.php:355).",
       "why": "Keyboard-only users can't scroll to the hidden part of the response or report (WCAG 2.1.1; axe rule scrollable-region-focusable), which matters most at 320px reflow or zoom.",
       "fix": "Add tabindex=\"0\" plus an accessible name (an aria-label, or aria-labelledby pointing at the nearby heading) to these four <pre> elements, as the connection-pack blocks already do.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 98,
       "star": true,
@@ -6646,7 +6646,7 @@
       "evidence": "includes/admin/class-admin-api.php:63: every row's button is just \"Try it\", while the method select (:58) and path inputs (:56) do get an aria-label naming the route. includes/admin/class-admin-app-passwords.php:1053 and :1060: every credential row has plain \"Rotate\" and \"Revoke\" buttons, and the confirm texts at :1048 and :1055 say \"this Application Password\" without naming it or its user.",
       "why": "Screen-reader users who move between buttons hear dozens of identical \"Try it\" or \"Revoke\" buttons (WCAG 2.4.6). With several passwords listed, the revoke confirmation can't show that the right credential was picked.",
       "fix": "Add aria-labels such as 'Try it: %s' (route) and 'Revoke %1$s (%2$s)' (password name, user login), and put the password name and user into the data-asc-confirm text.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 99,
       "star": true,
@@ -6662,7 +6662,7 @@
       "evidence": "R5UX-27's evidence says 'other audit rows are English', but these record() calls also store __() output: includes/class-onboarding.php:34 and :47 (onboarding completed and reopened), includes/class-api-explorer.php:488-504 (api_explorer_used), includes/admin/class-admin-app-passwords.php:742-748 (pre_flight_passed and pre_flight_failed), and includes/class-updater.php:1444 (update_check_rate_limited). Other rows, such as class-admin-wizard.php:55 and class-admin-diagnostics.php:60, store English.",
       "why": "The log, CSV export, webhook payloads and digest mix languages depending on which admin's locale triggered the event, so a search or filter on message text misses rows.",
       "fix": "Store these messages as untranslated English sprintf strings like the other record() calls, and add a test that greps record() 'message' values for __( calls.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 100,
       "star": true,
@@ -6679,7 +6679,7 @@
       "evidence": "includes/class-onboarding.php:283-287: step 5 prints the raw stored gmdate('c') value (e.g. 2026-12-17T10:00:00+00:00); the translator comment even says 'ISO 8601'. includes/class-access-preview.php:286, :294 and :297 print created and expiry dates as gmdate('Y-m-d H:i') UTC on the Credentials tab, right under a table that shows the same expiry in site time (R5UX-17) and next to an expiry field that takes site time. includes/class-app-password-meta.php:458-462: the reminder email says '%2$d day(s) on %3$s UTC' with a raw gmdate.",
       "why": "An admin who set an expiry of 17:00 Denver sees 23:00 UTC in the preview and email and ISO strings in onboarding, which is the inconsistency UX-22 and R5UX-16/17 set out to remove.",
       "fix": "Use AI_Site_Connector_Admin_Connection::last_request_html() in onboarding step 5, and format_local_time() or wp_date() with the timezone label in the access preview and the email; use _n() for the day count.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 101,
       "star": true,
@@ -6695,7 +6695,7 @@
       "evidence": "includes/admin/class-admin-connection.php:227 has '%d route(s)'. includes/class-cache.php:402 has '%3$d warning(s)' in the purge flash. includes/admin/class-admin-audit.php:867 has '%1$d days ... %2$d rows', :976 has 'saved: %d days', and :527 joins human_time_diff() . ' (' . date . ')' (no 'in', and wrong when the cron is overdue). includes/admin/class-admin-overview.php:162 has '%d hours old'. includes/admin/class-admin-connection.php:30 ('REST test failed: ' . $msg) and :85 ('Live sign-in check skipped: ' . $hint) build sentences by concatenation. includes/admin/class-admin-app-passwords.php:518: the plural form reads 'Passwords were saved ... and lacks'.",
       "why": "Plurals come out wrong in many locales (and in English for 1 day / 1 hour), translators can't reorder the glued sentences, and the plural stale-preset notice is ungrammatical.",
       "fix": "Switch these to _n() with translator comments, use sprintf placeholders for the two concatenations, reuse the '%1$s ago (%2$s)'-style pattern for 'Next send', and change 'lacks' to 'lack'.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 102,
       "star": true,
@@ -6711,7 +6711,7 @@
       "evidence": "assets/admin.js:350 ignores r.status and calls r.json(). When the explorer nonce expires (class-admin-page.php:139, after the page has been open 12-24h), check_ajax_referer (class-api-explorer.php:423) dies with '-1' and HTTP 403. A logged-out session gets '0' and HTTP 400. Both parse as JSON, so :357-358 shows '— error' with a body of just -1 or 0. A PHP fatal returns HTML, which shows as 'network error' plus a SyntaxError (:367-368).",
       "why": "The admin gets no hint that reloading the page or signing in again fixes it, and a server error is reported as a network fault.",
       "fix": "Check r.ok and the -1/0 bodies in admin.js and show translated messages such as 'Your session expired, reload the page' and 'Server returned HTTP %s', with the new strings added in script_strings().",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 103,
       "star": true,
@@ -6727,7 +6727,7 @@
       "evidence": "tests/js has only admin-perm-bulk.test.mjs. The server accepts a non-GET request whenever confirm_write is posted (class-api-explorer.php:242, :461), and admin.js:273, :296 and :316-317 is the only code that decides to send that flag after window.confirm. Nothing tests that, or the one-request lock (:257-264), the ARIA tab keyboard handling (:51-103) or the copy fallback (:115-188).",
       "why": "A refactor that sends confirm_write unconditionally, or breaks the tab or keyboard handling, would pass CI, and the result would be admin writes without confirmation or a pack picker you can't use by keyboard.",
       "fix": "Add vm-based tests like admin-perm-bulk.test.mjs that check confirm=false sends nothing, GET never sends confirm_write, a second click while running is ignored, and Arrow, Home and End move aria-selected and focus.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 104,
       "star": true,
@@ -6743,7 +6743,7 @@
       "evidence": "includes/mcp/class-mcp-completions.php:331-341 query_ids() calls get_posts() with 'fields' => 'ids' and posts_per_page SCAN_LIMIT (300). WP_Query returns early for fields=ids and never primes the post cache. prefix_ids() (raw $wpdb->get_col on CAST(ID AS CHAR) LIKE) doesn't prime it either. The loop at :183-185 then calls get_post($id) for each id, which is one SELECT per uncached post, followed by a current_user_can('edit_post'/'read_post') check on each. The plugin primes the cache elsewhere (class-mcp-read-tools.php:491-492, class-media-audit.php:789 use _prime_post_caches), but this new path doesn't. Neither tests/phpunit/test-mcp-completions-r5api29.php nor tests/integration/test-mcp-completions.php puts a query-count budget on it, unlike the tools/list route-map budget in R5API-30.",
       "why": "MCP clients send completion/complete as the user types, so on a big site an empty or digit value can cost about 300 extra queries per request.",
       "fix": "Call _prime_post_caches($ids, false, false) before the loop (or drop fields=ids), and add an integration test that caps $wpdb->num_queries for a 300-candidate completion.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 105,
       "star": true,
@@ -6759,7 +6759,7 @@
       "evidence": "R5UX-27 (progress.json:1680) fixed only class-audit-digest.php on the premise that 'other audit rows are English', and the 0.25.0 CHANGELOG repeats that claim. At v0.25.0 about 30 Audit_Log::record() messages still go through __(). Two of them are new in round 13: class-onboarding.php:47 ('Get Started checklist reopened.', R5UX-20) and the query-argument variant in class-api-explorer.php:485-492 (R5UX-24). Others: class-onboarding.php:34, class-api-explorer.php:497, class-mcp-server.php:1407/1449/1555/1594/1633, class-abilities.php:299/318, class-diagnostics.php:1328, class-backup-manager.php:108/210/523/620/632/665, class-updater.php:588/742/774/801/897/917/938/960/986/998/1203/1239/1444, admin/class-admin-app-passwords.php:744. No test or PHPCS rule flags __() inside a record() message, so new rows keep picking it up.",
       "why": "The audit log, exports, digest and webhook stay mixed-language, depending on whichever admin's or request's locale wrote each row. The release notes say this is fixed when it isn't.",
       "fix": "Store English text in every Audit_Log::record() message (translate only when displaying) and add a static test that fails when __()/_n() appears inside a record() call.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 106,
       "star": true,
@@ -6775,11 +6775,50 @@
       "evidence": "bin/check-coverage.py check() only loops over floors['files'] (and the total). It never compares the Clover file list with that list, and the 'unfloored' array in tests/ci/coverage-floors.json is never read. So a new includes/ file passes with any coverage. At v0.25.0 these are neither floored nor in 'unfloored': includes/mcp/class-mcp-completions.php (R5API-29, new in 0.25.0), includes/class-paging.php (R5API-17, 0.24.0), class-audit-log.php, class-audit-digest.php, class-content-inventory.php, class-content-trash.php, class-export-bundle.php, class-network.php, class-redirects.php, class-plugin.php and the includes/cli/ files. The floors were last measured at a60d5ee, per the _comment.",
       "why": "Tests for the newest security-filtering code (completion visibility and scope checks) could be deleted or skipped and CI would stay green.",
       "fix": "Make check-coverage.py fail when an includes/ file in the report is neither in 'files' nor in 'unfloored', then add floors for the classes above from a fresh coverage run.",
-      "status": "running",
+      "status": "merged",
       "round": 14,
       "rank": 107,
       "star": true,
       "star_round": 14
+    },
+    {
+      "id": "R15-01",
+      "title": "Audit webhook default forward list omits application_password_management_refused",
+      "category": "security",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "PR #344 body",
+      "why": "",
+      "status": "proposed",
+      "round": null,
+      "star": false
+    },
+    {
+      "id": "R15-02",
+      "title": "Two audit rows can still store the admin locale: Backup_Manager::rollback_failed caller messages and the Updater $incompatible message",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "review of PR #342",
+      "why": "",
+      "status": "proposed",
+      "round": null,
+      "star": false
+    },
+    {
+      "id": "R15-03",
+      "title": "Review gate blocks when reviewer passes but a stale still_failing entry remains (cli-subagents pipeline)",
+      "category": "dx",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "~/.cache review log for PR 342; external tool essremodel/claude-subagents, not a plugin change",
+      "why": "",
+      "status": "proposed",
+      "round": null,
+      "star": false
     }
   ],
   "done": [
@@ -9007,211 +9046,254 @@
       "area": "Security",
       "lane": "asc14-sec",
       "title": "Restricted App Password can mint an unrestricted replacement via core /wp/v2 application-passwords",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 344,
+      "sha": "35baa26"
     },
     {
       "id": "R14SEC-02",
       "area": "Security",
       "lane": "asc14-sec",
       "title": "Usage counters store attacker-chosen route strings in user meta with no cap",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 344,
+      "sha": "35baa26"
     },
     {
       "id": "R14SEC-03",
       "area": "Security",
       "lane": "asc14-sec",
       "title": "/health shows PHP/WP versions, theme and plugin count to any signed-in user",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 344,
+      "sha": "35baa26"
     },
     {
       "id": "R14API-01",
       "area": "MCP / API",
       "lane": "asc14-mcp",
       "title": "wp_list_posts with post_type=attachment/media fails by default: sends status=publish",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 340,
+      "sha": "fd7cbbd"
     },
     {
       "id": "R14API-02",
       "area": "MCP / API",
       "lane": "asc14-mcp",
       "title": "API-06 incomplete: resources/read, completion/complete and prompts/get don't catch Throwable",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 340,
+      "sha": "fd7cbbd"
     },
     {
       "id": "R14API-03",
       "area": "MCP / API",
       "lane": "asc14-mcp",
       "title": "OpenAPI /mcp operation is stale: says 'no batches', omits prompts/* and completion/complete",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 340,
+      "sha": "fd7cbbd"
     },
     {
       "id": "R14API-04",
       "area": "MCP / API",
       "lane": "asc14-cli",
       "title": "WP-CLI broken-links cannot page: no --offset/--after_id, next_after_id never printed",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 339,
+      "sha": "d4ef464"
     },
     {
       "id": "R14API-05",
       "area": "MCP / API",
       "lane": "asc14-mcp",
       "title": "MCP replies -32700 Parse error to valid non-object JSON (5, \"x\", true, null)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 340,
+      "sha": "fd7cbbd"
     },
     {
       "id": "R14API-06",
       "area": "MCP / API",
       "lane": "asc14-mcp",
       "title": "resources/read returns empty text on JSON encode failure instead of an error",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 340,
+      "sha": "fd7cbbd"
     },
     {
       "id": "R14UX-01",
       "area": "Admin UI",
       "lane": "asc14-explorer",
       "title": "API Explorer silently drops an invalid JSON body and still sends the write",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 341,
+      "sha": "17a6601"
     },
     {
       "id": "R14UX-02",
       "area": "Admin UI",
       "lane": "asc14-a11y",
       "title": "Scrollable code blocks can't be reached or scrolled by keyboard",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 343,
+      "sha": "a336b89"
     },
     {
       "id": "R14UX-03",
       "area": "Admin UI",
       "lane": "asc14-a11y",
       "title": "Repeated Try it / Rotate / Revoke buttons have no row context; confirm doesn't name the password",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 343,
+      "sha": "a336b89"
     },
     {
       "id": "R14UX-04",
       "area": "Admin UI",
       "lane": "asc14-i18n",
       "title": "R5UX-27 incomplete: several more audit rows store translated messages",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
       "star_round": 14,
-      "note": "same defect as R14QA-02"
+      "note": "same defect as R14QA-02",
+      "pr": 342,
+      "sha": "db8d952"
     },
     {
       "id": "R14UX-05",
       "area": "Admin UI",
       "lane": "asc14-i18n",
       "title": "R5UX-16/17 incomplete: Get Started, access preview and expiry email still show raw UTC",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 342,
+      "sha": "db8d952"
     },
     {
       "id": "R14UX-06",
       "area": "Admin UI",
       "lane": "asc14-i18n",
       "title": "Admin strings use '(s)' and fixed plurals or glue sentence fragments instead of _n()/sprintf",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 342,
+      "sha": "db8d952"
     },
     {
       "id": "R14UX-07",
       "area": "Admin UI",
       "lane": "asc14-explorer",
       "title": "Try it shows a bare '-1' or '0' when the nonce has expired or the session ended",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 341,
+      "sha": "17a6601"
     },
     {
       "id": "R14UX-08",
       "area": "Admin UI",
       "lane": "asc14-explorer",
       "title": "No JS test for the Try it write-confirmation gate or the tab and copy behaviour",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 341,
+      "sha": "17a6601"
     },
     {
       "id": "R14QA-01",
       "area": "CI / QA",
       "lane": "asc14-completion",
       "title": "completion/complete runs one get_post() query per candidate, up to 300 per keystroke",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 345,
+      "sha": "bf22b30"
     },
     {
       "id": "R14QA-02",
       "area": "CI / QA",
       "lane": "asc14-i18n",
       "title": "Audit rows still stored in admin locale (R5UX-27 incomplete); round 13 adds more, no guard test",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 342,
+      "sha": "db8d952"
     },
     {
       "id": "R14QA-03",
       "area": "CI / QA",
       "lane": "asc14-coverage",
       "title": "Coverage gate ignores unlisted files, so round 10-13 classes have no coverage floor",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 14,
-      "star_round": 14
+      "star_round": 14,
+      "pr": 338,
+      "sha": "b3b2133"
     },
     {
       "id": "R14-REL",
       "area": "Release",
       "lane": "",
       "title": "Release v0.26.0",
-      "status": "queued",
+      "status": "merged",
       "star": true,
-      "round": 14
+      "round": 14,
+      "pr": 346,
+      "sha": "ea4008b",
+      "note": "tag v0.26.0 on ea4008b; ZIPs + sha256 + attestations verified"
     }
   ],
-  "version": "0.25.0"
+  "version": "0.26.0"
 }

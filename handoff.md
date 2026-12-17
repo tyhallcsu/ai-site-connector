@@ -1,6 +1,27 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 14 done, v0.26.0 released (2026-12-17 08:00 MST)
+
+- **Release:** #346 merged as ea4008b, main CI green; tag v0.26.0; release-zip run 50081977455 succeeded. ai-site-connector-v0.26.0.zip is 621,724 B and the wporg ZIP is 534,380 B; `shasum -a 256 -c` OK for both; version 0.26.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).
+- **Round 14 PRs, main green after each merge:**
+  - #337 round 13 done, round 14 started (docs) (a2e8d24).
+  - #338 R14QA-03 asc14-coverage (b3b2133).
+  - #339 R14API-04 asc14-cli (d4ef464).
+  - #340 R14API-01, R14API-02, R14API-03, R14API-05, R14API-06 asc14-mcp (fd7cbbd).
+  - #341 R14UX-01, R14UX-07, R14UX-08 asc14-explorer (17a6601).
+  - #343 R14UX-02, R14UX-03 asc14-a11y (a336b89).
+  - #342 R14QA-02, R14UX-04, R14UX-05, R14UX-06 asc14-i18n (db8d952). The review gate falsely blocked it once after reviewer round 2 passed; requeued and passed.
+  - #344 R14SEC-01, R14SEC-02, R14SEC-03 asc14-sec (35baa26).
+  - #345 R14QA-01 asc14-completion (bf22b30).
+- **Lanes:** all 8 asc14 fix lanes done; no lanes running.
+- **New proposed follow-ups (backlog, not starred):**
+  - R15-01 (security, P3): audit webhook default forward list omits application_password_management_refused (from PR #344).
+  - R15-02 (ux, P3): two audit rows can still store the admin locale: Backup_Manager::rollback_failed caller messages and the Updater $incompatible message (from the PR #342 review).
+  - R15-03 (dx, P3): review gate blocks when the reviewer passes but a stale still_failing entry remains. External tool essremodel/claude-subagents, not a plugin change.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED.
+- **Next:** round 15 audit, or the 3 proposed follow-ups.
+
 ## Round 14 started (audit + 8 fix lanes) (2026-12-17 05:58 MST)
 
 - **Release in force:** v0.25.0 is the current release. Round 14 is running.

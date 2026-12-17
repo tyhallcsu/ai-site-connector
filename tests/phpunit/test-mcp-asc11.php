@@ -181,6 +181,7 @@ class MCPAsc11Test extends TestCase {
 
 		$paged = \AI_Site_Connector_MCP_Server::tool_result( new \AI_Site_Connector_MCP_Paged_Result( array( array( 'n' => NAN ) ), array( 'total' => 1 ) ) );
 		$this->assertTrue( $paged['isError'] );
+		$this->assertStringContainsString( 'Inf and NaN', $paged['structuredContent']['reason'], 'item encoding error kept' );
 		$this->assertNotFalse( json_encode( $paged ) );
 	}
 
@@ -219,6 +220,12 @@ class MCPAsc11Test extends TestCase {
 	 * @return object Fake $wpdb with ->inserted rows.
 	 */
 	private function real_audit_log( $dedupe_seconds = 60 ) {
+		// Counters live in fixed one-minute buckets: keep a test's records
+		// inside one of them.
+		$left = 60 - ( time() % 60 );
+		if ( $left < 3 ) {
+			sleep( $left + 1 );
+		}
 		self::load_real_audit_log();
 		require_once __DIR__ . '/fixtures/class-rate-limit-fake-wpdb.php';
 		$GLOBALS['wpdb'] = new class() extends Rate_Limit_Fake_WPDB {

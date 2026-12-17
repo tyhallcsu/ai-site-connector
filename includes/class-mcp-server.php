@@ -1563,9 +1563,13 @@ class AI_Site_Connector_MCP_Server {
 	 */
 	public static function tool_result( $content ) {
 		if ( $content instanceof AI_Site_Connector_MCP_Paged_Result ) {
-			$items  = wp_json_encode( $content->items, JSON_UNESCAPED_SLASHES );
+			// Checked one at a time: a later encode resets json_last_error().
+			$items = wp_json_encode( $content->items, JSON_UNESCAPED_SLASHES );
+			if ( false === $items ) {
+				return self::unencodable_result();
+			}
 			$paging = wp_json_encode( array( 'pagination' => $content->pagination ), JSON_UNESCAPED_SLASHES );
-			if ( false === $items || false === $paging ) {
+			if ( false === $paging ) {
 				return self::unencodable_result();
 			}
 			// Block 1 stays the bare item array older clients parse; block 2

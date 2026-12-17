@@ -97,6 +97,8 @@ asc_it(
 	'mcp asc11: identical repeated tool errors write one audit row, different ones are kept (R5API-21)',
 	function () {
 		$admin = asc_it_user( 'administrator' );
+		// Dedupe counters live in fixed one-minute buckets.
+		asc_it_rl_avoid_window_edge();
 		try {
 			asc_it_as_user(
 				$admin,

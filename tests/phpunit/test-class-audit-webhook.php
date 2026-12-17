@@ -232,7 +232,7 @@ class AuditWebhookTest extends TestCase {
 
 	public function test_field_state_never_exposes_the_secret(): void {
 		$state = \AI_Site_Connector_Audit_Webhook::secret_field_state();
-		$this->assertSame( array( 'source' => 'option', 'has_secret' => true, 'editable' => true ), $state );
+		$this->assertSame( array( 'source' => 'option', 'has_secret' => true, 'editable' => true, 'weak' => true ), $state );
 		$this->assertStringNotContainsString( 'TEST_FAKE_SECRET', var_export( $state, true ) );
 	}
 
@@ -244,7 +244,7 @@ class AuditWebhookTest extends TestCase {
 		define( 'AI_SITE_CONNECTOR_WEBHOOK_SECRET', 'TEST_FAKE_CONSTANT' );
 
 		$state = \AI_Site_Connector_Audit_Webhook::secret_field_state();
-		$this->assertSame( array( 'source' => 'constant', 'has_secret' => true, 'editable' => false ), $state );
+		$this->assertSame( array( 'source' => 'constant', 'has_secret' => true, 'editable' => false, 'weak' => true ), $state );
 
 		// Saving the form must never persist the posted (or constant) value.
 		$this->assertSame( 'constant', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( 'TEST_FAKE_CONSTANT', false ) );
@@ -414,7 +414,9 @@ class AuditWebhookTest extends TestCase {
 	// --- SEC2-06: secret stored verbatim ----------------------------------
 
 	public function test_posted_secret_is_kept_byte_for_byte(): void {
-		foreach ( array( 'TEST_FAKE_%41%zz', 'TEST<FAKE>key', 'TEST  FAKE  KEY', ' TEST_FAKE ', 'TEST_FAKE\\slash"quote\'' ) as $secret ) {
+		$pad = str_repeat( 'x', 32 ); // R5SEC-13 minimum length.
+		foreach ( array( 'TEST_FAKE_%41%zz', 'TEST<FAKE>key', 'TEST  FAKE  KEY', ' TEST_FAKE ', 'TEST_FAKE\\slash"quote\'' ) as $short ) {
+			$secret = $short . $pad;
 			$this->assertSame( $secret, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ) );
 			\AI_Site_Connector_Audit_Webhook::apply_posted_secret( \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $secret ), false );
 			$this->assertSame( $secret, $this->options['ai_site_connector_webhook_secret'] );
@@ -427,6 +429,53 @@ class AuditWebhookTest extends TestCase {
 		}
 		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( str_repeat( 'a', 1025 ) ) );
 		$this->assertSame( '', \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( array( 'x' ) ) );
+	}
+
+	// --- R5SEC-13: minimum secret length ----------------------------------
+
+	public function test_posted_secret_shorter_than_minimum_is_rejected(): void {
+		$min = \AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH;
+		$this->assertSame( 32, $min );
+		foreach ( array( 'x', 'TEST_FAKE_SECRET', str_repeat( 'x', $min - 1 ) ) as $short ) {
+			$error = \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $short );
+			$this->assertInstanceOf( \WP_Error::class, $error, strlen( $short ) . '-byte secret accepted' );
+			$this->assertSame( 'asc_webhook_secret_invalid', $error->get_error_code() );
+		}
+		$ok = str_repeat( 'x', $min );
+		$this->assertSame( $ok, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $ok ) );
+		// Length is counted in bytes: 11 three-byte characters = 33 bytes.
+		$multibyte = str_repeat( "\u{2603}", 11 );
+		$this->assertSame( $multibyte, \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( $multibyte ) );
+	}
+
+	public function test_blank_posted_secret_still_means_keep(): void {
+		$this->assertSame( '', \AI_Site_Connector_Audit_Webhook::normalize_posted_secret( '' ) );
+		$this->assertSame( 'kept', \AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', false ) );
+		$this->assertSame( 'TEST_FAKE_SECRET', $this->options['ai_site_connector_webhook_secret'] );
+	}
+
+	public function test_existing_short_secret_still_signs_and_is_flagged_weak(): void {
+		// The fixture secret is 16 bytes: grandfathered, so deliveries keep their signature.
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$this->assertArrayHasKey( 'X-AISC-Signature-V2', $this->posts[0][1]['headers'] );
+		$this->assertTrue( \AI_Site_Connector_Audit_Webhook::secret_field_state()['weak'] );
+
+		$this->options['ai_site_connector_webhook_secret'] = str_repeat( 'x', 32 );
+		$this->assertFalse( \AI_Site_Connector_Audit_Webhook::secret_field_state()['weak'] );
+
+		unset( $this->options['ai_site_connector_webhook_secret'] );
+		$this->assertFalse( \AI_Site_Connector_Audit_Webhook::secret_field_state()['weak'], 'no secret is not a weak secret' );
+	}
+
+	public function test_audit_card_offers_generate_button_and_weak_warning(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-audit.php' );
+		$this->assertStringContainsString( 'data-asc-generate-secret="webhook_secret"', $src );
+		$this->assertStringContainsString( "if ( \$secret['weak'] )", $src );
+		$js = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/admin.js' );
+		$this->assertStringContainsString( '[data-asc-generate-secret]', $js );
+		$this->assertStringContainsString( 'crypto.getRandomValues', $js );
+		$this->assertStringContainsString( 'randomSecret(64)', $js );
+		$this->assertStringNotContainsString( 'Math.random', $js, 'secrets must come from Web Crypto' );
 	}
 
 	// --- SEC2-07: the test button always delivers -------------------------

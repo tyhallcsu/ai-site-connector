@@ -80,9 +80,13 @@
 						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="" placeholder="https://hooks.slack.com/services/..." /></td></tr>
 					<tr><th><label for="webhook_secret">Shared secret (optional)</label></th>
 						<td>
-															<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="" />
+															<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" minlength="32" placeholder="" />
+								<button type="button" class="button" data-asc-generate-secret="webhook_secret" hidden="hidden">Generate secret</button>
+								<span class="screen-reader-text" role="status" aria-live="polite"></span>
 																<p class="description">Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.</p>
-													</td></tr>
+								<p class="description">
+									At least 32 characters. &quot;Generate secret&quot; fills in a random 64-character secret: copy it to your receiver before saving.								</p>
+																				</td></tr>
 					<tr><th><label for="webhook_format">Format</label></th>
 						<td>
 							<select id="webhook_format" name="webhook_format">

@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.24.0
+Stable tag: 0.25.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.25.0 =
+* New: MCP completion/complete suggests post ids for prompt targets and wp://post/{id}, and post types for fix_broken_links, listing only posts the caller may read; initialize declares completions.
+* New: the Permissions tab has Enable all / Disable all buttons and an audit-logged Reset to defaults that leaves read-only mode alone; Overview can reopen the Get Started checklist.
+* New: the API Explorer has a Query arguments field, so Try it can send per_page, search, status and other query arguments.
+* Changed: MCP tool descriptions name every argument and match what the tools return; links that open a new tab say so; the Wizard's Administrator confirmation works without JavaScript. Full list in CHANGELOG.md.
+
 = 0.24.0 =
 * Changed: every listing tool and plugin route accepts limit/offset with per_page/page as aliases and returns a shared pagination block; wp_list_posts and wp_list_pages refuse per_page above 100 and unknown statuses instead of clamping them.
 * Changed: GET /tools also lists the MCP-only tools (surface "mcp") and marks catalog entries "both" or "rest"; /openapi.json is rebuilt when plugins are activated, deactivated or updated.
@@ -145,17 +151,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * New: MCP accepts JSON-RPC batches (up to 20 messages) on protocol versions 2025-03-26 and 2024-11-05; argument validation checks lengths, patterns and nested fields.
 * Changed: the opt-in uninstall wipe also removes rate-limit counters, tools/list fingerprints, the purge cooldown and the health token. Full list in CHANGELOG.md.
 
-= 0.20.0 =
-* Security: the Abilities API publishes only read-only tools to the official WordPress MCP adapter by default (opt in with the ai_site_connector_ability_mcp_public filter), and every ability run or refusal is audited.
-* New: the Audit tab webhook card shows delivery health: queued events, last success, last failure and its message.
-* New: inline base64 uploads (POST /media/upload, wp_upload_media_inline) accept an idempotency_key, so a retry returns the first attachment.
-* New: wp_list_revisions pages with a stable cursor; wp_get_post accepts fields and compact.
-* New: release ZIPs carry a GitHub build-provenance attestation (check with gh attestation verify).
-* Changed: MCP text blocks are compact JSON; the Wizard and Generate forms keep your input after a validation error. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.25.0 =
+MCP initialize now declares the completions capability. The Permissions tab gains a Reset to defaults action, and the Wizard's Administrator confirmation row is visible without JavaScript. Digest audit rows are now stored in English.
 = 0.24.0 =
 wp_list_posts and wp_list_pages now refuse per_page above 100 and unknown status values with asc_invalid_arguments instead of silently clamping them. GET /tools lists more entries (MCP-only tools with surface "mcp"); the Audit tab puts the log above its settings.
 = 0.23.0 =

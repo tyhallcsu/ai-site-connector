@@ -1179,8 +1179,14 @@ class AI_Site_Connector_CLI {
 	 * [--limit=<n>]
 	 * : Posts per page, 1-200. Default: 50.
 	 *
+	 * [--offset=<n>]
+	 * : Posts to skip. Default: 0.
+	 *
+	 * [--after_id=<id>]
+	 * : Keyset paging: continue after this post ID (a previous next_after_id). Not with --offset.
+	 *
 	 * [--all]
-	 * : Walk every page of posts.
+	 * : Walk every page of posts (ignores --offset and --after_id).
 	 *
 	 * [--all-links]
 	 * : Include ok/skipped links, not just broken/invalid ones.
@@ -1191,6 +1197,7 @@ class AI_Site_Connector_CLI {
 	 * ## EXAMPLES
 	 *
 	 *   wp ai-connector broken-links --user=admin --all --format=csv > broken-links.csv
+	 *   wp ai-connector broken-links --user=admin --after_id=1234
 	 */
 	public function broken_links( $args, $assoc ) {
 		self::require_user_context();
@@ -1199,11 +1206,15 @@ class AI_Site_Connector_CLI {
 			'post_type'   => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '',
 			'status'      => isset( $assoc['status'] ) ? (string) $assoc['status'] : 'publish',
 			'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT,
-			'offset'      => 0,
-			'after_id'    => 0,
+			'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+			'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 			'only_broken' => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-links', false ),
 		);
 		$all     = \WP_CLI\Utils\get_flag_value( $assoc, 'all', false );
+		if ( $all ) {
+			$query['offset']   = 0;
+			$query['after_id'] = 0;
+		}
 		$items   = array();
 		$summary = array_fill_keys( AI_Site_Connector_Link_Scanner::STATUSES, 0 );
 		$totals  = array();
@@ -1227,6 +1238,7 @@ class AI_Site_Connector_CLI {
 			}
 			$partial = array_merge( $partial, $result['partial_posts'] );
 			// Walk by ID (PERF-10): constant cost per page, no skipped or repeated posts.
+			$query['offset']   = 0;
 			$query['after_id'] = $result['next_after_id'];
 		} while ( $all && null !== $result['next_after_id'] );
 
@@ -1248,7 +1260,7 @@ class AI_Site_Connector_CLI {
 		}
 		\WP_CLI\Utils\format_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
 		if ( 'table' === $format ) {
-			WP_CLI::log( sprintf( 'ok=%d broken=%d invalid=%d skipped=%d', $summary['ok'], $summary['broken'], $summary['invalid'], $summary['skipped'] ) );
+			WP_CLI::log( sprintf( 'ok=%d broken=%d invalid=%d skipped=%d next_offset=%s next_after_id=%s', $summary['ok'], $summary['broken'], $summary['invalid'], $summary['skipped'], $all || null === $result['next_offset'] ? 'none' : $result['next_offset'], $all || null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
 	}
 

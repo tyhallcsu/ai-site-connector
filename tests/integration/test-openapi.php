@@ -106,7 +106,12 @@ asc_it(
 		$doc    = AI_Site_Connector_OpenAPI::generate();
 		$mcp    = $doc['paths']['/mcp']['post'];
 		$schema = $mcp['requestBody']['content']['application/json']['schema'];
-		asc_assert_same( array( 'jsonrpc', 'method' ), $schema['required'], 'JSON-RPC required members' );
+		asc_assert_same( array( 'jsonrpc', 'method' ), $schema['oneOf'][0]['required'], 'JSON-RPC required members' );
+		asc_assert_same( 'array', $schema['oneOf'][1]['type'], 'batch body documented (R14API-03)' );
+		foreach ( AI_Site_Connector_MCP_Server::METHODS as $method ) {
+			asc_assert( false !== strpos( $mcp['description'], $method ), '/mcp description lists ' . $method );
+		}
+		asc_assert( false !== strpos( $mcp['responses']['403']['description'], 'asc_mcp_origin_forbidden' ), '/mcp: origin refusal documented' );
 		asc_assert( isset( $mcp['responses']['202'] ), '/mcp: no 202 response' );
 		asc_assert( ! isset( $doc['paths']['/mcp']['get']['requestBody'] ), 'GET /mcp has no body' );
 

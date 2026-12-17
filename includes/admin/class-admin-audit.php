@@ -352,7 +352,7 @@ class AI_Site_Connector_Admin_Audit {
 				<?php foreach ( self::audit_row_details( $r, $cred_name ) as $detail ) : ?>
 					<dt><?php echo esc_html( $detail['label'] ); ?></dt>
 					<?php if ( 'pre' === $detail['kind'] ) : ?>
-						<dd><pre><?php echo esc_html( $detail['value'] ); ?></pre></dd>
+						<dd><pre tabindex="0" role="group" aria-label="<?php echo esc_attr( $detail['label'] ); ?>"><?php echo esc_html( $detail['value'] ); ?></pre></dd>
 					<?php elseif ( 'code' === $detail['kind'] ) : ?>
 						<dd><code><?php echo esc_html( $detail['value'] ); ?></code></dd>
 					<?php else : ?>
@@ -524,7 +524,7 @@ class AI_Site_Connector_Admin_Audit {
 						<td>
 							<?php
 							echo esc_html(
-								human_time_diff( time(), (int) $next_send ) . ' (' . AI_Site_Connector_Admin_Page::format_local_time( (int) $next_send ) . ')'
+								self::next_run_time( (int) $next_send, time() )
 							);
 							?>
 						</td>
@@ -599,6 +599,31 @@ class AI_Site_Connector_Admin_Audit {
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * "in 5 mins (date time)" for a scheduled run, or "overdue since date
+	 * time" once its time has passed and the cron has not run yet (R14UX-06).
+	 *
+	 * @param int $timestamp Scheduled Unix time.
+	 * @param int $now       Current Unix time.
+	 * @return string
+	 */
+	public static function next_run_time( $timestamp, $now ) {
+		$timestamp = (int) $timestamp;
+		if ( $timestamp <= (int) $now ) {
+			return sprintf(
+				/* translators: %s: local date and time the run was due. */
+				__( 'overdue since %s; runs on the next WP-Cron request', 'ai-site-connector' ),
+				AI_Site_Connector_Admin_Page::format_local_time( $timestamp )
+			);
+		}
+		return sprintf(
+			/* translators: 1: human-readable time difference such as "5 mins", 2: local date and time. */
+			__( 'in %1$s (%2$s)', 'ai-site-connector' ),
+			human_time_diff( (int) $now, $timestamp ),
+			AI_Site_Connector_Admin_Page::format_local_time( $timestamp )
+		);
 	}
 
 	/**
@@ -863,9 +888,12 @@ class AI_Site_Connector_Admin_Audit {
 				<?php
 				echo esc_html(
 					sprintf(
-						/* translators: 1: retention window in days, 2: minimum number of rows always preserved */
-						__( 'Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging.', 'ai-site-connector' ),
-						(int) $retention_days,
+						/* translators: %d: retention window in days. */
+						_n( 'Audit log entries older than %d day are auto-pruned daily.', 'Audit log entries older than %d days are auto-pruned daily.', (int) $retention_days, 'ai-site-connector' ),
+						(int) $retention_days
+					) . ' ' . sprintf(
+						/* translators: %d: minimum number of rows always preserved. */
+						_n( 'The most recent %d row is always kept for debugging.', 'The most recent %d rows are always kept for debugging.', (int) AI_Site_Connector_Audit_Log::MIN_KEEP_ROWS, 'ai-site-connector' ),
 						(int) AI_Site_Connector_Audit_Log::MIN_KEEP_ROWS
 					)
 				);
@@ -880,7 +908,7 @@ class AI_Site_Connector_Admin_Audit {
 						sprintf(
 							/* translators: %s: human-readable time-from-now until next prune */
 							__( 'Next scheduled prune: %s.', 'ai-site-connector' ),
-							human_time_diff( time(), (int) $next_run ) . ' (' . AI_Site_Connector_Admin_Page::format_local_time( (int) $next_run ) . ')'
+							self::next_run_time( (int) $next_run, time() )
 						)
 					);
 					?>
@@ -973,7 +1001,7 @@ class AI_Site_Connector_Admin_Audit {
 		AI_Site_Connector_Admin_Page::flash_public(
 			sprintf(
 				/* translators: %d: new retention days. */
-				__( 'Audit retention saved: %d days.', 'ai-site-connector' ),
+				_n( 'Audit retention saved: %d day.', 'Audit retention saved: %d days.', $new_days, 'ai-site-connector' ),
 				$new_days
 			),
 			'success'

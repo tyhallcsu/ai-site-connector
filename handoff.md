@@ -1,6 +1,41 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 14 started (audit + 8 fix lanes) (2026-12-17 05:58 MST)
+
+- **Release in force:** v0.25.0 is the current release. Round 14 is running.
+- **Audit (R14-AUDIT, done):** 4 read-only lanes (asc14-audit-sec, asc14-audit-api, asc14-audit-ux, asc14-audit-qa) audited v0.25.0 and produced 20 findings, all added to the backlog as starred round 14 items.
+- **Fix lanes (8, opus) and items (20 starred):**
+  - asc14-sec: R14SEC-01, R14SEC-02, R14SEC-03.
+  - asc14-mcp: R14API-01, R14API-02, R14API-03, R14API-05, R14API-06.
+  - asc14-cli: R14API-04.
+  - asc14-explorer: R14UX-01, R14UX-07, R14UX-08.
+  - asc14-a11y: R14UX-02, R14UX-03.
+  - asc14-i18n: R14QA-02, R14UX-04, R14UX-05, R14UX-06 (R14UX-04 is the same defect as R14QA-02; both ids kept).
+  - asc14-completion: R14QA-01.
+  - asc14-coverage: R14QA-03.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.26.0 (R14-REL, queued).
+
+## Round 13 done, v0.25.0 released (2026-12-17 05:58 MST)
+
+- **Release:** #336 merged as 548ba3a, main CI green; tag v0.25.0; release-zip run 50056300466 succeeded. ai-site-connector-v0.25.0.zip is 613,822 B and the wporg ZIP is 527,356 B; `shasum -a 256 -c` OK for both; version 0.25.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).
+- **Round 13 PRs, main green after each merge:**
+  - #327 round 12 done, round 13 started (docs) (4ec84aa).
+  - #328 R5UX-25: bulk enable/disable and reset on the Permissions tab (0205bb6).
+  - #332 R13-FLAKE: deterministic health-audit throttle checks (57659f0).
+  - #333 R5API-29: completion/complete for prompt args and wp://post/{id} (8b71691).
+  - #335 R5UX-27: digest audit rows in English, plural flash (e53c131).
+  - #329 R5UX-30, R5UX-29: axe in the dev-site audit, rollback-first release notes (bff78ab). A fix lane resolved a ci.yml merge conflict.
+  - #331 R5UX-20, R5UX-22, R5UX-26: reopen Get Started, new-tab cue, no-JS admin confirm (75d5f5d). A fix lane repaired compat and runtime-smoke failures.
+  - #330 R5API-26, R5API-30: MCP descriptions match behaviour, tools/list budget tests (50770d4). A fix lane regenerated admin snapshots.
+  - #334 R5UX-24: query arguments in the API Explorer (3591ee4). A fix lane repaired compat and the ZIP upgrade smoke.
+  - #336 chore(release): 0.25.0 (548ba3a).
+- **Audit:** R14-AUDIT done (4 read-only lanes on v0.25.0), 20 findings; see the round 14 block above.
+- **Decisions:** Q3, Q4, Q6, Q9 stay DECIDED (see the round 10 block below). Do not re-ask.
+- **Next:** round 14 (see the block above), then R14-REL (v0.26.0).
+
 ## Round 13 started (2026-12-17 02:20 MST)
 
 - **Release in force:** v0.24.0 is the current release. Round 13 is running.

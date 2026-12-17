@@ -326,29 +326,43 @@ class AI_Site_Connector_OpenAPI {
 			'type' => 'string',
 			'enum' => array( '2.0' ),
 		);
-		$response = array(
-			'application/json' => array(
-				'schema' => array(
+		$reply    = array(
+			'type'       => 'object',
+			'required'   => array( 'jsonrpc' ),
+			'properties' => array(
+				'jsonrpc' => $version,
+				'id'      => array( 'description' => 'The request id; null when it could not be read.' ),
+				'result'  => array( 'type' => 'object' ),
+				'error'   => array(
 					'type'       => 'object',
-					'required'   => array( 'jsonrpc' ),
 					'properties' => array(
-						'jsonrpc' => $version,
-						'id'      => array( 'description' => 'The request id; null when it could not be read.' ),
-						'result'  => array( 'type' => 'object' ),
-						'error'   => array(
-							'type'       => 'object',
-							'properties' => array(
-								'code'    => array( 'type' => 'integer' ),
-								'message' => array( 'type' => 'string' ),
-								'data'    => array( 'type' => 'object' ),
-							),
-						),
+						'code'    => array( 'type' => 'integer' ),
+						'message' => array( 'type' => 'string' ),
+						'data'    => array( 'type' => 'object' ),
 					),
 				),
 			),
 		);
+		$response = array( 'application/json' => array( 'schema' => $reply ) );
 
-		$op['description'] = 'Model Context Protocol over HTTP: one JSON-RPC 2.0 message per request (no batches). Methods: initialize, ping, tools/list, tools/call, resources/list, resources/templates/list, resources/read. A message without an id is a notification.';
+		$op['description'] = 'Model Context Protocol over HTTP: one JSON-RPC 2.0 message per request, or a JSON-RPC batch (an array of up to ' . AI_Site_Connector_MCP_Server::MAX_BATCH . ' messages, answered with an array) under protocol versions ' . implode( ' and ', AI_Site_Connector_MCP_Server::BATCH_PROTOCOL_VERSIONS ) . ' only; newer versions removed batching. Methods: ' . implode( ', ', AI_Site_Connector_MCP_Server::METHODS ) . '. A message without an id is a notification. A request from a browser Origin that is not allowed is refused with HTTP 403 (asc_mcp_origin_forbidden).';
+		$message           = array(
+			'type'       => 'object',
+			'required'   => array( 'jsonrpc', 'method' ),
+			'properties' => array(
+				'jsonrpc' => $version,
+				'id'      => $id,
+				'method'  => array(
+					'type'        => 'string',
+					'description' => 'One of the methods above, or a notification such as notifications/initialized.',
+					'example'     => 'tools/call',
+				),
+				'params'  => array(
+					'type'        => 'object',
+					'description' => 'Method parameters. tools/call takes name and arguments; resources/read takes uri; prompts/get takes name and arguments; completion/complete takes ref and argument.',
+				),
+			),
+		);
 		$op['parameters']  = array(
 			array(
 				'name'        => 'MCP-Protocol-Version',
@@ -366,18 +380,14 @@ class AI_Site_Connector_OpenAPI {
 			'content'  => array(
 				'application/json' => array(
 					'schema' => array(
-						'type'       => 'object',
-						'required'   => array( 'jsonrpc', 'method' ),
-						'properties' => array(
-							'jsonrpc' => $version,
-							'id'      => $id,
-							'method'  => array(
-								'type'    => 'string',
-								'example' => 'tools/call',
-							),
-							'params'  => array(
-								'type'        => 'object',
-								'description' => 'Method parameters. tools/call takes name and arguments; resources/read takes uri.',
+						'oneOf' => array(
+							$message,
+							array(
+								'type'        => 'array',
+								'description' => 'JSON-RPC batch; only when MCP-Protocol-Version is ' . implode( ' or ', AI_Site_Connector_MCP_Server::BATCH_PROTOCOL_VERSIONS ) . ' (or absent). initialize may not be batched.',
+								'minItems'    => 1,
+								'maxItems'    => AI_Site_Connector_MCP_Server::MAX_BATCH,
+								'items'       => $message,
 							),
 						),
 					),
@@ -386,13 +396,29 @@ class AI_Site_Connector_OpenAPI {
 		);
 
 		$op['responses']['200'] = array(
-			'description' => 'JSON-RPC response. Protocol errors arrive here as error; tool failures as result.isError.',
-			'content'     => $response,
+			'description' => 'JSON-RPC response (an array of responses for a batch). Protocol errors arrive here as error; tool failures as result.isError.',
+			'content'     => array(
+				'application/json' => array(
+					'schema' => array(
+						'oneOf' => array(
+							$reply,
+							array(
+								'type'  => 'array',
+								'items' => $reply,
+							),
+						),
+					),
+				),
+			),
 		);
 		$op['responses']['202'] = array( 'description' => 'Notification or client response accepted; no body.' );
 		$op['responses']['400'] = array(
 			'description' => 'Unsupported MCP-Protocol-Version, as a JSON-RPC error.',
 			'content'     => $response,
+		);
+		$op['responses']['403'] = array(
+			'description' => 'Refused: a browser Origin that is not allowed (asc_mcp_origin_forbidden), or a capability, route scope, IP allowlist or expiry.',
+			'content'     => array( 'application/json' => array( 'schema' => array( '$ref' => '#/components/schemas/Error' ) ) ),
 		);
 		return $op;
 	}

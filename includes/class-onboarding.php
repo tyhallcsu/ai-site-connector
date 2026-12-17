@@ -31,7 +31,7 @@ class AI_Site_Connector_Onboarding {
 		update_option( self::OPTION, 1, false );
 		AI_Site_Connector_Audit_Log::record(
 			'onboarding_completed',
-			array( 'message' => __( 'First-run onboarding marked complete.', 'ai-site-connector' ) )
+			array( 'message' => 'First-run onboarding marked complete.' )
 		);
 	}
 
@@ -44,7 +44,7 @@ class AI_Site_Connector_Onboarding {
 		update_option( self::OPTION, 0, false );
 		AI_Site_Connector_Audit_Log::record(
 			'onboarding_reopened',
-			array( 'message' => __( 'Get Started checklist reopened.', 'ai-site-connector' ) )
+			array( 'message' => 'Get Started checklist reopened.' )
 		);
 	}
 
@@ -76,6 +76,22 @@ class AI_Site_Connector_Onboarding {
 		<?php
 	}
 
+	/**
+	 * A stored ISO 8601 time (DATE_ATOM) in the site timezone and date/time
+	 * formats (R14UX-05).
+	 *
+	 * @param mixed $iso Stored time, e.g. 2026-12-17T10:00:00+00:00.
+	 * @return string The input unchanged when it does not parse.
+	 */
+	public static function local_time( $iso ) {
+		$iso = is_scalar( $iso ) ? trim( (string) $iso ) : '';
+		$dt  = '' === $iso ? false : DateTimeImmutable::createFromFormat( DATE_ATOM, $iso );
+		return $dt ? AI_Site_Connector_Admin_Page::format_local_time( $dt->getTimestamp() ) : $iso;
+	}
+
+	/**
+	 * Whether onboarding has been completed.
+	 */
 	public static function is_completed() {
 		return (bool) get_option( self::OPTION, false );
 	}
@@ -282,9 +298,10 @@ class AI_Site_Connector_Onboarding {
 				'done'  => $progress['has_first_request'],
 				'hint'  => $progress['has_first_request']
 					? sprintf(
-						/* translators: %s: ISO 8601 time of the last successful request. */
-						__( 'Your AI tool is connected: the last successful signed-in plugin API request arrived at %s.', 'ai-site-connector' ),
-						$progress['last_request']
+						/* translators: 1: date and time of the last successful request in the site timezone, 2: site timezone name, e.g. America/Denver. */
+						__( 'Your AI tool is connected: the last successful signed-in plugin API request arrived at %1$s (%2$s).', 'ai-site-connector' ),
+						self::local_time( $progress['last_request'] ),
+						AI_Site_Connector_Admin_Page::site_timezone_label()
 					)
 					: __( 'Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives.', 'ai-site-connector' ),
 				'cta'   => __( 'Open Connection Test', 'ai-site-connector' ),

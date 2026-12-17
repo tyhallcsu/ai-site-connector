@@ -49,7 +49,7 @@
 					</tr>
 									<tr>
 						<th>MCP namespace registered</th>
-						<td><span class="asc-badge asc-ok">46 route(s)</span></td>
+						<td><span class="asc-badge asc-ok">46 routes</span></td>
 					</tr>
 									<tr>
 						<th>Read-only mode</th>
@@ -460,9 +460,9 @@
 		</div>
 
 		<div class="asc-card">
-			<h2>Copy-paste Claude/Codex prompt</h2>
+			<h2 id="asc-agent-prompt-heading">Copy-paste Claude/Codex prompt</h2>
 			<p class="description">Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet.</p>
-			<pre class="asc-codeblock" data-copy>You can manage this WordPress site via its AI Site Connector REST API.
+			<pre class="asc-codeblock" data-copy tabindex="0" role="group" aria-labelledby="asc-agent-prompt-heading">You can manage this WordPress site via its AI Site Connector REST API.
 
 Base URL: {SITE_URL}/index.php?rest_route=/ai-site-connector/v1
 Auth: HTTP Basic — header "Authorization: Basic base64(ai-snapshot:APPLICATION_PASSWORD)"

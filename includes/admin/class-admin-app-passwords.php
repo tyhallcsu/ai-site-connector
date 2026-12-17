@@ -515,7 +515,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 						/* translators: %d: number of Application Passwords. */
 						_n(
 							'%d Application Password was saved with an older "MCP (all tools)" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
-							'%d Application Passwords were saved with an older "MCP (all tools)" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
+							'%d Application Passwords were saved with an older "MCP (all tools)" preset and lack the current MCP tool routes or still hold write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
 							count( $stale ),
 							'ai-site-connector'
 						),
@@ -740,8 +740,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 				array(
 					'target_user_id' => (int) $user_id,
 					'message'        => sprintf(
-						/* translators: 1: status, 2: HTTP code, 3: detail. */
-						__( 'Pre-flight %1$s (code %2$s): %3$s', 'ai-site-connector' ),
+						'Pre-flight %1$s (code %2$s): %3$s',
 						$preflight['status'],
 						(string) $preflight['code'],
 						$preflight['hint']
@@ -951,6 +950,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 							? AI_Site_Connector_Usage_Tracker::rollup_for( (int) $u->ID, (string) $p['uuid'], 7 )
 							: null; ?>
 						<?php $limits = self::credential_restrictions( class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array() ); ?>
+						<?php $actions = self::credential_action_text( isset( $p['name'] ) ? (string) $p['name'] : '', (string) $u->user_login, isset( $p['uuid'] ) ? (string) $p['uuid'] : '' ); ?>
 						<tr>
 							<td><?php echo esc_html( isset( $p['name'] ) ? $p['name'] : '' ); ?></td>
 							<td><code><?php echo esc_html( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?></code></td>
@@ -1045,19 +1045,19 @@ class AI_Site_Connector_Admin_App_Passwords {
 								<?php endif; ?>
 							</td>
 							<td>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php esc_attr_e( 'Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward.', 'ai-site-connector' ); ?>">
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['rotate_confirm'] ); ?>">
 									<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_rotate_password' ); ?>
 									<input type="hidden" name="action" value="ai_site_connector_rotate_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button"><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
 								</form>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php esc_attr_e( 'Revoke this Application Password? AI tools using it will lose access immediately.', 'ai-site-connector' ); ?>">
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['revoke_confirm'] ); ?>">
 									<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_revoke_password' ); ?>
 									<input type="hidden" name="action" value="ai_site_connector_revoke_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button button-link-delete"><?php esc_html_e( 'Revoke', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button button-link-delete" aria-label="<?php echo esc_attr( $actions['revoke_label'] ); ?>"><?php esc_html_e( 'Revoke', 'ai-site-connector' ); ?></button>
 								</form>
 							</td>
 						</tr>
@@ -1073,6 +1073,31 @@ class AI_Site_Connector_Admin_App_Passwords {
 		</div>
 		<?php
 		self::render_access_preview( $users );
+	}
+
+	/**
+	 * Accessible names and confirm questions for one credential row's Rotate
+	 * and Revoke buttons, naming the password and its user so repeated
+	 * buttons are told apart and the confirm shows which one was picked
+	 * (R14UX-03).
+	 *
+	 * @param string $name  Application Password name ('' when unnamed).
+	 * @param string $login User login the password belongs to.
+	 * @param string $uuid  Password UUID, used when the name is empty.
+	 * @return array{rotate_label: string, revoke_label: string, rotate_confirm: string, revoke_confirm: string}
+	 */
+	public static function credential_action_text( $name, $login, $uuid = '' ) {
+		$label = '' !== trim( $name ) ? $name : $uuid;
+		return array(
+			/* translators: 1: Application Password name, 2: user login. */
+			'rotate_label'   => sprintf( __( 'Rotate %1$s (%2$s)', 'ai-site-connector' ), $label, $login ),
+			/* translators: 1: Application Password name, 2: user login. */
+			'revoke_label'   => sprintf( __( 'Revoke %1$s (%2$s)', 'ai-site-connector' ), $label, $login ),
+			/* translators: 1: Application Password name, 2: user login. */
+			'rotate_confirm' => sprintf( __( 'Rotate the Application Password "%1$s" for %2$s? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward.', 'ai-site-connector' ), $label, $login ),
+			/* translators: 1: Application Password name, 2: user login. */
+			'revoke_confirm' => sprintf( __( 'Revoke the Application Password "%1$s" for %2$s? AI tools using it will lose access immediately.', 'ai-site-connector' ), $label, $login ),
+		);
 	}
 
 	/**

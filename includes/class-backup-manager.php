@@ -104,8 +104,7 @@ class AI_Site_Connector_Backup_Manager {
 			AI_Site_Connector_Audit_Log::record(
 				'update_backup_skipped',
 				array( 'message' => sprintf(
-					/* translators: %s: plugin source path. */
-					__( 'Plugin source directory missing at %s; skipped pre-update backup.', 'ai-site-connector' ),
+					'Plugin source directory missing at %s; skipped pre-update backup.',
 					self::display_path( $src )
 				) )
 			);
@@ -206,8 +205,7 @@ class AI_Site_Connector_Backup_Manager {
 		AI_Site_Connector_Audit_Log::record(
 			'update_backup_created',
 			array( 'message' => sprintf(
-				/* translators: 1: version, 2: backup path. */
-				__( 'Pre-update backup created for v%1$s at %2$s', 'ai-site-connector' ),
+				'Pre-update backup created for v%1$s at %2$s',
 				$version,
 				self::display_path( $dest )
 			) )
@@ -519,8 +517,7 @@ class AI_Site_Connector_Backup_Manager {
 		AI_Site_Connector_Audit_Log::record(
 			'update_rollback_started',
 			array( 'message' => sprintf(
-				/* translators: 1: current version, 2: target version. */
-				__( 'Rollback started: v%1$s → v%2$s.', 'ai-site-connector' ),
+				'Rollback started: v%1$s → v%2$s.',
 				$from,
 				$to_version
 			) )
@@ -616,8 +613,7 @@ class AI_Site_Connector_Backup_Manager {
 				AI_Site_Connector_Audit_Log::record(
 					'update_rollback_failed',
 					array( 'message' => sprintf(
-						/* translators: 1: target version, 2: error. */
-						__( 'Rollback to v%1$s copy OK but reactivation failed: %2$s', 'ai-site-connector' ),
+						'Rollback to v%1$s copy OK but reactivation failed: %2$s',
 						$to_version,
 						$activate->get_error_message()
 					) )
@@ -628,8 +624,7 @@ class AI_Site_Connector_Backup_Manager {
 		AI_Site_Connector_Audit_Log::record(
 			'update_rollback_completed',
 			array( 'message' => sprintf(
-				/* translators: 1: previous version, 2: target version. */
-				__( 'Rollback completed: v%1$s → v%2$s.', 'ai-site-connector' ),
+				'Rollback completed: v%1$s → v%2$s.',
 				$from,
 				$to_version
 			) )
@@ -661,8 +656,7 @@ class AI_Site_Connector_Backup_Manager {
 		AI_Site_Connector_Audit_Log::record(
 			'update_backup_failed',
 			array( 'message' => sprintf(
-				/* translators: 1: version, 2: error message. */
-				__( 'Pre-update backup failed for v%1$s: %2$s', 'ai-site-connector' ),
+				'Pre-update backup failed for v%1$s: %2$s',
 				$version,
 				$reason
 			) )

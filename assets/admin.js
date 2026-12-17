@@ -362,4 +362,34 @@
 		var btn = e.target.closest && e.target.closest('.asc-try-it');
 		if (btn) tryIt(btn);
 	});
+
+	/*
+	 * R5UX-25: Permissions tab "Enable all" / "Disable all". The bar is
+	 * hidden in the markup, so without JavaScript the buttons are simply
+	 * absent. Reserved (disabled) switches are left alone, and nothing is
+	 * saved until the form is submitted.
+	 */
+	document.addEventListener('DOMContentLoaded', function () {
+		document.querySelectorAll('[data-asc-perm-bulk-bar]').forEach(function (bar) {
+			bar.hidden = false;
+		});
+	});
+
+	document.addEventListener('click', function (e) {
+		var btn = e.target.closest && e.target.closest('[data-asc-perm-bulk]');
+		if (!btn) return;
+		e.preventDefault();
+		var form = btn.closest('form');
+		if (!form) return;
+		var on = btn.getAttribute('data-asc-perm-bulk') === 'on';
+		form.querySelectorAll('input[type="checkbox"][name^="ai_site_connector_perms["]').forEach(function (box) {
+			if (!box.disabled) box.checked = on;
+		});
+		var status = btn.parentNode.querySelector('[role="status"]');
+		var message = btn.getAttribute('data-asc-perm-bulk-done') || '';
+		if (status && message) {
+			status.textContent = '';
+			setTimeout(function () { status.textContent = message; }, 50);
+		}
+	});
 })();

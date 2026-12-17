@@ -1015,7 +1015,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_list_pages',
 				'title'        => 'List pages',
-				'description'  => 'Alias for wp_list_posts with post_type=page (same paging, compact/fields and author/after/before/slug/orderby/order filters; pagination in the second text block).',
+				'description'  => 'Alias for wp_list_posts with post_type=page: status, per_page or limit (1-100, default 10), page or offset, search, compact/fields and the author/after/before/slug/orderby/order filters work the same; pagination in the second text block.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => $paging,

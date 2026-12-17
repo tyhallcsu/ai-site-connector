@@ -159,7 +159,7 @@
 							</td>
 						</tr>
 																	<tr>
-							<td><strong>purge_cache</strong><br><span class="description">Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine. One purge per {AGO} per site; sooner calls get 429 with Retry-After.</span></td>
+							<td><strong>purge_cache</strong><br><span class="description">Purge supported cache layers and return a structured report. Layers (each on by default): object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine; object_global (a full flush of a shared persistent object cache) is off by default. One purge per {AGO} per site; sooner calls get 429 with Retry-After.</span></td>
 							<td><code>POST</code></td>
 							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/cache/purge</code></td>
 							<td><code>purge_cache</code></td>

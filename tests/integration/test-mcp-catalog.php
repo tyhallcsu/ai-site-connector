@@ -56,3 +56,48 @@ asc_it(
 		asc_assert( false !== strpos( $instructions, 'https://example.com/wp-json/ai-site-connector/v1/content/update' ), 'agent instructions lack the REST route' );
 	}
 );
+
+asc_it(
+	'mcp catalog: tools/list stays under its byte ceiling and reads the route map at most twice more than ping (R5API-30)',
+	function () {
+		// Live counterpart of the unit ceiling in
+		// tests/phpunit/test-mcp-descriptions-r5api26.php. About 57 KB of
+		// descriptors at 0.24.0; this ceiling also covers the per-credential
+		// _meta and UNAVAILABLE / DRY RUNS ONLY prefixes and the optional
+		// ACF / WooCommerce tools. tools/list is loaded into every agent's
+		// context: raise it deliberately, never to fit a longer description.
+		$max_bytes = 90000;
+
+		// get_routes() applies rest_endpoints on every call, so counting the
+		// filter counts route-map builds (R5API-02). Measure against ping so
+		// the REST dispatch itself is not part of the budget, and drop the
+		// per-request memo first so the list pays for a cold build.
+		$count = function ( $method ) {
+			$calls  = 0;
+			$filter = function ( $endpoints ) use ( &$calls ) {
+				++$calls;
+				return $endpoints;
+			};
+			AI_Site_Connector_REST_Controller::reset_route_memo();
+			$res = asc_it_with_filter(
+				'rest_endpoints',
+				$filter,
+				function () use ( $method ) {
+					return asc_it_mcp( $method );
+				}
+			);
+			return array( $calls, $res );
+		};
+
+		list( $ping_calls ) = $count( 'ping' );
+		list( $list_calls, $res ) = $count( 'tools/list' );
+		asc_assert( isset( $res['result']['tools'] ) && count( $res['result']['tools'] ) > 40, 'tools/list returned no tools' );
+		asc_assert(
+			$list_calls - $ping_calls <= 2,
+			sprintf( 'tools/list read the route map %d times (ping: %d); the per-request memo should keep it to one extra build', $list_calls, $ping_calls )
+		);
+
+		$bytes = strlen( (string) wp_json_encode( $res['result'] ) );
+		asc_assert( $bytes <= $max_bytes, sprintf( 'tools/list is %d bytes, over the %d byte ceiling', $bytes, $max_bytes ) );
+	}
+);

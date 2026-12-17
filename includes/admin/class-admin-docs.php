@@ -138,7 +138,7 @@ class AI_Site_Connector_Admin_Docs {
 			</p>
 			<ul>
 				<?php foreach ( $links as $href => $label ) : ?>
-					<li><a href="<?php echo esc_url( $href ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $label ); ?></a></li>
+					<li><a href="<?php echo esc_url( $href ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $label ); ?><?php AI_Site_Connector_Admin_Page::render_new_tab_cue(); ?></a></li>
 				<?php endforeach; ?>
 			</ul>
 		</div>

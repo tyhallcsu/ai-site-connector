@@ -143,12 +143,15 @@ jobs:
             on { print }
           ' CHANGELOG.md > build/release-notes.md
           test -s build/release-notes.md
+          # Footer. Describe the withdraw line, never write it out: the
+          # updater's WITHDRAWN_MARKER would then yank every release (R5UX-29).
           {
             echo
             echo "**Install / upgrade:** download \`ai-site-connector-v${v}.zip\` and upload it under Plugins → Add New → Upload, or let the built-in updater pick it up. Verify with the attached \`.sha256\`."
             echo "**WordPress.org variant:** \`ai-site-connector-wporg-v${v}.zip\` is the same plugin without the GitHub self-updater and rollback manager. It has no GitHub self-updater, so install new versions by hand until it is listed on WordPress.org."
             echo "**Provenance:** both ZIPs carry a GitHub build-provenance attestation. Check one with \`gh attestation verify ai-site-connector-v${v}.zip --repo ${GITHUB_REPOSITORY} --source-ref refs/tags/v${v}\` (docs/RELEASE_CHECKLIST.md)."
-            echo "**Rollback:** reinstall the previous release ZIP from the Releases page; data and settings are preserved."
+            echo "**Rollback:** the built-in updater keeps a backup of the version it replaces. Open Tools → AI Site Connector → Overview; on the Updates card, expand **backups available for rollback** and click **Rollback to v…**: one click, the plugin is deactivated and reactivated for you. With no backup there (a manual install, or the WordPress.org variant, which has no rollback manager), reinstall the previous release ZIP from the Releases page. Data and settings are preserved either way."
+            echo "**If this release is withdrawn:** the maintainer adds a withdraw line to these notes (docs/RELEASE_CHECKLIST.md, section 4). Sites running it then show **Withdrawn by the maintainer** with the reason on the Updates card and the Installed Plugins row, and the updater offers the newest release that is not withdrawn; until a fix ships, use the rollback above (docs/RECOVERY.md)."
           } >> build/release-notes.md
 
       # OPS-01: Ed25519 signature over the release ZIP, made with the

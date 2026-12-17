@@ -183,3 +183,76 @@ asc_it(
 		}
 	}
 );
+
+/**
+ * Queries one cold-cache completion/complete runs, and its result.
+ *
+ * @param array  $ref   MCP ref.
+ * @param string $name  Argument name.
+ * @param string $value Partial value.
+ * @return array { 0: JSON-RPC response, 1: query count }
+ */
+function asc_it_complete_counted( array $ref, $name, $value ) {
+	global $wpdb;
+	wp_cache_flush();
+	$before = $wpdb->num_queries;
+	$res    = asc_it_complete( $ref, $name, $value );
+	return array( $res, $wpdb->num_queries - $before );
+}
+
+asc_it(
+	'mcp completions: a 300-candidate completion loads posts in one query, not one per candidate (R14QA-01)',
+	function () {
+		$admin = asc_it_user( 'administrator' );
+		$ids   = array();
+		try {
+			wp_defer_term_counting( true );
+			for ( $i = 0; $i < 300; $i++ ) {
+				$ids[] = asc_it_post( array( 'post_title' => 'ASC IT r14qa01 bulk ' . $i, 'post_author' => $admin ) );
+			}
+			$ids[] = asc_it_post( array( 'post_title' => 'ASC IT r14qa01solo', 'post_author' => $admin ) );
+			wp_defer_term_counting( false );
+
+			asc_it_as_user(
+				$admin,
+				function () use ( $ids ) {
+					$templ  = array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' );
+					$target = array( 'type' => 'ref/prompt', 'name' => 'seo_audit' );
+
+					// Warm-up so one-off per-request work (options, rate limit
+					// rows) is not counted against either measurement.
+					asc_it_complete( $templ, 'id', 'r14qa01solo' );
+
+					list( $one, $one_q ) = asc_it_complete_counted( $templ, 'id', 'r14qa01solo' );
+					asc_assert_same( array( (string) end( $ids ) ), $one['result']['completion']['values'], 'single-candidate completion' );
+
+					list( $many, $many_q ) = asc_it_complete_counted( $templ, 'id', 'r14qa01' );
+					asc_assert_same( 100, count( $many['result']['completion']['values'] ), '300-candidate completion values: ' . wp_json_encode( $many ) );
+					asc_assert( true === $many['result']['completion']['hasMore'], '300-candidate completion hasMore' );
+					asc_assert( ! array_diff( $many['result']['completion']['values'], array_map( 'strval', $ids ) ), 'unexpected ids suggested' );
+
+					list( $recent, $recent_q ) = asc_it_complete_counted( $target, 'target', '' );
+					asc_assert_same( 100, count( $recent['result']['completion']['values'] ), 'empty-value completion values' );
+
+					$counts = array(
+						'one'    => $one_q,
+						'many'   => $many_q,
+						'recent' => $recent_q,
+					);
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI test diagnostics.
+					fwrite( STDOUT, '    completion queries: ' . wp_json_encode( $counts ) . "\n" );
+					// Before R14QA-01 each uncached candidate cost its own
+					// get_post() SELECT: about 300 extra queries here.
+					asc_assert( $many_q <= 40 && $recent_q <= 40, 'completion query budget: ' . wp_json_encode( $counts ) );
+					asc_assert( $many_q - $one_q <= 10, 'per-candidate queries: ' . wp_json_encode( $counts ) );
+				}
+			);
+		} finally {
+			wp_defer_term_counting( false );
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+			asc_it_delete_user( $admin );
+		}
+	}
+);

@@ -130,6 +130,7 @@ class AI_Site_Connector_Admin_Page {
 			'copied'       => __( 'Copied!', 'ai-site-connector' ),
 			'copiedStatus' => __( 'Copied to the clipboard.', 'ai-site-connector' ),
 			'copyFailed'   => __( 'Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac).', 'ai-site-connector' ),
+			'secretGenerated' => __( 'A new secret was generated and is shown in the field. Copy it to your receiver, then save.', 'ai-site-connector' ),
 			/* translators: %s: path parameter name. */
 			'missingParam' => __( 'Enter a value for the path parameter "%s" first.', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */
@@ -532,6 +533,9 @@ class AI_Site_Connector_Admin_Page {
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
+					<?php endif; ?>
+					<?php if ( ! empty( $flash['extra']['audit_url'] ) ) : ?>
+						<p><a href="<?php echo esc_url( $flash['extra']['audit_url'] ); ?>"><?php esc_html_e( 'View the audit log', 'ai-site-connector' ); ?></a></p>
 					<?php endif; ?>
 					<?php if ( ! empty( $flash['extra']['secrets_withheld'] ) ) : ?>
 						<p><strong><?php esc_html_e( 'The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again.', 'ai-site-connector' ); ?></strong></p>

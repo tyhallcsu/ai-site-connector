@@ -104,3 +104,5 @@
 .ai-site-connector-wrap .asc-quick-start ol { margin: 8px 0 4px 24px; }
 .ai-site-connector-wrap .asc-webhook-option { display: block; }
 .ai-site-connector-wrap .asc-webhook-content-events { margin-top: 1em; }
+/* R5SEC-13: WP's .button sets display, which would override [hidden]. */
+.ai-site-connector-wrap [data-asc-generate-secret][hidden] { display: none; }

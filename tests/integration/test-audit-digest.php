@@ -264,9 +264,20 @@ asc_it(
 						'digest_recipients' => 'ops@example.org, <b>bad</b>, sec@example.com',
 					)
 				);
-				asc_assert_same( 'success', $flash['type'], 'save flash' );
+				// R5UX-12: the rejected entry is named in a warning, not hidden behind "saved".
+				asc_assert_same( 'warning', $flash['type'], 'save flash with a rejected recipient' );
+				asc_assert( false !== strpos( $flash['msg'], 'were not saved: bad' ), 'rejected recipient named in the flash' );
 				asc_assert_same( 'weekly', get_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION ), 'cadence saved' );
 				asc_assert_same( 'ops@example.org, sec@example.com', get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION ), 'recipients sanitized' );
+
+				$flash = asc_it_digest_admin_post(
+					array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' ),
+					array(
+						'digest_cadence'    => 'weekly',
+						'digest_recipients' => 'ops@example.org,',
+					)
+				);
+				asc_assert_same( 'success', $flash['type'], 'all-valid save flash' );
 				asc_assert_same( 'weekly', wp_get_schedule( AI_Site_Connector_Audit_Digest::CRON_HOOK ), 'rescheduled weekly' );
 
 				asc_it_digest_admin_post( array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' ), array( 'digest_cadence' => 'bogus' ) );

@@ -18,6 +18,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_REST_Read {
 
 	/**
+	 * Rate-limiter counter key prefix for the authenticated-health audit
+	 * throttle (R5API-22). Counter rows are asc_rl_*, which the limiter's
+	 * sweep and uninstall.php already remove.
+	 */
+	const HEALTH_AUDIT_KEY = 'health-audit|';
+
+	/**
 	 * Register this group's routes (called by AI_Site_Connector_REST_Controller::register_routes()).
 	 */
 	public static function register_routes() {
@@ -172,15 +179,49 @@ class AI_Site_Connector_REST_Read {
 				'roles' => array_values( (array) $user->roles ),
 			);
 
-			AI_Site_Connector_Audit_Log::record(
-				'health_accessed_authenticated',
-				array(
-					'message' => sprintf( 'Health endpoint accessed by authenticated user %s (id=%d).', $user->user_login, $user->ID ),
-				)
-			);
+			self::audit_authenticated_health( $user );
 		}
 
 		return rest_ensure_response( $payload );
+	}
+
+	/**
+	 * Record health_accessed_authenticated at most once per actor (user id +
+	 * Application Password UUID) per interval window, so monitors that poll /health
+	 * do not grow the audit table and webhook queue on every request (R5API-22).
+	 *
+	 * @param WP_User $user Authenticated caller.
+	 * @return bool True when an audit row was recorded.
+	 */
+	public static function audit_authenticated_health( $user ) {
+		$user_id = (int) $user->ID;
+		$uuid    = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+
+		/**
+		 * Filter the throttle window, in seconds: at most one
+		 * health_accessed_authenticated audit row per actor (user id +
+		 * Application Password UUID) per window. Return 0 to record every
+		 * authenticated health request.
+		 *
+		 * @param int    $interval Seconds. Default one hour.
+		 * @param int    $user_id  Authenticated user ID.
+		 * @param string $uuid     Application Password UUID ('' for other auth).
+		 */
+		$interval = (int) apply_filters( 'ai_site_connector_health_audit_interval', HOUR_IN_SECONDS, $user_id, $uuid );
+
+		// Atomic fixed-window counter, so concurrent polls cannot both pass.
+		if ( $interval > 0 && class_exists( 'AI_Site_Connector_Rate_Limiter' )
+			&& AI_Site_Connector_Rate_Limiter::hit( self::HEALTH_AUDIT_KEY . $user_id . '|' . $uuid, $interval ) > 1 ) {
+			return false;
+		}
+
+		AI_Site_Connector_Audit_Log::record(
+			'health_accessed_authenticated',
+			array(
+				'message' => sprintf( 'Health endpoint accessed by authenticated user %s (id=%d).', $user->user_login, $user_id ),
+			)
+		);
+		return true;
 	}
 
 	/**

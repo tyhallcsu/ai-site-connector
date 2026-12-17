@@ -523,6 +523,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'export_media_manifest',
+				'cli'              => 'media-manifest',
 				'title'            => 'Media manifest',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
@@ -570,6 +571,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'export_page_content',
+				'cli'              => 'export-page',
 				'title'            => 'Export one post or page',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
@@ -595,6 +597,7 @@ class AI_Site_Connector_REST_Controller {
 			),
 			array(
 				'name'             => 'export_site_manifest',
+				'cli'              => 'site-manifest',
 				'title'            => 'Site manifest overview',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',

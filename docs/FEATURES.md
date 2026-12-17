@@ -22,10 +22,10 @@ A call needs the WordPress capability of its route **and**, where listed, the to
 | `POST /media/sideload` | `wp_upload_media` | `wp ai-connector media-sideload` | `upload_media` | write |
 | `POST /media/upload` | `wp_upload_media_inline` | — | `upload_media` | write |
 | `POST /media/metadata` | `wp_update_media_metadata` | `wp ai-connector update-media` | `upload_media` | write (dry run available) |
-| `GET /export/media-manifest` | `wp_media_manifest` | — | `export_manifest` | read |
+| `GET /export/media-manifest` | `wp_media_manifest` | `wp ai-connector media-manifest` | `export_manifest` | read |
 | `GET /export/recent-changes` | `wp_recent_changes` | `wp ai-connector recent-changes` | `export_manifest` | read |
-| `GET /export/page/<id>` | `wp_export_page` | — | `export_manifest` | read |
-| `GET /export/site-manifest` | `wp_site_manifest` | — | `export_manifest` | read |
+| `GET /export/page/<id>` | `wp_export_page` | `wp ai-connector export-page` | `export_manifest` | read |
+| `GET /export/site-manifest` | `wp_site_manifest` | `wp ai-connector site-manifest` | `export_manifest` | read |
 | `GET /export/content-inventory` | `wp_content_inventory` | `wp ai-connector content-inventory` | `export_manifest` | read |
 | `GET /media/audit` | `wp_media_audit` | `wp ai-connector media-audit` | `export_manifest` | read |
 | `GET /media/duplicates` | `wp_media_duplicates` | `wp ai-connector media-duplicates` | `export_manifest` | read |
@@ -46,11 +46,16 @@ A call needs the WordPress capability of its route **and**, where listed, the to
 | `POST /redirects` | `wp_create_redirect` | `wp ai-connector redirect-create` | `manage_redirects` | write (dry run available) |
 | `POST /redirects/delete` | `wp_delete_redirect` | `wp ai-connector redirect-delete` | `manage_redirects` | write (dry run available) |
 | `GET /diagnostics/audit-log` | `wp_audit_log` | `wp ai-connector audit-log` | `view_diagnostics` | read |
-| `POST /content/batch-update` | `wp_batch_update_content` | — | `write_content` | write (dry run available) |
-| `GET /content/blocks/<id>` | `wp_list_blocks` | — | `read_content` | read |
-| `POST /content/block-edit` | `wp_edit_block` | — | `write_content` | write (dry run available) |
-| `GET /network/sites` | `wp_network_sites` | — | `read_content` | read |
-| `GET /network/sites/<id>` | `wp_network_site` | — | `read_content` | read |
+| `POST /content/batch-update` | `wp_batch_update_content` | `wp ai-connector batch-update-content` | `write_content` | write (dry run available) |
+| `GET /content/blocks/<id>` | `wp_list_blocks` | `wp ai-connector list-blocks` | `read_content` | read |
+| `POST /content/block-edit` | `wp_edit_block` | `wp ai-connector edit-block` | `write_content` | write (dry run available) |
+| `GET /network/sites` | `wp_network_sites` | `wp ai-connector network-sites` | `read_content` | read |
+| `GET /network/sites/<id>` | `wp_network_site` | `wp ai-connector network-site` | `read_content` | read |
+
+Integration tools (same columns: `read_content`, read):
+
+- `wp ai-connector acf-fields`: ACF fields of a post (`wp_acf_fields`, `GET /integrations/acf/<id>`), only while Advanced Custom Fields is active.
+- `wp ai-connector woocommerce-products`: WooCommerce products (`wp_woocommerce_products`, `GET /integrations/woocommerce/products`), only while WooCommerce is active.
 
 ## MCP tools over WordPress core routes
 
@@ -63,6 +68,19 @@ These call `/wp/v2` routes, so they have no plugin REST route.
 | `wp_create_post` | Create post | `write_content` | write |
 | `wp_update_post` | Update post (legacy, no rollback) | `write_content` | write |
 | `wp_list_pages` | List pages | `read_content` | read |
+
+## MCP read tools
+
+These run in-process (no plugin REST route) and check the WordPress capability of the core route they mirror.
+
+| MCP tool | WP-CLI | Tool permission | Access |
+| --- | --- | --- | --- |
+| `wp_list_menus` | `wp ai-connector list-menus` | `read_content` | read |
+| `wp_list_revisions` | `wp ai-connector list-revisions` | `read_content` | read |
+| `wp_get_blocks` | `wp ai-connector get-blocks` | `read_content` | read |
+| `wp_list_comments` | `wp ai-connector list-comments` | `read_content` | read |
+| `wp_list_users` | `wp ai-connector list-users` | `read_content` | read |
+| `wp_list_block_parts` | `wp ai-connector list-block-parts` | `read_content` | read |
 
 ## Other plugin routes
 

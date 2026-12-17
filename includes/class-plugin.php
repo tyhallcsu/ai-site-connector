@@ -124,6 +124,42 @@ class AI_Site_Connector_Plugin {
 			'media-sideload'    => 'media_sideload',
 			'recent-changes'    => 'recent_changes',
 			'site-report'       => 'site_report',
+			// R5API-11: the remaining agent tools (includes/cli/trait-cli-tool-commands.php).
+			'batch-update-content' => 'batch_update_content',
+			'edit-block'           => 'edit_block',
+			'list-blocks'          => 'list_blocks',
+			'network-sites'        => 'network_sites',
+			'network-site'         => 'network_site',
+			'site-manifest'        => 'site_manifest',
+			'media-manifest'       => 'media_manifest',
+			'export-page'          => 'export_page',
+			'acf-fields'           => 'acf_fields',
+			'woocommerce-products' => 'woocommerce_products',
+			'list-menus'           => 'list_menus',
+			'list-revisions'       => 'list_revisions',
+			'get-blocks'           => 'get_blocks',
+			'list-comments'        => 'list_comments',
+			'list-users'           => 'list_users',
+			'list-block-parts'     => 'list_block_parts',
+		);
+	}
+
+	/**
+	 * The `wp ai-connector` subcommands backed by the in-process MCP read
+	 * tools (includes/mcp/class-mcp-read-tools.php), which have no catalog
+	 * entry: MCP tool => subcommand. The parity test and docs/FEATURES.md
+	 * use it so these are not mistaken for operator-only commands (R5API-11).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function read_tool_cli_commands() {
+		return array(
+			'wp_list_menus'       => 'list-menus',
+			'wp_list_revisions'   => 'list-revisions',
+			'wp_get_blocks'       => 'get-blocks',
+			'wp_list_comments'    => 'list-comments',
+			'wp_list_users'       => 'list-users',
+			'wp_list_block_parts' => 'list-block-parts',
 		);
 	}
 

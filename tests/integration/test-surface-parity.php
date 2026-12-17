@@ -58,19 +58,9 @@ asc_it(
 		);
 		// Catalog tools with no MCP tool (none since FEAT-13).
 		$rest_only = array();
-		// Catalog tools with no WP-CLI command.
-		$no_cli = array(
-			'batch_update_content', 'edit_block',
-			'export_media_manifest', 'export_page_content', 'export_site_manifest',
-			'list_blocks', 'list_plugins', 'list_themes', 'network_site', 'network_sites', 'site_info',
-			'upload_media_inline', 'whoami',
-		);
-		// ACF / WooCommerce read tools exist only while those plugins are active (API-26).
-		foreach ( array( 'acf_fields', 'woocommerce_products' ) as $optional ) {
-			if ( in_array( $optional, $names, true ) ) {
-				$no_cli[] = $optional;
-			}
-		}
+		// Catalog tools with no WP-CLI command (R5API-11 closed the rest;
+		// wp core / wp plugin / wp theme / wp media cover these for operators).
+		$no_cli = array( 'list_plugins', 'list_themes', 'site_info', 'upload_media_inline', 'whoami' );
 		sort( $no_cli );
 		// WP-CLI commands for operators that are not agent tools.
 		$operator_cli = array(
@@ -141,6 +131,21 @@ asc_it(
 		}
 		sort( $without );
 		asc_assert_same( $no_cli, $without, 'catalog tools without a WP-CLI command' );
+		// ACF / WooCommerce tools exist only while those plugins are active
+		// (API-26); their commands stay registered and report the tool unavailable.
+		foreach ( array( 'acf_fields' => 'acf-fields', 'woocommerce_products' => 'woocommerce-products' ) as $optional => $command ) {
+			asc_assert( isset( $cli[ $command ] ), "WP-CLI command {$command} is not registered" );
+			if ( ! in_array( $optional, $names, true ) ) {
+				$backed[] = $command;
+			}
+		}
+		// MCP read tools without a catalog entry have their own commands (R5API-11).
+		$read_cli = AI_Site_Connector_Plugin::read_tool_cli_commands();
+		asc_assert_same( array_column( AI_Site_Connector_MCP_Read_Tools::definitions(), 'name' ), array_keys( $read_cli ), 'every MCP read tool has a WP-CLI command' );
+		foreach ( $read_cli as $tool => $command ) {
+			asc_assert( isset( $cli[ $command ] ), "{$tool}: WP-CLI command {$command} is not registered" );
+			$backed[] = $command;
+		}
 		$other = array_values( array_diff( array_keys( $cli ), $backed ) );
 		sort( $other );
 		asc_assert_same( $operator_cli, $other, 'WP-CLI commands that are neither tools nor operator commands' );

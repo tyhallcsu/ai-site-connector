@@ -122,6 +122,9 @@ rsync -a \
 	--exclude='/docs/RELEASE_NOTES_*.md' \
 	--exclude='/README.md' \
 	--exclude='/docs/RUNTIME_TESTING_REQUIRED.md' \
+	--exclude='/examples/bash/' \
+	--exclude='/examples/node/' \
+	--exclude='/examples/python/' \
 	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
 
@@ -160,7 +163,8 @@ fi
 # Byte-reproducible archive (#101): the same commit gives the same sha256 on
 # any machine, so a published asset can be checked by rebuilding its tag.
 # Every entry gets the commit time, normalised modes, a fixed (C-locale)
-# order, no extra attributes (-X) and UTC DOS timestamps.
+# order, no extra attributes (-X) and UTC DOS timestamps. -9 keeps the ZIP
+# inside the size budget (#125).
 EPOCH="${SOURCE_DATE_EPOCH:-}"
 if [ -z "$EPOCH" ] && git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 	EPOCH="$(git -C "$ROOT_DIR" log -1 --format=%ct 2>/dev/null || true)"
@@ -178,7 +182,7 @@ find "$STAGE_DIR" -exec env TZ=UTC touch -h -t "$STAMP" {} +
 
 (
 	cd "$BUILD_DIR"
-	find ai-site-connector -print | LC_ALL=C sort | TZ=UTC zip -q -X -@ "$(basename "$ZIP_PATH")"
+	find ai-site-connector -print | LC_ALL=C sort | TZ=UTC zip -q -X -9 -@ "$(basename "$ZIP_PATH")"
 )
 
 echo "$ZIP_PATH"

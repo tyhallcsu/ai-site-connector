@@ -345,6 +345,7 @@ class AI_Site_Connector_Extension_Tools {
 	private static function batch_update_entry() {
 		return array(
 			'name'             => 'batch_update_content',
+			'cli'              => 'batch-update-content',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 			'method'           => 'POST',
 			'route'            => '/content/batch-update',
@@ -397,6 +398,7 @@ class AI_Site_Connector_Extension_Tools {
 	private static function list_blocks_entry() {
 		return array(
 			'name'             => 'list_blocks',
+			'cli'              => 'list-blocks',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 			'method'           => 'GET',
 			'route'            => '/content/blocks/<id>',
@@ -438,6 +440,7 @@ class AI_Site_Connector_Extension_Tools {
 	private static function edit_block_entry() {
 		return array(
 			'name'             => 'edit_block',
+			'cli'              => 'edit-block',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 			'method'           => 'POST',
 			'route'            => '/content/block-edit',
@@ -484,6 +487,7 @@ class AI_Site_Connector_Extension_Tools {
 	private static function acf_fields_entry() {
 		return array(
 			'name'             => 'acf_fields',
+			'cli'              => 'acf-fields',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 			'method'           => 'GET',
 			'route'            => '/integrations/acf/<id>',
@@ -525,6 +529,7 @@ class AI_Site_Connector_Extension_Tools {
 	private static function woocommerce_products_entry() {
 		return array(
 			'name'             => 'woocommerce_products',
+			'cli'              => 'woocommerce-products',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 			'method'           => 'GET',
 			'route'            => '/integrations/woocommerce/products',
@@ -556,6 +561,7 @@ class AI_Site_Connector_Extension_Tools {
 	private static function network_sites_entry() {
 		return array(
 			'name'             => 'network_sites',
+			'cli'              => 'network-sites',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 			'method'           => 'GET',
 			'route'            => '/network/sites',
@@ -591,6 +597,7 @@ class AI_Site_Connector_Extension_Tools {
 	private static function network_site_entry() {
 		return array(
 			'name'             => 'network_site',
+			'cli'              => 'network-site',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 			'method'           => 'GET',
 			'route'            => '/network/sites/<id>',

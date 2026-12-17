@@ -110,6 +110,23 @@ foreach ( $other_routes as $row ) {
 	$others[] = array( code( $row[0] ), $row[1], code( $row[2] ? 'wp ai-connector ' . $row[2] : '' ) );
 }
 
+// Tools listed only while their plugin is active (API-26); the docs build has neither.
+$integration_cli = array(
+	'acf-fields'           => 'ACF fields of a post (`wp_acf_fields`, `GET /integrations/acf/<id>`), only while Advanced Custom Fields is active',
+	'woocommerce-products' => 'WooCommerce products (`wp_woocommerce_products`, `GET /integrations/woocommerce/products`), only while WooCommerce is active',
+);
+$integrations = array();
+foreach ( $integration_cli as $command => $text ) {
+	$used_cli[ $command ] = true;
+	$integrations[]       = '- `wp ai-connector ' . $command . '`: ' . $text . '.';
+}
+
+$read_tools = array();
+foreach ( AI_Site_Connector_Plugin::read_tool_cli_commands() as $tool => $command ) {
+	$used_cli[ $command ] = true;
+	$read_tools[]         = array( code( $tool ), code( 'wp ai-connector ' . $command ), code( 'read_content' ), 'read' );
+}
+
 $operator = array();
 foreach ( array_keys( $commands ) as $command ) {
 	if ( ! isset( $used_cli[ $command ] ) ) {
@@ -144,8 +161,11 @@ A call needs the WordPress capability of its route **and**, where listed, the to
 
 MD;
 $doc .= table( array( 'REST', 'MCP tool', 'WP-CLI', 'Tool permission', 'Access' ), $matrix );
+$doc .= "\nIntegration tools (same columns: `read_content`, read):\n\n" . implode( "\n", $integrations ) . "\n";
 $doc .= "\n## MCP tools over WordPress core routes\n\nThese call `/wp/v2` routes, so they have no plugin REST route.\n\n";
 $doc .= table( array( 'MCP tool', 'Title', 'Tool permission', 'Access' ), $proxies );
+$doc .= "\n## MCP read tools\n\nThese run in-process (no plugin REST route) and check the WordPress capability of the core route they mirror.\n\n";
+$doc .= table( array( 'MCP tool', 'WP-CLI', 'Tool permission', 'Access' ), $read_tools );
 $doc .= "\n## Other plugin routes\n\n";
 $doc .= table( array( 'REST', 'Purpose', 'WP-CLI' ), $others );
 $doc .= "\n## Operator-only WP-CLI commands\n\n" . implode( "\n", $operator ) . "\n";

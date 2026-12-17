@@ -22,6 +22,8 @@ scratch_root="${ASC_BRIDGE_SCRATCH:-${RUNNER_TEMP:-$ROOT_DIR/.tmp}}"
 work="$scratch_root/asc-bridge-$mode"
 rm -rf "$work"
 mkdir -p "$work"
+# Absolute, so the node_modules symlink below resolves from inside $work.
+work="$(cd "$work" && pwd)"
 cp "$ROOT_DIR/examples/mcp-server/package.json" "$ROOT_DIR/examples/mcp-server/index.mjs" "$work/"
 cp -R "$ROOT_DIR/examples/mcp-server/tests" "$work/tests"
 

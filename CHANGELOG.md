@@ -6,6 +6,90 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-17
+
+Minor: the round 13 release after v0.24.0 (#328–#335). It adds MCP
+`completion/complete` for prompt and resource-template arguments, bulk
+Enable all / Disable all buttons and a Reset to defaults action on the
+Permissions tab, a Query arguments field in the API Explorer, a way to
+reopen the Get Started checklist, new-tab cues on admin links, a Wizard
+Administrator confirmation that works without JavaScript, MCP tool
+descriptions that match behaviour, and English digest audit rows. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed and no tool arguments change.
+- MCP: `initialize` now declares `capabilities.completions` (`{}`) and the
+  server answers `completion/complete`. It suggests post ids for the
+  `seo_audit` / `safe_content_edit` `target` arguments and for
+  `wp://post/{id}`, and public REST post types for
+  `fix_broken_links.post_type`. Only posts the caller may read or edit are
+  suggested, and route-scoped Application Passwords see only ids in scope.
+  Unknown refs, arguments, or values that are not strings or exceed 200
+  bytes get `-32602`. Completion calls are not audited, like the other list
+  methods. Clients that used `completion/complete` to probe for an
+  unknown method now get a result instead of `-32601` (#333).
+- Permissions tab: new Enable all / Disable all buttons (JavaScript only;
+  they change the checkboxes and you still click Save) and a Reset to
+  defaults form with its own nonce and a confirm prompt. Reset writes the
+  catalog defaults for the tool switches and records a
+  `permissions_updated` audit row with `meta.reset = true`; global
+  read-only mode and the core-routes switch are left unchanged (#328).
+- Overview: once the Get Started checklist was completed or skipped,
+  administrators see a **Reopen Get Started checklist** button. It sets the
+  onboarding flag back and records an `onboarding_reopened` audit event
+  (#331).
+- Admin links that open in a new tab now carry `rel="noopener noreferrer"`,
+  a screen-reader "(opens in a new tab)" cue and an external-link icon
+  (#331).
+- Setup Wizard: the Administrator confirmation row is no longer rendered
+  `hidden`, so it is visible when JavaScript is off; `admin.js` still hides
+  it unless Administrator is selected. Server-side validation is
+  unchanged (#331).
+- API Explorer: a new "Query arguments (optional)" field sends query
+  arguments with any method, GET included. A query over 4096 characters
+  gets HTTP 400 `asc_explorer_query_too_long`. Only argument names, never
+  values, go into the audit row (#334).
+- Audit digest: the `digest_settings_saved` and `digest_sent` audit rows
+  are now stored in English, like every other audit row, instead of in the
+  admin's locale at the time. Older rows keep their stored text (#335).
+
+### Added
+
+- R5API-29: `AI_Site_Connector_MCP_Completions` (`includes/mcp/class-mcp-completions.php`) and the `completion/complete` method: id-prefix, title or recent-post matching, at most 100 values, `hasMore`, and `total` omitted when the 300-candidate scan is cut short. README lists the method (#333).
+- R5UX-25: `AI_Site_Connector_Permissions::default_switches()`, `reset_to_defaults()` and the `ai_site_connector_reset_permissions` admin-post handler (capability check, then its own nonce); the Enable all / Disable all bar with a polite status announcement (#328).
+- R5UX-20: `AI_Site_Connector_Onboarding::reopen()` and the `ai_site_connector_reopen_onboarding` admin-post handler, with the Overview button (#331).
+- R5UX-22: `AI_Site_Connector_Admin_Page::new_tab_cue()` and `render_new_tab_cue()` (#331).
+- R5UX-24: API Explorer Query arguments field and `AI_Site_Connector_API_Explorer::parse_query()`; new error code `asc_explorer_query_too_long` in docs/ERROR_CODES.md (#334).
+
+### Changed
+
+- R5API-26: MCP and catalog tool descriptions match behaviour: `wp_purge_cache` names every cache layer flag and says `object_global` defaults to false; `wp_health` and `wp_site_info` list their real fields; `wp_list_plugins` / `wp_list_themes` list their fields and say admin only; previously unnamed arguments (`post_id`, `dry_run`, `text_diff`, the `wp_list_pages` paging and filter arguments) are named. docs/FEATURES.md is regenerated (#330).
+- R5UX-26: The Wizard's Administrator confirmation row is not server-hidden and its input is not `required` server-side; a description says it is needed only for Administrator (#331).
+- R5UX-27: The test-digest flash uses `_n()` plural forms for recipients and events (#335).
+- Internal (R5API-30): Tests cap the `tools/list` descriptor JSON at 80,000 bytes (unit, about 57 KB today) and 90,000 bytes live, and allow `tools/list` at most two more route-map reads than `ping` (#330).
+- Internal (R5UX-30): The dev-site admin audit (`bin/dev-site.sh audit`) runs axe-core on all 11 tabs at both widths with the CI gate's policy (WCAG A/AA serious or critical fail, best-practice report-only); `--no-axe` or `ASC_DEV_AUDIT_AXE=0` skips it and `ASC_DEV_AUDIT_AXE_FAIL_ON` sets the failing impacts. New `tests/a11y/dev-site-audit.test.mjs` in CI (#329).
+- Internal (R5UX-29): The release-notes footer in `release-zip.yml` leads its Rollback line with the one-click rollback on the Overview Updates card, keeps reinstalling the previous ZIP as the fallback, and explains what a withdrawn release shows. `tests/ci/test_release_notes.py` checks the wording and that the footer never contains the withdraw marker (#329).
+- Internal: `tests/js/admin-perm-bulk.test.mjs` runs the bulk buttons against a fake DOM in CI (#328).
+- Internal: The health audit throttle tests wait past a fixed-window edge before polling, so a run that straddles the hour no longer fails (the plugin code is unchanged) (#332).
+- Internal: Admin snapshots updated for the Permissions, API, Connection, Docs, Overview, Wizard and onboarding screens; the POT is regenerated for the new strings (#328, #330, #331, #334, #335).
+
+### Fixed
+
+- R5UX-24: The API Explorer could not send query arguments, so GET reads could not be paged or filtered (#334).
+- R5UX-26: With JavaScript off, the Administrator role could not be chosen in the Wizard because its confirmation row stayed hidden (#331).
+- R5UX-20: A completed or skipped Get Started checklist could not be brought back (#331).
+- R5API-26: `wp_purge_cache` claimed every layer defaults to true although `object_global` defaults to false; `wp_health` claimed to return a role (#330).
+- R5UX-27: Digest audit rows were stored in the admin's locale, and the test-send flash said "recipient(s)" / "event(s)" (#335).
+
+### Security
+
+- R5API-29: Completion suggests a post only if it is a public REST post type and the caller can `edit_post` it, or (prompt targets) it is published, not password-protected and readable. Prompt targets also need the `wp_get_post` tool; `wp://post/{id}` needs the export template readable and `edit_post`; route-scoped passwords get only ids whose own route is in scope. The kill switch returns the same 503 error as `resources/read` (#333).
+- R5UX-25: Reset to defaults checks `manage_options` before its own nonce, refuses the Save form's nonce, and never relaxes global read-only mode (#328).
+- R5UX-24: Explorer query keys are limited to `[A-Za-z0-9_.-]`, `_wpnonce`, `_method` and `rest_route` are dropped, the path allowlist still sees only the path, and the audit row stores argument names only (#334).
+- R5UX-22: Every `target="_blank"` admin link has `rel="noopener noreferrer"` (#331).
+
 ## [0.24.0] - 2026-12-17
 
 Minor: the round 12 release after v0.23.0 (#319–#325). It gives every

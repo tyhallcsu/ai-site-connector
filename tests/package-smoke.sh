@@ -95,6 +95,9 @@ forbid_path 'ai-site-connector/docs/BRAND_ASSETS.md'
 forbid_path 'ai-site-connector/docs/ICON_ARTWORK.md'
 forbid_path 'ai-site-connector/docs/README_ARTWORK.md'
 forbid_path 'ai-site-connector/docs/RELEASE_CHECKLIST.md'
+# The Bash/Node/Python sample agents are repo-only developer examples; the
+# plugin never links them (size budget, #125). The MCP bridge still ships.
+forbid_path 'ai-site-connector/examples/(bash|node|python)/'
 # R5-09: the developer runtime-testing notes are not read at runtime. README.md
 # (the GitHub landing page) is kept out by the top-level allowlist above;
 # readme.txt and the admin Docs tab's GitHub links cover both.

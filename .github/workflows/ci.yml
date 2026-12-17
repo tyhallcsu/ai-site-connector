@@ -343,6 +343,7 @@ jobs:
         run: |
           node --check assets/admin.js
           node --check tests/a11y/admin-a11y.mjs
+          node --check tests/a11y/axe-rules.mjs
 
       # The stdio bridge must expose whatever tools the site advertises (#112).
       - name: Stdio MCP bridge contract test
@@ -694,9 +695,9 @@ jobs:
           npm ci --prefix tests/a11y --no-audit --no-fund
           echo "PLAYWRIGHT_VERSION=$(node -p "require('./tests/a11y/node_modules/playwright/package.json').version")" >> "$GITHUB_ENV"
 
-      - name: A11y login helper tests
+      - name: A11y login helper and rule tests
         timeout-minutes: 2
-        run: node --test tests/a11y/login.test.mjs
+        run: node --test tests/a11y/login.test.mjs tests/a11y/axe-rules.test.mjs
 
       - name: Cache Playwright Chromium
         id: playwright-cache

@@ -90,7 +90,7 @@ These run in-process (no plugin REST route) and check the WordPress capability o
 | `GET /mcp` | 405: no SSE stream | — |
 | `DELETE /mcp` | 405: no sessions | — |
 | `GET /openapi.json` | OpenAPI 3 document (public) | — |
-| `GET /tools` | Tool catalog with the caller's allow state | — |
+| `GET /tools` | Every tool with the caller's allow state: catalog tools (`surface` `both` or `rest`) and the MCP-only core proxies and read tools (`surface` `mcp`, with the `core_route` they mirror) | — |
 | `GET /posts` | Legacy post list; MCP uses `wp_list_posts` | — |
 | `GET /pages` | Legacy page list; MCP uses `wp_list_pages` | — |
 | `POST /credentials/rotate-password` | Rotate an Application Password (not with App Password auth) | `wp ai-connector rotate-password` |

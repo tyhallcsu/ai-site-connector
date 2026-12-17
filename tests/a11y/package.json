@@ -13,6 +13,6 @@
   },
   "scripts": {
     "check": "node admin-a11y.mjs",
-    "test": "node --test login.test.mjs"
+    "test": "node --test login.test.mjs axe-rules.test.mjs"
   }
 }

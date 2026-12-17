@@ -115,6 +115,39 @@ class AI_Site_Connector_REST_Read {
 		);
 	}
 
+	/**
+	 * Core REST route each MCP-only tool mirrors (R5API-25): the /wp/v2
+	 * proxies of AI_Site_Connector_MCP_Server::core_tools() dispatch to it,
+	 * the in-process read tools of AI_Site_Connector_MCP_Read_Tools check
+	 * its route scope instead. Post tools show the default post type's
+	 * route; post_type switches to that type's own route. Further entries
+	 * are other core routes the tool may read (wp_list_block_parts, one per
+	 * type). A unit test fails when an MCP-only tool is missing here.
+	 */
+	const MCP_ONLY_CORE_ROUTES = array(
+		'wp_list_posts'       => array( 'GET', '/wp/v2/posts' ),
+		'wp_get_post'         => array( 'GET', '/wp/v2/posts/<id>' ),
+		'wp_create_post'      => array( 'POST', '/wp/v2/posts' ),
+		'wp_update_post'      => array( 'POST', '/wp/v2/posts/<id>' ),
+		'wp_list_pages'       => array( 'GET', '/wp/v2/pages' ),
+		'wp_list_menus'       => array( 'GET', '/wp/v2/menus' ),
+		'wp_list_revisions'   => array( 'GET', '/wp/v2/posts/<id>/revisions' ),
+		'wp_get_blocks'       => array( 'GET', '/wp/v2/posts/<id>' ),
+		'wp_list_comments'    => array( 'GET', '/wp/v2/comments' ),
+		'wp_list_users'       => array( 'GET', '/wp/v2/users' ),
+		'wp_list_block_parts' => array( 'GET', '/wp/v2/block-patterns/patterns', '/wp/v2/blocks', '/wp/v2/template-parts', '/wp/v2/templates' ),
+	);
+
+	/**
+	 * GET /tools: every catalog tool (surface "both" when it has an MCP
+	 * tool, else "rest") followed by the MCP-only tools (surface "mcp"):
+	 * the core /wp/v2 proxies and the in-process read tools (R5API-25).
+	 * Each carries the caller's allowed/reason/dry_run_only verdict, the
+	 * same one MCP tools/list shows.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|mixed
+	 */
 	public static function route_tools_list( WP_REST_Request $request ) {
 		$catalog = AI_Site_Connector_REST_Controller::tools_catalog();
 		// Reflect each tool's current allow state for the calling user.
@@ -129,6 +162,7 @@ class AI_Site_Connector_REST_Read {
 			$mcp = isset( $tool['mcp']['name'] ) ? (string) $tool['mcp']['name'] : '';
 			$cli = isset( $tool['cli'] ) ? (string) $tool['cli'] : '';
 			unset( $tool['mcp'], $tool['cli'] );
+			$tool['surface'] = '' !== $mcp ? 'both' : 'rest';
 			if ( '' !== $mcp ) {
 				$tool['mcp_tool'] = $mcp;
 			}
@@ -139,10 +173,87 @@ class AI_Site_Connector_REST_Read {
 		unset( $tool );
 		return rest_ensure_response(
 			array(
-				'tools'                  => $catalog,
+				'tools'                  => array_merge( $catalog, self::mcp_only_tools() ),
 				'read_only_mode'         => AI_Site_Connector_Permissions::is_read_only(),
 				'last_successful_request' => (string) get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' ),
 			)
+		);
+	}
+
+	/**
+	 * GET /tools entries for the MCP tools with no catalog entry (R5API-25).
+	 * None when the MCP endpoint is disabled, since they cannot be called.
+	 *
+	 * @return array[]
+	 */
+	private static function mcp_only_tools() {
+		if ( ( defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE ) || ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
+			return array();
+		}
+		$defs = AI_Site_Connector_MCP_Server::core_tools();
+		if ( class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) ) {
+			$defs = array_merge( $defs, AI_Site_Connector_MCP_Read_Tools::definitions() );
+		}
+		$access = self::mcp_access_callback();
+		// These tools are reachable only through POST /mcp: a credential
+		// whose route scopes leave out the MCP endpoint cannot call them,
+		// whatever the core routes allow.
+		$endpoint = AI_Site_Connector_REST_Controller::tool_access(
+			array(
+				'method'     => 'POST',
+				'route'      => '/mcp',
+				'permission' => '',
+			)
+		);
+		$tools    = array();
+		foreach ( $defs as $def ) {
+			$name    = (string) $def['name'];
+			$mirror  = isset( self::MCP_ONLY_CORE_ROUTES[ $name ] ) ? self::MCP_ONLY_CORE_ROUTES[ $name ] : array( 'GET', '' );
+			$verdict = $endpoint['allowed'] ? $access( $def ) : $endpoint;
+			if ( $def['read_only'] ) {
+				$risk = 'read';
+			} else {
+				$risk = $def['destructive'] ? 'high' : 'medium';
+			}
+			$tools[] = array(
+				'name'             => $name,
+				'surface'          => 'mcp',
+				'title'            => (string) $def['title'],
+				'permission'       => (string) $def['permission'],
+				'method'           => $mirror[0],
+				'core_route'       => $mirror[1],
+				'core_routes'      => '' !== $mirror[1] ? array_slice( $mirror, 1 ) : array(),
+				'description'      => (string) $def['description'],
+				'risk_level'       => $risk,
+				'read_only'        => (bool) $def['read_only'],
+				'supports_dry_run' => false,
+				'input_schema'     => $def['input_schema'],
+				'output_schema'    => array( 'type' => 'object' ),
+				'allowed'          => (bool) $verdict['allowed'],
+				'reason'           => (string) $verdict['reason'],
+				'dry_run_only'     => (bool) $verdict['dry_run_only'],
+				'mcp_tool'         => $name,
+			);
+		}
+		return $tools;
+	}
+
+	/**
+	 * The verdict MCP tools/list gives an MCP-only tool: the tool permission
+	 * plus the route scopes and core-route switches of the core routes it
+	 * calls, from AI_Site_Connector_MCP_Server::access() so the two surfaces
+	 * cannot disagree. That method is private, so it is reached through a
+	 * closure bound to the class.
+	 *
+	 * @return Closure(array): array{allowed: bool, reason: string, dry_run_only: bool}
+	 */
+	private static function mcp_access_callback() {
+		return Closure::bind(
+			static function ( array $def ) {
+				return AI_Site_Connector_MCP_Server::access( $def );
+			},
+			null,
+			'AI_Site_Connector_MCP_Server'
 		);
 	}
 

@@ -62,7 +62,7 @@ $other_routes = array(
 	array( 'GET /mcp', '405: no SSE stream', '' ),
 	array( 'DELETE /mcp', '405: no sessions', '' ),
 	array( 'GET /openapi.json', 'OpenAPI 3 document (public)', '' ),
-	array( 'GET /tools', 'Tool catalog with the caller\'s allow state', '' ),
+	array( 'GET /tools', 'Every tool with the caller\'s allow state: catalog tools (`surface` `both` or `rest`) and the MCP-only core proxies and read tools (`surface` `mcp`, with the `core_route` they mirror)', '' ),
 	array( 'GET /posts', 'Legacy post list; MCP uses `wp_list_posts`', '' ),
 	array( 'GET /pages', 'Legacy page list; MCP uses `wp_list_pages`', '' ),
 	array( 'POST /credentials/rotate-password', 'Rotate an Application Password (not with App Password auth)', 'rotate-password' ),

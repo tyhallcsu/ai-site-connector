@@ -254,9 +254,10 @@ asc_it(
 			)
 		);
 		try {
-			$res  = asc_it_mcp_call( 'wp_list_users', array( 'search' => get_userdata( $author )->user_nicename ) );
-			asc_assert( ! $res['is_error'], 'wp_list_users: ' . wp_json_encode( $res['data'] ) );
-			$rows = array_column( $res['data']['items'], null, 'id' );
+			// wp_list_users is paged: the first text block is the bare item list.
+			$res  = asc_it_mcp( 'tools/call', array( 'name' => 'wp_list_users', 'arguments' => (object) array( 'search' => get_userdata( $author )->user_nicename ) ) );
+			asc_assert( empty( $res['result']['isError'] ), 'wp_list_users: ' . wp_json_encode( $res ) );
+			$rows = array_column( $res['result']['structuredContent']['items'], null, 'id' );
 			asc_assert( isset( $rows[ $author ] ), 'page-only author listed' );
 			asc_assert_same( 1, $rows[ $author ]['post_count'], 'a published page counts toward post_count' );
 

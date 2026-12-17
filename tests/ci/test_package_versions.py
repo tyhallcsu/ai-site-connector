@@ -39,13 +39,15 @@ class PackageVersionsTest(unittest.TestCase):
         name = f"ai-site-connector/{member}"
         with zipfile.ZipFile(self.zip_path) as source:
             entries = [(info, source.read(info.filename)) for info in source.infolist()]
+        # Match bin/build-release-zip.sh (zip -9) so the fixture keeps the real
+        # size and the budget check does not fire before the version checks.
         with zipfile.ZipFile(self.zip_path, "w", zipfile.ZIP_DEFLATED) as target:
             for info, data in entries:
                 if info.filename == name:
                     text, count = re.subn(pattern, replacement, data.decode(), count=1, flags=re.M)
                     self.assertEqual(1, count, pattern)
                     data = text.encode()
-                target.writestr(info, data)
+                target.writestr(info, data, compresslevel=9)
 
     def smoke(self, *args):
         env = dict(os.environ, ASC_FIXTURE_ZIP=str(self.zip_path))

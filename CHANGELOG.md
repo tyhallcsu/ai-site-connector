@@ -6,6 +6,88 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-16
+
+Minor: the round 10 release after v0.21.0 (#299–#305). It limits outbound
+sideload and webhook URLs to web ports, adds an option to send only the v2
+webhook signature, gives the block outline route the same post-type and
+scope rules as `wp_get_blocks`, hides deleted, spam and archived sites from
+network members, makes WooCommerce product totals count only readable
+products, makes MCP `tools.listChanged` follow credential expiry and
+allowlist edits, adds WP-CLI commands for the remaining agent tools and the
+MCP read tools, and improves API Explorer accessibility and audit prune
+error reporting. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes are removed, but some outputs and error codes change.
+- Outbound URL ports: media sideload, webhook save and webhook delivery
+  (including each redirect hop) now refuse ports other than 80, 443, 8080
+  and 8443 with 400 `asc_url_port_not_allowed` (`port` in the error data).
+  A URL without a port uses its scheme default. A saved webhook receiver on
+  another port stops receiving deliveries after the upgrade: add the port
+  with the new `ai_site_connector_allowed_ports` filter (`$ports, $host,
+  $context`), or trust the host through
+  `ai_site_connector_url_guard_allow_host`, which also skips the port check
+  (#302).
+- Webhook signatures: the new Audit tab setting "Send only
+  X-AISC-Signature-V2" (option `ai_site_connector_webhook_v2_only`) or the
+  `AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY` constant stops sending the replayable
+  v1 `X-AISC-Signature` header. The default is unchanged: both headers are
+  sent. The v1 header is now deprecated; `docs/WEBHOOKS.md` has the
+  timeline (#302).
+- `GET /content/blocks/<id>` (`wp_list_blocks`) now refuses post types
+  without `show_in_rest` (such as `customize_changeset` and private
+  non-REST post types) with 400 `asc_unsupported_post_type`, returns 404
+  for revisions, and applies the Application Password route scope of the
+  core item route (403 `rest_forbidden_scope` when out of scope), matching
+  `wp_get_blocks` (#300).
+- Multisite: for callers who cannot see the whole network, the network
+  sites list no longer includes deleted, spam or archived sites (totals,
+  paging and search count live sites only), and looking up such a site
+  returns 404 `asc_site_not_found`, the same as an unknown site. Super
+  admins and `manage_sites` holders still see them with their status flags
+  (#301).
+- WooCommerce: product listings count only products the caller can read,
+  so `total`, `total_pages` and `has_more` can be lower than before and
+  now match the pages returned (#303).
+- MCP: `notifications/tools/list_changed` is now also sent when an admin
+  edits the calling Application Password's expiry, IP allowlist or site
+  allowlist, not only its scopes (#299).
+- WP-CLI: 16 new `wp ai-connector` subcommands. `GET /tools` now reports a
+  `cli_command` for the catalog tools that gained one (#305).
+
+### Added
+
+- R5API-11: WP-CLI commands `batch-update-content`, `edit-block`, `list-blocks`, `network-sites`, `network-site`, `site-manifest`, `media-manifest`, `export-page`, `acf-fields`, `woocommerce-products` and, for the MCP read tools, `list-menus`, `list-revisions`, `get-blocks`, `list-comments`, `list-users` and `list-block-parts`. They run the same REST route (through `rest_do_request()`) or MCP read-tool code as the `--user`, with the same permission checks, tool gate, kill switch, read-only mode, dry-run default, plan token and audit entries. `batch-update-content` exits 1 when a batch is blocked or rolled back (#305).
+- R5SEC-11: Filter `ai_site_connector_allowed_ports` (`$ports, $host, $context`) and error code `asc_url_port_not_allowed` (400) (#302).
+- R5SEC-12: Option `ai_site_connector_webhook_v2_only` (Audit tab, Signature) and constant `AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY` to send only the v2 webhook signature; `signature_headers()` gains an optional `$include_v1` argument (#302).
+- R5UX-15: The Docs tab links the Cookbook, Error codes, Hosting limits, Webhooks and Recovery guides (#304).
+- R5SEC-22: Multisite CI tests check that a credential minted on one site obeys another site's kill switch, read-only mode and tool permissions (#301).
+
+### Changed
+
+- R5SEC-19: The MCP tools/list fingerprint covers the calling Application Password's route scopes, expiry, IP allowlist (normalised) and site allowlist; usage counters and reminder flags are left out (#299).
+- R5SEC-08: `GET /content/blocks/<id>` checks, in order, post exists and is not a revision, `show_in_rest`, route scope, then `edit_post`. The REST-route lookup is shared as `AI_Site_Connector_Block_Edit::rest_route_of()` (#300).
+- R5API-19: WooCommerce product reads are scoped in the query (a `posts_where` filter limited to the marked query) following `map_meta_cap` for `read_post`; the per-row check stays as a backstop (#303).
+- R5UX-14: API Explorer announces results to screen readers and moves focus to them, disables Try it while a request runs, and times a request out after 30 seconds (#304).
+- R5SEC-12: The settings-saved audit row records `v2_only`, the uninstall wipe deletes the new option, and `docs/WEBHOOKS.md` documents receiver URL ports (#302).
+- Internal (R5API-11): `docs/FEATURES.md` gains an MCP read tools table, and the surface-parity integration test now requires a CLI command for every MCP read tool (#305).
+
+### Fixed
+
+- R5API-19: WooCommerce `total`, `total_pages` and `has_more` counted products the caller could not read, and pages came back short (#303).
+- R5UX-07: A failed audit log prune writes the database error to the PHP error log and shows it in the admin notice (#304).
+- R5API-19: The WooCommerce products docblock no longer lists the unsupported `after_id` argument (#303).
+
+### Security
+
+- R5SEC-11: Sideload and webhook URLs can no longer reach non-web ports (mail, Redis, Elasticsearch, SSH, database) on public hosts (#302).
+- R5SEC-12: Sites can stop sending the replayable v1 webhook signature (#302).
+- R5SEC-08: The block outline route no longer reads `customize_changeset`, non-REST post types or posts outside an Application Password's route scope (#300).
+- R5SEC-21: Network members can no longer list or look up deleted, spam or archived sites (#301).
+- R5SEC-19: MCP clients are told to refresh their tool list when a credential's expiry or allowlists change (#299).
+
 ## [0.21.0] - 2026-12-16
 
 Minor: the round 9 release after v0.20.0 (#288–#295). It expires batch

@@ -88,6 +88,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-redirects.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-site-health.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-seo-abstraction.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-params.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/class-paging.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-content-inventory.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-media-audit.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-link-scanner.php';

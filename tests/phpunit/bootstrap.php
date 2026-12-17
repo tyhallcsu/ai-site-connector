@@ -56,6 +56,7 @@ WP_Mock::bootstrap();
 // instrumented and redefinable (see stubs.php).
 require_once __DIR__ . '/stubs.php';
 require_once dirname( __DIR__, 2 ) . '/includes/class-params.php';
+require_once dirname( __DIR__, 2 ) . '/includes/class-paging.php';
 
 // QAL-11: the admin page delegates to per-tab classes in includes/admin/.
 // The plugin bootstrap requires them; tests that load only

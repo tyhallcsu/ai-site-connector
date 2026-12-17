@@ -289,6 +289,8 @@ class ApiExplorerTest extends TestCase {
 		foreach ( array( '{"dry_run": false,}', '{title:"x"}', '[1,2]', '"x"', '42', 'null', 'not json' ) as $body ) {
 			$this->assertSame( 'asc_explorer_invalid_body', $this->code( \AI_Site_Connector_API_Explorer::decode_body( $body, 'POST' ) ), $body );
 		}
+		// body[]=… posts an array: refused too, never treated as no body.
+		$this->assertSame( 'asc_explorer_invalid_body', $this->code( \AI_Site_Connector_API_Explorer::decode_body( array( 'dry_run' => 'false' ), 'POST' ) ) );
 	}
 
 	public function test_decode_body_accepts_objects_and_no_body(): void {
@@ -314,6 +316,23 @@ class ApiExplorerTest extends TestCase {
 			)
 		);
 		$this->assertStringStartsWith( 'json_error:400:', $out );
+		$this->assertStringContainsString( 'asc_explorer_invalid_body', $out );
+	}
+
+	public function test_ajax_refuses_an_array_body_before_dispatch(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+
+		$out = $this->run_ajax(
+			array(
+				'method'        => 'POST',
+				'route'         => '/ai-site-connector/v1/cache/purge',
+				'confirm_write' => '1',
+				'body'          => array( 'dry_run' => 'false' ),
+			)
+		);
 		$this->assertStringContainsString( 'asc_explorer_invalid_body', $out );
 	}
 

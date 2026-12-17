@@ -423,7 +423,7 @@ class AI_Site_Connector_API_Explorer {
 	 * other body must be a JSON object: malformed JSON, a bare value or a
 	 * list is refused instead of being silently dropped.
 	 *
-	 * @param mixed  $body   Raw body text from the request.
+	 * @param mixed  $body   Raw body from the request: a string, or null for none.
 	 * @param string $method Upper-case HTTP method.
 	 * @return array<string|int, mixed>|null|WP_Error Body params, null for no body, or an error.
 	 */
@@ -431,11 +431,11 @@ class AI_Site_Connector_API_Explorer {
 		if ( 'GET' === $method ) {
 			return null;
 		}
-		$body = is_string( $body ) ? trim( $body ) : '';
-		if ( '' === $body ) {
+		if ( null === $body || ( is_string( $body ) && '' === trim( $body ) ) ) {
 			return null;
 		}
-		$object = json_decode( $body );
+		// A non-string body (body[]=… in the POST) is refused like bad JSON.
+		$object = is_string( $body ) ? json_decode( $body ) : null;
 		if ( ! is_object( $object ) ) {
 			return new WP_Error(
 				'asc_explorer_invalid_body',

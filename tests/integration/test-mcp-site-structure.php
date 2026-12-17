@@ -241,6 +241,46 @@ asc_it(
 );
 
 asc_it(
+	'mcp site structure: wp_list_users post_count counts pages too; list tools report totals and truncation (R5API-18, R5API-20)',
+	function () {
+		$author = asc_it_user( 'editor' );
+		$page   = asc_it_post( array( 'post_author' => $author, 'post_type' => 'page' ) );
+		$block  = wp_insert_post(
+			array(
+				'post_type'    => 'wp_block',
+				'post_status'  => 'publish',
+				'post_title'   => 'ASC IT totals pattern',
+				'post_content' => '<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->',
+			)
+		);
+		try {
+			$res  = asc_it_mcp_call( 'wp_list_users', array( 'search' => get_userdata( $author )->user_nicename ) );
+			asc_assert( ! $res['is_error'], 'wp_list_users: ' . wp_json_encode( $res['data'] ) );
+			$rows = array_column( $res['data']['items'], null, 'id' );
+			asc_assert( isset( $rows[ $author ] ), 'page-only author listed' );
+			asc_assert_same( 1, $rows[ $author ]['post_count'], 'a published page counts toward post_count' );
+
+			$parts = asc_it_mcp_call( 'wp_list_block_parts', array( 'type' => 'wp_block', 'search' => 'ASC IT totals' ) );
+			asc_assert( ! $parts['is_error'], 'wp_list_block_parts: ' . wp_json_encode( $parts['data'] ) );
+			asc_assert_same( 1, $parts['data']['page'], 'page' );
+			asc_assert_same( false, $parts['data']['truncated'], 'complete list not truncated' );
+			asc_assert_same( null, $parts['data']['next_page'], 'no next page' );
+			asc_assert_same( 1, $parts['data']['totals'][0]['total'], 'wp_block total' );
+			asc_assert_same( 1, $parts['data']['totals'][0]['returned'], 'wp_block returned' );
+
+			$menus = asc_it_mcp_call( 'wp_list_menus' );
+			asc_assert( ! $menus['is_error'], 'wp_list_menus: ' . wp_json_encode( $menus['data'] ) );
+			asc_assert( array_key_exists( 'navigation_total', $menus['data'] ) && array_key_exists( 'navigation_truncated', $menus['data'] ), 'navigation totals keys' );
+			asc_assert( $menus['data']['navigation_total'] >= count( $menus['data']['navigation'] ), 'navigation_total covers the listed posts' );
+		} finally {
+			wp_delete_post( $block, true );
+			wp_delete_post( $page, true );
+			asc_it_delete_user( $author );
+		}
+	}
+);
+
+asc_it(
 	'mcp wp_create_post: rejects unknown statuses clearly and sets excerpt, terms and featured image in one call (API-30)',
 	function () {
 		$cat     = wp_insert_term( 'ASC IT API30 ' . wp_generate_password( 4, false ), 'category' );

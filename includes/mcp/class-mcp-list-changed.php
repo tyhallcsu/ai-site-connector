@@ -5,7 +5,7 @@
  * tools/list marks each tool available, dry-run only or UNAVAILABLE for
  * the caller. Clients cache that list, so after an administrator changes
  * tool permissions, read-only mode, the caller's role or the password's
- * route scopes, or activates ACF or WooCommerce, they keep offering
+ * route scopes, expiry, IP allowlist or site allowlist, or activates ACF or WooCommerce, they keep offering
  * tools that are now refused, or hide ones that were just enabled.
  *
  * The endpoint has no standing server-to-client stream (GET answers 405),
@@ -39,9 +39,10 @@ class AI_Site_Connector_MCP_List_Changed {
 	 * Fingerprint of everything an administrator can change that alters
 	 * the caller's tools/list: tool permissions, read-only mode, the
 	 * core-route switch, the kill switch, the caller's capabilities, the
-	 * route scopes of the Application Password in use, and whether ACF and
-	 * WooCommerce are active (their tools appear and disappear with them)
-	 * (R5API-04).
+	 * route scopes, expiry, IP allowlist and site allowlist of the
+	 * Application Password in use, and whether ACF and WooCommerce are
+	 * active (their tools appear and disappear with them) (R5API-04,
+	 * R5SEC-19).
 	 *
 	 * @return string
 	 */
@@ -60,7 +61,7 @@ class AI_Site_Connector_MCP_List_Changed {
 			'core'         => (bool) get_option( AI_Site_Connector_Permissions::CORE_SWITCHES_OPTION, 1 ),
 			'disabled'     => (bool) get_option( AI_Site_Connector_Permissions::DISABLED_OPTION, false ),
 			'caps'         => $caps,
-			'scopes'       => self::current_scopes(),
+			'credential'   => self::credential_state(),
 			'integrations' => class_exists( 'AI_Site_Connector_Integrations' ) ? array(
 				'acf'         => AI_Site_Connector_Integrations::acf_active(),
 				'woocommerce' => AI_Site_Connector_Integrations::woocommerce_active(),
@@ -71,12 +72,16 @@ class AI_Site_Connector_MCP_List_Changed {
 	}
 
 	/**
-	 * Route scopes of the Application Password in use (empty when none or
-	 * unscoped), in a stable order.
+	 * Access limits of the Application Password in use, in a stable order:
+	 * route scopes, expiry, IP allowlist and site allowlist (R5API-04,
+	 * R5SEC-19). Empty when no password is in use. Read from one extras
+	 * lookup so the fingerprint stays one meta read per request; usage
+	 * counters and reminder flags in the same blob are left out because they
+	 * change on every call without changing the tool list.
 	 *
 	 * @return array
 	 */
-	private static function current_scopes() {
+	private static function credential_state() {
 		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			return array();
 		}
@@ -85,14 +90,33 @@ class AI_Site_Connector_MCP_List_Changed {
 		if ( ! $uuid || ! $user ) {
 			return array();
 		}
+		$extras = AI_Site_Connector_App_Password_Meta::get_extras( $user, $uuid );
+
 		$scopes = array();
-		foreach ( AI_Site_Connector_App_Password_Meta::get_scopes( $user, $uuid ) as $scope ) {
+		foreach ( isset( $extras['scopes'] ) && is_array( $extras['scopes'] ) ? $extras['scopes'] : array() as $scope ) {
 			if ( is_array( $scope ) && isset( $scope['route'] ) ) {
 				$scopes[] = strtoupper( isset( $scope['method'] ) ? (string) $scope['method'] : '*' ) . ' ' . (string) $scope['route'];
 			}
 		}
 		sort( $scopes );
-		return $scopes;
+
+		$ips = array();
+		foreach ( isset( $extras['ip_allowlist'] ) && is_array( $extras['ip_allowlist'] ) ? $extras['ip_allowlist'] : array() as $cidr ) {
+			if ( is_scalar( $cidr ) ) {
+				$ips[] = strtolower( trim( (string) $cidr ) );
+			}
+		}
+		sort( $ips );
+
+		$sites = isset( $extras['blog_ids'] ) && is_array( $extras['blog_ids'] ) ? array_map( 'intval', $extras['blog_ids'] ) : array();
+		sort( $sites );
+
+		return array(
+			'scopes'  => $scopes,
+			'expires' => isset( $extras['expires_at'] ) && (int) $extras['expires_at'] > 0 ? (int) $extras['expires_at'] : 0,
+			'ips'     => array_values( array_unique( $ips ) ),
+			'sites'   => array_values( array_unique( $sites ) ),
+		);
 	}
 
 	/**

@@ -146,6 +146,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-abilities.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/class-access-preview.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once AI_SITE_CONNECTOR_DIR . 'includes/cli/trait-cli-tool-commands.php';
 	require_once AI_SITE_CONNECTOR_DIR . 'includes/class-wp-cli.php';
 }
 

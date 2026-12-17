@@ -13,7 +13,12 @@ if ( ! class_exists( 'WP_CLI' ) ) {
 	return;
 }
 
+// Also required by ai-site-connector.php; here for callers that load this file alone.
+require_once __DIR__ . '/cli/trait-cli-tool-commands.php';
+
 class AI_Site_Connector_CLI {
+
+	use AI_Site_Connector_CLI_Tool_Commands;
 
 	/**
 	 * Show plugin status / connectivity diagnostics.

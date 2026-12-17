@@ -1,0 +1,331 @@
+<?php
+/**
+ * Lane asc12-paging: one paging contract across tools (R5API-17) and
+ * core-proxy schemas that declare the bounds and statuses the code
+ * enforces (R5API-15). WordPress-backed behaviour (REST alias mapping on
+ * real routes, MCP validation end to end) is covered in
+ * tests/integration/test-paging-contract.php.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+/**
+ * WP_REST_Request with the parameter API the unit stub leaves out.
+ */
+class Paging_Fake_Request extends \WP_REST_Request {
+	/** @var array */
+	public $params = array();
+	/** @var array */
+	public $defaults = array();
+
+	public function get_param( $key ) {
+		if ( array_key_exists( $key, $this->params ) ) {
+			return $this->params[ $key ];
+		}
+		return isset( $this->defaults[ $key ] ) ? $this->defaults[ $key ] : null;
+	}
+
+	public function set_param( $key, $value ) {
+		$this->params[ $key ] = $value;
+	}
+
+	public function get_query_params() {
+		return $this->query;
+	}
+
+	public function get_body_params() {
+		return $this->body_params;
+	}
+
+	public function get_json_params() {
+		return null;
+	}
+}
+
+class PagingR5API17Test extends TestCase {
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-' . $file . '.php';
+		}
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	/**
+	 * @param string $route  Route.
+	 * @param array  $query  Query params the client sent.
+	 * @param array  $defaults Schema defaults.
+	 * @return Paging_Fake_Request
+	 */
+	private static function request( $route, array $query, array $defaults = array() ) {
+		$request           = new Paging_Fake_Request( 'GET', $route );
+		$request->query    = $query;
+		$request->params   = $query;
+		$request->defaults = $defaults;
+		return $request;
+	}
+
+	/**
+	 * @param string $name Tool name.
+	 * @return array Tool definition.
+	 */
+	private static function core_tool( $name ) {
+		foreach ( \AI_Site_Connector_MCP_Server::core_tools() as $def ) {
+			if ( $name === $def['name'] ) {
+				return $def;
+			}
+		}
+		self::fail( 'no core tool ' . $name );
+	}
+
+	/**
+	 * @param string $name Tool name.
+	 * @return array Tool definition.
+	 */
+	private static function read_tool( $name ) {
+		foreach ( \AI_Site_Connector_MCP_Read_Tools::definitions() as $def ) {
+			if ( $name === $def['name'] ) {
+				return $def;
+			}
+		}
+		self::fail( 'no read tool ' . $name );
+	}
+
+	/**
+	 * @param string $name Catalog tool name.
+	 * @return array Catalog entry.
+	 */
+	private static function catalog_entry( $name ) {
+		foreach ( \AI_Site_Connector_Extension_Tools::catalog() as $entry ) {
+			if ( $name === $entry['name'] ) {
+				return $entry;
+			}
+		}
+		self::fail( 'no catalog entry ' . $name );
+	}
+
+	// --- R5API-17: the shared contract --------------------------------------
+
+	public function test_normalize_accepts_both_vocabularies(): void {
+		$p = '\AI_Site_Connector_Paging';
+		$this->assertSame( array( 'limit' => 50, 'offset' => 0, 'page' => 1 ), $p::normalize( array(), 50, 100 ) );
+		$this->assertSame( array( 'limit' => 20, 'offset' => 40, 'page' => null ), $p::normalize( array( 'limit' => 20, 'offset' => 40 ), 50, 100 ) );
+		$this->assertSame( array( 'limit' => 20, 'offset' => 40, 'page' => 3 ), $p::normalize( array( 'per_page' => 20, 'page' => 3 ), 50, 100 ), 'per_page aliases limit, page maps to offset' );
+		$this->assertSame( 7, $p::normalize( array( 'limit' => 7, 'per_page' => 30 ), 50, 100 )['limit'], 'canonical limit wins' );
+		$this->assertSame( 5, $p::normalize( array( 'offset' => 5, 'page' => 9 ), 50, 100 )['offset'], 'offset wins over page' );
+		$this->assertSame( 100, $p::normalize( array( 'limit' => 500 ), 50, 100 )['limit'] );
+		$this->assertSame( 1, $p::normalize( array( 'limit' => 0 ), 50, 100 )['limit'] );
+		$tools = $p::normalize( array( 'per_page' => 30, 'limit' => 12, 'page' => 2 ), 20, 100, 'per_page' );
+		$this->assertSame( array( 'limit' => 30, 'offset' => 30, 'page' => 2 ), $tools, 'per_page is canonical on the per_page tools' );
+		$this->assertSame( 12, $p::normalize( array( 'limit' => 12 ), 20, 100, 'per_page' )['limit'], 'limit aliases per_page' );
+	}
+
+	public function test_block_from_result_reads_each_route_shape(): void {
+		$p = '\AI_Site_Connector_Paging';
+		$this->assertSame(
+			array( 'limit' => 10, 'offset' => 20, 'total' => 45, 'has_more' => true, 'next_offset' => 30 ),
+			$p::block_from_result( array( 'items' => array(), 'total' => 45, 'next_offset' => 30, 'next_after_id' => 99 ), 10, 20 ),
+			'offset route'
+		);
+		$this->assertSame(
+			array( 'limit' => 10, 'offset' => 0, 'total' => null, 'has_more' => true, 'next_offset' => null ),
+			$p::block_from_result( array( 'items' => array(), 'total' => null, 'next_after_id' => 99 ), 10, 0 ),
+			'keyset-only route: no offset to follow'
+		);
+		$this->assertSame(
+			array( 'limit' => 20, 'offset' => 40, 'total' => 61, 'has_more' => true, 'next_offset' => 60 ),
+			$p::block_from_result( array( 'items' => array(), 'total' => 61, 'page' => 3, 'per_page' => 20, 'has_more' => true, 'next_page' => 4 ), 20, 0 ),
+			'page-number route (WooCommerce products)'
+		);
+		$this->assertSame(
+			array( 'limit' => 5, 'offset' => 0, 'total' => 3, 'has_more' => false, 'next_offset' => null ),
+			$p::block_from_result( array( 'items' => array( 1, 2, 3 ), 'total' => 3 ), 5, 0 )
+		);
+	}
+
+	public function test_rest_hook_maps_aliases_on_plugin_routes(): void {
+		$args = \AI_Site_Connector_REST_Controller::paging_args( 100, 500 );
+
+		$request = self::request( '/ai-site-connector/v1/export/content-inventory', array( 'per_page' => 25, 'page' => 3 ), array( 'limit' => 100, 'offset' => 0 ) );
+		$this->assertNull( \AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $args ), $request ) );
+		$this->assertSame( 25, $request->get_param( 'limit' ), 'per_page -> limit' );
+		$this->assertSame( 50, $request->get_param( 'offset' ), 'page 3 of 25 -> offset 50' );
+
+		$request = self::request( '/ai-site-connector/v1/export/content-inventory', array( 'limit' => 10, 'per_page' => 25, 'offset' => 7, 'page' => 3 ), array( 'limit' => 100, 'offset' => 0 ) );
+		\AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $args ), $request );
+		$this->assertSame( 10, $request->get_param( 'limit' ), 'limit wins' );
+		$this->assertSame( 7, $request->get_param( 'offset' ), 'offset wins' );
+
+		$request = self::request( '/wp/v2/posts', array( 'per_page' => 25, 'page' => 3 ), array( 'limit' => 100, 'offset' => 0 ) );
+		\AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $args ), $request );
+		$this->assertSame( 100, $request->get_param( 'limit' ), 'core routes are left alone' );
+
+		// A native page argument (WooCommerce products) is not an offset alias.
+		$native  = array(
+			'limit'  => array( 'type' => 'integer' ),
+			'offset' => array( 'type' => 'integer' ),
+			'page'   => array( 'type' => 'integer', 'default' => 1 ),
+		);
+		$request = self::request( '/ai-site-connector/v1/integrations/woocommerce/products', array( 'page' => 3 ), array( 'limit' => 20 ) );
+		\AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $native ), $request );
+		$this->assertNull( $request->get_param( 'offset' ) );
+
+		$error = new \WP_Error( 'rest_invalid_param', 'bad' );
+		$this->assertSame( $error, \AI_Site_Connector_Paging::apply_aliases( $error, array( 'args' => $args ), $request ), 'validation errors pass through' );
+	}
+
+	public function test_rest_hook_adds_the_pagination_block(): void {
+		$args     = \AI_Site_Connector_REST_Controller::paging_args( 100, 500 );
+		$request  = self::request( '/ai-site-connector/v1/export/content-inventory', array( 'limit' => 2, 'offset' => 4 ) );
+		$response = new \WP_REST_Response(
+			array(
+				'items'       => array( 1, 2 ),
+				'total'       => 9,
+				'next_offset' => 6,
+			)
+		);
+		$out      = \AI_Site_Connector_Paging::add_block( $response, array( 'args' => $args ), $request );
+		$this->assertSame(
+			array( 'limit' => 2, 'offset' => 4, 'total' => 9, 'has_more' => true, 'next_offset' => 6 ),
+			$out->get_data()['pagination']
+		);
+		$this->assertSame( 6, $out->get_data()['next_offset'], 'route fields stay' );
+
+		// Not a listing route, a list body, or a route that set its own block.
+		$plain = new \WP_REST_Response( array( 'ok' => true ) );
+		\AI_Site_Connector_Paging::add_block( $plain, array( 'args' => array( 'id' => array() ) ), $request );
+		$this->assertArrayNotHasKey( 'pagination', $plain->get_data() );
+		$list = new \WP_REST_Response( array( 1, 2 ) );
+		\AI_Site_Connector_Paging::add_block( $list, array( 'args' => $args ), $request );
+		$this->assertSame( array( 1, 2 ), $list->get_data() );
+	}
+
+	public function test_paging_args_declare_the_aliases_with_the_same_bounds(): void {
+		$args = \AI_Site_Connector_REST_Controller::paging_args( 100, 500 );
+		$this->assertSame( 500, $args['per_page']['maximum'] );
+		$this->assertSame( 1, $args['per_page']['minimum'] );
+		$this->assertSame( \AI_Site_Connector_Paging::LIMIT_ALIAS, $args['per_page']['description'] );
+		$this->assertSame( \AI_Site_Connector_Paging::PAGE_ALIAS, $args['page']['description'] );
+		$this->assertArrayNotHasKey( 'default', $args['per_page'], 'an alias must not shadow the limit default' );
+
+		$no_offset = \AI_Site_Connector_REST_Controller::paging_args( 50, 500, false, false );
+		$this->assertArrayHasKey( 'per_page', $no_offset );
+		$this->assertArrayNotHasKey( 'page', $no_offset, 'page needs an offset to map to' );
+	}
+
+	public function test_every_listing_tool_accepts_limit_and_offset_or_their_aliases(): void {
+		foreach ( array( 'wp_list_posts', 'wp_list_pages' ) as $name ) {
+			$props = self::core_tool( $name )['input_schema']['properties'];
+			foreach ( array( 'limit', 'offset', 'per_page', 'page' ) as $key ) {
+				$this->assertArrayHasKey( $key, $props, $name . ' ' . $key );
+			}
+		}
+		foreach ( array( 'wp_list_comments', 'wp_list_users' ) as $name ) {
+			$props = self::read_tool( $name )['input_schema']['properties'];
+			foreach ( array( 'limit', 'offset', 'per_page', 'page' ) as $key ) {
+				$this->assertArrayHasKey( $key, $props, $name . ' ' . $key );
+			}
+			$this->assertSame( 100, $props['limit']['maximum'] );
+		}
+		$revisions = self::read_tool( 'wp_list_revisions' )['input_schema']['properties'];
+		$this->assertSame( 50, $revisions['limit']['maximum'], 'revisions: limit aliases per_page (1-50)' );
+
+		$network = self::catalog_entry( 'network_sites' )['input_schema']['properties'];
+		foreach ( array( 'limit', 'offset', 'per_page', 'page' ) as $key ) {
+			$this->assertArrayHasKey( $key, $network, 'network_sites ' . $key );
+		}
+		// Listed only while WooCommerce is active; read the entry directly.
+		$entry = new \ReflectionMethod( \AI_Site_Connector_Extension_Tools::class, 'woocommerce_products_entry' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$entry->setAccessible( true );
+		}
+		$products = $entry->invoke( null )['input_schema']['properties'];
+		foreach ( array( 'limit', 'offset', 'per_page', 'page' ) as $key ) {
+			$this->assertArrayHasKey( $key, $products, 'woocommerce_products ' . $key );
+		}
+		$this->assertSame( \AI_Site_Connector_Paging::LIMIT_ALIAS, $products['per_page']['description'], 'the REST hook maps it onto limit' );
+	}
+
+	public function test_list_query_takes_limit_as_per_page(): void {
+		$this->assertSame( 25, \AI_Site_Connector_MCP_Server::list_query( array( 'limit' => 25 ) )['per_page'] );
+		$this->assertSame( 30, \AI_Site_Connector_MCP_Server::list_query( array( 'limit' => 25, 'per_page' => 30 ) )['per_page'], 'per_page wins' );
+	}
+
+	public function test_read_tools_page_by_offset_too(): void {
+		$page = \AI_Site_Connector_MCP_Read_Tools::paged( array( array( 'id' => 1 ), array( 'id' => 2 ) ), 10, 2, 1, 5 );
+		$this->assertSame(
+			array( 'limit' => 2, 'offset' => 5, 'total' => 10, 'has_more' => true, 'next_offset' => 7, 'total_pages' => 5, 'per_page' => 2 ),
+			$page->pagination,
+			'offset mode: no page fields'
+		);
+		$last = \AI_Site_Connector_MCP_Read_Tools::paged( array( array( 'id' => 1 ) ), 10, 2, 1, 9 );
+		$this->assertFalse( $last->pagination['has_more'] );
+		$this->assertNull( $last->pagination['next_offset'] );
+	}
+
+	public function test_product_offset_selects_its_page(): void {
+		$args = array( 'limit' => 20, 'offset' => 40, 'page' => 1 );
+		$this->assertSame( 3, \AI_Site_Connector_Extension_Tools::product_offset_to_page( $args, true )['page'] );
+		$this->assertSame( 1, \AI_Site_Connector_Extension_Tools::product_offset_to_page( $args, false )['page'], 'page wins / no offset sent' );
+		$bad = \AI_Site_Connector_Extension_Tools::product_offset_to_page( array( 'limit' => 20, 'offset' => 30 ), true );
+		$this->assertInstanceOf( \WP_Error::class, $bad );
+		$this->assertSame( 'asc_invalid_param', $bad->get_error_code() );
+	}
+
+	// --- R5API-15: core-proxy schemas declare what the code enforces -------
+
+	public function test_core_proxy_per_page_declares_the_clamp(): void {
+		foreach ( array( 'wp_list_posts', 'wp_list_pages' ) as $name ) {
+			$def      = self::core_tool( $name );
+			$per_page = $def['input_schema']['properties']['per_page'];
+			$this->assertSame( 1, $per_page['minimum'], $name );
+			$this->assertSame( 100, $per_page['maximum'], $name );
+			$errors = \AI_Site_Connector_MCP_Server::validate_arguments( $def['input_schema'], array( 'per_page' => 500 ) );
+			$this->assertSame( array( 'per_page must be <= 100' ), $errors, 'per_page=500 is refused, not silently cut to 100' );
+			$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $def['input_schema'], array( 'per_page' => 0 ) ) );
+			$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $def['input_schema'], array( 'limit' => 101 ) ) );
+			$this->assertSame( array(), \AI_Site_Connector_MCP_Server::validate_arguments( $def['input_schema'], array( 'per_page' => 100 ) ) );
+		}
+	}
+
+	public function test_status_enums_follow_registered_statuses(): void {
+		WP_Mock::userFunction(
+			'get_post_stati',
+			array(
+				'return' => function ( $args = array() ) {
+					$all = array(
+						'publish'  => 'publish',
+						'draft'    => 'draft',
+						'trash'    => 'trash',
+						'inherit'  => 'inherit',
+						'in-review' => 'in-review',
+					);
+					if ( isset( $args['internal'] ) && false === $args['internal'] ) {
+						unset( $all['trash'], $all['inherit'] );
+					}
+					return $all;
+				},
+			)
+		);
+		$list = self::core_tool( 'wp_list_posts' )['input_schema'];
+		$this->assertSame( array( 'publish', 'draft', 'trash', 'inherit', 'in-review', 'any' ), $list['properties']['status']['enum'] );
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::validate_arguments( $list, array( 'status' => 'in-review' ) ), 'custom statuses stay valid' );
+		$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $list, array( 'status' => 'publsh' ) ) );
+
+		$update = self::core_tool( 'wp_update_post' )['input_schema'];
+		$this->assertSame( array( 'publish', 'draft', 'in-review' ), $update['properties']['status']['enum'], 'updates take non-internal statuses only, as core' );
+		$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $update, array( 'id' => 1, 'status' => 'inherit' ) ) );
+	}
+}

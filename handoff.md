@@ -1,6 +1,25 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 15 done, v0.27.0 released (2026-12-17 14:57 MST)
+
+- **Release:** #358 merged as 082157a, main CI green; tag v0.27.0; release-zip run 50165597040 succeeded. ai-site-connector-v0.27.0.zip is 626,436 B and the wporg ZIP is 539,079 B; `shasum -a 256 -c` OK for both; version 0.27.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).
+- **Round 15 PRs, merged one at a time, main green after each merge:**
+  - #348 round 15 started (docs) (b2d55af).
+  - #349 R15API-02 asc15-cli (c6b3396).
+  - #350 R15UX-04 asc15-explorer (5c5d98e).
+  - #351 R15UX-03, R15UX-06, R15UX-08 asc15-wizard (bee8cf4).
+  - #352 R15UX-01, R15UX-07 asc15-creds (8cdf9ce).
+  - #353 R15-01, R15-02 asc15-auditlog (9c73985).
+  - #354 R15UX-02, R15UX-05 asc15-export (d0fbe93).
+  - #355 R15API-01, R15API-03, R15API-04 asc15-mcp (0099b13).
+  - #356 R15SEC-01 (P1) asc15-sec (07ba0fb).
+  - #357 R15QA-01..04 asc15-ci (8e3278b).
+- **Lanes:** all asc15 lanes done. No lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo).
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Next:** round 16 audit.
+
 ## Round 15 started (audit + 9 fix lanes) (2026-12-17 12:16 MST)
 
 - **Release in force:** v0.26.0 is the current release. Round 15 is running.

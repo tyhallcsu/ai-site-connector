@@ -60,7 +60,7 @@ class AI_Site_Connector_Admin_API {
 											<option value="<?php echo esc_attr( $m ); ?>"><?php echo esc_html( $m ); ?></option>
 										<?php endforeach; ?>
 									</select>
-									<button type="button" class="button button-secondary asc-try-it"><?php esc_html_e( 'Try it', 'ai-site-connector' ); ?></button>
+									<button type="button" class="button button-secondary asc-try-it" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: REST route. */ __( 'Try it: %s', 'ai-site-connector' ), $row['route'] ) ); ?>"><?php esc_html_e( 'Try it', 'ai-site-connector' ); ?></button>
 								<?php endif; ?>
 							</td>
 						</tr>
@@ -80,7 +80,7 @@ class AI_Site_Connector_Admin_API {
 			<div id="asc-try-it-result" class="asc-try-it-result" tabindex="-1" aria-labelledby="asc-try-it-heading" hidden>
 				<h3 id="asc-try-it-heading"><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
 				<p class="description"><span id="asc-try-it-meta" role="status" aria-live="polite"></span></p>
-				<pre class="asc-codeblock" id="asc-try-it-body"></pre>
+				<pre class="asc-codeblock" id="asc-try-it-body" tabindex="0" aria-labelledby="asc-try-it-heading"></pre>
 			</div>
 		</div>
 		<?php

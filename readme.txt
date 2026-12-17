@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.21.0
+Stable tag: 0.22.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,13 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.22.0 =
+* Security: media sideload and webhook URLs are limited to ports 80, 443, 8080 and 8443 (add others with the ai_site_connector_allowed_ports filter); a new Audit tab setting sends only the v2 webhook signature.
+* Security: the block outline route (wp_list_blocks) refuses non-REST post types and posts outside the password's route scope, like wp_get_blocks; network members no longer see deleted, spam or archived sites.
+* New: WP-CLI commands for batch updates, block edits, network sites, manifests, ACF, WooCommerce and the MCP read tools.
+* Changed: MCP tools/list_changed also fires when a password's expiry or IP/site allowlists change; WooCommerce product totals count only readable products.
+* Changed: API Explorer announces results, blocks double sends and times out after 30 seconds; a failed audit prune shows the database error. Full list in CHANGELOG.md.
+
 = 0.21.0 =
 * Security: batch update plan tokens expire after an hour and only work for the Application Password and site that ran the dry run; idempotent retries re-check access instead of returning a stored copy.
 * Security: wp_list_comments search no longer matches author emails or IPs, lists public comment types only (new type argument, default comment) and drops comments the caller cannot read.
@@ -150,17 +157,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: the diagnostic report redaction filter covers REST, MCP, WP-CLI and the admin preview; the Connection prompt names the AI user; every asc_ error code has a canonical alias.
 * Changed: tested up to WordPress 7.2; smaller release ZIP. Full list in CHANGELOG.md.
 
-= 0.17.0 =
-* New: MCP read tools for menus, revisions, blocks, comments, users, patterns and templates, ACF fields, WooCommerce products and multisite sites; MCP prompts; batch content updates and single-block edits with dry run and rollback.
-* New: WP-CLI cache-purge, media-sideload, recent-changes, site-report and stuck-snapshots commands; optional content-change webhook events; noindex writes for Rank Math, Yoast and SEOPress.
-* Security: webhooks add a timestamped, nonced V2 signature; per-form admin nonces (webhook forms excepted); raw client IPs are no longer stored in the audit log by default; stronger outbound URL guard and IP allowlist matching.
-* Changed: agent cache purges are limited to one per 30 seconds (429 with Retry-After); export bundles stop starting new sections after 45 seconds and list the rest as pending.
-* Changed: admin page works under a strict CSP, notices can be dismissed, and form and fieldset accessibility is improved.
-* Fixed: updater rate-limit handling, cron and uninstall cleanup, and audit digest totals and sender. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.22.0 =
+Webhook receivers and sideload URLs on ports other than 80, 443, 8080 and 8443 are now refused; allow extra ports with the ai_site_connector_allowed_ports filter before updating.
 = 0.21.0 =
 Batch update plan tokens made before upgrading must be re-issued with a new dry run. wp_list_comments now lists only regular comments by default (type=all for pings), and its search ignores emails and IPs.
 = 0.20.0 =

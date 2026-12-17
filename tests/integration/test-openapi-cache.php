@@ -77,3 +77,35 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'openapi cache: a route that appears or disappears is reflected in the served paths (R5API-24)',
+	function () {
+		$key   = AI_Site_Connector_OpenAPI::CACHE_TRANSIENT;
+		$route = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/asc-r5api24-probe';
+		$add   = static function ( $endpoints ) use ( $route ) {
+			$endpoints[ $route ] = array(
+				array(
+					'methods'             => array( 'GET' => true ),
+					'callback'            => '__return_null',
+					'permission_callback' => '__return_true',
+					'args'                => array(),
+				),
+			);
+			return $endpoints;
+		};
+		$paths = static function () {
+			$spec = AI_Site_Connector_OpenAPI::serve_spec()->get_data();
+			return $spec['paths'];
+		};
+		delete_transient( $key );
+		try {
+			asc_assert( ! isset( $paths()['/asc-r5api24-probe'] ), 'probe route listed before it exists' );
+			$with = asc_it_with_filter( 'rest_endpoints', $add, $paths );
+			asc_assert( isset( $with['/asc-r5api24-probe'] ), 'stale cached document served after a route appeared' );
+			asc_assert( ! isset( $paths()['/asc-r5api24-probe'] ), 'stale cached document served after a route disappeared' );
+		} finally {
+			delete_transient( $key );
+		}
+	}
+);

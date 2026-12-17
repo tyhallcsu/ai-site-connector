@@ -352,6 +352,70 @@ class AI_Site_Connector_API_Explorer {
 		return $route;
 	}
 
+	/**
+	 * Longest query string the explorer accepts (R5UX-24).
+	 */
+	const MAX_QUERY_LENGTH = 4096;
+
+	/**
+	 * Query keys never forwarded to the REST request (R5UX-24): a REST
+	 * nonce and the REST method/route overrides. The admin-ajax action and
+	 * nonce travel in their own POST fields, so a REST argument named
+	 * "action" (content/trash action=restore) is forwarded as typed.
+	 *
+	 * @var string[]
+	 */
+	const RESERVED_QUERY_KEYS = array( '_wpnonce', '_method', 'rest_route' );
+
+	/**
+	 * Parse the Try-it query string into REST query parameters (R5UX-24).
+	 *
+	 * The string arrives in its own POST field, so it can never change the
+	 * route that check_request() validates, the ajax action or the nonce.
+	 * Keys are limited to word characters, dots and dashes. Values are
+	 * passed as typed, like the JSON body: each REST route validates and
+	 * sanitizes its own arguments, and sanitize_text_field() would corrupt
+	 * percent-encoded URLs or HTML in search and replace values.
+	 *
+	 * @param string $raw URL-encoded query string, with or without a leading "?".
+	 * @return array<string, mixed>|WP_Error Error when the string is too long.
+	 */
+	public static function parse_query( $raw ) {
+		$raw = ltrim( trim( (string) $raw ), '?' );
+		if ( '' === $raw ) {
+			return array();
+		}
+		if ( strlen( $raw ) > self::MAX_QUERY_LENGTH ) {
+			return new WP_Error(
+				'asc_explorer_query_too_long',
+				/* translators: %d: maximum length in characters. */
+				sprintf( __( 'Query arguments must be at most %d characters.', 'ai-site-connector' ), self::MAX_QUERY_LENGTH )
+			);
+		}
+		$parsed = array();
+		parse_str( $raw, $parsed );
+		return self::sanitize_query_values( $parsed, true );
+	}
+
+	/**
+	 * Clean parsed query keys recursively; values stay as typed.
+	 *
+	 * @param array $values Parsed values.
+	 * @param bool  $top    Whether these are top-level keys.
+	 * @return array<string|int, mixed>
+	 */
+	private static function sanitize_query_values( array $values, $top ) {
+		$out = array();
+		foreach ( $values as $key => $value ) {
+			$key = is_int( $key ) ? $key : preg_replace( '/[^A-Za-z0-9_.\-]/', '', (string) $key );
+			if ( '' === $key || ( $top && in_array( strtolower( (string) $key ), self::RESERVED_QUERY_KEYS, true ) ) ) {
+				continue;
+			}
+			$out[ $key ] = is_array( $value ) ? self::sanitize_query_values( $value, false ) : (string) $value;
+		}
+		return $out;
+	}
+
 	public static function handle_ajax() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'ai-site-connector' ) ), 403 );
@@ -386,6 +450,14 @@ class AI_Site_Connector_API_Explorer {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$body = isset( $_POST['body'] ) ? wp_unslash( $_POST['body'] ) : '';
 
+		// Query arguments (R5UX-24) are parsed apart from the route, so the
+		// allowlist check below still sees the path only.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Like the body: keys are cleaned in parse_query(), values are validated by the REST route's own argument schema and never echoed.
+		$query = isset( $_POST['query'] ) && is_string( $_POST['query'] ) ? self::parse_query( wp_unslash( $_POST['query'] ) ) : array();
+		if ( is_wp_error( $query ) ) {
+			wp_send_json_error( array( 'message' => $query->get_error_message(), 'code' => $query->get_error_code() ), 400 );
+		}
+
 		$confirmed = ! empty( $_POST['confirm_write'] );
 		$check     = self::check_request( $method, $route, $confirmed );
 		if ( is_wp_error( $check ) ) {
@@ -393,6 +465,9 @@ class AI_Site_Connector_API_Explorer {
 		}
 
 		$request = new WP_REST_Request( $method, $route );
+		if ( $query ) {
+			$request->set_query_params( $query );
+		}
 		if ( '' !== $body && 'GET' !== $method ) {
 			$decoded = json_decode( $body, true );
 			if ( is_array( $decoded ) ) {
@@ -406,16 +481,28 @@ class AI_Site_Connector_API_Explorer {
 		$status   = method_exists( $response, 'get_status' ) ? (int) $response->get_status() : 200;
 		$data     = method_exists( $response, 'get_data' ) ? $response->get_data() : null;
 
-		AI_Site_Connector_Audit_Log::record(
-			'api_explorer_used',
-			array( 'message' => sprintf(
+		if ( $query ) {
+			// Argument names only: values can hold passwords or signed URLs.
+			// Names are comma-joined: record() runs wp_kses_post(), which would
+			// store a bare "&" as "&amp;" in the row and in every export.
+			$message = sprintf(
+				/* translators: 1: method, 2: route, 3: comma-separated query argument names, 4: status code. */
+				__( 'API explorer dispatched %1$s %2$s with query arguments %3$s — HTTP %4$d.', 'ai-site-connector' ),
+				$method,
+				$route,
+				implode( ', ', array_keys( $query ) ),
+				$status
+			);
+		} else {
+			$message = sprintf(
 				/* translators: 1: method, 2: route, 3: status code. */
 				__( 'API explorer dispatched %1$s %2$s — HTTP %3$d.', 'ai-site-connector' ),
 				$method,
 				$route,
 				$status
-			) )
-		);
+			);
+		}
+		AI_Site_Connector_Audit_Log::record( 'api_explorer_used', array( 'message' => $message ) );
 
 		wp_send_json_success(
 			array(

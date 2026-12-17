@@ -20,6 +20,7 @@ asc_it(
 		asc_assert( 1 === preg_match( '#data-route="/ai-site-connector/v1/health".*?<select class="asc-try-method"[^>]*>\s*<option value="GET"#s', $html ), 'GET is not preselected for /health' );
 		asc_assert( 1 === preg_match( '#data-route="/ai-site-connector/v1/export/page/\(\?P&lt;id&gt;[^"]*".*?class="small-text asc-try-param" data-param="id"#s', $html ), 'no id input for /export/page/(?P<id>)' );
 		asc_assert( false !== strpos( $html, 'id="asc-try-body"' ), 'no JSON body textarea' );
+		asc_assert( false !== strpos( $html, 'id="asc-try-query"' ), 'no query arguments field (R5UX-24)' );
 	}
 );
 
@@ -368,5 +369,59 @@ asc_it(
 				update_option( $key, $prev, false );
 			}
 		}
+	}
+);
+
+asc_it(
+	'admin ux: explorer GET forwards query arguments to the REST request (R5UX-24)',
+	function () {
+		$seen = null;
+		$spy  = static function ( $result, $server, $request ) use ( &$seen ) {
+			if ( '/wp/v2/posts' === $request->get_route() ) {
+				$seen = $request->get_query_params();
+			}
+			return $result;
+		};
+		$die  = static function () {
+			return static function () {
+				throw new RuntimeException( 'asc_r5ux24_response' );
+			};
+		};
+		// phpcs:ignore WordPress.Security.NonceVerification -- Test fixture; the handler verifies the supplied nonce.
+		$saved_post    = $_POST;
+		$saved_request = $_REQUEST; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Test fixture.
+		add_filter( 'rest_pre_dispatch', $spy, 10, 3 );
+		add_filter( 'wp_die_ajax_handler', $die );
+		add_filter( 'wp_die_handler', $die );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		ob_start();
+		try {
+			$_POST    = array(
+				'nonce'  => wp_create_nonce( AI_Site_Connector_API_Explorer::NONCE ),
+				'method' => 'GET',
+				'route'  => '/wp/v2/posts',
+				'query'  => 'per_page=1&search=asc-r5ux24&_wpnonce=TEST_FAKE_NONCE',
+			);
+			$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture; the handler verifies the nonce.
+			AI_Site_Connector_API_Explorer::handle_ajax();
+		} catch ( RuntimeException $e ) {
+			if ( 'asc_r5ux24_response' !== $e->getMessage() ) {
+				throw $e;
+			}
+		} finally {
+			ob_end_clean();
+			$_POST    = $saved_post;
+			$_REQUEST = $saved_request;
+			remove_filter( 'rest_pre_dispatch', $spy, 10 );
+			remove_filter( 'wp_die_ajax_handler', $die );
+			remove_filter( 'wp_die_handler', $die );
+			remove_filter( 'wp_doing_ajax', '__return_true' );
+		}
+		asc_assert_same( array( 'per_page' => '1', 'search' => 'asc-r5ux24' ), $seen, 'query arguments not forwarded, or a reserved key leaked' );
+		$rows = AI_Site_Connector_Audit_Log::recent( 1, array( 'action' => 'api_explorer_used' ) );
+		asc_assert( ! empty( $rows ), 'no audit row for the explorer request' );
+		asc_assert( false !== strpos( (string) $rows[0]->message, 'GET /wp/v2/posts with query arguments per_page, search ' ), 'audit row does not name the query arguments' );
+		asc_assert( false === strpos( (string) $rows[0]->message, '&amp;' ), 'audit row stores an HTML entity' );
+		asc_assert( false === strpos( (string) $rows[0]->message, 'asc-r5ux24' ), 'audit row records a query value' );
 	}
 );

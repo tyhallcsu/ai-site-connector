@@ -197,4 +197,89 @@ class ApiExplorerTest extends TestCase {
 		$this->assertStringStartsWith( 'json_error:400:', $out );
 		$this->assertStringContainsString( 'allowlist', $out );
 	}
+
+	public function test_parse_query_builds_rest_query_params(): void {
+		$this->assertSame(
+			array(
+				'per_page' => '5',
+				'search'   => 'hello world',
+				'status'   => array( 'draft', 'publish' ),
+			),
+			\AI_Site_Connector_API_Explorer::parse_query( '?per_page=5&search=hello+world&status[]=draft&status[]=publish' )
+		);
+		$this->assertSame( array(), \AI_Site_Connector_API_Explorer::parse_query( '' ) );
+	}
+
+	public function test_parse_query_keeps_values_as_typed(): void {
+		$this->assertSame(
+			array(
+				'url'    => 'https://example.com/a%20b?x=1',
+				'search' => '<b>hi</b>',
+			),
+			\AI_Site_Connector_API_Explorer::parse_query( 'url=' . rawurlencode( 'https://example.com/a%20b?x=1' ) . '&search=' . rawurlencode( '<b>hi</b>' ) )
+		);
+	}
+
+	public function test_parse_query_refuses_an_oversized_string(): void {
+		$max = \AI_Site_Connector_API_Explorer::MAX_QUERY_LENGTH;
+		$this->assertSame( array( 'a' => str_repeat( 'x', $max - 2 ) ), \AI_Site_Connector_API_Explorer::parse_query( 'a=' . str_repeat( 'x', $max - 2 ) ) );
+		$this->assertSame( 'asc_explorer_query_too_long', $this->code( \AI_Site_Connector_API_Explorer::parse_query( 'a=' . str_repeat( 'x', $max - 1 ) ) ) );
+	}
+
+	public function test_parse_query_drops_reserved_keys_but_keeps_rest_action(): void {
+		$this->assertSame(
+			array(
+				'action' => 'restore',
+				'search' => 'hi',
+			),
+			\AI_Site_Connector_API_Explorer::parse_query( '_wpnonce=TEST_FAKE_NONCE&action=restore&_method=DELETE&REST_ROUTE=/wp/v2/users&search=hi' )
+		);
+	}
+
+	public function test_ajax_get_sends_query_args_and_checks_the_path_only(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'times' => 1, 'args' => array( \AI_Site_Connector_API_Explorer::NONCE, 'nonce' ), 'return' => 1 ) );
+		WP_Mock::userFunction(
+			'rest_do_request',
+			array(
+				'times'  => 1,
+				'return' => static function ( $request ) {
+					throw new \RuntimeException( 'dispatch:' . $request->get_method() . ' ' . $request->get_route() . ' ' . wp_json_encode( $request->get_query_params() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test spy, never rendered.
+				},
+			)
+		);
+
+		$out = $this->run_ajax(
+			array(
+				'method' => 'GET',
+				'route'  => '/wp/v2/posts',
+				'nonce'  => 'TEST_FAKE_NONCE',
+				'query'  => 'per_page=2&search=draft&_wpnonce=TEST_FAKE_OVERRIDE',
+			)
+		);
+		$this->assertSame( 'dispatch:GET /wp/v2/posts {"per_page":"2","search":"draft"}', $out );
+	}
+
+	public function test_ajax_refuses_an_oversized_query_before_dispatch(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+
+		$out = $this->run_ajax( array( 'method' => 'GET', 'route' => '/wp/v2/posts', 'query' => 'a=' . str_repeat( 'x', \AI_Site_Connector_API_Explorer::MAX_QUERY_LENGTH ) ) );
+		$this->assertStringStartsWith( 'json_error:400:', $out );
+		$this->assertStringContainsString( 'asc_explorer_query_too_long', $out );
+	}
+
+	public function test_ajax_query_cannot_widen_the_allowlist(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+
+		$out = $this->run_ajax( array( 'method' => 'GET', 'route' => '/wp/v2/users', 'query' => 'rest_route=/wp/v2/posts' ) );
+		$this->assertStringStartsWith( 'json_error:400:', $out );
+		$this->assertStringContainsString( 'asc_explorer_not_allowed', $out );
+	}
 }

@@ -287,8 +287,13 @@
 		}
 		var bodyField = document.getElementById('asc-try-body');
 		var bodyText = bodyField ? bodyField.value.trim() : '';
+		// Query arguments (R5UX-24): re-encoded with URLSearchParams and sent
+		// as their own field, so they never reach the route, action or nonce.
+		var queryField = document.getElementById('asc-try-query');
+		var queryText = queryField ? new URLSearchParams(queryField.value.trim().replace(/^\?/, '')).toString() : '';
+		var shown = queryText !== '' ? route + '?' + queryText : route;
 		// Non-GET requests run a real action as this admin: ask first (UX-04).
-		if (confirmWrite && !window.confirm(fmt(t('confirmWrite', 'Send a real %1$s request to %2$s as your administrator account?'), [method, route]))) {
+		if (confirmWrite && !window.confirm(fmt(t('confirmWrite', 'Send a real %1$s request to %2$s as your administrator account?'), [method, shown]))) {
 			return;
 		}
 
@@ -297,7 +302,7 @@
 		var wrap = document.getElementById('asc-try-it-result');
 		if (!meta || !body || !wrap) return;
 		wrap.hidden = false;
-		meta.textContent = fmt(t('running', '%1$s %2$s — running…'), [method, route]);
+		meta.textContent = fmt(t('running', '%1$s %2$s — running…'), [method, shown]);
 		body.textContent = '';
 
 		var form = new FormData();
@@ -305,6 +310,9 @@
 		form.append('nonce', explorer.nonce);
 		form.append('method', method);
 		form.append('route', route);
+		if (queryText !== '') {
+			form.append('query', queryText);
+		}
 		if (confirmWrite) {
 			form.append('confirm_write', '1');
 			if (bodyText !== '') {
@@ -343,20 +351,20 @@
 		Promise.race([request, timeout])
 			.then(function (j) {
 				if (j && j.success) {
-					meta.textContent = fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, route, j.data && j.data.status]);
+					meta.textContent = fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, shown, j.data && j.data.status]);
 					body.textContent = JSON.stringify(j.data && j.data.data, null, 2);
 				} else {
-					meta.textContent = fmt(t('requestError', '%1$s %2$s — error'), [method, route]);
+					meta.textContent = fmt(t('requestError', '%1$s %2$s — error'), [method, shown]);
 					body.textContent = JSON.stringify(j, null, 2);
 				}
 				finish();
 			})
 			.catch(function (err) {
 				if (timedOut) {
-					meta.textContent = fmt(t('timedOut', '%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again.'), [method, route]);
+					meta.textContent = fmt(t('timedOut', '%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again.'), [method, shown]);
 					body.textContent = '';
 				} else {
-					meta.textContent = fmt(t('networkError', '%1$s %2$s — network error'), [method, route]);
+					meta.textContent = fmt(t('networkError', '%1$s %2$s — network error'), [method, shown]);
 					body.textContent = String(err);
 				}
 				finish();

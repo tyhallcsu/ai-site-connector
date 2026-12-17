@@ -68,6 +68,11 @@ class AI_Site_Connector_Admin_API {
 				</tbody>
 			</table>
 			<p>
+				<label for="asc-try-query"><strong><?php esc_html_e( 'Query arguments (optional)', 'ai-site-connector' ); ?></strong></label><br />
+				<input type="text" id="asc-try-query" class="large-text code" placeholder="per_page=5&amp;search=hello&amp;status=draft" />
+				<span class="description"><?php esc_html_e( 'Sent with every Try it as the query string, for example to page, search or filter a list. Only the route path is checked against the explorer allowlist.', 'ai-site-connector' ); ?></span>
+			</p>
+			<p>
 				<label for="asc-try-body"><strong><?php esc_html_e( 'JSON body for POST, PUT and PATCH (optional)', 'ai-site-connector' ); ?></strong></label><br />
 				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
 				<span class="description"><?php esc_html_e( 'Sent with any non-GET Try it. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it.', 'ai-site-connector' ); ?></span>

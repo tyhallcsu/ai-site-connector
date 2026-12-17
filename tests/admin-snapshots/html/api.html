@@ -670,6 +670,11 @@
 									</tbody>
 			</table>
 			<p>
+				<label for="asc-try-query"><strong>Query arguments (optional)</strong></label><br />
+				<input type="text" id="asc-try-query" class="large-text code" placeholder="per_page=5&amp;search=hello&amp;status=draft" />
+				<span class="description">Sent with every Try it as the query string, for example to page, search or filter a list. Only the route path is checked against the explorer allowlist.</span>
+			</p>
+			<p>
 				<label for="asc-try-body"><strong>JSON body for POST, PUT and PATCH (optional)</strong></label><br />
 				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
 				<span class="description">Sent with any non-GET Try it. Routes with path parameters such as (?P&lt;id&gt;…) need a value in the box next to Try it.</span>

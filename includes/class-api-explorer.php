@@ -352,6 +352,59 @@ class AI_Site_Connector_API_Explorer {
 		return $route;
 	}
 
+	/**
+	 * Longest query string the explorer accepts (R5UX-24).
+	 */
+	const MAX_QUERY_LENGTH = 4096;
+
+	/**
+	 * Query keys never forwarded to the REST request (R5UX-24): the
+	 * admin-ajax action and nonces, and the REST method/route overrides.
+	 *
+	 * @var string[]
+	 */
+	const RESERVED_QUERY_KEYS = array( 'action', 'nonce', '_wpnonce', '_method', 'rest_route' );
+
+	/**
+	 * Parse the Try-it query string into REST query parameters (R5UX-24).
+	 *
+	 * The string arrives in its own POST field, so it can never change the
+	 * route that check_request() validates, the ajax action or the nonce.
+	 * Keys are limited to word characters, dots and dashes; values are
+	 * sanitized as text, nested arrays (status[]=draft) included.
+	 *
+	 * @param string $raw URL-encoded query string, with or without a leading "?".
+	 * @return array<string, mixed>
+	 */
+	public static function parse_query( $raw ) {
+		$raw = ltrim( trim( (string) $raw ), '?' );
+		if ( '' === $raw || strlen( $raw ) > self::MAX_QUERY_LENGTH ) {
+			return array();
+		}
+		$parsed = array();
+		parse_str( $raw, $parsed );
+		return self::sanitize_query_values( $parsed, true );
+	}
+
+	/**
+	 * Sanitize parsed query values recursively.
+	 *
+	 * @param array $values Parsed values.
+	 * @param bool  $top    Whether these are top-level keys.
+	 * @return array<string|int, mixed>
+	 */
+	private static function sanitize_query_values( array $values, $top ) {
+		$out = array();
+		foreach ( $values as $key => $value ) {
+			$key = is_int( $key ) ? $key : preg_replace( '/[^A-Za-z0-9_.\-]/', '', (string) $key );
+			if ( '' === $key || ( $top && in_array( strtolower( (string) $key ), self::RESERVED_QUERY_KEYS, true ) ) ) {
+				continue;
+			}
+			$out[ $key ] = is_array( $value ) ? self::sanitize_query_values( $value, false ) : sanitize_text_field( (string) $value );
+		}
+		return $out;
+	}
+
 	public static function handle_ajax() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'ai-site-connector' ) ), 403 );
@@ -386,6 +439,10 @@ class AI_Site_Connector_API_Explorer {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$body = isset( $_POST['body'] ) ? wp_unslash( $_POST['body'] ) : '';
 
+		// Query arguments (R5UX-24) are parsed apart from the route, so the
+		// allowlist check below still sees the path only.
+		$query = isset( $_POST['query'] ) && is_string( $_POST['query'] ) ? self::parse_query( wp_unslash( $_POST['query'] ) ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- parse_query() sanitizes every key and value.
+
 		$confirmed = ! empty( $_POST['confirm_write'] );
 		$check     = self::check_request( $method, $route, $confirmed );
 		if ( is_wp_error( $check ) ) {
@@ -393,6 +450,9 @@ class AI_Site_Connector_API_Explorer {
 		}
 
 		$request = new WP_REST_Request( $method, $route );
+		if ( $query ) {
+			$request->set_query_params( $query );
+		}
 		if ( '' !== $body && 'GET' !== $method ) {
 			$decoded = json_decode( $body, true );
 			if ( is_array( $decoded ) ) {
@@ -412,7 +472,7 @@ class AI_Site_Connector_API_Explorer {
 				/* translators: 1: method, 2: route, 3: status code. */
 				__( 'API explorer dispatched %1$s %2$s — HTTP %3$d.', 'ai-site-connector' ),
 				$method,
-				$route,
+				$query ? $route . '?' . http_build_query( $query ) : $route,
 				$status
 			) )
 		);

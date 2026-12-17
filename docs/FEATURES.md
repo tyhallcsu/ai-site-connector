@@ -261,7 +261,7 @@ Delete one Redirection or Rank Math redirect by id (ids from GET /diagnostics/re
 
 ### audit_log_read
 
-Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset. Rows never include IPs or user agents. Read-only.
+Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset (or per_page / page). Rows never include IPs or user agents. Read-only.
 
 ### batch_update_content
 

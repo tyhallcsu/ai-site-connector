@@ -89,4 +89,33 @@ class BackupManagerTest extends TestCase {
 			\WP_Mock::tearDown();
 		}
 	}
+
+	/**
+	 * R15-02: a refused rollback returns the translated message to the
+	 * admin but stores English in the audit row (and so in webhooks).
+	 */
+	public function test_refused_rollback_stores_an_english_audit_message(): void {
+		if ( ! defined( 'WP_PLUGIN_DIR' ) ) {
+			define( 'WP_PLUGIN_DIR', sys_get_temp_dir() . '/asc-r15-02-no-such-plugins-dir' );
+		}
+		\WP_Mock::setUp();
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		try {
+			\WP_Mock::userFunction( '__', array( 'return' => static function ( $s ) { return '[fr] ' . $s; } ) );
+			\WP_Mock::userFunction( 'trailingslashit', array( 'return' => static function ( $p ) { return rtrim( $p, '/\\' ) . '/'; } ) );
+			\WP_Mock::userFunction( 'untrailingslashit', array( 'return' => static function ( $p ) { return rtrim( $p, '/\\' ); } ) );
+
+			// No backup exists for this version, so validate_backup() refuses it.
+			$result = \AI_Site_Connector_Backup_Manager::rollback_to( '0.0.0-r15-02-missing' );
+
+			$this->assertInstanceOf( \WP_Error::class, $result );
+			$this->assertStringStartsWith( '[fr] Rollback to v0.0.0-r15-02-missing refused: [fr] The backup directory does not exist.', $result->get_error_message() );
+			$rows = array_values( array_filter( \AI_Site_Connector_Audit_Log::$recorded, static function ( $r ) { return 'update_rollback_failed' === $r[0]; } ) );
+			$this->assertCount( 1, $rows );
+			$this->assertSame( 'Rollback to v0.0.0-r15-02-missing refused (backup_missing). The installed plugin was not changed.', $rows[0][1]['message'] );
+		} finally {
+			\AI_Site_Connector_Audit_Log::$recorded = array();
+			\WP_Mock::tearDown();
+		}
+	}
 }

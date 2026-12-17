@@ -549,6 +549,120 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Is this a request that creates, changes or deletes Application
+	 * Passwords through core's /wp/v2/users/<id>/application-passwords
+	 * routes? Reads (GET, HEAD, OPTIONS) are not.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return bool
+	 */
+	public static function is_app_password_management_request( $route, $method ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		// Core matches routes case-insensitively, so do the same here.
+		return (bool) preg_match( '#^/wp/v2/users/[^/]+/application-passwords(?:/|$)#i', '/' . ltrim( (string) $route, '/' ) );
+	}
+
+	/**
+	 * Does this Application Password carry any restriction (expiry, route
+	 * scopes, IP allowlist or site allowlist)?
+	 *
+	 * @param int    $user_id User the password belongs to.
+	 * @param string $uuid    Password UUID.
+	 * @return bool
+	 */
+	public static function app_password_has_extras( $user_id, $uuid ) {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			return false;
+		}
+		return null !== AI_Site_Connector_App_Password_Meta::get_expires_at( $user_id, $uuid )
+			|| array() !== AI_Site_Connector_App_Password_Meta::get_scopes( $user_id, $uuid )
+			|| array() !== AI_Site_Connector_App_Password_Meta::get_ip_allowlist( $user_id, $uuid )
+			|| array() !== AI_Site_Connector_App_Password_Meta::get_site_allowlist( $user_id, $uuid );
+	}
+
+	/**
+	 * Refuse an AI credential, or any Application Password with restrictions,
+	 * that tries to create, change or delete Application Passwords through
+	 * core's REST routes (R14SEC-01). A new password minted that way would
+	 * carry none of the original's expiry, scopes or allowlists and could
+	 * pick an app_id that escapes the kill switch, so a leaked or time-boxed
+	 * credential could outlive its own revocation. DELETE would let it lock
+	 * the user out of their other passwords. Same rule as the plugin's own
+	 * rotate route (SEC-08). Manage passwords from wp-admin or WP-CLI.
+	 *
+	 * @param WP_User|int $user    User the password belongs to.
+	 * @param string      $uuid    Password UUID.
+	 * @param string      $app_id  The password's app_id.
+	 * @param string      $route   REST route.
+	 * @param string      $method  HTTP method.
+	 * @return true|WP_Error
+	 */
+	public static function check_app_password_management( $user, $uuid, $app_id, $route, $method ) {
+		if ( ! self::is_app_password_management_request( $route, $method ) ) {
+			return true;
+		}
+		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
+		$block   = self::is_ai_credential( $user, $app_id ) || self::app_password_has_extras( $user_id, (string) $uuid );
+		/**
+		 * Filter whether an Application Password may not manage Application
+		 * Passwords through core's REST routes. Return true to refuse every
+		 * Application Password, not only AI credentials and restricted ones.
+		 *
+		 * @param bool   $block   Default decision.
+		 * @param int    $user_id User the password belongs to.
+		 * @param string $uuid    Password UUID.
+		 * @param string $app_id  The password's app_id.
+		 */
+		if ( ! apply_filters( 'ai_site_connector_block_app_password_management', $block, $user_id, (string) $uuid, (string) $app_id ) ) {
+			return true;
+		}
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'application_password_management_refused',
+				array(
+					'tool'              => 'rest',
+					'status'            => 'denied',
+					'message'           => sprintf( 'Core Application Password route refused for an Application Password: method=%s route=%s uuid=%s.', strtoupper( (string) $method ), (string) $route, (string) $uuid ),
+					'meta'              => array(
+						'route'  => (string) $route,
+						'method' => strtoupper( (string) $method ),
+						'uuid'   => (string) $uuid,
+					),
+					'app_password_uuid' => (string) $uuid,
+				)
+			);
+		}
+		return new WP_Error(
+			'rest_forbidden_app_password_auth',
+			__( 'Application Passwords cannot create, change or delete Application Passwords. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
+			array( 'status' => 403, 'reason' => 'app_password_auth' )
+		);
+	}
+
+	/**
+	 * REST side of check_app_password_management() for the current request.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return true|null|WP_Error Null when the request is not App-Password authenticated.
+	 */
+	public static function require_no_app_password_management( $route, $method ) {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {
+			return null;
+		}
+		$uuid = AI_Site_Connector_App_Password_Resolver::current_uuid();
+		$user = wp_get_current_user();
+		if ( ! $uuid || ! $user->ID ) {
+			return null;
+		}
+		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
+		return self::check_app_password_management( $user, $uuid, $app_id, $route, $method );
+	}
+
+	/**
 	 * Per-Application-Password scope + IP allowlist + expiry enforcement.
 	 *
 	 * Returns true (allow), null (no-op — request not authed via App Password,

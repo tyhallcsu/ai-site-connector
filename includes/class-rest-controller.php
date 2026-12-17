@@ -438,6 +438,8 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_upload_media',
 					'title'       => 'Upload media from URL',
+					// R15API-03: set_featured_image / seo_social_image replace the post's existing images.
+					'destructive' => true,
 					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override, idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of downloading a duplicate). Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
 				),
 			),
@@ -474,6 +476,8 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_upload_media_inline',
 					'title'       => 'Upload media from base64',
+					// R15API-03: set_featured_image / seo_social_image replace the post's existing images.
+					'destructive' => true,
 					'description' => 'Upload an image or file you have as bytes but no public URL (e.g. one you generated): send it base64-encoded. Required: data (base64; a data: URI prefix is fine), filename (with extension, e.g. hero.png; the type must match the bytes). Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image, seo_social_image, idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of uploading a duplicate). Size limit: the site upload limit. Returns the attachment id and URL. Prefer wp_upload_media when the file has a public URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
 				),
 			),
@@ -526,6 +530,8 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_update_media_metadata',
 					'title'       => 'Update media alt text (dry run by default)',
+					// R15API-03: overwrites existing alt text, title, caption or description.
+					'destructive' => true,
 					'description' => 'Write alt text, title, caption or description on existing media. Either items: [{attachment_id, alt_text?, title?, caption?, description?}] (up to 100, e.g. every missing_alt item from wp_media_audit with include_context=true) or a single attachment_id plus fields. DRY-RUN BY DEFAULT — returns the before/after diff per attachment; repeat with dry_run=false to write (requires the upload_media permission and edit access to each attachment). Invalid items are reported and skipped. An empty alt_text removes the alt text. Never touches files.',
 				),
 				'cli'              => 'update-media',

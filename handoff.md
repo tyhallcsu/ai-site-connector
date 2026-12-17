@@ -1,6 +1,26 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 15 started (audit + 9 fix lanes) (2026-12-17 12:16 MST)
+
+- **Release in force:** v0.26.0 is the current release. Round 15 is running.
+- **Audit (R15-AUDIT, done):** 4 read-only lanes (asc15-audit-sec, asc15-audit-api, asc15-audit-ux, asc15-audit-qa) audited v0.26.0 and produced 17 findings, all added to the backlog as starred round 15 items. R15SEC-01 is a P1 security fix.
+- **Fix lanes (9, opus) and items (19 starred):**
+  - asc15-sec: R15SEC-01 (P1).
+  - asc15-mcp: R15API-01, R15API-03, R15API-04.
+  - asc15-cli: R15API-02.
+  - asc15-creds: R15UX-01, R15UX-07.
+  - asc15-export: R15UX-02, R15UX-05.
+  - asc15-wizard: R15UX-03, R15UX-06, R15UX-08.
+  - asc15-explorer: R15UX-04.
+  - asc15-ci: R15QA-01, R15QA-02, R15QA-03, R15QA-04.
+  - asc15-auditlog: R15-01, R15-02 (promoted from proposed).
+- **Still proposed:** R15-03 (external tool essremodel/claude-subagents, not this repo).
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Housekeeping (2026-12-17 12:16 MST):** 31 merged round 12-14 and release worktrees and their local branches removed after checking each head belonged to a merged PR (0 kept).
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.27.0 (R15-REL, queued).
+
 ## Round 14 done, v0.26.0 released (2026-12-17 08:00 MST)
 
 - **Release:** #346 merged as ea4008b, main CI green; tag v0.26.0; release-zip run 50081977455 succeeded. ai-site-connector-v0.26.0.zip is 621,724 B and the wporg ZIP is 534,380 B; `shasum -a 256 -c` OK for both; version 0.26.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).

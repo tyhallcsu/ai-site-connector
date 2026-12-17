@@ -566,6 +566,41 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Account credential fields that core's /wp/v2/users routes accept and
+	 * this guard refuses for AI and restricted Application Passwords.
+	 */
+	const ACCOUNT_CREDENTIAL_FIELDS = array( 'password', 'email', 'roles' );
+
+	/**
+	 * Which account credential fields (login password, email, roles) does a
+	 * non-read request to core's /wp/v2/users, /wp/v2/users/me or
+	 * /wp/v2/users/<id> route set? Core reads these from the merged query
+	 * and body params, so $params should be WP_REST_Request::get_params().
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params.
+	 * @return string[] Field names set, in ACCOUNT_CREDENTIAL_FIELDS order; empty when none.
+	 */
+	public static function account_credential_fields( $route, $method, $params ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return array();
+		}
+		// Core matches routes case-insensitively, so do the same here.
+		if ( ! preg_match( '#^/wp/v2/users(?:/[^/]+)?/?$#i', '/' . ltrim( (string) $route, '/' ) ) ) {
+			return array();
+		}
+		$fields = array();
+		foreach ( self::ACCOUNT_CREDENTIAL_FIELDS as $field ) {
+			// Present at all, as core's WP_REST_Request::offsetExists() sees it (null too).
+			if ( array_key_exists( $field, $params ) ) {
+				$fields[] = $field;
+			}
+		}
+		return $fields;
+	}
+
+	/**
 	 * Does this Application Password carry any restriction (expiry, route
 	 * scopes, IP allowlist or site allowlist)?
 	 *
@@ -593,23 +628,31 @@ class AI_Site_Connector_Permissions {
 	 * the user out of their other passwords. Same rule as the plugin's own
 	 * rotate route (SEC-08). Manage passwords from wp-admin or WP-CLI.
 	 *
+	 * The same credentials also cannot set a login password, email or roles
+	 * through core's /wp/v2/users routes (R15SEC-01): a new login password
+	 * or email (then a reset link) is a sign-in that no expiry, allowlist or
+	 * revocation of the Application Password undoes.
+	 *
 	 * @param WP_User|int $user    User the password belongs to.
 	 * @param string      $uuid    Password UUID.
 	 * @param string      $app_id  The password's app_id.
 	 * @param string      $route   REST route.
 	 * @param string      $method  HTTP method.
+	 * @param array       $params  Request params (WP_REST_Request::get_params()).
 	 * @return true|WP_Error
 	 */
-	public static function check_app_password_management( $user, $uuid, $app_id, $route, $method ) {
-		if ( ! self::is_app_password_management_request( $route, $method ) ) {
+	public static function check_app_password_management( $user, $uuid, $app_id, $route, $method, $params = array() ) {
+		$fields = self::account_credential_fields( $route, $method, $params );
+		if ( array() === $fields && ! self::is_app_password_management_request( $route, $method ) ) {
 			return true;
 		}
 		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
 		$block   = self::is_ai_credential( $user, $app_id ) || self::app_password_has_extras( $user_id, (string) $uuid );
 		/**
 		 * Filter whether an Application Password may not manage Application
-		 * Passwords through core's REST routes. Return true to refuse every
-		 * Application Password, not only AI credentials and restricted ones.
+		 * Passwords, or set a login password, email or roles, through core's
+		 * REST routes. Return true to refuse every Application Password, not
+		 * only AI credentials and restricted ones; false to allow.
 		 *
 		 * @param bool   $block   Default decision.
 		 * @param int    $user_id User the password belongs to.
@@ -618,6 +661,34 @@ class AI_Site_Connector_Permissions {
 		 */
 		if ( ! apply_filters( 'ai_site_connector_block_app_password_management', $block, $user_id, (string) $uuid, (string) $app_id ) ) {
 			return true;
+		}
+		if ( array() !== $fields ) {
+			if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+				AI_Site_Connector_Audit_Log::record(
+					'application_password_management_refused',
+					array(
+						'tool'              => 'rest',
+						'status'            => 'denied',
+						'message'           => sprintf( 'Core user account change refused for an Application Password: method=%s route=%s fields=%s uuid=%s.', strtoupper( (string) $method ), (string) $route, implode( ',', $fields ), (string) $uuid ),
+						'meta'              => array(
+							'route'  => (string) $route,
+							'method' => strtoupper( (string) $method ),
+							'uuid'   => (string) $uuid,
+							'fields' => $fields,
+						),
+						'app_password_uuid' => (string) $uuid,
+					)
+				);
+			}
+			return new WP_Error(
+				'rest_forbidden_app_password_auth',
+				__( 'Application Passwords cannot change a login password, email address or roles. Make these changes from wp-admin or WP-CLI.', 'ai-site-connector' ),
+				array(
+					'status' => 403,
+					'reason' => 'app_password_auth',
+					'fields' => $fields,
+				)
+			);
 		}
 		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			AI_Site_Connector_Audit_Log::record(
@@ -647,9 +718,10 @@ class AI_Site_Connector_Permissions {
 	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
 	 * @return true|null|WP_Error Null when the request is not App-Password authenticated.
 	 */
-	public static function require_no_app_password_management( $route, $method ) {
+	public static function require_no_app_password_management( $route, $method, $params = array() ) {
 		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {
 			return null;
 		}
@@ -659,7 +731,7 @@ class AI_Site_Connector_Permissions {
 			return null;
 		}
 		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
-		return self::check_app_password_management( $user, $uuid, $app_id, $route, $method );
+		return self::check_app_password_management( $user, $uuid, $app_id, $route, $method, $params );
 	}
 
 	/**

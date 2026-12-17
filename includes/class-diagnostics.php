@@ -1324,8 +1324,7 @@ class AI_Site_Connector_Diagnostics {
 			'live_signin_check',
 			array(
 				'message' => sprintf(
-					/* translators: 1: user login, 2: result, 3: HTTP status or error code. */
-					__( 'Live sign-in check for %1$s: %2$s (%3$s).', 'ai-site-connector' ),
+					'Live sign-in check for %1$s: %2$s (%3$s).',
 					$user->user_login,
 					$result['status'],
 					(string) $result['code']

@@ -1403,8 +1403,7 @@ class AI_Site_Connector_MCP_Server {
 			'mcp_resource_read',
 			array(
 				'message' => sprintf(
-					/* translators: %s: resource URI. */
-					__( 'MCP resource %s read.', 'ai-site-connector' ),
+					'MCP resource %s read.',
 					$uri
 				),
 			)
@@ -1445,8 +1444,7 @@ class AI_Site_Connector_MCP_Server {
 			$denied ? 'mcp_resource_denied' : 'mcp_resource_error',
 			array(
 				'message' => sprintf(
-					/* translators: 1: resource URI, 2: error code, 3: HTTP status. */
-					__( 'MCP resource %1$s returned an error: %2$s (%3$d).', 'ai-site-connector' ),
+					'MCP resource %1$s returned an error: %2$s (%3$d).',
 					$uri,
 					$code,
 					$status
@@ -1551,8 +1549,7 @@ class AI_Site_Connector_MCP_Server {
 				'mcp_tool_failed',
 				array(
 					'message' => sprintf(
-						/* translators: 1: tool name, 2: error id. */
-						__( 'MCP tool %1$s failed (error id %2$s).', 'ai-site-connector' ),
+						'MCP tool %1$s failed (error id %2$s).',
 						$name,
 						$error_id
 					),
@@ -1590,8 +1587,7 @@ class AI_Site_Connector_MCP_Server {
 			'mcp_tool_called',
 			array(
 				'message'     => sprintf(
-					/* translators: 1: tool name, 2: arg count. */
-					__( 'MCP tool %1$s called with %2$d args.', 'ai-site-connector' ),
+					'MCP tool %1$s called with %2$d args.',
 					$name,
 					count( $args )
 				),
@@ -1629,8 +1625,7 @@ class AI_Site_Connector_MCP_Server {
 			$denied ? 'mcp_tool_denied' : 'mcp_tool_error',
 			array(
 				'message'     => sprintf(
-					/* translators: 1: tool name, 2: error code, 3: HTTP status. */
-					__( 'MCP tool %1$s returned an error: %2$s (%3$d).', 'ai-site-connector' ),
+					'MCP tool %1$s returned an error: %2$s (%3$d).',
 					$name,
 					$code,
 					$status

@@ -740,8 +740,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 				array(
 					'target_user_id' => (int) $user_id,
 					'message'        => sprintf(
-						/* translators: 1: status, 2: HTTP code, 3: detail. */
-						__( 'Pre-flight %1$s (code %2$s): %3$s', 'ai-site-connector' ),
+						'Pre-flight %1$s (code %2$s): %3$s',
 						$preflight['status'],
 						(string) $preflight['code'],
 						$preflight['hint']

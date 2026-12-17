@@ -31,7 +31,7 @@ class AI_Site_Connector_Onboarding {
 		update_option( self::OPTION, 1, false );
 		AI_Site_Connector_Audit_Log::record(
 			'onboarding_completed',
-			array( 'message' => __( 'First-run onboarding marked complete.', 'ai-site-connector' ) )
+			array( 'message' => 'First-run onboarding marked complete.' )
 		);
 	}
 
@@ -44,7 +44,7 @@ class AI_Site_Connector_Onboarding {
 		update_option( self::OPTION, 0, false );
 		AI_Site_Connector_Audit_Log::record(
 			'onboarding_reopened',
-			array( 'message' => __( 'Get Started checklist reopened.', 'ai-site-connector' ) )
+			array( 'message' => 'Get Started checklist reopened.' )
 		);
 	}
 

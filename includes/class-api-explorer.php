@@ -485,9 +485,9 @@ class AI_Site_Connector_API_Explorer {
 			// Argument names only: values can hold passwords or signed URLs.
 			// Names are comma-joined: record() runs wp_kses_post(), which would
 			// store a bare "&" as "&amp;" in the row and in every export.
+			// Audit messages are stored in English (R14QA-02), not the admin's locale.
 			$message = sprintf(
-				/* translators: 1: method, 2: route, 3: comma-separated query argument names, 4: status code. */
-				__( 'API explorer dispatched %1$s %2$s with query arguments %3$s — HTTP %4$d.', 'ai-site-connector' ),
+				'API explorer dispatched %1$s %2$s with query arguments %3$s — HTTP %4$d.',
 				$method,
 				$route,
 				implode( ', ', array_keys( $query ) ),
@@ -495,8 +495,7 @@ class AI_Site_Connector_API_Explorer {
 			);
 		} else {
 			$message = sprintf(
-				/* translators: 1: method, 2: route, 3: status code. */
-				__( 'API explorer dispatched %1$s %2$s — HTTP %3$d.', 'ai-site-connector' ),
+				'API explorer dispatched %1$s %2$s — HTTP %3$d.',
 				$method,
 				$route,
 				$status

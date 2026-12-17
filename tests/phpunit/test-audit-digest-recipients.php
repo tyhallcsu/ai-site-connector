@@ -68,4 +68,15 @@ class AuditDigestRecipientsTest extends TestCase {
 			'a rejected recipient must produce a warning naming it, not the plain saved flash'
 		);
 	}
+
+	/**
+	 * R5UX-27: audit rows are stored in English; the test-send flash pluralises with _n().
+	 */
+	public function test_audit_messages_are_untranslated_and_plural_uses_n(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-audit-digest.php' );
+		$this->assertSame( 0, preg_match( "/'message'\s*=>\s*sprintf\(\s*(?:\/\*.*?\*\/\s*)?__\(/s", $src ), 'audit messages must not be translated' );
+		$this->assertStringNotContainsString( 'recipient(s)', $src );
+		$this->assertStringNotContainsString( 'event(s)', $src );
+		$this->assertStringContainsString( "_n( '%d recipient', '%d recipients'", $src );
+	}
 }

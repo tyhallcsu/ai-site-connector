@@ -100,6 +100,34 @@ class AI_Site_Connector_Admin_Connection {
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'connection' );
 	}
 
+	/** Markup allowed in a formatted timestamp: <time datetime>. */
+	const TIME_TAGS = array( 'time' => array( 'datetime' => true ) );
+
+	/**
+	 * "Last successful request" for the Connection tab (R5UX-16).
+	 *
+	 * The option holds gmdate( 'c' ). Shows it in the site timezone and
+	 * date/time formats (UX-22), with the raw ISO-8601 value in a
+	 * <time datetime> attribute.
+	 *
+	 * @param mixed $iso Stored option value.
+	 * @return string HTML. Empty for an empty value; the escaped raw value when it does not parse.
+	 */
+	public static function last_request_html( $iso ) {
+		$iso = is_scalar( $iso ) ? trim( (string) $iso ) : '';
+		if ( '' === $iso ) {
+			return '';
+		}
+		$dt     = DateTimeImmutable::createFromFormat( DATE_ATOM, $iso );
+		$errors = DateTimeImmutable::getLastErrors();
+		if ( ! $dt || ( is_array( $errors ) && ( $errors['warning_count'] > 0 || $errors['error_count'] > 0 ) ) ) {
+			return esc_html( $iso );
+		}
+		return '<time datetime="' . esc_attr( $dt->setTimezone( new DateTimeZone( 'UTC' ) )->format( DATE_ATOM ) ) . '">'
+			. esc_html( AI_Site_Connector_Admin_Page::format_local_time( $dt->getTimestamp() ) )
+			. '</time>';
+	}
+
 	/** Placeholder used in the agent prompt when no single AI user is known. */
 	const PROMPT_USERNAME_PLACEHOLDER = 'AI_USERNAME';
 
@@ -163,7 +191,8 @@ class AI_Site_Connector_Admin_Connection {
 	 */
 	public static function render_connection_test() {
 		$diag = AI_Site_Connector_Diagnostics::generate();
-		$last = (string) get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' );
+		// R5UX-16: site timezone and formats, raw ISO value kept in <time datetime>.
+		$last  = self::last_request_html( get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' ) );
 		$tools = AI_Site_Connector_REST_Controller::tools_catalog();
 		$user  = wp_get_current_user();
 		$base  = trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE;
@@ -207,7 +236,8 @@ class AI_Site_Connector_Admin_Connection {
 			array(
 				'label'   => __( 'Last successful plugin API request (REST or MCP)', 'ai-site-connector' ),
 				'ok'      => '' !== $last,
-				'ok_label'  => $last,
+				'ok_label'  => '',
+				'ok_html'   => $last,
 				'bad_label' => __( 'None yet (no successful signed-in request to /ai-site-connector/v1/*)', 'ai-site-connector' ),
 			),
 		);
@@ -218,7 +248,7 @@ class AI_Site_Connector_Admin_Connection {
 				<?php foreach ( $checks as $c ) : ?>
 					<tr>
 						<th><?php echo esc_html( $c['label'] ); ?></th>
-						<td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( (bool) $c['ok'], $c['ok_label'], $c['bad_label'] ) ); ?></td>
+						<td><?php echo ( $c['ok'] && isset( $c['ok_html'] ) ) ? '<span class="asc-badge asc-ok">' . wp_kses( $c['ok_html'], self::TIME_TAGS ) . '</span>' : wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( (bool) $c['ok'], $c['ok_label'], $c['bad_label'] ) ); ?></td>
 					</tr>
 				<?php endforeach; ?>
 			</table>

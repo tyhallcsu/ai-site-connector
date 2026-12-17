@@ -370,4 +370,67 @@ class AdminPageTest extends TestCase {
 		$this->assertFileExists( $pot );
 		$this->assertStringContainsString( '"X-Domain: ai-site-connector\n"', (string) file_get_contents( $pot ) );
 	}
+
+	/**
+	 * R5UX-21: the Installed Plugins row links to this page for users who
+	 * can open it, ahead of the core links, with an escaped URL.
+	 */
+	public function test_plugin_action_links_open_the_admin_page(): void {
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'admin_url' )->andReturnUsing( static function ( $path = '' ) {
+			return 'https://example.test/wp-admin/' . $path;
+		} );
+		WP_Mock::userFunction( 'add_query_arg' )->andReturnUsing( static function ( $args, $url ) {
+			return $url . '?' . http_build_query( $args );
+		} );
+		WP_Mock::userFunction( 'esc_url' )->andReturnUsing( static function ( $url ) {
+			return htmlspecialchars( $url, ENT_QUOTES );
+		} );
+		WP_Mock::userFunction( 'esc_html__' )->andReturnArg( 0 );
+
+		$links = \AI_Site_Connector_Admin_Page::plugin_action_links( array( 'deactivate' => '<a href="#">Deactivate</a>' ) );
+		$this->assertSame( array( 'settings', 'deactivate' ), array_keys( $links ) );
+		$this->assertSame(
+			'<a href="https://example.test/wp-admin/tools.php?page=ai-site-connector&amp;tab=overview">Settings</a>',
+			$links['settings']
+		);
+	}
+
+	/**
+	 * R5UX-21: no link for users who cannot open the page.
+	 */
+	public function test_plugin_action_links_skip_users_without_manage_options(): void {
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( false );
+		$links = array( 'deactivate' => '<a href="#">Deactivate</a>' );
+		$this->assertSame( $links, \AI_Site_Connector_Admin_Page::plugin_action_links( $links ) );
+	}
+
+	/**
+	 * R5UX-21: the filter is registered by the admin page, which both the
+	 * GitHub and the WordPress.org builds ship (the WP.org build drops
+	 * class-updater.php).
+	 */
+	public function test_plugin_action_link_is_registered_in_both_builds(): void {
+		$root = dirname( __DIR__, 2 );
+		$src  = (string) file_get_contents( $root . '/includes/class-admin-page.php' );
+		$this->assertMatchesRegularExpression(
+			"/add_filter\\(\\s*'plugin_action_links_'\\s*\\.\\s*AI_SITE_CONNECTOR_BASENAME,\\s*array\\(\\s*__CLASS__,\\s*'plugin_action_links'\\s*\\)/",
+			$src
+		);
+		$build = (string) file_get_contents( $root . '/bin/build-release-zip.sh' );
+		$this->assertStringContainsString( "--exclude='/includes/class-updater.php'", $build, 'the WP.org exclude list moved; re-check this test' );
+		$this->assertStringNotContainsString( 'class-admin-page.php', $build, 'the WP.org build must keep the admin page' );
+	}
+
+	/**
+	 * R5UX-13: the Overview cards are h2 under the page h1, like every other
+	 * tab, so heading navigation does not skip a level.
+	 */
+	public function test_overview_headings_do_not_skip_a_level(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-overview.php' );
+		$this->assertSame( 0, preg_match( '/<h[3-6]\b/', $src ), 'Overview cards must use h2' );
+		foreach ( array( 'Site', 'Connectivity checks', 'Recommended next steps', 'Updates' ) as $title ) {
+			$this->assertStringContainsString( "<h2><?php esc_html_e( '" . $title . "', 'ai-site-connector' ); ?></h2>", $src );
+		}
+	}
 }

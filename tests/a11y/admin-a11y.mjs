@@ -6,8 +6,11 @@
  * axe-core (WCAG 2.0/2.1 A and AA rules) on the plugin's own markup
  * (.ai-site-connector-wrap). Every WAI-ARIA tab strip on a page is then
  * driven (each tab selected in turn, and a copy button pressed) and checked
- * again, because axe skips hidden panels. Serious and critical violations
- * fail the run; everything found is written to the JSON report.
+ * again, because axe skips hidden panels. Serious and critical WCAG
+ * violations fail the run; everything found is written to the JSON report.
+ *
+ * axe "best-practice" rules (heading-order, landmarks, ...) run too but are
+ * report-only (R5UX-13): they are printed and annotated, never blocking.
  *
  * tests/runtime-smoke.sh (ASC_A11Y=1) runs php -S with several workers and
  * installs tests/a11y/asc-a11y-fixtures.php, so tabs that make a loopback
@@ -31,6 +34,7 @@ import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 import { login } from './login.mjs';
+import { AXE_TAGS, isReportOnly, splitViolations } from './axe-rules.mjs';
 
 const base = (process.env.ASC_A11Y_URL || '').replace(/\/+$/, '');
 const user = process.env.ASC_A11Y_USER || '';
@@ -85,23 +89,31 @@ try {
 	const check = async (name, url) => {
 		const axe = await new AxeBuilder({ page })
 			.include('.ai-site-connector-wrap')
-			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+			.withTags(AXE_TAGS)
 			.analyze();
 		const violations = axe.violations.map((v) => ({
 			id: v.id,
 			impact: v.impact,
 			help: v.help,
 			helpUrl: v.helpUrl,
+			// A rule tagged only best-practice never blocks (R5UX-13).
+			reportOnly: isReportOnly(v),
 			nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
 		}));
-		const blocking = violations.filter((v) => failOn.includes(v.impact));
+		const { blocking, advisory } = splitViolations(violations, failOn);
 		failures += blocking.length;
 		results.push({ tab: name, url, violations });
-		console.log(`${name}: ${violations.length} violation(s), ${blocking.length} blocking`);
+		console.log(`${name}: ${violations.length} violation(s), ${blocking.length} blocking, ${advisory.length} best-practice (report-only)`);
 		for (const v of violations) {
 			if (process.env.GITHUB_ACTIONS) {
 				// Workflow annotation, so report-only runs are still visible.
-				console.log(`::warning title=a11y ${name}::[${v.impact}] ${v.id}: ${v.help} (${v.nodes.length} node(s))`);
+				console.log(`::warning title=a11y ${name}::[${v.impact}${v.reportOnly ? ', best-practice' : ''}] ${v.id}: ${v.help} (${v.nodes.length} node(s))`);
+			}
+		}
+		for (const v of advisory) {
+			console.log(`  [best-practice, ${v.impact}] ${v.id}: ${v.help}`);
+			for (const n of v.nodes.slice(0, 5)) {
+				console.log(`    ${n.target.join(' ')}`);
 			}
 		}
 		for (const v of blocking) {

@@ -219,7 +219,8 @@ asc_it(
 		asc_assert( false !== strpos( $html, '<th>Expires</th>' ), 'no Expires column' );
 		asc_assert( false !== strpos( $html, '<code>GET /wp/v2/posts</code>' ), 'scope not shown' );
 		asc_assert( false !== strpos( $html, '<code>192.0.2.0/24</code>' ), 'CIDR not shown' );
-		asc_assert( false !== strpos( $html, esc_html( wp_date( 'Y-m-d H:i T', $expires ) ) ), 'expiry not shown in site time' );
+		// R5UX-17: same site date/time formats as Created and Last used.
+		asc_assert( false !== strpos( $html, '<time datetime="' . gmdate( DATE_ATOM, $expires ) . '">' . esc_html( AI_Site_Connector_Admin_Page::format_local_time( $expires ) ) . '</time>' ), 'expiry not shown in site format and time' );
 		asc_assert( false !== strpos( $html, 'Expires soon' ), 'expiring password not flagged' );
 	}
 );
@@ -335,6 +336,37 @@ asc_it(
 			asc_assert( false === strpos( $html, 'base64(' . esc_html( $admin_login ) . ':APPLICATION_PASSWORD)' ), 'Basic auth snippet uses the admin login' );
 		} finally {
 			asc_it_delete_user( $ai_user );
+		}
+	}
+);
+
+asc_it(
+	'admin ux: Connection tab shows the last request in site time with the raw value in datetime (R5UX-16)',
+	function () {
+		$key  = AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION;
+		$prev = get_option( $key, null );
+		try {
+			$ts = 1796430600;
+			update_option( $key, gmdate( 'c', $ts ), false );
+			$html = asc_it_render_admin_tab( 'connection' );
+			asc_assert(
+				false !== strpos( $html, '<span class="asc-badge asc-ok"><time datetime="' . gmdate( DATE_ATOM, $ts ) . '">' . esc_html( AI_Site_Connector_Admin_Page::format_local_time( $ts ) ) . '</time></span>' ),
+				'last request not shown in site format with a time element'
+			);
+
+			update_option( $key, 'not a date', false );
+			$html = asc_it_render_admin_tab( 'connection' );
+			asc_assert( false !== strpos( $html, '<span class="asc-badge asc-ok">not a date</span>' ), 'invalid last request not shown raw' );
+
+			delete_option( $key );
+			$html = asc_it_render_admin_tab( 'connection' );
+			asc_assert( false !== strpos( $html, 'None yet (no successful signed-in request' ), 'empty last request not shown as None yet' );
+		} finally {
+			if ( null === $prev ) {
+				delete_option( $key );
+			} else {
+				update_option( $key, $prev, false );
+			}
 		}
 	}
 );

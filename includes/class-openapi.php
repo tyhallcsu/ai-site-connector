@@ -24,6 +24,76 @@ class AI_Site_Connector_OpenAPI {
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
+		// Plugin (de)activation and updates can add or remove routes, such as
+		// the ACF and WooCommerce integrations (R5API-24).
+		add_action( 'activated_plugin', array( __CLASS__, 'invalidate_cache' ) );
+		add_action( 'deactivated_plugin', array( __CLASS__, 'invalidate_cache' ) );
+		add_action( 'upgrader_process_complete', array( __CLASS__, 'invalidate_cache' ) );
+	}
+
+	/**
+	 * Drop this site's cached document. On a network activation only the
+	 * current site is cleared; the fingerprint check in cached_spec() catches
+	 * the others on their next request.
+	 */
+	public static function invalidate_cache() {
+		delete_transient( self::CACHE_TRANSIENT );
+	}
+
+	/**
+	 * Fingerprint of everything that decides which routes the document lists:
+	 * the conditional integrations plus the route and method list of this
+	 * plugin's namespace, so a cached document is never served once a route
+	 * appears or disappears (R5API-24).
+	 *
+	 * @param array|null $routes Route registry; defaults to the live REST server.
+	 * @return string
+	 */
+	public static function fingerprint( $routes = null ) {
+		if ( null === $routes ) {
+			$routes = function_exists( 'rest_get_server' ) ? rest_get_server()->get_routes() : array();
+		}
+		$prefix    = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/';
+		$signature = array();
+		foreach ( (array) $routes as $route => $handlers ) {
+			if ( 0 !== strpos( (string) $route, $prefix ) ) {
+				continue;
+			}
+			$methods = array();
+			foreach ( (array) $handlers as $handler ) {
+				if ( is_array( $handler ) && isset( $handler['methods'] ) ) {
+					$list    = is_string( $handler['methods'] ) ? explode( ',', $handler['methods'] ) : array_keys( array_filter( (array) $handler['methods'] ) );
+					$methods = array_merge( $methods, array_map( 'strtoupper', array_map( 'trim', $list ) ) );
+				}
+			}
+			$methods = array_unique( $methods );
+			sort( $methods );
+			$signature[] = $route . ' ' . implode( ',', $methods );
+		}
+		sort( $signature );
+		$flags = array(
+			'acf=' . ( AI_Site_Connector_Integrations::acf_active() ? '1' : '0' ),
+			'woocommerce=' . ( AI_Site_Connector_Integrations::woocommerce_active() ? '1' : '0' ),
+		);
+		return md5( implode( "\n", array_merge( $flags, $signature ) ) );
+	}
+
+	/**
+	 * The cached document, when it was built for this plugin version,
+	 * generator revision, server URL and route fingerprint.
+	 *
+	 * @param string $server      Current server URL.
+	 * @param string $fingerprint Current fingerprint().
+	 * @return array|null
+	 */
+	public static function cached_spec( $server, $fingerprint ) {
+		$cached = get_transient( self::CACHE_TRANSIENT );
+		if ( is_array( $cached ) && isset( $cached['version'], $cached['server'], $cached['spec'], $cached['revision'], $cached['fingerprint'] )
+			&& AI_SITE_CONNECTOR_VERSION === $cached['version'] && $server === $cached['server']
+			&& self::SPEC_REVISION === $cached['revision'] && $fingerprint === $cached['fingerprint'] ) {
+			return $cached['spec'];
+		}
+		return null;
 	}
 
 	public static function register_route() {
@@ -39,28 +109,28 @@ class AI_Site_Connector_OpenAPI {
 	}
 
 	public static function serve_spec() {
-		// Per-site cache keyed by version and server URL: the document names
-		// this site's REST endpoint, so a network-wide cache could hand one
-		// Multisite site another site's URL (#129).
-		$server = self::server_url();
-		$cached = get_transient( self::CACHE_TRANSIENT );
-		if ( is_array( $cached ) && isset( $cached['version'], $cached['server'], $cached['spec'], $cached['revision'] )
-			&& AI_SITE_CONNECTOR_VERSION === $cached['version'] && $server === $cached['server'] && self::SPEC_REVISION === $cached['revision'] ) {
-			$response = new WP_REST_Response( $cached['spec'], 200 );
-		} else {
+		// Per-site cache keyed by version, server URL and route fingerprint:
+		// the document names this site's REST endpoint, so a network-wide
+		// cache could hand one Multisite site another site's URL (#129), and
+		// its paths follow the conditional routes (R5API-24).
+		$server      = self::server_url();
+		$fingerprint = self::fingerprint();
+		$spec        = self::cached_spec( $server, $fingerprint );
+		if ( null === $spec ) {
 			$spec = self::generate();
 			set_transient(
 				self::CACHE_TRANSIENT,
 				array(
-					'version'  => AI_SITE_CONNECTOR_VERSION,
-					'revision' => self::SPEC_REVISION,
-					'server'   => $server,
-					'spec'     => $spec,
+					'version'     => AI_SITE_CONNECTOR_VERSION,
+					'revision'    => self::SPEC_REVISION,
+					'server'      => $server,
+					'fingerprint' => $fingerprint,
+					'spec'        => $spec,
 				),
 				self::CACHE_TTL
 			);
-			$response = new WP_REST_Response( $spec, 200 );
 		}
+		$response = new WP_REST_Response( $spec, 200 );
 		$response->header( 'Cache-Control', 'public, max-age=300' );
 		$response->header( 'Access-Control-Allow-Origin', '*' );
 		return $response;

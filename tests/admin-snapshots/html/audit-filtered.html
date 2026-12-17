@@ -32,6 +32,80 @@
 																		</span>
 							</nav>
 
+					<p class="asc-audit-jump">
+			<a href="#asc-audit-settings">Jump to audit settings: email digest, webhook, retention and plugin removal</a>
+		</p>
+		<div class="asc-card">
+			<h2>Filter &amp; export</h2>
+			<p class="description">
+				Dates and times on this screen use the site timezone (UTC+{TIME}). Since and Until cover whole days in that timezone. The CSV export keeps UTC.			</p>
+			<form method="get" action="{SITE_URL}/wp-admin/tools.php" class="asc-filter-form">
+				<input type="hidden" name="page" value="ai-site-connector" />
+				<input type="hidden" name="tab" value="audit" />
+				<label>
+					Action					<input type="text" name="filter_action" value="ai_user_created" placeholder="e.g. cache_purged" />
+				</label>
+				<label>
+					Tool					<select name="filter_tool">
+						<option value="">(any)</option>
+											</select>
+				</label>
+				<label>
+					Status					<select name="filter_status">
+						<option value="">(any)</option>
+													<option value="success"  selected='selected'>Success</option>
+													<option value="failure" >Failure</option>
+													<option value="denied" >Denied</option>
+													<option value="info" >Info</option>
+											</select>
+				</label>
+				<label>
+					Since					<input type="date" name="filter_since" value="{DATE}" />
+				</label>
+				<label>
+					Until					<input type="date" name="filter_until" value="{DATE}" />
+				</label>
+				<label>
+					Search					<input type="text" name="filter_search" value="Snapshot" placeholder="free-text in message / summary / tool / action, or a request ID" />
+				</label>
+				<button type="submit" class="button">Filter</button>
+				<a class="button" href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit">Clear</a>
+			</form>
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-export-csv-form">
+				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
+				<input type="hidden" name="filter_action" value="ai_user_created" />
+				<input type="hidden" name="filter_tool" value="" />
+				<input type="hidden" name="filter_status" value="success" />
+				<input type="hidden" name="filter_since" value="{DATE}" />
+				<input type="hidden" name="filter_until" value="{DATE}" />
+				<input type="hidden" name="filter_search" value="Snapshot" />
+				<button type="submit" class="button">Download all 0 filtered rows as CSV</button>
+			</form>
+		</div>
+		<div class="asc-card">
+			<h2>Recent audit events</h2>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th>When</th>
+						<th>Action</th>
+						<th>Tool</th>
+						<th>Status</th>
+						<th>Actor</th>
+						<th>Target</th>
+						<th>Summary / Message</th>
+						<th>Request ID</th>
+						<th>Details</th>
+					</tr>
+				</thead>
+				<tbody>
+									<tr><td colspan="9">No events match the current filter.</td></tr>
+								</tbody>
+			</table>
+					</div>
+		<section id="asc-audit-settings" class="asc-audit-settings" aria-labelledby="asc-audit-settings-heading">
+			<h2 id="asc-audit-settings-heading">Audit settings</h2>
+			<p class="description">Email digest, webhook forwarding, log retention and what happens to the log when the plugin is deleted.</p>
 					<div class="asc-card">
 			<h2>Email digest</h2>
 			<p class="description">
@@ -217,7 +291,7 @@
 				</p>
 			</form>
 		</div>
-		<div class="asc-card">
+				<div class="asc-card">
 			<h2>Plugin removal</h2>
 						<p class="description">
 				By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted.			</p>
@@ -233,72 +307,6 @@
 									<p><button type="submit" class="button button-secondary">Save uninstall preference</button></p>
 							</form>
 		</div>
-		<div class="asc-card">
-			<h2>Filter &amp; export</h2>
-			<p class="description">
-				Dates and times on this screen use the site timezone (UTC+{TIME}). Since and Until cover whole days in that timezone. The CSV export keeps UTC.			</p>
-			<form method="get" action="{SITE_URL}/wp-admin/tools.php" class="asc-filter-form">
-				<input type="hidden" name="page" value="ai-site-connector" />
-				<input type="hidden" name="tab" value="audit" />
-				<label>
-					Action					<input type="text" name="filter_action" value="ai_user_created" placeholder="e.g. cache_purged" />
-				</label>
-				<label>
-					Tool					<select name="filter_tool">
-						<option value="">(any)</option>
-											</select>
-				</label>
-				<label>
-					Status					<select name="filter_status">
-						<option value="">(any)</option>
-													<option value="success"  selected='selected'>Success</option>
-													<option value="failure" >Failure</option>
-													<option value="denied" >Denied</option>
-													<option value="info" >Info</option>
-											</select>
-				</label>
-				<label>
-					Since					<input type="date" name="filter_since" value="{DATE}" />
-				</label>
-				<label>
-					Until					<input type="date" name="filter_until" value="{DATE}" />
-				</label>
-				<label>
-					Search					<input type="text" name="filter_search" value="Snapshot" placeholder="free-text in message / summary / tool / action, or a request ID" />
-				</label>
-				<button type="submit" class="button">Filter</button>
-				<a class="button" href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit">Clear</a>
-			</form>
-			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-export-csv-form">
-				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
-				<input type="hidden" name="filter_action" value="ai_user_created" />
-				<input type="hidden" name="filter_tool" value="" />
-				<input type="hidden" name="filter_status" value="success" />
-				<input type="hidden" name="filter_since" value="{DATE}" />
-				<input type="hidden" name="filter_until" value="{DATE}" />
-				<input type="hidden" name="filter_search" value="Snapshot" />
-				<button type="submit" class="button">Download all 0 filtered rows as CSV</button>
-			</form>
-		</div>
-		<div class="asc-card">
-			<h2>Recent audit events</h2>
-			<table class="widefat striped">
-				<thead>
-					<tr>
-						<th>When</th>
-						<th>Action</th>
-						<th>Tool</th>
-						<th>Status</th>
-						<th>Actor</th>
-						<th>Target</th>
-						<th>Summary / Message</th>
-						<th>Request ID</th>
-					</tr>
-				</thead>
-				<tbody>
-									<tr><td colspan="8">No events match the current filter.</td></tr>
-								</tbody>
-			</table>
-					</div>
+				</section>
 				</div>
 		

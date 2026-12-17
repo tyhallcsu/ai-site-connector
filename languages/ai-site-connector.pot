@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T04:06:10+00:00\n"
+"POT-Creation-Date: 2026-12-17T08:10:12+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -457,6 +457,50 @@ msgid_plural "Pruned %d audit log rows."
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "(Stored meta is not valid JSON, so it is not shown.)"
+msgstr ""
+
+msgid "(Stored meta could not be displayed.)"
+msgstr ""
+
+msgid "Event ID"
+msgstr ""
+
+msgid "Time (UTC)"
+msgstr ""
+
+msgid "Summary"
+msgstr ""
+
+msgid "Message"
+msgstr ""
+
+msgid "None (cookie, WP-CLI or cron)"
+msgstr ""
+
+msgid "Revoked or rotated Application Password"
+msgstr ""
+
+msgid "Credential UUID"
+msgstr ""
+
+msgid "IP hash"
+msgstr ""
+
+msgid "User agent"
+msgstr ""
+
+msgid "Meta"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+#. translators: %d: audit event id.
+#, php-format
+msgid "for event %d"
+msgstr ""
+
 msgid "Webhook forwarder"
 msgstr ""
 
@@ -635,53 +679,7 @@ msgid_plural "Download all %s filtered rows as CSV"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Retention"
-msgstr ""
-
-#. translators: 1: retention window in days, 2: minimum number of rows always preserved
-#, php-format
-msgid "Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging."
-msgstr ""
-
-msgid "Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune."
-msgstr ""
-
-#. translators: %s: human-readable time-from-now until next prune
-#, php-format
-msgid "Next scheduled prune: %s."
-msgstr ""
-
-msgid "Retention window (days):"
-msgstr ""
-
-msgid "Save retention"
-msgstr ""
-
-msgid "Locked by ai_site_connector_log_retention_days filter in code."
-msgstr ""
-
-msgid "Prune audit log entries older than the retention window now? Recent rows are preserved."
-msgstr ""
-
-msgid "Prune now"
-msgstr ""
-
-msgid "Plugin removal"
-msgstr ""
-
-msgid "By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted."
-msgstr ""
-
-msgid "On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options."
-msgstr ""
-
-msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone."
-msgstr ""
-
-msgid "Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php."
-msgstr ""
-
-msgid "Save uninstall preference"
+msgid "Jump to audit settings: email digest, webhook, retention and plugin removal"
 msgstr ""
 
 msgid "Filter & export"
@@ -749,6 +747,61 @@ msgid "« Previous"
 msgstr ""
 
 msgid "Next »"
+msgstr ""
+
+msgid "Audit settings"
+msgstr ""
+
+msgid "Email digest, webhook forwarding, log retention and what happens to the log when the plugin is deleted."
+msgstr ""
+
+msgid "Retention"
+msgstr ""
+
+#. translators: 1: retention window in days, 2: minimum number of rows always preserved
+#, php-format
+msgid "Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging."
+msgstr ""
+
+msgid "Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune."
+msgstr ""
+
+#. translators: %s: human-readable time-from-now until next prune
+#, php-format
+msgid "Next scheduled prune: %s."
+msgstr ""
+
+msgid "Retention window (days):"
+msgstr ""
+
+msgid "Save retention"
+msgstr ""
+
+msgid "Locked by ai_site_connector_log_retention_days filter in code."
+msgstr ""
+
+msgid "Prune audit log entries older than the retention window now? Recent rows are preserved."
+msgstr ""
+
+msgid "Prune now"
+msgstr ""
+
+msgid "Plugin removal"
+msgstr ""
+
+msgid "By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted."
+msgstr ""
+
+msgid "On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options."
+msgstr ""
+
+msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone."
+msgstr ""
+
+msgid "Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php."
+msgstr ""
+
+msgid "Save uninstall preference"
 msgstr ""
 
 #. translators: %d: new retention days.
@@ -1601,6 +1654,9 @@ msgid "MCP endpoint"
 msgstr ""
 
 msgid "Route the tool calls"
+msgstr ""
+
+msgid "Settings"
 msgstr ""
 
 msgid "Copied!"

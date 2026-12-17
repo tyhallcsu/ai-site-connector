@@ -87,6 +87,10 @@ asc_it(
 				asc_assert_same( false, $rest['health']['allowed'], 'GET /tools health allowed' );
 				asc_assert_same( 'scope_off', $rest['health']['reason'], 'GET /tools health reason' );
 				asc_assert_same( true, $rest['whoami']['allowed'], 'GET /tools whoami allowed' );
+				// MCP-only tools are listed too, with the tools/list verdict (R5API-25).
+				asc_assert_same( 'mcp', $rest['wp_list_comments']['surface'], 'GET /tools wp_list_comments surface' );
+				asc_assert_same( 'scope_off', $rest['wp_list_comments']['reason'], 'GET /tools wp_list_comments reason' );
+				asc_assert_same( true, $rest['wp_list_posts']['allowed'], 'GET /tools wp_list_posts allowed' );
 
 				// whoami reports it too.
 				$me = asc_it_rest( 'GET', '/me/capabilities' )->get_data();

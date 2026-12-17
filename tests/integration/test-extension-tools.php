@@ -320,6 +320,16 @@ asc_it(
 		register_post_type( 'asc_it_private', array( 'public' => false, 'show_in_rest' => false, 'capability_type' => 'post', 'map_meta_cap' => true ) );
 		$private = wp_insert_post( array( 'post_type' => 'asc_it_private', 'post_status' => 'publish', 'post_title' => 'ASC IT private', 'post_content' => $fixture ) );
 		$user    = get_current_user_id();
+		// Core only grants edit_post on a changeset while WP_Customize_Manager is loaded
+		// (grant_edit_post_capability_for_changeset); mirror that filter so the fixture
+		// user can really edit the changeset and the refusal below is the type rule.
+		$grant_changeset = static function ( $caps, $cap, $user_id, $args ) use ( $changeset ) {
+			if ( 'edit_post' === $cap && isset( $args[0] ) && (int) $args[0] === (int) $changeset ) {
+				return map_meta_cap( 'customize', $user_id );
+			}
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $grant_changeset, 10, 4 );
 		$created = WP_Application_Passwords::create_new_application_password( $user, array( 'name' => 'ASC IT R5SEC-08' ) );
 		asc_assert( ! is_wp_error( $created ), 'could not mint fixture password' );
 		$uuid = (string) $created[1]['uuid'];
@@ -346,6 +356,7 @@ asc_it(
 			asc_assert( ! is_wp_error( $res ), 'outline inside the /wp/v2/posts scope: ' . ( is_wp_error( $res ) ? $res->get_error_code() : '' ) );
 			asc_assert_same( 4, $res['count'], 'scoped outline count' );
 		} finally {
+			remove_filter( 'map_meta_cap', $grant_changeset, 10 );
 			AI_Site_Connector_App_Password_Resolver::reset_cache();
 			WP_Application_Passwords::delete_application_password( $user, $uuid );
 			AI_Site_Connector_App_Password_Meta::delete_extras( $user, $uuid );

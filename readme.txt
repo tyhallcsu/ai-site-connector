@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.25.0
+Stable tag: 0.26.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.26.0 =
+* Security: AI credentials and Application Passwords with an expiry, scopes or IP/site allowlist can no longer create, change or delete Application Passwords through core's /wp/v2/users/{id}/application-passwords routes (403, audited); /health shows versions, theme and plugin count only to users who can edit posts.
+* Security: per-credential usage counters key on the matched route pattern and keep at most 50 routes per day, so callers cannot grow user meta without limit.
+* Changed: MCP returns -32603 with an error_id when any method throws, -32600 for valid JSON that is not a message, and -32603 for unencodable resources; wp_list_posts lists attachments without a status argument.
+* Changed: wp ai-connector broken-links accepts --offset and --after_id; the API Explorer refuses a Try it body that is not a JSON object and explains expired sessions; audit rows are stored in English; times show in the site timezone. Full list in CHANGELOG.md.
+
 = 0.25.0 =
 * New: MCP completion/complete suggests post ids for prompt targets and wp://post/{id}, and post types for fix_broken_links, listing only posts the caller may read; initialize declares completions.
 * New: the Permissions tab has Enable all / Disable all buttons and an audit-logged Reset to defaults that leaves read-only mode alone; Overview can reopen the Get Started checklist.
@@ -144,16 +150,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: MCP tools/list_changed also fires when a password's expiry or IP/site allowlists change; WooCommerce product totals count only readable products.
 * Changed: API Explorer announces results, blocks double sends and times out after 30 seconds; a failed audit prune shows the database error. Full list in CHANGELOG.md.
 
-= 0.21.0 =
-* Security: batch update plan tokens expire after an hour and only work for the Application Password and site that ran the dry run; idempotent retries re-check access instead of returning a stored copy.
-* Security: wp_list_comments search no longer matches author emails or IPs, lists public comment types only (new type argument, default comment) and drops comments the caller cannot read.
-* Security: rate-limit counters are atomic without a persistent object cache, and a full webhook queue drops routine rows before security alerts.
-* New: MCP accepts JSON-RPC batches (up to 20 messages) on protocol versions 2025-03-26 and 2024-11-05; argument validation checks lengths, patterns and nested fields.
-* Changed: the opt-in uninstall wipe also removes rate-limit counters, tools/list fingerprints, the purge cooldown and the health token. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.26.0 =
+AI and restricted Application Passwords can no longer manage Application Passwords through core's /wp/v2 routes; /health hides version details from users who cannot edit posts. The API Explorer refuses invalid JSON bodies; MCP answers valid non-message JSON with -32600.
 = 0.25.0 =
 MCP initialize now declares the completions capability. The Permissions tab gains a Reset to defaults action, and the Wizard's Administrator confirmation row is visible without JavaScript. Digest audit rows are now stored in English.
 = 0.24.0 =

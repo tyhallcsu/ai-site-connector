@@ -6,6 +6,120 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-17
+
+Minor: the round 14 release after v0.25.0 (#338–#345). Restricted and AI
+Application Passwords can no longer manage Application Passwords through
+core's `/wp/v2` routes, per-credential usage counters are bounded,
+`/health` keeps version details for users who can edit posts, MCP turns
+every thrown error into a JSON-RPC error and separates parse errors from
+invalid requests, `wp_list_posts` lists attachments without a status, WP-CLI
+`broken-links` can page, the API Explorer refuses invalid JSON bodies and
+explains expired sessions, audit rows are stored in English, admin times
+use the site timezone, code blocks are keyboard-reachable, completion
+loads candidate posts in one query, and the coverage gate fails on
+unlisted files. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed and no tool arguments change.
+- Application Passwords: a request authenticated with an AI credential
+  (app id `ai-site-connector` or the AI Site Operator user), or with any
+  Application Password that has an expiry, scopes, an IP allowlist or a
+  site allowlist, can no longer POST, PUT, PATCH or DELETE core's
+  `/wp/v2/users/<id>/application-passwords` routes. It gets HTTP 403
+  `rest_forbidden_app_password_auth` and an
+  `application_password_management_refused` audit row. GET, HEAD and
+  OPTIONS still work, and unrestricted ordinary Application Passwords are
+  unaffected unless the new `ai_site_connector_block_app_password_management`
+  filter returns true. Agents that minted their own replacement password
+  through core must now have an administrator do it (#344).
+- Usage counters: per-credential usage now counts the registered route
+  pattern (`/wp/v2/types/{type}`) instead of the raw path, and keeps at
+  most 50 routes per day; extra routes and keys over 200 characters are
+  counted under `(other)`. Existing counters are not rewritten (#344).
+- `/health`: `wp_version`, `php_version`, `is_multisite`, `active_theme`
+  and `active_plugin_count` are returned only to users who can
+  `edit_posts`. Other signed-in users still get `authenticated`,
+  `app_passwords` and their own `user` block, and the authenticated
+  health audit row is unchanged (#344).
+- MCP errors: an exception or PHP error thrown in any method now returns
+  `-32603` with only an `error_id`, and is audited as `mcp_tool_failed`,
+  `mcp_resource_failed`, `mcp_prompt_failed`, `mcp_completion_failed` or
+  `mcp_request_failed`; in a batch only that element fails. Valid JSON that
+  is not an object or array (`5`, `"x"`, `true`, `null`) now gets `-32600`
+  with id null instead of `-32700`; `-32700` is kept for invalid JSON.
+  A `resources/read` result that cannot be JSON-encoded is a `-32603`
+  error (`data.code` `ai_site_connector_result_not_encodable`) instead of
+  a successful empty resource (#340).
+- MCP `wp_list_posts`: with `post_type` `attachment` or `media` and no
+  `status`, the status defaults to `inherit` instead of `publish`, which
+  core's media route refused with HTTP 400. An explicit status still wins
+  (#340).
+- WP-CLI: `wp ai-connector broken-links` accepts `--offset` and
+  `--after_id` (not both). The table summary line now ends with
+  `next_offset=… next_after_id=…` (`none` on the last page or with
+  `--all`); scripts that parse that line should allow the extra fields.
+  JSON and CSV output are unchanged (#339).
+- API Explorer: for a non-GET Try it, a non-empty body that is not a JSON
+  object (malformed JSON, a bare value, a list, or `body[]`) gets HTTP 400
+  `asc_explorer_invalid_body` and is not dispatched; before, it was
+  dropped and the write ran without it. The browser checks the body before
+  the confirmation (#341).
+- Audit log: onboarding, API Explorer, MCP, abilities, diagnostics, backup,
+  updater and credentials pre-flight rows are now stored in English, like
+  every other audit row, instead of in the admin's locale. Older rows keep
+  their stored text (#342).
+- Admin text: Get Started step 5, the access preview and the expiry
+  reminder email show site-local times with the timezone name instead of
+  UTC or ISO 8601. The Rotate and Revoke confirmations now name the
+  password and its user (#342, #343).
+
+### Added
+
+- R14SEC-01: `AI_Site_Connector_Permissions::check_app_password_management()` and `require_no_app_password_management()`, called from `rest_pre_dispatch`; the `ai_site_connector_block_app_password_management` filter and the `application_password_management_refused` audit action (#344).
+- R14SEC-02: `AI_Site_Connector_App_Password_Meta::MAX_ROUTES_PER_DAY` (50), `OTHER_ROUTE_KEY` and `bounded_route_key()` (#344).
+- R14API-02: `AI_Site_Connector_MCP_Server::METHODS` and `FAILURE_ACTIONS`, and the `mcp_resource_failed`, `mcp_prompt_failed`, `mcp_completion_failed` and `mcp_request_failed` audit actions (#340).
+- R14API-04: `--offset` and `--after_id` flags for `wp ai-connector broken-links`, with `next_offset` / `next_after_id` in the table summary (#339).
+- R14UX-01: `AI_Site_Connector_API_Explorer::decode_body()` and error code `asc_explorer_invalid_body` in docs/ERROR_CODES.md (#341).
+- R14UX-05: `AI_Site_Connector_Onboarding::local_time()` (#342).
+- R14UX-06: `AI_Site_Connector_Admin_Audit::next_run_time()`: "Next send" and "Next scheduled prune" read "in X (date)" or "overdue since date" (#342).
+- R14UX-03: `AI_Site_Connector_Admin_App_Passwords::credential_action_text()` (#343).
+
+### Changed
+
+- R14API-03: The OpenAPI `/mcp` POST request body is `oneOf` a message or a batch array (`maxItems` 20, protocol versions 2024-11-05 and 2025-03-26), the 200 reply may be an array, the description lists every method including `prompts/*` and `completion/complete`, and the 403 response documents `asc_mcp_origin_forbidden` (#340).
+- R14API-01: The `wp_list_posts` description states the attachment status default (#340).
+- R14UX-07: Try it reports an expired session (`-1`), a signed-out admin (`0`) or a non-JSON server answer by its HTTP status, with the first 2000 characters of the body, instead of "network error" (#341).
+- R14UX-02: The Try it response, agent prompt, diagnostics JSON preview and audit detail `<pre>` blocks have `tabindex="0"`, `role="group"`, an accessible name and a focus ring (#343).
+- R14UX-03: Try it buttons are named "Try it: <route>"; Rotate and Revoke buttons are named "Rotate|Revoke <name> (<user login>)" (#343).
+- R14UX-04 / R14QA-02: Audit `record()` messages are untranslated English (#342).
+- R14UX-06: Admin counts use `_n()` plurals instead of "(s)", "REST test failed" and "Live sign-in check skipped" are whole translatable sentences, and the plural stale-preset notice is grammatical (#342).
+- R14QA-01: MCP `completion/complete` primes the post cache for all candidates in one call instead of one `get_post()` query per candidate (up to 300); results are unchanged (#345).
+- Internal (R14QA-03): `bin/check-coverage.py` fails when a reported file has neither a floor nor an `unfloored` entry, or has both. New floors for MCP completions, paging, the CLI tool-commands trait, network, audit digest and content inventory; six low-coverage files are listed as unfloored. No existing floor was lowered (#338).
+- Internal (R14QA-02): `AdminConventionsTest::test_audit_messages_are_stored_in_english` fails on a gettext call inside, or assigned to a variable passed to, an audit `record()` call (#342).
+- Internal (R14UX-08): `tests/js/admin-try-it.test.mjs` covers the Try it write confirmation, the one-request lock, tab keyboard handling and the copy fallback; the CI admin JavaScript step runs it (#341).
+- Internal: Admin snapshots updated for the API, App Passwords, Connection, Diagnostics and Audit screens (#341, #342, #343); the POT is regenerated for the new strings (#340, #341, #342, #343, #344).
+
+### Fixed
+
+- R14API-01: `wp_list_posts` with `post_type` `attachment` or `media` and no status failed with HTTP 400 because it sent `status=publish` (#340).
+- R14API-02: An exception in `resources/read`, `prompts/get` or `completion/complete` escaped the JSON-RPC envelope (#340).
+- R14API-05: Valid JSON that was not a message was reported as a `-32700` parse error (#340).
+- R14API-06: `resources/read` content that could not be JSON-encoded was recorded as a successful read with empty text (#340).
+- R14API-04: `wp ai-connector broken-links` returned only the first page unless `--all` was used (#339).
+- R14UX-01: A Try it body that was not valid JSON was silently dropped and the write ran without it (#341).
+- R14UX-05: Get Started, the access preview and the expiry reminder email showed raw UTC or ISO 8601 times; the email said "day(s)" (#342).
+- R14QA-02 / R14UX-04: Onboarding, API Explorer, credentials pre-flight, updater and other audit rows were stored in the admin's locale (#342).
+- R14UX-02: Scrollable code blocks could not be reached or scrolled with the keyboard (#343).
+
+### Security
+
+- R14SEC-01: A restricted or AI Application Password could mint an unrestricted replacement (or revoke others) through core's `/wp/v2/users/<id>/application-passwords` routes. Writes there are now refused with 403 for AI credentials and for passwords with an expiry, scopes or IP/site allowlist, and audited (#344).
+- R14SEC-02: Usage counters stored attacker-chosen raw paths as keys, so a caller could grow its user meta without limit. Keys are now the matched route pattern (dispatched handler first, then method), capped at 50 per day (#344).
+- R14SEC-03: Any signed-in user could read WordPress and PHP versions, theme, plugin count and multisite from `/health`; these now need `edit_posts` (#344).
+- R14API-02 / R14API-06: Exception details from failed MCP calls stay in the local audit meta and are never sent to the client (#340).
+
 ## [0.25.0] - 2026-12-17
 
 Minor: the round 13 release after v0.24.0 (#328–#335). It adds MCP

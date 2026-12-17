@@ -7,9 +7,15 @@
 	convertErrorsToExceptions="true"
 	convertWarningsToExceptions="true"
 	convertNoticesToExceptions="true"
+	convertDeprecationsToExceptions="true"
 	beStrictAboutOutputDuringTests="true"
 	beStrictAboutTestsThatDoNotTestAnything="true"
 	cacheResultFile="../.cache/phpunit.result.cache">
+	<!-- R15QA-01: report every error level (incl. E_DEPRECATED) whatever the
+	     runner php.ini says, so the PHP 8.4/8.5 rows fail on new deprecations. -->
+	<php>
+		<ini name="error_reporting" value="-1"/>
+	</php>
 	<testsuites>
 		<testsuite name="ai-site-connector-unit">
 			<directory prefix="test-" suffix=".php">.</directory>

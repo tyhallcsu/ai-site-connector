@@ -188,7 +188,7 @@ class AI_Site_Connector_Admin_Audit {
 								<input type="password" id="webhook_secret" class="regular-text" value="" placeholder="<?php esc_attr_e( 'Set in wp-config.php', 'ai-site-connector' ); ?>" disabled="disabled" autocomplete="off" />
 								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
 							<?php else : ?>
-								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" minlength="<?php echo esc_attr( (string) AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH ); ?>" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
+								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
 								<button type="button" class="button" data-asc-generate-secret="webhook_secret" hidden="hidden"><?php esc_html_e( 'Generate secret', 'ai-site-connector' ); ?></button>
 								<span class="screen-reader-text" role="status" aria-live="polite"></span>
 								<?php if ( $secret['has_secret'] ) : ?>

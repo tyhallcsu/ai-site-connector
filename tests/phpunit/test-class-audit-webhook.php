@@ -471,6 +471,8 @@ class AuditWebhookTest extends TestCase {
 		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-audit.php' );
 		$this->assertStringContainsString( 'data-asc-generate-secret="webhook_secret"', $src );
 		$this->assertStringContainsString( "if ( \$secret['weak'] )", $src );
+		// HTML minlength counts UTF-16 units, not bytes: the server check is the only limit.
+		$this->assertStringNotContainsString( 'minlength', $src );
 		$js = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/admin.js' );
 		$this->assertStringContainsString( '[data-asc-generate-secret]', $js );
 		$this->assertStringContainsString( 'crypto.getRandomValues', $js );

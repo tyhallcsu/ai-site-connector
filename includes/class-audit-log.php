@@ -396,6 +396,9 @@ class AI_Site_Connector_Audit_Log {
 		if ( 'denied' === $args['status'] && self::suppress_denial( $action, $args, $ip_hash ) ) {
 			return;
 		}
+		if ( self::STATUS_FAILURE === $args['status'] && self::suppress_repeated_failure( $action, $args, $ip_hash ) ) {
+			return;
+		}
 
 		// Only the salted ip_hash is stored by default (SEC-29): it is enough
 		// to correlate rows and throttle denials without keeping a recoverable
@@ -503,6 +506,15 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
+	 * Failure actions a caller can repeat at will (R5API-21): an agent
+	 * retrying the same bad arguments gets the same error each time.
+	 * Identical rows within the dedupe window are recorded once, like
+	 * denials. Rows that carry a fresh error id (mcp_tool_failed) never
+	 * repeat, so they are not listed.
+	 */
+	const DEDUPED_FAILURE_ACTIONS = array( 'mcp_tool_error', 'mcp_resource_error' );
+
+	/**
 	 * Bound denial rows (SEC-18): any logged-in user can trigger a denial on
 	 * every request, and each row costs an insert plus a webhook queue entry.
 	 * Within one minute, the same denial (action, tool, actor, IP, detail) is
@@ -518,8 +530,66 @@ class AI_Site_Connector_Audit_Log {
 		if ( ! class_exists( 'AI_Site_Connector_Rate_Limiter' ) ) {
 			return false;
 		}
+		$limits = self::denial_limits();
+		$actor  = (int) $args['actor_user_id'] . '|' . (string) $ip_hash;
+
+		if ( (int) $limits['dedupe_seconds'] > 0
+			&& AI_Site_Connector_Rate_Limiter::hit( self::repeat_signature( 'deny', $action, $args, $actor ), (int) $limits['dedupe_seconds'] ) > 1 ) {
+			return true;
+		}
+		if ( (int) $limits['per_actor_per_minute'] > 0
+			&& AI_Site_Connector_Rate_Limiter::hit( 'deny-actor|' . $actor, 60 ) > (int) $limits['per_actor_per_minute'] ) {
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Bound repeated failure rows (R5API-21): within the denial dedupe
+	 * window, the same failure (action, tool, actor, IP, message, detail)
+	 * of a DEDUPED_FAILURE_ACTIONS action is recorded once. The first
+	 * occurrence is always written; different failures are never merged.
+	 *
+	 * @param string $action  Action slug.
+	 * @param array  $args    record() args.
+	 * @param string $ip_hash Hashed client IP.
+	 * @return bool True when the row should be skipped.
+	 */
+	private static function suppress_repeated_failure( $action, array $args, $ip_hash ) {
+		if ( ! in_array( $action, self::DEDUPED_FAILURE_ACTIONS, true ) || ! class_exists( 'AI_Site_Connector_Rate_Limiter' ) ) {
+			return false;
+		}
+		$limits = self::denial_limits();
+		if ( (int) $limits['dedupe_seconds'] <= 0 ) {
+			return false;
+		}
+		$actor = (int) $args['actor_user_id'] . '|' . (string) $ip_hash;
+		return AI_Site_Connector_Rate_Limiter::hit( self::repeat_signature( 'fail', $action, $args, $actor ), (int) $limits['dedupe_seconds'] ) > 1;
+	}
+
+	/**
+	 * Counter key identifying one repeated row.
+	 *
+	 * @param string $kind   'deny' or 'fail'.
+	 * @param string $action Action slug.
+	 * @param array  $args   record() args.
+	 * @param string $actor  Actor id and IP hash.
+	 * @return string
+	 */
+	private static function repeat_signature( $kind, $action, array $args, $actor ) {
+		$meta = is_string( $args['meta'] ) ? $args['meta'] : wp_json_encode( $args['meta'] );
+		return implode( '|', array( $kind, $action, (string) $args['tool'], $actor, (string) $args['summary'], (string) $args['message'], (string) $meta ) );
+	}
+
+	/**
+	 * Denial (and repeated-failure) row limits after the filter.
+	 *
+	 * @return array{dedupe_seconds:int, per_actor_per_minute:int}
+	 */
+	private static function denial_limits() {
 		/**
-		 * Filter the denial-row limits. 0 turns a limit off.
+		 * Filter the denial-row limits. 0 turns a limit off. dedupe_seconds
+		 * also bounds repeated identical MCP tool and resource errors.
 		 *
 		 * @param array $limits { dedupe_seconds: int, per_actor_per_minute: int }
 		 */
@@ -536,20 +606,10 @@ class AI_Site_Connector_Audit_Log {
 				)
 			)
 		);
-		$actor = (int) $args['actor_user_id'] . '|' . (string) $ip_hash;
-
-		if ( (int) $limits['dedupe_seconds'] > 0 ) {
-			$meta      = is_string( $args['meta'] ) ? $args['meta'] : wp_json_encode( $args['meta'] );
-			$signature = implode( '|', array( 'deny', $action, (string) $args['tool'], $actor, (string) $args['summary'], (string) $args['message'], (string) $meta ) );
-			if ( AI_Site_Connector_Rate_Limiter::hit( $signature, (int) $limits['dedupe_seconds'] ) > 1 ) {
-				return true;
-			}
-		}
-		if ( (int) $limits['per_actor_per_minute'] > 0
-			&& AI_Site_Connector_Rate_Limiter::hit( 'deny-actor|' . $actor, 60 ) > (int) $limits['per_actor_per_minute'] ) {
-			return true;
-		}
-		return false;
+		return array(
+			'dedupe_seconds'       => (int) $limits['dedupe_seconds'],
+			'per_actor_per_minute' => (int) $limits['per_actor_per_minute'],
+		);
 	}
 
 	/**

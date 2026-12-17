@@ -73,7 +73,20 @@ asc_it(
 			);
 
 			$before = asc_it_audit_count( 'mcp_tool_error' );
-			$bad    = asc_it_mcp_call( 'wp_get_post', array( 'id' => 'not-a-number' ) );
+			// Earlier files make the same bad call; identical tool errors
+			// within a minute are recorded once (R5API-21).
+			$bad = asc_it_with_filter(
+				'ai_site_connector_audit_denial_limits',
+				static function () {
+					return array(
+						'dedupe_seconds'       => 0,
+						'per_actor_per_minute' => 0,
+					);
+				},
+				static function () {
+					return asc_it_mcp_call( 'wp_get_post', array( 'id' => 'not-a-number' ) );
+				}
+			);
 			asc_assert( $bad['is_error'], 'bad argument accepted' );
 			asc_assert_same( $before + 1, asc_it_audit_count( 'mcp_tool_error' ), 'isError call not audited' );
 			asc_assert_same( AI_Site_Connector_Audit_Log::STATUS_FAILURE, asc_it_mcp_last_audit( 'mcp_tool_error' )->status, 'error status' );

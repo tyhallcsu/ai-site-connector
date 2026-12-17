@@ -83,10 +83,14 @@ asc_it(
 	function () {
 		$key   = AI_Site_Connector_OpenAPI::CACHE_TRANSIENT;
 		$route = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/asc-r5api24-probe';
+		// Registration form, as register_rest_route() stores it: get_routes()
+		// normalizes after the filter and keeps only string method values,
+		// so a pre-normalized array( 'GET' => true ) would leave the probe
+		// with no methods and no path.
 		$add   = static function ( $endpoints ) use ( $route ) {
 			$endpoints[ $route ] = array(
 				array(
-					'methods'             => array( 'GET' => true ),
+					'methods'             => 'GET',
 					'callback'            => '__return_null',
 					'permission_callback' => '__return_true',
 					'args'                => array(),

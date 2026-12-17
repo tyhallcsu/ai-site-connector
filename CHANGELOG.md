@@ -6,6 +6,105 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-17
+
+Minor: the round 12 release after v0.23.0 (#319–#325). It gives every
+listing tool and plugin route one paging vocabulary (`limit`/`offset`,
+with `per_page`/`page` as aliases) and a shared `pagination` block,
+declares the bounds and status enums the core-proxy tools already
+enforced, lists the MCP-only tools in `GET /tools`, rebuilds the OpenAPI
+cache when plugins or routes change, puts the audit log above its
+settings with a per-row details view, shows Connection and Credentials
+dates in the site timezone and format, fixes Overview heading levels and
+adds a Settings link on the Plugins screen. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- No routes are removed. Some outputs gain fields, two core-proxy tools
+  refuse values they used to clamp or pass through, and two admin screens
+  change layout.
+- Core-proxy schemas: `wp_list_posts` and `wp_list_pages` declare
+  `per_page` (and its new `limit` alias) as 1–100 and `status` as an enum
+  of the registered post statuses plus `any`; `wp_update_post` declares
+  the non-internal statuses. `per_page=500` and unknown statuses now get
+  `asc_invalid_arguments` instead of being silently cut to 100 rows or
+  passed to core and returned as an opaque error (#325).
+- Paging: every listing route and MCP tool accepts `limit` + `offset`,
+  with `per_page` as an alias of `limit` and `page` as an alias of
+  `offset` (`offset = (page - 1) * limit`). When both forms are sent the
+  tool's native argument wins. Results gain a `pagination` block
+  (`limit`, `offset`, `total` or `null`, `has_more`, `next_offset` or
+  `null`); paged core-proxy results also gain `limit`, `offset` and
+  `next_offset`. Existing arguments and fields are unchanged.
+  `wp_woocommerce_products` accepts `offset` only as a multiple of
+  `limit`; `wp_list_block_parts` still pages per type (#325).
+- `GET /tools` now lists the 11 MCP-only tools (the core `/wp/v2` proxies
+  and the in-process read tools) after the catalog, with
+  `surface: "mcp"`, `mcp_tool`, `method`, `core_route` and `core_routes`
+  and no `route` key. Every catalog entry gains `surface: "both"` or
+  `"rest"`. Clients that assume every entry has a `route` must skip
+  `surface: "mcp"` entries. Their allow verdict matches MCP `tools/list`,
+  and they show `scope_off` when the credential cannot call `POST /mcp`
+  (#323).
+- `/openapi.json` is rebuilt when a plugin is activated, deactivated or
+  updated, or when the plugin's route list changes (for example ACF or
+  WooCommerce appearing), instead of serving a stale cached spec for up to
+  an hour. Caches written by earlier versions are rebuilt on first
+  request (#321).
+- Audit tab: the Filter & export card and the Recent audit events table
+  now come first; the Email digest, Webhook forwarder, Retention and
+  Plugin removal cards move to an "Audit settings" section below, linked
+  from the top of the tab. Forms, nonces and field names are unchanged.
+  Each log row has a Details disclosure (#324).
+- Dates: the Connection tab "Last successful request" and the Credentials
+  "Expires" column use the site timezone and `date_format` /
+  `time_format`, like Created and Last used, inside a `<time>` element
+  with the UTC value (#322).
+- Overview tab card titles are `<h2>` instead of `<h3>`; the look is
+  unchanged. The Installed Plugins row gains a Settings link to Tools →
+  AI Site Connector for users with `manage_options`, in both the GitHub
+  and WordPress.org builds (#319).
+
+### Added
+
+- R5API-17: `AI_Site_Connector_Paging` (`normalize()`, `block()`, `block_from_result()`) with `rest_request_before_callbacks` / `rest_request_after_callbacks` hooks that map the `per_page`/`page` aliases onto `limit`/`offset` and add the `pagination` block on the plugin's listing routes; `paging_args()` declares the aliases with the same bounds as `limit` (#325).
+- R5API-17: `limit` on the core proxies, `wp_list_comments`, `wp_list_users` and `wp_list_revisions`; `offset` on `wp_list_comments` and `wp_list_users`; `per_page`/`page` on `wp_network_sites`, the audit-log route and `wp_audit_log`; `per_page` and page-aligned `offset` on `wp_woocommerce_products` (#325).
+- R5API-25: `GET /tools` entries for the MCP-only tools, a `surface` field on every entry, and `core_route` / `core_routes` on the MCP-only entries (#323).
+- R5API-24: `AI_Site_Connector_OpenAPI::fingerprint()` and `cached_spec()`, and `invalidate_cache()` on `activated_plugin`, `deactivated_plugin` and `upgrader_process_complete` (#321).
+- R5UX-23: Audit log Details column with the event ID, UTC time, full summary and message, credential name and UUID, IP hash, user agent and pretty-printed, redacted meta (#324).
+- R5UX-21: `AI_Site_Connector_Admin_Page::plugin_action_links()` adds a Settings link on the Installed Plugins row (#319).
+- R5UX-16: `AI_Site_Connector_Admin_Connection::last_request_html()`; R5UX-17: `expires_html()` on the Credentials table (#322).
+
+### Changed
+
+- R5API-15: `wp_list_posts` / `wp_list_pages` `per_page` declares `minimum` 1 and `maximum` 100, and `status` an enum from `get_post_stati()` plus `any`; `wp_update_post` `status` declares the non-internal statuses. Both fall back to WordPress's default statuses when `get_post_stati()` is unavailable (#325).
+- R5API-25: `GET /tools` evaluates MCP-only tools with the same access check as MCP `tools/list`; `AI_SITE_CONNECTOR_MCP_DISABLE` hides them. README, docs/DISCOVERY.md and docs/FEATURES.md describe `surface` and `core_route` (#323).
+- R5API-24: The cached OpenAPI document is served only when the version, generator revision, server URL and route fingerprint all match; the transient name is unchanged (#321).
+- R5UX-19: The Audit tab renders the filter and log before an "Audit settings" section holding the digest, webhook, retention and removal cards (#324).
+- R5UX-16, R5UX-17: Connection "Last successful request" and Credentials "Expires" use `format_local_time()` (#322).
+- R5UX-13: Overview card titles (Site, Connectivity checks, Recommended next steps, Updates) are `<h2>` (#319).
+- Internal (R5UX-13): The admin a11y check also runs axe `best-practice` rules, report-only; the blocking WCAG set is unchanged. New `tests/a11y/axe-rules.mjs` with unit tests wired into CI (#319).
+- Internal: Admin snapshots updated for the Overview headings, Credentials dates, Audit tab layout and audit-log tool description; `render.php` normalises 64-hex hashes and the WP-CLI user agent (#319, #322, #324, #325).
+- Internal: The POT is regenerated for the Settings link and Audit tab strings (#319, #324).
+- Docs (R5API-17): docs/COOKBOOK.md documents the paging contract (#325).
+- Docs (R5SEC-25): docs/SECURITY_MODEL.md documents multisite reach (site allowlist, MU site guard, `/network/sites`), Abilities exposure and which gates apply, and rate-limit coverage (#320).
+
+### Fixed
+
+- R5API-17: Listing tools used different paging names (`limit`/`offset`, `per_page`/`page`, cursors) with no shared result block; the audit-log route ignored `per_page`/`page` and returned the default 50 rows from offset 0 (#325).
+- R5API-15: `per_page` above 100 was silently clamped and unknown statuses reached core as opaque errors (#325).
+- R5API-25: `GET /tools` omitted the 11 tools available only through MCP (#323).
+- R5API-24: `/openapi.json` served a stale spec for up to an hour after ACF or WooCommerce routes appeared or disappeared (#321).
+- R5UX-16: The Connection tab showed "Last successful request" as raw ISO-8601 UTC (#322).
+- R5UX-17: Credentials "Expires" used a hard-coded `Y-m-d H:i T` format (#322).
+- R5UX-13: Overview card headings skipped from `<h1>` to `<h3>` (#319).
+
+### Security
+
+- R5UX-23: The audit row details view never shows the raw IP column; meta values under secret-looking keys and strings shaped like an Authorization header or Application Password are shown as `[redacted]`, non-JSON meta is withheld, and the preview is capped at 8 KiB on a UTF-8 boundary. It is shown only to users who can already read the log (#324).
+- R5API-25: MCP-only tools in `GET /tools` report `scope_off` unless the credential may call `POST /mcp`, so the catalog does not overstate access (#323).
+
 ## [0.23.0] - 2026-12-16
 
 Minor: the round 11 release after v0.22.0 (#308–#315). It requires

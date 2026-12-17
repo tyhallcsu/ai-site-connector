@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T12:23:31+00:00\n"
+"POT-Creation-Date: 2026-12-17T13:05:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -74,6 +74,12 @@ msgstr ""
 msgid "HTTP method for %s"
 msgstr ""
 
+#. translators: %s: REST route.
+#, php-format
+msgid "Try it: %s"
+msgstr ""
+
+#. translators: %s: REST route.
 msgid "Try it"
 msgstr ""
 
@@ -312,19 +318,33 @@ msgstr ""
 msgid "Expired"
 msgstr ""
 
-msgid "Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
-msgstr ""
-
 msgid "Rotate"
-msgstr ""
-
-msgid "Revoke this Application Password? AI tools using it will lose access immediately."
 msgstr ""
 
 msgid "Revoke"
 msgstr ""
 
 msgid "No Application Passwords found for any visible user yet."
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Rotate %1$s (%2$s)"
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Revoke %1$s (%2$s)"
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Rotate the Application Password \"%1$s\" for %2$s? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Revoke the Application Password \"%1$s\" for %2$s? AI tools using it will lose access immediately."
 msgstr ""
 
 #. translators: %d: number of further items.

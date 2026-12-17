@@ -42,7 +42,7 @@
 		</div>
 
 		<div class="asc-card">
-			<h2>Site capability report</h2>
+			<h2 id="asc-site-report-heading">Site capability report</h2>
 			<p class="description">Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread.</p>
 			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-inline-form">
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" />				<input type="hidden" name="action" value="ai_site_connector_export_diagnostics" />
@@ -50,7 +50,7 @@
 			</form>
 			<details>
 				<summary>Preview JSON</summary>
-				<pre class="asc-codeblock" data-copy>{
+				<pre class="asc-codeblock" data-copy tabindex="0" aria-labelledby="asc-site-report-heading">{
     &quot;generated_at&quot;: &quot;{DATETIME}&quot;,
     &quot;plugin&quot;: {
         &quot;name&quot;: &quot;ai-site-connector&quot;,

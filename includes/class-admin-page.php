@@ -142,6 +142,8 @@ class AI_Site_Connector_Admin_Page {
 			'requestError' => __( '%1$s %2$s — error', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */
 			'networkError' => __( '%1$s %2$s — network error', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route. */
+			'timedOut'     => __( '%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again.', 'ai-site-connector' ),
 		);
 	}
 
@@ -869,6 +871,18 @@ class AI_Site_Connector_Admin_Page {
 	 */
 	public static function quick_starts() {
 		return AI_Site_Connector_Admin_Docs::quick_starts();
+	}
+
+	/**
+	 * Moved to AI_Site_Connector_Admin_Docs (QAL-11); kept for existing callers.
+	 *
+	 * @see AI_Site_Connector_Admin_Docs::docs_links()
+	 *
+	 * @param string|null $base Docs base URL.
+	 * @return array<string, string>
+	 */
+	public static function docs_links( $base = null ) {
+		return AI_Site_Connector_Admin_Docs::docs_links( $base );
 	}
 
 	// === New tabs (v0.2.0) ====================================================

@@ -201,8 +201,23 @@
 	 * from wp_localize_script (UX-24) rather than an inline script.
 	 */
 	var explorer = cfg.explorer || {};
+	// R5UX-14: give up on a request that has not answered in 30 seconds.
+	var TRY_IT_TIMEOUT_MS = 30000;
+	var tryItRunning = false;
+
+	// One request at a time: every Try it shares the result region, and a
+	// double click must not send a second write (R5UX-14).
+	function setRunning(running) {
+		tryItRunning = running;
+		document.querySelectorAll('.asc-try-it').forEach(function (b) {
+			b.disabled = running;
+		});
+		var wrap = document.getElementById('asc-try-it-result');
+		if (wrap) wrap.setAttribute('aria-busy', running ? 'true' : 'false');
+	}
 
 	function tryIt(btn) {
+		if (tryItRunning || btn.disabled) return;
 		var row = btn.closest('.asc-explorer-row');
 		if (!row || !explorer.ajaxUrl) return;
 		var route = row.dataset.route;
@@ -253,7 +268,30 @@
 			form.append('params[' + name + ']', params[name]);
 		});
 
-		fetch(explorer.ajaxUrl, { method: 'POST', body: form, credentials: 'same-origin' })
+		setRunning(true);
+		var controller = typeof window.AbortController === 'function' ? new AbortController() : null;
+		var timedOut = false;
+		var rejectTimeout = null;
+		// Ends the wait in the UI even where fetch cannot be aborted.
+		var timeout = new Promise(function (resolve, reject) {
+			rejectTimeout = reject;
+		});
+		var timer = window.setTimeout(function () {
+			timedOut = true;
+			if (controller) controller.abort();
+			rejectTimeout(new Error('timeout'));
+		}, TRY_IT_TIMEOUT_MS);
+		var init = { method: 'POST', body: form, credentials: 'same-origin' };
+		if (controller) init.signal = controller.signal;
+
+		function finish() {
+			window.clearTimeout(timer);
+			setRunning(false);
+			// Move focus to the response so screen readers hear it (R5UX-14).
+			wrap.focus();
+		}
+
+		Promise.race([fetch(explorer.ajaxUrl, init), timeout])
 			.then(function (r) { return r.json(); })
 			.then(function (j) {
 				if (j && j.success) {
@@ -263,10 +301,17 @@
 					meta.textContent = fmt(t('requestError', '%1$s %2$s — error'), [method, route]);
 					body.textContent = JSON.stringify(j, null, 2);
 				}
+				finish();
 			})
 			.catch(function (err) {
-				meta.textContent = fmt(t('networkError', '%1$s %2$s — network error'), [method, route]);
-				body.textContent = String(err);
+				if (timedOut) {
+					meta.textContent = fmt(t('timedOut', '%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again.'), [method, route]);
+					body.textContent = '';
+				} else {
+					meta.textContent = fmt(t('networkError', '%1$s %2$s — network error'), [method, route]);
+					body.textContent = String(err);
+				}
+				finish();
 			});
 	}
 

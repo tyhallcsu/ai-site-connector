@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-16T07:20:02+00:00\n"
+"POT-Creation-Date: 2026-12-17T01:27:44+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -442,7 +442,12 @@ msgstr ""
 msgid "Saved: uninstall will preserve all plugin data (default)."
 msgstr ""
 
-msgid "Audit log prune failed. See server error log for details."
+msgid "Audit log prune failed. The database gave no reason; the PHP error log has an entry."
+msgstr ""
+
+#. translators: %s: database error message.
+#, php-format
+msgid "Audit log prune failed: %s (also written to the PHP error log)."
 msgstr ""
 
 #. translators: %d: number of rows deleted
@@ -944,6 +949,21 @@ msgid "Security model"
 msgstr ""
 
 msgid "Features"
+msgstr ""
+
+msgid "Cookbook: copy-paste recipes for common AI tasks"
+msgstr ""
+
+msgid "Error codes"
+msgstr ""
+
+msgid "Hosting limits: timeouts, budgets and filters for large sites"
+msgstr ""
+
+msgid "Audit webhook receiver guide"
+msgstr ""
+
+msgid "Recovering from a broken update: fatal error, recovery mode, no wp-admin"
 msgstr ""
 
 msgid "WordPress core: Application Passwords integration guide"
@@ -1595,6 +1615,11 @@ msgstr ""
 #. translators: 1: HTTP method, 2: REST route.
 #, php-format
 msgid "%1$s %2$s — network error"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route.
+#, php-format
+msgid "%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again."
 msgstr ""
 
 msgid "Open Wordfence options"

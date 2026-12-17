@@ -85,16 +85,34 @@ class AI_Site_Connector_Admin_Docs {
 		);
 	}
 
-	public static function render_docs() {
-		$base  = self::docs_base();
-		$links = array(
+	/**
+	 * Documentation links for the Docs tab, URL => label. Every repo path
+	 * is a file under docs/ (or README.md) at the installed release tag.
+	 * R5UX-15 adds the operator guides for lockouts, timeouts, error codes,
+	 * webhooks and recipes.
+	 *
+	 * @param string|null $base Docs base URL; defaults to {@see docs_base()}.
+	 * @return array<string, string>
+	 */
+	public static function docs_links( $base = null ) {
+		$base = null === $base ? self::docs_base() : (string) $base;
+		return array(
 			$base . 'README.md'                        => __( 'README', 'ai-site-connector' ),
 			$base . 'docs/CLAUDE_CONNECTION_GUIDE.md' => __( 'Connection guide: Claude Code, Claude Desktop, Cursor, Codex', 'ai-site-connector' ),
 			$base . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' => __( 'ChatGPT and claude.ai web connectors (not supported yet)', 'ai-site-connector' ),
 			$base . 'docs/SECURITY_MODEL.md'          => __( 'Security model', 'ai-site-connector' ),
 			$base . 'docs/FEATURES.md'                => __( 'Features', 'ai-site-connector' ),
+			$base . 'docs/COOKBOOK.md'                => __( 'Cookbook: copy-paste recipes for common AI tasks', 'ai-site-connector' ),
+			$base . 'docs/ERROR_CODES.md'             => __( 'Error codes', 'ai-site-connector' ),
+			$base . 'docs/HOSTING_LIMITS.md'          => __( 'Hosting limits: timeouts, budgets and filters for large sites', 'ai-site-connector' ),
+			$base . 'docs/WEBHOOKS.md'                => __( 'Audit webhook receiver guide', 'ai-site-connector' ),
+			$base . 'docs/RECOVERY.md'                => __( 'Recovering from a broken update: fatal error, recovery mode, no wp-admin', 'ai-site-connector' ),
 			'https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/' => __( 'WordPress core: Application Passwords integration guide', 'ai-site-connector' ),
 		);
+	}
+
+	public static function render_docs() {
+		$links = self::docs_links();
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Quick start', 'ai-site-connector' ); ?></h2>

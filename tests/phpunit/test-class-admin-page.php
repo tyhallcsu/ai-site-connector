@@ -307,6 +307,50 @@ class AdminPageTest extends TestCase {
 	}
 
 	/**
+	 * R5UX-15: the Docs tab links every operator guide, and each repo link
+	 * points at a file that exists in docs/.
+	 */
+	public function test_docs_tab_links_operator_guides_that_exist(): void {
+		$base  = 'https://github.com/tyhallcsu/ai-site-connector/blob/v1.2.3/';
+		$links = \AI_Site_Connector_Admin_Page::docs_links( $base );
+		foreach ( array( 'RECOVERY', 'HOSTING_LIMITS', 'ERROR_CODES', 'WEBHOOKS', 'COOKBOOK', 'SECURITY_MODEL', 'FEATURES' ) as $doc ) {
+			$this->assertArrayHasKey( $base . 'docs/' . $doc . '.md', $links, "Docs tab does not link docs/{$doc}.md" );
+		}
+		$root = dirname( __DIR__, 2 );
+		foreach ( $links as $href => $label ) {
+			$this->assertNotSame( '', $label );
+			if ( 0 !== strpos( $href, $base ) ) {
+				continue;
+			}
+			$file = strtok( substr( $href, strlen( $base ) ), '#' );
+			$this->assertFileExists( $root . '/' . $file, "Docs tab links a missing file: {$file}" );
+		}
+		$src = (string) file_get_contents( $root . '/includes/admin/class-admin-docs.php' );
+		$this->assertStringContainsString( '$links = self::docs_links();', $src, 'render_docs() must render docs_links()' );
+	}
+
+	/**
+	 * R5UX-14: the API Explorer response is announced, Try it is disabled
+	 * while a request runs, and the request times out.
+	 */
+	public function test_api_explorer_announces_and_guards_try_it(): void {
+		$root = dirname( __DIR__, 2 );
+		$html = (string) file_get_contents( $root . '/includes/admin/class-admin-api.php' );
+		$this->assertMatchesRegularExpression( '/id="asc-try-it-meta"[^>]*role="status"|role="status"[^>]*id="asc-try-it-meta"/', $html, 'response status needs role=status' );
+		$this->assertMatchesRegularExpression( '/id="asc-try-it-result"[^>]*tabindex="-1"/', $html, 'result region must be focusable for the focus move' );
+		$js = (string) file_get_contents( $root . '/assets/admin.js' );
+		$this->assertStringContainsString( 'new AbortController()', $js );
+		$this->assertStringContainsString( 'TRY_IT_TIMEOUT_MS = 30000', $js );
+		$this->assertStringContainsString( 'b.disabled = running;', $js );
+		$this->assertStringContainsString( 'setRunning(true);', $js );
+		$this->assertStringContainsString( 'setRunning(false);', $js );
+		$this->assertStringContainsString( 'if (tryItRunning || btn.disabled) return;', $js );
+		$this->assertStringContainsString( 'aria-busy', $js );
+		$this->assertStringContainsString( 'wrap.focus()', $js );
+		$this->assertArrayHasKey( 'timedOut', \AI_Site_Connector_Admin_Page::script_strings() );
+	}
+
+	/**
 	 * UX-07: stored slugs map to labels; unknown slugs stay out.
 	 */
 	public function test_status_and_webhook_labels_cover_stored_slugs(): void {

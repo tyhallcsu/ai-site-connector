@@ -674,9 +674,9 @@
 				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
 				<span class="description">Sent with any non-GET Try it. Routes with path parameters such as (?P&lt;id&gt;…) need a value in the box next to Try it.</span>
 			</p>
-			<div id="asc-try-it-result" class="asc-try-it-result" hidden>
-				<h3>Response</h3>
-				<p class="description"><span id="asc-try-it-meta"></span></p>
+			<div id="asc-try-it-result" class="asc-try-it-result" tabindex="-1" aria-labelledby="asc-try-it-heading" hidden>
+				<h3 id="asc-try-it-heading">Response</h3>
+				<p class="description"><span id="asc-try-it-meta" role="status" aria-live="polite"></span></p>
 				<pre class="asc-codeblock" id="asc-try-it-body"></pre>
 			</div>
 		</div>

@@ -456,10 +456,10 @@
 				<div class="asc-card">
 			<h2>Retention</h2>
 			<p>
-				Audit log entries older than {AGO} are auto-pruned daily, except the most recent 100 rows are always kept for debugging.			</p>
+				Audit log entries older than {AGO} are auto-pruned daily. The most recent 100 rows are always kept for debugging.			</p>
 			<p class="description">
 				Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune.									<br>
-					Next scheduled prune: {AGO} ({DATETIME}).							</p>
+					Next scheduled prune: in {AGO} ({DATETIME}).							</p>
 						<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-retention-form">
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" />				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
 				<label>

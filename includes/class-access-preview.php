@@ -282,19 +282,19 @@ class AI_Site_Connector_Access_Preview {
 			'credential',
 			$label,
 			self::PASS,
-			/* translators: 1: Application Password name, 2: creation date. */
-			sprintf( __( '"%1$s", created %2$s.', 'ai-site-connector' ), isset( $item['name'] ) ? $item['name'] : '', isset( $item['created'] ) ? gmdate( 'Y-m-d', (int) $item['created'] ) : '?' )
+			/* translators: 1: Application Password name, 2: creation date in the site timezone. */
+			sprintf( __( '"%1$s", created %2$s.', 'ai-site-connector' ), isset( $item['name'] ) ? $item['name'] : '', isset( $item['created'] ) ? AI_Site_Connector_Admin_Page::format_local_time( (int) $item['created'], true ) : '?' )
 		);
 
 		$expires = AI_Site_Connector_App_Password_Meta::get_expires_at( $user->ID, $uuid );
 		if ( ! $expires ) {
 			$checks[] = self::check( 'credential', __( 'Expiry', 'ai-site-connector' ), self::PASS, __( 'Never expires.', 'ai-site-connector' ) );
 		} elseif ( $expires <= time() ) {
-			/* translators: %s: UTC date and time. */
-			$checks[] = self::check( 'credential', __( 'Expiry', 'ai-site-connector' ), self::DENY, sprintf( __( 'Expired on %s UTC; every request is refused (401 rest_application_password_expired).', 'ai-site-connector' ), gmdate( 'Y-m-d H:i', $expires ) ) );
+			/* translators: 1: date and time in the site timezone, 2: site timezone name, e.g. America/Denver. */
+			$checks[] = self::check( 'credential', __( 'Expiry', 'ai-site-connector' ), self::DENY, sprintf( __( 'Expired on %1$s (%2$s); every request is refused (401 rest_application_password_expired).', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::format_local_time( $expires ), AI_Site_Connector_Admin_Page::site_timezone_label() ) );
 		} else {
-			/* translators: %s: UTC date and time. */
-			$checks[] = self::check( 'credential', __( 'Expiry', 'ai-site-connector' ), self::PASS, sprintf( __( 'Valid until %s UTC.', 'ai-site-connector' ), gmdate( 'Y-m-d H:i', $expires ) ) );
+			/* translators: 1: date and time in the site timezone, 2: site timezone name, e.g. America/Denver. */
+			$checks[] = self::check( 'credential', __( 'Expiry', 'ai-site-connector' ), self::PASS, sprintf( __( 'Valid until %1$s (%2$s).', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::format_local_time( $expires ), AI_Site_Connector_Admin_Page::site_timezone_label() ) );
 		}
 
 		$cidrs = AI_Site_Connector_App_Password_Meta::get_ip_allowlist( $user->ID, $uuid );

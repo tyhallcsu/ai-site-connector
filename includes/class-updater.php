@@ -584,8 +584,7 @@ class AI_Site_Connector_Updater {
 			'update_checksum_verified',
 			array(
 				'message' => sprintf(
-					/* translators: %s: SHA-256 hex digest. */
-					__( 'Update package matches the published SHA-256 (%s).', 'ai-site-connector' ),
+					'Update package matches the published SHA-256 (%s).',
 					$expected
 				),
 			)
@@ -738,8 +737,7 @@ class AI_Site_Connector_Updater {
 			'update_checksum_failed',
 			array(
 				'message' => sprintf(
-					/* translators: 1: error code, 2: error message. */
-					__( 'Update package refused (%1$s): %2$s', 'ai-site-connector' ),
+					'Update package refused (%1$s): %2$s',
 					$error->get_error_code(),
 					$error->get_error_message()
 				),
@@ -770,8 +768,7 @@ class AI_Site_Connector_Updater {
 				'update_check_success',
 				array(
 					'message' => sprintf(
-						/* translators: 1: remote version, 2: local version, 3: stable/prerelease channel. */
-						__( 'Update check OK. Remote: %1$s, local: %2$s, channel: %3$s.', 'ai-site-connector' ),
+						'Update check OK. Remote: %1$s, local: %2$s, channel: %3$s.',
 						$remote['version'],
 						AI_SITE_CONNECTOR_VERSION,
 						self::include_prerelease() ? 'prerelease' : 'stable'
@@ -797,8 +794,7 @@ class AI_Site_Connector_Updater {
 				'update_check_failed',
 				array(
 					'message' => sprintf(
-						/* translators: %s: error code. */
-						__( 'Update check failed. Code: %s.', 'ai-site-connector' ),
+						'Update check failed. Code: %s.',
 						$err['error']
 					),
 				)
@@ -893,8 +889,7 @@ class AI_Site_Connector_Updater {
 			'update_started',
 			array(
 				'message' => sprintf(
-					/* translators: 1: from version, 2: to version, 3: source. */
-					__( 'Self-update started: %1$s → %2$s (source: %3$s).', 'ai-site-connector' ),
+					'Self-update started: %1$s → %2$s (source: %3$s).',
 					$from_version,
 					$to_version,
 					$source
@@ -913,8 +908,7 @@ class AI_Site_Connector_Updater {
 				'update_failed',
 				array(
 					'message' => sprintf(
-						/* translators: 1: to version, 2: error message. */
-						__( 'Self-update to %1$s failed: %2$s', 'ai-site-connector' ),
+						'Self-update to %1$s failed: %2$s',
 						$to_version,
 						$result->get_error_message()
 					),
@@ -934,8 +928,7 @@ class AI_Site_Connector_Updater {
 				'update_failed',
 				array(
 					'message' => sprintf(
-						/* translators: 1: to version, 2: skin error. */
-						__( 'Self-update to %1$s did not complete: %2$s', 'ai-site-connector' ),
+						'Self-update to %1$s did not complete: %2$s',
 						$to_version,
 						$msg
 					),
@@ -956,8 +949,7 @@ class AI_Site_Connector_Updater {
 				'update_completed',
 				array(
 					'message' => sprintf(
-						/* translators: 1: from version, 2: to version. */
-						__( 'Self-update completed: %1$s → %2$s.', 'ai-site-connector' ),
+						'Self-update completed: %1$s → %2$s.',
 						$from_version,
 						$to_version
 					),
@@ -982,8 +974,7 @@ class AI_Site_Connector_Updater {
 						'update_reactivation_failed',
 						array(
 							'message' => sprintf(
-								/* translators: 1: new version, 2: error message. */
-								__( 'Re-activation after self-update to %1$s failed: %2$s', 'ai-site-connector' ),
+								'Re-activation after self-update to %1$s failed: %2$s',
 								$to_version,
 								$activate->get_error_message()
 							),
@@ -994,8 +985,7 @@ class AI_Site_Connector_Updater {
 						'update_reactivated',
 						array(
 							'message' => sprintf(
-								/* translators: %s: new version. */
-								__( 'Plugin re-activated after self-update to %s.', 'ai-site-connector' ),
+								'Plugin re-activated after self-update to %s.',
 								$to_version
 							),
 						)
@@ -1199,8 +1189,7 @@ class AI_Site_Connector_Updater {
 			'update_health_failed',
 			array(
 				'message' => sprintf(
-					/* translators: 1: new version, 2: reason. */
-					__( 'Health check after the update to v%1$s failed: %2$s.', 'ai-site-connector' ),
+					'Health check after the update to v%1$s failed: %2$s.',
 					$to_version,
 					$reason
 				),
@@ -1235,8 +1224,7 @@ class AI_Site_Connector_Updater {
 				'update_auto_rollback',
 				array(
 					'message' => sprintf(
-						/* translators: 1: failed version, 2: restored version. */
-						__( 'Rolled back automatically from v%1$s to v%2$s after a failed health check.', 'ai-site-connector' ),
+						'Rolled back automatically from v%1$s to v%2$s after a failed health check.',
 						$to_version,
 						$from_version
 					),
@@ -1441,7 +1429,7 @@ class AI_Site_Connector_Updater {
 			AI_Site_Connector_Audit_Log::record(
 				'update_check_rate_limited',
 				array(
-					'message' => __( 'GitHub API rate limit reached during update check.', 'ai-site-connector' ),
+					'message' => 'GitHub API rate limit reached during update check.',
 				)
 			);
 			return new WP_Error( 'rate_limited', 'rate_limited', array( 'retry_after' => $wait ) );

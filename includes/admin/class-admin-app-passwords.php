@@ -515,7 +515,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 						/* translators: %d: number of Application Passwords. */
 						_n(
 							'%d Application Password was saved with an older "MCP (all tools)" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
-							'%d Application Passwords were saved with an older "MCP (all tools)" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
+							'%d Application Passwords were saved with an older "MCP (all tools)" preset and lack the current MCP tool routes or still hold write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
 							count( $stale ),
 							'ai-site-connector'
 						),
@@ -740,8 +740,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 				array(
 					'target_user_id' => (int) $user_id,
 					'message'        => sprintf(
-						/* translators: 1: status, 2: HTTP code, 3: detail. */
-						__( 'Pre-flight %1$s (code %2$s): %3$s', 'ai-site-connector' ),
+						'Pre-flight %1$s (code %2$s): %3$s',
 						$preflight['status'],
 						(string) $preflight['code'],
 						$preflight['hint']

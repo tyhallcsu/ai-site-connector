@@ -460,4 +460,128 @@ class AdminConventionsTest extends TestCase {
 			$this->assertSame( 0, preg_match( "/'page'\\s*=>\\s*AI_Site_Connector_Admin_Page::PAGE_SLUG/", $src ), $file . ' builds a page URL by hand; use tab_url()' );
 		}
 	}
+
+	/** Gettext calls that return text in the current locale. */
+	const I18N_CALLS = array( '__', '_x', '_n', '_nx', 'esc_html__', 'esc_html_x', 'esc_attr__', 'esc_attr_x', 'translate' );
+
+	/**
+	 * R14QA-02 / R14UX-04: audit rows store English text, never the
+	 * locale of whichever admin or request wrote them. Flags a gettext
+	 * call inside a ...::record( ... ) call, and inside an assignment to
+	 * a variable that the record() call then stores.
+	 *
+	 * @param array<string, string> $sources {@see sources()}.
+	 * @param int                   $checked Set to the number of record() calls checked.
+	 * @return string[] One message per violation.
+	 */
+	private static function translated_audit_messages( array $sources, ?int &$checked = 0 ): array {
+		$errors  = array();
+		$checked = 0;
+		foreach ( $sources as $file => $src ) {
+			$tokens = token_get_all( $src );
+			$n      = count( $tokens );
+			for ( $i = 0; $i < $n; $i++ ) {
+				if ( ! is_array( $tokens[ $i ] ) || T_STRING !== $tokens[ $i ][0] || 'record' !== $tokens[ $i ][1] ) {
+					continue;
+				}
+				$prev = self::skip_ws( $tokens, $i - 1, -1 );
+				$open = self::skip_ws( $tokens, $i + 1, 1 );
+				if ( ! is_array( $tokens[ $prev ] ) || T_DOUBLE_COLON !== $tokens[ $prev ][0] || '(' !== $tokens[ $open ] ) {
+					continue;
+				}
+				++$checked;
+				$line  = $tokens[ $i ][2];
+				$depth = 0;
+				$vars  = array();
+				for ( $k = $open; $k < $n; $k++ ) {
+					$t = $tokens[ $k ];
+					if ( '(' === $t ) {
+						$depth++;
+					} elseif ( ')' === $t && 0 === --$depth ) {
+						break;
+					} elseif ( self::is_i18n_call( $tokens, $k ) ) {
+						$errors[] = $file . ':' . $t[2] . ' (record() at line ' . $line . '): ' . $t[1] . '() stores a translated audit message';
+					} elseif ( is_array( $t ) && T_VARIABLE === $t[0] ) {
+						$vars[ $t[1] ] = true;
+					}
+				}
+				// Assignments to those variables earlier in the same function.
+				for ( $k = $i - 1; $k >= 0; $k-- ) {
+					$t = $tokens[ $k ];
+					if ( is_array( $t ) && T_FUNCTION === $t[0] ) {
+						break;
+					}
+					if ( ! is_array( $t ) || T_VARIABLE !== $t[0] || ! isset( $vars[ $t[1] ] ) || '=' !== $tokens[ self::skip_ws( $tokens, $k + 1, 1 ) ] ) {
+						continue;
+					}
+					for ( $m = $k + 1; $m < $i && ';' !== $tokens[ $m ]; $m++ ) {
+						if ( self::is_i18n_call( $tokens, $m ) ) {
+							$errors[] = $file . ':' . $tokens[ $m ][2] . ' (record() at line ' . $line . '): ' . $t[1] . ' holds ' . $tokens[ $m ][1] . '() output stored as an audit message';
+						}
+					}
+				}
+			}
+		}
+		return $errors;
+	}
+
+	/**
+	 * Index of the next non-whitespace, non-comment token from $i in $step direction.
+	 *
+	 * @param array<int, mixed> $tokens token_get_all() output.
+	 */
+	private static function skip_ws( array $tokens, int $i, int $step ): int {
+		while ( isset( $tokens[ $i ] ) && is_array( $tokens[ $i ] ) && in_array( $tokens[ $i ][0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+			$i += $step;
+		}
+		return $i;
+	}
+
+	/**
+	 * Whether token $k starts a gettext function call (not a method call).
+	 *
+	 * @param array<int, mixed> $tokens token_get_all() output.
+	 */
+	private static function is_i18n_call( array $tokens, int $k ): bool {
+		$t = $tokens[ $k ];
+		if ( ! is_array( $t ) || T_STRING !== $t[0] || ! in_array( $t[1], self::I18N_CALLS, true ) ) {
+			return false;
+		}
+		$prev = $tokens[ self::skip_ws( $tokens, $k - 1, -1 ) ];
+		if ( is_array( $prev ) && in_array( $prev[0], array( T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION ), true ) ) {
+			return false;
+		}
+		return '(' === $tokens[ self::skip_ws( $tokens, $k + 1, 1 ) ];
+	}
+
+	public function test_audit_messages_are_stored_in_english(): void {
+		$errors = self::translated_audit_messages( self::sources(), $checked );
+		$this->assertGreaterThan( 50, $checked, 'record() calls not found; the checker is broken' );
+		$this->assertSame( array(), $errors, "Store audit messages in English (R14QA-02); translate only for display:\n" . implode( "\n", $errors ) );
+	}
+
+	public function test_audit_message_checker_flags_translated_messages(): void {
+		$src = <<<'PHP'
+<?php
+class Demo {
+	public static function a() {
+		AI_Site_Connector_Audit_Log::record( 'x', array( 'message' => __( 'Translated.', 'ai-site-connector' ) ) );
+	}
+	public static function b( $n ) {
+		$message = sprintf( _n( '%d row', '%d rows', $n, 'ai-site-connector' ), $n );
+		self::record( 'y', array( 'message' => $message ) );
+	}
+	public static function c( $n ) {
+		$message = sprintf( 'Stored %d rows.', $n );
+		AI_Site_Connector_Audit_Log::record( 'z', array( 'message' => $message ) );
+		$obj->record( 'not-static', __( 'Ignored.', 'ai-site-connector' ) );
+	}
+}
+PHP;
+		$errors = self::translated_audit_messages( array( 'demo.php' => $src ), $checked );
+		$this->assertSame( 3, $checked );
+		$this->assertCount( 2, $errors, implode( "\n", $errors ) );
+		$this->assertStringContainsString( 'demo.php:4 ', $errors[0] );
+		$this->assertStringContainsString( 'demo.php:7 ', $errors[1] );
+	}
 }

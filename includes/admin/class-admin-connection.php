@@ -27,7 +27,14 @@ class AI_Site_Connector_Admin_Connection {
 		$res = rest_do_request( $req );
 
 		if ( is_wp_error( $res ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( __( 'REST test failed: ', 'ai-site-connector' ) . $res->get_error_message(), 'error' );
+			AI_Site_Connector_Admin_Page::flash_public(
+				sprintf(
+					/* translators: %s: error message. */
+					__( 'REST test failed: %s', 'ai-site-connector' ),
+					$res->get_error_message()
+				),
+				'error'
+			);
 		} else {
 			$code = $res->get_status();
 			$msg  = sprintf(
@@ -82,7 +89,11 @@ class AI_Site_Connector_Admin_Connection {
 				$user->user_login
 			);
 		} elseif ( 'skipped' === $result['status'] ) {
-			$message = __( 'Live sign-in check skipped: ', 'ai-site-connector' ) . $result['hint'];
+			$message = sprintf(
+				/* translators: %s: why the check was skipped and what to do. */
+				__( 'Live sign-in check skipped: %s', 'ai-site-connector' ),
+				$result['hint']
+			);
 		} else {
 			$message = sprintf(
 				/* translators: 1: user login, 2: HTTP status or error code, 3: hint. */
@@ -223,8 +234,11 @@ class AI_Site_Connector_Admin_Connection {
 			array(
 				'label'   => __( 'MCP namespace registered', 'ai-site-connector' ),
 				'ok'      => ! empty( $diag['rest_mcp']['registered_routes'] ),
-				/* translators: %d: number of MCP REST routes currently registered. */
-				'ok_label'  => sprintf( __( '%d route(s)', 'ai-site-connector' ), count( $diag['rest_mcp']['registered_routes'] ) ),
+				'ok_label'  => sprintf(
+					/* translators: %d: number of MCP REST routes currently registered. */
+					_n( '%d route', '%d routes', count( $diag['rest_mcp']['registered_routes'] ), 'ai-site-connector' ),
+					count( $diag['rest_mcp']['registered_routes'] )
+				),
 				'bad_label' => __( 'No routes registered — plugin boot failed?', 'ai-site-connector' ),
 			),
 			array(

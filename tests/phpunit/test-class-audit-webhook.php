@@ -492,6 +492,18 @@ class AuditWebhookTest extends TestCase {
 		$this->assertCount( 1, $this->cron( 'ai_site_connector_webhook_drain' ) );
 	}
 
+	// --- R15-01: credential-management refusals are forwarded by default ---
+
+	public function test_credential_change_refusals_are_forwarded_by_default(): void {
+		$defaults = \AI_Site_Connector_Audit_Webhook::default_filter_list();
+		$this->assertContains( 'application_password_management_refused', $defaults );
+		$this->assertContains( 'application_password_rotation_refused', $defaults );
+		// No filter option stored: both rows reach the queue.
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 11, 'application_password_management_refused' );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 12, 'application_password_rotation_refused' );
+		$this->assertSame( array( 11, 12 ), array_column( $this->queue(), 'id' ) );
+	}
+
 	// --- SEC2-08: queue writes are serialized -----------------------------
 
 	/**

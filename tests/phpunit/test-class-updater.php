@@ -1113,4 +1113,25 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( 0, $this->update_plugins->last_checked );
 		$this->assertSame( self::ZIP, $this->update_plugins->response[ AI_SITE_CONNECTOR_BASENAME ]->package );
 	}
+
+	/* ---------------------------------------------------------------- R15-02 */
+
+	/**
+	 * The "requires PHP / WordPress" refusal is translated for the admin
+	 * notice but stored in English in the audit row and webhooks.
+	 */
+	public function test_incompatibility_keeps_an_english_audit_message(): void {
+		WP_Mock::userFunction( '__', array( 'return' => static function ( $s ) { return '[fr] ' . $s; } ) );
+		WP_Mock::userFunction( 'get_bloginfo', array( 'return' => '6.0' ) );
+
+		$php = self::call( 'incompatibility', array( 'version' => '9.9.9', 'requires_php' => '99.0', 'requires' => '' ) );
+		$this->assertStringStartsWith( '[fr] AI Site Connector 9.9.9 requires PHP 99.0', $php['message'] );
+		$this->assertSame( 'AI Site Connector 9.9.9 requires PHP 99.0; this site runs PHP ' . PHP_VERSION . '. The update was not installed.', $php['log'] );
+
+		$wp = self::call( 'incompatibility', array( 'version' => '9.9.9', 'requires_php' => '', 'requires' => '99.0' ) );
+		$this->assertStringStartsWith( '[fr] ', $wp['message'] );
+		$this->assertSame( 'AI Site Connector 9.9.9 requires WordPress 99.0; this site runs WordPress 6.0. The update was not installed.', $wp['log'] );
+
+		$this->assertNull( self::call( 'incompatibility', array( 'version' => '9.9.9', 'requires_php' => '', 'requires' => '' ) ) );
+	}
 }

@@ -52,6 +52,8 @@ class AI_Site_Connector_Admin_API {
 								$try_methods = array_values( array_intersect( AI_Site_Connector_API_Explorer::METHODS, $row['methods'] ) );
 								?>
 								<?php if ( $try_methods ) : ?>
+									<?php // R15UX-04: these controls need admin.js, which un-hides them. ?>
+									<span class="asc-try-controls" data-asc-js-only hidden>
 									<?php foreach ( AI_Site_Connector_API_Explorer::route_params( $row['route'] ) as $param ) : ?>
 										<input type="text" class="small-text asc-try-param" data-param="<?php echo esc_attr( $param ); ?>" placeholder="<?php echo esc_attr( $param ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: path parameter name, 2: REST route. */ __( 'Path parameter %1$s for %2$s', 'ai-site-connector' ), $param, $row['route'] ) ); ?>" />
 									<?php endforeach; ?>
@@ -61,12 +63,17 @@ class AI_Site_Connector_Admin_API {
 										<?php endforeach; ?>
 									</select>
 									<button type="button" class="button button-secondary asc-try-it" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: REST route. */ __( 'Try it: %s', 'ai-site-connector' ), $row['route'] ) ); ?>"><?php esc_html_e( 'Try it', 'ai-site-connector' ); ?></button>
+									</span>
 								<?php endif; ?>
 							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
 			</table>
+			<noscript>
+				<p class="description asc-try-noscript"><?php esc_html_e( 'Try it needs JavaScript. Turn on JavaScript, or allow scripts on this page, to send test requests from here.', 'ai-site-connector' ); ?></p>
+			</noscript>
+			<div class="asc-try-fields" data-asc-js-only hidden>
 			<p>
 				<label for="asc-try-query"><strong><?php esc_html_e( 'Query arguments (optional)', 'ai-site-connector' ); ?></strong></label><br />
 				<input type="text" id="asc-try-query" class="large-text code" placeholder="per_page=5&amp;search=hello&amp;status=draft" />
@@ -77,6 +84,7 @@ class AI_Site_Connector_Admin_API {
 				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
 				<span class="description"><?php esc_html_e( 'Sent with any non-GET Try it. It must be a JSON object: an invalid body is refused and nothing is sent. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it.', 'ai-site-connector' ); ?></span>
 			</p>
+			</div>
 			<div id="asc-try-it-result" class="asc-try-it-result" tabindex="-1" aria-labelledby="asc-try-it-heading" hidden>
 				<h3 id="asc-try-it-heading"><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
 				<p class="description"><span id="asc-try-it-meta" role="status" aria-live="polite"></span></p>

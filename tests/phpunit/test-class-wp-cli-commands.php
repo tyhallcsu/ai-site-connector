@@ -356,6 +356,48 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( array( 'reason' => 'dry_run' ), Cli_Double::$printed[0]['value'] );
 	}
 
+	/**
+	 * --apply=<value> spellings: WP-CLI passes the raw string, so --apply=false
+	 * must stay a dry run (R15API-02).
+	 */
+	public static function apply_values(): array {
+		return array(
+			'false string' => array( 'false', true ),
+			'FALSE upper'  => array( 'FALSE', true ),
+			'no'           => array( 'no', true ),
+			'0'            => array( '0', true ),
+			'off'          => array( 'off', true ),
+			'empty'        => array( '', true ),
+			'bool false'   => array( false, true ),
+			'bare flag'    => array( true, false ),
+			'true string'  => array( 'true', false ),
+			'yes'          => array( 'yes', false ),
+			'1'            => array( '1', false ),
+		);
+	}
+
+	/**
+	 * @dataProvider apply_values
+	 */
+	public function test_write_commands_read_apply_false_as_a_dry_run( $apply, bool $dry_run ): void {
+		$assoc = array( 'apply' => $apply );
+		self::run_cli( 'update_content', array( '42' ), $assoc + array( 'title' => 'New' ) );
+		self::run_cli( 'redirect_create', array( '/old', '/new' ), $assoc );
+		self::run_cli( 'redirect_delete', array( '12' ), $assoc );
+		self::run_cli( 'update_media', array(), $assoc + array( 'items-file' => __DIR__ . '/fixtures/cli-batch-items.json' ) );
+		self::run_cli( 'rollback_content', array( '42', 'snap' ), $assoc );
+		self::run_cli( 'trash_content', array( '42' ), $assoc );
+		self::run_cli( 'search_replace', array( 'a', 'b' ), $assoc );
+
+		$this->assertSame( $dry_run, Service_Calls::args_of( 'Content_Update::update' )[0][2]['dry_run'], 'update-content' );
+		$this->assertSame( $dry_run, Service_Calls::args_of( 'Redirects::create' )[0][0]['dry_run'], 'redirect-create' );
+		$this->assertSame( $dry_run, Service_Calls::args_of( 'Redirects::delete' )[0][0]['dry_run'], 'redirect-delete' );
+		$this->assertSame( $dry_run, Service_Calls::args_of( 'Media::update_metadata' )[0][0]['dry_run'], 'update-media' );
+		$this->assertSame( $dry_run, Service_Calls::args_of( 'Content_Update::rollback' )[0][2], 'rollback-content' );
+		$this->assertSame( $dry_run, Service_Calls::args_of( 'Content_Trash::run' )[0][2], 'trash-content' );
+		$this->assertSame( $dry_run, Service_Calls::args_of( 'Search_Replace::run' )[0][0]['dry_run'], 'search-replace' );
+	}
+
 	public function test_update_content_input_errors(): void {
 		$this->assertStringContainsString( 'Nothing to change', self::run_cli( 'update_content', array( '42' ) ) );
 		$this->assertSame( '--terms must be a JSON object.', self::run_cli( 'update_content', array( '42' ), array( 'terms' => 'category=news' ) ) );

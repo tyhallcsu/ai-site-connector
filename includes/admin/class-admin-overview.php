@@ -34,7 +34,7 @@ class AI_Site_Connector_Admin_Overview {
 			<div class="asc-card">
 				<h2><?php esc_html_e( 'Connectivity checks', 'ai-site-connector' ); ?></h2>
 				<table class="asc-kv">
-					<tr><th><?php esc_html_e( 'HTTPS', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::is_https(), __( 'Enabled', 'ai-site-connector' ), __( 'Plain HTTP — not recommended', 'ai-site-connector' ) ) ); ?></td></tr>
+					<tr><th><?php esc_html_e( 'HTTPS', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::is_https(), __( 'Enabled', 'ai-site-connector' ), AI_Site_Connector_Admin_App_Passwords::plain_http_label( AI_Site_Connector_Plugin::require_https() ) ) ); ?></td></tr>
 					<tr><th><?php esc_html_e( 'REST API reachable', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::rest_reachable(), __( 'OK', 'ai-site-connector' ), __( 'Not reachable', 'ai-site-connector' ) ) ); ?></td></tr>
 					<tr><th><?php esc_html_e( 'Application Passwords', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::app_passwords_available(), __( 'Available', 'ai-site-connector' ), __( 'Disabled or unavailable', 'ai-site-connector' ) ) ); ?></td></tr>
 					<tr><th><?php esc_html_e( 'Authenticated as', 'ai-site-connector' ); ?></th><td><?php echo esc_html( $user->user_login ); ?> (<?php echo esc_html( implode( ', ', (array) $user->roles ) ); ?>)</td></tr>
@@ -50,16 +50,62 @@ class AI_Site_Connector_Admin_Overview {
 			<div class="asc-card">
 				<h2><?php esc_html_e( 'Recommended next steps', 'ai-site-connector' ); ?></h2>
 				<ol>
-					<li><?php esc_html_e( 'Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator).', 'ai-site-connector' ); ?></li>
-					<li><?php esc_html_e( 'Open the Credentials tab and generate an Application Password.', 'ai-site-connector' ); ?></li>
-					<li><?php esc_html_e( 'Copy the connection pack into a password manager and hand it to your AI tool.', 'ai-site-connector' ); ?></li>
-					<li><?php esc_html_e( 'Revoke the password from this page when access is no longer needed.', 'ai-site-connector' ); ?></li>
+					<?php foreach ( self::next_steps() as $step ) : ?>
+						<li><?php echo wp_kses_post( self::next_step_html( $step ) ); ?></li>
+					<?php endforeach; ?>
 				</ol>
 			</div>
 
 			<?php self::render_updates_card(); ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Recommended next steps (R15UX-07): each names the tab that holds its
+	 * control and links to it. 'text' holds one %s for the linked 'label'.
+	 *
+	 * @return array<int, array{tab:string, label:string, text:string}>
+	 */
+	public static function next_steps() {
+		$credentials = __( 'Credentials', 'ai-site-connector' );
+		return array(
+			array(
+				'tab'   => 'wizard',
+				'label' => __( 'Setup Wizard', 'ai-site-connector' ),
+				/* translators: %s: link to the Setup Wizard tab. */
+				'text'  => __( 'Use the %s to create a dedicated AI user (recommended role: AI Site Operator).', 'ai-site-connector' ),
+			),
+			array(
+				'tab'   => 'credentials',
+				'label' => $credentials,
+				/* translators: %s: link to the Credentials tab. */
+				'text'  => __( 'Open the %s tab and generate an Application Password.', 'ai-site-connector' ),
+			),
+			array(
+				'tab'   => 'credentials',
+				'label' => $credentials,
+				/* translators: %s: link to the Credentials tab. */
+				'text'  => __( 'Copy the connection pack from the %s tab into a password manager and hand it to your AI tool.', 'ai-site-connector' ),
+			),
+			array(
+				'tab'   => 'credentials',
+				'label' => $credentials,
+				/* translators: %s: link to the Credentials tab. */
+				'text'  => __( 'Revoke the password on the %s tab when access is no longer needed.', 'ai-site-connector' ),
+			),
+		);
+	}
+
+	/**
+	 * One next step as HTML: the escaped sentence with its tab name linked.
+	 *
+	 * @param array{tab:string, label:string, text:string} $step A {@see next_steps()} row.
+	 * @return string
+	 */
+	public static function next_step_html( array $step ) {
+		$link = sprintf( '<a href="%1$s">%2$s</a>', esc_url( AI_Site_Connector_Admin_Page::tab_url( $step['tab'] ) ), esc_html( $step['label'] ) );
+		return sprintf( esc_html( $step['text'] ), $link );
 	}
 
 	private static function render_updates_card() {

@@ -78,9 +78,14 @@ class AI_Site_Connector_Admin_Page {
 	 * Public alias for {@see flash()}. Lets sister classes (Permissions,
 	 * Cache, Export) post a flash message without duplicating the
 	 * transient handling.
+	 *
+	 * @param string $msg   Message.
+	 * @param string $type  Notice type.
+	 * @param array  $extra Extra render data.
+	 * @param int    $ttl   Seconds the flash survives unread (R15UX-02).
 	 */
-	public static function flash_public( $msg, $type = 'success', $extra = array() ) {
-		self::flash( $msg, $type, $extra );
+	public static function flash_public( $msg, $type = 'success', $extra = array(), $ttl = 60 ) {
+		self::flash( $msg, $type, $extra, $ttl );
 	}
 
 	/**
@@ -239,8 +244,10 @@ class AI_Site_Connector_Admin_Page {
 	 * @param string $msg   Message.
 	 * @param string $type  'success', 'warning', 'info' or 'error' (UX-20).
 	 * @param array  $extra Extra render data.
+	 * @param int    $ttl   Seconds the flash survives unread; a download
+	 *                      that does not reload the page needs longer.
 	 */
-	private static function flash( $msg, $type = 'success', $extra = array() ) {
+	private static function flash( $msg, $type = 'success', $extra = array(), $ttl = 60 ) {
 		$data = array(
 			'msg'  => (string) $msg,
 			'type' => (string) $type,
@@ -260,7 +267,7 @@ class AI_Site_Connector_Admin_Page {
 				$data['extra'] = $extra;
 			}
 		}
-		set_transient( self::FLASH_OPTION . '_' . get_current_user_id(), $data, 60 );
+		set_transient( self::FLASH_OPTION . '_' . get_current_user_id(), $data, max( 1, (int) $ttl ) );
 	}
 
 	/**

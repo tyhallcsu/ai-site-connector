@@ -215,7 +215,7 @@ class AI_Site_Connector_Admin_Connection {
 				'label'   => __( 'HTTPS', 'ai-site-connector' ),
 				'ok'      => (bool) $diag['wordpress']['https'],
 				'ok_label'  => __( 'Enabled', 'ai-site-connector' ),
-				'bad_label' => __( 'Plain HTTP — not recommended', 'ai-site-connector' ),
+				'bad_label' => AI_Site_Connector_Admin_App_Passwords::plain_http_label( AI_Site_Connector_Plugin::require_https() ),
 			),
 			array(
 				'label'   => __( 'REST API reachable', 'ai-site-connector' ),

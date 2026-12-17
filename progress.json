@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 9 done, v0.21.0 released",
-  "updated": "2026-12-16 05:15 MST",
-  "state": "Round 9 done: 11 starred items merged (#288-#295). v0.21.0 released (#296, tag v0.21.0 on 1300e66; release-zip run 49793722328; ZIP 581,148 B, wporg 489,398 B; checksums OK; SLSA provenance verified). Remaining proposed items are on the roadmap; Tyler picks round 10.",
+  "headline": "AI Site Connector: round 10 running, v0.21.0 current",
+  "updated": "2026-12-16 18:25 MST",
+  "state": "Round 10 running: 11 starred items in 7 lanes (opus, Codex second-opinion review before each PR). v0.21.0 is the current release; R10-REL (v0.22.0) is queued after the lanes land. Remaining proposed items stay on the roadmap.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -197,6 +197,55 @@
       "what": "Round 9: R5UX-28. Model: sonnet. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
       "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc10-blocks",
+      "what": "Round 10: R5SEC-08. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc10-network",
+      "what": "Round 10: R5SEC-21, R5SEC-22. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc10-listchanged",
+      "what": "Round 10: R5SEC-19. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc10-webhook",
+      "what": "Round 10: R5SEC-11, R5SEC-12. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc10-woo",
+      "what": "Round 10: R5API-19. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc10-cli",
+      "what": "Round 10: R5API-11. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc10-admin",
+      "what": "Round 10: R5UX-07, R5UX-14, R5UX-15. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
       "result": ""
     }
   ],
@@ -726,8 +775,8 @@
       "value": 3,
       "evidence": "tests/integration/test-surface-parity.php:62-67 no_cli: batch_update_content, edit_block, list_blocks, network_sites/site, export_site_manifest/media_manifest/page_content, acf_fields, woocommerce_products; MCP read tools (menus, revisions, comments, users, block parts) have no CLI either",
       "why": "Operators and CI can't script block edits, batch updates or manifests the way agents can, which breaks the REST/MCP/CLI parity promise.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 31,
       "score": 28,
       "star": true,
@@ -742,8 +791,8 @@
       "value": 3,
       "evidence": "tests/multisite/*.php have no read_only/set_disabled/is_disabled cases",
       "why": "Nothing proves that site B's kill switch, read-only mode and tool permissions apply to a password minted on site A. This is the main multisite trust boundary.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 32,
       "score": 28,
       "star": true,
@@ -774,8 +823,8 @@
       "value": 3,
       "evidence": "includes/class-block-edit.php:476-485 (edit_post only) vs includes/mcp/class-mcp-read-tools.php:964-980 (show_in_rest plus route-scope check)",
       "why": "GET /content/blocks/<id> (wp_list_blocks) reads any post type the user can edit (customize_changeset, non-REST private CPTs), while wp_get_blocks refuses them. The two readers that R4-05 meant to align still enforce different rules.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 34,
       "score": 23,
       "star": true,
@@ -822,8 +871,8 @@
       "value": 3,
       "evidence": "includes/class-url-guard.php:128 accepts any port; inspect() checks only scheme and IP",
       "why": "Sideload and webhook fetches can probe arbitrary ports (25, 6379, 9200) on public hosts. A port allowlist is standard SSRF hardening.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 37,
       "score": 23,
       "star": true,
@@ -838,8 +887,8 @@
       "value": 3,
       "evidence": "includes/class-audit-webhook.php:572 always sends X-AISC-Signature (HMAC of body only)",
       "why": "Receivers that check v1 can be fed captured payloads again. Add a setting or constant to send v2 only, and document a deprecation timeline.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 38,
       "score": 23,
       "star": true,
@@ -870,8 +919,8 @@
       "value": 3,
       "evidence": "includes/admin/class-admin-audit.php:97; includes/class-audit-log.php:121-122 returns false and drops $wpdb->last_error; zero error_log() calls in includes/",
       "why": "The operator is sent to a log with no entry; record $wpdb->last_error in the flash or the audit row.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 40,
       "score": 23,
       "star": true,
@@ -934,8 +983,8 @@
       "value": 3,
       "evidence": "assets/admin.js:233-270 (no aria-live, focus move, button disable or AbortController); includes/admin/class-admin-api.php:75-79 result region has no role=status",
       "why": "Screen-reader users get no feedback, and double clicks can fire duplicate write requests.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 44,
       "score": 23,
       "star": true,
@@ -950,8 +999,8 @@
       "value": 3,
       "evidence": "includes/admin/class-admin-docs.php:90-97 links only README, CONNECTION_GUIDE, SECURITY_MODEL and FEATURES; docs/RECOVERY.md and the others exist",
       "why": "Operators who hit a lockout or timeout can't find the doc that answers it from the admin.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 45,
       "score": 23,
       "star": true,
@@ -1094,8 +1143,8 @@
       "value": 2,
       "evidence": "includes/class-integrations.php:236-258 total/max_num_pages from wc_get_products, then rows dropped at :246; docblock :198 mentions after_id which product_args lacks",
       "why": "Pages can come back short while has_more and total include hidden products, which is the same issue API-01 fixed for /posts. Filter in the query and fix the docblock.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 54,
       "score": 17,
       "star": true,
@@ -1292,11 +1341,11 @@
       "value": 2,
       "evidence": "includes/mcp/class-mcp-list-changed.php:45-63 hashes options and caps only",
       "why": "When an admin narrows a password's scopes, the client is never told to re-list and keeps calling tools that are now refused.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 67,
       "score": 17,
-      "star": false
+      "star": true
     },
     {
       "id": "R5SEC-20",
@@ -1322,11 +1371,11 @@
       "value": 2,
       "evidence": "includes/class-network.php:66 get_blogs_of_user(..., true) includes all statuses; row() emits mcp_url for them",
       "why": "Non-super-admins should not get endpoints for sites the network has disabled. Filter on deleted/spam/archived unless sees_all().",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 10,
       "rank": 69,
       "score": 17,
-      "star": false
+      "star": true
     },
     {
       "id": "R5SEC-24",
@@ -6358,7 +6407,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 9,
+  "round": 10,
   "roadmap": [
     {
       "id": "A1",
@@ -7640,20 +7689,20 @@
     {
       "id": "R5API-11",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc10-cli",
       "title": "WP-CLI parity gaps for the round-3 tools",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5SEC-22",
       "area": "Security",
-      "lane": "",
+      "lane": "asc10-network",
       "title": "Multisite tests: cross-site credential obeys target site's switches",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R8-REL",
@@ -7680,11 +7729,11 @@
     {
       "id": "R5SEC-08",
       "area": "Security",
-      "lane": "",
+      "lane": "asc10-blocks",
       "title": "Block outline route lacks post-type allowlist and core scope parity",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5SEC-09",
@@ -7711,20 +7760,20 @@
     {
       "id": "R5SEC-11",
       "area": "Security",
-      "lane": "",
+      "lane": "asc10-webhook",
       "title": "Add a webhook URL port policy (80/443/8080/8443 plus filter)",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5SEC-12",
       "area": "Security",
-      "lane": "",
+      "lane": "asc10-webhook",
       "title": "Option to stop sending the replayable v1 webhook signature",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5SEC-14",
@@ -7740,11 +7789,11 @@
     {
       "id": "R5UX-07",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc10-admin",
       "title": "Prune failure says 'see server error log' but nothing is ever logged",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5UX-08",
@@ -7776,20 +7825,20 @@
     {
       "id": "R5UX-14",
       "area": "Admin UI",
-      "lane": "",
+      "lane": "asc10-admin",
       "title": "API Explorer: response not announced, Try it not disabled while running, no timeout",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5UX-15",
       "area": "Docs",
-      "lane": "",
+      "lane": "asc10-admin",
       "title": "Docs tab omits RECOVERY, HOSTING_LIMITS, ERROR_CODES, WEBHOOKS and COOKBOOK",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5UX-21",
@@ -7870,11 +7919,11 @@
     {
       "id": "R5API-19",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc10-woo",
       "title": "WooCommerce products: totals counted before per-row read filter",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5API-20",
@@ -7993,11 +8042,11 @@
     {
       "id": "R5SEC-19",
       "area": "MCP / API",
-      "lane": "",
+      "lane": "asc10-listchanged",
       "title": "tools.listChanged fingerprint ignores credential scope/expiry/IP edits",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5SEC-20",
@@ -8013,11 +8062,11 @@
     {
       "id": "R5SEC-21",
       "area": "Security",
-      "lane": "",
+      "lane": "asc10-network",
       "title": "Network sites list shows deleted/spam/archived sites to plain members",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 10
     },
     {
       "id": "R5SEC-24",
@@ -8164,6 +8213,15 @@
       "status": "proposed",
       "star": false,
       "round": 8
+    },
+    {
+      "id": "R10-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.22.0",
+      "status": "queued",
+      "star": true,
+      "round": 10
     }
   ],
   "version": "0.21.0"

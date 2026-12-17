@@ -51,6 +51,27 @@ class AI_Site_Connector_Admin_Page {
 		add_action( 'admin_post_ai_site_connector_export_diagnostics', array( __CLASS__, 'handle_export_diagnostics' ) );
 		add_action( 'admin_post_ai_site_connector_save_retention', array( __CLASS__, 'handle_save_retention' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ) );
+		// Lives here, not in the GitHub updater, so the WordPress.org build
+		// (which ships without class-updater.php) has the link too (R5UX-21).
+		add_filter( 'plugin_action_links_' . AI_SITE_CONNECTOR_BASENAME, array( __CLASS__, 'plugin_action_links' ) );
+	}
+
+	/**
+	 * Installed Plugins row action that opens this page (R5UX-21).
+	 *
+	 * @param string[] $links Existing action links.
+	 * @return string[]
+	 */
+	public static function plugin_action_links( $links ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return $links;
+		}
+		$link = sprintf(
+			'<a href="%1$s">%2$s</a>',
+			esc_url( self::tab_url( 'overview' ) ),
+			esc_html__( 'Settings', 'ai-site-connector' )
+		);
+		return array_merge( array( 'settings' => $link ), (array) $links );
 	}
 
 	/**

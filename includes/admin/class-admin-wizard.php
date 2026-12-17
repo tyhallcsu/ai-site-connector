@@ -27,7 +27,7 @@ class AI_Site_Connector_Admin_Wizard {
 		$username = isset( $_POST['ai_username'] ) ? sanitize_user( wp_unslash( $_POST['ai_username'] ), true ) : '';
 		$email    = isset( $_POST['ai_email'] ) ? sanitize_email( wp_unslash( $_POST['ai_email'] ) ) : '';
 		$role     = isset( $_POST['ai_role'] ) ? sanitize_key( wp_unslash( $_POST['ai_role'] ) ) : AI_SITE_CONNECTOR_OPERATOR_ROLE;
-		$display  = isset( $_POST['ai_display'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_display'] ) ) : 'AI Agent';
+		$display  = isset( $_POST['ai_display'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_display'] ) ) : __( 'AI Agent', 'ai-site-connector' );
 		$confirm  = isset( $_POST['ai_admin_confirm'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['ai_admin_confirm'] ) ) ) : '';
 		// R5UX-11: the form gets these back if the submission is refused.
 		// The raw email is kept (sanitize_email() empties an invalid one) so
@@ -101,6 +101,44 @@ class AI_Site_Connector_Admin_Wizard {
 		return $out;
 	}
 
+	/**
+	 * Help text under the Username field (R15UX-03).
+	 *
+	 * "The suggested name is not taken yet" is only true of the fresh
+	 * suggestion. A username kept from a refused submission may be the one
+	 * WordPress just refused as taken, so that case says so and marks the
+	 * field invalid instead.
+	 *
+	 * @param string $username  Value the field is filled with.
+	 * @param string $suggested Fresh free suggestion.
+	 * @return array{invalid: bool, text: string}
+	 */
+	public static function username_help( $username, $suggested ) {
+		$rules = __( 'Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' );
+		if ( (string) $username === (string) $suggested ) {
+			return array(
+				'invalid' => false,
+				'text'    => __( 'Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ),
+			);
+		}
+		if ( username_exists( $username ) ) {
+			return array(
+				'invalid' => true,
+				'text'    => sprintf(
+					/* translators: 1: username that is already taken, 2: a free alternative, 3: allowed characters sentence. */
+					__( 'The username "%1$s" is already taken. Choose another one, for example "%2$s". %3$s', 'ai-site-connector' ),
+					$username,
+					$suggested,
+					$rules
+				),
+			);
+		}
+		return array(
+			'invalid' => false,
+			'text'    => __( 'Must be unique on this site.', 'ai-site-connector' ) . ' ' . $rules,
+		);
+	}
+
 	public static function render_wizard() {
 		$roles         = AI_Site_Connector_User_Manager::allowed_roles();
 		$suggested     = AI_Site_Connector_User_Manager::suggest_username( 'ai-agent' );
@@ -108,7 +146,8 @@ class AI_Site_Connector_Admin_Wizard {
 		// Input of a refused submission, refilled below (R5UX-11).
 		$kept          = self::take_wizard_input();
 		$username      = $kept && '' !== $kept['username'] ? $kept['username'] : $suggested;
-		$display       = $kept ? $kept['display'] : 'AI Agent';
+		$display       = $kept ? $kept['display'] : __( 'AI Agent', 'ai-site-connector' );
+		$username_help = self::username_help( $username, $suggested );
 		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : AI_SITE_CONNECTOR_OPERATOR_ROLE;
 		// The Administrator confirmation row is rendered visible so it works
 		// without JavaScript; assets/admin.js hides it unless Administrator
@@ -123,8 +162,8 @@ class AI_Site_Connector_Admin_Wizard {
 				<table class="form-table">
 					<tr><th><label for="ai_username"><?php esc_html_e( 'Username', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $username ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help" />
-							<p class="description" id="ai_username_help"><?php esc_html_e( 'Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ); ?></p>
+							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $username ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help"<?php echo $username_help['invalid'] ? ' aria-invalid="true"' : ''; ?> />
+							<p class="description" id="ai_username_help"><?php echo esc_html( $username_help['text'] ); ?></p>
 						</td></tr>
 					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>
 						<td>

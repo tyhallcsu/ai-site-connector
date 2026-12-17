@@ -63,6 +63,8 @@ class AI_Site_Connector_Audit_Webhook {
 		'application_password_revoked',
 		'application_password_rotated',
 		'application_password_expired',
+		'application_password_management_refused',
+		'application_password_rotation_refused',
 		'ai_user_admin_refused',
 		'update_started',
 		'update_completed',

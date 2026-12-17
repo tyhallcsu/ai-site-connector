@@ -133,17 +133,17 @@ class AI_Site_Connector_Backup_Manager {
 	public static function create_backup( $src, $version, $copier = null ) {
 		$fs = self::filesystem();
 		if ( ! $fs ) {
-			return self::backup_failed( $version, __( 'WP_Filesystem unavailable.', 'ai-site-connector' ) );
+			return self::backup_failed( $version, __( 'WP_Filesystem unavailable.', 'ai-site-connector' ), 'WP_Filesystem unavailable.' );
 		}
 		$base = self::backup_base_dir();
 		if ( ! $fs->exists( $base ) && ! wp_mkdir_p( $base ) ) {
-			return self::backup_failed( $version, __( 'Could not create the backup directory.', 'ai-site-connector' ) );
+			return self::backup_failed( $version, __( 'Could not create the backup directory.', 'ai-site-connector' ), 'Could not create the backup directory.' );
 		}
 		self::protect_backup_dir();
 
 		$expected = self::file_hashes( $src );
 		if ( empty( $expected ) ) {
-			return self::backup_failed( $version, __( 'The source directory has no readable files.', 'ai-site-connector' ) );
+			return self::backup_failed( $version, __( 'The source directory has no readable files.', 'ai-site-connector' ), 'The source directory has no readable files.' );
 		}
 
 		// OPS-21: on a quota-limited host a copy that runs out of space
@@ -165,13 +165,18 @@ class AI_Site_Connector_Backup_Manager {
 					__( 'Not enough free disk space for a backup (%1$s free, %2$s needed for the backup and the update). The backup was skipped so the update itself has room.', 'ai-site-connector' ),
 					size_format( (int) round( (float) $free ) ),
 					size_format( $bytes * self::SPACE_FACTOR )
+				),
+				sprintf(
+					'Not enough free disk space for a backup (%1$d bytes free, %2$d bytes needed for the backup and the update). The backup was skipped so the update itself has room.',
+					(int) round( (float) $free ),
+					(int) ( $bytes * self::SPACE_FACTOR )
 				)
 			);
 		}
 
 		$staging = trailingslashit( $base ) . '.partial-' . $version . '-' . wp_generate_password( 8, false );
 		if ( ! $fs->mkdir( $staging, FS_CHMOD_DIR ) ) {
-			return self::backup_failed( $version, __( 'Could not create a staging directory.', 'ai-site-connector' ) );
+			return self::backup_failed( $version, __( 'Could not create a staging directory.', 'ai-site-connector' ), 'Could not create a staging directory.' );
 		}
 
 		$copy = call_user_func( $copier ? $copier : 'copy_dir', $src, $staging );
@@ -179,7 +184,8 @@ class AI_Site_Connector_Backup_Manager {
 			$fs->delete( $staging, true );
 			return self::backup_failed(
 				$version,
-				is_wp_error( $copy ) ? $copy->get_error_message() : __( 'The copy does not match the installed files.', 'ai-site-connector' )
+				is_wp_error( $copy ) ? $copy->get_error_message() : __( 'The copy does not match the installed files.', 'ai-site-connector' ),
+				is_wp_error( $copy ) ? sprintf( 'Copy failed (%s).', $copy->get_error_code() ) : 'The copy does not match the installed files.'
 			);
 		}
 
@@ -190,7 +196,7 @@ class AI_Site_Connector_Backup_Manager {
 		);
 		if ( ! $fs->put_contents( trailingslashit( $staging ) . self::MANIFEST, wp_json_encode( $manifest ), FS_CHMOD_FILE ) ) {
 			$fs->delete( $staging, true );
-			return self::backup_failed( $version, __( 'Could not write the backup manifest.', 'ai-site-connector' ) );
+			return self::backup_failed( $version, __( 'Could not write the backup manifest.', 'ai-site-connector' ), 'Could not write the backup manifest.' );
 		}
 
 		$dest = trailingslashit( $base ) . $version;
@@ -199,7 +205,7 @@ class AI_Site_Connector_Backup_Manager {
 		}
 		if ( ! $fs->move( $staging, $dest ) ) {
 			$fs->delete( $staging, true );
-			return self::backup_failed( $version, __( 'Could not move the verified backup into place.', 'ai-site-connector' ) );
+			return self::backup_failed( $version, __( 'Could not move the verified backup into place.', 'ai-site-connector' ), 'Could not move the verified backup into place.' );
 		}
 
 		AI_Site_Connector_Audit_Log::record(
@@ -498,7 +504,11 @@ class AI_Site_Connector_Backup_Manager {
 
 		if ( is_link( $dest ) ) {
 			// Renaming and deleting would act on the link target (often a developer checkout).
-			return self::rollback_failed( $to_version, __( 'The plugin directory is a symbolic link; rollback refused so the link target is never modified. Change versions with your deployment tool instead.', 'ai-site-connector' ) );
+			return self::rollback_failed(
+				$to_version,
+				__( 'The plugin directory is a symbolic link; rollback refused so the link target is never modified. Change versions with your deployment tool instead.', 'ai-site-connector' ),
+				'The plugin directory is a symbolic link; rollback refused so the link target is never modified. Change versions with your deployment tool instead.'
+			);
 		}
 
 		$valid = self::validate_backup( $src, $to_version );
@@ -510,6 +520,11 @@ class AI_Site_Connector_Backup_Manager {
 					__( 'Rollback to v%1$s refused: %2$s The installed plugin was not changed.', 'ai-site-connector' ),
 					$to_version,
 					$valid->get_error_message()
+				),
+				sprintf(
+					'Rollback to v%1$s refused (%2$s). The installed plugin was not changed.',
+					$to_version,
+					$valid->get_error_code()
 				)
 			);
 		}
@@ -526,7 +541,11 @@ class AI_Site_Connector_Backup_Manager {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$fs = self::filesystem();
 		if ( ! $fs ) {
-			return self::rollback_failed( $to_version, __( 'Filesystem unavailable; rollback aborted. The installed plugin was not changed.', 'ai-site-connector' ) );
+			return self::rollback_failed(
+				$to_version,
+				__( 'Filesystem unavailable; rollback aborted. The installed plugin was not changed.', 'ai-site-connector' ),
+				'Filesystem unavailable; rollback aborted. The installed plugin was not changed.'
+			);
 		}
 
 		// 1. A verified copy of the version we roll away from, so the operator can re-apply it.
@@ -541,6 +560,11 @@ class AI_Site_Connector_Backup_Manager {
 						__( 'Could not save a verified copy of v%1$s (%2$s); rollback aborted. The installed plugin was not changed.', 'ai-site-connector' ),
 						$from,
 						$saved->get_error_message()
+					),
+					sprintf(
+						'Could not save a verified copy of v%1$s (%2$s); rollback aborted. The installed plugin was not changed.',
+						$from,
+						$saved->get_error_code()
 					)
 				);
 			}
@@ -555,6 +579,7 @@ class AI_Site_Connector_Backup_Manager {
 		$copy     = $fs->mkdir( $staged, FS_CHMOD_DIR ) ? call_user_func( $copier, $src, $staged ) : new WP_Error( 'mkdir_failed', __( 'Could not create a staging directory.', 'ai-site-connector' ) );
 		if ( is_wp_error( $copy ) || self::file_hashes( $staged ) !== $expected ) {
 			$fs->delete( $staged, true );
+			$reason = is_wp_error( $copy ) ? $copy->get_error_code() : 'the staged copy does not match the backup';
 			return self::rollback_failed(
 				$to_version,
 				sprintf(
@@ -562,6 +587,11 @@ class AI_Site_Connector_Backup_Manager {
 					__( 'Could not stage v%1$s (%2$s); rollback aborted. The installed plugin was not changed.', 'ai-site-connector' ),
 					$to_version,
 					is_wp_error( $copy ) ? $copy->get_error_message() : __( 'the staged copy does not match the backup', 'ai-site-connector' )
+				),
+				sprintf(
+					'Could not stage v%1$s (%2$s); rollback aborted. The installed plugin was not changed.',
+					$to_version,
+					$reason
 				)
 			);
 		}
@@ -588,11 +618,16 @@ class AI_Site_Connector_Backup_Manager {
 				/* translators: 1: path of the original plugin copy, 2: plugin directory. */
 				$restore = __( 'Rollback aborted, and the original plugin could not be moved back automatically. Move %1$s to %2$s to restore it.', 'ai-site-connector' );
 				// The admin sees absolute paths to recover by hand; the audit
-				// row (forwarded to webhooks) gets content-relative ones (OPS-22).
+				// row (forwarded to webhooks) gets content-relative ones (OPS-22)
+				// in English (R15-02).
 				return self::rollback_failed(
 					$to_version,
 					sprintf( $restore, $retired, $dest ),
-					sprintf( $restore, self::display_path( $retired ), self::display_path( $dest ) )
+					sprintf(
+						'Rollback aborted, and the original plugin could not be moved back automatically. Move %1$s to %2$s to restore it.',
+						self::display_path( $retired ),
+						self::display_path( $dest )
+					)
 				);
 			}
 			AI_Site_Connector_Plugin::restore_activation( $activation, true );
@@ -602,7 +637,8 @@ class AI_Site_Connector_Backup_Manager {
 					/* translators: %s: current version. */
 					__( 'Could not swap the plugin directories; rollback aborted and v%s left in place.', 'ai-site-connector' ),
 					$from
-				)
+				),
+				sprintf( 'Could not swap the plugin directories; rollback aborted and v%s left in place.', $from )
 			);
 		}
 		$fs->delete( $retired, true );
@@ -652,26 +688,34 @@ class AI_Site_Connector_Backup_Manager {
 		return $wp_filesystem ? $wp_filesystem : null;
 	}
 
-	private static function backup_failed( $version, $reason ) {
+	/**
+	 * @param string $version    Version being backed up.
+	 * @param string $reason     Translated reason returned to the caller.
+	 * @param string $log_reason English reason for the audit row (R15-02).
+	 */
+	private static function backup_failed( $version, $reason, $log_reason ) {
 		AI_Site_Connector_Audit_Log::record(
 			'update_backup_failed',
 			array( 'message' => sprintf(
 				'Pre-update backup failed for v%1$s: %2$s',
 				$version,
-				$reason
+				$log_reason
 			) )
 		);
 		return new WP_Error( 'backup_failed', (string) $reason );
 	}
 
 	/**
-	 * @param string      $to_version  Target version.
-	 * @param string      $message     Message returned to the caller.
-	 * @param string|null $log_message Audit-log message when it must differ
-	 *                                 (no absolute paths); defaults to $message.
+	 * Audit rows store English (R14QA-02, R15-02): the caller passes the
+	 * translated message for the admin and an English one, without absolute
+	 * paths (OPS-22), for the log and webhooks.
+	 *
+	 * @param string $to_version  Target version.
+	 * @param string $message     Translated message returned to the caller.
+	 * @param string $log_message English audit-log message.
 	 */
-	private static function rollback_failed( $to_version, $message, $log_message = null ) {
-		AI_Site_Connector_Audit_Log::record( 'update_rollback_failed', array( 'message' => (string) ( null === $log_message ? $message : $log_message ) ) );
+	private static function rollback_failed( $to_version, $message, $log_message ) {
+		AI_Site_Connector_Audit_Log::record( 'update_rollback_failed', array( 'message' => (string) $log_message ) );
 		return new WP_Error( 'rollback_failed', (string) $message );
 	}
 

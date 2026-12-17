@@ -733,13 +733,14 @@ class AI_Site_Connector_Updater {
 	 * @return WP_Error
 	 */
 	private static function checksum_failed( WP_Error $error ) {
+		// The error message is translated for the admin; the audit row keeps
+		// the stable error code so it stays English (R15-02).
 		AI_Site_Connector_Audit_Log::record(
 			'update_checksum_failed',
 			array(
 				'message' => sprintf(
-					'Update package refused (%1$s): %2$s',
-					$error->get_error_code(),
-					$error->get_error_message()
+					'Update package refused (%s). The update was stopped and nothing was installed.',
+					$error->get_error_code()
 				),
 			)
 		);
@@ -850,9 +851,9 @@ class AI_Site_Connector_Updater {
 		}
 
 		$incompatible = self::incompatibility( $remote );
-		if ( '' !== $incompatible ) {
-			AI_Site_Connector_Audit_Log::record( 'update_failed', array( 'message' => $incompatible ) );
-			self::flash( $incompatible, 'error' );
+		if ( null !== $incompatible ) {
+			AI_Site_Connector_Audit_Log::record( 'update_failed', array( 'message' => $incompatible['log'] ) );
+			self::flash( $incompatible['message'], 'error' );
 			self::redirect_back();
 		}
 
@@ -1361,32 +1362,39 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
-	 * Why the cached release cannot run on this site, or '' when it can.
+	 * Why the cached release cannot run on this site, or null when it can.
+	 *
+	 * 'message' is translated for the admin notice; 'log' is the same text
+	 * in English for the audit row and webhooks (R15-02).
 	 *
 	 * @param array $remote Cached release.
-	 * @return string
+	 * @return array{message:string, log:string}|null
 	 */
 	private static function incompatibility( array $remote ) {
 		if ( ! empty( $remote['requires_php'] ) && version_compare( PHP_VERSION, $remote['requires_php'], '<' ) ) {
-			return sprintf(
-				/* translators: 1: new version, 2: required PHP version, 3: running PHP version. */
-				__( 'AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed.', 'ai-site-connector' ),
-				$remote['version'],
-				$remote['requires_php'],
-				PHP_VERSION
+			$args = array( $remote['version'], $remote['requires_php'], PHP_VERSION );
+			return array(
+				'message' => vsprintf(
+					/* translators: 1: new version, 2: required PHP version, 3: running PHP version. */
+					__( 'AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed.', 'ai-site-connector' ),
+					$args
+				),
+				'log'     => vsprintf( 'AI Site Connector %1$s requires PHP %2$s; this site runs PHP %3$s. The update was not installed.', $args ),
 			);
 		}
 		$wp_version = get_bloginfo( 'version' );
 		if ( ! empty( $remote['requires'] ) && version_compare( $wp_version, $remote['requires'], '<' ) ) {
-			return sprintf(
-				/* translators: 1: new version, 2: required WordPress version, 3: running WordPress version. */
-				__( 'AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed.', 'ai-site-connector' ),
-				$remote['version'],
-				$remote['requires'],
-				$wp_version
+			$args = array( $remote['version'], $remote['requires'], $wp_version );
+			return array(
+				'message' => vsprintf(
+					/* translators: 1: new version, 2: required WordPress version, 3: running WordPress version. */
+					__( 'AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed.', 'ai-site-connector' ),
+					$args
+				),
+				'log'     => vsprintf( 'AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed.', $args ),
 			);
 		}
-		return '';
+		return null;
 	}
 
 	/**

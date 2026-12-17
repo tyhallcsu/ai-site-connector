@@ -25,6 +25,17 @@ asc_it(
 );
 
 asc_it(
+	'admin ux: explorer Try it controls render hidden until admin.js runs (R15UX-04)',
+	function () {
+		$html = asc_it_render_admin_tab( 'api' );
+		$rows = preg_match_all( '#<td class="asc-try-cell">\s*<span class="asc-try-controls" data-asc-js-only hidden>.*?class="button button-secondary asc-try-it".*?</span>\s*</td>#s', $html );
+		asc_assert( $rows > 0 && substr_count( $html, 'asc-try-it"' ) === $rows, 'a Try it button sits outside the hidden JS-only wrapper' );
+		asc_assert( 1 === preg_match( '#<div class="asc-try-fields" data-asc-js-only hidden>\s*<p>\s*<label for="asc-try-query">.*?id="asc-try-body".*?</div>#s', $html ), 'query/body fields are not in a hidden JS-only wrapper' );
+		asc_assert( 1 === preg_match( '#<noscript>\s*<p class="description asc-try-noscript">#', $html ), 'no noscript note' );
+	}
+);
+
+asc_it(
 	'admin ux: wizard success lands on Credentials with the new user selected (UX-16)',
 	function () {
 		$user = asc_it_user( 'editor' );

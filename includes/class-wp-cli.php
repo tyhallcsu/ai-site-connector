@@ -1538,7 +1538,7 @@ class AI_Site_Connector_CLI {
 			isset( $args[0] ) ? (int) $args[0] : 0,
 			$changes,
 			array(
-				'dry_run'               => empty( $assoc['apply'] ),
+				'dry_run'               => ! self::flag_true( $assoc, 'apply' ),
 				'expected_modified_gmt' => isset( $assoc['expected-modified-gmt'] ) ? (string) $assoc['expected-modified-gmt'] : '',
 				'text_diff'             => ! empty( $assoc['text-diff'] ),
 			)
@@ -1586,7 +1586,7 @@ class AI_Site_Connector_CLI {
 				'target'      => isset( $args[1] ) ? (string) $args[1] : '',
 				'status_code' => isset( $assoc['status-code'] ) ? (int) $assoc['status-code'] : 301,
 				'plugin'      => isset( $assoc['plugin'] ) ? (string) $assoc['plugin'] : '',
-				'dry_run'     => empty( $assoc['apply'] ),
+				'dry_run'     => ! self::flag_true( $assoc, 'apply' ),
 			)
 		);
 		self::print_content_result( $result, $format, $assoc );
@@ -1623,7 +1623,7 @@ class AI_Site_Connector_CLI {
 			array(
 				'id'      => isset( $args[0] ) ? (int) $args[0] : 0,
 				'plugin'  => isset( $assoc['plugin'] ) ? (string) $assoc['plugin'] : '',
-				'dry_run' => empty( $assoc['apply'] ),
+				'dry_run' => ! self::flag_true( $assoc, 'apply' ),
 			)
 		);
 		self::print_content_result( $result, $format, $assoc );
@@ -1696,7 +1696,7 @@ class AI_Site_Connector_CLI {
 		$result = AI_Site_Connector_Media::update_metadata(
 			array(
 				'items'   => $items,
-				'dry_run' => empty( $assoc['apply'] ),
+				'dry_run' => ! self::flag_true( $assoc, 'apply' ),
 			)
 		);
 		self::print_content_result( $result, $format, $assoc );
@@ -1729,7 +1729,7 @@ class AI_Site_Connector_CLI {
 	public function rollback_content( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
-		$result = AI_Site_Connector_Content_Update::rollback( (int) $args[0], (string) $args[1], empty( $assoc['apply'] ) );
+		$result = AI_Site_Connector_Content_Update::rollback( (int) $args[0], (string) $args[1], ! self::flag_true( $assoc, 'apply' ) );
 		self::print_content_result( $result, $format, $assoc );
 	}
 
@@ -1766,7 +1766,7 @@ class AI_Site_Connector_CLI {
 		$result = AI_Site_Connector_Content_Trash::run(
 			isset( $args[0] ) ? (int) $args[0] : 0,
 			empty( $assoc['restore'] ) ? 'trash' : 'restore',
-			empty( $assoc['apply'] )
+			! self::flag_true( $assoc, 'apply' )
 		);
 		self::print_content_result( $result, $format, $assoc );
 	}
@@ -1836,7 +1836,7 @@ class AI_Site_Connector_CLI {
 				'limit'          => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
 				'after_id'       => isset( $assoc['after-id'] ) ? (int) $assoc['after-id'] : 0,
 				'plan_token'     => isset( $assoc['plan-token'] ) ? (string) $assoc['plan-token'] : '',
-				'dry_run'        => empty( $assoc['apply'] ),
+				'dry_run'        => ! self::flag_true( $assoc, 'apply' ),
 				'text_diff'      => ! empty( $assoc['text-diff'] ),
 			)
 		);

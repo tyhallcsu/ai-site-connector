@@ -118,9 +118,10 @@ class LocalTimesR14UX05Test extends TestCase {
 	}
 
 	public function test_access_preview_expiry_and_creation_use_site_time(): void {
-		$details = $this->credential_details( self::EXPIRES + 30 * DAY_IN_SECONDS );
+		// 2100-01-01 00:00 UTC: far enough ahead to stay in the future.
+		$details = $this->credential_details( 4102444800 );
 		$this->assertSame( '"Claude", created November 17, 2026.', $details['Application Password'] );
-		$this->assertSame( 'Valid until January 16, 2027 5:00 pm (America/Denver).', $details['Expiry'] );
+		$this->assertSame( 'Valid until December 31, 2099 5:00 pm (America/Denver).', $details['Expiry'] );
 	}
 
 	public function test_access_preview_expired_password_uses_site_time(): void {

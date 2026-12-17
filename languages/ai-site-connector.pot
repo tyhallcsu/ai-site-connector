@@ -2339,11 +2339,6 @@ msgstr ""
 msgid "MCP requires authentication (Basic Auth with an Application Password)."
 msgstr ""
 
-#. translators: 1: JSON-RPC method, 2: error id.
-#, php-format
-msgid "MCP request %1$s failed (error id %2$s)."
-msgstr ""
-
 msgid "A \"url\" parameter is required."
 msgstr ""
 

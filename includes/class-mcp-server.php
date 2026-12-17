@@ -578,8 +578,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 		$args = array(
 			'message' => sprintf(
-				/* translators: 1: JSON-RPC method, 2: error id. */
-				__( 'MCP request %1$s failed (error id %2$s).', 'ai-site-connector' ),
+				'MCP request %1$s failed (error id %2$s).',
 				$method,
 				$error_id
 			),

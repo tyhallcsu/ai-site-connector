@@ -416,6 +416,35 @@ class AI_Site_Connector_API_Explorer {
 		return $out;
 	}
 
+	/**
+	 * Decode the Try it JSON body (R14UX-01).
+	 *
+	 * GET requests never carry a body, and an empty body means none. Any
+	 * other body must be a JSON object: malformed JSON, a bare value or a
+	 * list is refused instead of being silently dropped.
+	 *
+	 * @param mixed  $body   Raw body text from the request.
+	 * @param string $method Upper-case HTTP method.
+	 * @return array<string|int, mixed>|null|WP_Error Body params, null for no body, or an error.
+	 */
+	public static function decode_body( $body, $method ) {
+		if ( 'GET' === $method ) {
+			return null;
+		}
+		$body = is_string( $body ) ? trim( $body ) : '';
+		if ( '' === $body ) {
+			return null;
+		}
+		$object = json_decode( $body );
+		if ( ! is_object( $object ) ) {
+			return new WP_Error(
+				'asc_explorer_invalid_body',
+				__( 'The JSON body is not a valid JSON object, so nothing was sent. Fix the body, for example remove a trailing comma or quote the keys, or clear it to send no body.', 'ai-site-connector' )
+			);
+		}
+		return (array) json_decode( $body, true );
+	}
+
 	public static function handle_ajax() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'ai-site-connector' ) ), 403 );
@@ -464,17 +493,21 @@ class AI_Site_Connector_API_Explorer {
 			wp_send_json_error( array( 'message' => $check->get_error_message(), 'code' => $check->get_error_code() ), 400 );
 		}
 
+		// R14UX-01: a body that is not a JSON object is refused rather than
+		// dropped, so a typo never turns into a write with no arguments.
+		$decoded = self::decode_body( $body, $method );
+		if ( is_wp_error( $decoded ) ) {
+			wp_send_json_error( array( 'message' => $decoded->get_error_message(), 'code' => $decoded->get_error_code() ), 400 );
+		}
+
 		$request = new WP_REST_Request( $method, $route );
 		if ( $query ) {
 			$request->set_query_params( $query );
 		}
-		if ( '' !== $body && 'GET' !== $method ) {
-			$decoded = json_decode( $body, true );
-			if ( is_array( $decoded ) ) {
-				$request->set_body_params( $decoded );
-				$request->set_header( 'Content-Type', 'application/json' );
-				$request->set_body( wp_json_encode( $decoded ) );
-			}
+		if ( null !== $decoded ) {
+			$request->set_body_params( $decoded );
+			$request->set_header( 'Content-Type', 'application/json' );
+			$request->set_body( wp_json_encode( $decoded ) );
 		}
 
 		$response = rest_do_request( $request );

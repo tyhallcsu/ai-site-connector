@@ -90,6 +90,36 @@ class AI_Site_Connector_Audit_Digest {
 		self::send_digest( $window, false );
 	}
 
+	/**
+	 * Split a comma-separated recipient list into valid addresses and the
+	 * entries that are not (R5UX-12), so the save handler can name the
+	 * rejected ones instead of dropping them silently. Blank entries
+	 * (a trailing comma) are ignored, not rejected.
+	 *
+	 * @param string $raw Comma-separated list, already text-sanitized.
+	 * @return array{valid: string[], rejected: string[]}
+	 */
+	public static function parse_recipients( $raw ) {
+		$valid    = array();
+		$rejected = array();
+		foreach ( explode( ',', (string) $raw ) as $entry ) {
+			$entry = trim( $entry );
+			if ( '' === $entry ) {
+				continue;
+			}
+			$email = sanitize_email( $entry );
+			if ( '' !== $email && is_email( $email ) ) {
+				$valid[] = $email;
+			} else {
+				$rejected[] = $entry;
+			}
+		}
+		return array(
+			'valid'    => $valid,
+			'rejected' => $rejected,
+		);
+	}
+
 	public static function handle_save_settings() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -101,14 +131,8 @@ class AI_Site_Connector_Audit_Digest {
 		update_option( self::CADENCE_OPTION, $cadence );
 
 		$recipients_raw = isset( $_POST['digest_recipients'] ) ? sanitize_text_field( wp_unslash( $_POST['digest_recipients'] ) ) : '';
-		// Re-sanitize each email defensively.
-		$cleaned = array();
-		foreach ( explode( ',', $recipients_raw ) as $email ) {
-			$email = sanitize_email( trim( $email ) );
-			if ( '' !== $email && is_email( $email ) ) {
-				$cleaned[] = $email;
-			}
-		}
+		$parsed         = self::parse_recipients( $recipients_raw );
+		$cleaned        = $parsed['valid'];
 		update_option( self::RECIPIENTS_OPTION, implode( ', ', $cleaned ) );
 
 		// Re-schedule based on new cadence.
@@ -127,7 +151,19 @@ class AI_Site_Connector_Audit_Digest {
 			)
 		);
 
-		AI_Site_Connector_Admin_Page::flash_public( __( 'Audit digest settings saved.', 'ai-site-connector' ), 'success' );
+		if ( $parsed['rejected'] ) {
+			// R5UX-12: a typo must not leave the operator believing the digest goes out.
+			AI_Site_Connector_Admin_Page::flash_public(
+				sprintf(
+					/* translators: %s: comma-separated list of rejected recipient entries. */
+					__( 'Audit digest settings saved, but these recipients are not valid email addresses and were not saved: %s', 'ai-site-connector' ),
+					implode( ', ', $parsed['rejected'] )
+				),
+				'warning'
+			);
+		} else {
+			AI_Site_Connector_Admin_Page::flash_public( __( 'Audit digest settings saved.', 'ai-site-connector' ), 'success' );
+		}
 		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}

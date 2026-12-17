@@ -513,3 +513,32 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'webhook: the v2-only setting saves from the form and drops the v1 signature header (R5SEC-12)',
+	function () {
+		asc_it_with_webhook(
+			array( AI_Site_Connector_Audit_Webhook::V2_ONLY_OPTION => '0' ),
+			function ( $http ) {
+				$save = array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' );
+				$form = array(
+					'webhook_url'    => 'https://webhook.example.org/hook',
+					'webhook_format' => 'generic',
+					'webhook_events' => array( 'webhook_it_event' ),
+				);
+				asc_it_webhook_admin_post( $save, $form + array( 'webhook_v2_only' => '1' ) );
+				asc_assert_same( '1', get_option( AI_Site_Connector_Audit_Webhook::V2_ONLY_OPTION ), 'v2-only not stored' );
+
+				asc_it_webhook_row();
+				AI_Site_Connector_Audit_Webhook::drain_queue();
+				asc_assert_same( 1, count( $http->requests ), 'row not delivered' );
+				$headers = $http->requests[0][1]['headers'];
+				asc_assert( ! isset( $headers['X-AISC-Signature'] ), 'v1 signature still sent' );
+				asc_assert( isset( $headers['X-AISC-Signature-V2'] ), 'v2 signature missing' );
+
+				asc_it_webhook_admin_post( $save, $form );
+				asc_assert_same( '0', get_option( AI_Site_Connector_Audit_Webhook::V2_ONLY_OPTION ), 'unticking v2-only not stored' );
+			}
+		);
+	}
+);

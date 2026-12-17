@@ -64,6 +64,24 @@ try {
 	$asc_ns_hidden = AI_Site_Connector_Network::site( $asc_ns_main );
 	$asc_ns_check( is_wp_error( $asc_ns_hidden ) && 'asc_site_not_found' === $asc_ns_hidden->get_error_code(), 'member: another site answers not found' );
 	$asc_ns_check( ! is_wp_error( AI_Site_Connector_Network::site( $asc_ns_second ) ), 'member: own site found' );
+
+	// R5SEC-21: once the network flags their site, a member gets no
+	// endpoints for it; a super admin still sees it with the flag.
+	foreach ( array( 'archived', 'spam', 'deleted' ) as $asc_ns_flag ) {
+		update_blog_status( $asc_ns_second, $asc_ns_flag, 1 );
+		try {
+			$asc_ns_off = AI_Site_Connector_Network::sites( array() );
+			$asc_ns_check( array() === $asc_ns_off['items'] && 0 === $asc_ns_off['total'], 'member: ' . $asc_ns_flag . ' site not listed' );
+			$asc_ns_gone = AI_Site_Connector_Network::site( $asc_ns_second );
+			$asc_ns_check( is_wp_error( $asc_ns_gone ) && 'asc_site_not_found' === $asc_ns_gone->get_error_code(), 'member: ' . $asc_ns_flag . ' site answers not found' );
+			wp_set_current_user( $asc_ns_super );
+			$asc_ns_seen = AI_Site_Connector_Network::site( $asc_ns_second );
+			$asc_ns_check( is_array( $asc_ns_seen ) && true === $asc_ns_seen['status'][ $asc_ns_flag ], 'super admin: ' . $asc_ns_flag . ' site still visible with its flag' );
+		} finally {
+			update_blog_status( $asc_ns_second, $asc_ns_flag, 0 );
+			wp_set_current_user( $asc_ns_member );
+		}
+	}
 } finally {
 	wp_set_current_user( $asc_ns_prev );
 	require_once ABSPATH . 'wp-admin/includes/ms.php';
@@ -71,3 +89,6 @@ try {
 }
 
 WP_CLI::success( 'Network sites tools list reachable sites and their endpoints.' );
+
+// R5SEC-22 lives in its own file; the CI job runs it from here.
+require __DIR__ . '/cross-site-switches.php';

@@ -86,6 +86,25 @@ class AI_Site_Connector_Admin_Audit {
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'audit' );
 	}
 
+	/**
+	 * Flash text for a failed prune (R5UX-07): the database error itself,
+	 * which prune() also writes to the PHP error log.
+	 *
+	 * @param string $db_error Database error from the failed prune; '' when unknown.
+	 * @return string
+	 */
+	public static function prune_failure_message( $db_error ) {
+		$db_error = trim( (string) $db_error );
+		if ( '' === $db_error ) {
+			return __( 'Audit log prune failed. The database gave no reason; the PHP error log has an entry.', 'ai-site-connector' );
+		}
+		return sprintf(
+			/* translators: %s: database error message. */
+			__( 'Audit log prune failed: %s (also written to the PHP error log).', 'ai-site-connector' ),
+			$db_error
+		);
+	}
+
 	public static function handle_prune_log() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -94,7 +113,7 @@ class AI_Site_Connector_Admin_Audit {
 
 		$deleted = AI_Site_Connector_Audit_Log::prune();
 		if ( false === $deleted ) {
-			AI_Site_Connector_Admin_Page::flash_public( __( 'Audit log prune failed. See server error log for details.', 'ai-site-connector' ), 'error' );
+			AI_Site_Connector_Admin_Page::flash_public( self::prune_failure_message( AI_Site_Connector_Audit_Log::last_prune_error() ), 'error' );
 		} else {
 			AI_Site_Connector_Admin_Page::flash_public(
 				sprintf(

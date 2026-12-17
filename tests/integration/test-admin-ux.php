@@ -420,7 +420,8 @@ asc_it(
 		asc_assert_same( array( 'per_page' => '1', 'search' => 'asc-r5ux24' ), $seen, 'query arguments not forwarded, or a reserved key leaked' );
 		$rows = AI_Site_Connector_Audit_Log::recent( 1, array( 'action' => 'api_explorer_used' ) );
 		asc_assert( ! empty( $rows ), 'no audit row for the explorer request' );
-		asc_assert( false !== strpos( (string) $rows[0]->message, '/wp/v2/posts?per_page&search' ), 'audit row does not name the query arguments' );
+		asc_assert( false !== strpos( (string) $rows[0]->message, 'GET /wp/v2/posts with query arguments per_page, search ' ), 'audit row does not name the query arguments' );
+		asc_assert( false === strpos( (string) $rows[0]->message, '&amp;' ), 'audit row stores an HTML entity' );
 		asc_assert( false === strpos( (string) $rows[0]->message, 'asc-r5ux24' ), 'audit row records a query value' );
 	}
 );

@@ -481,17 +481,28 @@ class AI_Site_Connector_API_Explorer {
 		$status   = method_exists( $response, 'get_status' ) ? (int) $response->get_status() : 200;
 		$data     = method_exists( $response, 'get_data' ) ? $response->get_data() : null;
 
-		AI_Site_Connector_Audit_Log::record(
-			'api_explorer_used',
-			array( 'message' => sprintf(
+		if ( $query ) {
+			// Argument names only: values can hold passwords or signed URLs.
+			// Names are comma-joined: record() runs wp_kses_post(), which would
+			// store a bare "&" as "&amp;" in the row and in every export.
+			$message = sprintf(
+				/* translators: 1: method, 2: route, 3: comma-separated query argument names, 4: status code. */
+				__( 'API explorer dispatched %1$s %2$s with query arguments %3$s — HTTP %4$d.', 'ai-site-connector' ),
+				$method,
+				$route,
+				implode( ', ', array_keys( $query ) ),
+				$status
+			);
+		} else {
+			$message = sprintf(
 				/* translators: 1: method, 2: route, 3: status code. */
 				__( 'API explorer dispatched %1$s %2$s — HTTP %3$d.', 'ai-site-connector' ),
 				$method,
-				// Argument names only: values can hold passwords or signed URLs.
-				$query ? $route . '?' . implode( '&', array_keys( $query ) ) : $route,
+				$route,
 				$status
-			) )
-		);
+			);
+		}
+		AI_Site_Connector_Audit_Log::record( 'api_explorer_used', array( 'message' => $message ) );
 
 		wp_send_json_success(
 			array(

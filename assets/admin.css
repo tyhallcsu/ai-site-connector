@@ -82,6 +82,8 @@
 .ai-site-connector-wrap .asc-admin-warn-row[hidden] { display: none; }
 .ai-site-connector-wrap .asc-danger-label { color: #d63638; font-weight: 600; }
 .ai-site-connector-wrap .asc-admin-warn-notice { margin: 0 0 8px; }
+/* R5UX-22: decorative icon after links that open in a new tab. */
+.ai-site-connector-wrap .asc-external-icon { width: 16px; height: 16px; font-size: 16px; vertical-align: text-bottom; text-decoration: none; }
 .ai-site-connector-wrap .asc-scope-option { display: block; margin: 2px 0; }
 .ai-site-connector-wrap .asc-scope-preset-details { margin: 0 0 6px 24px; }
 .ai-site-connector-wrap .asc-scope-preset-list { margin: 4px 0 0; }

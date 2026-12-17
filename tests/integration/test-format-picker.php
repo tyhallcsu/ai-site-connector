@@ -90,8 +90,8 @@ asc_it(
 					asc_assert( false !== strpos( $audit, '>[xx]' . $label . '</option>' ), "webhook format {$label} untranslated" );
 				}
 				$docs = asc_it_render_admin_tab( 'docs' );
-				asc_assert( false !== strpos( $docs, 'rel="noopener">[xx]README</a>' ), 'Docs link labels untranslated' );
-				asc_assert( false !== strpos( $docs, 'rel="noopener">[xx]Security model</a>' ), 'Docs link labels untranslated' );
+				asc_assert( false !== strpos( $docs, 'rel="noopener noreferrer">[xx]README<span class="screen-reader-text"> [xx](opens in a new tab)</span>' ), 'Docs link labels untranslated' );
+				asc_assert( false !== strpos( $docs, 'rel="noopener noreferrer">[xx]Security model<span class="screen-reader-text"> [xx](opens in a new tab)</span>' ), 'Docs link labels untranslated' );
 				foreach ( AI_Site_Connector_Admin_Page::script_strings() as $key => $value ) {
 					asc_assert( 0 === strpos( $value, '[xx]' ), "JS string {$key} untranslated" );
 				}

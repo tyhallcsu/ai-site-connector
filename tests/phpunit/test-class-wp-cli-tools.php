@@ -163,6 +163,21 @@ class CliToolCommandsTest extends TestCase {
 		$this->assertSame( 'TEST_FAKE_PLAN', self::$requests[1]->body_params['plan_token'] );
 	}
 
+	public function test_batch_update_exits_non_zero_when_blocked_or_rolled_back(): void {
+		$file = __DIR__ . '/fixtures/cli-batch-items.json';
+		foreach ( array( 'invalid_items', 'failed_rolled_back', 'failed_rollback_incomplete' ) as $i => $reason ) {
+			self::$responses[] = new \WP_REST_Response( array( 'applied' => false, 'reason' => $reason, 'items' => array( array( 'post_id' => 12 ) ) ), 200 );
+			$this->assertSame( 'Not applied (reason: ' . $reason . '). See the items above.', self::run_cli( 'batch_update_content', array(), array( 'items-file' => $file, 'plan-token' => 'TEST_FAKE_PLAN', 'apply' => true ) ), $reason );
+			$this->assertSame( $reason, Cli_Double::$printed[ $i ]['value']['reason'], 'result printed before exiting' );
+		}
+		self::$responses[] = new \WP_REST_Response( array( 'applied' => false, 'reason' => 'invalid_items', 'items' => array() ), 200 );
+		$this->assertSame( 'halt', self::run_cli( 'batch_update_content', array(), array( 'items-file' => $file, 'format' => 'json' ) ) );
+		foreach ( array( 'dry_run', 'ok', 'no_op' ) as $reason ) {
+			self::$responses[] = new \WP_REST_Response( array( 'applied' => 'ok' === $reason, 'reason' => $reason ), 200 );
+			$this->assertNull( self::run_cli( 'batch_update_content', array(), array( 'items-file' => $file ) ), $reason );
+		}
+	}
+
 	public function test_batch_update_refuses_a_missing_or_unreadable_items_file(): void {
 		$this->assertStringContainsString( '--items-file is required', self::run_cli( 'batch_update_content' ) );
 		$this->assertStringContainsString( 'Cannot read --items-file', self::run_cli( 'batch_update_content', array(), array( 'items-file' => __DIR__ . '/fixtures/does-not-exist.json' ) ) );

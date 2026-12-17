@@ -32,7 +32,9 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * plan_token when all items are valid. --apply writes, and needs that
 	 * --plan-token and the write_content tool permission (update_seo for
 	 * SEO fields). An invalid item blocks the whole batch; a write failure
-	 * rolls back the items already applied.
+	 * rolls back the items already applied. The result is printed either
+	 * way; the command exits 1 when the batch was blocked (invalid_items)
+	 * or rolled back (failed_rolled_back, failed_rollback_incomplete).
 	 *
 	 * ## OPTIONS
 	 *
@@ -71,7 +73,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 		if ( ! empty( $assoc['text-diff'] ) ) {
 			$params['text_diff'] = true;
 		}
-		self::run_catalog_tool( 'batch_update_content', $params, $assoc );
+		self::run_catalog_tool( 'batch_update_content', $params, $assoc, array( 'invalid_items', 'failed_rolled_back', 'failed_rollback_incomplete' ) );
 	}
 
 	/**
@@ -553,11 +555,14 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * Run a catalog tool's own REST route as the --user, as MCP tools/call
 	 * does, and print its response; exit 1 on a refusal or error.
 	 *
-	 * @param string $name   Catalog tool name.
-	 * @param array  $params Route parameters; path variables by name.
-	 * @param array  $assoc  Associative CLI arguments.
+	 * @param string   $name    Catalog tool name.
+	 * @param array    $params  Route parameters; path variables by name.
+	 * @param array    $assoc   Associative CLI arguments.
+	 * @param string[] $failure Result reasons that mean the call failed
+	 *                          although the route answered 200: the result
+	 *                          is printed, then the command exits 1.
 	 */
-	private static function run_catalog_tool( $name, array $params, $assoc ) {
+	private static function run_catalog_tool( $name, array $params, $assoc, array $failure = array() ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$tool   = self::catalog_tool( $name );
@@ -586,7 +591,16 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 			self::fail_with_detail( $error, $assoc );
 			return;
 		}
-		WP_CLI::print_value( $response->get_data(), array( 'format' => $format ) );
+		$data = $response->get_data();
+		WP_CLI::print_value( $data, array( 'format' => $format ) );
+		$reason = is_array( $data ) && isset( $data['reason'] ) ? (string) $data['reason'] : '';
+		if ( '' !== $reason && in_array( $reason, $failure, true ) ) {
+			if ( 'json' === self::requested_format( $assoc ) ) {
+				// The printed result already carries reason and per-item detail.
+				WP_CLI::halt( 1 );
+			}
+			WP_CLI::error( sprintf( 'Not applied (reason: %s). See the items above.', $reason ) );
+		}
 	}
 
 	/**

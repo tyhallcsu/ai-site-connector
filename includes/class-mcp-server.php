@@ -12,7 +12,8 @@
  *
  * Supported MCP methods: `initialize`, `tools/list`, `tools/call`,
  * `resources/list`, `resources/templates/list`, `resources/read`,
- * `prompts/list`, `prompts/get` (FEAT-12, includes/mcp/class-mcp-prompts.php)
+ * `prompts/list`, `prompts/get` (FEAT-12, includes/mcp/class-mcp-prompts.php),
+ * `completion/complete` (R5API-29, includes/mcp/class-mcp-completions.php)
  * and `ping`. tools.listChanged is declared: see
  * includes/mcp/class-mcp-list-changed.php (FEAT-30).
  * GET (an SSE stream) and DELETE (session termination) get 405 with
@@ -502,6 +503,8 @@ class AI_Site_Connector_MCP_Server {
 					return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, $prompt->get_error_message(), $prompt->get_error_data() ), 200 );
 				}
 				return new WP_REST_Response( self::jsonrpc_result( $id, $prompt ), 200 );
+			case 'completion/complete':
+				return self::handle_completion( $id, $params );
 			default:
 				return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_METHOD_NF, 'Method not found: ' . $method ), 200 );
 		}
@@ -551,12 +554,14 @@ class AI_Site_Connector_MCP_Server {
 			),
 			'capabilities'    => array(
 				// Sent on the next reply after access changes (FEAT-30).
-				'tools'     => array( 'listChanged' => true ),
-				'resources' => array(
+				'tools'       => array( 'listChanged' => true ),
+				'resources'   => array(
 					'subscribe'   => false,
 					'listChanged' => false,
 				),
-				'prompts'   => array( 'listChanged' => false ),
+				'prompts'     => array( 'listChanged' => false ),
+				// completion/complete for prompt arguments and wp://post/{id} (R5API-29).
+				'completions' => (object) array(),
 			),
 			'instructions'    => self::instructions(),
 		);
@@ -1230,6 +1235,75 @@ class AI_Site_Connector_MCP_Server {
 		}
 		$access = AI_Site_Connector_REST_Controller::tool_access( $entry );
 		return (bool) $access['allowed'];
+	}
+
+	/**
+	 * Whether the caller may read a resource template now (R5API-29: the
+	 * completion of its arguments follows the same rule).
+	 *
+	 * @param string $uri_template Template such as wp://post/{id}.
+	 * @return bool
+	 */
+	public static function template_readable( $uri_template ) {
+		foreach ( self::resource_definitions() as $def ) {
+			if ( isset( $def['uriTemplate'] ) && $def['uriTemplate'] === $uri_template ) {
+				return self::resource_allowed( $def );
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the caller can use a tool now (R5API-29: prompt target
+	 * completion follows wp_get_post).
+	 *
+	 * @param string $name Tool name.
+	 * @return bool
+	 */
+	public static function tool_allowed( $name ) {
+		if ( ! function_exists( 'rest_get_server' ) || ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
+			return true;
+		}
+		$def = self::definition( $name );
+		if ( null === $def ) {
+			return false;
+		}
+		$access = self::access( $def );
+		return (bool) $access['allowed'];
+	}
+
+	/**
+	 * REST collection route of a post type (/wp/v2/posts), or null when it
+	 * is not REST-enabled (R5API-29).
+	 *
+	 * @param string $pt Post type.
+	 * @return string|null
+	 */
+	public static function post_rest_route( $pt ) {
+		try {
+			return self::post_type_route( $pt );
+		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+			return null;
+		}
+	}
+
+	/**
+	 * completion/complete (R5API-29). Unknown refs, prompts, templates and
+	 * arguments are -32602.
+	 *
+	 * @param mixed $id     JSON-RPC id.
+	 * @param array $params Request params.
+	 * @return WP_REST_Response
+	 */
+	private static function handle_completion( $id, $params ) {
+		if ( AI_Site_Connector_Permissions::is_disabled() ) {
+			return self::disabled_error( $id );
+		}
+		$result = AI_Site_Connector_MCP_Completions::complete( $params );
+		if ( is_wp_error( $result ) ) {
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, $result->get_error_message() ), 200 );
+		}
+		return new WP_REST_Response( self::jsonrpc_result( $id, $result ), 200 );
 	}
 
 	/**

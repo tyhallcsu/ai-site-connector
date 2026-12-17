@@ -108,7 +108,7 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_unknown_method_is_32601(): void {
-		$res = $this->request( 'completion/complete' )->get_data();
+		$res = $this->request( 'sampling/createMessage' )->get_data();
 		$this->assertSame( -32601, $res['error']['code'] );
 		$this->assertSame( 7, $res['id'] );
 	}
@@ -164,11 +164,11 @@ class MCPServerTest extends TestCase {
 	public function test_jsonrpc_errors_carry_the_request_id_once_started(): void {
 		\AI_Site_Connector_Request_Id::reset();
 		try {
-			$before = $this->request( 'completion/complete' )->get_data();
+			$before = $this->request( 'sampling/createMessage' )->get_data();
 			$this->assertArrayNotHasKey( 'data', $before['error'], 'no id outside a request' );
 
 			\AI_Site_Connector_Request_Id::start( 'mcp-trace-0099' );
-			$res = $this->request( 'completion/complete' )->get_data();
+			$res = $this->request( 'sampling/createMessage' )->get_data();
 			$this->assertSame( -32601, $res['error']['code'] );
 			$this->assertSame( 'mcp-trace-0099', $res['error']['data']['request_id'] );
 		} finally {

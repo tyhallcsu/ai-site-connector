@@ -1,0 +1,6 @@
+{
+	"items": [
+		{ "post_id": 12, "changes": { "excerpt": "New excerpt" } },
+		{ "post_id": 14, "changes": { "title": "New title" }, "expected_modified_gmt": "2026-01-31T09:00:00" }
+	]
+}

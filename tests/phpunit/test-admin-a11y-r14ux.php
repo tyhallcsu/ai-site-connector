@@ -62,6 +62,8 @@ class AdminA11yR14uxTest extends TestCase {
 
 		$this->assertStringContainsString( 'tabindex="0"', $tag, "$file: <pre> must be keyboard-focusable" );
 		$this->assertMatchesRegularExpression( '/aria-label(ledby)?="/', $tag, "$file: <pre> needs an accessible name" );
+		// <pre> maps to the generic role, which prohibits aria-label/-labelledby; a group role may be named.
+		$this->assertStringContainsString( 'role="group"', $tag, "$file: named <pre> needs a role that allows a name" );
 
 		if ( preg_match( '/aria-labelledby="([^"]+)"/', $tag, $m ) ) {
 			$this->assertStringContainsString( 'id="' . $m[1] . '"', $src, "$file: aria-labelledby target #{$m[1]} must exist" );

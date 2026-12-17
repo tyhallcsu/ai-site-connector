@@ -352,7 +352,7 @@ class AI_Site_Connector_Admin_Audit {
 				<?php foreach ( self::audit_row_details( $r, $cred_name ) as $detail ) : ?>
 					<dt><?php echo esc_html( $detail['label'] ); ?></dt>
 					<?php if ( 'pre' === $detail['kind'] ) : ?>
-						<dd><pre tabindex="0" aria-label="<?php echo esc_attr( $detail['label'] ); ?>"><?php echo esc_html( $detail['value'] ); ?></pre></dd>
+						<dd><pre tabindex="0" role="group" aria-label="<?php echo esc_attr( $detail['label'] ); ?>"><?php echo esc_html( $detail['value'] ); ?></pre></dd>
 					<?php elseif ( 'code' === $detail['kind'] ) : ?>
 						<dd><code><?php echo esc_html( $detail['value'] ); ?></code></dd>
 					<?php else : ?>

@@ -80,7 +80,7 @@ class AI_Site_Connector_Admin_API {
 			<div id="asc-try-it-result" class="asc-try-it-result" tabindex="-1" aria-labelledby="asc-try-it-heading" hidden>
 				<h3 id="asc-try-it-heading"><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
 				<p class="description"><span id="asc-try-it-meta" role="status" aria-live="polite"></span></p>
-				<pre class="asc-codeblock" id="asc-try-it-body" tabindex="0" aria-labelledby="asc-try-it-heading"></pre>
+				<pre class="asc-codeblock" id="asc-try-it-body" tabindex="0" role="group" aria-labelledby="asc-try-it-heading"></pre>
 			</div>
 		</div>
 		<?php

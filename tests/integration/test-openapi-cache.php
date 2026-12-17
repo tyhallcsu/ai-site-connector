@@ -38,3 +38,42 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'openapi cache: dropped on plugin changes and rebuilt when conditional routes change (R5API-24)',
+	function () {
+		$key = AI_Site_Connector_OpenAPI::CACHE_TRANSIENT;
+		delete_transient( $key );
+		try {
+			AI_Site_Connector_OpenAPI::serve_spec();
+			$first = get_transient( $key );
+			asc_assert( is_array( $first ) && ! empty( $first['fingerprint'] ), 'cache written without a fingerprint' );
+
+			// The hooks are checked rather than fired: core's own
+			// upgrader_process_complete callbacks phone home.
+			$callback = array( 'AI_Site_Connector_OpenAPI', 'invalidate_cache' );
+			foreach ( array( 'activated_plugin', 'deactivated_plugin', 'upgrader_process_complete' ) as $hook ) {
+				asc_assert( false !== has_action( $hook, $callback ), 'invalidate_cache not hooked on ' . $hook );
+			}
+			AI_Site_Connector_OpenAPI::invalidate_cache();
+			asc_assert_same( false, get_transient( $key ), 'invalidate_cache did not drop the cached document' );
+
+			// A stale document (fingerprint from before an integration
+			// appeared) is not served even when no hook fired.
+			AI_Site_Connector_OpenAPI::serve_spec();
+			$flag = AI_Site_Connector_Integrations::acf_active() ? '__return_false' : '__return_true';
+			asc_it_with_filter(
+				'ai_site_connector_acf_active',
+				$flag,
+				static function () use ( $key, $first ) {
+					AI_Site_Connector_OpenAPI::serve_spec();
+					$rebuilt = get_transient( $key );
+					asc_assert( is_array( $rebuilt ), 'cache not rebuilt' );
+					asc_assert( $first['fingerprint'] !== $rebuilt['fingerprint'], 'stale cached document served after the ACF integration flag changed' );
+				}
+			);
+		} finally {
+			delete_transient( $key );
+		}
+	}
+);

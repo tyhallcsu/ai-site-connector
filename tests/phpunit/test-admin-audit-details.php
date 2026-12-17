@@ -137,6 +137,17 @@ class AdminAuditDetailsTest extends TestCase {
 		$this->assertStringEndsWith( "\n…", $shown );
 	}
 
+	public function test_long_meta_is_cut_on_a_utf8_boundary(): void {
+		// Put a 3-byte character across the cut at every possible offset.
+		for ( $pad = 0; $pad < 3; $pad++ ) {
+			$meta  = json_encode( array( 'k' => str_repeat( 'a', $pad ) . str_repeat( '€', 5000 ) ), JSON_UNESCAPED_UNICODE );
+			$shown = \AI_Site_Connector_Admin_Audit::audit_meta_display( $meta );
+			$this->assertSame( 1, preg_match( '//u', $shown ), 'valid UTF-8 at pad ' . $pad );
+			$this->assertGreaterThan( \AI_Site_Connector_Admin_Audit::AUDIT_META_DISPLAY_MAX - 4, strlen( $shown ) - strlen( "\n…" ), 'preview kept at pad ' . $pad );
+			$this->assertStringEndsWith( "€\n…", $shown );
+		}
+	}
+
 	public function test_innocent_keys_are_not_redacted(): void {
 		$out = \AI_Site_Connector_Admin_Audit::audit_redact_meta(
 			array(

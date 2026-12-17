@@ -243,8 +243,13 @@ class AI_Site_Connector_Admin_Audit {
 			return __( '(Stored meta could not be displayed.)', 'ai-site-connector' );
 		}
 		if ( strlen( $json ) > self::AUDIT_META_DISPLAY_MAX ) {
-			$cut  = substr( $json, 0, self::AUDIT_META_DISPLAY_MAX );
-			$json = ( function_exists( 'wp_check_invalid_utf8' ) ? wp_check_invalid_utf8( $cut, true ) : $cut ) . "\n…";
+			$cut = substr( $json, 0, self::AUDIT_META_DISPLAY_MAX );
+			// Drop a multibyte character split by the cut (at most 3 bytes),
+			// so the preview stays valid UTF-8 and esc_html() keeps it.
+			for ( $i = 0; $i < 3 && '' !== $cut && ! preg_match( '//u', $cut ); $i++ ) {
+				$cut = substr( $cut, 0, -1 );
+			}
+			$json = $cut . "\n…";
 		}
 		return $json;
 	}

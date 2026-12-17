@@ -30,6 +30,9 @@ class MCPCompletionsR5API29Test extends TestCase {
 	/** @var array Last get_posts() args. */
 	private $get_posts_args = array();
 
+	/** @var array<int, array> Post cache calls in order: [name, ids or id]. */
+	private $cache_calls = array();
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'rest-controller', 'mcp-server' ) as $file ) {
@@ -54,8 +57,14 @@ class MCPCompletionsR5API29Test extends TestCase {
 				'product'    => 'product',
 			)
 		);
+		WP_Mock::userFunction( '_prime_post_caches' )->andReturnUsing(
+			function ( $ids, $terms = true, $meta = true ) {
+				$this->cache_calls[] = array( 'prime', $ids, $terms, $meta );
+			}
+		);
 		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
 			function ( $id ) {
+				$this->cache_calls[] = array( 'get_post', (int) $id );
 				return isset( $this->posts[ (int) $id ] ) ? $this->posts[ (int) $id ] : null;
 			}
 		);
@@ -266,6 +275,42 @@ class MCPCompletionsR5API29Test extends TestCase {
 		$this->assertSame( array( '7', '9' ), $res['result']['completion']['values'] );
 		$this->assertSame( 'modified', $this->get_posts_args['orderby'] );
 		$this->assertArrayNotHasKey( 's', $this->get_posts_args );
+	}
+
+	/**
+	 * R14QA-01: every candidate is loaded by one _prime_post_caches() call
+	 * (no term or meta cache) before any per-candidate get_post(), for the
+	 * empty, text and digit-prefix paths alike.
+	 */
+	public function test_candidates_are_primed_in_one_call_before_the_loop(): void {
+		$ids = range( 1000, 1299 );
+		foreach ( $ids as $id ) {
+			$this->post( $id, 'publish' );
+		}
+		$this->editable = $ids;
+		$this->fake_wpdb( $ids );
+		$cases = array(
+			'empty'  => array( array( 'type' => 'ref/prompt', 'name' => 'seo_audit' ), 'target', '' ),
+			'text'   => array( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', 'Fixture' ),
+			'digits' => array( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', '1' ),
+		);
+		foreach ( $cases as $label => $case ) {
+			$this->cache_calls = array();
+			$res               = $this->complete( $case[0], $case[1], $case[2] );
+			$this->assertCount( 100, $res['result']['completion']['values'], $label );
+			$this->assertTrue( $res['result']['completion']['hasMore'], $label );
+			$primes = array_values(
+				array_filter(
+					$this->cache_calls,
+					static function ( $c ) {
+						return 'prime' === $c[0];
+					}
+				)
+			);
+			$this->assertCount( 1, $primes, $label . ': one prime call' );
+			$this->assertSame( array( 'prime', $ids, false, false ), $primes[0], $label . ': prime args' );
+			$this->assertSame( 'prime', $this->cache_calls[0][0], $label . ': primed before any get_post' );
+		}
 	}
 
 	public function test_leading_zero_or_overlong_ids_complete_to_nothing(): void {

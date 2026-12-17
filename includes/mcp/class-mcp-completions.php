@@ -178,10 +178,16 @@ class AI_Site_Connector_MCP_Completions {
 			$ids = self::recent_ids( $types );
 		}
 		$truncated = count( $ids ) >= self::SCAN_LIMIT;
-		$scopes    = self::credential_scopes();
-		$values    = array();
+		$ids       = array_values( array_unique( array_map( 'intval', $ids ) ) );
+		// R14QA-01: the id queries do not fill the post cache, so load every
+		// candidate in one query instead of one get_post() SELECT each (up
+		// to SCAN_LIMIT per keystroke). Term and meta caches are not needed.
+		if ( $ids && function_exists( '_prime_post_caches' ) ) {
+			_prime_post_caches( $ids, false, false );
+		}
+		$scopes = self::credential_scopes();
+		$values = array();
 		foreach ( $ids as $id ) {
-			$id   = (int) $id;
 			$post = get_post( $id );
 			if ( ! $post || ! in_array( $post->post_type, $types, true ) ) {
 				continue;

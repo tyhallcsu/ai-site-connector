@@ -398,8 +398,8 @@ class AI_Site_Connector_Cache {
 		$report = self::purge();
 		AI_Site_Connector_Admin_Page::flash_public(
 			sprintf(
-				/* translators: 1: count purged, 2: count skipped, 3: count warnings */
-				__( 'Cache purge complete: %1$d purged, %2$d skipped, %3$d warning(s).', 'ai-site-connector' ),
+				/* translators: 1: count purged, 2: count skipped, 3: count warnings. The plural form follows the warning count. */
+				_n( 'Cache purge complete: %1$d purged, %2$d skipped, %3$d warning.', 'Cache purge complete: %1$d purged, %2$d skipped, %3$d warnings.', count( $report['warnings'] ), 'ai-site-connector' ),
 				count( $report['purged'] ),
 				count( $report['skipped'] ),
 				count( $report['warnings'] )

@@ -1,6 +1,39 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 13 started (2026-12-17 02:20 MST)
+
+- **Release in force:** v0.24.0 is the current release. Round 13 is running.
+- **Lanes (8) and items (12 starred; opus except digest on sonnet):**
+  - asc13-mcpdesc (opus): R5API-26, R5API-30.
+  - asc13-completion (opus): R5API-29.
+  - asc13-adminux (opus): R5UX-20, R5UX-22, R5UX-26.
+  - asc13-explorer (opus): R5UX-24.
+  - asc13-permissions (opus): R5UX-25.
+  - asc13-digest (sonnet): R5UX-27.
+  - asc13-devtools (opus): R5UX-30, R5UX-29.
+  - asc13-healthflake (opus): R13-FLAKE, the flaky health-audit throttle integration check (new item, QA, P2, effort S).
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.25.0 (R13-REL). Round 14 then starts with read-only audit lanes (R14-AUDIT: security, API/MCP, admin UX/a11y, QA/compat) to refill the backlog.
+
+## Round 12 done, v0.24.0 released (2026-12-17 02:20 MST)
+
+- **Release:** #326 merged as 39c510a; tag v0.24.0; release-zip run 50016667824 succeeded. ai-site-connector-v0.24.0.zip is 605,002 B and the wporg ZIP is 518,448 B; `shasum -a 256 -c` OK for both; version 0.24.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK for both (SLSA provenance v1).
+- **Round 12 PRs, main green after each merge:**
+  - #318 round 12 started (docs) (415b587).
+  - #319 R5UX-13, R5UX-21: Overview heading order, axe best-practice rules, Plugins screen link (a7ff5f3).
+  - #320 R5SEC-25: SECURITY_MODEL covers multisite reach, Abilities exposure, rate-limit coverage (cff3dbe).
+  - #321 R5API-24: OpenAPI cache rebuilds when routes change (68e279a). A fix lane made the cache key follow the actually registered routes after the new integration check caught a stale spec.
+  - #322 R5UX-16, R5UX-17: site-timezone dates on Connection and Credentials (f4c12bc). A fix lane repaired admin snapshot indentation.
+  - #323 R5API-25 (5c05349).
+  - #324 R5UX-19, R5UX-23: Audit tab first, per-row details (3f3c69d).
+  - #325 R5API-17, R5API-15: one paging contract and core-proxy schema bounds (663b621). A fix lane regenerated docs/FEATURES.md and the connection snapshot.
+  - #326 chore(release): 0.24.0 (39c510a).
+- **CI note:** main CI attempt 1 on the release commit failed only in "WP 6.8 / PHP 8.0 compat" on the health-audit throttle check (R5API-22, expected 1 got 2); the rerun passed. Tracked as R13-FLAKE (run 50015415607).
+- **Decisions:** Q3, Q4, Q6, Q9 stay DECIDED (see the round 10 block below). Do not re-ask.
+- **Next:** round 13 (see the block above). After it, only DX-01 stays proposed (primary checkout, not worker-doable); round 14 starts with read-only audit lanes to refill the backlog (R14-AUDIT).
+
 ## Round 12 started (2026-12-16 23:56 MST)
 
 - **Release in force:** v0.23.0 is the current release. Round 12 is running.

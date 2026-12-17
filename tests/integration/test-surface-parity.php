@@ -81,9 +81,18 @@ asc_it(
 		sort( $uncatalogued );
 		asc_assert_same( $infrastructure, $uncatalogued, 'plugin routes missing from the tools catalog' );
 
-		// 2. GET /tools lists exactly the catalog, with each tool's MCP name.
-		$rest = asc_it_rest( 'GET', '/tools' )->get_data();
-		asc_assert_same( $names, array_column( $rest['tools'], 'name' ), 'GET /tools names' );
+		// 2. GET /tools lists the catalog, with each tool's MCP name, then the
+		// MCP-only tools (core proxies and in-process read tools, R5API-25).
+		$rest     = asc_it_rest( 'GET', '/tools' )->get_data();
+		$mcp_only = array_merge( array_column( AI_Site_Connector_MCP_Server::core_tools(), 'name' ), array_column( AI_Site_Connector_MCP_Read_Tools::definitions(), 'name' ) );
+		asc_assert_same( array_merge( $names, $mcp_only ), array_column( $rest['tools'], 'name' ), 'GET /tools names' );
+		foreach ( $rest['tools'] as $tool ) {
+			$expected_surface = in_array( $tool['name'], $mcp_only, true ) ? 'mcp' : ( isset( $tool['mcp_tool'] ) ? 'both' : 'rest' );
+			asc_assert_same( $expected_surface, $tool['surface'], "GET /tools {$tool['name']} surface" );
+			if ( 'mcp' === $tool['surface'] ) {
+				asc_assert( 0 === strpos( $tool['core_route'], '/wp/v2/' ), "GET /tools {$tool['name']} core_route" );
+			}
+		}
 
 		// 3. MCP tools/list is the catalog's MCP tools plus the core proxies
 		// and the in-process read tools (includes/mcp/class-mcp-read-tools.php).

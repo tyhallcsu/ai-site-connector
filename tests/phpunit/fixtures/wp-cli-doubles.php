@@ -135,6 +135,10 @@ namespace AISiteConnector\Tests {
 		public static function sideload( $args ) {
 			return Service_Calls::call( 'Media::sideload', array( $args ) );
 		}
+
+		public static function update_metadata( $args ) {
+			return Service_Calls::call( 'Media::update_metadata', array( $args ) );
+		}
 	}
 
 	class Export_Double {

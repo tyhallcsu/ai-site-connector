@@ -163,6 +163,30 @@ class CliToolCommandsTest extends TestCase {
 		$this->assertSame( 'TEST_FAKE_PLAN', self::$requests[1]->body_params['plan_token'] );
 	}
 
+	/**
+	 * --apply=false/no/0 keeps batch-update-content and edit-block dry
+	 * (R15API-02); --apply=true/yes/1 writes.
+	 */
+	public function test_apply_false_spellings_stay_dry_runs(): void {
+		$file  = __DIR__ . '/fixtures/cli-batch-items.json';
+		$cases = array(
+			'false' => true,
+			'no'    => true,
+			'0'     => true,
+			'true'  => false,
+			'yes'   => false,
+			'1'     => false,
+		);
+		foreach ( $cases as $apply => $dry_run ) {
+			self::$requests = array();
+			self::run_cli( 'batch_update_content', array(), array( 'items-file' => $file, 'apply' => (string) $apply ) );
+			self::run_cli( 'edit_block', array( '42', '1' ), array( 'action' => 'remove', 'apply' => (string) $apply ) );
+			$this->assertCount( 2, self::$requests, (string) $apply );
+			$this->assertSame( $dry_run, self::$requests[0]->body_params['dry_run'], 'batch-update-content --apply=' . $apply );
+			$this->assertSame( $dry_run, self::$requests[1]->body_params['dry_run'], 'edit-block --apply=' . $apply );
+		}
+	}
+
 	public function test_batch_update_exits_non_zero_when_blocked_or_rolled_back(): void {
 		$file = __DIR__ . '/fixtures/cli-batch-items.json';
 		foreach ( array( 'invalid_items', 'failed_rolled_back', 'failed_rollback_incomplete' ) as $i => $reason ) {

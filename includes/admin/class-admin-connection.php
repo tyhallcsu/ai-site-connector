@@ -248,11 +248,7 @@ class AI_Site_Connector_Admin_Connection {
 				<?php foreach ( $checks as $c ) : ?>
 					<tr>
 						<th><?php echo esc_html( $c['label'] ); ?></th>
-						<?php if ( $c['ok'] && isset( $c['ok_html'] ) ) : ?>
-							<td><span class="asc-badge asc-ok"><?php echo wp_kses( $c['ok_html'], self::TIME_TAGS ); ?></span></td>
-						<?php else : ?>
-							<td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( (bool) $c['ok'], $c['ok_label'], $c['bad_label'] ) ); ?></td>
-						<?php endif; ?>
+						<td><?php echo ( $c['ok'] && isset( $c['ok_html'] ) ) ? '<span class="asc-badge asc-ok">' . wp_kses( $c['ok_html'], self::TIME_TAGS ) . '</span>' : wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( (bool) $c['ok'], $c['ok_label'], $c['bad_label'] ) ); ?></td>
 					</tr>
 				<?php endforeach; ?>
 			</table>

@@ -204,6 +204,16 @@ class AI_Site_Connector_Admin_Audit {
 							</select>
 							<p class="description"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
 						</td></tr>
+					<tr><th><?php esc_html_e( 'Signature', 'ai-site-connector' ); ?></th>
+						<td>
+							<?php $v2_only_locked = AI_Site_Connector_Audit_Webhook::v2_only_locked(); ?>
+							<label class="asc-webhook-option"><input type="checkbox" name="webhook_v2_only" value="1" <?php checked( AI_Site_Connector_Audit_Webhook::v2_only() ); ?> <?php disabled( $v2_only_locked ); ?> /> <?php esc_html_e( 'Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)', 'ai-site-connector' ); ?></label>
+							<?php if ( $v2_only_locked ) : ?>
+								<p class="description"><?php esc_html_e( 'Set by the AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY constant in wp-config.php.', 'ai-site-connector' ); ?></p>
+							<?php else : ?>
+								<p class="description"><?php esc_html_e( 'Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release.', 'ai-site-connector' ); ?></p>
+							<?php endif; ?>
+						</td></tr>
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
 						<td>
 							<fieldset>

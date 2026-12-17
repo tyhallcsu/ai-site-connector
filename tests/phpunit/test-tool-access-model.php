@@ -4,7 +4,8 @@
  * the Application Password's route scopes (R5API-01), resolves routes from
  * a per-request memo (R5API-02), GET /tools reports the same verdict as
  * MCP tools/list (R5API-03), and the tools.listChanged fingerprint moves
- * with scopes and ACF/WooCommerce activation (R5API-04).
+ * with scopes and ACF/WooCommerce activation (R5API-04) and with the
+ * password's expiry, IP allowlist and site allowlist (R5SEC-19).
  *
  * Each test defines rest_get_server() through WP_Mock, so each runs in its
  * own process: other suites rely on that function being absent.
@@ -291,5 +292,108 @@ class ToolAccessModelTest extends TestCase {
 
 		WP_Mock::onFilter( 'ai_site_connector_woocommerce_active' )->with( false )->reply( true );
 		$this->assertNotSame( $acf, $f::fingerprint(), 'WooCommerce activation' );
+	}
+
+	/**
+	 * Store extras for the signed-in password.
+	 *
+	 * @param array $extras Extras blob.
+	 */
+	private function password_extras( array $extras ) {
+		$GLOBALS['asc_ut_user_meta'][ self::USER ][ \AI_Site_Connector_App_Password_Meta::META_KEY ] = array( self::UUID => $extras );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID, 'app_id' => '' ) );
+	}
+
+	/**
+	 * R5SEC-19: editing a password's expiry, IP allowlist or site allowlist
+	 * moves the fingerprint; usage counters do not.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_list_changed_fingerprint_moves_with_expiry_ip_and_site_allowlists(): void {
+		$f      = 'AI_Site_Connector_MCP_List_Changed';
+		$scopes = array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) );
+		$base   = array(
+			'scopes'       => $scopes,
+			'ip_allowlist' => array( '192.0.2.0/24' ),
+			'blog_ids'     => array( 1 ),
+			'expires_at'   => 2000000000,
+		);
+
+		$this->password_extras( $base );
+		$fp = $f::fingerprint();
+
+		$this->password_extras( array_merge( $base, array( 'usage' => array( 'requests' => 99 ), 'last_used' => 123, 'reminder_sent' => true ) ) );
+		$this->assertSame( $fp, $f::fingerprint(), 'usage counters and reminder flags do not move it' );
+
+		$this->password_extras( array_merge( $base, array( 'expires_at' => 2000000001 ) ) );
+		$this->assertNotSame( $fp, $f::fingerprint(), 'expiry edit' );
+
+		$this->password_extras( array_merge( $base, array( 'expires_at' => null ) ) );
+		$this->assertNotSame( $fp, $f::fingerprint(), 'expiry removed' );
+
+		$this->password_extras( array_merge( $base, array( 'ip_allowlist' => array( '192.0.2.0/24', '198.51.100.7/32' ) ) ) );
+		$this->assertNotSame( $fp, $f::fingerprint(), 'IP allowlist widened' );
+
+		$this->password_extras( array_merge( $base, array( 'ip_allowlist' => array() ) ) );
+		$this->assertNotSame( $fp, $f::fingerprint(), 'IP allowlist cleared' );
+
+		$this->password_extras( array_merge( $base, array( 'blog_ids' => array( 1, 2 ) ) ) );
+		$this->assertNotSame( $fp, $f::fingerprint(), 'site allowlist edit' );
+
+		$this->password_extras( array_merge( $base, array( 'scopes' => array() ) ) );
+		$this->assertNotSame( $fp, $f::fingerprint(), 'scopes cleared' );
+
+		$this->password_extras( array_merge( $base, array( 'ip_allowlist' => array( '192.0.2.0/24', '192.0.2.0/24' ) ) ) );
+		$this->assertSame( $fp, $f::fingerprint(), 'order and duplicates do not move it' );
+	}
+
+	/**
+	 * R5SEC-19: narrowing a password's scopes after the client listed tools
+	 * queues notifications/tools/list_changed on its next SSE-capable call.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_narrowing_scopes_after_tools_list_notifies_the_client(): void {
+		$GLOBALS['asc_ut_transients'] = array();
+		WP_Mock::userFunction(
+			'get_transient',
+			array(
+				'return' => static function ( $key ) {
+					return isset( $GLOBALS['asc_ut_transients'][ $key ] ) ? $GLOBALS['asc_ut_transients'][ $key ] : false;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'set_transient',
+			array(
+				'return' => static function ( $key, $value ) {
+					$GLOBALS['asc_ut_transients'][ $key ] = $value;
+					return true;
+				},
+			)
+		);
+		$f   = 'AI_Site_Connector_MCP_List_Changed';
+		$req = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$req->set_header( 'accept', 'application/json, text/event-stream' );
+
+		$this->password_extras( array( 'scopes' => array( array( 'method' => '*', 'route' => '/wp/v2/*' ) ), 'expires_at' => 2000000000 ) );
+		$f::observe( $req, 'tools/list' );
+		$f::observe( $req, 'tools/call' );
+		$this->assertSame( array(), $f::pending(), 'nothing changed yet' );
+
+		$this->password_extras( array( 'scopes' => array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ), 'expires_at' => 2000000000 ) );
+		$f::observe( $req, 'tools/call' );
+		$this->assertSame( array( array( 'jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed' ) ), $f::pending(), 'scope narrowed' );
+
+		$this->password_extras( array( 'scopes' => array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ), 'expires_at' => 1900000000 ) );
+		$f::observe( $req, 'tools/call' );
+		$this->assertSame( array( array( 'jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed' ) ), $f::pending(), 'expiry shortened' );
+
+		$f::observe( $req, 'tools/call' );
+		$this->assertSame( array(), $f::pending(), 'told once' );
+		unset( $GLOBALS['asc_ut_transients'] );
 	}
 }

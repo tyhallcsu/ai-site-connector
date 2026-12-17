@@ -22,6 +22,8 @@ class AI_Site_Connector_Audit_Webhook {
 	const SECRET_OPTION = 'ai_site_connector_webhook_secret';
 	const FORMAT_OPTION = 'ai_site_connector_webhook_format';
 	const FILTER_OPTION = 'ai_site_connector_webhook_event_filter';
+	// '1' = stop sending the replayable v1 X-AISC-Signature header (R5SEC-12).
+	const V2_ONLY_OPTION = 'ai_site_connector_webhook_v2_only';
 	const DELIVERY_HOOK = 'ai_site_connector_webhook_deliver'; // Legacy per-row event (pre-queue).
 	const DRAIN_HOOK    = 'ai_site_connector_webhook_drain';
 	const QUEUE_OPTION  = 'ai_site_connector_webhook_queue';
@@ -113,6 +115,30 @@ class AI_Site_Connector_Audit_Webhook {
 			return $constant;
 		}
 		return (string) get_option( self::SECRET_OPTION, '' );
+	}
+
+	/**
+	 * Whether deliveries omit the legacy v1 X-AISC-Signature header and
+	 * carry only the replay-resistant v2 signature (R5SEC-12). The
+	 * AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY constant, when defined, wins over
+	 * the Audit tab setting. Default false (both headers are sent).
+	 *
+	 * @return bool
+	 */
+	public static function v2_only() {
+		if ( defined( 'AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY' ) ) {
+			return (bool) AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY;
+		}
+		return '1' === (string) get_option( self::V2_ONLY_OPTION, '0' );
+	}
+
+	/**
+	 * Whether the v2-only setting is locked by the wp-config.php constant.
+	 *
+	 * @return bool
+	 */
+	public static function v2_only_locked() {
+		return defined( 'AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY' );
 	}
 
 	/**
@@ -551,7 +577,7 @@ class AI_Site_Connector_Audit_Webhook {
 
 		$headers = array( 'Content-Type' => 'application/json' );
 		if ( '' !== $secret && is_string( $body ) ) {
-			$headers = array_merge( $headers, self::signature_headers( $body, $secret ) );
+			$headers = array_merge( $headers, self::signature_headers( $body, $secret, null, '', ! self::v2_only() ) );
 		}
 
 		// Guarded request: re-checks the URL, pins the connection to the
@@ -598,23 +624,27 @@ class AI_Site_Connector_Audit_Webhook {
 	 * receiver that checks it, rejects timestamps older than
 	 * SIGNATURE_TOLERANCE seconds and remembers nonces inside that window
 	 * cannot be fed a captured payload again. Every attempt (including
-	 * retries) gets a fresh timestamp and nonce.
+	 * retries) gets a fresh timestamp and nonce. With $include_v1 false
+	 * (the v2-only setting, R5SEC-12) the legacy header is left out.
 	 *
-	 * @param string   $body   Exact request body.
-	 * @param string   $secret Shared secret.
-	 * @param int|null $now    Unix time (tests).
-	 * @param string   $nonce  Nonce (tests); random when ''.
+	 * @param string   $body       Exact request body.
+	 * @param string   $secret     Shared secret.
+	 * @param int|null $now        Unix time (tests).
+	 * @param string   $nonce      Nonce (tests); random when ''.
+	 * @param bool     $include_v1 Whether to send the legacy X-AISC-Signature.
 	 * @return array<string,string>
 	 */
-	public static function signature_headers( $body, $secret, $now = null, $nonce = '' ) {
+	public static function signature_headers( $body, $secret, $now = null, $nonce = '', $include_v1 = true ) {
 		$timestamp = (string) ( null === $now ? time() : (int) $now );
 		$nonce     = '' === (string) $nonce ? bin2hex( random_bytes( 16 ) ) : (string) $nonce;
-		return array(
-			'X-AISC-Signature'    => 'sha256=' . hash_hmac( 'sha256', (string) $body, (string) $secret ),
-			'X-AISC-Timestamp'    => $timestamp,
-			'X-AISC-Nonce'        => $nonce,
-			'X-AISC-Signature-V2' => 'sha256=' . hash_hmac( 'sha256', $timestamp . '.' . $nonce . '.' . (string) $body, (string) $secret ),
-		);
+		$headers   = array();
+		if ( $include_v1 ) {
+			$headers['X-AISC-Signature'] = 'sha256=' . hash_hmac( 'sha256', (string) $body, (string) $secret );
+		}
+		$headers['X-AISC-Timestamp']    = $timestamp;
+		$headers['X-AISC-Nonce']        = $nonce;
+		$headers['X-AISC-Signature-V2'] = 'sha256=' . hash_hmac( 'sha256', $timestamp . '.' . $nonce . '.' . (string) $body, (string) $secret );
+		return $headers;
 	}
 
 	/**
@@ -1187,6 +1217,7 @@ class AI_Site_Connector_Audit_Webhook {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated by normalize_posted_secret(); stored verbatim on purpose.
 		$secret = isset( $_POST['webhook_secret'] ) ? self::normalize_posted_secret( wp_unslash( $_POST['webhook_secret'] ) ) : '';
 		$clear  = ! empty( $_POST['webhook_secret_clear'] );
+		$v2only = ! empty( $_POST['webhook_v2_only'] );
 		$format = isset( $_POST['webhook_format'] ) ? sanitize_key( wp_unslash( (string) $_POST['webhook_format'] ) ) : 'auto';
 		$events = isset( $_POST['webhook_events'] ) && is_array( $_POST['webhook_events'] )
 			? array_filter( array_map( 'sanitize_key', wp_unslash( $_POST['webhook_events'] ) ) )
@@ -1225,13 +1256,16 @@ class AI_Site_Connector_Audit_Webhook {
 		self::apply_posted_secret( $secret, $clear );
 		update_option( self::FORMAT_OPTION, $format );
 		update_option( self::FILTER_OPTION, $events );
+		if ( ! self::v2_only_locked() ) {
+			update_option( self::V2_ONLY_OPTION, $v2only ? '1' : '0' );
+		}
 
 		AI_Site_Connector_Audit_Log::record(
 			'webhook_settings_saved',
 			array(
 				'tool'    => 'webhook',
 				'message' => sprintf( 'Webhook settings saved. URL set: %s, format: %s, %d events.', ( '' !== $url ? 'yes' : 'no' ), $format, count( $events ) ),
-				'meta'    => array( 'has_url' => '' !== $url, 'format' => $format, 'events_count' => count( $events ) ),
+				'meta'    => array( 'has_url' => '' !== $url, 'format' => $format, 'events_count' => count( $events ), 'v2_only' => self::v2_only() ),
 			)
 		);
 

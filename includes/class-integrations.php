@@ -157,7 +157,7 @@ class AI_Site_Connector_Integrations {
 	 */
 	private static function scrub( $value, array $secret ) {
 		if ( is_string( $value ) ) {
-			return strlen( $value ) > self::MAX_STRING ? substr( $value, 0, self::MAX_STRING ) . '[truncated]' : $value;
+			return self::bounded( $value );
 		}
 		if ( is_object( $value ) ) {
 			// WP_Post / WP_Term / WP_User objects from relational fields.
@@ -420,8 +420,26 @@ class AI_Site_Connector_Integrations {
 		return $out;
 	}
 
+	/**
+	 * Bound a string to MAX_STRING bytes without splitting a UTF-8 character
+	 * (a byte substr() can leave a partial sequence that breaks JSON output).
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
 	private static function bounded( $text ) {
-		return strlen( $text ) > self::MAX_STRING ? substr( $text, 0, self::MAX_STRING ) . '[truncated]' : $text;
+		if ( strlen( $text ) <= self::MAX_STRING ) {
+			return $text;
+		}
+		if ( function_exists( 'mb_strcut' ) ) {
+			return mb_strcut( $text, 0, self::MAX_STRING, 'UTF-8' ) . '[truncated]';
+		}
+		// No mbstring: step back over UTF-8 continuation bytes so the cut lands on a character boundary.
+		$cut = self::MAX_STRING;
+		while ( $cut > 0 && 0x80 === ( ord( $text[ $cut ] ) & 0xC0 ) ) {
+			--$cut;
+		}
+		return substr( $text, 0, $cut ) . '[truncated]';
 	}
 
 	private static function error( $code, $message, $status ) {

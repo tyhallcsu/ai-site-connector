@@ -5,25 +5,9 @@
     {
       "file": "includes/class-audit-log.php",
       "type": "WARNING",
-      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $sql used in $wpdb->get_results()\\n$sql assigned unsafely at line <n>.",
-      "count": 1,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-audit-log.php",
-      "type": "WARNING",
-      "code": "PluginCheck.Security.DirectDB.UnescapedDBParameter",
-      "message": "Unescaped parameter $sql used in $wpdb->get_var()\\n$sql assigned unsafely at line <n>.",
-      "count": 2,
-      "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
-    },
-    {
-      "file": "includes/class-audit-log.php",
-      "type": "WARNING",
       "code": "WordPress.DB.DirectDatabaseQuery.DirectQuery",
       "message": "Use of a direct database call is discouraged.",
-      "count": 4,
+      "count": 2,
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {
@@ -31,7 +15,7 @@
       "type": "WARNING",
       "code": "WordPress.DB.DirectDatabaseQuery.NoCaching",
       "message": "Direct database call without caching detected. Consider using wp_cache_get() / wp_cache_set() or wp_cache_delete().",
-      "count": 3,
+      "count": 1,
       "reason": "Pre-existing finding from main CI run 47534298212; retained as explicit submission debt pending a focused code review."
     },
     {

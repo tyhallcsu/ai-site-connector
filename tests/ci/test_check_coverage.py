@@ -53,9 +53,28 @@ class CheckCoverageTest(unittest.TestCase):
         self.assertEqual((80, 500), total)
 
     def test_floors_met_passes(self):
-        result = self.run_gate({"total": 16, "files": {"includes/class-url-guard.php": 80}})
+        result = self.run_gate({
+            "total": 16,
+            "files": {"includes/class-url-guard.php": 80},
+            "unfloored": ["includes/class-wp-cli.php"],
+        })
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("80.00%", result.stdout)
+
+    def test_reported_file_without_floor_or_unfloored_entry_fails(self):
+        # R14QA-03: a new includes/ class must not pass the gate unlisted.
+        result = self.run_gate({"files": {"includes/class-url-guard.php": 80}})
+        self.assertEqual(1, result.returncode)
+        self.assertIn("includes/class-wp-cli.php: 0.00% has no coverage floor", result.stderr)
+        self.assertNotIn("includes/class-url-guard.php: 80.00% has no coverage floor", result.stderr)
+
+    def test_file_both_floored_and_unfloored_fails(self):
+        result = self.run_gate({
+            "files": {"includes/class-url-guard.php": 80},
+            "unfloored": ["includes/class-url-guard.php", "includes/class-wp-cli.php"],
+        })
+        self.assertEqual(1, result.returncode)
+        self.assertIn('includes/class-url-guard.php: listed in both "files" and "unfloored"', result.stderr)
 
     def test_class_below_floor_fails(self):
         result = self.run_gate({"files": {"includes/class-url-guard.php": 80.5}})
@@ -81,18 +100,19 @@ class CheckCoverageTest(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file())
                 self.assertTrue(0 < float(floor) <= 100)
 
-    def test_split_classes_have_a_floor_or_are_listed_as_unfloored(self):
+    def test_every_covered_file_has_a_floor_or_is_listed_as_unfloored(self):
+        # Mirrors the <coverage><include> list in tests/phpunit/phpunit.xml (R14QA-03).
         floors = json.loads((ROOT / "tests/ci/coverage-floors.json").read_text())
-        split = {
-            path.relative_to(ROOT).as_posix()
-            for folder in ("includes/admin", "includes/rest")
-            for path in (ROOT / folder).glob("*.php")
-        }
-        floored = split & set(floors["files"])
+        covered = {path.relative_to(ROOT).as_posix() for path in (ROOT / "includes").rglob("*.php")}
+        covered |= {"ai-site-connector.php", "uninstall.php"}
+        floored = set(floors["files"])
         unfloored = set(floors.get("unfloored", []))
-        self.assertTrue(split)
+        self.assertIn("includes/mcp/class-mcp-completions.php", floored)
         self.assertEqual(set(), floored & unfloored, "floored files must leave unfloored")
-        self.assertEqual(split, floored | unfloored)
+        self.assertEqual(set(), covered - floored - unfloored, "add a floor or an unfloored entry")
+        for path in unfloored:
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file())
 
 
 if __name__ == "__main__":

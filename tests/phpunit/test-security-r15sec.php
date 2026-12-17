@@ -69,11 +69,12 @@ class SecurityR15SecTest extends TestCase {
 			array( 'password', 'email', 'roles' ),
 			$p::account_credential_fields( '/wp/v2/users/12', 'POST', array( 'roles' => array( 'administrator' ), 'email' => 'someone@example.test', 'password' => 'TEST_FAKE_PASSWORD', 'name' => 'x' ) )
 		);
+		// A null value still counts: core treats a present key as set.
+		$this->assertSame( array( 'email', 'roles' ), $p::account_credential_fields( '/wp/v2/users/me', 'POST', array( 'roles' => null, 'email' => null ) ) );
 		// Reads, other fields, other routes and the plugin namespace are not credential changes.
 		$this->assertSame( array(), $p::account_credential_fields( '/wp/v2/users/me', 'GET', $pwd ) );
 		$this->assertSame( array(), $p::account_credential_fields( '/wp/v2/users/me', 'OPTIONS', $pwd ) );
 		$this->assertSame( array(), $p::account_credential_fields( '/wp/v2/users/me', 'POST', array( 'description' => 'hello' ) ) );
-		$this->assertSame( array(), $p::account_credential_fields( '/wp/v2/users/me', 'POST', array( 'password' => null ) ) );
 		$this->assertSame( array(), $p::account_credential_fields( '/wp/v2/posts/12', 'POST', $pwd ) );
 		$this->assertSame( array(), $p::account_credential_fields( '/wp/v2/users/me/application-passwords', 'POST', $pwd ) );
 		$this->assertSame( array(), $p::account_credential_fields( '/wp/v2/usersx/me', 'POST', $pwd ) );

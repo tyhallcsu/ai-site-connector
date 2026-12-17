@@ -592,7 +592,8 @@ class AI_Site_Connector_Permissions {
 		}
 		$fields = array();
 		foreach ( self::ACCOUNT_CREDENTIAL_FIELDS as $field ) {
-			if ( isset( $params[ $field ] ) ) {
+			// Present at all, as core's WP_REST_Request::offsetExists() sees it (null too).
+			if ( array_key_exists( $field, $params ) ) {
 				$fields[] = $field;
 			}
 		}

@@ -44,6 +44,8 @@ asc_it(
 			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'minted credential mixed-case route code' );
 			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'POST', '/wp/v2/users/' . $editor, array( 'roles' => array( 'administrator' ) ) );
 			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'minted credential roles code' );
+			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'POST', '/wp/v2/users/' . $editor, array( 'email' => null, 'roles' => null ) );
+			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'minted credential null email and roles code' );
 			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'POST', '/wp/v2/users', array( 'username' => 'asc_it_r15_new', 'email' => 'asc-it-r15-new@example.test', 'password' => wp_generate_password( 24 ) ) );
 			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'minted credential create user code' );
 			asc_assert( false === get_user_by( 'login', 'asc_it_r15_new' ), 'a refused request created a user' );

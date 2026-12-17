@@ -472,8 +472,15 @@ class AI_Site_Connector_MCP_Server {
 		if ( ! $valid_id ) {
 			return new WP_REST_Response( self::jsonrpc_error( null, self::JSONRPC_INVALID_REQ, 'Invalid Request: id must be a string or an integer' ), 200 );
 		}
+		if ( ! is_string( $msg['method'] ) ) {
+			// R15API-04: JSON-RPC 2.0 requires a string method. An array
+			// would raise an Array to string conversion warning (printed
+			// ahead of the JSON body with WP_DEBUG_DISPLAY) and a number
+			// would get -32601; both are malformed requests.
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_REQ, 'Invalid Request: method must be a string' ), 200 );
+		}
 
-		$method = (string) $msg['method'];
+		$method = $msg['method'];
 		$params = isset( $msg['params'] ) && is_array( $msg['params'] ) ? $msg['params'] : array();
 
 		if ( 'initialize' !== $method ) {
@@ -919,7 +926,9 @@ class AI_Site_Connector_MCP_Server {
 				'description'  => isset( $mcp['description'] ) ? $mcp['description'] : $tool['description'],
 				'input_schema' => isset( $mcp['input_schema'] ) ? $mcp['input_schema'] : $tool['input_schema'],
 				'read_only'    => (bool) $tool['read_only'],
-				'destructive'  => in_array( $tool['risk_level'], array( 'high', 'destructive' ), true ),
+				// R15API-03: a catalog entry may flag itself destructive
+				// (it overwrites existing data) even at risk_level medium.
+				'destructive'  => isset( $mcp['destructive'] ) ? (bool) $mcp['destructive'] : in_array( $tool['risk_level'], array( 'high', 'destructive' ), true ),
 				'output'       => isset( $tool['output_schema']['type'] ) && 'array' === $tool['output_schema']['type'] ? 'list' : 'object',
 				'permission'   => (string) $tool['permission'],
 				'catalog'      => $tool,
@@ -1082,7 +1091,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_update_post',
 				'title'        => 'Update post (legacy, no rollback)',
-				'description'  => 'Update a post by ID. Required: id. Optional: title, content, status (draft, pending, private, publish, future or another non-internal registered status), post_type (public REST-enabled types only, the same set wp_update_content accepts). Legacy: writes immediately with no dry run, no snapshot and no rollback. Requires the write_content permission (off by default); blocked in read-only mode. Prefer wp_update_content, which previews the change first and returns a snapshot_id for wp_rollback_content.',
+				'description'  => 'Update a post by ID. Required: id. Optional: title, content, status (draft, pending, private, publish, future or another non-internal registered status; future needs a future date), date (publish date in the site timezone, ISO 8601, e.g. 2030-01-31T09:00:00; required for future unless the post already has a future date), post_type (public REST-enabled types only, the same set wp_update_content accepts). Legacy: writes immediately with no dry run, no snapshot and no rollback. Requires the write_content permission (off by default); blocked in read-only mode. Prefer wp_update_content, which previews the change first and returns a snapshot_id for wp_rollback_content.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -1093,6 +1102,7 @@ class AI_Site_Connector_MCP_Server {
 							'type' => 'string',
 							'enum' => self::post_status_enum( false ),
 						),
+						'date'      => array( 'type' => 'string' ),
 						'post_type' => array( 'type' => 'string' ),
 					),
 					'required'   => array( 'id' ),
@@ -1965,12 +1975,7 @@ class AI_Site_Connector_MCP_Server {
 				if ( $id <= 0 ) {
 					throw self::invalid_arguments( array( 'id must be a positive integer' ) );
 				}
-				$body = array();
-				foreach ( array( 'title', 'content', 'status' ) as $k ) {
-					if ( isset( $args[ $k ] ) ) {
-						$body[ $k ] = (string) $args[ $k ];
-					}
-				}
+				$body = self::update_post_body( $args, $id );
 				return self::with_review_links( self::dispatch( 'POST', self::writable_post_type_route( $pt ) . '/' . $id, $body ) );
 		}
 		if ( empty( $def['catalog'] ) && class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) && AI_Site_Connector_MCP_Read_Tools::handles( $def['name'] ) ) {
@@ -2067,6 +2072,56 @@ class AI_Site_Connector_MCP_Server {
 			$body['featured_media'] = absint( $args['featured_media'] );
 		}
 		return $body;
+	}
+
+	/**
+	 * Core /wp/v2 body for wp_update_post (R15API-01). status future needs
+	 * a future date: either the date argument, or a fixed (non-floating)
+	 * future date the post already has. Otherwise core resets a draft's
+	 * floating date to now and wp_insert_post publishes the post at once,
+	 * and this legacy tool keeps no snapshot to undo that.
+	 *
+	 * @param array $args Validated arguments.
+	 * @param int   $id   Post ID.
+	 * @return array
+	 * @throws AI_Site_Connector_MCP_Tool_Error On status future without a future date.
+	 */
+	public static function update_post_body( array $args, $id ) {
+		$body = array();
+		foreach ( array( 'title', 'content', 'status' ) as $k ) {
+			if ( isset( $args[ $k ] ) ) {
+				$body[ $k ] = (string) $args[ $k ];
+			}
+		}
+		$date = isset( $args['date'] ) ? trim( (string) $args['date'] ) : '';
+		if ( isset( $body['status'] ) && 'future' === strtolower( $body['status'] ) ) {
+			$body['status'] = 'future';
+			if ( '' !== $date ? ! self::is_future_date( $date ) : ! self::has_future_date( (int) $id ) ) {
+				// JSON-encoded into the MCP result, never echoed as HTML.
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				throw self::invalid_arguments( array( 'status future needs a date in the future: pass date (site timezone, e.g. 2030-01-31T09:00:00), or use wp_update_content' ) );
+			}
+		}
+		if ( '' !== $date ) {
+			$body['date'] = self::rest_date( $date );
+		}
+		return $body;
+	}
+
+	/**
+	 * Whether a post has a fixed publish date after now. A draft whose GMT
+	 * date is zero has a floating date that core replaces with now.
+	 *
+	 * @param int $id Post ID.
+	 * @return bool
+	 */
+	private static function has_future_date( $id ) {
+		$post = $id > 0 ? get_post( $id ) : null;
+		if ( ! $post || empty( $post->post_date_gmt ) || '0000-00-00 00:00:00' === $post->post_date_gmt ) {
+			return false;
+		}
+		$when = strtotime( $post->post_date_gmt . ' UTC' );
+		return false !== $when && $when > time();
 	}
 
 	/**

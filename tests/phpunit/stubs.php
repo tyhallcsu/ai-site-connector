@@ -266,6 +266,7 @@ if ( ! class_exists( 'WP_REST_Request' ) ) {
 		public function get_query_params() { return $this->query; }
 		public function set_query_params( $p ) { $this->query = $p; }
 		public function set_body_params( $p ) { $this->body_params = $p; }
+		public function get_params() { return array_merge( (array) $this->query, (array) $this->body_params ); }
 	}
 }
 if ( ! function_exists( 'wp_json_encode' ) ) {

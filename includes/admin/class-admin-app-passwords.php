@@ -831,6 +831,48 @@ class AI_Site_Connector_Admin_App_Passwords {
 		);
 	}
 
+	/**
+	 * Badge text for a site that is not on HTTPS (R15UX-01). Overview and
+	 * Connection Test use it so the badge says whether plain HTTP actually
+	 * blocks minting Application Passwords, not only that it is unwise.
+	 *
+	 * @param bool $minting_allowed AI_Site_Connector_Plugin::require_https().
+	 * @return string
+	 */
+	public static function plain_http_label( $minting_allowed ) {
+		return $minting_allowed
+			? __( 'Plain HTTP — allowed by AI_SITE_CONNECTOR_ALLOW_HTTP (local development only)', 'ai-site-connector' )
+			: __( 'Plain HTTP — Application Passwords cannot be generated', 'ai-site-connector' );
+	}
+
+	/**
+	 * The HTTPS notice above the Generate form (R15UX-01). Prints an error
+	 * that names the fix when plain HTTP blocks generation, and a warning
+	 * when plain HTTP is allowed only by the local-development constant.
+	 *
+	 * @param bool $is_https        AI_Site_Connector_Plugin::is_https().
+	 * @param bool $minting_allowed AI_Site_Connector_Plugin::require_https().
+	 * @return bool True when generation is blocked.
+	 */
+	public static function render_https_notice( $is_https, $minting_allowed ) {
+		if ( $is_https ) {
+			return false;
+		}
+		if ( $minting_allowed ) {
+			?>
+			<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed here only because AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only).', 'ai-site-connector' ); ?></p>
+			<?php
+			return false;
+		}
+		?>
+		<div class="notice notice-error inline asc-https-blocker">
+			<p><strong><?php esc_html_e( 'Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' ); ?></strong></p>
+			<p><?php esc_html_e( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ); ?></p>
+		</div>
+		<?php
+		return true;
+	}
+
 	public static function render_credentials() {
 		$users = AI_Site_Connector_User_Manager::list_candidate_users();
 		// Set by the Setup Wizard after it creates a user (UX-16).
@@ -847,12 +889,15 @@ class AI_Site_Connector_Admin_App_Passwords {
 		<?php self::render_stale_mcp_preset_notice(); ?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
-			<?php if ( ! AI_Site_Connector_Plugin::app_passwords_available() ) : ?>
+			<?php $app_passwords_available = AI_Site_Connector_Plugin::app_passwords_available(); ?>
+			<?php if ( ! $app_passwords_available ) : ?>
 				<?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?>
 			<?php endif; ?>
-			<?php if ( ! AI_Site_Connector_Plugin::require_https() ) : ?>
-				<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed only if AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only).', 'ai-site-connector' ); ?></p>
-			<?php endif; ?>
+			<?php
+			// R15UX-01: create_for_user() refuses plain HTTP without the opt-in, so say so and disable Generate.
+			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https() );
+			$generate_off  = $https_blocked || ! $app_passwords_available;
+			?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_generate_password' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_generate_password" />
@@ -926,7 +971,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 							<p class="description"><?php esc_html_e( 'Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 				</table>
-				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 

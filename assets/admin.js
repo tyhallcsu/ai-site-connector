@@ -429,6 +429,16 @@
 			});
 	}
 
+	/*
+	 * R15UX-04: the Try it controls and the query/body fields are rendered
+	 * hidden, so without JavaScript nobody reaches buttons that do nothing.
+	 */
+	document.addEventListener('DOMContentLoaded', function () {
+		document.querySelectorAll('[data-asc-js-only]').forEach(function (el) {
+			el.hidden = false;
+		});
+	});
+
 	document.addEventListener('click', function (e) {
 		var btn = e.target.closest && e.target.closest('.asc-try-it');
 		if (btn) tryIt(btn);

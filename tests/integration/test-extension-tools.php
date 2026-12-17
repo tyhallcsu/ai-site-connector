@@ -303,3 +303,67 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'block outline: wp_get_blocks rules, a non-REST type or an out-of-scope core route is refused (R5SEC-08)',
+	function () {
+		$fixture   = asc_it_block_fixture();
+		$post      = asc_it_post( array( 'post_content' => $fixture ) );
+		$changeset = wp_insert_post(
+			array(
+				'post_type'    => 'customize_changeset',
+				'post_status'  => 'auto-draft',
+				'post_title'   => 'ASC IT changeset',
+				'post_content' => $fixture,
+			)
+		);
+		register_post_type( 'asc_it_private', array( 'public' => false, 'show_in_rest' => false, 'capability_type' => 'post', 'map_meta_cap' => true ) );
+		$private = wp_insert_post( array( 'post_type' => 'asc_it_private', 'post_status' => 'publish', 'post_title' => 'ASC IT private', 'post_content' => $fixture ) );
+		$user    = get_current_user_id();
+		// Core only grants edit_post on a changeset while WP_Customize_Manager is loaded
+		// (grant_edit_post_capability_for_changeset); mirror that filter so the fixture
+		// user can really edit the changeset and the refusal below is the type rule.
+		$grant_changeset = static function ( $caps, $cap, $user_id, $args ) use ( $changeset ) {
+			if ( 'edit_post' === $cap && isset( $args[0] ) && (int) $args[0] === (int) $changeset ) {
+				return map_meta_cap( 'customize', $user_id );
+			}
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $grant_changeset, 10, 4 );
+		$created = WP_Application_Passwords::create_new_application_password( $user, array( 'name' => 'ASC IT R5SEC-08' ) );
+		asc_assert( ! is_wp_error( $created ), 'could not mint fixture password' );
+		$uuid = (string) $created[1]['uuid'];
+		try {
+			asc_assert( current_user_can( 'edit_post', $changeset ), 'fixture: changeset is editable' );
+			foreach ( array( 'changeset' => $changeset, 'private CPT' => $private ) as $label => $id ) {
+				$res = asc_it_rest( 'GET', '/content/blocks/' . $id );
+				asc_assert_same( 400, $res->get_status(), $label . ' outline status' );
+				asc_assert_same( 'asc_unsupported_post_type', $res->get_data()['code'], $label . ' outline code' );
+				$mcp = asc_it_mcp_call( 'wp_get_blocks', array( 'post_id' => $id ) );
+				asc_assert( $mcp['is_error'], $label . ': wp_get_blocks refuses it too' );
+			}
+			asc_assert_same( 200, asc_it_rest( 'GET', '/content/blocks/' . $post )->get_status(), 'normal post outline' );
+
+			// Scoped Application Password: the core item route decides, as for wp_get_blocks.
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Resolver::capture_uuid( get_userdata( $user ), array( 'uuid' => $uuid ) );
+			AI_Site_Connector_App_Password_Meta::set_scopes( $user, $uuid, array( array( 'method' => 'GET', 'route' => '/wp/v2/pages/*' ) ) );
+			$res = AI_Site_Connector_Block_Edit::outline( $post );
+			asc_assert( is_wp_error( $res ), 'outline outside the /wp/v2/posts scope is refused' );
+			asc_assert_same( 'rest_forbidden_scope', $res->get_error_code(), 'out-of-scope code' );
+			AI_Site_Connector_App_Password_Meta::set_scopes( $user, $uuid, array( array( 'method' => 'GET', 'route' => '/wp/v2/posts/*' ) ) );
+			$res = AI_Site_Connector_Block_Edit::outline( $post );
+			asc_assert( ! is_wp_error( $res ), 'outline inside the /wp/v2/posts scope: ' . ( is_wp_error( $res ) ? $res->get_error_code() : '' ) );
+			asc_assert_same( 4, $res['count'], 'scoped outline count' );
+		} finally {
+			remove_filter( 'map_meta_cap', $grant_changeset, 10 );
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			WP_Application_Passwords::delete_application_password( $user, $uuid );
+			AI_Site_Connector_App_Password_Meta::delete_extras( $user, $uuid );
+			wp_delete_post( $post, true );
+			wp_delete_post( $changeset, true );
+			wp_delete_post( $private, true );
+			unregister_post_type( 'asc_it_private' );
+		}
+	}
+);

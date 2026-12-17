@@ -198,7 +198,7 @@ class AI_Site_Connector_Extension_Tools {
 						'type'    => 'string',
 						'default' => '',
 					),
-				),
+				) + AI_Site_Connector_Paging::alias_args( AI_Site_Connector_Network::MAX_LIMIT ),
 			)
 		);
 
@@ -271,8 +271,34 @@ class AI_Site_Connector_Extension_Tools {
 		foreach ( array_keys( self::product_args() ) as $key ) {
 			$args[ $key ] = $request->get_param( $key );
 		}
+		$args = self::product_offset_to_page( $args, AI_Site_Connector_Paging::provided( $request, 'offset' ) && ! AI_Site_Connector_Paging::provided( $request, 'page' ) );
+		if ( is_wp_error( $args ) ) {
+			return $args;
+		}
 		$res = AI_Site_Connector_Integrations::products( $args );
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );
+	}
+
+	/**
+	 * The product list pages by page number; an offset (R5API-17's shared
+	 * vocabulary) selects the page it starts, so it must fall on a page
+	 * boundary. page wins when both are given.
+	 *
+	 * @param array $args       Product arguments.
+	 * @param bool  $use_offset Whether the caller paged by offset.
+	 * @return array|WP_Error
+	 */
+	public static function product_offset_to_page( array $args, $use_offset ) {
+		if ( ! $use_offset ) {
+			return $args;
+		}
+		$limit  = isset( $args['limit'] ) && (int) $args['limit'] > 0 ? (int) $args['limit'] : AI_Site_Connector_Integrations::PRODUCT_DEFAULT_LIMIT;
+		$offset = max( 0, (int) $args['offset'] );
+		if ( 0 !== $offset % $limit ) {
+			return AI_Site_Connector_Params::invalid( 'offset', sprintf( 'offset must be a multiple of limit (%d) for this tool, which pages by page number.', $limit ) );
+		}
+		$args['page'] = intdiv( $offset, $limit ) + 1;
+		return $args;
 	}
 
 	public static function route_network_sites( WP_REST_Request $request ) {
@@ -319,6 +345,14 @@ class AI_Site_Connector_Extension_Tools {
 				'type'    => 'integer',
 				'minimum' => 1,
 				'default' => 1,
+			),
+			// R5API-17: the shared paging vocabulary (per_page = limit;
+			// offset selects the page it starts).
+			'per_page'            => AI_Site_Connector_Paging::alias_args( AI_Site_Connector_Integrations::PRODUCT_MAX_LIMIT, false )['per_page'],
+			'offset'              => array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'description' => AI_Site_Connector_Paging::OFFSET_ALIAS,
 			),
 			'status'              => array(
 				'type'    => 'string',
@@ -547,13 +581,14 @@ class AI_Site_Connector_Extension_Tools {
 					'items'     => array( 'type' => 'array' ),
 					'total'     => array( 'type' => 'integer' ),
 					'has_more'  => array( 'type' => 'boolean' ),
-					'next_page' => array( 'type' => array( 'integer', 'null' ) ),
+					'next_page'  => array( 'type' => array( 'integer', 'null' ) ),
+					'pagination' => array( 'type' => 'object' ),
 				),
 			),
 			'mcp'              => array(
 				'name'        => 'wp_woocommerce_products',
 				'title'       => 'WooCommerce products',
-				'description' => 'List WooCommerce products: id, name, slug, type, status, sku, price/regular_price/sale_price, stock, categories, tags, attributes, image ids, variation_ids, permalink and short_description. Optional: limit (1-100, default 20), page, status (publish default; draft/pending/private/any need edit_products), search, sku, category (slugs, comma-separated), include (ids, comma-separated), include_description. Use has_more/next_page to page. Read-only.',
+				'description' => 'List WooCommerce products: id, name, slug, type, status, sku, price/regular_price/sale_price, stock, categories, tags, attributes, image ids, variation_ids, permalink and short_description. Optional: limit or per_page (1-100, default 20), page or offset (a multiple of limit), status (publish default; draft/pending/private/any need edit_products), search, sku, category (slugs, comma-separated), include (ids, comma-separated), include_description. Use has_more and next_page (or pagination.next_offset) to page. Read-only.',
 			),
 		);
 	}
@@ -575,7 +610,7 @@ class AI_Site_Connector_Extension_Tools {
 					'limit'  => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Network::MAX_LIMIT ),
 					'offset' => array( 'type' => 'integer', 'minimum' => 0 ),
 					'search' => array( 'type' => 'string' ),
-				),
+				) + AI_Site_Connector_Paging::alias_args( AI_Site_Connector_Network::MAX_LIMIT ),
 			),
 			'output_schema'    => array(
 				'type'       => 'object',
@@ -584,12 +619,13 @@ class AI_Site_Connector_Extension_Tools {
 					'total'       => array( 'type' => 'integer' ),
 					'items'       => array( 'type' => 'array' ),
 					'next_offset' => array( 'type' => array( 'integer', 'null' ) ),
+					'pagination'  => array( 'type' => 'object' ),
 				),
 			),
 			'mcp'              => array(
 				'name'        => 'wp_network_sites',
 				'title'       => 'List network sites',
-				'description' => 'On a WordPress multisite network, list the sites you can work on: blog_id, name, url, your roles there, connector_active, rest_api_base and mcp_url. To work on another site, call its mcp_url (or rest_api_base) with the same credentials; that site applies its own permissions. Optional: limit (1-100, default 50), offset, search (name, domain or path). On a single site it returns multisite=false and this site only. Read-only.',
+				'description' => 'On a WordPress multisite network, list the sites you can work on: blog_id, name, url, your roles there, connector_active, rest_api_base and mcp_url. To work on another site, call its mcp_url (or rest_api_base) with the same credentials; that site applies its own permissions. Optional: limit or per_page (1-100, default 50), offset or page, search (name, domain or path). On a single site it returns multisite=false and this site only. Read-only.',
 			),
 		);
 	}

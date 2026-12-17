@@ -73,6 +73,15 @@ class AI_Site_Connector_MCP_Server {
 	/** Statuses wp_create_post accepts (API-30). */
 	const CREATE_STATUSES = array( 'draft', 'pending', 'private', 'publish', 'future' );
 
+	/** Largest per_page wp_list_posts / wp_list_pages pass to core (core's own cap). */
+	const LIST_MAX_PER_PAGE = 100;
+
+	/**
+	 * Post statuses WordPress registers by default, for the status enums
+	 * when get_post_stati() is unavailable (outside a loaded WordPress).
+	 */
+	const DEFAULT_POST_STATI = array( 'publish', 'future', 'draft', 'pending', 'private', 'trash', 'auto-draft', 'inherit', 'request-pending', 'request-confirmed', 'request-failed', 'request-completed' );
+
 	/** Fields wp_list_posts returns with compact=true (FEAT-07). */
 	const COMPACT_FIELDS = array( 'id', 'title', 'status', 'link', 'modified' );
 
@@ -832,11 +841,33 @@ class AI_Site_Connector_MCP_Server {
 	 * @return array[] Same fields as tool_definitions().
 	 */
 	public static function core_tools() {
+		// R5API-15: declare the bounds list_query() enforces and the
+		// statuses core's collection route accepts, so a bad value is a
+		// clear validation error instead of a silent clamp or an opaque
+		// error from core. R5API-17: limit is the shared paging alias.
 		$paging = array(
-			'status'   => array( 'type' => 'string' ),
-			'per_page' => array( 'type' => 'integer' ),
+			'status'   => array(
+				'type' => 'string',
+				'enum' => self::post_status_enum( true ),
+			),
+			'per_page' => array(
+				'type'        => 'integer',
+				'minimum'     => 1,
+				'maximum'     => self::LIST_MAX_PER_PAGE,
+				'description' => 'Page size (default 10, max 100).',
+			),
+			'limit'    => array(
+				'type'        => 'integer',
+				'minimum'     => 1,
+				'maximum'     => self::LIST_MAX_PER_PAGE,
+				'description' => AI_Site_Connector_Paging::PER_PAGE_LIMIT_ALIAS,
+			),
 			'page'     => array( 'type' => 'integer', 'minimum' => 1 ),
-			'offset'   => array( 'type' => 'integer', 'minimum' => 0 ),
+			'offset'   => array(
+				'type'        => 'integer',
+				'minimum'     => 0,
+				'description' => AI_Site_Connector_Paging::PAGE_OFFSET_ALIAS,
+			),
 			'search'   => array( 'type' => 'string' ),
 			// FEAT-07: smaller items, so a 100-item page fits an agent's context.
 			'compact'  => array(
@@ -885,7 +916,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_list_posts',
 				'title'        => 'List posts',
-				'description'  => 'List posts. Optional: status (publish/draft/any), per_page (default 10, max 100), page (default 1) or offset, search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). Filters: categories and tags (term ID arrays; post types with those taxonomies only), author (user ID), after/before (ISO 8601 publish date), slug, orderby (date, modified, title, id, slug, author, parent, menu_order, relevance) and order (asc/desc). Set compact=true for just id, title, status, link and modified per item (far fewer tokens), or fields=[...] to pick top-level fields. The first text block is the item array; the second gives pagination (total, total_pages, has_more, next_page or next_offset).',
+				'description'  => 'List posts. Optional: status (publish/draft/any or another registered status), per_page or limit (1-100, default 10), page (default 1) or offset, search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). Filters: categories and tags (term ID arrays; post types with those taxonomies only), author (user ID), after/before (ISO 8601 publish date), slug, orderby (date, modified, title, id, slug, author, parent, menu_order, relevance) and order (asc/desc). Set compact=true for just id, title, status, link and modified per item (far fewer tokens), or fields=[...] to pick top-level fields. The first text block is the item array; the second gives pagination (limit, offset, total, has_more, next_offset; plus total_pages, per_page, and page/next_page when paging by page).',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array_merge( $paging, $terms, array( 'post_type' => array( 'type' => 'string' ) ) ),
@@ -956,14 +987,17 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_update_post',
 				'title'        => 'Update post (legacy, no rollback)',
-				'description'  => 'Update a post by ID. Required: id. Optional: title, content, status, post_type (public REST-enabled types only, the same set wp_update_content accepts). Legacy: writes immediately with no dry run, no snapshot and no rollback. Requires the write_content permission (off by default); blocked in read-only mode. Prefer wp_update_content, which previews the change first and returns a snapshot_id for wp_rollback_content.',
+				'description'  => 'Update a post by ID. Required: id. Optional: title, content, status (draft, pending, private, publish, future or another non-internal registered status), post_type (public REST-enabled types only, the same set wp_update_content accepts). Legacy: writes immediately with no dry run, no snapshot and no rollback. Requires the write_content permission (off by default); blocked in read-only mode. Prefer wp_update_content, which previews the change first and returns a snapshot_id for wp_rollback_content.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
 						'id'        => array( 'type' => 'integer', 'minimum' => 1 ),
 						'title'     => array( 'type' => 'string' ),
 						'content'   => array( 'type' => 'string' ),
-						'status'    => array( 'type' => 'string' ),
+						'status'    => array(
+							'type' => 'string',
+							'enum' => self::post_status_enum( false ),
+						),
 						'post_type' => array( 'type' => 'string' ),
 					),
 					'required'   => array( 'id' ),
@@ -993,6 +1027,26 @@ class AI_Site_Connector_MCP_Server {
 		}
 		unset( $tool );
 		return $tools;
+	}
+
+	/**
+	 * Status values core's post routes accept (R5API-15): for listing, every
+	 * registered status plus any (WP_REST_Posts_Controller's collection
+	 * enum); for updates, the non-internal statuses (its item schema enum).
+	 *
+	 * @param bool $listing Collection filter (true) or update value (false).
+	 * @return string[]
+	 */
+	private static function post_status_enum( $listing ) {
+		$stati = array();
+		if ( function_exists( 'get_post_stati' ) ) {
+			$stati = array_keys( (array) ( $listing ? get_post_stati() : get_post_stati( array( 'internal' => false ) ) ) );
+		}
+		$stati = array_values( array_unique( array_map( 'strval', $stati ) ) );
+		if ( ! $stati ) {
+			$stati = $listing ? self::DEFAULT_POST_STATI : self::CREATE_STATUSES;
+		}
+		return $listing ? array_values( array_unique( array_merge( $stati, array( 'any' ) ) ) ) : $stati;
 	}
 
 	/**
@@ -1660,7 +1714,8 @@ class AI_Site_Connector_MCP_Server {
 					'type'       => 'object',
 					'properties' => array(
 						'items'       => array( 'type' => 'array' ),
-						'total'       => array( 'type' => 'integer' ),
+						'total'       => array( 'type' => array( 'integer', 'null' ) ),
+						'limit'       => array( 'type' => 'integer' ),
 						'total_pages' => array( 'type' => 'integer' ),
 						'per_page'    => array( 'type' => 'integer' ),
 						'page'        => array( 'type' => 'integer' ),
@@ -2205,20 +2260,24 @@ class AI_Site_Connector_MCP_Server {
 		$headers     = $resp instanceof WP_HTTP_Response ? $resp->get_headers() : array();
 		$total       = isset( $headers['X-WP-Total'] ) ? (int) $headers['X-WP-Total'] : count( $items );
 		$total_pages = isset( $headers['X-WP-TotalPages'] ) ? (int) $headers['X-WP-TotalPages'] : 1;
-		$pagination  = array(
-			'total'       => $total,
+		if ( null === $offset ) {
+			$skipped  = ( $page - 1 ) * $per_page;
+			$has_more = $page < $total_pages;
+			$next     = $skipped + $per_page;
+		} else {
+			$skipped  = $offset;
+			$has_more = $offset + count( $items ) < $total;
+			$next     = $offset + count( $items );
+		}
+		// R5API-17: the shared block (limit, offset, total, has_more,
+		// next_offset) plus the per_page / page fields older clients read.
+		$pagination = AI_Site_Connector_Paging::block( $per_page, $skipped, $total, $has_more, $has_more ? $next : null ) + array(
 			'total_pages' => $total_pages,
 			'per_page'    => $per_page,
 		);
 		if ( null === $offset ) {
 			$pagination['page']      = $page;
-			$pagination['has_more']  = $page < $total_pages;
-			$pagination['next_page'] = $page < $total_pages ? $page + 1 : null;
-		} else {
-			$next                      = $offset + count( $items );
-			$pagination['offset']      = $offset;
-			$pagination['has_more']    = $next < $total;
-			$pagination['next_offset'] = $next < $total ? $next : null;
+			$pagination['next_page'] = $has_more ? $page + 1 : null;
 		}
 		return new AI_Site_Connector_MCP_Paged_Result( $items, $pagination );
 	}
@@ -2233,7 +2292,8 @@ class AI_Site_Connector_MCP_Server {
 	 */
 	public static function list_query( array $args ) {
 		$query = array(
-			'per_page' => isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 10,
+			// R5API-17: limit is accepted as an alias of per_page.
+			'per_page' => AI_Site_Connector_Paging::normalize( $args, 10, self::LIST_MAX_PER_PAGE, 'per_page' )['limit'],
 			'status'   => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'publish',
 			'page'     => isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1,
 		);

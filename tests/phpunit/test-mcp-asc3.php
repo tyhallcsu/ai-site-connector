@@ -442,6 +442,6 @@ class MCPAsc3Test extends TestCase {
 
 	public function test_paged_result_shape(): void {
 		$page = \AI_Site_Connector_MCP_Read_Tools::paged( array( array( 'id' => 1 ) ), 41, 20, 2 );
-		$this->assertSame( array( 'total' => 41, 'total_pages' => 3, 'per_page' => 20, 'page' => 2, 'has_more' => true, 'next_page' => 3 ), $page->pagination );
+		$this->assertSame( array( 'limit' => 20, 'offset' => 20, 'total' => 41, 'has_more' => true, 'next_offset' => 40, 'total_pages' => 3, 'per_page' => 20, 'page' => 2, 'next_page' => 3 ), $page->pagination );
 	}
 }

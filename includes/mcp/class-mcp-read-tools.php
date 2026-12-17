@@ -92,6 +92,13 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$post_id  = array( 'type' => 'integer', 'minimum' => 1 );
 		$per_page = array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 100 );
 		$page     = array( 'type' => 'integer', 'minimum' => 1 );
+		// R5API-17: the shared paging aliases (limit = per_page, offset).
+		$limit  = $per_page + array( 'description' => AI_Site_Connector_Paging::PER_PAGE_LIMIT_ALIAS );
+		$offset = array(
+			'type'        => 'integer',
+			'minimum'     => 0,
+			'description' => AI_Site_Connector_Paging::PAGE_OFFSET_ALIAS,
+		);
 		$tools    = array(
 			array(
 				'name'         => 'wp_list_menus',
@@ -113,12 +120,18 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_revisions',
 				'title'        => 'List post revisions',
-				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page (1-50, default 10), cursor (keyset cursor: pass next_cursor from the previous page to get the next older page; stable while revisions are added or an autosave is updated), include_content (adds each revision\'s raw title, excerpt and content; large). Also returns total, has_more and next_cursor (null on the last page). Needs permission to edit the post. Read-only; restore with wp_update_content.',
+				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page or limit (1-50, default 10), cursor (keyset cursor: pass next_cursor from the previous page to get the next older page; stable while revisions are added or an autosave is updated), include_content (adds each revision\'s raw title, excerpt and content; large). Also returns total, has_more, next_cursor (null on the last page) and the shared pagination block. Needs permission to edit the post. Read-only; restore with wp_update_content.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
 						'post_id'         => $post_id,
 						'per_page'        => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+						'limit'           => array(
+							'type'        => 'integer',
+							'minimum'     => 1,
+							'maximum'     => 50,
+							'description' => AI_Site_Connector_Paging::PER_PAGE_LIMIT_ALIAS,
+						),
 						'cursor'          => array(
 							'type'        => 'string',
 							'maxLength'   => 64,
@@ -150,7 +163,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_comments',
 				'title'        => 'List comments',
-				'description'  => 'Comments for moderation, newest first. Optional: status (hold = the moderation queue, the default; approve, spam, trash or all), type (comment, the default; pingback, trackback or all of those three), post_id, search (matches comment text and author name only), per_page (1-100, default 20), page. Only comments the caller may read are listed, as in the REST comments endpoint. Each item: id, post_id, post_title, parent, status, type, date_gmt, author_name, author_url, user_id, content and link; never email addresses or IPs. The second text block gives pagination. Needs the moderate_comments capability. Read-only.',
+				'description'  => 'Comments for moderation, newest first. Optional: status (hold = the moderation queue, the default; approve, spam, trash or all), type (comment, the default; pingback, trackback or all of those three), post_id, search (matches comment text and author name only), per_page or limit (1-100, default 20), page or offset. Only comments the caller may read are listed, as in the REST comments endpoint. Each item: id, post_id, post_title, parent, status, type, date_gmt, author_name, author_url, user_id, content and link; never email addresses or IPs. The second text block gives pagination. Needs the moderate_comments capability. Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -166,6 +179,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 						'search'   => array( 'type' => 'string' ),
 						'per_page' => $per_page,
 						'page'     => $page,
+						'limit'    => $limit,
+						'offset'   => $offset,
 					),
 					'additionalProperties' => false,
 				),
@@ -174,7 +189,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_users',
 				'title'        => 'List users and authors',
-				'description'  => 'Users for author attribution: id, name (display name), slug, url (author archive) and post_count (published items of every REST post type, as has_published_posts counts them); roles too with the list_users capability. Without list_users only authors with published posts are listed (as public author archives show them) and role is refused. Optional: search (name, slug), role, has_published_posts (default false with list_users), per_page (1-100, default 20), page. Never returns email addresses. The second text block gives pagination. Read-only.',
+				'description'  => 'Users for author attribution: id, name (display name), slug, url (author archive) and post_count (published items of every REST post type, as has_published_posts counts them); roles too with the list_users capability. Without list_users only authors with published posts are listed (as public author archives show them) and role is refused. Optional: search (name, slug), role, has_published_posts (default false with list_users), per_page or limit (1-100, default 20), page or offset. Never returns email addresses. The second text block gives pagination. Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -183,6 +198,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 						'has_published_posts' => array( 'type' => 'boolean' ),
 						'per_page'            => $per_page,
 						'page'                => $page,
+						'limit'               => $limit,
+						'offset'              => $offset,
 					),
 					'additionalProperties' => false,
 				),
@@ -451,7 +468,9 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 */
 	private static function list_revisions( array $args ) {
 		$post     = self::editable_post( (int) $args['post_id'], '/revisions' );
-		$per_page = isset( $args['per_page'] ) ? max( 1, min( 50, (int) $args['per_page'] ) ) : 10;
+		// R5API-17: limit is accepted as an alias of per_page. Revisions
+		// page by keyset cursor only (stable while autosaves change).
+		$per_page = AI_Site_Connector_Paging::normalize( $args, 10, 50, 'per_page' )['limit'];
 		$with     = ! empty( $args['include_content'] ) && in_array( $args['include_content'], array( true, 'true', '1', 1 ), true );
 		$enabled  = (bool) wp_revisions_enabled( $post );
 		$cursor   = null;
@@ -494,6 +513,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'has_more'       => $has_more,
 			'next_cursor'    => $last ? self::revision_cursor( $last ) : null,
 			'revisions'      => $rows,
+			// Keyset paging: next_offset stays null, follow next_cursor.
+			'pagination'     => AI_Site_Connector_Paging::block( $per_page, 0, $total, $has_more, null ),
 		);
 	}
 
@@ -724,8 +745,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 	private static function list_comments( array $args ) {
 		self::require_scope( '/wp/v2/comments' );
 		self::require_cap( 'moderate_comments', 'Listing comments needs the moderate_comments capability.' );
-		$per_page = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 20;
-		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
+		$paging   = AI_Site_Connector_Paging::normalize( $args, 20, 100, 'per_page' );
+		$per_page = $paging['limit'];
 		$status   = isset( $args['status'] ) && in_array( $args['status'], self::COMMENT_STATUSES, true ) ? (string) $args['status'] : 'hold';
 		$type     = isset( $args['type'] ) && in_array( $args['type'], array_merge( self::COMMENT_TYPES, array( 'all' ) ), true ) ? (string) $args['type'] : 'comment';
 		$query    = array(
@@ -754,7 +775,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 		}
 		add_filter( 'comments_clauses', array( __CLASS__, 'restrict_comment_search' ), 10, 2 );
 		try {
-			$result = self::scan_comments( $query, $per_page, $page );
+			$result = self::scan_comments( $query, $per_page, $paging['offset'], $paging['page'] );
 		} finally {
 			remove_filter( 'comments_clauses', array( __CLASS__, 'restrict_comment_search' ), 10 );
 		}
@@ -765,14 +786,16 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * Page through the matching comments, dropping those the caller may not
 	 * read (R5SEC-16), so the page and the total count readable comments.
 	 *
-	 * @param array $query    get_comments() arguments.
-	 * @param int   $per_page Page size.
-	 * @param int   $page     Page number.
+	 * @param array    $query    get_comments() arguments.
+	 * @param int      $per_page Page size.
+	 * @param int      $skip     Readable comments to skip.
+	 * @param int|null $page     Page number, or null when paged by offset.
 	 * @return AI_Site_Connector_MCP_Paged_Result
 	 */
-	private static function scan_comments( array $query, $per_page, $page ) {
+	private static function scan_comments( array $query, $per_page, $skip, $page ) {
 		$matched  = (int) get_comments( array_merge( $query, array( 'count' => true ) ) );
-		$skip     = ( $page - 1 ) * $per_page;
+		$offset   = null === $page ? $skip : null;
+		$page     = null === $page ? 1 : $page;
 		$budget   = self::COMMENT_SCAN_LIMIT + $skip + $per_page;
 		$readable = 0;
 		$scanned  = 0;
@@ -811,18 +834,21 @@ class AI_Site_Connector_MCP_Read_Tools {
 			}
 		}
 		if ( $scanned >= $matched ) {
-			$result                            = self::paged( $items, $readable, $per_page, $page );
+			$result                            = self::paged( $items, $readable, $per_page, $page, $offset );
 			$result->pagination['total_exact'] = true;
 			return $result;
 		}
 		// Stopped before the end: the unchecked rest may hold unreadable
 		// comments, so count none of them (their number would itself leak)
 		// and report the total as a lower bound with more to come.
-		$result = self::paged( $items, $readable, $per_page, $page );
-		$result->pagination['total_pages'] = max( $page + 1, (int) $result->pagination['total_pages'] );
+		$result = self::paged( $items, $readable, $per_page, $page, $offset );
 		$result->pagination['has_more']    = true;
-		$result->pagination['next_page']   = $page + 1;
+		$result->pagination['next_offset'] = null === $offset ? $skip + $per_page : $skip + count( $items );
 		$result->pagination['total_exact'] = false;
+		if ( null === $offset ) {
+			$result->pagination['total_pages'] = max( $page + 1, (int) $result->pagination['total_pages'] );
+			$result->pagination['next_page']   = $page + 1;
+		}
 		return $result;
 	}
 
@@ -965,11 +991,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 	private static function list_users( array $args ) {
 		self::require_scope( '/wp/v2/users' );
 		$full     = current_user_can( 'list_users' );
-		$per_page = isset( $args['per_page'] ) ? max( 1, min( 100, (int) $args['per_page'] ) ) : 20;
-		$page     = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
+		$paging   = AI_Site_Connector_Paging::normalize( $args, 20, 100, 'per_page' );
+		$per_page = $paging['limit'];
 		$query    = array(
 			'number'      => $per_page,
-			'paged'       => $page,
+			'offset'      => $paging['offset'],
 			'orderby'     => 'display_name',
 			'order'       => 'ASC',
 			'count_total' => true,
@@ -1015,7 +1041,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			}
 			$items[] = $row;
 		}
-		return self::paged( $items, (int) $user_query->get_total(), $per_page, $page );
+		return self::paged( $items, (int) $user_query->get_total(), $per_page, (int) $paging['page'], null === $paging['page'] ? $paging['offset'] : null );
 	}
 
 	// --- FEAT-29: patterns and template parts ----------------------------
@@ -1441,25 +1467,37 @@ class AI_Site_Connector_MCP_Read_Tools {
 	}
 
 	/**
-	 * @param array[] $items    Page items.
-	 * @param int     $total    Total matches.
-	 * @param int     $per_page Page size.
-	 * @param int     $page     Page number.
+	 * One page with the shared pagination block (R5API-17: limit, offset,
+	 * total, has_more, next_offset) plus total_pages and per_page, and
+	 * page / next_page when the caller paged by page number.
+	 *
+	 * @param array[]  $items    Page items.
+	 * @param int      $total    Total matches.
+	 * @param int      $per_page Page size.
+	 * @param int      $page     Page number (ignored when $offset is given).
+	 * @param int|null $offset   Items skipped, when the caller paged by offset.
 	 * @return AI_Site_Connector_MCP_Paged_Result
 	 */
-	public static function paged( array $items, $total, $per_page, $page ) {
+	public static function paged( array $items, $total, $per_page, $page, $offset = null ) {
 		$total_pages = $per_page > 0 ? (int) ceil( $total / $per_page ) : 1;
-		return new AI_Site_Connector_MCP_Paged_Result(
-			$items,
-			array(
-				'total'       => (int) $total,
-				'total_pages' => $total_pages,
-				'per_page'    => (int) $per_page,
-				'page'        => (int) $page,
-				'has_more'    => $page < $total_pages,
-				'next_page'   => $page < $total_pages ? $page + 1 : null,
-			)
+		if ( null === $offset ) {
+			$skip     = ( (int) $page - 1 ) * (int) $per_page;
+			$has_more = $page < $total_pages;
+			$next     = $skip + (int) $per_page;
+		} else {
+			$skip     = (int) $offset;
+			$has_more = $skip + count( $items ) < $total;
+			$next     = $skip + count( $items );
+		}
+		$pagination = AI_Site_Connector_Paging::block( $per_page, $skip, $total, $has_more, $has_more ? $next : null ) + array(
+			'total_pages' => $total_pages,
+			'per_page'    => (int) $per_page,
 		);
+		if ( null === $offset ) {
+			$pagination['page']      = (int) $page;
+			$pagination['next_page'] = $has_more ? $page + 1 : null;
+		}
+		return new AI_Site_Connector_MCP_Paged_Result( $items, $pagination );
 	}
 
 	/**

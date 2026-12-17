@@ -18,6 +18,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_REST_Read {
 
 	/**
+	 * Transient prefix for the authenticated-health audit throttle (R5API-22).
+	 * The asc_rl_ prefix is one uninstall.php already sweeps.
+	 */
+	const HEALTH_AUDIT_PREFIX = 'asc_rl_health_';
+
+	/**
 	 * Register this group's routes (called by AI_Site_Connector_REST_Controller::register_routes()).
 	 */
 	public static function register_routes() {
@@ -172,15 +178,50 @@ class AI_Site_Connector_REST_Read {
 				'roles' => array_values( (array) $user->roles ),
 			);
 
-			AI_Site_Connector_Audit_Log::record(
-				'health_accessed_authenticated',
-				array(
-					'message' => sprintf( 'Health endpoint accessed by authenticated user %s (id=%d).', $user->user_login, $user->ID ),
-				)
-			);
+			self::audit_authenticated_health( $user );
 		}
 
 		return rest_ensure_response( $payload );
+	}
+
+	/**
+	 * Record health_accessed_authenticated at most once per actor (user id +
+	 * Application Password UUID) per interval, so monitors that poll /health
+	 * do not grow the audit table and webhook queue on every request (R5API-22).
+	 *
+	 * @param WP_User $user Authenticated caller.
+	 * @return bool True when an audit row was recorded.
+	 */
+	public static function audit_authenticated_health( $user ) {
+		$user_id = (int) $user->ID;
+		$uuid    = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+
+		/**
+		 * Filter the minimum seconds between health_accessed_authenticated audit
+		 * rows for one actor (user id + Application Password UUID). Return 0 to
+		 * record every authenticated health request.
+		 *
+		 * @param int    $interval Seconds. Default one hour.
+		 * @param int    $user_id  Authenticated user ID.
+		 * @param string $uuid     Application Password UUID ('' for other auth).
+		 */
+		$interval = (int) apply_filters( 'ai_site_connector_health_audit_interval', HOUR_IN_SECONDS, $user_id, $uuid );
+
+		if ( $interval > 0 ) {
+			$key = self::HEALTH_AUDIT_PREFIX . md5( $user_id . '|' . $uuid );
+			if ( false !== get_transient( $key ) ) {
+				return false;
+			}
+			set_transient( $key, 1, $interval );
+		}
+
+		AI_Site_Connector_Audit_Log::record(
+			'health_accessed_authenticated',
+			array(
+				'message' => sprintf( 'Health endpoint accessed by authenticated user %s (id=%d).', $user->user_login, $user_id ),
+			)
+		);
+		return true;
 	}
 
 	/**

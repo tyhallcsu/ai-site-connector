@@ -25,7 +25,22 @@ asc_it(
 			$onboarding = asc_it_render_admin_tab( 'onboarding' );
 			asc_assert( false !== strpos( $onboarding, 'nav-tab nav-tab-active" aria-current="page">Get Started</a>' ), 'Get Started tab is not back' );
 			asc_assert( false === strpos( asc_it_render_admin_tab( 'overview' ), 'Reopen Get Started checklist' ), 'reopen link shown while the checklist is open' );
-			asc_assert( (bool) has_action( 'admin_post_ai_site_connector_reopen_onboarding' ), 'reopen handler not registered' );
+			// Admin hooks only register inside wp-admin (is_admin()); outside it,
+			// wire them the way the plugin does and check the exact callback.
+			$handler = array( 'AI_Site_Connector_Onboarding', 'handle_reopen' );
+			$added   = ! is_admin();
+			if ( $added ) {
+				AI_Site_Connector_Onboarding::register_hooks();
+			}
+			try {
+				asc_assert( false !== has_action( 'admin_post_' . AI_Site_Connector_Onboarding::REOPEN_ACTION, $handler ), 'reopen handler not registered' );
+			} finally {
+				if ( $added ) {
+					remove_action( 'admin_notices', array( 'AI_Site_Connector_Onboarding', 'maybe_show_welcome' ) );
+					remove_action( 'admin_post_ai_site_connector_dismiss_onboarding', array( 'AI_Site_Connector_Onboarding', 'handle_dismiss' ) );
+					remove_action( 'admin_post_' . AI_Site_Connector_Onboarding::REOPEN_ACTION, $handler );
+				}
+			}
 		} finally {
 			if ( null === $previous ) {
 				delete_option( AI_Site_Connector_Onboarding::OPTION );

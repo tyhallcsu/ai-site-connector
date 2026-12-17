@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 11 done and v0.23.0 released; round 12 running",
-  "updated": "2026-12-16 23:56 MST",
-  "state": "Round 11 done: 11 starred items merged (#308-#314) plus CI PR #315 (release ZIP size budget 640 KiB). v0.23.0 released (#316, tag v0.23.0 on 13a7b5a; release-zip run 49980034548; ZIP 591,378 B, wporg 507,206 B; checksums OK; SLSA provenance verified). Round 12 running: 11 starred items in 7 lanes (opus, secdocs on sonnet; Codex second-opinion review before each PR); R12-REL (v0.24.0) queued after the lanes land. Remaining proposed items stay on the roadmap. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 12 done and v0.24.0 released; round 13 running",
+  "updated": "2026-12-17 02:20 MST",
+  "state": "Round 12 done: 11 starred items merged (#319-#325). v0.24.0 released (#326, tag v0.24.0 on 39c510a; release-zip run 50016667824; ZIP 605,002 B, wporg 518,448 B; checksums OK; SLSA provenance verified). Main CI attempt 1 failed once on a flaky health-audit throttle check (R5API-22); rerun passed, tracked as R13-FLAKE. Round 13 running: 12 starred items in 8 lanes (opus, digest on sonnet; Codex second-opinion review before each PR); R13-REL (v0.25.0) queued after the lanes land, then R14-AUDIT (read-only audit lanes to refill the backlog). Only DX-01 stays proposed (primary checkout, not worker-doable). Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -301,47 +301,103 @@
       "id": "asc12-a11y",
       "what": "Round 12: R5UX-13, R5UX-21. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc12-audit",
       "what": "Round 12: R5UX-19, R5UX-23. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc12-dates",
       "what": "Round 12: R5UX-16, R5UX-17. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc12-paging",
       "what": "Round 12: R5API-17, R5API-15. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc12-tools",
       "what": "Round 12: R5API-25. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc12-openapi",
       "what": "Round 12: R5API-24. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc12-secdocs",
       "what": "Round 12: R5SEC-25. Model: sonnet. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc13-mcpdesc",
+      "what": "Round 13: R5API-26, R5API-30. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc13-completion",
+      "what": "Round 13: R5API-29. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc13-adminux",
+      "what": "Round 13: R5UX-20, R5UX-22, R5UX-26. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc13-explorer",
+      "what": "Round 13: R5UX-24. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc13-permissions",
+      "what": "Round 13: R5UX-25. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc13-digest",
+      "what": "Round 13: R5UX-27. Model: sonnet. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc13-devtools",
+      "what": "Round 13: R5UX-30, R5UX-29. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc13-healthflake",
+      "what": "Round 13: R13-FLAKE. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
       "status": "running",
       "result": ""
@@ -1073,7 +1129,7 @@
       "value": 3,
       "evidence": "includes/admin/class-admin-overview.php:23,35,51,71,96 use <h3> (snapshot overview.html:37-73) while other tabs use h2; admin-a11y.mjs:56 withTags excludes best-practice, so heading-order is never checked",
       "why": "Screen-reader heading navigation is broken on the landing tab and the gate can't see it.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 43,
       "score": 23,
@@ -1121,7 +1177,7 @@
       "value": 3,
       "evidence": "The only plugin_action_links filter is in includes/class-updater.php:82,1886 (update and check links), and it is absent in the WP.org build",
       "why": "Users can't find Tools → AI Site Connector after activation, especially on the WP.org variant.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 46,
       "score": 23,
@@ -1137,7 +1193,7 @@
       "value": 3,
       "evidence": "limit/offset/after_id (paging_args, class-rest-controller.php:1313); per_page/page (core proxies, read tools :60-61); limit+page (Woo product_args class-extension-tools.php:312-322); limit+offset (network :186-196); revisions per_page only",
       "why": "Agents must learn four paging dialects. Document one contract and add aliases (per_page<->limit) with one shared pagination block in every result.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 47,
       "score": 18,
@@ -1169,7 +1225,7 @@
       "value": 3,
       "evidence": "includes/admin/class-admin-audit.php:327-412 render digest, webhook, retention and removal cards before the filter and table (:413-562)",
       "why": "The most-used view needs scrolling past settings each visit; put the log first or split settings into a sub-section.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 49,
       "score": 18,
@@ -1185,7 +1241,7 @@
       "value": 3,
       "evidence": "includes/admin/class-admin-audit.php:509-517 shows only the summary; the CSV (class-audit-log.php:622) has more columns",
       "why": "Investigating one suspicious event means exporting a CSV.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 50,
       "score": 18,
@@ -1201,7 +1257,7 @@
       "value": 2,
       "evidence": "includes/class-mcp-server.php:583 per_page has no minimum/maximum (clamped to 1..100 at :1738); :582 status and :702 wp_update_post status have no enum",
       "why": "per_page=500 silently returns 100 rows, and bad statuses reach core as opaque errors. The schema should declare what the validator and clamp actually do.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 51,
       "score": 17,
@@ -1327,7 +1383,7 @@
       "value": 2,
       "evidence": "includes/class-openapi.php:46-61 transient keyed on version/server/revision only, 1h TTL; routes registered conditionally (class-extension-tools.php:146,165); no activated_plugin hook",
       "why": "After a plugin is activated or deactivated, /openapi.json advertises routes that are missing or omits ones that exist, for up to an hour.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 59,
       "score": 17,
@@ -1343,7 +1399,7 @@
       "value": 2,
       "evidence": "includes/rest/class-rest-read.php:112 lists tools_catalog() only; core_tools() class-mcp-server.php:580 and MCP_Read_Tools::definitions() are absent, though discovery advertises tools_catalog_url",
       "why": "REST and discovery clients can't see 11 MCP tools. List them with surface=mcp and the core route they mirror.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 60,
       "score": 17,
@@ -1359,11 +1415,12 @@
       "value": 2,
       "evidence": "includes/class-rest-controller.php:389 wp_purge_cache says 'Each layer defaults to true' though object_global defaults false (:371) and SiteGround/Breeze/Kinsta/WPE layers go unmentioned; :251 wp_health 'returns role'; :296 wp_site_info omits language/multisite",
       "why": "Models act on the MCP description. Add a test that every input_schema property is mentioned in the MCP description.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 61,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5API-30",
@@ -1374,11 +1431,12 @@
       "value": 2,
       "evidence": "no test bounds tools/list bytes or get_routes() calls (tests/integration/test-mcp-catalog.php)",
       "why": "Guards against R5API-02 and R5API-13 regressions as tools are added. tools/list is loaded into every agent's context.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 62,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5SEC-13",
@@ -1509,7 +1567,7 @@
       "value": 2,
       "evidence": "includes/class-network.php:6-11; includes/class-abilities.php:13-18; includes/class-rate-limiter.php:164",
       "why": "Operators can't see that credentials span sites, that abilities bypass the plugin's MCP gates, or that core routes are unlimited.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 71,
       "score": 17,
@@ -1525,7 +1583,7 @@
       "value": 2,
       "evidence": "includes/admin/class-admin-connection.php:109,151 echo the option verbatim; written as gmdate('c') at includes/class-rest-controller.php:197",
       "why": "The UX-22 site-timezone rule is missed on the tab that answers 'did my agent connect?'.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 72,
       "score": 17,
@@ -1541,7 +1599,7 @@
       "value": 2,
       "evidence": "includes/admin/class-admin-app-passwords.php:659 wp_date('Y-m-d H:i T') while Created/Last used use format_local_time (:575-576)",
       "why": "Date formats are inconsistent within one table.",
-      "status": "running",
+      "status": "merged",
       "round": 12,
       "rank": 73,
       "score": 17,
@@ -1557,11 +1615,12 @@
       "value": 2,
       "evidence": "includes/class-admin-page.php:504 hides the tab once is_completed(); includes/class-onboarding.php:134-139 only sets completed",
       "why": "Onboarding a second AI client or a new teammate has no guided path back.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 74,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5UX-22",
@@ -1572,11 +1631,12 @@
       "value": 2,
       "evidence": "includes/admin/class-admin-docs.php:123, class-admin-overview.php:133,179, class-admin-page.php:186,833 (6 in snapshot docs.html)",
       "why": "WordPress a11y guidelines expect a screen-reader-text cue for new-window links.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 75,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5UX-24",
@@ -1587,11 +1647,12 @@
       "value": 2,
       "evidence": "assets/admin.js:246-251 sends the body only for non-GET; class-admin-api.php has no query field",
       "why": "Paged or filtered reads (per_page, search, status) can't be tried from the explorer.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 76,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5UX-25",
@@ -1602,11 +1663,12 @@
       "value": 2,
       "evidence": "includes/admin/class-admin-permissions.php:47-76 is one checkbox per tool; the 'Default' column is shown but can't be applied",
       "why": "Returning to the safe defaults means clicking dozens of boxes.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 77,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5UX-27",
@@ -1617,11 +1679,12 @@
       "value": 2,
       "evidence": "includes/class-audit-digest.php:121-126 stores a translated message (other audit rows are English); :145 uses '(s)' instead of _n()",
       "why": "The audit log mixes languages, and the plural is wrong in many locales.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 78,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5UX-28",
@@ -1647,11 +1710,12 @@
       "value": 2,
       "evidence": "bin/dev-site/admin-audit.cjs:1-20 visits all 11 tabs on a multi-threaded server but checks only overflow, names, ids and errors",
       "why": "It is the one harness that can already reach the tabs the CI axe gate skips.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 80,
       "score": 17,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5API-29",
@@ -1662,11 +1726,12 @@
       "value": 2,
       "evidence": "includes/class-mcp-server.php:390-398 capabilities lack completions; resource template and prompts have id/name args",
       "why": "Clients could autocomplete post ids and titles for resources and prompts instead of making a separate list call.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 81,
       "score": 12,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "DX-01",
@@ -1722,11 +1787,12 @@
       "value": 1,
       "evidence": "includes/admin/class-admin-wizard.php:112 hidden attribute, revealed only by assets/admin.js:21-36",
       "why": "Without JS, choosing Administrator is always refused; render it visible and let JS hide it.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 85,
       "score": 11,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "R5UX-29",
@@ -1737,11 +1803,12 @@
       "value": 1,
       "evidence": ".github/workflows/release-zip.yml:146 says to reinstall the previous ZIP; the Overview offers one-click rollback (class-admin-overview.php:204-232)",
       "why": "Points users to the slower path.",
-      "status": "proposed",
-      "round": 5,
+      "status": "running",
+      "round": 13,
       "rank": 86,
       "score": 11,
-      "star": false
+      "star": true,
+      "star_round": 13
     },
     {
       "id": "API-01",
@@ -6292,6 +6359,22 @@
       "score": 33,
       "star": false,
       "round": 1
+    },
+    {
+      "id": "R13-FLAKE",
+      "title": "Flaky health-audit throttle integration check (expected 1, got 2 on WP 6.8 / PHP 8.0)",
+      "category": "qa",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "main CI run 50015415607 attempt 1 failed only in WP 6.8 / PHP 8.0 compat on the R5API-22 health-audit throttle check (expected 1, got 2); rerun passed",
+      "why": "A flaky integration check makes main CI red at random and hides real failures.",
+      "status": "running",
+      "round": 13,
+      "rank": 87,
+      "score": 23,
+      "star": true,
+      "star_round": 13
     }
   ],
   "done": [
@@ -6518,7 +6601,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 12,
+  "round": 13,
   "roadmap": [
     {
       "id": "A1",
@@ -7945,10 +8028,12 @@
       "area": "Admin UI",
       "lane": "asc12-a11y",
       "title": "Overview jumps from h1 to h3; turn on axe best-practice rules (report-only)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 319,
+      "sha": "a7ff5f3"
     },
     {
       "id": "R5UX-14",
@@ -7977,20 +8062,24 @@
       "area": "Admin UI",
       "lane": "asc12-a11y",
       "title": "No link to the admin page from the Plugins screen",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 319,
+      "sha": "a7ff5f3"
     },
     {
       "id": "R5API-17",
       "area": "CI / QA",
       "lane": "asc12-paging",
       "title": "Paging vocabulary differs across tools",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 325,
+      "sha": "663b621"
     },
     {
       "id": "R5SEC-16",
@@ -8008,30 +8097,36 @@
       "area": "Admin UI",
       "lane": "asc12-audit",
       "title": "Audit tab buries the log under four settings cards",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 324,
+      "sha": "3f3c69d"
     },
     {
       "id": "R5UX-23",
       "area": "MCP tools",
       "lane": "asc12-audit",
       "title": "Audit rows have no detail view (meta, ip_hash, user agent, credential)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 324,
+      "sha": "3f3c69d"
     },
     {
       "id": "R5API-15",
       "area": "MCP / API",
       "lane": "asc12-paging",
       "title": "Core-proxy schemas omit bounds the code enforces silently",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 325,
+      "sha": "663b621"
     },
     {
       "id": "R5API-16",
@@ -8115,38 +8210,44 @@
       "area": "MCP / API",
       "lane": "asc12-openapi",
       "title": "OpenAPI cache not invalidated when ACF/WooCommerce routes appear",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 321,
+      "sha": "68e279a"
     },
     {
       "id": "R5API-25",
       "area": "MCP tools",
       "lane": "asc12-tools",
       "title": "GET /tools omits MCP-only tools (core proxies and read tools)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 323,
+      "sha": "5c05349"
     },
     {
       "id": "R5API-26",
       "area": "Docs",
-      "lane": "",
+      "lane": "asc13-mcpdesc",
       "title": "MCP descriptions drift from catalog descriptions",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5API-30",
       "area": "CI / QA",
-      "lane": "",
+      "lane": "asc13-mcpdesc",
       "title": "Test: tools/list payload size and route-map call budget",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5SEC-13",
@@ -8241,75 +8342,86 @@
       "area": "Docs",
       "lane": "asc12-secdocs",
       "title": "SECURITY_MODEL: multisite reach, Abilities exposure, rate-limit coverage",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 320,
+      "sha": "cff3dbe"
     },
     {
       "id": "R5UX-16",
       "area": "MCP / API",
       "lane": "asc12-dates",
       "title": "Connection tab 'Last successful request' shows raw ISO-8601 UTC",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 322,
+      "sha": "f4c12bc"
     },
     {
       "id": "R5UX-17",
       "area": "Admin UI",
       "lane": "asc12-dates",
       "title": "Credentials 'Expires' column hard-codes 'Y-m-d H:i T' instead of the site format",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 12,
-      "star_round": 12
+      "star_round": 12,
+      "pr": 322,
+      "sha": "f4c12bc"
     },
     {
       "id": "R5UX-20",
       "area": "Admin UI",
-      "lane": "",
+      "lane": "asc13-adminux",
       "title": "No way to reopen the Get Started checklist after completing or skipping it",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5UX-22",
       "area": "Admin UI",
-      "lane": "",
+      "lane": "asc13-adminux",
       "title": "target=_blank links have no 'opens in a new tab' cue",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5UX-24",
       "area": "MCP tools",
-      "lane": "",
+      "lane": "asc13-explorer",
       "title": "API Explorer GET cannot send query arguments",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5UX-25",
       "area": "MCP tools",
-      "lane": "",
+      "lane": "asc13-permissions",
       "title": "Permissions tab has no bulk enable/disable or reset to defaults",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5UX-27",
       "area": "Admin UI",
-      "lane": "",
+      "lane": "asc13-digest",
       "title": "i18n slips in the digest: localized audit message and non-plural 'recipient(s)'",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5UX-28",
@@ -8325,20 +8437,22 @@
     {
       "id": "R5UX-30",
       "area": "CI / QA",
-      "lane": "",
+      "lane": "asc13-devtools",
       "title": "Dev-site admin audit should also run axe",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5API-29",
       "area": "MCP tools",
-      "lane": "",
+      "lane": "asc13-completion",
       "title": "Add completion/complete for prompt args and wp://post/{id}",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5API-27",
@@ -8365,20 +8479,22 @@
     {
       "id": "R5UX-26",
       "area": "Admin UI",
-      "lane": "",
+      "lane": "asc13-adminux",
       "title": "Administrator confirm row is rendered hidden, so it can't be used without JS",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R5UX-29",
       "area": "Docs",
-      "lane": "",
+      "lane": "asc13-devtools",
       "title": "Release notes' Rollback line ignores the built-in rollback and withdraw marker",
-      "status": "proposed",
-      "star": false,
-      "round": 8
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
     },
     {
       "id": "R10-REL",
@@ -8419,10 +8535,41 @@
       "area": "Release",
       "lane": "",
       "title": "Release v0.24.0",
+      "status": "merged",
+      "star": true,
+      "round": 12,
+      "pr": 326,
+      "sha": "39c510a",
+      "note": "tag v0.24.0 on 39c510a; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "R13-FLAKE",
+      "area": "CI / QA",
+      "lane": "asc13-healthflake",
+      "title": "Flaky health-audit throttle integration check (expected 1, got 2 on WP 6.8 / PHP 8.0)",
+      "status": "running",
+      "star": true,
+      "round": 13,
+      "star_round": 13
+    },
+    {
+      "id": "R13-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.25.0",
       "status": "queued",
       "star": true,
-      "round": 12
+      "round": 13
+    },
+    {
+      "id": "R14-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit v0.25.0: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "queued",
+      "star": true,
+      "round": 14
     }
   ],
-  "version": "0.23.0"
+  "version": "0.24.0"
 }

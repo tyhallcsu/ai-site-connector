@@ -143,8 +143,8 @@ class AI_Site_Connector_Audit_Digest {
 			'digest_settings_saved',
 			array(
 				'message' => sprintf(
-					/* translators: 1: cadence, 2: recipient count. */
-					__( 'Audit digest settings saved. Cadence: %1$s, recipients: %2$d.', 'ai-site-connector' ),
+					// Audit rows are stored in English, untranslated (R5UX-27).
+					'Audit digest settings saved. Cadence: %1$s, recipients: %2$d.',
 					$cadence,
 					count( $cleaned )
 				),
@@ -177,10 +177,18 @@ class AI_Site_Connector_Audit_Digest {
 		$result = self::send_digest( 7 * DAY_IN_SECONDS, true );
 		$msg    = $result['sent']
 			? sprintf(
-				/* translators: 1: recipient count, 2: event count. */
-				__( 'Test digest sent to %1$d recipient(s) covering %2$d event(s).', 'ai-site-connector' ),
-				$result['recipients'],
-				$result['events']
+				/* translators: 1: number of recipients (e.g. "2 recipients"), 2: number of events (e.g. "5 events"). */
+				__( 'Test digest sent to %1$s covering %2$s.', 'ai-site-connector' ),
+				sprintf(
+					/* translators: %d: number of recipients. */
+					_n( '%d recipient', '%d recipients', (int) $result['recipients'], 'ai-site-connector' ),
+					(int) $result['recipients']
+				),
+				sprintf(
+					/* translators: %d: number of events. */
+					_n( '%d event', '%d events', (int) $result['events'], 'ai-site-connector' ),
+					(int) $result['events']
+				)
 			)
 			: ( 'no_recipients' === $result['skipped']
 				? __( 'No recipients configured.', 'ai-site-connector' )
@@ -251,8 +259,8 @@ class AI_Site_Connector_Audit_Digest {
 				'digest_sent',
 				array(
 					'message' => sprintf(
-						/* translators: 1: recipients the digest was sent to, 2: recipients configured, 3: event count, 4: "true" for a test send, otherwise "false". */
-						__( 'Digest sent to %1$d/%2$d recipients (%3$d events, test=%4$s).', 'ai-site-connector' ),
+						// Audit rows are stored in English, untranslated (R5UX-27).
+						'Digest sent to %1$d/%2$d recipients (%3$d events, test=%4$s).',
 						$sent_count,
 						count( $recipients ),
 						$total,

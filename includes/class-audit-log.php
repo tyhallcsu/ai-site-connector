@@ -635,10 +635,12 @@ class AI_Site_Connector_Audit_Log {
 
 		$prepare[] = $limit;
 		$prepare[] = $offset;
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$sql = "SELECT * FROM {$table} WHERE {$where_sql} ORDER BY id DESC LIMIT %d OFFSET %d";
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $where_sql holds only fixed placeholder clauses from build_filter_where().
-		return $wpdb->get_results( $wpdb->prepare( $sql, $prepare ) );
+		// R5SEC-24 reviewed: $table is the fixed table_name(); $where_sql is built
+		// by build_filter_where() from literal column/placeholder fragments only,
+		// and every caller-supplied value is bound through $prepare. Pinned by
+		// tests/phpunit/test-audit-log-filter-sql.php.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- See the review note above; $where_sql carries the extra placeholders.
+		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE {$where_sql} ORDER BY id DESC LIMIT %d OFFSET %d", $prepare ) );
 	}
 
 	/**
@@ -649,14 +651,15 @@ class AI_Site_Connector_Audit_Log {
 		global $wpdb;
 		$table = self::table_name();
 		list( $where_sql, $prepare ) = self::build_filter_where( $filters );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery
-		$sql = "SELECT COUNT(*) FROM {$table} WHERE {$where_sql}";
-		if ( ! empty( $prepare ) ) {
-			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $where_sql holds only fixed placeholder clauses from build_filter_where().
-			return (int) $wpdb->get_var( $wpdb->prepare( $sql, $prepare ) );
+		if ( empty( $prepare ) ) {
+			// No filters: a fixed query with nothing to bind.
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery -- $table is the fixed table_name().
+			return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery -- No filters: $where_sql is the literal 1=1.
-		return (int) $wpdb->get_var( $sql );
+		// R5SEC-24 reviewed: same fixed-fragment WHERE as recent(); every value
+		// is bound through $prepare. Pinned by tests/phpunit/test-audit-log-filter-sql.php.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- See the review note above; $where_sql carries the placeholders.
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where_sql}", $prepare ) );
 	}
 
 	/**

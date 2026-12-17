@@ -1,6 +1,21 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 12 started (2026-12-16 23:56 MST)
+
+- **Release in force:** v0.23.0 is the current release. Round 12 is running.
+- **Lanes (7) and items (11 starred; Tyler picked these 10 candidates on 2026-12-16, R5UX-16 and R5UX-17 counted as one):**
+  - asc12-a11y (opus): R5UX-13, R5UX-21.
+  - asc12-audit (opus): R5UX-19, R5UX-23.
+  - asc12-dates (opus): R5UX-16, R5UX-17.
+  - asc12-paging (opus): R5API-17, R5API-15.
+  - asc12-tools (opus): R5API-25.
+  - asc12-openapi (opus): R5API-24.
+  - asc12-secdocs (sonnet): R5SEC-25.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.24.0 (R12-REL).
+
 ## Round 11 done, v0.23.0 released (2026-12-16 22:02 MST)
 
 - **Release:** #316 merged as 13a7b5a; tag v0.23.0; release-zip run 49980034548 succeeded first try. ai-site-connector-v0.23.0.zip is 591,378 B and the wporg ZIP is 507,206 B; `shasum -a 256 -c` OK for both; version 0.23.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK for both (SLSA provenance v1).

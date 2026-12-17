@@ -130,6 +130,7 @@ class AI_Site_Connector_Admin_Page {
 			'copied'       => __( 'Copied!', 'ai-site-connector' ),
 			'copiedStatus' => __( 'Copied to the clipboard.', 'ai-site-connector' ),
 			'copyFailed'   => __( 'Copy failed: the text is selected, press Ctrl+C (Cmd+C on a Mac).', 'ai-site-connector' ),
+			'secretGenerated' => __( 'A new secret was generated and is shown in the field. Copy it to your receiver, then save.', 'ai-site-connector' ),
 			/* translators: %s: path parameter name. */
 			'missingParam' => __( 'Enter a value for the path parameter "%s" first.', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */

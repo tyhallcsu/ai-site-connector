@@ -183,6 +183,48 @@
 	});
 
 	/*
+	 * "Generate secret" (R5SEC-13): fill the webhook secret field with 64
+	 * random alphanumeric characters (the wp_generate_password( 64, false )
+	 * alphabet) from crypto.getRandomValues, and reveal it so the admin can
+	 * copy it to the receiver before saving. The button stays hidden when
+	 * the browser has no Web Crypto, so it never offers a weak fallback.
+	 */
+	var SECRET_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+	function randomSecret(length) {
+		var out = '';
+		var buf = new Uint8Array(length * 2);
+		// 248 = 4 * 62: rejecting bytes at or above it keeps every character equally likely.
+		while (out.length < length) {
+			window.crypto.getRandomValues(buf);
+			for (var i = 0; i < buf.length && out.length < length; i++) {
+				if (buf[i] < 248) out += SECRET_CHARS.charAt(buf[i] % 62);
+			}
+		}
+		return out;
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		if (!window.crypto || !window.crypto.getRandomValues) return;
+		document.querySelectorAll('[data-asc-generate-secret]').forEach(function (btn) {
+			btn.hidden = false;
+		});
+	});
+
+	document.addEventListener('click', function (e) {
+		var btn = e.target.closest('[data-asc-generate-secret]');
+		if (!btn) return;
+		e.preventDefault();
+		var field = document.getElementById(btn.getAttribute('data-asc-generate-secret'));
+		if (!field || !window.crypto || !window.crypto.getRandomValues) return;
+		field.value = randomSecret(64);
+		field.type = 'text';
+		field.focus();
+		field.select();
+		announce(btn, t('secretGenerated', 'A new secret was generated and is shown in the field. Copy it to your receiver, then save.'));
+	});
+
+	/*
 	 * Confirmation before destructive admin-post forms (UX-24): the form
 	 * carries its translated question in data-asc-confirm instead of an
 	 * inline onclick/onsubmit handler.

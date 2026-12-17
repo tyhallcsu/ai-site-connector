@@ -146,8 +146,7 @@ class AI_Site_Connector_Paging {
 			$has_more = $data['has_more'];
 		} elseif ( array_key_exists( 'next_offset', $data ) || array_key_exists( 'next_after_id', $data ) ) {
 			// A keyset page reports next_offset=null but a next_after_id.
-			$has_more = ( isset( $data['next_offset'] ) && null !== $data['next_offset'] )
-				|| ( isset( $data['next_after_id'] ) && null !== $data['next_after_id'] );
+			$has_more = isset( $data['next_offset'] ) || isset( $data['next_after_id'] );
 		} elseif ( isset( $data['truncated'] ) && is_bool( $data['truncated'] ) ) {
 			$has_more = $data['truncated'];
 		} elseif ( null !== $total && isset( $data['items'] ) && is_array( $data['items'] ) ) {

@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 10 done and v0.22.0 released; round 11 running",
-  "updated": "2026-12-16 20:05 MST",
-  "state": "Round 10 done: 11 starred items merged (#299-#305). v0.22.0 released (#306, tag v0.22.0 on 59f2a36; release-zip run 49964136221; ZIP 584,620 B, wporg 501,434 B; checksums OK; SLSA provenance verified). Round 11 running: 11 starred items in 7 lanes (opus, Codex second-opinion review before each PR); R11-REL (v0.23.0) queued after the lanes land. Remaining proposed items stay on the roadmap. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 11 done and v0.23.0 released",
+  "updated": "2026-12-16 22:02 MST",
+  "state": "Round 11 done: 11 starred items merged (#308-#314) plus CI PR #315 (release ZIP size budget 640 KiB). v0.23.0 released (#316, tag v0.23.0 on 13a7b5a; release-zip run 49980034548; ZIP 591,378 B, wporg 507,206 B; checksums OK; SLSA provenance verified). Remaining proposed items stay on the roadmap. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -252,49 +252,49 @@
       "id": "asc11-mcpread",
       "what": "Round 11: R5API-18, R5API-20. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc11-jsonrpc",
       "what": "Round 11: R5API-23, R5API-28, R5API-21. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc11-integrations",
       "what": "Round 11: R5API-27. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc11-health",
       "what": "Round 11: R5API-22. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc11-websecret",
       "what": "Round 11: R5SEC-13. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc11-plugincheck",
       "what": "Round 11: R5SEC-24. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     },
     {
       "id": "asc11-adminflash",
       "what": "Round 11: R5UX-08, R5UX-12. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
+      "status": "done",
       "result": ""
     }
   ],
@@ -992,7 +992,7 @@
       "value": 3,
       "evidence": "includes/class-updater.php:930-945 builds $msg from the skin errors and audits it, then flashes the generic 'Check the server error log.'",
       "why": "The real cause is only in the audit log; show $msg and link to the filtered audit view.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 41,
       "score": 23,
@@ -1008,7 +1008,7 @@
       "value": 3,
       "evidence": "includes/class-audit-digest.php:106-112 filters with is_email, then :130 says 'saved' unconditionally",
       "why": "A typo means no digest is ever sent and the operator is not told.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 42,
       "score": 23,
@@ -1184,7 +1184,7 @@
       "value": 2,
       "evidence": "includes/mcp/class-mcp-read-tools.php:812,895,928 MAX_PARTS_PER_TYPE=100 with no truncated/total flag; list_menus :284 numberposts=100 for wp_navigation",
       "why": "Sites with many patterns or template parts get a partial list that looks complete. Return truncated/total, or page the results.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 53,
       "score": 17,
@@ -1216,7 +1216,7 @@
       "value": 2,
       "evidence": "includes/mcp/class-mcp-read-tools.php:687 count_many_users_posts($ids,'post',true) while has_published_posts uses every REST post type :674",
       "why": "Authors who only publish pages or CPTs are listed with post_count 0, which misleads author-attribution decisions.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 55,
       "score": 17,
@@ -1232,7 +1232,7 @@
       "value": 2,
       "evidence": "includes/class-audit-log.php:355 suppress_denial only for status 'denied'; class-mcp-server.php:1137 mcp_tool_error rows (e.g. asc_invalid_arguments) write a row plus webhook every call",
       "why": "An agent stuck retrying bad arguments floods audit rows and webhooks. Apply the SEC-18 dedupe to repeated identical failures.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 56,
       "score": 17,
@@ -1248,7 +1248,7 @@
       "value": 2,
       "evidence": "includes/rest/class-rest-read.php:170-175 Audit_Log::record('health_accessed_authenticated') unconditionally",
       "why": "Clients and monitors that poll health grow the audit table and webhook queue without bound. Throttle the row to once per actor per hour.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 57,
       "score": 17,
@@ -1263,7 +1263,7 @@
       "value": 2,
       "evidence": "includes/class-mcp-server.php:956-962 catch returns a JSON-RPC error without an audit row; success audited at :963",
       "why": "Denied or failed resource reads leave no trail, an asymmetry with API-31 for tools.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 58,
       "score": 17,
@@ -1338,7 +1338,7 @@
       "value": 2,
       "evidence": "includes/class-audit-webhook.php:180-198 accepts any 1+ byte secret",
       "why": "A weak HMAC key makes signatures forgeable. Require at least 32 bytes (or warn) and generate one with wp_generate_password(64).",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 63,
       "score": 17,
@@ -1443,7 +1443,7 @@
       "value": 2,
       "evidence": "tests/ci/plugin-check-baseline.json (class-audit-log.php x3, class-seo-abstraction.php:871, uninstall.php:54 marked 'pending a focused code review')",
       "why": "These are WP.org submission blockers. Use %i on WP 6.2+ (with esc_sql fallback) or document a reviewed per-line ignore, so the baseline carries no unreviewed security debt.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 70,
       "score": 17,
@@ -1638,7 +1638,7 @@
       "value": 1,
       "evidence": "includes/class-integrations.php:159,339 substr() vs read tools' mb_strcut (class-mcp-read-tools.php:1073); tool_result (string)wp_json_encode false -> '' at class-mcp-server.php:1215",
       "why": "Cut multibyte strings get mangled, and if encoding ever fails the client receives an empty text block with no error.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 83,
       "score": 11,
@@ -1653,7 +1653,7 @@
       "value": 1,
       "evidence": "includes/class-mcp-server.php:293-294 any id incl. null/array is echoed; MCP requires string or integer, never null",
       "why": "Malformed ids are treated as requests rather than rejected with -32600, which confuses strict clients and conformance tests.",
-      "status": "running",
+      "status": "merged",
       "round": 11,
       "rank": 84,
       "score": 11,
@@ -7869,18 +7869,22 @@
       "area": "Admin UI",
       "lane": "asc11-adminflash",
       "title": "Updater 'did not complete' flash drops the skin error it already has",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 310,
+      "sha": "50ea671"
     },
     {
       "id": "R5UX-12",
       "area": "Admin UI",
       "lane": "asc11-adminflash",
       "title": "Digest recipients: invalid addresses silently dropped and a success flash shown",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 310,
+      "sha": "50ea671"
     },
     {
       "id": "R5UX-13",
@@ -7985,9 +7989,11 @@
       "area": "MCP / API",
       "lane": "asc11-mcpread",
       "title": "wp_list_block_parts and wp_navigation silently cap at 100",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 312,
+      "sha": "c7542e6"
     },
     {
       "id": "R5API-19",
@@ -8005,36 +8011,44 @@
       "area": "MCP / API",
       "lane": "asc11-mcpread",
       "title": "wp_list_users post_count counts only the 'post' type",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 312,
+      "sha": "c7542e6"
     },
     {
       "id": "R5API-21",
       "area": "MCP / API",
       "lane": "asc11-jsonrpc",
       "title": "MCP tool errors (non-denial) are not deduped in the audit log",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 313,
+      "sha": "bf4e8f2"
     },
     {
       "id": "R5API-22",
       "area": "MCP / API",
       "lane": "asc11-health",
       "title": "Authenticated /health writes an audit row on every poll",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 309,
+      "sha": "c946c58"
     },
     {
       "id": "R5API-23",
       "area": "MCP / API",
       "lane": "asc11-jsonrpc",
       "title": "resources/read failures are not audited, unlike tools/call",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 313,
+      "sha": "bf4e8f2"
     },
     {
       "id": "R5API-24",
@@ -8077,9 +8091,11 @@
       "area": "Security",
       "lane": "asc11-websecret",
       "title": "Webhook secret: minimum length and a 'Generate secret' button",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 308,
+      "sha": "0729da0"
     },
     {
       "id": "R5SEC-15",
@@ -8152,9 +8168,11 @@
       "area": "Release",
       "lane": "asc11-plugincheck",
       "title": "Clear the 7 UnescapedDBParameter Plugin Check baseline entries",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 311,
+      "sha": "8aac955"
     },
     {
       "id": "R5SEC-25",
@@ -8262,18 +8280,22 @@
       "area": "MCP / API",
       "lane": "asc11-integrations",
       "title": "Truncation via byte substr can split UTF-8 in ACF/Woo outputs",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 314,
+      "sha": "404ebb4"
     },
     {
       "id": "R5API-28",
       "area": "Other",
       "lane": "asc11-jsonrpc",
       "title": "JSON-RPC id type not validated (null/object ids accepted)",
-      "status": "running",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 313,
+      "sha": "bf4e8f2"
     },
     {
       "id": "R5UX-26",
@@ -8309,10 +8331,24 @@
       "area": "Release",
       "lane": "",
       "title": "Release v0.23.0",
-      "status": "queued",
+      "status": "merged",
       "star": true,
-      "round": 11
+      "round": 11,
+      "pr": 316,
+      "sha": "13a7b5a",
+      "note": "tag v0.23.0 on 13a7b5a; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "R11-ZIP",
+      "area": "Release",
+      "lane": "",
+      "title": "Release ZIP size budget 640 KiB",
+      "status": "merged",
+      "star": true,
+      "round": 11,
+      "pr": 315,
+      "sha": "53d12ca"
     }
   ],
-  "version": "0.22.0"
+  "version": "0.23.0"
 }

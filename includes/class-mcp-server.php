@@ -2110,14 +2110,18 @@ class AI_Site_Connector_MCP_Server {
 			}
 		}
 		if ( '' !== $date ) {
-			$body['date'] = self::rest_date( $date );
-			// Core's REST route ignores a date equal to the post's current
-			// local date, so a draft with a floating date would still be
-			// reset to now; date_gmt differs from its zero GMT date and
-			// sticks.
+			// Send date_gmt alone when the date parses. Core's REST route
+			// ignores a date equal to the post's current local date, and
+			// it reads date_gmt only when date is absent, so a draft with a
+			// floating date would still be reset to now (and a future
+			// status would publish it at once). date_gmt differs from the
+			// draft's zero GMT date and sticks. An unparseable date goes to
+			// core as date, which rejects it with a 400.
 			$gmt = self::gmt_date( $date );
 			if ( '' !== $gmt ) {
 				$body['date_gmt'] = $gmt;
+			} else {
+				$body['date'] = self::rest_date( $date );
 			}
 		}
 		return $body;

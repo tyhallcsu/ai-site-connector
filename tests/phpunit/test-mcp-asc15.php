@@ -58,7 +58,7 @@ class MCPAsc15Test extends TestCase {
 
 	public function test_update_post_future_with_a_future_date_forwards_the_date(): void {
 		$this->assertSame(
-			array( 'title' => 'T', 'status' => 'future', 'date' => '2030-01-31T00:00:00', 'date_gmt' => '2030-01-31T00:00:00' ),
+			array( 'title' => 'T', 'status' => 'future', 'date_gmt' => '2030-01-31T00:00:00' ),
 			\AI_Site_Connector_MCP_Server::update_post_body( array( 'title' => 'T', 'status' => 'future', 'date' => '2030-01-31' ), 5 )
 		);
 		$this->assertSame(
@@ -78,11 +78,12 @@ class MCPAsc15Test extends TestCase {
 		$this->assertSame( '', $this->update_error( array( 'status' => 'future', 'date' => $later ) ), '10 minutes ahead' );
 	}
 
-	public function test_update_post_date_is_also_sent_as_date_gmt(): void {
-		// Core's REST route ignores a date equal to the current local date;
-		// date_gmt makes a floating draft date stick (site timezone UTC here).
+	public function test_update_post_date_is_sent_as_date_gmt_only(): void {
+		// Core's REST route ignores a date equal to the current local date
+		// and reads date_gmt only without date; date_gmt alone makes a
+		// floating draft date stick (site timezone UTC here).
 		$body = \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => '2030-01-31T09:00:00' ), 5 );
-		$this->assertSame( array( 'date' => '2030-01-31T09:00:00', 'date_gmt' => '2030-01-31T09:00:00' ), $body );
+		$this->assertSame( array( 'date_gmt' => '2030-01-31T09:00:00' ), $body );
 		$tz = new \DateTimeZone( 'America/Denver' );
 		WP_Mock::userFunction( 'wp_timezone' )->andReturn( $tz );
 		$body = \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => '2030-01-31T09:00:00' ), 5 );

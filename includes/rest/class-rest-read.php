@@ -120,8 +120,9 @@ class AI_Site_Connector_REST_Read {
 	 * proxies of AI_Site_Connector_MCP_Server::core_tools() dispatch to it,
 	 * the in-process read tools of AI_Site_Connector_MCP_Read_Tools check
 	 * its route scope instead. Post tools show the default post type's
-	 * route; post_type switches to that type's own route. A unit test fails
-	 * when an MCP-only tool is missing here.
+	 * route; post_type switches to that type's own route. Further entries
+	 * are other core routes the tool may read (wp_list_block_parts, one per
+	 * type). A unit test fails when an MCP-only tool is missing here.
 	 */
 	const MCP_ONLY_CORE_ROUTES = array(
 		'wp_list_posts'       => array( 'GET', '/wp/v2/posts' ),
@@ -134,7 +135,7 @@ class AI_Site_Connector_REST_Read {
 		'wp_get_blocks'       => array( 'GET', '/wp/v2/posts/<id>' ),
 		'wp_list_comments'    => array( 'GET', '/wp/v2/comments' ),
 		'wp_list_users'       => array( 'GET', '/wp/v2/users' ),
-		'wp_list_block_parts' => array( 'GET', '/wp/v2/block-patterns/patterns' ),
+		'wp_list_block_parts' => array( 'GET', '/wp/v2/block-patterns/patterns', '/wp/v2/blocks', '/wp/v2/template-parts', '/wp/v2/templates' ),
 	);
 
 	/**
@@ -194,11 +195,21 @@ class AI_Site_Connector_REST_Read {
 			$defs = array_merge( $defs, AI_Site_Connector_MCP_Read_Tools::definitions() );
 		}
 		$access = self::mcp_access_callback();
-		$tools  = array();
+		// These tools are reachable only through POST /mcp: a credential
+		// whose route scopes leave out the MCP endpoint cannot call them,
+		// whatever the core routes allow.
+		$endpoint = AI_Site_Connector_REST_Controller::tool_access(
+			array(
+				'method'     => 'POST',
+				'route'      => '/mcp',
+				'permission' => '',
+			)
+		);
+		$tools    = array();
 		foreach ( $defs as $def ) {
 			$name    = (string) $def['name'];
 			$mirror  = isset( self::MCP_ONLY_CORE_ROUTES[ $name ] ) ? self::MCP_ONLY_CORE_ROUTES[ $name ] : array( 'GET', '' );
-			$verdict = $access( $def );
+			$verdict = $endpoint['allowed'] ? $access( $def ) : $endpoint;
 			if ( $def['read_only'] ) {
 				$risk = 'read';
 			} else {
@@ -211,6 +222,7 @@ class AI_Site_Connector_REST_Read {
 				'permission'       => (string) $def['permission'],
 				'method'           => $mirror[0],
 				'core_route'       => $mirror[1],
+				'core_routes'      => '' !== $mirror[1] ? array_slice( $mirror, 1 ) : array(),
 				'description'      => (string) $def['description'],
 				'risk_level'       => $risk,
 				'read_only'        => (bool) $def['read_only'],

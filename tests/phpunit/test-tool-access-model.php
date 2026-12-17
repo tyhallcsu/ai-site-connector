@@ -305,7 +305,7 @@ class ToolAccessModelTest extends TestCase {
 		WP_Mock::userFunction( 'rest_ensure_response', array( 'return' => static function ( $data ) { return $data; } ) );
 		$this->post_types();
 		$catalog = \AI_Site_Connector_REST_Controller::tools_catalog();
-		$paths   = array();
+		$paths   = array( '/mcp' );
 		foreach ( $catalog as $tool ) {
 			$paths[] = preg_replace( '/<[a-z_]+>/', '(?P<id>[\d]+)', $tool['route'] );
 		}
@@ -313,6 +313,7 @@ class ToolAccessModelTest extends TestCase {
 		$this->scoped_password(
 			array(
 				array( 'method' => 'GET', 'route' => '/ai-site-connector/v1/me/capabilities' ),
+				array( 'method' => 'POST', 'route' => '/ai-site-connector/v1/mcp' ),
 				array( 'method' => 'GET', 'route' => '/wp/v2/users' ),
 				array( 'method' => 'GET', 'route' => '/wp/v2/pages' ),
 			)
@@ -337,6 +338,7 @@ class ToolAccessModelTest extends TestCase {
 			$this->assertSame( $name, $by[ $name ]['mcp_tool'], $name );
 			$this->assertArrayHasKey( $name, \AI_Site_Connector_REST_Read::MCP_ONLY_CORE_ROUTES, $name . ' has no core route' );
 			$this->assertStringStartsWith( '/wp/v2/', $by[ $name ]['core_route'], $name );
+			$this->assertSame( $by[ $name ]['core_route'], $by[ $name ]['core_routes'][0], $name );
 			$this->assertArrayNotHasKey( 'route', $by[ $name ], $name . ' has no plugin route' );
 			$this->assertSame( 'object', $by[ $name ]['input_schema']['type'], $name );
 			foreach ( array( 'allowed', 'reason', 'dry_run_only', 'permission', 'read_only', 'risk_level', 'description', 'title' ) as $key ) {
@@ -345,6 +347,7 @@ class ToolAccessModelTest extends TestCase {
 		}
 		$this->assertSame( array_keys( \AI_Site_Connector_REST_Read::MCP_ONLY_CORE_ROUTES ), array_values( array_intersect( array_keys( \AI_Site_Connector_REST_Read::MCP_ONLY_CORE_ROUTES ), $mcp_only ) ), 'stale core route entry' );
 
+		$this->assertSame( array( '/wp/v2/block-patterns/patterns', '/wp/v2/blocks', '/wp/v2/template-parts', '/wp/v2/templates' ), $by['wp_list_block_parts']['core_routes'] );
 		$this->assertSame( 'POST', $by['wp_create_post']['method'] );
 		$this->assertSame( '/wp/v2/posts', $by['wp_create_post']['core_route'] );
 		$this->assertSame( 'high', $by['wp_update_post']['risk_level'] );
@@ -367,6 +370,27 @@ class ToolAccessModelTest extends TestCase {
 		foreach ( $catalog as $tool ) {
 			$this->assertSame( empty( $tool['mcp']['name'] ) ? 'rest' : 'both', $by[ $tool['name'] ]['surface'], $tool['name'] );
 		}
+	}
+
+	/**
+	 * R5API-25: an MCP-only tool is reachable only through POST /mcp, so a
+	 * password scoped to its core route but not to the MCP endpoint sees
+	 * it as scope_off in GET /tools.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_get_tools_mcp_only_tools_need_the_mcp_endpoint_scope(): void {
+		WP_Mock::userFunction( 'rest_ensure_response', array( 'return' => static function ( $data ) { return $data; } ) );
+		$this->post_types();
+		$this->server( array( '/mcp', '/me/capabilities' ) );
+		$this->scoped_password( array( array( 'method' => 'GET', 'route' => '/wp/v2/users' ) ) );
+
+		$out = \AI_Site_Connector_REST_Read::route_tools_list( new \WP_REST_Request( 'GET', '/ai-site-connector/v1/tools' ) );
+		$by  = array_column( $out['tools'], null, 'name' );
+		$this->assertFalse( $by['wp_list_users']['allowed'] );
+		$this->assertSame( 'scope_off', $by['wp_list_users']['reason'] );
+		$this->assertFalse( $by['wp_list_users']['dry_run_only'] );
 	}
 
 	/**

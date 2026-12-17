@@ -68,8 +68,7 @@ run_gate() {
 		hosting-auth-hints) bash tests/hosting-auth-hints.sh ;;
 		check-version) bash bin/check-version.sh ;;
 		bridge-contract-test)
-			npm install --prefix examples/mcp-server --no-package-lock --no-audit --no-fund &&
-				npm test --prefix examples/mcp-server
+			ASC_BRIDGE_SCRATCH="$LOG_DIR" bash tests/bridge/run.sh
 			;;
 		bridge-audit)
 			rm -rf "$LOG_DIR/bridge-audit" && mkdir -p "$LOG_DIR/bridge-audit" &&

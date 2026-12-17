@@ -345,13 +345,17 @@ jobs:
           node --check tests/a11y/admin-a11y.mjs
           node --check tests/a11y/axe-rules.mjs
           node --check bin/dev-site/admin-audit.cjs
-          node --test tests/js/admin-perm-bulk.test.mjs tests/js/admin-try-it.test.mjs
+          # R15QA-04: discover tests by glob so a new tests/js/*.test.mjs
+          # cannot be skipped; failglob fails the step if none match.
+          shopt -s failglob
+          node --test tests/js/*.test.mjs
 
       # The stdio bridge must expose whatever tools the site advertises (#112).
+      # R15QA-03: the SDK comes from the committed tests/bridge/package-lock.json
+      # (npm ci), so an upstream release cannot turn this required gate red.
+      # dependency-drift.yml runs the same test against the newest SDK weekly.
       - name: Stdio MCP bridge contract test
-        run: |
-          npm install --prefix examples/mcp-server --no-package-lock --no-audit --no-fund
-          npm test --prefix examples/mcp-server
+        run: bash tests/bridge/run.sh
 
       # QA-29: the bridge ships in the release ZIP, so its runtime dependency
       # tree is audited. npm audit needs a lockfile; resolve one in a scratch

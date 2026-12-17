@@ -30,7 +30,9 @@ asc_it(
 	'errors: MCP tool errors retain legacy code and add canonical alias',
 	function () {
 		$method = new ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'checked_data' );
-		$method->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true ); // Needed before PHP 8.1; deprecated no-op later.
+		}
 		foreach ( array(
 			new WP_Error( 'rest_forbidden_scope', 'Synthetic scope error', array( 'status' => 403 ) ),
 			new WP_REST_Response( array( 'code' => 'rest_forbidden_scope', 'message' => 'Synthetic scope error' ), 403 ),

@@ -38,7 +38,7 @@ class CiLocalTest(unittest.TestCase):
             "composer phpstan", "composer test", "bin/check-coverage.py", "tests/security-grep.sh",
             "tests/package-smoke.sh", "tests/wporg-package.sh", "bin/check-includes.sh",
             "bin/check-version.sh", "tests/ci/check-tested-wordpress.py", "tests/dev-site-guard.sh",
-            "tests/hosting-auth-hints.sh", "npm test --prefix examples/mcp-server", "npm audit",
+            "tests/hosting-auth-hints.sh", "tests/bridge/run.sh", "npm audit",
             "test_release_*.py", "test_phpcs_*.py",
         ):
             with self.subTest(command=command):

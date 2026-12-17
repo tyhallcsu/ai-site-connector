@@ -128,10 +128,18 @@ upstream release can no longer break every open PR. `config.platform.php` is
 - Dependabot (`composer` ecosystem, weekly) opens PRs that bump the lock;
   they go through the same CI as any other PR.
 - The official Plugin Check version is pinned in `.github/workflows/ci.yml`.
+- The stdio MCP bridge contract test installs `@modelcontextprotocol/sdk`
+  from `tests/bridge/package-lock.json` with `npm ci` (`bash tests/bridge/run.sh`).
+  The shipped `examples/mcp-server/package.json` keeps its `^1` range and gets
+  no lockfile. To bump the tested SDK, change the exact version in
+  `tests/bridge/package.json` and run
+  `npm install --package-lock-only --ignore-scripts` in `tests/bridge`.
 - `.github/workflows/dependency-drift.yml` runs every Monday (and on manual
   dispatch): PHPStan and PHPCS after `composer update` (latest allowed
-  versions, lock ignored), and Plugin Check at its latest version on the
-  latest WordPress. On failure it opens, or comments on, the issue titled
+  versions, lock ignored), Plugin Check at its latest version on the
+  latest WordPress, and the bridge contract test against the newest SDK the
+  shipped range allows (`bash tests/bridge/run.sh --latest`). On failure it opens, or comments on, the issue titled
   "CI drift: latest dev dependencies or WordPress fail checks"; the next
   passing run closes it. Fix drift on a branch by bumping the lock, the
-  Plugin Check pin or `tests/ci/plugin-check-baseline.json`.
+  Plugin Check pin, `tests/ci/plugin-check-baseline.json` or the bridge
+  lock in `tests/bridge/`.

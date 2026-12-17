@@ -40,8 +40,20 @@ class AI_Site_Connector_MCP_Read_Tools {
 	/** Longest content / HTML string returned per item. */
 	const MAX_TEXT = 50000;
 
-	/** Most items wp_list_block_parts returns per type. */
+	/** Most items wp_list_block_parts returns per type and page. */
 	const MAX_PARTS_PER_TYPE = 100;
+
+	/** wp_block posts read per query while wp_list_block_parts filters for readability. */
+	const PART_SCAN_CHUNK = 200;
+
+	/**
+	 * wp_block posts wp_list_block_parts checks beyond the requested page
+	 * before it stops counting and reports the total as a lower bound.
+	 */
+	const PART_SCAN_LIMIT = 2000;
+
+	/** Most wp_navigation posts wp_list_menus lists. */
+	const MAX_NAVIGATION = 100;
 
 	/** wp_list_block_parts types. */
 	const PART_TYPES = array( 'wp_block', 'wp_template_part', 'wp_template', 'pattern' );
@@ -84,7 +96,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_menus',
 				'title'        => 'List navigation menus',
-				'description'  => 'Navigation menus. Without menu_id: every classic menu (id, name, slug, item count, theme locations), the registered theme locations with the menu assigned to each, and block-theme Navigation posts (wp_navigation; read their blocks with wp_get_blocks). With menu_id: that menu\'s items as a tree (title, url, type, object, object_id, target, classes, children). Needs the edit_theme_options capability. Read-only.',
+				'description'  => 'Navigation menus. Without menu_id: every classic menu (id, name, slug, item count, theme locations), the registered theme locations with the menu assigned to each, and block-theme Navigation posts (wp_navigation, at most 100; navigation_total and navigation_truncated say when there are more; read their blocks with wp_get_blocks). With menu_id: that menu\'s items as a tree (title, url, type, object, object_id, target, classes, children). Needs the edit_theme_options capability. Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -162,7 +174,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_users',
 				'title'        => 'List users and authors',
-				'description'  => 'Users for author attribution: id, name (display name), slug, url (author archive) and post_count; roles too with the list_users capability. Without list_users only authors with published posts are listed (as public author archives show them) and role is refused. Optional: search (name, slug), role, has_published_posts (default false with list_users), per_page (1-100, default 20), page. Never returns email addresses. The second text block gives pagination. Read-only.',
+				'description'  => 'Users for author attribution: id, name (display name), slug, url (author archive) and post_count (published items of every REST post type, as has_published_posts counts them); roles too with the list_users capability. Without list_users only authors with published posts are listed (as public author archives show them) and role is refused. Optional: search (name, slug), role, has_published_posts (default false with list_users), per_page (1-100, default 20), page. Never returns email addresses. The second text block gives pagination. Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -179,7 +191,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_block_parts',
 				'title'        => 'List patterns and template parts',
-				'description'  => 'Where shared content lives: synced patterns / reusable blocks (wp_block: id, title, sync_status; referenced in content as <!-- wp:block {"ref":id} /-->), block-theme template parts (header, footer, ...: id like theme//slug, area, source theme|custom, wp_id once customised) and templates (wp_template), and registered block patterns (pattern: name, categories). Optional: type (one of wp_block, wp_template_part, wp_template, pattern; default all), search (title/slug), include_content (adds the block markup). At most 100 per type. Templates and template parts need edit_theme_options; wp_block needs edit_posts. Read the blocks of a wp_block or customised part with wp_get_blocks (post_id = id or wp_id). Read-only.',
+				'description'  => 'Where shared content lives: synced patterns / reusable blocks (wp_block: id, title, sync_status; referenced in content as <!-- wp:block {"ref":id} /-->), block-theme template parts (header, footer, ...: id like theme//slug, area, source theme|custom, wp_id once customised) and templates (wp_template), and registered block patterns (pattern: name, categories). Optional: type (one of wp_block, wp_template_part, wp_template, pattern; default all), search (title/slug), include_content (adds the block markup), page (per type, default 1). At most 100 per type per page: totals gives each type\'s total, returned and truncated (more on the next page), truncated is true when any type has more, and next_page is the page to ask for then. Templates and template parts need edit_theme_options; wp_block needs edit_posts. Read the blocks of a wp_block or customised part with wp_get_blocks (post_id = id or wp_id). Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -189,6 +201,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 						),
 						'search'          => array( 'type' => 'string' ),
 						'include_content' => array( 'type' => 'boolean' ),
+						'page'            => $page,
 					),
 					'additionalProperties' => false,
 				),
@@ -306,17 +319,25 @@ class AI_Site_Connector_MCP_Read_Tools {
 			);
 		}
 		$navigation = array();
+		$nav_total  = 0;
+		$nav_more   = false;
 		if ( post_type_exists( 'wp_navigation' ) ) {
-			$posts = get_posts(
+			// R5API-18: one extra row tells a capped list from a complete one.
+			$posts     = (array) get_posts(
 				array(
 					'post_type'        => 'wp_navigation',
 					'post_status'      => array( 'publish', 'draft' ),
-					'numberposts'      => 100,
+					'numberposts'      => self::MAX_NAVIGATION + 1,
 					'orderby'          => 'ID',
 					'order'            => 'ASC',
 					'suppress_filters' => false,
 				)
 			);
+			$nav_more  = count( $posts ) > self::MAX_NAVIGATION;
+			$posts     = array_slice( $posts, 0, self::MAX_NAVIGATION );
+			$counts    = wp_count_posts( 'wp_navigation' );
+			$counted   = (int) ( isset( $counts->publish ) ? $counts->publish : 0 ) + (int) ( isset( $counts->draft ) ? $counts->draft : 0 );
+			$nav_total = max( $counted, count( $posts ) + ( $nav_more ? 1 : 0 ) );
 			foreach ( $posts as $post ) {
 				$navigation[] = array(
 					'id'     => (int) $post->ID,
@@ -326,9 +347,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 			}
 		}
 		return array(
-			'menus'      => $menus,
-			'locations'  => $locations,
-			'navigation' => $navigation,
+			'menus'                => $menus,
+			'locations'            => $locations,
+			'navigation'           => $navigation,
+			'navigation_total'     => $nav_total,
+			'navigation_truncated' => $nav_more,
 		);
 	}
 
@@ -955,9 +978,10 @@ class AI_Site_Connector_MCP_Read_Tools {
 			$query['role'] = sanitize_key( (string) $args['role'] );
 		}
 		$published = isset( $args['has_published_posts'] ) && in_array( $args['has_published_posts'], array( true, 'true', '1', 1 ), true );
+		$types     = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
 		if ( ! $full || $published ) {
 			// Without list_users only public authors, as core's view context.
-			$query['has_published_posts'] = get_post_types( array( 'show_in_rest' => true ), 'names' );
+			$query['has_published_posts'] = $types;
 		}
 		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
 			$query['search']         = '*' . trim( (string) $args['search'] ) . '*';
@@ -970,7 +994,9 @@ class AI_Site_Connector_MCP_Read_Tools {
 		foreach ( $users as $user ) {
 			$ids[] = (int) $user->ID;
 		}
-		$counts = $ids ? count_many_users_posts( $ids, 'post', true ) : array();
+		// R5API-20: count the same post types has_published_posts uses, so
+		// an author of only pages or custom posts is not listed with 0.
+		$counts = $ids && $types ? count_many_users_posts( $ids, $types, true ) : array();
 		$items  = array();
 		foreach ( $users as $user ) {
 			$row = array(
@@ -998,7 +1024,10 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$types   = isset( $args['type'] ) && in_array( $args['type'], self::PART_TYPES, true ) ? array( (string) $args['type'] ) : self::PART_TYPES;
 		$search  = isset( $args['search'] ) ? strtolower( trim( (string) $args['search'] ) ) : '';
 		$content = ! empty( $args['include_content'] ) && in_array( $args['include_content'], array( true, 'true', '1', 1 ), true );
+		$page    = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
 		$items   = array();
+		$totals  = array();
+		$more    = false;
 		$skipped = array();
 		$denied  = null;
 		foreach ( $types as $type ) {
@@ -1021,15 +1050,23 @@ class AI_Site_Connector_MCP_Read_Tools {
 			}
 			switch ( $type ) {
 				case 'wp_block':
-					$rows = self::synced_patterns( $search, $content );
+					$found = self::synced_patterns( $search, $content, $page );
 					break;
 				case 'pattern':
-					$rows = self::registered_patterns( $search, $content );
+					$found = self::registered_patterns( $search, $content, $page );
 					break;
 				default:
-					$rows = self::templates( $type, $search, $content );
+					$found = self::templates( $type, $search, $content, $page );
 			}
-			$items = array_merge( $items, $rows );
+			$items    = array_merge( $items, $found['rows'] );
+			$more     = $more || $found['truncated'];
+			$totals[] = array(
+				'type'        => $type,
+				'total'       => $found['total'],
+				'total_exact' => $found['exact'],
+				'returned'    => count( $found['rows'] ),
+				'truncated'   => $found['truncated'],
+			);
 		}
 		if ( null !== $denied && count( $skipped ) === count( $types ) ) {
 			throw $denied;
@@ -1037,6 +1074,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 		return array(
 			'block_theme' => function_exists( 'wp_is_block_theme' ) ? (bool) wp_is_block_theme() : false,
 			'items'       => $items,
+			'page'        => $page,
+			'per_type'    => self::MAX_PARTS_PER_TYPE,
+			'totals'      => $totals,
+			'truncated'   => $more,
+			'next_page'   => $more ? $page + 1 : null,
 			'skipped'     => $skipped,
 		);
 	}
@@ -1087,44 +1129,87 @@ class AI_Site_Connector_MCP_Read_Tools {
 	}
 
 	/**
+	 * One page of readable synced patterns. R5API-18: the posts are read in
+	 * chunks and every readable one is counted, so a capped page reports
+	 * its total and truncated; past PART_SCAN_LIMIT unchecked posts the
+	 * count stops and the total is a lower bound (total_exact false), as
+	 * wp_list_comments does. Unreadable posts are never counted.
+	 *
 	 * @param string $search  Lowercase search, or ''.
 	 * @param bool   $content Include markup.
-	 * @return array[]
+	 * @param int    $page    Page, from 1.
+	 * @return array{rows: array[], total: int, exact: bool, truncated: bool}
 	 */
-	private static function synced_patterns( $search, $content ) {
+	private static function synced_patterns( $search, $content, $page = 1 ) {
 		$query = array(
 			'post_type'        => 'wp_block',
 			'post_status'      => array( 'publish', 'draft', 'pending', 'private', 'future' ),
-			'numberposts'      => self::MAX_PARTS_PER_TYPE,
-			'orderby'          => 'title',
-			'order'            => 'ASC',
+			'numberposts'      => self::PART_SCAN_CHUNK,
+			'orderby'          => array(
+				'title' => 'ASC',
+				'ID'    => 'ASC',
+			),
 			'perm'             => 'readable',
 			'suppress_filters' => false,
 		);
 		if ( '' !== $search ) {
 			$query['s'] = $search;
 		}
-		$rows = array();
-		foreach ( get_posts( $query ) as $post ) {
-			if ( ! self::synced_pattern_readable( $post ) ) {
-				continue;
+		$skip     = ( max( 1, (int) $page ) - 1 ) * self::MAX_PARTS_PER_TYPE;
+		$wanted   = $skip + self::MAX_PARTS_PER_TYPE;
+		$budget   = $wanted + self::PART_SCAN_LIMIT;
+		$rows     = array();
+		$readable = 0;
+		$scanned  = 0;
+		$done     = false;
+		while ( $scanned < $budget ) {
+			$chunk = (array) get_posts( array_merge( $query, array( 'offset' => $scanned ) ) );
+			foreach ( $chunk as $post ) {
+				++$scanned;
+				if ( ! self::synced_pattern_readable( $post ) ) {
+					continue;
+				}
+				if ( $readable >= $skip && count( $rows ) < self::MAX_PARTS_PER_TYPE ) {
+					$rows[] = self::synced_pattern_row( $post, $content );
+				}
+				++$readable;
 			}
-			$sync = (string) get_post_meta( $post->ID, 'wp_pattern_sync_status', true );
-			$row  = array(
-				'type'         => 'wp_block',
-				'id'           => (int) $post->ID,
-				'title'        => (string) $post->post_title,
-				'slug'         => (string) $post->post_name,
-				'status'       => (string) $post->post_status,
-				'sync_status'  => 'unsynced' === $sync ? 'unsynced' : 'synced',
-				'modified_gmt' => (string) $post->post_modified_gmt,
-			);
-			if ( $content ) {
-				$row['content'] = self::cap_text( (string) $post->post_content );
+			if ( count( $chunk ) < self::PART_SCAN_CHUNK ) {
+				$done = true;
+				break;
 			}
-			$rows[] = $row;
+			if ( $scanned >= self::PART_SCAN_LIMIT && $readable > $wanted ) {
+				break;
+			}
 		}
-		return $rows;
+		return array(
+			'rows'      => $rows,
+			'total'     => $readable,
+			'exact'     => $done,
+			'truncated' => $readable > $wanted || ! $done,
+		);
+	}
+
+	/**
+	 * @param \WP_Post|object $post    wp_block post.
+	 * @param bool            $content Include markup.
+	 * @return array
+	 */
+	private static function synced_pattern_row( $post, $content ) {
+		$sync = (string) get_post_meta( $post->ID, 'wp_pattern_sync_status', true );
+		$row  = array(
+			'type'         => 'wp_block',
+			'id'           => (int) $post->ID,
+			'title'        => (string) $post->post_title,
+			'slug'         => (string) $post->post_name,
+			'status'       => (string) $post->post_status,
+			'sync_status'  => 'unsynced' === $sync ? 'unsynced' : 'synced',
+			'modified_gmt' => (string) $post->post_modified_gmt,
+		);
+		if ( $content ) {
+			$row['content'] = self::cap_text( (string) $post->post_content );
+		}
+		return $row;
 	}
 
 	/**
@@ -1148,17 +1233,27 @@ class AI_Site_Connector_MCP_Read_Tools {
 	}
 
 	/**
+	 * One page of templates or template parts; R5API-18: every match is
+	 * counted so a capped page reports its total and truncated.
+	 *
 	 * @param string $type    wp_template or wp_template_part.
 	 * @param string $search  Lowercase search, or ''.
 	 * @param bool   $content Include markup.
-	 * @return array[]
+	 * @param int    $page    Page, from 1.
+	 * @return array{rows: array[], total: int, exact: bool, truncated: bool}
 	 */
-	private static function templates( $type, $search, $content ) {
-		$rows = array();
+	private static function templates( $type, $search, $content, $page = 1 ) {
+		$skip  = ( max( 1, (int) $page ) - 1 ) * self::MAX_PARTS_PER_TYPE;
+		$rows  = array();
+		$total = 0;
 		foreach ( get_block_templates( array(), $type ) as $template ) {
 			$title = (string) $template->title;
 			$slug  = (string) $template->slug;
 			if ( '' !== $search && ! self::matches( $search, array( $title, $slug ) ) ) {
+				continue;
+			}
+			++$total;
+			if ( $total <= $skip || count( $rows ) >= self::MAX_PARTS_PER_TYPE ) {
 				continue;
 			}
 			$row = array(
@@ -1178,20 +1273,40 @@ class AI_Site_Connector_MCP_Read_Tools {
 				$row['content'] = self::cap_text( (string) $template->content );
 			}
 			$rows[] = $row;
-			if ( count( $rows ) >= self::MAX_PARTS_PER_TYPE ) {
-				break;
-			}
 		}
-		return $rows;
+		return self::part_page( $rows, $total, $skip );
 	}
 
 	/**
+	 * Result of a fully counted part type.
+	 *
+	 * @param array[] $rows  This page's rows.
+	 * @param int     $total Every match.
+	 * @param int     $skip  Matches before this page.
+	 * @return array{rows: array[], total: int, exact: bool, truncated: bool}
+	 */
+	private static function part_page( array $rows, $total, $skip ) {
+		return array(
+			'rows'      => $rows,
+			'total'     => (int) $total,
+			'exact'     => true,
+			'truncated' => $total > $skip + count( $rows ),
+		);
+	}
+
+	/**
+	 * One page of registered block patterns; R5API-18: every match is
+	 * counted so a capped page reports its total and truncated.
+	 *
 	 * @param string $search  Lowercase search, or ''.
 	 * @param bool   $content Include markup.
-	 * @return array[]
+	 * @param int    $page    Page, from 1.
+	 * @return array{rows: array[], total: int, exact: bool, truncated: bool}
 	 */
-	private static function registered_patterns( $search, $content ) {
-		$rows = array();
+	private static function registered_patterns( $search, $content, $page = 1 ) {
+		$skip  = ( max( 1, (int) $page ) - 1 ) * self::MAX_PARTS_PER_TYPE;
+		$rows  = array();
+		$total = 0;
 		foreach ( (array) WP_Block_Patterns_Registry::get_instance()->get_all_registered() as $pattern ) {
 			if ( empty( $pattern['name'] ) ) {
 				continue;
@@ -1199,6 +1314,10 @@ class AI_Site_Connector_MCP_Read_Tools {
 			$title = isset( $pattern['title'] ) ? (string) $pattern['title'] : '';
 			$name  = (string) $pattern['name'];
 			if ( '' !== $search && ! self::matches( $search, array( $title, $name ) ) ) {
+				continue;
+			}
+			++$total;
+			if ( $total <= $skip || count( $rows ) >= self::MAX_PARTS_PER_TYPE ) {
 				continue;
 			}
 			$row = array(
@@ -1211,11 +1330,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 				$row['content'] = self::cap_text( isset( $pattern['content'] ) ? (string) $pattern['content'] : '' );
 			}
 			$rows[] = $row;
-			if ( count( $rows ) >= self::MAX_PARTS_PER_TYPE ) {
-				break;
-			}
 		}
-		return $rows;
+		return self::part_page( $rows, $total, $skip );
 	}
 
 	/**

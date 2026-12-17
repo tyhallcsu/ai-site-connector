@@ -902,7 +902,9 @@ class AI_Site_Connector_Updater {
 			)
 		);
 
-		$skin     = new Automatic_Upgrader_Skin();
+		// R5UX-08: the Ajax skin collects the upgrader's errors (get_errors());
+		// Automatic_Upgrader_Skin only keeps a flat message list. Neither prints.
+		$skin     = class_exists( 'WP_Ajax_Upgrader_Skin' ) ? new WP_Ajax_Upgrader_Skin() : new Automatic_Upgrader_Skin();
 		$upgrader = new Plugin_Upgrader( $skin );
 		$result   = $upgrader->upgrade( AI_SITE_CONNECTOR_BASENAME );
 
@@ -1867,17 +1869,26 @@ class AI_Site_Connector_Updater {
 
 	/**
 	 * Why an upgrade that returned neither true nor a WP_Error stopped
-	 * (R5UX-08): the upgrader skin's first error, else a generic note.
+	 * (R5UX-08): the skin's first collected error (WP_Ajax_Upgrader_Skin),
+	 * else the last message the skin recorded, else a generic note.
 	 *
-	 * @param mixed $skin Upgrader skin (WP_Upgrader_Skin; get_errors() exists only on newer cores).
+	 * @param mixed $skin Upgrader skin.
 	 * @return string Plain text; callers escape on output.
 	 */
 	private static function incomplete_update_reason( $skin ) {
-		$skin_errors = is_object( $skin ) && method_exists( $skin, 'get_errors' ) ? $skin->get_errors() : null;
-		if ( is_wp_error( $skin_errors ) && $skin_errors->has_errors() ) {
-			$message = trim( (string) $skin_errors->get_error_message() );
-			if ( '' !== $message ) {
-				return $message;
+		if ( is_object( $skin ) && method_exists( $skin, 'get_errors' ) ) {
+			$skin_errors = $skin->get_errors();
+			if ( is_wp_error( $skin_errors ) && $skin_errors->has_errors() ) {
+				$message = trim( wp_strip_all_tags( (string) $skin_errors->get_error_message() ) );
+				if ( '' !== $message ) {
+					return $message;
+				}
+			}
+		}
+		if ( is_object( $skin ) && method_exists( $skin, 'get_upgrade_messages' ) ) {
+			$messages = array_filter( array_map( 'trim', array_map( 'wp_strip_all_tags', array_map( 'strval', (array) $skin->get_upgrade_messages() ) ) ) );
+			if ( $messages ) {
+				return (string) end( $messages );
 			}
 		}
 		return __( 'Update reported no result; check error log.', 'ai-site-connector' );

@@ -264,3 +264,27 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'updater: an incomplete update reports the reason the real upgrader skin collected (R5UX-08)',
+	function () {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		$reason = new ReflectionMethod( 'AI_Site_Connector_Updater', 'incomplete_update_reason' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reason->setAccessible( true );
+		}
+
+		$skin = new WP_Ajax_Upgrader_Skin();
+		$skin->error( new WP_Error( 'folder_exists', 'Destination folder already exists.' ) );
+		asc_assert_same( 'Destination folder already exists.', $reason->invoke( null, $skin ), 'Ajax skin error' );
+
+		$skin = new Automatic_Upgrader_Skin();
+		$skin->feedback( 'Could not create directory.' );
+		asc_assert_same( 'Could not create directory.', $reason->invoke( null, $skin ), 'Automatic skin message' );
+
+		asc_assert_same( 'Update reported no result; check error log.', $reason->invoke( null, new Automatic_Upgrader_Skin() ), 'fallback' );
+
+		$url = AI_Site_Connector_Updater::update_audit_url();
+		asc_assert( false !== strpos( $url, 'tab=audit' ) && false !== strpos( $url, 'filter_action=update_failed' ), 'audit link filters to update_failed' );
+	}
+);

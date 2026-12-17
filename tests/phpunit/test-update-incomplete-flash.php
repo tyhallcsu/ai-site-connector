@@ -39,6 +39,14 @@ class UpdateIncompleteFlashTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-secret-box.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-updater.php';
+		WP_Mock::userFunction(
+			'wp_strip_all_tags',
+			array(
+				'return' => function ( $s ) {
+					return strip_tags( (string) $s );
+				},
+			)
+		);
 	}
 
 	protected function tearDown(): void {
@@ -68,6 +76,22 @@ class UpdateIncompleteFlashTest extends TestCase {
 	public function test_reason_is_the_skin_error(): void {
 		$skin = self::skin( new R5UX08_Skin_Errors( 'folder_exists', 'Destination folder already exists.' ) );
 		$this->assertSame( 'Destination folder already exists.', self::reason( $skin ) );
+	}
+
+	public function test_reason_uses_the_last_message_of_a_skin_without_get_errors(): void {
+		// Shaped like Automatic_Upgrader_Skin: a message list, no get_errors().
+		$skin = new class() {
+			public function get_upgrade_messages() {
+				return array( 'Downloading update&#8230;', '<p>Could not create directory.</p>', '' );
+			}
+		};
+		$this->assertSame( 'Could not create directory.', self::reason( $skin ) );
+	}
+
+	public function test_run_update_uses_a_skin_that_collects_errors(): void {
+		$src = (string) file_get_contents( AI_SITE_CONNECTOR_DIR . 'includes/class-updater.php' );
+		$this->assertSame( 1, preg_match( '/function handle_run_update\(\)\s*\{(.*?)\n\t\}/s', $src, $m ) );
+		$this->assertStringContainsString( 'new WP_Ajax_Upgrader_Skin()', $m[1] );
 	}
 
 	public function test_reason_falls_back_when_the_skin_has_nothing(): void {

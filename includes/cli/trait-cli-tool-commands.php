@@ -65,7 +65,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 		}
 		$params = array(
 			'items'   => array_values( $items ),
-			'dry_run' => empty( $assoc['apply'] ),
+			'dry_run' => ! self::flag_true( $assoc, 'apply' ),
 		);
 		if ( isset( $assoc['plan-token'] ) ) {
 			$params['plan_token'] = (string) $assoc['plan-token'];
@@ -126,7 +126,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 		$params = array(
 			'post_id' => self::positional_id( $args, 0, 'post_id' ),
 			'path'    => isset( $args[1] ) ? (string) $args[1] : '',
-			'dry_run' => empty( $assoc['apply'] ),
+			'dry_run' => ! self::flag_true( $assoc, 'apply' ),
 		);
 		if ( isset( $assoc['block-file'] ) ) {
 			if ( isset( $assoc['block'] ) ) {
@@ -695,6 +695,36 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	}
 
 	/**
+	 * Whether a boolean --flag is on. WP-CLI passes a bare --flag as true,
+	 * --no-flag as false and --flag=<value> as the string, so --apply=false
+	 * must not count as set: false, 0, no, off and the empty string are
+	 * off, anything else is on (R15API-02).
+	 *
+	 * @param array  $assoc Associative CLI arguments.
+	 * @param string $flag  Flag name without the leading dashes.
+	 * @return bool
+	 */
+	private static function flag_true( $assoc, $flag ) {
+		return isset( $assoc[ $flag ] ) && self::flag_value_true( $assoc[ $flag ] );
+	}
+
+	/**
+	 * Whether one boolean flag value is on; see flag_true().
+	 *
+	 * @param mixed $value Flag value as WP-CLI passed it.
+	 * @return bool
+	 */
+	private static function flag_value_true( $value ) {
+		if ( is_bool( $value ) ) {
+			return $value;
+		}
+		if ( ! is_scalar( $value ) ) {
+			return false;
+		}
+		return ! in_array( strtolower( trim( (string) $value ) ), array( '0', 'false', 'no', 'off', '' ), true );
+	}
+
+	/**
 	 * Tool arguments from --flags: each field may be given as --field or
 	 * --field-with-dashes. Integers must be digits; boolean flags are true
 	 * unless given as false/0/no. Types come from the catalog tool's input
@@ -732,7 +762,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 				}
 				$value = (int) $value;
 			} elseif ( 'boolean' === $type ) {
-				$value = ! in_array( strtolower( (string) ( is_bool( $value ) ? ( $value ? '1' : '0' ) : $value ) ), array( '0', 'false', 'no', '' ), true );
+				$value = self::flag_value_true( $value );
 			} else {
 				$value = is_bool( $value ) ? '' : (string) $value;
 			}

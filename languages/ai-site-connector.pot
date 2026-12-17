@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T19:17:04+00:00\n"
+"POT-Creation-Date: 2026-12-17T19:17:14+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -81,6 +81,9 @@ msgstr ""
 
 #. translators: %s: REST route.
 msgid "Try it"
+msgstr ""
+
+msgid "Try it needs JavaScript. Turn on JavaScript, or allow scripts on this page, to send test requests from here."
 msgstr ""
 
 msgid "Query arguments (optional)"
@@ -1361,9 +1364,6 @@ msgstr ""
 msgid "Sets every tool switch back to the Default column and saves. Read-only mode and the core-routes switch are not changed."
 msgstr ""
 
-msgid "AI Agent"
-msgstr ""
-
 #. translators: %s: required confirmation phrase
 #, php-format
 msgid "Administrator role refused. Type the exact phrase \"%s\" in the confirmation field to proceed."
@@ -1374,20 +1374,6 @@ msgstr ""
 msgid "AI user \"%1$s\" (id=%2$d) created. Next, generate an Application Password for it below."
 msgstr ""
 
-msgid "Use letters, numbers, dots, dashes, underscores or @."
-msgstr ""
-
-msgid "Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @."
-msgstr ""
-
-#. translators: 1: username that is already taken, 2: a free alternative, 3: allowed characters sentence.
-#, php-format
-msgid "The username \"%1$s\" is already taken. Choose another one, for example \"%2$s\". %3$s"
-msgstr ""
-
-msgid "Must be unique on this site."
-msgstr ""
-
 msgid "Create a dedicated AI user"
 msgstr ""
 
@@ -1395,6 +1381,9 @@ msgid "Application Passwords inherit the user's permissions. We recommend \"AI S
 msgstr ""
 
 msgid "Username"
+msgstr ""
+
+msgid "Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @."
 msgstr ""
 
 msgid "Email"

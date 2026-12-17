@@ -13,10 +13,11 @@
 namespace {
 	if ( ! class_exists( 'WP_User_Query' ) ) {
 		class WP_User_Query {
-			public static $last = null;
+			public static $last    = null;
+			public static $results = array();
 			public function __construct( $args ) { self::$last = $args; }
-			public function get_results() { return array(); }
-			public function get_total() { return 0; }
+			public function get_results() { return self::$results; }
+			public function get_total() { return count( self::$results ); }
 		}
 	}
 }

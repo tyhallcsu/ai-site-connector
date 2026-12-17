@@ -1,6 +1,23 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 11 done, v0.23.0 released (2026-12-16 22:02 MST)
+
+- **Release:** #316 merged as 13a7b5a; tag v0.23.0; release-zip run 49980034548 succeeded first try. ai-site-connector-v0.23.0.zip is 591,378 B and the wporg ZIP is 507,206 B; `shasum -a 256 -c` OK for both; version 0.23.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK for both (SLSA provenance v1).
+- **Round 11 PRs, main green after each merge:**
+  - #307 round 11 started (docs) (f748b40).
+  - #308 R5SEC-13: webhook secret minimum length and Generate secret button (0729da0).
+  - #309 R5API-22: authenticated /health no longer writes an audit row per poll (c946c58).
+  - #310 R5UX-08, R5UX-12: updater flash keeps the skin error; digest recipients report invalid addresses (50ea671). A fix lane updated admin snapshots after an indentation change.
+  - #311 R5SEC-24: cleared the 7 UnescapedDBParameter Plugin Check baseline entries (8aac955).
+  - #312 R5API-18, R5API-20: list truncation totals; multi-type post_count (c7542e6). A fix lane repaired an integration test reading the wrong result level.
+  - #313 R5API-23, R5API-28, R5API-21: resource read audit, JSON-RPC id validation, tool error dedupe (bf4e8f2).
+  - #314 R5API-27: ACF and Woo text cut on UTF-8 boundaries (404ebb4).
+  - #315 ci: release ZIP size budget raised from 576 to 640 KiB after round 11 code pushed the ZIP past the old limit; nothing removable was in the ZIP (53d12ca).
+  - #316 chore(release): 0.23.0 (13a7b5a).
+- **Decisions:** Q3, Q4, Q6, Q9 stay DECIDED (see the round 10 block below). Do not re-ask.
+- **Next (top remaining proposed items, all on the roadmap):** R5UX-13 (Overview heading order + axe best-practice rules), R5UX-21 (Plugins screen link to admin page), R5API-17 (paging vocabulary), R5UX-19 (Audit tab layout), R5UX-23 (audit row detail view), R5API-15 (core-proxy schema bounds).
+
 ## Round 11 started (2026-12-16 20:05 MST)
 
 - **Release in force:** v0.22.0 is the current release. Round 11 is running.

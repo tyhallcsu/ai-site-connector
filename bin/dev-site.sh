@@ -430,7 +430,10 @@ cmd_audit() {
 			*) out="$arg" ;;
 		esac
 	done
-	case "${ASC_DEV_AUDIT_AXE:-1}" in 0 | false | no | off) axe=0 ;; esac
+	# Same values as parseOptions() in admin-audit.cjs: case and spaces ignored.
+	case "$(printf '%s' "${ASC_DEV_AUDIT_AXE:-1}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
+		0 | false | no | off) axe=0 ;;
+	esac
 	if [ ! -d "$cache/node_modules/playwright" ]; then
 		note "installing playwright@$PLAYWRIGHT_VERSION into $cache (first use)"
 		npm install --prefix "$cache" --no-audit --no-fund --silent "playwright@$PLAYWRIGHT_VERSION" >&2

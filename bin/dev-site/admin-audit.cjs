@@ -86,6 +86,34 @@ function inspectPage() {
   };
 }
 
+/**
+ * Run axe on the plugin markup of the current page. A page axe cannot check
+ * (no .ai-site-connector-wrap, e.g. an error screen) is a finding for that
+ * tab instead of aborting the whole audit.
+ *
+ * @param {object} page Playwright page.
+ * @param {{AxeBuilder: Function, rules: object}} axe Builder and axe-rules.mjs.
+ * @param {string[]} failOn Impacts that block.
+ * @returns {Promise<{violations: object[], blocking: object[], advisory: object[], finding: string}>}
+ */
+async function runAxe(page, axe, failOn) {
+  let result;
+  try {
+    result = await new axe.AxeBuilder({ page })
+      .include('.ai-site-connector-wrap')
+      .withTags(axe.rules.AXE_TAGS)
+      .analyze();
+  } catch (e) {
+    const message = String((e && e.message) || e).split('\n')[0].slice(0, 200);
+    return { violations: [], blocking: [], advisory: [], finding: 'axe could not run: ' + message };
+  }
+  const summary = summarizeAxe(result.violations, failOn, axe.rules);
+  summary.finding = summary.blocking.length
+    ? summary.blocking.length + ' axe violation(s): ' + summary.blocking.map((v) => v.id + ' (' + v.impact + ')').join(', ')
+    : '';
+  return summary;
+}
+
 async function auditViewport(browser, label, viewport, report, ctx) {
   const { base, user, pass, out, opts, axe } = ctx;
   const context = await browser.newContext({ viewport });
@@ -113,17 +141,8 @@ async function auditViewport(browser, label, viewport, report, ctx) {
     if (facts.duplicateIds.length) findings.push('duplicate ids: ' + facts.duplicateIds.join(', '));
     if (facts.phpNoise) findings.push('PHP warning text in page');
     if (events.length) findings.push(events.length + ' JS/HTTP error(s)');
-    let a11y = null;
-    if (axe) {
-      const result = await new axe.AxeBuilder({ page })
-        .include('.ai-site-connector-wrap')
-        .withTags(axe.rules.AXE_TAGS)
-        .analyze();
-      a11y = summarizeAxe(result.violations, opts.failOn, axe.rules);
-      if (a11y.blocking.length) {
-        findings.push(a11y.blocking.length + ' axe violation(s): ' + a11y.blocking.map((v) => v.id + ' (' + v.impact + ')').join(', '));
-      }
-    }
+    const a11y = axe ? await runAxe(page, axe, opts.failOn) : null;
+    if (a11y && a11y.finding) findings.push(a11y.finding);
     report.push({ viewport: label, tab, findings, ...facts, events, axe: a11y && a11y.violations });
     console.log((label + ' ').padEnd(8) + tab.padEnd(12) + (findings.join('; ') || 'ok'));
     if (a11y) {
@@ -174,7 +193,7 @@ async function main() {
   process.exit(failing ? 1 : 0);
 }
 
-module.exports = { parseOptions, summarizeAxe, tabs, AXE_RULES };
+module.exports = { parseOptions, summarizeAxe, runAxe, tabs, AXE_RULES };
 
 if (require.main === module) {
   main().catch((e) => {

@@ -47,9 +47,38 @@ test('the audit uses the CI gate rules: WCAG blocks, best-practice reports', () 
 	assert.deepEqual(summary.violations[0].nodes, [{ target: ['#x'], summary: 'Fix it' }]);
 });
 
+const fakeAxe = (analyze) => ({
+	rules,
+	AxeBuilder: class {
+		include() { return this; }
+		withTags(tags) { assert.deepEqual(tags, rules.AXE_TAGS); return this; }
+		analyze() { return analyze(); }
+	},
+});
+
+test('a tab axe cannot check is a finding, not an aborted audit', async () => {
+	const a11y = await audit.runAxe({}, fakeAxe(async () => { throw new Error('No elements found for include in page Context\nstack'); }), ['serious']);
+	assert.equal(a11y.finding, 'axe could not run: No elements found for include in page Context');
+	assert.deepEqual(a11y.violations, []);
+});
+
+test('blocking violations become the tab finding; best-practice does not', async () => {
+	const node = { target: ['#x'], failureSummary: 'Fix it' };
+	const violations = [
+		{ id: 'color-contrast', impact: 'serious', help: 'Contrast', helpUrl: 'u', tags: ['wcag2aa'], nodes: [node] },
+		{ id: 'heading-order', impact: 'moderate', help: 'Headings', helpUrl: 'u', tags: ['best-practice'], nodes: [node] },
+	];
+	const a11y = await audit.runAxe({}, fakeAxe(async () => ({ violations })), ['serious', 'critical']);
+	assert.equal(a11y.finding, '1 axe violation(s): color-contrast (serious)');
+	const clean = await audit.runAxe({}, fakeAxe(async () => ({ violations: violations.slice(1) })), ['serious', 'critical']);
+	assert.equal(clean.finding, '');
+	assert.deepEqual(clean.advisory.map((v) => v.id), ['heading-order']);
+});
+
 test('the audit passes the CI gate tags to axe and covers every tab', () => {
 	const source = readFileSync(fileURLToPath(new URL('../../bin/dev-site/admin-audit.cjs', import.meta.url)), 'utf8');
 	assert.match(source, /\.withTags\(axe\.rules\.AXE_TAGS\)/);
+	assert.match(source, /await runAxe\(page, axe, opts\.failOn\)/);
 	assert.match(source, /\.include\('\.ai-site-connector-wrap'\)/);
 	const gate = readFileSync(fileURLToPath(new URL('./admin-a11y.mjs', import.meta.url)), 'utf8');
 	const gateTabs = gate.match(/\|\| '([a-z,]+)'\)/)[1].split(',');

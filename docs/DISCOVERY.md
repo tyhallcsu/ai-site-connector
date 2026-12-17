@@ -44,7 +44,7 @@ Served by [`includes/class-discovery.php`](../includes/class-discovery.php) via 
 | `rest_namespace` | string | The REST namespace under `wp-json/`. Stable across versions; the plugin's contract is "all routes live under this namespace." |
 | `rest_base` | string (URL) | Fully-resolved base URL for the namespace. `rest_namespace` joined to the WP site's `rest_url()`. Tools should prefer this over hand-building the URL. |
 | `openapi_url` | string (URL) | OpenAPI 3 spec for every route in the namespace. Generated live from the REST registry — new routes appear automatically. 1-hour cache. Public. |
-| `tools_catalog_url` | string (URL) | `GET /tools` — MCP tool catalog with per-tool allow state for the calling user. Requires authentication; the URL is public, the payload is not. |
+| `tools_catalog_url` | string (URL) | `GET /tools` — every REST and MCP tool with per-tool allow state for the calling user; MCP-only tools (core `/wp/v2` proxies and in-process read tools) have `surface: "mcp"` and the `core_route` they mirror. Requires authentication; the URL is public, the payload is not. |
 | `capabilities_url` | string (URL) | `GET /me/capabilities`: the caller's own roles, capabilities and usable tool permissions. Requires authentication. Additive field. |
 | `mcp.http` | string (URL) | HTTP MCP transport endpoint (JSON-RPC 2.0 over POST). |
 | `mcp.protocol_version` | string | Newest MCP protocol version the server speaks. Additive field. |

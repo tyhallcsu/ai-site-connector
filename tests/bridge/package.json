@@ -1,0 +1,9 @@
+{
+  "name": "asc-bridge-contract-test",
+  "private": true,
+  "description": "Locked dependencies for the stdio MCP bridge contract test (R15QA-03). Not shipped: examples/mcp-server keeps its semver range for users.",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3"
+  }
+}

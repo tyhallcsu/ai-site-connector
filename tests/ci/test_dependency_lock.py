@@ -110,11 +110,20 @@ class DriftWorkflowTest(unittest.TestCase):
         self.assertNotRegex(runs, r"wp core download[^\n]*--version")
         self.assertIn("bin/check-plugin-check.py", runs)
 
+    def test_bridge_contract_test_runs_against_latest_sdk(self):
+        # R15QA-03: PR CI pins the SDK; the weekly canary resolves the newest.
+        runs = step_runs(self.jobs["bridge-latest"])
+        self.assertRegex(runs, r"(?m)^bash tests/bridge/run\.sh --latest$")
+
     def test_failures_open_or_update_an_issue(self):
         self.assertEqual({"contents": "read"}, self.workflow["permissions"])
         report = self.jobs["report"]
         self.assertEqual("always()", report["if"])
-        self.assertEqual({"phpstan-latest", "plugin-check-latest"}, set(report["needs"]))
+        self.assertEqual(set(self.jobs) - {"report"}, set(report["needs"]))
+        runs_env = report["steps"][0]["env"]
+        for job in report["needs"]:
+            with self.subTest(job=job):
+                self.assertIn("needs.%s.result" % job, " ".join(map(str, runs_env.values())))
         self.assertEqual({"issues": "write"}, report["permissions"])
         runs = step_runs(report)
         self.assertIn("gh issue create", runs)

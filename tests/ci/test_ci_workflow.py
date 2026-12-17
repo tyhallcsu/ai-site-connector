@@ -3,13 +3,18 @@
 Covers QA-33 (cancel superseded PR runs), QA-29 (composer + bridge npm
 audits), QA-30 (coverage floors job gated by ci-gate), R4-02 (axe job
 fails on serious/critical), R4-03 (admin HTML snapshots in CI) and
-R5UX-06 (axe job installs locked dependencies and is time-bounded).
+R5UX-06 (axe job installs locked dependencies and is time-bounded),
+R15QA-01 (PHPUnit surfaces deprecations), R15QA-03 (bridge contract test
+uses a committed lock) and R15QA-04 (every tests/js test runs in CI).
 """
 
 from pathlib import Path
+import fnmatch
 import json
 import re
+import shlex
 import unittest
+import xml.etree.ElementTree as ET
 
 import yaml
 
@@ -124,6 +129,66 @@ class CiWorkflowTest(unittest.TestCase):
         runs = step_runs(self.jobs["admin-snapshots"])
         self.assertRegex(runs, r"(?m)^bash tests/admin-snapshot\.sh --install$")
         self.assertNotIn("--update", runs)
+
+    def test_phpunit_turns_deprecations_into_failures(self):
+        # R15QA-01: setup-php's production php.ini drops E_DEPRECATED, and
+        # PHPUnit 9.6 does not convert deprecations by default.
+        root = ET.parse(ROOT / "tests/phpunit/phpunit.xml").getroot()
+        for attribute in ("convertErrorsToExceptions", "convertWarningsToExceptions",
+                          "convertNoticesToExceptions", "convertDeprecationsToExceptions"):
+            with self.subTest(attribute=attribute):
+                self.assertEqual("true", root.get(attribute))
+        ini = {node.get("name"): node.get("value") for node in root.iter("ini")}
+        self.assertEqual("-1", ini.get("error_reporting"), "report every level, whatever php.ini says")
+        self.assertIn("composer test", step_runs(self.jobs["phpunit"]))
+        self.assertLessEqual({"8.4", "8.5"}, set(self.jobs["phpunit"]["strategy"]["matrix"]["php"]))
+
+    def test_every_js_unit_test_runs_in_ci(self):
+        # R15QA-04: a new tests/js/*.test.mjs must not be skipped silently.
+        runs = step_runs(self.jobs["assets"])
+        patterns = []
+        for line in runs.splitlines():
+            line = line.strip()
+            if line.startswith("node --test "):
+                patterns.extend(shlex.split(line)[2:])
+        tests = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "tests/js").glob("*.test.mjs"))
+        self.assertTrue(tests, "tests/js has no *.test.mjs files")
+        for test in tests:
+            with self.subTest(test=test):
+                self.assertTrue(any(fnmatch.fnmatchcase(test, pattern) for pattern in patterns),
+                                test + " is not run by the assets job (node --test)")
+        self.assertIn("node --test tests/js/*.test.mjs", runs, "discover by glob, not a hand-written list")
+        self.assertIn("shopt -s failglob", runs, "an empty glob must fail, not pass")
+
+    def test_bridge_contract_test_installs_locked_sdk(self):
+        # R15QA-03: no unpinned SDK in a required job, no lockfile in the shipped dir.
+        runs = step_runs(self.jobs["assets"])
+        self.assertRegex(runs, r"(?m)^bash tests/bridge/run\.sh$")
+        self.assertNotIn("--no-package-lock", runs)
+        self.assertNotRegex(runs, r"npm (install|ci)\b[^\n]*examples/mcp-server")
+        self.assertFalse((ROOT / "examples/mcp-server/package-lock.json").exists(),
+                         "the shipped bridge directory must not carry a lockfile")
+
+        script = (ROOT / "tests/bridge/run.sh").read_text()
+        self.assertIn('npm ci --prefix "$work/deps"', script)
+        self.assertIn("tests/bridge/package-lock.json", script)
+
+        shipped = json.loads((ROOT / "examples/mcp-server/package.json").read_text())
+        package = json.loads((ROOT / "tests/bridge/package.json").read_text())
+        lock = json.loads((ROOT / "tests/bridge/package-lock.json").read_text())
+        self.assertEqual(set(shipped["dependencies"]), set(package["dependencies"]),
+                         "tests/bridge must lock exactly the bridge's runtime dependencies")
+        self.assertEqual(package["dependencies"], lock["packages"][""]["dependencies"],
+                         "tests/bridge/package-lock.json is stale; run npm install --package-lock-only in tests/bridge")
+        for name, spec in package["dependencies"].items():
+            with self.subTest(dependency=name):
+                self.assertRegex(spec, r"^\d+\.\d+\.\d+$", "pin an exact version, not a range")
+                self.assertEqual(spec, lock["packages"]["node_modules/" + name]["version"])
+                shipped_range = shipped["dependencies"][name]
+                match = re.fullmatch(r"\^(\d+)\.\d+\.\d+", shipped_range)
+                self.assertIsNotNone(match, "examples/mcp-server range changed; update this check")
+                self.assertEqual(match.group(1), spec.split(".")[0],
+                                 "locked SDK must satisfy the shipped " + shipped_range + " range")
 
     def test_ci_gate_needs_every_other_job(self):
         needs = set(self.jobs["ci-gate"]["needs"])

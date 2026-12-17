@@ -86,6 +86,25 @@ class AI_Site_Connector_Admin_Audit {
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'audit' );
 	}
 
+	/**
+	 * Flash text for a failed prune (R5UX-07): the database error itself,
+	 * which prune() also writes to the PHP error log.
+	 *
+	 * @param string $db_error Database error from the failed prune; '' when unknown.
+	 * @return string
+	 */
+	public static function prune_failure_message( $db_error ) {
+		$db_error = trim( (string) $db_error );
+		if ( '' === $db_error ) {
+			return __( 'Audit log prune failed. The database gave no reason; the PHP error log has an entry.', 'ai-site-connector' );
+		}
+		return sprintf(
+			/* translators: %s: database error message. */
+			__( 'Audit log prune failed: %s (also written to the PHP error log).', 'ai-site-connector' ),
+			$db_error
+		);
+	}
+
 	public static function handle_prune_log() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -94,7 +113,7 @@ class AI_Site_Connector_Admin_Audit {
 
 		$deleted = AI_Site_Connector_Audit_Log::prune();
 		if ( false === $deleted ) {
-			AI_Site_Connector_Admin_Page::flash_public( __( 'Audit log prune failed. See server error log for details.', 'ai-site-connector' ), 'error' );
+			AI_Site_Connector_Admin_Page::flash_public( self::prune_failure_message( AI_Site_Connector_Audit_Log::last_prune_error() ), 'error' );
 		} else {
 			AI_Site_Connector_Admin_Page::flash_public(
 				sprintf(
@@ -184,6 +203,16 @@ class AI_Site_Connector_Admin_Audit {
 								<?php endforeach; ?>
 							</select>
 							<p class="description"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
+						</td></tr>
+					<tr><th><?php esc_html_e( 'Signature', 'ai-site-connector' ); ?></th>
+						<td>
+							<?php $v2_only_locked = AI_Site_Connector_Audit_Webhook::v2_only_locked(); ?>
+							<label class="asc-webhook-option"><input type="checkbox" name="webhook_v2_only" value="1" <?php checked( AI_Site_Connector_Audit_Webhook::v2_only() ); ?> <?php disabled( $v2_only_locked ); ?> /> <?php esc_html_e( 'Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)', 'ai-site-connector' ); ?></label>
+							<?php if ( $v2_only_locked ) : ?>
+								<p class="description"><?php esc_html_e( 'Set by the AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY constant in wp-config.php.', 'ai-site-connector' ); ?></p>
+							<?php else : ?>
+								<p class="description"><?php esc_html_e( 'Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release.', 'ai-site-connector' ); ?></p>
+							<?php endif; ?>
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
 						<td>

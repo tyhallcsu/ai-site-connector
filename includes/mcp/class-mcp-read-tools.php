@@ -1272,13 +1272,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * @return string|null Route such as /wp/v2/posts.
 	 */
 	private static function rest_route_of( $post_type ) {
-		$obj = get_post_type_object( $post_type );
-		if ( ! $obj || empty( $obj->show_in_rest ) ) {
-			return null;
-		}
-		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
-		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
-		return '/' . trim( (string) $namespace, '/' ) . '/' . trim( (string) $base, '/' );
+		return AI_Site_Connector_Block_Edit::rest_route_of( $post_type );
 	}
 
 	/**

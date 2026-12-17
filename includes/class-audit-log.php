@@ -74,14 +74,46 @@ class AI_Site_Connector_Audit_Log {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
 	}
 
+	/** @var string Database error from the last failed prune(). */
+	private static $last_prune_error = '';
+
+	/**
+	 * Database error from the last failed prune(), '' when it succeeded.
+	 *
+	 * @return string
+	 */
+	public static function last_prune_error() {
+		return self::$last_prune_error;
+	}
+
+	/**
+	 * Keep and log why a prune batch failed (R5UX-07). The admin flash tells
+	 * the operator to check the server error log, so there must be an entry.
+	 *
+	 * @param string $db_error $wpdb->last_error after the failed DELETE.
+	 * @param int    $deleted  Rows already removed by earlier batches.
+	 */
+	private static function note_prune_failure( $db_error, $deleted ) {
+		$db_error = trim( $db_error );
+		if ( '' === $db_error ) {
+			$db_error = 'unknown database error';
+		}
+		self::$last_prune_error = $db_error;
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Operator-facing failure record; the admin notice points here.
+		error_log( sprintf( 'AI Site Connector: audit log prune failed after deleting %d row(s): %s', (int) $deleted, $db_error ) );
+	}
+
 	/**
 	 * Delete audit-log rows older than the retention window, while ALWAYS
 	 * preserving the most recent MIN_KEEP_ROWS rows so debugging is possible
 	 * even on misconfigured retention.
 	 *
 	 * Returns the number of rows deleted (0 if nothing to do, false on error).
+	 * On error the database message is kept for {@see last_prune_error()}
+	 * and written to the PHP error log (R5UX-07).
 	 */
 	public static function prune() {
+		self::$last_prune_error = '';
 		/**
 		 * Filter to disable the pruner entirely. Returning true keeps every row.
 		 *
@@ -120,6 +152,7 @@ class AI_Site_Connector_Audit_Log {
 				)
 			);
 			if ( false === $batch ) {
+				self::note_prune_failure( (string) $wpdb->last_error, $deleted );
 				return false;
 			}
 			$deleted += (int) $batch;

@@ -75,6 +75,7 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 		'ai_site_connector_webhook_secret',
 		'ai_site_connector_webhook_format',
 		'ai_site_connector_webhook_event_filter',
+		'ai_site_connector_webhook_v2_only',
 		'ai_site_connector_webhook_queue',
 		'ai_site_connector_webhook_health',
 		'ai_site_connector_webhook_overflow',

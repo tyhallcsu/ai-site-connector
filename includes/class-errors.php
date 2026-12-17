@@ -129,6 +129,7 @@ class AI_Site_Connector_Errors {
 		'asc_unknown_tool' => 'ai_site_connector_unknown_tool',
 		'asc_upload_too_large' => 'ai_site_connector_upload_too_large',
 		'asc_url_pin_unavailable' => 'ai_site_connector_url_pin_unavailable',
+		'asc_url_port_not_allowed' => 'ai_site_connector_url_port_not_allowed',
 		'asc_webhook_secret_invalid' => 'ai_site_connector_webhook_secret_invalid',
 		'asc_woocommerce_inactive' => 'ai_site_connector_woocommerce_inactive',
 		'backup_failed' => 'ai_site_connector_backup_failed',

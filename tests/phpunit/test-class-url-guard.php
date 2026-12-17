@@ -182,4 +182,55 @@ class UrlGuardTest extends TestCase {
 		$result = \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://10.0.0.5/internal' );
 		$this->assertTrue( $result );
 	}
+
+	// --- R5SEC-11: port policy ------------------------------------------------
+
+	public function test_default_web_ports_are_allowed(): void {
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://93.184.216.34/file.jpg' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( 'https://93.184.216.34/file.jpg' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://93.184.216.34:8080/file.jpg' ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( 'https://93.184.216.34:8443/hook' ) );
+		$this->assertSame( array( 80, 443, 8080, 8443 ), \AI_Site_Connector_Url_Guard::allowed_ports() );
+	}
+
+	public function test_non_web_ports_on_public_hosts_are_refused(): void {
+		foreach ( array( 25, 6379, 9200, 22, 3306 ) as $port ) {
+			$result = \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://93.184.216.34:' . $port . '/', 'webhook_delivery' );
+			$this->assertInstanceOf( \WP_Error::class, $result, "port $port" );
+			$this->assertSame( 'asc_url_port_not_allowed', $result->get_error_code() );
+			$data = $result->get_error_data();
+			$this->assertSame( 400, $data['status'] );
+			$this->assertSame( $port, $data['port'] );
+		}
+	}
+
+	public function test_inspect_refuses_non_web_port_before_resolving(): void {
+		$result = \AI_Site_Connector_Url_Guard::inspect( 'https://93.184.216.34:6379/hook', 'media_sideload' );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'asc_url_port_not_allowed', $result->get_error_code() );
+	}
+
+	public function test_allowed_ports_filter_can_add_a_port(): void {
+		WP_Mock::onFilter( 'ai_site_connector_allowed_ports' )
+			->with( array( 80, 443, 8080, 8443 ), '93.184.216.34', 'webhook_delivery' )
+			->reply( array( 80, 443, '9443', 'junk', 70000 ) );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( 'https://93.184.216.34:9443/hook', 'webhook_delivery' ) );
+		$this->assertSame( array( 80, 443, 9443 ), \AI_Site_Connector_Url_Guard::allowed_ports( '93.184.216.34', 'webhook_delivery' ) );
+	}
+
+	public function test_allowed_ports_filter_can_remove_a_port(): void {
+		WP_Mock::onFilter( 'ai_site_connector_allowed_ports' )
+			->with( array( 80, 443, 8080, 8443 ), '93.184.216.34', '' )
+			->reply( array( 443 ) );
+		$result = \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://93.184.216.34/' );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'asc_url_port_not_allowed', $result->get_error_code() );
+	}
+
+	public function test_operator_allowed_host_skips_the_port_policy(): void {
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_allow_host' )
+			->with( false, '10.0.0.5', 'http://10.0.0.5:9000/internal', '' )
+			->reply( true );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( 'http://10.0.0.5:9000/internal' ) );
+	}
 }

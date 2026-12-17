@@ -37,7 +37,7 @@ class AI_Site_Connector_Block_Edit {
 	 * @return array|WP_Error
 	 */
 	public static function outline( $post_id ) {
-		$post = self::readable_post( $post_id );
+		$post = self::outline_post( $post_id );
 		if ( is_wp_error( $post ) ) {
 			return $post;
 		}
@@ -482,6 +482,51 @@ class AI_Site_Connector_Block_Edit {
 			return self::error( 'asc_forbidden_post', 'You cannot edit this post.', 403 );
 		}
 		return $post;
+	}
+
+	/**
+	 * The post whose blocks outline() may list: the rules of wp_get_blocks
+	 * (R5SEC-08). A REST-enabled post type only (no customize_changeset or
+	 * private non-REST types), the Application Password scoped to the core
+	 * item route, then edit_post.
+	 *
+	 * @param mixed $post_id Post ID.
+	 * @return WP_Post|WP_Error
+	 */
+	private static function outline_post( $post_id ) {
+		$post = (int) $post_id > 0 ? get_post( (int) $post_id ) : null;
+		if ( ! $post || 'revision' === $post->post_type ) {
+			return self::error( 'asc_post_not_found', 'Post not found.', 404 );
+		}
+		$route = self::rest_route_of( (string) $post->post_type );
+		if ( null === $route ) {
+			return self::error( 'asc_unsupported_post_type', sprintf( 'Post %1$d is a %2$s, which is not registered with show_in_rest.', (int) $post->ID, (string) $post->post_type ), 400 );
+		}
+		$scope = AI_Site_Connector_Permissions::require_route_scope( $route . '/' . (int) $post->ID, 'GET' );
+		if ( is_wp_error( $scope ) ) {
+			return $scope;
+		}
+		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+			return self::error( 'asc_forbidden_post', 'You cannot edit this post.', 403 );
+		}
+		return $post;
+	}
+
+	/**
+	 * Core REST collection route of a post type, or null when the type is
+	 * not registered with show_in_rest. Shared with wp_get_blocks.
+	 *
+	 * @param string $post_type Post type slug.
+	 * @return string|null Route such as /wp/v2/posts.
+	 */
+	public static function rest_route_of( $post_type ) {
+		$obj = get_post_type_object( (string) $post_type );
+		if ( ! $obj || empty( $obj->show_in_rest ) ) {
+			return null;
+		}
+		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
+		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
+		return '/' . trim( (string) $namespace, '/' ) . '/' . trim( (string) $base, '/' );
 	}
 
 	private static function not_found( array $path, $count ) {

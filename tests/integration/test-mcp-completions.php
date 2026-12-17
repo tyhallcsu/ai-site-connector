@@ -119,3 +119,67 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp completions: read_content and Application Password route scopes limit suggested ids (R5API-29)',
+	function () {
+		$admin = asc_it_user( 'administrator' );
+		$ids   = array();
+		try {
+			asc_it_as_user(
+				$admin,
+				function () use ( &$ids ) {
+					$ids['post'] = asc_it_post( array( 'post_title' => 'ASC IT r5api29 scoped post' ) );
+					$ids['page'] = asc_it_post(
+						array(
+							'post_title' => 'ASC IT r5api29 scoped page',
+							'post_type'  => 'page',
+						)
+					);
+					$target = array(
+						'type' => 'ref/prompt',
+						'name' => 'safe_content_edit',
+					);
+					$templ  = array(
+						'type' => 'ref/resource',
+						'uri'  => 'wp://post/{id}',
+					);
+
+					asc_it_with_permissions(
+						array( 'read_content' => false ),
+						function () use ( $ids, $target ) {
+							$res = asc_it_complete( $target, 'target', (string) $ids['post'] );
+							asc_assert_same( array(), $res['result']['completion']['values'], 'prompt target completion without read_content' );
+						}
+					);
+
+					asc_it_with_scoped_password(
+						array(
+							array(
+								'method' => 'POST',
+								'route'  => '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp',
+							),
+							array(
+								'method' => 'GET',
+								'route'  => '/wp/v2/pages/*',
+							),
+						),
+						function () use ( $ids, $target, $templ ) {
+							$page = asc_it_complete( $target, 'target', (string) $ids['page'] );
+							asc_assert( in_array( (string) $ids['page'], $page['result']['completion']['values'], true ), 'in-scope page missing: ' . wp_json_encode( $page ) );
+							$post = asc_it_complete( $target, 'target', (string) $ids['post'] );
+							asc_assert( ! in_array( (string) $ids['post'], $post['result']['completion']['values'], true ), 'out-of-scope post suggested' );
+							$res = asc_it_complete( $templ, 'id', (string) $ids['page'] );
+							asc_assert_same( array(), $res['result']['completion']['values'], 'wp://post/{id} completion without the export route in scope' );
+						}
+					);
+				}
+			);
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+			asc_it_delete_user( $admin );
+		}
+	}
+);

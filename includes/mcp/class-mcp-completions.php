@@ -7,9 +7,11 @@
  * Suggested post ids are only those the caller may see: a published post
  * the caller can read, or any other status only when the caller can edit
  * it. Drafts, pending, scheduled and private posts the caller cannot edit
- * never appear. The wp://post/{id} template additionally follows its
- * export route (edit_post plus the export_manifest permission), so it only
- * suggests posts resources/read would return. Completions are not audited,
+ * never appear. Prompt targets need the wp_get_post tool (read_content);
+ * the wp://post/{id} template follows its export route (edit_post plus the
+ * export_manifest permission). Each suggested id's own route must also be
+ * in the Application Password's route scopes, so a scoped credential is
+ * only offered posts it could actually read. Completions are not audited,
  * like the other list methods.
  *
  * @package AI_Site_Connector
@@ -59,7 +61,7 @@ class AI_Site_Connector_MCP_Completions {
 	 * completion/complete result for the request params.
 	 *
 	 * @param mixed $params Request params {ref, argument, context?}.
-	 * @return array|WP_Error {completion: {values, total, hasMore}} or WP_Error 'invalid_params'.
+	 * @return array|WP_Error {completion: {values, total?, hasMore}} or WP_Error 'invalid_params'.
 	 */
 	public static function complete( $params ) {
 		$params = is_array( $params ) ? $params : array();
@@ -147,16 +149,26 @@ class AI_Site_Connector_MCP_Completions {
 	 * search for text, the most recently modified posts when empty.
 	 *
 	 * @param string $value     Partial value.
-	 * @param bool   $edit_only Only posts the caller can edit (export route rule).
+	 * @param bool   $edit_only True for wp://post/{id}: only posts the caller
+	 *                          can edit and whose export route is in the
+	 *                          credential's scope. False for prompt targets:
+	 *                          posts wp_get_post could read.
 	 * @return array
 	 */
 	private static function post_completion( $value, $edit_only ) {
+		// Prompt targets are read with wp_get_post: no suggestions when the
+		// caller cannot use it (read_content off, or out of route scope).
+		if ( ! $edit_only && ! AI_Site_Connector_MCP_Server::tool_allowed( 'wp_get_post' ) ) {
+			return self::result( array(), false );
+		}
 		$types = self::post_types();
 		if ( ! $types ) {
 			return self::result( array(), false );
 		}
+		$search = '';
 		if ( '' !== $value && ! ctype_digit( $value ) ) {
-			$ids = self::search_ids( $value, $types );
+			$search = $value;
+			$ids    = self::search_ids( $value, $types );
 		} elseif ( '' !== $value ) {
 			if ( '0' === $value[0] || strlen( $value ) > 18 ) {
 				return self::result( array(), false );
@@ -166,27 +178,60 @@ class AI_Site_Connector_MCP_Completions {
 			$ids = self::recent_ids( $types );
 		}
 		$truncated = count( $ids ) >= self::SCAN_LIMIT;
+		$scopes    = self::credential_scopes();
 		$values    = array();
 		foreach ( $ids as $id ) {
-			if ( self::visible( (int) $id, $edit_only ) ) {
-				$values[] = (string) (int) $id;
+			$id   = (int) $id;
+			$post = get_post( $id );
+			if ( ! $post || ! in_array( $post->post_type, $types, true ) ) {
+				continue;
 			}
+			// search_columns needs WordPress 6.2; older versions also
+			// match content, so the title is checked here as well.
+			if ( '' !== $search && false === stripos( (string) $post->post_title, $search ) ) {
+				continue;
+			}
+			if ( ! self::visible( $post, $edit_only ) ) {
+				continue;
+			}
+			$route = $edit_only ? '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/export/page/' . $id : AI_Site_Connector_MCP_Server::post_rest_route( $post->post_type );
+			if ( null === $route || ( null !== $scopes && ! AI_Site_Connector_App_Password_Meta::route_matches_scopes( 'GET', $edit_only ? $route : $route . '/' . $id, $scopes ) ) ) {
+				continue;
+			}
+			$values[] = (string) $id;
 		}
 		return self::result( $values, $truncated );
 	}
 
 	/**
-	 * Whether the caller may see a post in completions.
+	 * Route scopes of the Application Password in use, or null when there
+	 * is none or it is not scoped (every route allowed).
 	 *
-	 * @param int  $id        Post id.
-	 * @param bool $edit_only Require edit_post whatever the status.
+	 * @return array|null
+	 */
+	private static function credential_scopes() {
+		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			return null;
+		}
+		$uuid    = AI_Site_Connector_App_Password_Resolver::current_uuid();
+		$user_id = (int) get_current_user_id();
+		if ( ! $uuid || ! $user_id ) {
+			return null;
+		}
+		$scopes = AI_Site_Connector_App_Password_Meta::get_scopes( $user_id, $uuid );
+		return empty( $scopes ) ? null : (array) $scopes;
+	}
+
+	/**
+	 * Whether the caller may see a post in completions: edit rights, or
+	 * (prompt targets only) a published, unprotected post it can read.
+	 *
+	 * @param object $post      Post.
+	 * @param bool   $edit_only Require edit_post whatever the status.
 	 * @return bool
 	 */
-	public static function visible( $id, $edit_only ) {
-		$post = get_post( $id );
-		if ( ! $post || ! in_array( $post->post_type, self::post_types(), true ) ) {
-			return false;
-		}
+	private static function visible( $post, $edit_only ) {
+		$id = (int) $post->ID;
 		if ( current_user_can( 'edit_post', $id ) ) {
 			return true;
 		}
@@ -322,18 +367,22 @@ class AI_Site_Connector_MCP_Completions {
 	 * The completion result: at most MAX_VALUES values.
 	 *
 	 * @param string[] $values    Matches.
-	 * @param bool     $truncated Whether more candidates may exist than were scanned.
+	 * @param bool     $truncated Whether more candidates may exist than were scanned (total is then omitted).
 	 * @return array
 	 */
 	private static function result( array $values, $truncated ) {
-		$total = count( $values );
-		return array(
-			'completion' => array(
-				'values'  => array_slice( array_values( $values ), 0, self::MAX_VALUES ),
-				'total'   => $total,
-				'hasMore' => $truncated || $total > self::MAX_VALUES,
-			),
+		$total      = count( $values );
+		$completion = array(
+			'values'  => array_slice( array_values( $values ), 0, self::MAX_VALUES ),
+			'total'   => $total,
+			'hasMore' => $truncated || $total > self::MAX_VALUES,
 		);
+		if ( $truncated ) {
+			// More candidates were not scanned: the real total is unknown,
+			// and the spec makes total optional.
+			unset( $completion['total'] );
+		}
+		return array( 'completion' => $completion );
 	}
 
 	/**

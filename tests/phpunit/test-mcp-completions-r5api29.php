@@ -70,6 +70,15 @@ class MCPCompletionsR5API29Test extends TestCase {
 				return false;
 			}
 		);
+		WP_Mock::userFunction( 'get_post_type_object' )->andReturnUsing(
+			static function ( $pt ) {
+				return (object) array(
+					'name'         => $pt,
+					'show_in_rest' => true,
+					'rest_base'    => 'page' === $pt ? 'pages' : ( 'post' === $pt ? 'posts' : $pt ),
+				);
+			}
+		);
 		WP_Mock::userFunction( 'get_posts' )->andReturnUsing(
 			function ( $args ) {
 				$this->get_posts_args = $args;
@@ -111,9 +120,10 @@ class MCPCompletionsR5API29Test extends TestCase {
 		);
 	}
 
-	private function post( $id, $status, $type = 'post', $password = '' ) {
+	private function post( $id, $status, $type = 'post', $password = '', $title = 'Fixture' ) {
 		$this->posts[ $id ] = (object) array(
 			'ID'            => $id,
+			'post_title'    => $title,
 			'post_status'   => $status,
 			'post_type'     => $type,
 			'post_password' => $password,
@@ -225,10 +235,25 @@ class MCPCompletionsR5API29Test extends TestCase {
 		$this->assertTrue( $res['result']['completion']['hasMore'] );
 	}
 
+	public function test_scan_limit_omits_total_and_reports_has_more(): void {
+		$ids = range( 2000, 2299 );
+		foreach ( $ids as $id ) {
+			$this->post( $id, 'draft' );
+		}
+		$this->editable = array( 2000 );
+		$this->fake_wpdb( $ids );
+		$res = $this->complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', '2' );
+		$this->assertSame( array( '2000' ), $res['result']['completion']['values'] );
+		$this->assertArrayNotHasKey( 'total', $res['result']['completion'] );
+		$this->assertTrue( $res['result']['completion']['hasMore'] );
+	}
+
 	public function test_text_searches_titles_and_empty_lists_recent_posts(): void {
-		$this->post( 7, 'publish' );
-		$this->post( 8, 'draft' );
-		$this->editable = array( 7 );
+		$this->post( 7, 'publish', 'post', '', 'About us' );
+		$this->post( 8, 'draft', 'post', '', 'About the draft' );
+		// Matched by content only (WordPress before 6.2 ignores search_columns).
+		$this->post( 9, 'publish', 'post', '', 'Contact' );
+		$this->editable = array( 7, 9 );
 
 		$res = $this->complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', 'About' );
 		$this->assertSame( array( '7' ), $res['result']['completion']['values'] );
@@ -238,7 +263,7 @@ class MCPCompletionsR5API29Test extends TestCase {
 		$this->assertSame( 'ids', $this->get_posts_args['fields'] );
 
 		$res = $this->complete( array( 'type' => 'ref/prompt', 'name' => 'seo_audit' ), 'target', '' );
-		$this->assertSame( array( '7' ), $res['result']['completion']['values'] );
+		$this->assertSame( array( '7', '9' ), $res['result']['completion']['values'] );
 		$this->assertSame( 'modified', $this->get_posts_args['orderby'] );
 		$this->assertArrayNotHasKey( 's', $this->get_posts_args );
 	}

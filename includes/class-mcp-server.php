@@ -1254,6 +1254,40 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * Whether the caller can use a tool now (R5API-29: prompt target
+	 * completion follows wp_get_post).
+	 *
+	 * @param string $name Tool name.
+	 * @return bool
+	 */
+	public static function tool_allowed( $name ) {
+		if ( ! function_exists( 'rest_get_server' ) || ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
+			return true;
+		}
+		$def = self::definition( $name );
+		if ( null === $def ) {
+			return false;
+		}
+		$access = self::access( $def );
+		return (bool) $access['allowed'];
+	}
+
+	/**
+	 * REST collection route of a post type (/wp/v2/posts), or null when it
+	 * is not REST-enabled (R5API-29).
+	 *
+	 * @param string $pt Post type.
+	 * @return string|null
+	 */
+	public static function post_rest_route( $pt ) {
+		try {
+			return self::post_type_route( $pt );
+		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
+			return null;
+		}
+	}
+
+	/**
 	 * completion/complete (R5API-29). Unknown refs, prompts, templates and
 	 * arguments are -32602.
 	 *

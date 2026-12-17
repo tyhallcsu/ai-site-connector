@@ -60,6 +60,7 @@ asc_it(
 		$html = asc_it_render_admin_tab( 'wizard' );
 		asc_assert( 1 === preg_match( '#<tr id="asc-admin-warn-row"([^>]*)>#', $html, $m ), 'confirmation row missing' );
 		asc_assert( false === strpos( $m[1], 'hidden' ), 'confirmation row is server-hidden, unusable without JavaScript' );
-		asc_assert( false !== strpos( $html, 'id="ai_admin_confirm"' ), 'confirmation input missing' );
+		asc_assert( 1 === preg_match( '#<input type="text" id="ai_admin_confirm"([^>]*)>#', $html, $input ), 'confirmation input missing' );
+		asc_assert( false === strpos( $input[1], 'required' ), 'confirmation input is required server-side, blocking other roles without JavaScript' );
 	}
 );

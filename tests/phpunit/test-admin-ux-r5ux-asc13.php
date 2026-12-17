@@ -201,6 +201,10 @@ class AdminUxAsc13Test extends TestCase {
 		$this->assertSame( 1, preg_match( '/<tr id="asc-admin-warn-row"([^>]*)>/', $src, $m ), 'confirmation row missing' );
 		$this->assertStringNotContainsString( 'hidden', $m[1], 'the confirmation row must render visible so it works without JavaScript' );
 		$this->assertStringNotContainsString( 'required', $m[1] );
+		// A server-side required input would block every non-Administrator
+		// submission without JavaScript; only admin.js may add it.
+		$this->assertSame( 1, preg_match( '/<input type="text" id="ai_admin_confirm"([^\n]*)\/>/', $src, $input ), 'confirmation input missing' );
+		$this->assertStringNotContainsString( 'required', $input[1], 'the confirmation input must not be required server-side' );
 	}
 
 	public function test_admin_js_hides_the_row_on_load_and_on_change(): void {

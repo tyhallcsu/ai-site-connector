@@ -30,7 +30,7 @@ class AI_Site_Connector_Admin_Diagnostics {
 		</div>
 
 		<div class="asc-card">
-			<h2><?php esc_html_e( 'Site capability report', 'ai-site-connector' ); ?></h2>
+			<h2 id="asc-site-report-heading"><?php esc_html_e( 'Site capability report', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread.', 'ai-site-connector' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_export_diagnostics' ); ?>
@@ -39,7 +39,7 @@ class AI_Site_Connector_Admin_Diagnostics {
 			</form>
 			<details>
 				<summary><?php esc_html_e( 'Preview JSON', 'ai-site-connector' ); ?></summary>
-				<pre class="asc-codeblock" data-copy><?php echo esc_html( (string) wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
+				<pre class="asc-codeblock" data-copy tabindex="0" role="group" aria-labelledby="asc-site-report-heading"><?php echo esc_html( (string) wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
 				<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button><?php AI_Site_Connector_Admin_Page::render_copy_status(); ?>
 			</details>
 		</div>

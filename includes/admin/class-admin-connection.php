@@ -330,9 +330,9 @@ class AI_Site_Connector_Admin_Connection {
 		</div>
 
 		<div class="asc-card">
-			<h2><?php esc_html_e( 'Copy-paste Claude/Codex prompt', 'ai-site-connector' ); ?></h2>
+			<h2 id="asc-agent-prompt-heading"><?php esc_html_e( 'Copy-paste Claude/Codex prompt', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet.', 'ai-site-connector' ); ?></p>
-			<pre class="asc-codeblock" data-copy>You can manage this WordPress site via its AI Site Connector REST API.
+			<pre class="asc-codeblock" data-copy tabindex="0" role="group" aria-labelledby="asc-agent-prompt-heading">You can manage this WordPress site via its AI Site Connector REST API.
 
 Base URL: <?php echo esc_html( $base ); ?>
 

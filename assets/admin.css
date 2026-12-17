@@ -117,6 +117,8 @@
 .ai-site-connector-wrap .asc-audit-details dt { font-weight: 600; margin-top: 6px; }
 .ai-site-connector-wrap .asc-audit-details dd { margin: 0; overflow-wrap: anywhere; }
 .ai-site-connector-wrap .asc-audit-details pre { margin: 2px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+/* R14UX-02: scrollable code blocks take keyboard focus; show it. */
+.ai-site-connector-wrap .asc-codeblock[tabindex]:focus-visible, .ai-site-connector-wrap .asc-audit-details pre[tabindex]:focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; }
 /* R5UX-25: Permissions tab bulk buttons and reset form. */
 .ai-site-connector-wrap [data-asc-perm-bulk-bar][hidden] { display: none; }
 .ai-site-connector-wrap .asc-perm-bulk .asc-perm-bulk-status { margin-left: 8px; }

@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.23.0
+Stable tag: 0.24.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.24.0 =
+* Changed: every listing tool and plugin route accepts limit/offset with per_page/page as aliases and returns a shared pagination block; wp_list_posts and wp_list_pages refuse per_page above 100 and unknown statuses instead of clamping them.
+* Changed: GET /tools also lists the MCP-only tools (surface "mcp") and marks catalog entries "both" or "rest"; /openapi.json is rebuilt when plugins are activated, deactivated or updated.
+* Changed: the Audit tab shows the filter and log first, with settings below, and each row has a Details view; Connection and Credentials dates use the site timezone and format.
+* Changed: Overview card titles are h2 headings, and the Installed Plugins row has a Settings link. Full list in CHANGELOG.md.
+
 = 0.23.0 =
 * Security: new webhook secrets must be at least 32 bytes (existing shorter secrets keep working with a warning); a Generate secret button creates a random 64-character secret.
 * Changed: MCP rejects JSON-RPC ids that are null, floats, booleans, arrays or objects with -32600; failed resources/read calls are audited, and identical repeated tool errors write one audit row per window.
@@ -147,17 +153,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * New: release ZIPs carry a GitHub build-provenance attestation (check with gh attestation verify).
 * Changed: MCP text blocks are compact JSON; the Wizard and Generate forms keep your input after a validation error. Full list in CHANGELOG.md.
 
-= 0.19.0 =
-* Security: per-credential rate limits now also cover AI credentials on WordPress core REST routes; a /batch/v1 call counts once per sub-request.
-* New: on multisite, an Application Password can be limited to listed sites (Credentials form "Sites", or wp ai-connector generate-password --sites=); other sites refuse it.
-* New: every REST and MCP request gets a correlation ID, sent as the X-Request-Id header, added to error data and stored in the audit log (new Request ID column, searchable).
-* New: WP-CLI commands run with --format=json report errors as a JSON document on stderr.
-* Fixed: the audit log CSV export includes every matching row instead of stopping at 500.
-* Changed: faster wp_list_comments and wp_network_sites; more keyboard-accessible admin code blocks. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.24.0 =
+wp_list_posts and wp_list_pages now refuse per_page above 100 and unknown status values with asc_invalid_arguments instead of silently clamping them. GET /tools lists more entries (MCP-only tools with surface "mcp"); the Audit tab puts the log above its settings.
 = 0.23.0 =
 Webhook secrets saved from now on must be at least 32 characters; existing shorter secrets keep signing but show a warning (use Generate secret). MCP clients that send null, float or object JSON-RPC ids now get -32600 Invalid Request.
 = 0.22.0 =

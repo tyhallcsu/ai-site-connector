@@ -12,7 +12,8 @@
  * switches blogs for a request, and nothing is written.
  *
  * Super admins see every site; other users see the sites they are a member
- * of. Sites outside that set are reported as not found.
+ * of, minus any the network has flagged deleted, spam or archived
+ * (R5SEC-21). Sites outside that set are reported as not found.
  *
  * Cost (R5API-08): one get_sites() call returns WP_Site objects with the
  * site cache primed, and each row switches to its blog once, so the home,
@@ -69,9 +70,15 @@ class AI_Site_Connector_Network {
 			$total = (int) get_sites( array_merge( $query, array( 'count' => true, 'number' => 0, 'offset' => 0 ) ) );
 			$scope = 'network';
 		} else {
-			// get_blogs_of_user() already loads each blog's name, domain and
-			// path, so the search needs no extra lookups.
-			$blogs = (array) get_blogs_of_user( get_current_user_id(), true );
+			// get_blogs_of_user() already loads each blog's name, domain,
+			// path and status flags, so the search needs no extra lookups.
+			// Members never get endpoints for sites the network disabled
+			// (R5SEC-21): $all = false already skips them, and the filter
+			// keeps that true if a plugin adds them back.
+			$blogs = array_filter(
+				(array) get_blogs_of_user( get_current_user_id(), false ),
+				array( __CLASS__, 'is_live' )
+			);
 			ksort( $blogs );
 			if ( '' !== $search ) {
 				$blogs = array_filter(
@@ -124,14 +131,34 @@ class AI_Site_Connector_Network {
 			}
 			return self::row( $blog_id );
 		}
-		if ( $blog_id <= 0 || ! get_site( $blog_id ) ) {
+		$site = $blog_id > 0 ? get_site( $blog_id ) : null;
+		if ( ! $site ) {
 			return self::not_found();
 		}
-		if ( ! self::sees_all() && ! is_user_member_of_blog( get_current_user_id(), $blog_id ) ) {
-			// Same answer as a missing site: do not reveal other sites.
+		if ( ! self::sees_all() && ( ! self::is_live( $site ) || ! is_user_member_of_blog( get_current_user_id(), $blog_id ) ) ) {
+			// Same answer as a missing site: do not reveal other sites, nor
+			// that a disabled one exists (R5SEC-21).
 			return self::not_found();
 		}
-		return self::row( $blog_id );
+		return self::row( $site );
+	}
+
+	/**
+	 * Whether a site is not flagged deleted, spam or archived.
+	 *
+	 * @param object|null $site WP_Site, a get_blogs_of_user() entry, or null.
+	 * @return bool
+	 */
+	public static function is_live( $site ) {
+		if ( ! is_object( $site ) ) {
+			return false;
+		}
+		foreach ( array( 'deleted', 'spam', 'archived' ) as $flag ) {
+			if ( ! empty( $site->$flag ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

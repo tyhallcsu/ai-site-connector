@@ -50,6 +50,7 @@ Dynamic updater `http_NNN` codes map to `ai_site_connector_http_NNN`.
 | `asc_explorer_invalid_route` | `ai_site_connector_explorer_invalid_route` |
 | `asc_explorer_missing_param` | `ai_site_connector_explorer_missing_param` |
 | `asc_explorer_not_allowed` | `ai_site_connector_explorer_not_allowed` |
+| `asc_explorer_query_too_long` | `ai_site_connector_explorer_query_too_long` |
 | `asc_explorer_route_template` | `ai_site_connector_explorer_route_template` |
 | `asc_explorer_unconfirmed_write` | `ai_site_connector_explorer_unconfirmed_write` |
 | `asc_forbidden_post` | `ai_site_connector_forbidden_post` |

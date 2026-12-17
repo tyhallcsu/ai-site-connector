@@ -358,28 +358,39 @@ class AI_Site_Connector_API_Explorer {
 	const MAX_QUERY_LENGTH = 4096;
 
 	/**
-	 * Query keys never forwarded to the REST request (R5UX-24): the
-	 * admin-ajax action and nonces, and the REST method/route overrides.
+	 * Query keys never forwarded to the REST request (R5UX-24): a REST
+	 * nonce and the REST method/route overrides. The admin-ajax action and
+	 * nonce travel in their own POST fields, so a REST argument named
+	 * "action" (content/trash action=restore) is forwarded as typed.
 	 *
 	 * @var string[]
 	 */
-	const RESERVED_QUERY_KEYS = array( 'action', 'nonce', '_wpnonce', '_method', 'rest_route' );
+	const RESERVED_QUERY_KEYS = array( '_wpnonce', '_method', 'rest_route' );
 
 	/**
 	 * Parse the Try-it query string into REST query parameters (R5UX-24).
 	 *
 	 * The string arrives in its own POST field, so it can never change the
 	 * route that check_request() validates, the ajax action or the nonce.
-	 * Keys are limited to word characters, dots and dashes; values are
-	 * sanitized as text, nested arrays (status[]=draft) included.
+	 * Keys are limited to word characters, dots and dashes. Values are
+	 * passed as typed, like the JSON body: each REST route validates and
+	 * sanitizes its own arguments, and sanitize_text_field() would corrupt
+	 * percent-encoded URLs or HTML in search and replace values.
 	 *
 	 * @param string $raw URL-encoded query string, with or without a leading "?".
-	 * @return array<string, mixed>
+	 * @return array<string, mixed>|WP_Error Error when the string is too long.
 	 */
 	public static function parse_query( $raw ) {
 		$raw = ltrim( trim( (string) $raw ), '?' );
-		if ( '' === $raw || strlen( $raw ) > self::MAX_QUERY_LENGTH ) {
+		if ( '' === $raw ) {
 			return array();
+		}
+		if ( strlen( $raw ) > self::MAX_QUERY_LENGTH ) {
+			return new WP_Error(
+				'asc_explorer_query_too_long',
+				/* translators: %d: maximum length in characters. */
+				sprintf( __( 'Query arguments must be at most %d characters.', 'ai-site-connector' ), self::MAX_QUERY_LENGTH )
+			);
 		}
 		$parsed = array();
 		parse_str( $raw, $parsed );
@@ -387,7 +398,7 @@ class AI_Site_Connector_API_Explorer {
 	}
 
 	/**
-	 * Sanitize parsed query values recursively.
+	 * Clean parsed query keys recursively; values stay as typed.
 	 *
 	 * @param array $values Parsed values.
 	 * @param bool  $top    Whether these are top-level keys.
@@ -400,7 +411,7 @@ class AI_Site_Connector_API_Explorer {
 			if ( '' === $key || ( $top && in_array( strtolower( (string) $key ), self::RESERVED_QUERY_KEYS, true ) ) ) {
 				continue;
 			}
-			$out[ $key ] = is_array( $value ) ? self::sanitize_query_values( $value, false ) : sanitize_text_field( (string) $value );
+			$out[ $key ] = is_array( $value ) ? self::sanitize_query_values( $value, false ) : (string) $value;
 		}
 		return $out;
 	}
@@ -441,7 +452,11 @@ class AI_Site_Connector_API_Explorer {
 
 		// Query arguments (R5UX-24) are parsed apart from the route, so the
 		// allowlist check below still sees the path only.
-		$query = isset( $_POST['query'] ) && is_string( $_POST['query'] ) ? self::parse_query( wp_unslash( $_POST['query'] ) ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- parse_query() sanitizes every key and value.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Like the body: keys are cleaned in parse_query(), values are validated by the REST route's own argument schema and never echoed.
+		$query = isset( $_POST['query'] ) && is_string( $_POST['query'] ) ? self::parse_query( wp_unslash( $_POST['query'] ) ) : array();
+		if ( is_wp_error( $query ) ) {
+			wp_send_json_error( array( 'message' => $query->get_error_message(), 'code' => $query->get_error_code() ), 400 );
+		}
 
 		$confirmed = ! empty( $_POST['confirm_write'] );
 		$check     = self::check_request( $method, $route, $confirmed );
@@ -472,7 +487,8 @@ class AI_Site_Connector_API_Explorer {
 				/* translators: 1: method, 2: route, 3: status code. */
 				__( 'API explorer dispatched %1$s %2$s — HTTP %3$d.', 'ai-site-connector' ),
 				$method,
-				$query ? $route . '?' . http_build_query( $query ) : $route,
+				// Argument names only: values can hold passwords or signed URLs.
+				$query ? $route . '?' . implode( '&', array_keys( $query ) ) : $route,
 				$status
 			) )
 		);

@@ -263,6 +263,38 @@
 		if (wrap) wrap.setAttribute('aria-busy', running ? 'true' : 'false');
 	}
 
+	function isJsonObject(text) {
+		try {
+			var value = JSON.parse(text);
+			return value !== null && typeof value === 'object' && !Array.isArray(value);
+		} catch (err) {
+			return false;
+		}
+	}
+
+	// R14UX-07: admin-ajax.php answers a bare -1 (bad or expired nonce) or 0
+	// (signed out), and a PHP fatal returns HTML: none of those is the
+	// explorer's JSON, so each is reported as what it is.
+	var MAX_SHOWN_TEXT = 2000;
+	function readResponse(r) {
+		return r.text().then(function (text) {
+			var trimmed = String(text).trim();
+			if (trimmed === '-1' || trimmed === '0') {
+				return { session: trimmed, status: r.status };
+			}
+			var json = null;
+			try {
+				json = JSON.parse(text);
+			} catch (err) {
+				json = null;
+			}
+			if (json && typeof json === 'object') {
+				return { json: json, status: r.status };
+			}
+			return { status: r.status, text: trimmed.slice(0, MAX_SHOWN_TEXT) };
+		});
+	}
+
 	function tryIt(btn) {
 		if (tryItRunning || btn.disabled) return;
 		var row = btn.closest('.asc-explorer-row');
@@ -287,13 +319,26 @@
 		}
 		var bodyField = document.getElementById('asc-try-body');
 		var bodyText = bodyField ? bodyField.value.trim() : '';
+		// R14UX-01: a body that is not a JSON object stops the request here,
+		// before the confirmation, instead of being dropped on the server.
+		if (confirmWrite && bodyText !== '' && !isJsonObject(bodyText)) {
+			bodyField.setAttribute('aria-invalid', 'true');
+			window.alert(t('invalidBody', 'The JSON body is not a valid JSON object, so nothing was sent. Fix the body, for example remove a trailing comma or quote the keys, or clear it to send no body.'));
+			bodyField.focus();
+			return;
+		}
+		if (bodyField) bodyField.removeAttribute('aria-invalid');
+		var sendBody = confirmWrite && bodyText !== '';
 		// Query arguments (R5UX-24): re-encoded with URLSearchParams and sent
 		// as their own field, so they never reach the route, action or nonce.
 		var queryField = document.getElementById('asc-try-query');
 		var queryText = queryField ? new URLSearchParams(queryField.value.trim().replace(/^\?/, '')).toString() : '';
 		var shown = queryText !== '' ? route + '?' + queryText : route;
 		// Non-GET requests run a real action as this admin: ask first (UX-04).
-		if (confirmWrite && !window.confirm(fmt(t('confirmWrite', 'Send a real %1$s request to %2$s as your administrator account?'), [method, shown]))) {
+		var question = sendBody
+			? t('confirmWriteBody', 'Send a real %1$s request to %2$s with the JSON body from the box below as your administrator account?')
+			: t('confirmWrite', 'Send a real %1$s request to %2$s as your administrator account?');
+		if (confirmWrite && !window.confirm(fmt(question, [method, shown]))) {
 			return;
 		}
 
@@ -315,7 +360,7 @@
 		}
 		if (confirmWrite) {
 			form.append('confirm_write', '1');
-			if (bodyText !== '') {
+			if (sendBody) {
 				form.append('body', bodyText);
 			}
 		}
@@ -347,10 +392,23 @@
 		}
 
 		// Race the whole request, body included, so a stalled body times out too.
-		var request = fetch(explorer.ajaxUrl, init).then(function (r) { return r.json(); });
+		var request = fetch(explorer.ajaxUrl, init).then(readResponse);
 		Promise.race([request, timeout])
-			.then(function (j) {
-				if (j && j.success) {
+			.then(function (res) {
+				var j = res.json;
+				if (res.session === '-1') {
+					// check_ajax_referer() failed: the page's nonce is too old (R14UX-07).
+					meta.textContent = fmt(t('sessionExpired', '%1$s %2$s — your session expired. Reload the page, then try again.'), [method, shown]);
+					body.textContent = '';
+				} else if (res.session === '0') {
+					// admin-ajax.php answers 0 when nobody is signed in.
+					meta.textContent = fmt(t('signedOut', '%1$s %2$s — you are signed out. Sign in again, then reload the page.'), [method, shown]);
+					body.textContent = '';
+				} else if (!j) {
+					// Not JSON, for example a PHP fatal error page.
+					meta.textContent = fmt(t('serverError', '%1$s %2$s — the server returned HTTP %3$s instead of a response'), [method, shown, res.status]);
+					body.textContent = res.text;
+				} else if (j.success) {
 					meta.textContent = fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, shown, j.data && j.data.status]);
 					body.textContent = JSON.stringify(j.data && j.data.data, null, 2);
 				} else {

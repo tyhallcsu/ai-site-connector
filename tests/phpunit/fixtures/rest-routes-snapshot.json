@@ -1145,6 +1145,17 @@
                     "type": "integer",
                     "minimum": 0,
                     "default": 0
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 }
             }
         },

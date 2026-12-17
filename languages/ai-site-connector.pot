@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-16T07:20:02+00:00\n"
+"POT-Creation-Date: 2026-12-17T01:29:12+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -489,6 +489,18 @@ msgid "Format"
 msgstr ""
 
 msgid "Auto-detect picks the format from the webhook URL host."
+msgstr ""
+
+msgid "Signature"
+msgstr ""
+
+msgid "Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)"
+msgstr ""
+
+msgid "Set by the AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY constant in wp-config.php."
+msgstr ""
+
+msgid "Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release."
 msgstr ""
 
 msgid "Events to forward"
@@ -2784,6 +2796,11 @@ msgid "URL is malformed."
 msgstr ""
 
 msgid "URL scheme must be http or https."
+msgstr ""
+
+#. translators: %d: TCP port number from the URL.
+#, php-format
+msgid "URL port %d is not allowed. Use a standard web port (80, 443, 8080 or 8443)."
 msgstr ""
 
 msgid "URL host did not resolve to any IP address."

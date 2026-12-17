@@ -94,6 +94,11 @@
 															</select>
 							<p class="description">Auto-detect picks the format from the webhook URL host.</p>
 						</td></tr>
+					<tr><th>Signature</th>
+						<td>
+														<label class="asc-webhook-option"><input type="checkbox" name="webhook_v2_only" value="1"   /> Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)</label>
+															<p class="description">Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release.</p>
+													</td></tr>
 					<tr><th>Events to forward</th>
 						<td>
 							<fieldset>

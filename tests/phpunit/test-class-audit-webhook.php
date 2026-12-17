@@ -540,6 +540,59 @@ class AuditWebhookTest extends TestCase {
 		$this->assertArrayNotHasKey( 'X-AISC-Signature-V2', $h );
 	}
 
+	// --- R5SEC-12: v2-only signature ------------------------------------
+
+	public function test_both_signatures_are_sent_by_default(): void {
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$h = $this->posts[0][1]['headers'];
+		$this->assertArrayHasKey( 'X-AISC-Signature', $h );
+		$this->assertArrayHasKey( 'X-AISC-Signature-V2', $h );
+		$this->assertFalse( \AI_Site_Connector_Audit_Webhook::v2_only() );
+	}
+
+	public function test_v2_only_option_drops_the_replayable_v1_header(): void {
+		$this->options['ai_site_connector_webhook_v2_only'] = '1';
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$args = $this->posts[0][1];
+		$h    = $args['headers'];
+		$this->assertArrayNotHasKey( 'X-AISC-Signature', $h );
+		$this->assertSame(
+			'sha256=' . hash_hmac( 'sha256', $h['X-AISC-Timestamp'] . '.' . $h['X-AISC-Nonce'] . '.' . $args['body'], 'TEST_FAKE_SECRET' ),
+			$h['X-AISC-Signature-V2']
+		);
+	}
+
+	public function test_signature_headers_can_omit_v1(): void {
+		$h = \AI_Site_Connector_Audit_Webhook::signature_headers( '{}', 'TEST_FAKE_SECRET', 1000000, 'TEST_FAKE_NONCE', false );
+		$this->assertSame( array( 'X-AISC-Timestamp', 'X-AISC-Nonce', 'X-AISC-Signature-V2' ), array_keys( $h ) );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_only_constant_overrides_the_option(): void {
+		define( 'AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY', true );
+		$this->options['ai_site_connector_webhook_v2_only'] = '0';
+		$this->assertTrue( \AI_Site_Connector_Audit_Webhook::v2_only() );
+		$this->assertTrue( \AI_Site_Connector_Audit_Webhook::v2_only_locked() );
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$this->assertArrayNotHasKey( 'X-AISC-Signature', $this->posts[0][1]['headers'] );
+		$this->assertArrayHasKey( 'X-AISC-Signature-V2', $this->posts[0][1]['headers'] );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_v2_only_constant_false_keeps_v1_even_with_option_on(): void {
+		define( 'AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY', false );
+		$this->options['ai_site_connector_webhook_v2_only'] = '1';
+		$this->assertFalse( \AI_Site_Connector_Audit_Webhook::v2_only() );
+		\AI_Site_Connector_Audit_Webhook::deliver( 7 );
+		$this->assertArrayHasKey( 'X-AISC-Signature', $this->posts[0][1]['headers'] );
+	}
+
 	public function test_verify_signature_rejects_replay_tamper_and_stale(): void {
 		$body = '{"row":{"id":7}}';
 		$h    = \AI_Site_Connector_Audit_Webhook::signature_headers( $body, 'TEST_FAKE_SECRET', 1000000, 'TEST_FAKE_NONCE' );

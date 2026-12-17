@@ -275,20 +275,26 @@ class AI_Site_Connector_REST_Read {
 		);
 
 		if ( $is_auth ) {
-			$active_thm  = wp_get_theme();
-			$plugins_act = get_option( 'active_plugins', array() );
-
-			$payload['wp_version']          = get_bloginfo( 'version' );
-			$payload['php_version']         = PHP_VERSION;
-			$payload['is_multisite']        = is_multisite();
-			$payload['app_passwords']       = AI_Site_Connector_Plugin::app_passwords_available();
-			$payload['active_theme']        = $active_thm ? $active_thm->get( 'Name' ) : '';
-			$payload['active_plugin_count'] = is_array( $plugins_act ) ? count( $plugins_act ) : 0;
-			$payload['user']                = array(
+			$payload['app_passwords'] = AI_Site_Connector_Plugin::app_passwords_available();
+			$payload['user']          = array(
 				'id'    => (int) $user->ID,
 				'login' => $user->user_login,
 				'roles' => array_values( (array) $user->roles ),
 			);
+
+			// Version and stack details only for content editors and up, as
+			// on every other richer read route. A subscriber with an
+			// Application Password must not fingerprint the site (R14SEC-03).
+			if ( current_user_can( 'edit_posts' ) ) {
+				$active_thm  = wp_get_theme();
+				$plugins_act = get_option( 'active_plugins', array() );
+
+				$payload['wp_version']          = get_bloginfo( 'version' );
+				$payload['php_version']         = PHP_VERSION;
+				$payload['is_multisite']        = is_multisite();
+				$payload['active_theme']        = $active_thm ? $active_thm->get( 'Name' ) : '';
+				$payload['active_plugin_count'] = is_array( $plugins_act ) ? count( $plugins_act ) : 0;
+			}
 
 			self::audit_authenticated_health( $user );
 		}

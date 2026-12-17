@@ -927,10 +927,7 @@ class AI_Site_Connector_Updater {
 				'error'
 			);
 		} elseif ( true !== $result ) {
-			$skin_errors = method_exists( $skin, 'get_errors' ) ? $skin->get_errors() : null;
-			$msg         = ( $skin_errors && is_wp_error( $skin_errors ) && $skin_errors->has_errors() )
-				? $skin_errors->get_error_message()
-				: __( 'Update reported no result; check error log.', 'ai-site-connector' );
+			$msg = self::incomplete_update_reason( $skin );
 			AI_Site_Connector_Audit_Log::record(
 				'update_failed',
 				array(
@@ -942,7 +939,16 @@ class AI_Site_Connector_Updater {
 					),
 				)
 			);
-			self::flash( __( 'Update did not complete. Check the server error log.', 'ai-site-connector' ), 'error' );
+			// R5UX-08: show the cause the skin gave, and where the audit trail is.
+			self::flash(
+				sprintf(
+					/* translators: %s: reason the update stopped. */
+					__( 'Update did not complete: %s', 'ai-site-connector' ),
+					$msg
+				),
+				'error',
+				array( 'audit_url' => self::update_audit_url() )
+			);
 		} else {
 			AI_Site_Connector_Audit_Log::record(
 				'update_completed',
@@ -1855,8 +1861,35 @@ class AI_Site_Connector_Updater {
 	 * notice rendering logic handles updater messages.
 	 * ------------------------------------------------------------------ */
 
-	private static function flash( $msg, $type = 'success' ) {
-		AI_Site_Connector_Admin_Page::flash_public( (string) $msg, (string) $type );
+	private static function flash( $msg, $type = 'success', array $extra = array() ) {
+		AI_Site_Connector_Admin_Page::flash_public( (string) $msg, (string) $type, $extra );
+	}
+
+	/**
+	 * Why an upgrade that returned neither true nor a WP_Error stopped
+	 * (R5UX-08): the upgrader skin's first error, else a generic note.
+	 *
+	 * @param mixed $skin Upgrader skin (WP_Upgrader_Skin; get_errors() exists only on newer cores).
+	 * @return string Plain text; callers escape on output.
+	 */
+	private static function incomplete_update_reason( $skin ) {
+		$skin_errors = is_object( $skin ) && method_exists( $skin, 'get_errors' ) ? $skin->get_errors() : null;
+		if ( is_wp_error( $skin_errors ) && $skin_errors->has_errors() ) {
+			$message = trim( (string) $skin_errors->get_error_message() );
+			if ( '' !== $message ) {
+				return $message;
+			}
+		}
+		return __( 'Update reported no result; check error log.', 'ai-site-connector' );
+	}
+
+	/**
+	 * Audit tab filtered to failed self-updates (R5UX-08).
+	 *
+	 * @return string
+	 */
+	public static function update_audit_url() {
+		return AI_Site_Connector_Admin_Page::tab_url( 'audit', array( 'filter_action' => 'update_failed' ) );
 	}
 
 	private static function redirect_back() {
@@ -1976,10 +2009,18 @@ class AI_Site_Connector_Updater {
 			return;
 		}
 		printf(
-			'<div class="notice notice-%1$s is-dismissible"><p><strong>%2$s</strong> %3$s</p></div>',
+			'<div class="notice notice-%1$s is-dismissible"><p><strong>%2$s</strong> %3$s',
 			'success' === $flash['type'] ? 'success' : 'error',
 			esc_html__( 'AI Site Connector:', 'ai-site-connector' ),
 			esc_html( (string) $flash['msg'] )
 		);
+		if ( ! empty( $flash['extra']['audit_url'] ) ) {
+			printf(
+				' <a href="%1$s">%2$s</a>',
+				esc_url( (string) $flash['extra']['audit_url'] ),
+				esc_html__( 'View the audit log', 'ai-site-connector' )
+			);
+		}
+		echo '</p></div>';
 	}
 }

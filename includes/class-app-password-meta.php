@@ -454,11 +454,17 @@ class AI_Site_Connector_App_Password_Meta {
 			$site
 		);
 		$body  = sprintf(
-			/* translators: 1: site name, 2: days remaining, 3: expiry date, 4: UUID. */
-			__( "Your Application Password on %1\$s will expire in %2\$d day(s) on %3\$s UTC.\n\nUUID: %4\$s\n\nRotate or extend it from Tools → AI Site Connector → Credentials before then. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n", 'ai-site-connector' ),
+			/* translators: 1: site name, 2: days remaining, 3: expiry date and time in the site timezone, 4: site timezone name, e.g. America/Denver, 5: UUID. */
+			_n(
+				"Your Application Password on %1\$s will expire in %2\$d day, on %3\$s (%4\$s).\n\nUUID: %5\$s\n\nRotate or extend it from Tools → AI Site Connector → Credentials before then. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n",
+				"Your Application Password on %1\$s will expire in %2\$d days, on %3\$s (%4\$s).\n\nUUID: %5\$s\n\nRotate or extend it from Tools → AI Site Connector → Credentials before then. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n",
+				$days,
+				'ai-site-connector'
+			),
 			$site,
 			$days,
-			gmdate( 'Y-m-d H:i:s', $expires_at ),
+			AI_Site_Connector_Admin_Page::format_local_time( $expires_at ),
+			AI_Site_Connector_Admin_Page::site_timezone_label(),
 			$uuid
 		);
 		return wp_mail( $user->user_email, $subject, $body );

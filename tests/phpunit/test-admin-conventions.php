@@ -501,28 +501,200 @@ class AdminConventionsTest extends TestCase {
 						break;
 					} elseif ( self::is_i18n_call( $tokens, $k ) ) {
 						$errors[] = $file . ':' . $t[2] . ' (record() at line ' . $line . '): ' . $t[1] . '() stores a translated audit message';
-					} elseif ( is_array( $t ) && T_VARIABLE === $t[0] ) {
+					} elseif ( is_array( $t ) && T_VARIABLE === $t[0] && ! self::is_error_code_use( $tokens, $k ) ) {
 						$vars[ $t[1] ] = true;
 					}
 				}
-				// Assignments to those variables earlier in the same function.
-				for ( $k = $i - 1; $k >= 0; $k-- ) {
-					$t = $tokens[ $k ];
-					if ( is_array( $t ) && T_FUNCTION === $t[0] ) {
-						break;
-					}
-					if ( ! is_array( $t ) || T_VARIABLE !== $t[0] || ! isset( $vars[ $t[1] ] ) || '=' !== $tokens[ self::skip_ws( $tokens, $k + 1, 1 ) ] ) {
+				self::translated_assignments( $tokens, $vars, $i, $file . ':%d (record() at line ' . $line . '): ', $errors );
+			}
+
+			// R15-02: helpers such as rollback_failed( $v, $message, $log )
+			// that pass a parameter on to record(). A call site must not
+			// hand them translated text in a parameter that reaches the row.
+			$wrappers = self::audit_wrappers( $tokens );
+			for ( $i = 0; $i < $n; $i++ ) {
+				if ( ! is_array( $tokens[ $i ] ) || T_STRING !== $tokens[ $i ][0] || ! isset( $wrappers[ $tokens[ $i ][1] ] ) ) {
+					continue;
+				}
+				$prev = self::skip_ws( $tokens, $i - 1, -1 );
+				$open = self::skip_ws( $tokens, $i + 1, 1 );
+				if ( ! is_array( $tokens[ $prev ] ) || T_DOUBLE_COLON !== $tokens[ $prev ][0] || '(' !== $tokens[ $open ] ) {
+					continue;
+				}
+				$name = $tokens[ $i ][1];
+				$line = $tokens[ $i ][2];
+				foreach ( self::call_arguments( $tokens, $open ) as $pos => $range ) {
+					if ( ! in_array( $pos, $wrappers[ $name ], true ) ) {
 						continue;
 					}
-					for ( $m = $k + 1; $m < $i && ';' !== $tokens[ $m ]; $m++ ) {
-						if ( self::is_i18n_call( $tokens, $m ) ) {
-							$errors[] = $file . ':' . $tokens[ $m ][2] . ' (record() at line ' . $line . '): ' . $t[1] . ' holds ' . $tokens[ $m ][1] . '() output stored as an audit message';
+					$vars = array();
+					for ( $k = $range[0]; $k <= $range[1]; $k++ ) {
+						if ( self::is_i18n_call( $tokens, $k ) ) {
+							$errors[] = $file . ':' . $tokens[ $k ][2] . ' (' . $name . '() at line ' . $line . ', argument ' . ( $pos + 1 ) . '): ' . $tokens[ $k ][1] . '() reaches an audit message';
+						} elseif ( is_array( $tokens[ $k ] ) && T_VARIABLE === $tokens[ $k ][0] && ! self::is_error_code_use( $tokens, $k ) ) {
+							$vars[ $tokens[ $k ][1] ] = true;
 						}
 					}
+					self::translated_assignments( $tokens, $vars, $i, $file . ':%d (' . $name . '() at line ' . $line . ', argument ' . ( $pos + 1 ) . '): ', $errors );
 				}
 			}
 		}
 		return $errors;
+	}
+
+	/**
+	 * Flag assignments of gettext output, earlier in the same function as
+	 * token $before, to any of $vars.
+	 *
+	 * @param array<int, mixed>   $tokens token_get_all() output.
+	 * @param array<string, bool> $vars   Variable names (with $) to check.
+	 * @param int                 $before Index of the call that uses them.
+	 * @param string              $prefix Error prefix; %d becomes the line.
+	 * @param string[]            $errors Appended to.
+	 */
+	private static function translated_assignments( array $tokens, array $vars, int $before, string $prefix, array &$errors ): void {
+		for ( $k = $before - 1; $k >= 0; $k-- ) {
+			$t = $tokens[ $k ];
+			if ( is_array( $t ) && T_FUNCTION === $t[0] ) {
+				break;
+			}
+			if ( ! is_array( $t ) || T_VARIABLE !== $t[0] || ! isset( $vars[ $t[1] ] ) || '=' !== $tokens[ self::skip_ws( $tokens, $k + 1, 1 ) ] ) {
+				continue;
+			}
+			for ( $m = $k + 1; $m < $before && ';' !== $tokens[ $m ]; $m++ ) {
+				if ( self::is_i18n_call( $tokens, $m ) ) {
+					$errors[] = sprintf( $prefix, $tokens[ $m ][2] ) . $t[1] . ' holds ' . $tokens[ $m ][1] . '() output stored as an audit message';
+				}
+			}
+		}
+	}
+
+	/**
+	 * Functions in one file that pass one of their parameters to a
+	 * ...::record( ... ) call.
+	 *
+	 * @param array<int, mixed> $tokens token_get_all() output.
+	 * @return array<string, int[]> Function name => zero-based positions of those parameters.
+	 */
+	private static function audit_wrappers( array $tokens ): array {
+		$wrappers = array();
+		$n        = count( $tokens );
+		for ( $i = 0; $i < $n; $i++ ) {
+			if ( ! is_array( $tokens[ $i ] ) || T_FUNCTION !== $tokens[ $i ][0] ) {
+				continue;
+			}
+			$k = self::skip_ws( $tokens, $i + 1, 1 );
+			if ( '&' === $tokens[ $k ] ) {
+				$k = self::skip_ws( $tokens, $k + 1, 1 );
+			}
+			if ( ! is_array( $tokens[ $k ] ) || T_STRING !== $tokens[ $k ][0] || 'record' === $tokens[ $k ][1] ) {
+				continue;
+			}
+			$name = $tokens[ $k ][1];
+			$open = self::skip_ws( $tokens, $k + 1, 1 );
+			if ( '(' !== $tokens[ $open ] ) {
+				continue;
+			}
+			$params = array();
+			foreach ( self::call_arguments( $tokens, $open ) as $range ) {
+				$var = null;
+				for ( $m = $range[0]; $m <= $range[1]; $m++ ) {
+					if ( is_array( $tokens[ $m ] ) && T_VARIABLE === $tokens[ $m ][0] ) {
+						$var = $tokens[ $m ][1];
+						break;
+					}
+				}
+				$params[] = $var;
+			}
+			// Function body.
+			for ( $b = $open; $b < $n && '{' !== $tokens[ $b ] && ';' !== $tokens[ $b ]; $b++ ) {
+				if ( ')' === $tokens[ $b ] ) {
+					continue;
+				}
+			}
+			if ( ! isset( $tokens[ $b ] ) || '{' !== $tokens[ $b ] ) {
+				continue;
+			}
+			$depth    = 0;
+			$recorded = array();
+			for ( $m = $b; $m < $n; $m++ ) {
+				$t = $tokens[ $m ];
+				if ( '{' === $t || ( is_array( $t ) && in_array( $t[0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+					$depth++;
+				} elseif ( '}' === $t && 0 === --$depth ) {
+					break;
+				} elseif ( is_array( $t ) && T_STRING === $t[0] && 'record' === $t[1] ) {
+					$p = self::skip_ws( $tokens, $m - 1, -1 );
+					$o = self::skip_ws( $tokens, $m + 1, 1 );
+					if ( ! is_array( $tokens[ $p ] ) || T_DOUBLE_COLON !== $tokens[ $p ][0] || '(' !== $tokens[ $o ] ) {
+						continue;
+					}
+					foreach ( self::call_arguments( $tokens, $o ) as $range ) {
+						for ( $v = $range[0]; $v <= $range[1]; $v++ ) {
+							if ( is_array( $tokens[ $v ] ) && T_VARIABLE === $tokens[ $v ][0] && ! self::is_error_code_use( $tokens, $v ) ) {
+								$recorded[ $tokens[ $v ][1] ] = true;
+							}
+						}
+					}
+				}
+			}
+			$positions = array();
+			foreach ( $params as $pos => $var ) {
+				if ( null !== $var && isset( $recorded[ $var ] ) ) {
+					$positions[] = $pos;
+				}
+			}
+			if ( $positions ) {
+				$wrappers[ $name ] = $positions;
+			}
+		}
+		return $wrappers;
+	}
+
+	/**
+	 * Whether the variable at token $k is read only for its error code
+	 * ($error->get_error_code()), which is never translated.
+	 *
+	 * @param array<int, mixed> $tokens token_get_all() output.
+	 */
+	private static function is_error_code_use( array $tokens, int $k ): bool {
+		$arrow = self::skip_ws( $tokens, $k + 1, 1 );
+		if ( ! is_array( $tokens[ $arrow ] ) || T_OBJECT_OPERATOR !== $tokens[ $arrow ][0] ) {
+			return false;
+		}
+		$method = $tokens[ self::skip_ws( $tokens, $arrow + 1, 1 ) ];
+		return is_array( $method ) && 'get_error_code' === $method[1];
+	}
+
+	/**
+	 * Token ranges of the top-level arguments of the call or parameter
+	 * list whose "(" is at $open.
+	 *
+	 * @param array<int, mixed> $tokens token_get_all() output.
+	 * @return array<int, array{0:int, 1:int}> First and last token index per argument.
+	 */
+	private static function call_arguments( array $tokens, int $open ): array {
+		$args  = array();
+		$depth = 0;
+		$start = $open + 1;
+		$n     = count( $tokens );
+		for ( $k = $open; $k < $n; $k++ ) {
+			$t = $tokens[ $k ];
+			if ( '(' === $t || '[' === $t || '{' === $t || ( is_array( $t ) && in_array( $t[0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+				$depth++;
+			} elseif ( ')' === $t || ']' === $t || '}' === $t ) {
+				if ( 0 === --$depth ) {
+					if ( $k > $start ) {
+						$args[] = array( $start, $k - 1 );
+					}
+					break;
+				}
+			} elseif ( ',' === $t && 1 === $depth ) {
+				$args[] = array( $start, $k - 1 );
+				$start  = $k + 1;
+			}
+		}
+		return $args;
 	}
 
 	/**
@@ -583,5 +755,49 @@ PHP;
 		$this->assertCount( 2, $errors, implode( "\n", $errors ) );
 		$this->assertStringContainsString( 'demo.php:4 ', $errors[0] );
 		$this->assertStringContainsString( 'demo.php:7 ', $errors[1] );
+	}
+
+	/**
+	 * R15-02: translated text handed to a helper that stores it, such as
+	 * Backup_Manager::rollback_failed() or backup_failed().
+	 */
+	public function test_audit_message_checker_follows_wrapper_parameters(): void {
+		$src = <<<'PHP'
+<?php
+class Demo {
+	public static function a( $v ) {
+		return self::failed( $v, __( 'Shown.', 'ai-site-connector' ), 'Stored.' );
+	}
+	public static function b( $v ) {
+		return self::failed( $v, 'Shown.', sprintf( __( 'Stored %s.', 'ai-site-connector' ), $v ) );
+	}
+	public static function c( $v ) {
+		$log = __( 'Stored.', 'ai-site-connector' );
+		return self::failed( $v, 'Shown.', sprintf( $log, $v ) );
+	}
+	public static function d( $v ) {
+		return self::legacy( $v, __( 'Shown and stored.', 'ai-site-connector' ) );
+	}
+	private static function failed( $version, $message, $log_message ) {
+		AI_Site_Connector_Audit_Log::record( 'x', array( 'message' => (string) $log_message ) );
+		return new WP_Error( 'x', $message );
+	}
+	public static function e() {
+		return self::refused( new WP_Error( 'code', __( 'Shown.', 'ai-site-connector' ) ) );
+	}
+	private static function refused( WP_Error $error ) {
+		AI_Site_Connector_Audit_Log::record( 'z', array( 'message' => sprintf( 'Refused (%s).', $error->get_error_code() ) ) );
+		return $error;
+	}
+	private static function legacy( $version, $message, $log_message = null ) {
+		AI_Site_Connector_Audit_Log::record( 'y', array( 'message' => null === $log_message ? $message : $log_message ) );
+	}
+}
+PHP;
+		$errors = self::translated_audit_messages( array( 'demo.php' => $src ), $checked );
+		$this->assertCount( 3, $errors, implode( "\n", $errors ) );
+		$this->assertStringContainsString( 'demo.php:7 (failed() at line 7, argument 3)', $errors[0] );
+		$this->assertStringContainsString( 'demo.php:10 (failed() at line 11, argument 3): $log holds __()', $errors[1] );
+		$this->assertStringContainsString( 'demo.php:14 (legacy() at line 14, argument 2)', $errors[2] );
 	}
 }

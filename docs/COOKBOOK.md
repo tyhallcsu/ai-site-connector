@@ -304,6 +304,35 @@ wp ai-connector self-test --username=ai-agent --format=json
 
 ---
 
+## Paging contract (plugin routes and MCP tools)
+
+Every listing route under `/wp-json/ai-site-connector/v1/` and every listing
+MCP tool speaks one paging vocabulary:
+
+| Argument | Meaning |
+|---|---|
+| `limit` | Page size. Each tool documents its range; a value above the maximum is a validation error, never a silent clamp. |
+| `offset` | Items to skip. |
+| `per_page` | Alias of `limit`. When both are sent, the tool's native one wins (`limit` on plugin routes, `per_page` on `wp_list_posts`, `wp_list_pages`, `wp_list_comments`, `wp_list_users`, `wp_list_revisions`). |
+| `page` | 1-based alias of `offset`: `offset = (page - 1) * limit`. `offset` wins when both are sent. |
+| `after_id` / `cursor` | Keyset paging where the tool supports it (pass the previous `next_after_id` / `next_cursor`); faster and stable on large tables. |
+
+Results carry one shared block with the same keys everywhere:
+`limit`, `offset`, `total` (`null` when the tool does not count),
+`has_more` and `next_offset` (`null` on the last page, or when the tool
+pages by keyset only: follow `next_after_id` / `next_cursor` then). Plugin
+REST routes and catalog MCP tools return it as `pagination` in the result;
+`wp_list_revisions` does too. The paged MCP tools (`wp_list_posts`,
+`wp_list_pages`, `wp_list_comments`, `wp_list_users`) put the same keys in
+the second text block (`{"pagination": {...}}`) and at the top level of
+`structuredContent`, next to the older `per_page`, `total_pages`, `page`
+and `next_page` fields, which stay.
+
+Exceptions: `wp_woocommerce_products` pages by page number natively, so an
+`offset` must be a multiple of `limit`. `wp_list_revisions` pages by
+`cursor` only (no `offset`). `wp_list_block_parts` pages each part type
+separately (`page`, 100 per type).
+
 ## Patterns that tend to bite AI agents
 
 - **Don't `POST` with `Content-Type: application/x-www-form-urlencoded`** when you mean JSON. WordPress will silently coerce strings to "" for fields that expect arrays. Always send `application/json` with a JSON body.

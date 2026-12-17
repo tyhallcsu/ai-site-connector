@@ -353,6 +353,17 @@
                     "default": 0,
                     "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
                 },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
+                },
                 "include_sha256": {
                     "type": "boolean",
                     "default": false
@@ -374,6 +385,12 @@
                     "minimum": 1,
                     "maximum": 500,
                     "default": 50
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "description": "Alias of limit (page size). limit wins when both are given."
                 },
                 "since": {
                     "type": "string"
@@ -416,6 +433,17 @@
                     "minimum": 0,
                     "default": 0,
                     "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "mime": {
                     "type": "string",
@@ -527,6 +555,17 @@
                     "default": 0,
                     "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
                 },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
+                },
                 "post_type": {
                     "type": "string",
                     "description": "Comma-separated post types. Default: all content-inventory types.",
@@ -586,6 +625,17 @@
                     "type": "integer",
                     "minimum": 0,
                     "default": 0
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "taxonomy": {
                     "type": "string",
@@ -860,6 +910,17 @@
                     "default": 0,
                     "description": "Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset."
                 },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
+                },
                 "post_type": {
                     "type": "string",
                     "description": "Comma-separated post types. Default: all admin-visible types except attachments.",
@@ -1084,6 +1145,17 @@
                     "type": "integer",
                     "minimum": 0,
                     "default": 0
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 }
             }
         },
@@ -1180,6 +1252,17 @@
                     "type": "integer",
                     "minimum": 0,
                     "default": 0
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "after_id": {
                     "type": "integer",
@@ -1313,6 +1396,17 @@
                 "search": {
                     "type": "string",
                     "default": ""
+                },
+                "per_page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Alias of limit (page size). limit wins when both are given."
+                },
+                "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 }
             }
         },

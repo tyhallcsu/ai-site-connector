@@ -257,4 +257,23 @@ class MCPListCommentsAccessTest extends TestCase {
 		$budget = $limit + 3 * 5;
 		$this->assertCount( 1 + (int) ceil( $budget / $chunk ), $queries, 'Scan stops at the limit plus the requested depth.' );
 	}
+
+	public function test_offset_paging_advances_past_an_unreadable_stretch(): void {
+		$queries  = array();
+		$filters  = array();
+		$comments = array();
+		for ( $i = 0; $i < 3 * \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_LIMIT; $i++ ) {
+			$comments[] = self::comment( 20, 12 );
+		}
+		$this->mock_site( $comments, $queries, $filters );
+
+		// R5API-17 / Codex review: an empty inexact page must not hand back
+		// its own offset as next_offset, or a client following it loops.
+		$result = self::list_comments( array( 'limit' => 5, 'offset' => 10 ) );
+		$this->assertSame( array(), $result->items );
+		$this->assertTrue( $result->pagination['has_more'] );
+		$this->assertSame( 10, $result->pagination['offset'] );
+		$this->assertSame( 15, $result->pagination['next_offset'], 'next_offset moves a full page on' );
+		$this->assertArrayNotHasKey( 'next_page', $result->pagination, 'offset mode reports no page fields' );
+	}
 }

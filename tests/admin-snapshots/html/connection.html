@@ -402,7 +402,7 @@
 							</td>
 						</tr>
 																	<tr>
-							<td><strong>audit_log_read</strong><br><span class="description">Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset. Rows never include IPs or user agents. Read-only.</span></td>
+							<td><strong>audit_log_read</strong><br><span class="description">Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset (or per_page / page). Rows never include IPs or user agents. Read-only.</span></td>
 							<td><code>GET</code></td>
 							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/diagnostics/audit-log</code></td>
 							<td><code>view_diagnostics</code></td>

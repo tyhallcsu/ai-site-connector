@@ -116,7 +116,7 @@ class AI_Site_Connector_REST_Diagnostics {
 						'minimum' => 0,
 						'default' => 0,
 					),
-				),
+				) + AI_Site_Connector_Paging::alias_args( AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ),
 			)
 		);
 

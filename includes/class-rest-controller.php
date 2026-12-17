@@ -1284,7 +1284,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS,
 				'method'           => 'GET',
 				'route'            => '/diagnostics/audit-log',
-				'description'      => 'Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset. Rows never include IPs or user agents. Read-only.',
+				'description'      => 'Read the plugin audit log, newest first: who (or which AI credential) did what, when, with which tool. Filters: tool, action, status, actor (user id, login or email), since / until (UTC date, ISO 8601, or 30m / 24h / 7d), search; limit 1-200 (default 50), offset (or per_page / page). Rows never include IPs or user agents. Read-only.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
 				'supports_dry_run' => false,
@@ -1300,7 +1300,7 @@ class AI_Site_Connector_REST_Controller {
 						'search' => array( 'type' => 'string', 'description' => 'Substring of message, summary, tool or action.' ),
 						'limit'  => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ),
 						'offset' => array( 'type' => 'integer', 'minimum' => 0 ),
-					),
+					) + AI_Site_Connector_Paging::alias_args( AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ),
 				),
 				'output_schema'    => array(
 					'type'       => 'object',
@@ -1314,7 +1314,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_audit_log',
 					'title'       => 'Audit log',
-					'description' => 'Read the plugin audit log (newest first) to answer "what did the AI change yesterday?". Optional: tool, action, status, actor (user id/login/email), since/until (UTC date, ISO 8601, or 30m/24h/7d), search, limit (1-200, default 50), offset. No IPs or user agents. Read-only; admin only.',
+					'description' => 'Read the plugin audit log (newest first) to answer "what did the AI change yesterday?". Optional: tool, action, status, actor (user id/login/email), since/until (UTC date, ISO 8601, or 30m/24h/7d), search, limit (1-200, default 50), offset (or per_page / page). No IPs or user agents. Read-only; admin only.',
 				),
 				'cli'              => 'audit-log',
 			),
@@ -1324,7 +1324,10 @@ class AI_Site_Connector_REST_Controller {
 	}
 
 	/**
-	 * Paging contract shared by REST registration and MCP tool input schemas.
+	 * Paging contract shared by REST registration and MCP tool input schemas:
+	 * limit + offset (and after_id where the service supports keyset
+	 * paging), plus the per_page / page aliases every listing tool accepts
+	 * (R5API-17; AI_Site_Connector_Paging maps them before the callback).
 	 *
 	 * @param int  $default Default page size.
 	 * @param int  $maximum Maximum page size accepted by the service.
@@ -1347,7 +1350,7 @@ class AI_Site_Connector_REST_Controller {
 				'description' => 'Return items with an ID above this cursor (the previous next_after_id), ordered by ID. Do not combine with a nonzero offset.',
 			);
 		}
-		return $args;
+		return $args + AI_Site_Connector_Paging::alias_args( $maximum, $offset );
 	}
 
 	/**

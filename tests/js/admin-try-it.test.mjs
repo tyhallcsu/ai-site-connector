@@ -339,3 +339,16 @@ test('copy: when every method fails the text is selected and the failure announc
 		assert.match(f.status.textContent, /Copy failed/, String(execResult));
 	}
 });
+
+/* ------------------------------------------------ R15UX-04: JS-only reveal */
+
+test('Try it controls and query/body fields stay hidden until the script runs', () => {
+	const controls = { hidden: true };
+	const fields = { hidden: true };
+	const { fire } = load({ lists: { '[data-asc-js-only]': [controls, fields] } });
+	assert.equal(controls.hidden, true);
+	assert.equal(fields.hidden, true);
+	fire('DOMContentLoaded', {});
+	assert.equal(controls.hidden, false);
+	assert.equal(fields.hidden, false);
+});

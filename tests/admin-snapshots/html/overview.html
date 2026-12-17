@@ -48,7 +48,7 @@
 			<div class="asc-card">
 				<h2>Connectivity checks</h2>
 				<table class="asc-kv">
-					<tr><th>HTTPS</th><td><span class="asc-badge asc-bad">Plain HTTP — not recommended</span></td></tr>
+					<tr><th>HTTPS</th><td><span class="asc-badge asc-bad">Plain HTTP — allowed by AI_SITE_CONNECTOR_ALLOW_HTTP (local development only)</span></td></tr>
 					<tr><th>REST API reachable</th><td><span class="asc-badge asc-bad">Not reachable</span></td></tr>
 					<tr><th>Application Passwords</th><td><span class="asc-badge asc-ok">Available</span></td></tr>
 					<tr><th>Authenticated as</th><td>admin (administrator)</td></tr>
@@ -62,11 +62,11 @@
 			<div class="asc-card">
 				<h2>Recommended next steps</h2>
 				<ol>
-					<li>Use the Setup Wizard to create a dedicated AI user (recommended role: AI Site Operator).</li>
-					<li>Open the Credentials tab and generate an Application Password.</li>
-					<li>Copy the connection pack into a password manager and hand it to your AI tool.</li>
-					<li>Revoke the password from this page when access is no longer needed.</li>
-				</ol>
+											<li>Use the <a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard">Setup Wizard</a> to create a dedicated AI user (recommended role: AI Site Operator).</li>
+											<li>Open the <a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials">Credentials</a> tab and generate an Application Password.</li>
+											<li>Copy the connection pack from the <a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials">Credentials</a> tab into a password manager and hand it to your AI tool.</li>
+											<li>Revoke the password on the <a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=credentials">Credentials</a> tab when access is no longer needed.</li>
+									</ol>
 			</div>
 
 					<div class="asc-card">

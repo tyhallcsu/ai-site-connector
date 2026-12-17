@@ -148,11 +148,20 @@ address and stubbed clients; it neither pulls images nor starts containers.
   `bin/dev-site/mu-plugins/asc-dev-mail-sink.php`.
 - `debug-log` — PHP notices/warnings (WP_DEBUG log).
 - `logs` — Apache access/error log stream.
-- `audit [OUT_DIR]` — headless Chromium audit of all 11 admin tabs at 1280 px
-  and 375 px: page overflow, unlabeled controls, duplicate ids, PHP warning
-  text, JS errors, HTTP >= 400. Screenshots + `report.json` go to OUT_DIR;
-  exit 1 means findings. Installs `playwright` into `ASC_DEV_CACHE`
-  (default `~/.cache/asc-dev-site`) on first use.
+- `audit [--no-axe] [OUT_DIR]` — headless Chromium audit of all 11 admin tabs
+  at 1280 px and 375 px: page overflow, unlabeled controls, duplicate ids, PHP
+  warning text, JS errors, HTTP >= 400, and an axe-core pass over the plugin
+  markup of every tab. The axe pass uses the CI gate's policy
+  (`tests/a11y/axe-rules.mjs`): WCAG 2.0/2.1 A and AA violations at serious or
+  critical impact are findings; axe best-practice rules are printed and stored
+  in `report.json` but never fail. Change the blocking impacts with
+  `ASC_DEV_AUDIT_AXE_FAIL_ON` (comma-separated, `none` reports only); skip axe
+  with `--no-axe` or `ASC_DEV_AUDIT_AXE=0`. Unlike the CI gate (php -S), the
+  dev site serves loopback requests like a real host, so every tab renders as
+  installed. Screenshots + `report.json` go to OUT_DIR; exit 1 means findings.
+  Installs `playwright` and `@axe-core/playwright` (the version pinned in
+  `tests/a11y/package.json`) into `ASC_DEV_CACHE` (default
+  `~/.cache/asc-dev-site`) on first use.
 - `with-admin -- CMD` — runs CMD with `ASC_DEV_URL`, `ASC_DEV_ADMIN_USER` and
   `ASC_DEV_ADMIN_PASSWORD` in its environment, for headless browser journeys.
   Use an isolated headless browser context, never a personal browser profile.

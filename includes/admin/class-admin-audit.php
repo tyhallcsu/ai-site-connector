@@ -141,13 +141,222 @@ class AI_Site_Connector_Admin_Audit {
 		if ( '' === $uuid ) {
 			return '';
 		}
-		if ( $user_id > 0 && class_exists( 'WP_Application_Passwords' ) ) {
-			$item = WP_Application_Passwords::get_user_application_password( (int) $user_id, $uuid );
-			if ( is_array( $item ) && ! empty( $item['name'] ) ) {
-				return (string) $item['name'];
-			}
+		$name = self::audit_credential_name( $user_id, $uuid );
+		return '' !== $name ? $name : substr( $uuid, 0, 8 );
+	}
+
+	/**
+	 * Name of the Application Password an audit row came from, or '' when
+	 * the row has no credential or the credential no longer exists.
+	 *
+	 * @param int    $user_id Actor.
+	 * @param string $uuid    Recorded app_password_uuid.
+	 * @return string
+	 */
+	public static function audit_credential_name( $user_id, $uuid ) {
+		$uuid = (string) $uuid;
+		if ( '' === $uuid || $user_id <= 0 || ! class_exists( 'WP_Application_Passwords' ) ) {
+			return '';
 		}
-		return substr( $uuid, 0, 8 );
+		$item = WP_Application_Passwords::get_user_application_password( (int) $user_id, $uuid );
+		return is_array( $item ) && ! empty( $item['name'] ) ? (string) $item['name'] : '';
+	}
+
+	/**
+	 * Meta keys whose values the Audit tab never prints (R5UX-23). Callers
+	 * redact before AI_Site_Connector_Audit_Log::record(); this is a second
+	 * line of defence for the details view, matched case-insensitively
+	 * against every key at any depth.
+	 */
+	const AUDIT_SECRET_KEY_PATTERN = '/pass(?:word|wd|phrase)|^pass$|^pwd$|secret|token|authori[sz]ation|cookie|api[_-]?key|private[_-]?key|signature|nonce|session|salt/i';
+
+	/**
+	 * Longest pretty-printed meta the details view prints, in bytes.
+	 */
+	const AUDIT_META_DISPLAY_MAX = 8192;
+
+	/**
+	 * Placeholder printed instead of a redacted value.
+	 */
+	const AUDIT_REDACTED = '[redacted]';
+
+	/**
+	 * A decoded meta value with secrets replaced by AUDIT_REDACTED: values
+	 * under a key matching AUDIT_SECRET_KEY_PATTERN, and strings that look
+	 * like an Authorization header or an Application Password.
+	 *
+	 * @param mixed $value Decoded meta.
+	 * @param int   $depth Recursion depth.
+	 * @return mixed
+	 */
+	public static function audit_redact_meta( $value, $depth = 0 ) {
+		if ( is_string( $value ) ) {
+			return self::audit_secret_string( $value ) ? self::AUDIT_REDACTED : $value;
+		}
+		if ( ! is_array( $value ) ) {
+			return $value;
+		}
+		if ( $depth >= 10 ) {
+			return self::AUDIT_REDACTED;
+		}
+		$out = array();
+		foreach ( $value as $key => $item ) {
+			$out[ $key ] = is_string( $key ) && preg_match( self::AUDIT_SECRET_KEY_PATTERN, $key )
+				? self::AUDIT_REDACTED
+				: self::audit_redact_meta( $item, $depth + 1 );
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a string value looks like a credential on its own: an
+	 * Authorization header value or a WordPress Application Password.
+	 *
+	 * @param string $value Value.
+	 * @return bool
+	 */
+	private static function audit_secret_string( $value ) {
+		$value = trim( $value );
+		return (bool) preg_match( '/^(?:Bearer|Basic)\s+\S{8,}/i', $value )
+			|| (bool) preg_match( '/^[A-Za-z0-9]{4}(?: [A-Za-z0-9]{4}){5}$/', $value );
+	}
+
+	/**
+	 * Stored audit meta as redacted, pretty-printed JSON for the details
+	 * view (R5UX-23). Meta that is not valid JSON (an old row cut by the
+	 * size guard) is withheld rather than printed raw, because it cannot
+	 * be redacted key by key.
+	 *
+	 * @param mixed $meta Raw meta column.
+	 * @return string '' when the row has no meta.
+	 */
+	public static function audit_meta_display( $meta ) {
+		if ( null === $meta || '' === $meta ) {
+			return '';
+		}
+		$decoded = json_decode( (string) $meta, true );
+		if ( null === $decoded && 'null' !== trim( (string) $meta ) ) {
+			return __( '(Stored meta is not valid JSON, so it is not shown.)', 'ai-site-connector' );
+		}
+		$json = wp_json_encode( self::audit_redact_meta( $decoded ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		if ( ! is_string( $json ) ) {
+			return __( '(Stored meta could not be displayed.)', 'ai-site-connector' );
+		}
+		if ( strlen( $json ) > self::AUDIT_META_DISPLAY_MAX ) {
+			$cut  = substr( $json, 0, self::AUDIT_META_DISPLAY_MAX );
+			$json = ( function_exists( 'wp_check_invalid_utf8' ) ? wp_check_invalid_utf8( $cut, true ) : $cut ) . "\n…";
+		}
+		return $json;
+	}
+
+	/**
+	 * Label/value pairs for one row's details view (R5UX-23): the columns
+	 * the CSV export has beyond the table, plus redacted meta. The raw IP
+	 * column (opt-in, SEC-29) is never shown, matching the CSV.
+	 *
+	 * @param object $r         Audit table row.
+	 * @param string $cred_name Application Password name, '' when unknown.
+	 * @return array<int, array{label:string, value:string, kind:string}> kind is text, code or pre.
+	 */
+	public static function audit_row_details( $r, $cred_name ) {
+		$field = static function ( $name ) use ( $r ) {
+			return isset( $r->$name ) ? (string) $r->$name : '';
+		};
+		$uuid    = $field( 'app_password_uuid' );
+		$details = array(
+			array(
+				'label' => __( 'Event ID', 'ai-site-connector' ),
+				'value' => (string) (int) $field( 'id' ),
+				'kind'  => 'code',
+			),
+			array(
+				'label' => __( 'Time (UTC)', 'ai-site-connector' ),
+				'value' => $field( 'created_at' ),
+				'kind'  => 'code',
+			),
+		);
+		if ( '' !== $field( 'summary' ) ) {
+			$details[] = array(
+				'label' => __( 'Summary', 'ai-site-connector' ),
+				'value' => $field( 'summary' ),
+				'kind'  => 'text',
+			);
+		}
+		if ( '' !== $field( 'message' ) ) {
+			$details[] = array(
+				'label' => __( 'Message', 'ai-site-connector' ),
+				'value' => $field( 'message' ),
+				'kind'  => 'text',
+			);
+		}
+		$details[] = array(
+			'label' => __( 'Credential', 'ai-site-connector' ),
+			'value' => '' === $uuid
+				? __( 'None (cookie, WP-CLI or cron)', 'ai-site-connector' )
+				: ( '' !== $cred_name ? $cred_name : __( 'Revoked or rotated Application Password', 'ai-site-connector' ) ),
+			'kind'  => 'text',
+		);
+		if ( '' !== $uuid ) {
+			$details[] = array(
+				'label' => __( 'Credential UUID', 'ai-site-connector' ),
+				'value' => $uuid,
+				'kind'  => 'code',
+			);
+		}
+		$details[] = array(
+			'label' => __( 'IP hash', 'ai-site-connector' ),
+			'value' => '' !== $field( 'ip_hash' ) ? $field( 'ip_hash' ) : '—',
+			'kind'  => 'code',
+		);
+		$details[] = array(
+			'label' => __( 'User agent', 'ai-site-connector' ),
+			'value' => '' !== $field( 'user_agent' ) ? $field( 'user_agent' ) : '—',
+			'kind'  => 'text',
+		);
+		$meta = self::audit_meta_display( isset( $r->meta ) ? $r->meta : null );
+		if ( '' !== $meta ) {
+			$details[] = array(
+				'label' => __( 'Meta', 'ai-site-connector' ),
+				'value' => $meta,
+				'kind'  => 'pre',
+			);
+		}
+		return $details;
+	}
+
+	/**
+	 * Per-row details disclosure: a native <details> element, so it opens
+	 * with the keyboard and needs no script (R5UX-23).
+	 *
+	 * @param object $r         Audit table row.
+	 * @param string $cred_name Application Password name, '' when unknown.
+	 */
+	private static function render_audit_row_details( $r, $cred_name ) {
+		?>
+		<details class="asc-audit-details">
+			<summary>
+				<?php esc_html_e( 'Details', 'ai-site-connector' ); ?>
+				<span class="screen-reader-text">
+					<?php
+					/* translators: %d: audit event id. */
+					echo esc_html( sprintf( __( 'for event %d', 'ai-site-connector' ), (int) $r->id ) );
+					?>
+				</span>
+			</summary>
+			<dl>
+				<?php foreach ( self::audit_row_details( $r, $cred_name ) as $detail ) : ?>
+					<dt><?php echo esc_html( $detail['label'] ); ?></dt>
+					<?php if ( 'pre' === $detail['kind'] ) : ?>
+						<dd><pre><?php echo esc_html( $detail['value'] ); ?></pre></dd>
+					<?php elseif ( 'code' === $detail['kind'] ) : ?>
+						<dd><code><?php echo esc_html( $detail['value'] ); ?></code></dd>
+					<?php else : ?>
+						<dd><?php echo esc_html( $detail['value'] ); ?></dd>
+					<?php endif; ?>
+				<?php endforeach; ?>
+			</dl>
+		</details>
+		<?php
 	}
 
 	private static function render_audit_webhook_card() {
@@ -462,92 +671,10 @@ class AI_Site_Connector_Admin_Audit {
 		// The export streams every matching row; the count says so (R5UX-02).
 		/* translators: %s: number of audit rows matching the filter. */
 		$csv_label = sprintf( _n( 'Download %s filtered row as CSV', 'Download all %s filtered rows as CSV', $total_rows, 'ai-site-connector' ), number_format_i18n( $total_rows ) );
-		self::render_audit_digest_card();
-		self::render_audit_webhook_card();
 		?>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Retention', 'ai-site-connector' ); ?></h2>
-			<p>
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: 1: retention window in days, 2: minimum number of rows always preserved */
-						__( 'Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging.', 'ai-site-connector' ),
-						(int) $retention_days,
-						(int) AI_Site_Connector_Audit_Log::MIN_KEEP_ROWS
-					)
-				);
-				?>
-			</p>
-			<p class="description">
-				<?php esc_html_e( 'Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune.', 'ai-site-connector' ); ?>
-				<?php if ( $next_run ) : ?>
-					<br>
-					<?php
-					echo esc_html(
-						sprintf(
-							/* translators: %s: human-readable time-from-now until next prune */
-							__( 'Next scheduled prune: %s.', 'ai-site-connector' ),
-							human_time_diff( time(), (int) $next_run ) . ' (' . AI_Site_Connector_Admin_Page::format_local_time( (int) $next_run ) . ')'
-						)
-					);
-					?>
-				<?php endif; ?>
-			</p>
-			<?php $filter_override = (int) apply_filters( 'ai_site_connector_log_retention_days', $retention_days ) !== (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ); ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-retention-form">
-				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_retention' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
-				<label>
-					<?php esc_html_e( 'Retention window (days):', 'ai-site-connector' ); ?>
-					<input type="number" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ) ); ?>" />
-				</label>
-				<button type="submit" class="button button-secondary" <?php disabled( $filter_override ); ?>>
-					<?php esc_html_e( 'Save retention', 'ai-site-connector' ); ?>
-				</button>
-				<?php if ( $filter_override ) : ?>
-					<span class="description"><?php esc_html_e( 'Locked by ai_site_connector_log_retention_days filter in code.', 'ai-site-connector' ); ?></span>
-				<?php endif; ?>
-			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-confirm="<?php esc_attr_e( 'Prune audit log entries older than the retention window now? Recent rows are preserved.', 'ai-site-connector' ); ?>">
-				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_prune_log' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_prune_log" />
-				<p>
-					<button type="submit" class="button button-secondary">
-						<?php esc_html_e( 'Prune now', 'ai-site-connector' ); ?>
-					</button>
-				</p>
-			</form>
-		</div>
-		<div class="asc-card">
-			<h2><?php esc_html_e( 'Plugin removal', 'ai-site-connector' ); ?></h2>
-			<?php
-			$wipe_on_uninstall = (bool) get_option( 'ai_site_connector_wipe_on_uninstall', false );
-			$constant_force    = defined( 'AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL' ) && AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL;
-			?>
-			<p class="description">
-				<?php esc_html_e( 'By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted.', 'ai-site-connector' ); ?>
-			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_uninstall_pref' ); ?>
-				<input type="hidden" name="action" value="ai_site_connector_save_uninstall_pref" />
-				<p>
-					<label>
-						<input type="checkbox" name="ai_wipe_on_uninstall" value="1" <?php checked( $wipe_on_uninstall || $constant_force ); ?> <?php disabled( $constant_force ); ?> />
-						<?php esc_html_e( 'On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options.', 'ai-site-connector' ); ?>
-					</label>
-				</p>
-				<p class="description">
-					<?php esc_html_e( 'Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone.', 'ai-site-connector' ); ?>
-					<?php if ( $constant_force ) : ?>
-						<br><strong><?php esc_html_e( 'Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php.', 'ai-site-connector' ); ?></strong>
-					<?php endif; ?>
-				</p>
-				<?php if ( ! $constant_force ) : ?>
-					<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Save uninstall preference', 'ai-site-connector' ); ?></button></p>
-				<?php endif; ?>
-			</form>
-		</div>
+		<p class="asc-audit-jump">
+			<a href="#asc-audit-settings"><?php esc_html_e( 'Jump to audit settings: email digest, webhook, retention and plugin removal', 'ai-site-connector' ); ?></a>
+		</p>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Filter & export', 'ai-site-connector' ); ?></h2>
 			<p class="description">
@@ -626,16 +753,19 @@ class AI_Site_Connector_Admin_Audit {
 						<th><?php esc_html_e( 'Target', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Summary / Message', 'ai-site-connector' ); ?></th>
 						<th><?php esc_html_e( 'Request ID', 'ai-site-connector' ); ?></th>
+						<th><?php esc_html_e( 'Details', 'ai-site-connector' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
 				<?php if ( empty( $rows ) ) : ?>
-					<tr><td colspan="8"><?php esc_html_e( 'No events match the current filter.', 'ai-site-connector' ); ?></td></tr>
+					<tr><td colspan="9"><?php esc_html_e( 'No events match the current filter.', 'ai-site-connector' ); ?></td></tr>
 				<?php else : ?>
 					<?php foreach ( $rows as $r ) : ?>
 						<?php
 						$actor_user  = $r->actor_user_id ? get_userdata( $r->actor_user_id ) : null;
-						$credential  = self::audit_credential_label( (int) $r->actor_user_id, isset( $r->app_password_uuid ) ? (string) $r->app_password_uuid : '' );
+						$cred_uuid   = isset( $r->app_password_uuid ) ? (string) $r->app_password_uuid : '';
+						$cred_name   = self::audit_credential_name( (int) $r->actor_user_id, $cred_uuid );
+						$credential  = '' === $cred_uuid ? '' : ( '' !== $cred_name ? $cred_name : substr( $cred_uuid, 0, 8 ) );
 						$summary     = '' !== (string) ( isset( $r->summary ) ? $r->summary : '' ) ? $r->summary : $r->message;
 						$target_lbl  = '';
 						if ( ! empty( $r->target_type ) && ! empty( $r->target_id ) ) {
@@ -654,6 +784,7 @@ class AI_Site_Connector_Admin_Audit {
 							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
 							<td><?php echo esc_html( $summary ); ?></td>
 							<td><?php echo ! empty( $r->request_id ) ? '<code>' . esc_html( $r->request_id ) . '</code>' : '—'; ?></td>
+							<td class="asc-audit-details-cell"><?php self::render_audit_row_details( $r, $cred_name ); ?></td>
 						</tr>
 					<?php endforeach; ?>
 				<?php endif; ?>
@@ -699,6 +830,118 @@ class AI_Site_Connector_Admin_Audit {
 					<?php endif; ?>
 				</p>
 			<?php endif; ?>
+		</div>
+		<section id="asc-audit-settings" class="asc-audit-settings" aria-labelledby="asc-audit-settings-heading">
+			<h2 id="asc-audit-settings-heading"><?php esc_html_e( 'Audit settings', 'ai-site-connector' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'Email digest, webhook forwarding, log retention and what happens to the log when the plugin is deleted.', 'ai-site-connector' ); ?></p>
+			<?php
+			self::render_audit_digest_card();
+			self::render_audit_webhook_card();
+			self::render_audit_retention_card( $retention_days, $next_run );
+			self::render_audit_removal_card();
+			?>
+		</section>
+		<?php
+	}
+
+	/**
+	 * Retention card: the window, the next prune and the Prune now button.
+	 *
+	 * @param int      $retention_days Effective retention window.
+	 * @param int|bool $next_run       Next scheduled prune, false when none.
+	 */
+	private static function render_audit_retention_card( $retention_days, $next_run ) {
+		?>
+		<div class="asc-card">
+			<h2><?php esc_html_e( 'Retention', 'ai-site-connector' ); ?></h2>
+			<p>
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: 1: retention window in days, 2: minimum number of rows always preserved */
+						__( 'Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging.', 'ai-site-connector' ),
+						(int) $retention_days,
+						(int) AI_Site_Connector_Audit_Log::MIN_KEEP_ROWS
+					)
+				);
+				?>
+			</p>
+			<p class="description">
+				<?php esc_html_e( 'Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune.', 'ai-site-connector' ); ?>
+				<?php if ( $next_run ) : ?>
+					<br>
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %s: human-readable time-from-now until next prune */
+							__( 'Next scheduled prune: %s.', 'ai-site-connector' ),
+							human_time_diff( time(), (int) $next_run ) . ' (' . AI_Site_Connector_Admin_Page::format_local_time( (int) $next_run ) . ')'
+						)
+					);
+					?>
+				<?php endif; ?>
+			</p>
+			<?php $filter_override = (int) apply_filters( 'ai_site_connector_log_retention_days', $retention_days ) !== (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-retention-form">
+				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_retention' ); ?>
+				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
+				<label>
+					<?php esc_html_e( 'Retention window (days):', 'ai-site-connector' ); ?>
+					<input type="number" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ) ); ?>" />
+				</label>
+				<button type="submit" class="button button-secondary" <?php disabled( $filter_override ); ?>>
+					<?php esc_html_e( 'Save retention', 'ai-site-connector' ); ?>
+				</button>
+				<?php if ( $filter_override ) : ?>
+					<span class="description"><?php esc_html_e( 'Locked by ai_site_connector_log_retention_days filter in code.', 'ai-site-connector' ); ?></span>
+				<?php endif; ?>
+			</form>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-confirm="<?php esc_attr_e( 'Prune audit log entries older than the retention window now? Recent rows are preserved.', 'ai-site-connector' ); ?>">
+				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_prune_log' ); ?>
+				<input type="hidden" name="action" value="ai_site_connector_prune_log" />
+				<p>
+					<button type="submit" class="button button-secondary">
+						<?php esc_html_e( 'Prune now', 'ai-site-connector' ); ?>
+					</button>
+				</p>
+			</form>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Plugin removal card: the wipe-on-uninstall preference.
+	 */
+	private static function render_audit_removal_card() {
+		?>
+		<div class="asc-card">
+			<h2><?php esc_html_e( 'Plugin removal', 'ai-site-connector' ); ?></h2>
+			<?php
+			$wipe_on_uninstall = (bool) get_option( 'ai_site_connector_wipe_on_uninstall', false );
+			$constant_force    = defined( 'AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL' ) && AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL;
+			?>
+			<p class="description">
+				<?php esc_html_e( 'By default, deleting this plugin preserves the audit log table, the AI Site Operator role, the dedicated AI user, and any Application Passwords. Tick the box below if you want a clean wipe of the data this plugin owns when the plugin is deleted.', 'ai-site-connector' ); ?>
+			</p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_uninstall_pref' ); ?>
+				<input type="hidden" name="action" value="ai_site_connector_save_uninstall_pref" />
+				<p>
+					<label>
+						<input type="checkbox" name="ai_wipe_on_uninstall" value="1" <?php checked( $wipe_on_uninstall || $constant_force ); ?> <?php disabled( $constant_force ); ?> />
+						<?php esc_html_e( 'On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options.', 'ai-site-connector' ); ?>
+					</label>
+				</p>
+				<p class="description">
+					<?php esc_html_e( 'Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone.', 'ai-site-connector' ); ?>
+					<?php if ( $constant_force ) : ?>
+						<br><strong><?php esc_html_e( 'Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php.', 'ai-site-connector' ); ?></strong>
+					<?php endif; ?>
+				</p>
+				<?php if ( ! $constant_force ) : ?>
+					<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Save uninstall preference', 'ai-site-connector' ); ?></button></p>
+				<?php endif; ?>
+			</form>
 		</div>
 		<?php
 	}

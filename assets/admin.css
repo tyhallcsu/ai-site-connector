@@ -106,3 +106,12 @@
 .ai-site-connector-wrap .asc-webhook-content-events { margin-top: 1em; }
 /* R5SEC-13: WP's .button sets display, which would override [hidden]. */
 .ai-site-connector-wrap [data-asc-generate-secret][hidden] { display: none; }
+/* R5UX-19 / R5UX-23: Audit tab, log first and per-row details. */
+.ai-site-connector-wrap .asc-audit-jump { margin: 8px 0 12px; }
+.ai-site-connector-wrap .asc-audit-settings { margin-top: 24px; }
+.ai-site-connector-wrap .asc-audit-details summary { cursor: pointer; white-space: nowrap; }
+.ai-site-connector-wrap .asc-audit-details[open] { min-width: 280px; }
+.ai-site-connector-wrap .asc-audit-details dl { margin: 6px 0 0; }
+.ai-site-connector-wrap .asc-audit-details dt { font-weight: 600; margin-top: 6px; }
+.ai-site-connector-wrap .asc-audit-details dd { margin: 0; overflow-wrap: anywhere; }
+.ai-site-connector-wrap .asc-audit-details pre { margin: 2px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }

@@ -10,9 +10,19 @@
 asc_it(
 	'url guard: http_api_curl fires through the bundled Requests transport and the pin is applied (SEC2-25)',
 	function () {
+		// Port 9 is outside the default port policy (R5SEC-11); allow it here.
+		$ports = static function ( $allowed ) {
+			$allowed[] = 9;
+			return $allowed;
+		};
 		if ( '' !== AI_Site_Connector_Url_Guard::pinning_unavailable_reason( 'http://asc-pin-test.invalid:9/' ) ) {
 			// Without cURL the guard must refuse hostname fetches outright.
-			$res = AI_Site_Connector_Url_Guard::request( 'GET', 'http://asc-pin-test.invalid:9/', array( 'timeout' => 2 ), 'test' );
+			add_filter( 'ai_site_connector_allowed_ports', $ports );
+			try {
+				$res = AI_Site_Connector_Url_Guard::request( 'GET', 'http://asc-pin-test.invalid:9/', array( 'timeout' => 2 ), 'test' );
+			} finally {
+				remove_filter( 'ai_site_connector_allowed_ports', $ports );
+			}
 			asc_assert( is_wp_error( $res ) && 'asc_url_pin_unavailable' === $res->get_error_code(), 'no-cURL host fetched by hostname' );
 			return;
 		}
@@ -29,6 +39,7 @@ asc_it(
 		};
 		add_action( 'http_api_curl', $observe, 11, 3 );
 		add_filter( 'ai_site_connector_url_guard_pre_resolve', $resolve, 10, 2 );
+		add_filter( 'ai_site_connector_allowed_ports', $ports );
 		try {
 			// Port 9 (discard) on the pinned public IP: the request fails fast
 			// or times out, but cURL never tries to resolve the .invalid host.
@@ -36,6 +47,7 @@ asc_it(
 		} finally {
 			remove_action( 'http_api_curl', $observe, 11 );
 			remove_filter( 'ai_site_connector_url_guard_pre_resolve', $resolve, 10 );
+			remove_filter( 'ai_site_connector_allowed_ports', $ports );
 		}
 
 		asc_assert_same( 1, count( $seen ), 'http_api_curl did not fire exactly once under core Requests' );

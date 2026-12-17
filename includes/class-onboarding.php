@@ -3,7 +3,8 @@
  * First-run onboarding — welcome notice + guided 5-step setup view.
  *
  * Visible only until the operator either completes onboarding or
- * explicitly dismisses the welcome. State stored in the option
+ * explicitly dismisses the welcome; the Overview tab can reopen it
+ * (R5UX-20). State stored in the option
  * `ai_site_connector_onboarding_completed` (bool).
  *
  * @package AI_Site_Connector
@@ -17,9 +18,13 @@ class AI_Site_Connector_Onboarding {
 
 	const OPTION = 'ai_site_connector_onboarding_completed';
 
+	/** Admin-post action (and nonce action) that reopens the checklist (R5UX-20). */
+	const REOPEN_ACTION = 'ai_site_connector_reopen_onboarding';
+
 	public static function register_hooks() {
 		add_action( 'admin_notices', array( __CLASS__, 'maybe_show_welcome' ) );
 		add_action( 'admin_post_ai_site_connector_dismiss_onboarding', array( __CLASS__, 'handle_dismiss' ) );
+		add_action( 'admin_post_ai_site_connector_reopen_onboarding', array( __CLASS__, 'handle_reopen' ) );
 	}
 
 	public static function mark_completed() {
@@ -28,6 +33,47 @@ class AI_Site_Connector_Onboarding {
 			'onboarding_completed',
 			array( 'message' => __( 'First-run onboarding marked complete.', 'ai-site-connector' ) )
 		);
+	}
+
+	/**
+	 * Clear the completed/skipped state so the Get Started tab and the
+	 * welcome notice come back (R5UX-20), for example to set up a second
+	 * AI client or walk a new teammate through it.
+	 */
+	public static function reopen() {
+		update_option( self::OPTION, 0, false );
+		AI_Site_Connector_Audit_Log::record(
+			'onboarding_reopened',
+			array( 'message' => __( 'Get Started checklist reopened.', 'ai-site-connector' ) )
+		);
+	}
+
+	/**
+	 * Nonce-signed admin-post URL that reopens the checklist.
+	 *
+	 * @return string
+	 */
+	public static function reopen_url() {
+		return wp_nonce_url(
+			add_query_arg( array( 'action' => self::REOPEN_ACTION ), admin_url( 'admin-post.php' ) ),
+			self::REOPEN_ACTION
+		);
+	}
+
+	/**
+	 * Link that reopens the checklist; prints nothing while it is still
+	 * open or for users who cannot manage options.
+	 */
+	public static function render_reopen_link() {
+		if ( ! self::is_completed() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		?>
+				<p class="asc-reopen-onboarding">
+					<a href="<?php echo esc_url( self::reopen_url() ); ?>" class="button button-secondary"><?php esc_html_e( 'Reopen Get Started checklist', 'ai-site-connector' ); ?></a>
+					<span class="description"><?php esc_html_e( 'Shows the guided setup steps again, for example to connect another AI client or walk a teammate through setup.', 'ai-site-connector' ); ?></span>
+				</p>
+		<?php
 	}
 
 	public static function is_completed() {
@@ -139,6 +185,18 @@ class AI_Site_Connector_Onboarding {
 		self::mark_completed();
 		wp_safe_redirect(
 			AI_Site_Connector_Admin_Page::tab_url( 'overview' )
+		);
+		exit;
+	}
+
+	public static function handle_reopen() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
+		}
+		check_admin_referer( 'ai_site_connector_reopen_onboarding' );
+		self::reopen();
+		wp_safe_redirect(
+			AI_Site_Connector_Admin_Page::tab_url( 'onboarding' )
 		);
 		exit;
 	}
@@ -289,7 +347,7 @@ class AI_Site_Connector_Onboarding {
 			</ol>
 			<p>
 				<a href="<?php echo esc_url( $dismiss_url ); ?>" class="button button-primary"><?php esc_html_e( 'Mark setup complete', 'ai-site-connector' ); ?></a>
-				<span class="description"><?php esc_html_e( 'Hides this welcome flow. You can still revisit all tabs from Tools → AI Site Connector.', 'ai-site-connector' ); ?></span>
+				<span class="description"><?php esc_html_e( 'Hides this welcome flow. You can still revisit all tabs from Tools → AI Site Connector, and reopen this checklist from the Overview tab.', 'ai-site-connector' ); ?></span>
 			</p>
 		</div>
 		<?php

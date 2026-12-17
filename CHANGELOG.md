@@ -6,6 +6,111 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-17
+
+Minor: the round 15 release after v0.26.0 (#349–#357). AI and restricted
+Application Passwords can no longer set a login password, email or roles
+through core's `/wp/v2/users` routes, the audit webhook forwards
+credential-change refusals by default, MCP `wp_update_post` no longer
+publishes a draft given `status` `future`, media tools that overwrite data
+advertise `destructiveHint`, a non-string JSON-RPC `method` is `-32600`,
+WP-CLI `--apply=false` is a dry run, the Credentials tab says plainly that
+plain HTTP blocks generation, partial media-manifest downloads warn, the
+Wizard no longer calls a taken username free, API Explorer Try it controls
+wait for JavaScript, more audit rows are stored in English, and CI fails on
+PHP deprecations. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Users routes: a request authenticated with an AI credential (app id
+  `ai-site-connector` or the AI Site Operator user), or with any Application
+  Password that has an expiry, scopes, an IP allowlist or a site allowlist,
+  can no longer set `password`, `email` or `roles` through a non-read
+  request to core's `/wp/v2/users`, `/wp/v2/users/me` or `/wp/v2/users/<id>`.
+  This includes creating a user with `POST /wp/v2/users`. It gets HTTP 403
+  `rest_forbidden_app_password_auth` and an
+  `application_password_management_refused` audit row with `meta.fields`.
+  Reads and profile edits without those fields still work; the
+  `ai_site_connector_block_app_password_management` filter still overrides
+  (#356).
+- Audit webhook: `application_password_management_refused` and
+  `application_password_rotation_refused` are now in the default event
+  filter. This only affects sites that never saved a custom event filter;
+  a saved filter keeps its list until an admin ticks the new events (#353).
+- MCP `wp_update_post`: `status` `future` is refused unless the new `date`
+  argument (site timezone, ISO 8601), or the post's existing fixed date, is
+  at least 2 minutes ahead; `date` is also sent as `date_gmt`.
+  `wp_create_post` now needs the same 2-minute lead, and the error reads
+  "status future needs a date at least 2 minutes in the future" (#355).
+- MCP annotations: `wp_upload_media`, `wp_upload_media_inline` and
+  `wp_update_media_metadata` now advertise `destructiveHint` true. Their
+  `risk_level` stays `medium`. Clients that confirm destructive tools may
+  now ask before calling them (#355).
+- MCP: a request whose `method` is not a string gets `-32600` "Invalid
+  Request: method must be a string" instead of a PHP warning and `-32601`
+  (#355).
+- WP-CLI: `--apply=false`, `--apply=no`, `--apply=0`, `--apply=off` and
+  `--apply=` now run dry on every write command. Before, any non-empty
+  value applied the write. Scripts that passed `--apply=false` and expected
+  a write must pass `--apply` (#349).
+- Credentials tab: on plain HTTP without `AI_SITE_CONNECTOR_ALLOW_HTTP`,
+  Generate Connection Pack is disabled with an error and the fix (it already
+  failed there); it is also disabled when Application Passwords are
+  unavailable (#352).
+- Export: the `X-ASC-Export-Partial` header is now ASCII only
+  (`count=N; total=N; bytes=N; next_after_id=N`) and no longer carries
+  translated text (#354).
+- Audit log: rollback, pre-update backup, incompatible-update and
+  package-verification failure rows are stored in English, with `WP_Error`
+  codes instead of translated reasons. Older rows keep their stored text
+  (#353).
+
+### Added
+
+- R15SEC-01: `AI_Site_Connector_Permissions::account_credential_fields()`; `check_app_password_management()` and `require_no_app_password_management()` take an optional `$params` argument (#356).
+- R15API-01: `date` argument for MCP `wp_update_post`; `AI_Site_Connector_MCP_Server::update_post_body()`, `is_future_date()` and `FUTURE_MIN_LEAD` (120 s) (#355).
+- R15API-03: catalog `mcp` entries may set `destructive`, which `tool_definitions()` reads before falling back to `risk_level` (#355).
+- R15API-02: `flag_true()` and `flag_value_true()` in the WP-CLI tool-commands trait (#349).
+- R15UX-01: `AI_Site_Connector_Admin_App_Passwords::render_https_notice()` and `plain_http_label()` (#352).
+- R15UX-02: `AI_Site_Connector_Admin_Export::note_partial_export()` and `PARTIAL_FLASH_TTL`; `flash()` / `flash_public()` take an optional TTL (default 60 s) (#354).
+- R15UX-03: `AI_Site_Connector_Admin_Wizard::username_help()` (#351).
+
+### Changed
+
+- R15UX-01: Overview and Connection Test HTTPS badges read "Plain HTTP — Application Passwords cannot be generated" or "Plain HTTP — allowed by AI_SITE_CONNECTOR_ALLOW_HTTP (local development only)" instead of "not recommended"; with the constant, Credentials shows a warning (#352).
+- R15UX-07: Overview next steps link each step to its tab, and the Revoke step says it is on the Credentials tab (#352).
+- R15UX-02: The Export tab explains the item and time limit, `complete: false` and resuming with `after_id` (#354).
+- R15UX-05: The Export tab's export-type radios sit in a fieldset with an "Export type" legend (#354).
+- R15UX-04: API Explorer Try it controls and query/body fields stay hidden until admin.js runs, with a noscript note (#350).
+- R15UX-06: The default "AI Agent" display name in the Wizard and `User_Manager::create_user()` is translatable (#351).
+- R15UX-08: The Get Started "done with a warning" marker uses `#8a4b00` (6.11:1), meeting WCAG AA text contrast (#351).
+- R15-02: `Backup_Manager::rollback_failed()` and `backup_failed()` take an English log message, `Updater::incompatibility()` returns a message and a log text, and `checksum_failed()` logs the error code (#353).
+- Internal (R15QA-01): PHPUnit converts deprecations to exceptions with `error_reporting` -1, so the PHP 8.4/8.5 rows fail on a deprecation (#357).
+- Internal (R15QA-02): integration cases fail on deprecations and warnings raised from plugin or test files (`asc_it_run_case()`); two unguarded `setAccessible()` calls are fixed (#357).
+- Internal (R15QA-03): the stdio MCP bridge contract test installs `@modelcontextprotocol/sdk` from a committed lock (`tests/bridge/`, `npm ci`); a weekly `bridge-latest` drift job tests the newest SDK (#357).
+- Internal (R15QA-04): CI runs every `tests/js/*.test.mjs` by glob (#357).
+- Internal (R15-02): `AdminConventionsTest` follows helpers that pass a parameter to `::record()` and flags translated text handed to them (#353).
+- Internal: Admin snapshots updated for the API, Credentials, Overview, Connection, Export and Audit screens (#350, #352, #353, #354); the POT is regenerated for the new strings (#350, #351, #352, #354, #356).
+
+### Fixed
+
+- R15API-01: MCP `wp_update_post` with `status` `future` published the post at once; a date less than a minute ahead also published at once (#355).
+- R15API-04: A non-string JSON-RPC `method` raised "Array to string conversion" or got `-32601` (#355).
+- R15API-02: WP-CLI write commands applied the change when given `--apply=false` or `--apply=no` (#349).
+- R15UX-01: The Credentials tab offered Generate on plain HTTP, where generation is always refused, and badges called plain HTTP only "not recommended" (#352).
+- R15UX-02: A partial media-manifest download gave no visible warning (#354).
+- R15UX-03: The Wizard refilled a taken username under help text saying it was not taken (#351).
+- R15UX-04: Try it controls were shown without JavaScript and did nothing (#350).
+- R15UX-07: The Overview Revoke step pointed at the wrong tab (#352).
+- R15-02: Rollback, backup, incompatible-update and checksum failure audit rows were stored in the admin's locale (#353).
+
+### Security
+
+- R15SEC-01: An AI or restricted Application Password could change the account's login password, email or roles, or create a user with a chosen password, through core's `/wp/v2/users` routes, keeping access after the password is revoked. These writes are now refused with 403 and audited (#356).
+- R15-01: The audit webhook forwards `application_password_management_refused` and `application_password_rotation_refused` by default (#353).
+- R15API-03: Tools that can overwrite featured images, social images or media metadata no longer claim `destructiveHint` false (#355).
+
 ## [0.26.0] - 2026-12-17
 
 Minor: the round 14 release after v0.25.0 (#338–#345). Restricted and AI

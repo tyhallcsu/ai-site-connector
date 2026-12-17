@@ -88,7 +88,9 @@ asc_it(
 		$uuid  = 'asc-it-latency-' . wp_generate_password( 8, false );
 		$day   = gmdate( 'Y-m-d' );
 		$cache = new ReflectionProperty( 'AI_Site_Connector_App_Password_Resolver', 'cache' );
-		$cache->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$cache->setAccessible( true ); // Needed before PHP 8.1; deprecated no-op later.
+		}
 		$saved = $cache->getValue();
 		try {
 			// Act as if this request authenticated with the App Password $uuid.

@@ -258,6 +258,81 @@ function asc_it_duplicates( $args = array() ) {
 	asc_assert( false, 'duplicate scan did not complete' );
 }
 
+/**
+ * Run one case and return null on success or the failure text.
+ *
+ * R15QA-02: a deprecation or warning raised from plugin or test code while
+ * the case runs fails the case. Before, only thrown Throwables counted, so a
+ * PHP 8.5 deprecation printed and the suite still passed. Errors silenced
+ * with @ or excluded by error_reporting, and errors from WordPress core,
+ * vendor/ or node_modules/, keep PHP's normal handling.
+ *
+ * @param callable $fn Case body.
+ * @return string|null
+ */
+function asc_it_run_case( $fn ) {
+	$root     = str_replace( '\\', '/', dirname( __DIR__, 2 ) ) . '/';
+	$recorded = array();
+	$levels   = E_DEPRECATED | E_USER_DEPRECATED | E_WARNING | E_USER_WARNING;
+	set_error_handler(
+		static function ( $errno, $errstr, $errfile = '', $errline = 0 ) use ( $root, $levels, &$recorded ) {
+			if ( ! ( $errno & $levels ) || ! ( error_reporting() & $errno ) ) {
+				return false;
+			}
+			$file = str_replace( '\\', '/', (string) $errfile );
+			if ( ! asc_it_is_own_file( $file, $root ) ) {
+				return false;
+			}
+			$recorded[] = sprintf( '%s: %s at %s:%d', asc_it_error_label( $errno ), $errstr, $file, $errline );
+			return true;
+		}
+	);
+	$failure = null;
+	try {
+		$fn();
+	} catch ( Throwable $e ) {
+		$failure = $e->getMessage();
+		if ( ! ( $e instanceof ASC_IT_Failure ) ) {
+			$failure .= "\n       at " . $e->getFile() . ':' . $e->getLine();
+		}
+	} finally {
+		restore_error_handler();
+	}
+	if ( null === $failure && $recorded ) {
+		$failure = 'raised ' . implode( "\n       raised ", $recorded );
+	}
+	return $failure;
+}
+
+/**
+ * Whether a file belongs to the plugin or its tests (not vendor/, node_modules/
+ * or anything outside the plugin directory).
+ *
+ * @param string $file Normalized path.
+ * @param string $root Normalized plugin root with a trailing slash.
+ * @return bool
+ */
+function asc_it_is_own_file( $file, $root ) {
+	if ( 0 !== strpos( $file, $root ) ) {
+		return false;
+	}
+	return ! preg_match( '#^(vendor|node_modules)/#', substr( $file, strlen( $root ) ) );
+}
+
+function asc_it_error_label( $errno ) {
+	switch ( $errno ) {
+		case E_DEPRECATED:
+			return 'E_DEPRECATED';
+		case E_USER_DEPRECATED:
+			return 'E_USER_DEPRECATED';
+		case E_WARNING:
+			return 'E_WARNING';
+		case E_USER_WARNING:
+			return 'E_USER_WARNING';
+	}
+	return 'E_' . $errno;
+}
+
 function asc_it_run() {
 	$filter = (string) getenv( 'ASC_IT_FILTER' );
 	$pass   = 0;
@@ -267,16 +342,13 @@ function asc_it_run() {
 		if ( '' !== $filter && false === strpos( $name, $filter ) ) {
 			continue;
 		}
-		try {
-			$fn();
+		$failure = asc_it_run_case( $fn );
+		if ( null === $failure ) {
 			++$pass;
 			fwrite( STDOUT, "  ok   {$name}\n" );
-		} catch ( Throwable $e ) {
+		} else {
 			++$fail;
-			fwrite( STDOUT, "  FAIL {$name}: " . $e->getMessage() . "\n" );
-			if ( ! ( $e instanceof ASC_IT_Failure ) ) {
-				fwrite( STDOUT, '       at ' . $e->getFile() . ':' . $e->getLine() . "\n" );
-			}
+			fwrite( STDOUT, "  FAIL {$name}: {$failure}\n" );
 		}
 	}
 	fwrite( STDOUT, sprintf( "integration: %d passed, %d failed\n", $pass, $fail ) );

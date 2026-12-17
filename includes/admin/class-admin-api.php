@@ -72,9 +72,9 @@ class AI_Site_Connector_Admin_API {
 				<textarea id="asc-try-body" class="large-text code" rows="4" placeholder="{&quot;dry_run&quot;: true}"></textarea>
 				<span class="description"><?php esc_html_e( 'Sent with any non-GET Try it. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it.', 'ai-site-connector' ); ?></span>
 			</p>
-			<div id="asc-try-it-result" class="asc-try-it-result" hidden>
-				<h3><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
-				<p class="description"><span id="asc-try-it-meta"></span></p>
+			<div id="asc-try-it-result" class="asc-try-it-result" tabindex="-1" aria-labelledby="asc-try-it-heading" hidden>
+				<h3 id="asc-try-it-heading"><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
+				<p class="description"><span id="asc-try-it-meta" role="status" aria-live="polite"></span></p>
 				<pre class="asc-codeblock" id="asc-try-it-body"></pre>
 			</div>
 		</div>

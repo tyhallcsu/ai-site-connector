@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.26.0
+Stable tag: 0.27.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.27.0 =
+* Security: AI credentials and Application Passwords with an expiry, scopes or IP/site allowlist can no longer set a login password, email or roles, or create a user, through core's /wp/v2/users routes (403, audited); the audit webhook forwards these refusals by default.
+* Changed: MCP wp_update_post takes a date and refuses status future without one at least 2 minutes ahead; media tools that overwrite data advertise destructiveHint; a non-string JSON-RPC method gets -32600.
+* Fixed: WP-CLI write commands treat --apply=false, no, 0 and off as a dry run instead of applying the change.
+* Changed: Credentials disables Generate on plain HTTP and says why; partial media-manifest downloads show a warning; the Wizard no longer calls a taken username free; Try it controls wait for JavaScript. Full list in CHANGELOG.md.
+
 = 0.26.0 =
 * Security: AI credentials and Application Passwords with an expiry, scopes or IP/site allowlist can no longer create, change or delete Application Passwords through core's /wp/v2/users/{id}/application-passwords routes (403, audited); /health shows versions, theme and plugin count only to users who can edit posts.
 * Security: per-credential usage counters key on the matched route pattern and keep at most 50 routes per day, so callers cannot grow user meta without limit.
@@ -143,16 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: authenticated /health polls are audited at most once per user and credential per hour; wp_list_block_parts and wp_list_menus report totals and truncation; wp_list_users post_count counts every REST post type.
 * Fixed: an incomplete self-update shows the upgrader's reason and links to the audit log; invalid digest recipients are named in a warning; long multibyte ACF and WooCommerce text is cut on character boundaries. Full list in CHANGELOG.md.
 
-= 0.22.0 =
-* Security: media sideload and webhook URLs are limited to ports 80, 443, 8080 and 8443 (add others with the ai_site_connector_allowed_ports filter); a new Audit tab setting sends only the v2 webhook signature.
-* Security: the block outline route (wp_list_blocks) refuses non-REST post types and posts outside the password's route scope, like wp_get_blocks; network members no longer see deleted, spam or archived sites.
-* New: WP-CLI commands for batch updates, block edits, network sites, manifests, ACF, WooCommerce and the MCP read tools.
-* Changed: MCP tools/list_changed also fires when a password's expiry or IP/site allowlists change; WooCommerce product totals count only readable products.
-* Changed: API Explorer announces results, blocks double sends and times out after 30 seconds; a failed audit prune shows the database error. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.27.0 =
+AI and restricted Application Passwords can no longer set a login password, email or roles through core's /wp/v2/users routes. WP-CLI --apply=false now runs dry. MCP wp_update_post status future needs a date at least 2 minutes ahead.
 = 0.26.0 =
 AI and restricted Application Passwords can no longer manage Application Passwords through core's /wp/v2 routes; /health hides version details from users who cannot edit posts. The API Explorer refuses invalid JSON bodies; MCP answers valid non-message JSON with -32600.
 = 0.25.0 =

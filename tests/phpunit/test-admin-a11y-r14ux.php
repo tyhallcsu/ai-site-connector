@@ -85,6 +85,38 @@ class AdminA11yR14uxTest extends TestCase {
 		);
 	}
 
+	/**
+	 * R15UX-04: without JavaScript the Try it controls and the query/body
+	 * fields do nothing, so they render hidden for admin.js to reveal, with a
+	 * noscript note in their place.
+	 */
+	public function test_try_it_controls_are_hidden_until_javascript_runs(): void {
+		$src = self::source( 'includes/admin/class-admin-api.php' );
+		$this->assertMatchesRegularExpression(
+			'/<span class="asc-try-controls" data-asc-js-only hidden>\s*<\?php foreach \( AI_Site_Connector_API_Explorer::route_params/',
+			$src,
+			'Path params, method select and Try it button sit in a hidden JS-only wrapper.'
+		);
+		$this->assertMatchesRegularExpression(
+			'/<div class="asc-try-fields" data-asc-js-only hidden>\s*<p>\s*<label for="asc-try-query">/',
+			$src,
+			'Query and body fields sit in a hidden JS-only wrapper.'
+		);
+		$this->assertMatchesRegularExpression( '/<noscript>\s*<p class="description asc-try-noscript">/', $src );
+		$wrap_open  = strpos( $src, 'data-asc-js-only hidden>' );
+		$button     = strpos( $src, 'asc-try-it" aria-label' );
+		$wrap_close = strpos( $src, '</span>', (int) $button );
+		$this->assertNotFalse( $wrap_open );
+		$this->assertGreaterThan( $wrap_open, $button, 'Try it button is inside the wrapper.' );
+		$this->assertNotFalse( $wrap_close );
+
+		$js = self::source( 'assets/admin.js' );
+		$this->assertMatchesRegularExpression(
+			"/querySelectorAll\('\[data-asc-js-only\]'\)\.forEach\(function \(el\) \{\s*el\.hidden = false;/",
+			$js
+		);
+	}
+
 	public function test_rotate_and_revoke_buttons_use_row_context(): void {
 		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
 		$this->assertStringContainsString( "data-asc-confirm=\"<?php echo esc_attr( \$actions['rotate_confirm'] ); ?>\"", $src );

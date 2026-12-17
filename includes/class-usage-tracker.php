@@ -32,6 +32,13 @@ class AI_Site_Connector_Usage_Tracker {
 	 */
 	private static $started = array();
 	private static $flushed = false;
+
+	/**
+	 * Request path => route label, for this PHP process.
+	 *
+	 * @var array<string, string>
+	 */
+	private static $route_labels = array();
 	const FLUSH_EVERY = 50;
 
 	public static function register_hooks() {
@@ -116,7 +123,7 @@ class AI_Site_Connector_Usage_Tracker {
 		$ms     = self::elapsed_ms( $request );
 		$class  = self::status_class( $status );
 
-		$route = self::canonical_route( (string) $request->get_route() );
+		$route = self::route_label( $request );
 		$tool  = self::mcp_tool( $request );
 		$key   = $user_id . '|' . $uuid . '|' . $route . '|' . $tool;
 		if ( ! isset( self::$buffer[ $key ] ) ) {
@@ -387,6 +394,84 @@ class AI_Site_Connector_Usage_Tracker {
 			return (int) $response->get_status();
 		}
 		return 200;
+	}
+
+	/**
+	 * Label to count a request under: the registered route pattern it
+	 * matched, with named groups shown as {name} ('/wp/v2/posts/{id}'),
+	 * never the raw path. A caller can put any slug in a path such as
+	 * /wp/v2/types/<slug>, so counting raw paths let it add a new counter
+	 * key per request (R14SEC-02). Falls back to the path with numeric
+	 * segments collapsed only when no REST server is loaded.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return string
+	 */
+	private static function route_label( $request ) {
+		$path = (string) $request->get_route();
+		if ( '' === $path ) {
+			return '';
+		}
+		$path = '/' . ltrim( $path, '/' );
+		if ( ! function_exists( 'rest_get_server' ) ) {
+			return self::canonical_route( $path );
+		}
+		if ( isset( self::$route_labels[ $path ] ) ) {
+			return self::$route_labels[ $path ];
+		}
+		$label  = AI_Site_Connector_App_Password_Meta::OTHER_ROUTE_KEY;
+		$server = rest_get_server();
+		foreach ( array_keys( (array) $server->get_routes() ) as $pattern ) {
+			// Same match rule as WP_REST_Server::match_request_to_handler().
+			if ( preg_match( '@^' . $pattern . '$@i', $path ) ) {
+				$label = self::pattern_label( (string) $pattern );
+				break;
+			}
+		}
+		if ( count( self::$route_labels ) >= 200 ) {
+			self::$route_labels = array(); // Bound memory in long-running processes.
+		}
+		self::$route_labels[ $path ] = $label;
+		return $label;
+	}
+
+	/**
+	 * Replace each named group in a route pattern with {name}:
+	 * '/wp/v2/users/(?P<user_id>(?:[\d]+|me))/application-passwords'
+	 * becomes '/wp/v2/users/{user_id}/application-passwords'.
+	 *
+	 * @param string $pattern Registered route pattern.
+	 * @return string
+	 */
+	public static function pattern_label( $pattern ) {
+		$pattern = (string) $pattern;
+		$len     = strlen( $pattern );
+		$out     = '';
+		$i       = 0;
+		while ( $i < $len ) {
+			if ( '(' === $pattern[ $i ] && preg_match( '/\G\(\?P?<([A-Za-z_][A-Za-z0-9_]*)>/', $pattern, $m, 0, $i ) ) {
+				$depth = 0;
+				for ( $j = $i; $j < $len; $j++ ) {
+					$c = $pattern[ $j ];
+					if ( '\\' === $c ) {
+						++$j; // Skip the escaped character.
+					} elseif ( '(' === $c ) {
+						++$depth;
+					} elseif ( ')' === $c ) {
+						--$depth;
+						if ( 0 === $depth ) {
+							break;
+						}
+					}
+				}
+				$out .= '{' . $m[1] . '}';
+				$i    = $j + 1;
+				continue;
+			}
+			$out .= $pattern[ $i ];
+			++$i;
+		}
+		return $out;
 	}
 
 	private static function canonical_route( $route ) {

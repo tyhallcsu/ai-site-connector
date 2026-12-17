@@ -534,6 +534,9 @@ class AI_Site_Connector_Admin_Page {
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
 						<?php self::render_preflight_result( $flash['extra']['preflight'] ); ?>
 					<?php endif; ?>
+					<?php if ( ! empty( $flash['extra']['audit_url'] ) ) : ?>
+						<p><a href="<?php echo esc_url( $flash['extra']['audit_url'] ); ?>"><?php esc_html_e( 'View the audit log', 'ai-site-connector' ); ?></a></p>
+					<?php endif; ?>
 					<?php if ( ! empty( $flash['extra']['secrets_withheld'] ) ) : ?>
 						<p><strong><?php esc_html_e( 'The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again.', 'ai-site-connector' ); ?></strong></p>
 					<?php endif; ?>

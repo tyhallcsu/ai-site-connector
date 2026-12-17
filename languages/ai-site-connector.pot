@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T03:09:13+00:00\n"
+"POT-Creation-Date: 2026-12-17T03:40:57+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1659,6 +1659,9 @@ msgstr ""
 msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
 msgstr ""
 
+msgid "View the audit log"
+msgstr ""
+
 msgid "The new password could not be shown: this server cannot encrypt it for the page reload, and it is never stored in plain text. Rotate the password to try again."
 msgstr ""
 
@@ -1861,6 +1864,11 @@ msgstr ""
 #. translators: 1: cadence, 2: recipient count.
 #, php-format
 msgid "Audit digest settings saved. Cadence: %1$s, recipients: %2$d."
+msgstr ""
+
+#. translators: %s: comma-separated list of rejected recipient entries.
+#, php-format
+msgid "Audit digest settings saved, but these recipients are not valid email addresses and were not saved: %s"
 msgstr ""
 
 msgid "Audit digest settings saved."
@@ -2712,15 +2720,14 @@ msgstr ""
 msgid "Update failed: %s"
 msgstr ""
 
-msgid "Update reported no result; check error log."
-msgstr ""
-
 #. translators: 1: to version, 2: skin error.
 #, php-format
 msgid "Self-update to %1$s did not complete: %2$s"
 msgstr ""
 
-msgid "Update did not complete. Check the server error log."
+#. translators: %s: reason the update stopped.
+#, php-format
+msgid "Update did not complete: %s"
 msgstr ""
 
 #. translators: 1: from version, 2: to version.
@@ -2795,6 +2802,9 @@ msgid "GitHub API rate limit reached during update check."
 msgstr ""
 
 msgid "See the GitHub release page for full release notes."
+msgstr ""
+
+msgid "Update reported no result; check error log."
 msgstr ""
 
 #. translators: %s: version.

@@ -52,7 +52,8 @@ class IntegrationsProductScopeTest extends TestCase {
 			}
 		);
 		WP_Mock::userFunction( 'wc_get_products' )->andReturnUsing(
-			function ( $query ) use ( &$seen ) {
+			function ( $query ) use ( &$seen, &$removed ) {
+				self::assertSame( array(), $removed, 'the scope filter is active while the query runs' );
 				$seen = $query;
 				return (object) array(
 					'products'      => array(),
@@ -69,6 +70,7 @@ class IntegrationsProductScopeTest extends TestCase {
 	}
 
 	public function test_products_scope_unreadable_rows_in_the_query_so_totals_match(): void {
+		WP_Mock::expectFilterAdded( 'posts_where', array( \AI_Site_Connector_Integrations::class, 'scope_product_where' ), 10, 2 );
 		$query = self::product_query_for( array( 'edit_products' ), array( 'status' => 'any' ) );
 		$this->assertSame(
 			array(
@@ -91,6 +93,11 @@ class IntegrationsProductScopeTest extends TestCase {
 
 	public function test_products_scope_lets_editors_see_others_drafts_but_not_private_rows(): void {
 		$query = self::product_query_for( array( 'edit_products', 'edit_others_products' ), array( 'status' => 'any' ) );
+		$this->assertSame( array( 'publish', 'draft', 'pending' ), $query[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ]['others'], 'others\' scheduled rows also need edit_published_products' );
+	}
+
+	public function test_products_scope_includes_others_scheduled_rows_with_edit_published(): void {
+		$query = self::product_query_for( array( 'edit_products', 'edit_others_products', 'edit_published_products' ), array( 'status' => 'any' ) );
 		$this->assertSame( array( 'publish', 'draft', 'pending', 'future' ), $query[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ]['others'] );
 	}
 
@@ -111,7 +118,7 @@ class IntegrationsProductScopeTest extends TestCase {
 	}
 
 	public function test_products_query_is_unscoped_for_shop_managers(): void {
-		$query = self::product_query_for( array( 'edit_products', 'edit_others_products', 'read_private_products' ), array( 'status' => 'any' ) );
+		$query = self::product_query_for( array( 'edit_products', 'edit_others_products', 'edit_published_products', 'read_private_products' ), array( 'status' => 'any' ) );
 		$this->assertArrayNotHasKey( \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR, $query );
 	}
 }

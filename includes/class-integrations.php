@@ -197,8 +197,9 @@ class AI_Site_Connector_Integrations {
 	 * WooCommerce products, ordered by ID.
 	 *
 	 * Unpublished products are listed only where the caller may read them
-	 * (own rows; others' drafts with edit_others_products; others' private
-	 * rows with read_private_products). That rule is applied in the query,
+	 * (own rows; others' drafts with edit_others_products, scheduled rows
+	 * also with edit_published_products; others' private rows with
+	 * read_private_products). That rule is applied in the query,
 	 * not after it, so total, total_pages and has_more count only rows the
 	 * caller can page through (R5API-19, as R5API-01 did for /posts).
 	 *
@@ -294,9 +295,16 @@ class AI_Site_Connector_Integrations {
 		$obj          = function_exists( 'get_post_type_object' ) ? get_post_type_object( 'product' ) : null;
 		$edit_others  = $obj && isset( $obj->cap->edit_others_posts ) ? (string) $obj->cap->edit_others_posts : 'edit_others_products';
 		$read_private = $obj && isset( $obj->cap->read_private_posts ) ? (string) $obj->cap->read_private_posts : 'read_private_products';
+		$edit_pub     = $obj && isset( $obj->cap->edit_published_posts ) ? (string) $obj->cap->edit_published_posts : 'edit_published_products';
 		$others       = in_array( 'publish', $statuses, true ) ? array( 'publish' ) : array();
 		foreach ( $unpublished as $status ) {
-			if ( current_user_can( 'private' === $status ? $read_private : $edit_others ) ) {
+			if ( 'private' === $status ) {
+				$ok = current_user_can( $read_private );
+			} else {
+				// map_meta_cap: reading another author's scheduled row also needs edit_published.
+				$ok = current_user_can( $edit_others ) && ( 'future' !== $status || current_user_can( $edit_pub ) );
+			}
+			if ( $ok ) {
 				$others[] = $status;
 			}
 		}

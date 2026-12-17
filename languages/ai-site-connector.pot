@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T13:53:43+00:00\n"
+"POT-Creation-Date: 2026-12-17T14:00:48+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -74,6 +74,12 @@ msgstr ""
 msgid "HTTP method for %s"
 msgstr ""
 
+#. translators: %s: REST route.
+#, php-format
+msgid "Try it: %s"
+msgstr ""
+
+#. translators: %s: REST route.
 msgid "Try it"
 msgstr ""
 
@@ -135,7 +141,7 @@ msgstr[1] ""
 #. translators: %d: number of Application Passwords.
 #, php-format
 msgid "%d Application Password was saved with an older \"MCP (all tools)\" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed."
-msgid_plural "%d Application Passwords were saved with an older \"MCP (all tools)\" preset and lack the current MCP tool routes or still hold write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed."
+msgid_plural "%d Application Passwords were saved with an older \"MCP (all tools)\" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -159,6 +165,11 @@ msgid "Expiration date is not a valid date/time."
 msgstr ""
 
 msgid "Expiration date must be in the future."
+msgstr ""
+
+#. translators: 1: status, 2: HTTP code, 3: detail.
+#, php-format
+msgid "Pre-flight %1$s (code %2$s): %3$s"
 msgstr ""
 
 msgid "Application Password revoked."
@@ -307,19 +318,33 @@ msgstr ""
 msgid "Expired"
 msgstr ""
 
-msgid "Rotate this Application Password? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
-msgstr ""
-
 msgid "Rotate"
-msgstr ""
-
-msgid "Revoke this Application Password? AI tools using it will lose access immediately."
 msgstr ""
 
 msgid "Revoke"
 msgstr ""
 
 msgid "No Application Passwords found for any visible user yet."
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Rotate %1$s (%2$s)"
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Revoke %1$s (%2$s)"
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Rotate the Application Password \"%1$s\" for %2$s? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward."
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login.
+#, php-format
+msgid "Revoke the Application Password \"%1$s\" for %2$s? AI tools using it will lose access immediately."
 msgstr ""
 
 #. translators: %d: number of further items.
@@ -644,16 +669,6 @@ msgstr ""
 msgid "Last failure message"
 msgstr ""
 
-#. translators: %s: local date and time the run was due.
-#, php-format
-msgid "overdue since %s; runs on the next WP-Cron request"
-msgstr ""
-
-#. translators: 1: human-readable time difference such as "5 mins", 2: local date and time.
-#, php-format
-msgid "in %1$s (%2$s)"
-msgstr ""
-
 #. translators: 1: human-readable time difference such as "5 mins", 2: local date and time.
 #, php-format
 msgid "%1$s ago (%2$s)"
@@ -769,19 +784,10 @@ msgstr ""
 msgid "Retention"
 msgstr ""
 
-#. translators: %d: retention window in days.
+#. translators: 1: retention window in days, 2: minimum number of rows always preserved
 #, php-format
-msgid "Audit log entries older than %d day are auto-pruned daily."
-msgid_plural "Audit log entries older than %d days are auto-pruned daily."
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %d: minimum number of rows always preserved.
-#, php-format
-msgid "The most recent %d row is always kept for debugging."
-msgid_plural "The most recent %d rows are always kept for debugging."
-msgstr[0] ""
-msgstr[1] ""
+msgid "Audit log entries older than %1$d days are auto-pruned daily, except the most recent %2$d rows are always kept for debugging."
+msgstr ""
 
 msgid "Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune."
 msgstr ""
@@ -826,14 +832,10 @@ msgstr ""
 
 #. translators: %d: new retention days.
 #, php-format
-msgid "Audit retention saved: %d day."
-msgid_plural "Audit retention saved: %d days."
-msgstr[0] ""
-msgstr[1] ""
+msgid "Audit retention saved: %d days."
+msgstr ""
 
-#. translators: %s: error message.
-#, php-format
-msgid "REST test failed: %s"
+msgid "REST test failed: "
 msgstr ""
 
 #. translators: %d: HTTP status code.
@@ -849,9 +851,7 @@ msgstr ""
 msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked."
 msgstr ""
 
-#. translators: %s: why the check was skipped and what to do.
-#, php-format
-msgid "Live sign-in check skipped: %s"
+msgid "Live sign-in check skipped: "
 msgstr ""
 
 #. translators: 1: user login, 2: HTTP status or error code, 3: hint.
@@ -894,10 +894,8 @@ msgstr ""
 
 #. translators: %d: number of MCP REST routes currently registered.
 #, php-format
-msgid "%d route"
-msgid_plural "%d routes"
-msgstr[0] ""
-msgstr[1] ""
+msgid "%d route(s)"
+msgstr ""
 
 msgid "No routes registered — plugin boot failed?"
 msgstr ""
@@ -1234,10 +1232,8 @@ msgstr ""
 
 #. translators: %d: hours.
 #, php-format
-msgid "Releases are offered once they are %d hour old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)"
-msgid_plural "Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)"
-msgstr[0] ""
-msgstr[1] ""
+msgid "Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)"
+msgstr ""
 
 msgid "Latest release"
 msgstr ""
@@ -1406,6 +1402,16 @@ msgstr ""
 msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
 msgstr ""
 
+#. translators: %s: tool name.
+#, php-format
+msgid "Ability %s executed."
+msgstr ""
+
+#. translators: 1: tool name, 2: error code, 3: HTTP status.
+#, php-format
+msgid "Ability %1$s returned an error: %2$s (%3$d)."
+msgstr ""
+
 msgid "Choose an existing user."
 msgstr ""
 
@@ -1433,26 +1439,26 @@ msgstr ""
 msgid "This user has no Application Password with that UUID; it may have been revoked or rotated."
 msgstr ""
 
-#. translators: 1: Application Password name, 2: creation date in the site timezone.
+#. translators: 1: Application Password name, 2: creation date.
 #, php-format
 msgid "\"%1$s\", created %2$s."
 msgstr ""
 
-#. translators: 1: date and time in the site timezone, 2: site timezone name, e.g. America/Denver.
+#. translators: %s: UTC date and time.
 msgid "Expiry"
 msgstr ""
 
 msgid "Never expires."
 msgstr ""
 
-#. translators: 1: date and time in the site timezone, 2: site timezone name, e.g. America/Denver.
+#. translators: %s: UTC date and time.
 #, php-format
-msgid "Expired on %1$s (%2$s); every request is refused (401 rest_application_password_expired)."
+msgid "Expired on %s UTC; every request is refused (401 rest_application_password_expired)."
 msgstr ""
 
-#. translators: 1: date and time in the site timezone, 2: site timezone name, e.g. America/Denver.
+#. translators: %s: UTC date and time.
 #, php-format
-msgid "Valid until %1$s (%2$s)."
+msgid "Valid until %s UTC."
 msgstr ""
 
 #. translators: %s: comma-separated IP addresses or CIDR ranges.
@@ -1944,29 +1950,31 @@ msgstr ""
 msgid "Query arguments must be at most %d characters."
 msgstr ""
 
+#. translators: 1: method, 2: route, 3: comma-separated query argument names, 4: status code.
+#, php-format
+msgid "API explorer dispatched %1$s %2$s with query arguments %3$s — HTTP %4$d."
+msgstr ""
+
+#. translators: 1: method, 2: route, 3: status code.
+#, php-format
+msgid "API explorer dispatched %1$s %2$s — HTTP %3$d."
+msgstr ""
+
 #. translators: 1: site name.
 #, php-format
 msgid "[%1$s] AI Site Connector: Application Password expires soon"
 msgstr ""
 
-#. translators: 1: site name, 2: days remaining, 3: expiry date and time in the site timezone, 4: site timezone name, e.g. America/Denver, 5: UUID.
+#. translators: 1: site name, 2: days remaining, 3: expiry date, 4: UUID.
 #, php-format
 msgid ""
-"Your Application Password on %1$s will expire in %2$d day, on %3$s (%4$s).\n"
+"Your Application Password on %1$s will expire in %2$d day(s) on %3$s UTC.\n"
 "\n"
-"UUID: %5$s\n"
-"\n"
-"Rotate or extend it from Tools → AI Site Connector → Credentials before then. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n"
-""
-msgid_plural ""
-"Your Application Password on %1$s will expire in %2$d days, on %3$s (%4$s).\n"
-"\n"
-"UUID: %5$s\n"
+"UUID: %4$s\n"
 "\n"
 "Rotate or extend it from Tools → AI Site Connector → Credentials before then. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n"
 ""
-msgstr[0] ""
-msgstr[1] ""
+msgstr ""
 
 msgid "You are not allowed to manage Application Passwords for this user."
 msgstr ""
@@ -2074,6 +2082,11 @@ msgstr ""
 msgid "Test event recorded. The webhook is delivered asynchronously by WP-Cron — check your receiver in 30–60 seconds."
 msgstr ""
 
+#. translators: %s: plugin source path.
+#, php-format
+msgid "Plugin source directory missing at %s; skipped pre-update backup."
+msgstr ""
+
 msgid "WP_Filesystem unavailable."
 msgstr ""
 
@@ -2098,6 +2111,11 @@ msgid "Could not write the backup manifest."
 msgstr ""
 
 msgid "Could not move the verified backup into place."
+msgstr ""
+
+#. translators: 1: version, 2: backup path.
+#, php-format
+msgid "Pre-update backup created for v%1$s at %2$s"
 msgstr ""
 
 msgid "The backup directory does not exist."
@@ -2142,6 +2160,11 @@ msgstr ""
 msgid "Rollback to v%1$s refused: %2$s The installed plugin was not changed."
 msgstr ""
 
+#. translators: 1: current version, 2: target version.
+#, php-format
+msgid "Rollback started: v%1$s → v%2$s."
+msgstr ""
+
 msgid "Filesystem unavailable; rollback aborted. The installed plugin was not changed."
 msgstr ""
 
@@ -2168,17 +2191,30 @@ msgstr ""
 msgid "Could not swap the plugin directories; rollback aborted and v%s left in place."
 msgstr ""
 
+#. translators: 1: target version, 2: error.
+#, php-format
+msgid "Rollback to v%1$s copy OK but reactivation failed: %2$s"
+msgstr ""
+
+#. translators: 1: previous version, 2: target version.
+#, php-format
+msgid "Rollback completed: v%1$s → v%2$s."
+msgstr ""
+
+#. translators: 1: version, 2: error message.
+#, php-format
+msgid "Pre-update backup failed for v%1$s: %2$s"
+msgstr ""
+
 #. translators: %d: seconds to wait.
 #, php-format
 msgid "Caches were purged moments ago. Retry in %d seconds."
 msgstr ""
 
-#. translators: 1: count purged, 2: count skipped, 3: count warnings. The plural form follows the warning count.
+#. translators: 1: count purged, 2: count skipped, 3: count warnings
 #, php-format
-msgid "Cache purge complete: %1$d purged, %2$d skipped, %3$d warning."
-msgid_plural "Cache purge complete: %1$d purged, %2$d skipped, %3$d warnings."
-msgstr[0] ""
-msgstr[1] ""
+msgid "Cache purge complete: %1$d purged, %2$d skipped, %3$d warning(s)."
+msgstr ""
 
 msgid "Windows: if the server fails to start with \"spawn npx ENOENT\", set \"command\" to \"cmd\" and put \"/c\", \"npx\" at the start of \"args\". Keep the Authorization value in \"env\" as shown: an argument that contains a space is split on Windows."
 msgstr ""
@@ -2281,6 +2317,11 @@ msgstr ""
 msgid "Unexpected response. Review the server log and security plugin settings."
 msgstr ""
 
+#. translators: 1: user login, 2: result, 3: HTTP status or error code.
+#, php-format
+msgid "Live sign-in check for %1$s: %2$s (%3$s)."
+msgstr ""
+
 msgid "Application Passwords are not available on this site (HTTPS, environment type, or a security plugin disabled them)."
 msgstr ""
 
@@ -2339,6 +2380,36 @@ msgstr ""
 msgid "MCP requires authentication (Basic Auth with an Application Password)."
 msgstr ""
 
+#. translators: 1: JSON-RPC method, 2: error id.
+#, php-format
+msgid "MCP request %1$s failed (error id %2$s)."
+msgstr ""
+
+#. translators: %s: resource URI.
+#, php-format
+msgid "MCP resource %s read."
+msgstr ""
+
+#. translators: 1: resource URI, 2: error code, 3: HTTP status.
+#, php-format
+msgid "MCP resource %1$s returned an error: %2$s (%3$d)."
+msgstr ""
+
+#. translators: 1: tool name, 2: error id.
+#, php-format
+msgid "MCP tool %1$s failed (error id %2$s)."
+msgstr ""
+
+#. translators: 1: tool name, 2: arg count.
+#, php-format
+msgid "MCP tool %1$s called with %2$d args."
+msgstr ""
+
+#. translators: 1: tool name, 2: error code, 3: HTTP status.
+#, php-format
+msgid "MCP tool %1$s returned an error: %2$s (%3$d)."
+msgstr ""
+
 msgid "A \"url\" parameter is required."
 msgstr ""
 
@@ -2374,6 +2445,12 @@ msgstr ""
 #. translators: %d: maximum number of items
 #, php-format
 msgid "At most %d items per call."
+msgstr ""
+
+msgid "First-run onboarding marked complete."
+msgstr ""
+
+msgid "Get Started checklist reopened."
 msgstr ""
 
 msgid "Reopen Get Started checklist"
@@ -2445,9 +2522,9 @@ msgstr ""
 msgid "5. Connect your AI tool"
 msgstr ""
 
-#. translators: 1: date and time of the last successful request in the site timezone, 2: site timezone name, e.g. America/Denver.
+#. translators: %s: ISO 8601 time of the last successful request.
 #, php-format
-msgid "Your AI tool is connected: the last successful signed-in plugin API request arrived at %1$s (%2$s)."
+msgid "Your AI tool is connected: the last successful signed-in plugin API request arrived at %s."
 msgstr ""
 
 msgid "Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives."
@@ -2716,6 +2793,11 @@ msgstr ""
 msgid "The downloaded AI Site Connector package does not match the SHA-256 checksum published with the release. The update was stopped and nothing was installed."
 msgstr ""
 
+#. translators: %s: SHA-256 hex digest.
+#, php-format
+msgid "Update package matches the published SHA-256 (%s)."
+msgstr ""
+
 msgid "The release checksum is not a SHA-256 digest."
 msgstr ""
 
@@ -2749,7 +2831,17 @@ msgstr ""
 msgid "The release checksum file names a different package."
 msgstr ""
 
+#. translators: 1: error code, 2: error message.
+#, php-format
+msgid "Update package refused (%1$s): %2$s"
+msgstr ""
+
 msgid "Insufficient permissions to check for plugin updates."
+msgstr ""
+
+#. translators: 1: remote version, 2: local version, 3: stable/prerelease channel.
+#, php-format
+msgid "Update check OK. Remote: %1$s, local: %2$s, channel: %3$s."
 msgstr ""
 
 #. translators: %s: new version.
@@ -2760,6 +2852,11 @@ msgstr ""
 #. translators: %s: current version.
 #, php-format
 msgid "You are running the latest version (%s)."
+msgstr ""
+
+#. translators: %s: error code.
+#, php-format
+msgid "Update check failed. Code: %s."
 msgstr ""
 
 #. translators: %s: error code.
@@ -2776,14 +2873,44 @@ msgstr ""
 msgid "Nothing to update — you are already on the latest version."
 msgstr ""
 
+#. translators: 1: from version, 2: to version, 3: source.
+#, php-format
+msgid "Self-update started: %1$s → %2$s (source: %3$s)."
+msgstr ""
+
+#. translators: 1: to version, 2: error message.
+#, php-format
+msgid "Self-update to %1$s failed: %2$s"
+msgstr ""
+
 #. translators: %s: error message.
 #, php-format
 msgid "Update failed: %s"
 msgstr ""
 
+#. translators: 1: to version, 2: skin error.
+#, php-format
+msgid "Self-update to %1$s did not complete: %2$s"
+msgstr ""
+
 #. translators: %s: reason the update stopped.
 #, php-format
 msgid "Update did not complete: %s"
+msgstr ""
+
+#. translators: 1: from version, 2: to version.
+#, php-format
+msgid "Self-update completed: %1$s → %2$s."
+msgstr ""
+
+#. translators: 1: new version, 2: error message.
+#, php-format
+msgid "Re-activation after self-update to %1$s failed: %2$s"
+msgstr ""
+
+#. translators: %s: new version.
+#, php-format
+msgid "Plugin re-activated after self-update to %s."
 msgstr ""
 
 #. translators: 1: from version, 2: to version.
@@ -2806,12 +2933,22 @@ msgstr ""
 msgid "the site still runs v%1$s instead of v%2$s"
 msgstr ""
 
+#. translators: 1: new version, 2: reason.
+#, php-format
+msgid "Health check after the update to v%1$s failed: %2$s."
+msgstr ""
+
 msgid "The backup manager is not installed."
 msgstr ""
 
 #. translators: 1: new version, 2: reason, 3: rollback error.
 #, php-format
 msgid "AI Site Connector v%1$s failed its health check (%2$s) and the automatic rollback did not complete: %3$s See docs/RECOVERY.md for manual recovery."
+msgstr ""
+
+#. translators: 1: failed version, 2: restored version.
+#, php-format
+msgid "Rolled back automatically from v%1$s to v%2$s after a failed health check."
 msgstr ""
 
 #. translators: 1: new version, 2: reason, 3: restored version.
@@ -2827,6 +2964,9 @@ msgstr ""
 #. translators: 1: new version, 2: required WordPress version, 3: running WordPress version.
 #, php-format
 msgid "AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed."
+msgstr ""
+
+msgid "GitHub API rate limit reached during update check."
 msgstr ""
 
 msgid "See the GitHub release page for full release notes."

@@ -341,6 +341,7 @@ class AdminPageTest extends TestCase {
 		$js = (string) file_get_contents( $root . '/assets/admin.js' );
 		$this->assertStringContainsString( 'new AbortController()', $js );
 		$this->assertStringContainsString( 'TRY_IT_TIMEOUT_MS = 30000', $js );
+		$this->assertStringContainsString( 'Promise.race([request, timeout])', $js, 'the timeout must cover the response body, not only the headers' );
 		$this->assertStringContainsString( 'b.disabled = running;', $js );
 		$this->assertStringContainsString( 'setRunning(true);', $js );
 		$this->assertStringContainsString( 'setRunning(false);', $js );

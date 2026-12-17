@@ -291,8 +291,9 @@
 			wrap.focus();
 		}
 
-		Promise.race([fetch(explorer.ajaxUrl, init), timeout])
-			.then(function (r) { return r.json(); })
+		// Race the whole request, body included, so a stalled body times out too.
+		var request = fetch(explorer.ajaxUrl, init).then(function (r) { return r.json(); });
+		Promise.race([request, timeout])
 			.then(function (j) {
 				if (j && j.success) {
 					meta.textContent = fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, route, j.data && j.data.status]);

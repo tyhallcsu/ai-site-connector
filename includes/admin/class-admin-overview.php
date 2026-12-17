@@ -159,7 +159,7 @@ class AI_Site_Connector_Admin_Overview {
 						}
 						if ( $rollout['min_age_hours'] > 0 ) {
 							/* translators: %d: hours. */
-							echo esc_html( sprintf( __( 'Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)', 'ai-site-connector' ), $rollout['min_age_hours'] ) );
+							echo esc_html( sprintf( _n( 'Releases are offered once they are %d hour old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)', 'Releases are offered once they are %d hours old (AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS)', (int) $rollout['min_age_hours'], 'ai-site-connector' ), $rollout['min_age_hours'] ) );
 						}
 						?>
 					</td>

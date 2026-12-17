@@ -282,4 +282,82 @@ class ApiExplorerTest extends TestCase {
 		$this->assertStringStartsWith( 'json_error:400:', $out );
 		$this->assertStringContainsString( 'asc_explorer_not_allowed', $out );
 	}
+	/**
+	 * R14UX-01: a body that is not a JSON object is refused, never dropped.
+	 */
+	public function test_decode_body_refuses_anything_but_a_json_object(): void {
+		foreach ( array( '{"dry_run": false,}', '{title:"x"}', '[1,2]', '"x"', '42', 'null', 'not json' ) as $body ) {
+			$this->assertSame( 'asc_explorer_invalid_body', $this->code( \AI_Site_Connector_API_Explorer::decode_body( $body, 'POST' ) ), $body );
+		}
+		// body[]=… posts an array: refused too, never treated as no body.
+		$this->assertSame( 'asc_explorer_invalid_body', $this->code( \AI_Site_Connector_API_Explorer::decode_body( array( 'dry_run' => 'false' ), 'POST' ) ) );
+	}
+
+	public function test_decode_body_accepts_objects_and_no_body(): void {
+		$this->assertSame( array( 'dry_run' => false ), \AI_Site_Connector_API_Explorer::decode_body( ' {"dry_run": false} ', 'POST' ) );
+		$this->assertSame( array(), \AI_Site_Connector_API_Explorer::decode_body( '{}', 'PATCH' ) );
+		$this->assertNull( \AI_Site_Connector_API_Explorer::decode_body( '', 'POST' ) );
+		$this->assertNull( \AI_Site_Connector_API_Explorer::decode_body( "  \n", 'POST' ) );
+		$this->assertNull( \AI_Site_Connector_API_Explorer::decode_body( '{not json', 'GET' ), 'GET never carries a body' );
+	}
+
+	public function test_ajax_refuses_an_invalid_body_before_dispatch(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+
+		$out = $this->run_ajax(
+			array(
+				'method'        => 'POST',
+				'route'         => '/ai-site-connector/v1/cache/purge',
+				'confirm_write' => '1',
+				'body'          => '{"dry_run": false,}',
+			)
+		);
+		$this->assertStringStartsWith( 'json_error:400:', $out );
+		$this->assertStringContainsString( 'asc_explorer_invalid_body', $out );
+	}
+
+	public function test_ajax_refuses_an_array_body_before_dispatch(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'rest_do_request', array( 'times' => 0 ) );
+
+		$out = $this->run_ajax(
+			array(
+				'method'        => 'POST',
+				'route'         => '/ai-site-connector/v1/cache/purge',
+				'confirm_write' => '1',
+				'body'          => array( 'dry_run' => 'false' ),
+			)
+		);
+		$this->assertStringContainsString( 'asc_explorer_invalid_body', $out );
+	}
+
+	public function test_ajax_sends_a_valid_body_as_body_params(): void {
+		$this->json_exits();
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'check_ajax_referer', array( 'return' => 1 ) );
+		WP_Mock::userFunction(
+			'rest_do_request',
+			array(
+				'times'  => 1,
+				'return' => static function ( $request ) {
+					throw new \RuntimeException( 'dispatch:' . $request->get_method() . ' ' . $request->get_body() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test spy, never rendered.
+				},
+			)
+		);
+
+		$out = $this->run_ajax(
+			array(
+				'method'        => 'POST',
+				'route'         => '/ai-site-connector/v1/cache/purge',
+				'confirm_write' => '1',
+				'body'          => '{"dry_run": false}',
+			)
+		);
+		$this->assertSame( 'dispatch:POST {"dry_run":false}', $out );
+	}
 }

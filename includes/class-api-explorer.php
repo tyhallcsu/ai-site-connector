@@ -416,6 +416,35 @@ class AI_Site_Connector_API_Explorer {
 		return $out;
 	}
 
+	/**
+	 * Decode the Try it JSON body (R14UX-01).
+	 *
+	 * GET requests never carry a body, and an empty body means none. Any
+	 * other body must be a JSON object: malformed JSON, a bare value or a
+	 * list is refused instead of being silently dropped.
+	 *
+	 * @param mixed  $body   Raw body from the request: a string, or null for none.
+	 * @param string $method Upper-case HTTP method.
+	 * @return array<string|int, mixed>|null|WP_Error Body params, null for no body, or an error.
+	 */
+	public static function decode_body( $body, $method ) {
+		if ( 'GET' === $method ) {
+			return null;
+		}
+		if ( null === $body || ( is_string( $body ) && '' === trim( $body ) ) ) {
+			return null;
+		}
+		// A non-string body (body[]=… in the POST) is refused like bad JSON.
+		$object = is_string( $body ) ? json_decode( $body ) : null;
+		if ( ! is_object( $object ) ) {
+			return new WP_Error(
+				'asc_explorer_invalid_body',
+				__( 'The JSON body is not a valid JSON object, so nothing was sent. Fix the body, for example remove a trailing comma or quote the keys, or clear it to send no body.', 'ai-site-connector' )
+			);
+		}
+		return (array) json_decode( $body, true );
+	}
+
 	public static function handle_ajax() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'ai-site-connector' ) ), 403 );
@@ -464,17 +493,21 @@ class AI_Site_Connector_API_Explorer {
 			wp_send_json_error( array( 'message' => $check->get_error_message(), 'code' => $check->get_error_code() ), 400 );
 		}
 
+		// R14UX-01: a body that is not a JSON object is refused rather than
+		// dropped, so a typo never turns into a write with no arguments.
+		$decoded = self::decode_body( $body, $method );
+		if ( is_wp_error( $decoded ) ) {
+			wp_send_json_error( array( 'message' => $decoded->get_error_message(), 'code' => $decoded->get_error_code() ), 400 );
+		}
+
 		$request = new WP_REST_Request( $method, $route );
 		if ( $query ) {
 			$request->set_query_params( $query );
 		}
-		if ( '' !== $body && 'GET' !== $method ) {
-			$decoded = json_decode( $body, true );
-			if ( is_array( $decoded ) ) {
-				$request->set_body_params( $decoded );
-				$request->set_header( 'Content-Type', 'application/json' );
-				$request->set_body( wp_json_encode( $decoded ) );
-			}
+		if ( null !== $decoded ) {
+			$request->set_body_params( $decoded );
+			$request->set_header( 'Content-Type', 'application/json' );
+			$request->set_body( wp_json_encode( $decoded ) );
 		}
 
 		$response = rest_do_request( $request );
@@ -485,9 +518,9 @@ class AI_Site_Connector_API_Explorer {
 			// Argument names only: values can hold passwords or signed URLs.
 			// Names are comma-joined: record() runs wp_kses_post(), which would
 			// store a bare "&" as "&amp;" in the row and in every export.
+			// Audit messages are stored in English (R14QA-02), not the admin's locale.
 			$message = sprintf(
-				/* translators: 1: method, 2: route, 3: comma-separated query argument names, 4: status code. */
-				__( 'API explorer dispatched %1$s %2$s with query arguments %3$s — HTTP %4$d.', 'ai-site-connector' ),
+				'API explorer dispatched %1$s %2$s with query arguments %3$s — HTTP %4$d.',
 				$method,
 				$route,
 				implode( ', ', array_keys( $query ) ),
@@ -495,8 +528,7 @@ class AI_Site_Connector_API_Explorer {
 			);
 		} else {
 			$message = sprintf(
-				/* translators: 1: method, 2: route, 3: status code. */
-				__( 'API explorer dispatched %1$s %2$s — HTTP %3$d.', 'ai-site-connector' ),
+				'API explorer dispatched %1$s %2$s — HTTP %3$d.',
 				$method,
 				$route,
 				$status

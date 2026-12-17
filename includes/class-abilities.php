@@ -295,8 +295,7 @@ class AI_Site_Connector_Abilities {
 			AI_Site_Connector_Audit_Log::record(
 				'ability_executed',
 				array(
-					/* translators: %s: tool name. */
-					'message' => sprintf( __( 'Ability %s executed.', 'ai-site-connector' ), $tool_name ),
+					'message' => sprintf( 'Ability %s executed.', $tool_name ),
 					'tool'    => $tool_name,
 					'status'  => AI_Site_Connector_Audit_Log::STATUS_SUCCESS,
 					'meta'    => $meta,
@@ -314,8 +313,7 @@ class AI_Site_Connector_Abilities {
 			$denied ? 'ability_denied' : 'ability_error',
 			array(
 				'message' => sprintf(
-					/* translators: 1: tool name, 2: error code, 3: HTTP status. */
-					__( 'Ability %1$s returned an error: %2$s (%3$d).', 'ai-site-connector' ),
+					'Ability %1$s returned an error: %2$s (%3$d).',
 					$tool_name,
 					$code,
 					(int) $status

@@ -32,6 +32,9 @@ class AI_Site_Connector_Audit_Webhook {
 	const RETRY_BASE    = 60;
 	const QUEUE_MAX     = 500;
 	const SECRET_MAX_LENGTH = 1024;
+	// R5SEC-13: shortest secret the settings form accepts, in bytes. A short
+	// HMAC key can be brute-forced offline from one signed delivery.
+	const SECRET_MIN_LENGTH = 32;
 	const TEST_ACTION   = 'webhook_test_event';
 	const QUEUE_LOCK_WAIT = 5;
 	// Receivers answer with a status code; the body is never read, so cap
@@ -158,7 +161,11 @@ class AI_Site_Connector_Audit_Webhook {
 	 * secret itself: the field is write-only and the value never reaches
 	 * HTML or page source.
 	 *
-	 * @return array{source:string,has_secret:bool,editable:bool}
+	 * 'weak' is true when the active secret (option or constant) is shorter
+	 * than SECRET_MIN_LENGTH bytes. Such secrets keep signing deliveries,
+	 * but the admin is told to replace them (R5SEC-13).
+	 *
+	 * @return array{source:string,has_secret:bool,editable:bool,weak:bool}
 	 */
 	public static function secret_field_state() {
 		$source = self::secret_source();
@@ -166,7 +173,19 @@ class AI_Site_Connector_Audit_Webhook {
 			'source'     => $source,
 			'has_secret' => 'none' !== $source,
 			'editable'   => 'constant' !== $source,
+			'weak'       => self::is_weak_secret( self::configured_secret() ),
 		);
+	}
+
+	/**
+	 * Whether a non-empty secret is shorter than SECRET_MIN_LENGTH bytes.
+	 *
+	 * @param string $secret Secret to check.
+	 * @return bool
+	 */
+	public static function is_weak_secret( $secret ) {
+		$secret = (string) $secret;
+		return '' !== $secret && strlen( $secret ) < self::SECRET_MIN_LENGTH;
 	}
 
 	/**
@@ -206,8 +225,10 @@ class AI_Site_Connector_Audit_Webhook {
 	/**
 	 * Validate a submitted webhook secret (already unslashed) without
 	 * altering it. The HMAC key must reach the database byte-for-byte, so
-	 * nothing is trimmed or stripped: values with control characters (or
-	 * longer than SECRET_MAX_LENGTH bytes) are rejected instead.
+	 * nothing is trimmed or stripped: values with control characters,
+	 * shorter than SECRET_MIN_LENGTH bytes or longer than SECRET_MAX_LENGTH
+	 * bytes are rejected instead. An empty value means "keep the stored
+	 * secret" and passes through.
 	 *
 	 * @param mixed $raw Unslashed POST value.
 	 * @return string|WP_Error The secret, or an error to show the admin.
@@ -218,6 +239,16 @@ class AI_Site_Connector_Audit_Webhook {
 		}
 		if ( preg_match( '/[\x00-\x1F\x7F]/', $raw ) ) {
 			return new WP_Error( 'asc_webhook_secret_invalid', __( 'Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line.', 'ai-site-connector' ) );
+		}
+		if ( '' !== $raw && strlen( $raw ) < self::SECRET_MIN_LENGTH ) {
+			return new WP_Error(
+				'asc_webhook_secret_invalid',
+				sprintf(
+					/* translators: %d: minimum length in bytes. */
+					__( 'Webhook secret not saved: it must be at least %d characters long. Use "Generate secret" to create a strong one. The previous secret was kept.', 'ai-site-connector' ),
+					self::SECRET_MIN_LENGTH
+				)
+			);
 		}
 		if ( strlen( $raw ) > self::SECRET_MAX_LENGTH ) {
 			return new WP_Error(

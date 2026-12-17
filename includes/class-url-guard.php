@@ -24,9 +24,13 @@
  * A hostname fetch that cannot be pinned (no cURL, an HTTP proxy, or the
  * hook never firing) is refused rather than sent unpinned (SEC2-04).
  *
+ * Only ports 80, 443, 8080 and 8443 are allowed (R5SEC-11); extend the list
+ * with the `ai_site_connector_allowed_ports` filter.
+ *
  * Operators with legitimate internal-host needs (intranet upload sources,
  * private webhook receivers) can override per-host via the
- * `ai_site_connector_url_guard_allow_host` filter.
+ * `ai_site_connector_url_guard_allow_host` filter. Allowed hosts skip both
+ * the IP blocklist and the port policy.
  *
  * @package AI_Site_Connector
  */
@@ -65,6 +69,9 @@ class AI_Site_Connector_Url_Guard {
 		'fec0::/10',       // Deprecated site-local.
 		'ff00::/8',        // Multicast.
 	);
+
+	/** Ports outbound fetches may use unless filtered (R5SEC-11). */
+	const DEFAULT_ALLOWED_PORTS = array( 80, 443, 8080, 8443 );
 
 	/** Maximum redirect hops download() will follow (each one re-checked). */
 	const MAX_REDIRECTS = 5;
@@ -146,6 +153,27 @@ class AI_Site_Connector_Url_Guard {
 			return $result;
 		}
 
+		// R5SEC-11: refuse non-web ports (25, 6379, 9200, ...) on public
+		// hosts so sideload and webhook fetches cannot probe other services.
+		// Hosts the operator allowed above skip this too (intranet receivers
+		// often listen on custom ports).
+		if ( ! in_array( $port, self::allowed_ports( $host, $context ), true ) ) {
+			return new WP_Error(
+				'asc_url_port_not_allowed',
+				sprintf(
+					/* translators: %d: TCP port number from the URL. */
+					__( 'URL port %d is not allowed. Use a standard web port (80, 443, 8080 or 8443).', 'ai-site-connector' ),
+					$port
+				),
+				array(
+					'status'  => 400,
+					'context' => $context,
+					'host'    => $host,
+					'port'    => $port,
+				)
+			);
+		}
+
 		/**
 		 * Short-circuit DNS resolution for a host (custom resolvers, tests).
 		 * Every returned address is still checked against the blocklist and
@@ -179,6 +207,45 @@ class AI_Site_Connector_Url_Guard {
 		}
 		$result['ips'] = $ips;
 		return $result;
+	}
+
+	/**
+	 * TCP ports outbound fetches may use (R5SEC-11).
+	 *
+	 * @param string $host    The URL host (for filter callers).
+	 * @param string $context Short caller label (for filter callers).
+	 * @return int[]
+	 */
+	public static function allowed_ports( $host = '', $context = '' ) {
+		/**
+		 * Filter the TCP ports outbound sideload and webhook fetches may use.
+		 * A URL without an explicit port uses its scheme default (80 or 443).
+		 *
+		 * @param int[]  $ports   Default array( 80, 443, 8080, 8443 ).
+		 * @param string $host    The URL host.
+		 * @param string $context Short caller label (e.g. webhook_delivery).
+		 */
+		return self::normalize_ports( apply_filters( 'ai_site_connector_allowed_ports', self::DEFAULT_ALLOWED_PORTS, $host, $context ) );
+	}
+
+	/**
+	 * Clean a filtered port list: keep integers (or numeric strings) in
+	 * 1-65535. A non-array filter result falls back to the defaults.
+	 *
+	 * @param mixed $raw Value returned by a third-party filter callback.
+	 * @return int[]
+	 */
+	public static function normalize_ports( $raw ) {
+		if ( ! is_array( $raw ) ) {
+			return self::DEFAULT_ALLOWED_PORTS;
+		}
+		$out = array();
+		foreach ( $raw as $p ) {
+			if ( is_numeric( $p ) && (int) $p >= 1 && (int) $p <= 65535 ) {
+				$out[] = (int) $p;
+			}
+		}
+		return $out;
 	}
 
 	/**

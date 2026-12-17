@@ -23,10 +23,14 @@ class AI_Site_Connector_Admin_Export {
 			<p class="description">
 				<?php esc_html_e( 'Download a JSON snapshot directly to your computer. The same data is available via authenticated REST routes under /export/*.', 'ai-site-connector' ); ?>
 			</p>
+			<p class="description">
+				<?php esc_html_e( 'A large media manifest can stop at the item or time limit. The download is then partial (complete: false in the JSON), a warning appears on the next page you load here, and you can fetch the rest with GET /export/media-manifest?after_id=<next_after_id>.', 'ai-site-connector' ); ?>
+			</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_export_write' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_export_write" />
-				<p>
+				<fieldset class="asc-export-kind">
+					<legend><?php esc_html_e( 'Export type', 'ai-site-connector' ); ?></legend>
 					<label>
 						<input type="radio" name="export_kind" value="media-manifest" checked />
 						<?php esc_html_e( 'Media manifest (attachments + alt/caption/sha256)', 'ai-site-connector' ); ?>
@@ -39,7 +43,7 @@ class AI_Site_Connector_Admin_Export {
 						<input type="radio" name="export_kind" value="site-manifest" />
 						<?php esc_html_e( 'Site manifest (counts + recent + detected plugins)', 'ai-site-connector' ); ?>
 					</label>
-				</p>
+				</fieldset>
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Download export', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
@@ -99,8 +103,9 @@ class AI_Site_Connector_Admin_Export {
 			return;
 		}
 		// A media manifest that stopped at the item or time limit (QAL-04): the
-		// JSON body carries complete / truncated_reason / next_after_id, and a
-		// response header repeats the resume hint, since a download cannot flash.
+		// JSON body carries complete / truncated_reason / next_after_id. Browsers
+		// never show response headers, so a warning flash is stored before the
+		// file streams and appears on the next admin page load (R15UX-02).
 		$partial = is_array( $data ) && isset( $data['complete'] ) && ! $data['complete'];
 		AI_Site_Connector_Audit_Log::record(
 			'export_downloaded',
@@ -120,11 +125,34 @@ class AI_Site_Connector_Admin_Export {
 		header( 'Content-Disposition: attachment; filename="' . $res['filename'] . '"' );
 		header( 'X-Content-Type-Options: nosniff' );
 		if ( $partial ) {
-			header( 'X-ASC-Export-Partial: ' . str_replace( array( "\r", "\n" ), ' ', self::partial_export_message( $data, (int) $res['bytes'] ) ) );
+			header( 'X-ASC-Export-Partial: ' . self::note_partial_export( $data, (int) $res['bytes'] ) );
 		}
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON attachment, encoded by the shared export service.
 		echo $res['body'];
 		exit;
+	}
+
+	/**
+	 * Warn the admin that a media manifest download is partial (R15UX-02).
+	 *
+	 * Stores a warning flash, shown on the next load of the plugin page
+	 * because the download response itself cannot render a notice, and
+	 * returns an ASCII-only value for the X-ASC-Export-Partial header (a
+	 * translated message could carry non-ASCII bytes).
+	 *
+	 * @param array $data  media_manifest_all() result.
+	 * @param int   $bytes Bytes written.
+	 * @return string Header value.
+	 */
+	public static function note_partial_export( array $data, $bytes ) {
+		AI_Site_Connector_Admin_Page::flash_public( self::partial_export_message( $data, $bytes ), 'warning' );
+		return sprintf(
+			'count=%d; total=%d; bytes=%d; next_after_id=%d',
+			(int) $data['count'],
+			(int) $data['total'],
+			(int) $bytes,
+			(int) $data['next_after_id']
+		);
 	}
 
 	/**

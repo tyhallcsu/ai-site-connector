@@ -317,11 +317,13 @@ class MCPServerTest extends TestCase {
 			$this->assertTrue( $this->tools()[ $name ]['annotations']['destructiveHint'], $name );
 		}
 		$this->assertFalse( $this->tools()['wp_create_post']['annotations']['destructiveHint'] );
-		// Purging caches and adding media write, but never overwrite content.
+		// Purging caches writes, but never overwrites content.
 		$this->assertFalse( $this->tools()['wp_purge_cache']['annotations']['destructiveHint'] );
-		$this->assertFalse( $this->tools()['wp_upload_media']['annotations']['destructiveHint'] );
-		$this->assertFalse( $this->tools()['wp_upload_media_inline']['annotations']['destructiveHint'] );
-		$this->assertFalse( $this->tools()['wp_update_media_metadata']['annotations']['destructiveHint'] );
+		// R15API-03: media uploads can replace a post's featured and social
+		// images, and metadata updates overwrite alt text.
+		$this->assertTrue( $this->tools()['wp_upload_media']['annotations']['destructiveHint'] );
+		$this->assertTrue( $this->tools()['wp_upload_media_inline']['annotations']['destructiveHint'] );
+		$this->assertTrue( $this->tools()['wp_update_media_metadata']['annotations']['destructiveHint'] );
 	}
 
 	public function test_mcp_tools_are_built_from_the_rest_catalog(): void {

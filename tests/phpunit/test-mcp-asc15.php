@@ -1,0 +1,121 @@
+<?php
+/**
+ * MCP lane asc15: wp_update_post status future needs a future date
+ * (R15API-01), destructiveHint on media tools that overwrite data
+ * (R15API-03) and -32600 for a non-string JSON-RPC method (R15API-04).
+ * WordPress-backed behaviour is covered in tests/integration/test-mcp-asc15.php.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class MCPAsc15Test extends TestCase {
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-' . $file . '.php';
+		}
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	/**
+	 * @param array $message JSON-RPC message.
+	 * @return \WP_REST_Response
+	 */
+	private function send( array $message ) {
+		$req = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$req->set_body( json_encode( $message ) );
+		return \AI_Site_Connector_MCP_Server::handle( $req );
+	}
+
+	/**
+	 * @param array $args Arguments.
+	 * @param int   $id   Post ID.
+	 * @return string Error message ('' when accepted).
+	 */
+	private function update_error( array $args, $id = 5 ) {
+		try {
+			\AI_Site_Connector_MCP_Server::update_post_body( $args, $id );
+		} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+			$this->assertSame( 'asc_invalid_arguments', $e->payload['code'] );
+			return $e->payload['message'];
+		}
+		return '';
+	}
+
+	// --- R15API-01: wp_update_post status future ---------------------------
+
+	public function test_update_post_future_with_a_future_date_forwards_the_date(): void {
+		$this->assertSame(
+			array( 'title' => 'T', 'status' => 'future', 'date' => '2030-01-31T00:00:00' ),
+			\AI_Site_Connector_MCP_Server::update_post_body( array( 'title' => 'T', 'status' => 'future', 'date' => '2030-01-31' ), 5 )
+		);
+		$this->assertSame(
+			array( 'content' => 'C' ),
+			\AI_Site_Connector_MCP_Server::update_post_body( array( 'content' => 'C' ), 5 ),
+			'no status, no date: body unchanged'
+		);
+	}
+
+	public function test_update_post_future_with_a_past_or_bad_date_is_refused(): void {
+		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future', 'date' => '2001-01-01T09:00:00' ) ) );
+		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future', 'date' => 'not a date' ) ) );
+	}
+
+	public function test_update_post_future_without_date_needs_a_fixed_future_post_date(): void {
+		$posts = array(
+			5 => (object) array( 'ID' => 5, 'post_date_gmt' => '0000-00-00 00:00:00' ),
+			6 => (object) array( 'ID' => 6, 'post_date_gmt' => '2001-01-01 09:00:00' ),
+			7 => (object) array( 'ID' => 7, 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', time() + 86400 ) ),
+		);
+		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
+			static function ( $id ) use ( $posts ) {
+				return isset( $posts[ $id ] ) ? $posts[ $id ] : null;
+			}
+		);
+		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future' ), 5 ), 'floating draft date' );
+		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future' ), 6 ), 'past date' );
+		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future' ), 99 ), 'missing post' );
+		$this->assertSame( '', $this->update_error( array( 'status' => 'future' ), 7 ), 'already scheduled for tomorrow' );
+	}
+
+	public function test_update_post_schema_offers_a_date_argument(): void {
+		$def = \AI_Site_Connector_MCP_Server::tool_definitions()['wp_update_post'];
+		$this->assertSame( array( 'type' => 'string' ), $def['input_schema']['properties']['date'] );
+		$this->assertStringContainsString( 'future needs a future date', $def['description'] );
+	}
+
+	// --- R15API-03: media tools that overwrite data are destructive --------
+
+	public function test_media_tools_that_overwrite_data_are_destructive(): void {
+		$defs = \AI_Site_Connector_MCP_Server::tool_definitions();
+		foreach ( array( 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata' ) as $name ) {
+			$this->assertSame( 'medium', $defs[ $name ]['catalog']['risk_level'], $name );
+			$this->assertTrue( $defs[ $name ]['destructive'], $name );
+		}
+		$this->assertFalse( $defs['wp_purge_cache']['destructive'], 'medium risk without the flag stays non-destructive' );
+		$this->assertTrue( $defs['wp_update_content']['destructive'], 'high risk is still destructive' );
+	}
+
+	// --- R15API-04: method must be a string ---------------------------------
+
+	public function test_non_string_method_is_invalid_request(): void {
+		foreach ( array( array( 'x' ), array( 'a' => 1 ), 5, 1.5, true ) as $method ) {
+			$data = $this->send( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => $method ) )->get_data();
+			$this->assertSame( -32600, $data['error']['code'], var_export( $method, true ) );
+			$this->assertSame( 1, $data['id'] );
+			$this->assertStringContainsString( 'method must be a string', $data['error']['message'] );
+		}
+	}
+}

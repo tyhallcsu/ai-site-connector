@@ -99,7 +99,6 @@ class AI_Site_Connector_Usage_Tracker {
 	 * @return mixed
 	 */
 	public static function observe_request( $response, $handler, $request ) {
-		unset( $handler );
 		if ( ! ( $request instanceof WP_REST_Request ) ) {
 			return $response;
 		}
@@ -123,7 +122,7 @@ class AI_Site_Connector_Usage_Tracker {
 		$ms     = self::elapsed_ms( $request );
 		$class  = self::status_class( $status );
 
-		$route = self::route_label( $request );
+		$route = self::route_label( $request, $handler );
 		$tool  = self::mcp_tool( $request );
 		$key   = $user_id . '|' . $uuid . '|' . $route . '|' . $tool;
 		if ( ! isset( self::$buffer[ $key ] ) ) {
@@ -401,13 +400,16 @@ class AI_Site_Connector_Usage_Tracker {
 	 * matched, with named groups shown as {name} ('/wp/v2/posts/{id}'),
 	 * never the raw path. A caller can put any slug in a path such as
 	 * /wp/v2/types/<slug>, so counting raw paths let it add a new counter
-	 * key per request (R14SEC-02). Falls back to the path with numeric
+	 * key per request (R14SEC-02). The route is the one holding the handler
+	 * core dispatched to; failing that, the first pattern that matches the
+	 * path and method, as core picks it. Falls back to the path with numeric
 	 * segments collapsed only when no REST server is loaded.
 	 *
 	 * @param WP_REST_Request $request Request.
+	 * @param array           $handler Handler core dispatched to.
 	 * @return string
 	 */
-	private static function route_label( $request ) {
+	private static function route_label( $request, array $handler = array() ) {
 		$path = (string) $request->get_route();
 		if ( '' === $path ) {
 			return '';
@@ -416,23 +418,61 @@ class AI_Site_Connector_Usage_Tracker {
 		if ( ! function_exists( 'rest_get_server' ) ) {
 			return self::canonical_route( $path );
 		}
-		if ( isset( self::$route_labels[ $path ] ) ) {
-			return self::$route_labels[ $path ];
+		$method = strtoupper( (string) $request->get_method() );
+		$key    = $method . ' ' . $path;
+		// Core's handler choice depends only on method and path, so cache by those.
+		if ( isset( self::$route_labels[ $key ] ) ) {
+			return self::$route_labels[ $key ];
 		}
-		$label  = AI_Site_Connector_App_Password_Meta::OTHER_ROUTE_KEY;
-		$server = rest_get_server();
-		foreach ( array_keys( (array) $server->get_routes() ) as $pattern ) {
+		$by_handler = '';
+		$by_method  = '';
+		$by_path    = '';
+		$server     = rest_get_server();
+		foreach ( $server->get_routes() as $pattern => $handlers ) {
 			// Same match rule as WP_REST_Server::match_request_to_handler().
-			if ( preg_match( '@^' . $pattern . '$@i', $path ) ) {
-				$label = self::pattern_label( (string) $pattern );
+			if ( ! preg_match( '@^' . $pattern . '$@i', $path ) ) {
+				continue;
+			}
+			$pattern  = (string) $pattern;
+			if ( array() !== $handler && in_array( $handler, $handlers, true ) ) {
+				$by_handler = $pattern;
+				break;
+			}
+			if ( '' === $by_method && self::handlers_accept( $handlers, $method ) ) {
+				$by_method = $pattern;
+			}
+			if ( '' === $by_path ) {
+				$by_path = $pattern;
+			}
+			if ( array() === $handler && '' !== $by_method ) {
 				break;
 			}
 		}
+		$pattern = '' !== $by_handler ? $by_handler : ( '' !== $by_method ? $by_method : $by_path );
+		$label   = '' === $pattern ? AI_Site_Connector_App_Password_Meta::OTHER_ROUTE_KEY : self::pattern_label( $pattern );
 		if ( count( self::$route_labels ) >= 200 ) {
 			self::$route_labels = array(); // Bound memory in long-running processes.
 		}
-		self::$route_labels[ $path ] = $label;
+		self::$route_labels[ $key ] = $label;
 		return $label;
+	}
+
+	/**
+	 * Does any of a route's handlers accept $method? HEAD falls back to GET,
+	 * as in core.
+	 *
+	 * @param array  $handlers Route handlers.
+	 * @param string $method   Upper-case HTTP method.
+	 * @return bool
+	 */
+	private static function handlers_accept( array $handlers, $method ) {
+		foreach ( $handlers as $h ) {
+			$methods = is_array( $h ) && isset( $h['methods'] ) ? (array) $h['methods'] : array();
+			if ( ! empty( $methods[ $method ] ) || ( 'HEAD' === $method && ! empty( $methods['GET'] ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -138,6 +138,43 @@ class SecurityR14SecTest extends TestCase {
 		$this->assertSame( array( '/wp/v2/posts/{id}', '/wp/v2/types/{type}' ), array_keys( $day['latency_by_route'] ) );
 	}
 
+	public function test_overlapping_routes_are_told_apart_by_handler_and_method(): void {
+		$get_handler  = array( 'methods' => array( 'GET' => true ), 'callback' => 'asc_get' );
+		$post_handler = array( 'methods' => array( 'POST' => true ), 'callback' => 'asc_post' );
+		$routes       = array(
+			'/x/(?P<slug>[\w-]+)' => array( $get_handler ),
+			'/x/(?P<name>[\w-]+)' => array( $post_handler ),
+			'/y/(?P<one>[\w-]+)'  => array( $get_handler ),
+			'/y/(?P<two>[\w-]+)'  => array( $post_handler ),
+		);
+		$server       = new class( $routes ) {
+			private $routes;
+			public function __construct( $routes ) {
+				$this->routes = $routes;
+			}
+			public function get_routes() {
+				return $this->routes;
+			}
+		};
+		WP_Mock::userFunction( 'rest_get_server', array( 'return' => $server ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
+		$ok = new \WP_REST_Response( array(), 200 );
+		// Handler core dispatched to wins.
+		\AI_Site_Connector_Usage_Tracker::observe_request( $ok, $post_handler, new \WP_REST_Request( 'POST', '/x/a' ) );
+		\AI_Site_Connector_Usage_Tracker::observe_request( $ok, $get_handler, new \WP_REST_Request( 'GET', '/x/a' ) );
+		// Without a handler, the first route accepting the method (HEAD falls back to GET).
+		\AI_Site_Connector_Usage_Tracker::observe_request( $ok, array(), new \WP_REST_Request( 'POST', '/y/b' ) );
+		\AI_Site_Connector_Usage_Tracker::observe_request( $ok, array(), new \WP_REST_Request( 'HEAD', '/y/b' ) );
+		\AI_Site_Connector_Usage_Tracker::observe_request( $ok, array(), new \WP_REST_Request( 'GET', '/nowhere' ) );
+		\AI_Site_Connector_Usage_Tracker::flush_buffer();
+		$day = \AI_Site_Connector_App_Password_Meta::get_extras( self::USER, self::UUID )['usage_counters'][ gmdate( 'Y-m-d' ) ];
+		$this->assertEquals(
+			array( '/x/{name}' => 1, '/x/{slug}' => 1, '/y/{two}' => 1, '/y/{one}' => 1, \AI_Site_Connector_App_Password_Meta::OTHER_ROUTE_KEY => 1 ),
+			$day['by_route']
+		);
+	}
+
 	public function test_add_usage_caps_route_keys_per_day(): void {
 		$meta  = \AI_Site_Connector_App_Password_Meta::class;
 		$batch = array();

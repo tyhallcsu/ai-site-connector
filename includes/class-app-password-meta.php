@@ -1210,8 +1210,8 @@ class AI_Site_Connector_App_Password_Meta {
 
 	private static function canonicalize_route( $route ) {
 		$route = (string) $route;
-		if ( '' === $route ) {
-			return '';
+		if ( '' === $route || self::OTHER_ROUTE_KEY === $route ) {
+			return $route;
 		}
 		// Normalize: replace numeric IDs with {id} so aggregates don't explode.
 		$route = preg_replace( '#/\d+(?=/|$)#', '/{id}', $route );

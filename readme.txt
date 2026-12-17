@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.22.0
+Stable tag: 0.23.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.23.0 =
+* Security: new webhook secrets must be at least 32 bytes (existing shorter secrets keep working with a warning); a Generate secret button creates a random 64-character secret.
+* Changed: MCP rejects JSON-RPC ids that are null, floats, booleans, arrays or objects with -32600; failed resources/read calls are audited, and identical repeated tool errors write one audit row per window.
+* Changed: authenticated /health polls are audited at most once per user and credential per hour; wp_list_block_parts and wp_list_menus report totals and truncation; wp_list_users post_count counts every REST post type.
+* Fixed: an incomplete self-update shows the upgrader's reason and links to the audit log; invalid digest recipients are named in a warning; long multibyte ACF and WooCommerce text is cut on character boundaries. Full list in CHANGELOG.md.
+
 = 0.22.0 =
 * Security: media sideload and webhook URLs are limited to ports 80, 443, 8080 and 8443 (add others with the ai_site_connector_allowed_ports filter); a new Audit tab setting sends only the v2 webhook signature.
 * Security: the block outline route (wp_list_blocks) refuses non-REST post types and posts outside the password's route scope, like wp_get_blocks; network members no longer see deleted, spam or archived sites.
@@ -149,17 +155,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: the audit log CSV export includes every matching row instead of stopping at 500.
 * Changed: faster wp_list_comments and wp_network_sites; more keyboard-accessible admin code blocks. Full list in CHANGELOG.md.
 
-= 0.18.0 =
-* Security: wp_create_post, wp_update_post and the "MCP (all tools)" preset write only public content types; templates, global styles, navigation, fonts, reusable blocks and attachments are refused.
-* Security: the audit-log read tool returns only allow-listed meta, and batch update, search-replace, media audit, sideload and inventory export count against the expensive rate limit.
-* New: a Credentials tab action and wp ai-connector refresh-mcp-preset update passwords saved with an older "MCP (all tools)" preset; hand-edited passwords are never widened.
-* Changed: MCP tools/list, wp_whoami and GET /tools apply Application Password route scopes and report the same allowed, reason and dry_run_only verdicts.
-* Changed: the diagnostic report redaction filter covers REST, MCP, WP-CLI and the admin preview; the Connection prompt names the AI user; every asc_ error code has a canonical alias.
-* Changed: tested up to WordPress 7.2; smaller release ZIP. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.23.0 =
+Webhook secrets saved from now on must be at least 32 characters; existing shorter secrets keep signing but show a warning (use Generate secret). MCP clients that send null, float or object JSON-RPC ids now get -32600 Invalid Request.
 = 0.22.0 =
 Webhook receivers and sideload URLs on ports other than 80, 443, 8080 and 8443 are now refused; allow extra ports with the ai_site_connector_allowed_ports filter before updating.
 = 0.21.0 =

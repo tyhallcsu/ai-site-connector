@@ -6,6 +6,103 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-16
+
+Minor: the round 11 release after v0.22.0 (#308–#315). It requires
+webhook secrets of at least 32 bytes and adds a Generate secret button,
+audits authenticated `/health` polls at most once per actor per hour,
+makes the self-update and audit digest notices say what went wrong, clears
+the audit-log Plugin Check SQL warnings, makes `wp_list_block_parts` and
+`wp_list_menus` report totals and truncation and `wp_list_users`
+`post_count` count every REST post type, rejects invalid JSON-RPC ids,
+audits failed MCP resource reads and dedupes repeated tool errors, and cuts
+long ACF and WooCommerce text on UTF-8 character boundaries. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes are removed, but some outputs, audit rows and error codes
+  change.
+- Webhook secrets: saving a new secret shorter than 32 bytes is refused
+  with `asc_webhook_secret_invalid` and the previous secret is kept (a
+  blank field still means "keep"). An existing shorter secret, from the
+  option or the `AI_SITE_CONNECTOR_WEBHOOK_SECRET` constant, keeps signing
+  deliveries but the Audit tab shows a warning. The new Generate secret
+  button fills the field with a random 64-character secret: copy it to the
+  receiver before saving (#308).
+- `GET /health`: authenticated polls write the
+  `health_accessed_authenticated` audit row at most once per user and
+  Application Password per hour, not on every poll. Change the window with
+  the new `ai_site_connector_health_audit_interval` filter (`$interval,
+  $user_id, $uuid`); `0` records every poll (#309).
+- MCP JSON-RPC ids: a request whose `id` is null, a float (including
+  `2.0`), a boolean, an array or an object is answered with `-32600`
+  Invalid Request and `id: null`, inside batches too. Before, a null id was
+  executed as a request. Notifications (no `id`) still get 202 (#313).
+- MCP audit log: refused or failed `resources/read` calls are now audited
+  as `mcp_resource_denied` / `mcp_resource_error`. Identical repeated
+  `mcp_tool_error` / `mcp_resource_error` rows within the denial dedupe
+  window (`ai_site_connector_audit_denial_limits` filter) are written once;
+  the first occurrence is always kept and different errors are never
+  merged (#313).
+- MCP tool output that cannot be JSON-encoded now returns an `isError`
+  result with code `ai_site_connector_result_not_encodable` (audited as
+  `mcp_tool_error`) instead of an empty text block (#313).
+- `wp_list_block_parts` takes a `page` argument (per type) and returns
+  `page`, `per_type`, `totals`, `truncated` and `next_page`;
+  `wp_list_menus` returns `navigation_total` and `navigation_truncated`.
+  Lists are still capped at 100 rows per type, but a capped list no longer
+  looks complete (#312).
+- `wp_list_users` `post_count` counts posts of every `show_in_rest` post
+  type, not only `post`, so authors of pages or custom post types no
+  longer show 0 (#312).
+- Admin notices: an incomplete self-update shows the reason the upgrader
+  reported and links to the `update_failed` audit entries; saving audit
+  digest recipients with an invalid address shows a warning naming the
+  rejected entries (the valid ones are still saved) (#310).
+- ACF field values and WooCommerce descriptions longer than the output
+  limit are cut on a UTF-8 character boundary, so the truncated text can
+  be a few bytes shorter than before and is always valid UTF-8 (#314).
+
+### Added
+
+- R5SEC-13: Webhook secret Generate secret button (Web Crypto, 64 random alphanumeric characters, no modulo bias), a weak-secret warning on the Audit tab, `AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH` and `is_weak_secret()`, and a `weak` flag in `secret_field_state()` (#308).
+- R5API-22: Filter `ai_site_connector_health_audit_interval` (`$interval, $user_id, $uuid`) (#309).
+- R5API-18: `wp_list_block_parts` `page` argument and `page`, `per_type`, `totals` (per type: `total`, `total_exact`, `returned`, `truncated`), `truncated` and `next_page` output; `wp_list_menus` `navigation_total` and `navigation_truncated` (#312).
+- R5API-23: Audit actions `mcp_resource_denied` and `mcp_resource_error` (#313).
+- R5UX-08: `AI_Site_Connector_Updater::update_audit_url()` and an `audit_url` flash extra rendered on the plugin page and the Installed Plugins notice (#310).
+- R5UX-12: `AI_Site_Connector_Audit_Digest::parse_recipients()` returns `valid` and `rejected` recipients (#310).
+
+### Changed
+
+- R5API-22: Authenticated `/health` audit rows are throttled per user and Application Password with the atomic rate-limiter counter (`health-audit|<user>|<uuid>`); the counter rows are `asc_rl_*`, which the limiter sweep and uninstall already remove (#309).
+- R5API-28: MCP request ids must be strings or integers; invalid ids are never echoed back in any error reply. A client error response with `id: null` is still accepted (#313).
+- R5API-21: `AI_Site_Connector_Audit_Log::record()` dedupes `failure` rows whose action is in `DEDUPED_FAILURE_ACTIONS` like denials; the SEC-18 code is shared as `repeat_signature()` and `denial_limits()` (#313).
+- R5API-20: `wp_list_users` `post_count` uses `count_many_users_posts()` over the same post types as `has_published_posts` (#312).
+- R5API-18: `wp_block` parts are read in chunks of 200, ordered by title then ID, and counted up to 2000 posts read; past that `total` is a lower bound (`total_exact` false) (#312).
+- R5SEC-24: Audit-log `recent()` and filtered `count()` pass the SQL template to `$wpdb->prepare()` inline with reviewed ignores, and an unfiltered `count()` runs one fixed `SELECT COUNT(*)` query (#311).
+- R5UX-08: The self-update handler uses `WP_Ajax_Upgrader_Skin` so upgrader errors are collected (#310).
+- Internal (R5SEC-24): The Plugin Check baseline drops the two audit-log UnescapedDBParameter rows and lowers the audit-log DirectQuery and NoCaching counts (#311).
+- Internal (R5UX-08): One PHPStan baseline entry removed (#310).
+- Internal: The release ZIP size budget is raised from 576 KiB to 640 KiB (#315).
+
+### Fixed
+
+- R5UX-08: The "Update did not complete" notice always showed the generic "Check the server error log" text because the upgrader skin never collected errors; it now shows the real reason (#310).
+- R5UX-12: Invalid audit digest recipients were dropped silently with a plain "saved" notice (#310).
+- R5API-18: `wp_list_block_parts` and the `wp_navigation` list in `wp_list_menus` stopped at 100 rows with no sign that more existed (#312).
+- R5API-20: `wp_list_users` `post_count` was 0 for authors who publish only pages or custom post types (#312).
+- R5API-27: ACF field values and WooCommerce short and long descriptions were cut with a byte `substr()`, which could split a multibyte character and break JSON encoding (#314).
+- MCP tool output that `wp_json_encode()` rejects (INF/NAN, nesting too deep) returned an empty text block and was audited as a success (#313).
+
+### Security
+
+- R5SEC-13: Webhook secrets shorter than 32 bytes can no longer be saved, so signatures are not keyed with guessable secrets; existing short secrets are flagged (#308).
+- R5API-22: Authenticated monitors can no longer grow the audit table and webhook queue without bound through `/health` polls (#309).
+- R5API-28: Invalid JSON-RPC ids are refused and never echoed back (#313).
+- R5API-23: Refused and failed MCP resource reads are now in the audit log; only `uri`, `code`, `http`, `reason` and `requested_id` are stored (#313).
+- R5SEC-24: Audit-log queries clear Plugin Check's UnescapedDBParameter warnings; every caller value is bound (#311).
+
 ## [0.22.0] - 2026-12-16
 
 Minor: the round 10 release after v0.21.0 (#299–#305). It limits outbound

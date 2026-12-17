@@ -18,10 +18,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_REST_Read {
 
 	/**
-	 * Transient prefix for the authenticated-health audit throttle (R5API-22).
-	 * The asc_rl_ prefix is one uninstall.php already sweeps.
+	 * Rate-limiter counter key prefix for the authenticated-health audit
+	 * throttle (R5API-22). Counter rows are asc_rl_*, which the limiter's
+	 * sweep and uninstall.php already remove.
 	 */
-	const HEALTH_AUDIT_PREFIX = 'asc_rl_health_';
+	const HEALTH_AUDIT_KEY = 'health-audit|';
 
 	/**
 	 * Register this group's routes (called by AI_Site_Connector_REST_Controller::register_routes()).
@@ -186,7 +187,7 @@ class AI_Site_Connector_REST_Read {
 
 	/**
 	 * Record health_accessed_authenticated at most once per actor (user id +
-	 * Application Password UUID) per interval, so monitors that poll /health
+	 * Application Password UUID) per interval window, so monitors that poll /health
 	 * do not grow the audit table and webhook queue on every request (R5API-22).
 	 *
 	 * @param WP_User $user Authenticated caller.
@@ -197,9 +198,10 @@ class AI_Site_Connector_REST_Read {
 		$uuid    = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
 
 		/**
-		 * Filter the minimum seconds between health_accessed_authenticated audit
-		 * rows for one actor (user id + Application Password UUID). Return 0 to
-		 * record every authenticated health request.
+		 * Filter the throttle window, in seconds: at most one
+		 * health_accessed_authenticated audit row per actor (user id +
+		 * Application Password UUID) per window. Return 0 to record every
+		 * authenticated health request.
 		 *
 		 * @param int    $interval Seconds. Default one hour.
 		 * @param int    $user_id  Authenticated user ID.
@@ -207,12 +209,10 @@ class AI_Site_Connector_REST_Read {
 		 */
 		$interval = (int) apply_filters( 'ai_site_connector_health_audit_interval', HOUR_IN_SECONDS, $user_id, $uuid );
 
-		if ( $interval > 0 ) {
-			$key = self::HEALTH_AUDIT_PREFIX . md5( $user_id . '|' . $uuid );
-			if ( false !== get_transient( $key ) ) {
-				return false;
-			}
-			set_transient( $key, 1, $interval );
+		// Atomic fixed-window counter, so concurrent polls cannot both pass.
+		if ( $interval > 0 && class_exists( 'AI_Site_Connector_Rate_Limiter' )
+			&& AI_Site_Connector_Rate_Limiter::hit( self::HEALTH_AUDIT_KEY . $user_id . '|' . $uuid, $interval ) > 1 ) {
+			return false;
 		}
 
 		AI_Site_Connector_Audit_Log::record(

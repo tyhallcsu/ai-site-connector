@@ -1,7 +1,7 @@
 <?php
 /**
  * R5API-22: an authenticated /health poll records health_accessed_authenticated
- * at most once per actor (user id + Application Password UUID) per interval.
+ * at most once per actor (user id + Application Password UUID) per window.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -16,28 +16,35 @@ use WP_Mock;
  * @preserveGlobalState disabled
  */
 class RestHealthAuditThrottleTest extends TestCase {
-	/** @var array<string, mixed> In-memory transient store. */
-	private $transients = array();
+	/** @var array<string, int> In-memory object cache (rate-limiter counters). */
+	private $cache = array();
 
-	/** @var array<string, int> Expiry passed to set_transient(), by key. */
+	/** @var array<string, int> Expiry passed to wp_cache_add(), by key. */
 	private $expiries = array();
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-rate-limiter.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/rest/class-rest-read.php';
 		\AI_Site_Connector_Audit_Log::$recorded = array();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 
-		$store    = &$this->transients;
+		// Persistent object cache: the limiter counts with wp_cache_add + wp_cache_incr.
+		$cache    = &$this->cache;
 		$expiries = &$this->expiries;
-		WP_Mock::userFunction( 'get_transient', array( 'return' => static function ( $k ) use ( &$store ) {
-			return array_key_exists( $k, $store ) ? $store[ $k ] : false;
-		} ) );
-		WP_Mock::userFunction( 'set_transient', array( 'return' => static function ( $k, $v, $ttl = 0 ) use ( &$store, &$expiries ) {
-			$store[ $k ]    = $v;
+		WP_Mock::userFunction( 'wp_using_ext_object_cache', array( 'return' => true ) );
+		WP_Mock::userFunction( 'wp_cache_add', array( 'return' => static function ( $k, $v, $group = '', $ttl = 0 ) use ( &$cache, &$expiries ) {
+			if ( array_key_exists( $k, $cache ) ) {
+				return false;
+			}
+			$cache[ $k ]    = (int) $v;
 			$expiries[ $k ] = (int) $ttl;
 			return true;
+		} ) );
+		WP_Mock::userFunction( 'wp_cache_incr', array( 'return' => static function ( $k, $n = 1 ) use ( &$cache ) {
+			$cache[ $k ] += (int) $n;
+			return $cache[ $k ];
 		} ) );
 	}
 
@@ -79,14 +86,13 @@ class RestHealthAuditThrottleTest extends TestCase {
 		}
 		$this->assertSame( 1, $this->health_rows(), 'every authenticated health poll wrote an audit row' );
 
-		$this->assertCount( 1, $this->expiries );
-		$key = (string) array_key_first( $this->expiries );
-		$this->assertStringStartsWith( 'asc_rl_', $key, 'throttle key must use a prefix uninstall.php sweeps' );
-		$this->assertLessThanOrEqual( 172, strlen( $key ) );
-		$this->assertSame( HOUR_IN_SECONDS, $this->expiries[ $key ] );
+		$this->assertCount( 1, $this->cache );
+		$key = (string) array_key_first( $this->cache );
+		$this->assertStringStartsWith( 'asc_rl_', $key, 'throttle counter must use a prefix uninstall.php sweeps' );
+		$this->assertStringEndsWith( '_' . (int) floor( time() / HOUR_IN_SECONDS ), $key, 'counter window is not one hour' );
 
-		// Once the window expires the next poll is audited again.
-		$this->transients = array();
+		// A new window starts a fresh counter: the next poll is audited again.
+		$this->cache = array();
 		$this->assertTrue( \AI_Site_Connector_REST_Read::audit_authenticated_health( $user ) );
 		$this->assertSame( 2, $this->health_rows() );
 	}
@@ -105,7 +111,7 @@ class RestHealthAuditThrottleTest extends TestCase {
 		\AI_Site_Connector_REST_Read::audit_authenticated_health( $this->user( 7 ) );
 
 		$this->assertSame( 4, $this->health_rows() );
-		$this->assertCount( 4, $this->transients );
+		$this->assertCount( 4, $this->cache );
 	}
 
 	public function test_interval_is_filterable_and_zero_disables_the_throttle(): void {
@@ -119,10 +125,10 @@ class RestHealthAuditThrottleTest extends TestCase {
 		\AI_Site_Connector_REST_Read::audit_authenticated_health( $user );
 
 		$this->assertSame( 3, $this->health_rows() );
-		$this->assertSame( array(), $this->transients, 'interval 0 must not store a throttle key' );
+		$this->assertSame( array(), $this->cache, 'interval 0 must not keep a throttle counter' );
 	}
 
-	public function test_custom_interval_sets_the_transient_lifetime(): void {
+	public function test_custom_interval_sets_the_counter_window(): void {
 		WP_Mock::onFilter( 'ai_site_connector_health_audit_interval' )
 			->with( HOUR_IN_SECONDS, 9, '' )
 			->reply( 300 );
@@ -131,6 +137,8 @@ class RestHealthAuditThrottleTest extends TestCase {
 		\AI_Site_Connector_REST_Read::audit_authenticated_health( $this->user( 9 ) );
 
 		$this->assertSame( 1, $this->health_rows() );
-		$this->assertSame( array( 300 ), array_values( $this->expiries ) );
+		$key = (string) array_key_first( $this->cache );
+		$this->assertStringEndsWith( '_' . (int) floor( time() / 300 ), $key );
+		$this->assertSame( array( 600 ), array_values( $this->expiries ) );
 	}
 }

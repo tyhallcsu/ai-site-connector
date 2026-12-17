@@ -153,7 +153,7 @@ Return a structured capability report: WP/PHP versions, plugins, builders, SEO/c
 
 ### purge_cache
 
-Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine. One purge per 30 seconds per site; sooner calls get 429 with Retry-After.
+Purge supported cache layers and return a structured report. Layers (each on by default): object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine; object_global (a full flush of a shared persistent object cache) is off by default. One purge per 30 seconds per site; sooner calls get 429 with Retry-After.
 
 ### upload_media
 

@@ -42,7 +42,7 @@ class AI_Site_Connector_User_Manager {
 				'username' => 'ai-agent',
 				'email'    => '',
 				'role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
-				'display'  => 'AI Agent',
+				'display'  => __( 'AI Agent', 'ai-site-connector' ),
 			)
 		);
 

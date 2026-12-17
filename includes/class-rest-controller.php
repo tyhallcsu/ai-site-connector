@@ -154,11 +154,13 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
-		// No minting or revoking Application Passwords through core's routes
-		// with an AI or restricted credential (R14SEC-01).
+		// No minting or revoking Application Passwords (R14SEC-01), and no
+		// setting a login password, email or roles through /wp/v2/users
+		// (R15SEC-01), with an AI or restricted credential.
 		$check = AI_Site_Connector_Permissions::require_no_app_password_management(
 			(string) $request->get_route(),
-			(string) $request->get_method()
+			(string) $request->get_method(),
+			(array) $request->get_params()
 		);
 		if ( is_wp_error( $check ) ) {
 			return $check;

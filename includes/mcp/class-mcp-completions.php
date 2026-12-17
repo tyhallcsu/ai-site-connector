@@ -186,7 +186,7 @@ class AI_Site_Connector_MCP_Completions {
 			_prime_post_caches( $ids, false, false );
 		}
 		$scopes = self::credential_scopes();
-		$values    = array();
+		$values = array();
 		foreach ( $ids as $id ) {
 			$post = get_post( $id );
 			if ( ! $post || ! in_array( $post->post_type, $types, true ) ) {

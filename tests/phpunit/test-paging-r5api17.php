@@ -145,6 +145,11 @@ class PagingR5API17Test extends TestCase {
 			'keyset-only route: no offset to follow'
 		);
 		$this->assertSame(
+			array( 'limit' => 10, 'offset' => 0, 'total' => 50, 'has_more' => true, 'next_offset' => null ),
+			$p::block_from_result( array( 'items' => array(), 'total' => 50, 'next_offset' => null, 'next_after_id' => 99 ), 10, 0 ),
+			'keyset page: next_offset null but next_after_id set still has more (Codex review)'
+		);
+		$this->assertSame(
 			array( 'limit' => 20, 'offset' => 40, 'total' => 61, 'has_more' => true, 'next_offset' => 60 ),
 			$p::block_from_result( array( 'items' => array(), 'total' => 61, 'page' => 3, 'per_page' => 20, 'has_more' => true, 'next_page' => 4 ), 20, 0 ),
 			'page-number route (WooCommerce products)'

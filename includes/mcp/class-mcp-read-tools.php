@@ -843,7 +843,9 @@ class AI_Site_Connector_MCP_Read_Tools {
 		// and report the total as a lower bound with more to come.
 		$result = self::paged( $items, $readable, $per_page, $page, $offset );
 		$result->pagination['has_more']    = true;
-		$result->pagination['next_offset'] = null === $offset ? $skip + $per_page : $skip + count( $items );
+		// Always a full page on, as next_page: the next call's scan budget
+		// grows with it, so a page with no readable comment cannot loop.
+		$result->pagination['next_offset'] = $skip + $per_page;
 		$result->pagination['total_exact'] = false;
 		if ( null === $offset ) {
 			$result->pagination['total_pages'] = max( $page + 1, (int) $result->pagination['total_pages'] );

@@ -29,7 +29,7 @@ class AI_Site_Connector_Admin_Overview {
 					<tr><th><?php esc_html_e( 'Active theme', 'ai-site-connector' ); ?></th><td><?php $t = wp_get_theme(); echo esc_html( $t ? $t->get( 'Name' ) : '' ); ?></td></tr>
 					<tr><th><?php esc_html_e( 'Multisite?', 'ai-site-connector' ); ?></th><td><?php echo is_multisite() ? esc_html__( 'Yes', 'ai-site-connector' ) : esc_html__( 'No', 'ai-site-connector' ); ?></td></tr>
 				</table>
-			</div>
+			<?php AI_Site_Connector_Onboarding::render_reopen_link(); // R5UX-20: the way back to Get Started. ?></div>
 
 			<div class="asc-card">
 				<h2><?php esc_html_e( 'Connectivity checks', 'ai-site-connector' ); ?></h2>
@@ -130,7 +130,7 @@ class AI_Site_Connector_Admin_Overview {
 				<tr>
 					<th><?php esc_html_e( 'Source', 'ai-site-connector' ); ?></th>
 					<td>
-						<a href="<?php echo esc_url( 'https://github.com/tyhallcsu/ai-site-connector/releases' ); ?>" target="_blank" rel="noopener">github.com/tyhallcsu/ai-site-connector</a>
+						<a href="<?php echo esc_url( 'https://github.com/tyhallcsu/ai-site-connector/releases' ); ?>" target="_blank" rel="noopener noreferrer">github.com/tyhallcsu/ai-site-connector<?php AI_Site_Connector_Admin_Page::render_new_tab_cue(); ?></a>
 						<?php if ( $prerelease ) : ?>
 							<br /><span class="asc-badge asc-warn"><?php esc_html_e( 'Pre-release channel', 'ai-site-connector' ); ?></span>
 						<?php endif; ?>
@@ -176,7 +176,7 @@ class AI_Site_Connector_Admin_Overview {
 						}
 						?>
 						<?php if ( ! empty( $remote['html_url'] ) ) : ?>
-							 — <a href="<?php echo esc_url( $remote['html_url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'release notes', 'ai-site-connector' ); ?></a>
+							 — <a href="<?php echo esc_url( $remote['html_url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'release notes', 'ai-site-connector' ); ?><?php AI_Site_Connector_Admin_Page::render_new_tab_cue(); ?></a>
 						<?php endif; ?>
 					</td>
 				</tr>

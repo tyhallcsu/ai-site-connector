@@ -110,6 +110,9 @@ class AI_Site_Connector_Admin_Wizard {
 		$username      = $kept && '' !== $kept['username'] ? $kept['username'] : $suggested;
 		$display       = $kept ? $kept['display'] : 'AI Agent';
 		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : AI_SITE_CONNECTOR_OPERATOR_ROLE;
+		// The Administrator confirmation row is rendered visible so it works
+		// without JavaScript; assets/admin.js hides it unless Administrator
+		// is selected (R5UX-26).
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
@@ -147,7 +150,7 @@ class AI_Site_Connector_Admin_Wizard {
 							</select>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
 						</td></tr>
-					<tr id="asc-admin-warn-row" class="asc-admin-warn-row" hidden>
+					<tr id="asc-admin-warn-row" class="asc-admin-warn-row">
 						<th><label for="ai_admin_confirm" class="asc-danger-label"><?php esc_html_e( 'Confirm Administrator', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<div class="notice notice-error inline asc-admin-warn-notice"><p><strong><?php esc_html_e( 'DANGER:', 'ai-site-connector' ); ?></strong> <?php esc_html_e( 'Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.', 'ai-site-connector' ); ?></p></div>
@@ -155,7 +158,8 @@ class AI_Site_Connector_Admin_Wizard {
 								/* translators: %s: required confirmation phrase */
 								echo esc_html( sprintf( __( 'To proceed, type the exact phrase below into this field: %s', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ) );
 							?></p>
-							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" />
+							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" aria-describedby="ai_admin_confirm_help" />
+							<p class="description" id="ai_admin_confirm_help"><?php esc_html_e( 'Only needed when the role is Administrator; leave it empty for any other role.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 				</table>
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Create AI user', 'ai-site-connector' ); ?></button></p>

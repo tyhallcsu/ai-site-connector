@@ -208,7 +208,7 @@ class AI_Site_Connector_Admin_Page {
 				<?php if ( current_user_can( 'manage_options' ) ) : ?>
 					<a class="button button-secondary" href="<?php echo esc_url( $blocker['settings_url'] ); ?>"><?php esc_html_e( 'Open Wordfence options', 'ai-site-connector' ); ?></a>
 				<?php endif; ?>
-				<a href="<?php echo esc_url( $blocker['doc_url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Wordfence documentation for this option', 'ai-site-connector' ); ?></a>
+				<a href="<?php echo esc_url( $blocker['doc_url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Wordfence documentation for this option', 'ai-site-connector' ); ?><?php self::render_new_tab_cue(); ?></a>
 			</p>
 		</div>
 		<?php
@@ -864,20 +864,46 @@ class AI_Site_Connector_Admin_Page {
 	 * use this pack (UX-11).
 	 */
 	private static function render_web_connector_note() {
-		printf(
-			wp_kses(
-				/* translators: %s: URL of the connection guide section. */
-				__( 'ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="%s" target="_blank" rel="noopener">Why, and what to use instead</a>.', 'ai-site-connector' ),
-				array(
-					'a' => array(
-						'href'   => true,
-						'target' => true,
-						'rel'    => true,
-					),
-				)
+		echo wp_kses(
+			sprintf(
+				/* translators: 1: URL of the connection guide section, 2: "opens in a new tab" cue inside the link. */
+				__( 'ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="%1$s" target="_blank" rel="noopener noreferrer">Why, and what to use instead%2$s</a>.', 'ai-site-connector' ),
+				esc_url( self::docs_base() . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' ),
+				self::new_tab_cue()
 			),
-			esc_url( self::docs_base() . 'docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors' )
+			array(
+				'a'    => array(
+					'href'   => true,
+					'target' => true,
+					'rel'    => true,
+				),
+				'span' => array(
+					'class'       => true,
+					'aria-hidden' => true,
+				),
+			)
 		);
+	}
+
+	/**
+	 * Cue for a link that opens in a new tab (R5UX-22): visually hidden
+	 * text for screen readers plus a decorative external-link icon. Goes
+	 * inside the link, just before the closing </a>; the link itself
+	 * carries rel="noopener noreferrer".
+	 *
+	 * @return string Escaped HTML.
+	 */
+	public static function new_tab_cue() {
+		return '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'ai-site-connector' ) . '</span>'
+			. '<span class="dashicons dashicons-external asc-external-icon" aria-hidden="true"></span>';
+	}
+
+	/**
+	 * Print {@see new_tab_cue()}.
+	 */
+	public static function render_new_tab_cue() {
+		echo '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'ai-site-connector' ) . '</span>'
+			. '<span class="dashicons dashicons-external asc-external-icon" aria-hidden="true"></span>';
 	}
 
 	/**

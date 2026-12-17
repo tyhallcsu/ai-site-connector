@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T10:17:41+00:00\n"
+"POT-Creation-Date: 2026-12-17T11:44:20+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1367,6 +1367,9 @@ msgstr ""
 msgid "To proceed, type the exact phrase below into this field: %s"
 msgstr ""
 
+msgid "Only needed when the role is Administrator; leave it empty for any other role."
+msgstr ""
+
 msgid "Create AI user"
 msgstr ""
 
@@ -1825,9 +1828,12 @@ msgstr ""
 msgid "Copy %s"
 msgstr ""
 
-#. translators: %s: URL of the connection guide section.
+#. translators: 1: URL of the connection guide section, 2: "opens in a new tab" cue inside the link.
 #, php-format
-msgid "ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href=\"%s\" target=\"_blank\" rel=\"noopener\">Why, and what to use instead</a>."
+msgid "ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href=\"%1$s\" target=\"_blank\" rel=\"noopener noreferrer\">Why, and what to use instead%2$s</a>."
+msgstr ""
+
+msgid "(opens in a new tab)"
 msgstr ""
 
 msgid "Cache purge report"
@@ -2380,6 +2386,15 @@ msgstr ""
 msgid "First-run onboarding marked complete."
 msgstr ""
 
+msgid "Get Started checklist reopened."
+msgstr ""
+
+msgid "Reopen Get Started checklist"
+msgstr ""
+
+msgid "Shows the guided setup steps again, for example to connect another AI client or walk a teammate through setup."
+msgstr ""
+
 msgid "Welcome to AI Site Connector!"
 msgstr ""
 
@@ -2474,7 +2489,7 @@ msgstr ""
 msgid "Mark setup complete"
 msgstr ""
 
-msgid "Hides this welcome flow. You can still revisit all tabs from Tools → AI Site Connector."
+msgid "Hides this welcome flow. You can still revisit all tabs from Tools → AI Site Connector, and reopen this checklist from the Overview tab."
 msgstr ""
 
 msgid "Read content"

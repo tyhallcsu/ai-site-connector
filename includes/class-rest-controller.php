@@ -252,7 +252,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_health',
 					'title'       => 'Plugin health check',
-					'description' => 'Plugin health check: returns role, HTTPS, REST, and App Passwords status.',
+					'description' => 'Plugin health check: plugin version, site and REST URLs, HTTPS, whether the connector is enabled and the call was authenticated. Authenticated callers also get WordPress and PHP versions, multisite flag, Application Passwords availability, active theme, active plugin count and their own user id, login and roles. No arguments. Read-only.',
 				),
 				'cli'              => 'health',
 			),
@@ -299,7 +299,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_site_info',
 					'title'       => 'Site info',
-					'description' => 'Site name, URL, WordPress version, PHP version, active theme.',
+					'description' => 'Site name, URL, language, WordPress and PHP versions, active theme (name, version, parent) and multisite flag; admin_email for administrators only. No arguments. Read-only.',
 				),
 			),
 			array(
@@ -319,7 +319,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_list_plugins',
 					'title'       => 'List plugins',
-					'description' => 'List installed plugins (via the plugin REST endpoint).',
+					'description' => 'Installed plugins: file, name, version, author, description and active flag. No arguments. Read-only; admin only.',
 				),
 			),
 			array(
@@ -339,7 +339,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_list_themes',
 					'title'       => 'List themes',
-					'description' => 'List installed themes (via the plugin REST endpoint).',
+					'description' => 'Installed themes: stylesheet, name, version, parent stylesheet and active flag. No arguments. Read-only; admin only.',
 				),
 			),
 			array(
@@ -366,7 +366,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_PURGE_CACHE,
 				'method'           => 'POST',
 				'route'            => '/cache/purge',
-				'description'      => 'Purge supported cache layers and return a structured report. Layers: object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine. One purge per 30 seconds per site; sooner calls get 429 with Retry-After.',
+				'description'      => 'Purge supported cache layers and return a structured report. Layers (each on by default): object, WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare, SiteGround, WP Super Cache, Breeze, Nginx Helper, Kinsta, WP Engine; object_global (a full flush of a shared persistent object cache) is off by default. One purge per 30 seconds per site; sooner calls get 429 with Retry-After.',
 				'risk_level'       => 'medium',
 				'read_only'        => false,
 				'supports_dry_run' => false,
@@ -392,7 +392,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_purge_cache',
 					'title'       => 'Purge caches',
-					'description' => 'Purge cache layers after edits so changes show up: object cache, WP Rocket, LiteSpeed, W3 Total Cache, Elementor CSS and Cloudflare (when configured). Each layer defaults to true; pass false to skip one. Returns purged, skipped and warnings. One purge per 30 seconds per site; sooner calls get a 429 error with retry_after. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
+					'description' => 'Purge cache layers after edits so changes show up. Layer flags, each default true (pass false to skip one): object (this site\'s object cache scope; a shared persistent cache keeps its entries), rocket (WP Rocket), litespeed, w3tc (W3 Total Cache), elementor (Elementor CSS), cloudflare (when configured), siteground, super_cache (WP Super Cache), breeze, nginx_helper, kinsta, wp_engine. object_global (default false): set true with object=true to flush the whole persistent object cache, affecting every site that shares it. Returns purged, skipped and warnings. One purge per 30 seconds per site; sooner calls get a 429 error with retry_after. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
 				),
 			),
 			array(
@@ -930,7 +930,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_update_content',
 					'title'       => 'Update content (dry run by default)',
-					'description' => 'Safely update one post: title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*, twitter_*, focus_keyword}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff, and a redirect_suggestion (301 source/target, ready for wp_create_redirect) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
+					'description' => 'Safely update one post by post_id (required): title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*, twitter_*, focus_keyword}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff, and a redirect_suggestion (301 source/target, ready for wp_create_redirect) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
 				),
 				'cli'              => 'update-content',
 			),
@@ -954,7 +954,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'         => 'wp_list_content_snapshots',
 					'title'        => 'List rollback snapshots',
-					'description'  => 'List one post\'s rollback snapshots, newest first: snapshot_id, created_gmt, user_id, state (applied, rolled_back, ...) and the fields each update touched. Values are never returned. To undo an update: pick a snapshot_id, call wp_rollback_content (dry run by default) to review, then repeat with dry_run=false. Read-only.',
+					'description'  => 'List one post\'s rollback snapshots (required: post_id), newest first: snapshot_id, created_gmt, user_id, state (applied, rolled_back, ...) and the fields each update touched. Values are never returned. To undo an update: pick a snapshot_id, call wp_rollback_content (dry run by default) to review, then repeat with dry_run=false. Read-only.',
 					'input_schema' => array(
 						'type'       => 'object',
 						'properties' => array(
@@ -988,7 +988,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_rollback_content',
 					'title'       => 'Roll back content update',
-					'description' => 'Roll back an update made with wp_update_content using its snapshot_id. Dry-run by default; refuses with reason=conflict if any of those fields changed since, so later edits are never overwritten.',
+					'description' => 'Roll back an update made with wp_update_content. Required: post_id and the snapshot_id it returned. Dry-run by default (dry_run=true); set dry_run=false to apply. Only the fields that update touched are restored; refuses with reason=conflict if any of them changed since, so later edits are never overwritten.',
 				),
 				'cli'              => 'rollback-content',
 			),
@@ -1027,7 +1027,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'               => array(
 					'name'        => 'wp_trash_content',
 					'title'       => 'Trash or restore content (dry run by default)',
-					'description' => 'Move one post or page to the trash (action=trash, default) or bring it back (action=restore, with the status it had before). DRY-RUN BY DEFAULT: returns what would happen plus warnings (published URL goes 404, child pages). Set dry_run=false to apply; trashing needs the write_content and destructive_operations permissions, restoring needs write_content. Never deletes permanently; refused for the front page, posts page and privacy policy page, and when the site has the trash disabled.',
+					'description' => 'Move one post or page (required: post_id) to the trash (action=trash, default) or bring it back (action=restore, with the status it had before). DRY-RUN BY DEFAULT: returns what would happen plus warnings (published URL goes 404, child pages). Set dry_run=false to apply; trashing needs the write_content and destructive_operations permissions, restoring needs write_content. Never deletes permanently; refused for the front page, posts page and privacy policy page, and when the site has the trash disabled.',
 				),
 				'cli'               => 'trash-content',
 			),

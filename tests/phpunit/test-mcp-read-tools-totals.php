@@ -60,22 +60,27 @@ namespace AISiteConnector\Tests {
 		/**
 		 * 250 readable wp_block posts, served by offset like WP_Query.
 		 */
-		private function mock_synced_patterns( $count ): void {
+		private function mock_synced_patterns( $count, $hidden = 0 ): void {
 			$posts = array();
-			for ( $i = 1; $i <= $count; $i++ ) {
+			for ( $i = 1 - $hidden; $i <= $count; $i++ ) {
 				$posts[] = (object) array(
 					'ID'                => 1000 + $i,
-					'post_author'       => 7,
-					'post_title'        => sprintf( 'Pattern %03d', $i ),
+					'post_author'       => $i < 1 ? 8 : 7,
+					'post_title'        => sprintf( 'Pattern %05d', $i + $hidden ),
 					'post_name'         => sprintf( 'pattern-%03d', $i ),
-					'post_status'       => 'publish',
+					'post_status'       => $i < 1 ? 'draft' : 'publish',
 					'post_content'      => '',
 					'post_modified_gmt' => '2026-01-01 00:00:00',
 				);
 			}
 			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
 			WP_Mock::userFunction( 'get_post_type_object' )->andReturn( (object) array( 'name' => 'wp_block', 'show_in_rest' => true, 'rest_base' => 'blocks', 'rest_namespace' => 'wp/v2' ) );
-			WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+			WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+				static function ( $cap ) {
+					// Another author's drafts (ids up to 1000) stay unreadable.
+					return 'edit_post' !== $cap;
+				}
+			);
 			WP_Mock::userFunction( 'get_post_meta' )->andReturn( '' );
 			WP_Mock::userFunction( 'get_posts' )->andReturnUsing(
 				static function ( $query ) use ( $posts ) {
@@ -113,6 +118,22 @@ namespace AISiteConnector\Tests {
 			$this->assertSame( 1250, $three['items'][49]['id'] );
 			$this->assertFalse( $three['truncated'] );
 			$this->assertNull( $three['next_page'] );
+		}
+
+		public function test_unreadable_posts_past_the_scan_limit_do_not_starve_pages(): void {
+			// 2200 unreadable drafts sort before 250 published patterns.
+			$this->mock_synced_patterns( 250, 2200 );
+			$one   = self::call( 'list_block_parts', array( 'type' => 'wp_block' ) );
+			$three = self::call( 'list_block_parts', array( 'type' => 'wp_block', 'page' => 3 ) );
+			$this->assertCount( 100, $one['items'] );
+			$this->assertSame( 1001, $one['items'][0]['id'] );
+			$this->assertTrue( $one['truncated'] );
+			$this->assertCount( 50, $three['items'] );
+			$this->assertFalse( $three['truncated'] );
+			$this->assertSame( 250, $three['totals'][0]['total'] );
+			foreach ( array_merge( $one['items'], $three['items'] ) as $item ) {
+				$this->assertGreaterThan( 1000, $item['id'], 'an unreadable draft was listed' );
+			}
 		}
 
 		public function test_block_parts_complete_list_is_not_truncated(): void {
@@ -182,6 +203,21 @@ namespace AISiteConnector\Tests {
 			$this->assertCount( 100, $out['navigation'] );
 			$this->assertTrue( $out['navigation_truncated'] );
 			$this->assertSame( 145, $out['navigation_total'] );
+		}
+
+		public function test_short_navigation_list_total_matches_the_list(): void {
+			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+			WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+			WP_Mock::userFunction( 'get_nav_menu_locations' )->andReturn( array() );
+			WP_Mock::userFunction( 'wp_get_nav_menus' )->andReturn( array() );
+			WP_Mock::userFunction( 'get_registered_nav_menus' )->andReturn( array() );
+			WP_Mock::userFunction( 'post_type_exists' )->andReturn( true );
+			// A filter hid most posts: the list, not the global count, is the total.
+			WP_Mock::userFunction( 'get_posts' )->andReturn( array( (object) array( 'ID' => 1, 'post_title' => 'Nav', 'post_status' => 'publish' ) ) );
+			WP_Mock::userFunction( 'wp_count_posts' )->andReturn( (object) array( 'publish' => 140, 'draft' => 5 ) );
+			$out = self::call( 'list_menus', array() );
+			$this->assertFalse( $out['navigation_truncated'] );
+			$this->assertSame( 1, $out['navigation_total'] );
 		}
 
 		public function test_user_post_count_covers_every_rest_post_type(): void {

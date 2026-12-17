@@ -47,8 +47,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 	const PART_SCAN_CHUNK = 200;
 
 	/**
-	 * wp_block posts wp_list_block_parts checks beyond the requested page
-	 * before it stops counting and reports the total as a lower bound.
+	 * wp_block posts wp_list_block_parts reads before it stops counting
+	 * past a full page and reports the total as a lower bound.
 	 */
 	const PART_SCAN_LIMIT = 2000;
 
@@ -335,9 +335,13 @@ class AI_Site_Connector_MCP_Read_Tools {
 			);
 			$nav_more  = count( $posts ) > self::MAX_NAVIGATION;
 			$posts     = array_slice( $posts, 0, self::MAX_NAVIGATION );
-			$counts    = wp_count_posts( 'wp_navigation' );
-			$counted   = (int) ( isset( $counts->publish ) ? $counts->publish : 0 ) + (int) ( isset( $counts->draft ) ? $counts->draft : 0 );
-			$nav_total = max( $counted, count( $posts ) + ( $nav_more ? 1 : 0 ) );
+			$nav_total = count( $posts );
+			if ( $nav_more ) {
+				// Only a capped list needs the unfiltered count; at least one more.
+				$counts    = wp_count_posts( 'wp_navigation' );
+				$counted   = (int) ( isset( $counts->publish ) ? $counts->publish : 0 ) + (int) ( isset( $counts->draft ) ? $counts->draft : 0 );
+				$nav_total = max( $counted, self::MAX_NAVIGATION + 1 );
+			}
 			foreach ( $posts as $post ) {
 				$navigation[] = array(
 					'id'     => (int) $post->ID,
@@ -1130,10 +1134,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 
 	/**
 	 * One page of readable synced patterns. R5API-18: the posts are read in
-	 * chunks and every readable one is counted, so a capped page reports
-	 * its total and truncated; past PART_SCAN_LIMIT unchecked posts the
-	 * count stops and the total is a lower bound (total_exact false), as
-	 * wp_list_comments does. Unreadable posts are never counted.
+	 * chunks until the page is full, so unreadable posts never starve a
+	 * page, and every readable one is counted. Once the page is full and
+	 * more than PART_SCAN_LIMIT posts were read, the count stops and the
+	 * total is a lower bound (total_exact false). Unreadable posts are
+	 * never counted.
 	 *
 	 * @param string $search  Lowercase search, or ''.
 	 * @param bool   $content Include markup.
@@ -1157,12 +1162,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 		}
 		$skip     = ( max( 1, (int) $page ) - 1 ) * self::MAX_PARTS_PER_TYPE;
 		$wanted   = $skip + self::MAX_PARTS_PER_TYPE;
-		$budget   = $wanted + self::PART_SCAN_LIMIT;
 		$rows     = array();
 		$readable = 0;
 		$scanned  = 0;
 		$done     = false;
-		while ( $scanned < $budget ) {
+		while ( true ) {
 			$chunk = (array) get_posts( array_merge( $query, array( 'offset' => $scanned ) ) );
 			foreach ( $chunk as $post ) {
 				++$scanned;

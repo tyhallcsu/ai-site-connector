@@ -225,6 +225,12 @@ asc_it(
 				asc_assert( false === strpos( $html, 'TEST_FAKE_SECRET' ), 'stored secret rendered into HTML' );
 				asc_assert( 1 === preg_match( '/<input type="password" id="webhook_secret" name="webhook_secret"[^>]*value=""/', $html ), 'secret input is not an empty password field' );
 				asc_assert( false !== strpos( $html, 'name="webhook_secret_clear"' ), 'no remove-secret checkbox' );
+				// R5SEC-13: the 16-byte fixture secret is flagged weak; Generate secret is offered.
+				asc_assert( false !== strpos( $html, 'asc-webhook-weak-secret' ), 'short stored secret shows no warning' );
+				asc_assert( false !== strpos( $html, 'data-asc-generate-secret="webhook_secret"' ), 'no Generate secret button' );
+				update_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION, str_repeat( 'x', 32 ), false );
+				asc_assert( false === strpos( asc_it_render_admin_tab( 'audit' ), 'asc-webhook-weak-secret' ), '32-byte secret flagged weak' );
+				update_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION, 'TEST_FAKE_SECRET', false );
 
 				// Blank submit keeps, explicit clear removes.
 				AI_Site_Connector_Audit_Webhook::apply_posted_secret( '', false );
@@ -369,7 +375,7 @@ asc_it(
 					'webhook_format' => 'generic',
 					'webhook_events' => array( 'webhook_it_event' ),
 				);
-				$secret = 'TEST_FAKE_%41b<c>d  e\\f"g\'h';
+				$secret = 'TEST_FAKE_%41b<c>d  e\\f"g\'h' . str_repeat( 'x', 32 );
 				$flash  = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => $secret ) );
 				asc_assert_same( 'success', $flash['type'], 'save flash' );
 				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'stored secret was altered' );
@@ -377,6 +383,11 @@ asc_it(
 				$flash = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => "TEST_FAKE\nline" ) );
 				asc_assert_same( 'error', $flash['type'], 'control characters accepted' );
 				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'rejected save changed the secret' );
+
+				// R5SEC-13: a secret shorter than 32 bytes is refused and the old one kept.
+				$flash = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => 'TEST_FAKE_SHORT' ) );
+				asc_assert_same( 'error', $flash['type'], 'short secret accepted' );
+				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'rejected short secret changed the stored one' );
 			}
 		);
 	}

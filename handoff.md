@@ -1,6 +1,42 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 11 started (2026-12-16 20:05 MST)
+
+- **Release in force:** v0.22.0 is the current release. Round 11 is running.
+- **Lanes (7) and items (11 starred):**
+  - asc11-mcpread (opus): R5API-18, R5API-20.
+  - asc11-jsonrpc (opus): R5API-23, R5API-28, R5API-21.
+  - asc11-integrations (opus): R5API-27.
+  - asc11-health (opus): R5API-22.
+  - asc11-websecret (opus): R5SEC-13.
+  - asc11-plugincheck (opus): R5SEC-24.
+  - asc11-adminflash (opus): R5UX-08, R5UX-12.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 are DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.23.0 (R11-REL).
+
+## Round 10 done, v0.22.0 released (2026-12-16 20:05 MST)
+
+- **Release:** #306 merged as 59f2a36; tag v0.22.0; release-zip run 49964136221 succeeded (verification job rerun once after a GitHub API rate limit). ai-site-connector-v0.22.0.zip is 584,620 B and the wporg ZIP is 501,434 B; `shasum -a 256 -c` OK for both; version 0.22.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK for both (SLSA provenance v1).
+- **Round 10 PRs (#298-#306), main green after each merge:**
+  - #298 round 10 started (docs) (5910f05).
+  - #299 R5SEC-19: tools.listChanged fingerprint covers credential scope, expiry and IP edits (28d2755).
+  - #300 R5SEC-08: block outline route post-type allowlist and core scope parity (eaabc67). One fix lane repaired an integration fixture that assumed the test user could edit a customize_changeset.
+  - #301 R5SEC-21, R5SEC-22: network sites list hides deleted/spam/archived sites from plain members; multisite tests that a cross-site credential obeys the target site's switches (bfcf149).
+  - #302 R5SEC-11, R5SEC-12: webhook URL port policy; v2-only webhook signature (7a225e6).
+  - #303 R5API-19: WooCommerce product totals count only readable rows (6a0b2a9).
+  - #304 R5UX-07, R5UX-14, R5UX-15: prune failure message, API Explorer announcements/disable/timeout, Docs tab entries (566687d).
+  - #305 R5API-11: WP-CLI parity for round-3 tools and MCP read tools (4bf058a).
+  - #306 chore(release): 0.22.0.
+- **Infra note:** lane worktrees and test temp dirs now live on an APFS image on the external SSD (/Volumes/asc-work) because the internal disk is nearly full.
+- **Decisions (Tyler, 2026-12-16), DECIDED, do not re-ask:**
+  - Q3 Distribution: stay GitHub-distributed for now; DIST (WordPress.org) items stay unstarred until he decides.
+  - Q4 /refresh-client-context: none for this public repo; client trails belong in private client repos.
+  - Q6 Worker-account emails on the closed PR #178 branch commits: leave as is (main is clean; purging PR refs needs GitHub support).
+  - Q9 OPS-01/OPS-02: use GitHub artifact attestations (shipped since v0.20.0); Tyler claims the WordPress.org slug himself when ready to submit.
+- **Next:** round 11 (see the block above). All remaining proposed items are on the roadmap.
+
 ## Round 10 started (2026-12-16 18:25 MST)
 
 - **Release in force:** v0.21.0 is the current release. Round 10 is running.

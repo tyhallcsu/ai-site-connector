@@ -1,0 +1,143 @@
+<?php
+/**
+ * R5API-19: WooCommerce product listings apply the per-row read rule in the
+ * query (a posts_where clause on the marked WP_Query), so total,
+ * total_pages and has_more count only products the caller can read.
+ *
+ * Runs in separate processes: mocking wc_get_products() defines it, which
+ * would make WooCommerce look active to every later test.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class IntegrationsProductScopeTest extends TestCase {
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-integrations.php';
+	}
+
+	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		\Patchwork\restoreAll();
+		WP_Mock::tearDown();
+	}
+
+	/**
+	 * Run products() as a caller holding $caps; returns the wc_get_products() args.
+	 */
+	private static function product_query_for( array $caps, array $args ) {
+		$seen = null;
+		WP_Mock::userFunction( 'get_post_type_object' )->andReturn( null );
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			function ( $cap ) use ( $caps ) {
+				return in_array( $cap, $caps, true );
+			}
+		);
+		$removed = array();
+		WP_Mock::userFunction( 'remove_filter' )->andReturnUsing(
+			function ( $hook ) use ( &$removed ) {
+				$removed[] = $hook;
+				return true;
+			}
+		);
+		WP_Mock::userFunction( 'wc_get_products' )->andReturnUsing(
+			function ( $query ) use ( &$seen ) {
+				$seen = $query;
+				return (object) array(
+					'products'      => array(),
+					'total'         => 0,
+					'max_num_pages' => 0,
+				);
+			}
+		);
+		$res = \AI_Site_Connector_Integrations::products( $args );
+		self::assertIsArray( $res );
+		self::assertFalse( $res['has_more'] );
+		self::assertSame( isset( $seen[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ] ) ? array( 'posts_where' ) : array(), $removed, 'the scope filter never outlives the call' );
+		return $seen;
+	}
+
+	public function test_products_scope_unreadable_rows_in_the_query_so_totals_match(): void {
+		$query = self::product_query_for( array( 'edit_products' ), array( 'status' => 'any' ) );
+		$this->assertSame(
+			array(
+				'user'   => 7,
+				'others' => array( 'publish' ),
+			),
+			$query[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ],
+			'a caller who cannot edit others\' products only counts published rows and their own'
+		);
+
+		$GLOBALS['wpdb'] = new FakeProductWpdb();
+		$marked          = new FakeProductQuery( $query[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ] );
+		$this->assertSame(
+			" AND 1=1 AND ( wp_posts.post_status IN ( 'publish' ) OR wp_posts.post_author = 7 )",
+			\AI_Site_Connector_Integrations::scope_product_where( ' AND 1=1', $marked )
+		);
+		$this->assertSame( ' AND 1=1', \AI_Site_Connector_Integrations::scope_product_where( ' AND 1=1', new FakeProductQuery( null ) ), 'unmarked queries are untouched' );
+		unset( $GLOBALS['wpdb'] );
+	}
+
+	public function test_products_scope_lets_editors_see_others_drafts_but_not_private_rows(): void {
+		$query = self::product_query_for( array( 'edit_products', 'edit_others_products' ), array( 'status' => 'any' ) );
+		$this->assertSame( array( 'publish', 'draft', 'pending', 'future' ), $query[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ]['others'] );
+	}
+
+	public function test_products_scope_limits_a_draft_listing_to_own_rows(): void {
+		$query = self::product_query_for( array( 'edit_products' ), array( 'status' => 'draft' ) );
+		$this->assertSame( array(), $query[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ]['others'], 'own drafts only' );
+		$GLOBALS['wpdb'] = new FakeProductWpdb();
+		$this->assertSame(
+			' AND wp_posts.post_author = 7',
+			\AI_Site_Connector_Integrations::scope_product_where( '', new FakeProductQuery( $query[ \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR ] ) )
+		);
+		unset( $GLOBALS['wpdb'] );
+	}
+
+	public function test_products_query_is_unscoped_for_published_listings(): void {
+		$query = self::product_query_for( array(), array() );
+		$this->assertArrayNotHasKey( \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR, $query );
+	}
+
+	public function test_products_query_is_unscoped_for_shop_managers(): void {
+		$query = self::product_query_for( array( 'edit_products', 'edit_others_products', 'read_private_products' ), array( 'status' => 'any' ) );
+		$this->assertArrayNotHasKey( \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR, $query );
+	}
+}
+
+/**
+ * WP_Query stand-in carrying the product read-scope var.
+ */
+class FakeProductQuery {
+	private $scope;
+	public function __construct( $scope ) { $this->scope = $scope; }
+	public function get( $key ) { return \AI_Site_Connector_Integrations::PRODUCT_SCOPE_VAR === $key ? $this->scope : ''; }
+}
+
+/**
+ * Minimal wpdb for prepare().
+ */
+class FakeProductWpdb {
+	public $posts = 'wp_posts';
+	public function prepare( $sql, ...$args ) {
+		$args = ( 1 === count( $args ) && is_array( $args[0] ) ) ? $args[0] : $args;
+		$args = array_map(
+			function ( $a ) {
+				return is_int( $a ) ? $a : "'" . addslashes( (string) $a ) . "'";
+			},
+			$args
+		);
+		return vsprintf( $sql, $args );
+	}
+}

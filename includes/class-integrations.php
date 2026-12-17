@@ -19,6 +19,7 @@ class AI_Site_Connector_Integrations {
 	const PRODUCT_MAX_LIMIT     = 100;
 	const PRODUCT_DEFAULT_LIMIT = 20;
 	const PRODUCT_STATUSES      = array( 'publish', 'draft', 'pending', 'private', 'any' );
+	const PRODUCT_SCOPE_VAR     = 'ai_site_connector_product_scope'; // WP_Query var marking the scoped product query.
 	const MAX_STRING            = 20000; // Longer field values are truncated.
 	const MAX_FIELDS            = 200;
 	/** Keys dropped from any value (ACF user fields can return whole user rows). */
@@ -195,7 +196,13 @@ class AI_Site_Connector_Integrations {
 	/**
 	 * WooCommerce products, ordered by ID.
 	 *
-	 * @param array $args { limit, page, status, search, sku, category, include, after_id, include_description }.
+	 * Unpublished products are listed only where the caller may read them
+	 * (own rows; others' drafts with edit_others_products; others' private
+	 * rows with read_private_products). That rule is applied in the query,
+	 * not after it, so total, total_pages and has_more count only rows the
+	 * caller can page through (R5API-19, as R5API-01 did for /posts).
+	 *
+	 * @param array $args { limit, page, status, search, sku, category, include, include_description }.
 	 * @return array|WP_Error
 	 */
 	public static function products( array $args ) {
@@ -233,7 +240,18 @@ class AI_Site_Connector_Integrations {
 		if ( ! empty( $args['include'] ) ) {
 			$query['include'] = array_values( array_filter( array_map( 'absint', explode( ',', (string) $args['include'] ) ) ) );
 		}
-		$found = wc_get_products( $query );
+		$scope = self::product_read_scope( (array) $query['status'] );
+		if ( $scope ) {
+			$query[ self::PRODUCT_SCOPE_VAR ] = $scope;
+			add_filter( 'posts_where', array( __CLASS__, 'scope_product_where' ), 10, 2 );
+		}
+		try {
+			$found = wc_get_products( $query );
+		} finally {
+			if ( $scope ) {
+				remove_filter( 'posts_where', array( __CLASS__, 'scope_product_where' ), 10 );
+			}
+		}
 		$list  = is_object( $found ) && isset( $found->products ) ? (array) $found->products : ( is_array( $found ) ? $found : array() );
 		$total = is_object( $found ) && isset( $found->total ) ? (int) $found->total : count( $list );
 		$pages = is_object( $found ) && isset( $found->max_num_pages ) ? (int) $found->max_num_pages : 1;
@@ -243,6 +261,7 @@ class AI_Site_Connector_Integrations {
 				continue;
 			}
 			$id = (int) $product->get_id();
+			// Belt and braces: map_meta_cap filters may deny more than the query does.
 			if ( 'publish' !== $product->get_status() && ! current_user_can( 'read_post', $id ) ) {
 				continue;
 			}
@@ -257,6 +276,64 @@ class AI_Site_Connector_Integrations {
 			'has_more'    => $page < $pages,
 			'next_page'   => $page < $pages ? $page + 1 : null,
 		);
+	}
+
+	/**
+	 * Which product rows the current caller may read, for the query.
+	 *
+	 * @param string[] $statuses Statuses being listed.
+	 * @return array|null Null when every listed row is readable; otherwise
+	 *                    { user: int, others: string[] } where others are the
+	 *                    statuses readable on other authors' products.
+	 */
+	public static function product_read_scope( array $statuses ) {
+		$unpublished = array_values( array_diff( $statuses, array( 'publish' ) ) );
+		if ( ! $unpublished ) {
+			return null;
+		}
+		$obj          = function_exists( 'get_post_type_object' ) ? get_post_type_object( 'product' ) : null;
+		$edit_others  = $obj && isset( $obj->cap->edit_others_posts ) ? (string) $obj->cap->edit_others_posts : 'edit_others_products';
+		$read_private = $obj && isset( $obj->cap->read_private_posts ) ? (string) $obj->cap->read_private_posts : 'read_private_products';
+		$others       = in_array( 'publish', $statuses, true ) ? array( 'publish' ) : array();
+		foreach ( $unpublished as $status ) {
+			if ( current_user_can( 'private' === $status ? $read_private : $edit_others ) ) {
+				$others[] = $status;
+			}
+		}
+		if ( count( $others ) === count( $statuses ) ) {
+			return null;
+		}
+		return array(
+			'user'   => (int) get_current_user_id(),
+			'others' => $others,
+		);
+	}
+
+	/**
+	 * posts_where filter: restrict the marked product query to rows the
+	 * caller may read (see product_read_scope()). Other queries are untouched.
+	 *
+	 * @param string $where SQL WHERE clause.
+	 * @param object $query WP_Query.
+	 * @return string
+	 */
+	public static function scope_product_where( $where, $query = null ) {
+		if ( ! is_object( $query ) || ! method_exists( $query, 'get' ) ) {
+			return $where;
+		}
+		$scope = $query->get( self::PRODUCT_SCOPE_VAR );
+		if ( ! is_array( $scope ) || ! isset( $scope['user'], $scope['others'] ) || ! is_array( $scope['others'] ) ) {
+			return $where;
+		}
+		global $wpdb;
+		$own = $wpdb->prepare( "{$wpdb->posts}.post_author = %d", (int) $scope['user'] ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name only.
+		if ( ! $scope['others'] ) {
+			return $where . ' AND ' . $own;
+		}
+		$in = implode( ', ', array_fill( 0, count( $scope['others'] ), '%s' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table name and generated placeholders only.
+		$others = $wpdb->prepare( "{$wpdb->posts}.post_status IN ( {$in} )", array_map( 'strval', $scope['others'] ) );
+		return $where . ' AND ( ' . $others . ' OR ' . $own . ' )';
 	}
 
 	/**

@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 15 running (v0.26.0 current)",
-  "updated": "2026-12-17 12:16 MST",
-  "state": "Round 15 running: audit of v0.26.0 done (17 findings, one P1 security fix R15SEC-01), 9 opus fix lanes running for 19 starred items (17 findings + R15-01, R15-02). R15-03 stays proposed (external tool, not this repo). Release v0.27.0 (R15-REL) queued. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 15 done and v0.27.0 released",
+  "updated": "2026-12-17 14:57 MST",
+  "state": "Round 15 done, v0.27.0 released (#358, tag v0.27.0 on 082157a). All 19 starred round 15 items merged (#349-#357), main CI green after each. No lanes running. Next: round 16 audit. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -518,64 +518,64 @@
       "id": "asc15-sec",
       "what": "Round 15: R15SEC-01 (P1). Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #356 merged"
     },
     {
       "id": "asc15-mcp",
       "what": "Round 15: R15API-01, R15API-03, R15API-04. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #355 merged"
     },
     {
       "id": "asc15-cli",
       "what": "Round 15: R15API-02. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #349 merged"
     },
     {
       "id": "asc15-creds",
       "what": "Round 15: R15UX-01, R15UX-07. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #352 merged"
     },
     {
       "id": "asc15-export",
       "what": "Round 15: R15UX-02, R15UX-05. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #354 merged"
     },
     {
       "id": "asc15-wizard",
       "what": "Round 15: R15UX-03, R15UX-06, R15UX-08. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #351 merged"
     },
     {
       "id": "asc15-explorer",
       "what": "Round 15: R15UX-04. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #350 merged"
     },
     {
       "id": "asc15-ci",
       "what": "Round 15: R15QA-01..04. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #357 merged"
     },
     {
       "id": "asc15-auditlog",
       "what": "Round 15: R15-01, R15-02. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #353 merged"
     }
   ],
   "questions": [
@@ -6881,7 +6881,7 @@
       "value": 3,
       "evidence": "PR #344 body",
       "why": "",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "star": true,
       "rank": 125,
@@ -6897,7 +6897,7 @@
       "value": 2,
       "evidence": "review of PR #342",
       "why": "",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "star": true,
       "rank": 126,
@@ -6927,7 +6927,7 @@
       "evidence": "This extends R14SEC-01 (progress.json:6470), which is fixed only for Application Password routes. includes/class-rest-controller.php:131-167 (maybe_enforce_app_password_extras) runs three checks on core routes: require_route_scope, require_core_switches and require_no_app_password_management. The last one matches only '#^/wp/v2/users/[^/]+/application-passwords#i' (includes/class-permissions.php:560-566). check_core_switches (class-permissions.php:491-531) blocks core writes only while the kill switch or read-only mode is on. Nothing in includes/ guards writes to /wp/v2/users/me or /wp/v2/users/<id>; `rg 'wp/v2/users'` finds only read-tool and diagnostics references. A user may always edit their own account (core map_meta_cap), and core's users update route takes 'password' and 'email' with no current-password check. That last point comes from core behaviour; I did not re-check it against core source here. So three kinds of credential can POST /wp/v2/users/me {\"password\":\"...\"} or {\"email\":\"attacker@...\"}: an unscoped credential that has only an expiry, IP allowlist or site allowlist, an unscoped AI credential, or one scoped to '/*'. The attacker can then sign in to wp-admin, or reset the password by email, and mint new passwords from the profile screen. That is exactly the 'credential outlives its own revocation and expiry' escape R14SEC-01 and SEC-08 (class-rest-connection.php:153-176) set out to close. An AI credential on an admin user can do the same to other accounts through /wp/v2/users/<id>.",
       "why": "A leaked, time-boxed or IP-pinned AI credential becomes a permanent account takeover: it sets a new login password or email that no expiry, allowlist or revocation of the original password can undo.",
       "fix": "Extend the R14SEC-01 guard (is_app_password_management_request / check_app_password_management) so it also refuses non-read requests to /wp/v2/users/(me|<id>) whose body sets password or email (or roles), for AI credentials and passwords with extras. Keep the ai_site_connector_block_app_password_management filter as the override, and add tests for /users/me, a numeric ID and mixed-case routes.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 108,
       "star": true,
@@ -6944,7 +6944,7 @@
       "evidence": "includes/class-mcp-server.php:1083-1101: the wp_update_post inputSchema allows every non-internal status, 'future' included (post_status_enum(false) at :1135-1144), but has no date or date_gmt argument. The dispatcher at :1961-1974 forwards only title/content/status to core POST /wp/v2/<type>/<id>. When a draft gets status 'future', core's wp_update_post resets its floating date to now, and wp_insert_post turns 'future' with a date less than a minute ahead into 'publish'. wp_create_post guards exactly this case (API-30) with is_future_date() in create_post_body() at :2037-2039, and the CLI update-content says 'future needs --date-gmt' (class-wp-cli.php:1465). The legacy update proxy has neither guard.",
       "why": "An agent that 'schedules' a draft through wp_update_post publishes it live at once, with no snapshot or rollback, because this tool is the legacy no-rollback path.",
       "fix": "In the wp_update_post branch, refuse status=future unless the post already has a future date, or add a date argument checked with is_future_date() as create_post_body() does. Add a unit test.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 109,
       "star": true,
@@ -6961,7 +6961,7 @@
       "evidence": "Every write command computes dry_run as empty( $assoc['apply'] ): class-wp-cli.php:1541 (update-content), :1589 (redirect-create), :1626 (redirect-delete), :1699 (update-media), :1732 (rollback-content), :1769 (trash-content), :1839 (search-replace), and cli/trait-cli-tool-commands.php:68 (batch-update-content), :129 (edit-block). WP-CLI passes --apply=false as the string 'false' and --apply=no as 'no'. Both are non-empty, so each command writes (trash-content can also permanently delete). The plugin's own flag_params() at trait-cli-tool-commands.php:735 treats '0', 'false', 'no' and '' as false, so the two conventions disagree inside the same CLI.",
       "why": "A script that passes --apply=$APPLY with APPLY=false, the natural way to keep a run dry, makes live content, redirect, media or trash changes instead of a dry run.",
       "fix": "Add one helper, e.g. self::flag_true($assoc, 'apply'), that returns false for false/'0'/'false'/'no'/'' (or use WP_CLI\\Utils\\get_flag_value plus that normalisation), use it at all nine call sites, and test --apply=false.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 110,
       "star": true,
@@ -6978,7 +6978,7 @@
       "evidence": "includes/class-mcp-server.php:922 sets destructive only for risk_level 'high' or 'destructive', yet the comment at :872-875 says anything that can overwrite existing content is destructive. Two catalog write tools have risk_level 'medium' and so advertise destructiveHint:false: wp_update_media_metadata (class-rest-controller.php:481-529) overwrites alt/title/caption/description, and an empty alt_text deletes it; wp_upload_media / wp_upload_media_inline (:407-479) with set_featured_image or seo_social_image replace the post's existing thumbnail (class-media.php:320 set_post_thumbnail) and its SEO social image (:326-331).",
       "why": "In MCP 2025-06-18 clients read destructiveHint=false on a non-read-only tool as 'additive only', so they may auto-approve calls that overwrite existing alt text or a post's featured and social images.",
       "fix": "Add an explicit 'destructive' flag to catalog entries (or derive it from mcp.destructive) and set it true for update_media_metadata, upload_media and upload_media_inline, instead of inferring it from risk_level alone.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 111,
       "star": true,
@@ -6995,7 +6995,7 @@
       "evidence": "includes/class-mcp-server.php:464 rejects only an empty method. For {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":[\"x\"]} or {\"method\":{}}-like non-empty arrays, :476 runs (string) $msg['method'], which raises an 'Array to string conversion' warning, and :548 answers -32601 'Method not found: Array'. A numeric method (e.g. 5) also gets -32601. The batch path already requires is_string(method) at :416, but only for the listChanged pre-scan, not for the reply.",
       "why": "JSON-RPC 2.0 requires method to be a string and a malformed request to get -32600, and with WP_DEBUG_DISPLAY on, the warning text is printed ahead of the JSON body and breaks it.",
       "fix": "In handle_message(), return JSONRPC_INVALID_REQ when isset($msg['method']) && ! is_string($msg['method']), before the cast at :476.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 112,
       "star": true,
@@ -7012,7 +7012,7 @@
       "evidence": "includes/admin/class-admin-app-passwords.php:853-855: when require_https() is false it renders <p class=\"notice notice-warning\">'HTTPS is recommended…' and still renders the whole Generate form with an enabled submit button. But includes/class-application-passwords.php:113-115 create_for_user() returns WP_Error https_required ('Refusing to create an Application Password over plain HTTP') in exactly that state. Overview (class-admin-overview.php:37) and Connection Test (class-admin-connection.php:204) also label plain HTTP only 'not recommended'.",
       "why": "An admin on HTTP fills in user, scopes, IPs and expiry, then hits a hard refusal the page described as optional. Nothing on Overview or Connection Test says HTTP blocks minting.",
       "fix": "When require_https() is false, show an error notice that says generation is blocked and how to fix it (HTTPS, or AI_SITE_CONNECTOR_ALLOW_HTTP for local dev), and disable the Generate button, like the app-passwords blocker. Reword the 'not recommended' badges.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 113,
       "star": true,
@@ -7029,7 +7029,7 @@
       "evidence": "includes/admin/class-admin-export.php:111-135: when media_manifest_all() stops at its time or size limit ($partial), the only signal is the X-ASC-Export-Partial response header (:131) and a complete:false field inside the JSON. The page never shows a notice, and the Export tab copy (:22-45) never mentions the limit. QAL-04's stated defect was 'partial … with no warning in the success flash'. The header also carries a translated string, so it can hold non-ASCII bytes.",
       "why": "On large libraries admins save a truncated manifest believing it is complete. Browsers never show response headers.",
       "fix": "Store a flash before streaming so the next Export tab load shows partial_export_message(), and add a line to the Export tab about the limit and after_id; keep the header ASCII.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 114,
       "star": true,
@@ -7046,7 +7046,7 @@
       "evidence": "includes/class-user-manager.php:60-68 refuses with username_exists. includes/admin/class-admin-wizard.php:69-71 keeps that input, :104 puts the kept (taken) username back in the field, and :127 always prints 'The suggested name is not taken yet.' The field also gets no aria-invalid.",
       "why": "Right after the 'already exists' error, the field help says the opposite, so admins resubmit the same name.",
       "fix": "Show the 'not taken' sentence only when the field holds the fresh suggestion; on a kept value, describe the error and set aria-invalid.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 115,
       "star": true,
@@ -7063,7 +7063,7 @@
       "evidence": "includes/admin/class-admin-api.php:55-63 renders the path-param inputs, method select and Try it button (type=button, no form). :70-79 render the query and body fields unconditionally. Only assets/admin.js:432-435 makes them work. Other JS-only controls follow the hidden-until-JS pattern: perm bulk bar class-admin-permissions.php:47 plus admin.js:443-447, generate-secret class-admin-audit.php:405 plus admin.js:212-217.",
       "why": "Without JS (or when the script is blocked), keyboard and screen-reader users reach a column of controls that silently do nothing.",
       "fix": "Render the Try it controls, query and body fields hidden (or in a data-asc-js-only wrapper) and un-hide them in admin.js, with a <noscript> note.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 116,
       "star": true,
@@ -7080,7 +7080,7 @@
       "evidence": "includes/admin/class-admin-export.php:29-42: three radio inputs name=export_kind sit in a bare <p> with <br> separators. There is no fieldset or legend and no group label, unlike the scope and webhook groups (class-admin-app-passwords.php:906-907, class-admin-audit.php:451-452).",
       "why": "Screen readers announce three options with no question (WCAG 1.3.1).",
       "fix": "Wrap the radios in <fieldset><legend>Export type</legend>…</fieldset>.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 117,
       "star": true,
@@ -7097,7 +7097,7 @@
       "evidence": "includes/admin/class-admin-wizard.php:30 ('AI Agent' fallback) and :108 (prefilled Display name value), plus includes/class-user-manager.php:45 default. None goes through __().",
       "why": "Localized sites get an English prefilled field and an English display name on the created user.",
       "fix": "Use __( 'AI Agent', 'ai-site-connector' ) in all three places.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 118,
       "star": true,
@@ -7114,7 +7114,7 @@
       "evidence": "includes/admin/class-admin-overview.php:56 renders on the Overview tab. Revoke forms exist only in includes/admin/class-admin-app-passwords.php:1056-1061 (Credentials tab). The four steps at :52-57 are plain text, not links.",
       "why": "Wrong location in setup copy sends users hunting for a control that isn't there.",
       "fix": "Say 'on the Credentials tab' and link each step to its tab with Admin_Page::tab_url().",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 119,
       "star": true,
@@ -7131,7 +7131,7 @@
       "evidence": "assets/admin.css:30: .asc-step-warn .asc-onboarding-marker is color #b26200 on #fcf0f1 at the default 13px bold, about 4.06:1, below the 4.5:1 AA bar. The marker '!' is rendered at includes/class-onboarding.php:336-338,353. The done and todo markers (:28-29) pass.",
       "why": "The only visual cue for 'done with a warning' (the plain-HTTP local-dev state) is below AA contrast.",
       "fix": "Darken the text (e.g. #8a4b00) or use the asc-warn badge colours.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 120,
       "star": true,
@@ -7148,7 +7148,7 @@
       "evidence": "tests/phpunit/phpunit.xml:2-12 converts errors, warnings and notices but not deprecations. convertDeprecationsToExceptions is not set (PHPUnit 9.6 defaults it to false) and there is no <ini name=\"error_reporting\">. .github/workflows/ci.yml:157-163 sets up PHP with only memory_limit, so setup-php's production php.ini applies: error_reporting excludes E_DEPRECATED and display_errors is Off. Deprecations raised by plugin code during the PHP 8.4/8.5 PHPUnit rows (ci.yml:153) are dropped silently, and the '^OK (' check at ci.yml:181 still passes. Earlier items COMPAT-01/QA-0x added the 8.4 rows so that 8.4 deprecations would be caught; this leaves that goal unmet.",
       "why": "Your highest-coverage suite runs on PHP 8.4/8.5 but cannot fail on a new deprecation in plugin code, so these show up later on user sites in debug.log or, with display_errors on, in REST/JSON output.",
       "fix": "Set convertDeprecationsToExceptions=\"true\" and add <php><ini name=\"error_reporting\" value=\"-1\"/></php> in phpunit.xml. If vendor code (Patchwork/WP_Mock) is noisy on 8.5, ignore deprecations from vendor/ only.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 121,
       "star": true,
@@ -7165,7 +7165,7 @@
       "evidence": "tests/integration/test-usage-counters.php:91 and tests/integration/test-error-codes.php:33 call setAccessible(true) without a guard. This is deprecated in PHP 8.5; every other call in tests/ is wrapped in 'if ( PHP_VERSION_ID < 80100 )', e.g. tests/integration/test-updater.php:273. The suite runs under WP_DEBUG (tests/runtime-smoke.sh:150, run at :699) on the PHP 8.5 rows (ci.yml:567-568; compat rows 7.1/8.5 and 7.2/8.5 at ci.yml:813-816). asc_it_run() (tests/integration/bootstrap.php:261-289) counts only thrown Throwables, so the deprecation prints and CI stays green. A deprecation or warning from plugin code would pass the same way.",
       "why": "The live-WordPress runs on PHP 8.5 report success while emitting deprecations, so plugin regressions of the same kind go unnoticed.",
       "fix": "Add the PHP_VERSION_ID guard to both calls. In asc_it_run(), install an error handler that records E_DEPRECATED/E_USER_DEPRECATED/E_WARNING raised from plugin or test files as a case failure.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 122,
       "star": true,
@@ -7182,7 +7182,7 @@
       "evidence": ".github/workflows/ci.yml:351-355 runs 'npm install --prefix examples/mcp-server --no-package-lock' and then 'npm test'. examples/mcp-server/package.json:15 pins \"@modelcontextprotocol/sdk\": \"^1.0.0\", which index.mjs:22-27 imports. The assets job feeds the CI gate (ci.yml:957-978). R5UX-06 fixed the same non-reproducible install for tests/a11y and R5-04 for Composer, but .github/workflows/dependency-drift.yml has no Node/bridge job, so this path got neither the lock nor the weekly canary.",
       "why": "A new SDK minor or patch release can turn every PR's required gate red with no code change, or change bridge behaviour between two runs of the same commit.",
       "fix": "Resolve the bridge's dependencies from a committed lockfile kept outside the shipped directory (e.g. tests/bridge/package-lock.json, used with npm ci), and add a latest-SDK bridge test to dependency-drift.yml.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 123,
       "star": true,
@@ -7199,7 +7199,7 @@
       "evidence": ".github/workflows/ci.yml:348 runs 'node --test tests/js/admin-perm-bulk.test.mjs tests/js/admin-try-it.test.mjs'. It names files instead of finding them, unlike tests/integration/run.php:27 (glob) and phpunit.xml:15 (<directory prefix=\"test-\">). R14UX-08 had to edit this line by hand to add admin-try-it. Nothing (e.g. tests/ci/test_ci_workflow.py) checks that every tests/js file is listed. This is the same kind of gap R14QA-03 closed for coverage floors.",
       "why": "The next admin.js test added under tests/js/ will never run in CI, and nobody is warned.",
       "fix": "Run 'node --test tests/js/' (directory discovery), or have tests/ci/test_ci_workflow.py assert that every tests/js/*.test.mjs appears in the workflow step.",
-      "status": "running",
+      "status": "merged",
       "round": 15,
       "rank": 124,
       "star": true,
@@ -9694,200 +9694,241 @@
       "area": "Security",
       "lane": "asc15-sec",
       "title": "AI or restricted App Password can change the user's login password or email via core /wp/v2/users",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 356,
+      "sha": "07ba0fb"
     },
     {
       "id": "R15API-01",
       "area": "MCP / API",
       "lane": "asc15-mcp",
       "title": "wp_update_post status=future has no date check, so the post publishes immediately",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 355,
+      "sha": "0099b13"
     },
     {
       "id": "R15API-02",
       "area": "MCP / API",
       "lane": "asc15-cli",
       "title": "WP-CLI --apply=false (or --apply=no) applies the write, because empty('false') is false",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 349,
+      "sha": "c6b3396"
     },
     {
       "id": "R15API-03",
       "area": "MCP / API",
       "lane": "asc15-mcp",
       "title": "destructiveHint is false on MCP tools that overwrite data (media metadata, featured/social image)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 355,
+      "sha": "0099b13"
     },
     {
       "id": "R15API-04",
       "area": "MCP / API",
       "lane": "asc15-mcp",
       "title": "Non-string JSON-RPC method gets -32601 plus a PHP warning instead of -32600 Invalid Request",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 355,
+      "sha": "0099b13"
     },
     {
       "id": "R15UX-01",
       "area": "Admin UI",
       "lane": "asc15-creds",
       "title": "Credentials says HTTPS is 'recommended', but on plain HTTP it refuses to generate",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 352,
+      "sha": "8cdf9ce"
     },
     {
       "id": "R15UX-02",
       "area": "Admin UI",
       "lane": "asc15-export",
       "title": "QAL-04 incomplete: a partial media-manifest download still gives the admin no visible warning",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 354,
+      "sha": "d0fbe93"
     },
     {
       "id": "R15UX-03",
       "area": "Admin UI",
       "lane": "asc15-wizard",
       "title": "Wizard refills a taken username under help text saying 'not taken yet'",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 351,
+      "sha": "bee8cf4"
     },
     {
       "id": "R15UX-04",
       "area": "Admin UI",
       "lane": "asc15-explorer",
       "title": "API Explorer Try it buttons render and do nothing without JavaScript",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 350,
+      "sha": "5c5d98e"
     },
     {
       "id": "R15UX-05",
       "area": "Admin UI",
       "lane": "asc15-export",
       "title": "Export kind radio group has no fieldset/legend",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 354,
+      "sha": "d0fbe93"
     },
     {
       "id": "R15UX-06",
       "area": "Admin UI",
       "lane": "asc15-wizard",
       "title": "Default display name 'AI Agent' is hard-coded English in the wizard",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 351,
+      "sha": "bee8cf4"
     },
     {
       "id": "R15UX-07",
       "area": "Admin UI",
       "lane": "asc15-creds",
       "title": "Overview next steps say 'Revoke the password from this page', but Revoke is on Credentials",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 352,
+      "sha": "8cdf9ce"
     },
     {
       "id": "R15UX-08",
       "area": "Admin UI",
       "lane": "asc15-wizard",
       "title": "Get Started 'warning' step marker fails text contrast (~4.1:1)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 351,
+      "sha": "bee8cf4"
     },
     {
       "id": "R15QA-01",
       "area": "CI / QA",
       "lane": "asc15-ci",
       "title": "PHPUnit matrix never surfaces PHP deprecations, so the 8.4/8.5 rows cannot catch them",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 357,
+      "sha": "8e3278b"
     },
     {
       "id": "R15QA-02",
       "area": "CI / QA",
       "lane": "asc15-ci",
       "title": "Integration suite has no deprecation gate; two unguarded setAccessible() calls warn on PHP 8.5",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 357,
+      "sha": "8e3278b"
     },
     {
       "id": "R15QA-03",
       "area": "CI / QA",
       "lane": "asc15-ci",
       "title": "Stdio MCP bridge contract test installs unpinned SDK (^1.0.0, --no-package-lock) in required CI",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 357,
+      "sha": "8e3278b"
     },
     {
       "id": "R15QA-04",
       "area": "CI / QA",
       "lane": "asc15-ci",
       "title": "CI runs JS unit tests from a hand-written list; a new tests/js/*.test.mjs is silently skipped",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 357,
+      "sha": "8e3278b"
     },
     {
       "id": "R15-01",
       "area": "Security",
       "lane": "asc15-auditlog",
       "title": "Audit webhook default forward list omits application_password_management_refused",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 353,
+      "sha": "9c73985"
     },
     {
       "id": "R15-02",
       "area": "Admin UI",
       "lane": "asc15-auditlog",
       "title": "Two audit rows can still store the admin locale: Backup_Manager::rollback_failed caller messages and the Updater $incompatible message",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 15,
-      "star_round": 15
+      "star_round": 15,
+      "pr": 353,
+      "sha": "9c73985"
     },
     {
       "id": "R15-REL",
       "area": "Release",
       "lane": "",
       "title": "Release v0.27.0",
-      "status": "queued",
+      "status": "merged",
       "star": true,
-      "round": 15
+      "round": 15,
+      "pr": 358,
+      "sha": "082157a",
+      "note": "tag v0.27.0 on 082157a; ZIPs + sha256 + attestations verified"
     }
   ],
-  "version": "0.26.0"
+  "version": "0.27.0"
 }

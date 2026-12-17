@@ -85,6 +85,13 @@ class AI_Site_Connector_MCP_Server {
 	/** orderby values wp_list_posts accepts (core may still refuse e.g. menu_order on posts). */
 	const LIST_ORDERBY = array( 'date', 'modified', 'title', 'id', 'slug', 'author', 'parent', 'menu_order', 'relevance' );
 
+	/**
+	 * Seconds a future date must lead now (R15API-01): wp_insert_post
+	 * publishes a future post dated less than a minute ahead, so allow
+	 * that minute plus a margin for the request itself.
+	 */
+	const FUTURE_MIN_LEAD = 120;
+
 	/** Statuses wp_create_post accepts (API-30). */
 	const CREATE_STATUSES = array( 'draft', 'pending', 'private', 'publish', 'future' );
 
@@ -2040,7 +2047,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 		$date = isset( $args['date'] ) ? trim( (string) $args['date'] ) : '';
 		if ( 'future' === $status && ! self::is_future_date( $date ) ) {
-			$errors[] = 'status future needs a date in the future';
+			$errors[] = 'status future needs a date at least 2 minutes in the future';
 		}
 		foreach ( array( 'categories' => 'category', 'tags' => 'post_tag' ) as $arg => $taxonomy ) {
 			if ( ! empty( $args[ $arg ] ) && ! is_object_in_taxonomy( 'media' === $pt ? 'attachment' : $pt, $taxonomy ) ) {
@@ -2099,11 +2106,19 @@ class AI_Site_Connector_MCP_Server {
 			if ( '' !== $date ? ! self::is_future_date( $date ) : ! self::has_future_date( (int) $id ) ) {
 				// JSON-encoded into the MCP result, never echoed as HTML.
 				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-				throw self::invalid_arguments( array( 'status future needs a date in the future: pass date (site timezone, e.g. 2030-01-31T09:00:00), or use wp_update_content' ) );
+				throw self::invalid_arguments( array( 'status future needs a date at least 2 minutes in the future: pass date (site timezone, e.g. 2030-01-31T09:00:00), or use wp_update_content' ) );
 			}
 		}
 		if ( '' !== $date ) {
 			$body['date'] = self::rest_date( $date );
+			// Core's REST route ignores a date equal to the post's current
+			// local date, so a draft with a floating date would still be
+			// reset to now; date_gmt differs from its zero GMT date and
+			// sticks.
+			$gmt = self::gmt_date( $date );
+			if ( '' !== $gmt ) {
+				$body['date_gmt'] = $gmt;
+			}
 		}
 		return $body;
 	}
@@ -2121,7 +2136,7 @@ class AI_Site_Connector_MCP_Server {
 			return false;
 		}
 		$when = strtotime( $post->post_date_gmt . ' UTC' );
-		return false !== $when && $when > time();
+		return false !== $when && $when > time() + self::FUTURE_MIN_LEAD;
 	}
 
 	/**
@@ -2583,7 +2598,23 @@ class AI_Site_Connector_MCP_Server {
 		} catch ( Exception $e ) {
 			return false;
 		}
-		return $when->getTimestamp() > time();
+		return $when->getTimestamp() > time() + self::FUTURE_MIN_LEAD;
+	}
+
+	/**
+	 * A site-local date as GMT for core's date_gmt (unparseable: '').
+	 *
+	 * @param string $value Date argument.
+	 * @return string
+	 */
+	private static function gmt_date( $value ) {
+		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		try {
+			$when = new DateTimeImmutable( self::rest_date( $value ), $tz );
+		} catch ( Exception $e ) {
+			return '';
+		}
+		return $when->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s' );
 	}
 
 	/**

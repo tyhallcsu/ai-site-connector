@@ -58,7 +58,7 @@ class MCPAsc15Test extends TestCase {
 
 	public function test_update_post_future_with_a_future_date_forwards_the_date(): void {
 		$this->assertSame(
-			array( 'title' => 'T', 'status' => 'future', 'date' => '2030-01-31T00:00:00' ),
+			array( 'title' => 'T', 'status' => 'future', 'date' => '2030-01-31T00:00:00', 'date_gmt' => '2030-01-31T00:00:00' ),
 			\AI_Site_Connector_MCP_Server::update_post_body( array( 'title' => 'T', 'status' => 'future', 'date' => '2030-01-31' ), 5 )
 		);
 		$this->assertSame(
@@ -69,14 +69,32 @@ class MCPAsc15Test extends TestCase {
 	}
 
 	public function test_update_post_future_with_a_past_or_bad_date_is_refused(): void {
-		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future', 'date' => '2001-01-01T09:00:00' ) ) );
-		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future', 'date' => 'not a date' ) ) );
+		$this->assertStringContainsString( 'status future needs a date at least 2 minutes in the future', $this->update_error( array( 'status' => 'future', 'date' => '2001-01-01T09:00:00' ) ) );
+		$this->assertStringContainsString( 'status future needs a date at least 2 minutes in the future', $this->update_error( array( 'status' => 'future', 'date' => 'not a date' ) ) );
+		// wp_insert_post publishes a future post dated under a minute ahead.
+		$soon = gmdate( 'Y-m-d\TH:i:s', time() + 30 );
+		$this->assertStringContainsString( 'at least 2 minutes', $this->update_error( array( 'status' => 'future', 'date' => $soon ) ), '30 seconds ahead' );
+		$later = gmdate( 'Y-m-d\TH:i:s', time() + 600 );
+		$this->assertSame( '', $this->update_error( array( 'status' => 'future', 'date' => $later ) ), '10 minutes ahead' );
+	}
+
+	public function test_update_post_date_is_also_sent_as_date_gmt(): void {
+		// Core's REST route ignores a date equal to the current local date;
+		// date_gmt makes a floating draft date stick (site timezone UTC here).
+		$body = \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => '2030-01-31T09:00:00' ), 5 );
+		$this->assertSame( array( 'date' => '2030-01-31T09:00:00', 'date_gmt' => '2030-01-31T09:00:00' ), $body );
+		$tz = new \DateTimeZone( 'America/Denver' );
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( $tz );
+		$body = \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => '2030-01-31T09:00:00' ), 5 );
+		$this->assertSame( '2030-01-31T16:00:00', $body['date_gmt'] );
+		$this->assertSame( array( 'date' => 'not a date' ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => 'not a date' ), 5 ), 'unparseable: core rejects date' );
 	}
 
 	public function test_update_post_future_without_date_needs_a_fixed_future_post_date(): void {
 		$posts = array(
 			5 => (object) array( 'ID' => 5, 'post_date_gmt' => '0000-00-00 00:00:00' ),
 			6 => (object) array( 'ID' => 6, 'post_date_gmt' => '2001-01-01 09:00:00' ),
+			8 => (object) array( 'ID' => 8, 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', time() + 30 ) ),
 			7 => (object) array( 'ID' => 7, 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', time() + 86400 ) ),
 		);
 		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
@@ -84,9 +102,10 @@ class MCPAsc15Test extends TestCase {
 				return isset( $posts[ $id ] ) ? $posts[ $id ] : null;
 			}
 		);
-		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future' ), 5 ), 'floating draft date' );
-		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future' ), 6 ), 'past date' );
-		$this->assertStringContainsString( 'status future needs a date in the future', $this->update_error( array( 'status' => 'future' ), 99 ), 'missing post' );
+		$this->assertStringContainsString( 'status future needs a date at least 2 minutes in the future', $this->update_error( array( 'status' => 'future' ), 5 ), 'floating draft date' );
+		$this->assertStringContainsString( 'status future needs a date at least 2 minutes in the future', $this->update_error( array( 'status' => 'future' ), 6 ), 'past date' );
+		$this->assertStringContainsString( 'status future needs a date at least 2 minutes in the future', $this->update_error( array( 'status' => 'future' ), 99 ), 'missing post' );
+		$this->assertStringContainsString( 'at least 2 minutes', $this->update_error( array( 'status' => 'future' ), 8 ), '30 seconds ahead' );
 		$this->assertSame( '', $this->update_error( array( 'status' => 'future' ), 7 ), 'already scheduled for tomorrow' );
 	}
 

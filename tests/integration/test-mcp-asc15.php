@@ -50,6 +50,36 @@ asc_it(
 );
 
 asc_it(
+	'mcp asc15: wp_update_post schedules a floating draft whose date repeats its own local date (R15API-01)',
+	function () {
+		$local = wp_date( 'Y-m-d H:i:s', time() + 7 * DAY_IN_SECONDS );
+		$post  = (int) wp_insert_post(
+			array(
+				'post_title'   => 'ASC15 floating draft',
+				'post_content' => 'Draft body',
+				'post_status'  => 'draft',
+				'post_date'    => $local,
+			)
+		);
+		asc_assert( $post > 0, 'draft not created' );
+		try {
+			asc_assert_same( '0000-00-00 00:00:00', get_post_field( 'post_date_gmt', $post ), 'draft date is not floating' );
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post, $local ) {
+					$res = asc_it_mcp_call( 'wp_update_post', array( 'id' => $post, 'status' => 'future', 'date' => str_replace( ' ', 'T', $local ) ) );
+					asc_assert( ! $res['is_error'], 'scheduling failed: ' . wp_json_encode( $res['data'] ) );
+					asc_assert_same( 'future', get_post_status( $post ), 'floating draft was published instead of scheduled' );
+					asc_assert_same( $local, get_post_field( 'post_date', $post ), 'publish date changed' );
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
 	'mcp asc15: a non-string JSON-RPC method is -32600 (R15API-04)',
 	function () {
 		foreach ( array( '["x"]', '{"a":1}', '5' ) as $method ) {

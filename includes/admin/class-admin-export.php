@@ -15,6 +15,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class AI_Site_Connector_Admin_Export {
 
+	/**
+	 * Lifetime of the partial-export warning flash, in seconds (R15UX-02).
+	 * A download does not reload the page, so the warning must outlive the
+	 * usual 60-second flash until the admin's next page load.
+	 */
+	const PARTIAL_FLASH_TTL = 3600;
+
 	/** Export tab — authenticated JSON downloads. */
 	public static function render_export() {
 		?>
@@ -135,9 +142,9 @@ class AI_Site_Connector_Admin_Export {
 	/**
 	 * Warn the admin that a media manifest download is partial (R15UX-02).
 	 *
-	 * Stores a warning flash, shown on the next load of the plugin page
-	 * because the download response itself cannot render a notice, and
-	 * returns an ASCII-only value for the X-ASC-Export-Partial header (a
+	 * Stores a warning flash for an hour, shown on the next load of the
+	 * plugin page because the download response itself cannot render a
+	 * notice, and returns an ASCII-only value for the X-ASC-Export-Partial header (a
 	 * translated message could carry non-ASCII bytes).
 	 *
 	 * @param array $data  media_manifest_all() result.
@@ -145,7 +152,9 @@ class AI_Site_Connector_Admin_Export {
 	 * @return string Header value.
 	 */
 	public static function note_partial_export( array $data, $bytes ) {
-		AI_Site_Connector_Admin_Page::flash_public( self::partial_export_message( $data, $bytes ), 'warning' );
+		// A download does not reload the page, so the usual 60-second flash
+		// would expire while the admin stays on it.
+		AI_Site_Connector_Admin_Page::flash_public( self::partial_export_message( $data, $bytes ), 'warning', array(), self::PARTIAL_FLASH_TTL );
 		return sprintf(
 			'count=%d; total=%d; bytes=%d; next_after_id=%d',
 			(int) $data['count'],

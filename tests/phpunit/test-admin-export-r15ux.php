@@ -49,7 +49,7 @@ class AdminExportR15uxTest extends TestCase {
 			array(
 				'times'  => 1,
 				'return' => function ( $key, $value, $ttl ) use ( &$stored ) {
-					$stored = array( $key, $value );
+					$stored = array( $key, $value, $ttl );
 					return true;
 				},
 			)
@@ -65,6 +65,9 @@ class AdminExportR15uxTest extends TestCase {
 			$stored[1]['msg']
 		);
 		$this->assertStringContainsString( 'after_id=77', $stored[1]['msg'] );
+		// The download leaves the page open; a 60-second flash would expire
+		// before the admin's next page load (Codex review).
+		$this->assertGreaterThanOrEqual( 15 * 60, $stored[2], 'partial warning must outlive a stay on the page' );
 	}
 
 	public function test_partial_header_value_is_ascii_and_single_line(): void {

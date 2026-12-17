@@ -56,6 +56,7 @@ class AI_Site_Connector_Permissions {
 		// sub-request comes back as its own 4xx envelope (SEC-31).
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'error_to_rest_response' ), PHP_INT_MIN, 1 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
+		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
 
 	/**
@@ -866,6 +867,76 @@ class AI_Site_Connector_Permissions {
 		 * @param string $reason  Informational reason for the current decision.
 		 */
 		return (bool) apply_filters( 'ai_site_connector_can_execute_tool', $allowed, $tool, $context, $reason );
+	}
+
+	/**
+	 * Every catalog key mapped to its default switch state.
+	 *
+	 * @return array<string, bool>
+	 */
+	public static function default_switches() {
+		$out = array();
+		foreach ( self::catalog() as $key => $meta ) {
+			$out[ $key ] = (bool) $meta['default'];
+		}
+		return $out;
+	}
+
+	/**
+	 * Put every per-tool switch back to its catalog default (R5UX-25) and
+	 * audit-log the change like a save. Global read-only mode and the
+	 * core-routes switch are separate settings and stay as they are, so a
+	 * reset can never relax read-only mode.
+	 *
+	 * @return array<string, bool> The switches now stored.
+	 */
+	public static function reset_to_defaults() {
+		$update = self::default_switches();
+		update_option( self::OPTION_KEY, $update );
+
+		$read_only  = self::is_read_only();
+		$cover_core = self::switches_cover_core();
+		AI_Site_Connector_Audit_Log::record(
+			'permissions_updated',
+			array(
+				'tool'    => '',
+				'status'  => 'success',
+				'summary' => sprintf(
+					'Tool permissions reset to defaults: %d enabled. Read-only mode: %s. Switches cover core routes: %s.',
+					count( array_filter( $update ) ),
+					$read_only ? 'on' : 'off',
+					$cover_core ? 'on' : 'off'
+				),
+				'meta'    => array(
+					'reset'      => true,
+					'enabled'    => array_keys( array_filter( $update ) ),
+					'disabled'   => array_keys( array_diff_key( $update, array_filter( $update ) ) ),
+					'read_only'  => (bool) $read_only,
+					'cover_core' => (bool) $cover_core,
+				),
+			)
+		);
+		return $update;
+	}
+
+	/**
+	 * Admin-post handler for the Permissions tab's "Reset to defaults" form.
+	 */
+	public static function handle_reset() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
+		}
+		check_admin_referer( 'ai_site_connector_reset_permissions', AI_Site_Connector_Admin_Page::NONCE_FIELD );
+
+		self::reset_to_defaults();
+
+		AI_Site_Connector_Admin_Page::flash_public(
+			__( 'Tool permissions reset to their defaults. Read-only mode and the core-routes switch were not changed.', 'ai-site-connector' ),
+			'success'
+		);
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'permissions' );
+		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'permissions' ) );
+		exit;
 	}
 
 	public static function handle_save() {

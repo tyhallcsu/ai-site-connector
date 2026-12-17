@@ -115,12 +115,40 @@ class OpenApiTest extends TestCase {
 
 	public function test_mcp_post_describes_the_json_rpc_envelope(): void {
 		$op     = $this->operations( '/mcp', 'POST' )['post'];
-		$schema = $op['requestBody']['content']['application/json']['schema'];
+		$schema = $op['requestBody']['content']['application/json']['schema']['oneOf'][0];
 		$this->assertSame( array( 'jsonrpc', 'method' ), $schema['required'] );
 		$this->assertSame( array( 'jsonrpc', 'id', 'method', 'params' ), array_keys( $schema['properties'] ) );
 		$this->assertSame( 'MCP-Protocol-Version', $op['parameters'][0]['name'] );
 		$this->assertArrayHasKey( '202', $op['responses'] );
 		$this->assertArrayHasKey( 'content', $op['responses']['200'] );
+	}
+
+	public function test_mcp_post_documents_batches_every_method_and_origin_refusals(): void {
+		$op    = $this->operations( '/mcp', 'POST' )['post'];
+		$one   = $op['requestBody']['content']['application/json']['schema']['oneOf'];
+		$batch = $one[1];
+		$this->assertCount( 2, $one );
+		$this->assertSame( 'array', $batch['type'] );
+		$this->assertSame( $one[0], $batch['items'] );
+		$this->assertSame( \AI_Site_Connector_MCP_Server::MAX_BATCH, $batch['maxItems'] );
+		foreach ( \AI_Site_Connector_MCP_Server::BATCH_PROTOCOL_VERSIONS as $version ) {
+			$this->assertStringContainsString( $version, $batch['description'] );
+		}
+		$this->assertStringNotContainsString( 'no batches', $op['description'] );
+		foreach ( \AI_Site_Connector_MCP_Server::METHODS as $method ) {
+			$this->assertStringContainsString( $method, $op['description'] );
+		}
+		$this->assertStringContainsString( 'asc_mcp_origin_forbidden', $op['responses']['403']['description'] );
+		$this->assertSame( 'array', $op['responses']['200']['content']['application/json']['schema']['oneOf'][1]['type'] );
+	}
+
+	public function test_mcp_methods_constant_matches_the_dispatch_switch(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php' );
+		$start = strpos( $src, 'private static function dispatch_method(' );
+		$this->assertNotFalse( $start );
+		$body = substr( $src, $start, strpos( $src, 'default:', $start ) - $start );
+		preg_match_all( "/case '([^']+)':/", $body, $m );
+		$this->assertSame( \AI_Site_Connector_MCP_Server::METHODS, $m[1] );
 	}
 
 	public function test_other_mcp_methods_get_no_body(): void {

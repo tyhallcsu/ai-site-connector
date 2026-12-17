@@ -1,5 +1,5 @@
 {
-  "_comment": "QA-30/R4-07 per-class line-coverage floors (percent), measured from the main CI coverage artifact of a60d5ee (run 48059892136) at 43.49% total, set about 5 points under the measurement so unrelated edits do not trip them. Raise floors as tests land; never lower one to make CI pass. Files under 5% have no floor yet; those under includes/admin/ and includes/rest/ are listed in unfloored.",
+  "_comment": "QA-30/R4-07 per-class line-coverage floors (percent), measured from the main CI coverage artifact of a60d5ee (run 48059892136) at 43.49% total, set about 5 points under the measurement so unrelated edits do not trip them. Raise floors as tests land; never lower one to make CI pass. Files under 5% have no floor yet; those under includes/admin/ and includes/rest/ are listed in unfloored. R14QA-03: the gate now fails for any reported file that is neither floored nor unfloored. Floors for classes added in rounds 10-13 (class-audit-digest, class-content-inventory, class-network, class-paging, cli/trait-cli-tool-commands, mcp/class-mcp-completions) were measured from the main CI coverage artifact of 548ba3a (run 50055519635, 50.35% total) and set about 1-2 points under it; files under 5% there are listed in unfloored.",
   "total": 38.0,
   "files": {
     "includes/admin/class-admin-app-passwords.php": 14.0,
@@ -12,6 +12,7 @@
     "includes/class-app-password-meta.php": 48.0,
     "includes/class-app-password-resolver.php": 88.0,
     "includes/class-application-passwords.php": 18.0,
+    "includes/class-audit-digest.php": 5.0,
     "includes/class-audit-webhook.php": 74.0,
     "includes/class-backup-manager.php": 3.0,
     "includes/class-block-edit.php": 32.0,
@@ -19,6 +20,7 @@
     "includes/class-connection-formats.php": 93.0,
     "includes/class-connection-pack-token.php": 66.0,
     "includes/class-content-batch.php": 88.0,
+    "includes/class-content-inventory.php": 4.0,
     "includes/class-content-search-replace.php": 51.0,
     "includes/class-content-update.php": 17.0,
     "includes/class-diagnostics.php": 8.0,
@@ -32,8 +34,10 @@
     "includes/class-mcp-server.php": 67.0,
     "includes/class-media-audit.php": 35.0,
     "includes/class-media.php": 19.0,
+    "includes/class-network.php": 82.0,
     "includes/class-onboarding.php": 14.0,
     "includes/class-openapi.php": 46.0,
+    "includes/class-paging.php": 91.0,
     "includes/class-params.php": 84.0,
     "includes/class-permissions.php": 40.0,
     "includes/class-rate-limiter.php": 84.0,
@@ -50,6 +54,8 @@
     "includes/class-usage-tracker.php": 90.0,
     "includes/class-user-manager.php": 82.0,
     "includes/class-wp-cli.php": 31.0,
+    "includes/cli/trait-cli-tool-commands.php": 91.0,
+    "includes/mcp/class-mcp-completions.php": 92.0,
     "includes/mcp/class-mcp-list-changed.php": 87.0,
     "includes/mcp/class-mcp-prompts.php": 93.0,
     "includes/mcp/class-mcp-read-tools.php": 46.0,
@@ -63,6 +69,7 @@
     "uninstall.php": 91.0
   },
   "unfloored": [
+    "ai-site-connector.php",
     "includes/admin/class-admin-api.php",
     "includes/admin/class-admin-connection.php",
     "includes/admin/class-admin-diagnostics.php",
@@ -70,6 +77,11 @@
     "includes/admin/class-admin-form-state.php",
     "includes/admin/class-admin-overview.php",
     "includes/admin/class-admin-permissions.php",
-    "includes/admin/class-admin-wizard.php"
+    "includes/admin/class-admin-wizard.php",
+    "includes/class-audit-log.php",
+    "includes/class-content-trash.php",
+    "includes/class-export-bundle.php",
+    "includes/class-plugin.php",
+    "includes/class-redirects.php"
   ]
 }

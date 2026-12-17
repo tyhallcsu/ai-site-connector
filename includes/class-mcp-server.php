@@ -68,6 +68,20 @@ class AI_Site_Connector_MCP_Server {
 	/** MCP "resource not found" error code. */
 	const JSONRPC_RESOURCE_NF  = -32002;
 
+	/**
+	 * JSON-RPC methods handle_message() answers. The OpenAPI /mcp operation
+	 * lists these, and a unit test keeps them in step with the switch.
+	 */
+	const METHODS = array( 'initialize', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/templates/list', 'resources/read', 'prompts/list', 'prompts/get', 'completion/complete' );
+
+	/** Audit action for an unexpected PHP error per method; others use mcp_request_failed. */
+	const FAILURE_ACTIONS = array(
+		'tools/call'          => 'mcp_tool_failed',
+		'resources/read'      => 'mcp_resource_failed',
+		'prompts/get'         => 'mcp_prompt_failed',
+		'completion/complete' => 'mcp_completion_failed',
+	);
+
 	/** orderby values wp_list_posts accepts (core may still refuse e.g. menu_order on posts). */
 	const LIST_ORDERBY = array( 'date', 'modified', 'title', 'id', 'slug', 'author', 'parent', 'menu_order', 'relevance' );
 
@@ -299,8 +313,13 @@ class AI_Site_Connector_MCP_Server {
 	public static function handle( WP_REST_Request $request ) {
 		$raw = $request->get_body();
 		$msg = json_decode( $raw, true );
-		if ( ! is_array( $msg ) ) {
+		if ( JSON_ERROR_NONE !== json_last_error() ) {
 			return new WP_REST_Response( self::jsonrpc_error( null, self::JSONRPC_PARSE_ERROR, 'Parse error' ), 200 );
+		}
+		if ( ! is_array( $msg ) ) {
+			// Valid JSON that is neither a message object nor a batch (5,
+			// "x", true, null): -32700 is only for invalid JSON (R14API-05).
+			return new WP_REST_Response( self::jsonrpc_error( null, self::JSONRPC_INVALID_REQ, 'Invalid Request: the body must be a JSON-RPC message object or a batch array' ), 200 );
 		}
 		if ( self::is_batch_body( $raw, $msg ) ) {
 			return self::handle_batch( $request, $msg );
@@ -480,6 +499,26 @@ class AI_Site_Connector_MCP_Server {
 			AI_Site_Connector_MCP_List_Changed::observe( $request, $method );
 		}
 
+		try {
+			return self::dispatch_method( $id, $method, $params );
+		} catch ( Throwable $e ) {
+			// R14API-02: a PHP Error or exception outside handle_tool_call()'s
+			// own catch (resources/read, prompts/get, completion/complete,
+			// ...) is still a JSON-RPC reply with an audit row, not a fatal
+			// HTML 500.
+			return self::internal_failure( $id, $method, $params, $e );
+		}
+	}
+
+	/**
+	 * Answer one JSON-RPC request (id present, headers checked).
+	 *
+	 * @param mixed  $id     JSON-RPC id.
+	 * @param string $method Method name.
+	 * @param array  $params Params.
+	 * @return WP_REST_Response
+	 */
+	private static function dispatch_method( $id, $method, array $params ) {
 		switch ( $method ) {
 			case 'initialize':
 				return new WP_REST_Response( self::jsonrpc_result( $id, self::initialize( $params ) ), 200 );
@@ -508,6 +547,58 @@ class AI_Site_Connector_MCP_Server {
 			default:
 				return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_METHOD_NF, 'Method not found: ' . $method ), 200 );
 		}
+	}
+
+	/**
+	 * -32603 reply plus an audit row for a Throwable that escaped a method
+	 * handler, as handle_tool_call() does for tools (API-06). Neither the
+	 * client nor the audit message (which webhooks forward) gets the
+	 * exception text, only an error id; the detail stays in the local
+	 * row's meta (SEC2-16).
+	 *
+	 * @param mixed     $id     JSON-RPC id.
+	 * @param string    $method Method name.
+	 * @param array     $params Params.
+	 * @param Throwable $e      What was thrown.
+	 * @return WP_REST_Response
+	 */
+	private static function internal_failure( $id, $method, array $params, Throwable $e ) {
+		$error_id = bin2hex( random_bytes( 6 ) );
+		$method   = substr( sanitize_text_field( $method ), 0, 100 );
+		$action   = isset( self::FAILURE_ACTIONS[ $method ] ) ? self::FAILURE_ACTIONS[ $method ] : 'mcp_request_failed';
+		$meta     = array(
+			'error_id' => $error_id,
+			'method'   => $method,
+			'class'    => get_class( $e ),
+			'detail'   => substr( (string) $e->getMessage(), 0, 1000 ),
+			'where'    => basename( (string) $e->getFile() ) . ':' . (int) $e->getLine(),
+		);
+		if ( 'resources/read' === $method && isset( $params['uri'] ) && is_string( $params['uri'] ) ) {
+			$meta['uri'] = substr( sanitize_text_field( $params['uri'] ), 0, 200 );
+		}
+		$args = array(
+			'message' => sprintf(
+				/* translators: 1: JSON-RPC method, 2: error id. */
+				__( 'MCP request %1$s failed (error id %2$s).', 'ai-site-connector' ),
+				$method,
+				$error_id
+			),
+			'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+			'meta'    => $meta,
+		);
+		if ( 'tools/call' === $method && isset( $params['name'] ) && is_string( $params['name'] ) ) {
+			$args['tool'] = substr( sanitize_text_field( $params['name'] ), 0, 100 );
+		}
+		AI_Site_Connector_Audit_Log::record( $action, $args );
+		return new WP_REST_Response(
+			self::jsonrpc_error(
+				$id,
+				self::JSONRPC_INTERNAL,
+				'Internal error (error id ' . $error_id . '). An administrator can find the details in the AI Site Connector audit log.',
+				array( 'error_id' => $error_id )
+			),
+			200
+		);
 	}
 
 	/**
@@ -921,7 +1012,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_list_posts',
 				'title'        => 'List posts',
-				'description'  => 'List posts. Optional: status (publish/draft/any or another registered status), per_page or limit (1-100, default 10), page (default 1) or offset, search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). Filters: categories and tags (term ID arrays; post types with those taxonomies only), author (user ID), after/before (ISO 8601 publish date), slug, orderby (date, modified, title, id, slug, author, parent, menu_order, relevance) and order (asc/desc). Set compact=true for just id, title, status, link and modified per item (far fewer tokens), or fields=[...] to pick top-level fields. The first text block is the item array; the second gives pagination (limit, offset, total, has_more, next_offset; plus total_pages, per_page, and page/next_page when paging by page).',
+				'description'  => 'List posts. Optional: status (publish/draft/any or another registered status; default publish, or inherit for attachments), per_page or limit (1-100, default 10), page (default 1) or offset, search (string), post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected). Filters: categories and tags (term ID arrays; post types with those taxonomies only), author (user ID), after/before (ISO 8601 publish date), slug, orderby (date, modified, title, id, slug, author, parent, menu_order, relevance) and order (asc/desc). Set compact=true for just id, title, status, link and modified per item (far fewer tokens), or fields=[...] to pick top-level fields. The first text block is the item array; the second gives pagination (limit, offset, total, has_more, next_offset; plus total_pages, per_page, and page/next_page when paging by page).',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array_merge( $paging, $terms, array( 'post_type' => array( 'type' => 'string' ) ) ),
@@ -1399,6 +1490,21 @@ class AI_Site_Connector_MCP_Server {
 			self::audit_resource_error( $uri, $e->payload );
 			return new WP_REST_Response( self::jsonrpc_error( $id, $code, (string) $e->payload['message'], array_merge( array( 'uri' => $uri ), $e->payload ) ), 200 );
 		}
+		$text = wp_json_encode( $data, JSON_UNESCAPED_SLASHES );
+		if ( false === $text ) {
+			// R14API-06: INF/NAN or nesting too deep is an error, not a
+			// successful empty resource, and is audited as one.
+			$payload = self::with_request_id(
+				array(
+					'status'  => 500,
+					'code'    => 'ai_site_connector_result_not_encodable',
+					'message' => 'Resource error: the content could not be encoded as JSON.',
+					'reason'  => function_exists( 'json_last_error_msg' ) ? json_last_error_msg() : '',
+				)
+			);
+			self::audit_resource_error( $uri, $payload );
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INTERNAL, $payload['message'], array_merge( array( 'uri' => $uri ), $payload ) ), 200 );
+		}
 		AI_Site_Connector_Audit_Log::record(
 			'mcp_resource_read',
 			array(
@@ -1416,7 +1522,7 @@ class AI_Site_Connector_MCP_Server {
 						array(
 							'uri'      => $uri,
 							'mimeType' => 'application/json',
-							'text'     => (string) wp_json_encode( $data, JSON_UNESCAPED_SLASHES ),
+							'text'     => $text,
 						),
 					),
 				)
@@ -2308,7 +2414,7 @@ class AI_Site_Connector_MCP_Server {
 				throw self::invalid_arguments( array( sprintf( '%s cannot filter post_type %s (it has no %s taxonomy)', $arg, $pt, $taxonomy ) ) );
 			}
 		}
-		$query  = self::list_query( $args );
+		$query  = self::list_query( $args, $pt );
 		$fields = self::list_fields( $args );
 		if ( $fields ) {
 			// Core then skips preparing (and rendering) every other field.
@@ -2356,14 +2462,23 @@ class AI_Site_Connector_MCP_Server {
 	 * validated against the inputSchema). Filters core does not know for a
 	 * post type are caught by core's own validation or by list_posts().
 	 *
-	 * @param array $args Tool arguments.
+	 * Without a status argument the default is publish, except for
+	 * attachments: core's media route only accepts inherit, private and
+	 * trash, so they default to inherit (R14API-01).
+	 *
+	 * @param array  $args Tool arguments.
+	 * @param string $pt   Resolved post type (default: the post_type argument).
 	 * @return array Query params; always has per_page, status and page.
 	 */
-	public static function list_query( array $args ) {
-		$query = array(
+	public static function list_query( array $args, $pt = '' ) {
+		if ( '' === $pt && isset( $args['post_type'] ) ) {
+			$pt = sanitize_key( $args['post_type'] );
+		}
+		$default_status = in_array( $pt, array( 'attachment', 'media' ), true ) ? 'inherit' : 'publish';
+		$query          = array(
 			// R5API-17: limit is accepted as an alias of per_page.
 			'per_page' => AI_Site_Connector_Paging::normalize( $args, 10, self::LIST_MAX_PER_PAGE, 'per_page' )['limit'],
-			'status'   => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : 'publish',
+			'status'   => isset( $args['status'] ) ? sanitize_key( $args['status'] ) : $default_status,
 			'page'     => isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1,
 		);
 		if ( isset( $args['search'] ) && '' !== (string) $args['search'] ) {

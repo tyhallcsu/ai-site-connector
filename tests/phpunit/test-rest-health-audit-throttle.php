@@ -76,7 +76,19 @@ class RestHealthAuditThrottleTest extends TestCase {
 		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => $uuid ) );
 	}
 
+	/**
+	 * The counter buckets by floor(time() / window); start several seconds
+	 * inside a window so the hits and the window assertion share one bucket.
+	 */
+	private function wait_for_window_room( int $window, int $needed = 5 ): void {
+		$left = $window - ( time() % $window );
+		if ( $left <= $needed ) {
+			sleep( $left + 1 );
+		}
+	}
+
 	public function test_repeated_polls_by_one_actor_record_one_row_per_hour(): void {
+		$this->wait_for_window_room( HOUR_IN_SECONDS );
 		$this->use_app_password( '11111111-1111-4111-8111-111111111111' );
 		$user = $this->user( 7 );
 
@@ -98,6 +110,7 @@ class RestHealthAuditThrottleTest extends TestCase {
 	}
 
 	public function test_each_user_and_credential_is_throttled_separately(): void {
+		$this->wait_for_window_room( HOUR_IN_SECONDS );
 		$this->use_app_password( '11111111-1111-4111-8111-111111111111' );
 		\AI_Site_Connector_REST_Read::audit_authenticated_health( $this->user( 7 ) );
 		\AI_Site_Connector_REST_Read::audit_authenticated_health( $this->user( 8 ) );
@@ -132,6 +145,7 @@ class RestHealthAuditThrottleTest extends TestCase {
 		WP_Mock::onFilter( 'ai_site_connector_health_audit_interval' )
 			->with( HOUR_IN_SECONDS, 9, '' )
 			->reply( 300 );
+		$this->wait_for_window_room( 300 );
 
 		\AI_Site_Connector_REST_Read::audit_authenticated_health( $this->user( 9 ) );
 		\AI_Site_Connector_REST_Read::audit_authenticated_health( $this->user( 9 ) );

@@ -44,6 +44,11 @@ class AI_Site_Connector_Admin_Permissions {
 						<?php esc_html_e( 'Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused.', 'ai-site-connector' ); ?>
 					</label>
 				</p>
+				<p class="asc-perm-bulk" data-asc-perm-bulk-bar hidden>
+					<button type="button" class="button" data-asc-perm-bulk="on" data-asc-perm-bulk-done="<?php esc_attr_e( 'Every tool switch is now on. Save permissions to apply.', 'ai-site-connector' ); ?>"><?php esc_html_e( 'Enable all', 'ai-site-connector' ); ?></button>
+					<button type="button" class="button" data-asc-perm-bulk="off" data-asc-perm-bulk-done="<?php esc_attr_e( 'Every tool switch is now off. Save permissions to apply.', 'ai-site-connector' ); ?>"><?php esc_html_e( 'Disable all', 'ai-site-connector' ); ?></button>
+					<span class="asc-perm-bulk-status" role="status" aria-live="polite"></span>
+				</p>
 				<table class="widefat striped">
 					<thead>
 						<tr>
@@ -74,6 +79,14 @@ class AI_Site_Connector_Admin_Permissions {
 					</tbody>
 				</table>
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save permissions', 'ai-site-connector' ); ?></button></p>
+			</form>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-perm-reset" data-asc-confirm="<?php esc_attr_e( 'Reset every tool switch to the Default column? Unsaved changes above are discarded. Read-only mode and the core-routes switch are not changed.', 'ai-site-connector' ); ?>">
+				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_reset_permissions' ); ?>
+				<input type="hidden" name="action" value="ai_site_connector_reset_permissions" />
+				<p>
+					<button type="submit" class="button"><?php esc_html_e( 'Reset to defaults', 'ai-site-connector' ); ?></button>
+					<span class="description"><?php esc_html_e( 'Sets every tool switch back to the Default column and saves. Read-only mode and the core-routes switch are not changed.', 'ai-site-connector' ); ?></span>
+				</p>
 			</form>
 		</div>
 		<?php

@@ -38,6 +38,18 @@ class AI_Site_Connector_App_Password_Meta {
 	const META_KEY       = 'ai_site_connector_app_password_extras';
 	/** Seconds to wait for the usage-counter lock before writing anyway. */
 	const USAGE_LOCK_WAIT = 2;
+
+	/**
+	 * Most distinct routes kept per day in by_route and latency_by_route;
+	 * the rest are counted under OTHER_ROUTE_KEY (R14SEC-02).
+	 */
+	const MAX_ROUTES_PER_DAY = 50;
+
+	/** Longest route key stored; longer routes count under OTHER_ROUTE_KEY. */
+	const MAX_ROUTE_KEY_LENGTH = 200;
+
+	/** Usage-counter bucket for routes past the per-day caps. */
+	const OTHER_ROUTE_KEY = '(other)';
 	const CRON_HOOK      = 'ai_site_connector_app_password_sweep';
 	const REMINDER_DAYS  = 7;
 	/** Core's Application Password user-meta key. */
@@ -725,6 +737,10 @@ class AI_Site_Connector_App_Password_Meta {
 				if ( '' === $route_key || (int) $hits <= 0 ) {
 					continue;
 				}
+				if ( ! isset( $extras['usage_counters'][ $day ]['by_route'] ) || ! is_array( $extras['usage_counters'][ $day ]['by_route'] ) ) {
+					$extras['usage_counters'][ $day ]['by_route'] = array();
+				}
+				$route_key = self::bounded_route_key( $extras['usage_counters'][ $day ]['by_route'], $route_key );
 				if ( ! isset( $extras['usage_counters'][ $day ]['by_route'][ $route_key ] ) ) {
 					$extras['usage_counters'][ $day ]['by_route'][ $route_key ] = 0;
 				}
@@ -766,7 +782,8 @@ class AI_Site_Connector_App_Password_Meta {
 				if ( '' === $route_key || 0 === $n ) {
 					continue;
 				}
-				$add = array(
+				$route_key = self::bounded_route_key( isset( $counters['latency_by_route'] ) && is_array( $counters['latency_by_route'] ) ? $counters['latency_by_route'] : array(), $route_key );
+				$add       = array(
 					'ms'  => isset( $lat['ms'] ) ? max( 0, (int) $lat['ms'] ) : 0,
 					'n'   => $n,
 					'max' => isset( $lat['max'] ) ? max( 0, (int) $lat['max'] ) : 0,
@@ -784,6 +801,29 @@ class AI_Site_Connector_App_Password_Meta {
 			}
 		}
 		return $counters;
+	}
+
+	/**
+	 * Key to count a route under in one day's per-route map: the route
+	 * itself while the map has room, OTHER_ROUTE_KEY once it holds
+	 * MAX_ROUTES_PER_DAY routes or when the route is too long. Keeps a
+	 * caller that sends many distinct paths from growing the user-meta
+	 * row without limit (R14SEC-02).
+	 *
+	 * @param array  $existing  Route => counter map for the day.
+	 * @param string $route_key Canonical route.
+	 * @return string
+	 */
+	public static function bounded_route_key( array $existing, $route_key ) {
+		$route_key = (string) $route_key;
+		if ( isset( $existing[ $route_key ] ) ) {
+			return $route_key;
+		}
+		$routes = count( $existing ) - ( isset( $existing[ self::OTHER_ROUTE_KEY ] ) ? 1 : 0 );
+		if ( strlen( $route_key ) > self::MAX_ROUTE_KEY_LENGTH || $routes >= self::MAX_ROUTES_PER_DAY ) {
+			return self::OTHER_ROUTE_KEY;
+		}
+		return $route_key;
 	}
 
 	/**
@@ -1176,8 +1216,8 @@ class AI_Site_Connector_App_Password_Meta {
 
 	private static function canonicalize_route( $route ) {
 		$route = (string) $route;
-		if ( '' === $route ) {
-			return '';
+		if ( '' === $route || self::OTHER_ROUTE_KEY === $route ) {
+			return $route;
 		}
 		// Normalize: replace numeric IDs with {id} so aggregates don't explode.
 		$route = preg_replace( '#/\d+(?=/|$)#', '/{id}', $route );

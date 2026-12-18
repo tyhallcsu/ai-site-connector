@@ -388,6 +388,15 @@ asc_it(
 				$flash = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_secret' => 'TEST_FAKE_SHORT' ) );
 				asc_assert_same( 'error', $flash['type'], 'short secret accepted' );
 				asc_assert_same( $secret, get_option( AI_Site_Connector_Audit_Webhook::SECRET_OPTION ), 'rejected short secret changed the stored one' );
+
+				// R16UX-01: the refused save keeps the rest of the form, never the secret.
+				asc_assert( 0 === strpos( $flash['msg'], 'Webhook settings not saved:' ), 'flash names the whole form' );
+				$kept = AI_Site_Connector_Audit_Webhook::take_form_input();
+				asc_assert( is_array( $kept ), 'refused input not kept' );
+				asc_assert_same( 'https://webhook.example.org/hook', $kept['url'], 'kept url' );
+				asc_assert_same( array( 'webhook_it_event' ), $kept['events'], 'kept events' );
+				asc_assert( $kept['secret_dropped'], 'dropped secret not flagged' );
+				asc_assert( false === strpos( serialize( $kept ), 'TEST_FAKE_SHORT' ), 'secret kept in form state' );
 			}
 		);
 	}

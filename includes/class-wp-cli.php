@@ -328,7 +328,7 @@ class AI_Site_Connector_CLI {
 	public function refresh_mcp_preset( $args, $assoc ) {
 		self::require_admin_context();
 		$format  = self::format( $assoc, array( 'table', 'json', 'yaml', 'csv' ) );
-		$dry_run = ! empty( $assoc['dry-run'] );
+		$dry_run = self::flag_true( $assoc, 'dry-run' );
 		$rows    = AI_Site_Connector_Admin_App_Passwords::refresh_stale_mcp_preset_passwords( $dry_run );
 		if ( empty( $rows ) ) {
 			WP_CLI::success( 'No Application Password holds an older "MCP (all tools)" expansion. Nothing to update.' );
@@ -823,7 +823,7 @@ class AI_Site_Connector_CLI {
 				'slug'       => isset( $assoc['slug'] ) ? (string) $assoc['slug'] : '',
 				'include'    => isset( $assoc['include'] ) ? (string) $assoc['include'] : '',
 				'parent'     => isset( $assoc['parent'] ) ? (int) $assoc['parent'] : -1,
-				'hide_empty' => ! empty( $assoc['hide_empty'] ),
+				'hide_empty' => self::flag_true( $assoc, 'hide_empty' ),
 				'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Taxonomies::DEFAULT_LIMIT,
 				'offset'     => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
 			)
@@ -937,7 +937,7 @@ class AI_Site_Connector_CLI {
 			'offset'          => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
 			'after_id'        => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 		);
-		$all    = \WP_CLI\Utils\get_flag_value( $assoc, 'all', false );
+		$all    = self::flag_true( $assoc, 'all' );
 		if ( $all ) {
 			$query['offset']   = 0;
 			$query['after_id'] = 0;
@@ -1044,9 +1044,9 @@ class AI_Site_Connector_CLI {
 				'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
 				'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 				'mime'        => isset( $assoc['mime'] ) ? (string) $assoc['mime'] : 'image',
-				'only_issues'     => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-items', false ),
+				'only_issues'     => ! self::flag_true( $assoc, 'all-items' ),
 				'issue'           => isset( $assoc['issue'] ) ? (string) $assoc['issue'] : '',
-				'include_context' => (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'include-context', false ),
+				'include_context' => self::flag_true( $assoc, 'include-context' ),
 			)
 		);
 		if ( is_wp_error( $result ) ) {
@@ -1208,9 +1208,9 @@ class AI_Site_Connector_CLI {
 			'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT,
 			'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
 			'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
-			'only_broken' => ! \WP_CLI\Utils\get_flag_value( $assoc, 'all-links', false ),
+			'only_broken' => ! self::flag_true( $assoc, 'all-links' ),
 		);
-		$all     = \WP_CLI\Utils\get_flag_value( $assoc, 'all', false );
+		$all     = self::flag_true( $assoc, 'all' );
 		if ( $all ) {
 			$query['offset']   = 0;
 			$query['after_id'] = 0;
@@ -1540,7 +1540,7 @@ class AI_Site_Connector_CLI {
 			array(
 				'dry_run'               => ! self::flag_true( $assoc, 'apply' ),
 				'expected_modified_gmt' => isset( $assoc['expected-modified-gmt'] ) ? (string) $assoc['expected-modified-gmt'] : '',
-				'text_diff'             => ! empty( $assoc['text-diff'] ),
+				'text_diff'             => self::flag_true( $assoc, 'text-diff' ),
 			)
 		);
 		self::print_content_result( $result, $format, $assoc );
@@ -1765,7 +1765,7 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Trash::run(
 			isset( $args[0] ) ? (int) $args[0] : 0,
-			empty( $assoc['restore'] ) ? 'trash' : 'restore',
+			self::flag_true( $assoc, 'restore' ) ? 'restore' : 'trash',
 			! self::flag_true( $assoc, 'apply' )
 		);
 		self::print_content_result( $result, $format, $assoc );
@@ -1832,12 +1832,12 @@ class AI_Site_Connector_CLI {
 				'fields'         => isset( $assoc['fields'] ) ? (string) $assoc['fields'] : '',
 				'post_types'     => isset( $assoc['post-types'] ) ? (string) $assoc['post-types'] : '',
 				'statuses'       => isset( $assoc['statuses'] ) ? (string) $assoc['statuses'] : '',
-				'case_sensitive' => empty( $assoc['case-insensitive'] ),
+				'case_sensitive' => ! self::flag_true( $assoc, 'case-insensitive' ),
 				'limit'          => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
 				'after_id'       => isset( $assoc['after-id'] ) ? (int) $assoc['after-id'] : 0,
 				'plan_token'     => isset( $assoc['plan-token'] ) ? (string) $assoc['plan-token'] : '',
 				'dry_run'        => ! self::flag_true( $assoc, 'apply' ),
-				'text_diff'      => ! empty( $assoc['text-diff'] ),
+				'text_diff'      => self::flag_true( $assoc, 'text-diff' ),
 			)
 		);
 		self::print_content_result( $result, $format, $assoc );
@@ -1923,7 +1923,7 @@ class AI_Site_Connector_CLI {
 			self::fail( $usage, self::requested_format( $assoc ) );
 		}
 		$ids = array();
-		if ( ! empty( $assoc['discard-all'] ) ) {
+		if ( self::flag_true( $assoc, 'discard-all' ) ) {
 			$ids = wp_list_pluck( $usage['stuck'], 'snapshot_id' );
 		} elseif ( isset( $assoc['discard'] ) ) {
 			$ids = array( (string) $assoc['discard'] );
@@ -2024,7 +2024,7 @@ class AI_Site_Connector_CLI {
 				'method'    => isset( $assoc['method'] ) ? (string) $assoc['method'] : 'GET',
 				'route'     => isset( $assoc['route'] ) ? (string) $assoc['route'] : '',
 				'post_id'   => isset( $assoc['post'] ) ? (int) $assoc['post'] : 0,
-				'dry_run'   => (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'dry-run', false ),
+				'dry_run'   => self::flag_true( $assoc, 'dry-run' ),
 			)
 		);
 		if ( is_wp_error( $result ) ) {
@@ -2119,7 +2119,7 @@ class AI_Site_Connector_CLI {
 				$opts[ $layer ] = 'only' === $flag;
 			}
 		}
-		$opts['object_global'] = (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'object-global', false );
+		$opts['object_global'] = self::flag_true( $assoc, 'object-global' );
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE, $assoc );
 
 		$result = AI_Site_Connector_Cache::purge( $opts );
@@ -2202,8 +2202,8 @@ class AI_Site_Connector_CLI {
 			'caption'            => isset( $assoc['caption'] ) ? (string) $assoc['caption'] : '',
 			'description'        => isset( $assoc['description'] ) ? (string) $assoc['description'] : '',
 			'post_id'            => isset( $assoc['post-id'] ) ? (int) $assoc['post-id'] : 0,
-			'set_featured_image' => (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'set-featured-image', false ),
-			'seo_social_image'   => (bool) \WP_CLI\Utils\get_flag_value( $assoc, 'seo-social-image', false ),
+			'set_featured_image' => self::flag_true( $assoc, 'set-featured-image' ),
+			'seo_social_image'   => self::flag_true( $assoc, 'seo-social-image' ),
 			'filename_override'  => isset( $assoc['filename'] ) ? (string) $assoc['filename'] : '',
 		);
 		$result = AI_Site_Connector_Media::sideload( $params );

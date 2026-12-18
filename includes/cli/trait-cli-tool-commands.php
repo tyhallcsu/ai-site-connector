@@ -70,7 +70,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 		if ( isset( $assoc['plan-token'] ) ) {
 			$params['plan_token'] = (string) $assoc['plan-token'];
 		}
-		if ( ! empty( $assoc['text-diff'] ) ) {
+		if ( self::flag_true( $assoc, 'text-diff' ) ) {
 			$params['text_diff'] = true;
 		}
 		self::run_catalog_tool( 'batch_update_content', $params, $assoc, array( 'invalid_items', 'failed_rolled_back', 'failed_rollback_incomplete' ) );
@@ -146,7 +146,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 				$params[ $field ] = (string) $assoc[ $flag ];
 			}
 		}
-		if ( ! empty( $assoc['text-diff'] ) ) {
+		if ( self::flag_true( $assoc, 'text-diff' ) ) {
 			$params['text_diff'] = true;
 		}
 		self::run_catalog_tool( 'edit_block', $params, $assoc );
@@ -320,7 +320,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 */
 	public function acf_fields( $args, $assoc ) {
 		$params = array( 'id' => self::positional_id( $args, 0, 'post_id' ) );
-		if ( ! empty( $assoc['raw'] ) ) {
+		if ( self::flag_true( $assoc, 'raw' ) ) {
 			$params['format'] = false;
 		}
 		self::run_catalog_tool( 'acf_fields', $params, $assoc );
@@ -698,7 +698,9 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * Whether a boolean --flag is on. WP-CLI passes a bare --flag as true,
 	 * --no-flag as false and --flag=<value> as the string, so --apply=false
 	 * must not count as set: false, 0, no, off and the empty string are
-	 * off, anything else is on (R15API-02).
+	 * off, anything else is on (R15API-02). Every boolean CLI flag goes
+	 * through this one parser (R16API-03); do not test flags with empty()
+	 * or WP_CLI\Utils\get_flag_value(), which read --flag=false as on.
 	 *
 	 * @param array  $assoc Associative CLI arguments.
 	 * @param string $flag  Flag name without the leading dashes.

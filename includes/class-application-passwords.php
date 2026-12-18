@@ -238,8 +238,12 @@ class AI_Site_Connector_Application_Passwords {
 		$had_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' );
 		$old_extras = $had_extras ? AI_Site_Connector_App_Password_Meta::get_extras( $user_id, $uuid ) : array();
 
-		// 2. Mint the new password.
-		$minted = self::create_for_user( $user_id, $resolved_name );
+		// 2. Mint the new password. WordPress 5.7 to 6.7 refuse a name the user
+		// already has, and a second rotation on the same day resolves to the
+		// old password's own name, so mint under a placeholder and rename
+		// once the old password is gone.
+		$mint_name = self::rotation_mint_name( $items, $uuid, $resolved_name );
+		$minted    = self::create_for_user( $user_id, $mint_name );
 		if ( is_wp_error( $minted ) ) {
 			return $minted;
 		}
@@ -271,6 +275,14 @@ class AI_Site_Connector_Application_Passwords {
 			return $deleted;
 		}
 
+		// 4b. Give the new password its final name now that the old one is gone.
+		if ( $mint_name !== $resolved_name ) {
+			$renamed = WP_Application_Passwords::update_application_password( $user_id, $new_uuid, array( 'name' => $resolved_name ) );
+			if ( true === $renamed ) {
+				$minted['name'] = $resolved_name;
+			}
+		}
+
 		// 5. Fire the same revoke signal so meta cleanup + listeners run for the old UUID.
 		do_action( 'ai_site_connector_application_password_revoked', $user_id, $uuid );
 
@@ -282,6 +294,30 @@ class AI_Site_Connector_Application_Passwords {
 			)
 		);
 		return $minted;
+	}
+
+	/**
+	 * Name to mint a rotated password under. When the target name matches
+	 * the password being rotated (case-insensitively, as core compares),
+	 * a placeholder derived from its UUID is used so core's duplicate-name
+	 * check on WordPress 5.7 to 6.7 does not refuse the mint.
+	 *
+	 * @param array|mixed $items Current Application Passwords of the user.
+	 * @param string      $uuid  UUID of the password being rotated.
+	 * @param string      $name  Final name for the new password.
+	 * @return string
+	 */
+	public static function rotation_mint_name( $items, $uuid, $name ) {
+		if ( ! is_array( $items ) ) {
+			return $name;
+		}
+		foreach ( $items as $item ) {
+			if ( isset( $item['uuid'], $item['name'] ) && $item['uuid'] === $uuid
+				&& strtolower( (string) $item['name'] ) === strtolower( (string) $name ) ) {
+				return $name . ' #' . substr( md5( (string) $uuid ), 0, 8 );
+			}
+		}
+		return $name;
 	}
 
 	public static function suggested_name() {

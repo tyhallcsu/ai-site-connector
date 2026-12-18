@@ -135,4 +135,43 @@ class CredsR16uxTest extends TestCase {
 		$this->assertStringNotContainsString( "'%s (rotated %s)'", $src );
 		$this->assertMatchesRegularExpression( "#/\\* translators: %s: date the Application Password was rotated[^*]*\\*/\\s*\\\$suffix\\s*= __\\( '\\(rotated %s\\)', 'ai-site-connector' \\);#", $src );
 	}
+
+	/**
+	 * WordPress 5.7 to 6.7 refuse a duplicate name, so a second same-day
+	 * rotation must not mint under the old password's own name (R16UX-04).
+	 */
+	public function test_rotation_mints_under_a_placeholder_when_the_name_is_unchanged(): void {
+		$items = array(
+			array(
+				'uuid' => 'aaaa-1111',
+				'name' => 'Claude (rotated 2026-12-17)',
+			),
+			array(
+				'uuid' => 'bbbb-2222',
+				'name' => 'Other',
+			),
+		);
+		$mint  = \AI_Site_Connector_Application_Passwords::rotation_mint_name( $items, 'aaaa-1111', 'claude (ROTATED 2026-12-17)' );
+		$this->assertNotSame( 'claude (ROTATED 2026-12-17)', $mint );
+		$this->assertStringStartsWith( 'claude (ROTATED 2026-12-17) #', $mint );
+		foreach ( $items as $item ) {
+			$this->assertNotSame( strtolower( $item['name'] ), strtolower( $mint ) );
+		}
+		// A new date, or a name that only another password has, is minted as is.
+		$this->assertSame( 'Claude (rotated 2026-12-18)', \AI_Site_Connector_Application_Passwords::rotation_mint_name( $items, 'aaaa-1111', 'Claude (rotated 2026-12-18)' ) );
+		$this->assertSame( 'Other', \AI_Site_Connector_Application_Passwords::rotation_mint_name( $items, 'aaaa-1111', 'Other' ) );
+		$this->assertSame( 'X', \AI_Site_Connector_Application_Passwords::rotation_mint_name( null, 'aaaa-1111', 'X' ) );
+	}
+
+	public function test_rotate_renames_the_placeholder_after_the_old_password_is_deleted(): void {
+		$src    = self::source( 'includes/class-application-passwords.php' );
+		$mint   = strpos( $src, '$minted    = self::create_for_user( $user_id, $mint_name );' );
+		$delete = strpos( $src, '$deleted = WP_Application_Passwords::delete_application_password( $user_id, $uuid );' );
+		$rename = strpos( $src, "WP_Application_Passwords::update_application_password( \$user_id, \$new_uuid, array( 'name' => \$resolved_name ) )" );
+		$this->assertNotFalse( $mint );
+		$this->assertNotFalse( $delete );
+		$this->assertNotFalse( $rename );
+		$this->assertGreaterThan( $mint, $delete );
+		$this->assertGreaterThan( $delete, $rename );
+	}
 }

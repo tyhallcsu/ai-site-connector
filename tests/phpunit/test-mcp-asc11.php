@@ -139,7 +139,8 @@ class MCPAsc11Test extends TestCase {
 
 	public function test_denied_resource_read_is_audited(): void {
 		$data = $this->read_failing( array( array( 'wp://post/42', 403, 'rest_forbidden' ) ) )[0];
-		$this->assertSame( -32603, $data['error']['code'] );
+		// R17API-03: a refusal is not a JSON-RPC internal error.
+		$this->assertSame( -32001, $data['error']['code'] );
 		$rows = \AI_Site_Connector_Audit_Log::$recorded;
 		$this->assertCount( 1, $rows );
 		$this->assertSame( 'mcp_resource_denied', $rows[0][0] );

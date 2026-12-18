@@ -326,7 +326,7 @@ class AI_Site_Connector_Onboarding {
 				<?php
 				echo esc_html( sprintf(
 					/* translators: 1: done step count, 2: total steps. */
-					__( '%1$d of %2$d steps complete. Each step links to the tab that does the work.', 'ai-site-connector' ),
+					_n( '%1$d of %2$d step complete. Each step links to the tab that does the work.', '%1$d of %2$d steps complete. Each step links to the tab that does the work.', count( $steps ), 'ai-site-connector' ),
 					$done_count,
 					count( $steps )
 				) );

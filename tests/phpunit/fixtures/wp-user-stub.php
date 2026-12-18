@@ -8,10 +8,14 @@
 
 if ( ! class_exists( 'WP_User', false ) ) {
 	/**
-	 * Core's WP_User, reduced to the ID.
+	 * Core's WP_User, reduced to the ID, roles and caps.
 	 */
 	class WP_User {
 		/** @var int */
 		public $ID = 0;
+		/** @var string[] */
+		public $roles = array();
+		/** @var array<string, bool> */
+		public $caps = array();
 	}
 }

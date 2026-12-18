@@ -126,7 +126,16 @@ rsync -a \
 	--exclude='/examples/node/' \
 	--exclude='/examples/python/' \
 	${VARIANT_EXCLUDES[@]+"${VARIANT_EXCLUDES[@]}"} \
+	--include='/docs/RECOVERY.md' \
+	--exclude='/docs/*' \
 	"$SOURCE_DIR/" "$STAGE_DIR/"
+
+# Size budget (R17-01): the Docs tab and every other in-plugin docs link
+# open the GitHub copy at the installed release tag, so the operator guides
+# under docs/ are not read from the ZIP. docs/RECOVERY.md stays: the
+# updater's failed-rollback notice names that path, and a site that cannot
+# reach wp-admin may need the local copy. The WordPress.org variant drops
+# docs/ entirely (its /docs/ exclude above matches the directory first).
 
 # Size budget (R5-09): README.md is the GitHub landing page (readme.txt is the
 # plugin readme, and the admin Docs tab links the versioned GitHub copy), and

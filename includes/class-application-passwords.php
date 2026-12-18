@@ -203,7 +203,7 @@ class AI_Site_Connector_Application_Passwords {
 	 *
 	 * @param int         $user_id
 	 * @param string      $uuid     UUID of the password to rotate.
-	 * @param string|null $new_name Optional new name; defaults to "old name (rotated <date>)".
+	 * @param string|null $new_name Optional new name; defaults to rotated_name() of the old name.
 	 * @return array|WP_Error Same shape as create_for_user() on success.
 	 */
 	public static function rotate( $user_id, $uuid, $new_name = null ) {
@@ -232,14 +232,18 @@ class AI_Site_Connector_Application_Passwords {
 		}
 
 		$resolved_name = $new_name ? sanitize_text_field( $new_name )
-			: sprintf( '%s (rotated %s)', isset( $existing['name'] ) ? $existing['name'] : 'AI', gmdate( 'Y-m-d' ) );
+			: self::unique_rotated_name( $items, $uuid, isset( $existing['name'] ) ? (string) $existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) );
 
 		// 1. Capture existing extras before we change anything.
 		$had_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' );
 		$old_extras = $had_extras ? AI_Site_Connector_App_Password_Meta::get_extras( $user_id, $uuid ) : array();
 
-		// 2. Mint the new password.
-		$minted = self::create_for_user( $user_id, $resolved_name );
+		// 2. Mint the new password. WordPress 5.7 to 6.7 refuse a name the user
+		// already has, and a second rotation on the same day resolves to the
+		// old password's own name, so mint under a placeholder and rename
+		// once the old password is gone.
+		$mint_name = self::rotation_mint_name( $items, $uuid, $resolved_name );
+		$minted    = self::create_for_user( $user_id, $mint_name );
 		if ( is_wp_error( $minted ) ) {
 			return $minted;
 		}
@@ -271,6 +275,14 @@ class AI_Site_Connector_Application_Passwords {
 			return $deleted;
 		}
 
+		// 4b. Give the new password its final name now that the old one is gone.
+		if ( $mint_name !== $resolved_name ) {
+			$renamed = WP_Application_Passwords::update_application_password( $user_id, $new_uuid, array( 'name' => $resolved_name ) );
+			if ( true === $renamed ) {
+				$minted['name'] = $resolved_name;
+			}
+		}
+
 		// 5. Fire the same revoke signal so meta cleanup + listeners run for the old UUID.
 		do_action( 'ai_site_connector_application_password_revoked', $user_id, $uuid );
 
@@ -284,10 +296,112 @@ class AI_Site_Connector_Application_Passwords {
 		return $minted;
 	}
 
+	/**
+	 * Name to mint a rotated password under. When the target name matches
+	 * the password being rotated (case-insensitively, as core compares),
+	 * a placeholder derived from its UUID is used so core's duplicate-name
+	 * check on WordPress 5.7 to 6.7 does not refuse the mint.
+	 *
+	 * @param array|mixed $items Current Application Passwords of the user.
+	 * @param string      $uuid  UUID of the password being rotated.
+	 * @param string      $name  Final name for the new password.
+	 * @return string
+	 */
+	public static function rotation_mint_name( $items, $uuid, $name ) {
+		if ( ! is_array( $items ) ) {
+			return $name;
+		}
+		foreach ( $items as $item ) {
+			if ( isset( $item['uuid'], $item['name'] ) && $item['uuid'] === $uuid
+				&& strtolower( (string) $item['name'] ) === strtolower( (string) $name ) ) {
+				return $name . ' #' . substr( md5( (string) $uuid ), 0, 8 );
+			}
+		}
+		return $name;
+	}
+
+	/**
+	 * rotated_name() for the password being rotated, made unique among the
+	 * user's other passwords. Two passwords that differ only by an older
+	 * "(rotated DATE)" suffix resolve to the same name, which WordPress 5.7
+	 * to 6.7 refuse as a duplicate, so a counter is added before the suffix.
+	 *
+	 * @param array|mixed $items Current Application Passwords of the user.
+	 * @param string      $uuid  UUID of the password being rotated.
+	 * @param string      $name  Current name of the password being rotated.
+	 * @param string      $date  Rotation date, already in the site timezone.
+	 * @return string
+	 */
+	public static function unique_rotated_name( $items, $uuid, $name, $date ) {
+		$candidate = self::rotated_name( $name, $date );
+		$taken     = array();
+		if ( is_array( $items ) ) {
+			foreach ( $items as $item ) {
+				if ( isset( $item['name'] ) && ( ! isset( $item['uuid'] ) || $item['uuid'] !== $uuid ) ) {
+					$taken[ strtolower( (string) $item['name'] ) ] = true;
+				}
+			}
+		}
+		if ( ! isset( $taken[ strtolower( $candidate ) ] ) ) {
+			return $candidate;
+		}
+		/* translators: %s: date the Application Password was rotated, e.g. 2026-12-17. */
+		$base = self::rotated_base( $name, __( '(rotated %s)', 'ai-site-connector' ) );
+		for ( $n = 2; $n < 1000; $n++ ) {
+			$try = self::rotated_name( $base . ' (' . $n . ')', $date );
+			if ( ! isset( $taken[ strtolower( $try ) ] ) ) {
+				return $try;
+			}
+		}
+		return $candidate;
+	}
+
 	public static function suggested_name() {
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		$host = $host ? $host : 'site';
 		return sprintf( 'Claude AI Connector - %s - %s', $host, gmdate( 'Y-m-d' ) );
+	}
+
+	/**
+	 * Name for a rotated password: the old name with one "(rotated DATE)"
+	 * suffix. Earlier suffixes, in English or the site language, are
+	 * stripped first so the name does not grow on every rotation (R16UX-04).
+	 *
+	 * @param string $name Current name of the password being rotated.
+	 * @param string $date Rotation date, already in the site timezone.
+	 * @return string
+	 */
+	public static function rotated_name( $name, $date ) {
+		/* translators: %s: date the Application Password was rotated, e.g. 2026-12-17. */
+		$suffix = __( '(rotated %s)', 'ai-site-connector' );
+		return self::rotated_base( $name, $suffix ) . ' ' . sprintf( $suffix, $date );
+	}
+
+	/**
+	 * Name with every trailing generated "(rotated DATE)" suffix removed.
+	 *
+	 * @param string $name   Name of a password.
+	 * @param string $suffix Translated "(rotated %s)" format.
+	 * @return string
+	 */
+	private static function rotated_base( $name, $suffix ) {
+		$patterns = array();
+		foreach ( array_unique( array( '(rotated %s)', str_replace( '%1$s', '%s', $suffix ) ) ) as $format ) {
+			if ( false === strpos( $format, '%s' ) ) {
+				continue;
+			}
+			// Only the generated Y-m-d date, so labels such as "(rotated manually)" stay.
+			$parts      = explode( '%s', $format, 2 );
+			$patterns[] = preg_quote( $parts[0], '/' ) . '\\d{4}-\\d{2}-\\d{2}' . preg_quote( $parts[1], '/' );
+		}
+		$base = trim( (string) $name );
+		if ( $patterns ) {
+			$base = trim( (string) preg_replace( '/(?:\\s*(?:' . implode( '|', $patterns ) . '))+$/u', '', $base ) );
+		}
+		if ( '' === $base ) {
+			$base = 'AI';
+		}
+		return $base;
 	}
 
 	/**

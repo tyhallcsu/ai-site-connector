@@ -43,6 +43,7 @@ class CliCommandsTest extends TestCase {
 			Redirects_Double::class       => 'AI_Site_Connector_Redirects',
 			Taxonomies_Double::class      => 'AI_Site_Connector_Taxonomies',
 			Url_Resolver_Double::class    => 'AI_Site_Connector_URL_Resolver',
+			Admin_App_Passwords_Double::class => 'AI_Site_Connector_Admin_App_Passwords',
 		);
 		foreach ( $aliases as $double => $name ) {
 			class_alias( $double, $name );
@@ -396,6 +397,79 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( $dry_run, Service_Calls::args_of( 'Content_Update::rollback' )[0][2], 'rollback-content' );
 		$this->assertSame( $dry_run, Service_Calls::args_of( 'Content_Trash::run' )[0][2], 'trash-content' );
 		$this->assertSame( $dry_run, Service_Calls::args_of( 'Search_Replace::run' )[0][0]['dry_run'], 'search-replace' );
+	}
+
+	/**
+	 * Every other boolean flag uses the same parser as --apply: --flag=false
+	 * (or 0/no/off) is off, --flag/=true/=yes/=1 is on (R16API-03, R16QA-01).
+	 */
+	public static function flag_values(): array {
+		return array(
+			'false string' => array( 'false', false ),
+			'FALSE upper'  => array( 'FALSE', false ),
+			'no'           => array( 'no', false ),
+			'0'            => array( '0', false ),
+			'off'          => array( 'off', false ),
+			'bool false'   => array( false, false ),
+			'bare flag'    => array( true, true ),
+			'true string'  => array( 'true', true ),
+			'yes'          => array( 'yes', true ),
+			'1'            => array( '1', true ),
+		);
+	}
+
+	/**
+	 * @dataProvider flag_values
+	 */
+	public function test_boolean_flags_read_false_spellings_as_off( $value, bool $on ): void {
+		Service_Calls::$returns['Taxonomies::list_terms'] = array( array( 'taxonomy' => 'category', 'total' => 0, 'next_offset' => null, 'items' => array() ) );
+		self::run_cli( 'trash_content', array( '42' ), array( 'restore' => $value, 'apply' => true ) );
+		self::run_cli( 'search_replace', array( 'a', 'b' ), array( 'case-insensitive' => $value, 'text-diff' => $value ) );
+		self::run_cli( 'update_content', array( '42' ), array( 'title' => 'New', 'text-diff' => $value ) );
+		self::run_cli( 'terms', array( 'category' ), array( 'hide_empty' => $value ) );
+		self::run_cli( 'refresh_mcp_preset', array(), array( 'dry-run' => $value ) );
+
+		$this->assertSame( array( 42, $on ? 'restore' : 'trash', false ), Service_Calls::args_of( 'Content_Trash::run' )[0], 'trash-content --restore' );
+		$sr = Service_Calls::args_of( 'Search_Replace::run' )[0][0];
+		$this->assertSame( ! $on, $sr['case_sensitive'], 'search-replace --case-insensitive' );
+		$this->assertSame( $on, $sr['text_diff'], 'search-replace --text-diff' );
+		$this->assertSame( $on, Service_Calls::args_of( 'Content_Update::update' )[0][2]['text_diff'], 'update-content --text-diff' );
+		$this->assertSame( $on, Service_Calls::args_of( 'Taxonomies::list_terms' )[0][0]['hide_empty'], 'terms --hide_empty' );
+		$this->assertSame( array( $on ), Service_Calls::args_of( 'Admin_App_Passwords::refresh_stale_mcp_preset_passwords' )[0], 'refresh-mcp-preset --dry-run' );
+	}
+
+	/**
+	 * --discard-all=false --yes must not discard every stuck snapshot: those
+	 * updates could then never be rolled back (R16API-03, R16QA-01).
+	 *
+	 * @dataProvider flag_values
+	 */
+	public function test_stuck_snapshots_discard_all_false_discards_nothing( $value, bool $on ): void {
+		WP_Mock::userFunction( 'wp_list_pluck' )->andReturnUsing(
+			static function ( $list, $field ) {
+				return array_column( $list, $field );
+			}
+		);
+		$stuck = array(
+			array( 'snapshot_id' => 's1', 'post_id' => 4, 'state' => 'applying', 'created_gmt' => 'x' ),
+			array( 'snapshot_id' => 's2', 'post_id' => 5, 'state' => 'applying', 'created_gmt' => 'x' ),
+		);
+		Service_Calls::$returns['Content_Update::snapshot_usage']         = array( array( 'total' => 2, 'limit' => 50, 'percent' => 4, 'stuck' => $stuck ) );
+		Service_Calls::$returns['Content_Update::discard_stuck_snapshot'] = array(
+			array( 'state' => 'applying', 'snapshot_id' => 's1', 'post_id' => 4 ),
+			array( 'state' => 'applying', 'snapshot_id' => 's2', 'post_id' => 5 ),
+		);
+		self::run_cli( 'stuck_snapshots', array(), array( 'discard-all' => $value, 'yes' => true ) );
+
+		$discarded = Service_Calls::args_of( 'Content_Update::discard_stuck_snapshot' );
+		if ( $on ) {
+			$this->assertSame( array( array( 's1' ), array( 's2' ) ), $discarded );
+			$this->assertCount( 1, Cli_Double::$confirms );
+		} else {
+			$this->assertSame( array(), $discarded );
+			$this->assertSame( array(), Cli_Double::$confirms );
+			$this->assertSame( '2 of 50 snapshot slots used (4%); 2 stuck.', Cli_Double::$logs[0] );
+		}
 	}
 
 	public function test_update_content_input_errors(): void {

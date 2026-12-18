@@ -45,6 +45,7 @@ namespace AISiteConnector\Tests {
 		public static $success  = array();
 		public static $printed  = array();
 		public static $items    = array();
+		public static $confirms = array();
 
 		public static function error( $message ) {
 			throw new Cli_Exit( (string) $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test double keeps the CLI error text.
@@ -70,6 +71,11 @@ namespace AISiteConnector\Tests {
 
 		public static function success( $message ) {
 			self::$success[] = (string) $message;
+		}
+
+		/** WP_CLI::confirm() double: records the prompt and always continues. */
+		public static function confirm( $question, $assoc_args = array() ) {
+			self::$confirms[] = $question;
 		}
 
 		public static function print_value( $value, $assoc_args = array() ) {
@@ -169,6 +175,14 @@ namespace AISiteConnector\Tests {
 		public static function snapshots( $post_id ) {
 			return Service_Calls::call( 'Content_Update::snapshots', array( $post_id ) );
 		}
+
+		public static function snapshot_usage() {
+			return Service_Calls::call( 'Content_Update::snapshot_usage', array() );
+		}
+
+		public static function discard_stuck_snapshot( $snapshot_id ) {
+			return Service_Calls::call( 'Content_Update::discard_stuck_snapshot', array( $snapshot_id ) );
+		}
 	}
 
 	class Content_Trash_Double {
@@ -210,6 +224,12 @@ namespace AISiteConnector\Tests {
 	class Url_Resolver_Double {
 		public static function resolve( $url ) {
 			return Service_Calls::call( 'URL_Resolver::resolve', array( $url ) );
+		}
+	}
+
+	class Admin_App_Passwords_Double {
+		public static function refresh_stale_mcp_preset_passwords( $dry_run = true ) {
+			return Service_Calls::call( 'Admin_App_Passwords::refresh_stale_mcp_preset_passwords', array( $dry_run ) );
 		}
 	}
 

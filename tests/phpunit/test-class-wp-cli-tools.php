@@ -187,6 +187,31 @@ class CliToolCommandsTest extends TestCase {
 		}
 	}
 
+	/**
+	 * --text-diff=false/no/0 leaves text_diff off on batch-update-content and
+	 * edit-block (R16API-03, R16QA-01); --text-diff/=yes turns it on.
+	 */
+	public function test_text_diff_false_spellings_stay_off(): void {
+		$file  = __DIR__ . '/fixtures/cli-batch-items.json';
+		$cases = array(
+			'false' => false,
+			'no'    => false,
+			'0'     => false,
+			'off'   => false,
+			'true'  => true,
+			'yes'   => true,
+			'1'     => true,
+		);
+		foreach ( $cases as $flag => $on ) {
+			self::$requests = array();
+			self::run_cli( 'batch_update_content', array(), array( 'items-file' => $file, 'text-diff' => (string) $flag ) );
+			self::run_cli( 'edit_block', array( '42', '1' ), array( 'action' => 'remove', 'text-diff' => (string) $flag ) );
+			$this->assertCount( 2, self::$requests, (string) $flag );
+			$this->assertSame( $on, ! empty( self::$requests[0]->body_params['text_diff'] ), 'batch-update-content --text-diff=' . $flag );
+			$this->assertSame( $on, ! empty( self::$requests[1]->body_params['text_diff'] ), 'edit-block --text-diff=' . $flag );
+		}
+	}
+
 	public function test_batch_update_exits_non_zero_when_blocked_or_rolled_back(): void {
 		$file = __DIR__ . '/fixtures/cli-batch-items.json';
 		foreach ( array( 'invalid_items', 'failed_rolled_back', 'failed_rollback_incomplete' ) as $i => $reason ) {

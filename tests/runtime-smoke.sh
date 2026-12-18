@@ -44,6 +44,7 @@ else
 fi
 
 SERVER_PID=""
+GUARD_DEACTIVATED=0
 # Download hosts fail now and then; one 504 broke every WordPress job on
 # 2026-10-09 (#170). Retry with backoff, then fail loudly.
 retry() {
@@ -78,6 +79,11 @@ cleanup() {
 	# Never leave a reused (WP_DIR supplied) site disabled after a failure.
 	if [ -n "${WP_DIR:-}" ] && [ -f "$WP_DIR/wp-config.php" ]; then
 		rm -f "$WP_DIR/wp-content/mu-plugins/asc-test-site-guard-shim.php"
+		# The site guard step deactivates the connector; a failure there
+		# must not leave a reused site without it.
+		if [ "${GUARD_DEACTIVATED:-0}" = "1" ]; then
+			wp_cli plugin activate ai-site-connector --path="$WP_DIR" --quiet >/dev/null 2>&1 || true
+		fi
 		wp_cli ai-connector enable --yes --user=admin --path="$WP_DIR" >/dev/null 2>&1 || true
 	fi
 	if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -821,6 +827,7 @@ expect_guard() {
 	rm -f "$body"
 }
 
+GUARD_DEACTIVATED=1
 wp_cli plugin deactivate ai-site-connector --path="$WP_DIR" --quiet
 if wp_cli plugin is-active ai-site-connector --path="$WP_DIR"; then
 	echo "site guard: the connector is still active after wp plugin deactivate" >&2
@@ -833,6 +840,7 @@ expect_guard 'scoped password' "$GUARD_SCOPED_PW" 403 rest_forbidden_scope
 expect_guard 'IP-limited password' "$GUARD_IP_PW" 403 rest_forbidden_ip
 rm -f "$GUARD_SHIM"
 wp_cli plugin activate ai-site-connector --path="$WP_DIR" --quiet
+GUARD_DEACTIVATED=0
 for guard_uuid in "$GUARD_EXPIRED_UUID" "$GUARD_SCOPED_UUID" "$GUARD_IP_UUID"; do
 	wp_cli ai-connector revoke-password --username="$AI_USER" --uuid="$guard_uuid" --path="$WP_DIR" >/dev/null
 done

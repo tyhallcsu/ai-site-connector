@@ -54,21 +54,27 @@ class AI_Site_Connector_App_Password_Meta {
 	const REMINDER_DAYS  = 7;
 	/** Core's Application Password user-meta key. */
 	const CORE_PASSWORDS_KEY = '_application_passwords';
-	/** Marks a site-limited hash so core alone cannot verify it (D1). */
+	/** Marks a restricted hash so core alone cannot verify it (D1). */
 	const WRAP_PREFIX = '$asc-site$';
 
 	/** @var bool Read core password meta without unwrapping. */
 	private static $raw_core_read = false;
 	/** @var bool Inside our own core password meta write. */
 	private static $writing_core = false;
-	/** @var bool|null Per-request needs_wrap() answer for site-limited hashes. */
+	/** @var bool|null Per-request needs_wrap() answer for restricted hashes. */
 	private static $wrap_needed = null;
 	/** @var bool|null Per-request answer: is the current site guard installed (D3). */
 	private static $site_guard_active = null;
 	/** Must-use plugin file name of the site guard (D3). */
 	const SITE_GUARD_FILE = 'ai-site-connector-site-guard.php';
-	/** Network option: last seen site guard state (1 installed, 0 not). */
+	/** Network option: last seen site guard state, see site_guard_state(). */
 	const SITE_GUARD_OPTION = 'ai_site_connector_site_guard';
+	/**
+	 * Version of the rules deciding which hashes are wrapped. Bumping it
+	 * re-syncs the wrapping once on upgrade, even when the guard state is
+	 * unchanged (2: expiry, scopes and IP allowlist, R16SEC-01).
+	 */
+	const WRAP_RULES_VERSION = 2;
 
 	/* ---------------------------------------------------------------------
 	 * Public API.
@@ -85,10 +91,12 @@ class AI_Site_Connector_App_Password_Meta {
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_schedule_cron' ) );
 		add_action( self::CRON_HOOK, array( __CLASS__, 'run_sweep' ) );
 
-		// Site allowlist on sites where this plugin does not run (D1). On a
-		// multisite with per-site activation, blogs without the connector
-		// never load our checks, so core alone would accept a password that
-		// is limited to other blogs. The stored hash of such a password is
+		// Password limits where this plugin does not run (D1, R16SEC-01). On
+		// a multisite with per-site activation, blogs without the connector
+		// never load our checks, and no site does once it is deactivated, so
+		// core alone would accept a password that is site-limited, expired,
+		// scoped or IP-limited. Unless the site guard must-use plugin
+		// enforces those limits, the stored hash of such a password is
 		// wrapped so core cannot verify it; wherever the connector runs,
 		// reads unwrap it and the allowlist check answers instead.
 		add_filter( 'get_user_metadata', array( __CLASS__, 'filter_get_core_passwords' ), 10, 4 );
@@ -138,8 +146,8 @@ class AI_Site_Connector_App_Password_Meta {
 
 	/**
 	 * update_user_metadata / add_user_metadata callback: store core password
-	 * records with the hash of every site-limited password wrapped (multisite
-	 * only) and every other hash unwrapped.
+	 * records with the hash of every restricted password wrapped when core
+	 * alone could accept it (see needs_wrap()) and every other hash unwrapped.
 	 *
 	 * @param mixed  $check      Short-circuit value (null to write normally).
 	 * @param int    $object_id  User ID.
@@ -169,9 +177,26 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Wrap the hash of each site-limited password that core alone would
-	 * otherwise accept on a site outside its allowlist (multisite only);
-	 * unwrap the rest.
+	 * Whether a password carries a limit that core alone would not enforce:
+	 * a site allowlist (multisite), an expiry, route scopes or an IP
+	 * allowlist (R16SEC-01).
+	 *
+	 * @param mixed $extras The password's extras.
+	 * @return bool
+	 */
+	public static function is_restricted( $extras ) {
+		if ( ! is_array( $extras ) ) {
+			return false;
+		}
+		if ( ! empty( $extras['blog_ids'] ) && function_exists( 'is_multisite' ) && is_multisite() ) {
+			return true;
+		}
+		return ! empty( $extras['expires_at'] ) || ! empty( $extras['scopes'] ) || ! empty( $extras['ip_allowlist'] );
+	}
+
+	/**
+	 * Wrap the hash of each restricted password that core alone would
+	 * otherwise accept where the connector does not run; unwrap the rest.
 	 *
 	 * @param int   $user_id Owner.
 	 * @param array $records Core password records.
@@ -179,14 +204,14 @@ class AI_Site_Connector_App_Password_Meta {
 	 */
 	private static function wrap_core_passwords( $user_id, array $records ) {
 		$records = self::unwrap_core_passwords( $records );
-		if ( $user_id <= 0 || ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+		if ( $user_id <= 0 ) {
 			return $records;
 		}
 		foreach ( $records as $i => $item ) {
 			if ( ! is_array( $item ) || empty( $item['uuid'] ) || ! isset( $item['password'] ) || ! is_string( $item['password'] ) ) {
 				continue;
 			}
-			if ( self::needs_wrap( self::get_site_allowlist( $user_id, (string) $item['uuid'] ) ) ) {
+			if ( self::needs_wrap( self::get_extras( $user_id, (string) $item['uuid'] ) ) ) {
 				$records[ $i ]['password'] = self::WRAP_PREFIX . $item['password'];
 			}
 		}
@@ -194,28 +219,34 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Whether a site-limited hash must be wrapped (D1, D2, D3): only when
-	 * core alone could accept it on a site outside its allowlist.
+	 * Whether a restricted hash must be wrapped (D1, D2, D3, R16SEC-01):
+	 * only when core alone could accept it somewhere the connector does not
+	 * check its limits.
 	 *
-	 * Not when the connector is network-active (it runs on every site,
-	 * including sites created later), and not when the site guard
-	 * must-use plugin is installed (it refuses the password on every site
-	 * where the connector does not run, including sites created later), so
-	 * allowlisted sites without the connector keep accepting it. Otherwise
-	 * any site, even one created later while the connector is not loaded,
-	 * could run without the connector, so the hash is wrapped (fail closed).
+	 * Not when the site guard must-use plugin is installed (it enforces the
+	 * limits wherever the connector does not run, including sites created
+	 * later and after the connector is deactivated or deleted), and not
+	 * while the connector runs everywhere: network-active on a network, or
+	 * active on a single site. Deactivation re-syncs the wrapping at
+	 * shutdown, after core stored the new active plugin lists. Otherwise
+	 * the hash is wrapped (fail closed).
 	 *
-	 * @param int[] $allowlist Site allowlist (empty: no limit).
+	 * @param array $extras The password's extras.
 	 * @return bool
 	 */
-	private static function needs_wrap( array $allowlist ) {
-		if ( array() === $allowlist ) {
+	private static function needs_wrap( array $extras ) {
+		if ( ! self::is_restricted( $extras ) ) {
 			return false;
 		}
 		if ( null === self::$wrap_needed ) {
-			$basename          = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
-			$network           = (array) get_site_option( 'active_sitewide_plugins', array() );
-			self::$wrap_needed = ! isset( $network[ $basename ] ) && ! self::site_guard_active();
+			$basename = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
+			if ( function_exists( 'is_multisite' ) && is_multisite() ) {
+				$network = (array) get_site_option( 'active_sitewide_plugins', array() );
+				$running = isset( $network[ $basename ] );
+			} else {
+				$running = in_array( $basename, (array) get_option( 'active_plugins', array() ), true );
+			}
+			self::$wrap_needed = ! $running && ! self::site_guard_active();
 		}
 		return self::$wrap_needed;
 	}
@@ -254,19 +285,17 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Install (or refresh) the site guard must-use plugin on multisite
-	 * (D3). It enforces site allowlists on sites where the connector does
-	 * not run, which no hook of this plugin can reach (e.g. a site created
-	 * from the network admin while the connector is not active there). On
-	 * success the wrapping is re-synced; when the file cannot be written,
-	 * site-limited hashes stay wrapped (fail closed).
+	 * Install (or refresh) the site guard must-use plugin (D3, R16SEC-01).
+	 * It enforces site allowlists, expiry, IP allowlists and scopes where
+	 * the connector does not run, which no hook of this plugin can reach
+	 * (a site created while the connector is not active there, or any site
+	 * after the connector is deactivated or deleted). On success the
+	 * wrapping is re-synced; when the file cannot be written, restricted
+	 * hashes stay wrapped wherever the connector may not run (fail closed).
 	 *
 	 * @return bool Whether the guard is installed.
 	 */
 	public static function ensure_site_guard() {
-		if ( ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
-			return false;
-		}
 		self::$site_guard_active = null;
 		if ( ! self::site_guard_active() ) {
 			$path = self::site_guard_path();
@@ -281,9 +310,11 @@ class AI_Site_Connector_App_Password_Meta {
 			self::$site_guard_active = null;
 		}
 		$active = self::site_guard_active();
-		// Re-sync the wrapping only when the guard state changes.
-		if ( (int) get_site_option( self::SITE_GUARD_OPTION, -1 ) !== (int) $active ) {
-			update_site_option( self::SITE_GUARD_OPTION, (int) $active );
+		// Re-sync the wrapping only when the guard state or the wrap rules
+		// change (an upgrade stored a bare 0 or 1 before rules version 2).
+		$state = self::site_guard_state( $active );
+		if ( (string) get_site_option( self::SITE_GUARD_OPTION, '' ) !== $state ) {
+			update_site_option( self::SITE_GUARD_OPTION, $state );
 			self::$wrap_needed = null;
 			self::schedule_resync_all();
 		}
@@ -291,7 +322,18 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Re-store the core password records of every user with a site-limited
+	 * Stored site guard state: wrap rules version and whether the guard is
+	 * installed, e.g. '2:1'.
+	 *
+	 * @param bool $active Whether the guard is installed.
+	 * @return string
+	 */
+	public static function site_guard_state( $active ) {
+		return self::WRAP_RULES_VERSION . ':' . ( $active ? 1 : 0 );
+	}
+
+	/**
+	 * Re-store the core password records of every user with a restricted
 	 * password, so the wrapping follows changes to where the connector runs
 	 * (activation, deactivation, new sites). Runs at shutdown, after core
 	 * has stored the new active plugin lists.
@@ -299,13 +341,13 @@ class AI_Site_Connector_App_Password_Meta {
 	 * @return void
 	 */
 	public static function schedule_resync_all() {
-		if ( function_exists( 'is_multisite' ) && is_multisite() && false === has_action( 'shutdown', array( __CLASS__, 'resync_all' ) ) ) {
+		if ( false === has_action( 'shutdown', array( __CLASS__, 'resync_all' ) ) ) {
 			add_action( 'shutdown', array( __CLASS__, 'resync_all' ) );
 		}
 	}
 
 	/**
-	 * Re-apply the wrapping for every user with a site-limited password.
+	 * Re-apply the wrapping for every user with a restricted password.
 	 *
 	 * @return void
 	 */
@@ -314,7 +356,7 @@ class AI_Site_Connector_App_Password_Meta {
 		self::$wrap_needed = null;
 		foreach ( self::all_users_with_extras() as $user_id ) {
 			foreach ( self::all_for_user( $user_id ) as $extras ) {
-				if ( ! empty( $extras['blog_ids'] ) ) {
+				if ( self::is_restricted( $extras ) ) {
 					self::sync_core_password_wrapping( $user_id );
 					break;
 				}
@@ -342,14 +384,14 @@ class AI_Site_Connector_App_Password_Meta {
 
 	/**
 	 * Re-store a user's core password records so each hash is wrapped or
-	 * unwrapped to match its current site allowlist.
+	 * unwrapped to match its current limits.
 	 *
 	 * @param int $user_id User ID.
 	 * @return void
 	 */
 	public static function sync_core_password_wrapping( $user_id ) {
 		$user_id = (int) $user_id;
-		if ( $user_id <= 0 || ! function_exists( 'get_metadata_raw' ) || ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+		if ( $user_id <= 0 || ! function_exists( 'get_metadata_raw' ) ) {
 			return;
 		}
 		self::$raw_core_read = true;
@@ -514,12 +556,14 @@ class AI_Site_Connector_App_Password_Meta {
 			return false;
 		}
 		$all          = self::all_for_user( $user_id );
-		$before       = isset( $all[ $uuid ]['blog_ids'] ) ? (array) $all[ $uuid ]['blog_ids'] : array();
+		$before       = isset( $all[ $uuid ] ) && self::is_restricted( $all[ $uuid ] );
 		$all[ $uuid ] = self::normalize_extras( $extras );
 		$updated      = (bool) update_user_meta( $user_id, self::META_KEY, $all );
-		$after        = isset( $all[ $uuid ]['blog_ids'] ) ? (array) $all[ $uuid ]['blog_ids'] : array();
+		$after        = self::is_restricted( $all[ $uuid ] );
+		// The site guard and the hash wrapping cover restricted passwords
+		// where the connector does not run (D3, R16SEC-01).
 		if ( $before !== $after ) {
-			if ( array() !== $after ) {
+			if ( $after ) {
 				self::ensure_site_guard();
 			}
 			self::sync_core_password_wrapping( $user_id );

@@ -232,7 +232,7 @@ class AI_Site_Connector_Application_Passwords {
 		}
 
 		$resolved_name = $new_name ? sanitize_text_field( $new_name )
-			: self::rotated_name( isset( $existing['name'] ) ? (string) $existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) );
+			: self::unique_rotated_name( $items, $uuid, isset( $existing['name'] ) ? (string) $existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) );
 
 		// 1. Capture existing extras before we change anything.
 		$had_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' );
@@ -320,6 +320,42 @@ class AI_Site_Connector_Application_Passwords {
 		return $name;
 	}
 
+	/**
+	 * rotated_name() for the password being rotated, made unique among the
+	 * user's other passwords. Two passwords that differ only by an older
+	 * "(rotated DATE)" suffix resolve to the same name, which WordPress 5.7
+	 * to 6.7 refuse as a duplicate, so a counter is added before the suffix.
+	 *
+	 * @param array|mixed $items Current Application Passwords of the user.
+	 * @param string      $uuid  UUID of the password being rotated.
+	 * @param string      $name  Current name of the password being rotated.
+	 * @param string      $date  Rotation date, already in the site timezone.
+	 * @return string
+	 */
+	public static function unique_rotated_name( $items, $uuid, $name, $date ) {
+		$candidate = self::rotated_name( $name, $date );
+		$taken     = array();
+		if ( is_array( $items ) ) {
+			foreach ( $items as $item ) {
+				if ( isset( $item['name'] ) && ( ! isset( $item['uuid'] ) || $item['uuid'] !== $uuid ) ) {
+					$taken[ strtolower( (string) $item['name'] ) ] = true;
+				}
+			}
+		}
+		if ( ! isset( $taken[ strtolower( $candidate ) ] ) ) {
+			return $candidate;
+		}
+		/* translators: %s: date the Application Password was rotated, e.g. 2026-12-17. */
+		$base = self::rotated_base( $name, __( '(rotated %s)', 'ai-site-connector' ) );
+		for ( $n = 2; $n < 1000; $n++ ) {
+			$try = self::rotated_name( $base . ' (' . $n . ')', $date );
+			if ( ! isset( $taken[ strtolower( $try ) ] ) ) {
+				return $try;
+			}
+		}
+		return $candidate;
+	}
+
 	public static function suggested_name() {
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		$host = $host ? $host : 'site';
@@ -337,7 +373,18 @@ class AI_Site_Connector_Application_Passwords {
 	 */
 	public static function rotated_name( $name, $date ) {
 		/* translators: %s: date the Application Password was rotated, e.g. 2026-12-17. */
-		$suffix   = __( '(rotated %s)', 'ai-site-connector' );
+		$suffix = __( '(rotated %s)', 'ai-site-connector' );
+		return self::rotated_base( $name, $suffix ) . ' ' . sprintf( $suffix, $date );
+	}
+
+	/**
+	 * Name with every trailing generated "(rotated DATE)" suffix removed.
+	 *
+	 * @param string $name   Name of a password.
+	 * @param string $suffix Translated "(rotated %s)" format.
+	 * @return string
+	 */
+	private static function rotated_base( $name, $suffix ) {
 		$patterns = array();
 		foreach ( array_unique( array( '(rotated %s)', str_replace( '%1$s', '%s', $suffix ) ) ) as $format ) {
 			if ( false === strpos( $format, '%s' ) ) {
@@ -354,7 +401,7 @@ class AI_Site_Connector_Application_Passwords {
 		if ( '' === $base ) {
 			$base = 'AI';
 		}
-		return $base . ' ' . sprintf( $suffix, $date );
+		return $base;
 	}
 
 	/**

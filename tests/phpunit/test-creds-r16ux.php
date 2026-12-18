@@ -131,7 +131,7 @@ class CredsR16uxTest extends TestCase {
 
 	public function test_rotate_uses_rotated_name_with_a_site_timezone_date(): void {
 		$src = self::source( 'includes/class-application-passwords.php' );
-		$this->assertStringContainsString( "self::rotated_name( isset( \$existing['name'] ) ? (string) \$existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) )", $src );
+		$this->assertStringContainsString( "self::unique_rotated_name( \$items, \$uuid, isset( \$existing['name'] ) ? (string) \$existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) )", $src );
 		$this->assertStringNotContainsString( "'%s (rotated %s)'", $src );
 		$this->assertMatchesRegularExpression( "#/\\* translators: %s: date the Application Password was rotated[^*]*\\*/\\s*\\\$suffix\\s*= __\\( '\\(rotated %s\\)', 'ai-site-connector' \\);#", $src );
 	}
@@ -161,6 +161,32 @@ class CredsR16uxTest extends TestCase {
 		$this->assertSame( 'Claude (rotated 2026-12-18)', \AI_Site_Connector_Application_Passwords::rotation_mint_name( $items, 'aaaa-1111', 'Claude (rotated 2026-12-18)' ) );
 		$this->assertSame( 'Other', \AI_Site_Connector_Application_Passwords::rotation_mint_name( $items, 'aaaa-1111', 'Other' ) );
 		$this->assertSame( 'X', \AI_Site_Connector_Application_Passwords::rotation_mint_name( null, 'aaaa-1111', 'X' ) );
+	}
+
+	/**
+	 * Two passwords that differ only by an older "(rotated DATE)" suffix
+	 * must not both rotate to the same name (WP 5.7 to 6.7 refuse it).
+	 */
+	public function test_rotated_name_is_unique_among_other_passwords(): void {
+		$items = array(
+			array(
+				'uuid' => 'new-1',
+				'name' => 'Claude (rotated 2026-12-17)',
+			),
+			array(
+				'uuid' => 'bbbb-2222',
+				'name' => 'Claude (rotated 2026-12-02)',
+			),
+		);
+		$name  = \AI_Site_Connector_Application_Passwords::unique_rotated_name( $items, 'bbbb-2222', 'Claude (rotated 2026-12-02)', '2026-12-17' );
+		$this->assertSame( 'Claude (2) (rotated 2026-12-17)', $name );
+		// The password's own current name never counts as taken.
+		$this->assertSame( 'Claude (rotated 2026-12-17)', \AI_Site_Connector_Application_Passwords::unique_rotated_name( $items, 'new-1', 'Claude (rotated 2026-12-17)', '2026-12-17' ) );
+		$items[] = array(
+			'uuid' => 'cccc-3333',
+			'name' => 'claude (2) (ROTATED 2026-12-17)',
+		);
+		$this->assertSame( 'Claude (3) (rotated 2026-12-17)', \AI_Site_Connector_Application_Passwords::unique_rotated_name( $items, 'bbbb-2222', 'Claude (rotated 2026-12-02)', '2026-12-17' ) );
 	}
 
 	public function test_rotate_renames_the_placeholder_after_the_old_password_is_deleted(): void {

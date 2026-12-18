@@ -28,7 +28,14 @@ hits="$(grep -E 'PHP (Deprecated|Warning|Notice|Fatal error|Parse error):' "$LOG
 if [ -n "$hits" ] && [ -f "$ALLOWLIST" ]; then
 	patterns="$(grep -vE '^[[:space:]]*(#|$)' "$ALLOWLIST" || true)"
 	if [ -n "$patterns" ]; then
-		hits="$(printf '%s\n' "$hits" | grep -vE -f <(printf '%s\n' "$patterns") || true)"
+		# Exit 1 means every hit was allowlisted; 2 is a bad pattern, which
+		# must fail loudly rather than silently drop every hit.
+		rc=0
+		hits="$(printf '%s\n' "$hits" | grep -vE -f <(printf '%s\n' "$patterns"))" || rc=$?
+		if [ "$rc" -gt 1 ]; then
+			echo "php-server-log-check: invalid pattern in allowlist ${ALLOWLIST}" >&2
+			exit 2
+		fi
 	fi
 fi
 

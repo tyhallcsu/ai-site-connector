@@ -84,6 +84,14 @@ class PhpServerLogCheckTest(unittest.TestCase):
         self.assertIn("class-admin-page.php", result.stderr)
         self.assertNotIn("vendor/acme", result.stderr)
 
+    def test_invalid_allowlist_pattern_is_an_error(self):
+        allow = self.dir / "allow-bad.txt"
+        allow.write_text("[\n")
+        line = f"{STAMP} PHP Warning:  real in {PLUGIN}/includes/class-admin-page.php on line 9\n"
+        result = self.run_check(CLEAN + line, allow)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("invalid pattern", result.stderr)
+
     def test_missing_log_is_an_error(self):
         result = subprocess.run(
             ["bash", str(SCRIPT), str(self.dir / "nope.log")],

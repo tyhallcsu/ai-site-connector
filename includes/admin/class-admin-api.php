@@ -85,7 +85,7 @@ class AI_Site_Connector_Admin_API {
 				<span class="description"><?php esc_html_e( 'Sent with any non-GET Try it. It must be a JSON object: an invalid body is refused and nothing is sent. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it.', 'ai-site-connector' ); ?></span>
 			</p>
 			</div>
-			<div id="asc-try-it-result" class="asc-try-it-result" tabindex="-1" aria-labelledby="asc-try-it-heading" hidden>
+			<div id="asc-try-it-result" class="asc-try-it-result" role="region" tabindex="-1" aria-labelledby="asc-try-it-heading" hidden>
 				<h3 id="asc-try-it-heading"><?php esc_html_e( 'Response', 'ai-site-connector' ); ?></h3>
 				<p class="description"><span id="asc-try-it-meta" role="status" aria-live="polite"></span></p>
 				<pre class="asc-codeblock" id="asc-try-it-body" tabindex="0" role="group" aria-labelledby="asc-try-it-heading"></pre>

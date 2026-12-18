@@ -69,6 +69,8 @@ class AI_Site_Connector_App_Password_Meta {
 	const SITE_GUARD_FILE = 'ai-site-connector-site-guard.php';
 	/** Network option: last seen site guard state, see site_guard_state(). */
 	const SITE_GUARD_OPTION = 'ai_site_connector_site_guard';
+	/** Network option: connector version the site guard was last refreshed for (R17QA-02). */
+	const SITE_GUARD_VERSION_OPTION = 'ai_site_connector_site_guard_version';
 	/**
 	 * Version of the rules deciding which hashes are wrapped. Bumping it
 	 * re-syncs the wrapping once on upgrade, even when the guard state is
@@ -108,6 +110,8 @@ class AI_Site_Connector_App_Password_Meta {
 		add_action( 'deactivated_plugin', array( __CLASS__, 'schedule_resync_all' ) );
 		// Self-heal a missing or stale site guard (e.g. after an update).
 		add_action( 'admin_init', array( __CLASS__, 'heal_site_guard' ) );
+		// After an update by WP-CLI, cron or auto-update too (R17QA-02).
+		add_action( 'init', array( __CLASS__, 'maybe_refresh_site_guard' ) );
 	}
 
 	/**
@@ -300,12 +304,7 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( ! self::site_guard_active() ) {
 			$path = self::site_guard_path();
 			if ( '' !== $path && wp_mkdir_p( dirname( $path ) ) ) {
-				// Copy to a non-.php name first, then rename: must-use plugins
-				// load on every request, so a half-written guard must never load.
-				$tmp = $path . '.tmp';
-				if ( @copy( dirname( __DIR__ ) . '/mu-plugin/site-guard.php', $tmp ) && ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- Unwritable mu-plugins dir: fall back to wrapping.
-					wp_delete_file( $tmp );
-				}
+				self::write_site_guard( dirname( __DIR__ ) . '/mu-plugin/site-guard.php', $path );
 			}
 			self::$site_guard_active = null;
 		}
@@ -319,6 +318,53 @@ class AI_Site_Connector_App_Password_Meta {
 			self::schedule_resync_all();
 		}
 		return $active;
+	}
+
+	/**
+	 * Publish the site guard at $path atomically (R17QA-04). Must-use
+	 * plugins load on every request, so a half-written guard must never
+	 * load: copy to a temporary non-.php name unique to this request (two
+	 * concurrent requests must not write the same file), check it is a
+	 * complete copy, then rename it over $path. The temporary file is
+	 * removed whenever it is not published.
+	 *
+	 * @param string $source Template path.
+	 * @param string $path   Must-use plugin path.
+	 * @return bool Whether the guard was published.
+	 */
+	public static function write_site_guard( $source, $path ) {
+		$tmp = $path . '.' . md5( uniqid( (string) getmypid(), true ) ) . '.tmp';
+		// phpcs:disable WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- Unwritable mu-plugins dir: fall back to wrapping.
+		$published = @copy( $source, $tmp )
+			&& md5_file( $tmp ) === md5_file( $source )
+			&& @rename( $tmp, $path );
+		// phpcs:enable WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename
+		if ( ! $published && file_exists( $tmp ) ) {
+			wp_delete_file( $tmp );
+		}
+		return $published;
+	}
+
+	/**
+	 * init callback: refresh the site guard once after the
+	 * connector's version changes (R17QA-02). Updates by WP-CLI, cron or
+	 * background auto-update never reach admin_init, so without this a
+	 * missing or stale guard would stay until someone opens wp-admin. One
+	 * network option read per request; the guard file is only checked when
+	 * the stored version differs.
+	 *
+	 * @return void
+	 */
+	public static function maybe_refresh_site_guard() {
+		$version = defined( 'AI_SITE_CONNECTOR_VERSION' ) ? (string) AI_SITE_CONNECTOR_VERSION : '';
+		if ( '' === $version || (string) get_site_option( self::SITE_GUARD_VERSION_OPTION, '' ) === $version ) {
+			return;
+		}
+		// Store first, so a guard that cannot be written (the hashes then
+		// stay wrapped) is not retried on every request; admin_init still
+		// retries it.
+		update_site_option( self::SITE_GUARD_VERSION_OPTION, $version );
+		self::ensure_site_guard();
 	}
 
 	/**

@@ -902,6 +902,45 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * Short hash of what tools/list and resources/(templates/)list are
+	 * built from, apart from the caller's access (R17API-02): every tool's
+	 * name, title, description, input schema, hints and output kind, the
+	 * REST post type routes core_scope() checks route scopes against, and
+	 * the resource definitions. It moves when an upgrade adds, removes or
+	 * re-schemas a tool, or when a plugin registers a post status or a
+	 * REST post type (the status enums and route lists change), so
+	 * AI_Site_Connector_MCP_List_Changed tells clients to re-list.
+	 *
+	 * @return string
+	 */
+	public static function list_signature() {
+		$tools = array();
+		foreach ( self::tool_definitions() as $name => $def ) {
+			$tools[ $name ] = array(
+				$def['title'],
+				$def['description'],
+				$def['input_schema'],
+				$def['read_only'],
+				$def['destructive'],
+				$def['output'],
+				$def['permission'],
+			);
+		}
+		ksort( $tools );
+		$routes   = self::post_type_routes();
+		$writable = self::writable_post_type_routes();
+		sort( $routes );
+		sort( $writable );
+		$state = array(
+			'tools'     => $tools,
+			'routes'    => $routes,
+			'writable'  => $writable,
+			'resources' => self::resource_definitions(),
+		);
+		return substr( md5( (string) wp_json_encode( $state ) ), 0, 16 );
+	}
+
+	/**
 	 * Every MCP tool, keyed by name (API-09). Tools backed by one of this
 	 * plugin's routes come from AI_Site_Connector_REST_Controller::tools_catalog()
 	 * (entries with an `mcp` key), so names, schemas, permissions and the

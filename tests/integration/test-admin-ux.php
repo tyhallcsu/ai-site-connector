@@ -36,6 +36,19 @@ asc_it(
 );
 
 asc_it(
+	'admin ux: Copy buttons render hidden until admin.js runs (R16UX-07)',
+	function () {
+		$html = asc_it_render_admin_tab( 'diagnostics' );
+		$all  = preg_match_all( '#<button\b[^>]*data-asc-copy="prev"[^>]*>#', $html, $m );
+		asc_assert( $all > 0, 'no Copy button on Diagnostics' );
+		foreach ( $m[0] as $tag ) {
+			asc_assert( false !== strpos( $tag, 'data-asc-js-only hidden' ), 'Copy button visible without JavaScript: ' . $tag );
+		}
+		asc_assert( 1 === preg_match( '#<pre class="asc-codeblock" data-copy tabindex="0"#', $html ), 'the <pre> no-JS fallback is missing' );
+	}
+);
+
+asc_it(
 	'admin ux: wizard success lands on Credentials with the new user selected (UX-16)',
 	function () {
 		$user = asc_it_user( 'editor' );

@@ -362,8 +362,12 @@ asc_it(
 asc_it(
 	'mcp tools.listChanged: a permission toggle after tools/list queues one notification for SSE clients (FEAT-30)',
 	function () {
-		$key = AI_Site_Connector_MCP_List_Changed::TRANSIENT_PREFIX . md5( get_current_user_id() . '|' . (string) AI_Site_Connector_App_Password_Resolver::current_uuid() );
-		delete_transient( $key );
+		// Start from a credential that has listed nothing: since R16API-04 an
+		// earlier test's resources/list leaves its own fingerprint, which
+		// rightly queues notifications/resources/list_changed once the
+		// access state it recorded is gone.
+		$keys = array_map( array( 'AI_Site_Connector_MCP_List_Changed', 'storage_key' ), array_keys( AI_Site_Connector_MCP_List_Changed::LISTS ) );
+		array_map( 'delete_transient', $keys );
 		$req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
 		$req->set_header( 'accept', 'application/json, text/event-stream' );
 		try {
@@ -375,13 +379,13 @@ asc_it(
 				array( 'write_content' => $on ),
 				function () use ( $req ) {
 					AI_Site_Connector_MCP_List_Changed::observe( $req, 'ping' );
-					asc_assert_same( 'notifications/tools/list_changed', AI_Site_Connector_MCP_List_Changed::pending()[0]['method'], 'notification queued' );
+					asc_assert_same( array( 'notifications/tools/list_changed' ), array_column( AI_Site_Connector_MCP_List_Changed::pending(), 'method' ), 'one tools notification queued (resources never listed)' );
 					AI_Site_Connector_MCP_List_Changed::observe( $req, 'ping' );
 					asc_assert_same( array(), AI_Site_Connector_MCP_List_Changed::pending(), 'notified once' );
 				}
 			);
 		} finally {
-			delete_transient( $key );
+			array_map( 'delete_transient', $keys );
 		}
 	}
 );

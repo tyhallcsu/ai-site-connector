@@ -214,7 +214,9 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( array(), $this->errors( 'wp_update_content', array( 'post_id' => 3, 'changes' => array( 'title' => 'x' ), 'dry_run' => false ) ) );
 		$this->assertSame( array(), $this->errors( 'wp_update_content', array( 'post_id' => 3, 'changes' => array(), 'dry_run' => 'false' ) ) );
 		$this->assertSame( array(), $this->errors( 'wp_page_builder', array( 'post_ids' => array( 1, 2 ) ) ) );
-		$this->assertSame( array(), $this->errors( 'wp_list_posts', array( 'status' => 'draft', 'unknown_but_allowed' => 1 ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_list_posts', array( 'status' => 'draft' ) ) );
+		// R16API-01: an undeclared argument is refused, not ignored.
+		$this->assertSame( array( 'unknown_argument is not a known argument' ), $this->errors( 'wp_list_posts', array( 'status' => 'draft', 'unknown_argument' => 1 ) ) );
 		$this->assertSame( array(), $this->errors( 'wp_health', array() ) );
 	}
 
@@ -341,7 +343,11 @@ class MCPServerTest extends TestCase {
 			$name = $entry['mcp']['name'];
 			$this->assertArrayHasKey( $name, $tools, $entry['name'] . ' has no MCP tool' );
 			$expected = isset( $entry['mcp']['input_schema'] ) ? $entry['mcp']['input_schema'] : $entry['input_schema'];
+			// R16API-01: the catalog itself advertises that unknown arguments are refused.
+			$this->assertFalse( $expected['additionalProperties'], $entry['name'] . ' catalog schema does not refuse unknown arguments' );
 			$this->assertEquals( $expected, $tools[ $name ]['inputSchema'], $name . ' inputSchema differs from the catalog' );
+			// The integration parity check compares the JSON, key order included (API-10).
+			$this->assertSame( json_encode( $expected ), json_encode( $tools[ $name ]['inputSchema'] ), $name . ' inputSchema JSON differs from the catalog' );
 			$this->assertSame( $entry['read_only'], $tools[ $name ]['annotations']['readOnlyHint'], $name );
 			$backed[] = $name;
 		}
@@ -504,7 +510,7 @@ class MCPServerTest extends TestCase {
 
 	public function test_initialize_declares_resources(): void {
 		$res = $this->request( 'initialize', array( 'protocolVersion' => '2025-06-18' ) )->get_data();
-		$this->assertSame( array( 'subscribe' => false, 'listChanged' => false ), $res['result']['capabilities']['resources'] );
+		$this->assertSame( array( 'subscribe' => false, 'listChanged' => true ), $res['result']['capabilities']['resources'] );
 		$this->assertArrayHasKey( 'tools', $res['result']['capabilities'] );
 	}
 

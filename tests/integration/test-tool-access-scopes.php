@@ -158,8 +158,10 @@ asc_it(
 		asc_it_r5api_scoped(
 			asc_it_r5api_scopes( array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ) ),
 			function ( $uuid ) use ( $req ) {
-				$key = AI_Site_Connector_MCP_List_Changed::TRANSIENT_PREFIX . md5( get_current_user_id() . '|' . $uuid );
-				delete_transient( $key );
+				$key  = AI_Site_Connector_MCP_List_Changed::TRANSIENT_PREFIX . md5( get_current_user_id() . '|' . $uuid );
+				$keys = array_map( array( 'AI_Site_Connector_MCP_List_Changed', 'storage_key' ), array_keys( AI_Site_Connector_MCP_List_Changed::LISTS ) );
+				asc_assert_same( $key, $keys[0], 'tools/list fingerprint key is unchanged (R16API-04)' );
+				array_map( 'delete_transient', $keys );
 				try {
 					asc_it_mcp( 'tools/list' );
 					AI_Site_Connector_MCP_List_Changed::observe( $req, 'ping' );
@@ -179,7 +181,7 @@ asc_it(
 						}
 					);
 				} finally {
-					delete_transient( $key );
+					array_map( 'delete_transient', $keys );
 				}
 			}
 		);

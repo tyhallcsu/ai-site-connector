@@ -14,7 +14,7 @@
  * `resources/list`, `resources/templates/list`, `resources/read`,
  * `prompts/list`, `prompts/get` (FEAT-12, includes/mcp/class-mcp-prompts.php),
  * `completion/complete` (R5API-29, includes/mcp/class-mcp-completions.php)
- * and `ping`. tools.listChanged is declared: see
+ * and `ping`. tools.listChanged and resources.listChanged are declared: see
  * includes/mcp/class-mcp-list-changed.php (FEAT-30).
  * GET (an SSE stream) and DELETE (session termination) get 405 with
  * Allow: POST, as Streamable HTTP asks of servers without them. A request
@@ -414,7 +414,8 @@ class AI_Site_Connector_MCP_Server {
 
 		// One list_changed check per HTTP reply, not per element: observe()
 		// starts a fresh queue each call and would drop an earlier element's
-		// notification. A batch that re-lists tools just records the list.
+		// notification. A batch that re-lists tools or resources just
+		// records that list.
 		if ( class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
 			$methods = array();
 			foreach ( $batch as $msg ) {
@@ -425,7 +426,7 @@ class AI_Site_Connector_MCP_Server {
 				}
 			}
 			if ( $methods ) {
-				AI_Site_Connector_MCP_List_Changed::observe( $request, in_array( 'tools/list', $methods, true ) ? 'tools/list' : $methods[0] );
+				AI_Site_Connector_MCP_List_Changed::observe( $request, $methods );
 			}
 		}
 
@@ -659,9 +660,10 @@ class AI_Site_Connector_MCP_Server {
 			'capabilities'    => array(
 				// Sent on the next reply after access changes (FEAT-30).
 				'tools'       => array( 'listChanged' => true ),
+				// Filtered by the same access state as tools (R16API-04).
 				'resources'   => array(
 					'subscribe'   => false,
-					'listChanged' => false,
+					'listChanged' => true,
 				),
 				'prompts'     => array( 'listChanged' => false ),
 				// completion/complete for prompt arguments and wp://post/{id} (R5API-29).
@@ -926,12 +928,18 @@ class AI_Site_Connector_MCP_Server {
 			if ( empty( $tool['mcp'] ) ) {
 				continue;
 			}
-			$mcp                  = $tool['mcp'];
+			$mcp = $tool['mcp'];
+			// R16API-01: dispatch_tool() forwards declared arguments only, so
+			// an undeclared one (a typo such as expected_modified) would be
+			// dropped without a word. tools_catalog() closes every schema
+			// (additionalProperties: false), so it is refused, and GET /tools,
+			// tools/list and the catalog advertise the same schema (API-10).
+			$schema = isset( $mcp['input_schema'] ) ? $mcp['input_schema'] : $tool['input_schema'];
 			$defs[ $mcp['name'] ] = array(
 				'name'         => $mcp['name'],
 				'title'        => $mcp['title'],
 				'description'  => isset( $mcp['description'] ) ? $mcp['description'] : $tool['description'],
-				'input_schema' => isset( $mcp['input_schema'] ) ? $mcp['input_schema'] : $tool['input_schema'],
+				'input_schema' => $schema,
 				'read_only'    => (bool) $tool['read_only'],
 				// R15API-03: a catalog entry may flag itself destructive
 				// (it overwrites existing data) even at risk_level medium.
@@ -1136,6 +1144,10 @@ class AI_Site_Connector_MCP_Server {
 		foreach ( $tools as &$tool ) {
 			$tool['catalog']   = null;
 			$tool['path_args'] = array();
+			// R16API-01: an unknown argument (excerpt on wp_update_post,
+			// parent on wp_list_posts) is an asc_invalid_arguments error,
+			// not silently ignored.
+			$tool['input_schema']['additionalProperties'] = false;
 		}
 		unset( $tool );
 		return $tools;
@@ -2311,7 +2323,16 @@ class AI_Site_Connector_MCP_Server {
 				}
 				break;
 		}
-		if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) && ! in_array( $value, $schema['enum'], true ) ) {
+		// R16API-02: compare the value as the type check accepted it, so
+		// "302" or 302.0 matches an integer enum of 302 and "false" a
+		// boolean enum of false.
+		$enum_value = $value;
+		if ( 'integer' === $type ) {
+			$enum_value = (int) $value;
+		} elseif ( 'boolean' === $type && ! is_bool( $value ) ) {
+			$enum_value = in_array( $value, array( 'true', '1', 1 ), true );
+		}
+		if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) && ! in_array( $enum_value, $schema['enum'], true ) ) {
 			return $label . ' must be one of: ' . implode( ', ', array_map( 'strval', array_filter( $schema['enum'], 'is_scalar' ) ) );
 		}
 		return null;

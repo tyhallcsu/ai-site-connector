@@ -33,23 +33,31 @@ class PackageIncludesTest(unittest.TestCase):
         builder.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$ASC_FIXTURE_ZIP"\n')
         builder.chmod(0o755)
 
-    def assert_missing(self, name):
+    def assert_missing(self, name, prefix="includes/"):
         env = dict(os.environ, ASC_FIXTURE_ZIP=str(self.zip_path))
         result = subprocess.run(
             ["bash", str(self.root / "tests/package-smoke.sh")],
             text=True, capture_output=True, env=env,
         )
         self.assertNotEqual(0, result.returncode)
-        self.assertIn(f"Release ZIP missing required file: ai-site-connector/includes/{name}", result.stderr)
+        self.assertIn(f"Release ZIP missing required file: ai-site-connector/{prefix}{name}", result.stderr)
 
-    def test_missing_url_guard_is_rejected(self):
+    def drop_from_zip(self, filename):
         with zipfile.ZipFile(self.zip_path) as source:
             entries = [(info, source.read(info.filename)) for info in source.infolist()
-                       if info.filename != "ai-site-connector/includes/class-url-guard.php"]
+                       if info.filename != filename]
         with zipfile.ZipFile(self.zip_path, "w") as target:
             for info, data in entries:
                 target.writestr(info, data)
+
+    def test_missing_url_guard_is_rejected(self):
+        self.drop_from_zip("ai-site-connector/includes/class-url-guard.php")
         self.assert_missing("class-url-guard.php")
+
+    def test_missing_site_guard_template_is_rejected(self):
+        # R17QA-03: without the template the mu-plugin guard never installs.
+        self.drop_from_zip("ai-site-connector/mu-plugin/site-guard.php")
+        self.assert_missing("site-guard.php", prefix="mu-plugin/")
 
     def test_new_include_is_required_without_updating_manifest(self):
         (self.root / "includes/class-future-fixture.php").write_text("<?php\n")

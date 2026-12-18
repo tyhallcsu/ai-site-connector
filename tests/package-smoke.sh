@@ -28,6 +28,10 @@ forbid_path() {
 
 require_file 'ai-site-connector/ai-site-connector.php'
 require_file 'ai-site-connector/uninstall.php'
+# R17QA-03: the site guard template. Without it ensure_site_guard() fails
+# quietly on is_readable() and every restricted password falls back to
+# hash wrapping, so the guard never installs on any site.
+require_file 'ai-site-connector/mu-plugin/site-guard.php'
 # New implementation files must automatically join the completeness check.
 while IFS= read -r -d '' file; do
 	require_file "ai-site-connector/${file#"$ROOT_DIR/"}"

@@ -44,6 +44,7 @@ else
 fi
 
 SERVER_PID=""
+GUARD_DEACTIVATED=0
 # Download hosts fail now and then; one 504 broke every WordPress job on
 # 2026-10-09 (#170). Retry with backoff, then fail loudly.
 retry() {
@@ -77,6 +78,12 @@ on_error() {
 cleanup() {
 	# Never leave a reused (WP_DIR supplied) site disabled after a failure.
 	if [ -n "${WP_DIR:-}" ] && [ -f "$WP_DIR/wp-config.php" ]; then
+		rm -f "$WP_DIR/wp-content/mu-plugins/asc-test-site-guard-shim.php"
+		# The site guard step deactivates the connector; a failure there
+		# must not leave a reused site without it.
+		if [ "${GUARD_DEACTIVATED:-0}" = "1" ]; then
+			wp_cli plugin activate ai-site-connector --path="$WP_DIR" --quiet >/dev/null 2>&1 || true
+		fi
 		wp_cli ai-connector enable --yes --user=admin --path="$WP_DIR" >/dev/null 2>&1 || true
 	fi
 	if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
@@ -760,6 +767,83 @@ if [ "${ASC_A11Y:-0}" = "1" ]; then
 		exit "$a11y_status"
 	fi
 fi
+
+log "Checking the site guard must-use plugin refuses restricted passwords while the connector is inactive (R17QA-01)."
+# R16SEC-01 depends on the real file install, the mu-plugin load order and
+# core's wp_authenticate_application_password_errors hook; unit tests only
+# cover the decision function. Mint an expired, a scoped and an IP-limited
+# password, deactivate the connector, then authenticate to a core route over
+# HTTP. The unrestricted APP_PASSWORD is the control.
+GUARD_FILE="$WP_DIR/wp-content/mu-plugins/ai-site-connector-site-guard.php"
+GUARD_USER_ID="$(wp_cli user get "$AI_USER" --field=ID --path="$WP_DIR")"
+mint_guard_password() {
+	wp_cli ai-connector generate-password --username="$AI_USER" --name="$1" --format=json --path="$WP_DIR" 2>/dev/null
+}
+GUARD_EXPIRED_PACK="$(mint_guard_password 'CI site guard expired')"
+GUARD_SCOPED_PACK="$(mint_guard_password 'CI site guard scoped')"
+GUARD_IP_PACK="$(mint_guard_password 'CI site guard ip')"
+GUARD_EXPIRED_PW="$(printf '%s' "$GUARD_EXPIRED_PACK" | jq -r '.application_password')"
+GUARD_EXPIRED_UUID="$(printf '%s' "$GUARD_EXPIRED_PACK" | jq -r '.app_password_uuid')"
+GUARD_SCOPED_PW="$(printf '%s' "$GUARD_SCOPED_PACK" | jq -r '.application_password')"
+GUARD_SCOPED_UUID="$(printf '%s' "$GUARD_SCOPED_PACK" | jq -r '.app_password_uuid')"
+GUARD_IP_PW="$(printf '%s' "$GUARD_IP_PACK" | jq -r '.application_password')"
+GUARD_IP_UUID="$(printf '%s' "$GUARD_IP_PACK" | jq -r '.app_password_uuid')"
+for guard_value in "$GUARD_EXPIRED_PW" "$GUARD_EXPIRED_UUID" "$GUARD_SCOPED_PW" "$GUARD_SCOPED_UUID" "$GUARD_IP_PW" "$GUARD_IP_UUID"; do
+	if [ -z "$guard_value" ] || [ "$guard_value" = "null" ]; then
+		echo "site guard: generate-password did not return a password and UUID." >&2
+		exit 1
+	fi
+done
+# 192.0.2.0/24 is TEST-NET-1: the php -S client (127.0.0.1) is never in it.
+wp_cli eval "
+AI_Site_Connector_App_Password_Meta::set_expires_at( $GUARD_USER_ID, '$GUARD_EXPIRED_UUID', time() - 60 );
+AI_Site_Connector_App_Password_Meta::set_scopes( $GUARD_USER_ID, '$GUARD_SCOPED_UUID', array( array( 'method' => 'GET', 'route' => '/ai-site-connector/v1/health' ) ) );
+AI_Site_Connector_App_Password_Meta::set_ip_allowlist( $GUARD_USER_ID, '$GUARD_IP_UUID', array( '192.0.2.0/24' ) );
+" --path="$WP_DIR"
+[ -f "$GUARD_FILE" ] \
+	|| { echo "site guard: restricting a password did not install $GUARD_FILE" >&2; ls -la "$WP_DIR/wp-content/mu-plugins" >&2 || true; exit 1; }
+cmp -s "$GUARD_FILE" "$PLUGIN_DIR/mu-plugin/site-guard.php" \
+	|| { echo "site guard: the installed guard differs from the plugin's mu-plugin/site-guard.php" >&2; exit 1; }
+[ ! -e "$GUARD_FILE.tmp" ] || { echo "site guard: the install left $GUARD_FILE.tmp behind" >&2; exit 1; }
+
+# Test-only shim (tests/multisite/site-guard-shim.php): without it core
+# answers every refused password with rest_not_logged_in, so a guard refusal
+# could not be told from hash wrapping. Removed after these checks.
+GUARD_SHIM="$WP_DIR/wp-content/mu-plugins/asc-test-site-guard-shim.php"
+cp "$ROOT_DIR/tests/multisite/site-guard-shim.php" "$GUARD_SHIM"
+
+# expect_guard <label> <password> <http status> [error code]
+expect_guard() {
+	local label="$1" password="$2" want_status="$3" want_code="${4:-}" body status code
+	body="$(mktemp "${TMPDIR:-/tmp}/asc-guard.XXXXXX")"
+	status="$(curl -sS -o "$body" -w '%{http_code}' --user "$AI_USER:$password" "$WP_URL/wp-json/wp/v2/users/me")"
+	code="$(jq -r '.code // empty' <"$body" 2>/dev/null || true)"
+	if [ "$status" != "$want_status" ] || { [ -n "$want_code" ] && [ "$code" != "$want_code" ]; }; then
+		echo "site guard: $label: expected HTTP $want_status ${want_code:-} from wp/v2/users/me, got $status ${code:-}" >&2
+		cat "$body" >&2
+		rm -f "$body"
+		exit 1
+	fi
+	rm -f "$body"
+}
+
+GUARD_DEACTIVATED=1
+wp_cli plugin deactivate ai-site-connector --path="$WP_DIR" --quiet
+if wp_cli plugin is-active ai-site-connector --path="$WP_DIR"; then
+	echo "site guard: the connector is still active after wp plugin deactivate" >&2
+	exit 1
+fi
+[ -f "$GUARD_FILE" ] || { echo "site guard: deactivation removed $GUARD_FILE" >&2; exit 1; }
+expect_guard 'unrestricted password' "$APP_PASSWORD" 200
+expect_guard 'expired password' "$GUARD_EXPIRED_PW" 401 rest_application_password_expired
+expect_guard 'scoped password' "$GUARD_SCOPED_PW" 403 rest_forbidden_scope
+expect_guard 'IP-limited password' "$GUARD_IP_PW" 403 rest_forbidden_ip
+rm -f "$GUARD_SHIM"
+wp_cli plugin activate ai-site-connector --path="$WP_DIR" --quiet
+GUARD_DEACTIVATED=0
+for guard_uuid in "$GUARD_EXPIRED_UUID" "$GUARD_SCOPED_UUID" "$GUARD_IP_UUID"; do
+	wp_cli ai-connector revoke-password --username="$AI_USER" --uuid="$guard_uuid" --path="$WP_DIR" >/dev/null
+done
 
 log "Revoking Application Password."
 wp_cli ai-connector revoke-password --username="$AI_USER" --uuid="$APP_UUID" --path="$WP_DIR" >/dev/null

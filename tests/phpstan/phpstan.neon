@@ -10,6 +10,7 @@ parameters:
 		- ../../ai-site-connector.php
 		- ../../uninstall.php
 		- ../../includes
+		- ../../mu-plugin
 	scanFiles:
 		- ../../vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
 	bootstrapFiles:

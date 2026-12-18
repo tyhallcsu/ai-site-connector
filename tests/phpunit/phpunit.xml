@@ -27,6 +27,8 @@
 			<directory suffix=".php">../../includes</directory>
 			<file>../../ai-site-connector.php</file>
 			<file>../../uninstall.php</file>
+			<!-- R17QA-03: the site guard runs on every request of every site. -->
+			<file>../../mu-plugin/site-guard.php</file>
 		</include>
 	</coverage>
 </phpunit>

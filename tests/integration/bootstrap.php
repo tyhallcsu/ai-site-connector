@@ -306,13 +306,17 @@ function asc_it_run_case( $fn ) {
 
 /**
  * Whether a file belongs to the plugin or its tests (not vendor/, node_modules/
- * or anything outside the plugin directory).
+ * or anything outside the plugin directory), or is the site guard the plugin
+ * installs as a must-use plugin (R17QA-03).
  *
  * @param string $file Normalized path.
  * @param string $root Normalized plugin root with a trailing slash.
  * @return bool
  */
 function asc_it_is_own_file( $file, $root ) {
+	if ( '/mu-plugins/ai-site-connector-site-guard.php' === substr( $file, -strlen( '/mu-plugins/ai-site-connector-site-guard.php' ) ) ) {
+		return true;
+	}
 	if ( 0 !== strpos( $file, $root ) ) {
 		return false;
 	}

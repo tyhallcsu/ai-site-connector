@@ -34,6 +34,14 @@ class PlainPermalinksR17Api01Test extends TestCase {
 			)
 		);
 		WP_Mock::userFunction(
+			'wp_unslash',
+			array(
+				'return' => function ( $v ) {
+					return stripslashes( $v );
+				},
+			)
+		);
+		WP_Mock::userFunction(
 			'trailingslashit',
 			array(
 				'return' => function ( $s ) {
@@ -166,6 +174,43 @@ class PlainPermalinksR17Api01Test extends TestCase {
 		$request = $GLOBALS['_REQUEST'];
 		list( $GLOBALS['_GET'], $GLOBALS['_REQUEST'], $GLOBALS['_SERVER'] ) = $saved;
 		$this->assertSame( 'TEST_FAKE_NONCE', $request['_wpnonce'] );
+	}
+
+	public function test_glued_list_entries_are_merged_not_dropped(): void {
+		$merged = \AI_Site_Connector_OpenAPI::merge_glued_params(
+			array(
+				'post_ids' => array( '20' ),
+				'limit'    => '9',
+			),
+			array(
+				'post_ids' => array( '10' ),
+				'limit'    => '5',
+				'offset'   => '2',
+			)
+		);
+		$this->assertSame( array( '10', '20' ), $merged['post_ids'] );
+		$this->assertSame( '9', $merged['limit'] );
+		$this->assertSame( '2', $merged['offset'] );
+	}
+
+	/** wp_magic_quotes() slashes $_SERVER['QUERY_STRING']; a glued value must not keep that slash. */
+	public function test_slashed_query_string_is_unslashed_before_parsing(): void {
+		$saved = array( $GLOBALS['_GET'], $GLOBALS['_REQUEST'], $GLOBALS['_SERVER'] );
+		WP_Mock::userFunction(
+			'wp_slash',
+			array(
+				'return' => function ( $v ) {
+					return $v;
+				},
+			)
+		);
+		$GLOBALS['_SERVER']['QUERY_STRING'] = "rest_route=/ai-site-connector/v1/media/audit?q=it\\'s";
+		$GLOBALS['_GET']                    = array();
+		$GLOBALS['_REQUEST']                = array();
+		\AI_Site_Connector_OpenAPI::split_glued_rest_query( array( 'rest_route' => "/ai-site-connector/v1/media/audit?q=it's" ) );
+		$get = $GLOBALS['_GET'];
+		list( $GLOBALS['_GET'], $GLOBALS['_REQUEST'], $GLOBALS['_SERVER'] ) = $saved;
+		$this->assertSame( "it's", $get['q'] );
 	}
 
 	public function test_split_is_hooked_on_the_request_filter(): void {

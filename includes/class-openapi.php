@@ -62,7 +62,8 @@ class AI_Site_Connector_OpenAPI {
 		if ( ! is_array( $query_vars ) || ! isset( $query_vars['rest_route'] ) || ! is_string( $query_vars['rest_route'] ) ) {
 			return $query_vars;
 		}
-		$raw_query = isset( $_SERVER['QUERY_STRING'] ) ? (string) $_SERVER['QUERY_STRING'] : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Parsed once by parse_str(); values reach routes as ordinary query parameters.
+		// wp_magic_quotes() slashes $_SERVER too; unslash before parsing.
+		$raw_query = isset( $_SERVER['QUERY_STRING'] ) ? wp_unslash( (string) $_SERVER['QUERY_STRING'] ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Parsed once by parse_str(); values reach routes as ordinary query parameters.
 		$split     = self::split_rest_route( $query_vars['rest_route'], $raw_query );
 		if ( null === $split ) {
 			return $query_vars;
@@ -74,9 +75,30 @@ class AI_Site_Connector_OpenAPI {
 		// Parameters sent normally keep precedence. Each route's argument
 		// schema sanitizes the values, as for any other query parameter.
 		$extra = function_exists( 'wp_slash' ) ? wp_slash( $split['params'] ) : $split['params'];
-		$_GET     = $_GET + $extra; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$_REQUEST = $_REQUEST + $extra; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$_GET     = self::merge_glued_params( $_GET, $extra ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$_REQUEST = self::merge_glued_params( $_REQUEST, $extra ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		return $query_vars;
+	}
+
+	/**
+	 * Add glued parameters to a superglobal. Scalars sent normally win. When
+	 * both sides are lists, the glued entries come first: for
+	 * ?rest_route=/ns/x?ids[]=1&ids[]=2 PHP already put ids[]=2 in $_GET and
+	 * only ids[]=1 was glued (R17API-01).
+	 *
+	 * @param array $target Superglobal contents.
+	 * @param array $extra  Recovered parameters.
+	 * @return array
+	 */
+	public static function merge_glued_params( array $target, array $extra ) {
+		foreach ( $extra as $key => $value ) {
+			if ( ! array_key_exists( $key, $target ) ) {
+				$target[ $key ] = $value;
+			} elseif ( is_array( $value ) && is_array( $target[ $key ] ) && array_values( $value ) === $value && array_values( $target[ $key ] ) === $target[ $key ] ) {
+				$target[ $key ] = array_merge( $value, $target[ $key ] );
+			}
+		}
+		return $target;
 	}
 
 	/**

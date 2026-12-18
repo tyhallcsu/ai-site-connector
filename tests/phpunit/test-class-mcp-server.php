@@ -343,11 +343,11 @@ class MCPServerTest extends TestCase {
 			$name = $entry['mcp']['name'];
 			$this->assertArrayHasKey( $name, $tools, $entry['name'] . ' has no MCP tool' );
 			$expected = isset( $entry['mcp']['input_schema'] ) ? $entry['mcp']['input_schema'] : $entry['input_schema'];
-			// R16API-01: MCP refuses arguments the catalog schema does not declare.
-			if ( ! empty( $expected['properties'] ) && ! array_key_exists( 'additionalProperties', $expected ) ) {
-				$expected['additionalProperties'] = false;
-			}
+			// R16API-01: the catalog itself advertises that unknown arguments are refused.
+			$this->assertFalse( $expected['additionalProperties'], $entry['name'] . ' catalog schema does not refuse unknown arguments' );
 			$this->assertEquals( $expected, $tools[ $name ]['inputSchema'], $name . ' inputSchema differs from the catalog' );
+			// The integration parity check compares the JSON, key order included (API-10).
+			$this->assertSame( json_encode( $expected ), json_encode( $tools[ $name ]['inputSchema'] ), $name . ' inputSchema JSON differs from the catalog' );
 			$this->assertSame( $entry['read_only'], $tools[ $name ]['annotations']['readOnlyHint'], $name );
 			$backed[] = $name;
 		}

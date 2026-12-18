@@ -115,6 +115,35 @@ class MCPAsc16Test extends TestCase {
 		$this->assertFalse( $by['wp_create_redirect']['additionalProperties'] );
 	}
 
+	public function test_the_catalog_itself_advertises_additional_properties_false(): void {
+		// CI fix (API-10 parity): the refusal is declared in the catalog, so
+		// GET /tools, tools/list, the abilities and the docs agree with MCP.
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $entry ) {
+			$this->assertFalse( $entry['input_schema']['additionalProperties'], $entry['name'] . ' input_schema' );
+			if ( isset( $entry['mcp']['input_schema'] ) ) {
+				$this->assertFalse( $entry['mcp']['input_schema']['additionalProperties'], $entry['name'] . ' mcp.input_schema' );
+			}
+		}
+		$catalog = array_column( \AI_Site_Connector_REST_Controller::tools_catalog(), 'input_schema', 'name' );
+		$this->assertSame( '{"type":"boolean","default":false,"description":"Explicitly allow a full object-cache flush, affecting every site sharing the backend."}', json_encode( $catalog['purge_cache']['properties']['object_global'] ) );
+		$this->assertStringEndsWith( '},"additionalProperties":false}', json_encode( $catalog['purge_cache'] ), 'appended after properties, as tools/list encodes it' );
+	}
+
+	public function test_closed_input_schema_keeps_an_explicit_choice(): void {
+		$open = array(
+			'type'                 => 'object',
+			'properties'           => array( 'a' => array( 'type' => 'string' ) ),
+			'additionalProperties' => true,
+		);
+		$this->assertSame( $open, \AI_Site_Connector_REST_Controller::closed_input_schema( $open ) );
+		$none = array( 'type' => 'object', 'properties' => new \stdClass() );
+		$this->assertSame( $none, \AI_Site_Connector_REST_Controller::closed_input_schema( $none ), 'no properties: left alone' );
+		$this->assertSame(
+			array( 'type' => 'object', 'properties' => array( 'a' => array( 'type' => 'string' ) ), 'additionalProperties' => false ),
+			\AI_Site_Connector_REST_Controller::closed_input_schema( array( 'type' => 'object', 'properties' => array( 'a' => array( 'type' => 'string' ) ) ) )
+		);
+	}
+
 	// --- R16API-02: enums on the coerced value -----------------------------
 
 	public function test_integer_enum_accepts_digit_strings_and_integral_floats(): void {
@@ -247,6 +276,35 @@ class MCPAsc16Test extends TestCase {
 		$state[ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'export_manifest' => true );
 		$f::observe( $req, 'ping' );
 		$this->assertSame( array( array( 'jsonrpc' => '2.0', 'method' => 'notifications/resources/list_changed' ) ), $f::pending(), 'both stale: one notification' );
+	}
+
+	public function test_a_stale_resource_fingerprint_only_notifies_resources(): void {
+		// CI fix: a credential that listed resources under an older access
+		// state gets the resources notification, never a tools one it did not
+		// earn; a fresh tools/list still notifies tools exactly once.
+		$state = array();
+		$store = array();
+		$this->mock_state( $state, $store );
+		$f   = 'AI_Site_Connector_MCP_List_Changed';
+		$req = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$req->set_header( 'accept', 'application/json, text/event-stream' );
+		$store[ $f::storage_key( 'resources_' ) ] = 'stale-fingerprint';
+
+		$f::observe( $req, 'tools/list' );
+		$this->assertSame( array( 'notifications/resources/list_changed' ), array_column( $f::pending(), 'method' ), 'only the stale resource list' );
+		$f::observe( $req, 'ping' );
+		$this->assertSame( array(), $f::pending(), 'resources told once; tools unchanged since tools/list' );
+
+		$state[ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'write_content' => false );
+		$f::observe( $req, 'ping' );
+		$this->assertSame( array( 'notifications/tools/list_changed', 'notifications/resources/list_changed' ), array_column( $f::pending(), 'method' ), 'each listed list once' );
+		$f::observe( $req, 'ping' );
+		$this->assertSame( array(), $f::pending(), 'told once' );
+	}
+
+	public function test_the_tools_fingerprint_key_is_unchanged_for_existing_clients(): void {
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 3 );
+		$this->assertSame( \AI_Site_Connector_MCP_List_Changed::TRANSIENT_PREFIX . md5( '3|' ), \AI_Site_Connector_MCP_List_Changed::storage_key( '' ), 'a client that listed tools before the upgrade is neither re-notified nor missed' );
 	}
 
 	public function test_every_list_fingerprint_is_covered_by_the_uninstall_prefix(): void {

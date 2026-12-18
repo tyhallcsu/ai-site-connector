@@ -1337,7 +1337,39 @@ class AI_Site_Connector_REST_Controller {
 			),
 		);
 		// Batch and block edits, ACF/WooCommerce reads, multisite (FEAT-25/28/27, API-26).
-		return array_merge( $catalog, AI_Site_Connector_Extension_Tools::catalog() );
+		$catalog = array_merge( $catalog, AI_Site_Connector_Extension_Tools::catalog() );
+		// R16API-01: MCP tools/call refuses arguments a schema does not
+		// declare. Say so in the catalog itself, so GET /tools, MCP
+		// tools/list, the abilities and the parity checks all advertise the
+		// same schema.
+		foreach ( $catalog as &$entry ) {
+			$entry['input_schema'] = self::closed_input_schema( $entry['input_schema'] );
+			if ( isset( $entry['mcp']['input_schema'] ) ) {
+				$entry['mcp']['input_schema'] = self::closed_input_schema( $entry['mcp']['input_schema'] );
+			}
+		}
+		unset( $entry );
+		return $catalog;
+	}
+
+	/**
+	 * A tool input schema with additionalProperties: false added when it
+	 * declares properties and says nothing about others (R16API-01). A
+	 * schema that sets additionalProperties itself is left alone.
+	 *
+	 * @param mixed $schema Input schema.
+	 * @return mixed
+	 */
+	public static function closed_input_schema( $schema ) {
+		if ( ! is_array( $schema ) || ! isset( $schema['properties'] ) || array_key_exists( 'additionalProperties', $schema ) ) {
+			return $schema;
+		}
+		// An empty stdClass (API-13) is not empty() in PHP; count its fields.
+		$properties = is_object( $schema['properties'] ) ? get_object_vars( $schema['properties'] ) : $schema['properties'];
+		if ( ! empty( $properties ) ) {
+			$schema['additionalProperties'] = false;
+		}
+		return $schema;
 	}
 
 	/**

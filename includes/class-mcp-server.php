@@ -928,15 +928,13 @@ class AI_Site_Connector_MCP_Server {
 			if ( empty( $tool['mcp'] ) ) {
 				continue;
 			}
-			$mcp    = $tool['mcp'];
-			$schema = isset( $mcp['input_schema'] ) ? $mcp['input_schema'] : $tool['input_schema'];
+			$mcp = $tool['mcp'];
 			// R16API-01: dispatch_tool() forwards declared arguments only, so
 			// an undeclared one (a typo such as expected_modified) would be
-			// dropped without a word. Refuse it instead, unless the schema
-			// says otherwise.
-			if ( is_array( $schema ) && ! empty( $schema['properties'] ) && ! array_key_exists( 'additionalProperties', $schema ) ) {
-				$schema['additionalProperties'] = false;
-			}
+			// dropped without a word. tools_catalog() closes every schema
+			// (additionalProperties: false), so it is refused, and GET /tools,
+			// tools/list and the catalog advertise the same schema (API-10).
+			$schema = isset( $mcp['input_schema'] ) ? $mcp['input_schema'] : $tool['input_schema'];
 			$defs[ $mcp['name'] ] = array(
 				'name'         => $mcp['name'],
 				'title'        => $mcp['title'],

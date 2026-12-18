@@ -140,8 +140,22 @@ ASC_NEW_VERSION="$NEW_VERSION" ASC_NEW_ZIP="$NEW_ZIP_ABS" wp_cli eval '
 		exit( 1 );
 	}
 '
+# R17QA-02: an update by WP-CLI (or cron/auto-update) never reaches
+# admin_init. Remove the site guard and its state first, as on a site that
+# never ran a release with a current guard, then check that the first
+# request on the new version (a WP-CLI one, no wp-admin) installs it.
+GUARD_FILE="$WORK/wp/wp-content/mu-plugins/ai-site-connector-site-guard.php"
+rm -f "$GUARD_FILE"
+wp_cli option delete ai_site_connector_site_guard --quiet >/dev/null 2>&1 || true
+wp_cli option delete ai_site_connector_site_guard_version --quiet >/dev/null 2>&1 || true
 wp_cli plugin update ai-site-connector
 assert_active_version "$NEW_VERSION"
+cmp -s "$GUARD_FILE" "$WORK/wp/wp-content/plugins/ai-site-connector/mu-plugin/site-guard.php" \
+	|| { echo "site guard missing or stale after wp plugin update (no admin request)" >&2; exit 1; }
+guard_state="$(wp_cli option get ai_site_connector_site_guard 2>/dev/null || true)"
+[ "$guard_state" = "2:1" ] || { echo "site guard state after update is '$guard_state', expected 2:1" >&2; exit 1; }
+[ -z "$(find "$WORK/wp/wp-content/mu-plugins" -name '*.tmp' -print -quit)" ] \
+	|| { echo "site guard temp file left in mu-plugins" >&2; exit 1; }
 wp_cli user get zip-smoke-agent --field=user_login >/dev/null || { echo "AI user lost on upgrade" >&2; exit 1; }
 after_rows="$(wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log" --skip-column-names)"
 [ "${after_rows:-0}" -ge "${before_rows:-0}" ] || { echo "audit log rows lost on upgrade ($before_rows -> $after_rows)" >&2; exit 1; }

@@ -311,6 +311,106 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 		};
 		\ai_site_connector_site_guard_check( $error, null, array( 'uuid' => self::UUID ) );
 		$this->assertSame( array(), $error->added );
+		// The connector's own rest_pre_dispatch check answers here (R17SEC-01).
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/me/application-passwords' );
+		$this->assertNull( \ai_site_connector_site_guard_pre_dispatch( null, null, $request ) );
+	}
+
+	/**
+	 * R17QA-04: the guard is copied to a temporary name unique to this
+	 * request, so a concurrent request's in-flight copy at the old shared
+	 * name ($path.tmp) is neither truncated nor published, and no temporary
+	 * file is left behind.
+	 */
+	public function test_site_guard_is_published_through_a_unique_temp_file(): void {
+		$dir = sys_get_temp_dir() . '/asc-guard-' . uniqid();
+		mkdir( $dir );
+		$path   = $dir . '/' . \AI_Site_Connector_App_Password_Meta::SITE_GUARD_FILE;
+		$source = dirname( __DIR__, 2 ) . '/mu-plugin/site-guard.php';
+		file_put_contents( $path . '.tmp', '<?php // TEST_FAKE in-flight copy' );
+		try {
+			$this->assertTrue( \AI_Site_Connector_App_Password_Meta::write_site_guard( $source, $path ) );
+			$this->assertSame( md5_file( $source ), md5_file( $path ) );
+			$this->assertSame( '<?php // TEST_FAKE in-flight copy', file_get_contents( $path . '.tmp' ), 'another request\'s temp file is untouched' );
+			$this->assertSame( array( $path . '.tmp' ), glob( $dir . '/*.tmp' ) );
+		} finally {
+			array_map( 'unlink', glob( $dir . '/*' ) );
+			rmdir( $dir );
+		}
+	}
+
+	public function test_unwritable_site_guard_leaves_no_temp_file(): void {
+		$dir = sys_get_temp_dir() . '/asc-guard-' . uniqid();
+		mkdir( $dir );
+		$path = $dir . '/' . \AI_Site_Connector_App_Password_Meta::SITE_GUARD_FILE;
+		try {
+			// A missing template: nothing is copied, nothing is published.
+			$this->assertFalse( \AI_Site_Connector_App_Password_Meta::write_site_guard( $dir . '/missing.php', $path ) );
+			// The guard path is a directory: the copy is complete but the
+			// rename fails, and the temp file is removed.
+			mkdir( $path );
+			$this->assertFalse( \AI_Site_Connector_App_Password_Meta::write_site_guard( dirname( __DIR__, 2 ) . '/mu-plugin/site-guard.php', $path ) );
+			$this->assertSame( array(), glob( $dir . '/*.tmp' ) );
+		} finally {
+			array_map( 'unlink', glob( $dir . '/*.tmp' ) );
+			@rmdir( $path );
+			rmdir( $dir );
+		}
+	}
+
+	/**
+	 * R17QA-02: after an update by WP-CLI, cron or auto-update (no
+	 * admin_init), the first request on the new version refreshes the site
+	 * guard and stores the version; later requests only read the option.
+	 *
+	 * @dataProvider provide_stored_versions
+	 */
+	public function test_version_change_refreshes_the_site_guard( $stored, bool $refresh ): void {
+		$updates = array();
+		WP_Mock::userFunction(
+			'get_site_option',
+			array(
+				'return' => static function ( $key ) use ( $stored ) {
+					return \AI_Site_Connector_App_Password_Meta::SITE_GUARD_VERSION_OPTION === $key ? $stored : \AI_Site_Connector_App_Password_Meta::site_guard_state( false );
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'update_site_option',
+			array(
+				'return' => static function ( $key, $value ) use ( &$updates ) {
+					$updates[ $key ] = $value;
+					return true;
+				},
+			)
+		);
+		$this->set_state( 'site_guard_active', true );
+		\AI_Site_Connector_App_Password_Meta::maybe_refresh_site_guard();
+		$this->assertSame(
+			$refresh ? array( \AI_Site_Connector_App_Password_Meta::SITE_GUARD_VERSION_OPTION => AI_SITE_CONNECTOR_VERSION ) : array(),
+			$updates
+		);
+		// ensure_site_guard() resets the per-request answer and re-checks
+		// the file (no must-use directory here, so it is not installed).
+		$prop = new \ReflectionProperty( \AI_Site_Connector_App_Password_Meta::class, 'site_guard_active' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$prop->setAccessible( true );
+		}
+		$this->assertSame( ! $refresh, $prop->getValue() );
+	}
+
+	public function provide_stored_versions(): array {
+		return array(
+			'never stored (update from 0.28.0)' => array( '', true ),
+			'older version'                     => array( '0.27.0', true ),
+			'current version'                   => array( AI_SITE_CONNECTOR_VERSION, false ),
+		);
+	}
+
+	public function test_guard_refresh_is_hooked_outside_admin(): void {
+		WP_Mock::expectActionAdded( 'init', array( \AI_Site_Connector_App_Password_Meta::class, 'maybe_refresh_site_guard' ) );
+		\AI_Site_Connector_App_Password_Meta::register_hooks();
+		$this->addToAssertionCount( 1 );
 	}
 
 	public function test_wrapped_hash_is_unwrapped_where_the_connector_runs(): void {

@@ -1,6 +1,25 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 17 done, v0.29.0 released (2026-12-18 04:20 MST)
+
+- **Release:** #379 merged as 658bc4c, main CI green (run 50283127910); tag v0.29.0 on 658bc4c; release-zip run 50284149950 succeeded. ai-site-connector-v0.29.0.zip is 605,822 B (v0.28.0 was 635,570 B; budget 655,360 B) and the wporg ZIP is 555,681 B; `shasum -a 256 -c` OK for both; version 0.29.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).
+- **Round 17 PRs, merged one at a time, main green after each merge:**
+  - #374 round 17 started (docs) (94a338b).
+  - #371 R17UX-05 asc17-explorer (54b340c).
+  - #373 R17API-02, R17API-03 asc17-mcp (fe8bbc8).
+  - #372 R17-01 asc17-zip (490cf46); the integration test read docs/FEATURES.md, which the PR leaves out of the ZIP, fixed in the PR.
+  - #375 R17API-01 asc17-api (680892a); main CI first failed on HTTP 403 downloads in the WP 7.2 job, green on rerun of run 50269866590.
+  - #377 R17SEC-01, R17QA-02, R17QA-04 asc17-sec (a138620).
+  - #376 R17UX-01, R17UX-02, R17UX-03, R17UX-04 asc17-creds (6e69a16).
+  - #378 R17QA-01, R17QA-03 asc17-guardci (1db4114).
+- **Lanes:** all asc17 lanes done.
+- **Not tested:** rolling back to v0.28.0; the release notes describe the guard file behavior from reading the code only.
+- **New backlog item (proposed):** R18-01, site guard refusals reach clients as 401 rest_not_logged_in where the connector is inactive (P3, effort S, value 3; evidence PR #378 body). On current core nothing resolves the REST user before rest_application_password_check_errors (priority 90), so the guard's own error codes are lost. The request is still refused; this is a diagnostics gap, not a security hole. Fix: have the guard resolve the user early itself, then drop tests/multisite/site-guard-shim.php.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and R18-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Next:** no round running. Round 18 has not been started or approved.
+
 ## Round 17 started (audit + 7 fix lanes) (2026-12-18 01:29 MST)
 
 - **Release in force:** v0.28.0 is the current release (76d7bab). Round 17 is running.

@@ -1,6 +1,25 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 16 done, v0.28.0 released (2026-12-18 01:12 MST)
+
+- **Release:** #369 merged as 76d7bab, main CI green; tag v0.28.0; release-zip run 50254352273 succeeded. ai-site-connector-v0.28.0.zip is 635,570 B and the wporg ZIP is 547,229 B; `shasum -a 256 -c` OK for both; version 0.28.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).
+- **Round 16 PRs, merged one at a time, main green after each merge:**
+  - #360 round 16 started (docs) (3fdc156).
+  - #362 R16UX-05, R16UX-07 asc16-admin (ca6fbf9).
+  - #361 R16UX-01, R16UX-06 asc16-auditui (86980ed); blocked once by whitespace-only admin snapshots, refreshed.
+  - #363 R16UX-02, R16UX-08 asc16-pack (44885b2).
+  - #365 R16UX-09, R16QA-02 asc16-qa (8c686c0).
+  - #366 R16API-03, R16QA-01 asc16-cli (d0fed23).
+  - #364 R16UX-03, R16UX-04 asc16-creds (4711057); CI on WP 6.5 showed a second same-day rotation fails on WP 5.7-6.7, fixed in the PR by lane asc16-creds-fix.
+  - #368 R16SEC-01 asc16-sec (14f9aa9).
+  - #367 R16API-01, R16API-02, R16API-04 asc16-mcp (ab7436d); CI showed catalog/tools-list schema drift, fixed in the PR by lane asc16-mcp-fix.
+- **Lanes:** all asc16 lanes done, plus asc16-creds-fix and asc16-mcp-fix. Round 17 audit lanes are starting.
+- **New backlog item (proposed):** R17-01, release ZIP is within 3% of the 640 KiB budget (635,570 of 655,360 bytes). P3, effort S.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and R17-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Next:** round 17 audit of v0.28.0 is running.
+
 ## Round 16 started (audit + 8 fix lanes) (2026-12-17 22:32 MST)
 
 - **Release in force:** v0.27.0 is the current release (082157a). Round 16 is running.

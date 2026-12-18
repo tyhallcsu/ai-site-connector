@@ -948,6 +948,9 @@ jobs:
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/app-passwords.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/pack-token.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/network-sites.php" --path="$WP_DIR" --user=admin
+          # R17QA-01: the site guard refuses restricted passwords over HTTP on a
+          # subsite that does not run the connector; restores the network activation.
+          bash tests/multisite/site-guard.sh "$WP_DIR"
           wp plugin list --path="$WP_DIR" --fields=name,status --format=csv | grep -x 'ai-site-connector,active-network'
           # Destructive opt-in uninstall cases must run last on this disposable network.
           ASC_IT_FILTER='uninstall multisite:' wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/integration/run.php" --path="$WP_DIR" --user=admin

@@ -1,6 +1,26 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 16 started (audit + 8 fix lanes) (2026-12-17 22:32 MST)
+
+- **Release in force:** v0.27.0 is the current release (082157a). Round 16 is running.
+- **Audit (R16-AUDIT, done):** 4 read-only lanes (asc16-audit-sec, asc16-audit-api, asc16-audit-ux, asc16-audit-qa) audited v0.27.0 and produced 16 findings, all added to the backlog as starred round 16 items. No P1 findings; 4 are P2 (R16SEC-01, R16API-01, R16UX-01, R16QA-01), the rest P3.
+- **Duplicate:** R16API-03 and R16QA-01 describe the same defect (R15API-02 fix incomplete: --restore=false, --discard-all=false still read as on). Both ids kept, same lane, fix once.
+- **Fix lanes (8, opus) and items (16 starred):**
+  - asc16-sec: R16SEC-01.
+  - asc16-mcp: R16API-01, R16API-02, R16API-04.
+  - asc16-cli: R16API-03, R16QA-01.
+  - asc16-auditui: R16UX-01, R16UX-06.
+  - asc16-pack: R16UX-02, R16UX-08.
+  - asc16-creds: R16UX-03, R16UX-04.
+  - asc16-admin: R16UX-05, R16UX-07.
+  - asc16-qa: R16UX-09, R16QA-02.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Housekeeping (2026-12-17):** 13 merged round 15 and release worktrees and their local branches removed after checking each head belonged to a merged PR or was an ancestor of origin/main (0 kept).
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.28.0 (R16-REL, queued).
+
 ## Round 15 done, v0.27.0 released (2026-12-17 14:57 MST)
 
 - **Release:** #358 merged as 082157a, main CI green; tag v0.27.0; release-zip run 50165597040 succeeded. ai-site-connector-v0.27.0.zip is 626,436 B and the wporg ZIP is 539,079 B; `shasum -a 256 -c` OK for both; version 0.27.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).

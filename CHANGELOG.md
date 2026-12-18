@@ -6,6 +6,124 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-18
+
+Minor: the round 16 release after v0.27.0 (#361–#368). Expired, scoped and
+IP-limited Application Passwords are now restricted outside the connector
+too, through the must-use site guard (now installed on single sites as
+well), MCP `tools/call`, `GET /tools` and the WordPress abilities refuse
+arguments a tool does not declare, MCP accepts integer enums sent as digit
+strings and declares `resources.listChanged`, every WP-CLI boolean flag
+reads `--flag=false` as off, a refused webhook save keeps the form input,
+the one-time pack link shows a friendly expired page, Rotate is disabled on
+plain HTTP and the rotated-name suffix no longer grows, each admin tab has
+its own document title, Copy buttons stay hidden without JavaScript, and
+the JS tests and runtime smoke cover more. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Site guard: `wp-content/mu-plugins/ai-site-connector-site-guard.php`
+  (guard v2) is now installed on single-site installs too, and stays after
+  deactivation or deletion. Wherever the connector is not running (plugin
+  deactivated, or a multisite site that does not run it), the guard refuses
+  an expired Application Password (401
+  `rest_application_password_expired`), one whose IP allowlist does not
+  contain the client (403 `rest_forbidden_ip`) and any password with route
+  scopes (403 `rest_forbidden_scope`; scopes fail closed there). Behind
+  `WP_TRUSTED_PROXIES` with `X-Forwarded-For`, IP-limited passwords are
+  refused unless the `ai_site_connector_request_ip` filter maps the client
+  IP. If the guard cannot be installed, every restricted password hash
+  (expiry, scopes, IP or site allowlist) is wrapped so it fails closed until
+  the connector runs again. On multisite with per-site activation, a scoped
+  password that used to work unrestricted on sites without the connector is
+  now refused there (#368).
+- MCP `tools/call`: an argument a tool does not declare is now an error
+  (`isError`, code `asc_invalid_arguments`, "<key> is not a known
+  argument") instead of being ignored, e.g. `excerpt` on `wp_update_post`
+  or a mistyped `expected_modified`. Such keys never had any effect.
+  Declared aliases such as `limit` and `offset` still work (#367).
+- Tool schemas: the tools catalog, `GET /tools`, MCP `tools/list` and the
+  WordPress abilities now advertise `additionalProperties: false` on every
+  input schema with properties, and the abilities refuse undeclared
+  arguments too (#367).
+- MCP: integer and boolean enums compare the coerced value, so
+  `wp_create_redirect` `status_code` `"302"` or `302.0` is accepted like
+  the REST route (#367).
+- MCP `initialize` declares `resources: {subscribe: false, listChanged:
+  true}`; clients that listed resources or resource templates get
+  `notifications/resources/list_changed` after an access change. The tools
+  notification fingerprint is unchanged, so clients are neither re-notified
+  nor missed on upgrade (#367).
+- WP-CLI: every boolean flag now reads `false`, `0`, `no`, `off` and an
+  empty value as off, not only `--apply`. Before, `--restore=false`,
+  `--discard-all=false`, `--dry-run=false`, `--text-diff=false`,
+  `--case-insensitive=false` and the other flags listed under Fixed were
+  read as on. Scripts that passed `--flag=false` and relied on it being on
+  must drop the value (#366).
+- Audit tab: a refused webhook save (short secret or rejected URL) keeps
+  the URL, format, events and V2-only input; the secret is never kept and
+  must be entered again. The notice now starts "Webhook settings not saved"
+  (#361).
+- One-time connection-pack link: a browser POST after the download or
+  after expiry gets the HTML "expired or already used" page (410) instead
+  of raw JSON. API clients that do not ask for `text/html` still get the
+  JSON `pack_token_invalid` error. The landing page sets `lang` and `dir`
+  (#363).
+- Credentials tab: on plain HTTP without `AI_SITE_CONNECTOR_ALLOW_HTTP`,
+  Rotate is disabled with a note (Revoke still works). Rotated passwords
+  are named with one translatable `(rotated YYYY-MM-DD)` suffix in the site
+  timezone, replacing earlier suffixes instead of adding one per rotation
+  (#364).
+- Admin: each tab sets its own document title, e.g. "Audit Log ‹ AI Site
+  Connector"; Copy buttons are hidden until admin.js runs, and the text
+  above them stays selectable (#362).
+
+### Added
+
+- R16SEC-01: `ai_site_connector_site_guard_refusal()` in the must-use site guard (v2), with a self-contained CIDR matcher; `AI_Site_Connector_App_Password_Meta::is_restricted()` and a versioned guard state (`WRAP_RULES_VERSION`, `'2:0'` / `'2:1'`) that re-syncs once on upgrade (#368).
+- R16API-01: `AI_Site_Connector_REST_Controller::closed_input_schema()`, applied by `tools_catalog()` to `input_schema` and `mcp.input_schema` (#367).
+- R16API-04: MCP `resources.listChanged` and `notifications/resources/list_changed`; `AI_Site_Connector_MCP_List_Changed::observe()` keeps one fingerprint per list (tools, resources, resource templates) (#367).
+- R16UX-01: `AI_Site_Connector_Audit_Webhook::take_form_input()` and `AI_Site_Connector_Admin_Audit::webhook_form_values()` (#361).
+- R16UX-06: `AI_Site_Connector_Admin_Audit::clamp_audit_page()` (#361).
+- R16UX-05: `AI_Site_Connector_Admin_Page::filter_admin_title()` on `admin_title`, and `title_with_tab()` (#362).
+- R16UX-03: `AI_Site_Connector_Admin_App_Passwords::render_rotate_blocked_note()` (#364).
+- R16UX-04: `AI_Site_Connector_Application_Passwords::rotated_name()` (#364).
+
+### Changed
+
+- R16API-01: `core_tools()` closes the five core proxy schemas, and the MCP server uses the catalog schema verbatim, so the catalog, `GET /tools`, `tools/list` and the abilities advertise one schema (#367).
+- R16API-02: `validate_value()` checks integer enums on the `(int)` value and boolean enums on the coerced bool (#367).
+- R16API-04: a JSON-RPC batch records every list it fetches (#367).
+- R16UX-01: Webhook refusal notices start "Webhook settings not saved: …"; a rejected URL with a typed secret adds that the secret was not saved either (#361).
+- R16UX-02: Landing-page responses are built by one helper for GET and failed browser POST; HTML is chosen only when `Accept` names `text/html` with q > 0 (#363).
+- R16UX-07: Copy download URL, Copy connection-pack format, Copy prompt and Copy JSON render `data-asc-js-only hidden`, with a CSS rule that beats WP's `.button` display (#362).
+- R16SEC-01: `docs/SECURITY_MODEL.md` describes what the guard enforces where the connector is not running (#368).
+- R16API-03 / R16QA-01: `flag_true()` is the only boolean parser for WP-CLI flags (#366).
+- Internal (R16UX-09): JS tests for the webhook Generate secret button, the destructive-form confirm gate and the Administrator row toggle (`tests/js/admin-secret-confirm-role.test.mjs`) (#365).
+- Internal (R16QA-02): `tests/runtime-smoke.sh` logs `php -S` errors and fails on any PHP deprecation, warning, notice or fatal error from plugin code (`tests/php-server-log-check.sh`, allowlist `tests/runtime-smoke-log-allowlist.txt`) (#365).
+- Internal: integration list_changed tests clear every list fingerprint and assert exactly one tools notification (#367); admin snapshots updated for the Copy buttons (#362); the POT is regenerated for the new strings (#361, #362, #364).
+
+### Fixed
+
+- R16API-03 / R16QA-01: WP-CLI boolean flags read `--flag=false` as on: `stuck-snapshots --discard-all` (with `--yes` discarded every stuck snapshot), `trash-content --restore`, `search-replace --case-insensitive` / `--text-diff`, `update-content`, `batch-update-content` and `edit-block --text-diff`, `refresh-mcp-preset --dry-run`, `terms --hide_empty`, `content-inventory --all`, `media-audit --all-items` / `--include-context`, `link-scan --all-links` / `--all`, `cache-purge --object-global`, `media-sideload --set-featured-image` / `--seo-social-image`, `access-preview --dry-run`, and `acf-fields --raw` (#366).
+- R16API-01: MCP `tools/call` silently ignored undeclared arguments, so a mistyped concurrency guard key gave no protection (#367).
+- R16API-02: MCP refused integer enum values sent as digit strings, e.g. `wp_create_redirect` `status_code` `"302"`, which REST accepts (#367).
+- R16UX-04: Rotating an Application Password twice in one day failed on WordPress 5.7–6.7, which refuse a duplicate password name; `rotate()` now mints under a placeholder and renames after deleting the old password (#364).
+- R16UX-04: Each rotation appended another `(rotated …)` suffix, dated in UTC and not translatable (#364).
+- R16UX-03: Rotate was offered on plain HTTP, where it always fails (#364).
+- R16UX-01: A refused webhook save lost every field the admin had typed (#361).
+- R16UX-06: An audit log page past the end (stale bookmark, after a prune) showed "No events match the current filter" (#361).
+- R16UX-02: Clicking the one-time pack Download button again, or after expiry, showed raw REST JSON (#363).
+- R16UX-08: The one-time pack landing page had no `lang` or `dir` on its `html` element (#363).
+- R16UX-05: Every admin tab had the same document title (WCAG 2.4.2) (#362).
+- R16UX-07: Copy buttons were shown without JavaScript and did nothing (#362).
+
+### Security
+
+- R16SEC-01: An expired, scoped or IP-limited Application Password kept working without its limits wherever the connector was not running, such as a single site after deactivation or a multisite site without the connector. The must-use guard now enforces expiry, IP allowlists and scopes there, and restricted hashes fail closed when the guard cannot be installed (#368).
+
 ## [0.27.0] - 2026-12-17
 
 Minor: the round 15 release after v0.26.0 (#349–#357). AI and restricted

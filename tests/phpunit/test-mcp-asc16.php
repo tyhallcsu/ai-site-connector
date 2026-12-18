@@ -222,10 +222,44 @@ class MCPAsc16Test extends TestCase {
 
 		// A batch records every list it fetches.
 		$state[ \AI_Site_Connector_Permissions::READ_ONLY_OPTION ] = 1;
-		$f::observe( $req, array( 'tools/list', 'resources/list' ) );
+		$f::observe( $req, array( 'tools/list', 'resources/list', 'resources/templates/list' ) );
 		$this->assertSame( array(), $f::pending() );
 		$f::observe( $req, 'ping' );
 		$this->assertSame( array(), $f::pending(), 'both recorded by the batch' );
+	}
+
+	public function test_refetching_templates_alone_does_not_hide_a_stale_resource_list(): void {
+		$state = array();
+		$store = array();
+		$this->mock_state( $state, $store );
+		$f   = 'AI_Site_Connector_MCP_List_Changed';
+		$req = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$req->set_header( 'accept', 'text/event-stream' );
+
+		$f::observe( $req, 'resources/list' );
+		$f::observe( $req, 'resources/templates/list' );
+		$state[ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'export_manifest' => false );
+		$f::observe( $req, 'resources/templates/list' );
+		$this->assertSame( array( array( 'jsonrpc' => '2.0', 'method' => 'notifications/resources/list_changed' ) ), $f::pending(), 'static list still stale' );
+		$f::observe( $req, 'ping' );
+		$this->assertSame( array(), $f::pending(), 'told once' );
+
+		$state[ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'export_manifest' => true );
+		$f::observe( $req, 'ping' );
+		$this->assertSame( array( array( 'jsonrpc' => '2.0', 'method' => 'notifications/resources/list_changed' ) ), $f::pending(), 'both stale: one notification' );
+	}
+
+	public function test_every_list_fingerprint_is_covered_by_the_uninstall_prefix(): void {
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 3 );
+		$keys = array();
+		foreach ( array_keys( \AI_Site_Connector_MCP_List_Changed::LISTS ) as $list ) {
+			$key = \AI_Site_Connector_MCP_List_Changed::storage_key( $list );
+			$this->assertStringStartsWith( 'asc_mcp_tools_seen_', $key, 'uninstall.php wipes asc_mcp_tools_seen_*' );
+			$this->assertLessThanOrEqual( 172, strlen( $key ), 'transient name fits the options table' );
+			$keys[] = $key;
+		}
+		$this->assertSame( $keys, array_unique( $keys ) );
+		$this->assertStringContainsString( "'asc_mcp_tools_seen_'", (string) file_get_contents( dirname( __DIR__, 2 ) . '/uninstall.php' ) );
 	}
 
 	public function test_without_event_stream_the_resource_notification_waits(): void {

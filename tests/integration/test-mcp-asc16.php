@@ -52,8 +52,7 @@ asc_it(
 		$init = asc_it_mcp( 'initialize', array( 'protocolVersion' => '2025-06-18' ) );
 		asc_assert_same( true, $init['result']['capabilities']['resources']['listChanged'], 'resources.listChanged' );
 
-		$suffix = md5( get_current_user_id() . '|' . (string) AI_Site_Connector_App_Password_Resolver::current_uuid() );
-		$keys   = array( AI_Site_Connector_MCP_List_Changed::TRANSIENT_PREFIX . $suffix, AI_Site_Connector_MCP_List_Changed::RESOURCES_TRANSIENT_PREFIX . $suffix );
+		$keys = array_map( array( 'AI_Site_Connector_MCP_List_Changed', 'storage_key' ), array_keys( AI_Site_Connector_MCP_List_Changed::LISTS ) );
 		array_map( 'delete_transient', $keys );
 		$req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
 		$req->set_header( 'accept', 'application/json, text/event-stream' );

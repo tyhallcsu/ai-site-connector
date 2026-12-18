@@ -129,8 +129,8 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 
 	// 5. Clear the per-site transients we may have left behind: flash notices,
 	// per-credential rate-limit counters (asc_rl_*, keyed by a hash of the
-	// credential) and MCP tools/list fingerprints (asc_mcp_tools_seen_*, keyed
-	// by user) (R5SEC-20). One LIKE lookup and one delete against this site's
+	// credential) and MCP tools/list and resources/list fingerprints
+	// (asc_mcp_tools_seen_*, keyed by user) (R5SEC-20, R16API-04). One LIKE lookup and one delete against this site's
 	// options table, not a get_users() walk over every member of a large site
 	// (COMPAT-08). The direct delete bypasses the options cache, so drop each
 	// removed row from it too; otherwise a cached copy outlives the row for

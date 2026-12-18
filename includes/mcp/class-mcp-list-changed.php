@@ -36,17 +36,20 @@ class AI_Site_Connector_MCP_List_Changed {
 
 	const TRANSIENT_PREFIX = 'asc_mcp_tools_seen_';
 
-	/** Transient prefix for the resource list (R16API-04). */
-	const RESOURCES_TRANSIENT_PREFIX = 'asc_mcp_resources_seen_';
-
 	/**
-	 * The lists a client can cache, keyed by the notification's list name,
-	 * with the requests that (re)fetch them. initialize counts for tools:
-	 * clients list tools right after it.
+	 * The lists a client can cache, keyed by the suffix of their transient
+	 * prefix (R16API-04): the requests that (re)fetch each one, and the
+	 * notification that tells the client it moved. initialize counts for
+	 * tools: clients list tools right after it. Static resources and
+	 * resource templates share one notification but are fetched separately,
+	 * so each keeps its own fingerprint: re-fetching one must not hide that
+	 * the other is stale. Every prefix starts with TRANSIENT_PREFIX, so
+	 * uninstall.php removes them with the tools/list fingerprints.
 	 */
 	const LISTS = array(
-		'tools'     => array( 'initialize', 'tools/list' ),
-		'resources' => array( 'resources/list', 'resources/templates/list' ),
+		''              => array( array( 'initialize', 'tools/list' ), 'notifications/tools/list_changed' ),
+		'resources_'    => array( array( 'resources/list' ), 'notifications/resources/list_changed' ),
+		'res_template_' => array( array( 'resources/templates/list' ), 'notifications/resources/list_changed' ),
 	);
 
 	/** @var array[] Notifications to send before the current response. */
@@ -140,11 +143,11 @@ class AI_Site_Connector_MCP_List_Changed {
 	 * Note a request (one with an id, or the requests of one batch) before
 	 * it is answered. initialize and tools/list record the current
 	 * fingerprint for the tool list; resources/list and
-	 * resources/templates/list record it for the resource list (R16API-04:
-	 * both lists are filtered by the same access state). Any other request
+	 * resources/templates/list each record it for their own list (R16API-04:
+	 * all are filtered by the same access state). Any other request
 	 * queues notifications/tools/list_changed and/or
-	 * notifications/resources/list_changed for each list the credential
-	 * fetched whose fingerprint moved since.
+	 * notifications/resources/list_changed (once) for each list the
+	 * credential fetched whose fingerprint moved since.
 	 *
 	 * @param WP_REST_Request|mixed $request MCP request.
 	 * @param string|string[]      $methods JSON-RPC method, or the methods of a batch.
@@ -157,10 +160,10 @@ class AI_Site_Connector_MCP_List_Changed {
 		$methods = array_map( 'strval', (array) $methods );
 		$current = self::fingerprint();
 		$stream  = null;
-		foreach ( self::LISTS as $list => $listing ) {
+		foreach ( self::LISTS as $list => $spec ) {
 			$key  = self::storage_key( $list );
 			$seen = get_transient( $key );
-			if ( array_intersect( $methods, $listing ) ) {
+			if ( array_intersect( $methods, $spec[0] ) ) {
 				if ( $seen !== $current ) {
 					set_transient( $key, $current, DAY_IN_SECONDS );
 				}
@@ -176,10 +179,13 @@ class AI_Site_Connector_MCP_List_Changed {
 				// Cannot deliver it on this reply; try again on the next one.
 				continue;
 			}
-			self::$pending[] = array(
+			$note = array(
 				'jsonrpc' => '2.0',
-				'method'  => 'notifications/' . $list . '/list_changed',
+				'method'  => $spec[1],
 			);
+			if ( ! in_array( $note, self::$pending, true ) ) {
+				self::$pending[] = $note;
+			}
 			// Told once; the client re-lists, which records the fingerprint again.
 			set_transient( $key, $current, DAY_IN_SECONDS );
 		}
@@ -270,11 +276,11 @@ class AI_Site_Connector_MCP_List_Changed {
 	/**
 	 * Transient key for this user, Application Password and list.
 	 *
-	 * @param string $list tools or resources.
+	 * @param string $list Key of LISTS ('' for tools).
 	 * @return string
 	 */
-	private static function storage_key( $list = 'tools' ) {
+	public static function storage_key( $list = '' ) {
 		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
-		return ( 'resources' === $list ? self::RESOURCES_TRANSIENT_PREFIX : self::TRANSIENT_PREFIX ) . md5( (int) get_current_user_id() . '|' . $uuid );
+		return self::TRANSIENT_PREFIX . $list . md5( (int) get_current_user_id() . '|' . $uuid );
 	}
 }

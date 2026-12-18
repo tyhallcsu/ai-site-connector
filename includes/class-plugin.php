@@ -314,7 +314,8 @@ class AI_Site_Connector_Plugin {
 		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			AI_Site_Connector_App_Password_Meta::unschedule_cron();
-			// Wrap site-limited hashes for sites that no longer run us.
+			// Install the site guard (or wrap restricted hashes) for sites
+			// that no longer run us (D3, R16SEC-01).
 			AI_Site_Connector_App_Password_Meta::schedule_resync_all();
 		}
 		AI_Site_Connector_Audit_Log::record(

@@ -196,6 +196,104 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 	}
 
 	/**
+	 * R16SEC-01: an expiring, scoped or IP-limited password is wrapped like a
+	 * site-limited one wherever core alone could accept it without the
+	 * guard: on a single site once the connector is no longer active, and on
+	 * a network unless the connector is network-active. An unrestricted
+	 * password is never wrapped.
+	 *
+	 * @dataProvider provide_restricted_wrapping
+	 */
+	public function test_restricted_hash_wrapping_on_single_site_and_network( array $extras, bool $multisite, array $active, bool $guard, bool $wrapped ): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => $multisite ) );
+		WP_Mock::userFunction(
+			'get_site_option',
+			array(
+				'return' => static function ( $key ) use ( $active ) {
+					// No must-use directory here: the guard state stays 'not installed'.
+					return 'active_sitewide_plugins' === $key ? $active : \AI_Site_Connector_App_Password_Meta::site_guard_state( false );
+				},
+			)
+		);
+		WP_Mock::userFunction( 'get_option', array( 'return' => $active ) );
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::USER, self::UUID, $extras );
+		$this->set_state( 'wrap_needed', null );
+		$this->set_state( 'site_guard_active', $guard );
+		WP_Mock::userFunction( 'current_filter', array( 'return' => 'update_user_metadata' ) );
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		$stored = null;
+		WP_Mock::userFunction(
+			'update_metadata',
+			array(
+				'return' => static function ( $type, $id, $key, $value ) use ( &$stored ) {
+					$stored = $value;
+					return true;
+				},
+			)
+		);
+		$records = array( array( 'uuid' => self::UUID, 'password' => '$generic$abc' ) );
+		\AI_Site_Connector_App_Password_Meta::filter_save_core_passwords( null, self::USER, '_application_passwords', $records, '' );
+		$this->assertSame( $wrapped ? '$asc-site$$generic$abc' : '$generic$abc', $stored[0]['password'] );
+	}
+
+	public function provide_restricted_wrapping(): array {
+		$base    = 'ai-site-connector/ai-site-connector.php';
+		$expiry  = array( 'expires_at' => 1800000000 );
+		$scoped  = array( 'scopes' => array( array( 'method' => 'GET', 'route' => '/ai-site-connector/v1/*' ) ) );
+		$ip      = array( 'ip_allowlist' => array( '192.0.2.0/24' ) );
+		$open    = array( 'created_by' => 1 );
+		return array(
+			'single, expiring, connector deactivated, no guard' => array( $expiry, false, array(), false, true ),
+			'single, scoped, connector deactivated, no guard'   => array( $scoped, false, array(), false, true ),
+			'single, ip-limited, connector deactivated, no guard' => array( $ip, false, array(), false, true ),
+			'single, expiring, connector active'                => array( $expiry, false, array( $base ), false, false ),
+			'single, expiring, guard installed'                 => array( $expiry, false, array(), true, false ),
+			'single, unrestricted, no guard'                    => array( $open, false, array(), false, false ),
+			'single, blog_ids ignored off multisite'            => array( array( 'blog_ids' => array( 1 ) ), false, array(), false, false ),
+			'network, expiring, per-site, no guard'             => array( $expiry, true, array(), false, true ),
+			'network, scoped, network-active'                   => array( $scoped, true, array( $base => 1 ), false, false ),
+			'network, unrestricted, no guard'                   => array( $open, true, array(), false, false ),
+		);
+	}
+
+	/**
+	 * R16SEC-01: an upgrade re-syncs the wrapping once even when the guard
+	 * state is unchanged (a network whose must-use directory was already
+	 * unwritable stored a bare 0), so existing expiring, scoped and
+	 * IP-limited passwords are wrapped too. A current state does nothing.
+	 *
+	 * @dataProvider provide_stored_guard_states
+	 */
+	public function test_guard_state_from_older_rules_triggers_one_resync( $stored, bool $resync ): void {
+		WP_Mock::userFunction( 'get_site_option', array( 'return' => $stored ) );
+		$updated = null;
+		WP_Mock::userFunction(
+			'update_site_option',
+			array(
+				'return' => static function ( $key, $value ) use ( &$updated ) {
+					$updated = $value;
+					return true;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'has_action', array( 'return' => false ) );
+		if ( $resync ) {
+			WP_Mock::expectActionAdded( 'shutdown', array( \AI_Site_Connector_App_Password_Meta::class, 'resync_all' ) );
+		}
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::ensure_site_guard() );
+		$this->assertSame( $resync ? '2:0' : null, $updated );
+	}
+
+	public function provide_stored_guard_states(): array {
+		return array(
+			'never stored'         => array( '', true ),
+			'rules v1, no guard'   => array( 0, true ),
+			'rules v1, guard'      => array( 1, true ),
+			'current, no guard'    => array( '2:0', false ),
+		);
+	}
+
+	/**
 	 * D3: the site guard must-use plugin loads safely beside the connector
 	 * and defers to it where the connector runs (the connector class is
 	 * loaded in this process). Its refusal on sites without the connector

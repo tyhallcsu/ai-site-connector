@@ -13,8 +13,9 @@ function asc_it_documented_route_path( $path ) {
 
 /**
  * Return missing method/path pairs for each independently maintained reference.
- * The README key is absent when README.md is not in the plugin directory: the
- * release ZIP omits it, and the source-tree runtime smoke still checks it.
+ * The README and FEATURES keys are absent when README.md or docs/FEATURES.md is
+ * not in the plugin directory: the release ZIP omits both, and the source-tree
+ * runtime smoke still checks them.
  */
 function asc_it_route_documentation_missing( $spec ) {
 	$prefix     = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/';
@@ -37,7 +38,7 @@ function asc_it_route_documentation_missing( $spec ) {
 	sort( $registered );
 	asc_assert( count( $registered ) > 20, 'registered operation inventory is unexpectedly empty' );
 
-	$documented = array( 'OpenAPI' => array(), 'FEATURES' => array(), 'route docblock' => array() );
+	$documented = array( 'OpenAPI' => array(), 'route docblock' => array() );
 	foreach ( $spec['paths'] as $path => $operations ) {
 		foreach ( $operations as $method => $operation ) {
 			$documented['OpenAPI'][] = strtoupper( $method ) . ' ' . $path;
@@ -58,9 +59,18 @@ function asc_it_route_documentation_missing( $spec ) {
 		}
 	}
 	// The generated parity matrix and "other routes" table (API-38).
-	preg_match_all( '/^\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`\s*\|/m', file_get_contents( $root . '/docs/FEATURES.md' ), $rows, PREG_SET_ORDER );
-	foreach ( $rows as $row ) {
-		$documented['FEATURES'][] = $row[1] . ' ' . asc_it_documented_route_path( $row[2] );
+	if ( is_file( $root . '/docs/FEATURES.md' ) ) {
+		$documented['FEATURES'] = array();
+		preg_match_all( '/^\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+([^`]+)`\s*\|/m', file_get_contents( $root . '/docs/FEATURES.md' ), $rows, PREG_SET_ORDER );
+		foreach ( $rows as $row ) {
+			$documented['FEATURES'][] = $row[1] . ' ' . asc_it_documented_route_path( $row[2] );
+		}
+	} else {
+		static $features_noticed = false;
+		if ( ! $features_noticed ) {
+			echo "  SKIP route documentation: docs/FEATURES.md is not in the plugin directory (installed release ZIP); its tables are not checked\n";
+			$features_noticed = true;
+		}
 	}
 	$source = file_get_contents( $root . '/includes/class-rest-controller.php' );
 	preg_match( '#/\*\*(.*?)\*/#s', $source, $docblock );
@@ -109,7 +119,9 @@ asc_it(
 			if ( isset( $missing['README'] ) ) {
 				asc_assert_same( $expected, $missing['README'], 'README drift escaped detection' );
 			}
-			asc_assert_same( $expected, $missing['FEATURES'], 'FEATURES.md drift escaped detection' );
+			if ( isset( $missing['FEATURES'] ) ) {
+				asc_assert_same( $expected, $missing['FEATURES'], 'FEATURES.md drift escaped detection' );
+			}
 			asc_assert_same( $expected, $missing['route docblock'], 'docblock drift escaped detection' );
 			unset( $spec['paths']['/asc-it-undocumented/{id}']['post'] );
 			$missing = asc_it_route_documentation_missing( $spec );

@@ -60,6 +60,21 @@ class PhpServerLogCheckTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("class-mcp-server.php on line 12", result.stderr)
 
+    def test_installed_site_guard_issues_fail(self):
+        # R17QA-03: the guard runs from mu-plugins, outside the plugin dir.
+        guard = "/tmp/asc-wp.abc123/wp-content/mu-plugins/ai-site-connector-site-guard.php"
+        for kind in ("Deprecated", "Warning", "Fatal error"):
+            with self.subTest(kind=kind):
+                line = f"{STAMP} PHP {kind}:  asc-test in {guard} on line 42"
+                result = self.run_check(CLEAN + line + "\n")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("ai-site-connector-site-guard.php on line 42", result.stderr)
+
+    def test_other_mu_plugins_pass(self):
+        line = f"{STAMP} PHP Warning:  other in /tmp/asc-wp.abc123/wp-content/mu-plugins/host-cache.php on line 3\n"
+        result = self.run_check(CLEAN + line)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_uncaught_exception_path_form_fails(self):
         line = f"{STAMP} PHP Fatal error:  Uncaught TypeError: x in {PLUGIN}/includes/class-rest-api.php:88"
         result = self.run_check(CLEAN + line + "\n")

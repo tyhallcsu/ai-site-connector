@@ -1,5 +1,5 @@
 {
-  "_comment": "QA-30/R4-07 per-class line-coverage floors (percent), measured from the main CI coverage artifact of a60d5ee (run 48059892136) at 43.49% total, set about 5 points under the measurement so unrelated edits do not trip them. Raise floors as tests land; never lower one to make CI pass. Files under 5% have no floor yet; those under includes/admin/ and includes/rest/ are listed in unfloored. R14QA-03: the gate now fails for any reported file that is neither floored nor unfloored. Floors for classes added in rounds 10-13 (class-audit-digest, class-content-inventory, class-network, class-paging, cli/trait-cli-tool-commands, mcp/class-mcp-completions) were measured from the main CI coverage artifact of 548ba3a (run 50055519635, 50.35% total) and set about 1-2 points under it; files under 5% there are listed in unfloored.",
+  "_comment": "QA-30/R4-07 per-class line-coverage floors (percent), measured from the main CI coverage artifact of a60d5ee (run 48059892136) at 43.49% total, set about 5 points under the measurement so unrelated edits do not trip them. Raise floors as tests land; never lower one to make CI pass. Files under 5% have no floor yet; those under includes/admin/ and includes/rest/ are listed in unfloored. R14QA-03: the gate now fails for any reported file that is neither floored nor unfloored. Floors for classes added in rounds 10-13 (class-audit-digest, class-content-inventory, class-network, class-paging, cli/trait-cli-tool-commands, mcp/class-mcp-completions) were measured from the main CI coverage artifact of 548ba3a (run 50055519635, 50.35% total) and set about 1-2 points under it; files under 5% there are listed in unfloored. R17QA-03: mu-plugin/site-guard.php is floored at 55% from a local measurement of 59% (46 of 78 lines) that counts only the tests run in-process; the separate-process SiteGuardLimitsTest adds more in CI, so raise it from the CI artifact.",
   "total": 38.0,
   "files": {
     "includes/admin/class-admin-app-passwords.php": 14.0,
@@ -66,6 +66,7 @@
     "includes/rest/class-rest-export.php": 58.0,
     "includes/rest/class-rest-media.php": 50.0,
     "includes/rest/class-rest-read.php": 22.0,
+    "mu-plugin/site-guard.php": 55.0,
     "uninstall.php": 91.0
   },
   "unfloored": [

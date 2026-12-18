@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # R16QA-02: fail when the php -S log of a runtime smoke run holds a PHP
 # Deprecated, Warning, Notice, Fatal error or Parse error line that points
-# into the plugin. runtime-smoke.sh runs with WP_DEBUG on, so these reach
-# the server's stderr log, but most of its curl checks read only the status
-# code and pass anyway.
+# into the plugin or its installed site guard. runtime-smoke.sh runs with
+# WP_DEBUG on, so these reach the server's stderr log, but most of its curl
+# checks read only the status code and pass anyway.
 #
 # Usage: bash tests/php-server-log-check.sh <php-server-log> [allowlist]
 #
@@ -16,6 +16,9 @@ set -Eeuo pipefail
 LOG_FILE="${1:-}"
 ALLOWLIST="${2:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/runtime-smoke-log-allowlist.txt}"
 PLUGIN_PATH_MARK='/wp-content/plugins/ai-site-connector/'
+# R17QA-03: the site guard runs from mu-plugins on every request of every
+# site once installed, outside the plugin directory.
+GUARD_PATH_MARK='/wp-content/mu-plugins/ai-site-connector-site-guard.php'
 
 if [ -z "$LOG_FILE" ] || [ ! -f "$LOG_FILE" ]; then
 	echo "php-server-log-check: log file not found: ${LOG_FILE:-<none>}" >&2
@@ -23,7 +26,7 @@ if [ -z "$LOG_FILE" ] || [ ! -f "$LOG_FILE" ]; then
 fi
 
 # grep exits 1 on no match; that is the passing case here.
-hits="$(grep -E 'PHP (Deprecated|Warning|Notice|Fatal error|Parse error):' "$LOG_FILE" | grep -F "$PLUGIN_PATH_MARK" || true)"
+hits="$(grep -E 'PHP (Deprecated|Warning|Notice|Fatal error|Parse error):' "$LOG_FILE" | grep -F -e "$PLUGIN_PATH_MARK" -e "$GUARD_PATH_MARK" || true)"
 
 if [ -n "$hits" ] && [ -f "$ALLOWLIST" ]; then
 	patterns="$(grep -vE '^[[:space:]]*(#|$)' "$ALLOWLIST" || true)"

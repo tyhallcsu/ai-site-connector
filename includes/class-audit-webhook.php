@@ -24,6 +24,8 @@ class AI_Site_Connector_Audit_Webhook {
 	const FILTER_OPTION = 'ai_site_connector_webhook_event_filter';
 	// '1' = stop sending the replayable v1 X-AISC-Signature header (R5SEC-12).
 	const V2_ONLY_OPTION = 'ai_site_connector_webhook_v2_only';
+	// Admin_Form_State key for a refused save's input (R16UX-01).
+	const FORM_KEY = 'webhook';
 	const DELIVERY_HOOK = 'ai_site_connector_webhook_deliver'; // Legacy per-row event (pre-queue).
 	const DRAIN_HOOK    = 'ai_site_connector_webhook_drain';
 	const QUEUE_OPTION  = 'ai_site_connector_webhook_queue';
@@ -240,14 +242,14 @@ class AI_Site_Connector_Audit_Webhook {
 			return '';
 		}
 		if ( preg_match( '/[\x00-\x1F\x7F]/', $raw ) ) {
-			return new WP_Error( 'asc_webhook_secret_invalid', __( 'Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line.', 'ai-site-connector' ) );
+			return new WP_Error( 'asc_webhook_secret_invalid', __( 'Webhook settings not saved: the secret contains control characters (tabs, line breaks or similar). Paste the secret on a single line.', 'ai-site-connector' ) );
 		}
 		if ( '' !== $raw && strlen( $raw ) < self::SECRET_MIN_LENGTH ) {
 			return new WP_Error(
 				'asc_webhook_secret_invalid',
 				sprintf(
 					/* translators: %d: minimum length in bytes. */
-					__( 'Webhook secret not saved: it must be at least %d characters long. Use "Generate secret" to create a strong one. The previous secret was kept.', 'ai-site-connector' ),
+					__( 'Webhook settings not saved: the secret must be at least %d characters long. Use "Generate secret" to create a strong one. The previous secret was kept.', 'ai-site-connector' ),
 					self::SECRET_MIN_LENGTH
 				)
 			);
@@ -257,7 +259,7 @@ class AI_Site_Connector_Audit_Webhook {
 				'asc_webhook_secret_invalid',
 				sprintf(
 					/* translators: %d: maximum length in bytes. */
-					__( 'Webhook secret not saved: it is longer than %d bytes.', 'ai-site-connector' ),
+					__( 'Webhook settings not saved: the secret is longer than %d bytes.', 'ai-site-connector' ),
 					self::SECRET_MAX_LENGTH
 				)
 			);
@@ -1237,6 +1239,61 @@ class AI_Site_Connector_Audit_Webhook {
 		return (string) preg_replace( '/([\\\\*_~`|\[\]()<>#@:])/', '\\\\$1', (string) $text );
 	}
 
+	/**
+	 * Keep the non-secret input of a refused save for the next render of
+	 * the form (R16UX-01). The secret itself is never stored here: only a
+	 * flag that the admin typed one which was not saved.
+	 *
+	 * @param string   $url            Sanitized URL as submitted.
+	 * @param string   $format         Sanitized format key.
+	 * @param string[] $events         Sanitized event keys.
+	 * @param bool     $v2only         Whether "V2 only" was ticked.
+	 * @param bool     $clear          Whether "remove stored secret" was ticked.
+	 * @param bool     $secret_dropped Whether a typed secret was not saved.
+	 */
+	private static function remember_refused_input( $url, $format, array $events, $v2only, $clear, $secret_dropped ) {
+		AI_Site_Connector_Admin_Form_State::remember(
+			self::FORM_KEY,
+			array(
+				'url'            => (string) $url,
+				'format'         => (string) $format,
+				'events'         => array_values( array_map( 'strval', $events ) ),
+				'v2_only'        => (bool) $v2only,
+				'clear'          => (bool) $clear,
+				'secret_dropped' => (bool) $secret_dropped,
+			)
+		);
+	}
+
+	/**
+	 * Read (once) the input of a refused webhook save, so the form shows
+	 * what the admin submitted instead of the saved settings.
+	 *
+	 * @return array{url: string, format: string, events: string[], v2_only: bool, clear: bool, secret_dropped: bool}|null
+	 */
+	public static function take_form_input() {
+		$state = AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
+		if ( ! $state ) {
+			return null;
+		}
+		$events = array();
+		if ( isset( $state['events'] ) && is_array( $state['events'] ) ) {
+			foreach ( $state['events'] as $event ) {
+				if ( is_string( $event ) && '' !== sanitize_key( $event ) ) {
+					$events[] = sanitize_key( $event );
+				}
+			}
+		}
+		return array(
+			'url'            => isset( $state['url'] ) && is_string( $state['url'] ) ? $state['url'] : '',
+			'format'         => isset( $state['format'] ) && is_string( $state['format'] ) ? sanitize_key( $state['format'] ) : 'auto',
+			'events'         => array_values( array_unique( $events ) ),
+			'v2_only'        => ! empty( $state['v2_only'] ),
+			'clear'          => ! empty( $state['clear'] ),
+			'secret_dropped' => ! empty( $state['secret_dropped'] ),
+		);
+	}
+
 	public static function handle_save() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -1257,6 +1314,8 @@ class AI_Site_Connector_Audit_Webhook {
 			: array();
 
 		if ( is_wp_error( $secret ) ) {
+			// R16UX-01: nothing is saved, so keep the rest of the form.
+			self::remember_refused_input( $url, $format, $events, $v2only, $clear, true );
 			AI_Site_Connector_Admin_Page::flash_public( $secret->get_error_message(), 'error' );
 			wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 			exit;
@@ -1268,14 +1327,17 @@ class AI_Site_Connector_Audit_Webhook {
 		if ( '' !== $url ) {
 			$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_save' );
 			if ( is_wp_error( $guard ) ) {
-				AI_Site_Connector_Admin_Page::flash_public(
-					sprintf(
-						/* translators: %s: guard error message. */
-						__( 'Webhook URL rejected: %s', 'ai-site-connector' ),
-						$guard->get_error_message()
-					),
-					'error'
+				$secret_dropped = '' !== $secret && ! $clear;
+				self::remember_refused_input( $url, $format, $events, $v2only, $clear, $secret_dropped );
+				$message = sprintf(
+					/* translators: %s: guard error message. */
+					__( 'Webhook settings not saved: the URL was rejected: %s', 'ai-site-connector' ),
+					$guard->get_error_message()
 				);
+				if ( $secret_dropped ) {
+					$message .= ' ' . __( 'The secret you entered was not saved either; enter it again.', 'ai-site-connector' );
+				}
+				AI_Site_Connector_Admin_Page::flash_public( $message, 'error' );
 				wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 				exit;
 			}

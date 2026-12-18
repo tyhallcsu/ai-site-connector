@@ -376,6 +376,18 @@ class AI_Site_Connector_Admin_Audit {
 		$content_events = AI_Site_Connector_Audit_Webhook::content_event_list();
 		$health         = AI_Site_Connector_Audit_Webhook::delivery_health();
 		$show_health    = '' !== $url || $health['queue_depth'] > 0 || $health['last_success'] > 0 || $health['last_failure'] > 0;
+		$v2_only_locked = AI_Site_Connector_Audit_Webhook::v2_only_locked();
+		// R16UX-01: a refused save comes back with what the admin submitted.
+		$form = self::webhook_form_values(
+			array(
+				'url'     => $url,
+				'format'  => $format,
+				'events'  => $events,
+				'v2_only' => AI_Site_Connector_Audit_Webhook::v2_only(),
+			),
+			AI_Site_Connector_Audit_Webhook::take_form_input(),
+			$v2_only_locked
+		);
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Webhook forwarder', 'ai-site-connector' ); ?></h2>
@@ -395,18 +407,21 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
 				<table class="asc-kv">
 					<tr><th><label for="webhook_url"><?php esc_html_e( 'Webhook URL', 'ai-site-connector' ); ?></label></th>
-						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="<?php echo esc_attr( $url ); ?>" placeholder="https://hooks.slack.com/services/..." /></td></tr>
+						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="<?php echo esc_attr( $form['url'] ); ?>" placeholder="https://hooks.slack.com/services/..." /></td></tr>
 					<tr><th><label for="webhook_secret"><?php esc_html_e( 'Shared secret (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<?php if ( ! $secret['editable'] ) : ?>
 								<input type="password" id="webhook_secret" class="regular-text" value="" placeholder="<?php esc_attr_e( 'Set in wp-config.php', 'ai-site-connector' ); ?>" disabled="disabled" autocomplete="off" />
 								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
 							<?php else : ?>
+								<?php if ( $form['secret_dropped'] ) : ?>
+									<div class="notice notice-error inline asc-webhook-secret-dropped"><p><?php esc_html_e( 'The secret you entered was not saved. Enter it again, or generate a new one and update your receiver.', 'ai-site-connector' ); ?></p></div>
+								<?php endif; ?>
 								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
 								<button type="button" class="button" data-asc-generate-secret="webhook_secret" hidden="hidden"><?php esc_html_e( 'Generate secret', 'ai-site-connector' ); ?></button>
 								<span class="screen-reader-text" role="status" aria-live="polite"></span>
 								<?php if ( $secret['has_secret'] ) : ?>
-									<label class="asc-webhook-option"><input type="checkbox" name="webhook_secret_clear" value="1" /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
+									<label class="asc-webhook-option"><input type="checkbox" name="webhook_secret_clear" value="1" <?php checked( $form['clear'] ); ?> /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
 								<?php endif; ?>
 								<p class="description"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
 								<p class="description">
@@ -435,15 +450,14 @@ class AI_Site_Connector_Admin_Audit {
 						<td>
 							<select id="webhook_format" name="webhook_format">
 								<?php foreach ( self::webhook_format_labels() as $f => $f_label ) : ?>
-									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $format, $f ); ?>><?php echo esc_html( $f_label ); ?></option>
+									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $form['format'], $f ); ?>><?php echo esc_html( $f_label ); ?></option>
 								<?php endforeach; ?>
 							</select>
 							<p class="description"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Signature', 'ai-site-connector' ); ?></th>
 						<td>
-							<?php $v2_only_locked = AI_Site_Connector_Audit_Webhook::v2_only_locked(); ?>
-							<label class="asc-webhook-option"><input type="checkbox" name="webhook_v2_only" value="1" <?php checked( AI_Site_Connector_Audit_Webhook::v2_only() ); ?> <?php disabled( $v2_only_locked ); ?> /> <?php esc_html_e( 'Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)', 'ai-site-connector' ); ?></label>
+							<label class="asc-webhook-option"><input type="checkbox" name="webhook_v2_only" value="1" <?php checked( $form['v2_only'] ); ?> <?php disabled( $v2_only_locked ); ?> /> <?php esc_html_e( 'Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)', 'ai-site-connector' ); ?></label>
 							<?php if ( $v2_only_locked ) : ?>
 								<p class="description"><?php esc_html_e( 'Set by the AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY constant in wp-config.php.', 'ai-site-connector' ); ?></p>
 							<?php else : ?>
@@ -456,7 +470,7 @@ class AI_Site_Connector_Admin_Audit {
 								<legend class="screen-reader-text"><?php esc_html_e( 'Security events to forward', 'ai-site-connector' ); ?></legend>
 								<?php foreach ( $defaults as $evt ) : ?>
 									<label class="asc-webhook-option">
-										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
+										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $form['events'], true ) ); ?> />
 										<code><?php echo esc_html( $evt ); ?></code>
 									</label>
 								<?php endforeach; ?>
@@ -465,7 +479,7 @@ class AI_Site_Connector_Admin_Audit {
 								<legend><?php esc_html_e( 'Content changes made by AI (off by default)', 'ai-site-connector' ); ?></legend>
 								<?php foreach ( $content_events as $evt ) : ?>
 									<label class="asc-webhook-option">
-										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $events, true ) ); ?> />
+										<input type="checkbox" name="webhook_events[]" value="<?php echo esc_attr( $evt ); ?>" <?php checked( in_array( $evt, $form['events'], true ) ); ?> />
 										<code><?php echo esc_html( $evt ); ?></code>
 									</label>
 								<?php endforeach; ?>
@@ -485,6 +499,53 @@ class AI_Site_Connector_Admin_Audit {
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Values the webhook form shows: the saved settings, or the input of a
+	 * refused save (R16UX-01). The secret is never part of either.
+	 *
+	 * @param array{url: string, format: string, events: string[], v2_only: bool} $saved  Saved settings.
+	 * @param array<string, mixed>|null                                            $kept   AI_Site_Connector_Audit_Webhook::take_form_input().
+	 * @param bool                                                                 $locked Whether V2-only is set by a constant.
+	 * @return array{url: string, format: string, events: string[], v2_only: bool, clear: bool, secret_dropped: bool}
+	 */
+	public static function webhook_form_values( array $saved, $kept, $locked ) {
+		$values = array(
+			'url'            => (string) $saved['url'],
+			'format'         => (string) $saved['format'],
+			'events'         => array_values( (array) $saved['events'] ),
+			'v2_only'        => (bool) $saved['v2_only'],
+			'clear'          => false,
+			'secret_dropped' => false,
+		);
+		if ( ! is_array( $kept ) ) {
+			return $values;
+		}
+		$values['url']            = (string) $kept['url'];
+		$values['format']         = (string) $kept['format'];
+		$values['events']         = array_values( (array) $kept['events'] );
+		$values['clear']          = ! empty( $kept['clear'] );
+		$values['secret_dropped'] = ! empty( $kept['secret_dropped'] );
+		if ( ! $locked ) {
+			$values['v2_only'] = ! empty( $kept['v2_only'] );
+		}
+		return $values;
+	}
+
+	/**
+	 * Clamp a requested audit log page to the pages that exist (R16UX-06),
+	 * so a stale bookmark or a link from before a prune lands on the last
+	 * page of rows instead of an empty table.
+	 *
+	 * @param int $requested  Page from the query string.
+	 * @param int $total_rows Rows matching the filter.
+	 * @param int $per_page   Rows per page.
+	 * @return int Page between 1 and the last page.
+	 */
+	public static function clamp_audit_page( $requested, $total_rows, $per_page ) {
+		$total_pages = (int) ceil( max( 0, (int) $total_rows ) / max( 1, (int) $per_page ) );
+		return min( max( 1, (int) $requested ), max( 1, $total_pages ) );
 	}
 
 	private static function render_audit_digest_card() {
@@ -686,14 +747,16 @@ class AI_Site_Connector_Admin_Audit {
 		);
 		$paged    = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
 		$per_page = 50;
-		$filters['offset'] = ( $paged - 1 ) * $per_page;
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		// Since/Until are whole days in the site timezone; the form,
 		// pagination and CSV export keep the dates as entered (UX-22).
-		$query          = self::audit_query_filters( $filters );
-		$rows           = AI_Site_Connector_Audit_Log::recent( $per_page, $query );
-		$total_rows     = AI_Site_Connector_Audit_Log::count( $query );
-		$total_pages    = (int) ceil( $total_rows / $per_page );
+		$query       = self::audit_query_filters( $filters );
+		$total_rows  = AI_Site_Connector_Audit_Log::count( $query );
+		$total_pages = (int) ceil( $total_rows / $per_page );
+		// R16UX-06: a page past the end shows the last page, not "no events".
+		$paged           = self::clamp_audit_page( $paged, $total_rows, $per_page );
+		$query['offset'] = ( $paged - 1 ) * $per_page;
+		$rows            = AI_Site_Connector_Audit_Log::recent( $per_page, $query );
 		$retention_days = AI_Site_Connector_Audit_Log::retention_days();
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
 		$tools          = AI_Site_Connector_Audit_Log::distinct_tools();

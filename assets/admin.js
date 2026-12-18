@@ -432,6 +432,7 @@
 	/*
 	 * R15UX-04: the Try it controls and the query/body fields are rendered
 	 * hidden, so without JavaScript nobody reaches buttons that do nothing.
+	 * R16UX-07: the Copy buttons too; their <pre> stays selectable.
 	 */
 	document.addEventListener('DOMContentLoaded', function () {
 		document.querySelectorAll('[data-asc-js-only]').forEach(function (el) {

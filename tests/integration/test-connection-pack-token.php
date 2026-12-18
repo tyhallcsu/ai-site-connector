@@ -84,6 +84,17 @@ asc_it(
 		asc_assert_same( 410, $again->get_status(), 'second POST' );
 		asc_assert_same( 'pack_token_invalid', $again->get_data()['code'], 'second POST error code' );
 		asc_assert_same( 410, asc_it_pack_request( 'GET', $token )->get_status(), 'GET after use' );
+
+		// R16UX-02: a second click on the landing page's Download button
+		// (a browser form POST) gets the expired HTML page, not raw JSON.
+		$browser = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/connection-pack/' . $token );
+		$browser->set_header( 'Accept', 'text/html,application/xhtml+xml,*/*;q=0.8' );
+		$page = asc_it_response( rest_do_request( $browser ) );
+		asc_assert_same( 410, $page->get_status(), 'browser POST after use' );
+		asc_assert( 0 === strpos( $page->get_headers()['Content-Type'], 'text/html' ), 'browser POST after use is not HTML' );
+		asc_assert( false === stripos( $page->get_data()['html'], '<form' ), 'expired page still offers a Download button' );
+		asc_assert( false === strpos( wp_json_encode( $page->get_data() ), 'TEST_FAKE_KEY' ), 'expired page leaked the password' );
+		asc_assert( 1 === preg_match( '/<html\b[^>]*\blang="[^"]+"/', $page->get_data()['html'] ), 'R16UX-08: landing page has no lang attribute' );
 		asc_assert_same( 1, asc_it_pack_audit_count( 'connection_pack_downloaded', $uuid ), 'a refused POST wrote a download row' );
 
 		// Expiry: push the transient timeout into the past.

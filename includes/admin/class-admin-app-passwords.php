@@ -113,6 +113,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 	/** Id of the note that explains disabled Rotate buttons (R16UX-03). */
 	const ROTATE_BLOCKED_NOTE_ID = 'asc-rotate-blocked';
 
+	/** GET parameter of the "Find another user" search (R17UX-01). */
+	const USER_SEARCH_PARAM = 'ai_user_search';
+
 	/**
 	 * Refuse a Generate submission: flash the error, keep the input for
 	 * the next render (R5UX-11) and go back to the Credentials tab.
@@ -888,15 +891,23 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	public static function render_credentials() {
-		$users = AI_Site_Connector_User_Manager::list_candidate_users();
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only preselection and search.
 		// Set by the Setup Wizard after it creates a user (UX-16).
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only preselection.
-		$preselect = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
+		$preselect   = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
+		$user_search = isset( $_GET[ self::USER_SEARCH_PARAM ] ) ? sanitize_text_field( wp_unslash( $_GET[ self::USER_SEARCH_PARAM ] ) ) : '';
+		// "<user id>:<uuid>" picked in the Effective access preview.
+		$preview_user = isset( $_GET['asc_cred'] ) ? absint( sanitize_text_field( wp_unslash( $_GET['asc_cred'] ) ) ) : 0;
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		// Input of a refused submission, refilled below (R5UX-11).
 		$kept = self::take_generate_input();
 		if ( $kept && $kept['user_id'] ) {
 			$preselect = $kept['user_id'];
 		}
+		// AI users and users holding connector passwords, not the first 200
+		// logins (R17UX-01); plus the preselected user and yourself. A search
+		// adds any other user of this site.
+		$managed_ids = array_values( array_unique( array_merge( AI_Site_Connector_Onboarding::ai_user_ids(), AI_Site_Connector_User_Manager::credential_holder_ids() ) ) );
+		$users       = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search );
 		$app_name_value = $kept && '' !== $kept['app_name'] ? $kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name();
 		$kept_scopes    = $kept ? $kept['scopes'] : array();
 		?>
@@ -912,6 +923,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https() );
 			$generate_off  = $https_blocked || ! $app_passwords_available;
 			?>
+			<?php self::render_user_search( 'credentials', $user_search, $preselect ? array( 'ai_user' => $preselect ) : array() ); ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_generate_password' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_generate_password" />
@@ -992,10 +1004,16 @@ class AI_Site_Connector_Admin_App_Passwords {
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Existing Application Passwords (managed users)', 'ai-site-connector' ); ?></h2>
 			<?php
-			$any = false;
+			$any     = false;
+			$network = is_multisite();
 			foreach ( $users as $u ) :
 				$pwds = AI_Site_Connector_Application_Passwords::list_for_user( $u->ID );
 				if ( ! $pwds ) {
+					continue;
+				}
+				// Skip a search hit or yourself unless it holds a connector
+				// password (also covers holders beyond CREDENTIAL_HOLDER_LIMIT).
+				if ( ! in_array( (int) $u->ID, $managed_ids, true ) && ! self::has_connector_password( $pwds ) ) {
 					continue;
 				}
 				if ( ! $any && $https_blocked ) {
@@ -1005,7 +1023,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 				?>
 				<h3><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
 				<table class="widefat striped">
-					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
+					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><?php if ( $network ) : ?><th><?php esc_html_e( 'Sites', 'ai-site-connector' ); ?></th><?php endif; ?><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
 					<tbody>
 					<?php foreach ( $pwds as $p ) : ?>
 						<?php $usage = class_exists( 'AI_Site_Connector_Usage_Tracker' ) && ! empty( $p['uuid'] )
@@ -1088,6 +1106,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 							</td>
 							<td class="asc-cred-scopes"><?php self::render_short_list( $limits['scopes'], __( 'Any route', 'ai-site-connector' ) ); ?></td>
 							<td class="asc-cred-ips"><?php self::render_short_list( $limits['ips'], __( 'Any IP', 'ai-site-connector' ) ); ?></td>
+							<?php if ( $network ) : ?>
+								<td class="asc-cred-sites"><?php self::render_short_list( array_map( 'strval', $limits['sites'] ), __( 'All sites', 'ai-site-connector' ) ); ?></td>
+							<?php endif; ?>
 							<td class="asc-cred-expires">
 								<?php if ( 'none' === $limits['expiry_state'] ) : ?>
 									<span class="description"><?php esc_html_e( 'Never', 'ai-site-connector' ); ?></span>
@@ -1179,11 +1200,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 
 	/**
 	 * Summarise one password's restrictions for the Credentials table
-	 * (UX-18): route scopes, IP allowlist and expiry.
+	 * (UX-18): route scopes, IP allowlist, site allowlist (R17UX-03) and
+	 * expiry.
 	 *
 	 * @param array    $extras From AI_Site_Connector_App_Password_Meta::get_extras().
 	 * @param int|null $now    Current Unix time; defaults to time().
-	 * @return array{scopes:string[], ips:string[], expires_at:int, expiry_state:string}
+	 * @return array{scopes:string[], ips:string[], sites:int[], expires_at:int, expiry_state:string}
 	 *         expiry_state is none, ok, soon (within the reminder window) or expired.
 	 */
 	public static function credential_restrictions( array $extras, $now = null ) {
@@ -1200,6 +1222,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( ! empty( $extras['ip_allowlist'] ) && is_array( $extras['ip_allowlist'] ) ) {
 			$ips = array_values( array_map( 'strval', $extras['ip_allowlist'] ) );
 		}
+		// Multisite site allowlist (R17UX-03); empty means every site.
+		$sites = array();
+		if ( ! empty( $extras['blog_ids'] ) && is_array( $extras['blog_ids'] ) ) {
+			$sites = array_values( array_unique( array_filter( array_map( 'intval', $extras['blog_ids'] ) ) ) );
+			sort( $sites );
+		}
 		$expires_at = isset( $extras['expires_at'] ) ? (int) $extras['expires_at'] : 0;
 		$state      = 'none';
 		if ( $expires_at > 0 ) {
@@ -1215,32 +1243,104 @@ class AI_Site_Connector_Admin_App_Passwords {
 		return array(
 			'scopes'       => $scopes,
 			'ips'          => $ips,
+			'sites'        => $sites,
 			'expires_at'   => $expires_at,
 			'expiry_state' => $state,
 		);
 	}
 
 	/**
-	 * Print a short list with a "+N more" tail; the full list is in the title.
+	 * Print a short list: the first three items, then the rest in a native
+	 * <details> disclosure that keyboard, touch and screen-reader users can
+	 * open (R17UX-02), not only in a hover title.
 	 *
 	 * @param string[] $items Items.
 	 * @param string   $empty Text when there are none.
 	 */
-	private static function render_short_list( array $items, $empty ) {
+	public static function render_short_list( array $items, $empty ) {
 		if ( ! $items ) {
 			echo '<span class="description">' . esc_html( $empty ) . '</span>';
 			return;
 		}
-		$shown = array_slice( $items, 0, 3 );
-		echo '<span title="' . esc_attr( implode( "\n", $items ) ) . '">';
-		foreach ( $shown as $i => $item ) {
+		$items = array_values( $items );
+		foreach ( array_slice( $items, 0, 3 ) as $i => $item ) {
 			echo ( $i ? '<br />' : '' ) . '<code>' . esc_html( $item ) . '</code>';
 		}
-		if ( count( $items ) > 3 ) {
-			/* translators: %d: number of further items. */
-			echo '<br /><span class="description">' . esc_html( sprintf( __( '+%d more', 'ai-site-connector' ), count( $items ) - 3 ) ) . '</span>';
+		$rest = array_slice( $items, 3 );
+		if ( ! $rest ) {
+			return;
 		}
-		echo '</span>';
+		echo '<details class="asc-short-list-more"><summary>' . esc_html(
+			sprintf(
+				/* translators: %d: number of further items. */
+				_n( '+%d more', '+%d more', count( $rest ), 'ai-site-connector' ),
+				count( $rest )
+			)
+		) . '</summary><ul>';
+		foreach ( $rest as $item ) {
+			echo '<li><code>' . esc_html( $item ) . '</code></li>';
+		}
+		echo '</ul></details>';
+	}
+
+	/**
+	 * Does a user's Application Password list hold one minted by this
+	 * plugin (app_id ai-site-connector)? R17UX-01.
+	 *
+	 * @param array $pwds Items from AI_Site_Connector_Application_Passwords::list_for_user().
+	 * @return bool
+	 */
+	public static function has_connector_password( array $pwds ) {
+		foreach ( $pwds as $p ) {
+			if ( is_array( $p ) && isset( $p['app_id'] ) && 'ai-site-connector' === $p['app_id'] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * "Find another user" GET form for the user pickers (R17UX-01). The
+	 * pickers list AI users and users holding connector passwords; this
+	 * adds up to PICKER_SEARCH_LIMIT other users of the site matching a
+	 * login, email or display name, without loading every user.
+	 *
+	 * @param string $tab    Admin tab the form returns to.
+	 * @param string $search Current search term.
+	 * @param array  $hidden Extra GET args to keep (name => value).
+	 */
+	public static function render_user_search( $tab, $search, array $hidden = array() ) {
+		$field_id = 'asc-user-search-' . sanitize_key( $tab );
+		?>
+		<form method="get" action="<?php echo esc_url( AI_Site_Connector_Admin_Page::page_base_url() ); ?>" class="asc-user-search" role="search">
+			<input type="hidden" name="page" value="<?php echo esc_attr( AI_Site_Connector_Admin_Page::PAGE_SLUG ); ?>" />
+			<input type="hidden" name="tab" value="<?php echo esc_attr( $tab ); ?>" />
+			<?php foreach ( $hidden as $name => $value ) : ?>
+				<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
+			<?php endforeach; ?>
+			<p>
+				<label for="<?php echo esc_attr( $field_id ); ?>"><?php esc_html_e( 'Find another user', 'ai-site-connector' ); ?></label>
+				<input type="search" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $search ); ?>" class="regular-text" aria-describedby="<?php echo esc_attr( $field_id . '-help' ); ?>" />
+				<button type="submit" class="button"><?php esc_html_e( 'Search users', 'ai-site-connector' ); ?></button>
+			</p>
+			<p class="description" id="<?php echo esc_attr( $field_id . '-help' ); ?>">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %d: most users a search adds to the list. */
+						_n(
+							'The user list shows AI users and users holding connector Application Passwords. Search by login, email or display name to add up to %d other user.',
+							'The user list shows AI users and users holding connector Application Passwords. Search by login, email or display name to add up to %d other users.',
+							AI_Site_Connector_User_Manager::PICKER_SEARCH_LIMIT,
+							'ai-site-connector'
+						),
+						AI_Site_Connector_User_Manager::PICKER_SEARCH_LIMIT
+					)
+				);
+				?>
+			</p>
+		</form>
+		<?php
 	}
 
 	/**

@@ -72,8 +72,9 @@ class AI_Site_Connector_Admin_Connection {
 		}
 		check_admin_referer( 'ai_site_connector_live_signin_check', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
-		$allowed = wp_list_pluck( AI_Site_Connector_User_Manager::list_candidate_users(), 'ID' );
-		$user    = in_array( $user_id, array_map( 'intval', $allowed ), true ) ? get_userdata( $user_id ) : false;
+		// Any user of this site the admin may manage, not only the first 200
+		// logins (R17UX-01); authorize_target() below still applies.
+		$user = AI_Site_Connector_User_Manager::is_pickable( $user_id ) ? get_userdata( $user_id ) : false;
 		if ( $user && is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $user_id ) ) ) {
 			$user = false;
 		}
@@ -290,7 +291,12 @@ class AI_Site_Connector_Admin_Connection {
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Live sign-in check', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Signs in over HTTP exactly as an AI tool does, using a temporary Application Password for the chosen user that is revoked immediately. It detects hosts, CDNs and security plugins that strip the Authorization header or block Basic auth, which the in-process REST self-test cannot see.', 'ai-site-connector' ); ?></p>
-			<?php $live_users = AI_Site_Connector_User_Manager::list_candidate_users(); ?>
+			<?php
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only search.
+			$live_search = isset( $_GET[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ? sanitize_text_field( wp_unslash( $_GET[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ) : '';
+			$live_users  = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( get_current_user_id() ) ), $live_search );
+			AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', $live_search );
+			?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_live_signin_check' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_live_signin_check" />

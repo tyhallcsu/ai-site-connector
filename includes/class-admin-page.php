@@ -51,6 +51,7 @@ class AI_Site_Connector_Admin_Page {
 		add_action( 'admin_post_ai_site_connector_export_diagnostics', array( __CLASS__, 'handle_export_diagnostics' ) );
 		add_action( 'admin_post_ai_site_connector_save_retention', array( __CLASS__, 'handle_save_retention' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ) );
+		add_filter( 'admin_title', array( __CLASS__, 'filter_admin_title' ) );
 		// Lives here, not in the GitHub updater, so the WordPress.org build
 		// (which ships without class-updater.php) has the link too (R5UX-21).
 		add_filter( 'plugin_action_links_' . AI_SITE_CONNECTOR_BASENAME, array( __CLASS__, 'plugin_action_links' ) );
@@ -541,6 +542,51 @@ class AI_Site_Connector_Admin_Page {
 	 */
 	public static function handle_live_signin_check() {
 		AI_Site_Connector_Admin_Connection::handle_live_signin_check();
+	}
+
+	/**
+	 * R16UX-05 (WCAG 2.4.2): name the loaded tab in the document title, so
+	 * screen-reader and multi-tab users can tell the sections apart, e.g.
+	 * "Audit Log ‹ AI Site Connector ‹ Site — WordPress". Other screens keep
+	 * their title.
+	 *
+	 * @param string $admin_title Title WordPress built for the screen.
+	 * @return string
+	 */
+	public static function filter_admin_title( $admin_title ) {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! is_object( $screen ) || 'tools_page_' . self::PAGE_SLUG !== $screen->id ) {
+			return $admin_title;
+		}
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only tab routing; no state change.
+		$requested = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'overview';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$nav = self::nav_groups( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() );
+		return self::title_with_tab( (string) $admin_title, $requested, $nav );
+	}
+
+	/**
+	 * Prefix a document title with the label of the tab that will render
+	 * (after {@see resolve_tab()}, so an unknown tab names Overview).
+	 *
+	 * @param string $admin_title Title to prefix.
+	 * @param string $requested   Requested tab key.
+	 * @param array  $nav         Output of {@see nav_groups()}.
+	 * @return string
+	 */
+	public static function title_with_tab( $admin_title, $requested, array $nav ) {
+		$tab = self::resolve_tab( $requested, $nav );
+		foreach ( $nav as $group ) {
+			if ( isset( $group['tabs'][ $tab ] ) && '' !== (string) $group['tabs'][ $tab ] ) {
+				return sprintf(
+					/* translators: 1: admin tab name, e.g. "Audit Log". 2: the rest of the browser title, e.g. "AI Site Connector ‹ My Site — WordPress". */
+					__( '%1$s &lsaquo; %2$s', 'ai-site-connector' ),
+					esc_html( (string) $group['tabs'][ $tab ] ),
+					$admin_title
+				);
+			}
+		}
+		return $admin_title;
 	}
 
 	public static function render_page() {

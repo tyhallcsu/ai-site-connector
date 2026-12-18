@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 4;
+	const SPEC_REVISION   = 5;
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -29,6 +29,111 @@ class AI_Site_Connector_OpenAPI {
 		add_action( 'activated_plugin', array( __CLASS__, 'invalidate_cache' ) );
 		add_action( 'deactivated_plugin', array( __CLASS__, 'invalidate_cache' ) );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'invalidate_cache' ) );
+		// Plain-permalink sites: accept query parameters glued onto
+		// ?rest_route= with a second '?' (R17API-01).
+		add_filter( 'request', array( __CLASS__, 'split_glued_rest_query' ) );
+	}
+
+	/**
+	 * Whether this site's REST base carries the route in a query string
+	 * (plain permalinks: home/index.php?rest_route=/). Clients must then join
+	 * operation query parameters with '&', not '?' (R17API-01).
+	 *
+	 * @param string|null $base REST base URL; defaults to rest_url().
+	 * @return bool
+	 */
+	public static function uses_query_rest_route( $base = null ) {
+		$base = null === $base ? rest_url() : $base;
+		return false !== strpos( (string) $base, '?' );
+	}
+
+	/**
+	 * OpenAPI clients join servers[].url, the path and then the operation's
+	 * query string with '?'. On a plain-permalink site that yields
+	 * ?rest_route=/ai-site-connector/v1/x?limit=5, which WordPress routes as
+	 * the path '/x?limit=5' (rest_no_route). For this plugin's namespace only,
+	 * split the glued part back into query parameters. Parameters sent
+	 * separately win over glued ones (R17API-01).
+	 *
+	 * @param mixed $query_vars Parsed query vars (the request filter; other plugins may return anything).
+	 * @return mixed
+	 */
+	public static function split_glued_rest_query( $query_vars ) {
+		if ( ! is_array( $query_vars ) || ! isset( $query_vars['rest_route'] ) || ! is_string( $query_vars['rest_route'] ) ) {
+			return $query_vars;
+		}
+		// wp_magic_quotes() slashes $_SERVER too; unslash before parsing.
+		$raw_query = isset( $_SERVER['QUERY_STRING'] ) ? wp_unslash( (string) $_SERVER['QUERY_STRING'] ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Parsed once by parse_str(); values reach routes as ordinary query parameters.
+		$split     = self::split_rest_route( $query_vars['rest_route'], $raw_query );
+		if ( null === $split ) {
+			return $query_vars;
+		}
+		$query_vars['rest_route'] = $split['route'];
+		// WP_REST_Server::serve_request() reads query parameters from wp_unslash( $_GET ),
+		// and cookie auth reads _wpnonce from $_REQUEST, so add the recovered
+		// parameters to both, slashed like WordPress slashes superglobals.
+		// Parameters sent normally keep precedence. Each route's argument
+		// schema sanitizes the values, as for any other query parameter.
+		$extra = function_exists( 'wp_slash' ) ? wp_slash( $split['params'] ) : $split['params'];
+		$_GET     = self::merge_glued_params( $_GET, $extra ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$_REQUEST = self::merge_glued_params( $_REQUEST, $extra ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return $query_vars;
+	}
+
+	/**
+	 * Add glued parameters to a superglobal. Scalars sent normally win. When
+	 * both sides are lists, the glued entries come first: for
+	 * ?rest_route=/ns/x?ids[]=1&ids[]=2 PHP already put ids[]=2 in $_GET and
+	 * only ids[]=1 was glued (R17API-01).
+	 *
+	 * @param array $target Superglobal contents.
+	 * @param array $extra  Recovered parameters.
+	 * @return array
+	 */
+	public static function merge_glued_params( array $target, array $extra ) {
+		foreach ( $extra as $key => $value ) {
+			if ( ! array_key_exists( $key, $target ) ) {
+				$target[ $key ] = $value;
+			} elseif ( is_array( $value ) && is_array( $target[ $key ] ) && array_values( $value ) === $value && array_values( $target[ $key ] ) === $target[ $key ] ) {
+				$target[ $key ] = array_merge( $value, $target[ $key ] );
+			}
+		}
+		return $target;
+	}
+
+	/**
+	 * Split '/ai-site-connector/v1/x?limit=5' into the route and the glued
+	 * query parameters. The parameters come from the raw query string when it
+	 * holds the glued '?', so values are URL-decoded exactly once ('AT%26T'
+	 * stays 'AT&T'); otherwise from the already-decoded route. A glued
+	 * rest_route is dropped. Null when there is nothing to split or the route
+	 * belongs to another namespace (R17API-01).
+	 *
+	 * @param string      $route     Decoded rest_route value.
+	 * @param string|null $raw_query Raw request query string, if known.
+	 * @return array{route: string, params: array}|null
+	 */
+	public static function split_rest_route( $route, $raw_query = null ) {
+		$route  = (string) $route;
+		$prefix = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/';
+		$at     = strpos( $route, '?' );
+		if ( false === $at || 0 !== strpos( $route, $prefix ) ) {
+			return null;
+		}
+		$glued = substr( $route, $at + 1 );
+		foreach ( explode( '&', (string) $raw_query ) as $pair ) {
+			if ( 0 === strpos( $pair, 'rest_route=' ) && false !== strpos( $pair, '?' ) ) {
+				$glued = substr( $pair, strpos( $pair, '?' ) + 1 );
+				break;
+			}
+		}
+		$params = array();
+		parse_str( $glued, $params );
+		unset( $params['rest_route'] );
+		return array(
+			'route'  => substr( $route, 0, $at ),
+			'params' => $params,
+		);
 	}
 
 	/**
@@ -184,12 +289,7 @@ class AI_Site_Connector_OpenAPI {
 				'contact'     => array( 'url' => 'https://github.com/tyhallcsu/ai-site-connector' ),
 				'license'     => array( 'name' => 'MIT', 'url' => 'https://opensource.org/licenses/MIT' ),
 			),
-			'servers' => array(
-				array(
-					'url'         => self::server_url(),
-					'description' => $site_host ? $site_host : home_url(),
-				),
-			),
+			'servers' => array( self::server_object( $site_host ? $site_host : home_url() ) ),
 			'components' => array(
 				'schemas'         => array(
 					'Error' => array(
@@ -249,6 +349,28 @@ class AI_Site_Connector_OpenAPI {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * The `servers` entry. Pretty permalinks: url + description, unchanged.
+	 * Plain permalinks: the url holds ?rest_route=, so add an
+	 * x-rest-route-style hint telling clients to append operation query
+	 * parameters with '&' (a glued '?' is also accepted, see
+	 * split_glued_rest_query()) (R17API-01).
+	 *
+	 * @param string $description Server description (site host).
+	 * @return array
+	 */
+	private static function server_object( $description ) {
+		$server = array(
+			'url'         => self::server_url(),
+			'description' => $description,
+		);
+		if ( self::uses_query_rest_route( $server['url'] ) ) {
+			$server['description']        .= ' (plain permalinks: the route is in the rest_route query parameter, so join operation query parameters with &)';
+			$server['x-rest-route-style'] = 'query';
+		}
+		return $server;
 	}
 
 	/** This site's plugin REST base, as advertised in `servers`. */

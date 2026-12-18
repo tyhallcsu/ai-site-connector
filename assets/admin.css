@@ -108,6 +108,8 @@
 .ai-site-connector-wrap .asc-webhook-content-events { margin-top: 1em; }
 /* R5SEC-13: WP's .button sets display, which would override [hidden]. */
 .ai-site-connector-wrap [data-asc-generate-secret][hidden] { display: none; }
+/* R15UX-04 / R16UX-07: JS-only controls (Try it, Copy) stay hidden without admin.js. */
+.ai-site-connector-wrap [data-asc-js-only][hidden] { display: none; }
 /* R5UX-19 / R5UX-23: Audit tab, log first and per-row details. */
 .ai-site-connector-wrap .asc-audit-jump { margin: 8px 0 12px; }
 .ai-site-connector-wrap .asc-audit-settings { margin-top: 24px; }

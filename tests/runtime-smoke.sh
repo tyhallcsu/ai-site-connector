@@ -290,8 +290,11 @@ PHP
 # default, so a page that makes a loopback request to the site (REST
 # reachability on Overview, Connection, Diagnostics and Onboarding) waits on
 # itself until the request times out. Workers let the loopback be served.
+# R16QA-02: log_errors on and error_log empty send every PHP error raised
+# while serving a request to the server's stderr (this log), whatever the
+# host php.ini says, so php-server-log-check.sh can fail the run on them.
 PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}" \
-	php -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
+	php -d log_errors=1 -d error_log= -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
 SERVER_PID="$!"
 
 log "Waiting for REST API."
@@ -816,5 +819,10 @@ foreach ( array_keys( $seeded ) as $name ) {
 	if ( (int) $row > 0 ) { fwrite( STDERR, "uninstall.php kept the $name row\n" ); exit( 1 ); }
 }
 ' --path="$WP_DIR"
+
+log "Checking the php -S log for PHP deprecations, warnings and errors from plugin code (R16QA-02)."
+# Most curl checks above read only the status code, so a deprecation raised
+# on a real HTTP path (Application Password auth, MCP HTTP) shows up only here.
+bash "$ROOT_DIR/tests/php-server-log-check.sh" /tmp/asc-runtime-server.log
 
 echo "WordPress runtime smoke test passed."

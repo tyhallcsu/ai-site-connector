@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     2
+ * Version:     3
  *
  * This file is the template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -18,8 +18,14 @@
  *   per route, which cannot be checked here, so such a password only works
  *   where the connector runs (fail closed).
  *
- * A password without these extras keeps working. Where the connector runs,
- * its own checks answer instead and this guard does nothing.
+ * A password without these extras keeps working. A password with any of
+ * these extras, or an AI credential (app_id ai-site-connector, or a user
+ * with the AI operator role), also cannot create, change or delete
+ * Application Passwords, or set a login password, email or roles, through
+ * core's REST routes (R17SEC-01, the same rule as R14SEC-01 and R15SEC-01
+ * where the connector runs): a password minted or a login set that way
+ * would carry none of these limits. Where the connector runs, its own
+ * checks answer instead and this guard does nothing.
  *
  * @package AI_Site_Connector
  */
@@ -149,22 +155,17 @@ if ( ! function_exists( 'ai_site_connector_site_guard_check' ) ) {
 		}
 		$extras = get_user_meta( (int) $user->ID, 'ai_site_connector_app_password_extras', true );
 		$uuid   = (string) $item['uuid'];
-		if ( ! is_array( $extras ) || ! isset( $extras[ $uuid ] ) ) {
-			return;
-		}
-		// REMOTE_ADDR only: proxy headers are not parsed here. Where the site
-		// declares trusted proxies and the request was forwarded, the
-		// REMOTE_ADDR is the proxy's, not the client's, so no IP is known
-		// and an IP-limited password is refused (fail closed) unless the
-		// host maps the real client IP with the filter below.
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		if ( defined( 'WP_TRUSTED_PROXIES' ) && WP_TRUSTED_PROXIES && ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-			$ip = '';
-		}
-		/** This filter is documented in includes/class-permissions.php */
-		$ip   = (string) apply_filters( 'ai_site_connector_request_ip', $ip );
-		$code = ai_site_connector_site_guard_refusal( $extras[ $uuid ], (int) get_current_blog_id(), is_multisite(), $ip, time() );
+		$entry  = is_array( $extras ) && isset( $extras[ $uuid ] ) ? $extras[ $uuid ] : null;
+		$code   = null === $entry ? '' : ai_site_connector_site_guard_limit_refusal( $entry );
 		if ( '' === $code ) {
+			// Accepted as far as this guard goes: remember whether the
+			// password may manage credentials for the REST dispatch check.
+			ai_site_connector_site_guard_authenticated(
+				array(
+					'user_id' => (int) $user->ID,
+					'blocked' => ai_site_connector_site_guard_blocks_management( $user, $item, $entry ),
+				)
+			);
 			return;
 		}
 		$messages = array(
@@ -177,4 +178,161 @@ if ( ! function_exists( 'ai_site_connector_site_guard_check' ) ) {
 	}
 
 	add_action( 'wp_authenticate_application_password_errors', 'ai_site_connector_site_guard_check', 10, 3 );
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_limit_refusal' ) ) {
+	/**
+	 * Refusal code for a password's stored limits on the current request.
+	 *
+	 * @param mixed $entry The password's extras.
+	 * @return string '' to allow, else the WP_Error code to refuse with.
+	 */
+	function ai_site_connector_site_guard_limit_refusal( $entry ) {
+		// REMOTE_ADDR only: proxy headers are not parsed here. Where the site
+		// declares trusted proxies and the request was forwarded, the
+		// REMOTE_ADDR is the proxy's, not the client's, so no IP is known
+		// and an IP-limited password is refused (fail closed) unless the
+		// host maps the real client IP with the filter below.
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( defined( 'WP_TRUSTED_PROXIES' ) && WP_TRUSTED_PROXIES && ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+			$ip = '';
+		}
+		/** This filter is documented in includes/class-permissions.php */
+		$ip = (string) apply_filters( 'ai_site_connector_request_ip', $ip );
+		return ai_site_connector_site_guard_refusal( $entry, (int) get_current_blog_id(), is_multisite(), $ip, time() );
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_authenticated' ) ) {
+	/**
+	 * The Application Password this request authenticated with, as the
+	 * guard saw it: the user ID and whether it may not manage credentials.
+	 *
+	 * @param array|null $set Pass an array to store it; null to read.
+	 * @return array{user_id?: int, blocked?: bool} Empty when none.
+	 */
+	function ai_site_connector_site_guard_authenticated( $set = null ) {
+		static $authenticated = array();
+		if ( is_array( $set ) ) {
+			$authenticated = $set;
+		}
+		return $authenticated;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_blocks_management' ) ) {
+	/**
+	 * Whether a password may not manage Application Passwords or set a
+	 * login password, email or roles through core's REST routes: an AI
+	 * credential, or a password with an expiry, scopes, an IP allowlist or
+	 * a site allowlist. A self-contained copy of the decision in
+	 * AI_Site_Connector_Permissions::check_app_password_management().
+	 *
+	 * @param WP_User $user  User the password belongs to.
+	 * @param array   $item  Core password record.
+	 * @param mixed   $entry The password's extras (null when none).
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_blocks_management( $user, array $item, $entry ) {
+		$app_id = isset( $item['app_id'] ) ? (string) $item['app_id'] : '';
+		$is_ai  = 'ai-site-connector' === $app_id || in_array( 'ai_site_operator', (array) $user->roles, true );
+		/** This filter is documented in includes/class-permissions.php */
+		$is_ai = (bool) apply_filters( 'ai_site_connector_is_ai_credential', $is_ai, $user, $app_id );
+		$block = $is_ai;
+		if ( ! $block && is_array( $entry ) ) {
+			foreach ( array( 'expires_at', 'scopes', 'ip_allowlist', 'blog_ids' ) as $key ) {
+				if ( ! empty( $entry[ $key ] ) ) {
+					$block = true;
+					break;
+				}
+			}
+		}
+		/** This filter is documented in includes/class-permissions.php */
+		return (bool) apply_filters( 'ai_site_connector_block_app_password_management', $block, (int) $user->ID, isset( $item['uuid'] ) ? (string) $item['uuid'] : '', $app_id );
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
+	/**
+	 * What a REST request manages: 'application_passwords' for a non-read
+	 * request to core's /wp/v2/users/<id>/application-passwords routes, the
+	 * list of account credential fields (password, email, roles) a non-read
+	 * request to /wp/v2/users, /wp/v2/users/me or /wp/v2/users/<id> sets,
+	 * else ''. The same route and field rules as
+	 * AI_Site_Connector_Permissions::is_app_password_management_request()
+	 * and ::account_credential_fields().
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
+	 * @return string|string[]
+	 */
+	function ai_site_connector_site_guard_management_request( $route, $method, array $params ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return '';
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		// Core matches routes case-insensitively, so do the same here.
+		if ( preg_match( '#^/wp/v2/users/[^/]+/application-passwords(?:/|$)#i', $route ) ) {
+			return 'application_passwords';
+		}
+		if ( ! preg_match( '#^/wp/v2/users(?:/[^/]+)?/?$#i', $route ) ) {
+			return '';
+		}
+		$fields = array();
+		foreach ( array( 'password', 'email', 'roles' ) as $field ) {
+			// Present at all, as core's WP_REST_Request::offsetExists() sees it (null too).
+			if ( array_key_exists( $field, $params ) ) {
+				$fields[] = $field;
+			}
+		}
+		return array() === $fields ? '' : $fields;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
+	/**
+	 * rest_pre_dispatch callback: where the connector does not run, refuse
+	 * an AI or restricted Application Password that tries to create, change
+	 * or delete Application Passwords, or set a login password, email or
+	 * roles, through core's REST routes (R17SEC-01).
+	 *
+	 * @param mixed                $result  Response to short-circuit with, or null.
+	 * @param WP_REST_Server|mixed $server  Server instance.
+	 * @param WP_REST_Request|mixed $request Request.
+	 * @return mixed
+	 */
+	function ai_site_connector_site_guard_pre_dispatch( $result, $server, $request ) {
+		unset( $server );
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) || is_wp_error( $result ) || ! ( $request instanceof WP_REST_Request ) ) {
+			return $result;
+		}
+		$auth    = ai_site_connector_site_guard_authenticated();
+		$user_id = (int) get_current_user_id();
+		if ( empty( $auth['blocked'] ) || 0 === $user_id || $user_id !== (int) $auth['user_id'] ) {
+			return $result;
+		}
+		$managed = ai_site_connector_site_guard_management_request( (string) $request->get_route(), (string) $request->get_method(), (array) $request->get_params() );
+		if ( '' === $managed ) {
+			return $result;
+		}
+		if ( is_array( $managed ) ) {
+			return new WP_Error(
+				'rest_forbidden_app_password_auth',
+				__( 'Application Passwords cannot change a login password, email address or roles. Make these changes from wp-admin or WP-CLI.', 'ai-site-connector' ),
+				array(
+					'status' => 403,
+					'reason' => 'app_password_auth',
+					'fields' => $managed,
+				)
+			);
+		}
+		return new WP_Error(
+			'rest_forbidden_app_password_auth',
+			__( 'Application Passwords cannot create, change or delete Application Passwords. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
+			array( 'status' => 403, 'reason' => 'app_password_auth' )
+		);
+	}
+
+	add_filter( 'rest_pre_dispatch', 'ai_site_connector_site_guard_pre_dispatch', 9, 3 );
 }

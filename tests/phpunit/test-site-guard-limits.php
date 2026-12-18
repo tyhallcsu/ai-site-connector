@@ -24,6 +24,11 @@ class SiteGuardLimitsTest extends TestCase {
 	const UUID = 'uuid-guard-limits';
 	const NOW  = 1800000000;
 
+	/** @var int User get_current_user_id() answers. */
+	private $current_user = 0;
+	/** @var bool Whether get_current_user_id() is mocked in this test. */
+	private $current_user_mocked = false;
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once __DIR__ . '/fixtures/wp-user-stub.php';
@@ -112,7 +117,7 @@ class SiteGuardLimitsTest extends TestCase {
 	 * @param bool  $multisite Network or single site.
 	 * @return string[] Error codes the guard added.
 	 */
-	private function run_guard( $entry, bool $multisite = false ): array {
+	private function run_guard( $entry, bool $multisite = false, array $item = array(), array $roles = array() ): array {
 		$this->assertFalse( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) );
 		WP_Mock::userFunction( 'get_user_meta', array( 'return' => null === $entry ? '' : array( self::UUID => $entry ) ) );
 		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 2 ) );
@@ -125,9 +130,10 @@ class SiteGuardLimitsTest extends TestCase {
 				$this->added[] = $code;
 			}
 		};
-		$user     = new \WP_User();
-		$user->ID = self::USER;
-		\ai_site_connector_site_guard_check( $error, $user, array( 'uuid' => self::UUID ) );
+		$user        = new \WP_User();
+		$user->ID    = self::USER;
+		$user->roles = $roles;
+		\ai_site_connector_site_guard_check( $error, $user, array_merge( array( 'uuid' => self::UUID ), $item ) );
 		return $error->added;
 	}
 
@@ -167,6 +173,122 @@ class SiteGuardLimitsTest extends TestCase {
 			'unrestricted extras'     => array( array( 'created_by' => 1 ), false, array() ),
 			'unexpired, ip allowed'   => array( array( 'expires_at' => DAY_IN_SECONDS, 'ip_allowlist' => array( '203.0.113.0/24' ) ), false, array() ),
 			'allowlisted site'        => array( array( 'blog_ids' => array( 2 ) ), true, array() ),
+		);
+	}
+
+	/**
+	 * Dispatch a REST request through the guard's rest_pre_dispatch
+	 * callback as the user the guard just authenticated.
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $route  REST route.
+	 * @param array  $params Body params.
+	 * @return string|null Error code, or null when dispatch continues.
+	 */
+	private function dispatch( string $method, string $route, array $params = array(), int $current_user = self::USER ): ?string {
+		$this->current_user = $current_user;
+		if ( ! $this->current_user_mocked ) {
+			$this->current_user_mocked = true;
+			WP_Mock::userFunction(
+				'get_current_user_id',
+				array(
+					'return' => function () {
+						return $this->current_user;
+					},
+				)
+			);
+		}
+		$request = new \WP_REST_Request( $method, $route );
+		$request->set_body_params( $params );
+		$result = \ai_site_connector_site_guard_pre_dispatch( null, null, $request );
+		return $result instanceof \WP_Error ? $result->get_error_code() : null;
+	}
+
+	/**
+	 * R17SEC-01: where the connector does not run, an AI or restricted
+	 * Application Password cannot mint, change or delete Application
+	 * Passwords or set a login password, email or roles through core's
+	 * REST routes; reads, other fields and unrestricted human passwords
+	 * keep working.
+	 *
+	 * @dataProvider provide_management_cases
+	 */
+	public function test_ai_or_restricted_password_cannot_manage_credentials_without_the_connector( $entry, bool $multisite, array $item, array $roles, string $method, string $route, array $params, ?string $expected ): void {
+		if ( is_array( $entry ) && isset( $entry['expires_at'] ) ) {
+			$entry['expires_at'] += time();
+		}
+		$this->assertSame( array(), $this->run_guard( $entry, $multisite, $item, $roles ), 'the password itself is accepted' );
+		$this->assertSame( $expected, $this->dispatch( $method, $route, $params ) );
+	}
+
+	public function provide_management_cases(): array {
+		$denied  = 'rest_forbidden_app_password_auth';
+		$expiry  = array( 'expires_at' => DAY_IN_SECONDS );
+		$ip      = array( 'ip_allowlist' => array( '203.0.113.0/24' ) );
+		$site    = array( 'blog_ids' => array( 2 ) );
+		$human   = array( 'app_id' => 'TEST_FAKE_APP' );
+		$ai      = array( 'app_id' => 'ai-site-connector' );
+		$mint    = array( 'POST', '/wp/v2/users/me/application-passwords', array( 'name' => 'x' ) );
+		return array(
+			'expiring mints a password'          => array_merge( array( $expiry, false, $human, array() ), $mint, array( $denied ) ),
+			'ip-limited sets the login password' => array( $ip, false, $human, array(), 'POST', '/wp/v2/users/me', array( 'password' => 'TEST_FAKE_KEY' ), $denied ),
+			'site-limited deletes a password'    => array( $site, true, $human, array(), 'DELETE', '/wp/v2/users/7/application-passwords/abc', array(), $denied ),
+			'site-limited, mixed case route'     => array( $site, true, $human, array(), 'PUT', '/WP/V2/Users/7/Application-Passwords', array(), $denied ),
+			'expiring changes email'             => array( $expiry, false, $human, array(), 'PUT', '/wp/v2/users/7', array( 'email' => 'x@example.com' ), $denied ),
+			'expiring changes roles via create'  => array( $expiry, false, $human, array(), 'POST', '/wp/v2/users', array( 'roles' => array( 'administrator' ) ), $denied ),
+			'AI app id, no extras, mints'        => array_merge( array( null, false, $ai, array() ), $mint, array( $denied ) ),
+			'operator role, no extras, email'    => array( null, false, $human, array( 'ai_site_operator' ), 'PATCH', '/wp/v2/users/me', array( 'email' => null ), $denied ),
+			'expiring lists passwords'           => array( $expiry, false, $human, array(), 'GET', '/wp/v2/users/me/application-passwords', array(), null ),
+			'expiring edits display name'        => array( $expiry, false, $human, array(), 'POST', '/wp/v2/users/me', array( 'name' => 'x' ), null ),
+			'expiring writes a post'             => array( $expiry, false, $human, array(), 'POST', '/wp/v2/posts', array( 'password' => 'x' ), null ),
+			'unrestricted human mints'           => array_merge( array( null, false, $human, array() ), $mint, array( null ) ),
+			'unrestricted extras, human, email'  => array( array( 'created_by' => 1 ), false, $human, array(), 'POST', '/wp/v2/users/me', array( 'email' => 'x@example.com' ), null ),
+		);
+	}
+
+	/**
+	 * The refusal only applies to the user the password authenticated, and
+	 * a password the guard refused never counts as authenticated.
+	 */
+	public function test_management_refusal_follows_the_authenticated_password(): void {
+		$this->assertSame( null, $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords' ), 'no Application Password used' );
+		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertSame( null, $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords', array(), 0 ), 'not signed in' );
+		$this->assertSame( null, $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords', array(), self::USER + 1 ), 'another user' );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords' ) );
+	}
+
+	public function test_refused_password_never_counts_as_authenticated(): void {
+		$this->assertSame( array( 'rest_application_password_expired' ), $this->run_guard( array( 'expires_at' => time() - 60 ) ) );
+		$this->assertSame( array(), \ai_site_connector_site_guard_authenticated() );
+		$this->assertSame( null, $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords' ) );
+	}
+
+	/**
+	 * The guard's route and field rules answer like the connector's.
+	 *
+	 * @dataProvider provide_route_cases
+	 */
+	public function test_management_routes_match_the_connector( string $method, string $route, array $params ): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		$fields   = \AI_Site_Connector_Permissions::account_credential_fields( $route, $method, $params );
+		$expected = \AI_Site_Connector_Permissions::is_app_password_management_request( $route, $method ) ? 'application_passwords' : ( array() === $fields ? '' : $fields );
+		$this->assertSame( $expected, \ai_site_connector_site_guard_management_request( $route, $method, $params ) );
+	}
+
+	public function provide_route_cases(): array {
+		return array(
+			'mint'               => array( 'POST', '/wp/v2/users/me/application-passwords', array() ),
+			'mint, no slash'     => array( 'POST', 'wp/v2/users/me/application-passwords', array() ),
+			'introspect'         => array( 'GET', '/wp/v2/users/me/application-passwords/introspect', array() ),
+			'delete one'         => array( 'DELETE', '/wp/v2/users/3/application-passwords/abc', array() ),
+			'head'               => array( 'HEAD', '/wp/v2/users/3/application-passwords', array() ),
+			'password'           => array( 'POST', '/wp/v2/users/me', array( 'password' => 'x' ) ),
+			'all fields'         => array( 'PUT', '/wp/v2/users/3/', array( 'roles' => array(), 'email' => '', 'password' => null ) ),
+			'create user'        => array( 'POST', '/wp/v2/users', array( 'email' => 'x@example.com' ) ),
+			'name only'          => array( 'POST', '/wp/v2/users/me', array( 'name' => 'x' ) ),
+			'read with password' => array( 'GET', '/wp/v2/users/me', array( 'password' => 'x' ) ),
+			'other route'        => array( 'POST', '/wp/v2/users/me/sessions', array( 'password' => 'x' ) ),
 		);
 	}
 }

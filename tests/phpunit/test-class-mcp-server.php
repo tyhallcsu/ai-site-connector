@@ -510,7 +510,7 @@ class MCPServerTest extends TestCase {
 
 	public function test_initialize_declares_resources(): void {
 		$res = $this->request( 'initialize', array( 'protocolVersion' => '2025-06-18' ) )->get_data();
-		$this->assertSame( array( 'subscribe' => false, 'listChanged' => false ), $res['result']['capabilities']['resources'] );
+		$this->assertSame( array( 'subscribe' => false, 'listChanged' => true ), $res['result']['capabilities']['resources'] );
 		$this->assertArrayHasKey( 'tools', $res['result']['capabilities'] );
 	}
 

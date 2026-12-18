@@ -14,7 +14,7 @@
  * `resources/list`, `resources/templates/list`, `resources/read`,
  * `prompts/list`, `prompts/get` (FEAT-12, includes/mcp/class-mcp-prompts.php),
  * `completion/complete` (R5API-29, includes/mcp/class-mcp-completions.php)
- * and `ping`. tools.listChanged is declared: see
+ * and `ping`. tools.listChanged and resources.listChanged are declared: see
  * includes/mcp/class-mcp-list-changed.php (FEAT-30).
  * GET (an SSE stream) and DELETE (session termination) get 405 with
  * Allow: POST, as Streamable HTTP asks of servers without them. A request
@@ -414,7 +414,8 @@ class AI_Site_Connector_MCP_Server {
 
 		// One list_changed check per HTTP reply, not per element: observe()
 		// starts a fresh queue each call and would drop an earlier element's
-		// notification. A batch that re-lists tools just records the list.
+		// notification. A batch that re-lists tools or resources just
+		// records that list.
 		if ( class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
 			$methods = array();
 			foreach ( $batch as $msg ) {
@@ -425,7 +426,7 @@ class AI_Site_Connector_MCP_Server {
 				}
 			}
 			if ( $methods ) {
-				AI_Site_Connector_MCP_List_Changed::observe( $request, in_array( 'tools/list', $methods, true ) ? 'tools/list' : $methods[0] );
+				AI_Site_Connector_MCP_List_Changed::observe( $request, $methods );
 			}
 		}
 
@@ -659,9 +660,10 @@ class AI_Site_Connector_MCP_Server {
 			'capabilities'    => array(
 				// Sent on the next reply after access changes (FEAT-30).
 				'tools'       => array( 'listChanged' => true ),
+				// Filtered by the same access state as tools (R16API-04).
 				'resources'   => array(
 					'subscribe'   => false,
-					'listChanged' => false,
+					'listChanged' => true,
 				),
 				'prompts'     => array( 'listChanged' => false ),
 				// completion/complete for prompt arguments and wp://post/{id} (R5API-29).

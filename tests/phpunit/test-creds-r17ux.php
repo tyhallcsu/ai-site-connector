@@ -192,11 +192,24 @@ class CredsR17uxTest extends TestCase {
 		$this->assertStringContainsString( 'AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search )', $creds );
 		$this->assertStringContainsString( 'AI_Site_Connector_Onboarding::ai_user_ids(), AI_Site_Connector_User_Manager::credential_holder_ids()', $creds );
 		// The Existing passwords list skips search hits.
-		$this->assertStringContainsString( 'if ( ! in_array( (int) $u->ID, $managed_ids, true ) ) {', $creds );
+		$this->assertStringContainsString( 'if ( ! in_array( (int) $u->ID, $managed_ids, true ) && ! self::has_connector_password( $pwds ) ) {', $creds );
 		$conn = self::source( 'includes/admin/class-admin-connection.php' );
 		$this->assertStringContainsString( '$user = AI_Site_Connector_User_Manager::is_pickable( $user_id ) ? get_userdata( $user_id ) : false;', $conn );
 		$this->assertStringContainsString( "AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', \$live_search );", $conn );
 		$this->assertStringNotContainsString( 'list_candidate_users()', $conn );
+	}
+
+	public function test_searched_user_with_a_connector_password_is_listed(): void {
+		$this->assertTrue(
+			\AI_Site_Connector_Admin_App_Passwords::has_connector_password(
+				array(
+					array( 'app_id' => '' ),
+					array( 'app_id' => 'ai-site-connector' ),
+				)
+			)
+		);
+		$this->assertFalse( \AI_Site_Connector_Admin_App_Passwords::has_connector_password( array( array( 'app_id' => 'other-app' ), array( 'name' => 'x' ) ) ) );
+		$this->assertFalse( \AI_Site_Connector_Admin_App_Passwords::has_connector_password( array() ) );
 	}
 
 	public function test_user_search_form_is_a_labelled_get_form(): void {

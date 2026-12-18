@@ -1007,11 +1007,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$any     = false;
 			$network = is_multisite();
 			foreach ( $users as $u ) :
-				if ( ! in_array( (int) $u->ID, $managed_ids, true ) ) {
-					continue; // A search hit, not a managed user.
-				}
 				$pwds = AI_Site_Connector_Application_Passwords::list_for_user( $u->ID );
 				if ( ! $pwds ) {
+					continue;
+				}
+				// Skip a search hit or yourself unless it holds a connector
+				// password (also covers holders beyond CREDENTIAL_HOLDER_LIMIT).
+				if ( ! in_array( (int) $u->ID, $managed_ids, true ) && ! self::has_connector_password( $pwds ) ) {
 					continue;
 				}
 				if ( ! $any && $https_blocked ) {
@@ -1279,6 +1281,22 @@ class AI_Site_Connector_Admin_App_Passwords {
 			echo '<li><code>' . esc_html( $item ) . '</code></li>';
 		}
 		echo '</ul></details>';
+	}
+
+	/**
+	 * Does a user's Application Password list hold one minted by this
+	 * plugin (app_id ai-site-connector)? R17UX-01.
+	 *
+	 * @param array $pwds Items from AI_Site_Connector_Application_Passwords::list_for_user().
+	 * @return bool
+	 */
+	public static function has_connector_password( array $pwds ) {
+		foreach ( $pwds as $p ) {
+			if ( is_array( $p ) && isset( $p['app_id'] ) && 'ai-site-connector' === $p['app_id'] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

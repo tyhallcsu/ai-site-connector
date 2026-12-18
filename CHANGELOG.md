@@ -6,6 +6,120 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-18
+
+Minor: the round 17 release after v0.28.0 (#371–#373, #375–#378). The
+must-use site guard (now Version 3) also stops AI and restricted
+Application Passwords from managing Application Passwords or setting a
+login password, email or roles where the connector is not running, and it
+is refreshed after WP-CLI, cron and automatic updates and written
+atomically. On plain-permalink sites the OpenAPI document and discovery say
+how to join query parameters, and the plugin accepts the glued form. MCP
+clients get `list_changed` after an upgrade changes the tools, and
+`resources/read` refusals are no longer reported as internal errors. User
+pickers reach users beyond the first 200 logins, the Credentials table
+shows every scope, IP and (on multisite) site, the API Explorer response is
+a named region, the release ZIP drops the operator guides, and the site
+guard is covered by every CI gate. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Site guard (Version 3): wherever the connector is not running, an AI
+  credential (app_id `ai-site-connector`, the `ai_site_operator` role or a
+  stored operator grant) or a password with an expiry, scopes, an IP
+  allowlist or a site allowlist gets 403 `rest_forbidden_app_password_auth`
+  for non-read requests to `/wp/v2/users/<id>/application-passwords` and
+  for `password`, `email` or `roles` on `/wp/v2/users`, `/wp/v2/users/me`
+  and `/wp/v2/users/<id>`. Before, such a password could mint an
+  unrestricted Application Password there. Unrestricted human passwords,
+  reads and other fields keep working. The
+  `ai_site_connector_is_ai_credential` and
+  `ai_site_connector_block_app_password_management` filters apply (#377).
+- Site guard refresh: the guard is reinstalled on the first request after
+  the connector version changes, so updates by WP-CLI, cron or
+  auto-update no longer leave a missing or stale guard until someone opens
+  wp-admin. The version is kept in the network option
+  `ai_site_connector_site_guard_version`. The guard file is written
+  through a unique temporary file that is checked before it is renamed
+  into place (#377).
+- Known gap (unchanged from 0.28.0): on a site where the connector is
+  inactive, current WordPress core answers every refused Application
+  Password with 401 `rest_not_logged_in`, so clients may not see the
+  guard's own error codes there. The request is still refused (#378).
+- Plain-permalink sites: OpenAPI `servers[0]` gains
+  `x-rest-route-style: "query"` with a note to join query parameters with
+  `&`, discovery gains `rest_route_style: "query"`, and the OpenAPI
+  `SPEC_REVISION` goes to 5, so cached documents are rebuilt. A query glued
+  onto `rest_route` with a second `?` is split back into parameters for
+  this plugin's namespace. Output on pretty-permalink sites is unchanged
+  (#375).
+- MCP: after an upgrade that changes the tools, or when a plugin registers
+  a post status or REST post type, each credential gets one
+  `notifications/tools/list_changed` / `notifications/resources/list_changed`
+  per list it fetched (#373).
+- MCP `resources/read` refusals now use `-32001` (401/403), `-32003`
+  (429/503, retry later), `-32002` (404) or `-32602` (other 4xx) instead
+  of `-32603`; only other 5xx stay `-32603`. `error.data` still carries
+  `uri`, `status` and the WordPress `code`. Clients that matched `-32603`
+  for a denied read must update (#373).
+- Credentials and Connection tabs: user pickers list AI users, users
+  holding connector passwords, the preselected user and the current admin,
+  with a "Find another user" search for anyone else, instead of the first
+  200 logins. The Existing Application Passwords list no longer shows a
+  non-AI user's personal passwords just because their login was among the
+  first 200 (#376).
+- Credentials table: the 4th and later scopes and IPs are in a "+N more"
+  disclosure instead of a hover title; on multisite a new Sites column
+  shows each password's site allowlist (#376).
+- API Explorer: the Try it response container is a named region (#371).
+- Release ZIP: the GitHub ZIP no longer ships the operator guides under
+  `docs/`; the Docs tab links them on GitHub. `docs/RECOVERY.md` still
+  ships (#372).
+
+### Added
+
+- R17SEC-01: Site guard Version 3: `rest_pre_dispatch` refusal of credential management by AI or restricted passwords where `AI_Site_Connector_App_Password_Meta` is not loaded, returned as a 403 response through `rest_convert_error_to_response()` where core has it, so `/batch/v1` refuses with 403 too (#377).
+- R17QA-02: `AI_Site_Connector_App_Password_Meta::maybe_refresh_site_guard()` on `init` (#377).
+- R17QA-04: `AI_Site_Connector_App_Password_Meta::write_site_guard()` (#377).
+- R17API-01: `AI_Site_Connector_OpenAPI::split_glued_rest_query()` on the `request` filter; OpenAPI `servers[0].x-rest-route-style` and discovery `rest_route_style` on plain-permalink sites (#375).
+- R17API-02: `AI_Site_Connector_MCP_Server::list_signature()`; `AI_Site_Connector_MCP_List_Changed::state()` is public (#373).
+- R17API-03: `AI_Site_Connector_MCP_Server::resource_error_code()`, `JSONRPC_ACCESS_DENIED` (-32001) and `JSONRPC_RETRY_LATER` (-32003) (#373).
+- R17UX-01: `AI_Site_Connector_User_Manager::list_candidate_users()`, `credential_holder_ids()`, `is_pickable()` and `has_connector_password()`; a "Find another user" GET search form on the Credentials and Connection tabs (#376).
+- R17UX-03: Sites column on the multisite Credentials table; `credential_restrictions()` returns `sites` (#376).
+
+### Changed
+
+- R17API-02: The MCP list fingerprint also hashes `AI_SITE_CONNECTOR_VERSION` and the tool, post type and resource definitions (#373).
+- R17API-03: MCP `resources/read` error codes follow the REST status; audit rows are still `mcp_resource_denied` (#373).
+- R17API-01: OpenAPI `SPEC_REVISION` 4 → 5; `docs/DISCOVERY.md` documents `rest_route_style` (#375).
+- R17UX-01: The Live sign-in check allowlist is `is_pickable()`; `authorize_target()` still applies (#376).
+- R17UX-02: `render_short_list()` puts overflow items in a `<details class="asc-short-list-more">` (#376).
+- R17UX-04: The audit pager, onboarding progress, "+%d more" and the partial-export warning use `_n()` (#376).
+- R17UX-05: `#asc-try-it-result` has `role="region"` (#371).
+- R17SEC-01 / R17QA-02: `docs/SECURITY_MODEL.md` describes the credential-management refusal and the refresh after updates (#377).
+- R17-01: `bin/build-release-zip.sh` keeps only `docs/RECOVERY.md` from `docs/` in the GitHub release ZIP (GitHub ZIP 635,570 → 597,753 bytes on the v0.28.0 tree); the WordPress.org ZIP is unchanged (#372).
+- Internal (R17QA-01): `tests/runtime-smoke.sh` checks over HTTP that the installed guard matches the template and refuses expired (401), scoped and IP-limited (403) passwords after deactivation; `tests/multisite/site-guard.sh` checks the same on a subsite without the connector, plus `rest_forbidden_site` (#378).
+- Internal (R17QA-03): The site guard is analysed by PHPStan (level 5), has a 55% coverage floor, and is checked by the PHP server log gate, the integration error recorder and the release ZIP smoke test (#378).
+- Internal: `tests/zip-upgrade-smoke.sh` checks the guard is reinstalled by `wp plugin update` alone (#377); `tests/wporg-package.sh` requires the GitHub ZIP's `docs/` to hold only `RECOVERY.md` and every file a runtime message names to ship (#372); the a11y run checks the shown Try it response (#371); admin snapshots and the POT are updated (#371, #376).
+
+### Fixed
+
+- R17QA-02: After an update by WP-CLI, cron or auto-update, the site guard stayed missing or stale until someone opened wp-admin (#377).
+- R17QA-04: Concurrent guard installs shared one `.tmp` name and could publish a partial must-use plugin (#377).
+- R17API-01: On plain-permalink sites, OpenAPI and GPT Actions clients appended queries with a second `?` and got `rest_no_route` (#375).
+- R17API-02: MCP clients were not told the tool list changed after a plugin upgrade, a new post status or a new REST post type (#373).
+- R17API-03: MCP `resources/read` reported a denied or missing resource as `-32603` internal error (#373).
+- R17UX-01: User pickers stopped at the first 200 logins, so later AI users could not be picked (#376).
+- R17UX-02: Overflow scopes and IPs were only in a hover title, out of reach for keyboard and screen-reader users (#376).
+- R17UX-03: The multisite site allowlist was not shown on the Credentials table (#376).
+- R17UX-04: Four count strings had no plural forms (#376).
+- R17UX-05: The API Explorer response that gets focus after Try it was a generic element with a prohibited name, so screen readers announced nothing useful (#371).
+
+### Security
+
+- R17SEC-01: Where the connector was not running, an AI or restricted Application Password could create, change or delete Application Passwords, including an unrestricted one, or set a login password, email or roles, through core's `/wp/v2/users` routes. The site guard now refuses these with 403 `rest_forbidden_app_password_auth` (#377).
+
 ## [0.28.0] - 2026-12-18
 
 Minor: the round 16 release after v0.27.0 (#361–#368). Expired, scoped and

@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.28.0
+Stable tag: 0.29.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.29.0 =
+* Security: where the connector is not running, the must-use site guard (Version 3) refuses AI and restricted Application Passwords that try to manage Application Passwords or set a login password, email or roles through core's /wp/v2/users routes; the guard is refreshed after WP-CLI, cron and auto-updates and written atomically.
+* Changed: on plain-permalink sites OpenAPI and discovery say to join query parameters with &, and a query glued on with a second ? is accepted; MCP resources/read refusals use -32001, -32003, -32002 or -32602 instead of -32603.
+* Fixed: MCP clients get list_changed after an upgrade changes the tools; user pickers reach users beyond the first 200 logins.
+* Changed: the Credentials table shows extra scopes and IPs in a +N more disclosure and a Sites column on multisite; the API Explorer response is a named region; the release ZIP no longer ships the operator guides. Full list in CHANGELOG.md.
+
 = 0.28.0 =
 * Security: the must-use site guard now enforces Application Password expiry, IP allowlists and route scopes wherever the connector is not running, including single-site installs after deactivation; restricted password hashes fail closed if the guard cannot be installed.
 * Changed: MCP tools/call, GET /tools and the WordPress abilities refuse arguments a tool does not declare (additionalProperties false); MCP accepts integer enums sent as digit strings and declares resources.listChanged.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * New: the API Explorer has a Query arguments field, so Try it can send per_page, search, status and other query arguments.
 * Changed: MCP tool descriptions name every argument and match what the tools return; links that open a new tab say so; the Wizard's Administrator confirmation works without JavaScript. Full list in CHANGELOG.md.
 
-= 0.24.0 =
-* Changed: every listing tool and plugin route accepts limit/offset with per_page/page as aliases and returns a shared pagination block; wp_list_posts and wp_list_pages refuse per_page above 100 and unknown statuses instead of clamping them.
-* Changed: GET /tools also lists the MCP-only tools (surface "mcp") and marks catalog entries "both" or "rest"; /openapi.json is rebuilt when plugins are activated, deactivated or updated.
-* Changed: the Audit tab shows the filter and log first, with settings below, and each row has a Details view; Connection and Credentials dates use the site timezone and format.
-* Changed: Overview card titles are h2 headings, and the Installed Plugins row has a Settings link. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.29.0 =
+Where the connector is not running, AI and restricted Application Passwords can no longer manage Application Passwords or set a login password, email or roles. MCP resources/read refusals are no longer -32603. User pickers list AI users and connector-password holders, with a search for anyone else.
 = 0.28.0 =
 Expired, scoped and IP-limited Application Passwords are now restricted outside the connector too, through a must-use guard installed on single sites as well. MCP tools/call and the abilities refuse undeclared arguments. WP-CLI --flag=false now means off for every boolean flag.
 = 0.27.0 =

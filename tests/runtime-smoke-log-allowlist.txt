@@ -1,0 +1,5 @@
+# R16QA-02: known noise for tests/php-server-log-check.sh, one extended
+# regular expression per line, matched against php -S log lines that already
+# name a file under wp-content/plugins/ai-site-connector/. Add an entry only
+# for noise the plugin cannot fix (for example a third-party library bundled
+# under the plugin directory), with a comment naming the issue that tracks it.

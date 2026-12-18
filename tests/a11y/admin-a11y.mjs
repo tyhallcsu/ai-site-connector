@@ -156,6 +156,26 @@ try {
 			}
 		}
 
+		// The API Explorer response starts hidden, so axe never sees it until a
+		// Try it runs (R17UX-05). Run a GET and check the shown, focused region.
+		if (entry.name === 'api') {
+			const row = page.locator('.ai-site-connector-wrap tr.asc-explorer-row:not(:has(.asc-try-param))', {
+				has: page.locator('select.asc-try-method option[value="GET"]'),
+			}).first();
+			if (await row.count() === 0) {
+				throw new Error('api: no GET route without path parameters to Try it.');
+			}
+			await row.locator('select.asc-try-method').selectOption('GET');
+			await row.locator('.asc-try-it').click();
+			const result = page.locator('#asc-try-it-result');
+			await result.waitFor({ state: 'visible' });
+			await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'asc-try-it-result');
+			if (await result.getAttribute('role') !== 'region') {
+				throw new Error('api: the Try it response container needs role="region".');
+			}
+			await check(`${entry.name} [after Try it]`, url);
+		}
+
 		// Copy feedback is announced through a role="status" region; check
 		// the page after a copy so that state is covered too.
 		const copy = page.locator('.ai-site-connector-wrap [data-asc-copy]:visible').first();

@@ -79,47 +79,93 @@ class PlainPermalinksR17Api01Test extends TestCase {
 		$this->assertArrayNotHasKey( 'rest_route_style', $payload );
 	}
 
-	/**
-	 * What an OpenAPI client sends for GET /media/audit?limit=5&type=image
-	 * against the plain-permalink server URL, after PHP has parsed the query
-	 * string, plus a type parameter sent separately.
-	 */
+	/** GET /media/audit?limit=5 against the plain-permalink server URL. */
 	public function test_glued_query_is_split_back_into_parameters(): void {
 		$split = \AI_Site_Connector_OpenAPI::split_rest_route(
-			'/ai-site-connector/v1/media/audit?limit=5&type=image',
-			array(
-				'rest_route' => '/ai-site-connector/v1/media/audit?limit=5&type=image',
-				'type'       => 'video',
-			)
+			'/ai-site-connector/v1/media/audit?limit=5',
+			'rest_route=/ai-site-connector/v1/media/audit?limit=5&type=image'
 		);
 		$this->assertSame( '/ai-site-connector/v1/media/audit', $split['route'] );
-		$this->assertSame( '5', $split['get']['limit'] );
-		// A parameter sent separately wins over the glued copy.
-		$this->assertSame( 'video', $split['get']['type'] );
+		$this->assertSame( array( 'limit' => '5' ), $split['params'] );
+	}
+
+	/** PHP already decoded rest_route once; the glued values must not be decoded twice. */
+	public function test_encoded_values_are_decoded_once(): void {
+		$split = \AI_Site_Connector_OpenAPI::split_rest_route(
+			'/ai-site-connector/v1/content/search?q=AT&T C++',
+			'rest_route=/ai-site-connector/v1/content/search?q=AT%26T%20C%2B%2B'
+		);
+		$this->assertSame( array( 'q' => 'AT&T C++' ), $split['params'] );
+	}
+
+	public function test_without_a_raw_query_the_decoded_route_is_used(): void {
+		$split = \AI_Site_Connector_OpenAPI::split_rest_route( '/ai-site-connector/v1/media/audit?limit=5' );
+		$this->assertSame( array( 'limit' => '5' ), $split['params'] );
 	}
 
 	public function test_glued_rest_route_cannot_override_the_route(): void {
-		$split = \AI_Site_Connector_OpenAPI::split_rest_route( '/ai-site-connector/v1/site-info?rest_route=/wp/v2/users', array() );
+		$split = \AI_Site_Connector_OpenAPI::split_rest_route( '/ai-site-connector/v1/site-info?rest_route=/wp/v2/users' );
 		$this->assertSame( '/ai-site-connector/v1/site-info', $split['route'] );
-		$this->assertArrayNotHasKey( 'rest_route', $split['get'] );
+		$this->assertSame( array(), $split['params'] );
 	}
 
 	public function test_other_namespaces_and_clean_routes_are_untouched(): void {
-		$this->assertNull( \AI_Site_Connector_OpenAPI::split_rest_route( '/wp/v2/posts?per_page=5', array() ) );
-		$this->assertNull( \AI_Site_Connector_OpenAPI::split_rest_route( '/ai-site-connector/v1/site-info', array() ) );
+		$this->assertNull( \AI_Site_Connector_OpenAPI::split_rest_route( '/wp/v2/posts?per_page=5' ) );
+		$this->assertNull( \AI_Site_Connector_OpenAPI::split_rest_route( '/ai-site-connector/v1/site-info' ) );
 		$other = array( 'rest_route' => '/wp/v2/posts?per_page=5' );
 		$this->assertSame( $other, \AI_Site_Connector_OpenAPI::split_glued_rest_query( $other ) );
 		$this->assertSame( array( 'p' => '1' ), \AI_Site_Connector_OpenAPI::split_glued_rest_query( array( 'p' => '1' ) ) );
 	}
 
-	public function test_request_filter_rewrites_the_route_and_query(): void {
-		$saved            = $GLOBALS['_GET'];
-		$GLOBALS['_GET'] = array( 'rest_route' => '/ai-site-connector/v1/media/audit?limit=5' );
-		$vars             = \AI_Site_Connector_OpenAPI::split_glued_rest_query( array( 'rest_route' => '/ai-site-connector/v1/media/audit?limit=5' ) );
-		$get              = $GLOBALS['_GET'];
-		$GLOBALS['_GET'] = $saved;
+	/**
+	 * The filter feeds $_GET (REST query params) and $_REQUEST (cookie-auth
+	 * _wpnonce), slashed like WordPress superglobals, without overriding
+	 * parameters sent normally.
+	 */
+	public function test_request_filter_fills_get_and_request(): void {
+		$saved = array( $GLOBALS['_GET'], $GLOBALS['_REQUEST'], $GLOBALS['_SERVER'] );
+		WP_Mock::userFunction(
+			'wp_slash',
+			array(
+				'return' => function ( $v ) {
+					return array_map( 'addslashes', $v );
+				},
+			)
+		);
+		$GLOBALS['_SERVER']['QUERY_STRING'] = "rest_route=/ai-site-connector/v1/media/audit?q=it's&_wpnonce=keep";
+		$GLOBALS['_GET']                    = array(
+			'rest_route' => "/ai-site-connector/v1/media/audit?q=it\\'s",
+			'_wpnonce'   => 'keep',
+		);
+		$GLOBALS['_REQUEST']                = $GLOBALS['_GET'];
+		$vars                               = \AI_Site_Connector_OpenAPI::split_glued_rest_query( array( 'rest_route' => "/ai-site-connector/v1/media/audit?q=it's" ) );
+		$get                                = $GLOBALS['_GET'];
+		$request                            = $GLOBALS['_REQUEST'];
+		list( $GLOBALS['_GET'], $GLOBALS['_REQUEST'], $GLOBALS['_SERVER'] ) = $saved;
+
 		$this->assertSame( '/ai-site-connector/v1/media/audit', $vars['rest_route'] );
-		$this->assertSame( '5', $get['limit'] );
+		$this->assertSame( "it\\'s", $get['q'] );
+		$this->assertSame( "it\\'s", $request['q'] );
+		$this->assertSame( 'keep', $get['_wpnonce'] );
+	}
+
+	public function test_glued_nonce_reaches_request(): void {
+		$saved = array( $GLOBALS['_GET'], $GLOBALS['_REQUEST'], $GLOBALS['_SERVER'] );
+		WP_Mock::userFunction(
+			'wp_slash',
+			array(
+				'return' => function ( $v ) {
+					return $v;
+				},
+			)
+		);
+		$GLOBALS['_SERVER']['QUERY_STRING'] = 'rest_route=/ai-site-connector/v1/site-info?_wpnonce=TEST_FAKE_NONCE';
+		$GLOBALS['_GET']                    = array( 'rest_route' => '/ai-site-connector/v1/site-info?_wpnonce=TEST_FAKE_NONCE' );
+		$GLOBALS['_REQUEST']                = $GLOBALS['_GET'];
+		\AI_Site_Connector_OpenAPI::split_glued_rest_query( array( 'rest_route' => '/ai-site-connector/v1/site-info?_wpnonce=TEST_FAKE_NONCE' ) );
+		$request = $GLOBALS['_REQUEST'];
+		list( $GLOBALS['_GET'], $GLOBALS['_REQUEST'], $GLOBALS['_SERVER'] ) = $saved;
+		$this->assertSame( 'TEST_FAKE_NONCE', $request['_wpnonce'] );
 	}
 
 	public function test_split_is_hooked_on_the_request_filter(): void {

@@ -62,39 +62,55 @@ class AI_Site_Connector_OpenAPI {
 		if ( ! is_array( $query_vars ) || ! isset( $query_vars['rest_route'] ) || ! is_string( $query_vars['rest_route'] ) ) {
 			return $query_vars;
 		}
-		// WP_REST_Server::serve_request() reads query parameters from $_GET.
-		// Values are sanitized by each route's own argument schema, like any
-		// other query parameter, and routes check auth themselves.
-		$split = self::split_rest_route( $query_vars['rest_route'], $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( null !== $split ) {
-			$query_vars['rest_route'] = $split['route'];
-			$_GET                     = $split['get'];
+		$raw_query = isset( $_SERVER['QUERY_STRING'] ) ? (string) $_SERVER['QUERY_STRING'] : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Parsed once by parse_str(); values reach routes as ordinary query parameters.
+		$split     = self::split_rest_route( $query_vars['rest_route'], $raw_query );
+		if ( null === $split ) {
+			return $query_vars;
 		}
+		$query_vars['rest_route'] = $split['route'];
+		// WP_REST_Server::serve_request() reads query parameters from wp_unslash( $_GET ),
+		// and cookie auth reads _wpnonce from $_REQUEST, so add the recovered
+		// parameters to both, slashed like WordPress slashes superglobals.
+		// Parameters sent normally keep precedence. Each route's argument
+		// schema sanitizes the values, as for any other query parameter.
+		$extra = function_exists( 'wp_slash' ) ? wp_slash( $split['params'] ) : $split['params'];
+		$_GET     = $_GET + $extra; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$_REQUEST = $_REQUEST + $extra; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		return $query_vars;
 	}
 
 	/**
-	 * Split '/ai-site-connector/v1/x?limit=5' into the route and query
-	 * parameters merged into $get. Parameters already in $get win, and a glued
-	 * rest_route is ignored. Null when there is nothing to split or the route
+	 * Split '/ai-site-connector/v1/x?limit=5' into the route and the glued
+	 * query parameters. The parameters come from the raw query string when it
+	 * holds the glued '?', so values are URL-decoded exactly once ('AT%26T'
+	 * stays 'AT&T'); otherwise from the already-decoded route. A glued
+	 * rest_route is dropped. Null when there is nothing to split or the route
 	 * belongs to another namespace (R17API-01).
 	 *
-	 * @param string $route rest_route value.
-	 * @param array  $get   Current query parameters.
-	 * @return array{route: string, get: array}|null
+	 * @param string      $route     Decoded rest_route value.
+	 * @param string|null $raw_query Raw request query string, if known.
+	 * @return array{route: string, params: array}|null
 	 */
-	public static function split_rest_route( $route, array $get ) {
+	public static function split_rest_route( $route, $raw_query = null ) {
+		$route  = (string) $route;
 		$prefix = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/';
-		$at     = strpos( (string) $route, '?' );
-		if ( false === $at || 0 !== strpos( (string) $route, $prefix ) ) {
+		$at     = strpos( $route, '?' );
+		if ( false === $at || 0 !== strpos( $route, $prefix ) ) {
 			return null;
 		}
-		$extra = array();
-		parse_str( substr( $route, $at + 1 ), $extra );
-		unset( $extra['rest_route'] );
+		$glued = substr( $route, $at + 1 );
+		foreach ( explode( '&', (string) $raw_query ) as $pair ) {
+			if ( 0 === strpos( $pair, 'rest_route=' ) && false !== strpos( $pair, '?' ) ) {
+				$glued = substr( $pair, strpos( $pair, '?' ) + 1 );
+				break;
+			}
+		}
+		$params = array();
+		parse_str( $glued, $params );
+		unset( $params['rest_route'] );
 		return array(
-			'route' => substr( $route, 0, $at ),
-			'get'   => $get + $extra,
+			'route'  => substr( $route, 0, $at ),
+			'params' => $params,
 		);
 	}
 

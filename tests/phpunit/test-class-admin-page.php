@@ -352,6 +352,19 @@ class AdminPageTest extends TestCase {
 	}
 
 	/**
+	 * R17UX-05: the focused response container is a named region. ARIA 1.2
+	 * prohibits aria-labelledby on a role-less (generic) div, so without
+	 * role="region" screen readers announce nothing useful on the focus move.
+	 */
+	public function test_api_explorer_result_is_named_region(): void {
+		$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-api.php' );
+		$this->assertSame( 1, preg_match( '/<div id="asc-try-it-result"[^>]*>/', $html, $m ), 'result container not found' );
+		$this->assertStringContainsString( 'role="region"', $m[0], 'a named, focused container needs role=region' );
+		$this->assertStringContainsString( 'aria-labelledby="asc-try-it-heading"', $m[0] );
+		$this->assertStringContainsString( 'id="asc-try-it-heading"', $html );
+	}
+
+	/**
 	 * UX-07: stored slugs map to labels; unknown slugs stay out.
 	 */
 	public function test_status_and_webhook_labels_cover_stored_slugs(): void {

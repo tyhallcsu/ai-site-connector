@@ -2323,7 +2323,16 @@ class AI_Site_Connector_MCP_Server {
 				}
 				break;
 		}
-		if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) && ! in_array( $value, $schema['enum'], true ) ) {
+		// R16API-02: compare the value as the type check accepted it, so
+		// "302" or 302.0 matches an integer enum of 302 and "false" a
+		// boolean enum of false.
+		$enum_value = $value;
+		if ( 'integer' === $type ) {
+			$enum_value = (int) $value;
+		} elseif ( 'boolean' === $type && ! is_bool( $value ) ) {
+			$enum_value = in_array( $value, array( 'true', '1', 1 ), true );
+		}
+		if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) && ! in_array( $enum_value, $schema['enum'], true ) ) {
 			return $label . ' must be one of: ' . implode( ', ', array_map( 'strval', array_filter( $schema['enum'], 'is_scalar' ) ) );
 		}
 		return null;

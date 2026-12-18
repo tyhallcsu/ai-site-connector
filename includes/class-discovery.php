@@ -245,7 +245,7 @@ class AI_Site_Connector_Discovery {
 	 * @return array<string, mixed>
 	 */
 	public static function build_payload() {
-		return array(
+		$payload = array(
 			'spec_version'      => '1',
 			'plugin'            => 'ai-site-connector',
 			'version'           => AI_SITE_CONNECTOR_VERSION,
@@ -266,6 +266,13 @@ class AI_Site_Connector_Discovery {
 			'auth_methods'      => self::auth_methods(),
 			'status'            => class_exists( 'AI_Site_Connector_Permissions' ) && AI_Site_Connector_Permissions::is_disabled() ? 'disabled' : 'active',
 		);
+		// Plain permalinks: rest_base is home/index.php?rest_route=/..., so
+		// clients must join query parameters with '&' (R17API-01). Pretty
+		// permalink payloads are unchanged.
+		if ( false !== strpos( (string) $payload['rest_base'], '?' ) ) {
+			$payload['rest_route_style'] = 'query';
+		}
+		return $payload;
 	}
 
 	/**

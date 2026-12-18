@@ -303,12 +303,13 @@ class AI_Site_Connector_Application_Passwords {
 		/* translators: %s: date the Application Password was rotated, e.g. 2026-12-17. */
 		$suffix   = __( '(rotated %s)', 'ai-site-connector' );
 		$patterns = array();
-		foreach ( array_unique( array( '(rotated %s)', $suffix ) ) as $format ) {
+		foreach ( array_unique( array( '(rotated %s)', str_replace( '%1$s', '%s', $suffix ) ) ) as $format ) {
 			if ( false === strpos( $format, '%s' ) ) {
 				continue;
 			}
+			// Only the generated Y-m-d date, so labels such as "(rotated manually)" stay.
 			$parts      = explode( '%s', $format, 2 );
-			$patterns[] = preg_quote( $parts[0], '/' ) . '[^()]*' . preg_quote( $parts[1], '/' );
+			$patterns[] = preg_quote( $parts[0], '/' ) . '\\d{4}-\\d{2}-\\d{2}' . preg_quote( $parts[1], '/' );
 		}
 		$base = trim( (string) $name );
 		if ( $patterns ) {

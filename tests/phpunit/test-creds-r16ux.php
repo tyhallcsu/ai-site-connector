@@ -108,6 +108,27 @@ class CredsR16uxTest extends TestCase {
 		$this->assertSame( 'Claude (rotiert am 2026-12-17)', \AI_Site_Connector_Application_Passwords::rotated_name( $name, '2026-12-17' ) );
 	}
 
+	public function test_rotated_name_strips_a_positional_translation(): void {
+		WP_Mock::userFunction(
+			'__',
+			array(
+				'return' => static function ( $text ) {
+					return '(rotated %s)' === $text ? '(rotiert am %1$s)' : $text;
+				},
+			)
+		);
+		$first = \AI_Site_Connector_Application_Passwords::rotated_name( 'Claude', '2026-12-17' );
+		$this->assertSame( 'Claude (rotiert am 2026-12-17)', $first );
+		$this->assertSame( 'Claude (rotiert am 2026-12-18)', \AI_Site_Connector_Application_Passwords::rotated_name( $first, '2026-12-18' ) );
+	}
+
+	public function test_rotated_name_keeps_a_non_date_rotated_label(): void {
+		$this->assertSame(
+			'Claude (rotated manually) (rotated 2026-12-17)',
+			\AI_Site_Connector_Application_Passwords::rotated_name( 'Claude (rotated manually)', '2026-12-17' )
+		);
+	}
+
 	public function test_rotate_uses_rotated_name_with_a_site_timezone_date(): void {
 		$src = self::source( 'includes/class-application-passwords.php' );
 		$this->assertStringContainsString( "self::rotated_name( isset( \$existing['name'] ) ? (string) \$existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) )", $src );

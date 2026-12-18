@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-18T06:09:52+00:00\n"
+"POT-Creation-Date: 2026-12-18T06:31:27+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -191,6 +191,9 @@ msgid "Application Passwords cannot be generated over plain HTTP."
 msgstr ""
 
 msgid "Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php."
+msgstr ""
+
+msgid "Rotate is unavailable: it generates a new Application Password, and Application Passwords cannot be generated over plain HTTP. Serve this site over HTTPS to rotate. Revoke still works."
 msgstr ""
 
 msgid "Generate Application Password"
@@ -2055,6 +2058,11 @@ msgid "The Application Password to rotate does not exist."
 msgstr ""
 
 msgid "New password was created but its UUID could not be read."
+msgstr ""
+
+#. translators: %s: date the Application Password was rotated, e.g. 2026-12-17.
+#, php-format
+msgid "(rotated %s)"
 msgstr ""
 
 msgid "Application Passwords are not available for this user."

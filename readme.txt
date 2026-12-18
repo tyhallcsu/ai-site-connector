@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.27.0
+Stable tag: 0.28.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.28.0 =
+* Security: the must-use site guard now enforces Application Password expiry, IP allowlists and route scopes wherever the connector is not running, including single-site installs after deactivation; restricted password hashes fail closed if the guard cannot be installed.
+* Changed: MCP tools/call, GET /tools and the WordPress abilities refuse arguments a tool does not declare (additionalProperties false); MCP accepts integer enums sent as digit strings and declares resources.listChanged.
+* Fixed: WP-CLI boolean flags such as --restore=false, --discard-all=false and --dry-run=false now mean off; rotating a password twice in one day no longer fails on WordPress 5.7-6.7.
+* Changed: a refused webhook save keeps the form input; Rotate is disabled on plain HTTP; each admin tab has its own title; the one-time pack link shows a friendly expired page. Full list in CHANGELOG.md.
+
 = 0.27.0 =
 * Security: AI credentials and Application Passwords with an expiry, scopes or IP/site allowlist can no longer set a login password, email or roles, or create a user, through core's /wp/v2/users routes (403, audited); the audit webhook forwards these refusals by default.
 * Changed: MCP wp_update_post takes a date and refuses status future without one at least 2 minutes ahead; media tools that overwrite data advertise destructiveHint; a non-string JSON-RPC method gets -32600.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: the Audit tab shows the filter and log first, with settings below, and each row has a Details view; Connection and Credentials dates use the site timezone and format.
 * Changed: Overview card titles are h2 headings, and the Installed Plugins row has a Settings link. Full list in CHANGELOG.md.
 
-= 0.23.0 =
-* Security: new webhook secrets must be at least 32 bytes (existing shorter secrets keep working with a warning); a Generate secret button creates a random 64-character secret.
-* Changed: MCP rejects JSON-RPC ids that are null, floats, booleans, arrays or objects with -32600; failed resources/read calls are audited, and identical repeated tool errors write one audit row per window.
-* Changed: authenticated /health polls are audited at most once per user and credential per hour; wp_list_block_parts and wp_list_menus report totals and truncation; wp_list_users post_count counts every REST post type.
-* Fixed: an incomplete self-update shows the upgrader's reason and links to the audit log; invalid digest recipients are named in a warning; long multibyte ACF and WooCommerce text is cut on character boundaries. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.28.0 =
+Expired, scoped and IP-limited Application Passwords are now restricted outside the connector too, through a must-use guard installed on single sites as well. MCP tools/call and the abilities refuse undeclared arguments. WP-CLI --flag=false now means off for every boolean flag.
 = 0.27.0 =
 AI and restricted Application Passwords can no longer set a login password, email or roles through core's /wp/v2/users routes. WP-CLI --apply=false now runs dry. MCP wp_update_post status future needs a date at least 2 minutes ahead.
 = 0.26.0 =

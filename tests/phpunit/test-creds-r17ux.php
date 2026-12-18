@@ -1,0 +1,338 @@
+<?php
+/**
+ * R17UX-01: the user pickers list AI users, connector-password holders,
+ * the preselected user and search hits, not the first 200 logins.
+ *
+ * R17UX-02: a credential's 4th+ scopes, IPs and sites are in a native
+ * <details> disclosure, not only a hover title.
+ *
+ * R17UX-03: the Credentials table shows a password's multisite allowlist.
+ *
+ * R17UX-04: the last four count strings use _n().
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class CredsR17uxTest extends TestCase {
+
+	/** Calls made to get_users(), in order. */
+	private $get_users_calls = array();
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-application-passwords.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-user-manager.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-onboarding.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-app-passwords.php';
+		$this->get_users_calls = array();
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	private static function source( string $rel ): string {
+		return (string) file_get_contents( dirname( __DIR__, 2 ) . '/' . $rel );
+	}
+
+	private static function user( int $id, string $login ) {
+		return (object) array(
+			'ID'           => $id,
+			'user_login'   => $login,
+			'user_email'   => $login . '@example.test',
+			'display_name' => $login,
+		);
+	}
+
+	/**
+	 * A site with 500 customers (user-001 … user-500) and one AI user
+	 * "zz-ai-agent" (ID 900) that sorts after all of them.
+	 */
+	private function mock_big_site(): void {
+		$calls = &$this->get_users_calls;
+		WP_Mock::userFunction(
+			'get_users',
+			array(
+				'return' => static function ( $args ) use ( &$calls ) {
+					$calls[] = $args;
+					if ( isset( $args['role'] ) ) {
+						return array( 900 );
+					}
+					if ( isset( $args['meta_key'] ) ) {
+						return array();
+					}
+					if ( isset( $args['include'] ) ) {
+						$out = array();
+						foreach ( $args['include'] as $id ) {
+							$out[] = 900 === $id ? self::user( 900, 'zz-ai-agent' ) : self::user( $id, sprintf( 'user-%03d', $id ) );
+						}
+						return $out;
+					}
+					if ( isset( $args['search'] ) ) {
+						return array( self::user( 42, 'user-042' ), self::user( 900, 'zz-ai-agent' ) );
+					}
+					// "Every user": the 200-login list R17UX-01 removed.
+					$out = array();
+					for ( $i = 1; $i <= min( 500, (int) $args['number'] ); $i++ ) {
+						$out[] = self::user( $i, sprintf( 'user-%03d', $i ) );
+					}
+					return $out;
+				},
+			)
+		);
+	}
+
+	/* ---------------------------------------------------------------- R17UX-01 */
+
+	public function test_picker_includes_an_ai_user_that_sorts_after_200_logins(): void {
+		$this->mock_big_site();
+		$users = \AI_Site_Connector_User_Manager::list_candidate_users();
+		$this->assertSame( array( 900 ), array_map( 'intval', wp_list_pluck_ids( $users ) ) );
+		foreach ( $this->get_users_calls as $args ) {
+			$this->assertTrue(
+				isset( $args['role'] ) || isset( $args['meta_key'] ) || ! empty( $args['include'] ) || isset( $args['search'] ),
+				'get_users() was asked for every user: ' . wp_json_encode_test( $args )
+			);
+		}
+	}
+
+	public function test_picker_adds_preselected_user_and_bounded_search_hits(): void {
+		$this->mock_big_site();
+		$users = \AI_Site_Connector_User_Manager::list_candidate_users( array( 350, 0 ), 'user-04' );
+		// De-duplicated (900 came from both the AI list and the search) and sorted by login.
+		$this->assertSame( array( 42, 350, 900 ), wp_list_pluck_ids( $users ) );
+		$search = array_values(
+			array_filter(
+				$this->get_users_calls,
+				static function ( $args ) {
+					return isset( $args['search'] );
+				}
+			)
+		);
+		$this->assertCount( 1, $search );
+		$this->assertSame( '*user-04*', $search[0]['search'] );
+		$this->assertSame( \AI_Site_Connector_User_Manager::PICKER_SEARCH_LIMIT, $search[0]['number'] );
+		$this->assertSame( array( 'user_login', 'user_email', 'display_name' ), $search[0]['search_columns'] );
+	}
+
+	public function test_picker_never_queries_with_an_empty_include(): void {
+		$calls = &$this->get_users_calls;
+		WP_Mock::userFunction(
+			'get_users',
+			array(
+				'return' => static function ( $args ) use ( &$calls ) {
+					$calls[] = $args;
+					return array();
+				},
+			)
+		);
+		$this->assertSame( array(), \AI_Site_Connector_User_Manager::list_candidate_users( array( 0 ), '  ' ) );
+		// Only the two ai_user_ids() lookups; no include => everyone query, no search.
+		$this->assertCount( 2, $this->get_users_calls );
+	}
+
+	public function test_credential_holders_are_found_by_connector_app_id_or_extras(): void {
+		$seen = null;
+		WP_Mock::userFunction(
+			'get_users',
+			array(
+				'times'  => 1,
+				'return' => static function ( $args ) use ( &$seen ) {
+					$seen = $args;
+					return array( '12', 5, 12 );
+				},
+			)
+		);
+		$this->assertSame( array( 5, 12 ), \AI_Site_Connector_User_Manager::credential_holder_ids() );
+		$this->assertSame( \AI_Site_Connector_User_Manager::CREDENTIAL_HOLDER_LIMIT, $seen['number'] );
+		$this->assertSame( 'OR', $seen['meta_query']['relation'] );
+		$this->assertSame( '_application_passwords', $seen['meta_query'][0]['key'] );
+		$this->assertSame( '"ai-site-connector"', $seen['meta_query'][0]['value'] );
+		$this->assertSame( 'LIKE', $seen['meta_query'][0]['compare'] );
+		$this->assertSame( \AI_Site_Connector_App_Password_Meta::META_KEY, $seen['meta_query'][1]['key'] );
+		$this->assertSame( 'EXISTS', $seen['meta_query'][1]['compare'] );
+	}
+
+	public function test_is_pickable_requires_an_existing_member_of_this_site(): void {
+		WP_Mock::userFunction(
+			'get_userdata',
+			array(
+				'return' => static function ( $id ) {
+					return 404 === $id ? false : self::user( $id, 'u' . $id );
+				},
+			)
+		);
+		WP_Mock::userFunction( 'is_multisite', array( 'return_in_order' => array( false, true, true ) ) );
+		WP_Mock::userFunction(
+			'is_user_member_of_blog',
+			array(
+				'return' => static function ( $id ) {
+					return 7 === $id;
+				},
+			)
+		);
+		$this->assertFalse( \AI_Site_Connector_User_Manager::is_pickable( 0 ) );
+		$this->assertFalse( \AI_Site_Connector_User_Manager::is_pickable( 404 ) );
+		$this->assertTrue( \AI_Site_Connector_User_Manager::is_pickable( 950 ) ); // Single site: any user.
+		$this->assertTrue( \AI_Site_Connector_User_Manager::is_pickable( 7 ) );
+		$this->assertFalse( \AI_Site_Connector_User_Manager::is_pickable( 8 ) );
+	}
+
+	public function test_admin_screens_build_pickers_from_ai_users_not_the_first_200(): void {
+		$um = self::source( 'includes/class-user-manager.php' );
+		$this->assertStringNotContainsString( "'number'  => 200", $um );
+		$creds = self::source( 'includes/admin/class-admin-app-passwords.php' );
+		$this->assertStringContainsString( 'AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search )', $creds );
+		$this->assertStringContainsString( 'AI_Site_Connector_Onboarding::ai_user_ids(), AI_Site_Connector_User_Manager::credential_holder_ids()', $creds );
+		// The Existing passwords list skips search hits.
+		$this->assertStringContainsString( 'if ( ! in_array( (int) $u->ID, $managed_ids, true ) ) {', $creds );
+		$conn = self::source( 'includes/admin/class-admin-connection.php' );
+		$this->assertStringContainsString( '$user = AI_Site_Connector_User_Manager::is_pickable( $user_id ) ? get_userdata( $user_id ) : false;', $conn );
+		$this->assertStringContainsString( "AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', \$live_search );", $conn );
+		$this->assertStringNotContainsString( 'list_candidate_users()', $conn );
+	}
+
+	public function test_user_search_form_is_a_labelled_get_form(): void {
+		$this->echo_mocks();
+		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.test/wp-admin/admin.php' ) );
+		ob_start();
+		\AI_Site_Connector_Admin_App_Passwords::render_user_search( 'credentials', 'shop', array( 'ai_user' => 900 ) );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '<form method="get"', $html );
+		$this->assertStringContainsString( '<label for="asc-user-search-credentials">Find another user</label>', $html );
+		$this->assertStringContainsString( 'name="ai_user_search" value="shop"', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="ai_user" value="900" />', $html );
+		$this->assertStringContainsString( 'add up to 50 other users', $html );
+	}
+
+	/* ---------------------------------------------------------------- R17UX-02 */
+
+	private function echo_mocks(): void {
+		WP_Mock::userFunction( 'esc_html', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'esc_attr', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'esc_url', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'sanitize_key', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction(
+			'_n',
+			array(
+				'return' => static function ( $single, $plural, $n ) {
+					return 1 === (int) $n ? $single : $plural;
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'esc_html_e',
+			array(
+				'return' => static function ( $text ) {
+					echo $text; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test double.
+				},
+			)
+		);
+	}
+
+	private function short_list( array $items ): string {
+		ob_start();
+		\AI_Site_Connector_Admin_App_Passwords::render_short_list( $items, 'Any IP' );
+		return (string) ob_get_clean();
+	}
+
+	public function test_overflow_items_are_in_a_details_disclosure_not_a_title(): void {
+		$this->echo_mocks();
+		$html = $this->short_list( array( 'a', 'b', 'c', 'd', 'e' ) );
+		$this->assertStringNotContainsString( 'title=', $html );
+		$this->assertStringContainsString( '<code>a</code><br /><code>b</code><br /><code>c</code>', $html );
+		$this->assertStringContainsString( '<details class="asc-short-list-more"><summary>+2 more</summary><ul><li><code>d</code></li><li><code>e</code></li></ul></details>', $html );
+	}
+
+	public function test_short_lists_without_overflow_have_no_disclosure(): void {
+		$this->echo_mocks();
+		$this->assertSame( '<code>a</code><br /><code>b</code><br /><code>c</code>', $this->short_list( array( 'a', 'b', 'c' ) ) );
+		$this->assertSame( '<span class="description">Any IP</span>', $this->short_list( array() ) );
+	}
+
+	/* ---------------------------------------------------------------- R17UX-03 */
+
+	public function test_restrictions_include_the_site_allowlist(): void {
+		$out = \AI_Site_Connector_Admin_App_Passwords::credential_restrictions( array( 'blog_ids' => array( '3', 1, 3, 0 ) ), 1900000000 );
+		$this->assertSame( array( 1, 3 ), $out['sites'] );
+		$this->assertSame( array(), \AI_Site_Connector_Admin_App_Passwords::credential_restrictions( array(), 1900000000 )['sites'] );
+	}
+
+	public function test_credentials_table_has_a_sites_column_on_multisite(): void {
+		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
+		$this->assertStringContainsString( "<?php if ( \$network ) : ?><th><?php esc_html_e( 'Sites', 'ai-site-connector' ); ?></th><?php endif; ?>", $src );
+		$this->assertStringContainsString( "<td class=\"asc-cred-sites\"><?php self::render_short_list( array_map( 'strval', \$limits['sites'] ), __( 'All sites', 'ai-site-connector' ) ); ?></td>", $src );
+		$this->assertStringContainsString( '$network = is_multisite();', $src );
+	}
+
+	/* ---------------------------------------------------------------- R17UX-04 */
+
+	public function test_remaining_count_strings_use_plural_forms(): void {
+		$cases = array(
+			'includes/admin/class-admin-audit.php'         => "_n( 'Showing %1\$d of %2\$d row. Page %3\$d of %4\$d.', 'Showing %1\$d of %2\$d rows. Page %3\$d of %4\$d.', \$total_rows,",
+			'includes/class-onboarding.php'                => "_n( '%1\$d of %2\$d step complete.",
+			'includes/admin/class-admin-app-passwords.php' => "_n( '+%d more', '+%d more', count( \$rest ),",
+			'includes/admin/class-admin-export.php'        => "'Partial export: %1\$d of %2\$d media item (%3\$d bytes)",
+		);
+		foreach ( $cases as $file => $needle ) {
+			$this->assertStringContainsString( $needle, self::source( $file ), $file );
+		}
+		$this->assertStringNotContainsString( "__( 'Showing %1\$d of %2\$d rows.", self::source( 'includes/admin/class-admin-audit.php' ) );
+		$this->assertStringNotContainsString( "__( '%1\$d of %2\$d steps complete.", self::source( 'includes/class-onboarding.php' ) );
+		$this->assertStringNotContainsString( "__( '+%d more'", self::source( 'includes/admin/class-admin-app-passwords.php' ) );
+		$this->assertStringNotContainsString( "__( 'Partial export:", self::source( 'includes/admin/class-admin-export.php' ) );
+	}
+
+	public function test_partial_export_message_picks_the_form_by_total(): void {
+		WP_Mock::userFunction(
+			'_n',
+			array(
+				'return' => static function ( $single, $plural, $n ) {
+					return 1 === (int) $n ? $single : $plural;
+				},
+			)
+		);
+		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-export.php';
+		$one = \AI_Site_Connector_Admin_Export::partial_export_message(
+			array(
+				'count'         => 0,
+				'total'         => 1,
+				'next_after_id' => 0,
+			),
+			0
+		);
+		$this->assertStringStartsWith( 'Partial export: 0 of 1 media item (0 bytes)', $one );
+	}
+}
+
+/**
+ * IDs of picker users, as ints.
+ *
+ * @param object[] $users Users.
+ * @return int[]
+ */
+function wp_list_pluck_ids( array $users ): array {
+	return array_map(
+		static function ( $u ) {
+			return (int) $u->ID;
+		},
+		$users
+	);
+}
+
+/**
+ * JSON for an assertion message.
+ *
+ * @param mixed $value Value.
+ * @return string
+ */
+function wp_json_encode_test( $value ): string {
+	return (string) json_encode( $value );
+}

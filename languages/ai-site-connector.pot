@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-18T06:31:27+00:00\n"
+"POT-Creation-Date: 2026-12-18T08:27:34+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -281,6 +281,9 @@ msgstr ""
 msgid "IP allowlist"
 msgstr ""
 
+msgid "Sites"
+msgstr ""
+
 msgid "Expires"
 msgstr ""
 
@@ -320,6 +323,9 @@ msgid "Any route"
 msgstr ""
 
 msgid "Any IP"
+msgstr ""
+
+msgid "All sites"
 msgstr ""
 
 msgid "Never"
@@ -363,7 +369,22 @@ msgstr ""
 #. translators: %d: number of further items.
 #, php-format
 msgid "+%d more"
+msgid_plural "+%d more"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Find another user"
 msgstr ""
+
+msgid "Search users"
+msgstr ""
+
+#. translators: %d: most users a search adds to the list.
+#, php-format
+msgid "The user list shows AI users and users holding connector Application Passwords. Search by login, email or display name to add up to %d other user."
+msgid_plural "The user list shows AI users and users holding connector Application Passwords. Search by login, email or display name to add up to %d other users."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Effective access preview"
 msgstr ""
@@ -792,8 +813,10 @@ msgstr ""
 
 #. translators: 1: rows shown on this page, 2: total matching rows, 3: current page, 4: total pages.
 #, php-format
-msgid "Showing %1$d of %2$d rows. Page %3$d of %4$d."
-msgstr ""
+msgid "Showing %1$d of %2$d row. Page %3$d of %4$d."
+msgid_plural "Showing %1$d of %2$d rows. Page %3$d of %4$d."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "« Previous"
 msgstr ""
@@ -1162,8 +1185,10 @@ msgstr ""
 
 #. translators: 1: items exported, 2: total attachments, 3: bytes exported, 4: attachment ID to resume after.
 #, php-format
-msgid "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
-msgstr ""
+msgid "Partial export: %1$d of %2$d media item (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
+msgid_plural "Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Site"
 msgstr ""
@@ -2540,8 +2565,10 @@ msgstr ""
 
 #. translators: 1: done step count, 2: total steps.
 #, php-format
-msgid "%1$d of %2$d steps complete. Each step links to the tab that does the work."
-msgstr ""
+msgid "%1$d of %2$d step complete. Each step links to the tab that does the work."
+msgid_plural "%1$d of %2$d steps complete. Each step links to the tab that does the work."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Done, with a warning"
 msgstr ""

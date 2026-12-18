@@ -153,16 +153,127 @@ class AI_Site_Connector_User_Manager {
 		return $local . ( '' !== $tag ? '+' . $tag : '' ) . substr( $admin_email, $at );
 	}
 
-	public static function list_candidate_users() {
-		$users = get_users(
-			array(
-				'fields'  => array( 'ID', 'user_login', 'user_email', 'display_name' ),
-				'orderby' => 'login',
-				'order'   => 'ASC',
-				'number'  => 200,
+	/** Most users a "Find a user" search adds to a picker (R17UX-01). */
+	const PICKER_SEARCH_LIMIT = 50;
+
+	/** Most credential holders read for the Credentials list (R17UX-01). */
+	const CREDENTIAL_HOLDER_LIMIT = 200;
+
+	/**
+	 * Users for the admin user pickers (R17UX-01).
+	 *
+	 * Always the AI users (AI_Site_Connector_Onboarding::ai_user_ids()) and
+	 * the IDs passed in (a preselected or posted user, users holding
+	 * connector passwords), plus up to PICKER_SEARCH_LIMIT users matching
+	 * $search by login, email or display name. Never "the first N users by
+	 * login", which dropped AI users on sites with many customers and
+	 * filled the pickers with unrelated accounts. Only users of the current
+	 * site are returned (get_users() defaults to the current blog).
+	 *
+	 * @param int[]  $include Extra user IDs to include.
+	 * @param string $search  Optional search term.
+	 * @return object[] Users with ID, user_login, user_email and display_name, sorted by login.
+	 */
+	public static function list_candidate_users( array $include = array(), $search = '' ) {
+		$fields = array( 'ID', 'user_login', 'user_email', 'display_name' );
+		$ids    = array_map( 'intval', array_merge( AI_Site_Connector_Onboarding::ai_user_ids(), $include ) );
+		$ids    = array_values(
+			array_unique(
+				array_filter(
+					$ids,
+					static function ( $id ) {
+						return $id > 0;
+					}
+				)
 			)
 		);
+		$users  = array();
+		if ( $ids ) {
+			// Never call get_users() with an empty include: that means every user.
+			$users = (array) get_users(
+				array(
+					'include' => $ids,
+					'fields'  => $fields,
+					'orderby' => 'login',
+					'order'   => 'ASC',
+					'number'  => count( $ids ),
+				)
+			);
+		}
+		$search = trim( (string) $search );
+		if ( '' !== $search ) {
+			$found = (array) get_users(
+				array(
+					'search'         => '*' . $search . '*',
+					'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
+					'fields'         => $fields,
+					'orderby'        => 'login',
+					'order'          => 'ASC',
+					'number'         => self::PICKER_SEARCH_LIMIT,
+				)
+			);
+			$users = array_merge( $users, $found );
+		}
+		$by_id = array();
+		foreach ( $users as $user ) {
+			$by_id[ (int) $user->ID ] = $user;
+		}
+		$users = array_values( $by_id );
+		usort(
+			$users,
+			static function ( $a, $b ) {
+				return strcmp( (string) $a->user_login, (string) $b->user_login );
+			}
+		);
 		return $users;
+	}
+
+	/**
+	 * IDs of users of this site holding an Application Password minted by
+	 * this plugin (app_id ai-site-connector) or restriction extras, for the
+	 * "Existing Application Passwords" list (R17UX-01). Bounded.
+	 *
+	 * @return int[]
+	 */
+	public static function credential_holder_ids() {
+		$ids = get_users(
+			array(
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Bounded admin-only lookup.
+				'meta_query' => array(
+					'relation' => 'OR',
+					array(
+						'key'     => AI_Site_Connector_App_Password_Meta::CORE_PASSWORDS_KEY,
+						'value'   => '"ai-site-connector"',
+						'compare' => 'LIKE',
+					),
+					array(
+						'key'     => AI_Site_Connector_App_Password_Meta::META_KEY,
+						'compare' => 'EXISTS',
+					),
+				),
+				'number'     => self::CREDENTIAL_HOLDER_LIMIT,
+				'fields'     => 'ID',
+			)
+		);
+		$ids = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
+	 * May the admin pickers offer this user? Any existing user of the
+	 * current site; on multisite, members of this site only, like the
+	 * get_users() lists the pickers are built from (R17UX-01).
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	public static function is_pickable( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || ! get_userdata( $user_id ) ) {
+			return false;
+		}
+		return ! is_multisite() || is_user_member_of_blog( $user_id );
 	}
 
 	public static function is_administrator( $user_id ) {

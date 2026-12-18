@@ -87,6 +87,10 @@
 .ai-site-connector-wrap .asc-scope-option { display: block; margin: 2px 0; }
 .ai-site-connector-wrap .asc-scope-preset-details { margin: 0 0 6px 24px; }
 .ai-site-connector-wrap .asc-scope-preset-list { margin: 4px 0 0; }
+/* R17UX-02: overflow of a credential's scopes, IPs or sites. R17UX-01: user search. */
+.ai-site-connector-wrap .asc-short-list-more summary { cursor: pointer; }
+.ai-site-connector-wrap .asc-short-list-more ul { margin: 4px 0 0; }
+.ai-site-connector-wrap .asc-user-search p { margin: 0 0 6px; }
 .ai-site-connector-wrap .asc-inline-form { display: inline; }
 .ai-site-connector-wrap .asc-inline-form + .asc-inline-form { margin-left: 6px; }
 .ai-site-connector-wrap .asc-col-namespace { width: 110px; }

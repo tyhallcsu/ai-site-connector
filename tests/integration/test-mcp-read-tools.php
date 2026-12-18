@@ -237,6 +237,7 @@ asc_it(
 			asc_assert_same( array(), $off['list']['result']['resources'], 'resources listed without export_manifest' );
 			asc_assert( isset( $off['read']['error'] ), 'resource read without export_manifest' );
 			asc_assert_same( 403, $off['read']['error']['data']['status'], 'denied read status' );
+			asc_assert_same( -32001, $off['read']['error']['code'], 'denied read is not a -32603 internal error (R17API-03)' );
 
 			$editor = asc_it_user( 'editor' );
 			try {

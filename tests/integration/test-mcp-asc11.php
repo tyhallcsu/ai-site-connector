@@ -71,6 +71,7 @@ asc_it(
 						function () use ( $post, $admin ) {
 							$read = asc_it_mcp( 'resources/read', array( 'uri' => 'wp://post/' . $post ) );
 							asc_assert( isset( $read['error'] ), 'read without export_manifest succeeded' );
+							asc_assert_same( -32001, $read['error']['code'], 'denied read code (R17API-03)' );
 							asc_assert_same( 1, asc_it_asc11_rows( 'mcp_resource_denied', $admin ), 'denied read not audited' );
 							$row = asc_it_mcp_last_audit( 'mcp_resource_denied' );
 							asc_assert_same( AI_Site_Connector_Audit_Log::STATUS_DENIED, $row->status, 'denied status' );

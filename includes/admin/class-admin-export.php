@@ -175,7 +175,12 @@ class AI_Site_Connector_Admin_Export {
 	public static function partial_export_message( array $data, $bytes ) {
 		return sprintf(
 			/* translators: 1: items exported, 2: total attachments, 3: bytes exported, 4: attachment ID to resume after. */
-			__( 'Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d.', 'ai-site-connector' ),
+			_n(
+				'Partial export: %1$d of %2$d media item (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d.',
+				'Partial export: %1$d of %2$d media items (%3$d bytes) before the time or size limit. Fetch the rest with GET /export/media-manifest?after_id=%4$d.',
+				(int) $data['total'],
+				'ai-site-connector'
+			),
 			(int) $data['count'],
 			(int) $data['total'],
 			(int) $bytes,

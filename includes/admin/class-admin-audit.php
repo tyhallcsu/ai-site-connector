@@ -889,7 +889,7 @@ class AI_Site_Connector_Admin_Audit {
 					echo esc_html(
 						sprintf(
 							/* translators: 1: rows shown on this page, 2: total matching rows, 3: current page, 4: total pages. */
-							__( 'Showing %1$d of %2$d rows. Page %3$d of %4$d.', 'ai-site-connector' ),
+							_n( 'Showing %1$d of %2$d row. Page %3$d of %4$d.', 'Showing %1$d of %2$d rows. Page %3$d of %4$d.', $total_rows, 'ai-site-connector' ),
 							count( $rows ),
 							$total_rows,
 							$paged,

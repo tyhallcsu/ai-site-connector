@@ -18,7 +18,7 @@
 			<strong>One-time-token download:</strong>
 			this signed URL opens a page with a Download button. The pack JSON downloads exactly once, and the link self-revokes after {AGO}. Chat link previews do not use it up. DM it to a teammate without pasting the password into chat.			<br />
 			<pre class="asc-codeblock" data-copy tabindex="0">{SITE_URL}/?asc_pack=TEST_FAKE_TOKEN</pre>
-			<button type="button" class="button" data-asc-copy="prev">Copy download URL</button><span class="asc-copy-status" role="status" aria-live="polite"></span>		</div>
+			<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy download URL</button><span class="asc-copy-status" role="status" aria-live="polite"></span>		</div>
 																				<div class="asc-pack asc-format-picker" data-asc-tabs>
 			<h3>Connection pack — copy now, you will not see this password again</h3>
 			<p class="description"><strong>Save this in a password manager. Do not commit it to git.</strong></p>
@@ -145,7 +145,7 @@
         }
     }
 }</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy Claude Desktop (MCP)</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy Claude Desktop (MCP)</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-claude_code_cli"
@@ -158,7 +158,7 @@
 						<h4 class="asc-fmt-panel-title">Claude Code (CLI)</h4>
 						<p class="description">Run once in a terminal. Claude Code connects to this site&#039;s HTTP MCP endpoint directly: no Node, npx or mcp-remote. --scope user makes the server available in every project; use --scope project to write it to .mcp.json instead (do not commit that file, it holds the password). Check it with &quot;claude mcp list&quot; or /mcp inside Claude Code. The command is saved in your shell history, so clear that entry if others share the machine.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">claude mcp add --transport http --scope user &quot;example.test&quot; &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/mcp&quot; --header &quot;Authorization: Basic YWktc25hcHNob3Q6VEVTVCBGQUtFIFBBU1MgV09SRCBYWFhYIFlZWVk=&quot;</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy Claude Code (CLI)</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy Claude Code (CLI)</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-cursor_mcp"
@@ -187,7 +187,7 @@
         }
     }
 }</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy Cursor / VS Code (MCP)</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy Cursor / VS Code (MCP)</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-n8n_makecom_zapier"
@@ -219,7 +219,7 @@
 
 Tip: the Application Password is shown with spaces for readability;
 WordPress accepts it with or without the spaces.</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy n8n / Make.com / Zapier</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy n8n / Make.com / Zapier</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-curl"
@@ -233,7 +233,7 @@ WordPress accepts it with or without the spaces.</pre>
 						<p class="description">Quickest way to verify the credential works. Should return your user record as JSON.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">curl -s -u &#039;ai-snapshot:TEST FAKE PASS WORD XXXX YYYY&#039; \
   &#039;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&#039;</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy curl</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy curl</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-python"
@@ -254,7 +254,7 @@ r = requests.get(
 )
 r.raise_for_status()
 print(r.json())</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy Python (requests)</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy Python (requests)</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-node"
@@ -271,7 +271,7 @@ const r = await fetch(&quot;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&quot
   headers: { Authorization: auth },
 });
 console.log(r.status, await r.json());</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy Node.js (fetch)</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy Node.js (fetch)</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-json_pack"
@@ -299,7 +299,7 @@ console.log(r.status, await r.json());</pre>
     &quot;generated_at&quot;: &quot;{DATETIME}&quot;,
     &quot;notes&quot;: &quot;Snapshot fixture.&quot;
 }</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy connection-pack.json</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy connection-pack.json</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 									<section
 						id="asc-fmt-{RAND}-panel-agent_instructions"
@@ -324,7 +324,7 @@ It is a dry run by default: review the diff, then repeat with dry_run=false. Kee
 Avoid wp_update_post for edits: it writes immediately with no preview or rollback.
 
 Do not commit this password to git. Revoke it from Tools → AI Site Connector when access is no longer needed.</pre>
-						<button type="button" class="button" data-asc-copy="prev">Copy Agent instructions (plain text)</button>
+						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy Agent instructions (plain text)</button>
 						<span class="asc-copy-status" role="status" aria-live="polite"></span>					</section>
 							</div>
 		</div>

@@ -363,7 +363,7 @@ endforeach; ?>
 Probe the connection first by calling: GET <?php echo esc_html( $base ); ?>/tools
 
 Do not commit the Application Password to git.</pre>
-			<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button><?php AI_Site_Connector_Admin_Page::render_copy_status(); ?>
+			<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button><?php AI_Site_Connector_Admin_Page::render_copy_status(); ?>
 		</div>
 		<?php
 	}

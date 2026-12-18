@@ -1,6 +1,23 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 17 started (audit + 7 fix lanes) (2026-12-18 01:29 MST)
+
+- **Release in force:** v0.28.0 is the current release (76d7bab). Round 17 is running.
+- **Audit (R17-AUDIT, done):** 4 read-only lanes (asc17-audit-sec, asc17-audit-api, asc17-audit-ux, asc17-audit-qa) audited v0.28.0 and produced 13 new findings, all added to the backlog as starred round 17 items; R17-01 (release ZIP near the 640 KiB budget) is promoted from proposed to running. No P1 findings; 4 are P2 (R17SEC-01, R17UX-01, R17QA-01, R17QA-02), the other 10 P3.
+- **Fix lanes (7, opus) and items (14 starred):**
+  - asc17-sec: R17SEC-01, R17QA-02, R17QA-04.
+  - asc17-guardci: R17QA-01, R17QA-03.
+  - asc17-api: R17API-01.
+  - asc17-mcp: R17API-02, R17API-03.
+  - asc17-creds: R17UX-01, R17UX-02, R17UX-03, R17UX-04.
+  - asc17-explorer: R17UX-05.
+  - asc17-zip: R17-01.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI, then release v0.29.0 (R17-REL, queued).
+
 ## Round 16 done, v0.28.0 released (2026-12-18 01:12 MST)
 
 - **Release:** #369 merged as 76d7bab, main CI green; tag v0.28.0; release-zip run 50254352273 succeeded. ai-site-connector-v0.28.0.zip is 635,570 B and the wporg ZIP is 547,229 B; `shasum -a 256 -c` OK for both; version 0.28.0 inside both; `mu-plugin/site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).

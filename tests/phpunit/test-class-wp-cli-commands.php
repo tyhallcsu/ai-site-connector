@@ -31,18 +31,18 @@ class CliCommandsTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		$aliases = array(
-			Cli_Double::class             => 'WP_CLI',
-			Permissions_Double::class     => 'AI_Site_Connector_Permissions',
-			Cache_Double::class           => 'AI_Site_Connector_Cache',
-			Media_Double::class           => 'AI_Site_Connector_Media',
-			Export_Double::class          => 'AI_Site_Connector_Export',
-			Diagnostics_Double::class     => 'AI_Site_Connector_Diagnostics',
-			Content_Update_Double::class  => 'AI_Site_Connector_Content_Update',
-			Content_Trash_Double::class   => 'AI_Site_Connector_Content_Trash',
-			Search_Replace_Double::class  => 'AI_Site_Connector_Content_Search_Replace',
-			Redirects_Double::class       => 'AI_Site_Connector_Redirects',
-			Taxonomies_Double::class      => 'AI_Site_Connector_Taxonomies',
-			Url_Resolver_Double::class    => 'AI_Site_Connector_URL_Resolver',
+			Cli_Double::class                 => 'WP_CLI',
+			Permissions_Double::class         => 'AI_Site_Connector_Permissions',
+			Cache_Double::class               => 'AI_Site_Connector_Cache',
+			Media_Double::class               => 'AI_Site_Connector_Media',
+			Export_Double::class              => 'AI_Site_Connector_Export',
+			Diagnostics_Double::class         => 'AI_Site_Connector_Diagnostics',
+			Content_Update_Double::class      => 'AI_Site_Connector_Content_Update',
+			Content_Trash_Double::class       => 'AI_Site_Connector_Content_Trash',
+			Search_Replace_Double::class      => 'AI_Site_Connector_Content_Search_Replace',
+			Redirects_Double::class           => 'AI_Site_Connector_Redirects',
+			Taxonomies_Double::class          => 'AI_Site_Connector_Taxonomies',
+			Url_Resolver_Double::class        => 'AI_Site_Connector_URL_Resolver',
 			Admin_App_Passwords_Double::class => 'AI_Site_Connector_Admin_App_Passwords',
 		);
 		foreach ( $aliases as $double => $name ) {
@@ -428,6 +428,8 @@ class CliCommandsTest extends TestCase {
 		self::run_cli( 'update_content', array( '42' ), array( 'title' => 'New', 'text-diff' => $value ) );
 		self::run_cli( 'terms', array( 'category' ), array( 'hide_empty' => $value ) );
 		self::run_cli( 'refresh_mcp_preset', array(), array( 'dry-run' => $value ) );
+		self::run_cli( 'cache_purge', array(), array( 'object-global' => $value, 'format' => 'json' ) );
+		self::run_cli( 'media_sideload', array( 'https://example.com/hero.jpg' ), array( 'set-featured-image' => $value, 'seo-social-image' => $value ) );
 
 		$this->assertSame( array( 42, $on ? 'restore' : 'trash', false ), Service_Calls::args_of( 'Content_Trash::run' )[0], 'trash-content --restore' );
 		$sr = Service_Calls::args_of( 'Search_Replace::run' )[0][0];
@@ -436,6 +438,10 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( $on, Service_Calls::args_of( 'Content_Update::update' )[0][2]['text_diff'], 'update-content --text-diff' );
 		$this->assertSame( $on, Service_Calls::args_of( 'Taxonomies::list_terms' )[0][0]['hide_empty'], 'terms --hide_empty' );
 		$this->assertSame( array( $on ), Service_Calls::args_of( 'Admin_App_Passwords::refresh_stale_mcp_preset_passwords' )[0], 'refresh-mcp-preset --dry-run' );
+		$this->assertSame( $on, Service_Calls::args_of( 'Cache::purge' )[0][0]['object_global'], 'cache-purge --object-global' );
+		$sideload = Service_Calls::args_of( 'Media::sideload' )[0][0];
+		$this->assertSame( $on, $sideload['set_featured_image'], 'media-sideload --set-featured-image' );
+		$this->assertSame( $on, $sideload['seo_social_image'], 'media-sideload --seo-social-image' );
 	}
 
 	/**

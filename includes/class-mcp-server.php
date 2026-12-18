@@ -926,12 +926,20 @@ class AI_Site_Connector_MCP_Server {
 			if ( empty( $tool['mcp'] ) ) {
 				continue;
 			}
-			$mcp                  = $tool['mcp'];
+			$mcp    = $tool['mcp'];
+			$schema = isset( $mcp['input_schema'] ) ? $mcp['input_schema'] : $tool['input_schema'];
+			// R16API-01: dispatch_tool() forwards declared arguments only, so
+			// an undeclared one (a typo such as expected_modified) would be
+			// dropped without a word. Refuse it instead, unless the schema
+			// says otherwise.
+			if ( is_array( $schema ) && ! empty( $schema['properties'] ) && ! array_key_exists( 'additionalProperties', $schema ) ) {
+				$schema['additionalProperties'] = false;
+			}
 			$defs[ $mcp['name'] ] = array(
 				'name'         => $mcp['name'],
 				'title'        => $mcp['title'],
 				'description'  => isset( $mcp['description'] ) ? $mcp['description'] : $tool['description'],
-				'input_schema' => isset( $mcp['input_schema'] ) ? $mcp['input_schema'] : $tool['input_schema'],
+				'input_schema' => $schema,
 				'read_only'    => (bool) $tool['read_only'],
 				// R15API-03: a catalog entry may flag itself destructive
 				// (it overwrites existing data) even at risk_level medium.
@@ -1136,6 +1144,10 @@ class AI_Site_Connector_MCP_Server {
 		foreach ( $tools as &$tool ) {
 			$tool['catalog']   = null;
 			$tool['path_args'] = array();
+			// R16API-01: an unknown argument (excerpt on wp_update_post,
+			// parent on wp_list_posts) is an asc_invalid_arguments error,
+			// not silently ignored.
+			$tool['input_schema']['additionalProperties'] = false;
 		}
 		unset( $tool );
 		return $tools;

@@ -214,7 +214,9 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( array(), $this->errors( 'wp_update_content', array( 'post_id' => 3, 'changes' => array( 'title' => 'x' ), 'dry_run' => false ) ) );
 		$this->assertSame( array(), $this->errors( 'wp_update_content', array( 'post_id' => 3, 'changes' => array(), 'dry_run' => 'false' ) ) );
 		$this->assertSame( array(), $this->errors( 'wp_page_builder', array( 'post_ids' => array( 1, 2 ) ) ) );
-		$this->assertSame( array(), $this->errors( 'wp_list_posts', array( 'status' => 'draft', 'unknown_but_allowed' => 1 ) ) );
+		$this->assertSame( array(), $this->errors( 'wp_list_posts', array( 'status' => 'draft' ) ) );
+		// R16API-01: an undeclared argument is refused, not ignored.
+		$this->assertSame( array( 'unknown_argument is not a known argument' ), $this->errors( 'wp_list_posts', array( 'status' => 'draft', 'unknown_argument' => 1 ) ) );
 		$this->assertSame( array(), $this->errors( 'wp_health', array() ) );
 	}
 
@@ -341,6 +343,10 @@ class MCPServerTest extends TestCase {
 			$name = $entry['mcp']['name'];
 			$this->assertArrayHasKey( $name, $tools, $entry['name'] . ' has no MCP tool' );
 			$expected = isset( $entry['mcp']['input_schema'] ) ? $entry['mcp']['input_schema'] : $entry['input_schema'];
+			// R16API-01: MCP refuses arguments the catalog schema does not declare.
+			if ( ! empty( $expected['properties'] ) && ! array_key_exists( 'additionalProperties', $expected ) ) {
+				$expected['additionalProperties'] = false;
+			}
 			$this->assertEquals( $expected, $tools[ $name ]['inputSchema'], $name . ' inputSchema differs from the catalog' );
 			$this->assertSame( $entry['read_only'], $tools[ $name ]['annotations']['readOnlyHint'], $name );
 			$backed[] = $name;

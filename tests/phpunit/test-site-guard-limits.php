@@ -205,6 +205,44 @@ class SiteGuardLimitsTest extends TestCase {
 	}
 
 	/**
+	 * A batch request does not convert a WP_Error from rest_pre_dispatch,
+	 * so where core can build it the guard answers with the 403 response.
+	 */
+	public function test_refusal_is_a_response_where_core_can_convert_it(): void {
+		$this->assertSame( array(), $this->run_guard( array( 'expires_at' => time() + DAY_IN_SECONDS ) ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction(
+			'rest_convert_error_to_response',
+			array(
+				'times'  => 1,
+				'return' => static function ( $error ) {
+					$data = $error->get_error_data();
+					return new \WP_REST_Response( array( 'code' => $error->get_error_code() ), $data['status'] );
+				},
+			)
+		);
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/me' );
+		$request->set_body_params( array( 'password' => 'TEST_FAKE_KEY' ) );
+		$result = \ai_site_connector_site_guard_pre_dispatch( null, null, $request );
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+		$this->assertSame( 403, $result->get_status() );
+		$this->assertSame( array( 'code' => 'rest_forbidden_app_password_auth' ), $result->get_data() );
+	}
+
+	/**
+	 * Core leaves a role whose definition was removed out of $user->roles;
+	 * the stored operator grant still makes the password an AI credential.
+	 */
+	public function test_operator_grant_counts_without_the_role_definition(): void {
+		$user        = new \WP_User();
+		$user->ID    = self::USER;
+		$user->caps  = array( 'ai_site_operator' => true );
+		$this->assertTrue( \ai_site_connector_site_guard_blocks_management( $user, array( 'uuid' => self::UUID, 'app_id' => 'TEST_FAKE_APP' ), null ) );
+		$user->caps = array( 'subscriber' => true );
+		$this->assertFalse( \ai_site_connector_site_guard_blocks_management( $user, array( 'uuid' => self::UUID, 'app_id' => 'TEST_FAKE_APP' ), null ) );
+	}
+
+	/**
 	 * R17SEC-01: where the connector does not run, an AI or restricted
 	 * Application Password cannot mint, change or delete Application
 	 * Passwords or set a login password, email or roles through core's

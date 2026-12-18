@@ -235,7 +235,12 @@ if ( ! function_exists( 'ai_site_connector_site_guard_blocks_management' ) ) {
 	 */
 	function ai_site_connector_site_guard_blocks_management( $user, array $item, $entry ) {
 		$app_id = isset( $item['app_id'] ) ? (string) $item['app_id'] : '';
-		$is_ai  = 'ai-site-connector' === $app_id || in_array( 'ai_site_operator', (array) $user->roles, true );
+		// The operator role also counts from the user's stored grant ($user->caps):
+		// core leaves a role whose definition was removed (wipe on uninstall)
+		// out of $user->roles.
+		$is_ai = 'ai-site-connector' === $app_id
+			|| in_array( 'ai_site_operator', (array) $user->roles, true )
+			|| ! empty( $user->caps['ai_site_operator'] );
 		/** This filter is documented in includes/class-permissions.php */
 		$is_ai = (bool) apply_filters( 'ai_site_connector_is_ai_credential', $is_ai, $user, $app_id );
 		$block = $is_ai;
@@ -317,7 +322,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 			return $result;
 		}
 		if ( is_array( $managed ) ) {
-			return new WP_Error(
+			$error = new WP_Error(
 				'rest_forbidden_app_password_auth',
 				__( 'Application Passwords cannot change a login password, email address or roles. Make these changes from wp-admin or WP-CLI.', 'ai-site-connector' ),
 				array(
@@ -326,12 +331,17 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 					'fields' => $managed,
 				)
 			);
+		} else {
+			$error = new WP_Error(
+				'rest_forbidden_app_password_auth',
+				__( 'Application Passwords cannot create, change or delete Application Passwords. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
+				array( 'status' => 403, 'reason' => 'app_password_auth' )
+			);
 		}
-		return new WP_Error(
-			'rest_forbidden_app_password_auth',
-			__( 'Application Passwords cannot create, change or delete Application Passwords. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
-			array( 'status' => 403, 'reason' => 'app_password_auth' )
-		);
+		// A batch request (/batch/v1, which /wp/v2/users allows) does not
+		// convert a WP_Error from rest_pre_dispatch, so answer with the 403
+		// response itself where core can build it (WordPress 5.7+).
+		return function_exists( 'rest_convert_error_to_response' ) ? rest_convert_error_to_response( $error ) : $error;
 	}
 
 	add_filter( 'rest_pre_dispatch', 'ai_site_connector_site_guard_pre_dispatch', 9, 3 );

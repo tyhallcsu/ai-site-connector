@@ -167,8 +167,20 @@ class AI_Site_Connector_REST_Connection {
 	 * @return bool
 	 */
 	private static function wants_html( WP_REST_Request $request ) {
-		$accept = (string) $request->get_header( 'accept' );
-		return false !== stripos( $accept, 'text/html' );
+		foreach ( explode( ',', (string) $request->get_header( 'accept' ) ) as $range ) {
+			$parts = array_map( 'trim', explode( ';', $range ) );
+			if ( 'text/html' !== strtolower( (string) array_shift( $parts ) ) ) {
+				continue;
+			}
+			$q = 1.0;
+			foreach ( $parts as $param ) {
+				if ( 1 === preg_match( '/^q\s*=\s*([0-9.]+)$/i', $param, $m ) ) {
+					$q = (float) $m[1];
+				}
+			}
+			return $q > 0;
+		}
+		return false;
 	}
 
 	public static function route_rotate_password( WP_REST_Request $request ) {

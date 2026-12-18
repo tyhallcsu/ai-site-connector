@@ -94,7 +94,7 @@ asc_it(
 		asc_assert( 0 === strpos( $page->get_headers()['Content-Type'], 'text/html' ), 'browser POST after use is not HTML' );
 		asc_assert( false === stripos( $page->get_data()['html'], '<form' ), 'expired page still offers a Download button' );
 		asc_assert( false === strpos( wp_json_encode( $page->get_data() ), 'TEST_FAKE_KEY' ), 'expired page leaked the password' );
-		asc_assert( false !== strpos( $page->get_data()['html'], '<html lang=' ), 'R16UX-08: landing page has no lang attribute' );
+		asc_assert( 1 === preg_match( '/<html\b[^>]*\blang="[^"]+"/', $page->get_data()['html'] ), 'R16UX-08: landing page has no lang attribute' );
 		asc_assert_same( 1, asc_it_pack_audit_count( 'connection_pack_downloaded', $uuid ), 'a refused POST wrote a download row' );
 
 		// Expiry: push the transient timeout into the past.

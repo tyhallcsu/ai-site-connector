@@ -121,7 +121,7 @@ class PackLandingR16UxTest extends TestCase {
 	 */
 	public function test_failed_api_post_keeps_the_json_error(): void {
 		WP_Mock::userFunction( 'get_site_transient', array( 'return' => false ) );
-		foreach ( array( null, 'application/json', '*/*' ) as $accept ) {
+		foreach ( array( null, 'application/json', '*/*', 'application/json,text/html;q=0', 'text/html-fake' ) as $accept ) {
 			$res = \AI_Site_Connector_REST_Connection::route_consume_pack_token( $this->post_request( $accept ) );
 			$this->assertInstanceOf( \WP_Error::class, $res );
 			$this->assertSame( 'pack_token_invalid', $res->get_error_code() );

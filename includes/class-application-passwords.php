@@ -203,7 +203,7 @@ class AI_Site_Connector_Application_Passwords {
 	 *
 	 * @param int         $user_id
 	 * @param string      $uuid     UUID of the password to rotate.
-	 * @param string|null $new_name Optional new name; defaults to "old name (rotated <date>)".
+	 * @param string|null $new_name Optional new name; defaults to rotated_name() of the old name.
 	 * @return array|WP_Error Same shape as create_for_user() on success.
 	 */
 	public static function rotate( $user_id, $uuid, $new_name = null ) {
@@ -232,7 +232,7 @@ class AI_Site_Connector_Application_Passwords {
 		}
 
 		$resolved_name = $new_name ? sanitize_text_field( $new_name )
-			: sprintf( '%s (rotated %s)', isset( $existing['name'] ) ? $existing['name'] : 'AI', gmdate( 'Y-m-d' ) );
+			: self::rotated_name( isset( $existing['name'] ) ? (string) $existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) );
 
 		// 1. Capture existing extras before we change anything.
 		$had_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' );
@@ -288,6 +288,36 @@ class AI_Site_Connector_Application_Passwords {
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		$host = $host ? $host : 'site';
 		return sprintf( 'Claude AI Connector - %s - %s', $host, gmdate( 'Y-m-d' ) );
+	}
+
+	/**
+	 * Name for a rotated password: the old name with one "(rotated DATE)"
+	 * suffix. Earlier suffixes, in English or the site language, are
+	 * stripped first so the name does not grow on every rotation (R16UX-04).
+	 *
+	 * @param string $name Current name of the password being rotated.
+	 * @param string $date Rotation date, already in the site timezone.
+	 * @return string
+	 */
+	public static function rotated_name( $name, $date ) {
+		/* translators: %s: date the Application Password was rotated, e.g. 2026-12-17. */
+		$suffix   = __( '(rotated %s)', 'ai-site-connector' );
+		$patterns = array();
+		foreach ( array_unique( array( '(rotated %s)', $suffix ) ) as $format ) {
+			if ( false === strpos( $format, '%s' ) ) {
+				continue;
+			}
+			$parts      = explode( '%s', $format, 2 );
+			$patterns[] = preg_quote( $parts[0], '/' ) . '[^()]*' . preg_quote( $parts[1], '/' );
+		}
+		$base = trim( (string) $name );
+		if ( $patterns ) {
+			$base = trim( (string) preg_replace( '/(?:\\s*(?:' . implode( '|', $patterns ) . '))+$/u', '', $base ) );
+		}
+		if ( '' === $base ) {
+			$base = 'AI';
+		}
+		return $base . ' ' . sprintf( $suffix, $date );
 	}
 
 	/**

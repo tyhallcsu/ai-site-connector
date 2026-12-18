@@ -67,6 +67,10 @@ class AI_Site_Connector_MCP_Server {
 	const JSONRPC_INTERNAL     = -32603;
 	/** MCP "resource not found" error code. */
 	const JSONRPC_RESOURCE_NF  = -32002;
+	/** resources/read refused: 401/403 from the REST route (R17API-03). */
+	const JSONRPC_ACCESS_DENIED = -32001;
+	/** resources/read rate-limited or unavailable (429/503): retry later (R17API-03). */
+	const JSONRPC_RETRY_LATER = -32003;
 
 	/**
 	 * JSON-RPC methods handle_message() answers. The OpenAPI /mcp operation
@@ -902,6 +906,45 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * Short hash of what tools/list and resources/(templates/)list are
+	 * built from, apart from the caller's access (R17API-02): every tool's
+	 * name, title, description, input schema, hints and output kind, the
+	 * REST post type routes core_scope() checks route scopes against, and
+	 * the resource definitions. It moves when an upgrade adds, removes or
+	 * re-schemas a tool, or when a plugin registers a post status or a
+	 * REST post type (the status enums and route lists change), so
+	 * AI_Site_Connector_MCP_List_Changed tells clients to re-list.
+	 *
+	 * @return string
+	 */
+	public static function list_signature() {
+		$tools = array();
+		foreach ( self::tool_definitions() as $name => $def ) {
+			$tools[ $name ] = array(
+				$def['title'],
+				$def['description'],
+				$def['input_schema'],
+				$def['read_only'],
+				$def['destructive'],
+				$def['output'],
+				$def['permission'],
+			);
+		}
+		ksort( $tools );
+		$routes   = self::post_type_routes();
+		$writable = self::writable_post_type_routes();
+		sort( $routes );
+		sort( $writable );
+		$state = array(
+			'tools'     => $tools,
+			'routes'    => $routes,
+			'writable'  => $writable,
+			'resources' => self::resource_definitions(),
+		);
+		return substr( md5( (string) wp_json_encode( $state ) ), 0, 16 );
+	}
+
+	/**
 	 * Every MCP tool, keyed by name (API-09). Tools backed by one of this
 	 * plugin's routes come from AI_Site_Connector_REST_Controller::tools_catalog()
 	 * (entries with an `mcp` key), so names, schemas, permissions and the
@@ -1492,7 +1535,7 @@ class AI_Site_Connector_MCP_Server {
 	/**
 	 * resources/read. Unknown URIs and missing posts are -32002 (resource
 	 * not found); a denied or failed read is a JSON-RPC error carrying the
-	 * REST {status, code, message}.
+	 * REST {status, code, message}, coded by resource_error_code().
 	 *
 	 * @param mixed $id     JSON-RPC id.
 	 * @param array $params Request params.
@@ -1514,7 +1557,7 @@ class AI_Site_Connector_MCP_Server {
 			$data = self::dispatch_checked( 'GET', $route );
 		} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 			$status = isset( $e->payload['status'] ) ? (int) $e->payload['status'] : 500;
-			$code   = 404 === $status ? self::JSONRPC_RESOURCE_NF : ( 400 === $status ? self::JSONRPC_INVALID_PARM : self::JSONRPC_INTERNAL );
+			$code   = self::resource_error_code( $status );
 			self::audit_resource_error( $uri, $e->payload );
 			return new WP_REST_Response( self::jsonrpc_error( $id, $code, (string) $e->payload['message'], array_merge( array( 'uri' => $uri ), $e->payload ) ), 200 );
 		}
@@ -1557,6 +1600,35 @@ class AI_Site_Connector_MCP_Server {
 			),
 			200
 		);
+	}
+
+	/**
+	 * JSON-RPC error code for a resources/read the REST route answered with
+	 * an HTTP error (R17API-03). -32603 (internal error) is kept for server
+	 * failures, so a client that branches on the code does not read a
+	 * refusal as an outage: 401/403 are -32001 (access denied), 429 and 503
+	 * are -32003 (retry later), 404 is -32002 (resource not found) and any
+	 * other 4xx is -32602 (invalid params). error.data keeps the HTTP
+	 * status and the WordPress error code either way.
+	 *
+	 * @param int $status HTTP status of the REST reply.
+	 * @return int
+	 */
+	public static function resource_error_code( $status ) {
+		$status = (int) $status;
+		if ( 401 === $status || 403 === $status ) {
+			return self::JSONRPC_ACCESS_DENIED;
+		}
+		if ( 429 === $status || 503 === $status ) {
+			return self::JSONRPC_RETRY_LATER;
+		}
+		if ( 404 === $status ) {
+			return self::JSONRPC_RESOURCE_NF;
+		}
+		if ( $status >= 400 && $status < 500 ) {
+			return self::JSONRPC_INVALID_PARM;
+		}
+		return self::JSONRPC_INTERNAL;
 	}
 
 	/**

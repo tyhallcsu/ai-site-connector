@@ -7,7 +7,9 @@
  * the caller. Clients cache that list, so after an administrator changes
  * tool permissions, read-only mode, the caller's role or the password's
  * route scopes, expiry, IP allowlist or site allowlist, or activates ACF or WooCommerce, they keep offering
- * tools that are now refused, or hide ones that were just enabled.
+ * tools that are now refused, or hide ones that were just enabled. The
+ * same holds after a plugin upgrade that changes the tools, or a plugin
+ * that registers a post status or REST post type (R17API-02).
  *
  * The endpoint has no standing server-to-client stream (GET answers 405),
  * so the notification rides on the next request instead: Streamable HTTP
@@ -62,11 +64,23 @@ class AI_Site_Connector_MCP_List_Changed {
 	 * route scopes, expiry, IP allowlist and site allowlist of the
 	 * Application Password in use, and whether ACF and WooCommerce are
 	 * active (their tools appear and disappear with them) (R5API-04,
-	 * R5SEC-19).
+	 * R5SEC-19). Also the plugin version and a hash of the tool and
+	 * resource definitions, post statuses and REST post type routes, so an
+	 * upgrade that adds, removes or re-schemas a tool, or a plugin that
+	 * registers a status or post type, notifies too (R17API-02).
 	 *
 	 * @return string
 	 */
 	public static function fingerprint() {
+		return substr( md5( (string) wp_json_encode( self::state() ) ), 0, 16 );
+	}
+
+	/**
+	 * What fingerprint() hashes, see there.
+	 *
+	 * @return array
+	 */
+	public static function state() {
 		$caps = array();
 		if ( function_exists( 'get_userdata' ) ) {
 			$user = get_userdata( (int) get_current_user_id() );
@@ -86,9 +100,29 @@ class AI_Site_Connector_MCP_List_Changed {
 				'acf'         => AI_Site_Connector_Integrations::acf_active(),
 				'woocommerce' => AI_Site_Connector_Integrations::woocommerce_active(),
 			) : array(),
+			'version'      => defined( 'AI_SITE_CONNECTOR_VERSION' ) ? (string) AI_SITE_CONNECTOR_VERSION : '',
+			'definitions'  => self::definitions_signature(),
 		);
 		ksort( $state['permissions'] );
-		return substr( md5( (string) wp_json_encode( $state ) ), 0, 16 );
+		return $state;
+	}
+
+	/**
+	 * Hash of the tool and resource definitions (R17API-02), or '' when the
+	 * MCP server is not loaded. A failure to build them must not break the
+	 * request being observed: tools/list reports that failure itself.
+	 *
+	 * @return string
+	 */
+	private static function definitions_signature() {
+		if ( ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
+			return '';
+		}
+		try {
+			return AI_Site_Connector_MCP_Server::list_signature();
+		} catch ( Throwable $e ) {
+			return '';
+		}
 	}
 
 	/**

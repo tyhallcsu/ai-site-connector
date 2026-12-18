@@ -76,9 +76,21 @@ class AI_Site_Connector_REST_Connection {
 		$data    = array(
 			'status' => $pending ? 'ready' : 'expired',
 			'method' => 'POST',
-			'html'   => AI_Site_Connector_Connection_Pack_Token::landing_html( $token, $pending ),
 		);
-		$response = new WP_REST_Response( $data, $pending ? 200 : 410 );
+		return self::landing_response( $token, $pending, $data );
+	}
+
+	/**
+	 * Build a landing-page response (HTML, marked with LANDING_HEADER).
+	 *
+	 * @param string $token   Plain token (only used to build the form action).
+	 * @param bool   $pending Whether the token still holds a pack.
+	 * @param array  $data    Extra response data (never the pack).
+	 * @return WP_REST_Response
+	 */
+	private static function landing_response( $token, $pending, array $data ) {
+		$data['html'] = AI_Site_Connector_Connection_Pack_Token::landing_html( $token, $pending );
+		$response     = new WP_REST_Response( $data, $pending ? 200 : 410 );
 		$response->header( AI_Site_Connector_Connection_Pack_Token::LANDING_HEADER, '1' );
 		$response->header( 'Content-Type', 'text/html; charset=utf-8' );
 		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
@@ -120,6 +132,23 @@ class AI_Site_Connector_REST_Connection {
 		$token = (string) $request->get_param( 'token' );
 		$pack  = AI_Site_Connector_Connection_Pack_Token::consume( $token );
 		if ( is_wp_error( $pack ) ) {
+			// A browser (the landing page's Download button, clicked again
+			// or after the TTL) gets the friendly expired page instead of
+			// raw REST JSON (R16UX-02). Scripts that do not ask for HTML
+			// keep the JSON error. The expired page never holds the pack.
+			if ( self::wants_html( $request ) ) {
+				$status = $pack->get_error_data();
+				return self::landing_response(
+					$token,
+					false,
+					array(
+						'status'  => 'expired',
+						'code'    => $pack->get_error_code(),
+						'message' => $pack->get_error_message(),
+						'data'    => is_array( $status ) ? $status : array( 'status' => 410 ),
+					)
+				);
+			}
 			return $pack;
 		}
 		// Force download — this is JSON containing a plaintext password.
@@ -128,6 +157,18 @@ class AI_Site_Connector_REST_Connection {
 		$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
 		$response->header( 'Pragma', 'no-cache' );
 		return $response;
+	}
+
+	/**
+	 * Whether the client asked for an HTML page (a browser form POST sends
+	 * Accept: text/html; curl and API clients send JSON or wildcard).
+	 *
+	 * @param WP_REST_Request $request
+	 * @return bool
+	 */
+	private static function wants_html( WP_REST_Request $request ) {
+		$accept = (string) $request->get_header( 'accept' );
+		return false !== stripos( $accept, 'text/html' );
 	}
 
 	public static function route_rotate_password( WP_REST_Request $request ) {

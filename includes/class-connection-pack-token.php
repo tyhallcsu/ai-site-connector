@@ -163,7 +163,8 @@ class AI_Site_Connector_Connection_Pack_Token {
 		} else {
 			$body = '<p>' . esc_html__( 'This download link has expired or already been used. Ask the site administrator for a new one.', 'ai-site-connector' ) . '</p>';
 		}
-		return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">'
+		// get_language_attributes() escapes each value; it adds dir="rtl" on RTL locales (R16UX-08).
+		return '<!DOCTYPE html><html ' . get_language_attributes( 'html' ) . '><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">'
 			. '<meta name="viewport" content="width=device-width, initial-scale=1">'
 			. '<title>' . esc_html( $title ) . '</title>'
 			. '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5}button{font-size:1rem;padding:.6rem 1.2rem;cursor:pointer}</style>'

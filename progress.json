@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 16 running (8 fix lanes, 16 items)",
-  "updated": "2026-12-17 22:32 MST",
-  "state": "Round 16 running: audit of v0.27.0 done (4 read-only lanes, 16 findings, no P1; 4 P2 and 12 P3, all added as starred round 16 items). 8 opus fix lanes running (asc16-sec, asc16-mcp, asc16-cli, asc16-auditui, asc16-pack, asc16-creds, asc16-admin, asc16-qa), each with a Codex review before its PR. R16API-03 and R16QA-01 are the same defect found twice. R16-REL (v0.28.0) queued. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 16 done and v0.28.0 released",
+  "updated": "2026-12-18 01:12 MST",
+  "state": "Round 16 done, v0.28.0 released (#369, tag v0.28.0 on 76d7bab). All 16 starred round 16 items merged (#361-#368), main CI green after each. Round 17 audit of v0.28.0 running. R15-03 (review-gate pipeline bug, external tool), DX-01 and R17-01 (release ZIP near the 640 KiB budget) stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -609,57 +609,71 @@
       "id": "asc16-sec",
       "what": "Round 16: R16SEC-01. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #368 merged"
     },
     {
       "id": "asc16-mcp",
       "what": "Round 16: R16API-01, R16API-02, R16API-04. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #367 merged"
     },
     {
       "id": "asc16-cli",
       "what": "Round 16: R16API-03, R16QA-01. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #366 merged"
     },
     {
       "id": "asc16-auditui",
       "what": "Round 16: R16UX-01, R16UX-06. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #361 merged"
     },
     {
       "id": "asc16-pack",
       "what": "Round 16: R16UX-02, R16UX-08. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #363 merged"
     },
     {
       "id": "asc16-creds",
       "what": "Round 16: R16UX-03, R16UX-04. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #364 merged"
     },
     {
       "id": "asc16-admin",
       "what": "Round 16: R16UX-05, R16UX-07. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #362 merged"
     },
     {
       "id": "asc16-qa",
       "what": "Round 16: R16UX-09, R16QA-02. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #365 merged"
+    },
+    {
+      "id": "asc16-creds-fix",
+      "what": "Round 16: fix lane for PR #364 (second same-day rotation failed on WP 5.7-6.7). Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "fixed in PR #364"
+    },
+    {
+      "id": "asc16-mcp-fix",
+      "what": "Round 16: fix lane for PR #367 (catalog/tools-list schema drift exposed by CI). Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "fixed in PR #367"
     }
   ],
   "questions": [
@@ -7300,7 +7314,7 @@
       "evidence": "Expiry, route scopes and IP allowlist are enforced only in AI_Site_Connector_Permissions::check_app_password_extras() (includes/class-permissions.php:775-867). That runs from rest_pre_dispatch (includes/class-rest-controller.php:112,142) and wp_authenticate_application_password_errors (class-permissions.php:883-905), and both hooks exist only on sites where the plugin is loaded. On sites without it, the only check is the must-use guard mu-plugin/site-guard.php:29-50, which enforces blog_ids alone and ignores expires_at, scopes and ip_allowlist, although it already reads that same extras meta (line 37). The hash wrapping that fails closed (includes/class-app-password-meta.php:180-221) is also keyed only on the site allowlist (needs_wrap()). Deactivation unschedules the expiry sweep that revokes expired passwords (includes/class-plugin.php:315-316), and uninstall deliberately keeps scopes, IP allowlist and expiry 'because they restrict the preserved passwords' (uninstall.php:224-228), but nothing enforces them any more. Result: a password minted with a 1-day expiry and a GET-only /ai-site-connector/v1/* scope keeps the user's full REST and XML-RPC power indefinitely on (a) every network site where the plugin isn't active and (b) every site once the plugin is deactivated or deleted. docs/SECURITY_MODEL.md:40,50 describe this limit, but no backlog item tracks closing it, and the only guard test (tests/phpunit/test-app-password-site-allowlist.php) covers blog_ids only.",
       "why": "A leaked or time-boxed AI credential, which the operator believes is expired, IP-pinned or read-only, still works with the user's full capabilities on sibling sites, or on the whole site after the plugin is deactivated.",
       "fix": "Make the site guard enforce expires_at (refuse once past) and ip_allowlist (REMOTE_ADDR in CIDR), and refuse any password with non-empty scopes when the connector isn't loaded (it can't match REST routes there); install the guard on single-site too (or on deactivation), then add guard tests for expiry, IP and scopes.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 127,
       "star": true,
@@ -7317,7 +7331,7 @@
       "evidence": "includes/class-mcp-server.php:2231-2238 rejects an unknown key only when the schema says additionalProperties:false. None of the core proxy schemas set it: wp_list_posts (1033), wp_get_post, wp_create_post, wp_update_post (1099-1126), wp_list_pages. Only the read tools set it. Catalog-derived schemas (class-rest-controller.php e.g. update_content at 926-935, create_redirect at 1228-1242, and every entry in class-extension-tools.php) lack it too. Catalog dispatch then keeps only declared keys: class-mcp-server.php:2004-2005 self::pick($args, $props). update_post_body (2096-2135) reads only title/content/status/date.",
       "why": "An agent that sends wp_update_post {excerpt, slug, categories} or wp_list_posts {parent, exclude} gets a success with nothing applied or nothing filtered. A typo such as 'expected_modified' on wp_update_content or wp_edit_block silently turns off the optimistic-concurrency guard.",
       "fix": "Set additionalProperties:false on the core_tools() schemas, and add it in tool_definitions() for catalog-derived MCP schemas that have properties, so unknown keys come back as an asc_invalid_arguments isError.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 128,
       "star": true,
@@ -7334,7 +7348,7 @@
       "evidence": "includes/class-mcp-server.php:2256-2260 accepts an integer as an integral float or a digit string (the validate_arguments docblock says so). The enum check at 2314 then runs in_array($value, $schema['enum'], true) on the raw value. wp_create_redirect.status_code is type integer with enum AI_Site_Connector_Redirects::CODES = array(301,302,307,308) (class-rest-controller.php:1233-1236, class-redirects.php:36), so \"302\" or 302.0 fails with 'must be one of: 301, 302, 307, 308'. The REST route accepts the same value.",
       "why": "MCP refuses valid input that REST accepts, and the error lists the very value that was sent, so the agent sees a contradiction.",
       "fix": "For integer schemas run the enum check on the coerced (int) value (and for boolean schemas on the coerced bool).",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 129,
       "star": true,
@@ -7351,7 +7365,7 @@
       "evidence": "R15API-02 added flag_true() (includes/cli/trait-cli-tool-commands.php:707-724) for --apply only. These still use empty(): class-wp-cli.php:1768 trash-content `empty($assoc['restore']) ? 'trash' : 'restore'`, so `--restore=false --apply` restores instead of trashing. :1926 stuck-snapshots `! empty($assoc['discard-all'])`, so `--discard-all=false --yes` discards every stuck snapshot. :1835 `--case-insensitive=false` matches case-insensitively. Also :331 --dry-run, :1543/:1840 and trait :73/:149 --text-diff. Duplicate: the same defect was found by the QA audit as R16QA-01 (same lane, fix once).",
       "why": "A flag explicitly set to false does the opposite. In one case it deletes recovery records, so those updates can never be rolled back.",
       "fix": "Route every boolean CLI flag through flag_true() (move it somewhere class-wp-cli.php can call it) and extend the R15API-02 test to cover restore, discard-all, case-insensitive, dry-run and text-diff.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 130,
       "star": true,
@@ -7368,7 +7382,7 @@
       "evidence": "includes/class-mcp-server.php:1421-1436 resources_list() and 1442-1456 resource_templates_list() include an entry only if resource_allowed(), which calls tool_access() (1335-1346; checks permissions, read-only mode, scopes and wp_cap). initialize declares resources {subscribe:false, listChanged:false} (663-665). AI_Site_Connector_MCP_List_Changed only ever sends notifications/tools/list_changed (class-mcp-list-changed.php:149-152).",
       "why": "After an admin turns export_manifest on or off, or edits a password's scopes, clients keep a stale resource list: they go on offering wp://site/manifest that is now refused, or never find one that was just enabled. tools/list for the same change is flagged and notified.",
       "fix": "Declare resources.listChanged:true and queue notifications/resources/list_changed from the same fingerprint check (record it on resources/list too), or stop filtering resources/list and let resources/read refuse.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 131,
       "star": true,
@@ -7385,7 +7399,7 @@
       "evidence": "includes/class-audit-webhook.php:1251 validates the posted secret and :1259-1263 redirects on a WP_Error before anything is saved. The URL guard at :1268-1281 also redirects before update_option. So a short or invalid secret, or a rejected URL, drops every other change in the form (URL, format, events, V2-only), and the form at includes/admin/class-admin-audit.php:393-478 re-renders with the old saved values. The flash text (class-audit-webhook.php:243/250: 'Webhook secret not saved\u2026') suggests that only the secret failed. A secret made with 'Generate secret' (assets/admin.js:219-230), which the admin has already copied to the receiver as the help text tells them, is lost too. The wizard and Generate forms keep input through Admin_Form_State (R5UX-11); this form does not.",
       "why": "Admins believe their URL and event changes were saved when nothing was, and a generated secret already given to the receiver no longer matches the site.",
       "fix": "Keep the non-secret input through AI_Site_Connector_Admin_Form_State on both refusal paths, refill it in render_audit_webhook_card, and say 'Webhook settings not saved' in the message.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 132,
       "star": true,
@@ -7402,7 +7416,7 @@
       "evidence": "includes/class-connection-pack-token.php:160-162: the landing page's Download button is a plain form POST to the same REST URL. includes/rest/class-rest-connection.php:119-124 returns the WP_Error from consume() as-is, so a second click (the page still says it can be downloaded once and keeps the button after the attachment downloads), or a click after the TTL, takes the browser to {\"code\":\"pack_token_invalid\",\u2026,\"data\":{\"status\":410}}. Only the GET path is served as HTML (serve_pack_landing_html, :103-114).",
       "why": "The teammate receiving the link, often non-technical, sees a raw JSON error instead of the friendly 'expired or already used' page.",
       "fix": "On a failed POST, return the landing HTML for the expired state (LANDING_HEADER, text/html, 410) instead of the bare WP_Error.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 133,
       "star": true,
@@ -7419,7 +7433,7 @@
       "evidence": "includes/admin/class-admin-app-passwords.php:898-899 works out $generate_off and disables only the Generate button (:974). Each credential row's Rotate form (:1093-1099) is always enabled. Rotation calls create_for_user() (includes/class-application-passwords.php:242), which refuses plain HTTP without the opt-in (:113-115). The admin confirms the rotate dialog and then gets an error flash.",
       "why": "A control the page already knows cannot work stays offered, and it asks for confirmation before failing.",
       "fix": "Pass the $https_blocked state into the existing-passwords table and disable Rotate, with the same explanation, when minting is blocked.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 134,
       "star": true,
@@ -7436,7 +7450,7 @@
       "evidence": "includes/class-application-passwords.php:234-235 builds the new name as sprintf('%s (rotated %s)', existing name, gmdate('Y-m-d')), and existing name already carries earlier suffixes. After three rotations it reads 'Claude (rotated 2026-10-01) (rotated 2026-11-01) (rotated 2026-12-01)', and this name shows in the Credentials table (class-admin-app-passwords.php:1000), the Rotate/Revoke labels, the access-preview select and core's profile screen. The suffix is English and the date is UTC.",
       "why": "Names become long and hard to tell apart in every list where admins pick a credential.",
       "fix": "Strip an existing ' (rotated \u2026)' suffix before appending, and make the suffix a translatable string with the date in the site timezone.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 135,
       "star": true,
@@ -7453,7 +7467,7 @@
       "evidence": "includes/class-admin-page.php:112-120 registers one page title 'AI Site Connector', and render_page (:551-555) picks among 10-11 tabs, each a full page load. No admin_title filter exists anywhere in includes/ (rg 'admin_title' finds nothing). Every tab, including after admin-post redirects, gets the same browser or screen-reader title.",
       "why": "WCAG 2.4.2: screen-reader and multi-tab users can't tell which section loaded (for example after a redirect to Credentials or Audit).",
       "fix": "Hook admin_title on this screen and prefix the resolved tab label, e.g. 'Audit Log \u2039 AI Site Connector \u2039 Site'.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 136,
       "star": true,
@@ -7470,7 +7484,7 @@
       "evidence": "includes/admin/class-admin-audit.php:687 takes paged from the query with only max(1, \u2026) and never clamps it to $total_pages (:696). A stale bookmark, or a link after Prune or retention removed rows, shows the empty-state row 'No events match the current filter.' (:790-791). The pager reads e.g. 'Showing 0 of 120 rows. Page 9 of 3.' (:826-835), and \u00ab Previous goes to page 8, which is also empty (:851-854).",
       "why": "The admin is told the filter matches nothing when it matches rows, and the pager doesn't lead back to them.",
       "fix": "Clamp paged to max(1, total_pages) before the query, or show a 'past the last page' message with a link to the last page.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 137,
       "star": true,
@@ -7487,7 +7501,7 @@
       "evidence": "Copy buttons work only through assets/admin.js:165-188, but they are rendered visible: includes/class-admin-page.php:761 (Copy download URL), :841-845 (Copy <format> in the connection pack), includes/admin/class-admin-connection.php:366 (Copy prompt), includes/admin/class-admin-diagnostics.php:43 (Copy JSON). R15UX-04 hid the Try it controls with data-asc-js-only, and the Generate secret button is rendered hidden (class-admin-audit.php:406), but copy buttons were left out.",
       "why": "With scripts blocked, a 'Copy' button next to a one-time password does nothing and gives no feedback.",
       "fix": "Render copy buttons with data-asc-js-only hidden (admin.js already reveals those) and keep the <pre> selectable as the no-JS path.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 138,
       "star": true,
@@ -7504,7 +7518,7 @@
       "evidence": "includes/class-connection-pack-token.php:166 outputs '<!DOCTYPE html><html><head>\u2026' with no lang or dir attribute, while :157-164 put translated strings on the page.",
       "why": "WCAG 3.1.1: screen readers use the wrong voice or pronunciation for localized pages, and RTL locales render left-to-right.",
       "fix": "Output '<html ' . get_language_attributes() . '>' (escaped) in landing_html().",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 139,
       "star": true,
@@ -7521,7 +7535,7 @@
       "evidence": "tests/js has only admin-perm-bulk.test.mjs and admin-try-it.test.mjs. Three admin.js paths have no tests: randomSecret() rejection sampling and the reveal of the field (assets/admin.js:197-230), which makes the webhook HMAC secret; the data-asc-confirm submit gate that guards Revoke, Rotate, Rollback, Prune and Reset (:237-244); and syncAdminWarning's required toggle and value clearing for the Administrator phrase (:26-44). The PHP tests that mention these attributes check only the markup.",
       "why": "A regression in the secret's alphabet or length, or a confirm gate that stops cancelling, would ship unnoticed.",
       "fix": "Add node:test cases in tests/js for the secret's length, alphabet and rejection of bytes \u2265248; for confirm-cancel preventing submit; and for the role change toggling required and clearing the phrase.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 140,
       "star": true,
@@ -7538,7 +7552,7 @@
       "evidence": "R15API-02 added flag_true() (includes/cli/trait-cli-tool-commands.php:707-725) but used it only for --apply. Other boolean flags still use empty()/!empty(), so the string 'false' counts as on. (1) includes/class-wp-cli.php:1926: `if ( ! empty( $assoc['discard-all'] ) )` makes `wp ai-connector stuck-snapshots --discard-all=false --yes` discard every stuck recovery snapshot (:1940 confirm is skipped by --yes), and those updates can then no longer be rolled back. (2) :1768: `empty( $assoc['restore'] ) ? 'trash' : 'restore'` makes `trash-content 42 --restore=false --apply` restore the post instead of trashing it. (3) :1835: `'case_sensitive' => empty( $assoc['case-insensitive'] )` makes `search-replace --case-insensitive=false` match case-insensitively. (4) :331 `--dry-run=false` on refresh-mcp-preset still runs dry. (5) :1543, :1840, trait :73, :149 `--text-diff` and trait :323 `--raw` have the same pattern. No PHPUnit or integration test calls stuck_snapshots or any of these flags with a value. Duplicate: the same defect was found by the API audit as R16API-03 (same lane, fix once).",
       "why": "A script that passes --flag=$VAR with VAR=false (the case R15API-02 set out to fix) still does the opposite of what it asked, and one case permanently discards rollback snapshots.",
       "fix": "Route every boolean --flag through self::flag_true() (discard-all, restore, case-insensitive, dry-run, text-diff, raw, hide_empty) and add unit cases for =false/=no on stuck-snapshots, trash-content and search-replace.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 141,
       "star": true,
@@ -7555,12 +7569,25 @@
       "evidence": "tests/runtime-smoke.sh:150 sets WP_DEBUG true, and :294 sends all php -S output to /tmp/asc-runtime-server.log. That log is only printed by on_error() (:67-74) after some other check has already failed. It is never searched for 'PHP Deprecated' or 'PHP Warning'. 11 of the 18 curl checks are status-only (`-o /dev/null -w '%{http_code}'`), so a deprecation on a real HTTP path does not fail them. Real HTTP paths here means Basic-auth Application Password requests and the MCP HTTP transport, which the in-process integration suite only simulates. The R15QA-02 handler (tests/integration/bootstrap.php:273-307) covers only `wp eval-file` cases. tests/admin-snapshot.sh:56-57 also runs the render with error_reporting=24575 (E_ALL & ~E_DEPRECATED). This runs on the PHP 8.4 and 8.5 runtime rows and the 7.x/8.5 compat rows (ci.yml:562-568, 813-816).",
       "why": "Deprecations or warnings raised only on HTTP-served paths on PHP 8.4/8.5 still pass CI green. That is the gap R15QA-01/02 meant to close.",
       "fix": "At the end of runtime-smoke.sh, fail if asc-runtime-server.log has a 'PHP (Deprecated|Warning)' line whose file is under the plugin directory.",
-      "status": "running",
+      "status": "merged",
       "round": 16,
       "rank": 142,
       "star": true,
       "star_round": 16,
       "lane": "asc16-qa"
+    },
+    {
+      "id": "R17-01",
+      "title": "Release ZIP is within 3% of the 640 KiB budget (635,570 of 655,360 bytes)",
+      "category": "dx",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "PR #369 body",
+      "why": "",
+      "status": "proposed",
+      "round": null,
+      "star": false
     }
   ],
   "done": [
@@ -10299,170 +10326,205 @@
       "area": "Security",
       "lane": "asc16-sec",
       "title": "Expired/scoped/IP-limited passwords work unrestricted where the connector isn't running",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 368,
+      "sha": "14f9aa9"
     },
     {
       "id": "R16API-01",
       "area": "MCP / API",
       "lane": "asc16-mcp",
       "title": "MCP tools/call silently drops unknown arguments: wp_update_post 'excerpt' or a mistyped guard key",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 367,
+      "sha": "ab7436d"
     },
     {
       "id": "R16API-02",
       "area": "MCP / API",
       "lane": "asc16-mcp",
       "title": "Integer enums reject digit strings the validator says it accepts (status_code \"302\")",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 367,
+      "sha": "ab7436d"
     },
     {
       "id": "R16API-03",
       "area": "MCP / API",
       "lane": "asc16-cli",
       "title": "R15API-02 incomplete: --restore=false and --discard-all=false still read as on",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 366,
+      "sha": "d0fed23"
     },
     {
       "id": "R16API-04",
       "area": "MCP / API",
       "lane": "asc16-mcp",
       "title": "resources/list is filtered by caller access but resources.listChanged is false",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 367,
+      "sha": "ab7436d"
     },
     {
       "id": "R16UX-01",
       "area": "Admin UI",
       "lane": "asc16-auditui",
       "title": "Webhook form discards URL/format/events on a refused save; error says only the secret failed",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 361,
+      "sha": "86980ed"
     },
     {
       "id": "R16UX-02",
       "area": "Admin UI",
       "lane": "asc16-pack",
       "title": "One-time pack link page shows raw REST JSON after the download or on expiry",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 363,
+      "sha": "44885b2"
     },
     {
       "id": "R16UX-03",
       "area": "Admin UI",
       "lane": "asc16-creds",
       "title": "R15UX-01 incomplete: Rotate stays enabled on plain HTTP and always fails",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 364,
+      "sha": "4711057"
     },
     {
       "id": "R16UX-04",
       "area": "Admin UI",
       "lane": "asc16-creds",
       "title": "Rotated password name grows by ' (rotated DATE)' on every rotation, untranslated",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 364,
+      "sha": "4711057"
     },
     {
       "id": "R16UX-05",
       "area": "Admin UI",
       "lane": "asc16-admin",
       "title": "Every tab has the same document <title>, so the loaded tab is never named",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 362,
+      "sha": "ca6fbf9"
     },
     {
       "id": "R16UX-06",
       "area": "Admin UI",
       "lane": "asc16-auditui",
       "title": "Audit log page past the end says 'No events match the current filter' although rows exist",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 361,
+      "sha": "86980ed"
     },
     {
       "id": "R16UX-07",
       "area": "Admin UI",
       "lane": "asc16-admin",
       "title": "Copy buttons render without JavaScript and do nothing (sibling of R15UX-04)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 362,
+      "sha": "ca6fbf9"
     },
     {
       "id": "R16UX-08",
       "area": "Admin UI",
       "lane": "asc16-pack",
       "title": "One-time pack landing page has no lang/dir on <html>",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 363,
+      "sha": "44885b2"
     },
     {
       "id": "R16UX-09",
       "area": "Admin UI",
       "lane": "asc16-qa",
       "title": "No JS tests for Generate secret, destructive-form confirm gate or Administrator-row toggle",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 365,
+      "sha": "8c686c0"
     },
     {
       "id": "R16QA-01",
       "area": "CI / QA",
       "lane": "asc16-cli",
       "title": "R15API-02 fix incomplete: --discard-all=false, --restore=false, etc. still read as on",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 366,
+      "sha": "d0fed23"
     },
     {
       "id": "R16QA-02",
       "area": "CI / QA",
       "lane": "asc16-qa",
       "title": "Runtime smoke never fails on PHP deprecations/warnings logged by the php -S server",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 16,
-      "star_round": 16
+      "star_round": 16,
+      "pr": 365,
+      "sha": "8c686c0"
     },
     {
       "id": "R16-REL",
       "area": "Release",
       "lane": "",
       "title": "Release v0.28.0",
-      "status": "queued",
+      "status": "merged",
       "star": true,
-      "round": 16
+      "round": 16,
+      "pr": 369,
+      "sha": "76d7bab",
+      "note": "tag v0.28.0 on 76d7bab; ZIPs + sha256 + attestations verified"
     }
   ],
-  "version": "0.27.0"
+  "version": "0.28.0"
 }

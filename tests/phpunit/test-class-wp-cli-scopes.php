@@ -46,7 +46,7 @@ class CliScopesTest extends TestCase {
 		WP_Mock::userFunction( 'rest_url' )->andReturn( 'https://example.com/wp-json/' );
 		// A scoped password installs the site guard (R16SEC-01); no must-use
 		// directory here, so the stored guard state stays 'not installed'.
-		WP_Mock::userFunction( 'get_site_option' )->andReturn( 0 );
+		WP_Mock::userFunction( 'get_site_option' )->andReturn( \AI_Site_Connector_App_Password_Meta::site_guard_state( false ) );
 		WP_Mock::userFunction( 'trailingslashit' )->andReturnUsing(
 			static function ( $s ) {
 				return rtrim( $s, '/' ) . '/';

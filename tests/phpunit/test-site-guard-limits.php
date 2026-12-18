@@ -132,6 +132,21 @@ class SiteGuardLimitsTest extends TestCase {
 	}
 
 	/**
+	 * Behind a declared trusted proxy the guard cannot tell the client IP
+	 * from REMOTE_ADDR, so an IP-limited password is refused even when the
+	 * proxy's own address is in the allowlist.
+	 */
+	public function test_forwarded_request_behind_trusted_proxy_fails_closed(): void {
+		define( 'WP_TRUSTED_PROXIES', '203.0.113.9' );
+		$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.20';
+		try {
+			$this->assertSame( array( 'rest_forbidden_ip' ), $this->run_guard( array( 'ip_allowlist' => array( '203.0.113.0/24' ) ) ) );
+		} finally {
+			unset( $_SERVER['HTTP_X_FORWARDED_FOR'] );
+		}
+	}
+
+	/**
 	 * @dataProvider provide_hook_cases
 	 */
 	public function test_hook_enforces_limits_where_the_connector_is_not_loaded( $entry, bool $multisite, array $expected ): void {

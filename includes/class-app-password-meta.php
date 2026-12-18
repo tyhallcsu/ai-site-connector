@@ -67,8 +67,14 @@ class AI_Site_Connector_App_Password_Meta {
 	private static $site_guard_active = null;
 	/** Must-use plugin file name of the site guard (D3). */
 	const SITE_GUARD_FILE = 'ai-site-connector-site-guard.php';
-	/** Network option: last seen site guard state (1 installed, 0 not). */
+	/** Network option: last seen site guard state, see site_guard_state(). */
 	const SITE_GUARD_OPTION = 'ai_site_connector_site_guard';
+	/**
+	 * Version of the rules deciding which hashes are wrapped. Bumping it
+	 * re-syncs the wrapping once on upgrade, even when the guard state is
+	 * unchanged (2: expiry, scopes and IP allowlist, R16SEC-01).
+	 */
+	const WRAP_RULES_VERSION = 2;
 
 	/* ---------------------------------------------------------------------
 	 * Public API.
@@ -304,13 +310,26 @@ class AI_Site_Connector_App_Password_Meta {
 			self::$site_guard_active = null;
 		}
 		$active = self::site_guard_active();
-		// Re-sync the wrapping only when the guard state changes.
-		if ( (int) get_site_option( self::SITE_GUARD_OPTION, -1 ) !== (int) $active ) {
-			update_site_option( self::SITE_GUARD_OPTION, (int) $active );
+		// Re-sync the wrapping only when the guard state or the wrap rules
+		// change (an upgrade stored a bare 0 or 1 before rules version 2).
+		$state = self::site_guard_state( $active );
+		if ( (string) get_site_option( self::SITE_GUARD_OPTION, '' ) !== $state ) {
+			update_site_option( self::SITE_GUARD_OPTION, $state );
 			self::$wrap_needed = null;
 			self::schedule_resync_all();
 		}
 		return $active;
+	}
+
+	/**
+	 * Stored site guard state: wrap rules version and whether the guard is
+	 * installed, e.g. '2:1'.
+	 *
+	 * @param bool $active Whether the guard is installed.
+	 * @return string
+	 */
+	public static function site_guard_state( $active ) {
+		return self::WRAP_RULES_VERSION . ':' . ( $active ? 1 : 0 );
 	}
 
 	/**

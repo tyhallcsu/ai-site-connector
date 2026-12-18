@@ -211,7 +211,7 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 			array(
 				'return' => static function ( $key ) use ( $active ) {
 					// No must-use directory here: the guard state stays 'not installed'.
-					return 'active_sitewide_plugins' === $key ? $active : 0;
+					return 'active_sitewide_plugins' === $key ? $active : \AI_Site_Connector_App_Password_Meta::site_guard_state( false );
 				},
 			)
 		);
@@ -253,6 +253,43 @@ class AppPasswordSiteAllowlistTest extends TestCase {
 			'network, expiring, per-site, no guard'             => array( $expiry, true, array(), false, true ),
 			'network, scoped, network-active'                   => array( $scoped, true, array( $base => 1 ), false, false ),
 			'network, unrestricted, no guard'                   => array( $open, true, array(), false, false ),
+		);
+	}
+
+	/**
+	 * R16SEC-01: an upgrade re-syncs the wrapping once even when the guard
+	 * state is unchanged (a network whose must-use directory was already
+	 * unwritable stored a bare 0), so existing expiring, scoped and
+	 * IP-limited passwords are wrapped too. A current state does nothing.
+	 *
+	 * @dataProvider provide_stored_guard_states
+	 */
+	public function test_guard_state_from_older_rules_triggers_one_resync( $stored, bool $resync ): void {
+		WP_Mock::userFunction( 'get_site_option', array( 'return' => $stored ) );
+		$updated = null;
+		WP_Mock::userFunction(
+			'update_site_option',
+			array(
+				'return' => static function ( $key, $value ) use ( &$updated ) {
+					$updated = $value;
+					return true;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'has_action', array( 'return' => false ) );
+		if ( $resync ) {
+			WP_Mock::expectActionAdded( 'shutdown', array( \AI_Site_Connector_App_Password_Meta::class, 'resync_all' ) );
+		}
+		$this->assertFalse( \AI_Site_Connector_App_Password_Meta::ensure_site_guard() );
+		$this->assertSame( $resync ? '2:0' : null, $updated );
+	}
+
+	public function provide_stored_guard_states(): array {
+		return array(
+			'never stored'         => array( '', true ),
+			'rules v1, no guard'   => array( 0, true ),
+			'rules v1, guard'      => array( 1, true ),
+			'current, no guard'    => array( '2:0', false ),
 		);
 	}
 

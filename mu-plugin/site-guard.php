@@ -152,10 +152,15 @@ if ( ! function_exists( 'ai_site_connector_site_guard_check' ) ) {
 		if ( ! is_array( $extras ) || ! isset( $extras[ $uuid ] ) ) {
 			return;
 		}
-		// REMOTE_ADDR only: proxy headers are not trusted here, so behind a
-		// reverse proxy an IP-limited password is refused (fail closed)
-		// unless the host maps the real client IP with the filter below.
+		// REMOTE_ADDR only: proxy headers are not parsed here. Where the site
+		// declares trusted proxies and the request was forwarded, the
+		// REMOTE_ADDR is the proxy's, not the client's, so no IP is known
+		// and an IP-limited password is refused (fail closed) unless the
+		// host maps the real client IP with the filter below.
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( defined( 'WP_TRUSTED_PROXIES' ) && WP_TRUSTED_PROXIES && ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+			$ip = '';
+		}
 		/** This filter is documented in includes/class-permissions.php */
 		$ip   = (string) apply_filters( 'ai_site_connector_request_ip', $ip );
 		$code = ai_site_connector_site_guard_refusal( $extras[ $uuid ], (int) get_current_blog_id(), is_multisite(), $ip, time() );

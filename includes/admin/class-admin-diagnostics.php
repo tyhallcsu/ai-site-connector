@@ -40,7 +40,7 @@ class AI_Site_Connector_Admin_Diagnostics {
 			<details>
 				<summary><?php esc_html_e( 'Preview JSON', 'ai-site-connector' ); ?></summary>
 				<pre class="asc-codeblock" data-copy tabindex="0" role="group" aria-labelledby="asc-site-report-heading"><?php echo esc_html( (string) wp_json_encode( $report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
-				<button type="button" class="button" data-asc-copy="prev"><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button><?php AI_Site_Connector_Admin_Page::render_copy_status(); ?>
+				<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden><?php esc_html_e( 'Copy JSON', 'ai-site-connector' ); ?></button><?php AI_Site_Connector_Admin_Page::render_copy_status(); ?>
 			</details>
 		</div>
 		<?php

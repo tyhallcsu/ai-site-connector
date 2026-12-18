@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-18T05:33:40+00:00\n"
+"POT-Creation-Date: 2026-12-18T05:32:54+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -559,9 +559,6 @@ msgid "Set in wp-config.php"
 msgstr ""
 
 msgid "Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database."
-msgstr ""
-
-msgid "The secret you entered was not saved. Enter it again, or generate a new one and update your receiver."
 msgstr ""
 
 msgid "Stored — leave blank to keep"
@@ -1848,6 +1845,11 @@ msgstr ""
 msgid "Wordfence documentation for this option"
 msgstr ""
 
+#. translators: 1: admin tab name, e.g. "Audit Log". 2: the rest of the browser title, e.g. "AI Site Connector ‹ My Site — WordPress".
+#, php-format
+msgid "%1$s &lsaquo; %2$s"
+msgstr ""
+
 msgid "Connect Claude / Codex / AI agents to this WordPress site over the REST API using Application Passwords. WordPress.com is not required."
 msgstr ""
 
@@ -2108,17 +2110,17 @@ msgstr[1] ""
 msgid "Showing the most recent %1$d of %2$d events; %3$d older events are not listed. See the full audit log."
 msgstr ""
 
-msgid "Webhook settings not saved: the secret contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
+msgid "Webhook secret not saved: it contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
 msgstr ""
 
 #. translators: %d: minimum length in bytes.
 #, php-format
-msgid "Webhook settings not saved: the secret must be at least %d characters long. Use \"Generate secret\" to create a strong one. The previous secret was kept."
+msgid "Webhook secret not saved: it must be at least %d characters long. Use \"Generate secret\" to create a strong one. The previous secret was kept."
 msgstr ""
 
 #. translators: %d: maximum length in bytes.
 #, php-format
-msgid "Webhook settings not saved: the secret is longer than %d bytes."
+msgid "Webhook secret not saved: it is longer than %d bytes."
 msgstr ""
 
 #. translators: 1: webhook receiver host, 2: result code such as http_503 or wp_error.
@@ -2128,10 +2130,7 @@ msgstr ""
 
 #. translators: %s: guard error message.
 #, php-format
-msgid "Webhook settings not saved: the URL was rejected: %s"
-msgstr ""
-
-msgid "The secret you entered was not saved either; enter it again."
+msgid "Webhook URL rejected: %s"
 msgstr ""
 
 msgid "Webhook settings saved."

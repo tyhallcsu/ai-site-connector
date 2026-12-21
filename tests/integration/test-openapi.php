@@ -77,7 +77,12 @@ asc_it(
 				asc_assert( ! isset( $ids[ $op['operationId'] ] ), "{$method} {$path}: duplicate operationId {$op['operationId']}" );
 				$ids[ $op['operationId'] ] = true;
 				asc_assert( '' !== trim( (string) $op['summary'] ), "{$method} {$path}: empty summary" );
-				foreach ( array( '200', '400', '401', '403', '404', '429', '503' ) as $code ) {
+				// GET and DELETE /mcp always answer 405, so they document 405 instead of 200 (R18API-03).
+				$success = ( '/mcp' === $path && 'post' !== $method ) ? '405' : '200';
+				if ( '405' === $success ) {
+					asc_assert( ! isset( $op['responses']['200'] ), "{$method} {$path}: documents 200 but always answers 405" );
+				}
+				foreach ( array( $success, '400', '401', '403', '404', '429', '503' ) as $code ) {
 					asc_assert( isset( $op['responses'][ $code ] ), "{$method} {$path}: no {$code} response" );
 				}
 			}

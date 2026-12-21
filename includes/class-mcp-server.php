@@ -124,6 +124,78 @@ class AI_Site_Connector_MCP_Server {
 		'wp_list_pages'  => 'GET',
 	);
 
+	/**
+	 * What the mcp_tool_called row names as its target (R18API-02), per
+	 * tool: target_type => the argument holding that object's id. Only
+	 * these arguments count: wp_delete_redirect's id is a redirect id and
+	 * wp_upload_media's post_id is the parent post, so neither may be
+	 * logged as the target post. A unit test fails when a tool with an id
+	 * or post_id argument is missing here or in AUDIT_UNTARGETED_ARGS.
+	 */
+	const AUDIT_ARG_TARGETS = array(
+		'wp_get_post'               => array( 'post', 'id' ),
+		'wp_update_post'            => array( 'post', 'id' ),
+		'wp_export_page'            => array( 'post', 'id' ),
+		'wp_list_revisions'         => array( 'post', 'post_id' ),
+		'wp_get_blocks'             => array( 'post', 'post_id' ),
+		'wp_list_comments'          => array( 'post', 'post_id' ),
+		'wp_update_content'         => array( 'post', 'post_id' ),
+		'wp_list_content_snapshots' => array( 'post', 'post_id' ),
+		'wp_rollback_content'       => array( 'post', 'post_id' ),
+		'wp_trash_content'          => array( 'post', 'post_id' ),
+		'wp_list_blocks'            => array( 'post', 'post_id' ),
+		'wp_edit_block'             => array( 'post', 'post_id' ),
+		'wp_acf_fields'             => array( 'post', 'post_id' ),
+		'wp_delete_redirect'        => array( 'redirect', 'id' ),
+	);
+
+	/**
+	 * Tools whose result names the object (R18API-02): target_type => path
+	 * of result keys to its id. Checked before the arguments. Create tools
+	 * return the id they made (0 on a dry run, which has no target).
+	 */
+	const AUDIT_RESULT_TARGETS = array(
+		'wp_create_post'         => array( 'post', array( 'id' ) ),
+		'wp_upload_media'        => array( 'attachment', array( 'attachment_id' ) ),
+		'wp_upload_media_inline' => array( 'attachment', array( 'attachment_id' ) ),
+		'wp_create_redirect'     => array( 'redirect', array( 'redirect', 'id' ) ),
+	);
+
+	/**
+	 * Batch tools whose target is the item of a one-item result that did
+	 * not fail (R18API-02): target_type => array( list key, id key ), the
+	 * rule the tool's own audit row follows.
+	 */
+	const AUDIT_ITEM_TARGETS = array(
+		'wp_update_media_metadata' => array( 'attachment', array( 'items', 'attachment_id' ) ),
+	);
+
+	/**
+	 * Tools whose id-like argument is not the object the call acts on
+	 * (R18API-02): an upload's post_id is the post it is attached to (the
+	 * created attachment is the target), and wp_update_media_metadata's
+	 * attachment_id is ignored when items is given.
+	 */
+	const AUDIT_UNTARGETED_ARGS = array( 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata' );
+
+	/**
+	 * Per-request memo of tool_definitions() and list_signature()
+	 * (R18QA-04). handle() opens a scope for one HTTP request: the
+	 * list_changed check, tools/list and tools/call share one catalog build
+	 * instead of building it two or three times. Outside a scope (WP-CLI,
+	 * the admin page, tests) nothing is memoized, and every request starts
+	 * from a fresh build, so an upgrade or a newly registered post type or
+	 * status still moves the signature on the next request.
+	 *
+	 * @var array{depth:int, defs:array|null, signature:string|null, builds:int}
+	 */
+	private static $definitions_memo = array(
+		'depth'     => 0,
+		'defs'      => null,
+		'signature' => null,
+		'builds'    => 0,
+	);
+
 	public static function register_hooks() {
 		if ( defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE ) {
 			return;
@@ -321,7 +393,42 @@ class AI_Site_Connector_MCP_Server {
 		return true;
 	}
 
+	/**
+	 * Answer one MCP HTTP request (a message or a batch).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
 	public static function handle( WP_REST_Request $request ) {
+		++self::$definitions_memo['depth'];
+		try {
+			return self::handle_body( $request );
+		} finally {
+			--self::$definitions_memo['depth'];
+			if ( 0 === self::$definitions_memo['depth'] ) {
+				self::$definitions_memo['defs']      = null;
+				self::$definitions_memo['signature'] = null;
+			}
+		}
+	}
+
+	/**
+	 * How many times tool_definitions() built the catalog since the class
+	 * loaded. For tests (R18QA-04).
+	 *
+	 * @return int
+	 */
+	public static function definitions_builds() {
+		return (int) self::$definitions_memo['builds'];
+	}
+
+	/**
+	 * handle() inside its memo scope.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
+	private static function handle_body( WP_REST_Request $request ) {
 		$raw = $request->get_body();
 		$msg = json_decode( $raw, true );
 		if ( JSON_ERROR_NONE !== json_last_error() ) {
@@ -914,10 +1021,14 @@ class AI_Site_Connector_MCP_Server {
 	 * re-schemas a tool, or when a plugin registers a post status or a
 	 * REST post type (the status enums and route lists change), so
 	 * AI_Site_Connector_MCP_List_Changed tells clients to re-list.
+	 * Computed once per MCP HTTP request (R18QA-04, see $definitions_memo).
 	 *
 	 * @return string
 	 */
 	public static function list_signature() {
+		if ( self::$definitions_memo['depth'] > 0 && null !== self::$definitions_memo['signature'] ) {
+			return self::$definitions_memo['signature'];
+		}
 		$tools = array();
 		foreach ( self::tool_definitions() as $name => $def ) {
 			$tools[ $name ] = array(
@@ -941,7 +1052,11 @@ class AI_Site_Connector_MCP_Server {
 			'writable'  => $writable,
 			'resources' => self::resource_definitions(),
 		);
-		return substr( md5( (string) wp_json_encode( $state ) ), 0, 16 );
+		$signature = substr( md5( (string) wp_json_encode( $state ) ), 0, 16 );
+		if ( self::$definitions_memo['depth'] > 0 ) {
+			self::$definitions_memo['signature'] = $signature;
+		}
+		return $signature;
 	}
 
 	/**
@@ -955,9 +1070,28 @@ class AI_Site_Connector_MCP_Server {
 	 * destructive, output (object|list|paged), permission, catalog (the
 	 * catalog entry, or null for core proxies), path_args.
 	 *
+	 * Built once per MCP HTTP request (R18QA-04, see $definitions_memo).
+	 *
 	 * @return array[]
 	 */
 	public static function tool_definitions() {
+		if ( self::$definitions_memo['depth'] > 0 && null !== self::$definitions_memo['defs'] ) {
+			return self::$definitions_memo['defs'];
+		}
+		++self::$definitions_memo['builds'];
+		$defs = self::build_tool_definitions();
+		if ( self::$definitions_memo['depth'] > 0 ) {
+			self::$definitions_memo['defs'] = $defs;
+		}
+		return $defs;
+	}
+
+	/**
+	 * tool_definitions() without the memo.
+	 *
+	 * @return array[]
+	 */
+	private static function build_tool_definitions() {
 		$defs = array();
 		foreach ( self::core_tools() as $def ) {
 			$defs[ $def['name'] ] = $def;
@@ -1788,7 +1922,7 @@ class AI_Site_Connector_MCP_Server {
 			return new WP_REST_Response( self::jsonrpc_result( $id, $result ), 200 );
 		}
 
-		$target = self::audit_target( $args, $content );
+		$target = self::audit_target( $name, $args, $content );
 		AI_Site_Connector_Audit_Log::record(
 			'mcp_tool_called',
 			array(
@@ -1826,7 +1960,7 @@ class AI_Site_Connector_MCP_Server {
 		$status    = isset( $payload['status'] ) ? (int) $payload['status'] : 0;
 		$code      = isset( $payload['code'] ) ? (string) $payload['code'] : 'error';
 		$denied    = in_array( $status, array( 401, 403 ), true );
-		$requested = self::audit_target( $args, null );
+		$requested = self::audit_target( $name, $args, null );
 		AI_Site_Connector_Audit_Log::record(
 			$denied ? 'mcp_tool_denied' : 'mcp_tool_error',
 			array(
@@ -1851,26 +1985,40 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
-	 * The post an MCP call acted on, for the audit row: the id / post_id
-	 * argument, or the id a write tool created (wp_create_post,
-	 * wp_upload_media).
+	 * The object an MCP call acted on, for the audit row (R18API-02): the id
+	 * the result names (AUDIT_RESULT_TARGETS, AUDIT_ITEM_TARGETS), else the
+	 * argument that names the tool's target (AUDIT_ARG_TARGETS). Tools in no list
+	 * have no target: an id / post_id argument alone does not make one, as
+	 * it may be a redirect id or the parent post of an upload.
 	 *
-	 * @param array $args    Arguments.
-	 * @param mixed $content Tool result, or null.
+	 * @param string $name    Tool name.
+	 * @param array  $args    Arguments.
+	 * @param mixed  $content Tool result, or null.
 	 * @return array{0:string,1:int} target_type, target_id ('' and 0 when none).
 	 */
-	private static function audit_target( array $args, $content ) {
-		foreach ( array( 'id', 'post_id' ) as $key ) {
-			if ( isset( $args[ $key ] ) && is_scalar( $args[ $key ] ) && (int) $args[ $key ] > 0 ) {
-				return array( 'post', (int) $args[ $key ] );
+	private static function audit_target( $name, array $args, $content ) {
+		if ( is_array( $content ) && isset( self::AUDIT_RESULT_TARGETS[ $name ] ) ) {
+			list( $type, $path ) = self::AUDIT_RESULT_TARGETS[ $name ];
+			$id                  = $content;
+			foreach ( $path as $key ) {
+				$id = is_array( $id ) && isset( $id[ $key ] ) ? $id[ $key ] : null;
+			}
+			if ( is_numeric( $id ) && (int) $id > 0 ) {
+				return array( $type, (int) $id );
 			}
 		}
-		if ( is_array( $content ) ) {
-			if ( isset( $content['attachment_id'] ) && (int) $content['attachment_id'] > 0 ) {
-				return array( 'attachment', (int) $content['attachment_id'] );
+		if ( is_array( $content ) && isset( self::AUDIT_ITEM_TARGETS[ $name ] ) ) {
+			list( $type, $keys ) = self::AUDIT_ITEM_TARGETS[ $name ];
+			$items               = isset( $content[ $keys[0] ] ) && is_array( $content[ $keys[0] ] ) ? array_values( $content[ $keys[0] ] ) : array();
+			if ( 1 === count( $items ) && is_array( $items[0] ) && isset( $items[0][ $keys[1] ] ) && is_numeric( $items[0][ $keys[1] ] ) && (int) $items[0][ $keys[1] ] > 0
+				&& ( ! isset( $items[0]['status'] ) || 'error' !== $items[0]['status'] ) ) {
+				return array( $type, (int) $items[0][ $keys[1] ] );
 			}
-			if ( isset( $content['id'] ) && is_int( $content['id'] ) && $content['id'] > 0 ) {
-				return array( 'post', $content['id'] );
+		}
+		if ( isset( self::AUDIT_ARG_TARGETS[ $name ] ) ) {
+			list( $type, $key ) = self::AUDIT_ARG_TARGETS[ $name ];
+			if ( isset( $args[ $key ] ) && is_scalar( $args[ $key ] ) && (int) $args[ $key ] > 0 ) {
+				return array( $type, (int) $args[ $key ] );
 			}
 		}
 		return array( '', 0 );

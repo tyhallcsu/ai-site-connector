@@ -155,6 +155,34 @@ class OpenApiTest extends TestCase {
 		$this->assertArrayNotHasKey( 'requestBody', $this->operations( '/mcp', 'GET' )['get'] );
 	}
 
+	/** R18API-03: GET and DELETE /mcp always answer 405 with Allow: POST. */
+	public function test_mcp_get_and_delete_document_405_not_200(): void {
+		foreach ( array( 'GET', 'DELETE' ) as $method ) {
+			$op = $this->operations( '/mcp', $method )[ strtolower( $method ) ];
+			$this->assertArrayNotHasKey( '200', $op['responses'], $method );
+			$this->assertArrayHasKey( '405', $op['responses'], $method );
+			$allow = $op['responses']['405']['headers']['Allow'];
+			$this->assertSame( 'string', $allow['schema']['type'], $method );
+			// Core's rest_send_allow_header() may add GET and DELETE: no POST-only enum.
+			$this->assertArrayNotHasKey( 'enum', $allow['schema'], $method );
+			$this->assertStringContainsString( 'POST', $allow['description'], $method );
+			$this->assertStringContainsString( 'asc_mcp_method_not_allowed', $op['responses']['405']['description'], $method );
+			$this->assertArrayHasKey( '401', $op['responses'], $method );
+		}
+		// Other routes keep their 200.
+		$this->assertArrayHasKey( '200', $this->operations( '/site-info', 'GET' )['get']['responses'] );
+		$this->assertArrayNotHasKey( '405', $this->operations( '/site-info', 'GET' )['get']['responses'] );
+	}
+
+	/** R18API-03: a pending list_changed notification turns the POST reply into an SSE stream. */
+	public function test_mcp_post_200_documents_the_event_stream_reply(): void {
+		$content = $this->operations( '/mcp', 'POST' )['post']['responses']['200']['content'];
+		$this->assertSame( array( 'application/json', 'text/event-stream' ), array_keys( $content ) );
+		$this->assertSame( 'string', $content['text/event-stream']['schema']['type'] );
+		$this->assertStringContainsString( 'list_changed', $content['text/event-stream']['schema']['description'] );
+		$this->assertArrayNotHasKey( '405', $this->operations( '/mcp', 'POST' )['post']['responses'] );
+	}
+
 	public function test_argument_limits_are_copied(): void {
 		$limits = array(
 			'type'      => 'string',

@@ -117,6 +117,17 @@ class PlainPermalinksR17Api01Test extends TestCase {
 		$this->assertSame( array(), $split['params'] );
 	}
 
+	/** R18QA-03: core matches routes case-insensitively, so the split must too. */
+	public function test_mixed_case_namespace_is_split(): void {
+		$split = \AI_Site_Connector_OpenAPI::split_rest_route(
+			'/AI-Site-Connector/v1/media/audit?limit=5',
+			'rest_route=/AI-Site-Connector/v1/media/audit?limit=5'
+		);
+		$this->assertSame( '/AI-Site-Connector/v1/media/audit', $split['route'] );
+		$this->assertSame( array( 'limit' => '5' ), $split['params'] );
+		$this->assertNull( \AI_Site_Connector_OpenAPI::split_rest_route( '/WP/v2/posts?per_page=5' ) );
+	}
+
 	public function test_other_namespaces_and_clean_routes_are_untouched(): void {
 		$this->assertNull( \AI_Site_Connector_OpenAPI::split_rest_route( '/wp/v2/posts?per_page=5' ) );
 		$this->assertNull( \AI_Site_Connector_OpenAPI::split_rest_route( '/ai-site-connector/v1/site-info' ) );

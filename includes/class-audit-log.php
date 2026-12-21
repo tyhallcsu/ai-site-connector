@@ -980,6 +980,8 @@ class AI_Site_Connector_Audit_Log {
 			'attachment_ids',
 			'parent_post',
 			'set_featured_image',
+			'featured_image_set',
+			'previous_thumbnail',
 			'seo_social_image',
 			'has_url',
 			'bytes',

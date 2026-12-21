@@ -1,6 +1,25 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 18 started (audit + 8 fix lanes) (2026-12-21 15:07 MST)
+
+- **Release in force:** v0.29.0 is the current release (658bc4c). Round 18 is running. No v0.30.0 release has been requested.
+- **Audit (R18-AUDIT, done):** 4 read-only lanes (asc18-audit-sec, asc18-audit-api, asc18-audit-ux, asc18-audit-qa) audited v0.29.0 and produced 16 new findings, all added to the backlog as starred round 18 items; R18-01 (guard refusals show as 401 rest_not_logged_in) is promoted from proposed to running. 17 items in total. No P1 findings; 5 are P2 (R18SEC-01, R18SEC-02, R18API-01, R18UX-01, R18QA-01), the other 12 P3.
+- **Fix lanes (8, opus) and items (17 starred):**
+  - asc18-guard: R18-01, R18QA-01, R18QA-02.
+  - asc18-export: R18SEC-01, R18API-01.
+  - asc18-mcp: R18API-02, R18QA-04.
+  - asc18-openapi: R18API-03, R18QA-03.
+  - asc18-media: R18SEC-03.
+  - asc18-wizard: R18SEC-02, R18UX-06.
+  - asc18-killswitch: R18UX-01, R18UX-02.
+  - asc18-adminui: R18UX-03, R18UX-04, R18UX-05.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Dependabot:** PR #381 (softprops/action-gh-release 3.0.5 to 3.0.6, release workflow only) is being landed by the coordinator.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI. Release only when requested.
+
 ## Round 17 done, v0.29.0 released (2026-12-18 04:20 MST)
 
 - **Release:** #379 merged as 658bc4c, main CI green (run 50283127910); tag v0.29.0 on 658bc4c; release-zip run 50284149950 succeeded. ai-site-connector-v0.29.0.zip is 605,822 B (v0.28.0 was 635,570 B; budget 655,360 B) and the wporg ZIP is 555,681 B; `shasum -a 256 -c` OK for both; version 0.29.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).

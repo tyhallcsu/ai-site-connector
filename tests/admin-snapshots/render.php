@@ -157,6 +157,16 @@ $asc_screens = array(
 	'export'              => array( 'tab' => 'export' ),
 	'docs'                => array( 'tab' => 'docs' ),
 	'unknown-tab'         => array( 'tab' => 'no-such-tab' ),
+	// R18UX-01: the kill switch notice and rows. The option is set directly,
+	// not through set_disabled(), so no audit row changes the other screens.
+	'overview-disabled'   => array(
+		'tab'       => 'overview',
+		'_disabled' => true,
+	),
+	'connection-disabled' => array(
+		'tab'       => 'connection',
+		'_disabled' => true,
+	),
 );
 foreach ( array_keys( $asc_flashes ) as $asc_key ) {
 	$asc_screens[ 'notice-' . $asc_key ] = array(
@@ -259,6 +269,8 @@ $asc_written = 0;
 foreach ( $asc_screens as $asc_name => $asc_get ) {
 	$asc_flash_key = isset( $asc_get['_flash'] ) ? $asc_get['_flash'] : null;
 	unset( $asc_get['_flash'] );
+	$asc_disabled = ! empty( $asc_get['_disabled'] );
+	unset( $asc_get['_disabled'] );
 	$_GET                   = array_merge( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG ), $asc_get );
 	$_REQUEST               = $_GET;
 	$_SERVER['REQUEST_URI'] = '/wp-admin/tools.php?' . http_build_query( $_GET );
@@ -268,9 +280,16 @@ foreach ( $asc_screens as $asc_name => $asc_get ) {
 		list( $asc_msg, $asc_type, $asc_extra ) = $asc_flashes[ $asc_flash_key ];
 		AI_Site_Connector_Admin_Page::flash_public( $asc_msg, $asc_type, $asc_extra );
 	}
+	if ( $asc_disabled ) {
+		update_option( AI_Site_Connector_Permissions::DISABLED_OPTION, 1, false );
+	}
 	ob_start();
-	AI_Site_Connector_Admin_Page::render_page();
-	$asc_html = (string) ob_get_clean();
+	try {
+		AI_Site_Connector_Admin_Page::render_page();
+	} finally {
+		$asc_html = (string) ob_get_clean();
+		delete_option( AI_Site_Connector_Permissions::DISABLED_OPTION );
+	}
 	file_put_contents( $asc_snap_out . '/' . $asc_name . '.html', asc_snapshot_normalise( $asc_html, $asc_known ) );
 	++$asc_written;
 }

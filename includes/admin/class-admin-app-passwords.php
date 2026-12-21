@@ -882,23 +882,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 	/**
 	 * Explains why every Rotate button is disabled: rotation mints a new
 	 * password through create_for_user(), which plain HTTP blocks without
-	 * the opt-in (R16UX-03) and which fails when Application Passwords are
-	 * unavailable on the site (R18UX-05). Rotate buttons point here with
-	 * aria-describedby.
-	 *
-	 * @param bool $app_passwords_available False when WordPress or a plugin
-	 *                                      turned Application Passwords off;
-	 *                                      that reason is given instead of HTTP.
+	 * the opt-in (R16UX-03). Rotate buttons point here with aria-describedby.
 	 */
-	public static function render_rotate_blocked_note( $app_passwords_available = true ) {
+	public static function render_rotate_blocked_note() {
 		?>
-		<p class="description asc-rotate-blocked" id="<?php echo esc_attr( self::ROTATE_BLOCKED_NOTE_ID ); ?>">
-			<?php if ( $app_passwords_available ) : ?>
-				<?php esc_html_e( 'Rotate is unavailable: it generates a new Application Password, and Application Passwords cannot be generated over plain HTTP. Serve this site over HTTPS to rotate. Revoke still works.', 'ai-site-connector' ); ?>
-			<?php else : ?>
-				<?php esc_html_e( 'Rotate is unavailable: it generates a new Application Password, and Application Passwords are not available on this site. Check the WordPress version, security plugins, or filters that disable the feature. Revoke still works.', 'ai-site-connector' ); ?>
-			<?php endif; ?>
-		</p>
+		<p class="description asc-rotate-blocked" id="<?php echo esc_attr( self::ROTATE_BLOCKED_NOTE_ID ); ?>"><?php esc_html_e( 'Rotate is unavailable: it generates a new Application Password, and Application Passwords cannot be generated over plain HTTP. Serve this site over HTTPS to rotate. Revoke still works.', 'ai-site-connector' ); ?></p>
 		<?php
 	}
 
@@ -1028,8 +1016,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 				if ( ! in_array( (int) $u->ID, $managed_ids, true ) && ! self::has_connector_password( $pwds ) ) {
 					continue;
 				}
-				if ( ! $any && $generate_off ) {
-					self::render_rotate_blocked_note( $app_passwords_available );
+				if ( ! $any && $https_blocked ) {
+					self::render_rotate_blocked_note();
 				}
 				$any = true;
 				?>
@@ -1145,7 +1133,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 									<input type="hidden" name="action" value="ai_site_connector_rotate_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"<?php echo $generate_off ? ' disabled="disabled" aria-describedby="' . esc_attr( self::ROTATE_BLOCKED_NOTE_ID ) . '"' : ''; ?>><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"<?php echo $https_blocked ? ' disabled="disabled" aria-describedby="' . esc_attr( self::ROTATE_BLOCKED_NOTE_ID ) . '"' : ''; ?>><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
 								</form>
 								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['revoke_confirm'] ); ?>">
 									<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_revoke_password' ); ?>

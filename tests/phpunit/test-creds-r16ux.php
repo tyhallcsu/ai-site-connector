@@ -55,11 +55,11 @@ class CredsR16uxTest extends TestCase {
 		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
 		// The Rotate button gets disabled + aria-describedby only when blocked, so the unblocked markup is unchanged.
 		$this->assertStringContainsString(
-			'aria-label="<?php echo esc_attr( $actions[\'rotate_label\'] ); ?>"<?php echo $generate_off ? \' disabled="disabled" aria-describedby="\' . esc_attr( self::ROTATE_BLOCKED_NOTE_ID ) . \'"\' : \'\'; ?>><?php esc_html_e( \'Rotate\'',
+			'aria-label="<?php echo esc_attr( $actions[\'rotate_label\'] ); ?>"<?php echo $https_blocked ? \' disabled="disabled" aria-describedby="\' . esc_attr( self::ROTATE_BLOCKED_NOTE_ID ) . \'"\' : \'\'; ?>><?php esc_html_e( \'Rotate\'',
 			$src
 		);
 		// The note renders once, above the first credentials table, only when blocked.
-		$this->assertStringContainsString( "if ( ! \$any && \$generate_off ) {\n\t\t\t\t\tself::render_rotate_blocked_note( \$app_passwords_available );", $src );
+		$this->assertStringContainsString( "if ( ! \$any && \$https_blocked ) {\n\t\t\t\t\tself::render_rotate_blocked_note();", $src );
 		// The table is rendered after the HTTPS check, in the same method.
 		$check = strpos( $src, '$https_blocked = self::render_https_notice(' );
 		$table = strpos( $src, 'Existing Application Passwords (managed users)' );

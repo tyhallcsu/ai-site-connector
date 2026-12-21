@@ -7,8 +7,6 @@
  * locks it the input is disabled and shows the effective value.
  * R18UX-04: the API Explorer live region is in the DOM from page load,
  * outside the hidden response wrapper.
- * R18UX-05: Rotate is disabled whenever generation is off, and the note
- * gives the actual reason.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -23,10 +21,8 @@ class AdminR18UxTest extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-secret-box.php';
-		require_once dirname( __DIR__, 2 ) . '/includes/class-application-passwords.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-audit.php';
-		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-app-passwords.php';
 	}
 
 	protected function tearDown(): void {
@@ -108,43 +104,5 @@ class AdminR18UxTest extends TestCase {
 		$js = self::source( 'assets/admin.js' );
 		$this->assertStringContainsString( "document.getElementById('asc-try-it-status')", $js );
 		$this->assertStringNotContainsString( 'meta.textContent = fmt(', $js, 'every status goes through setStatus()' );
-	}
-
-	/* ---------------------------------------------------------------- R18UX-05 */
-
-	private function render_note( bool $available ): string {
-		WP_Mock::userFunction( 'esc_attr', array( 'return_arg' => 0 ) );
-		WP_Mock::userFunction(
-			'esc_html_e',
-			array(
-				'return' => static function ( $text ) {
-					echo $text; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test double.
-				},
-			)
-		);
-		ob_start();
-		\AI_Site_Connector_Admin_App_Passwords::render_rotate_blocked_note( $available );
-		return (string) ob_get_clean();
-	}
-
-	public function test_rotate_note_names_unavailable_application_passwords(): void {
-		$html = $this->render_note( false );
-		$this->assertStringContainsString( 'id="' . \AI_Site_Connector_Admin_App_Passwords::ROTATE_BLOCKED_NOTE_ID . '"', $html );
-		$this->assertStringContainsString( 'Application Passwords are not available on this site', $html );
-		$this->assertStringNotContainsString( 'plain HTTP', $html );
-		$this->assertStringContainsString( 'Revoke still works', $html );
-	}
-
-	public function test_rotate_note_keeps_the_http_reason(): void {
-		$html = $this->render_note( true );
-		$this->assertStringContainsString( 'cannot be generated over plain HTTP', $html );
-		$this->assertStringNotContainsString( 'not available on this site', $html );
-	}
-
-	public function test_rotate_follows_generate_off(): void {
-		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
-		$this->assertStringContainsString( '$generate_off  = $https_blocked || ! $app_passwords_available;', $src );
-		$this->assertStringContainsString( '<?php echo $generate_off ? \' disabled="disabled" aria-describedby="\'', $src, 'Rotate is disabled whenever Generate is' );
-		$this->assertStringNotContainsString( '<?php echo $https_blocked ? \' disabled', $src );
 	}
 }

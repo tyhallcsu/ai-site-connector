@@ -938,6 +938,31 @@ class AI_Site_Connector_Admin_Audit {
 	}
 
 	/**
+	 * Retention form state (R18UX-03). The stored option is validated the way
+	 * AI_Site_Connector_Audit_Log::retention_days() does before its filter
+	 * (0 or less means the default, clamped to 1-3650) and compared with the
+	 * effective, already filtered window. The filter is not run again, so a
+	 * filter that transforms its input is not applied twice and a stored 0
+	 * does not count as a lock. The input always shows the effective window.
+	 *
+	 * @param int   $retention_days Effective retention window (filtered).
+	 * @param mixed $stored         Raw retention option value.
+	 * @return array{locked: bool, value: int}
+	 */
+	public static function retention_form_state( $retention_days, $stored ) {
+		$effective = (int) $retention_days;
+		$stored    = is_scalar( $stored ) ? (int) $stored : 0;
+		if ( $stored <= 0 ) {
+			$stored = AI_Site_Connector_Audit_Log::DEFAULT_RETENTION;
+		}
+		$stored = max( 1, min( 3650, $stored ) );
+		return array(
+			'locked' => $stored !== $effective,
+			'value'  => $effective,
+		);
+	}
+
+	/**
 	 * Retention card: the window, the next prune and the Prune now button.
 	 *
 	 * @param int      $retention_days Effective retention window.
@@ -977,18 +1002,18 @@ class AI_Site_Connector_Admin_Audit {
 					?>
 				<?php endif; ?>
 			</p>
-			<?php $filter_override = (int) apply_filters( 'ai_site_connector_log_retention_days', $retention_days ) !== (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ); ?>
+			<?php $retention_form = self::retention_form_state( (int) $retention_days, get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ) ); ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-retention-form">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_retention' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
 				<label>
 					<?php esc_html_e( 'Retention window (days):', 'ai-site-connector' ); ?>
-					<input type="number" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION ) ); ?>" />
+					<input type="number" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) $retention_form['value'] ); ?>" <?php disabled( $retention_form['locked'] ); ?> />
 				</label>
-				<button type="submit" class="button button-secondary" <?php disabled( $filter_override ); ?>>
+				<button type="submit" class="button button-secondary" <?php disabled( $retention_form['locked'] ); ?>>
 					<?php esc_html_e( 'Save retention', 'ai-site-connector' ); ?>
 				</button>
-				<?php if ( $filter_override ) : ?>
+				<?php if ( $retention_form['locked'] ) : ?>
 					<span class="description"><?php esc_html_e( 'Locked by ai_site_connector_log_retention_days filter in code.', 'ai-site-connector' ); ?></span>
 				<?php endif; ?>
 			</form>

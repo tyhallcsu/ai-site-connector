@@ -78,7 +78,6 @@ on_error() {
 cleanup() {
 	# Never leave a reused (WP_DIR supplied) site disabled after a failure.
 	if [ -n "${WP_DIR:-}" ] && [ -f "$WP_DIR/wp-config.php" ]; then
-		rm -f "$WP_DIR/wp-content/mu-plugins/asc-test-site-guard-shim.php"
 		# The site guard step deactivates the connector; a failure there
 		# must not leave a reused site without it.
 		if [ "${GUARD_DEACTIVATED:-0}" = "1" ]; then
@@ -806,25 +805,76 @@ cmp -s "$GUARD_FILE" "$PLUGIN_DIR/mu-plugin/site-guard.php" \
 	|| { echo "site guard: the installed guard differs from the plugin's mu-plugin/site-guard.php" >&2; exit 1; }
 [ ! -e "$GUARD_FILE.tmp" ] || { echo "site guard: the install left $GUARD_FILE.tmp behind" >&2; exit 1; }
 
-# Test-only shim (tests/multisite/site-guard-shim.php): without it core
-# answers every refused password with rest_not_logged_in, so a guard refusal
-# could not be told from hash wrapping. Removed after these checks.
-GUARD_SHIM="$WP_DIR/wp-content/mu-plugins/asc-test-site-guard-shim.php"
-cp "$ROOT_DIR/tests/multisite/site-guard-shim.php" "$GUARD_SHIM"
+# No test shim (R18-01): the guard resolves the REST user before core
+# reports the collected error, so its own codes reach the client instead of
+# rest_not_logged_in, and a guard refusal can be told from hash wrapping.
+
+# guard_call <user> <password> <method> <path> [json body]: sends one REST
+# request to $WP_URL/wp-json<path>; sets GUARD_STATUS, body in GUARD_BODY_FILE.
+GUARD_BODY_FILE="$(mktemp "${TMPDIR:-/tmp}/asc-guard.XXXXXX")"
+guard_call() {
+	local user="$1" password="$2" method="$3" path="$4" data="${5:-}"
+	local args=(-sS -o "$GUARD_BODY_FILE" -w '%{http_code}' --user "$user:$password" -X "$method")
+	if [ -n "$data" ]; then
+		args+=(-H 'Content-Type: application/json' --data "$data")
+	fi
+	GUARD_STATUS="$(curl "${args[@]}" "$WP_URL/wp-json$path")"
+}
+
+# guard_fail <message>: report with the response body, then exit.
+guard_fail() {
+	echo "site guard: $1" >&2
+	cat "$GUARD_BODY_FILE" >&2
+	echo >&2
+	rm -f "$GUARD_BODY_FILE"
+	exit 1
+}
 
 # expect_guard <label> <password> <http status> [error code]
 expect_guard() {
-	local label="$1" password="$2" want_status="$3" want_code="${4:-}" body status code
-	body="$(mktemp "${TMPDIR:-/tmp}/asc-guard.XXXXXX")"
-	status="$(curl -sS -o "$body" -w '%{http_code}' --user "$AI_USER:$password" "$WP_URL/wp-json/wp/v2/users/me")"
-	code="$(jq -r '.code // empty' <"$body" 2>/dev/null || true)"
-	if [ "$status" != "$want_status" ] || { [ -n "$want_code" ] && [ "$code" != "$want_code" ]; }; then
-		echo "site guard: $label: expected HTTP $want_status ${want_code:-} from wp/v2/users/me, got $status ${code:-}" >&2
-		cat "$body" >&2
-		rm -f "$body"
-		exit 1
+	local label="$1" password="$2" want_status="$3" want_code="${4:-}" code
+	guard_call "$AI_USER" "$password" GET /wp/v2/users/me
+	code="$(jq -r '.code // empty' <"$GUARD_BODY_FILE" 2>/dev/null || true)"
+	if [ "$GUARD_STATUS" != "$want_status" ] || { [ -n "$want_code" ] && [ "$code" != "$want_code" ]; }; then
+		guard_fail "$label: expected HTTP $want_status ${want_code:-} from wp/v2/users/me, got $GUARD_STATUS ${code:-}"
 	fi
-	rm -f "$body"
+}
+
+# expect_manage <label> <user> <password> <method> <path> <json body> <http status> [error code]
+# R18QA-01: credential management through core's REST routes.
+expect_manage() {
+	local label="$1" user="$2" password="$3" method="$4" path="$5" data="$6" want_status="$7" want_code="${8:-}" code
+	guard_call "$user" "$password" "$method" "$path" "$data"
+	code="$(jq -r '.code // empty' <"$GUARD_BODY_FILE" 2>/dev/null || true)"
+	if [ "$GUARD_STATUS" != "$want_status" ] || { [ -n "$want_code" ] && [ "$code" != "$want_code" ]; }; then
+		guard_fail "$label: expected HTTP $want_status ${want_code:-} from $method $path, got $GUARD_STATUS ${code:-}"
+	fi
+}
+
+# expect_batch <label> <user> <password> <user id> <email> <sub-status|not-guard>
+# Sends POST /wp/v2/users/<id> {email} wrapped in /batch/v1. With a sub-status
+# the guard must answer the sub-request with it and
+# rest_forbidden_app_password_auth, WordPress 5.6 included: core calls
+# rest_pre_dispatch there before it checks allow_batch and has no error
+# converter (R18QA-02). "not-guard" only checks the guard left the
+# sub-request alone (5.6 does not allow batching /wp/v2/users, so the
+# control may get rest_batch_not_allowed).
+expect_batch() {
+	local label="$1" user="$2" password="$3" user_id="$4" email="$5" want="$6" data sub_status sub_code
+	data="$(jq -cn --arg path "/wp/v2/users/$user_id" --arg email "$email" '{requests: [{method: "POST", path: $path, body: {email: $email}}]}')"
+	guard_call "$user" "$password" POST /batch/v1 "$data"
+	sub_status="$(jq -r '.responses[0].status // empty' <"$GUARD_BODY_FILE" 2>/dev/null || true)"
+	sub_code="$(jq -r '.responses[0].body.code // empty' <"$GUARD_BODY_FILE" 2>/dev/null || true)"
+	if [ "$GUARD_STATUS" != "207" ] || [ -z "$sub_status" ]; then
+		guard_fail "$label: expected HTTP 207 with one sub-response from /batch/v1, got $GUARD_STATUS"
+	fi
+	if [ "$want" = "not-guard" ]; then
+		if [ "$sub_code" = "rest_forbidden_app_password_auth" ]; then
+			guard_fail "$label: the guard refused an unrestricted human password in /batch/v1"
+		fi
+	elif [ "$sub_status" != "$want" ] || [ "$sub_code" != "rest_forbidden_app_password_auth" ]; then
+		guard_fail "$label: expected sub-response $want rest_forbidden_app_password_auth from /batch/v1, got $sub_status ${sub_code:-}"
+	fi
 }
 
 GUARD_DEACTIVATED=1
@@ -838,7 +888,44 @@ expect_guard 'unrestricted password' "$APP_PASSWORD" 200
 expect_guard 'expired password' "$GUARD_EXPIRED_PW" 401 rest_application_password_expired
 expect_guard 'scoped password' "$GUARD_SCOPED_PW" 403 rest_forbidden_scope
 expect_guard 'IP-limited password' "$GUARD_IP_PW" 403 rest_forbidden_ip
-rm -f "$GUARD_SHIM"
+
+# R18QA-01 (R17SEC-01 over HTTP): the AI password (app_id ai-site-connector)
+# cannot mint an Application Password or set an email through core's REST
+# routes, single or in /batch/v1; an unrestricted human password can.
+GUARD_ADMIN_ID="$(wp_cli user get admin --field=ID --path="$WP_DIR")"
+GUARD_ADMIN_EMAIL="$(wp_cli user get admin --field=user_email --path="$WP_DIR")"
+GUARD_AI_EMAIL="$(wp_cli user get "$AI_USER" --field=user_email --path="$WP_DIR")"
+GUARD_HUMAN_PW="$(ASC_GUARD_ADMIN_ID="$GUARD_ADMIN_ID" wp_cli eval '
+$created = WP_Application_Passwords::create_new_application_password( (int) getenv( "ASC_GUARD_ADMIN_ID" ), array( "name" => "CI site guard human" ) );
+if ( is_wp_error( $created ) ) {
+	fwrite( STDERR, $created->get_error_message() . "\n" );
+	exit( 1 );
+}
+echo $created[0];
+' --path="$WP_DIR")"
+[ -n "$GUARD_HUMAN_PW" ] || { echo "site guard: could not mint the human control password" >&2; exit 1; }
+GUARD_DENIED=rest_forbidden_app_password_auth
+expect_manage 'AI password mints an Application Password' "$AI_USER" "$APP_PASSWORD" POST /wp/v2/users/me/application-passwords '{"name":"CI site guard minted"}' 403 "$GUARD_DENIED"
+expect_manage 'AI password sets an email' "$AI_USER" "$APP_PASSWORD" POST /wp/v2/users/me '{"email":"asc-guard@example.invalid"}' 403 "$GUARD_DENIED"
+expect_batch 'AI password sets an email in /batch/v1' "$AI_USER" "$APP_PASSWORD" "$GUARD_USER_ID" 'asc-guard@example.invalid' 403
+expect_manage 'human password mints an Application Password' admin "$GUARD_HUMAN_PW" POST /wp/v2/users/me/application-passwords '{"name":"CI site guard human minted"}' 201
+expect_manage 'human password sets its own email' admin "$GUARD_HUMAN_PW" POST /wp/v2/users/me "$(jq -cn --arg email "$GUARD_ADMIN_EMAIL" '{email: $email}')" 200
+expect_batch 'human password in /batch/v1' admin "$GUARD_HUMAN_PW" "$GUARD_ADMIN_ID" "$GUARD_ADMIN_EMAIL" not-guard
+rm -f "$GUARD_BODY_FILE"
+if grep -E 'PHP (Fatal error|Warning|Notice|Deprecated)' /tmp/asc-runtime-server.log 2>/dev/null | grep -F 'ai-site-connector-site-guard.php'; then
+	echo "site guard: PHP errors from the installed guard (above)" >&2
+	exit 1
+fi
+[ "$(wp_cli user get "$AI_USER" --field=user_email --path="$WP_DIR")" = "$GUARD_AI_EMAIL" ] \
+	|| { echo "site guard: the AI password changed its email" >&2; exit 1; }
+ASC_GUARD_ADMIN_ID="$GUARD_ADMIN_ID" wp_cli eval '
+$admin_id = (int) getenv( "ASC_GUARD_ADMIN_ID" );
+foreach ( WP_Application_Passwords::get_user_application_passwords( $admin_id ) as $item ) {
+	if ( 0 === strpos( $item["name"], "CI site guard" ) ) {
+		WP_Application_Passwords::delete_application_password( $admin_id, $item["uuid"] );
+	}
+}
+' --path="$WP_DIR"
 wp_cli plugin activate ai-site-connector --path="$WP_DIR" --quiet
 GUARD_DEACTIVATED=0
 for guard_uuid in "$GUARD_EXPIRED_UUID" "$GUARD_SCOPED_UUID" "$GUARD_IP_UUID"; do

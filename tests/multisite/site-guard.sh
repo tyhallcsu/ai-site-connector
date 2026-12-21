@@ -31,7 +31,7 @@ cleanup() {
 		kill "$SERVER_PID" 2>/dev/null || true
 		wait "$SERVER_PID" 2>/dev/null || true
 	fi
-	rm -f "$STATE" "$BODY" "${SHIM:-}" "${ROUTER:-}"
+	rm -f "$STATE" "$BODY" "${ROUTER:-}"
 }
 trap cleanup EXIT
 
@@ -41,6 +41,8 @@ wpc config set WP_ENVIRONMENT_TYPE local --type=constant --quiet
 wpc eval-file "$PLUGIN_DIR/tests/multisite/site-guard.php" setup "$STATE" --user=admin
 
 LOGIN="$(jq -r '.login' "$STATE")"
+USER_ID="$(jq -r '.user_id' "$STATE")"
+EMAIL="$(jq -r '.email' "$STATE")"
 SUB_PATH="$(jq -r '.sub_path' "$STATE")"
 pw() {
 	jq -r --arg k "$1" '.passwords[$k].password' "$STATE"
@@ -51,10 +53,8 @@ wpc plugin activate ai-site-connector --quiet
 wpc plugin list --fields=name,status --format=csv | grep -qx 'ai-site-connector,active' \
 	|| { echo "site guard: expected the connector active on the main site only" >&2; exit 1; }
 
-# Test-only shim: lets core's collected refusal reach the response (see the
-# file header); removed below.
-SHIM="$WP_DIR/wp-content/mu-plugins/asc-test-site-guard-shim.php"
-cp "$PLUGIN_DIR/tests/multisite/site-guard-shim.php" "$SHIM"
+# No test shim (R18-01): the guard resolves the REST user itself, so its
+# own refusal codes reach the client instead of rest_not_logged_in.
 
 ROUTER="$WP_DIR/asc-ms-guard-router.php"
 cat >"$ROUTER" <<'PHP'
@@ -108,6 +108,52 @@ expect 'expired password' expired 401 rest_application_password_expired
 expect 'scoped password' scoped 403 rest_forbidden_scope
 expect 'IP-limited password' ip 403 rest_forbidden_ip
 expect 'password limited to the main site' site 403 rest_forbidden_site
+expect 'AI password with no extras' ai 200
+
+# expect_manage <label> <password key> <method> <route> <json body> <http status> [error code]
+# R18QA-01: credential management through core's REST routes on the subsite.
+expect_manage() {
+	local label="$1" key="$2" method="$3" route="$4" data="$5" want_status="$6" want_code="${7:-}" status code
+	status="$(request --user "$LOGIN:$(pw "$key")" -X "$method" -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=${route}")"
+	code="$(jq -r '.code // empty' <"$BODY" 2>/dev/null || true)"
+	if [ "$status" != "$want_status" ] || { [ -n "$want_code" ] && [ "$code" != "$want_code" ]; }; then
+		echo "FAIL site guard: $label: expected HTTP $want_status ${want_code:-} from $method $route on the subsite, got $status ${code:-}" >&2
+		cat "$BODY" >&2
+		echo "--- php -S log ---" >&2
+		cat "$SERVER_LOG" >&2
+		exit 1
+	fi
+	echo "ok   $label: HTTP $status ${code:-}"
+}
+
+# expect_batch <label> <password key> <sub-status|not-guard>: POST
+# /wp/v2/users/<id> {email} wrapped in /batch/v1.
+expect_batch() {
+	local label="$1" key="$2" want="$3" data status sub_status sub_code
+	data="$(jq -cn --arg path "/wp/v2/users/$USER_ID" --arg email "$EMAIL" '{requests: [{method: "POST", path: $path, body: {email: $email}}]}')"
+	status="$(request --user "$LOGIN:$(pw "$key")" -X POST -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=/batch/v1")"
+	sub_status="$(jq -r '.responses[0].status // empty' <"$BODY" 2>/dev/null || true)"
+	sub_code="$(jq -r '.responses[0].body.code // empty' <"$BODY" 2>/dev/null || true)"
+	if [ "$status" != "207" ] || [ -z "$sub_status" ] \
+		|| { [ "$want" = "not-guard" ] && [ "$sub_code" = "rest_forbidden_app_password_auth" ]; } \
+		|| { [ "$want" != "not-guard" ] && { [ "$sub_status" != "$want" ] || [ "$sub_code" != "rest_forbidden_app_password_auth" ]; }; }; then
+		echo "FAIL site guard: $label: expected HTTP 207 with sub-response ${want} from /batch/v1 on the subsite, got $status ${sub_status:-} ${sub_code:-}" >&2
+		cat "$BODY" >&2
+		echo "--- php -S log ---" >&2
+		cat "$SERVER_LOG" >&2
+		exit 1
+	fi
+	echo "ok   $label: HTTP $status, sub-response $sub_status ${sub_code:-}"
+}
+
+DENIED=rest_forbidden_app_password_auth
+EMAIL_BODY="$(jq -cn --arg email "$EMAIL" '{email: $email}')"
+expect_manage 'AI password mints an Application Password' ai POST /wp/v2/users/me/application-passwords '{"name":"ASC site guard minted"}' 403 "$DENIED"
+expect_manage 'AI password sets an email' ai POST /wp/v2/users/me "$EMAIL_BODY" 403 "$DENIED"
+expect_batch 'AI password sets an email in /batch/v1' ai 403
+expect_manage 'human password mints an Application Password' unrestricted POST /wp/v2/users/me/application-passwords '{"name":"ASC site guard human minted"}' 201
+expect_manage 'human password sets its own email' unrestricted POST /wp/v2/users/me "$EMAIL_BODY" 200
+expect_batch 'human password in /batch/v1' unrestricted not-guard
 
 if grep -E 'PHP (Deprecated|Warning|Notice|Fatal error|Parse error):' "$SERVER_LOG" | grep -F '/wp-content/mu-plugins/ai-site-connector-site-guard.php'; then
 	echo "FAIL site guard: PHP errors from the installed guard (above)" >&2
@@ -118,7 +164,7 @@ kill "$SERVER_PID" 2>/dev/null || true
 pkill -P "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""
-rm -f "$ROUTER" "$SHIM"
+rm -f "$ROUTER"
 
 wpc plugin deactivate ai-site-connector --quiet
 wpc plugin activate ai-site-connector --network --quiet

@@ -25,7 +25,19 @@ class AI_Site_Connector_Admin_Permissions {
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Tool whitelist', 'ai-site-connector' ); ?></h2>
 			<p class="description">
-				<?php esc_html_e( 'Each tool consults this list BEFORE executing. WP capability checks still apply on top — disabling a tool here cannot grant access, only deny it.', 'ai-site-connector' ); ?>
+				<?php esc_html_e( 'Each tool consults this list BEFORE executing. WP capability checks still apply on top — turning a tool on here cannot grant more than the user\'s WordPress capabilities allow; turning it off always denies it.', 'ai-site-connector' ); ?>
+			</p>
+			<p class="asc-kill-switch-state">
+				<strong><?php esc_html_e( 'Connector switch:', 'ai-site-connector' ); ?></strong>
+				<?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( ! AI_Site_Connector_Permissions::is_disabled(), __( 'Enabled', 'ai-site-connector' ), __( 'Disabled — every tool is denied', 'ai-site-connector' ) ) ); ?>
+				<?php
+				printf(
+					/* translators: 1: disable command, 2: enable command, each in a code element. */
+					esc_html__( 'This is the disable switch named below. It is changed with WP-CLI only: %1$s turns the connector off and %2$s turns it back on, and both are audited.', 'ai-site-connector' ),
+					'<code>wp ai-connector disable</code>',
+					'<code>wp ai-connector enable</code>'
+				);
+				?>
 			</p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_save_permissions' ); ?>

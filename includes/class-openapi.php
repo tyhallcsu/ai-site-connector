@@ -117,7 +117,8 @@ class AI_Site_Connector_OpenAPI {
 		$route  = (string) $route;
 		$prefix = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/';
 		$at     = strpos( $route, '?' );
-		if ( false === $at || 0 !== strpos( $route, $prefix ) ) {
+		// Core matches routes case-insensitively, so must this check (R18QA-03).
+		if ( false === $at || 0 !== stripos( $route, $prefix ) ) {
 			return null;
 		}
 		$glued = substr( $route, $at + 1 );

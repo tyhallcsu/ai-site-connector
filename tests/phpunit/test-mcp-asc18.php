@@ -49,8 +49,9 @@ class MCPAsc18Test extends TestCase {
 	public function test_a_redirect_id_is_not_logged_as_a_post(): void {
 		$this->assertSame( array( 'redirect', 12 ), $this->target( 'wp_delete_redirect', array( 'id' => 12 ), array( 'deleted' => true ) ) );
 		$this->assertSame( array( 'redirect', 12 ), $this->target( 'wp_delete_redirect', array( 'id' => 12 ), null ), 'requested id of a failed call' );
-		$this->assertSame( array( 'redirect', 9 ), $this->target( 'wp_create_redirect', array( 'source' => '/a', 'target' => '/b' ), array( 'id' => 9, 'source' => '/a' ) ) );
-		$this->assertSame( array( '', 0 ), $this->target( 'wp_create_redirect', array( 'source' => '/a', 'target' => '/b', 'dry_run' => true ), array( 'id' => 0 ) ), 'a dry run creates nothing' );
+		// AI_Site_Connector_Redirects::create() shape: the row under redirect.
+		$this->assertSame( array( 'redirect', 9 ), $this->target( 'wp_create_redirect', array( 'source' => '/a', 'target' => '/b' ), array( 'applied' => true, 'plugin' => 'redirection', 'redirect' => array( 'id' => '9', 'source' => '/a' ) ) ) );
+		$this->assertSame( array( '', 0 ), $this->target( 'wp_create_redirect', array( 'source' => '/a', 'target' => '/b', 'dry_run' => true ), array( 'applied' => false, 'redirect' => array( 'id' => 0 ) ) ), 'a dry run creates nothing' );
 	}
 
 	public function test_an_upload_names_the_created_attachment_not_the_parent_post(): void {
@@ -65,8 +66,18 @@ class MCPAsc18Test extends TestCase {
 		$this->assertSame( array( 'post', 4 ), $this->target( 'wp_get_post', array( 'id' => '4' ), null ) );
 		$this->assertSame( array( 'post', 31 ), $this->target( 'wp_create_post', array( 'title' => 'T' ), array( 'id' => 31 ) ) );
 		$this->assertSame( array( 'post', 8 ), $this->target( 'wp_update_content', array( 'post_id' => 8 ), array( 'post_id' => 8 ) ) );
-		$this->assertSame( array( 'attachment', 6 ), $this->target( 'wp_update_media_metadata', array( 'attachment_id' => 6 ), array( 'attachment_id' => 6 ) ) );
 		$this->assertSame( array( '', 0 ), $this->target( 'wp_some_future_tool', array( 'id' => 3 ), array( 'id' => 3 ) ), 'an unmapped tool has no target' );
+	}
+
+	public function test_media_metadata_names_the_single_item_it_updated(): void {
+		$one = array( 'items' => array( array( 'attachment_id' => 6, 'status' => 'updated' ) ) );
+		$this->assertSame( array( 'attachment', 6 ), $this->target( 'wp_update_media_metadata', array( 'attachment_id' => 6, 'alt_text' => 'A' ), $one ) );
+		$this->assertSame( array( 'attachment', 6 ), $this->target( 'wp_update_media_metadata', array( 'attachment_id' => 99, 'items' => array( array( 'attachment_id' => 6 ) ) ), $one ), 'items wins over attachment_id' );
+		$failed = array( 'items' => array( array( 'attachment_id' => 6, 'status' => 'error' ) ) );
+		$this->assertSame( array( '', 0 ), $this->target( 'wp_update_media_metadata', array( 'attachment_id' => 6 ), $failed ), 'a refused item is not the target' );
+		$two = array( 'items' => array( array( 'attachment_id' => 6, 'status' => 'updated' ), array( 'attachment_id' => 7, 'status' => 'updated' ) ) );
+		$this->assertSame( array( '', 0 ), $this->target( 'wp_update_media_metadata', array(), $two ), 'several items: no single target' );
+		$this->assertSame( array( '', 0 ), $this->target( 'wp_update_media_metadata', array( 'attachment_id' => 6 ), null ), 'an error result has none' );
 	}
 
 	public function test_every_tool_with_an_id_argument_is_mapped(): void {
@@ -74,7 +85,7 @@ class MCPAsc18Test extends TestCase {
 		WP_Mock::onFilter( 'ai_site_connector_woocommerce_active' )->with( false )->reply( true );
 		$s     = 'AI_Site_Connector_MCP_Server';
 		$defs  = $s::tool_definitions();
-		$known = array_merge( array_keys( $s::AUDIT_ARG_TARGETS ), array_keys( $s::AUDIT_RESULT_TARGETS ) );
+		$known = array_merge( array_keys( $s::AUDIT_ARG_TARGETS ), array_keys( $s::AUDIT_RESULT_TARGETS ), array_keys( $s::AUDIT_ITEM_TARGETS ), $s::AUDIT_UNTARGETED_ARGS );
 		foreach ( $known as $name ) {
 			$this->assertArrayHasKey( $name, $defs, 'audit map names an unknown tool' );
 		}

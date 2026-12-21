@@ -146,27 +146,37 @@ class AI_Site_Connector_MCP_Server {
 		'wp_list_blocks'            => array( 'post', 'post_id' ),
 		'wp_edit_block'             => array( 'post', 'post_id' ),
 		'wp_acf_fields'             => array( 'post', 'post_id' ),
-		'wp_update_media_metadata'  => array( 'attachment', 'attachment_id' ),
 		'wp_delete_redirect'        => array( 'redirect', 'id' ),
 	);
 
 	/**
-	 * Tools that create an object, and the result key holding its id
-	 * (R18API-02): target_type => result key. Checked before the arguments.
+	 * Tools whose result names the object (R18API-02): target_type => path
+	 * of result keys to its id. Checked before the arguments. Create tools
+	 * return the id they made (0 on a dry run, which has no target).
 	 */
 	const AUDIT_RESULT_TARGETS = array(
-		'wp_create_post'         => array( 'post', 'id' ),
-		'wp_upload_media'        => array( 'attachment', 'attachment_id' ),
-		'wp_upload_media_inline' => array( 'attachment', 'attachment_id' ),
-		'wp_create_redirect'     => array( 'redirect', 'id' ),
+		'wp_create_post'         => array( 'post', array( 'id' ) ),
+		'wp_upload_media'        => array( 'attachment', array( 'attachment_id' ) ),
+		'wp_upload_media_inline' => array( 'attachment', array( 'attachment_id' ) ),
+		'wp_create_redirect'     => array( 'redirect', array( 'redirect', 'id' ) ),
 	);
 
 	/**
-	 * Tools whose id / post_id argument is not the object the call acts on
-	 * (R18API-02): post_id is the post an upload is attached to; the
-	 * created attachment is the target (AUDIT_RESULT_TARGETS).
+	 * Batch tools whose target is the item of a one-item result that did
+	 * not fail (R18API-02): target_type => array( list key, id key ), the
+	 * rule the tool's own audit row follows.
 	 */
-	const AUDIT_UNTARGETED_ARGS = array( 'wp_upload_media', 'wp_upload_media_inline' );
+	const AUDIT_ITEM_TARGETS = array(
+		'wp_update_media_metadata' => array( 'attachment', array( 'items', 'attachment_id' ) ),
+	);
+
+	/**
+	 * Tools whose id-like argument is not the object the call acts on
+	 * (R18API-02): an upload's post_id is the post it is attached to (the
+	 * created attachment is the target), and wp_update_media_metadata's
+	 * attachment_id is ignored when items is given.
+	 */
+	const AUDIT_UNTARGETED_ARGS = array( 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata' );
 
 	/**
 	 * Per-request memo of tool_definitions() and list_signature()
@@ -1976,8 +1986,8 @@ class AI_Site_Connector_MCP_Server {
 
 	/**
 	 * The object an MCP call acted on, for the audit row (R18API-02): the id
-	 * a create tool returned (AUDIT_RESULT_TARGETS), else the argument that
-	 * names the tool's target (AUDIT_ARG_TARGETS). Tools in neither list
+	 * the result names (AUDIT_RESULT_TARGETS, AUDIT_ITEM_TARGETS), else the
+	 * argument that names the tool's target (AUDIT_ARG_TARGETS). Tools in no list
 	 * have no target: an id / post_id argument alone does not make one, as
 	 * it may be a redirect id or the parent post of an upload.
 	 *
@@ -1988,9 +1998,21 @@ class AI_Site_Connector_MCP_Server {
 	 */
 	private static function audit_target( $name, array $args, $content ) {
 		if ( is_array( $content ) && isset( self::AUDIT_RESULT_TARGETS[ $name ] ) ) {
-			list( $type, $key ) = self::AUDIT_RESULT_TARGETS[ $name ];
-			if ( isset( $content[ $key ] ) && is_numeric( $content[ $key ] ) && (int) $content[ $key ] > 0 ) {
-				return array( $type, (int) $content[ $key ] );
+			list( $type, $path ) = self::AUDIT_RESULT_TARGETS[ $name ];
+			$id                  = $content;
+			foreach ( $path as $key ) {
+				$id = is_array( $id ) && isset( $id[ $key ] ) ? $id[ $key ] : null;
+			}
+			if ( is_numeric( $id ) && (int) $id > 0 ) {
+				return array( $type, (int) $id );
+			}
+		}
+		if ( is_array( $content ) && isset( self::AUDIT_ITEM_TARGETS[ $name ] ) ) {
+			list( $type, $keys ) = self::AUDIT_ITEM_TARGETS[ $name ];
+			$items               = isset( $content[ $keys[0] ] ) && is_array( $content[ $keys[0] ] ) ? array_values( $content[ $keys[0] ] ) : array();
+			if ( 1 === count( $items ) && is_array( $items[0] ) && isset( $items[0][ $keys[1] ] ) && is_numeric( $items[0][ $keys[1] ] ) && (int) $items[0][ $keys[1] ] > 0
+				&& ( ! isset( $items[0]['status'] ) || 'error' !== $items[0]['status'] ) ) {
+				return array( $type, (int) $items[0][ $keys[1] ] );
 			}
 		}
 		if ( isset( self::AUDIT_ARG_TARGETS[ $name ] ) ) {

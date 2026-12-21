@@ -113,6 +113,7 @@ class AI_Site_Connector_Diagnostics {
 				'security_restrictions' => AI_Site_Connector_Plugin::rest_api_restrictions(),
 				'registered_routes'   => self::registered_plugin_routes(),
 				'read_only_mode'      => class_exists( 'AI_Site_Connector_Permissions' ) ? AI_Site_Connector_Permissions::is_read_only() : false,
+				'disabled'            => class_exists( 'AI_Site_Connector_Permissions' ) ? AI_Site_Connector_Permissions::is_disabled() : false,
 				'tool_permissions'    => class_exists( 'AI_Site_Connector_Permissions' )
 					? array_map(
 						static function ( $row ) {

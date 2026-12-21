@@ -68,6 +68,14 @@ class AdminKillSwitchR18uxTest extends TestCase {
 	}
 
 	public function test_notice_names_the_switch_and_the_way_back(): void {
+		WP_Mock::userFunction(
+			'esc_html',
+			array(
+				'return' => static function ( $s ) {
+					return htmlspecialchars( (string) $s, ENT_QUOTES );
+				},
+			)
+		);
 		$html = \AI_Site_Connector_Admin_Page::kill_switch_notice_html(
 			array(
 				'disabled' => true,
@@ -78,7 +86,7 @@ class AdminKillSwitchR18uxTest extends TestCase {
 		$this->assertStringContainsString( 'notice notice-error', $html );
 		$this->assertStringContainsString( 'AI Site Connector is disabled on this site.', $html );
 		$this->assertStringContainsString( 'show Denied', $html );
-		$this->assertStringContainsString( '<code>wp ai-connector enable</code>', $html );
+		$this->assertStringContainsString( '<code>wp ai-connector enable --user=&lt;administrator&gt;</code>', $html );
 		$this->assertStringContainsString( 'filter_action=connector_disabled', $html );
 		// No audit row: no "turned off by" line with empty values.
 		$this->assertStringNotContainsString( 'Turned off by', $html );
@@ -146,8 +154,9 @@ class AdminKillSwitchR18uxTest extends TestCase {
 		$src = self::source( 'includes/admin/class-admin-permissions.php' );
 		$this->assertStringContainsString( 'asc-kill-switch-state', $src );
 		$this->assertStringContainsString( '! AI_Site_Connector_Permissions::is_disabled()', $src );
-		$this->assertStringContainsString( '<code>wp ai-connector disable</code>', $src );
-		$this->assertStringContainsString( '<code>wp ai-connector enable</code>', $src );
+		// WP-CLI refuses enable/disable without an administrator (--user).
+		$this->assertStringContainsString( "esc_html( 'wp ai-connector disable --user=<administrator>' )", $src );
+		$this->assertStringContainsString( "esc_html( 'wp ai-connector enable --user=<administrator>' )", $src );
 		// Read-only display: no form field toggles the switch from wp-admin.
 		$this->assertStringNotContainsString( 'name="ai_site_connector_disabled"', $src );
 	}

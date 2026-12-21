@@ -34,8 +34,8 @@ class AI_Site_Connector_Admin_Permissions {
 				printf(
 					/* translators: 1: disable command, 2: enable command, each in a code element. */
 					esc_html__( 'This is the disable switch named below. It is changed with WP-CLI only: %1$s turns the connector off and %2$s turns it back on, and both are audited.', 'ai-site-connector' ),
-					'<code>wp ai-connector disable</code>',
-					'<code>wp ai-connector enable</code>'
+					'<code>' . esc_html( 'wp ai-connector disable --user=<administrator>' ) . '</code>',
+					'<code>' . esc_html( 'wp ai-connector enable --user=<administrator>' ) . '</code>'
 				);
 				?>
 			</p>

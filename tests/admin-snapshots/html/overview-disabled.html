@@ -8,7 +8,7 @@
 			</div>
 						<hr class="wp-header-end">
 
-			<div class="notice notice-error inline asc-kill-switch-notice"><p><strong>AI Site Connector is disabled on this site.</strong> Every plugin REST route except /health, including the MCP endpoint, answers 503 and every tool is denied, so tool checks on these screens show Denied. Application Passwords are not revoked.</p><p>The switch is changed with WP-CLI only. Run <code>wp ai-connector enable</code> to turn the connector back on. <a href="{SITE_URL}/wp-admin/tools.php?filter_action=connector_disabled&#038;page=ai-site-connector&#038;tab=audit">See who turned it off in the audit log</a></p></div>
+			<div class="notice notice-error inline asc-kill-switch-notice"><p><strong>AI Site Connector is disabled on this site.</strong> Every plugin REST route except /health, including the MCP endpoint, answers 503 and every tool is denied, so tool checks on these screens show Denied. Application Passwords are not revoked.</p><p>The switch is changed with WP-CLI only. Run <code>wp ai-connector enable --user=&lt;administrator&gt;</code> to turn the connector back on. <a href="{SITE_URL}/wp-admin/tools.php?filter_action=connector_disabled&#038;page=ai-site-connector&#038;tab=audit">See who turned it off in the audit log</a></p></div>
 			<nav class="nav-tab-wrapper asc-nav" aria-label="AI Site Connector sections">
 									<span class="asc-nav-group" role="group" aria-label="Set up">
 						<span class="asc-nav-group-label" aria-hidden="true">Set up</span>

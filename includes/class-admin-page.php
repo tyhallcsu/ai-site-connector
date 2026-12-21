@@ -812,7 +812,7 @@ class AI_Site_Connector_Admin_Page {
 		$html .= '<p>' . sprintf(
 			/* translators: %s: the WP-CLI command, in a code element. */
 			esc_html__( 'The switch is changed with WP-CLI only. Run %s to turn the connector back on.', 'ai-site-connector' ),
-			'<code>wp ai-connector enable</code>'
+			'<code>' . esc_html( 'wp ai-connector enable --user=<administrator>' ) . '</code>'
 		) . ' <a href="' . esc_url( self::tab_url( 'audit', array( 'filter_action' => 'connector_disabled' ) ) ) . '">' . esc_html__( 'See who turned it off in the audit log', 'ai-site-connector' ) . '</a></p></div>';
 		return $html;
 	}

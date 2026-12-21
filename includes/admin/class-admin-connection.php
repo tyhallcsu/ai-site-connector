@@ -336,7 +336,7 @@ class AI_Site_Connector_Admin_Connection {
 			<h2><?php esc_html_e( 'Available tools', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Allow / deny state is per the Permissions tab. WP capability checks still apply on top.', 'ai-site-connector' ); ?></p>
 <?php if ( ! empty( $diag['rest_mcp']['disabled'] ) ) : ?>
-			<p class="description asc-kill-switch-tools"><strong><?php esc_html_e( 'Every tool shows Denied because the connector is disabled with WP-CLI. Run wp ai-connector enable to restore them.', 'ai-site-connector' ); ?></strong></p>
+			<p class="description asc-kill-switch-tools"><strong><?php esc_html_e( 'Every tool shows Denied because the connector is disabled with WP-CLI. Run wp ai-connector enable --user=<administrator> to restore them.', 'ai-site-connector' ); ?></strong></p>
 <?php endif; ?>
 			<p class="description asc-admin-perspective">
 				<strong><?php esc_html_e( 'This column shows what your own administrator account may run, not the AI user.', 'ai-site-connector' ); ?></strong>

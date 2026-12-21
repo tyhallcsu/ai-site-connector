@@ -101,7 +101,7 @@ asc_it(
 				foreach ( array( 'permissions', 'credentials', 'docs' ) as $tab ) {
 					$html = $render( $tab );
 					asc_assert( false !== strpos( $html, 'asc-kill-switch-notice' ), "{$tab}: notice while disabled" );
-					asc_assert( false !== strpos( $html, '<code>wp ai-connector enable</code>' ), "{$tab}: names the enable command" );
+					asc_assert( false !== strpos( $html, '<code>wp ai-connector enable --user=&lt;administrator&gt;</code>' ), "{$tab}: names the enable command" );
 				}
 				$state = AI_Site_Connector_Admin_Page::kill_switch_state();
 				asc_assert_same( true, $state['disabled'], 'state: disabled' );

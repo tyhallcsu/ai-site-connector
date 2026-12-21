@@ -97,4 +97,30 @@ class MediaFeaturedImageR18Sec03Test extends TestCase {
 		// No direct set_post_thumbnail() left outside the gated helper.
 		$this->assertSame( 1, substr_count( $src, 'set_post_thumbnail(' ) );
 	}
+
+	public function test_agents_can_read_the_previous_thumbnail_back_from_the_audit_log(): void {
+		// The bootstrap stubs AI_Site_Connector_Audit_Log; load the real
+		// class under another name (as test-audit-log-prune-error.php does).
+		$real = 'ASC_Test_Real_Audit_Log_R18SEC03';
+		if ( ! class_exists( $real, false ) ) {
+			$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-audit-log.php' );
+			$src = str_replace( 'class AI_Site_Connector_Audit_Log ', 'class ' . $real . ' ', $src, $count );
+			$this->assertSame( 1, $count, 'class declaration not found' );
+			$file = tempnam( sys_get_temp_dir(), 'asc-audit-log-' );
+			file_put_contents( $file, $src );
+			require $file;
+			unlink( $file );
+		}
+		$out = $real::public_meta(
+			array(
+				'parent_post'        => 42,
+				'set_featured_image' => true,
+				'featured_image_set' => true,
+				'previous_thumbnail' => 77,
+			)
+		);
+		$this->assertSame( 77, $out['previous_thumbnail'] );
+		$this->assertTrue( $out['featured_image_set'] );
+		$this->assertArrayNotHasKey( 'redacted', $out );
+	}
 }

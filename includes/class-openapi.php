@@ -569,11 +569,13 @@ class AI_Site_Connector_OpenAPI {
 		$op['responses']['405'] = array(
 			'description' => 'Always: this MCP endpoint accepts POST only (asc_mcp_method_not_allowed). It offers no SSE stream (GET) and no sessions to terminate (DELETE).',
 			'headers'     => array(
+				// Core's rest_send_allow_header() rewrites the handler's Allow: POST
+				// to every method the route registers for the caller.
 				'Allow' => array(
-					'description' => 'Methods the endpoint accepts.',
+					'description' => 'Includes POST, the only method that does not answer 405. WordPress may also list GET and DELETE, the methods this route registers.',
 					'schema'      => array(
-						'type' => 'string',
-						'enum' => array( 'POST' ),
+						'type'    => 'string',
+						'example' => 'POST, GET, DELETE',
 					),
 				),
 			),

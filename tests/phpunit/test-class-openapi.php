@@ -161,7 +161,11 @@ class OpenApiTest extends TestCase {
 			$op = $this->operations( '/mcp', $method )[ strtolower( $method ) ];
 			$this->assertArrayNotHasKey( '200', $op['responses'], $method );
 			$this->assertArrayHasKey( '405', $op['responses'], $method );
-			$this->assertSame( array( 'POST' ), $op['responses']['405']['headers']['Allow']['schema']['enum'], $method );
+			$allow = $op['responses']['405']['headers']['Allow'];
+			$this->assertSame( 'string', $allow['schema']['type'], $method );
+			// Core's rest_send_allow_header() may add GET and DELETE: no POST-only enum.
+			$this->assertArrayNotHasKey( 'enum', $allow['schema'], $method );
+			$this->assertStringContainsString( 'POST', $allow['description'], $method );
 			$this->assertStringContainsString( 'asc_mcp_method_not_allowed', $op['responses']['405']['description'], $method );
 			$this->assertArrayHasKey( '401', $op['responses'], $method );
 		}

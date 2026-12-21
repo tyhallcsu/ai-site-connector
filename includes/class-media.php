@@ -316,11 +316,13 @@ class AI_Site_Connector_Media {
 
 		$warnings = array();
 
+		$featured = array(
+			'set'      => false,
+			'previous' => null,
+		);
 		if ( (int) $args['post_id'] > 0 && ! empty( $args['set_featured_image'] ) ) {
-			$set_ok = set_post_thumbnail( (int) $args['post_id'], (int) $attachment_id );
-			if ( ! $set_ok ) {
-				$warnings[] = sprintf( 'Failed to set attachment %d as featured image of post %d.', (int) $attachment_id, (int) $args['post_id'] );
-			}
+			$featured = self::apply_featured_image( (int) $args['post_id'], (int) $attachment_id );
+			$warnings = array_merge( $warnings, $featured['warnings'] );
 		}
 
 		if ( (int) $args['post_id'] > 0 && ! empty( $args['seo_social_image'] ) ) {
@@ -359,6 +361,8 @@ class AI_Site_Connector_Media {
 				'meta'        => array(
 					'parent_post'        => (int) $args['post_id'],
 					'set_featured_image' => (bool) $args['set_featured_image'],
+					'featured_image_set' => (bool) $featured['set'],
+					'previous_thumbnail' => $featured['previous'],
 					'seo_social_image'   => (bool) $args['seo_social_image'],
 					'mime_type'          => (string) $attachment['post_mime_type'],
 					'warning_count'      => count( $warnings ),
@@ -369,6 +373,44 @@ class AI_Site_Connector_Media {
 		);
 
 		return $result;
+	}
+
+	/**
+	 * Set the uploaded attachment as the parent post's featured image.
+	 *
+	 * Changing a featured image through wp_update_content needs the
+	 * write_content tool permission, so the media path needs it too
+	 * (R18SEC-03). Like seo_social_image, a missing permission is a warning
+	 * and the upload itself still succeeds. The previous thumbnail ID is
+	 * returned so the caller can write it to the audit row, where it can be
+	 * read back to restore the old image (0 means the post had none).
+	 *
+	 * @param int $post_id       Parent post ID (> 0, edit_post already checked).
+	 * @param int $attachment_id New attachment ID.
+	 * @return array{set: bool, previous: int|null, warnings: string[]}
+	 */
+	private static function apply_featured_image( $post_id, $attachment_id ) {
+		$out   = array(
+			'set'      => false,
+			'previous' => null,
+			'warnings' => array(),
+		);
+		$check = AI_Site_Connector_Permissions::require_permission(
+			AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+			array( 'post_id' => (int) $post_id )
+		);
+		if ( is_wp_error( $check ) ) {
+			$out['warnings'][] = 'Featured image not set: ' . $check->get_error_message();
+			return $out;
+		}
+
+		$out['previous'] = (int) get_post_thumbnail_id( (int) $post_id );
+		if ( ! set_post_thumbnail( (int) $post_id, (int) $attachment_id ) ) {
+			$out['warnings'][] = sprintf( 'Failed to set attachment %d as featured image of post %d.', (int) $attachment_id, (int) $post_id );
+			return $out;
+		}
+		$out['set'] = true;
+		return $out;
 	}
 
 	/** Most attachments one update_metadata() call accepts. */

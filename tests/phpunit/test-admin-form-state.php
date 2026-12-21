@@ -57,8 +57,9 @@ class AdminFormStateTest extends TestCase {
 	}
 
 	/** Stubs the shared request plumbing of an admin-post handler. */
-	private function expect_admin_post( $action ): void {
+	private function expect_admin_post( $action, bool $can_create_users = true ): void {
 		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( $can_create_users );
 		WP_Mock::userFunction( 'check_admin_referer' )->once()->with( $action, \AI_Site_Connector_Admin_Page::NONCE_FIELD )->andReturn( 1 );
 		WP_Mock::userFunction( 'wp_unslash' )->andReturnArg( 0 );
 		WP_Mock::userFunction( 'sanitize_textarea_field' )->andReturnUsing(
@@ -195,6 +196,7 @@ class AdminFormStateTest extends TestCase {
 				'email'    => 'agent@example.test',
 				'role'     => 'administrator',
 				'display'  => 'Agent Two',
+				'error'    => '',
 			),
 			\AI_Site_Connector_Admin_Wizard::take_wizard_input()
 		);
@@ -228,6 +230,37 @@ class AdminFormStateTest extends TestCase {
 		$this->assertSame( 'agent-at-example.test', $kept['email'] );
 		$this->assertSame( AI_SITE_CONNECTOR_OPERATOR_ROLE, $kept['role'] );
 		$this->assertSame( 'AI Agent', $kept['display'] );
+		// R18UX-06: the code comes back so the Email field can be marked.
+		$this->assertSame( 'invalid_email', $kept['error'] );
+	}
+
+	/**
+	 * R18SEC-02: a multisite site admin has manage_options but not
+	 * create_users unless the network allows it; the handler must stop
+	 * before any user is created or input is kept.
+	 */
+	public function test_create_user_without_create_users_is_refused(): void {
+		$this->expect_admin_post( 'ai_site_connector_create_user', false );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'esc_html__' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'wp_die' )->once()->andReturnUsing(
+			static function ( $msg ) {
+				throw new Form_State_Redirect( 'died: ' . $msg ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test double.
+			}
+		);
+		$_POST = array(
+			'ai_username' => 'ai-agent-4',
+			'ai_email'    => 'agent4@example.test',
+			'ai_role'     => 'administrator',
+		);
+		try {
+			\AI_Site_Connector_Admin_Wizard::handle_create_user();
+			$this->fail( 'handler did not stop' );
+		} catch ( Form_State_Redirect $e ) {
+			$this->assertSame( 'died: You are not allowed to create user accounts on this site.', $e->getMessage() );
+		}
+		$this->assertSame( array(), $this->transients );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
 	}
 
 	public function test_no_state_means_no_kept_input(): void {

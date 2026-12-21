@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-18T08:27:34+00:00\n"
+"POT-Creation-Date: 2026-12-21T22:24:05+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2406,6 +2406,9 @@ msgstr ""
 #. translators: 1: rejected post types, 2: allowed post types.
 #, php-format
 msgid "Unsupported post_types: %1$s. Allowed: %2$s."
+msgstr ""
+
+msgid "since is not a valid date/time."
 msgstr ""
 
 msgid "Post not found."

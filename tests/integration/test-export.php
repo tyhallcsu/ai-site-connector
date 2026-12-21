@@ -183,3 +183,81 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'export: page export refuses privacy requests and hidden types like an unknown id (R18SEC-01)',
+	function () {
+		$editor  = asc_it_user( 'editor' );
+		$request = asc_it_post(
+			array(
+				'post_type'    => 'user_request',
+				'post_title'   => 'r18sec01-requester@example.invalid',
+				'post_name'    => 'export_personal_data',
+				'post_status'  => 'request-pending',
+				'post_content' => '',
+			)
+		);
+		$page    = asc_it_post( array( 'post_type' => 'page', 'post_title' => 'R18SEC-01 page' ) );
+		$missing = $page + 100000;
+		try {
+			asc_it_with_permissions(
+				array( 'export_manifest' => true ),
+				function () use ( $editor, $request, $page, $missing ) {
+					asc_it_as_user(
+						$editor,
+						function () use ( $request, $page, $missing ) {
+							// Precondition: core maps edit_post on user_request to an editor.
+							asc_assert( current_user_can( 'edit_post', $request ), 'editor cannot edit_post the request; test proves nothing' );
+
+							$direct = AI_Site_Connector_Export::page_content( $request );
+							asc_assert( is_wp_error( $direct ), 'service exported a user_request' );
+							asc_assert_same( 'rest_post_invalid_id', $direct->get_error_code(), 'service code' );
+
+							$hidden  = asc_it_rest( 'GET', '/export/page/' . $request );
+							$unknown = asc_it_rest( 'GET', '/export/page/' . $missing );
+							asc_assert_same( $unknown->get_status(), $hidden->get_status(), 'REST status differs from an unknown id' );
+							asc_assert_same( $unknown->get_data()['code'], $hidden->get_data()['code'], 'REST code differs from an unknown id' );
+							asc_assert( false === strpos( wp_json_encode( $hidden->get_data() ), 'r18sec01-requester' ), 'REST leaked the requester' );
+
+							$call = asc_it_mcp_call( 'wp_export_page', array( 'id' => $request ) );
+							asc_assert( $call['is_error'], 'MCP wp_export_page exported a user_request' );
+							asc_assert( false === strpos( wp_json_encode( $call['data'] ), 'r18sec01-requester' ), 'MCP tool leaked the requester' );
+
+							$read = asc_it_mcp( 'resources/read', array( 'uri' => 'wp://post/' . $request ) );
+							asc_assert( isset( $read['error'] ), 'MCP wp://post read a user_request' );
+							asc_assert( false === strpos( wp_json_encode( $read ), 'r18sec01-requester' ), 'MCP resource leaked the requester' );
+
+							$ok = asc_it_rest( 'GET', '/export/page/' . $page );
+							asc_assert_same( 200, $ok->get_status(), 'page export still works' );
+						}
+					);
+				}
+			);
+		} finally {
+			wp_delete_post( $request, true );
+			wp_delete_post( $page, true );
+			asc_it_delete_user( $editor );
+		}
+	}
+);
+
+asc_it(
+	'export: recent-changes rejects an unparseable since on REST and MCP (R18API-01)',
+	function () {
+		$res = asc_it_rest( 'GET', '/export/recent-changes', array( 'since' => 'not-a-date-r18' ) );
+		asc_assert_same( 400, $res->get_status(), 'REST status' );
+		$data = $res->get_data();
+		asc_assert_same( 'rest_invalid_param', $data['code'], 'REST code' );
+		asc_assert_same( 'since', $data['data']['param'], 'REST param' );
+
+		$direct = AI_Site_Connector_Export::recent_changes( array( 'since' => 'not-a-date-r18' ) );
+		asc_assert( is_wp_error( $direct ), 'service (also backs WP-CLI) accepted a bad since' );
+
+		$call = asc_it_mcp_call( 'wp_recent_changes', array( 'since' => 'not-a-date-r18' ) );
+		asc_assert( $call['is_error'], 'MCP wp_recent_changes accepted a bad since' );
+		asc_assert( false !== strpos( wp_json_encode( $call['data'] ), 'since' ), 'MCP error does not name since' );
+
+		$ok = asc_it_rest( 'GET', '/export/recent-changes', array( 'since' => '2026-01-31T00:00:00Z' ) );
+		asc_assert_same( 200, $ok->get_status(), 'valid since still works' );
+	}
+);

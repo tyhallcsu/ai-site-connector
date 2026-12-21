@@ -413,6 +413,20 @@ for route in site-info posts pages; do
 	fi
 done
 
+log "Checking query parameters glued onto ?rest_route= (R17API-01, R18QA-03)."
+# Plain-permalink OpenAPI clients send ?rest_route=/ns/route?limit=1. The
+# split depends on core applying the request filter before rest_api_loaded
+# and on serve_request() reading $_GET, which only a real request exercises.
+# Core matches routes case-insensitively, so the mixed-case form must work too.
+for ns in ai-site-connector AI-Site-Connector; do
+	status="$(curl -sS -o /tmp/asc-glued-query.json -w '%{http_code}' --user "$AI_USER:$APP_PASSWORD" "$WP_URL/?rest_route=/$ns/v1/export/content-inventory?limit=1")"
+	if [ "$status" != "200" ] || ! jq -e '.limit == 1 and (.items | length) <= 1' /tmp/asc-glued-query.json >/dev/null; then
+		echo "Glued query on /?rest_route=/$ns/v1/export/content-inventory?limit=1 returned $status without limit 1:" >&2
+		head -c 500 /tmp/asc-glued-query.json >&2
+		exit 1
+	fi
+done
+
 log "Checking denied operator REST routes."
 for route in plugins themes; do
 	status="$(curl -sS -o /dev/null -w '%{http_code}' --user "$AI_USER:$APP_PASSWORD" "$WP_URL/wp-json/ai-site-connector/v1/$route")"

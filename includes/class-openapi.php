@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 5;
+	const SPEC_REVISION   = 6;
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -419,6 +419,8 @@ class AI_Site_Connector_OpenAPI {
 				$op['responses'] = self::responses( $tool );
 				if ( '/mcp' === $path && 'post' === $method ) {
 					$op = self::describe_mcp( $op );
+				} elseif ( '/mcp' === $path ) {
+					$op = self::describe_mcp_not_allowed( $op );
 				}
 				if ( isset( $h['permission_callback'] ) && '__return_true' === $h['permission_callback'] ) {
 					// Public route: no credentials needed.
@@ -531,6 +533,14 @@ class AI_Site_Connector_OpenAPI {
 						),
 					),
 				),
+				// FEAT-30: with a list_changed notification pending, the same
+				// reply arrives as an SSE stream (R18API-03).
+				'text/event-stream' => array(
+					'schema' => array(
+						'type'        => 'string',
+						'description' => 'Server-Sent Events, sent when a notifications/*/list_changed message is pending for this Application Password: one "event: message" per notification, then one carrying the JSON-RPC response, each with a single data: line of JSON.',
+					),
+				),
 			),
 		);
 		$op['responses']['202'] = array( 'description' => 'Notification or client response accepted; no body.' );
@@ -542,6 +552,33 @@ class AI_Site_Connector_OpenAPI {
 			'description' => 'Refused: a browser Origin that is not allowed (asc_mcp_origin_forbidden), or a capability, route scope, IP allowlist or expiry.',
 			'content'     => array( 'application/json' => array( 'schema' => array( '$ref' => '#/components/schemas/Error' ) ) ),
 		);
+		return $op;
+	}
+
+	/**
+	 * GET and DELETE /mcp always answer 405 with Allow: POST (no SSE stream,
+	 * no sessions), never 200 (R18API-03). Authentication and connector
+	 * errors still apply.
+	 *
+	 * @param array $op Operation object.
+	 * @return array
+	 */
+	private static function describe_mcp_not_allowed( array $op ) {
+		unset( $op['responses']['200'] );
+		$op['responses']['405'] = array(
+			'description' => 'Always: this MCP endpoint accepts POST only (asc_mcp_method_not_allowed). It offers no SSE stream (GET) and no sessions to terminate (DELETE).',
+			'headers'     => array(
+				'Allow' => array(
+					'description' => 'Methods the endpoint accepts.',
+					'schema'      => array(
+						'type' => 'string',
+						'enum' => array( 'POST' ),
+					),
+				),
+			),
+			'content'     => array( 'application/json' => array( 'schema' => array( '$ref' => '#/components/schemas/Error' ) ) ),
+		);
+		ksort( $op['responses'] );
 		return $op;
 	}
 

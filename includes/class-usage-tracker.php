@@ -21,7 +21,7 @@ class AI_Site_Connector_Usage_Tracker {
 	/**
 	 * In-memory accumulator flushed on shutdown OR every N increments.
 	 *
-	 * @var array<string, array{user_id:int, uuid:string, route:string, tool:string, requests:int, errors:int, ms?:int, timed?:int, max_ms?:int, status?:array<string,int>}>
+	 * @var array<string, array{user_id:int, uuid:string, route:string, tools?:array<string,int>, requests:int, errors:int, ms?:int, timed?:int, max_ms?:int, status?:array<string,int>}>
 	 */
 	private static $buffer = array();
 
@@ -123,14 +123,13 @@ class AI_Site_Connector_Usage_Tracker {
 		$class  = self::status_class( $status );
 
 		$route = self::route_label( $request, $handler );
-		$tool  = self::mcp_tool( $request );
-		$key   = $user_id . '|' . $uuid . '|' . $route . '|' . $tool;
+		$key   = $user_id . '|' . $uuid . '|' . $route;
 		if ( ! isset( self::$buffer[ $key ] ) ) {
 			self::$buffer[ $key ] = array(
 				'user_id'  => $user_id,
 				'uuid'     => $uuid,
 				'route'    => $route,
-				'tool'     => $tool,
+				'tools'    => array(),
 				'requests' => 0,
 				'errors'   => 0,
 				'ms'       => 0,
@@ -140,6 +139,11 @@ class AI_Site_Connector_Usage_Tracker {
 			);
 		}
 		self::$buffer[ $key ]['requests']++;
+		// One hit per dispatched tool call: a JSON-RPC batch is one request
+		// that can call several tools (R20API-01).
+		foreach ( self::mcp_tools( $request ) as $tool ) {
+			self::$buffer[ $key ]['tools'][ $tool ] = ( isset( self::$buffer[ $key ]['tools'][ $tool ] ) ? self::$buffer[ $key ]['tools'][ $tool ] : 0 ) + 1;
+		}
 		if ( $is_err ) {
 			self::$buffer[ $key ]['errors']++;
 		}
@@ -189,7 +193,7 @@ class AI_Site_Connector_Usage_Tracker {
 			if ( '' !== $row['route'] ) {
 				$batches[ $key ]['by_route'][ $row['route'] ] = ( isset( $batches[ $key ]['by_route'][ $row['route'] ] ) ? $batches[ $key ]['by_route'][ $row['route'] ] : 0 ) + $row['requests'];
 				if ( ! empty( $row['timed'] ) ) {
-					// Several buffer rows share a route when MCP calls are split by tool.
+					// Rows for several passwords or users can share a route.
 					$prev = isset( $batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] ) ? $batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] : array( 'ms' => 0, 'n' => 0, 'max' => 0 );
 					$batches[ $key ]['timing']['latency_by_route'][ $row['route'] ] = array(
 						'ms'  => $prev['ms'] + (int) $row['ms'],
@@ -203,8 +207,10 @@ class AI_Site_Connector_Usage_Tracker {
 					$batches[ $key ]['timing']['status'][ $class ] = ( isset( $batches[ $key ]['timing']['status'][ $class ] ) ? $batches[ $key ]['timing']['status'][ $class ] : 0 ) + (int) $hits;
 				}
 			}
-			if ( ! empty( $row['tool'] ) ) {
-				$batches[ $key ]['by_tool'][ $row['tool'] ] = ( isset( $batches[ $key ]['by_tool'][ $row['tool'] ] ) ? $batches[ $key ]['by_tool'][ $row['tool'] ] : 0 ) + $row['requests'];
+			if ( ! empty( $row['tools'] ) ) {
+				foreach ( $row['tools'] as $tool => $hits ) {
+					$batches[ $key ]['by_tool'][ $tool ] = ( isset( $batches[ $key ]['by_tool'][ $tool ] ) ? $batches[ $key ]['by_tool'][ $tool ] : 0 ) + (int) $hits;
+				}
 			}
 		}
 		self::$buffer = array();
@@ -362,23 +368,22 @@ class AI_Site_Connector_Usage_Tracker {
 	}
 
 	/**
-	 * Attribute MCP calls only to catalogued tools. Never retain arguments or
-	 * arbitrary client names: the catalog bounds the stored counter keys.
-	 * Notifications and other protocol methods are not tool invocations.
+	 * Tools an MCP request called, one name per tools/call the server
+	 * dispatched (R20API-01): every element of a JSON-RPC batch counts.
+	 * The server already resolved each name against its catalog while it
+	 * answered, so only catalogued names are counted, never arguments or
+	 * arbitrary client strings, and the catalog is not built a second time
+	 * after the callback (R20API-02). Notifications, other methods and
+	 * unknown tools never reach dispatch and are not counted.
 	 *
 	 * @param WP_REST_Request $request REST request.
-	 * @return string Known tool name, or an empty string.
+	 * @return string[] Tool names.
 	 */
-	private static function mcp_tool( $request ) {
-		if ( 'POST' !== $request->get_method() || strtolower( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ) !== strtolower( rtrim( $request->get_route(), '/' ) ) || ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
-			return '';
+	private static function mcp_tools( $request ) {
+		if ( 'POST' !== $request->get_method() || ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
+			return array();
 		}
-		$msg = json_decode( $request->get_body(), true );
-		if ( ! is_array( $msg ) || ! isset( $msg['jsonrpc'], $msg['method'] ) || '2.0' !== $msg['jsonrpc'] || 'tools/call' !== $msg['method'] || ! array_key_exists( 'id', $msg ) || ! isset( $msg['params']['name'] ) || ! is_string( $msg['params']['name'] ) ) {
-			return '';
-		}
-		$tools = AI_Site_Connector_MCP_Server::tool_definitions();
-		return isset( $tools[ $msg['params']['name'] ] ) ? $msg['params']['name'] : '';
+		return AI_Site_Connector_MCP_Server::take_tool_calls( $request );
 	}
 
 	private static function extract_status( $response ) {

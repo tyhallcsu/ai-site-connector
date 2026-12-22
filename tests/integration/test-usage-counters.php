@@ -116,3 +116,55 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'usage counters: every tools/call in a JSON-RPC batch is credited to its tool (R20API-01)',
+	function () {
+		$user = asc_it_user( 'administrator' );
+		$uuid = 'asc-it-mcp-batch-' . wp_generate_password( 8, false );
+		try {
+			asc_it_as_user(
+				$user,
+				function () use ( $uuid ) {
+					AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => $uuid ) );
+					$call  = function ( $id, $name ) {
+						return array(
+							'jsonrpc' => '2.0',
+							'id'      => $id,
+							'method'  => 'tools/call',
+							'params'  => array(
+								'name'      => $name,
+								'arguments' => (object) array(),
+							),
+						);
+					};
+					$batch = array(
+						$call( 1, 'wp_list_posts' ),
+						$call( 2, 'wp_list_posts' ),
+						$call( 3, 'wp_list_pages' ),
+						$call( 4, 'asc_it_no_such_tool' ),
+						array(
+							'jsonrpc' => '2.0',
+							'id'      => 5,
+							'method'  => 'ping',
+						),
+					);
+					$req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
+					$req->set_header( 'content-type', 'application/json' );
+					$req->set_body( (string) wp_json_encode( $batch ) );
+					$data = (array) asc_it_response( rest_do_request( $req ) )->get_data();
+					asc_assert_same( 5, count( $data ), 'one reply per batch request: ' . wp_json_encode( $data ) );
+					AI_Site_Connector_Usage_Tracker::flush_buffer();
+				}
+			);
+			$rollup = AI_Site_Connector_Usage_Tracker::rollup_for( $user, $uuid );
+			asc_assert_same( array( 'wp_list_posts' => 2, 'wp_list_pages' => 1 ), $rollup['by_tool'], 'batched tool calls' );
+			asc_assert_same( 1, $rollup['by_route'][ '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ], 'the batch is one MCP request' );
+		} finally {
+			AI_Site_Connector_Usage_Tracker::flush_buffer();
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Meta::delete_extras( $user, $uuid );
+			asc_it_delete_user( $user );
+		}
+	}
+);

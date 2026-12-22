@@ -373,6 +373,38 @@ class ToolAccessModelTest extends TestCase {
 	}
 
 	/**
+	 * R19API-03: with AI_SITE_CONNECTOR_MCP_DISABLE no tool is reachable
+	 * over MCP, so GET /tools reports every catalog tool as REST-only, with
+	 * no mcp_tool, and lists no MCP-only tools.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_get_tools_reports_rest_only_when_mcp_is_disabled_r19api03(): void {
+		define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true );
+		WP_Mock::userFunction( 'rest_ensure_response', array( 'return' => static function ( $data ) { return $data; } ) );
+		$this->post_types();
+		$catalog = \AI_Site_Connector_REST_Controller::tools_catalog();
+		$paths   = array();
+		foreach ( $catalog as $tool ) {
+			$paths[] = preg_replace( '/<[a-z_]+>/', '(?P<id>[\d]+)', $tool['route'] );
+		}
+		$this->server( array_unique( $paths ) );
+
+		$out = \AI_Site_Connector_REST_Read::route_tools_list( new \WP_REST_Request( 'GET', '/ai-site-connector/v1/tools' ) );
+		$this->assertCount( count( $catalog ), $out['tools'], 'no MCP-only tools' );
+		$with_mcp = 0;
+		foreach ( $catalog as $tool ) {
+			$with_mcp += empty( $tool['mcp']['name'] ) ? 0 : 1;
+		}
+		$this->assertGreaterThan( 0, $with_mcp, 'the catalog has MCP-mapped tools to check' );
+		foreach ( $out['tools'] as $tool ) {
+			$this->assertSame( 'rest', $tool['surface'], $tool['name'] );
+			$this->assertArrayNotHasKey( 'mcp_tool', $tool, $tool['name'] );
+		}
+	}
+
+	/**
 	 * R5API-25: an MCP-only tool is reachable only through POST /mcp, so a
 	 * password scoped to its core route but not to the MCP endpoint sees
 	 * it as scope_off in GET /tools.

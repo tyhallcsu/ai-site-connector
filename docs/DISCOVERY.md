@@ -24,6 +24,7 @@ Served by [`includes/class-discovery.php`](../includes/class-discovery.php) via 
   "tools_catalog_url": "https://example.com/wp-json/ai-site-connector/v1/tools",
   "capabilities_url": "https://example.com/wp-json/ai-site-connector/v1/me/capabilities",
   "mcp": {
+    "enabled": true,
     "http": "https://example.com/wp-json/ai-site-connector/v1/mcp",
     "protocol_version": "2025-11-25",
     "protocol_versions": ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
@@ -47,9 +48,10 @@ Served by [`includes/class-discovery.php`](../includes/class-discovery.php) via 
 | `openapi_url` | string (URL) | OpenAPI 3 spec for every route in the namespace. Generated live from the REST registry — new routes appear automatically. 1-hour cache. Public. |
 | `tools_catalog_url` | string (URL) | `GET /tools` — every REST and MCP tool with per-tool allow state for the calling user; MCP-only tools (core `/wp/v2` proxies and in-process read tools) have `surface: "mcp"` and the `core_route` they mirror. Requires authentication; the URL is public, the payload is not. |
 | `capabilities_url` | string (URL) | `GET /me/capabilities`: the caller's own roles, capabilities and usable tool permissions. Requires authentication. Additive field. |
-| `mcp.http` | string (URL) | HTTP MCP transport endpoint (JSON-RPC 2.0 over POST). |
-| `mcp.protocol_version` | string | Newest MCP protocol version the server speaks. Additive field. |
-| `mcp.protocol_versions` | string[] | Every MCP protocol version accepted, newest first. Additive field. |
+| `mcp.enabled` | boolean | `false` when `AI_SITE_CONNECTOR_MCP_DISABLE` turns the MCP endpoint off; then `mcp.http` and `mcp.protocol_version` are `null`, `mcp.protocol_versions` is empty, and `GET /tools` reports every tool with `surface: "rest"` and no `mcp_tool`. Additive field; no `spec_version` bump. |
+| `mcp.http` | string (URL) \| null | HTTP MCP transport endpoint (JSON-RPC 2.0 over POST); `null` when `mcp.enabled` is `false`. |
+| `mcp.protocol_version` | string \| null | Newest MCP protocol version the server speaks; `null` when `mcp.enabled` is `false`. Additive field. |
+| `mcp.protocol_versions` | string[] | Every MCP protocol version accepted, newest first; empty when `mcp.enabled` is `false`. Additive field. |
 | `auth_methods` | string[] | Supported auth schemes. Always includes `"basic_auth_application_password"`; `"oauth2_bearer"` is added when an OAuth authorization server is configured (see below). |
 | `oauth_protected_resource` | string (URL) \| null | RFC 9728 protected resource metadata URL for the MCP endpoint, or `null` when OAuth is not configured. Additive field; no `spec_version` bump. |
 | `status` | string | One of `"active"` (normal), `"degraded"` (a sub-surface is disabled — e.g. MCP killed via `AI_SITE_CONNECTOR_MCP_DISABLE`), reserved for future use. The current implementation always emits `"active"`. |

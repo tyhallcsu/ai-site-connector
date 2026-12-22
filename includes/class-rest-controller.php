@@ -227,7 +227,12 @@ class AI_Site_Connector_REST_Controller {
 		if ( null !== AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
 			return true;
 		}
-		return function_exists( 'rest_get_authenticated_app_password' ) && null !== rest_get_authenticated_app_password();
+		if ( function_exists( 'rest_get_authenticated_app_password' ) && null !== rest_get_authenticated_app_password() ) {
+			return true;
+		}
+		// WordPress 5.6 has no getter; core records a successful
+		// Application Password sign-in as the WP_User in this global.
+		return isset( $GLOBALS['wp_rest_application_password_status'] ) && $GLOBALS['wp_rest_application_password_status'] instanceof WP_User;
 	}
 
 	/**

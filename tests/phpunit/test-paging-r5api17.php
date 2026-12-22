@@ -51,6 +51,7 @@ class PagingR5API17Test extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
 		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-resolver' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
@@ -418,6 +419,19 @@ class PagingR5API17Test extends TestCase {
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
 		$this->assertSame( array(), $stamped, 'admin dispatch without an Application Password is not an AI connection' );
 
+		// WordPress 5.6: only core's status global records the sign-in.
+		$GLOBALS['wp_rest_application_password_status'] = new \WP_Error( 'incorrect_password', 'TEST_FAKE' );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		$this->assertSame( array(), $stamped, 'a failed Application Password sign-in is not stamped' );
+		$GLOBALS['wp_rest_application_password_status'] = new \WP_User();
+		try {
+			\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		} finally {
+			unset( $GLOBALS['wp_rest_application_password_status'] );
+		}
+		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'a WordPress 5.6 Application Password sign-in is stamped' );
+
+		$stamped = array();
 		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID' ) );
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
 		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'Application Password request is stamped' );

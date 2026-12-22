@@ -173,6 +173,9 @@ class AI_Site_Connector_REST_Controller {
 	 * Failures (WP_Error, HTTP >= 400) never count, and neither do MCP
 	 * JSON-RPC errors or tool results with isError, which travel as HTTP 200.
 	 * The stamp is rewritten at most once per LAST_REQUEST_THROTTLE seconds.
+	 * Only requests that signed in with an Application Password count
+	 * (R20UX-01): the admin's own API Explorer Try it, cookie-auth REST calls
+	 * from wp-admin and WP-CLI --user runs are not an AI tool connecting.
 	 *
 	 * @param mixed           $response Callback result: WP_REST_Response, WP_Error or raw data.
 	 * @param array           $handler  Route handler (unused).
@@ -182,6 +185,9 @@ class AI_Site_Connector_REST_Controller {
 	public static function maybe_stamp_last_request( $response, $handler, $request ) {
 		unset( $handler );
 		if ( is_wp_error( $response ) || ! is_user_logged_in() || ! ( $request instanceof WP_REST_Request ) ) {
+			return $response;
+		}
+		if ( ! self::authenticated_with_app_password() ) {
 			return $response;
 		}
 		$route = (string) $request->get_route();
@@ -209,6 +215,19 @@ class AI_Site_Connector_REST_Controller {
 		}
 		update_option( self::LAST_REQUEST_OPTION, gmdate( 'c', $now ), false );
 		return $response;
+	}
+
+	/**
+	 * Whether the current request signed in with an Application Password,
+	 * as an AI client does. Cookie, admin-ajax and WP-CLI calls do not.
+	 *
+	 * @return bool
+	 */
+	private static function authenticated_with_app_password() {
+		if ( null !== AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
+			return true;
+		}
+		return function_exists( 'rest_get_authenticated_app_password' ) && null !== rest_get_authenticated_app_password();
 	}
 
 	/**

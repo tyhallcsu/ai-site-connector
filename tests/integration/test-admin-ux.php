@@ -110,13 +110,23 @@ asc_it(
 			$progress = AI_Site_Connector_Onboarding::detect_progress();
 			asc_assert( false === $progress['has_first_request'], 'no request yet must not complete step 5' );
 
-			// A successful signed-in plugin request stamps the option.
+			// The admin's own in-process request (API Explorer Try it,
+			// cookie REST, WP-CLI) is not an AI tool connecting (R20UX-01).
+			$res = asc_it_rest( 'GET', '/health' );
+			asc_assert( $res->get_status() < 400, 'admin health request failed: ' . $res->get_status() );
+			$progress = AI_Site_Connector_Onboarding::detect_progress();
+			asc_assert( false === $progress['has_first_request'], 'an admin request without an Application Password completed step 5' );
+			asc_assert_same( '', (string) get_option( $key, '' ), 'an admin request without an Application Password was stamped' );
+
+			// A successful Application Password request stamps the option.
+			$GLOBALS['wp_rest_application_password_uuid'] = 'TEST_FAKE_UUID';
 			$res = asc_it_rest( 'GET', '/health' );
 			asc_assert( $res->get_status() < 400, 'health request failed: ' . $res->get_status() );
 			$progress = AI_Site_Connector_Onboarding::detect_progress();
 			asc_assert( true === $progress['has_first_request'], 'a successful request did not complete step 5' );
 			asc_assert( '' !== $progress['last_request'], 'last_request is empty' );
 		} finally {
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
 			if ( null === $prev ) {
 				delete_option( $key );
 			} else {

@@ -51,7 +51,7 @@ class PagingR5API17Test extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server' ) as $file ) {
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-resolver' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
@@ -60,6 +60,7 @@ class PagingR5API17Test extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
 	}
 
@@ -378,6 +379,7 @@ class PagingR5API17Test extends TestCase {
 				},
 			)
 		);
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID' ) );
 		$ok = new \WP_REST_Response( array( 'ok' => true ) );
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/AI-Site-Connector/v1/site-info' ) );
 		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'mixed-case success is stamped' );
@@ -389,5 +391,35 @@ class PagingR5API17Test extends TestCase {
 
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/wp/v2/posts' ) );
 		$this->assertSame( array(), $stamped, 'other namespaces are not stamped' );
+	}
+
+	/**
+	 * R20UX-01: a signed-in request without an Application Password (the
+	 * admin's API Explorer Try it via admin-ajax, a cookie REST call from
+	 * wp-admin, WP-CLI --user) never stamps the AI's last request, so
+	 * onboarding step 5 stays open until an AI client really connects.
+	 */
+	public function test_admin_dispatch_without_app_password_is_not_stamped_r20ux01(): void {
+		$stamped = array();
+		WP_Mock::userFunction( 'is_user_logged_in', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => '' ) );
+		WP_Mock::userFunction( 'rest_get_authenticated_app_password', array( 'return' => null ) );
+		WP_Mock::userFunction(
+			'update_option',
+			array(
+				'return' => static function ( $key ) use ( &$stamped ) {
+					$stamped[] = $key;
+					return true;
+				},
+			)
+		);
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		$ok = new \WP_REST_Response( array( 'ok' => true ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		$this->assertSame( array(), $stamped, 'admin dispatch without an Application Password is not an AI connection' );
+
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID' ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'Application Password request is stamped' );
 	}
 }

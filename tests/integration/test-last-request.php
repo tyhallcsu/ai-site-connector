@@ -14,6 +14,8 @@ asc_it(
 			return (string) get_option( $key, '' );
 		};
 		$subscriber = asc_it_user( 'subscriber' );
+		// Only Application Password requests are stamped (R20UX-01).
+		$GLOBALS['wp_rest_application_password_uuid'] = 'TEST_FAKE_UUID';
 		try {
 			delete_option( $key );
 			$denied = asc_it_as_user(
@@ -45,6 +47,7 @@ asc_it(
 			asc_it_mcp( 'initialize', array( 'protocolVersion' => '2024-11-05', 'capabilities' => new stdClass(), 'clientInfo' => array( 'name' => 'asc-it', 'version' => '1' ) ) );
 			asc_assert( '' !== $stamp(), 'successful MCP initialize was not stamped' );
 		} finally {
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
 			asc_it_delete_user( $subscriber );
 			if ( null === $prev ) {
 				delete_option( $key );

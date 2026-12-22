@@ -141,6 +141,8 @@ asc_it(
 		$GLOBALS['current_screen'] = new class() {
 			public function in_admin() { return false; }
 		};
+		// Only Application Password requests are stamped (R20UX-01).
+		$GLOBALS['wp_rest_application_password_uuid'] = 'TEST_FAKE_UUID';
 		try {
 			$fixture->seed();
 			asc_assert_same( AI_Site_Connector_Audit_Log::DB_VERSION, get_option( AI_Site_Connector_Audit_Log::DB_VERSION_OPTION ), 'current schema precondition' );
@@ -212,6 +214,7 @@ asc_it(
 				}
 			);
 		} finally {
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
 			$GLOBALS['current_screen'] = $screen;
 			if ( null === $prior ) {
 				delete_option( $key );

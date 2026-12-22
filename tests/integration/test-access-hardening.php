@@ -34,6 +34,8 @@ asc_it(
 	function () {
 		$key  = AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION;
 		$prev = get_option( $key, null );
+		// Only Application Password requests are stamped (R20UX-01).
+		$GLOBALS['wp_rest_application_password_uuid'] = 'TEST_FAKE_UUID';
 		try {
 			$fresh = gmdate( 'c', time() - 5 );
 			update_option( $key, $fresh, false );
@@ -59,6 +61,7 @@ asc_it(
 			asc_it_rest( 'GET', '/health' );
 			asc_assert( get_option( $key ) !== $stale, 'stale stamp was not refreshed' );
 		} finally {
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
 			if ( null === $prev ) {
 				delete_option( $key );
 			} else {

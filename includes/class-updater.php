@@ -1500,7 +1500,7 @@ class AI_Site_Connector_Updater {
 		$now    = time();
 		$detail = '';
 		if ( 'http_error' === $error->get_error_code() ) {
-			$detail = substr( sanitize_text_field( (string) $error->get_error_message() ), 0, 200 );
+			$detail = mb_substr( sanitize_text_field( (string) $error->get_error_message() ), 0, 200, 'UTF-8' );
 		}
 		set_site_transient(
 			self::TRANSIENT_KEY,
@@ -1574,7 +1574,7 @@ class AI_Site_Connector_Updater {
 		if ( $retry_at > time() ) {
 			$retry = sprintf(
 				/* translators: %s: human time span, e.g. "25 mins". */
-				__( 'The next automatic check is in about %s.', 'ai-site-connector' ),
+				__( 'Automatic checks resume in about %s.', 'ai-site-connector' ),
 				human_time_diff( time(), $retry_at )
 			);
 		}
@@ -2100,7 +2100,7 @@ class AI_Site_Connector_Updater {
 		}
 		printf(
 			'<div class="notice notice-%1$s is-dismissible"><p><strong>%2$s</strong> %3$s',
-			'success' === $flash['type'] ? 'success' : 'error',
+			esc_attr( in_array( $flash['type'], array( 'success', 'warning', 'info' ), true ) ? $flash['type'] : 'error' ),
 			esc_html__( 'AI Site Connector:', 'ai-site-connector' ),
 			esc_html( (string) $flash['msg'] )
 		);

@@ -67,7 +67,7 @@ class AdminUpdatesR19UxTest extends TestCase {
 			)
 		);
 		$this->assertStringContainsString( '<span class="asc-badge asc-bad">Check failed</span>', $status );
-		$this->assertStringContainsString( 'Could not connect to GitHub: cURL error 28: Operation timed out The next automatic check is in about 25 mins.', $status );
+		$this->assertStringContainsString( 'Could not connect to GitHub: cURL error 28: Operation timed out Automatic checks resume in about 25 mins.', $status );
 		$this->assertStringContainsString( '<code>http_error</code>', $status );
 		$this->assertStringNotContainsString( 'Check failed (http_error)', $status );
 	}
@@ -89,5 +89,38 @@ class AdminUpdatesR19UxTest extends TestCase {
 		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-updater.php' );
 		$this->assertStringNotContainsString( 'Try again in ~30 minutes', $src );
 		$this->assertStringContainsString( "\$about['neutral'] ? 'info' : 'error'", $src );
+	}
+
+	/** @var string Flash type the fake transient holds. */
+	private $flash_type = '';
+
+	/** Render the Plugins-screen notice for a flash of the given type. */
+	private function plugins_notice( string $type ): string {
+		$this->flash_type         = $type;
+		$_GET['asc_update_check'] = '1';
+		WP_Mock::userFunction( 'get_current_screen', array( 'return' => (object) array( 'id' => 'plugins' ) ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		WP_Mock::userFunction(
+			'get_transient',
+			array(
+				'return' => function () {
+					return array(
+						'msg'  => 'GitHub lists no release this site can install yet. This is not an error.',
+						'type' => $this->flash_type,
+					);
+				},
+			)
+		);
+		WP_Mock::userFunction( 'delete_transient', array( 'return' => true ) );
+		ob_start();
+		\AI_Site_Connector_Updater::plugins_screen_notice();
+		unset( $_GET['asc_update_check'] );
+		return (string) ob_get_clean();
+	}
+
+	public function test_plugins_screen_keeps_an_info_notice_neutral(): void {
+		$this->assertStringContainsString( '<div class="notice notice-info is-dismissible">', $this->plugins_notice( 'info' ) );
+		$this->assertStringContainsString( '<div class="notice notice-error is-dismissible">', $this->plugins_notice( 'error' ) );
+		$this->assertStringContainsString( '<div class="notice notice-error is-dismissible">', $this->plugins_notice( 'bogus' ) );
 	}
 }

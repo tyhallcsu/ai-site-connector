@@ -36,12 +36,14 @@ class AI_Site_Connector_Admin_Wizard {
 		$confirm  = isset( $_POST['ai_admin_confirm'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['ai_admin_confirm'] ) ) ) : '';
 		// R5UX-11: the form gets these back if the submission is refused.
 		// The raw email is kept (sanitize_email() empties an invalid one) so
-		// the admin can fix a typo; so is the raw username (R19UX-04:
-		// sanitize_user() empties one such as "!!!", which used to put the
-		// suggestion back in its place). The Administrator confirmation
+		// the admin can fix a typo. A username that sanitize_user() empties,
+		// such as "!!!", is kept as typed too (R19UX-04): it used to put the
+		// suggestion back in its place. Any other username is kept
+		// sanitized, as create_user() checked it, so a taken "taken!" is
+		// still shown as the taken "taken". The Administrator confirmation
 		// phrase is never kept and has to be typed again.
 		$input = array(
-			'username' => isset( $_POST['ai_username'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_username'] ) ) : '',
+			'username' => '' !== $username || ! isset( $_POST['ai_username'] ) ? $username : sanitize_text_field( wp_unslash( $_POST['ai_username'] ) ),
 			'email'    => isset( $_POST['ai_email'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_email'] ) ) : '',
 			'role'     => $role,
 			'display'  => $display,

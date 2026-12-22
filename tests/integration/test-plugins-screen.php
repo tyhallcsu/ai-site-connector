@@ -53,7 +53,7 @@ asc_it(
 			$meta = implode( ' | ', AI_Site_Connector_Updater::plugin_row_meta( array(), AI_SITE_CONNECTOR_BASENAME ) );
 			// R19UX-03: a sentence, not a bare code, and when it is retried.
 			asc_assert( false !== strpos( $meta, 'Update check failed: The GitHub API rate limit for this server was reached.' ), 'failed-check status: ' . $meta );
-			asc_assert( false !== strpos( $meta, 'The next automatic check is in about' ), 'failed-check retry time: ' . $meta );
+			asc_assert( false !== strpos( $meta, 'Automatic checks resume in about' ), 'failed-check retry time: ' . $meta );
 
 			set_site_transient(
 				$key,

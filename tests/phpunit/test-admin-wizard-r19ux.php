@@ -176,7 +176,8 @@ class AdminWizardR19UxTest extends TestCase {
 
 	/* --------------------------------------------------------------- handler */
 
-	public function test_handler_keeps_the_raw_username_when_it_is_refused(): void {
+	/** Run the Create AI user handler on $post; it must redirect. */
+	private function submit( array $post ): void {
 		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
 		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true );
 		WP_Mock::userFunction( 'check_admin_referer' )->once()->andReturn( 1 );
@@ -195,19 +196,50 @@ class AdminWizardR19UxTest extends TestCase {
 				throw new Wizard_R19_Redirect( 'redirect' );
 			}
 		);
-		$_POST = array(
-			'ai_username' => '!!!',
-			'ai_email'    => 'agent@example.test',
-			'ai_role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
-		);
+		$_POST = $post;
 		try {
 			\AI_Site_Connector_Admin_Wizard::handle_create_user();
 			$this->fail( 'handler did not redirect' );
 		} catch ( Wizard_R19_Redirect $e ) {
 			$this->assertSame( 'redirect', $e->getMessage() );
 		}
+	}
+
+	public function test_handler_keeps_the_raw_username_when_it_is_refused(): void {
+		$this->submit(
+			array(
+				'ai_username' => '!!!',
+				'ai_email'    => 'agent@example.test',
+				'ai_role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
+			)
+		);
 		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
 		$this->assertSame( '!!!', $kept['username'] );
 		$this->assertSame( 'invalid_username', $kept['error'] );
+	}
+
+	/**
+	 * A username that sanitizes to a taken one is kept as the name
+	 * create_user() checked, so the Username field still says it is taken.
+	 */
+	public function test_handler_keeps_the_checked_username_when_it_is_taken(): void {
+		WP_Mock::userFunction( 'username_exists' )->andReturnUsing(
+			static function ( $name ) {
+				return 'taken' === $name ? 12 : false;
+			}
+		);
+		WP_Mock::userFunction( 'is_email' )->andReturn( true );
+		$this->submit(
+			array(
+				'ai_username' => 'taken!',
+				'ai_email'    => 'agent@example.test',
+				'ai_role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
+			)
+		);
+		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
+		$this->assertSame( 'taken', $kept['username'] );
+		$this->assertSame( 'username_exists', $kept['error'] );
+		$help = \AI_Site_Connector_Admin_Wizard::username_help( $kept['username'], 'ai-agent' );
+		$this->assertTrue( $help['invalid'] );
 	}
 }

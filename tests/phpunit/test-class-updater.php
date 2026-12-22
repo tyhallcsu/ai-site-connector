@@ -1194,7 +1194,7 @@ class UpdaterTest extends TestCase {
 		$this->assertStringNotContainsString( 'AI_SITE_CONNECTOR_', $plain['message'] );
 
 		// When the cached result expires.
-		$this->assertSame( 'The next automatic check is in about 25 mins.', $say( array( 'error' => 'http_500', 'retry_at' => time() + 1500 ) )['retry'] );
+		$this->assertSame( 'Automatic checks resume in about 25 mins.', $say( array( 'error' => 'http_500', 'retry_at' => time() + 1500 ) )['retry'] );
 		$this->assertSame( '', $say( array( 'error' => 'http_500', 'retry_at' => time() - 1 ) )['retry'] );
 		$this->assertSame( '', $say( array( 'error' => 'http_500' ) )['retry'], 'a cache written before R19UX-03 has no retry time' );
 	}
@@ -1211,6 +1211,14 @@ class UpdaterTest extends TestCase {
 			'retry_at' => time() + 1200,
 		);
 		$meta = \AI_Site_Connector_Updater::plugin_row_meta( array(), AI_SITE_CONNECTOR_BASENAME );
-		$this->assertSame( 'Update check failed: Could not connect to GitHub: cURL error 6: Could not resolve host The next automatic check is in about 20 mins.', $meta[0] );
+		$this->assertSame( 'Update check failed: Could not connect to GitHub: cURL error 6: Could not resolve host Automatic checks resume in about 20 mins.', $meta[0] );
+	}
+
+	public function test_transport_error_text_is_cut_on_a_character_boundary(): void {
+		$this->responses[ self::LATEST ] = new \WP_Error( 'http_request_failed', str_repeat( 'a', 199 ) . 'éé tail' );
+		self::call( 'get_remote_release' );
+		$detail = $this->stored[0][1]['detail'];
+		$this->assertTrue( mb_check_encoding( $detail, 'UTF-8' ), 'the cut split a multibyte character' );
+		$this->assertSame( 200, mb_strlen( $detail, 'UTF-8' ) );
 	}
 }

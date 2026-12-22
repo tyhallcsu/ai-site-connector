@@ -195,6 +195,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			case 'invalid_site_allowlist':
 				return 'site_allowlist';
 			case 'asc_unknown_scope_preset':
+			case 'invalid_scopes':
 				return 'scopes';
 		}
 		return '';

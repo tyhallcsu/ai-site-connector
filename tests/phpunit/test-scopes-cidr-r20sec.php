@@ -109,6 +109,11 @@ class ScopesCidrR20SecTest extends TestCase {
 		$this->assertSame( array( 'GTE:/wp/v2/posts', 'GET:', ':/wp/v2/pages' ), $result['invalid'] );
 	}
 
+	public function test_invalid_scope_error_marks_the_scopes_field(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-app-passwords.php';
+		$this->assertSame( 'scopes', \AI_Site_Connector_Admin_App_Passwords::generate_error_field( 'invalid_scopes' ) );
+	}
+
 	/**
 	 * @dataProvider provide_bad_prefixes
 	 */

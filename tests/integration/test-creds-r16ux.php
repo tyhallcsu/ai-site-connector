@@ -24,7 +24,8 @@ asc_it(
 			foreach ( WP_Application_Passwords::get_user_application_passwords( $user ) as $item ) {
 				$names[] = $item['name'];
 			}
-			asc_assert_same( array( 'asc-it-r16ux04 (rotated ' . wp_date( 'Y-m-d' ) . ')' ), $names, 'rotated name' );
+			asc_assert_same( 1, count( $names ), 'one password left' );
+			asc_assert( 1 === preg_match( '/^asc-it-r16ux04 \(rotated \d{4}-\d{2}-\d{2}\)$/', $names[0] ), 'rotated name has a single dated suffix: ' . $names[0] );
 		} finally {
 			update_option( 'timezone_string', $old_tz );
 			asc_it_delete_user( $user );

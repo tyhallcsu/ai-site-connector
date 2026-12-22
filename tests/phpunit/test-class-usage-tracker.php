@@ -60,9 +60,19 @@ class UsageTrackerTest extends TestCase {
 		$prop->setValue( null, $buffer );
 	}
 
+	/** Sleep past UTC midnight when it is under 3s away, so day keys cannot roll mid-test. */
+	private function avoid_utc_midnight(): void {
+		$left = DAY_IN_SECONDS - ( time() % DAY_IN_SECONDS );
+		if ( $left < 3 ) {
+			sleep( $left + 1 );
+		}
+	}
+
 	private function today( $user_id = 7 ): array {
 		$extras = \AI_Site_Connector_App_Password_Meta::get_extras( $user_id, self::UUID );
-		return $extras['usage_counters'][ gmdate( 'Y-m-d' ) ];
+		// Take the one bucket that exists: the flush day, not the clock now (UTC midnight).
+		$this->assertCount( 1, $extras['usage_counters'] );
+		return reset( $extras['usage_counters'] );
 	}
 
 	public function test_add_usage_applies_a_batch_in_one_write(): void {
@@ -241,6 +251,7 @@ class UsageTrackerTest extends TestCase {
 	 */
 	public function test_rollup_applies_cutoff_sampling_and_top_route_limit(): void {
 		define( 'AI_SITE_CONNECTOR_USAGE_SAMPLE_RATE', 0.25 );
+		$this->avoid_utc_midnight();
 		$today = gmdate( 'Y-m-d' );
 		$cutoff = gmdate( 'Y-m-d', time() - 7 * DAY_IN_SECONDS );
 		$expired = gmdate( 'Y-m-d', time() - 8 * DAY_IN_SECONDS );
@@ -347,6 +358,7 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	public function test_tool_counters_accumulate_onto_legacy_days_and_rollup_keeps_all_tools(): void {
+		$this->avoid_utc_midnight();
 		$day = gmdate( 'Y-m-d' );
 		\AI_Site_Connector_App_Password_Meta::set_extras( 7, self::UUID, array( 'usage_counters' => array( $day => array( 'requests' => 3, 'errors' => 0, 'by_route' => array( '/mcp' => 3 ) ) ) ) );
 		$tools = array( 'wp_health' => 7, 'wp_list_posts' => 6, 'wp_get_post' => 5, 'wp_list_pages' => 4, 'wp_list_media' => 3, 'wp_export_bundle' => 2 );

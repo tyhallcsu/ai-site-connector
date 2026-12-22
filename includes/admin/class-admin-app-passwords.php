@@ -113,6 +113,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 	/** Id of the note that explains disabled Rotate buttons (R16UX-03). */
 	const ROTATE_BLOCKED_NOTE_ID = 'asc-rotate-blocked';
 
+	/** Id prefix of the note beside an expired password's disabled Rotate button (R19UX-01). */
+	const ROTATE_EXPIRED_NOTE_PREFIX = 'asc-rotate-expired-';
+
 	/** GET parameter of the "Find another user" search (R17UX-01). */
 	const USER_SEARCH_PARAM = 'ai_user_search';
 
@@ -124,6 +127,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * @param array<string, mixed> $input Sanitized, non-secret form input.
 	 */
 	private static function refuse( WP_Error $error, array $input ) {
+		// R19UX-02: the error code and text let the form mark the field
+		// that was rejected, not only flash the message at the top.
+		$input['error']         = sanitize_key( (string) $error->get_error_code() );
+		$input['error_message'] = sanitize_text_field( $error->get_error_message() );
 		AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
 		AI_Site_Connector_Admin_Page::flash_public( $error->get_error_message(), 'error' );
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
@@ -150,7 +157,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * Take the input a refused Generate submission left behind, shaped
 	 * for the form (R5UX-11).
 	 *
-	 * @return array{user_id: int, app_name: string, expires_at: string, ip_allowlist: string, site_allowlist: string, scopes: string[]}|null Null when there is none.
+	 * error holds the refusal's error code and error_message its text
+	 * (both '' when unknown), so the form can mark the field it belongs
+	 * to (R19UX-02).
+	 *
+	 * @return array{user_id: int, app_name: string, expires_at: string, ip_allowlist: string, site_allowlist: string, scopes: string[], error: string, error_message: string}|null Null when there is none.
 	 */
 	public static function take_generate_input() {
 		$state = AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
@@ -164,7 +175,56 @@ class AI_Site_Connector_Admin_App_Passwords {
 			'ip_allowlist'   => isset( $state['ip_allowlist'] ) ? (string) $state['ip_allowlist'] : '',
 			'site_allowlist' => isset( $state['site_allowlist'] ) ? (string) $state['site_allowlist'] : '',
 			'scopes'         => self::checked_scope_values( isset( $state['scopes'] ) ? $state['scopes'] : array() ),
+			'error'          => isset( $state['error'] ) && is_scalar( $state['error'] ) ? (string) $state['error'] : '',
+			'error_message'  => isset( $state['error_message'] ) && is_scalar( $state['error_message'] ) ? (string) $state['error_message'] : '',
 		);
+	}
+
+	/**
+	 * Generate form field a refusal belongs to (R19UX-02).
+	 *
+	 * @param string $error_code Error code kept from the refused submission.
+	 * @return string expires_at, ip_allowlist, site_allowlist, scopes, or '' when the error is not about one field.
+	 */
+	public static function generate_error_field( $error_code ) {
+		switch ( (string) $error_code ) {
+			case 'invalid_expires':
+				return 'expires_at';
+			case 'invalid_ip_allowlist':
+				return 'ip_allowlist';
+			case 'invalid_site_allowlist':
+				return 'site_allowlist';
+			case 'asc_unknown_scope_preset':
+				return 'scopes';
+		}
+		return '';
+	}
+
+	/**
+	 * Error text to show on one Generate form field after a refused
+	 * submission (R19UX-02).
+	 *
+	 * @param array<string, mixed>|null $kept  take_generate_input() result.
+	 * @param string                    $field Field key, as generate_error_field() returns.
+	 * @return string Error text, or '' when the refusal was not about that field.
+	 */
+	public static function generate_field_error( $kept, $field ) {
+		if ( ! is_array( $kept ) || empty( $kept['error'] ) || self::generate_error_field( (string) $kept['error'] ) !== $field ) {
+			return '';
+		}
+		return isset( $kept['error_message'] ) ? (string) $kept['error_message'] : '';
+	}
+
+	/**
+	 * Print a field error at the start of its description (R19UX-02), so
+	 * a screen reader reads it first through aria-describedby.
+	 *
+	 * @param string $error Error text from generate_field_error().
+	 */
+	private static function render_field_error( $error ) {
+		if ( '' !== $error ) {
+			echo '<strong class="asc-field-error">' . esc_html( $error ) . '</strong> ';
+		}
 	}
 
 	/**
@@ -890,6 +950,55 @@ class AI_Site_Connector_Admin_App_Passwords {
 		<?php
 	}
 
+	/**
+	 * Whether one row's Rotate button is disabled, and the ids of the
+	 * notes that say why. Plain HTTP blocks minting (R16UX-03); an expired
+	 * password would be rotated into an already-expired one, because
+	 * rotation keeps the expiry (R19UX-01).
+	 *
+	 * @param bool   $https_blocked Plain HTTP blocks minting.
+	 * @param bool   $expired       The password's expiry has passed.
+	 * @param string $expired_note  Id of the row's expired note.
+	 * @return array{disabled: bool, describedby: string}
+	 */
+	public static function rotate_button_state( $https_blocked, $expired, $expired_note ) {
+		$ids = array();
+		if ( $https_blocked ) {
+			$ids[] = self::ROTATE_BLOCKED_NOTE_ID;
+		}
+		if ( $expired ) {
+			$ids[] = (string) $expired_note;
+		}
+		return array(
+			'disabled'    => ! empty( $ids ),
+			'describedby' => implode( ' ', $ids ),
+		);
+	}
+
+	/**
+	 * Note beside an expired password's disabled Rotate button (R19UX-01),
+	 * pointing to the Generate form.
+	 *
+	 * @param string $id Note id, referenced by the button's aria-describedby.
+	 */
+	public static function render_rotate_expired_note( $id ) {
+		?>
+		<p class="description asc-rotate-expired" id="<?php echo esc_attr( $id ); ?>">
+			<?php
+			echo wp_kses(
+				sprintf(
+					/* translators: 1: opening link tag to the Generate form, 2: closing link tag. */
+					__( 'Rotate is unavailable: this password has expired, and rotating keeps its expiry. %1$sGenerate a new Application Password%2$s with a future expiry, then revoke this one.', 'ai-site-connector' ),
+					'<a href="#ai_user_id">',
+					'</a>'
+				),
+				array( 'a' => array( 'href' => true ) )
+			);
+			?>
+		</p>
+		<?php
+	}
+
 	public static function render_credentials() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only preselection and search.
 		// Set by the Setup Wizard after it creates a user (UX-16).
@@ -910,6 +1019,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$users       = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search );
 		$app_name_value = $kept && '' !== $kept['app_name'] ? $kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name();
 		$kept_scopes    = $kept ? $kept['scopes'] : array();
+		// R19UX-02: the field a refused submission was rejected for.
+		$expires_error = self::generate_field_error( $kept, 'expires_at' );
+		$ip_error      = self::generate_field_error( $kept, 'ip_allowlist' );
+		$sites_error   = self::generate_field_error( $kept, 'site_allowlist' );
+		$scopes_error  = self::generate_field_error( $kept, 'scopes' );
 		?>
 		<?php self::render_stale_mcp_preset_notice(); ?>
 		<div class="asc-card">
@@ -941,30 +1055,30 @@ class AI_Site_Connector_Admin_App_Passwords {
 						<td><input type="text" id="ai_app_name" name="ai_app_name" value="<?php echo esc_attr( $app_name_value ); ?>" class="regular-text" required /></td></tr>
 					<tr><th><label for="ai_expires_at"><?php esc_html_e( 'Expires (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="<?php echo esc_attr( $kept ? $kept['expires_at'] : '' ); ?>" aria-describedby="ai_expires_at_tz" />
+							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="<?php echo esc_attr( $kept ? $kept['expires_at'] : '' ); ?>" aria-describedby="ai_expires_at_help ai_expires_at_tz"<?php echo '' !== $expires_error ? ' aria-invalid="true"' : ''; ?> />
 							<span id="ai_expires_at_tz" class="asc-expires-tz">
 								<?php
 								/* translators: %s: site timezone name, e.g. America/Denver. */
 								echo esc_html( sprintf( __( 'Site time (%s)', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::site_timezone_label() ) );
 								?>
 							</span>
-							<p class="description"><?php esc_html_e( 'Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry.', 'ai-site-connector' ); ?></p>
+							<p class="description" id="ai_expires_at_help"><?php self::render_field_error( $expires_error ); ?><?php esc_html_e( 'Entered in the site timezone set under Settings → General. When set, the password is auto-revoked on this date by a daily cron. A reminder email is sent 7 days before expiry. Leave blank for no expiry.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><label for="ai_ip_allowlist"><?php esc_html_e( 'IP allowlist (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<textarea id="ai_ip_allowlist" name="ai_ip_allowlist" rows="3" class="regular-text" placeholder="<?php echo esc_attr__( 'One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32', 'ai-site-connector' ); ?>"><?php echo esc_textarea( $kept ? $kept['ip_allowlist'] : '' ); ?></textarea>
-							<p class="description"><?php esc_html_e( 'Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported.', 'ai-site-connector' ); ?></p>
+							<textarea id="ai_ip_allowlist" name="ai_ip_allowlist" rows="3" class="regular-text" aria-describedby="ai_ip_allowlist_help"<?php echo '' !== $ip_error ? ' aria-invalid="true"' : ''; ?> placeholder="<?php echo esc_attr__( 'One CIDR per line, e.g. 192.0.2.0/24 or 2001:db8::/32', 'ai-site-connector' ); ?>"><?php echo esc_textarea( $kept ? $kept['ip_allowlist'] : '' ); ?></textarea>
+							<p class="description" id="ai_ip_allowlist_help"><?php self::render_field_error( $ip_error ); ?><?php esc_html_e( 'Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 <?php if ( is_multisite() ) : ?>
 					<tr><th><label for="ai_site_allowlist"><?php esc_html_e( 'Sites (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="<?php echo esc_attr( $kept ? $kept['site_allowlist'] : '' ); ?>" class="regular-text" placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
-							<p class="description"><?php esc_html_e( 'Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site.', 'ai-site-connector' ); ?></p>
+							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="<?php echo esc_attr( $kept ? $kept['site_allowlist'] : '' ); ?>" class="regular-text" aria-describedby="ai_site_allowlist_help"<?php echo '' !== $sites_error ? ' aria-invalid="true"' : ''; ?> placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
+							<p class="description" id="ai_site_allowlist_help"><?php self::render_field_error( $sites_error ); ?><?php esc_html_e( 'Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 <?php endif; ?>
 					<tr><th><?php esc_html_e( 'REST scopes (optional)', 'ai-site-connector' ); ?></th>
 						<td>
-							<fieldset>
+							<fieldset aria-describedby="ai_scopes_help">
 								<legend class="screen-reader-text"><?php esc_html_e( 'Allowed REST routes for this password', 'ai-site-connector' ); ?></legend>
 								<?php
 								$scope_presets = self::scope_presets();
@@ -994,7 +1108,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 									<?php endif; ?>
 								<?php endforeach; ?>
 							</fieldset>
-							<p class="description"><?php esc_html_e( 'Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes.', 'ai-site-connector' ); ?></p>
+							<p class="description" id="ai_scopes_help"><?php self::render_field_error( $scopes_error ); ?><?php esc_html_e( 'Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 				</table>
 				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
@@ -1006,6 +1120,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			<?php
 			$any     = false;
 			$network = is_multisite();
+			$row     = 0;
 			foreach ( $users as $u ) :
 				$pwds = AI_Site_Connector_Application_Passwords::list_for_user( $u->ID );
 				if ( ! $pwds ) {
@@ -1031,6 +1146,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 							: null; ?>
 						<?php $limits = self::credential_restrictions( class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array() ); ?>
 						<?php $actions = self::credential_action_text( isset( $p['name'] ) ? (string) $p['name'] : '', (string) $u->user_login, isset( $p['uuid'] ) ? (string) $p['uuid'] : '' ); ?>
+						<?php
+						$expired_note = self::ROTATE_EXPIRED_NOTE_PREFIX . ( ++$row );
+						$rotate_state = self::rotate_button_state( $https_blocked, 'expired' === $limits['expiry_state'], $expired_note );
+						?>
 						<tr>
 							<td><?php echo esc_html( isset( $p['name'] ) ? $p['name'] : '' ); ?></td>
 							<td><code><?php echo esc_html( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?></code></td>
@@ -1133,7 +1252,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 									<input type="hidden" name="action" value="ai_site_connector_rotate_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"<?php echo $https_blocked ? ' disabled="disabled" aria-describedby="' . esc_attr( self::ROTATE_BLOCKED_NOTE_ID ) . '"' : ''; ?>><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"<?php echo $rotate_state['disabled'] ? ' disabled="disabled" aria-describedby="' . esc_attr( $rotate_state['describedby'] ) . '"' : ''; ?>><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
 								</form>
 								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['revoke_confirm'] ); ?>">
 									<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_revoke_password' ); ?>
@@ -1142,6 +1261,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
 									<button type="submit" class="button button-link-delete" aria-label="<?php echo esc_attr( $actions['revoke_label'] ); ?>"><?php esc_html_e( 'Revoke', 'ai-site-connector' ); ?></button>
 								</form>
+								<?php
+								if ( 'expired' === $limits['expiry_state'] ) {
+									self::render_rotate_expired_note( $expired_note );
+								}
+								?>
 							</td>
 						</tr>
 					<?php endforeach; ?>

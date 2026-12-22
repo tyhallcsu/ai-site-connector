@@ -142,6 +142,8 @@ asc_it(
 			list( $first, $error, $timeout, $second ) = $result;
 			asc_assert( null === $first && null === $second, $code . ': a failed check returned a release' );
 			asc_assert_same( $code, is_array( $error ) ? $error['error'] : null, $code . ': cached error code' );
+			// R19UX-03: when the cached failure expires is kept for the admin screens.
+			asc_assert( is_array( $error ) && isset( $error['retry_at'] ) && $error['retry_at'] > time(), $code . ': cached error has no retry time' );
 			if ( $timeout > 0 ) {
 				asc_assert( $timeout <= time() + AI_Site_Connector_Updater::ERROR_TTL + 5, $code . ': error cached longer than ERROR_TTL' );
 			}

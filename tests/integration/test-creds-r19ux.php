@@ -49,3 +49,30 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'creds: a refused Generate marks the rejected field, not only a flash (R19UX-02)',
+	function () {
+		$user = asc_it_user( 'editor' );
+		AI_Site_Connector_Admin_Form_State::remember(
+			'generate',
+			array(
+				'user_id'       => $user,
+				'app_name'      => 'asc-it-r19ux02',
+				'ip_allowlist'  => 'not-a-cidr',
+				'error'         => 'invalid_ip_allowlist',
+				'error_message' => 'IP allowlist has invalid entries: not-a-cidr.',
+			)
+		);
+		try {
+			$html  = asc_it_render_admin_tab( 'credentials' );
+			$again = asc_it_render_admin_tab( 'credentials' );
+		} finally {
+			asc_it_delete_user( $user );
+		}
+		asc_assert( 1 === preg_match( '#<textarea id="ai_ip_allowlist"[^>]*aria-describedby="ai_ip_allowlist_help" aria-invalid="true"#', $html ), 'IP allowlist not marked invalid' );
+		asc_assert( 1 === preg_match( '#<p class="description" id="ai_ip_allowlist_help"><strong class="asc-field-error">IP allowlist has invalid entries: not-a-cidr\.</strong> #', $html ), 'error not first in the IP description' );
+		asc_assert( 1 === substr_count( $html, 'aria-invalid="true"' ), 'only the rejected field is marked' );
+		asc_assert( false === strpos( $again, 'aria-invalid="true"' ), 'the mark shows once, like the kept input' );
+	}
+);

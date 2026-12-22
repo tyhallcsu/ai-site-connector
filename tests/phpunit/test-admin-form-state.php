@@ -131,6 +131,8 @@ class AdminFormStateTest extends TestCase {
 				'ip_allowlist'   => "192.0.2.0/24\nnot-a-cidr",
 				'site_allowlist' => '',
 				'scopes'         => array( 'GET:/wp/v2/posts', 'GET:/wp/v2/pages' ),
+				'error'          => 'invalid_ip_allowlist',
+				'error_message'  => $flash['msg'],
 			),
 			$kept
 		);
@@ -153,6 +155,11 @@ class AdminFormStateTest extends TestCase {
 		$this->assertSame( '2001-01-01T00:00', $kept['expires_at'] );
 		$this->assertSame( '192.0.2.0/24', $kept['ip_allowlist'] );
 		$this->assertSame( array( 'GET:/wp/v2/pages' ), $kept['scopes'] );
+		// R19UX-02: the refusal is tied to the expiry field.
+		$this->assertSame( 'invalid_expires', $kept['error'] );
+		$this->assertSame( 'expires_at', \AI_Site_Connector_Admin_App_Passwords::generate_error_field( $kept['error'] ) );
+		$this->assertSame( 'Expiration date must be in the future.', \AI_Site_Connector_Admin_App_Passwords::generate_field_error( $kept, 'expires_at' ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_App_Passwords::generate_field_error( $kept, 'ip_allowlist' ) );
 	}
 
 	public function test_take_generate_input_drops_non_scalar_scopes(): void {
@@ -172,6 +179,8 @@ class AdminFormStateTest extends TestCase {
 		$this->assertSame( 3, $kept['user_id'] );
 		$this->assertSame( '', $kept['app_name'] );
 		$this->assertSame( array( 'GET:/wp/v2/posts' ), $kept['scopes'] );
+		$this->assertSame( '', $kept['error'] );
+		$this->assertSame( '', $kept['error_message'] );
 	}
 
 	/**

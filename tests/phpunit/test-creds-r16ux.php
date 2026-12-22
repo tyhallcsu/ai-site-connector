@@ -54,9 +54,17 @@ class CredsR16uxTest extends TestCase {
 	public function test_rotate_button_is_disabled_when_minting_is_blocked(): void {
 		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
 		// The Rotate button gets disabled + aria-describedby only when blocked, so the unblocked markup is unchanged.
+		// R19UX-01 moved the decision into rotate_button_state(), which also disables expired rows.
 		$this->assertStringContainsString(
-			'aria-label="<?php echo esc_attr( $actions[\'rotate_label\'] ); ?>"<?php echo $https_blocked ? \' disabled="disabled" aria-describedby="\' . esc_attr( self::ROTATE_BLOCKED_NOTE_ID ) . \'"\' : \'\'; ?>><?php esc_html_e( \'Rotate\'',
+			'aria-label="<?php echo esc_attr( $actions[\'rotate_label\'] ); ?>"<?php echo $rotate_state[\'disabled\'] ? \' disabled="disabled" aria-describedby="\' . esc_attr( $rotate_state[\'describedby\'] ) . \'"\' : \'\'; ?>><?php esc_html_e( \'Rotate\'',
 			$src
+		);
+		$this->assertSame(
+			array(
+				'disabled'    => true,
+				'describedby' => \AI_Site_Connector_Admin_App_Passwords::ROTATE_BLOCKED_NOTE_ID,
+			),
+			\AI_Site_Connector_Admin_App_Passwords::rotate_button_state( true, false, 'unused' )
 		);
 		// The note renders once, above the first credentials table, only when blocked.
 		$this->assertStringContainsString( "if ( ! \$any && \$https_blocked ) {\n\t\t\t\t\tself::render_rotate_blocked_note();", $src );

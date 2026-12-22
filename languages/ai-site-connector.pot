@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-22T01:06:09+00:00\n"
+"POT-Creation-Date: 2026-12-22T01:02:13+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -194,6 +194,11 @@ msgid "Serve this site over HTTPS (set the WordPress Address and Site Address un
 msgstr ""
 
 msgid "Rotate is unavailable: it generates a new Application Password, and Application Passwords cannot be generated over plain HTTP. Serve this site over HTTPS to rotate. Revoke still works."
+msgstr ""
+
+#. translators: 1: opening link tag to the Generate form, 2: closing link tag.
+#, php-format
+msgid "Rotate is unavailable: this password has expired, and rotating keeps its expiry. %1$sGenerate a new Application Password%2$s with a future expiry, then revoke this one."
 msgstr ""
 
 msgid "Generate Application Password"
@@ -1296,10 +1301,9 @@ msgstr ""
 msgid "Up to date"
 msgstr ""
 
-msgid "No release to offer"
-msgstr ""
-
-msgid "Check failed"
+#. translators: %s: error code.
+#, php-format
+msgid "Check failed (%s)"
 msgstr ""
 
 msgid "Checking in the background — reload in a minute, or use Check for updates now"
@@ -1485,14 +1489,6 @@ msgid "A valid email address is required."
 msgstr ""
 
 msgid "A user with that email address already exists."
-msgstr ""
-
-msgid "A valid username is required."
-msgstr ""
-
-#. translators: %s: required confirmation phrase
-#, php-format
-msgid "Administrator role refused: the confirmation phrase was missing or wrong. Type \"%s\" exactly."
 msgstr ""
 
 msgid "Create a dedicated AI user"
@@ -2143,6 +2139,9 @@ msgid "Both user ID and UUID are required."
 msgstr ""
 
 msgid "The Application Password to rotate does not exist."
+msgstr ""
+
+msgid "This Application Password has expired, and rotating it would give the new password the same past expiry, so it would never work. Generate a new Application Password with a future expiry instead, then revoke the expired one."
 msgstr ""
 
 msgid "New password was created but its UUID could not be read."
@@ -2940,9 +2939,9 @@ msgstr ""
 msgid "You are running the latest version (%s)."
 msgstr ""
 
-#. translators: %s: why the check failed and when it is retried.
+#. translators: %s: error code.
 #, php-format
-msgid "The update check failed. %s"
+msgid "Could not reach GitHub to check for updates (code: %s). Try again in ~30 minutes."
 msgstr ""
 
 msgid "Update check completed but no release info was returned."
@@ -3007,54 +3006,6 @@ msgstr ""
 msgid "AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed."
 msgstr ""
 
-msgid "AI_SITE_CONNECTOR_UPDATE_PIN in wp-config.php is not a version number, so no release is offered. Use a form such as 0.30 or 0.30.1, or remove the constant."
-msgstr ""
-
-#. translators: %s: wp-config.php constant name(s).
-#, php-format
-msgid "No release matches the rollout settings in wp-config.php (%s) yet. This is not an error."
-msgstr ""
-
-msgid "GitHub lists no release this site can install yet. This is not an error."
-msgstr ""
-
-msgid "The GitHub API rate limit for this server was reached."
-msgstr ""
-
-#. translators: %s: transport error from WordPress, e.g. a cURL timeout.
-#, php-format
-msgid "Could not connect to GitHub: %s"
-msgstr ""
-
-msgid "Could not connect to GitHub."
-msgstr ""
-
-#. translators: %d: HTTP status code.
-#, php-format
-msgid "GitHub answered with HTTP status %d."
-msgstr ""
-
-msgid "GitHub sent a response that could not be read."
-msgstr ""
-
-msgid "Could not read the requirements of the new release from GitHub."
-msgstr ""
-
-#. translators: %s: error code.
-#, php-format
-msgid "The newest release on GitHub is incomplete, so it is not offered (%s)."
-msgstr ""
-
-#. translators: %s: error code.
-#, php-format
-msgid "The update check failed (%s)."
-msgstr ""
-
-#. translators: %s: human time span, e.g. "25 mins".
-#, php-format
-msgid "Automatic checks resume in about %s."
-msgstr ""
-
 msgid "See the GitHub release page for full release notes."
 msgstr ""
 
@@ -3072,9 +3023,9 @@ msgstr ""
 msgid "Self-updates disabled (AI_SITE_CONNECTOR_UPDATE_DISABLE)"
 msgstr ""
 
-#. translators: %s: why the check failed and when it is retried.
+#. translators: %s: error code.
 #, php-format
-msgid "Update check failed: %s"
+msgid "Update check failed (%s); use \"Check for updates\" to retry"
 msgstr ""
 
 #. translators: 1: available version, 2: installed version.
@@ -3145,6 +3096,9 @@ msgid "Remote file is larger than the %d byte limit."
 msgstr ""
 
 msgid "Too many redirects."
+msgstr ""
+
+msgid "A valid username is required."
 msgstr ""
 
 #. translators: 1: requested username, 2: a free alternative.

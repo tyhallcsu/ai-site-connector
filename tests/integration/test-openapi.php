@@ -140,3 +140,22 @@ asc_it(
 		asc_assert_same( 'Post ID.', $params['id']['description'], 'path parameter description' );
 	}
 );
+
+asc_it(
+	'openapi: writes document the 409/413/422 they can return (R19API-02)',
+	function () {
+		$doc = AI_Site_Connector_OpenAPI::generate();
+		foreach ( AI_Site_Connector_OpenAPI::EXTRA_ERROR_CODES as $key => $codes ) {
+			list( $method, $path ) = explode( ' ', $key, 2 );
+			$method                = strtolower( $method );
+			asc_assert( isset( $doc['paths'][ $path ][ $method ] ), "{$key}: listed in EXTRA_ERROR_CODES but not a registered operation" );
+			foreach ( $codes as $code ) {
+				$name = AI_Site_Connector_OpenAPI::ERROR_RESPONSES[ $code ];
+				asc_assert_same( '#/components/responses/' . $name, $doc['paths'][ $path ][ $method ]['responses'][ $code ]['$ref'], "{$key}: {$code}" );
+			}
+		}
+		asc_assert( ! isset( $doc['paths']['/site-info']['get']['responses']['409'] ), 'reads do not document 409' );
+		asc_assert( isset( $doc['paths']['/content/update']['post']['responses']['409'] ), 'content update documents the edit conflict' );
+		asc_assert( isset( $doc['paths']['/media/upload']['post']['responses']['413'] ), 'media upload documents the size refusal' );
+	}
+);

@@ -800,13 +800,14 @@ class AI_Site_Connector_Updater {
 					),
 				)
 			);
+			$about = self::describe_error( $err );
+			$text  = trim( $about['message'] . ' ' . $about['retry'] );
 			self::flash(
-				sprintf(
-					/* translators: %s: error code. */
-					__( 'Could not reach GitHub to check for updates (code: %s). Try again in ~30 minutes.', 'ai-site-connector' ),
-					$err['error']
-				),
-				'error'
+				$about['neutral']
+					? $text
+					/* translators: %s: why the check failed and when it is retried. */
+					: sprintf( __( 'The update check failed. %s', 'ai-site-connector' ), $text ),
+				$about['neutral'] ? 'info' : 'error'
 			);
 		} else {
 			self::flash( __( 'Update check completed but no release info was returned.', 'ai-site-connector' ), 'error' );
@@ -1274,14 +1275,7 @@ class AI_Site_Connector_Updater {
 
 		$release = self::fetch_from_github( self::include_prerelease() );
 		if ( is_wp_error( $release ) ) {
-			set_site_transient(
-				self::TRANSIENT_KEY,
-				array(
-					'error'     => $release->get_error_code(),
-					'cached_at' => time(),
-				),
-				self::error_ttl( $release )
-			);
+			self::cache_error( $release, self::error_ttl( $release ) );
 			return false;
 		}
 
@@ -1291,14 +1285,7 @@ class AI_Site_Connector_Updater {
 			$parsed['installed_withdrawn'] = isset( $release['_installed_withdrawn'] ) ? $release['_installed_withdrawn'] : null;
 		}
 		if ( is_wp_error( $parsed ) ) {
-			set_site_transient(
-				self::TRANSIENT_KEY,
-				array(
-					'error'     => $parsed->get_error_code(),
-					'cached_at' => time(),
-				),
-				self::ERROR_TTL
-			);
+			self::cache_error( $parsed, self::ERROR_TTL );
 			return false;
 		}
 
@@ -1307,14 +1294,7 @@ class AI_Site_Connector_Updater {
 		if ( version_compare( $parsed['version'], AI_SITE_CONNECTOR_VERSION, '>' ) ) {
 			$requirements = self::fetch_release_requirements( $parsed['tag'] );
 			if ( is_wp_error( $requirements ) ) {
-				set_site_transient(
-					self::TRANSIENT_KEY,
-					array(
-						'error'     => $requirements->get_error_code(),
-						'cached_at' => time(),
-					),
-					self::ERROR_TTL
-				);
+				self::cache_error( $requirements, self::ERROR_TTL );
 				return false;
 			}
 			$parsed = array_merge( $parsed, $requirements );
@@ -1506,6 +1486,105 @@ class AI_Site_Connector_Updater {
 			return (int) min( self::TRANSIENT_TTL, max( self::ERROR_TTL, (int) $data['retry_after'] ) );
 		}
 		return self::ERROR_TTL;
+	}
+
+	/**
+	 * Cache a failed check (R19UX-03): the code, the transport error text
+	 * of an http_error (a timeout reads differently from a DNS failure) and
+	 * when the cached failure expires, so describe_error() can explain it.
+	 *
+	 * @param WP_Error $error Failed check.
+	 * @param int      $ttl   Seconds to cache it.
+	 */
+	private static function cache_error( WP_Error $error, $ttl ) {
+		$now    = time();
+		$detail = '';
+		if ( 'http_error' === $error->get_error_code() ) {
+			$detail = mb_substr( sanitize_text_field( (string) $error->get_error_message() ), 0, 200, 'UTF-8' );
+		}
+		set_site_transient(
+			self::TRANSIENT_KEY,
+			array(
+				'error'     => $error->get_error_code(),
+				'detail'    => $detail,
+				'cached_at' => $now,
+				'retry_at'  => $now + (int) $ttl,
+			),
+			(int) $ttl
+		);
+	}
+
+	/**
+	 * Explain a cached failed check to an admin (R19UX-03). Translated at
+	 * display time, so the text follows the viewer's locale rather than the
+	 * one the background check ran under.
+	 *
+	 * @param array      $error  cached_error() shape: error, detail?, retry_at?.
+	 * @param array|null $policy rollout_policy() shape; null reads wp-config.php.
+	 * @return array{code:string, message:string, retry:string, neutral:bool}
+	 *         Plain text; `neutral` is true when nothing is broken (every
+	 *         release is held back by the rollout settings).
+	 */
+	public static function describe_error( array $error, $policy = null ) {
+		$code    = isset( $error['error'] ) ? (string) $error['error'] : '';
+		$detail  = isset( $error['detail'] ) ? (string) $error['detail'] : '';
+		$neutral = false;
+		$status  = array();
+
+		if ( 'invalid_update_pin' === $code ) {
+			$message = __( 'AI_SITE_CONNECTOR_UPDATE_PIN in wp-config.php is not a version number, so no release is offered. Use a form such as 0.30 or 0.30.1, or remove the constant.', 'ai-site-connector' );
+		} elseif ( 'no_valid_release' === $code ) {
+			$neutral  = true;
+			$policy   = is_array( $policy ) ? $policy : self::rollout_policy();
+			$settings = array();
+			if ( isset( $policy['pin'] ) && '' !== (string) $policy['pin'] ) {
+				$settings[] = 'AI_SITE_CONNECTOR_UPDATE_PIN';
+			}
+			if ( ! empty( $policy['min_age_hours'] ) ) {
+				$settings[] = 'AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS';
+			}
+			$message = $settings
+				/* translators: %s: wp-config.php constant name(s). */
+				? sprintf( __( 'No release matches the rollout settings in wp-config.php (%s) yet. This is not an error.', 'ai-site-connector' ), implode( ', ', $settings ) )
+				: __( 'GitHub lists no release this site can install yet. This is not an error.', 'ai-site-connector' );
+		} elseif ( 'rate_limited' === $code ) {
+			$message = __( 'The GitHub API rate limit for this server was reached.', 'ai-site-connector' );
+		} elseif ( 'http_error' === $code ) {
+			$message = '' !== $detail
+				/* translators: %s: transport error from WordPress, e.g. a cURL timeout. */
+				? sprintf( __( 'Could not connect to GitHub: %s', 'ai-site-connector' ), $detail )
+				: __( 'Could not connect to GitHub.', 'ai-site-connector' );
+		} elseif ( preg_match( '/^http_(\d{3})$/', $code, $status ) ) {
+			/* translators: %d: HTTP status code. */
+			$message = sprintf( __( 'GitHub answered with HTTP status %d.', 'ai-site-connector' ), (int) $status[1] );
+		} elseif ( 'json_decode' === $code ) {
+			$message = __( 'GitHub sent a response that could not be read.', 'ai-site-connector' );
+		} elseif ( 'readme_unavailable' === $code ) {
+			$message = __( 'Could not read the requirements of the new release from GitHub.', 'ai-site-connector' );
+		} elseif ( in_array( $code, array( 'invalid_release', 'no_release_zip', 'invalid_asset_url', 'no_release_checksum', 'no_release_signature' ), true ) ) {
+			/* translators: %s: error code. */
+			$message = sprintf( __( 'The newest release on GitHub is incomplete, so it is not offered (%s).', 'ai-site-connector' ), $code );
+		} else {
+			/* translators: %s: error code. */
+			$message = sprintf( __( 'The update check failed (%s).', 'ai-site-connector' ), $code );
+		}
+
+		$retry    = '';
+		$retry_at = isset( $error['retry_at'] ) ? (int) $error['retry_at'] : 0;
+		if ( $retry_at > time() ) {
+			$retry = sprintf(
+				/* translators: %s: human time span, e.g. "25 mins". */
+				__( 'Automatic checks resume in about %s.', 'ai-site-connector' ),
+				human_time_diff( time(), $retry_at )
+			);
+		}
+
+		return array(
+			'code'    => $code,
+			'message' => $message,
+			'retry'   => $retry,
+			'neutral' => $neutral,
+		);
 	}
 
 	/**
@@ -1975,8 +2054,12 @@ class AI_Site_Connector_Updater {
 		$error  = self::cached_error();
 		$remote = self::cached_release();
 		if ( $error ) {
-			/* translators: %s: error code. */
-			$meta[] = esc_html( sprintf( __( 'Update check failed (%s); use "Check for updates" to retry', 'ai-site-connector' ), (string) $error['error'] ) );
+			$about  = self::describe_error( $error );
+			$text   = trim( $about['message'] . ' ' . $about['retry'] );
+			$meta[] = $about['neutral']
+				? esc_html( $text )
+				/* translators: %s: why the check failed and when it is retried. */
+				: esc_html( sprintf( __( 'Update check failed: %s', 'ai-site-connector' ), $text ) );
 		} elseif ( $remote ) {
 			$meta[] = self::update_available()
 				/* translators: 1: available version, 2: installed version. */
@@ -2017,7 +2100,7 @@ class AI_Site_Connector_Updater {
 		}
 		printf(
 			'<div class="notice notice-%1$s is-dismissible"><p><strong>%2$s</strong> %3$s',
-			'success' === $flash['type'] ? 'success' : 'error',
+			esc_attr( in_array( $flash['type'], array( 'success', 'warning', 'info' ), true ) ? $flash['type'] : 'error' ),
 			esc_html__( 'AI Site Connector:', 'ai-site-connector' ),
 			esc_html( (string) $flash['msg'] )
 		);

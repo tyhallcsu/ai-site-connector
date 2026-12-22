@@ -333,4 +333,61 @@ class PagingR5API17Test extends TestCase {
 		$this->assertSame( array( 'publish', 'draft', 'in-review' ), $update['properties']['status']['enum'], 'updates take non-internal statuses only, as core' );
 		$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $update, array( 'id' => 1, 'status' => 'inherit' ) ) );
 	}
+	/**
+	 * R19API-04: core matches routes case-insensitively, so the mixed-case
+	 * path it dispatches gets the aliases and the pagination block too.
+	 */
+	public function test_mixed_case_route_gets_aliases_and_block_r19api04(): void {
+		$args    = \AI_Site_Connector_REST_Controller::paging_args( 100, 500 );
+		$request = self::request( '/AI-Site-Connector/v1/media/audit', array( 'per_page' => 5, 'page' => 2 ), array( 'limit' => 100, 'offset' => 0 ) );
+		\AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $args ), $request );
+		$this->assertSame( 5, $request->get_param( 'limit' ), 'per_page -> limit on a mixed-case route' );
+		$this->assertSame( 5, $request->get_param( 'offset' ), 'page 2 of 5 -> offset 5' );
+
+		$response = new \WP_REST_Response(
+			array(
+				'items'       => array( 1 ),
+				'total'       => 9,
+				'next_offset' => 6,
+			)
+		);
+		$request  = self::request( '/AI-SITE-CONNECTOR/V1/media/audit', array( 'limit' => 1, 'offset' => 5 ) );
+		$out      = \AI_Site_Connector_Paging::add_block( $response, array( 'args' => $args ), $request );
+		$this->assertArrayHasKey( 'pagination', $out->get_data() );
+
+		$request = self::request( '/WP/v2/posts', array( 'per_page' => 25 ), array( 'limit' => 100 ) );
+		\AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $args ), $request );
+		$this->assertSame( 100, $request->get_param( 'limit' ), 'other namespaces stay alone' );
+	}
+
+	/**
+	 * R19API-04: a successful call on the mixed-case path stamps
+	 * last_successful_request; a JSON-RPC error on a mixed-case /mcp path
+	 * does not.
+	 */
+	public function test_mixed_case_route_stamps_last_request_r19api04(): void {
+		$stamped = array();
+		WP_Mock::userFunction( 'is_user_logged_in', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => '' ) );
+		WP_Mock::userFunction(
+			'update_option',
+			array(
+				'return' => static function ( $key ) use ( &$stamped ) {
+					$stamped[] = $key;
+					return true;
+				},
+			)
+		);
+		$ok = new \WP_REST_Response( array( 'ok' => true ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/AI-Site-Connector/v1/site-info' ) );
+		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'mixed-case success is stamped' );
+
+		$stamped = array();
+		$rpc     = new \WP_REST_Response( array( 'error' => array( 'code' => -32601 ) ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $rpc, array(), new Paging_Fake_Request( 'POST', '/AI-Site-Connector/v1/MCP' ) );
+		$this->assertSame( array(), $stamped, 'JSON-RPC error on mixed-case /mcp is not a success' );
+
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/wp/v2/posts' ) );
+		$this->assertSame( array(), $stamped, 'other namespaces are not stamped' );
+	}
 }

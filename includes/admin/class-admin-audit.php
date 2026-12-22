@@ -111,6 +111,18 @@ class AI_Site_Connector_Admin_Audit {
 		}
 		check_admin_referer( 'ai_site_connector_prune_log', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
+		// R20UX-05: confirm on the server too, for browsers without admin.js.
+		AI_Site_Connector_Admin_Confirm::require_confirmation(
+			array(
+				'title'        => __( 'Confirm prune', 'ai-site-connector' ),
+				'question'     => __( 'Prune audit log entries older than the retention window now? Recent rows are preserved.', 'ai-site-connector' ),
+				'button'       => __( 'Prune now', 'ai-site-connector' ),
+				'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'audit' ),
+				'nonce_action' => 'ai_site_connector_prune_log',
+				'fields'       => array( 'action' => 'ai_site_connector_prune_log' ),
+			)
+		);
+
 		$deleted = AI_Site_Connector_Audit_Log::prune();
 		if ( false === $deleted ) {
 			AI_Site_Connector_Admin_Page::flash_public( self::prune_failure_message( AI_Site_Connector_Audit_Log::last_prune_error() ), 'error' );

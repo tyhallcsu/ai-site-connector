@@ -238,8 +238,19 @@
 		var form = e.target;
 		if (!form || !form.getAttribute) return;
 		var question = form.getAttribute('data-asc-confirm');
-		if (question && !window.confirm(question)) {
+		if (!question) return;
+		if (!window.confirm(question)) {
 			e.preventDefault();
+			return;
+		}
+		// R20UX-05: tell the handler the dialog was accepted, so it skips
+		// the server-side confirmation page shown when scripts are off.
+		if (!form.querySelector('input[name="ai_site_connector_confirmed"]')) {
+			var flag = document.createElement('input');
+			flag.type = 'hidden';
+			flag.name = 'ai_site_connector_confirmed';
+			flag.value = '1';
+			form.appendChild(flag);
 		}
 	});
 

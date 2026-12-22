@@ -453,7 +453,26 @@ class AI_Site_Connector_Backup_Manager {
 		check_admin_referer( 'ai_site_connector_rollback' );
 
 		$to_version = isset( $_POST['to_version'] ) ? sanitize_text_field( wp_unslash( $_POST['to_version'] ) ) : '';
-		$result     = self::rollback_to( $to_version );
+
+		// R20UX-05: confirm on the server too, for browsers without admin.js.
+		AI_Site_Connector_Admin_Confirm::require_confirmation(
+			array(
+				'title'        => __( 'Confirm rollback', 'ai-site-connector' ),
+				/* translators: %s: version. */
+				'question'     => sprintf( __( 'Rollback to v%s now? The plugin will be deactivated and reactivated.', 'ai-site-connector' ), $to_version ),
+				/* translators: %s: version. */
+				'button'       => sprintf( __( 'Rollback to v%s', 'ai-site-connector' ), $to_version ),
+				'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'overview' ),
+				'nonce_action' => 'ai_site_connector_rollback',
+				'nonce_name'   => '_wpnonce',
+				'fields'       => array(
+					'action'     => 'ai_site_connector_rollback',
+					'to_version' => $to_version,
+				),
+			)
+		);
+
+		$result = self::rollback_to( $to_version );
 		if ( is_wp_error( $result ) ) {
 			self::redirect_with_flash( $result->get_error_message(), 'error' );
 		}

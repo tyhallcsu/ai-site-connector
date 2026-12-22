@@ -41,6 +41,7 @@ function load(opts = {}) {
 		querySelector: (sel) => bySelector[sel] || null,
 		querySelectorAll: (sel) => allBySelector[sel] || [],
 		getElementById: (id) => byId[id] || null,
+		createElement: (tag) => ({ tagName: tag.toUpperCase() }),
 	};
 	const window = { aiSiteConnectorAdmin: {} };
 	if (opts.getRandomValues) window.crypto = { getRandomValues: opts.getRandomValues };
@@ -170,6 +171,17 @@ test('Generate secret keeps drawing until 64 accepted bytes when a whole buffer 
 
 /* ---------- data-asc-confirm submit gate ---------- */
 
+// A form with the child-input lookups the gate uses (R20UX-05).
+function confirmForm(attrs) {
+	const children = [];
+	return {
+		...attrHolder(attrs),
+		children,
+		querySelector: (sel) => children.find((c) => sel === `input[name="${c.name}"]`) || null,
+		appendChild(el) { children.push(el); return el; },
+	};
+}
+
 function confirmFixture(answer) {
 	const asked = [];
 	const env = load({ confirm: (q) => { asked.push(q); return answer; } });
@@ -178,16 +190,28 @@ function confirmFixture(answer) {
 
 test('confirm gate: cancel prevents the destructive submit', () => {
 	const f = confirmFixture(false);
-	const form = attrHolder({ 'data-asc-confirm': 'Revoke this key?' });
+	const form = confirmForm({ 'data-asc-confirm': 'Revoke this key?' });
 	assert.equal(f.fire('submit', form), true);
 	assert.deepEqual(f.asked, ['Revoke this key?']);
+	assert.deepEqual(form.children, [], 'no confirmed flag when the dialog is cancelled');
 });
 
 test('confirm gate: OK lets the submit through', () => {
 	const f = confirmFixture(true);
-	const form = attrHolder({ 'data-asc-confirm': 'Rotate this key?' });
+	const form = confirmForm({ 'data-asc-confirm': 'Rotate this key?' });
 	assert.equal(f.fire('submit', form), false);
 	assert.deepEqual(f.asked, ['Rotate this key?']);
+});
+
+test('confirm gate: OK adds confirmed=1 once so the handler skips its no-JS confirmation page (R20UX-05)', () => {
+	const f = confirmFixture(true);
+	const form = confirmForm({ 'data-asc-confirm': 'Revoke this key?' });
+	f.fire('submit', form);
+	f.fire('submit', form);
+	assert.equal(form.children.length, 1, 'one flag, even after a second submit');
+	assert.equal(form.children[0].type, 'hidden');
+	assert.equal(form.children[0].name, 'ai_site_connector_confirmed');
+	assert.equal(form.children[0].value, '1');
 });
 
 test('confirm gate: forms without data-asc-confirm submit without asking', () => {

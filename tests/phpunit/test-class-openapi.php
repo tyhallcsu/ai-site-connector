@@ -214,4 +214,33 @@ class OpenApiTest extends TestCase {
 		$this->assertEquals( $list, $props['l'] );
 		$this->assertEquals( $number, $props['n'] );
 	}
+	public function test_conflict_size_and_idempotency_errors_are_documented_r19api02(): void {
+		$update = $this->operations( '/content/update', 'POST' )['post']['responses'];
+		$this->assertSame( '#/components/responses/Conflict', $update['409']['$ref'] );
+		$this->assertArrayNotHasKey( '413', $update );
+		$upload = $this->operations( '/media/upload', 'POST' )['post']['responses'];
+		foreach ( array( '409' => 'Conflict', '413' => 'PayloadTooLarge', '422' => 'UnprocessableEntity' ) as $code => $name ) {
+			$this->assertSame( '#/components/responses/' . $name, $upload[ $code ]['$ref'], (string) $code );
+		}
+		$this->assertSame( array( 200, 400, 401, 403, 404, 409, 413, 422, 429, 503 ), array_keys( $upload ), 'codes stay sorted' );
+		foreach ( array( '/site-info' => 'GET', '/content/blocks/{id}' => 'GET' ) as $path => $method ) {
+			$read = $this->operations( $path, $method )[ strtolower( $method ) ]['responses'];
+			$this->assertArrayNotHasKey( '409', $read, $path );
+			$this->assertArrayNotHasKey( '422', $read, $path );
+		}
+	}
+
+	public function test_every_extra_error_code_has_a_shared_response_r19api02(): void {
+		$components = new \ReflectionMethod( \AI_Site_Connector_OpenAPI::class, 'error_responses' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$components->setAccessible( true );
+		}
+		$shared = $components->invoke( null );
+		foreach ( \AI_Site_Connector_OpenAPI::EXTRA_ERROR_CODES as $key => $codes ) {
+			foreach ( $codes as $code ) {
+				$this->assertArrayHasKey( \AI_Site_Connector_OpenAPI::ERROR_RESPONSES[ $code ], $shared, $key . ' ' . $code );
+			}
+		}
+		$this->assertSame( array_values( \AI_Site_Connector_OpenAPI::ERROR_RESPONSES ), array_keys( $shared ), 'one component per mapped status' );
+	}
 }

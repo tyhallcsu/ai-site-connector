@@ -150,4 +150,31 @@ class DiscoveryTest extends TestCase {
 		$this->assertFalse( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/oauth-protected-resource/wp-json/wp/v2/posts' ) );
 		$this->assertFalse( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/ai-site-connector.json' ) );
 	}
+	public function test_mcp_object_reports_enabled_by_default_r19api03(): void {
+		$payload = \AI_Site_Connector_Discovery::build_payload();
+		$this->assertTrue( $payload['mcp']['enabled'] );
+		$this->assertFalse( \AI_Site_Connector_Discovery::mcp_disabled() );
+	}
+
+	/**
+	 * R19API-03: with AI_SITE_CONNECTOR_MCP_DISABLE the /mcp route is not
+	 * registered, so discovery must not advertise its URL.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_mcp_disable_constant_withdraws_the_mcp_url_r19api03(): void {
+		define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true );
+		$payload = \AI_Site_Connector_Discovery::build_payload();
+		$this->assertSame(
+			array(
+				'enabled'           => false,
+				'http'              => null,
+				'protocol_version'  => null,
+				'protocol_versions' => array(),
+			),
+			$payload['mcp']
+		);
+		$this->assertSame( '1', $payload['spec_version'], 'same keys, so no spec_version bump' );
+	}
 }

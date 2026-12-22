@@ -185,7 +185,8 @@ class AI_Site_Connector_REST_Controller {
 			return $response;
 		}
 		$route = (string) $request->get_route();
-		if ( 0 !== strpos( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/' ) ) {
+		// Core matches routes case-insensitively (R19API-04).
+		if ( 0 !== stripos( $route, '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/' ) ) {
 			return $response;
 		}
 		if ( $response instanceof WP_HTTP_Response ) {
@@ -196,7 +197,7 @@ class AI_Site_Connector_REST_Controller {
 		} else {
 			$data = $response;
 		}
-		if ( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' === $route
+		if ( 0 === strcasecmp( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp', $route )
 			// ping answers with result {} (a stdClass): only index arrays.
 			&& ( ! is_array( $data ) || isset( $data['error'] ) || ( isset( $data['result'] ) && is_array( $data['result'] ) && ! empty( $data['result']['isError'] ) ) ) ) {
 			return $response;

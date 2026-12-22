@@ -76,8 +76,13 @@ if ( ! function_exists( 'ai_site_connector_site_guard_ip_matches' ) ) {
 				continue;
 			}
 			list( $subnet, $mask ) = explode( '/', $cidr, 2 );
-			$subnet_bin            = @inet_pton( $subnet ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Invalid entry never matches.
-			$mask                  = (int) $mask;
+			// A prefix that is not 1-3 digits ('1.2.3.4/', '/x') would cast
+			// to /0 and match every address: never match it (R20SEC-02).
+			if ( 1 !== preg_match( '/^[0-9]{1,3}$/', $mask ) ) {
+				continue;
+			}
+			$subnet_bin = @inet_pton( $subnet ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Invalid entry never matches.
+			$mask       = (int) $mask;
 			if ( is_string( $subnet_bin ) && 16 === strlen( $subnet_bin ) && $mask >= 96 ) {
 				$unmapped = $unmap( $subnet_bin );
 				if ( 4 === strlen( $unmapped ) ) {

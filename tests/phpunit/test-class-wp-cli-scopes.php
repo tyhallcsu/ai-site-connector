@@ -105,6 +105,32 @@ class CliScopesTest extends TestCase {
 		$this->assertSame( array(), $GLOBALS['asc_ut_user_meta'] );
 	}
 
+	/**
+	 * R20SEC-01: a mistyped method or an empty route refuses to mint the
+	 * password instead of storing method '*' (every method).
+	 *
+	 * @dataProvider provide_bad_scopes
+	 */
+	public function test_bad_scope_refuses_before_minting( string $scopes, string $named ): void {
+		$message = self::generate( $scopes );
+		$this->assertIsString( $message );
+		$this->assertStringContainsString( '--scopes: Route scopes have invalid entries', $message );
+		$this->assertStringContainsString( $named, $message );
+		$this->assertStringNotContainsString( 'unknown scope preset', $message );
+		$this->assertSame( array(), Service_Calls::args_of( 'Application_Passwords::create_for_user' ) );
+		$this->assertSame( array(), $GLOBALS['asc_ut_user_meta'] );
+	}
+
+	public function provide_bad_scopes(): array {
+		return array(
+			'typo'         => array( 'GTE:/wp/v2/posts', 'GTE:/wp/v2/posts' ),
+			'verb'         => array( 'READ:/wp/v2/posts', 'READ:/wp/v2/posts' ),
+			'empty route'  => array( 'GET:', 'GET:' ),
+			'empty method' => array( ':/wp/v2/posts', ':/wp/v2/posts' ),
+			'mixed'        => array( 'GET:/wp/v2/pages,GTE:/wp/v2/posts', 'GTE:/wp/v2/posts' ),
+		);
+	}
+
 	public function test_plain_scopes_parse_as_before(): void {
 		$this->assertNull( self::generate( 'get:wp/v2/posts,/wp/v2/pages,POST:/wp/v2/posts/*,' ) );
 		$this->assertSame(

@@ -305,9 +305,27 @@ class UsageTrackerTest extends TestCase {
 		}
 	}
 
-	private function mcp_request( $name, $method = 'tools/call' ): \WP_REST_Request {
+	/**
+	 * An MCP request as handle() leaves it: the server recorded the tools
+	 * it dispatched (R20API-01). Pass no names for a request that called
+	 * no tool.
+	 *
+	 * @param string[] $names Tools the server dispatched.
+	 */
+	private function mcp_request( array $names = array() ): \WP_REST_Request {
 		$request = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
-		$request->set_body( json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => array( 'name' => $name, 'arguments' => array( 'secret' => 'TEST_FAKE_KEY' ) ) ) ) );
+		$request->set_body( json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array( 'name' => 'TEST_FAKE_KEY', 'arguments' => array( 'secret' => 'TEST_FAKE_KEY' ) ) ) ) );
+		$prop = new \ReflectionProperty( \AI_Site_Connector_MCP_Server::class, 'tool_calls' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$prop->setAccessible( true );
+		}
+		$prop->setValue(
+			null,
+			array(
+				'request' => $request,
+				'names'   => $names,
+			)
+		);
 		return $request;
 	}
 
@@ -317,7 +335,7 @@ class UsageTrackerTest extends TestCase {
 		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
 		$response = new \WP_REST_Response( array(), 200 );
 		foreach ( array( 'wp_list_posts', 'wp_list_posts', 'wp_get_post' ) as $name ) {
-			$this->assertSame( $response, \AI_Site_Connector_Usage_Tracker::observe_request( $response, array(), $this->mcp_request( $name ) ) );
+			$this->assertSame( $response, \AI_Site_Connector_Usage_Tracker::observe_request( $response, array(), $this->mcp_request( array( $name ) ) ) );
 		}
 		\AI_Site_Connector_Usage_Tracker::flush_buffer();
 		$day = $this->today();
@@ -329,32 +347,40 @@ class UsageTrackerTest extends TestCase {
 		$this->assertSame( $day['by_tool'], \AI_Site_Connector_Usage_Tracker::rollup_for( 7, self::UUID )['by_tool'] );
 	}
 
-	public function test_only_known_mcp_tool_requests_create_tool_counters(): void {
+	public function test_only_tools_the_server_dispatched_for_this_request_are_counted(): void {
 		$this->load_mcp_catalog();
 		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
 		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
-		$other_route = $this->mcp_request( 'wp_get_post' );
-		$other_route->route = '/wp/v2/posts';
-		$notification = $this->mcp_request( 'wp_get_post' );
-		$notification->set_body( '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"wp_get_post"}}' );
-		$malformed = $this->mcp_request( 'wp_get_post' );
-		$malformed->set_body( '{invalid json' );
-		$invalid_version = $this->mcp_request( 'wp_get_post' );
-		$invalid_version->set_body( '{"jsonrpc":"1.0","id":1,"method":"tools/call","params":{"name":"wp_get_post"}}' );
-		foreach ( array( $other_route, $notification, $malformed, $invalid_version, $this->mcp_request( 'wp_get_post', 'tools/list' ), $this->mcp_request( 'TEST_FAKE_KEY' ), $this->mcp_request( array( 'wp_get_post' ) ) ) as $request ) {
-			\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $request );
-		}
-		foreach ( array( null, 42, 'invalid', array() ) as $params ) {
-			$request = $this->mcp_request( 'wp_get_post' );
-			$request->set_body( json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => $params ) ) );
-			\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $request );
-		}
-		$upper = $this->mcp_request( 'wp_get_post' );
-		$upper->route = '/AI-Site-Connector/v1/MCP/';
-		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $upper );
+		// The body names a tool, but the server dispatched none (a
+		// notification, an unknown tool, a malformed message): no counter.
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $this->mcp_request() );
+		// Another request object does not take this one's record.
+		$dispatched = $this->mcp_request( array( 'wp_get_post' ) );
+		$other      = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $other );
+		$get = new \WP_REST_Request( 'GET', '/wp/v2/posts' );
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $get );
+		// The record is taken once.
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $dispatched );
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response(), array(), $dispatched );
 		\AI_Site_Connector_Usage_Tracker::flush_buffer();
-		$this->assertSame( 12, $this->today()['requests'] );
+		$this->assertSame( 5, $this->today()['requests'] );
 		$this->assertSame( array( 'wp_get_post' => 1 ), $this->today()['by_tool'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', json_encode( $this->today() ) );
+	}
+
+	public function test_a_batch_credits_every_tool_call_and_counts_one_request(): void {
+		$this->load_mcp_catalog();
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
+		$builds = \AI_Site_Connector_MCP_Server::definitions_builds();
+		\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response( array(), 200 ), array(), $this->mcp_request( array( 'wp_list_posts', 'wp_get_post', 'wp_list_posts' ) ) );
+		$this->assertSame( $builds, \AI_Site_Connector_MCP_Server::definitions_builds(), 'the tracker does not rebuild the tool catalog (R20API-02)' );
+		\AI_Site_Connector_Usage_Tracker::flush_buffer();
+		$day = $this->today();
+		$this->assertSame( 1, $day['requests'] );
+		$this->assertSame( array( '/ai-site-connector/v1/mcp' => 1 ), $day['by_route'] );
+		$this->assertSame( array( 'wp_list_posts' => 2, 'wp_get_post' => 1 ), $day['by_tool'] );
 	}
 
 	public function test_tool_counters_accumulate_onto_legacy_days_and_rollup_keeps_all_tools(): void {
@@ -425,7 +451,7 @@ class UsageTrackerTest extends TestCase {
 		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 7 ) );
 		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID ) );
 		foreach ( array( 'wp_list_posts' => 20000, 'wp_get_post' => 1000 ) as $name => $sleep_us ) {
-			$request = $this->mcp_request( $name );
+			$request = $this->mcp_request( array( $name ) );
 			\AI_Site_Connector_Usage_Tracker::start_timer( null, array(), $request );
 			usleep( $sleep_us );
 			\AI_Site_Connector_Usage_Tracker::observe_request( new \WP_REST_Response( array(), 200 ), array(), $request );

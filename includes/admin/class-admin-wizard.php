@@ -290,14 +290,13 @@ class AI_Site_Connector_Admin_Wizard {
 								echo esc_html( sprintf( __( 'To proceed, type the exact phrase below into this field: %s', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ) );
 							?></p>
 							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" aria-describedby="ai_admin_confirm_help"<?php echo '' !== $confirm_error ? ' aria-invalid="true"' : ''; ?> />
-							<p class="description" id="ai_admin_confirm_help">
-								<?php
+							<p class="description" id="ai_admin_confirm_help"><?php
+								// Inline open/close tags keep the rendered paragraph on one line (admin HTML snapshot).
 								if ( '' !== $confirm_error ) {
 									echo esc_html( $confirm_error ) . ' ';
 								}
 								esc_html_e( 'Only needed when the role is Administrator; leave it empty for any other role.', 'ai-site-connector' );
-								?>
-							</p>
+							?></p>
 						</td></tr>
 				</table>
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Create AI user', 'ai-site-connector' ); ?></button></p>

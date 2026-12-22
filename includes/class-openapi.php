@@ -347,14 +347,19 @@ class AI_Site_Connector_OpenAPI {
 	 * different arguments.
 	 */
 	const EXTRA_ERROR_CODES = array(
-		'POST /content/update'         => array( '409' ),
-		'POST /content/rollback'       => array( '409' ),
-		'POST /content/trash'          => array( '409' ),
-		'POST /content/search-replace' => array( '409' ),
-		'POST /content/batch-update'   => array( '409' ),
-		'POST /content/block-edit'     => array( '409' ),
-		'POST /media/sideload'         => array( '409', '413', '422' ),
-		'POST /media/upload'           => array( '409', '413', '422' ),
+		'POST /content/update'              => array( '409' ),
+		'POST /content/rollback'            => array( '409' ),
+		'POST /content/trash'               => array( '409' ),
+		'POST /content/search-replace'      => array( '409' ),
+		'POST /content/batch-update'        => array( '409' ),
+		'POST /content/block-edit'          => array( '409' ),
+		'POST /media/sideload'              => array( '409', '413', '422' ),
+		'POST /media/upload'                => array( '409', '413', '422' ),
+		// R20QA-02: asc_redirect_exists / asc_redirect_no_plugin, and
+		// password_expired or core's duplicate name on rotation.
+		'POST /redirects'                   => array( '409' ),
+		'POST /redirects/delete'            => array( '409' ),
+		'POST /credentials/rotate-password' => array( '409' ),
 	);
 
 	private static function error_responses() {
@@ -363,7 +368,7 @@ class AI_Site_Connector_OpenAPI {
 			'Unauthorized'        => 'Authentication required: HTTP Basic Auth with an Application Password.',
 			'Forbidden'           => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
 			'NotFound'            => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
-			'Conflict'            => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
+			'Conflict'            => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run; asc_redirect_exists: a redirect for that source exists; password_expired: an expired Application Password cannot be rotated), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
 			'PayloadTooLarge'     => 'The upload or download is larger than the site allows; data.max_bytes gives the limit.',
 			'UnprocessableEntity' => 'The idempotency_key was already used with different arguments (asc_idempotency_key_reused); use a new key for a new request.',
 			'TooManyRequests'     => 'Rate limited by the host, a security plugin or a proxy in front of WordPress; retry later.',

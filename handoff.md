@@ -1,6 +1,14 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## v0.32.0 released (2026-12-22 08:09 MST)
+
+- **Release:** #408 merged as e9ea557, main CI green (its first CI run failed Official Plugin Check because the 0.32.0 readme upgrade notice was over 300 characters; the coordinator shortened it); tag v0.32.0 on e9ea557; release-zip run 51089731501 succeeded on attempt 2 (attempt 1 failed in the Published release verification step and passed on rerun). ai-site-connector-v0.32.0.zip is 627,483 B (v0.31.0 was 618,149 B; budget 655,360 B) and the wporg ZIP is 576,493 B; `shasum -a 256 -c` OK for both; version 0.32.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1). Not run locally: runtime smoke, admin snapshots, ZIP-upgrade smoke (CI covers them).
+- **Round 20:** done, PR #407 merged as cbe6a1e, main CI green. Backlog entry R20-REL merged (PR 408, tag v0.32.0).
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Next:** no round running. Round 21 has not been started or approved.
+
 ## Round 20 done (unreleased) (2026-12-22 05:49 MST)
 
 - **Release:** none. v0.31.0 (afe1b5a) stays the current release; round 20 is merged on main and unreleased. No v0.32.0 release has been requested.

@@ -132,7 +132,8 @@ class SecurityR14SecTest extends TestCase {
 		}
 		\AI_Site_Connector_Usage_Tracker::flush_buffer();
 		$extras = \AI_Site_Connector_App_Password_Meta::get_extras( self::USER, self::UUID );
-		$day    = $extras['usage_counters'][ gmdate( 'Y-m-d' ) ];
+		$this->assertCount( 1, $extras['usage_counters'], 'one day bucket (flush day, not the clock when asserting)' );
+		$day    = reset( $extras['usage_counters'] );
 		$this->assertSame( 121, $day['requests'] );
 		$this->assertSame( array( '/wp/v2/posts/{id}' => 1, '/wp/v2/types/{type}' => 120 ), $day['by_route'] );
 		$this->assertSame( array( '/wp/v2/posts/{id}', '/wp/v2/types/{type}' ), array_keys( $day['latency_by_route'] ) );

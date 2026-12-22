@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 20 done (5 PRs merged, unreleased on main)",
-  "updated": "2026-12-22 05:49 MST",
-  "state": "Round 20 done on v0.31.0, unreleased on main (version stays 0.31.0). All 15 starred round 20 items merged (#401, #403-#406, main CI green after each); status PR #402. No round running; round 21 not started; no v0.32.0 release requested. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 20 done, v0.32.0 released",
+  "updated": "2026-12-22 08:09 MST",
+  "state": "Round 20 done and v0.32.0 released: release PR #408 merged as e9ea557, tag v0.32.0 on e9ea557, release-zip run 51089731501 succeeded (on attempt 2). All 15 starred round 20 items merged. No round running; round 21 not started or approved. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -12540,7 +12540,19 @@
       "star_round": 20,
       "pr": 401,
       "sha": "58055f3"
+    },
+    {
+      "id": "R20-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.32.0",
+      "status": "merged",
+      "star": true,
+      "round": 20,
+      "pr": 408,
+      "sha": "e9ea557",
+      "note": "tag v0.32.0 on e9ea557; ZIPs + sha256 + attestations verified"
     }
   ],
-  "version": "0.31.0"
+  "version": "0.32.0"
 }

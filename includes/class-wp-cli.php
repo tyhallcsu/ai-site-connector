@@ -2428,37 +2428,36 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * Print rows with WP_CLI\Utils\format_items(). For --format=csv every
-	 * string cell is formula-neutralised first, so post titles, link text,
-	 * filenames or redirect targets written by a less trusted account
-	 * cannot run as spreadsheet formulas when an operator opens the export
-	 * (R19SEC-01; the same rule as content-inventory and the audit CSV).
+	 * Print rows with WP_CLI\Utils\format_items(), except --format=csv:
+	 * that is written here, one RFC 4180 line per row with every cell
+	 * quoted and formula-neutralised (csv_safe_cell()), so post titles,
+	 * link text, filenames or redirect targets written by a less trusted
+	 * account cannot run as spreadsheet formulas when an operator opens the
+	 * export (R19SEC-01; the same writer as content-inventory). WP-CLI's
+	 * own CSV writer is not used because fputcsv()'s backslash escape lets
+	 * a value containing \" end its quoted cell early and start a new,
+	 * unneutralised one.
 	 *
 	 * @param string   $format Output format.
 	 * @param array    $items  Rows (arrays or objects).
 	 * @param string[] $fields Columns.
 	 */
 	private static function output_items( $format, $items, $fields ) {
-		if ( 'csv' === $format ) {
-			$items = array_map( array( __CLASS__, 'csv_safe_row' ), (array) $items );
+		if ( 'csv' !== $format ) {
+			\WP_CLI\Utils\format_items( $format, $items, $fields );
+			return;
 		}
-		\WP_CLI\Utils\format_items( $format, $items, $fields );
-	}
-
-	/**
-	 * One row with every string cell formula-neutralised.
-	 *
-	 * @param array|object $row Row.
-	 * @return array
-	 */
-	private static function csv_safe_row( $row ) {
-		$row = is_object( $row ) ? get_object_vars( $row ) : (array) $row;
-		foreach ( $row as $key => $value ) {
-			if ( is_string( $value ) ) {
-				$row[ $key ] = AI_Site_Connector_Content_Inventory::csv_safe_cell( $value );
+		WP_CLI::line( AI_Site_Connector_Content_Inventory::csv_line( $fields ) );
+		foreach ( (array) $items as $item ) {
+			$row   = is_object( $item ) ? get_object_vars( $item ) : (array) $item;
+			$cells = array();
+			foreach ( $fields as $field ) {
+				$value = isset( $row[ $field ] ) ? $row[ $field ] : '';
+				// Nested values as JSON, as WP-CLI's table and CSV output show them.
+				$cells[] = is_array( $value ) || is_object( $value ) ? wp_json_encode( $value ) : $value;
 			}
+			WP_CLI::line( AI_Site_Connector_Content_Inventory::csv_line( $cells ) );
 		}
-		return $row;
 	}
 
 	/**

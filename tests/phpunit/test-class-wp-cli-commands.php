@@ -536,7 +536,7 @@ class CliCommandsTest extends TestCase {
 		self::run_cli( 'list_snapshots', array( '42' ) );
 		$this->assertSame( 'No snapshots for post 42.', Cli_Double::$logs[1] );
 		self::run_cli( 'list_snapshots', array( '42' ), array( 'format' => 'csv' ) );
-		$this->assertSame( 'title,content', end( Cli_Double::$items )['items'][0]['fields'] );
+		$this->assertSame( '"s1","x","1","available","title,content"', end( Cli_Double::$lines ) );
 	}
 
 	public function test_resolve_url_exits_1_when_nothing_matches(): void {
@@ -555,25 +555,49 @@ class CliCommandsTest extends TestCase {
 
 	// --- R19SEC-01: --format=csv cells are formula-neutralised ---------------
 
+	/** The CSV printed by the last command, parsed the way a spreadsheet does (RFC 4180, no backslash escape). */
+	private static function printed_csv(): array {
+		return array_map(
+			static function ( $line ) {
+				return str_getcsv( $line, ',', '"', '' );
+			},
+			Cli_Double::$lines
+		);
+	}
+
 	public function test_csv_output_neutralises_formula_cells(): void {
 		$evil = array( 'id' => 5, 'type' => 'page', 'status' => 'publish', 'title' => '=HYPERLINK("https://evil.example/?"&A1,"x")', 'slug' => 'about', 'modified_gmt' => '2099-01-02 00:00:00', 'content_hash' => 'abc' );
 		Service_Calls::$returns['Export::recent_changes'] = array( array_merge( self::changes(), array( 'items' => array( $evil ) ) ) );
 		self::run_cli( 'recent_changes', array(), array( 'format' => 'csv' ) );
-		$row = Cli_Double::$items[0]['items'][0];
-		$this->assertSame( "'" . $evil['title'], $row['title'] );
-		$this->assertSame( 5, $row['id'], 'non-string cells are untouched' );
-		$this->assertSame( 'about', $row['slug'] );
+		$this->assertSame( array(), Cli_Double::$items, 'csv is not written by WP-CLI format_items()' );
+		$this->assertSame(
+			array(
+				array( 'id', 'type', 'status', 'slug', 'title', 'modified_gmt', 'content_hash' ),
+				array( '5', 'page', 'publish', 'about', "'" . $evil['title'], '2099-01-02 00:00:00', 'abc' ),
+			),
+			self::printed_csv()
+		);
 
+		Cli_Double::$lines = array();
 		Service_Calls::$returns['Taxonomies::list_terms'] = array( array( 'taxonomy' => 'category', 'total' => 1, 'next_offset' => null, 'items' => array( array( 'id' => 3, 'name' => ' @SUM(1+1)', 'slug' => 'news', 'parent' => 0, 'count' => 4 ) ) ) );
 		self::run_cli( 'terms', array( 'category' ), array( 'format' => 'csv' ) );
-		$this->assertSame( "' @SUM(1+1)", end( Cli_Double::$items )['items'][0]['name'] );
+		$this->assertSame( array( '3', "' @SUM(1+1)", 'news', '0', '4' ), self::printed_csv()[1] );
 
+		Cli_Double::$lines = array();
 		Service_Calls::$returns['Diagnostics::redirects'] = array( array( 'plugin_detected' => 'redirection', 'total' => 1, 'next_after_id' => null, 'redirects' => array( array( 'id' => 1, 'source' => '+cmd', 'target' => "-2+3\t", 'status_code' => 301, 'match_type' => 'url', 'enabled' => true, 'plugin' => 'redirection' ) ) ) );
 		self::run_cli( 'redirects', array(), array( 'format' => 'csv' ) );
-		$row = end( Cli_Double::$items )['items'][0];
-		$this->assertSame( "'+cmd", $row['source'] );
-		$this->assertSame( "'-2+3\t", $row['target'] );
-		$this->assertSame( 'redirection', $row['plugin'] );
+		$this->assertSame( array( '1', "'+cmd", "'-2+3\t", '301', 'url', '1', 'redirection' ), self::printed_csv()[1] );
+	}
+
+	public function test_csv_backslash_quote_cannot_break_out_of_its_cell(): void {
+		// fputcsv()'s default backslash escape would leave this quote undoubled,
+		// so a spreadsheet would end the cell there and run =1+1 as a new cell.
+		$title = 'x\",=1+1,\"x';
+		Service_Calls::$returns['Export::recent_changes'] = array( array_merge( self::changes(), array( 'items' => array( array( 'id' => 5, 'type' => 'page', 'status' => 'publish', 'title' => $title, 'slug' => 'about', 'modified_gmt' => 'x', 'content_hash' => 'abc' ) ) ) ) );
+		self::run_cli( 'recent_changes', array(), array( 'format' => 'csv' ) );
+		$row = self::printed_csv()[1];
+		$this->assertCount( 7, $row );
+		$this->assertSame( $title, $row[4] );
 	}
 
 	public function test_table_output_is_not_rewritten(): void {
@@ -583,12 +607,10 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( '=1+1', Cli_Double::$items[0]['items'][0]['title'] );
 	}
 
-	public function test_csv_rows_given_as_objects_are_neutralised(): void {
-		Service_Calls::$returns['Diagnostics::redirects'] = array( array( 'plugin_detected' => 'redirection', 'total' => 1, 'next_after_id' => null, 'redirects' => array( (object) array( 'id' => 9, 'source' => '=cmd|"/c calc"!A1', 'target' => '/new', 'status_code' => 301, 'match_type' => 'url', 'enabled' => true, 'plugin' => 'redirection' ) ) ) );
+	public function test_csv_rows_given_as_objects_and_nested_values(): void {
+		Service_Calls::$returns['Diagnostics::redirects'] = array( array( 'plugin_detected' => 'redirection', 'total' => 1, 'next_after_id' => null, 'redirects' => array( (object) array( 'id' => 9, 'source' => '=cmd|"/c calc"!A1', 'target' => array( 'a', 'b' ), 'status_code' => 301, 'match_type' => 'url', 'enabled' => false ) ) ) );
 		self::run_cli( 'redirects', array(), array( 'format' => 'csv' ) );
-		$row = Cli_Double::$items[0]['items'][0];
-		$this->assertSame( "'=cmd|\"/c calc\"!A1", $row['source'] );
-		$this->assertSame( '/new', $row['target'] );
+		$this->assertSame( array( '9', "'=cmd|\"/c calc\"!A1", '["a","b"]', '301', 'url', '', '' ), self::printed_csv()[1] );
 	}
 
 	/**

@@ -34,8 +34,8 @@ class AdminConfirmR20ux05Test extends TestCase {
 	/** @var array<string, mixed> */
 	private $post_backup = array();
 
-	/** @var bool */
-	private $wp_unslash_defined = false;
+	/** @var bool Whether current_user_can( 'edit_user' ) passes. */
+	private $may_edit_user = true;
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
@@ -44,7 +44,12 @@ class AdminConfirmR20ux05Test extends TestCase {
 		$this->post_backup = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
 		$_POST             = array();
 
-		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+		$this->may_edit_user = true;
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			function ( $cap ) {
+				return 'edit_user' === $cap ? $this->may_edit_user : true;
+			}
+		);
 		WP_Mock::userFunction( 'check_admin_referer' )->andReturn( 1 );
 		WP_Mock::userFunction( 'wp_unslash' )->andReturnUsing(
 			static function ( $value ) {
@@ -196,6 +201,25 @@ class AdminConfirmR20ux05Test extends TestCase {
 		$this->assertNull( \WP_Application_Passwords::$deleted_with, 'nothing revoked' );
 		$this->assertStringContainsString( '<input type="hidden" name="ai_uuid" value="TEST-UUID" />', $died->html );
 		$this->assertStringContainsString( 'Revoke the Application Password "Claude Desktop" for ai-agent? AI tools using it will lose access immediately.', $died->html );
+	}
+
+	public function test_revoke_for_a_target_the_user_cannot_manage_is_refused_without_naming_it(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-application-passwords.php';
+		\WP_Application_Passwords::$deleted_with = null;
+		$this->may_edit_user = false;
+		$_POST = array(
+			'ai_user_id' => '99',
+			'ai_uuid'    => 'TEST-UUID',
+		);
+		try {
+			\AI_Site_Connector_Admin_App_Passwords::handle_revoke_password();
+			$this->fail( 'handler did not redirect' );
+		} catch ( R20UX05_Died $died ) {
+			$this->fail( 'confirmation page shown for a target the user cannot manage' );
+		} catch ( R20UX05_Redirect $redirect ) {
+			$this->assertSame( 'redirect', $redirect->getMessage() );
+		}
+		$this->assertNull( \WP_Application_Passwords::$deleted_with, 'nothing revoked' );
 	}
 
 	public function test_rollback_waits_for_confirmation_then_proceeds(): void {

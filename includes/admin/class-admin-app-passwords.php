@@ -832,24 +832,24 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
 
-		// R20UX-05: confirm on the server too, for browsers without admin.js.
-		AI_Site_Connector_Admin_Confirm::require_confirmation(
-			array(
-				'title'        => __( 'Confirm revoke', 'ai-site-connector' ),
-				'question'     => self::revoke_confirm_question( $user_id, $uuid ),
-				'button'       => __( 'Revoke', 'ai-site-connector' ),
-				'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'credentials' ),
-				'nonce_action' => 'ai_site_connector_revoke_password',
-				'fields'       => array(
-					'action'     => 'ai_site_connector_revoke_password',
-					'ai_user_id' => $user_id,
-					'ai_uuid'    => $uuid,
-				),
-			)
-		);
-
 		$res = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
 		if ( true === $res ) {
+			// R20UX-05: confirm on the server too, for browsers without admin.js.
+			// Only for a target this user may manage, so the page names no one else's credential.
+			AI_Site_Connector_Admin_Confirm::require_confirmation(
+				array(
+					'title'        => __( 'Confirm revoke', 'ai-site-connector' ),
+					'question'     => self::revoke_confirm_question( $user_id, $uuid ),
+					'button'       => __( 'Revoke', 'ai-site-connector' ),
+					'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'credentials' ),
+					'nonce_action' => 'ai_site_connector_revoke_password',
+					'fields'       => array(
+						'action'     => 'ai_site_connector_revoke_password',
+						'ai_user_id' => $user_id,
+						'ai_uuid'    => $uuid,
+					),
+				)
+			);
 			$res = AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid );
 		}
 		if ( is_wp_error( $res ) ) {

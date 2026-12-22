@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-22T11:27:27+00:00\n"
+"POT-Creation-Date: 2026-12-22T12:22:34+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -173,6 +173,12 @@ msgid "Expiration date is not a valid date/time."
 msgstr ""
 
 msgid "Expiration date must be in the future."
+msgstr ""
+
+msgid "Confirm revoke"
+msgstr ""
+
+msgid "Revoke"
 msgstr ""
 
 msgid "Application Password revoked."
@@ -359,9 +365,6 @@ msgstr ""
 msgid "Rotate"
 msgstr ""
 
-msgid "Revoke"
-msgstr ""
-
 msgid "No Application Passwords found for any visible user yet."
 msgstr ""
 
@@ -527,6 +530,15 @@ msgstr ""
 #. translators: %s: database error message.
 #, php-format
 msgid "Audit log prune failed: %s (also written to the PHP error log)."
+msgstr ""
+
+msgid "Confirm prune"
+msgstr ""
+
+msgid "Prune audit log entries older than the retention window now? Recent rows are preserved."
+msgstr ""
+
+msgid "Prune now"
 msgstr ""
 
 #. translators: %d: number of rows deleted
@@ -883,12 +895,6 @@ msgstr ""
 msgid "Locked by ai_site_connector_log_retention_days filter in code."
 msgstr ""
 
-msgid "Prune audit log entries older than the retention window now? Recent rows are preserved."
-msgstr ""
-
-msgid "Prune now"
-msgstr ""
-
 msgid "Plugin removal"
 msgstr ""
 
@@ -913,6 +919,9 @@ msgid "Audit retention saved: %d day."
 msgid_plural "Audit retention saved: %d days."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Cancel"
+msgstr ""
 
 #. translators: %s: error message.
 #, php-format
@@ -2315,6 +2324,14 @@ msgstr ""
 msgid "Insufficient permissions to rollback plugin."
 msgstr ""
 
+msgid "Confirm rollback"
+msgstr ""
+
+#. translators: %s: version.
+#, php-format
+msgid "Rollback to v%s"
+msgstr ""
+
 #. translators: 1: previous version, 2: target version.
 #, php-format
 msgid "Rolled back from v%1$s to v%2$s."
@@ -2769,6 +2786,9 @@ msgid "This Application Password is not allowed from your IP."
 msgstr ""
 
 msgid "This Application Password is not allowed on this site."
+msgstr ""
+
+msgid "Confirm reset"
 msgstr ""
 
 msgid "Tool permissions reset to their defaults. Read-only mode and the core-routes switch were not changed."

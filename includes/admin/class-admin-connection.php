@@ -355,7 +355,12 @@ class AI_Site_Connector_Admin_Connection {
 				</thead>
 				<tbody>
 					<?php foreach ( $tools as $t ) : ?>
-						<?php $allowed = AI_Site_Connector_REST_Controller::tool_permitted( $t ); ?>
+						<?php
+						$allowed = AI_Site_Connector_REST_Controller::tool_permitted( $t );
+						// R20UX-03: each repeated link names its tool for screen readers.
+						/* translators: %s: tool name, e.g. site_info. */
+						$check_label = sprintf( __( 'Check for an AI credential: %s', 'ai-site-connector' ), $t['name'] );
+						?>
 						<tr>
 							<td><strong><?php echo esc_html( $t['name'] ); ?></strong><br><span class="description"><?php echo esc_html( $t['description'] ); ?></span></td>
 							<td><code><?php echo esc_html( $t['method'] ); ?></code></td>
@@ -363,7 +368,7 @@ class AI_Site_Connector_Admin_Connection {
 							<td><code><?php echo esc_html( $t['permission'] ); ?></code></td>
 							<td>
 								<?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( (bool) $allowed, __( 'Allowed', 'ai-site-connector' ), __( 'Denied', 'ai-site-connector' ) ) ); ?>
-								<br /><a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'credentials', array( 'asc_op' => 'rest:' . $t['name'] ) ) . '#asc-access-preview' ); ?>"><?php esc_html_e( 'Check for an AI credential', 'ai-site-connector' ); ?></a>
+								<br /><a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'credentials', array( 'asc_op' => 'rest:' . $t['name'] ) ) . '#asc-access-preview' ); ?>" aria-label="<?php echo esc_attr( $check_label ); ?>"><?php esc_html_e( 'Check for an AI credential', 'ai-site-connector' ); ?></a>
 							</td>
 						</tr>
 					<?php endforeach; ?>

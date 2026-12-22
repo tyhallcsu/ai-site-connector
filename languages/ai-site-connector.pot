@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-22T01:32:40+00:00\n"
+"POT-Creation-Date: 2026-12-22T10:42:14+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1036,6 +1036,11 @@ msgstr ""
 msgid "Allowed for you (admin, not the AI user)"
 msgstr ""
 
+#. translators: %s: tool name, e.g. site_info.
+#, php-format
+msgid "Check for an AI credential: %s"
+msgstr ""
+
 msgid "Check for an AI credential"
 msgstr ""
 
@@ -1153,7 +1158,7 @@ msgstr ""
 msgid "Quick start"
 msgstr ""
 
-msgid "Pick your AI client. Every step happens on this page except the last one in the client."
+msgid "Pick your AI client. Steps 1 and 2 happen in this plugin (Setup Wizard and Credentials tabs). Steps 3 and 4 happen in the AI client or on your computer. In step 5 you ask the agent, then check the Connection Test tab here."
 msgstr ""
 
 msgid "Documentation"
@@ -1171,6 +1176,12 @@ msgid "Download a JSON snapshot directly to your computer. The same data is avai
 msgstr ""
 
 msgid "A large media manifest can stop at the item or time limit. The download is then partial (complete: false in the JSON), a warning appears on the next page you load here, and you can fetch the rest with GET /export/media-manifest?after_id=<next_after_id>."
+msgstr ""
+
+msgid "This download follows the AI tool switches: it works only while the Export manifest tool is on and the connector is not disabled with WP-CLI."
+msgstr ""
+
+msgid "Open Permissions"
 msgstr ""
 
 msgid "Export type"
@@ -1192,6 +1203,12 @@ msgid "REST routes for AI agents"
 msgstr ""
 
 msgid "URL"
+msgstr ""
+
+msgid "Download export is off because AI Site Connector is disabled with WP-CLI. Run wp ai-connector enable --user=<administrator> to turn it back on."
+msgstr ""
+
+msgid "Download export is off because the Export manifest tool is turned off on the Permissions tab."
 msgstr ""
 
 msgid "Unknown export kind."

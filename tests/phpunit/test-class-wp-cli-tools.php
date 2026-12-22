@@ -294,6 +294,11 @@ class CliToolCommandsTest extends TestCase {
 			array( 'list_comments', array(), array( 'status' => 'all', 'post-id' => '9', 'page' => '2' ), 'wp_list_comments', array( 'status' => 'all', 'post_id' => 9, 'page' => 2 ) ),
 			array( 'list_users', array(), array( 'role' => 'author', 'has-published-posts' => 'false' ), 'wp_list_users', array( 'role' => 'author', 'has_published_posts' => false ) ),
 			array( 'list_block_parts', array(), array( 'type' => 'wp_template_part', 'include-content' => true ), 'wp_list_block_parts', array( 'type' => 'wp_template_part', 'include_content' => true ) ),
+			// R19API-01: the MCP tools' paging reaches WP-CLI.
+			array( 'list_block_parts', array(), array( 'type' => 'wp_block', 'page' => '2' ), 'wp_list_block_parts', array( 'type' => 'wp_block', 'page' => 2 ) ),
+			array( 'list_comments', array(), array( 'limit' => '10', 'offset' => '30' ), 'wp_list_comments', array( 'limit' => 10, 'offset' => 30 ) ),
+			array( 'list_users', array(), array( 'limit' => '5', 'offset' => '0' ), 'wp_list_users', array( 'limit' => 5, 'offset' => 0 ) ),
+			array( 'list_revisions', array( '42' ), array( 'limit' => '7' ), 'wp_list_revisions', array( 'post_id' => 42, 'limit' => 7 ) ),
 		);
 		foreach ( $cases as $case ) {
 			self::$read_calls = array();
@@ -301,6 +306,41 @@ class CliToolCommandsTest extends TestCase {
 			$this->assertSame( array( array( $case[3], $case[4] ) ), self::$read_calls, $case[0] );
 		}
 		$this->assertSame( array(), self::$requests );
+	}
+
+	/** R19API-01: every MCP read tool argument is a documented CLI option that reaches the tool. */
+	public function test_every_read_tool_argument_is_a_cli_option(): void {
+		$commands = array(
+			'wp_list_menus'       => 'list_menus',
+			'wp_list_revisions'   => 'list_revisions',
+			'wp_get_blocks'       => 'get_blocks',
+			'wp_list_comments'    => 'list_comments',
+			'wp_list_users'       => 'list_users',
+			'wp_list_block_parts' => 'list_block_parts',
+		);
+		$samples  = array(
+			'string'  => 'x',
+			'integer' => '1',
+			'boolean' => true,
+		);
+		foreach ( \AI_Site_Connector_MCP_Read_Tools::definitions() as $def ) {
+			$this->assertArrayHasKey( $def['name'], $commands );
+			$method = $commands[ $def['name'] ];
+			$doc    = (string) ( new \ReflectionMethod( \AI_Site_Connector_CLI::class, $method ) )->getDocComment();
+			foreach ( $def['input_schema']['properties'] as $field => $prop ) {
+				if ( 'post_id' === $field && false !== strpos( $doc, '<post_id>' ) ) {
+					continue;
+				}
+				$flag = str_replace( '_', '-', $field );
+				$this->assertMatchesRegularExpression( '/\[--' . preg_quote( $flag, '/' ) . '[\]=]/', $doc, "{$method}: --{$flag} is not documented" );
+				self::$read_calls = array();
+				$args             = 'post_id' === $field ? array() : ( false !== strpos( $doc, '<post_id>' ) ? array( '42' ) : array() );
+				$value            = isset( $prop['enum'] ) ? $prop['enum'][0] : $samples[ $prop['type'] ];
+				self::run_cli( $method, $args, array( $flag => $value ) );
+				$this->assertNotEmpty( self::$read_calls, "{$method} --{$flag}" );
+				$this->assertArrayHasKey( $field, self::$read_calls[0][1], "{$method}: --{$flag} does not reach {$def['name']}" );
+			}
+		}
 	}
 
 	public function test_paged_read_results_print_items_and_pagination(): void {
@@ -319,6 +359,9 @@ class CliToolCommandsTest extends TestCase {
 	}
 
 	public function test_read_tool_arguments_are_validated_against_the_input_schema(): void {
+		$this->assertSame( '--page must be a whole number.', self::run_cli( 'list_block_parts', array(), array( 'page' => 'two' ) ) );
+		$this->assertStringContainsString( 'page', (string) self::run_cli( 'list_block_parts', array(), array( 'page' => '0' ) ) );
+		$this->assertSame( '--offset must be a whole number.', self::run_cli( 'list_users', array(), array( 'offset' => '-1' ) ) );
 		$message = self::run_cli( 'list_comments', array(), array( 'status' => 'bogus' ) );
 		$this->assertStringStartsWith( 'rest_invalid_param: Invalid arguments: status', $message );
 		$this->assertStringContainsString( 'per_page', (string) self::run_cli( 'list_users', array(), array( 'per-page' => '500' ) ) );

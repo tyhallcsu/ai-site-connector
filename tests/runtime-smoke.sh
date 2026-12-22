@@ -455,10 +455,11 @@ wp_cli ai-connector mcp-self-test --user=admin --format=json --path="$WP_DIR" \
 wp_cli ai-connector routes --namespace=ai-site-connector/v1 --format=json --path="$WP_DIR" \
 	| jq -e '.namespaces == ["ai-site-connector/v1"] and (.routes | map(.route) | index("/ai-site-connector/v1/diagnostics/redirects") != null)' >/dev/null \
 	|| { echo "routes --format=json unexpected output" >&2; exit 1; }
+# CSV output is quoted and formula-neutralised since R19SEC-01, like content-inventory below.
 # Capture before inspecting: piping into `head` closes the pipe early and
 # WP-CLI's SIGPIPE then fails the step under pipefail (flaky on WP 5.6).
 ROUTES_CSV="$(wp_cli ai-connector routes --namespace=ai-site-connector/v1 --format=csv --path="$WP_DIR")"
-printf '%s\n' "$ROUTES_CSV" | sed -n 1p | grep -q '^namespace,route,methods,args,has_permission_callback' \
+printf '%s\n' "$ROUTES_CSV" | sed -n 1p | grep -q '^"namespace","route","methods","args","has_permission_callback"' \
 	|| { echo "routes --format=csv missing header" >&2; exit 1; }
 wp_cli ai-connector page-builder --format=json --path="$WP_DIR" \
 	| jq -e '.site.detected | has("elementor") and has("block_editor")' >/dev/null \

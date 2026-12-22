@@ -155,6 +155,22 @@ asc_it(
 			asc_assert( isset( $cli[ $command ] ), "{$tool}: WP-CLI command {$command} is not registered" );
 			$backed[] = $command;
 		}
+		// R19API-01: every MCP read tool argument (paging included) is a
+		// documented option of its WP-CLI command, so CLI callers can ask
+		// for what MCP callers can (list-block-parts --page, --limit/--offset).
+		if ( class_exists( 'AI_Site_Connector_CLI' ) ) {
+			foreach ( AI_Site_Connector_MCP_Read_Tools::definitions() as $def ) {
+				$command = $read_cli[ $def['name'] ];
+				$doc     = (string) ( new ReflectionMethod( 'AI_Site_Connector_CLI', $cli[ $command ] ) )->getDocComment();
+				foreach ( array_keys( $def['input_schema']['properties'] ) as $field ) {
+					$flag = str_replace( '_', '-', $field );
+					asc_assert(
+						false !== strpos( $doc, "[--{$flag}]" ) || false !== strpos( $doc, "[--{$flag}=" ) || false !== strpos( $doc, "<{$field}>" ),
+						"wp ai-connector {$command}: no option for the {$def['name']} argument {$field}"
+					);
+				}
+			}
+		}
 		$other = array_values( array_diff( array_keys( $cli ), $backed ) );
 		sort( $other );
 		asc_assert_same( $operator_cli, $other, 'WP-CLI commands that are neither tools nor operator commands' );

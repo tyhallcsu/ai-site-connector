@@ -1,6 +1,22 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 20 done (unreleased) (2026-12-22 05:49 MST)
+
+- **Release:** none. v0.31.0 (afe1b5a) stays the current release; round 20 is merged on main and unreleased. No v0.32.0 release has been requested.
+- **Round 20 PRs, merged one at a time, main CI green after each merge:**
+  - #401 R20UX-02, R20QA-03, R20-01, R20QA-01, R20QA-02 asc20-creds (58055f3); the R20-01 note block leaked indentation before the passwords table and failed the Admin HTML snapshots, and the coordinator closed the PHP tag inline in the PR.
+  - #403 R20SEC-01, R20SEC-02 asc20-scopes (ab436f1).
+  - #404 R20API-01, R20API-02, R20SEC-03 asc20-events (ca4a249); Official Plugin Check flagged a new meta_key slow-query warning on the uninstall cleanup, and the coordinator suppressed it on that line with a reason.
+  - #405 R20UX-01, R20UX-03, R20UX-04, R20UX-06 asc20-adminui (24096b7); the review gate proved a P1 with a failing test (OAuth Bearer AI clients were no longer stamped as connected), fixed in the PR. The UX-13 integration test also failed because earlier tests leave an App Password sign-in recorded, and the coordinator made the test reset that state.
+  - #406 R20UX-05 asc20-nojs (750dac3); its integration test verified the confirmation nonce as the wrong user, and the coordinator fixed the test.
+  - Also: status PR #402 (6f814db).
+- **Items:** all 15 starred round 20 items are merged with PR and sha.
+- **Lanes:** all asc20 lanes done (fix lanes and status).
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Next:** no round running. Round 21 has not been started.
+
 ## Round 20 started (audit + 5 fix lanes) (2026-12-22 03:47 MST)
 
 - **Release in force:** v0.31.0 is the current release (afe1b5a). Round 20 is running. No v0.32.0 release has been requested.

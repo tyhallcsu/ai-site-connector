@@ -6,6 +6,119 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-21
+
+Minor: the round 18 release after v0.29.0 (#383–#390). The single-post
+export and the ACF fields reader now honour the content inventory's
+post-type allowlist, the Setup Wizard and `create_user()` require
+`create_users`, and setting a featured image from a media upload needs the
+update content switch and records the previous thumbnail. Where the
+connector is inactive, the site guard's own refusal codes now reach
+clients, and a refusal inside `/batch/v1` on WordPress 5.6 is a 403
+instead of a fatal error. `recent-changes` rejects an unparseable `since`,
+OpenAPI documents `GET`/`DELETE /mcp` as 405, MCP audit rows name the
+object a tool acted on and the tool catalog is built once per MCP request.
+wp-admin shows when the connector is disabled with WP-CLI, and the
+Permissions intro, Audit retention form, API Explorer live region and
+Wizard email errors are fixed. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- `export_page_content` (REST `GET /export/page/<id>`, MCP
+  `wp_export_page`, the `wp://post/{id}` resource, WP-CLI `export-page`)
+  and `acf_fields` (REST, MCP and WP-CLI) refuse a post whose type is not
+  in `AI_Site_Connector_Content_Inventory::allowed_post_types()`, such as
+  a privacy request (`user_request`) or a hidden plugin type, with the
+  same 404 `rest_post_invalid_id` as an unknown id. Clients that read
+  those types through these tools must stop (#389).
+- Setup Wizard: creating a user needs the `create_users` capability. On
+  multisite a site administrator without it (the network has "Add New
+  Users" off) no longer gets the create form and sees a notice instead;
+  `AI_Site_Connector_User_Manager::create_user()` returns
+  `forbidden_create_users` for such callers. Single-site administrators
+  and WP-CLI `wp ai-connector create-user` are unaffected (#390).
+- Media upload: `set_featured_image` on `wp_upload_media`,
+  `wp_upload_media_inline` and WP-CLI uploads needs the `write_content`
+  (update content) tool switch, the same switch `wp_update_content`
+  checks for `featured_image`. Without it the upload still succeeds, the
+  thumbnail is left alone and the result carries a `Featured image not
+  set: ...` warning. The `media_uploaded` audit row records
+  `previous_thumbnail` and `featured_image_set`, readable through the
+  audit-log tool, so the old image can be restored by hand with
+  `wp_update_content featured_image`; no content snapshot is taken (#384).
+- `recent-changes` (REST, MCP `wp_recent_changes`, WP-CLI) returns 400
+  `rest_invalid_param` (`param: since`) for a `since` value `strtotime()`
+  cannot parse, instead of dropping the filter and listing everything
+  (#389).
+- Site guard: where the connector is inactive, clients now get the
+  guard's own codes (`rest_application_password_expired`,
+  `rest_forbidden_scope`, `rest_forbidden_ip`, `rest_forbidden_site`)
+  instead of 401 `rest_not_logged_in`. This closes the known gap noted in
+  0.28.0 and 0.29.0. The guard file keeps `Version: 3` and is reinstalled
+  on the first request after the update (#388).
+- MCP audit rows: `target_type`/`target_id` now name the object a tool
+  acted on (the created attachment for uploads, `redirect` for redirect
+  create and delete, the single updated attachment for media metadata);
+  tools whose arguments do not name a post no longer get a post target.
+  `requested_id` on a failed upload is 0 instead of the parent post id.
+  Audit consumers that relied on the old post target must update (#385).
+- OpenAPI: `GET` and `DELETE /mcp` are documented as 405
+  `asc_mcp_method_not_allowed` with an `Allow` header instead of 200, and
+  the `POST /mcp` 200 also lists `text/event-stream`. `SPEC_REVISION` goes
+  to 6, so cached documents are rebuilt (#383).
+- Kill switch: while `wp ai-connector disable` is in effect, every
+  wp-admin tab shows an error notice with who turned it off and when, and
+  Overview and Connection Test show a red row. The Diagnostics report
+  gains `rest_mcp.disabled`. The switch is still changed only with WP-CLI
+  (#387).
+
+### Added
+
+- R18UX-01: `AI_Site_Connector_Admin_Page::kill_switch_notice_html()` and `kill_switch_state()`; `AI_Site_Connector_Admin_Connection::kill_switch_check()`; a "Connector" row on Overview, a "Connector switch" row on Connection Test, the switch state on the Permissions tab and `rest_mcp.disabled` in Diagnostics (#387).
+- R18SEC-02: `AI_Site_Connector_User_Manager::current_user_may_create()` and the `forbidden_create_users` error (#390).
+- R18UX-04: A permanent `#asc-try-it-status` live region (`role="status"`) outside the hidden API Explorer response panel; `setStatus()` in `assets/admin.js` (#386).
+- R18UX-03: `AI_Site_Connector_Admin_Audit::retention_form_state()` (#386).
+- R18-01 / R18QA-02: Site guard `ai_site_connector_site_guard_resolve_user()` on `rest_authentication_errors` (priority 85) and `ai_site_connector_site_guard_error_response()` (#388).
+- R18SEC-03: `previous_thumbnail` and `featured_image_set` in the `media_uploaded` audit meta, both in `public_meta_keys()` (#384).
+- R18API-02: Per-tool MCP audit target maps (`AUDIT_RESULT_TARGETS`, `AUDIT_ITEM_TARGETS`, `AUDIT_ARG_TARGETS`, `AUDIT_UNTARGETED_ARGS`) with a drift-guard test (#385).
+
+### Changed
+
+- R18API-01: `recent-changes` returns 400 `rest_invalid_param` for an unparseable `since` on REST, MCP and WP-CLI (#389).
+- R18API-03: OpenAPI `GET`/`DELETE /mcp` are 405 with an `Allow` header; `POST /mcp` 200 lists `text/event-stream`; `SPEC_REVISION` 5 → 6 (#383).
+- R18API-02: MCP `audit_target()` and `requested_id` follow the per-tool maps instead of treating any `id`/`post_id` argument as a post (#385).
+- R18QA-04: An MCP request (including a batch) builds the tool catalog once instead of up to three times; nothing is memoized across requests (#385).
+- R18QA-03: The glued `?rest_route=` query split matches the namespace case-insensitively, like core's routing (#383).
+- R18UX-02: The Permissions intro says a tool switch cannot grant more than the user's WordPress capabilities allow; it said the reverse (#387).
+- R18UX-03: When a filter locks the audit retention window, the number input is disabled too and shows the effective window (#386).
+- R18UX-04: The visible `#asc-try-it-meta` is no longer a live region; the response wrapper is described by it (#386).
+- R18UX-06: Setup Wizard `invalid_email` / `email_exists` refusals set `aria-invalid="true"` on the Email field and put the error first in its help text (#390).
+- R18SEC-02: The Setup Wizard shows a notice instead of the create form without `create_users` (#390).
+- Internal (R18QA-01): `tests/runtime-smoke.sh` and `tests/multisite/site-guard.sh` check over real HTTP that the guard refuses AI credential management (including through `/batch/v1`) while a human password still works; the `site-guard-shim.php` test shim is removed (#388).
+- Internal (R18QA-03): `tests/runtime-smoke.sh` checks glued `?rest_route=` queries over real HTTP (#383).
+- Internal: integration tests for the export allowlist, `recent-changes`, MCP audit targets and catalog builds, and the kill switch; two new admin snapshot screens (`overview-disabled`, `connection-disabled`); the a11y run checks the Try it live region; the POT is regenerated (#383–#390).
+- Internal (CI): `softprops/action-gh-release` 3.0.5 → 3.0.6 in the release workflow (#381).
+
+### Fixed
+
+- R18-01: Where the connector was inactive, every refused Application Password reached clients as 401 `rest_not_logged_in` instead of the guard's own code (#388).
+- R18QA-02: On WordPress 5.6, a site guard refusal inside `/batch/v1` returned a raw `WP_Error` and caused a fatal error (#388).
+- R18API-01: `recent-changes` silently ignored an unparseable `since` and echoed it back (#389).
+- R18API-02: MCP audit rows logged a redirect id or an upload's parent post as the target post (#385).
+- R18API-03: OpenAPI listed `GET`/`DELETE /mcp` as 200 and omitted the event-stream reply (#383).
+- R18QA-03: Glued `?rest_route=` queries were not split for a mixed-case namespace (#383).
+- R18UX-01: With the kill switch on, wp-admin showed every tool as Denied and the Overview checks green with nothing saying why (#387).
+- R18UX-03: The audit retention form re-ran the retention filter, applied a transforming filter twice and treated a stored 0 as locked (#386).
+- R18UX-04: The API Explorer's first Try it status was not announced, because the live region was inside the hidden response panel (#386).
+- R18UX-06: Setup Wizard email errors were not tied to the Email field (#390).
+
+### Security
+
+- R18SEC-01: `export_page_content` and `acf_fields` skipped the post-type allowlist, so a user with `edit_post` could read privacy requests (`user_request`, including the requester's email) and hidden plugin types through REST, MCP, the `wp://post/{id}` resource and WP-CLI. They now refuse them with the same 404 as an unknown id, before the `edit_post` check (#389).
+- R18SEC-02: On multisite, a site administrator without `create_users` could create network user accounts through the Setup Wizard. The wizard handler and `create_user()` now require `create_users`; WP-CLI stays trusted (#390).
+- R18SEC-03: `set_featured_image` on a media upload changed a post's thumbnail without the update content switch and left no record of the old image. It now needs `write_content`, and the previous thumbnail is recorded in the audit log (#384).
+
 ## [0.29.0] - 2026-12-18
 
 Minor: the round 17 release after v0.28.0 (#371–#373, #375–#378). The

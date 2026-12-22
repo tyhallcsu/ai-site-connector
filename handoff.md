@@ -1,6 +1,23 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 19 done (unreleased) (2026-12-21 19:47 MST)
+
+- **Release:** none. v0.30.0 (9ef01f7) stays the current release; round 19 is merged on main and unreleased. No v0.31.0 release has been requested.
+- **Round 19 PRs, merged one at a time, main CI green after each merge:**
+  - #393 R19UX-01, R19UX-02 asc19-creds (f067dee).
+  - #394 R19API-02, R19API-03, R19API-04 asc19-api (bcc0765).
+  - #395 R19UX-03, R19UX-04 asc19-admin (1724bc4); the Admin HTML snapshot failed because the wizard confirm-help paragraph was split across lines, and the coordinator inlined the PHP tags in the PR.
+  - #397 R19QA-01 asc19-qa (3b2ba3e).
+  - #396 R19SEC-01, R19API-01 asc19-cli (3109d6e); runtime smoke expected the unquoted routes CSV header. All WP-CLI --format=csv output is now quoted and formula-neutralised, and the coordinator updated tests/runtime-smoke.sh in the PR. One later CI attempt failed on a Chromium install timeout and passed on rerun.
+  - Also: status PR #392 (7e72eb1).
+- **R18UX-05:** closed as done, not reproducible: Rotate never renders when Application Passwords are unavailable (list_for_user returns empty when app_passwords_available() is false); checked in PR #386 and PR #393.
+- **Lanes:** all asc19 lanes done.
+- **New backlog item (proposed):** R20-01, per-user wp_is_application_passwords_available_for_user=false still lists passwords; Rotate fails after confirm (ux, P3, effort S, value 2; evidence PR #393 body, R18UX-05 section).
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and R20-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Next:** no round running. Round 20 has not been started or approved.
+
 ## Round 18 done, v0.30.0 released, round 19 started (2026-12-21 17:55 MST)
 
 - **Release:** #391 merged as 9ef01f7, main CI green; tag v0.30.0 on 9ef01f7; release-zip run 50937948134 succeeded. ai-site-connector-v0.30.0.zip is 612,984 B (v0.29.0 was 605,822 B; budget 655,360 B) and the wporg ZIP is 562,724 B; `shasum -a 256 -c` OK for both; version 0.30.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).

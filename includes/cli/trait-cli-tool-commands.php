@@ -407,6 +407,9 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * [--per-page=<n>]
 	 * : 1-50. Default: 10.
 	 *
+	 * [--limit=<n>]
+	 * : Alias of --per-page.
+	 *
 	 * [--cursor=<cursor>]
 	 * : next_cursor of the previous page.
 	 *
@@ -421,7 +424,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 *   wp ai-connector list-revisions 42 --user=editor
 	 */
 	public function list_revisions( $args, $assoc ) {
-		$params = array( 'post_id' => self::positional_id( $args, 0, 'post_id' ) ) + self::flag_params( $assoc, array( 'per_page', 'cursor', 'include_content' ) );
+		$params = array( 'post_id' => self::positional_id( $args, 0, 'post_id' ) ) + self::flag_params( $assoc, array( 'per_page', 'limit', 'cursor', 'include_content' ) );
 		self::run_read_tool( 'wp_list_revisions', $params, $assoc );
 	}
 
@@ -479,6 +482,12 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * [--page=<n>]
 	 * : Page number. Default: 1.
 	 *
+	 * [--limit=<n>]
+	 * : Alias of --per-page.
+	 *
+	 * [--offset=<n>]
+	 * : Items to skip, instead of --page.
+	 *
 	 * [--format=<format>]
 	 * : json|yaml. Default: json.
 	 *
@@ -487,7 +496,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 *   wp ai-connector list-comments --status=hold --user=editor
 	 */
 	public function list_comments( $args, $assoc ) {
-		self::run_read_tool( 'wp_list_comments', self::flag_params( $assoc, array( 'status', 'type', 'post_id', 'search', 'per_page', 'page' ) ), $assoc );
+		self::run_read_tool( 'wp_list_comments', self::flag_params( $assoc, array( 'status', 'type', 'post_id', 'search', 'per_page', 'page', 'limit', 'offset' ) ), $assoc );
 	}
 
 	/**
@@ -512,6 +521,12 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * [--page=<n>]
 	 * : Page number. Default: 1.
 	 *
+	 * [--limit=<n>]
+	 * : Alias of --per-page.
+	 *
+	 * [--offset=<n>]
+	 * : Items to skip, instead of --page.
+	 *
 	 * [--format=<format>]
 	 * : json|yaml. Default: json.
 	 *
@@ -520,7 +535,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 *   wp ai-connector list-users --user=editor
 	 */
 	public function list_users( $args, $assoc ) {
-		self::run_read_tool( 'wp_list_users', self::flag_params( $assoc, array( 'search', 'role', 'has_published_posts', 'per_page', 'page' ) ), $assoc );
+		self::run_read_tool( 'wp_list_users', self::flag_params( $assoc, array( 'search', 'role', 'has_published_posts', 'per_page', 'page', 'limit', 'offset' ) ), $assoc );
 	}
 
 	/**
@@ -540,15 +555,19 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * [--include-content]
 	 * : Add the block markup.
 	 *
+	 * [--page=<n>]
+	 * : Page per type, 100 each; then ask for next_page. Default: 1.
+	 *
 	 * [--format=<format>]
 	 * : json|yaml. Default: json.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *   wp ai-connector list-block-parts --type=wp_template_part --user=admin
+	 *   wp ai-connector list-block-parts --type=wp_block --page=2 --user=admin
 	 */
 	public function list_block_parts( $args, $assoc ) {
-		self::run_read_tool( 'wp_list_block_parts', self::flag_params( $assoc, array( 'type', 'search', 'include_content' ) ), $assoc );
+		self::run_read_tool( 'wp_list_block_parts', self::flag_params( $assoc, array( 'type', 'search', 'include_content', 'page' ) ), $assoc );
 	}
 
 	/**

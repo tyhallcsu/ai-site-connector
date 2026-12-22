@@ -37,6 +37,9 @@ class AI_Site_Connector_Admin_Overview {
 					<tr><th><?php esc_html_e( 'HTTPS', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::is_https(), __( 'Enabled', 'ai-site-connector' ), AI_Site_Connector_Admin_App_Passwords::plain_http_label( AI_Site_Connector_Plugin::require_https() ) ) ); ?></td></tr>
 					<tr><th><?php esc_html_e( 'REST API reachable', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::rest_reachable(), __( 'OK', 'ai-site-connector' ), __( 'Not reachable', 'ai-site-connector' ) ) ); ?></td></tr>
 					<tr><th><?php esc_html_e( 'Application Passwords', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( AI_Site_Connector_Plugin::app_passwords_available(), __( 'Available', 'ai-site-connector' ), __( 'Disabled or unavailable', 'ai-site-connector' ) ) ); ?></td></tr>
+<?php if ( AI_Site_Connector_Permissions::is_disabled() ) : // R18UX-01. ?>
+					<tr class="asc-kill-switch-row"><th><?php esc_html_e( 'Connector', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( false, '', __( 'Disabled with WP-CLI — AI requests get 503', 'ai-site-connector' ) ) ); ?></td></tr>
+<?php endif; ?>
 					<tr><th><?php esc_html_e( 'Authenticated as', 'ai-site-connector' ); ?></th><td><?php echo esc_html( $user->user_login ); ?> (<?php echo esc_html( implode( ', ', (array) $user->roles ) ); ?>)</td></tr>
 				</table>
 				<?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( '' ); ?>

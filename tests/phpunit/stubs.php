@@ -169,6 +169,8 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 		// Mirrors of the real class's constants that the tools catalog reads.
 		const TOOL_DEFAULT_LIMIT = 50;
 		const TOOL_MAX_LIMIT     = 200;
+		const DEFAULT_RETENTION  = 90;
+		const RETENTION_OPTION   = 'ai_site_connector_log_retention_days';
 		public static $recorded = array();
 		public static $rows     = array();
 		/** @var callable|null Test hook run after each record() (fires like the audit hook). */

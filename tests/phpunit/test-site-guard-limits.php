@@ -201,7 +201,73 @@ class SiteGuardLimitsTest extends TestCase {
 		$request = new \WP_REST_Request( $method, $route );
 		$request->set_body_params( $params );
 		$result = \ai_site_connector_site_guard_pre_dispatch( null, null, $request );
+		if ( $result instanceof \WP_REST_Response ) {
+			$data = $result->get_data();
+			return is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : 'unexpected response';
+		}
 		return $result instanceof \WP_Error ? $result->get_error_code() : null;
+	}
+
+	/**
+	 * R18QA-02: WordPress 5.6 has no rest_convert_error_to_response(), and
+	 * a /batch/v1 sub-request calls ->get_status() on whatever
+	 * rest_pre_dispatch returned, so a bare WP_Error is a fatal error. The
+	 * guard builds core's error envelope itself there.
+	 */
+	public function test_refusal_is_a_response_without_core_converter(): void {
+		$this->assertFalse( function_exists( 'rest_convert_error_to_response' ), 'runs as on WordPress 5.6' );
+		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/me/application-passwords' );
+		$request->set_body_params( array( 'name' => 'TEST_FAKE_NAME' ) );
+		$result = \ai_site_connector_site_guard_pre_dispatch( null, null, $request );
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+		$this->assertSame( 403, $result->get_status() );
+		$data = $result->get_data();
+		$this->assertSame( array( 'code', 'message', 'data' ), array_keys( $data ) );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $data['code'] );
+		$this->assertNotSame( '', $data['message'] );
+		$this->assertSame( array( 'status' => 403, 'reason' => 'app_password_auth' ), $data['data'] );
+
+		$no_status = \ai_site_connector_site_guard_error_response( new \WP_Error( 'TEST_FAKE_CODE', 'x' ) );
+		$this->assertSame( 500, $no_status->get_status() );
+	}
+
+	/**
+	 * R18-01: the guard resolves the REST user before core's
+	 * rest_application_password_check_errors (priority 90) reports the
+	 * collected Application Password error, so clients get the guard's own
+	 * code instead of 401 rest_not_logged_in. It never changes the result.
+	 */
+	public function test_rest_user_is_resolved_before_core_reports_password_errors(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/mu-plugin/site-guard.php' );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'rest_authentication_errors',\\s*'ai_site_connector_site_guard_resolve_user',\\s*(\\d+)\\s*\\)/", $source, $m ) );
+		$this->assertLessThan( 90, (int) $m[1], 'runs before rest_application_password_check_errors' );
+
+		$calls = 0;
+		WP_Mock::userFunction(
+			'is_user_logged_in',
+			array(
+				'return' => static function () use ( &$calls ) {
+					++$calls;
+					return false;
+				},
+			)
+		);
+		$this->assertNull( \ai_site_connector_site_guard_resolve_user( null ), 'no credentials' );
+		$this->assertSame( 0, $calls, 'a request without Basic credentials is left alone' );
+
+		$_SERVER['PHP_AUTH_USER'] = 'TEST_FAKE_USER';
+		try {
+			$this->assertNull( \ai_site_connector_site_guard_resolve_user( null ) );
+			$this->assertSame( 1, $calls, 'Basic credentials: the user is resolved' );
+			$earlier = new \WP_Error( 'TEST_FAKE_CODE' );
+			$this->assertSame( $earlier, \ai_site_connector_site_guard_resolve_user( $earlier ) );
+			$this->assertTrue( \ai_site_connector_site_guard_resolve_user( true ) );
+			$this->assertSame( 1, $calls, 'a decided result is left alone' );
+		} finally {
+			unset( $_SERVER['PHP_AUTH_USER'] );
+		}
 	}
 
 	/**

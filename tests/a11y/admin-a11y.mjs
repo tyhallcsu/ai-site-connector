@@ -166,12 +166,24 @@ try {
 				throw new Error('api: no GET route without path parameters to Try it.');
 			}
 			await row.locator('select.asc-try-method').selectOption('GET');
+			// R18UX-04: the live region is in the accessibility tree before the
+			// first Try it, so its first status is announced.
+			const liveHidden = await page.evaluate(() => {
+				const el = document.getElementById('asc-try-it-status');
+				return !el || el.getAttribute('role') !== 'status' || !!el.closest('[hidden]');
+			});
+			if (liveHidden) {
+				throw new Error('api: #asc-try-it-status must be a role="status" region outside any hidden wrapper.');
+			}
 			await row.locator('.asc-try-it').click();
 			const result = page.locator('#asc-try-it-result');
 			await result.waitFor({ state: 'visible' });
 			await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'asc-try-it-result');
 			if (await result.getAttribute('role') !== 'region') {
 				throw new Error('api: the Try it response container needs role="region".');
+			}
+			if ((await page.locator('#asc-try-it-status').textContent() || '').trim() === '') {
+				throw new Error('api: the Try it result status never reached the #asc-try-it-status live region.');
 			}
 			await check(`${entry.name} [after Try it]`, url);
 		}

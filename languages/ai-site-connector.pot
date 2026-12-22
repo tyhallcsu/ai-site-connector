@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-21T22:21:22+00:00\n"
+"POT-Creation-Date: 2026-12-22T00:11:01+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -923,6 +923,12 @@ msgstr ""
 msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
 msgstr ""
 
+msgid "Connector switch"
+msgstr ""
+
+msgid "DISABLED with WP-CLI — plugin routes and MCP return 503 and every tool is denied"
+msgstr ""
+
 msgid "HTTPS"
 msgstr ""
 
@@ -1005,6 +1011,9 @@ msgid "Available tools"
 msgstr ""
 
 msgid "Allow / deny state is per the Permissions tab. WP capability checks still apply on top."
+msgstr ""
+
+msgid "Every tool shows Denied because the connector is disabled with WP-CLI. Run wp ai-connector enable --user=<administrator> to restore them."
 msgstr ""
 
 msgid "This column shows what your own administrator account may run, not the AI user."
@@ -1226,6 +1235,12 @@ msgstr ""
 msgid "Disabled or unavailable"
 msgstr ""
 
+msgid "Connector"
+msgstr ""
+
+msgid "Disabled with WP-CLI — AI requests get 503"
+msgstr ""
+
 msgid "Authenticated as"
 msgstr ""
 
@@ -1367,7 +1382,18 @@ msgstr ""
 msgid "Tool whitelist"
 msgstr ""
 
-msgid "Each tool consults this list BEFORE executing. WP capability checks still apply on top — disabling a tool here cannot grant access, only deny it."
+msgid "Each tool consults this list BEFORE executing. WP capability checks still apply on top — turning a tool on here cannot grant more than the user's WordPress capabilities allow; turning it off always denies it."
+msgstr ""
+
+msgid "Connector switch:"
+msgstr ""
+
+msgid "Disabled — every tool is denied"
+msgstr ""
+
+#. translators: 1: disable command, 2: enable command, each in a code element.
+#, php-format
+msgid "This is the disable switch named below. It is changed with WP-CLI only: %1$s turns the connector off and %2$s turns it back on, and both are audited."
 msgstr ""
 
 msgid "Global read-only mode"
@@ -1424,9 +1450,6 @@ msgstr ""
 msgid "Sets every tool switch back to the Default column and saves. Read-only mode and the core-routes switch are not changed."
 msgstr ""
 
-msgid "You are not allowed to create user accounts on this site."
-msgstr ""
-
 msgid "AI Agent"
 msgstr ""
 
@@ -1454,16 +1477,7 @@ msgstr ""
 msgid "Must be unique on this site."
 msgstr ""
 
-msgid "A valid email address is required."
-msgstr ""
-
-msgid "A user with that email address already exists."
-msgstr ""
-
 msgid "Create a dedicated AI user"
-msgstr ""
-
-msgid "Your account cannot create user accounts on this site. On a multisite network, ask a network administrator to create the AI user, or to let site administrators add new users in Network Settings. You can then generate an Application Password for that user on the Credentials tab."
 msgstr ""
 
 msgid "Application Passwords inherit the user's permissions. We recommend \"AI Site Operator\" for least privilege. Avoid Administrator unless absolutely required."
@@ -1747,9 +1761,6 @@ msgstr ""
 msgid "Not applied: they cover only this plugin's MCP tools and /ai-site-connector/v1 routes. Route scopes and the user's role still limit this route."
 msgstr ""
 
-msgid "Connector switch"
-msgstr ""
-
 msgid "The health route answers even while the connector is disabled."
 msgstr ""
 
@@ -1939,6 +1950,25 @@ msgid "Export"
 msgstr ""
 
 msgid "Docs"
+msgstr ""
+
+msgid "AI Site Connector is disabled on this site."
+msgstr ""
+
+msgid "Every plugin REST route except /health, including the MCP endpoint, answers 503 and every tool is denied, so tool checks on these screens show Denied. Application Passwords are not revoked."
+msgstr ""
+
+#. translators: 1: user login, 2: date and time.
+#, php-format
+msgid "Turned off by %1$s on %2$s."
+msgstr ""
+
+#. translators: %s: the WP-CLI command, in a code element.
+#, php-format
+msgid "The switch is changed with WP-CLI only. Run %s to turn the connector back on."
+msgstr ""
+
+msgid "See who turned it off in the audit log"
 msgstr ""
 
 msgid "One-time-token download:"
@@ -2418,6 +2448,9 @@ msgstr ""
 #. translators: 1: rejected post types, 2: allowed post types.
 #, php-format
 msgid "Unsupported post_types: %1$s. Allowed: %2$s."
+msgstr ""
+
+msgid "since is not a valid date/time."
 msgstr ""
 
 msgid "Post not found."
@@ -3048,9 +3081,15 @@ msgstr ""
 msgid "A valid username is required."
 msgstr ""
 
+msgid "A valid email address is required."
+msgstr ""
+
 #. translators: 1: requested username, 2: a free alternative.
 #, php-format
 msgid "A user named \"%1$s\" already exists. Choose another username (for example \"%2$s\"), or generate an Application Password for the existing user on the Credentials tab."
+msgstr ""
+
+msgid "A user with that email address already exists."
 msgstr ""
 
 msgid "Selected role is not permitted by AI Site Connector."

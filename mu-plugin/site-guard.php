@@ -27,6 +27,10 @@
  * would carry none of these limits. Where the connector runs, its own
  * checks answer instead and this guard does nothing.
  *
+ * It also resolves the REST user before core reports Application Password
+ * errors, so clients see its own codes (rest_forbidden_scope and the rest)
+ * rather than 401 rest_not_logged_in (R18-01).
+ *
  * @package AI_Site_Connector
  */
 
@@ -295,6 +299,59 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ai_site_connector_site_guard_error_response' ) ) {
+	/**
+	 * The WP_REST_Response core's dispatch() builds from a WP_Error. Core's
+	 * converter arrived in WordPress 5.7; on 5.6 mirror its error envelope
+	 * (the same fallback as AI_Site_Connector_Permissions::error_to_rest_response()),
+	 * so a /batch/v1 sub-request gets a 403, not a fatal error (R18QA-02).
+	 *
+	 * @param WP_Error $error Error to answer with.
+	 * @return WP_REST_Response
+	 */
+	function ai_site_connector_site_guard_error_response( WP_Error $error ) {
+		if ( function_exists( 'rest_convert_error_to_response' ) ) {
+			return rest_convert_error_to_response( $error );
+		}
+		$data   = $error->get_error_data();
+		$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 500;
+		return new WP_REST_Response(
+			array(
+				'code'    => $error->get_error_code(),
+				'message' => $error->get_error_message(),
+				'data'    => $data,
+			),
+			$status
+		);
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_resolve_user' ) ) {
+	/**
+	 * rest_authentication_errors callback, before core's
+	 * rest_application_password_check_errors (priority 90): resolve the
+	 * current user, so an Application Password this guard (or core) refused
+	 * is already recorded when core reports it. Otherwise nothing resolves
+	 * the user before priority 100 on a site without the connector, core
+	 * drops the collected error and the client only sees 401
+	 * rest_not_logged_in (R18-01). Resolving changes no decision: a refused
+	 * password still leaves the request signed out. Only REST requests that
+	 * carry Basic credentials pay for it, and only where the connector does
+	 * not run.
+	 *
+	 * @param mixed $result Authentication result so far (null when undecided).
+	 * @return mixed Unchanged.
+	 */
+	function ai_site_connector_site_guard_resolve_user( $result ) {
+		if ( null === $result && isset( $_SERVER['PHP_AUTH_USER'] ) && ! class_exists( 'AI_Site_Connector_App_Password_Meta', false ) ) {
+			is_user_logged_in();
+		}
+		return $result;
+	}
+
+	add_filter( 'rest_authentication_errors', 'ai_site_connector_site_guard_resolve_user', 85 );
+}
+
 if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 	/**
 	 * rest_pre_dispatch callback: where the connector does not run, refuse
@@ -340,8 +397,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 		}
 		// A batch request (/batch/v1, which /wp/v2/users allows) does not
 		// convert a WP_Error from rest_pre_dispatch, so answer with the 403
-		// response itself where core can build it (WordPress 5.7+).
-		return function_exists( 'rest_convert_error_to_response' ) ? rest_convert_error_to_response( $error ) : $error;
+		// response itself.
+		return ai_site_connector_site_guard_error_response( $error );
 	}
 
 	add_filter( 'rest_pre_dispatch', 'ai_site_connector_site_guard_pre_dispatch', 9, 3 );

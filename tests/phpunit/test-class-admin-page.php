@@ -336,7 +336,8 @@ class AdminPageTest extends TestCase {
 	public function test_api_explorer_announces_and_guards_try_it(): void {
 		$root = dirname( __DIR__, 2 );
 		$html = (string) file_get_contents( $root . '/includes/admin/class-admin-api.php' );
-		$this->assertMatchesRegularExpression( '/id="asc-try-it-meta"[^>]*role="status"|role="status"[^>]*id="asc-try-it-meta"/', $html, 'response status needs role=status' );
+		// R18UX-04: the role=status region sits outside the hidden result wrapper.
+		$this->assertMatchesRegularExpression( '/id="asc-try-it-status"[^>]*role="status"/', $html, 'response status needs role=status' );
 		$this->assertMatchesRegularExpression( '/id="asc-try-it-result"[^>]*tabindex="-1"/', $html, 'result region must be focusable for the focus move' );
 		$js = (string) file_get_contents( $root . '/assets/admin.js' );
 		$this->assertStringContainsString( 'new AbortController()', $js );

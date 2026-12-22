@@ -345,9 +345,16 @@
 		var meta = document.getElementById('asc-try-it-meta');
 		var body = document.getElementById('asc-try-it-body');
 		var wrap = document.getElementById('asc-try-it-result');
+		// R18UX-04: the live region sits outside the hidden result wrapper, so
+		// it is already in the accessibility tree when the first status lands.
+		var live = document.getElementById('asc-try-it-status');
 		if (!meta || !body || !wrap) return;
+		function setStatus(text) {
+			meta.textContent = text;
+			if (live) live.textContent = text;
+		}
 		wrap.hidden = false;
-		meta.textContent = fmt(t('running', '%1$s %2$s — running…'), [method, shown]);
+		setStatus(fmt(t('running', '%1$s %2$s — running…'), [method, shown]));
 		body.textContent = '';
 
 		var form = new FormData();
@@ -398,31 +405,31 @@
 				var j = res.json;
 				if (res.session === '-1') {
 					// check_ajax_referer() failed: the page's nonce is too old (R14UX-07).
-					meta.textContent = fmt(t('sessionExpired', '%1$s %2$s — your session expired. Reload the page, then try again.'), [method, shown]);
+					setStatus(fmt(t('sessionExpired', '%1$s %2$s — your session expired. Reload the page, then try again.'), [method, shown]));
 					body.textContent = '';
 				} else if (res.session === '0') {
 					// admin-ajax.php answers 0 when nobody is signed in.
-					meta.textContent = fmt(t('signedOut', '%1$s %2$s — you are signed out. Sign in again, then reload the page.'), [method, shown]);
+					setStatus(fmt(t('signedOut', '%1$s %2$s — you are signed out. Sign in again, then reload the page.'), [method, shown]));
 					body.textContent = '';
 				} else if (!j) {
 					// Not JSON, for example a PHP fatal error page.
-					meta.textContent = fmt(t('serverError', '%1$s %2$s — the server returned HTTP %3$s instead of a response'), [method, shown, res.status]);
+					setStatus(fmt(t('serverError', '%1$s %2$s — the server returned HTTP %3$s instead of a response'), [method, shown, res.status]));
 					body.textContent = res.text;
 				} else if (j.success) {
-					meta.textContent = fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, shown, j.data && j.data.status]);
+					setStatus(fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, shown, j.data && j.data.status]));
 					body.textContent = JSON.stringify(j.data && j.data.data, null, 2);
 				} else {
-					meta.textContent = fmt(t('requestError', '%1$s %2$s — error'), [method, shown]);
+					setStatus(fmt(t('requestError', '%1$s %2$s — error'), [method, shown]));
 					body.textContent = JSON.stringify(j, null, 2);
 				}
 				finish();
 			})
 			.catch(function (err) {
 				if (timedOut) {
-					meta.textContent = fmt(t('timedOut', '%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again.'), [method, shown]);
+					setStatus(fmt(t('timedOut', '%1$s %2$s — no response after 30 seconds. The request may still finish on the server: check the Audit tab before you send it again.'), [method, shown]));
 					body.textContent = '';
 				} else {
-					meta.textContent = fmt(t('networkError', '%1$s %2$s — network error'), [method, shown]);
+					setStatus(fmt(t('networkError', '%1$s %2$s — network error'), [method, shown]));
 					body.textContent = String(err);
 				}
 				finish();

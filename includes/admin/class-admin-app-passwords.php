@@ -209,6 +209,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			case 'invalid_site_allowlist':
 				return 'site_allowlist';
 			case 'asc_unknown_scope_preset':
+			case 'invalid_scopes':
 				return 'scopes';
 		}
 		return '';
@@ -644,8 +645,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 		foreach ( $raw as $item ) {
 			if ( is_array( $item ) && isset( $item['route'] ) ) {
 				$out[] = array(
-					'method' => isset( $item['method'] ) ? strtoupper( sanitize_text_field( $item['method'] ) ) : '*',
-					'route'  => '/' . ltrim( sanitize_text_field( $item['route'] ), '/' ),
+					'method' => isset( $item['method'] ) ? $item['method'] : '*',
+					'route'  => $item['route'],
 				);
 				continue;
 			}
@@ -666,17 +667,30 @@ class AI_Site_Connector_Admin_App_Passwords {
 			if ( false !== strpos( $item, ':' ) ) {
 				list( $method, $route ) = explode( ':', $item, 2 );
 				$out[] = array(
-					'method' => strtoupper( sanitize_text_field( $method ) ),
-					'route'  => '/' . ltrim( sanitize_text_field( $route ), '/' ),
+					'method' => $method,
+					'route'  => $route,
 				);
 			} else {
 				$out[] = array(
 					'method' => '*',
-					'route'  => '/' . ltrim( sanitize_text_field( $item ), '/' ),
+					'route'  => $item,
 				);
 			}
 		}
-		return $out;
+		// R20SEC-01: refuse a mistyped method or an empty route instead of
+		// storing it as '*' (every method) or dropping it.
+		$checked = AI_Site_Connector_App_Password_Meta::validate_scopes( $out );
+		if ( ! empty( $checked['invalid'] ) ) {
+			return new WP_Error(
+				'invalid_scopes',
+				sprintf(
+					/* translators: %s: comma-separated list of rejected METHOD:route entries. */
+					__( 'Route scopes have invalid entries: %s. Use METHOD:/route, where METHOD is GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS or *, and the route is not empty. No Application Password was created.', 'ai-site-connector' ),
+					implode( ', ', $checked['invalid'] )
+				)
+			);
+		}
+		return $checked['valid'];
 	}
 
 	/**

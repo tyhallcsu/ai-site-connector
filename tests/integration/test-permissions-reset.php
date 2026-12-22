@@ -146,7 +146,11 @@ asc_it(
 			asc_assert( false !== strpos( $page, 'name="action" value="ai_site_connector_reset_permissions"' ), 'page re-posts the reset action' );
 			asc_assert( false !== strpos( $page, 'name="' . AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD . '" value="1"' ), 'page carries the confirmed flag' );
 			asc_assert( 1 === preg_match( '/name="' . AI_Site_Connector_Admin_Page::NONCE_FIELD . '" value="([^"]+)"/', $page, $m ), 'page carries a nonce' );
-			asc_assert( false !== wp_verify_nonce( $m[1], 'ai_site_connector_reset_permissions' ), 'page nonce is valid for the reset' );
+			// A nonce is tied to the user who saw the page, so check it as that admin.
+			$nonce_ok = asc_it_as_user( $admin, function () use ( $m ) {
+				return false !== wp_verify_nonce( $m[1], 'ai_site_connector_reset_permissions' );
+			} );
+			asc_assert( true === $nonce_ok, 'page nonce is valid for the reset' );
 			asc_assert_same( $all_on, get_option( $key ), 'nothing reset before confirmation' );
 		} finally {
 			null === $prev_perms ? delete_option( $key ) : update_option( $key, $prev_perms );

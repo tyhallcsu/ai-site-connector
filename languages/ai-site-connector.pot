@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-22T10:31:35+00:00\n"
+"POT-Creation-Date: 2026-12-22T10:22:54+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -154,11 +154,6 @@ msgstr ""
 msgid "Unknown scope preset. Reload the Credentials tab and try again."
 msgstr ""
 
-#. translators: %s: comma-separated list of rejected METHOD:route entries.
-#, php-format
-msgid "Route scopes have invalid entries: %s. Use METHOD:/route, where METHOD is GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS or *, and the route is not empty. No Application Password was created."
-msgstr ""
-
 #. translators: %s: comma-separated list of rejected entries.
 #, php-format
 msgid "IP allowlist has invalid entries: %s. Use an IP address or a CIDR range such as 192.0.2.0/24 or 2001:db8::/32. No Application Password was created."
@@ -206,6 +201,9 @@ msgstr ""
 msgid "Rotate is unavailable: this password has expired, and rotating keeps its expiry. %1$sGenerate a new Application Password%2$s with a future expiry, then revoke this one."
 msgstr ""
 
+msgid "Rotate is unavailable for this user: Application Passwords are turned off for this account (by a filter or a security plugin), so a new one cannot be generated. Revoke still works."
+msgstr ""
+
 msgid "Generate Application Password"
 msgstr ""
 
@@ -218,7 +216,13 @@ msgstr ""
 msgid "— Select a user —"
 msgstr ""
 
+msgid "The WordPress user the AI tool signs in as. It can do only what this user can do."
+msgstr ""
+
 msgid "App Password name"
+msgstr ""
+
+msgid "Tells this password apart from the user's other Application Passwords. Each name must be unique for the user."
 msgstr ""
 
 msgid "Expires (optional)"

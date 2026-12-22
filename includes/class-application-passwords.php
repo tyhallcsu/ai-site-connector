@@ -390,6 +390,33 @@ class AI_Site_Connector_Application_Passwords {
 	}
 
 	/**
+	 * Name to mint for a Generate submission (R20UX-02). A submitted
+	 * default suggestion, with or without a " (N)" counter (the form
+	 * suggests one for the preselected user, and the admin may then pick
+	 * another user), is replaced by a free one when $user_id already has
+	 * it. Any other name is returned unchanged.
+	 *
+	 * @param int    $user_id   Target user, already authorized.
+	 * @param string $submitted Submitted name, sanitized.
+	 * @return string
+	 */
+	public static function default_name_for( $user_id, $submitted ) {
+		$submitted = (string) $submitted;
+		$base      = self::suggested_name();
+		if ( $base !== $submitted && 1 !== preg_match( '/^' . preg_quote( $base, '/' ) . ' \(\d+\)$/', $submitted ) ) {
+			return $submitted;
+		}
+		if ( (int) $user_id <= 0 || ! AI_Site_Connector_Plugin::app_passwords_available() ) {
+			return $submitted;
+		}
+		$items = WP_Application_Passwords::get_user_application_passwords( (int) $user_id );
+		if ( self::unique_name( $items, $submitted ) === $submitted ) {
+			return $submitted;
+		}
+		return self::unique_name( $items, $base );
+	}
+
+	/**
 	 * $name, or $name with the lowest " (N)" counter (N >= 2) that no
 	 * password in $items uses. Names compare case-insensitively, as core's
 	 * duplicate check does.

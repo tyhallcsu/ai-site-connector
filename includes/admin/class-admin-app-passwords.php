@@ -64,11 +64,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 			self::refuse( $authorized, $input );
 		}
 
-		// R20UX-02: the untouched default name gets a counter when the
-		// chosen user already has a password by that name.
-		if ( AI_Site_Connector_Application_Passwords::suggested_name() === $app_name ) {
-			$app_name = AI_Site_Connector_Application_Passwords::suggested_name( $user_id );
-		}
+		// R20UX-02: an untouched default name, with or without a counter,
+		// gets a free counter when the chosen user already has it.
+		$app_name = AI_Site_Connector_Application_Passwords::default_name_for( $user_id, $app_name );
 
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user_id, $app_name );
 		if ( is_wp_error( $res ) ) {
@@ -1029,11 +1027,15 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * Their passwords are still listed and can be revoked, but rotation
 	 * mints a new one, which core refuses.
 	 *
-	 * @param WP_User $user Listed user.
+	 * The picker rows are plain objects, so the user is loaded here: core
+	 * calls WP_User::exists() on what it is given.
+	 *
+	 * @param int $user_id Listed user's ID.
 	 * @return string
 	 */
-	public static function rotate_user_blocked_note_id( $user ) {
-		if ( ! function_exists( 'wp_is_application_passwords_available_for_user' ) || wp_is_application_passwords_available_for_user( $user ) ) {
+	public static function rotate_user_blocked_note_id( $user_id ) {
+		$user = get_userdata( (int) $user_id );
+		if ( ! $user || ! function_exists( 'wp_is_application_passwords_available_for_user' ) || wp_is_application_passwords_available_for_user( $user ) ) {
 			return '';
 		}
 		return self::ROTATE_USER_BLOCKED_NOTE_PREFIX . (int) $user->ID;
@@ -1043,11 +1045,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * Note above the passwords of a user whose Application Passwords are
 	 * turned off (R20-01), naming the blocking plugin when it is known.
 	 *
-	 * @param string  $id   Note id, referenced by the Rotate buttons' aria-describedby.
-	 * @param WP_User $user Listed user.
+	 * @param string $id      Note id, referenced by the Rotate buttons' aria-describedby.
+	 * @param int    $user_id Listed user's ID.
 	 */
-	public static function render_rotate_user_blocked_note( $id, $user ) {
-		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker( $user );
+	public static function render_rotate_user_blocked_note( $id, $user_id ) {
+		$user    = get_userdata( (int) $user_id );
+		$blocker = $user ? AI_Site_Connector_Plugin::app_passwords_blocker( $user ) : null;
 		?>
 		<p class="description asc-rotate-user-blocked" id="<?php echo esc_attr( $id ); ?>">
 			<?php esc_html_e( 'Rotate is unavailable for this user: Application Passwords are turned off for this account (by a filter or a security plugin), so a new one cannot be generated. Revoke still works.', 'ai-site-connector' ); ?>
@@ -1077,8 +1080,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$managed_ids = array_values( array_unique( array_merge( AI_Site_Connector_Onboarding::ai_user_ids(), AI_Site_Connector_User_Manager::credential_holder_ids() ) ) );
 		$users       = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search );
 		// R20QA-03: a refused submission keeps the name as typed, even when
-		// empty. R20UX-02: the suggestion is unique for the preselected user.
-		$app_name_value = $kept ? $kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name( $preselect );
+		// empty. R20UX-02: the suggestion is unique for the preselected user,
+		// read only when the admin may manage that user's passwords.
+		$app_name_value = $kept ? $kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name( AI_Site_Connector_Application_Passwords::may_manage_target( $preselect ) ? $preselect : 0 );
 		$kept_scopes    = $kept ? $kept['scopes'] : array();
 		// R19UX-02: the field a refused submission was rejected for.
 		$expires_error = self::generate_field_error( $kept, 'expires_at' );
@@ -1203,12 +1207,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 				}
 				$any = true;
 				// R20-01: Application Passwords may be off for this user alone.
-				$user_blocked_note = self::rotate_user_blocked_note_id( $u );
+				$user_blocked_note = self::rotate_user_blocked_note_id( (int) $u->ID );
 				?>
 				<h3><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
 				<?php
 				if ( '' !== $user_blocked_note ) {
-					self::render_rotate_user_blocked_note( $user_blocked_note, $u );
+					self::render_rotate_user_blocked_note( $user_blocked_note, (int) $u->ID );
 				}
 				?>
 				<table class="widefat striped">

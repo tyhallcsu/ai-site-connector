@@ -68,14 +68,35 @@ class CredsR20Test extends TestCase {
 	}
 
 	public function test_generate_uniquifies_the_untouched_default_for_the_chosen_user(): void {
-		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
-		$this->assertStringContainsString(
-			"if ( AI_Site_Connector_Application_Passwords::suggested_name() === \$app_name ) {\n\t\t\t\$app_name = AI_Site_Connector_Application_Passwords::suggested_name( \$user_id );",
-			$src
-		);
+		$src  = self::source( 'includes/admin/class-admin-app-passwords.php' );
 		$auth = strpos( $src, '$authorized = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );' );
-		$uniq = strpos( $src, '$app_name = AI_Site_Connector_Application_Passwords::suggested_name( $user_id );' );
+		$uniq = strpos( $src, '$app_name = AI_Site_Connector_Application_Passwords::default_name_for( $user_id, $app_name );' );
+		$mint = strpos( $src, '$res = AI_Site_Connector_Application_Passwords::create_for_user( $user_id, $app_name );' );
+		$this->assertNotFalse( $uniq );
 		$this->assertGreaterThan( $auth, $uniq, 'the target user\'s passwords are read only after authorization' );
+		$this->assertGreaterThan( $uniq, $mint );
+	}
+
+	public function test_default_name_for_replaces_only_a_taken_suggestion(): void {
+		$base                             = \AI_Site_Connector_Application_Passwords::suggested_name();
+		\WP_Application_Passwords::$items = array(
+			array( 'uuid' => 'a', 'name' => $base ),
+			array( 'uuid' => 'b', 'name' => $base . ' (2)' ),
+			array( 'uuid' => 'c', 'name' => 'Agent laptop' ),
+		);
+		// The plain default and a counter suggested for another user both move to a free counter.
+		$this->assertSame( $base . ' (3)', \AI_Site_Connector_Application_Passwords::default_name_for( 42, $base ) );
+		$this->assertSame( $base . ' (3)', \AI_Site_Connector_Application_Passwords::default_name_for( 42, $base . ' (2)' ) );
+		// A free counter is kept as submitted.
+		$this->assertSame( $base . ' (7)', \AI_Site_Connector_Application_Passwords::default_name_for( 42, $base . ' (7)' ) );
+		// A name the admin typed is never changed, even when taken (core then refuses it on the field).
+		$this->assertSame( 'Agent laptop', \AI_Site_Connector_Application_Passwords::default_name_for( 42, 'Agent laptop' ) );
+		$this->assertSame( $base . ' (2) copy', \AI_Site_Connector_Application_Passwords::default_name_for( 42, $base . ' (2) copy' ) );
+	}
+
+	public function test_preselected_suggestion_reads_only_a_manageable_user(): void {
+		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
+		$this->assertStringContainsString( 'suggested_name( AI_Site_Connector_Application_Passwords::may_manage_target( $preselect ) ? $preselect : 0 )', $src );
 	}
 
 	public function test_core_duplicate_name_maps_to_the_name_field(): void {
@@ -103,7 +124,7 @@ class CredsR20Test extends TestCase {
 
 	public function test_an_emptied_name_is_not_refilled_with_the_suggestion(): void {
 		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
-		$this->assertStringContainsString( "\$app_name_value = \$kept ? \$kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name( \$preselect );", $src );
+		$this->assertStringContainsString( "\$app_name_value = \$kept ? \$kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name(", $src );
 		$this->assertStringNotContainsString( "'' !== \$kept['app_name']", $src );
 	}
 
@@ -129,17 +150,22 @@ class CredsR20Test extends TestCase {
 	}
 
 	public function test_user_blocked_note_id_follows_the_per_user_filter(): void {
+		// The picker rows are plain objects; the helper loads a WP_User,
+		// because core calls ->exists() on what it is given.
 		$user     = new \WP_User();
 		$user->ID = 7;
+		WP_Mock::userFunction( 'get_userdata' )->with( 7 )->andReturn( $user );
+		WP_Mock::userFunction( 'get_userdata' )->with( 8 )->andReturn( false );
 		WP_Mock::userFunction( 'wp_is_application_passwords_available_for_user' )->with( $user )->andReturn( false, true );
-		$this->assertSame( \AI_Site_Connector_Admin_App_Passwords::ROTATE_USER_BLOCKED_NOTE_PREFIX . '7', \AI_Site_Connector_Admin_App_Passwords::rotate_user_blocked_note_id( $user ) );
-		$this->assertSame( '', \AI_Site_Connector_Admin_App_Passwords::rotate_user_blocked_note_id( $user ) );
+		$this->assertSame( \AI_Site_Connector_Admin_App_Passwords::ROTATE_USER_BLOCKED_NOTE_PREFIX . '7', \AI_Site_Connector_Admin_App_Passwords::rotate_user_blocked_note_id( 7 ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_App_Passwords::rotate_user_blocked_note_id( 7 ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_App_Passwords::rotate_user_blocked_note_id( 8 ), 'unknown user' );
 	}
 
 	public function test_credentials_table_renders_the_user_note_and_passes_it_to_rotate(): void {
 		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
-		$this->assertStringContainsString( '$user_blocked_note = self::rotate_user_blocked_note_id( $u );', $src );
-		$this->assertStringContainsString( "if ( '' !== \$user_blocked_note ) {\n\t\t\t\t\tself::render_rotate_user_blocked_note( \$user_blocked_note, \$u );", $src );
+		$this->assertStringContainsString( '$user_blocked_note = self::rotate_user_blocked_note_id( (int) $u->ID );', $src );
+		$this->assertStringContainsString( "if ( '' !== \$user_blocked_note ) {\n\t\t\t\t\tself::render_rotate_user_blocked_note( \$user_blocked_note, (int) \$u->ID );", $src );
 		$this->assertStringContainsString( "self::rotate_button_state( \$https_blocked, 'expired' === \$limits['expiry_state'], \$expired_note, \$user_blocked_note );", $src );
 	}
 

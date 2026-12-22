@@ -86,7 +86,8 @@ asc_it(
 			AI_Site_Connector_Usage_Tracker::flush_buffer();
 			wp_cache_delete( $editor, 'user_meta' );
 			$extras = AI_Site_Connector_App_Password_Meta::get_extras( $editor, $uuid );
-			$day    = $extras['usage_counters'][ gmdate( 'Y-m-d' ) ];
+			asc_assert_same( 1, count( $extras['usage_counters'] ), 'one day bucket' );
+			$day    = reset( $extras['usage_counters'] );
 			asc_assert_same( array( '/wp/v2/types/{type}' => 5 ), $day['by_route'], 'by_route keys' );
 		} finally {
 			AI_Site_Connector_App_Password_Meta::delete_extras( $editor, $uuid );

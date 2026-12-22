@@ -257,6 +257,8 @@ class AI_Site_Connector_Paging {
 	 */
 	private static function ours( $request ) {
 		$ns = defined( 'AI_SITE_CONNECTOR_REST_NAMESPACE' ) ? AI_SITE_CONNECTOR_REST_NAMESPACE : 'ai-site-connector/v1';
-		return 0 === strpos( (string) $request->get_route(), '/' . $ns . '/' );
+		// WordPress matches routes case-insensitively, so the mixed-case
+		// path core dispatches is ours too (R19API-04).
+		return 0 === stripos( (string) $request->get_route(), '/' . $ns . '/' );
 	}
 }

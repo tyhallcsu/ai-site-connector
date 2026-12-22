@@ -436,4 +436,34 @@ class PagingR5API17Test extends TestCase {
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
 		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'Application Password request is stamped' );
 	}
+	/**
+	 * Review of PR #405 (R20UX-01): an AI client that signs in with an OAuth
+	 * Bearer token (auth_methods advertises oauth2_bearer when an issuer is
+	 * configured; an OAuth server plugin authenticates it through
+	 * determine_current_user) has no Application Password, yet it is an AI
+	 * tool connecting. Its successful MCP call must still stamp the last
+	 * request, or onboarding step 5 never completes on OAuth sites.
+	 */
+	public function test_oauth_bearer_ai_request_is_stamped_review405(): void {
+		$stamped = array();
+		WP_Mock::userFunction( 'is_user_logged_in', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => '' ) );
+		WP_Mock::userFunction( 'rest_get_authenticated_app_password', array( 'return' => null ) );
+		WP_Mock::userFunction(
+			'update_option',
+			array(
+				'return' => static function ( $key ) use ( &$stamped ) {
+					$stamped[] = $key;
+					return true;
+				},
+			)
+		);
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		unset( $GLOBALS['wp_rest_application_password_status'] );
+		$request = new Paging_Fake_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$request->set_header( 'Authorization', 'Bearer TEST_FAKE_KEY' );
+		$ok = new \WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => 1, 'result' => array( 'tools' => array() ) ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), $request );
+		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'an OAuth Bearer AI client request was not stamped' );
+	}
 }

@@ -231,6 +231,18 @@ class AI_Site_Connector_Application_Passwords {
 			return new WP_Error( 'password_not_found', __( 'The Application Password to rotate does not exist.', 'ai-site-connector' ) );
 		}
 
+		// R19UX-01: rotation copies the extras, expiry included, so an
+		// expired password would come back already expired: refused by every
+		// request and revoked by the next sweep. Generate refuses a past
+		// expiry for the same reason; send the admin there instead.
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) && AI_Site_Connector_App_Password_Meta::is_expired( $user_id, $uuid ) ) {
+			return new WP_Error(
+				'password_expired',
+				__( 'This Application Password has expired, and rotating it would give the new password the same past expiry, so it would never work. Generate a new Application Password with a future expiry instead, then revoke the expired one.', 'ai-site-connector' ),
+				array( 'status' => 409 )
+			);
+		}
+
 		$resolved_name = $new_name ? sanitize_text_field( $new_name )
 			: self::unique_rotated_name( $items, $uuid, isset( $existing['name'] ) ? (string) $existing['name'] : 'AI', (string) wp_date( 'Y-m-d' ) );
 

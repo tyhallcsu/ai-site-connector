@@ -140,7 +140,7 @@ class AI_Site_Connector_REST_Read {
 
 	/**
 	 * GET /tools: every catalog tool (surface "both" when it has an MCP
-	 * tool, else "rest") followed by the MCP-only tools (surface "mcp"):
+	 * tool and the MCP endpoint is on, else "rest") followed by the MCP-only tools (surface "mcp"):
 	 * the core /wp/v2 proxies and the in-process read tools (R5API-25).
 	 * Each carries the caller's allowed/reason/dry_run_only verdict, the
 	 * same one MCP tools/list shows.
@@ -150,6 +150,9 @@ class AI_Site_Connector_REST_Read {
 	 */
 	public static function route_tools_list( WP_REST_Request $request ) {
 		$catalog = AI_Site_Connector_REST_Controller::tools_catalog();
+		// AI_SITE_CONNECTOR_MCP_DISABLE: /mcp is not registered, so no tool
+		// is reachable over MCP; every catalog tool is REST-only (R19API-03).
+		$mcp_off = self::mcp_disabled();
 		// Reflect each tool's current allow state for the calling user.
 		foreach ( $catalog as &$tool ) {
 			// Same verdict as MCP tools/list (R5API-03): route capability,
@@ -159,7 +162,7 @@ class AI_Site_Connector_REST_Read {
 			$tool['reason']       = (string) $access['reason'];
 			$tool['dry_run_only'] = (bool) $access['dry_run_only'];
 			// The same tool on the other surfaces (API-09).
-			$mcp = isset( $tool['mcp']['name'] ) ? (string) $tool['mcp']['name'] : '';
+			$mcp = ! $mcp_off && isset( $tool['mcp']['name'] ) ? (string) $tool['mcp']['name'] : '';
 			$cli = isset( $tool['cli'] ) ? (string) $tool['cli'] : '';
 			unset( $tool['mcp'], $tool['cli'] );
 			$tool['surface'] = '' !== $mcp ? 'both' : 'rest';
@@ -181,13 +184,22 @@ class AI_Site_Connector_REST_Read {
 	}
 
 	/**
+	 * Whether AI_SITE_CONNECTOR_MCP_DISABLE turns the /mcp route off.
+	 *
+	 * @return bool
+	 */
+	private static function mcp_disabled() {
+		return defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE;
+	}
+
+	/**
 	 * GET /tools entries for the MCP tools with no catalog entry (R5API-25).
 	 * None when the MCP endpoint is disabled, since they cannot be called.
 	 *
 	 * @return array[]
 	 */
 	private static function mcp_only_tools() {
-		if ( ( defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE ) || ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
+		if ( self::mcp_disabled() || ! class_exists( 'AI_Site_Connector_MCP_Server' ) ) {
 			return array();
 		}
 		$defs = AI_Site_Connector_MCP_Server::core_tools();

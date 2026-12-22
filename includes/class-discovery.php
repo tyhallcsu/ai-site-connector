@@ -256,11 +256,7 @@ class AI_Site_Connector_Discovery {
 			'tools_catalog_url' => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/tools' ),
 			// The calling user's own access (needs authentication).
 			'capabilities_url'  => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/me/capabilities' ),
-			'mcp'               => array(
-				'http'              => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ),
-				'protocol_version'  => AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS[0],
-				'protocol_versions' => AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS,
-			),
+			'mcp'               => self::mcp_payload(),
 			// RFC 9728 metadata URL, or null when OAuth is not configured.
 			'oauth_protected_resource' => empty( self::oauth_authorization_servers() ) ? null : self::protected_resource_metadata_url(),
 			'auth_methods'      => self::auth_methods(),
@@ -273,6 +269,41 @@ class AI_Site_Connector_Discovery {
 			$payload['rest_route_style'] = 'query';
 		}
 		return $payload;
+	}
+
+	/**
+	 * Whether AI_SITE_CONNECTOR_MCP_DISABLE turns the /mcp route off.
+	 *
+	 * @return bool
+	 */
+	public static function mcp_disabled() {
+		return defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE;
+	}
+
+	/**
+	 * The discovery `mcp` object. With AI_SITE_CONNECTOR_MCP_DISABLE the
+	 * route is not registered, so the same keys say so (enabled false, no
+	 * URL, no versions) instead of advertising an endpoint that answers
+	 * 404 rest_no_route (R19API-03). The keys stay, so the shape does not
+	 * change and spec_version is not bumped.
+	 *
+	 * @return array{enabled:bool,http:string|null,protocol_version:string|null,protocol_versions:string[]}
+	 */
+	private static function mcp_payload() {
+		if ( self::mcp_disabled() ) {
+			return array(
+				'enabled'           => false,
+				'http'              => null,
+				'protocol_version'  => null,
+				'protocol_versions' => array(),
+			);
+		}
+		return array(
+			'enabled'           => true,
+			'http'              => rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' ),
+			'protocol_version'  => AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS[0],
+			'protocol_versions' => AI_Site_Connector_MCP_Server::SUPPORTED_PROTOCOL_VERSIONS,
+		);
 	}
 
 	/**

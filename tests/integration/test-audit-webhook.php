@@ -535,6 +535,67 @@ asc_it(
 );
 
 asc_it(
+	'webhook: AI-scheduled posts are audited when scheduled and when WP-Cron publishes them, AI private publishes too (R20SEC-03)',
+	function () {
+		asc_it_with_webhook(
+			array( AI_Site_Connector_Audit_Webhook::FILTER_OPTION => array( 'content_published' ) ),
+			function () {
+				$admin   = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+				$prev    = get_current_user_id();
+				$created = array();
+				wp_set_current_user( (int) $admin[0] );
+				try {
+					AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID', 'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+					$future    = gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS );
+					$created[] = wp_insert_post(
+						array(
+							'post_title'    => 'R20SEC-03 scheduled',
+							'post_status'   => 'future',
+							'post_type'     => 'post',
+							'post_date'     => get_date_from_gmt( $future ),
+							'post_date_gmt' => $future,
+						)
+					);
+					$scheduled = $created[0];
+					asc_assert_same( 'future', get_post_status( $scheduled ), 'post not scheduled' );
+					asc_assert_same( 1, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'scheduling not queued' );
+					asc_assert( '' !== (string) get_post_meta( $scheduled, AI_Site_Connector_Audit_Webhook::AI_SCHEDULED_META, true ), 'scheduled post not tagged' );
+
+					$created[] = wp_insert_post( array( 'post_title' => 'R20SEC-03 private', 'post_status' => 'private', 'post_type' => 'post' ) );
+					asc_assert_same( 2, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'private publish not queued' );
+
+					// WP-Cron publishes the scheduled post: no AI credential on that request.
+					AI_Site_Connector_App_Password_Resolver::reset_cache();
+					wp_publish_post( $scheduled );
+					asc_assert_same( 'publish', get_post_status( $scheduled ), 'post not published' );
+					asc_assert_same( 3, count( AI_Site_Connector_Audit_Webhook::get_queue() ), 'scheduled publication not queued' );
+					asc_assert_same( '', (string) get_post_meta( $scheduled, AI_Site_Connector_Audit_Webhook::AI_SCHEDULED_META, true ), 'tag not dropped' );
+
+					global $wpdb;
+					$table = AI_Site_Connector_Audit_Log::table_name();
+					$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT target_id, meta FROM {$table} WHERE action = %s AND target_id IN (%d, %d) ORDER BY id ASC", 'content_published', $created[0], $created[1] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					asc_assert_same( array( $scheduled, $created[1], $scheduled ), array_map( 'intval', array_column( $rows, 'target_id' ) ), 'content_published rows' );
+					$meta = array_map(
+						function ( $row ) {
+							return json_decode( (string) $row['meta'], true );
+						},
+						$rows
+					);
+					asc_assert_same( array( 'future', 'private', 'publish' ), array_column( $meta, 'post_status' ), 'statuses in meta' );
+					asc_assert( ! empty( $meta[2]['scheduled_by_ai'] ), 'go-live row not attributed to the AI schedule' );
+				} finally {
+					AI_Site_Connector_App_Password_Resolver::reset_cache();
+					foreach ( $created as $id ) {
+						wp_delete_post( $id, true );
+					}
+					wp_set_current_user( $prev );
+				}
+			}
+		);
+	}
+);
+
+asc_it(
 	'webhook: the v2-only setting saves from the form and drops the v1 signature header (R5SEC-12)',
 	function () {
 		asc_it_with_webhook(

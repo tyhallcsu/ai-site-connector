@@ -807,6 +807,115 @@ class AuditWebhookTest extends TestCase {
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 	}
 
+	// --- R20SEC-03: AI-scheduled and private publications ---------------
+
+	/**
+	 * Post meta kept in $meta, so a test can follow the scheduled tag.
+	 *
+	 * @param array $meta Post id => value.
+	 */
+	private function mock_post_meta( array &$meta ): void {
+		WP_Mock::userFunction( 'update_post_meta' )->andReturnUsing(
+			static function ( $id, $key, $value ) use ( &$meta ) {
+				\PHPUnit\Framework\Assert::assertSame( \AI_Site_Connector_Audit_Webhook::AI_SCHEDULED_META, $key );
+				$meta[ $id ] = $value;
+				return true;
+			}
+		);
+		WP_Mock::userFunction( 'get_post_meta' )->andReturnUsing(
+			static function ( $id, $key ) use ( &$meta ) {
+				return \AI_Site_Connector_Audit_Webhook::AI_SCHEDULED_META === $key && isset( $meta[ $id ] ) ? $meta[ $id ] : '';
+			}
+		);
+		WP_Mock::userFunction( 'delete_post_meta' )->andReturnUsing(
+			static function ( $id, $key ) use ( &$meta ) {
+				unset( $meta[ $id ] );
+				return true;
+			}
+		);
+	}
+
+	public function test_ai_scheduled_post_is_audited_when_scheduled_and_when_cron_publishes_it(): void {
+		$meta = array();
+		$this->mock_post_meta( $meta );
+		$post                = $this->post( 42, 'future' );
+		$post->post_date_gmt = '2030-01-02 03:04:05';
+
+		$this->as_ai( true );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'draft', $post );
+		$rows = $this->published_rows();
+		$this->assertCount( 1, $rows, 'scheduling is audited' );
+		$this->assertSame( 42, $rows[0][1]['target_id'] );
+		$this->assertSame( 'future', $rows[0][1]['meta']['post_status'] );
+		$this->assertSame( '2030-01-02 03:04:05', $rows[0][1]['meta']['scheduled_for'] );
+		$this->assertSame( array( 42 => 1 ), $meta, 'the post is tagged' );
+
+		// WP-Cron publishes it: no Application Password on that request.
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'future', $this->post( 42 ) );
+		$rows = $this->published_rows();
+		$this->assertCount( 2, $rows, 'going live is audited' );
+		$this->assertSame( 42, $rows[1][1]['target_id'] );
+		$this->assertSame( 'publish', $rows[1][1]['meta']['post_status'] );
+		$this->assertTrue( $rows[1][1]['meta']['scheduled_by_ai'] );
+		$this->assertSame( array(), $meta, 'the tag is dropped once the post is live' );
+	}
+
+	public function test_scheduled_posts_not_from_ai_or_unscheduled_are_not_attributed(): void {
+		$meta = array();
+		$this->mock_post_meta( $meta );
+		// A post a person scheduled.
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'draft', $this->post( 50, 'future' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'future', $this->post( 50 ) );
+		// An AI-scheduled post moved back to draft, then published by a person.
+		$this->as_ai( true );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'draft', $this->post( 51, 'future' ) );
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'draft', 'future', $this->post( 51, 'draft' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'draft', $this->post( 51, 'future' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'future', $this->post( 51 ) );
+		$this->assertSame( array( 51 ), array_column( array_column( $this->published_rows(), 1 ), 'target_id' ), 'only the AI scheduling row' );
+		$this->assertSame( array(), $meta );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+	}
+
+	public function test_ai_edit_of_a_post_a_person_scheduled_is_tagged_once(): void {
+		$meta = array();
+		$this->mock_post_meta( $meta );
+		// A person schedules the post and edits it: nothing recorded.
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'draft', $this->post( 70, 'future' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'future', $this->post( 70, 'future' ) );
+		$this->assertSame( array(), $this->published_rows() );
+		// An AI credential edits it twice while it is still scheduled.
+		$this->as_ai( true );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'future', $this->post( 70, 'future' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'future', $this->post( 70, 'future' ) );
+		$this->assertCount( 1, $this->published_rows(), 'one row per scheduling, not per edit' );
+		$this->assertSame( array( 70 => 1 ), $meta );
+		// WP-Cron publishes it.
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'future', $this->post( 70 ) );
+		$rows = $this->published_rows();
+		$this->assertCount( 2, $rows );
+		$this->assertTrue( $rows[1][1]['meta']['scheduled_by_ai'] );
+		$this->assertSame( array(), $meta );
+	}
+
+	public function test_ai_private_publish_is_audited_but_hiding_a_public_post_is_not(): void {
+		$this->as_ai( true );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'private', 'draft', $this->post( 60, 'private' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'private', 'publish', $this->post( 61, 'private' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'private', 'private', $this->post( 62, 'private' ) );
+		$rows = $this->published_rows();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 60, $rows[0][1]['target_id'] );
+		$this->assertSame( 'private', $rows[0][1]['meta']['post_status'] );
+		$this->assertStringContainsString( 'privately', $rows[0][1]['message'] );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+	}
+
 	public function test_content_events_are_opt_in(): void {
 		$this->assertSame( array(), array_intersect( \AI_Site_Connector_Audit_Webhook::content_event_list(), \AI_Site_Connector_Audit_Webhook::default_filter_list() ) );
 		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'content_published' );

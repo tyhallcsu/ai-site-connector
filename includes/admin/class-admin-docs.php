@@ -116,7 +116,7 @@ class AI_Site_Connector_Admin_Docs {
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Quick start', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Pick your AI client. Every step happens on this page except the last one in the client.', 'ai-site-connector' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Pick your AI client. Steps 1 and 2 happen in this plugin (Setup Wizard and Credentials tabs). Steps 3 and 4 happen in the AI client or on your computer. In step 5 you ask the agent, then check the Connection Test tab here.', 'ai-site-connector' ); ?></p>
 			<?php foreach ( self::quick_starts() as $key => $guide ) : ?>
 				<details class="asc-quick-start" id="<?php echo esc_attr( 'asc-quick-start-' . $key ); ?>">
 					<summary><?php echo esc_html( $guide['label'] ); ?></summary>

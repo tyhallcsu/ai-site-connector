@@ -1214,8 +1214,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 				if ( '' !== $user_blocked_note ) {
 					self::render_rotate_user_blocked_note( $user_blocked_note, (int) $u->ID );
 				}
-				?>
-				<table class="widefat striped">
+				// Close the tag inline so this block adds no whitespace to the markup (admin HTML snapshots).
+				?><table class="widefat striped">
 					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><?php if ( $network ) : ?><th><?php esc_html_e( 'Sites', 'ai-site-connector' ); ?></th><?php endif; ?><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
 					<tbody>
 					<?php foreach ( $pwds as $p ) : ?>

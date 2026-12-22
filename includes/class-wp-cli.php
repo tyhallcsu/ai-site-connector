@@ -15,6 +15,8 @@ if ( ! class_exists( 'WP_CLI' ) ) {
 
 // Also required by ai-site-connector.php; here for callers that load this file alone.
 require_once __DIR__ . '/cli/trait-cli-tool-commands.php';
+// The --format=csv output neutraliser (R19SEC-01).
+require_once __DIR__ . '/class-content-inventory.php';
 
 class AI_Site_Connector_CLI {
 
@@ -213,7 +215,7 @@ class AI_Site_Connector_CLI {
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
-			\WP_CLI\Utils\format_items( $format, array( $pack ), array_keys( $pack ) );
+			self::output_items( $format, array( $pack ), array_keys( $pack ) );
 		}
 		WP_CLI::warning( 'Save the application_password now — it will not be shown again.' );
 	}
@@ -297,7 +299,7 @@ class AI_Site_Connector_CLI {
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
-			\WP_CLI\Utils\format_items( $format, array( $pack ), array_keys( $pack ) );
+			self::output_items( $format, array( $pack ), array_keys( $pack ) );
 		}
 		WP_CLI::success( sprintf( 'Application Password rotated for %s. Save the new password — it will not be shown again.', $user->user_login ) );
 	}
@@ -348,7 +350,7 @@ class AI_Site_Connector_CLI {
 		if ( 'json' === $format ) {
 			WP_CLI::line( (string) wp_json_encode( $items, JSON_PRETTY_PRINT ) );
 		} else {
-			\WP_CLI\Utils\format_items( $format, $items, array( 'user', 'uuid', 'saved_before', 'scopes_added', 'scopes_removed' ) );
+			self::output_items( $format, $items, array( 'user', 'uuid', 'saved_before', 'scopes_added', 'scopes_removed' ) );
 		}
 		if ( $dry_run ) {
 			WP_CLI::success( sprintf( '%d Application Password(s) would be updated. Run again without --dry-run to update them.', count( $items ) ) );
@@ -583,7 +585,7 @@ class AI_Site_Connector_CLI {
 				'has_permission_callback' => $r['has_permission_callback'] ? 'yes' : 'no',
 			);
 		}
-		\WP_CLI\Utils\format_items( $format, $rows, array( 'namespace', 'route', 'methods', 'args', 'has_permission_callback' ) );
+		self::output_items( $format, $rows, array( 'namespace', 'route', 'methods', 'args', 'has_permission_callback' ) );
 	}
 
 	/**
@@ -668,7 +670,7 @@ class AI_Site_Connector_CLI {
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'plugin_detected=%s total=%s next_after_id=%s', $result['plugin_detected'], null === $result['total'] ? 'not counted' : $result['total'], null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
-		\WP_CLI\Utils\format_items( $format, $result['redirects'], array( 'id', 'source', 'target', 'status_code', 'match_type', 'enabled', 'plugin' ) );
+		self::output_items( $format, $result['redirects'], array( 'id', 'source', 'target', 'status_code', 'match_type', 'enabled', 'plugin' ) );
 	}
 
 	/**
@@ -732,7 +734,7 @@ class AI_Site_Connector_CLI {
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'total=%d count=%d next_offset=%s', $result['total'], $result['count'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
-		\WP_CLI\Utils\format_items( $format, $result['rows'], array( 'id', 'created_at', 'action', 'tool', 'status', 'actor_login', 'target_type', 'target_id', 'message' ) );
+		self::output_items( $format, $result['rows'], array( 'id', 'created_at', 'action', 'tool', 'status', 'actor_login', 'target_type', 'target_id', 'message' ) );
 	}
 
 	/**
@@ -773,7 +775,7 @@ class AI_Site_Connector_CLI {
 				)
 			);
 		}
-		\WP_CLI\Utils\format_items( $format, $rows, array( 'name', 'label', 'hierarchical', 'object_types', 'term_count', 'can_assign' ) );
+		self::output_items( $format, $rows, array( 'name', 'label', 'hierarchical', 'object_types', 'term_count', 'can_assign' ) );
 	}
 
 	/**
@@ -838,7 +840,7 @@ class AI_Site_Connector_CLI {
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'taxonomy=%s total=%d next_offset=%s', $result['taxonomy'], $result['total'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
-		\WP_CLI\Utils\format_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
+		self::output_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
 	}
 
 	/**
@@ -1068,7 +1070,7 @@ class AI_Site_Connector_CLI {
 				'issues'        => implode( ',', $item['issues'] ),
 			);
 		}
-		\WP_CLI\Utils\format_items( $format, $rows, array( 'attachment_id', 'filename', 'mime_type', 'width', 'height', 'file_size', 'issues' ) );
+		self::output_items( $format, $rows, array( 'attachment_id', 'filename', 'mime_type', 'width', 'height', 'file_size', 'issues' ) );
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'total=%d scanned=%d clean=%d next_offset=%s next_after_id=%s', $result['total'], $result['scanned'], $result['clean'], null === $result['next_offset'] ? 'none' : $result['next_offset'], null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
@@ -1258,7 +1260,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
-		\WP_CLI\Utils\format_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
+		self::output_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'ok=%d broken=%d invalid=%d skipped=%d next_offset=%s next_after_id=%s', $summary['ok'], $summary['broken'], $summary['invalid'], $summary['skipped'], $all || null === $result['next_offset'] ? 'none' : $result['next_offset'], $all || null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
@@ -1882,7 +1884,7 @@ class AI_Site_Connector_CLI {
 		foreach ( $result['snapshots'] as $snap ) {
 			$rows[] = array_merge( $snap, array( 'fields' => implode( ',', $snap['fields'] ) ) );
 		}
-		\WP_CLI\Utils\format_items( $format, $rows, array( 'snapshot_id', 'created_gmt', 'user_id', 'state', 'fields' ) );
+		self::output_items( $format, $rows, array( 'snapshot_id', 'created_gmt', 'user_id', 'state', 'fields' ) );
 	}
 
 	/**
@@ -1935,7 +1937,7 @@ class AI_Site_Connector_CLI {
 			}
 			WP_CLI::log( sprintf( '%d of %d snapshot slots used (%d%%); %d stuck.', $usage['total'], $usage['limit'], $usage['percent'], count( $usage['stuck'] ) ) );
 			if ( $usage['stuck'] ) {
-				\WP_CLI\Utils\format_items( $format, $usage['stuck'], array( 'snapshot_id', 'post_id', 'state', 'created_gmt' ) );
+				self::output_items( $format, $usage['stuck'], array( 'snapshot_id', 'post_id', 'state', 'created_gmt' ) );
 			}
 			return;
 		}
@@ -2267,7 +2269,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
-		\WP_CLI\Utils\format_items( $format, $result['items'], array( 'id', 'type', 'status', 'slug', 'title', 'modified_gmt', 'content_hash' ) );
+		self::output_items( $format, $result['items'], array( 'id', 'type', 'status', 'slug', 'title', 'modified_gmt', 'content_hash' ) );
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'count=%d omitted_forbidden=%d since=%s', $result['count'], $result['omitted_forbidden'], '' === $result['since'] ? '-' : $result['since'] ) );
 		}
@@ -2423,6 +2425,40 @@ class AI_Site_Connector_CLI {
 		$stream = null !== self::$error_stream ? self::$error_stream : STDERR;
 		fwrite( $stream, wp_json_encode( self::error_document( $error ) ) . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI stderr, not the filesystem.
 		WP_CLI::halt( 1 );
+	}
+
+	/**
+	 * Print rows with WP_CLI\Utils\format_items(). For --format=csv every
+	 * string cell is formula-neutralised first, so post titles, link text,
+	 * filenames or redirect targets written by a less trusted account
+	 * cannot run as spreadsheet formulas when an operator opens the export
+	 * (R19SEC-01; the same rule as content-inventory and the audit CSV).
+	 *
+	 * @param string   $format Output format.
+	 * @param array    $items  Rows (arrays or objects).
+	 * @param string[] $fields Columns.
+	 */
+	private static function output_items( $format, $items, $fields ) {
+		if ( 'csv' === $format ) {
+			$items = array_map( array( __CLASS__, 'csv_safe_row' ), (array) $items );
+		}
+		\WP_CLI\Utils\format_items( $format, $items, $fields );
+	}
+
+	/**
+	 * One row with every string cell formula-neutralised.
+	 *
+	 * @param array|object $row Row.
+	 * @return array
+	 */
+	private static function csv_safe_row( $row ) {
+		$row = is_object( $row ) ? get_object_vars( $row ) : (array) $row;
+		foreach ( $row as $key => $value ) {
+			if ( is_string( $value ) ) {
+				$row[ $key ] = AI_Site_Connector_Content_Inventory::csv_safe_cell( $value );
+			}
+		}
+		return $row;
 	}
 
 	/**

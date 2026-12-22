@@ -474,15 +474,32 @@ class AI_Site_Connector_Content_Inventory {
 		return implode( "\r\n", $lines ) . "\r\n";
 	}
 
-	private static function csv_line( array $cells ) {
+	/**
+	 * One CSV cell made safe to open in a spreadsheet: a value that starts
+	 * with a formula trigger (=, +, -, @, also after leading whitespace or
+	 * control characters, or a leading tab/CR/LF) gets a ' prefix so it is
+	 * shown as text, not run as a formula. Shared by every CSV the plugin
+	 * writes outside the audit log: content-inventory and the WP-CLI
+	 * --format=csv commands (R19SEC-01).
+	 *
+	 * @param mixed $value Cell value.
+	 * @return string
+	 */
+	public static function csv_safe_cell( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[\x00-\x20]*[=+@-]|^[\t\r\n]/', $value ) ? "'" . $value : $value;
+	}
+
+	/**
+	 * One CSV line of formula-neutralised, quoted cells.
+	 *
+	 * @param array $cells Cell values.
+	 * @return string
+	 */
+	public static function csv_line( array $cells ) {
 		$out = array();
 		foreach ( $cells as $cell ) {
-			$cell = (string) $cell;
-			// Neutralise spreadsheet formula injection.
-			if ( '' !== $cell && false !== strpos( "=+-@\t\r", $cell[0] ) ) {
-				$cell = "'" . $cell;
-			}
-			$out[] = '"' . str_replace( '"', '""', $cell ) . '"';
+			$out[] = '"' . str_replace( '"', '""', self::csv_safe_cell( $cell ) ) . '"';
 		}
 		return implode( ',', $out );
 	}

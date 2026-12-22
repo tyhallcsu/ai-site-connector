@@ -105,7 +105,14 @@ asc_it(
 	function () {
 		$key  = AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION;
 		$prev = get_option( $key, null );
+		// Earlier tests in this process may leave an Application Password
+		// sign-in recorded; start from a plain admin session (R20UX-01).
+		$asc_it_reset_app_password_state = static function () {
+			unset( $GLOBALS['wp_rest_application_password_status'], $GLOBALS['wp_rest_application_password_uuid'] );
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+		};
 		try {
+			$asc_it_reset_app_password_state();
 			delete_option( $key );
 			$progress = AI_Site_Connector_Onboarding::detect_progress();
 			asc_assert( false === $progress['has_first_request'], 'no request yet must not complete step 5' );
@@ -126,7 +133,7 @@ asc_it(
 			asc_assert( true === $progress['has_first_request'], 'a successful request did not complete step 5' );
 			asc_assert( '' !== $progress['last_request'], 'last_request is empty' );
 		} finally {
-			unset( $GLOBALS['wp_rest_application_password_status'] );
+			$asc_it_reset_app_password_state();
 			if ( null === $prev ) {
 				delete_option( $key );
 			} else {

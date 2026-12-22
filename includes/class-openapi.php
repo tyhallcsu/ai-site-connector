@@ -359,15 +359,15 @@ class AI_Site_Connector_OpenAPI {
 
 	private static function error_responses() {
 		$descriptions = array(
-			'BadRequest'      => 'Invalid or missing argument; branch on data.canonical_code (see x-error-code-aliases).',
-			'Unauthorized'    => 'Authentication required: HTTP Basic Auth with an Application Password.',
-			'Forbidden'       => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
-			'NotFound'        => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
-			'Conflict'        => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
-			'PayloadTooLarge' => 'The upload or download is larger than the site allows; data.max_bytes gives the limit.',
+			'BadRequest'          => 'Invalid or missing argument; branch on data.canonical_code (see x-error-code-aliases).',
+			'Unauthorized'        => 'Authentication required: HTTP Basic Auth with an Application Password.',
+			'Forbidden'           => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
+			'NotFound'            => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
+			'Conflict'            => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
+			'PayloadTooLarge'     => 'The upload or download is larger than the site allows; data.max_bytes gives the limit.',
 			'UnprocessableEntity' => 'The idempotency_key was already used with different arguments (asc_idempotency_key_reused); use a new key for a new request.',
-			'TooManyRequests' => 'Rate limited by the host, a security plugin or a proxy in front of WordPress; retry later.',
-			'Unavailable'     => 'The connector is disabled on this site by an administrator (ai_site_connector_disabled), or the site is in maintenance.',
+			'TooManyRequests'     => 'Rate limited by the host, a security plugin or a proxy in front of WordPress; retry later.',
+			'Unavailable'         => 'The connector is disabled on this site by an administrator (ai_site_connector_disabled), or the site is in maintenance.',
 		);
 		$out = array();
 		foreach ( $descriptions as $name => $text ) {

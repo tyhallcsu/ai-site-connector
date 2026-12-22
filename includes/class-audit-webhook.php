@@ -321,14 +321,17 @@ class AI_Site_Connector_Audit_Webhook {
 	 * it ('future'), also gets a content_published row (meta.post_status
 	 * says which). A scheduled post is tagged with AI_SCHEDULED_META, and
 	 * when it goes live (WP-Cron, no AI request) a second row records the
-	 * publication. Unscheduling the post (draft, trash, ...) drops the tag.
+	 * publication. An AI edit of a post someone else scheduled tags it the
+	 * same way. Unscheduling the post (draft, trash, ...) drops the tag.
 	 *
 	 * @param string       $new_status New status.
 	 * @param string       $old_status Old status.
 	 * @param object|null  $post       Post (WP_Post; any object with ID, post_type, post_title).
 	 */
 	public static function on_transition_post_status( $new_status, $old_status, $post ) {
-		if ( $new_status === $old_status || ! is_object( $post ) || empty( $post->ID ) ) {
+		// future -> future is an edit of a scheduled post: an AI credential
+		// editing (or rescheduling) a post a person scheduled is tagged too.
+		if ( ( $new_status === $old_status && 'future' !== $new_status ) || ! is_object( $post ) || empty( $post->ID ) ) {
 			return;
 		}
 		$id = (int) $post->ID;
@@ -345,13 +348,16 @@ class AI_Site_Connector_Audit_Webhook {
 		$was_scheduled = 'future' === $old_status;
 		if ( ! self::is_ai_request() ) {
 			// WP-Cron (or a person) publishing a post an AI credential scheduled.
-			if ( $was_scheduled && get_post_meta( $id, self::AI_SCHEDULED_META, true ) ) {
+			if ( $was_scheduled && 'future' !== $new_status && get_post_meta( $id, self::AI_SCHEDULED_META, true ) ) {
 				delete_post_meta( $id, self::AI_SCHEDULED_META );
 				self::record_published( $post, $new_status, sprintf( 'Post %1$d (%2$s) went live as %3$s; an AI credential scheduled it.', $id, $type, $new_status ), array( 'scheduled_by_ai' => true ) );
 			}
 			return;
 		}
 		if ( 'future' === $new_status ) {
+			if ( $was_scheduled && get_post_meta( $id, self::AI_SCHEDULED_META, true ) ) {
+				return; // Already recorded and tagged: one row per scheduling, not per edit.
+			}
 			update_post_meta( $id, self::AI_SCHEDULED_META, 1 );
 			$when = isset( $post->post_date_gmt ) ? (string) $post->post_date_gmt : '';
 			self::record_published( $post, $new_status, sprintf( 'Post %1$d (%2$s) scheduled by an AI credential to publish at %3$s UTC (was %4$s).', $id, $type, $when, (string) $old_status ), array( 'scheduled_for' => $when ) );

@@ -880,6 +880,29 @@ class AuditWebhookTest extends TestCase {
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 	}
 
+	public function test_ai_edit_of_a_post_a_person_scheduled_is_tagged_once(): void {
+		$meta = array();
+		$this->mock_post_meta( $meta );
+		// A person schedules the post and edits it: nothing recorded.
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'draft', $this->post( 70, 'future' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'future', $this->post( 70, 'future' ) );
+		$this->assertSame( array(), $this->published_rows() );
+		// An AI credential edits it twice while it is still scheduled.
+		$this->as_ai( true );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'future', $this->post( 70, 'future' ) );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'future', $this->post( 70, 'future' ) );
+		$this->assertCount( 1, $this->published_rows(), 'one row per scheduling, not per edit' );
+		$this->assertSame( array( 70 => 1 ), $meta );
+		// WP-Cron publishes it.
+		$this->as_ai( false );
+		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'future', $this->post( 70 ) );
+		$rows = $this->published_rows();
+		$this->assertCount( 2, $rows );
+		$this->assertTrue( $rows[1][1]['meta']['scheduled_by_ai'] );
+		$this->assertSame( array(), $meta );
+	}
+
 	public function test_ai_private_publish_is_audited_but_hiding_a_public_post_is_not(): void {
 		$this->as_ai( true );
 		\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'private', 'draft', $this->post( 60, 'private' ) );

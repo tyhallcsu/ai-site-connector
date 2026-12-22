@@ -6,6 +6,94 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-21
+
+Minor: the round 19 release after v0.30.0 (#393–#397). WP-CLI
+`--format=csv` output is now RFC 4180-quoted and formula-neutralised on
+every list command. Rotating an expired Application Password is refused
+with `password_expired` instead of minting a password that is already
+expired, and a refused Generate submission marks the rejected field. The
+discovery file and `GET /tools` stop advertising MCP when
+`AI_SITE_CONNECTOR_MCP_DISABLE` is set, OpenAPI documents the 409, 413
+and 422 replies of content writes and media uploads, and mixed-case REST
+paths get paging and the last-request stamp. A failed update check says
+why and when automatic checks resume, Setup Wizard refusals stay on their
+fields, and WP-CLI list commands gain the paging options of their MCP
+tools. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- WP-CLI `--format=csv` (audit-log, media-audit, broken-links,
+  recent-changes, terms, redirects, routes, taxonomies, list-snapshots,
+  stuck snapshots, connection packs and saved scopes) is written by the
+  plugin instead of WP-CLI: every header and cell is double-quoted,
+  quotes are doubled, and a cell starting with `=`, `+`, `-` or `@`
+  (also after leading whitespace or control characters) or with a tab,
+  CR or LF gets a leading apostrophe. Scripts that parse the old
+  unquoted CSV, or compare cell values such as negative numbers, must
+  accept the quoting and the apostrophe. Table, JSON and YAML output is
+  unchanged (#396).
+- Rotating an expired Application Password (admin Rotate, `POST
+  /credentials/rotate-password`, `wp ai-connector rotate-password`)
+  returns 409 `password_expired` and mints nothing; the expired password
+  is kept. Generate a new password with a future expiry, then revoke the
+  expired one. On Expired rows the Rotate button is disabled (#393).
+- With `AI_SITE_CONNECTOR_MCP_DISABLE` set, the discovery file's `mcp`
+  object reports `enabled: false`, `http: null`, `protocol_version:
+  null` and `protocol_versions: []`, and `GET /tools` lists every tool as
+  `surface: "rest"` without `mcp_tool`. The `mcp.enabled` key is new and
+  additive; `spec_version` stays `"1"` (#394).
+- OpenAPI: content writes list 409 and media uploads list 409, 413 and
+  422. `SPEC_REVISION` goes to 7, so cached documents are rebuilt (#394).
+- Mixed-case plugin REST paths (such as `/AI-Site-Connector/v1/...`) now
+  get the paging aliases and pagination block and update
+  `last_successful_request` (#394).
+- WP-CLI: `list-block-parts` takes `--page`; `list-comments` and
+  `list-users` take `--limit`/`--offset`; `list-revisions` takes
+  `--limit` (#396).
+- Updates: the "Check for updates" flash no longer says "Try again in
+  ~30 minutes"; it explains the failure. When the rollout settings hold
+  back every release (`no_valid_release`), the result is a neutral info
+  notice instead of an error (#395).
+
+### Added
+
+- R19API-01: `wp ai-connector list-block-parts --page`, `--limit`/`--offset` on `list-comments` and `list-users`, and `--limit` on `list-revisions`, matching their MCP tools (#396).
+- R19API-02: OpenAPI shared responses `Conflict` (409), `PayloadTooLarge` (413) and `UnprocessableEntity` (422), attached through `EXTRA_ERROR_CODES` (#394).
+- R19API-03: Discovery `mcp.enabled` (#394).
+- R19SEC-01: Public `AI_Site_Connector_Content_Inventory::csv_safe_cell()` and `csv_line()`; `AI_Site_Connector_CLI::output_items()` (#396).
+- R19UX-01: `rotate_button_state()` and `render_rotate_expired_note()` on the Credentials table (#393).
+- R19UX-02: `generate_error_field()` and `generate_field_error()`; the Generate Form_State keeps the error code and text (#393).
+- R19UX-03: `AI_Site_Connector_Updater::describe_error()`; failed checks cache the transport error text and `retry_at` (#395).
+- R19UX-04: Setup Wizard `username_error()` and `admin_confirm_error()` (#395).
+
+### Changed
+
+- R19SEC-01: WP-CLI `--format=csv` output is RFC 4180-quoted and formula-neutralised on every list command (#396).
+- R19UX-01: Rotating an expired Application Password returns 409 `password_expired` before anything is minted; the Rotate button is disabled on Expired rows with a note pointing to Generate (#393).
+- R19API-02: OpenAPI documents 409/413/422 on the writes that return them; `SPEC_REVISION` 6 → 7 (#394).
+- R19API-03: With `AI_SITE_CONNECTOR_MCP_DISABLE`, discovery withdraws the MCP URL and `GET /tools` lists every tool as REST-only (#394).
+- R19UX-03: The Overview Updates card shows a "Check failed" or neutral "No release to offer" badge with the reason, retry time and code; the Installed Plugins row and the "Check for updates" flash use the same sentence; `plugins_screen_notice()` keeps info and warning notices (#395).
+- R19UX-02: A refused Generate submission sets `aria-invalid` on the rejected field (expiry, IP allowlist, sites or scopes) and puts the error first in its description; the descriptions are linked with `aria-describedby` (#393).
+- R19UX-04: An invalid Wizard username is kept as typed and marked on the Username field; a refused Administrator confirmation is marked on its own field (#395).
+- Internal (R19QA-01): usage-counter and rotated-name tests no longer fail when a run crosses UTC midnight or the Kiritimati day rollover; no production code changed (#397).
+- Internal: integration tests for the expired rotation, Generate field errors, OpenAPI error codes against registered routes, CLI/MCP option parity, the Plugins-screen row and the cached `retry_at`; the POT is regenerated (#393–#396).
+
+### Fixed
+
+- R19UX-01: Rotating an expired Application Password minted a new password that was already expired (#393).
+- R19UX-02: Generate form errors appeared only as a page flash (#393).
+- R19API-03: Discovery and `GET /tools` advertised an MCP endpoint that answered 404 when MCP was disabled (#394).
+- R19API-04: Mixed-case plugin REST paths missed the paging aliases, the pagination block and the last-successful-request stamp (#394).
+- R19UX-03: A failed update check gave no reason, and a rollout hold-back was shown as a failure (#395).
+- R19UX-04: Wizard username and Administrator confirmation refusals were shown only at the top of the page, and an emptied username was refilled with the suggestion (#395).
+- R19API-01: Some WP-CLI list commands lacked paging options their MCP tools accept (#396).
+
+### Security
+
+- R19SEC-01: WP-CLI `--format=csv` output was not formula-neutralised, so a post title, term, redirect or audit value starting with `=`, `+`, `-` or `@` could run as a formula when the file was opened in a spreadsheet. WP-CLI's own writer also let a backslash-quote close a cell early. CSV is now written with the plugin's RFC 4180 writer and the audit-log neutralisation rule (#396).
+
 ## [0.30.0] - 2026-12-21
 
 Minor: the round 18 release after v0.29.0 (#383–#390). The single-post

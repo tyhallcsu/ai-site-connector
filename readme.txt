@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.30.0
+Stable tag: 0.31.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.31.0 =
+* Security: WP-CLI --format=csv output (audit-log, media-audit, broken-links, recent-changes, terms, redirects and the other list commands) is RFC 4180-quoted and formula-neutralised: cells starting with = + - @ get a leading apostrophe.
+* Changed: rotating an expired Application Password is refused with password_expired instead of minting a password that is already expired; with AI_SITE_CONNECTOR_MCP_DISABLE, discovery and GET /tools stop advertising MCP; OpenAPI documents 409, 413 and 422 (SPEC_REVISION 7).
+* Fixed: mixed-case REST paths get paging and the last-request stamp; a failed update check says why and when checks resume; Generate and Setup Wizard refusals mark the rejected field.
+* New: wp ai-connector list-block-parts --page, --limit/--offset on list-comments and list-users, --limit on list-revisions. Full list in CHANGELOG.md.
+
 = 0.30.0 =
 * Security: export_page_content and acf_fields refuse post types outside the content inventory allowlist (privacy requests, hidden types) with the same 404 as an unknown id; the Setup Wizard and create_user() need create_users, so a multisite site admin cannot create network users; set_featured_image on a media upload needs the write_content (update content) switch and the old thumbnail is recorded in the audit log.
 * Changed: recent-changes returns 400 rest_invalid_param for an unparseable since instead of ignoring it; OpenAPI documents GET/DELETE /mcp as 405 and the event-stream POST reply; MCP audit rows name the object a tool acted on.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: WP-CLI write commands treat --apply=false, no, 0 and off as a dry run instead of applying the change.
 * Changed: Credentials disables Generate on plain HTTP and says why; partial media-manifest downloads show a warning; the Wizard no longer calls a taken username free; Try it controls wait for JavaScript. Full list in CHANGELOG.md.
 
-= 0.26.0 =
-* Security: AI credentials and Application Passwords with an expiry, scopes or IP/site allowlist can no longer create, change or delete Application Passwords through core's /wp/v2/users/{id}/application-passwords routes (403, audited); /health shows versions, theme and plugin count only to users who can edit posts.
-* Security: per-credential usage counters key on the matched route pattern and keep at most 50 routes per day, so callers cannot grow user meta without limit.
-* Changed: MCP returns -32603 with an error_id when any method throws, -32600 for valid JSON that is not a message, and -32603 for unencodable resources; wp_list_posts lists attachments without a status argument.
-* Changed: wp ai-connector broken-links accepts --offset and --after_id; the API Explorer refuses a Try it body that is not a JSON object and explains expired sessions; audit rows are stored in English; times show in the site timezone. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.31.0 =
+WP-CLI --format=csv output is now fully quoted and cells starting with = + - @ get a leading apostrophe; update scripts that parse it. Rotating an expired Application Password is refused (password_expired). With AI_SITE_CONNECTOR_MCP_DISABLE, discovery and GET /tools no longer advertise MCP.
 = 0.30.0 =
 Export one post and acf_fields refuse post types outside the content allowlist. Multisite site admins without create_users can no longer create users in the Setup Wizard. Setting a featured image from an upload needs the update content switch. recent-changes rejects an unparseable since with 400.
 = 0.29.0 =

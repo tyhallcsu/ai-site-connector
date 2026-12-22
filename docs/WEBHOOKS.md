@@ -6,7 +6,7 @@ The Audit tab can POST selected audit events to an HTTPS endpoint (Slack, Discor
 
 - **Security events** (forwarded by default): connection-pack, Application Password, update and denial events.
 - **Content changes made by AI** (off by default; tick them on the Audit tab):
-  - `content_published`: an AI credential moved a post to `publish`. This covers core REST and MCP `wp_create_post` / `wp_update_post` as well as the plugin's own tools.
+  - `content_published`: an AI credential moved a post to `publish`. This covers core REST and MCP `wp_create_post` / `wp_update_post` as well as the plugin's own tools. An AI credential that makes a post `private` or schedules it (`future`) also gets a row; `row.message` says which, and the audit row's meta stores `post_status` (and `scheduled_for`, in UTC, for a schedule). When WP-Cron later publishes a post an AI credential scheduled, a second row is written whose message says an AI credential scheduled it (meta `scheduled_by_ai: true`).
   - `content_updated`, `content_rolled_back`: `update_content` / `rollback_content` applied.
   - `content_trashed`, `content_restored`, `content_search_replace`.
 

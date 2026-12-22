@@ -305,38 +305,96 @@ class AI_Site_Connector_Audit_Webhook {
 	}
 
 	/**
+	 * Post meta set on a post an AI credential scheduled (R20SEC-03), so
+	 * the content_published row is still written when WP-Cron publishes it
+	 * later without an Application Password.
+	 */
+	const AI_SCHEDULED_META = '_ai_site_connector_ai_scheduled';
+
+	/**
 	 * transition_post_status callback: audit a post an AI credential
 	 * published (FEAT-22). The row reaches the webhook like any other audit
 	 * row when content_published is ticked. Updates, rollbacks and trash
 	 * through the plugin's own content tools already write their own rows.
+	 *
+	 * R20SEC-03: an AI credential that makes a post private, or schedules
+	 * it ('future'), also gets a content_published row (meta.post_status
+	 * says which). A scheduled post is tagged with AI_SCHEDULED_META, and
+	 * when it goes live (WP-Cron, no AI request) a second row records the
+	 * publication. Unscheduling the post (draft, trash, ...) drops the tag.
 	 *
 	 * @param string       $new_status New status.
 	 * @param string       $old_status Old status.
 	 * @param object|null  $post       Post (WP_Post; any object with ID, post_type, post_title).
 	 */
 	public static function on_transition_post_status( $new_status, $old_status, $post ) {
-		if ( 'publish' !== $new_status || 'publish' === $old_status || ! is_object( $post ) || empty( $post->ID ) ) {
+		if ( $new_status === $old_status || ! is_object( $post ) || empty( $post->ID ) ) {
+			return;
+		}
+		$id = (int) $post->ID;
+		if ( ! in_array( $new_status, array( 'publish', 'future', 'private' ), true ) ) {
+			if ( 'future' === $old_status ) {
+				delete_post_meta( $id, self::AI_SCHEDULED_META );
+			}
 			return;
 		}
 		$type = isset( $post->post_type ) ? (string) $post->post_type : '';
 		if ( in_array( $type, array( 'revision', 'nav_menu_item', 'customize_changeset', 'wp_global_styles' ), true ) ) {
 			return;
 		}
+		$was_scheduled = 'future' === $old_status;
 		if ( ! self::is_ai_request() ) {
+			// WP-Cron (or a person) publishing a post an AI credential scheduled.
+			if ( $was_scheduled && get_post_meta( $id, self::AI_SCHEDULED_META, true ) ) {
+				delete_post_meta( $id, self::AI_SCHEDULED_META );
+				self::record_published( $post, $new_status, sprintf( 'Post %1$d (%2$s) went live as %3$s; an AI credential scheduled it.', $id, $type, $new_status ), array( 'scheduled_by_ai' => true ) );
+			}
 			return;
 		}
+		if ( 'future' === $new_status ) {
+			update_post_meta( $id, self::AI_SCHEDULED_META, 1 );
+			$when = isset( $post->post_date_gmt ) ? (string) $post->post_date_gmt : '';
+			self::record_published( $post, $new_status, sprintf( 'Post %1$d (%2$s) scheduled by an AI credential to publish at %3$s UTC (was %4$s).', $id, $type, $when, (string) $old_status ), array( 'scheduled_for' => $when ) );
+			return;
+		}
+		if ( $was_scheduled ) {
+			delete_post_meta( $id, self::AI_SCHEDULED_META );
+		}
+		if ( 'private' === $new_status ) {
+			if ( 'publish' === $old_status ) {
+				return; // Hiding a public post is not a publication.
+			}
+			self::record_published( $post, $new_status, sprintf( 'Post %1$d (%2$s) published privately by an AI credential (was %3$s).', $id, $type, (string) $old_status ) );
+			return;
+		}
+		if ( 'publish' === $old_status ) {
+			return;
+		}
+		self::record_published( $post, null, sprintf( 'Post %d (%s) published by an AI credential (was %s).', $id, $type, (string) $old_status ) );
+	}
+
+	/**
+	 * Write a content_published row for a post.
+	 *
+	 * @param object      $post    Post.
+	 * @param string|null $status  Status to note in meta.post_status, or null for none (a plain publish).
+	 * @param string      $message Row message.
+	 * @param array       $meta    Extra meta.
+	 */
+	private static function record_published( $post, $status, $message, array $meta = array() ) {
 		$title = isset( $post->post_title ) ? wp_strip_all_tags( (string) $post->post_title ) : '';
-		AI_Site_Connector_Audit_Log::record(
-			'content_published',
-			array(
-				'tool'        => 'content',
-				'status'      => 'success',
-				'target_type' => 'post',
-				'target_id'   => (int) $post->ID,
-				'message'     => sprintf( 'Post %d (%s) published by an AI credential (was %s).', (int) $post->ID, $type, (string) $old_status ),
-				'summary'     => function_exists( 'mb_substr' ) ? mb_substr( $title, 0, 120 ) : substr( $title, 0, 120 ),
-			)
+		$row   = array(
+			'tool'        => 'content',
+			'status'      => 'success',
+			'target_type' => 'post',
+			'target_id'   => (int) $post->ID,
+			'message'     => $message,
+			'summary'     => function_exists( 'mb_substr' ) ? mb_substr( $title, 0, 120 ) : substr( $title, 0, 120 ),
 		);
+		if ( null !== $status ) {
+			$row['meta'] = array_merge( array( 'post_status' => $status ), $meta );
+		}
+		AI_Site_Connector_Audit_Log::record( 'content_published', $row );
 	}
 
 	/**

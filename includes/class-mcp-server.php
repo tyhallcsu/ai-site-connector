@@ -196,6 +196,21 @@ class AI_Site_Connector_MCP_Server {
 		'builds'    => 0,
 	);
 
+	/**
+	 * Catalogued tools that tools/call dispatched for the outermost
+	 * handle() request (R20API-01): one name per call, so a batch lists
+	 * every element. The usage tracker reads it with take_tool_calls()
+	 * after the callback instead of re-parsing the body and rebuilding the
+	 * catalog (R20API-02). The request object is held, not its id, so a
+	 * later request cannot match a stale entry.
+	 *
+	 * @var array{request:WP_REST_Request|null, names:string[]}
+	 */
+	private static $tool_calls = array(
+		'request' => null,
+		'names'   => array(),
+	);
+
 	public static function register_hooks() {
 		if ( defined( 'AI_SITE_CONNECTOR_MCP_DISABLE' ) && AI_SITE_CONNECTOR_MCP_DISABLE ) {
 			return;
@@ -400,6 +415,12 @@ class AI_Site_Connector_MCP_Server {
 	 * @return WP_REST_Response
 	 */
 	public static function handle( WP_REST_Request $request ) {
+		if ( 0 === self::$definitions_memo['depth'] ) {
+			self::$tool_calls = array(
+				'request' => $request,
+				'names'   => array(),
+			);
+		}
 		++self::$definitions_memo['depth'];
 		try {
 			return self::handle_body( $request );
@@ -410,6 +431,27 @@ class AI_Site_Connector_MCP_Server {
 				self::$definitions_memo['signature'] = null;
 			}
 		}
+	}
+
+	/**
+	 * Names of the catalogued tools tools/call dispatched while handle()
+	 * answered $request, one per call (a batch can list several, or the
+	 * same name twice). Clears the record, so each request is counted
+	 * once. Empty for any other request.
+	 *
+	 * @param WP_REST_Request $request Request handle() answered.
+	 * @return string[]
+	 */
+	public static function take_tool_calls( WP_REST_Request $request ) {
+		if ( self::$tool_calls['request'] !== $request ) {
+			return array();
+		}
+		$names            = self::$tool_calls['names'];
+		self::$tool_calls = array(
+			'request' => null,
+			'names'   => array(),
+		);
+		return $names;
 	}
 
 	/**
@@ -1835,6 +1877,9 @@ class AI_Site_Connector_MCP_Server {
 		if ( null === $tool ) {
 			// Per the MCP spec an unknown tool is a protocol error (-32602).
 			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, 'Unknown tool: ' . sanitize_text_field( $name ) ), 200 );
+		}
+		if ( null !== self::$tool_calls['request'] && count( self::$tool_calls['names'] ) < self::MAX_BATCH ) {
+			self::$tool_calls['names'][] = $name;
 		}
 
 		if ( AI_Site_Connector_Permissions::is_disabled() ) {

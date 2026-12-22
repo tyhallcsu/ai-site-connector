@@ -69,3 +69,38 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'mcp asc18: a tools/call over an Application Password builds the catalog once, usage tracker included (R18QA-04, R20API-02)',
+	function () {
+		$admin = asc_it_user( 'administrator' );
+		$uuid  = 'asc-it-r20api02-' . wp_generate_password( 8, false );
+		try {
+			asc_it_as_user(
+				$admin,
+				function () use ( $uuid ) {
+					// The usage tracker only observes Application Password requests.
+					AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => $uuid ) );
+					$before = AI_Site_Connector_MCP_Server::definitions_builds();
+					$res    = asc_it_mcp(
+						'tools/call',
+						array(
+							'name'      => 'wp_list_posts',
+							'arguments' => (object) array(),
+						)
+					);
+					asc_assert( isset( $res['result'] ), 'tools/call failed: ' . wp_json_encode( $res ) );
+					asc_assert_same( 1, AI_Site_Connector_MCP_Server::definitions_builds() - $before, 'catalog builds across rest_do_request() of a tools/call' );
+					AI_Site_Connector_Usage_Tracker::flush_buffer();
+				}
+			);
+			$rollup = AI_Site_Connector_Usage_Tracker::rollup_for( $admin, $uuid );
+			asc_assert_same( array( 'wp_list_posts' => 1 ), $rollup['by_tool'], 'the call is still credited' );
+		} finally {
+			AI_Site_Connector_Usage_Tracker::flush_buffer();
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Meta::delete_extras( $admin, $uuid );
+			asc_it_delete_user( $admin );
+		}
+	}
+);

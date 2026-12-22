@@ -24,6 +24,9 @@ class AI_Site_Connector_Admin_Export {
 
 	/** Export tab — authenticated JSON downloads. */
 	public static function render_export() {
+		// R20UX-04: the admin download obeys the Export manifest switch and
+		// the kill switch, so say so and disable the button while it is off.
+		$gate = AI_Site_Connector_Permissions::gate_reason( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Repo-sync exports', 'ai-site-connector' ); ?></h2>
@@ -33,6 +36,13 @@ class AI_Site_Connector_Admin_Export {
 			<p class="description">
 				<?php esc_html_e( 'A large media manifest can stop at the item or time limit. The download is then partial (complete: false in the JSON), a warning appears on the next page you load here, and you can fetch the rest with GET /export/media-manifest?after_id=<next_after_id>.', 'ai-site-connector' ); ?>
 			</p>
+			<p class="description asc-export-switches">
+				<?php esc_html_e( 'This download follows the AI tool switches: it works only while the Export manifest tool is on and the connector is not disabled with WP-CLI.', 'ai-site-connector' ); ?>
+				<a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'permissions' ) ); ?>"><?php esc_html_e( 'Open Permissions', 'ai-site-connector' ); ?></a>
+			</p>
+<?php if ( 'allowed' !== $gate ) : ?>
+			<div class="notice notice-warning inline asc-export-blocked"><p><?php echo esc_html( self::blocked_message( $gate ) ); ?></p></div>
+<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_export_write' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_export_write" />
@@ -51,7 +61,7 @@ class AI_Site_Connector_Admin_Export {
 						<?php esc_html_e( 'Site manifest (counts + recent + detected plugins)', 'ai-site-connector' ); ?>
 					</label>
 				</fieldset>
-				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Download export', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary"<?php disabled( 'allowed' !== $gate ); ?>><?php esc_html_e( 'Download export', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 
@@ -71,6 +81,23 @@ class AI_Site_Connector_Admin_Export {
 		<?php
 	}
 
+	/**
+	 * Why the Export tab's Download export button is off (R20UX-04), in
+	 * admin terms rather than the AI-facing gate message.
+	 *
+	 * @param string $reason AI_Site_Connector_Permissions::gate_reason() code.
+	 * @return string
+	 */
+	public static function blocked_message( $reason ) {
+		switch ( $reason ) {
+			case 'connector_disabled':
+				return __( 'Download export is off because AI Site Connector is disabled with WP-CLI. Run wp ai-connector enable --user=<administrator> to turn it back on.', 'ai-site-connector' );
+			case 'whitelist_off':
+				return __( 'Download export is off because the Export manifest tool is turned off on the Permissions tab.', 'ai-site-connector' );
+		}
+		return AI_Site_Connector_Permissions::gate_message( $reason );
+	}
+
 	public static function handle_export_write() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -79,7 +106,9 @@ class AI_Site_Connector_Admin_Export {
 
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST );
 		if ( is_wp_error( $check ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $check->get_error_message(), 'error' );
+			$data    = $check->get_error_data();
+			$message = is_array( $data ) && isset( $data['reason'] ) ? self::blocked_message( (string) $data['reason'] ) : '';
+			AI_Site_Connector_Admin_Page::flash_public( '' !== $message ? $message : $check->get_error_message(), 'error' );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'export' );
 		}
 

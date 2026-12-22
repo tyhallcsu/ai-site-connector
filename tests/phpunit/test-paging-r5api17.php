@@ -51,7 +51,8 @@ class PagingR5API17Test extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server' ) as $file ) {
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
+		foreach ( array( 'idempotency', 'permissions', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'content-batch', 'block-edit', 'integrations', 'network', 'extension-tools', 'rest-controller', 'mcp-server', 'app-password-resolver' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
@@ -60,6 +61,7 @@ class PagingR5API17Test extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
 	}
 
@@ -378,6 +380,7 @@ class PagingR5API17Test extends TestCase {
 				},
 			)
 		);
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID' ) );
 		$ok = new \WP_REST_Response( array( 'ok' => true ) );
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/AI-Site-Connector/v1/site-info' ) );
 		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'mixed-case success is stamped' );
@@ -389,5 +392,78 @@ class PagingR5API17Test extends TestCase {
 
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/wp/v2/posts' ) );
 		$this->assertSame( array(), $stamped, 'other namespaces are not stamped' );
+	}
+
+	/**
+	 * R20UX-01: a signed-in request without an Application Password (the
+	 * admin's API Explorer Try it via admin-ajax, a cookie REST call from
+	 * wp-admin, WP-CLI --user) never stamps the AI's last request, so
+	 * onboarding step 5 stays open until an AI client really connects.
+	 */
+	public function test_admin_dispatch_without_app_password_is_not_stamped_r20ux01(): void {
+		$stamped = array();
+		WP_Mock::userFunction( 'is_user_logged_in', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => '' ) );
+		WP_Mock::userFunction( 'rest_get_authenticated_app_password', array( 'return' => null ) );
+		WP_Mock::userFunction(
+			'update_option',
+			array(
+				'return' => static function ( $key ) use ( &$stamped ) {
+					$stamped[] = $key;
+					return true;
+				},
+			)
+		);
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		$ok = new \WP_REST_Response( array( 'ok' => true ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		$this->assertSame( array(), $stamped, 'admin dispatch without an Application Password is not an AI connection' );
+
+		// WordPress 5.6: only core's status global records the sign-in.
+		$GLOBALS['wp_rest_application_password_status'] = new \WP_Error( 'incorrect_password', 'TEST_FAKE' );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		$this->assertSame( array(), $stamped, 'a failed Application Password sign-in is not stamped' );
+		$GLOBALS['wp_rest_application_password_status'] = new \WP_User();
+		try {
+			\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		} finally {
+			unset( $GLOBALS['wp_rest_application_password_status'] );
+		}
+		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'a WordPress 5.6 Application Password sign-in is stamped' );
+
+		$stamped = array();
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID' ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), new Paging_Fake_Request( 'GET', '/ai-site-connector/v1/health' ) );
+		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'Application Password request is stamped' );
+	}
+	/**
+	 * Review of PR #405 (R20UX-01): an AI client that signs in with an OAuth
+	 * Bearer token (auth_methods advertises oauth2_bearer when an issuer is
+	 * configured; an OAuth server plugin authenticates it through
+	 * determine_current_user) has no Application Password, yet it is an AI
+	 * tool connecting. Its successful MCP call must still stamp the last
+	 * request, or onboarding step 5 never completes on OAuth sites.
+	 */
+	public function test_oauth_bearer_ai_request_is_stamped_review405(): void {
+		$stamped = array();
+		WP_Mock::userFunction( 'is_user_logged_in', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => '' ) );
+		WP_Mock::userFunction( 'rest_get_authenticated_app_password', array( 'return' => null ) );
+		WP_Mock::userFunction(
+			'update_option',
+			array(
+				'return' => static function ( $key ) use ( &$stamped ) {
+					$stamped[] = $key;
+					return true;
+				},
+			)
+		);
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		unset( $GLOBALS['wp_rest_application_password_status'] );
+		$request = new Paging_Fake_Request( 'POST', '/ai-site-connector/v1/mcp' );
+		$request->set_header( 'Authorization', 'Bearer TEST_FAKE_KEY' );
+		$ok = new \WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => 1, 'result' => array( 'tools' => array() ) ) );
+		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), $request );
+		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'an OAuth Bearer AI client request was not stamped' );
 	}
 }

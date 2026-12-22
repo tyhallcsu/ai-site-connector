@@ -9,13 +9,22 @@
  * Run the reset handler with a nonce, replacing wp_die() and the redirect
  * with exceptions so the case can inspect the outcome.
  *
- * @param string $nonce Nonce to submit.
+ * @param string $nonce     Nonce to submit.
+ * @param bool   $confirmed Send the confirmed=1 flag admin.js adds once its
+ *                          dialog is accepted (R20UX-05); false is a no-JS submit.
  * @return array{kind:string, location?:string, message?:mixed}|null
  */
-function asc_it_permissions_reset_request( $nonce ) {
+function asc_it_permissions_reset_request( $nonce, $confirmed = true ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Preserve the harness request; the handler verifies the supplied test nonce.
 	$previous = $_REQUEST;
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Preserve the harness request.
+	$previous_post = $_POST;
 	$_REQUEST[ AI_Site_Connector_Admin_Page::NONCE_FIELD ] = $nonce;
+	if ( $confirmed ) {
+		$_POST[ AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD ] = '1';
+	} else {
+		unset( $_POST[ AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD ] );
+	}
 	$result = null;
 	$die = static function () use ( &$result ) {
 		return static function ( $message ) use ( &$result ) {
@@ -40,6 +49,7 @@ function asc_it_permissions_reset_request( $nonce ) {
 		remove_filter( 'wp_die_handler', $die );
 		remove_filter( 'wp_redirect', $redirect, PHP_INT_MIN );
 		$_REQUEST = $previous;
+		$_POST    = $previous_post;
 	}
 	return $result;
 }
@@ -113,6 +123,33 @@ asc_it(
 		} finally {
 			null === $prev_perms ? delete_option( $key ) : update_option( $key, $prev_perms );
 			wp_delete_user( $editor );
+			wp_delete_user( $admin );
+		}
+	}
+);
+
+asc_it(
+	'permissions reset: without the JS confirm flag it shows a confirmation page and changes nothing (R20UX-05)',
+	function () {
+		$key        = AI_Site_Connector_Permissions::OPTION_KEY;
+		$prev_perms = get_option( $key, null );
+		$admin      = asc_it_user( 'administrator' );
+		try {
+			$all_on = array_fill_keys( array_keys( AI_Site_Connector_Permissions::catalog() ), true );
+			update_option( $key, $all_on );
+
+			$result = asc_it_as_user( $admin, function () {
+				return asc_it_permissions_reset_request( wp_create_nonce( 'ai_site_connector_reset_permissions' ), false );
+			} );
+			asc_assert_same( 'die', $result['kind'], 'no-JS submit stops at the confirmation page' );
+			$page = (string) $result['message'];
+			asc_assert( false !== strpos( $page, 'name="action" value="ai_site_connector_reset_permissions"' ), 'page re-posts the reset action' );
+			asc_assert( false !== strpos( $page, 'name="' . AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD . '" value="1"' ), 'page carries the confirmed flag' );
+			asc_assert( 1 === preg_match( '/name="' . AI_Site_Connector_Admin_Page::NONCE_FIELD . '" value="([^"]+)"/', $page, $m ), 'page carries a nonce' );
+			asc_assert( false !== wp_verify_nonce( $m[1], 'ai_site_connector_reset_permissions' ), 'page nonce is valid for the reset' );
+			asc_assert_same( $all_on, get_option( $key ), 'nothing reset before confirmation' );
+		} finally {
+			null === $prev_perms ? delete_option( $key ) : update_option( $key, $prev_perms );
 			wp_delete_user( $admin );
 		}
 	}

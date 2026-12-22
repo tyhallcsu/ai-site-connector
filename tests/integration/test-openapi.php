@@ -159,3 +159,49 @@ asc_it(
 		asc_assert( isset( $doc['paths']['/media/upload']['post']['responses']['413'] ), 'media upload documents the size refusal' );
 	}
 );
+
+asc_it(
+	'openapi: routes driven into a 409 document it (R20QA-02)',
+	function () {
+		$doc    = AI_Site_Connector_OpenAPI::generate();
+		$actor  = asc_it_user( 'administrator' );
+		$target = asc_it_user( 'editor' );
+		try {
+			$minted = AI_Site_Connector_Application_Passwords::create_for_user( $target, 'asc-it-r20qa02-expired' );
+			asc_assert( is_array( $minted ), 'could not mint' );
+			AI_Site_Connector_App_Password_Meta::set_expires_at( $target, $minted['uuid'], time() - HOUR_IN_SECONDS );
+
+			$calls = array(
+				'POST /redirects'                   => array( 'source' => '/asc-it-r20qa02', 'target' => '/b' ),
+				'POST /redirects/delete'            => array( 'id' => 1 ),
+				'POST /credentials/rotate-password' => array( 'user_id' => $target, 'uuid' => $minted['uuid'] ),
+			);
+			foreach ( $calls as $key => $params ) {
+				list( $method, $path ) = explode( ' ', $key, 2 );
+				// No redirect plugin is writable, so both redirect writes answer
+				// 409 asc_redirect_no_plugin; the expired password answers 409
+				// password_expired.
+				$res = asc_it_as_user(
+					$actor,
+					static function () use ( $method, $path, $params ) {
+						return asc_it_with_filter(
+							'ai_site_connector_redirect_plugins',
+							static function ( $candidates ) {
+								return array_map( '__return_false', (array) $candidates );
+							},
+							static function () use ( $method, $path, $params ) {
+								return asc_it_rest( $method, $path, $params );
+							}
+						);
+					}
+				);
+				$status = (string) $res->get_status();
+				asc_assert_same( '409', $status, "{$key}: " . wp_json_encode( $res->get_data() ) );
+				asc_assert( isset( $doc['paths'][ $path ][ strtolower( $method ) ]['responses'][ $status ] ), "{$key}: answers {$status} but the OpenAPI operation does not document it" );
+			}
+		} finally {
+			asc_it_delete_user( $target );
+			asc_it_delete_user( $actor );
+		}
+	}
+);

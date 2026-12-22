@@ -1,6 +1,21 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 20 started (audit + 5 fix lanes) (2026-12-22 03:47 MST)
+
+- **Release in force:** v0.31.0 is the current release (afe1b5a). Round 20 is running. No v0.32.0 release has been requested.
+- **Audit (R20-AUDIT, done):** 4 read-only lanes (asc20-audit-sec, asc20-audit-api, asc20-audit-ux, asc20-audit-qa) audited v0.31.0 and produced 14 new findings, all added to the backlog as starred round 20 items; R20-01 (per-user Application Passwords unavailability still lists passwords, Rotate fails after confirm) is promoted from proposed to running. 15 items in total. No P1 findings; 3 are P2 (R20UX-01, R20UX-02, R20QA-01), the other 12 P3.
+- **Fix lanes (5, opus) and items (15 starred):**
+  - asc20-creds: R20UX-02, R20QA-03, R20-01, R20QA-01, R20QA-02.
+  - asc20-scopes: R20SEC-01, R20SEC-02.
+  - asc20-events: R20API-01, R20API-02, R20SEC-03.
+  - asc20-adminui: R20UX-01, R20UX-03, R20UX-04, R20UX-06.
+  - asc20-nojs: R20UX-05.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Review step:** every lane runs a Codex CLI second-opinion review before opening its PR.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI. Release only when requested.
+
 ## v0.31.0 released (2026-12-21 20:25 MST)
 
 - **Release:** #399 merged as afe1b5a, main CI green; tag v0.31.0 on afe1b5a; release-zip run 50962640704 succeeded. ai-site-connector-v0.31.0.zip is 618,149 B (v0.30.0 was 612,984 B; budget 655,360 B) and the wporg ZIP is 567,636 B; `shasum -a 256 -c` OK for both; version 0.31.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1). Not run locally: runtime smoke, admin snapshots, ZIP-upgrade smoke (CI covers them).

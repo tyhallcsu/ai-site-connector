@@ -244,6 +244,20 @@ class MCPScopePresetTest extends TestCase {
 		$this->assertSame( 'asc_unknown_scope_preset', $out->get_error_code() );
 	}
 
+	public function test_advanced_scope_input_refuses_unknown_methods_and_empty_routes(): void {
+		foreach ( array(
+			'GTE:/wp/v2/posts',
+			"GET,POST:/wp/v2/posts\nGET:/wp/v2/pages",
+			'[{"method":"READ","route":"/wp/v2/posts"}]',
+			'[{"method":"GET","route":""}]',
+		) as $raw ) {
+			$out = self::parse( $raw );
+			$this->assertInstanceOf( \WP_Error::class, $out, $raw );
+			$this->assertSame( 'invalid_scopes', $out->get_error_code(), $raw );
+		}
+		$this->assertSame( array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ), self::parse( '[{"method":"get","route":"wp/v2/posts"}]' ) );
+	}
+
 	public function test_presets_filter_receives_the_mcp_preset_and_legacy_presets_are_unchanged(): void {
 		$m = new \ReflectionMethod( 'AI_Site_Connector_Admin_App_Passwords', 'scope_presets' );
 		if ( PHP_VERSION_ID < 80100 ) {

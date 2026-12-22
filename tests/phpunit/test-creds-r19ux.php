@@ -128,7 +128,7 @@ class CredsR19uxTest extends TestCase {
 
 	public function test_credentials_table_uses_the_rotate_state_and_note(): void {
 		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
-		$this->assertStringContainsString( "\$rotate_state = self::rotate_button_state( \$https_blocked, 'expired' === \$limits['expiry_state'], \$expired_note );", $src );
+		$this->assertStringContainsString( "\$rotate_state = self::rotate_button_state( \$https_blocked, 'expired' === \$limits['expiry_state'], \$expired_note, \$user_blocked_note );", $src );
 		$this->assertStringContainsString( "<?php echo \$rotate_state['disabled'] ? ' disabled=\"disabled\" aria-describedby=\"' . esc_attr( \$rotate_state['describedby'] ) . '\"' : ''; ?>><?php esc_html_e( 'Rotate'", $src );
 		$this->assertStringContainsString( "if ( 'expired' === \$limits['expiry_state'] ) {\n\t\t\t\t\t\t\t\t\tself::render_rotate_expired_note( \$expired_note );", $src );
 	}

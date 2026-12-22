@@ -50,6 +50,17 @@ class AI_Site_Connector_App_Password_Meta {
 
 	/** Usage-counter bucket for routes past the per-day caps. */
 	const OTHER_ROUTE_KEY = '(other)';
+	/** HTTP methods a route scope may name; '*' means any method. */
+	const SCOPE_METHODS = array( '*', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS' );
+	/**
+	 * Stored in place of a scope list whose entries were all invalid. Its
+	 * method is no HTTP method, so route_matches_scopes() never matches it
+	 * and the password is refused on every route (R20SEC-01).
+	 */
+	const DENY_ALL_SCOPE = array(
+		'method' => 'NONE',
+		'route'  => '/',
+	);
 	const CRON_HOOK      = 'ai_site_connector_app_password_sweep';
 	const REMINDER_DAYS  = 7;
 	/** Core's Application Password user-meta key. */
@@ -1050,8 +1061,14 @@ class AI_Site_Connector_App_Password_Meta {
 				continue;
 			}
 			list( $subnet, $mask ) = explode( '/', $cidr, 2 );
-			$subnet_bin            = @inet_pton( $subnet );
-			$mask                  = (int) $mask;
+			// Same prefix rule as is_valid_cidr(): '1.2.3.4/', '1.2.3.4/x'
+			// or '1.2.3.4/ 8' would cast to /0 (or a stray width) and match
+			// far more than meant, so such an entry never matches (R20SEC-02).
+			if ( '' === $mask || ! ctype_digit( $mask ) || strlen( $mask ) > 3 ) {
+				continue;
+			}
+			$subnet_bin = @inet_pton( $subnet );
+			$mask       = (int) $mask;
 			// An IPv4-mapped subnet (::ffff:a.b.c.d/96+) is the IPv4 subnet.
 			if ( is_string( $subnet_bin ) && 16 === strlen( $subnet_bin ) && $mask >= 96 ) {
 				$unmapped = self::unmap_ipv4( $subnet_bin );
@@ -1224,20 +1241,80 @@ class AI_Site_Connector_App_Password_Meta {
 		return $out;
 	}
 
+	/**
+	 * Keep only well-formed scope entries, failing closed (R20SEC-01): an
+	 * entry with an unknown method ('GTE', 'READ', 'GET,POST') or an empty
+	 * route is dropped rather than widened to every method, and if the
+	 * input held entries but none survives, the result is the deny-all
+	 * marker instead of an empty list, which would mean "no restriction".
+	 * Admin and CLI input is refused up front by validate_scopes().
+	 *
+	 * @param array $scopes Raw entries.
+	 * @return array[] { method, route } entries.
+	 */
 	private static function normalize_scopes( array $scopes ) {
-		$out = array();
+		$out  = array();
+		$seen = false;
 		foreach ( $scopes as $scope ) {
-			if ( ! is_array( $scope ) || empty( $scope['route'] ) ) {
-				continue;
+			$seen  = true;
+			$entry = is_array( $scope ) ? self::scope_entry( isset( $scope['method'] ) ? $scope['method'] : '*', isset( $scope['route'] ) ? $scope['route'] : '' ) : null;
+			if ( null !== $entry ) {
+				$out[] = $entry;
 			}
-			$method = isset( $scope['method'] ) ? strtoupper( sanitize_text_field( $scope['method'] ) ) : '*';
-			$route  = '/' . ltrim( sanitize_text_field( $scope['route'] ), '/' );
-			if ( ! in_array( $method, array( '*', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS' ), true ) ) {
-				$method = '*';
-			}
-			$out[] = array( 'method' => $method, 'route' => $route );
+		}
+		if ( empty( $out ) && $seen ) {
+			return array( self::DENY_ALL_SCOPE );
 		}
 		return $out;
+	}
+
+	/**
+	 * One normalized { method, route } entry, or null when the method is
+	 * not one of SCOPE_METHODS or the route is empty.
+	 *
+	 * @param mixed $method Raw method ('*' = any).
+	 * @param mixed $route  Raw route, with or without the leading '/'.
+	 * @return array|null
+	 */
+	private static function scope_entry( $method, $route ) {
+		$method = is_scalar( $method ) ? strtoupper( trim( sanitize_text_field( (string) $method ) ) ) : '';
+		$route  = is_scalar( $route ) ? trim( sanitize_text_field( (string) $route ) ) : '';
+		if ( '' === $route || ! in_array( $method, self::SCOPE_METHODS, true ) ) {
+			return null;
+		}
+		return array(
+			'method' => $method,
+			'route'  => '/' . ltrim( $route, '/' ),
+		);
+	}
+
+	/**
+	 * Split admin/CLI scope input into well-formed entries and the entries
+	 * to refuse (R20SEC-01), like validate_cidrs(). A mistyped method must
+	 * not be stored as '*', which would let a read-only route scope write
+	 * and delete too.
+	 *
+	 * @param array $scopes Entries shaped { method, route }; the route may
+	 *                      lack its leading '/'.
+	 * @return array{valid: array[], invalid: string[]} Invalid entries as METHOD:route.
+	 */
+	public static function validate_scopes( array $scopes ) {
+		$valid   = array();
+		$invalid = array();
+		foreach ( $scopes as $scope ) {
+			$method = is_array( $scope ) && isset( $scope['method'] ) ? $scope['method'] : '*';
+			$route  = is_array( $scope ) && isset( $scope['route'] ) ? $scope['route'] : '';
+			$entry  = self::scope_entry( $method, $route );
+			if ( null === $entry ) {
+				$invalid[] = ( is_scalar( $method ) ? sanitize_text_field( (string) $method ) : '?' ) . ':' . ( is_scalar( $route ) ? sanitize_text_field( (string) $route ) : '' );
+				continue;
+			}
+			$valid[] = $entry;
+		}
+		return array(
+			'valid'   => $valid,
+			'invalid' => $invalid,
+		);
 	}
 
 	/**

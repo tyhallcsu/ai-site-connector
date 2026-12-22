@@ -66,8 +66,14 @@ add_user_to_blog( $asc_sg_main, $asc_sg_user, 'subscriber' );
 add_user_to_blog( $asc_sg_sub, $asc_sg_user, 'subscriber' );
 
 $asc_sg_passwords = array();
-foreach ( array( 'unrestricted', 'expired', 'scoped', 'ip', 'site' ) as $asc_sg_kind ) {
-	$asc_sg_created = WP_Application_Passwords::create_new_application_password( $asc_sg_user, array( 'name' => 'ASC site guard ' . $asc_sg_kind ) );
+foreach ( array( 'unrestricted', 'expired', 'scoped', 'ip', 'site', 'ai' ) as $asc_sg_kind ) {
+	$asc_sg_args = array( 'name' => 'ASC site guard ' . $asc_sg_kind );
+	if ( 'ai' === $asc_sg_kind ) {
+		// An AI credential with no extras (R18QA-01): it signs in on the
+		// subsite but may not manage credentials there.
+		$asc_sg_args['app_id'] = 'ai-site-connector';
+	}
+	$asc_sg_created = WP_Application_Passwords::create_new_application_password( $asc_sg_user, $asc_sg_args );
 	$asc_sg_check( ! is_wp_error( $asc_sg_created ), 'fixture: ' . $asc_sg_kind . ' password minted' );
 	$asc_sg_passwords[ $asc_sg_kind ] = array(
 		'password' => (string) $asc_sg_created[0],
@@ -99,6 +105,8 @@ $asc_sg_check( ! file_exists( $asc_sg_file . '.tmp' ), 'no half-written guard le
 $asc_sg_json = wp_json_encode(
 	array(
 		'login'     => $asc_sg_login,
+		'user_id'   => $asc_sg_user,
+		'email'     => 'asc-ms-site-guard@example.invalid',
 		'sub_path'  => (string) $asc_sg_sites[1]->path,
 		'passwords' => $asc_sg_passwords,
 	)

@@ -23,6 +23,11 @@ class AI_Site_Connector_Admin_Wizard {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
 		}
 		check_admin_referer( 'ai_site_connector_create_user', AI_Site_Connector_Admin_Page::NONCE_FIELD );
+		// R18SEC-02: manage_options is not enough on multisite, where a
+		// site admin may be barred from adding network user accounts.
+		if ( ! current_user_can( 'create_users' ) ) {
+			wp_die( esc_html__( 'You are not allowed to create user accounts on this site.', 'ai-site-connector' ) );
+		}
 
 		$username = isset( $_POST['ai_username'] ) ? sanitize_user( wp_unslash( $_POST['ai_username'] ), true ) : '';
 		$email    = isset( $_POST['ai_email'] ) ? sanitize_email( wp_unslash( $_POST['ai_email'] ) ) : '';
@@ -68,6 +73,8 @@ class AI_Site_Connector_Admin_Wizard {
 			)
 		);
 		if ( is_wp_error( $result ) ) {
+			// R18UX-06: the error code lets the form tie the message to its field.
+			$input['error'] = sanitize_key( (string) $result->get_error_code() );
 			AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
 			AI_Site_Connector_Admin_Page::flash_public( $result->get_error_message(), 'error' );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
@@ -87,7 +94,11 @@ class AI_Site_Connector_Admin_Wizard {
 	 * Take the input a refused Create AI user submission left behind,
 	 * shaped for the form (R5UX-11).
 	 *
-	 * @return array{username: string, email: string, role: string, display: string}|null Null when there is none.
+	 * The error key holds the create_user() error code ('' when the
+	 * refusal came from the handler itself), so the form can mark the
+	 * field it belongs to (R18UX-06).
+	 *
+	 * @return array{username: string, email: string, role: string, display: string, error: string}|null Null when there is none.
 	 */
 	public static function take_wizard_input() {
 		$state = AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
@@ -95,7 +106,7 @@ class AI_Site_Connector_Admin_Wizard {
 			return null;
 		}
 		$out = array();
-		foreach ( array( 'username', 'email', 'role', 'display' ) as $field ) {
+		foreach ( array( 'username', 'email', 'role', 'display', 'error' ) as $field ) {
 			$out[ $field ] = isset( $state[ $field ] ) && is_scalar( $state[ $field ] ) ? (string) $state[ $field ] : '';
 		}
 		return $out;
@@ -139,7 +150,37 @@ class AI_Site_Connector_Admin_Wizard {
 		);
 	}
 
+	/**
+	 * Error text for the Email field after a refused submission (R18UX-06).
+	 *
+	 * The Username field gets its error inline through username_help(); an
+	 * email refusal used to be only a flash at the top of the page. The
+	 * text matches the create_user() message for the same code.
+	 *
+	 * @param string $error_code Error code kept from create_user().
+	 * @return string Error text, or '' when the error is not about the email.
+	 */
+	public static function email_error( $error_code ) {
+		switch ( (string) $error_code ) {
+			case 'invalid_email':
+				return __( 'A valid email address is required.', 'ai-site-connector' );
+			case 'email_exists':
+				return __( 'A user with that email address already exists.', 'ai-site-connector' );
+		}
+		return '';
+	}
+
 	public static function render_wizard() {
+		if ( ! current_user_can( 'create_users' ) ) {
+			// R18SEC-02: a multisite site admin may not add network users.
+			?>
+		<div class="asc-card">
+			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
+			<div class="notice notice-warning inline"><p><?php esc_html_e( 'Your account cannot create user accounts on this site. On a multisite network, ask a network administrator to create the AI user, or to let site administrators add new users in Network Settings. You can then generate an Application Password for that user on the Credentials tab.', 'ai-site-connector' ); ?></p></div>
+		</div>
+			<?php
+			return;
+		}
 		$roles         = AI_Site_Connector_User_Manager::allowed_roles();
 		$suggested     = AI_Site_Connector_User_Manager::suggest_username( 'ai-agent' );
 		$email_example = AI_Site_Connector_User_Manager::suggest_email( $suggested, (string) get_option( 'admin_email', '' ) );
@@ -148,6 +189,7 @@ class AI_Site_Connector_Admin_Wizard {
 		$username      = $kept && '' !== $kept['username'] ? $kept['username'] : $suggested;
 		$display       = $kept ? $kept['display'] : __( 'AI Agent', 'ai-site-connector' );
 		$username_help = self::username_help( $username, $suggested );
+		$email_error   = self::email_error( $kept ? $kept['error'] : '' );
 		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : AI_SITE_CONNECTOR_OPERATOR_ROLE;
 		// The Administrator confirmation row is rendered visible so it works
 		// without JavaScript; assets/admin.js hides it unless Administrator
@@ -167,9 +209,14 @@ class AI_Site_Connector_Admin_Wizard {
 						</td></tr>
 					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="email" id="ai_email" name="ai_email" value="<?php echo esc_attr( $kept ? $kept['email'] : '' ); ?>" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>" />
+							<input type="email" id="ai_email" name="ai_email" value="<?php echo esc_attr( $kept ? $kept['email'] : '' ); ?>" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>"<?php echo '' !== $email_error ? ' aria-invalid="true"' : ''; ?> />
 							<p class="description" id="ai_email_help">
-								<?php esc_html_e( 'Required: WordPress gives every user a unique email. It receives the expiry reminders for this user\'s Application Passwords and any password-reset email, so use an inbox you read.', 'ai-site-connector' ); ?>
+								<?php
+								if ( '' !== $email_error ) {
+									echo esc_html( $email_error ) . ' ';
+								}
+								esc_html_e( 'Required: WordPress gives every user a unique email. It receives the expiry reminders for this user\'s Application Passwords and any password-reset email, so use an inbox you read.', 'ai-site-connector' );
+								?>
 								<?php if ( '' !== $email_example ) : ?>
 									<?php
 									/* translators: %s: example email address. */

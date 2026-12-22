@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-22T00:11:01+00:00\n"
+"POT-Creation-Date: 2026-12-22T00:21:29+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1450,6 +1450,9 @@ msgstr ""
 msgid "Sets every tool switch back to the Default column and saves. Read-only mode and the core-routes switch are not changed."
 msgstr ""
 
+msgid "You are not allowed to create user accounts on this site."
+msgstr ""
+
 msgid "AI Agent"
 msgstr ""
 
@@ -1477,7 +1480,16 @@ msgstr ""
 msgid "Must be unique on this site."
 msgstr ""
 
+msgid "A valid email address is required."
+msgstr ""
+
+msgid "A user with that email address already exists."
+msgstr ""
+
 msgid "Create a dedicated AI user"
+msgstr ""
+
+msgid "Your account cannot create user accounts on this site. On a multisite network, ask a network administrator to create the AI user, or to let site administrators add new users in Network Settings. You can then generate an Application Password for that user on the Credentials tab."
 msgstr ""
 
 msgid "Application Passwords inherit the user's permissions. We recommend \"AI Site Operator\" for least privilege. Avoid Administrator unless absolutely required."
@@ -3081,15 +3093,9 @@ msgstr ""
 msgid "A valid username is required."
 msgstr ""
 
-msgid "A valid email address is required."
-msgstr ""
-
 #. translators: 1: requested username, 2: a free alternative.
 #, php-format
 msgid "A user named \"%1$s\" already exists. Choose another username (for example \"%2$s\"), or generate an Application Password for the existing user on the Credentials tab."
-msgstr ""
-
-msgid "A user with that email address already exists."
 msgstr ""
 
 msgid "Selected role is not permitted by AI Site Connector."

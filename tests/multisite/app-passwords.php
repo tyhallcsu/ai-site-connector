@@ -52,6 +52,19 @@ $asc_ms_req->set_body_params( array( 'user_id' => $asc_ms_super, 'uuid' => $asc_
 $asc_ms_res = rest_do_request( $asc_ms_req );
 $asc_ms_res = is_wp_error( $asc_ms_res ) ? $asc_ms_res : $asc_ms_res->as_error();
 $asc_ms_check( is_wp_error( $asc_ms_res ) && 'rest_forbidden_target_user' === $asc_ms_res->get_error_code(), 'REST rotate of the super admin password is refused' );
+
+// R18SEC-02: while the network does not let site admins add users, a site
+// admin lacks create_users, so the Setup Wizard offers no Create AI user form.
+$asc_ms_add_users = get_site_option( 'add_new_users' );
+update_site_option( 'add_new_users', 0 );
+$asc_ms_check( ! current_user_can( 'create_users' ), 'site admin lacks create_users while the network forbids adding users' );
+ob_start();
+AI_Site_Connector_Admin_Wizard::render_wizard();
+$asc_ms_wizard = (string) ob_get_clean();
+$asc_ms_check( false === strpos( $asc_ms_wizard, 'ai_site_connector_create_user' ), 'wizard hides the Create AI user form from the site admin' );
+update_site_option( 'add_new_users', 1 );
+$asc_ms_check( current_user_can( 'create_users' ), 'site admin has create_users once the network allows adding users' );
+update_site_option( 'add_new_users', $asc_ms_add_users );
 restore_current_blog();
 wp_set_current_user( $asc_ms_prev );
 

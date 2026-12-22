@@ -25,6 +25,24 @@ class AI_Site_Connector_User_Manager {
 	}
 
 	/**
+	 * Whether the current caller may create user accounts (R18SEC-02).
+	 *
+	 * WP-CLI runs as the shell owner, often with no current user, so it is
+	 * trusted as before. Every other caller needs create_users: on
+	 * multisite core maps it to do_not_allow for a site administrator
+	 * unless the network allows site admins to add new users, and a user
+	 * made here exists network-wide.
+	 *
+	 * @return bool
+	 */
+	public static function current_user_may_create() {
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			return true;
+		}
+		return current_user_can( 'create_users' );
+	}
+
+	/**
 	 * Create a dedicated AI/service user.
 	 *
 	 * @param array $args {
@@ -45,6 +63,10 @@ class AI_Site_Connector_User_Manager {
 				'display'  => __( 'AI Agent', 'ai-site-connector' ),
 			)
 		);
+
+		if ( ! self::current_user_may_create() ) {
+			return new WP_Error( 'forbidden_create_users', __( 'You are not allowed to create user accounts on this site.', 'ai-site-connector' ) );
+		}
 
 		$username = sanitize_user( $args['username'], true );
 		$email    = sanitize_email( $args['email'] );

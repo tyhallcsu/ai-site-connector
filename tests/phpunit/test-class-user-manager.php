@@ -43,6 +43,7 @@ class UserManagerTest extends TestCase {
 				},
 			)
 		);
+		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true )->byDefault();
 		WP_Mock::userFunction(
 			'wp_roles',
 			array(
@@ -229,5 +230,27 @@ class UserManagerTest extends TestCase {
 		$this->assertSame( 'owner+ai-agent@example.com', \AI_Site_Connector_User_Manager::suggest_email( 'ai-agent', 'owner+wp@example.com' ) );
 		$this->assertSame( '', \AI_Site_Connector_User_Manager::suggest_email( 'ai-agent', 'not-an-email' ) );
 		$this->assertSame( '', \AI_Site_Connector_User_Manager::suggest_email( 'ai-agent', '' ) );
+	}
+
+	/**
+	 * R18SEC-02: outside WP-CLI, create_user() needs create_users, which
+	 * core denies a multisite site admin unless the network allows it.
+	 */
+	public function test_create_user_without_create_users_is_refused_before_any_write(): void {
+		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( false );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+		$this->no_existing_users();
+
+		$this->assertFalse( \AI_Site_Connector_User_Manager::current_user_may_create() );
+		$this->assertSame(
+			'forbidden_create_users',
+			$this->code( \AI_Site_Connector_User_Manager::create_user( array( 'username' => 'ai-bot', 'email' => 'ai@example.com', 'role' => 'administrator' ) ) )
+		);
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_wp_cli_callers_are_trusted_without_a_current_user(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-user-manager.php' );
+		$this->assertStringContainsString( "if ( defined( 'WP_CLI' ) && WP_CLI ) {\n\t\t\treturn true;", $src );
 	}
 }

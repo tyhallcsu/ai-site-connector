@@ -319,16 +319,23 @@ class AI_Site_Connector_Export {
 		);
 		if ( '' !== (string) $args['since'] ) {
 			$since_ts = strtotime( (string) $args['since'] );
-			if ( false !== $since_ts ) {
-				// Local column: never-published drafts keep a zero
-				// post_modified_gmt, so the GMT column would drop them.
-				$query_args['date_query'] = array(
-					array(
-						'column' => 'post_modified',
-						'after'  => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $since_ts ) ),
-					),
+			if ( false === $since_ts ) {
+				// R18API-01: never drop the filter silently and echo it
+				// back as if it applied; match the content inventory.
+				return new WP_Error(
+					'rest_invalid_param',
+					__( 'since is not a valid date/time.', 'ai-site-connector' ),
+					array( 'status' => 400, 'param' => 'since' )
 				);
 			}
+			// Local column: never-published drafts keep a zero
+			// post_modified_gmt, so the GMT column would drop them.
+			$query_args['date_query'] = array(
+				array(
+					'column' => 'post_modified',
+					'after'  => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $since_ts ) ),
+				),
+			);
 		}
 		$posts   = get_posts( $query_args );
 		$items   = array();
@@ -370,7 +377,10 @@ class AI_Site_Connector_Export {
 	 */
 	public static function page_content( $post_id ) {
 		$post = get_post( (int) $post_id );
-		if ( ! $post ) {
+		// R18SEC-01: types outside the inventory allowlist (privacy
+		// requests, hidden plugin types, templates) answer exactly like
+		// an unknown id, so the reply never reveals that the post exists.
+		if ( ! $post || ! in_array( $post->post_type, AI_Site_Connector_Content_Inventory::allowed_post_types(), true ) ) {
 			return new WP_Error( 'rest_post_invalid_id', __( 'Post not found.', 'ai-site-connector' ), array( 'status' => 404 ) );
 		}
 		if ( ! current_user_can( 'edit_post', $post->ID ) ) {

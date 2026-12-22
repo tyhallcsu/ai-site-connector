@@ -65,11 +65,12 @@ function load({ byId = {}, lists = {}, windowExtra = {}, documentExtra = {} } = 
 
 /* ---------------------------------------------------------------- Try it */
 
-function tryItFixture({ method = 'GET', body = '', confirm = true, respond } = {}) {
+function tryItFixture({ method = 'GET', body = '', confirm = true, respond, withLive = true } = {}) {
 	const calls = { confirm: [], alert: [], fetch: [] };
 	const focused = [];
 	const bodyField = { value: body, ...attrs(), focus() { focused.push('body'); } };
 	const meta = { textContent: '' };
+	const live = { textContent: '' };
 	const out = { textContent: '' };
 	const wrap = { hidden: true, ...attrs(), focus() {} };
 	const row = {
@@ -95,7 +96,7 @@ function tryItFixture({ method = 'GET', body = '', confirm = true, respond } = {
 		return new Promise((resolve) => { pending = resolve; });
 	};
 	const env = load({
-		byId: { 'asc-try-body': bodyField, 'asc-try-it-meta': meta, 'asc-try-it-body': out, 'asc-try-it-result': wrap },
+		byId: { 'asc-try-body': bodyField, 'asc-try-it-meta': meta, 'asc-try-it-body': out, 'asc-try-it-result': wrap, ...(withLive ? { 'asc-try-it-status': live } : {}) },
 		lists: { '.asc-try-it': [btn] },
 		windowExtra: {
 			confirm(q) { calls.confirm.push(q); return confirm; },
@@ -103,7 +104,7 @@ function tryItFixture({ method = 'GET', body = '', confirm = true, respond } = {
 			fetch: fetchImpl,
 		},
 	});
-	return { ...env, btn, calls, focused, bodyField, meta, out, wrap, release: () => pending };
+	return { ...env, btn, calls, focused, bodyField, meta, out, wrap, live, release: () => pending };
 }
 
 function textResponse(status, text) {
@@ -208,6 +209,30 @@ test('a success shows the REST status and data', async () => {
 	await settle();
 	assert.match(f.meta.textContent, /HTTP 201$/);
 	assert.match(f.out.textContent, /"ok": true/);
+});
+
+test('R18UX-04: the first status goes to the permanent live region', () => {
+	const f = tryItFixture({ method: 'GET' });
+	f.fire('click', f.btn);
+	assert.equal(f.wrap.hidden, false);
+	assert.match(f.live.textContent, /running…$/, 'the running status is announced from the always-present region');
+	assert.equal(f.live.textContent, f.meta.textContent, 'visible and announced status match');
+});
+
+test('R18UX-04: the final status reaches the live region too', async () => {
+	const f = tryItFixture({ respond: () => textResponse(200, JSON.stringify({ success: true, data: { status: 200, data: {} } })) });
+	f.fire('click', f.btn);
+	await settle();
+	assert.match(f.live.textContent, /HTTP 200$/);
+	assert.equal(f.live.textContent, f.meta.textContent);
+});
+
+test('R18UX-04: a page without the live region still shows the status', async () => {
+	const f = tryItFixture({ withLive: false, respond: () => textResponse(200, JSON.stringify({ success: true, data: { status: 204, data: null } })) });
+	f.fire('click', f.btn);
+	await settle();
+	assert.match(f.meta.textContent, /HTTP 204$/);
+	assert.equal(f.live.textContent, '');
 });
 
 /* ------------------------------------------------------------------ Tabs */

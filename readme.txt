@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.31.0
+Stable tag: 0.32.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.32.0 =
+* Security: a route scope with a mistyped method (such as GTE:/wp/v2/posts) or an empty route is refused by the Credentials form and wp ai-connector generate-password --scopes, and is dropped (never widened to every method) when saved by code; an IP allowlist, site guard or WP_TRUSTED_PROXIES entry with a missing or non-numeric prefix (such as 203.0.113.9/) no longer matches every address.
+* Changed: content_published also records posts an AI credential schedules (and again when WP-Cron publishes them) or publishes privately; onboarding step 5 and the last request count only Application Password or OAuth Bearer sign-ins; Revoke, Reset, Prune and Rollback show a confirmation page when JavaScript is off.
+* Fixed: REST rotate-password answers client errors with 400, 403 or 404 instead of 500; the default App Password name gets a (2), (3) counter instead of being refused as a duplicate; per-tool usage counts every tools/call in an MCP batch.
+* New: OpenAPI documents 409 on POST /redirects, /redirects/delete and /credentials/rotate-password; the Export tab says when Download export is switched off. Full list in CHANGELOG.md.
+
 = 0.31.0 =
 * Security: WP-CLI --format=csv output (audit-log, media-audit, broken-links, recent-changes, terms, redirects and the other list commands) is RFC 4180-quoted and formula-neutralised: cells starting with = + - @ get a leading apostrophe.
 * Changed: rotating an expired Application Password is refused with password_expired instead of minting a password that is already expired; with AI_SITE_CONNECTOR_MCP_DISABLE, discovery and GET /tools stop advertising MCP; OpenAPI documents 409, 413 and 422 (SPEC_REVISION 7).
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: WP-CLI boolean flags such as --restore=false, --discard-all=false and --dry-run=false now mean off; rotating a password twice in one day no longer fails on WordPress 5.7-6.7.
 * Changed: a refused webhook save keeps the form input; Rotate is disabled on plain HTTP; each admin tab has its own title; the one-time pack link shows a friendly expired page. Full list in CHANGELOG.md.
 
-= 0.27.0 =
-* Security: AI credentials and Application Passwords with an expiry, scopes or IP/site allowlist can no longer set a login password, email or roles, or create a user, through core's /wp/v2/users routes (403, audited); the audit webhook forwards these refusals by default.
-* Changed: MCP wp_update_post takes a date and refuses status future without one at least 2 minutes ahead; media tools that overwrite data advertise destructiveHint; a non-string JSON-RPC method gets -32600.
-* Fixed: WP-CLI write commands treat --apply=false, no, 0 and off as a dry run instead of applying the change.
-* Changed: Credentials disables Generate on plain HTTP and says why; partial media-manifest downloads show a warning; the Wizard no longer calls a taken username free; Try it controls wait for JavaScript. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.32.0 =
+Route scopes with a mistyped method are refused and CIDRs with a missing or non-numeric prefix never match, where both used to match everything. content_published now also fires for AI-scheduled and AI private posts. Onboarding step 5 and the last request ignore the admin's own Try it, cookie and WP-CLI calls. Destructive admin actions confirm even without JavaScript.
 = 0.31.0 =
 WP-CLI --format=csv output is now fully quoted and cells starting with = + - @ get a leading apostrophe; update scripts that parse it. Rotating an expired Application Password is refused (password_expired). With AI_SITE_CONNECTOR_MCP_DISABLE, discovery and GET /tools no longer advertise MCP.
 = 0.30.0 =

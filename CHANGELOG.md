@@ -6,6 +6,105 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-22
+
+Minor: the round 20 release after v0.31.0 (#401–#406). A route scope
+with a mistyped method or an empty route is refused instead of being
+widened to every method, and an IP allowlist, site guard or
+`WP_TRUSTED_PROXIES` entry with a missing or non-numeric prefix no
+longer matches every address. `content_published` now also records
+posts an AI credential schedules or publishes privately. Onboarding
+step 5 and the last request count only Application Password or OAuth
+Bearer sign-ins. REST rotate-password answers client errors with 4xx,
+the default App Password name gets a counter instead of colliding, and
+Revoke, Reset, Prune and Rollback confirm even with JavaScript off.
+Per-tool usage counts every call in an MCP batch, and OpenAPI documents
+more 409s. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Route scopes: an entry with an unknown method (`GTE`, `READ`,
+  `GET,POST`, empty) or an empty route is refused by the Credentials
+  form (`invalid_scopes`, marked on the scopes field) and by `wp
+  ai-connector generate-password --scopes`, which then mints nothing.
+  Code that saves scopes directly has bad entries dropped; a list with
+  no valid entry is stored as a deny-all marker (`{method: NONE, route:
+  /}`) instead of `[]`, which meant "no restriction". `GET:/` is still
+  accepted. Passwords saved before this release with a mistyped method
+  were already stored as `*` and are not repaired: review and re-save
+  their scopes (#403).
+- IP allowlists, the site guard and `WP_TRUSTED_PROXIES`: an entry whose
+  prefix is missing or not 1 to 3 digits (`203.0.113.9/`, `1.2.3.4/x`,
+  `1.2.3.4/ 0`, `1.2.3.4/+0`, `/`) never matches. Such an entry used to
+  be read as `/0` and match every address; an allowlist with only
+  malformed entries now denies every IP (#403).
+- Audit and webhooks: `content_published` is also written when an AI
+  request schedules a post (`post_status: future`, `scheduled_for`),
+  again when WP-Cron publishes it (`scheduled_by_ai: true`), and when an
+  AI request publishes a post as private. Hiding a public post (publish
+  to private) is not recorded. Webhook receivers that treat every
+  `content_published` as a live public post must check `post.status`.
+  No new event type is added (#404).
+- Onboarding step 5 and the Connection tab's last request are stamped
+  only for requests that signed in with an Application Password or an
+  OAuth Bearer token. The admin's API Explorer Try it, cookie REST calls
+  from wp-admin and `wp ai-connector … --user=` no longer complete step
+  5 or refresh the last request (#405).
+- `POST /credentials/rotate-password` returns 400 (`invalid_input`,
+  `invalid_name`), 403 (`https_required`, `app_passwords_unavailable`)
+  or 404 (`invalid_user`, `password_not_found`) instead of 500 (#401).
+- Revoke, Reset to defaults, Prune now and Rollback now show a
+  server-side "Confirm …" page when JavaScript is off instead of running
+  at once. With JavaScript on, the browser dialog stays the only prompt.
+  Scripts that POST these admin-post forms directly must add
+  `ai_site_connector_confirmed=1` (#406).
+- Usage: buffer rows carry a `tools` map instead of a single `tool` key,
+  and tools/call messages rejected by the protocol-version check are no
+  longer counted (#404).
+- The Export tab disables Download export while the Export manifest
+  switch or the kill switch is off (#405).
+
+### Added
+
+- R20UX-02: `AI_Site_Connector_Application_Passwords::suggested_name( $user_id )`, `unique_name()` and `default_name_for()` (#401).
+- R20QA-03: help paragraphs `ai_user_id_help` and `ai_app_name_help` on the Generate form, linked with `aria-describedby` (#401).
+- R20QA-01: `ERROR_STATUS` map for the rotate-password refusals (#401).
+- R20SEC-01: `AI_Site_Connector_App_Password_Meta::validate_scopes()` and the `DENY_ALL_SCOPE` marker; `invalid_scopes` error (#403).
+- R20API-01: `AI_Site_Connector_MCP_Server::take_tool_calls( $request )` (#404).
+- R20SEC-03: `_ai_site_connector_ai_scheduled` post meta, removed on uninstall (#404).
+- R20UX-05: `AI_Site_Connector_Admin_Confirm::require_confirmation()` and the no-JS confirmation page (#406).
+
+### Changed
+
+- R20SEC-03: `content_published` also records AI-scheduled posts (when scheduled and when WP-Cron publishes them) and AI private publishes; docs/WEBHOOKS.md is updated (#404).
+- R20UX-01: Onboarding step 5 and the last request count only Application Password or OAuth Bearer sign-ins, with WordPress 5.6 detected through `wp_rest_application_password_status` (#405).
+- R20QA-02: OpenAPI documents 409 on `POST /redirects`, `POST /redirects/delete` and `POST /credentials/rotate-password`; the shared Conflict description names `asc_redirect_exists` and `password_expired` (#401).
+- R20UX-02: The Credentials form suggests a unique default name for the preselected user (only when the admin may manage that user); a submitted default name moves to a free counter, a typed name is never changed (#401).
+- R20-01: Rotate is disabled, with a note naming the blocking plugin when known, for a user whose Application Passwords are off; Revoke still works (#401).
+- R20UX-04: The Export tab explains that Download export follows the Export manifest and kill switches, links to Permissions, disables the button while blocked and flashes admin wording if a refused POST still arrives (#405).
+- R20UX-03: Connection tab "Check for an AI credential" links name their tool in `aria-label` (#405).
+- R20UX-06: The Docs quick start intro says which steps happen in the plugin and which in the AI client (#405).
+- R20UX-05: Revoke, Reset, Prune and Rollback confirm server-side when JavaScript is off; `assets/admin.js` adds the confirmed flag after the dialog (#406).
+- Internal: integration tests for rotate-password statuses, OpenAPI 409s, batched usage, AI-scheduled audits, the last-request gate and the no-JS reset; a coverage floor for the new confirm class; admin snapshots and the POT are updated (#401, #403–#406).
+
+### Fixed
+
+- R20UX-02: A second Generate on the same day was refused as a duplicate name; core's duplicate-name refusal now marks the name field (#401).
+- R20QA-03: A refused Generate refilled an emptied name with the suggestion, and name and user refusals were not marked on their fields (#401).
+- R20QA-01: REST rotate-password answered client errors with 500 (#401).
+- R20-01: Rotate was offered for users whose Application Passwords were turned off by a per-user filter or a security plugin (#401).
+- R20API-01: Per-tool usage counted only one tools/call per MCP JSON-RPC batch (#404).
+- R20API-02: The usage tracker rebuilt the MCP tool catalog after each tools/call over an Application Password (#404).
+- R20UX-01: The admin's own Try it, wp-admin and WP-CLI calls completed onboarding step 5 (#405).
+
+### Security
+
+- R20SEC-01: A route scope with a mistyped method was stored as `*` and allowed every method; one with an empty route was kept. Both are now refused or dropped, and a list with no valid entry denies every route instead of allowing all (#403).
+- R20SEC-02: An IP allowlist, site guard or `WP_TRUSTED_PROXIES` entry with a missing or non-numeric prefix was cast to `/0` and matched every address (#403).
+- R20SEC-03: AI-scheduled and AI private publications were missing from the audit log and webhooks (#404).
+- R20UX-05: Destructive admin actions ran without confirmation when JavaScript was blocked (#406).
+
 ## [0.31.0] - 2026-12-21
 
 Minor: the round 19 release after v0.30.0 (#393–#397). WP-CLI

@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 6;
+	const SPEC_REVISION   = 7;
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -329,8 +329,32 @@ class AI_Site_Connector_OpenAPI {
 		'401' => 'Unauthorized',
 		'403' => 'Forbidden',
 		'404' => 'NotFound',
+		'409' => 'Conflict',
+		'413' => 'PayloadTooLarge',
+		'422' => 'UnprocessableEntity',
 		'429' => 'TooManyRequests',
 		'503' => 'Unavailable',
+	);
+
+	/** Status codes every operation documents. */
+	const COMMON_ERROR_CODES = array( '400', '401', '403', '404', '429', '503' );
+
+	/**
+	 * Extra error statuses only some writes return (R19API-02), keyed by
+	 * "METHOD /path": 409 for optimistic-concurrency / plan / state
+	 * conflicts and an idempotency_key still in flight, 413 for a body or
+	 * download over the size limit, 422 for an idempotency_key reused with
+	 * different arguments.
+	 */
+	const EXTRA_ERROR_CODES = array(
+		'POST /content/update'         => array( '409' ),
+		'POST /content/rollback'       => array( '409' ),
+		'POST /content/trash'          => array( '409' ),
+		'POST /content/search-replace' => array( '409' ),
+		'POST /content/batch-update'   => array( '409' ),
+		'POST /content/block-edit'     => array( '409' ),
+		'POST /media/sideload'         => array( '409', '413', '422' ),
+		'POST /media/upload'           => array( '409', '413', '422' ),
 	);
 
 	private static function error_responses() {
@@ -339,6 +363,9 @@ class AI_Site_Connector_OpenAPI {
 			'Unauthorized'    => 'Authentication required: HTTP Basic Auth with an Application Password.',
 			'Forbidden'       => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
 			'NotFound'        => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
+			'Conflict'        => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
+			'PayloadTooLarge' => 'The upload or download is larger than the site allows; data.max_bytes gives the limit.',
+			'UnprocessableEntity' => 'The idempotency_key was already used with different arguments (asc_idempotency_key_reused); use a new key for a new request.',
 			'TooManyRequests' => 'Rate limited by the host, a security plugin or a proxy in front of WordPress; retry later.',
 			'Unavailable'     => 'The connector is disabled on this site by an administrator (ai_site_connector_disabled), or the site is in maintenance.',
 		);
@@ -417,7 +444,7 @@ class AI_Site_Connector_OpenAPI {
 				if ( null !== $request_body ) {
 					$op['requestBody'] = $request_body;
 				}
-				$op['responses'] = self::responses( $tool );
+				$op['responses'] = self::responses( $tool, $method, $path );
 				if ( '/mcp' === $path && 'post' === $method ) {
 					$op = self::describe_mcp( $op );
 				} elseif ( '/mcp' === $path ) {
@@ -641,14 +668,20 @@ class AI_Site_Connector_OpenAPI {
 	 * 200 with the tool's output schema when known, plus the error answers
 	 * every route can give.
 	 */
-	private static function responses( $tool ) {
+	private static function responses( $tool, $method = '', $path = '' ) {
 		$schema = $tool && ! empty( $tool['output_schema'] ) ? self::to_openapi_schema( $tool['output_schema'] ) : array();
 		$ok     = array( 'description' => 'OK' );
 		if ( $schema ) {
 			$ok['content'] = array( 'application/json' => array( 'schema' => $schema ) );
 		}
 		$out = array( '200' => $ok );
-		foreach ( array( '400', '401', '403', '404', '429', '503' ) as $code ) {
+		$key   = strtoupper( (string) $method ) . ' ' . $path;
+		$codes = self::COMMON_ERROR_CODES;
+		if ( isset( self::EXTRA_ERROR_CODES[ $key ] ) ) {
+			$codes = array_merge( $codes, self::EXTRA_ERROR_CODES[ $key ] );
+		}
+		sort( $codes );
+		foreach ( $codes as $code ) {
 			$out[ $code ] = array( '$ref' => '#/components/responses/' . self::ERROR_RESPONSES[ $code ] );
 		}
 		return $out;

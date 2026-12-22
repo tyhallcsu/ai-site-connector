@@ -156,8 +156,12 @@ class AI_Site_Connector_CLI {
 		$scopes = array();
 		if ( ! empty( $assoc['scopes'] ) ) {
 			$scopes = AI_Site_Connector_Admin_Page::parse_scopes_input( explode( ',', (string) $assoc['scopes'] ) );
-			if ( is_wp_error( $scopes ) ) {
+			if ( is_wp_error( $scopes ) && 'asc_unknown_scope_preset' === $scopes->get_error_code() ) {
 				WP_CLI::error( sprintf( '--scopes: unknown scope preset. Known presets: %s. No Application Password was created.', implode( ', ', AI_Site_Connector_Admin_Page::multi_scope_preset_ids() ) ) );
+			}
+			if ( is_wp_error( $scopes ) ) {
+				// R20SEC-01: a mistyped method or an empty route.
+				WP_CLI::error( '--scopes: ' . $scopes->get_error_message() );
 			}
 		}
 		$ip_allowlist = array();

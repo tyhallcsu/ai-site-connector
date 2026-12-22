@@ -105,6 +105,9 @@ class SiteGuardLimitsTest extends TestCase {
 			'v4 ip, mapped cidr'   => array( '192.0.2.5', array( '::ffff:192.0.2.0/120' ) ),
 			'family mismatch'      => array( '192.0.2.5', array( '2001:db8::/32' ) ),
 			'bad mask'             => array( '192.0.2.5', array( '192.0.2.0/40' ) ),
+			'empty prefix'         => array( '192.0.2.5', array( '203.0.113.9/' ) ),
+			'letter prefix'        => array( '192.0.2.5', array( '203.0.113.9/x' ) ),
+			'v6 empty prefix'      => array( '2001:db9::1', array( '2001:db8::/' ) ),
 			'invalid ip'           => array( 'not-an-ip', array( '192.0.2.0/24' ) ),
 			'empty list'           => array( '192.0.2.5', array() ),
 		);

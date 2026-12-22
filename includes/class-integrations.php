@@ -65,7 +65,8 @@ class AI_Site_Connector_Integrations {
 			return self::error( 'asc_acf_inactive', 'Advanced Custom Fields is not active on this site.', 404 );
 		}
 		$post = get_post( (int) $post_id );
-		if ( ! $post ) {
+		// R18SEC-01: same allowlist and same reply as an unknown id.
+		if ( ! $post || ! in_array( $post->post_type, AI_Site_Connector_Content_Inventory::allowed_post_types(), true ) ) {
 			return self::error( 'rest_post_invalid_id', 'Post not found.', 404 );
 		}
 		if ( ! current_user_can( 'edit_post', $post->ID ) ) {

@@ -153,7 +153,7 @@ Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connecto
 
 == Upgrade Notice ==
 = 0.32.0 =
-Route scopes with a mistyped method are refused and CIDRs with a missing or non-numeric prefix never match, where both used to match everything. content_published now also fires for AI-scheduled and AI private posts. Onboarding step 5 and the last request ignore the admin's own Try it, cookie and WP-CLI calls. Destructive admin actions confirm even without JavaScript.
+Mistyped scope methods are refused and CIDRs with a bad prefix no longer match everything. Revoke, Reset, Prune and Rollback now ask for confirmation even without JavaScript; scripts that post these forms must send ai_site_connector_confirmed=1. See CHANGELOG.md.
 = 0.31.0 =
 WP-CLI --format=csv output is now fully quoted and cells starting with = + - @ get a leading apostrophe; update scripts that parse it. Rotating an expired Application Password is refused (password_expired). With AI_SITE_CONNECTOR_MCP_DISABLE, discovery and GET /tools no longer advertise MCP.
 = 0.30.0 =

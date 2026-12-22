@@ -64,6 +64,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 			self::refuse( $authorized, $input );
 		}
 
+		// R20UX-02: the untouched default name gets a counter when the
+		// chosen user already has a password by that name.
+		if ( AI_Site_Connector_Application_Passwords::suggested_name() === $app_name ) {
+			$app_name = AI_Site_Connector_Application_Passwords::suggested_name( $user_id );
+		}
+
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user_id, $app_name );
 		if ( is_wp_error( $res ) ) {
 			self::refuse( $res, $input );
@@ -115,6 +121,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 
 	/** Id prefix of the note beside an expired password's disabled Rotate button (R19UX-01). */
 	const ROTATE_EXPIRED_NOTE_PREFIX = 'asc-rotate-expired-';
+
+	/** Id prefix of the note above a user whose passwords cannot be rotated (R20-01). */
+	const ROTATE_USER_BLOCKED_NOTE_PREFIX = 'asc-rotate-user-blocked-';
 
 	/** GET parameter of the "Find another user" search (R17UX-01). */
 	const USER_SEARCH_PARAM = 'ai_user_search';
@@ -184,10 +193,17 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * Generate form field a refusal belongs to (R19UX-02).
 	 *
 	 * @param string $error_code Error code kept from the refused submission.
-	 * @return string expires_at, ip_allowlist, site_allowlist, scopes, or '' when the error is not about one field.
+	 * @return string user_id, app_name, expires_at, ip_allowlist, site_allowlist, scopes, or '' when the error is not about one field.
 	 */
 	public static function generate_error_field( $error_code ) {
 		switch ( (string) $error_code ) {
+			// R20QA-03, R20UX-02: user and name refusals, core's duplicate name included.
+			case 'rest_forbidden_target_user':
+			case 'invalid_user':
+				return 'user_id';
+			case 'invalid_name':
+			case 'application_password_duplicate_name':
+				return 'app_name';
 			case 'invalid_expires':
 				return 'expires_at';
 			case 'invalid_ip_allowlist':
@@ -956,15 +972,22 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * password would be rotated into an already-expired one, because
 	 * rotation keeps the expiry (R19UX-01).
 	 *
-	 * @param bool   $https_blocked Plain HTTP blocks minting.
-	 * @param bool   $expired       The password's expiry has passed.
-	 * @param string $expired_note  Id of the row's expired note.
+	 * Application Passwords turned off for the row's user only also
+	 * block minting (R20-01).
+	 *
+	 * @param bool   $https_blocked     Plain HTTP blocks minting.
+	 * @param bool   $expired           The password's expiry has passed.
+	 * @param string $expired_note      Id of the row's expired note.
+	 * @param string $user_blocked_note Id of the note saying Application Passwords are off for this user; '' when they are not.
 	 * @return array{disabled: bool, describedby: string}
 	 */
-	public static function rotate_button_state( $https_blocked, $expired, $expired_note ) {
+	public static function rotate_button_state( $https_blocked, $expired, $expired_note, $user_blocked_note = '' ) {
 		$ids = array();
 		if ( $https_blocked ) {
 			$ids[] = self::ROTATE_BLOCKED_NOTE_ID;
+		}
+		if ( '' !== (string) $user_blocked_note ) {
+			$ids[] = (string) $user_blocked_note;
 		}
 		if ( $expired ) {
 			$ids[] = (string) $expired_note;
@@ -999,6 +1022,42 @@ class AI_Site_Connector_Admin_App_Passwords {
 		<?php
 	}
 
+	/**
+	 * Id of the note for a user whose Application Passwords are turned off
+	 * by wp_is_application_passwords_available_for_user (a filter or a
+	 * security plugin), or '' when that user may have them (R20-01).
+	 * Their passwords are still listed and can be revoked, but rotation
+	 * mints a new one, which core refuses.
+	 *
+	 * @param WP_User $user Listed user.
+	 * @return string
+	 */
+	public static function rotate_user_blocked_note_id( $user ) {
+		if ( ! function_exists( 'wp_is_application_passwords_available_for_user' ) || wp_is_application_passwords_available_for_user( $user ) ) {
+			return '';
+		}
+		return self::ROTATE_USER_BLOCKED_NOTE_PREFIX . (int) $user->ID;
+	}
+
+	/**
+	 * Note above the passwords of a user whose Application Passwords are
+	 * turned off (R20-01), naming the blocking plugin when it is known.
+	 *
+	 * @param string  $id   Note id, referenced by the Rotate buttons' aria-describedby.
+	 * @param WP_User $user Listed user.
+	 */
+	public static function render_rotate_user_blocked_note( $id, $user ) {
+		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker( $user );
+		?>
+		<p class="description asc-rotate-user-blocked" id="<?php echo esc_attr( $id ); ?>">
+			<?php esc_html_e( 'Rotate is unavailable for this user: Application Passwords are turned off for this account (by a filter or a security plugin), so a new one cannot be generated. Revoke still works.', 'ai-site-connector' ); ?>
+			<?php if ( $blocker ) : ?>
+				<?php echo esc_html( $blocker['message'] . ' ' . $blocker['fix'] ); ?>
+			<?php endif; ?>
+		</p>
+		<?php
+	}
+
 	public static function render_credentials() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only preselection and search.
 		// Set by the Setup Wizard after it creates a user (UX-16).
@@ -1017,13 +1076,17 @@ class AI_Site_Connector_Admin_App_Passwords {
 		// adds any other user of this site.
 		$managed_ids = array_values( array_unique( array_merge( AI_Site_Connector_Onboarding::ai_user_ids(), AI_Site_Connector_User_Manager::credential_holder_ids() ) ) );
 		$users       = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search );
-		$app_name_value = $kept && '' !== $kept['app_name'] ? $kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name();
+		// R20QA-03: a refused submission keeps the name as typed, even when
+		// empty. R20UX-02: the suggestion is unique for the preselected user.
+		$app_name_value = $kept ? $kept['app_name'] : AI_Site_Connector_Application_Passwords::suggested_name( $preselect );
 		$kept_scopes    = $kept ? $kept['scopes'] : array();
 		// R19UX-02: the field a refused submission was rejected for.
 		$expires_error = self::generate_field_error( $kept, 'expires_at' );
 		$ip_error      = self::generate_field_error( $kept, 'ip_allowlist' );
 		$sites_error   = self::generate_field_error( $kept, 'site_allowlist' );
 		$scopes_error  = self::generate_field_error( $kept, 'scopes' );
+		$user_error    = self::generate_field_error( $kept, 'user_id' );
+		$name_error    = self::generate_field_error( $kept, 'app_name' );
 		?>
 		<?php self::render_stale_mcp_preset_notice(); ?>
 		<div class="asc-card">
@@ -1044,15 +1107,19 @@ class AI_Site_Connector_Admin_App_Passwords {
 				<table class="form-table">
 					<tr><th><label for="ai_user_id"><?php esc_html_e( 'User', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<select id="ai_user_id" name="ai_user_id" required>
+							<select id="ai_user_id" name="ai_user_id" required aria-describedby="ai_user_id_help"<?php echo '' !== $user_error ? ' aria-invalid="true"' : ''; ?>>
 								<option value=""><?php esc_html_e( '— Select a user —', 'ai-site-connector' ); ?></option>
 								<?php foreach ( $users as $u ) : ?>
 									<option value="<?php echo esc_attr( $u->ID ); ?>" <?php selected( $preselect, (int) $u->ID ); ?>><?php echo esc_html( sprintf( '%s (id=%d, %s)', $u->user_login, $u->ID, $u->user_email ) ); ?></option>
 								<?php endforeach; ?>
 							</select>
+							<p class="description" id="ai_user_id_help"><?php self::render_field_error( $user_error ); ?><?php esc_html_e( 'The WordPress user the AI tool signs in as. It can do only what this user can do.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><label for="ai_app_name"><?php esc_html_e( 'App Password name', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="ai_app_name" name="ai_app_name" value="<?php echo esc_attr( $app_name_value ); ?>" class="regular-text" required /></td></tr>
+						<td>
+							<input type="text" id="ai_app_name" name="ai_app_name" value="<?php echo esc_attr( $app_name_value ); ?>" class="regular-text" required aria-describedby="ai_app_name_help"<?php echo '' !== $name_error ? ' aria-invalid="true"' : ''; ?> />
+							<p class="description" id="ai_app_name_help"><?php self::render_field_error( $name_error ); ?><?php esc_html_e( 'Tells this password apart from the user\'s other Application Passwords. Each name must be unique for the user.', 'ai-site-connector' ); ?></p>
+						</td></tr>
 					<tr><th><label for="ai_expires_at"><?php esc_html_e( 'Expires (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<input type="datetime-local" id="ai_expires_at" name="ai_expires_at" value="<?php echo esc_attr( $kept ? $kept['expires_at'] : '' ); ?>" aria-describedby="ai_expires_at_help ai_expires_at_tz"<?php echo '' !== $expires_error ? ' aria-invalid="true"' : ''; ?> />
@@ -1135,8 +1202,15 @@ class AI_Site_Connector_Admin_App_Passwords {
 					self::render_rotate_blocked_note();
 				}
 				$any = true;
+				// R20-01: Application Passwords may be off for this user alone.
+				$user_blocked_note = self::rotate_user_blocked_note_id( $u );
 				?>
 				<h3><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
+				<?php
+				if ( '' !== $user_blocked_note ) {
+					self::render_rotate_user_blocked_note( $user_blocked_note, $u );
+				}
+				?>
 				<table class="widefat striped">
 					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><?php if ( $network ) : ?><th><?php esc_html_e( 'Sites', 'ai-site-connector' ); ?></th><?php endif; ?><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
 					<tbody>
@@ -1148,7 +1222,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 						<?php $actions = self::credential_action_text( isset( $p['name'] ) ? (string) $p['name'] : '', (string) $u->user_login, isset( $p['uuid'] ) ? (string) $p['uuid'] : '' ); ?>
 						<?php
 						$expired_note = self::ROTATE_EXPIRED_NOTE_PREFIX . ( ++$row );
-						$rotate_state = self::rotate_button_state( $https_blocked, 'expired' === $limits['expiry_state'], $expired_note );
+						$rotate_state = self::rotate_button_state( $https_blocked, 'expired' === $limits['expiry_state'], $expired_note, $user_blocked_note );
 						?>
 						<tr>
 							<td><?php echo esc_html( isset( $p['name'] ) ? $p['name'] : '' ); ?></td>

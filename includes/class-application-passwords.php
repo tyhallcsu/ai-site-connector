@@ -111,18 +111,18 @@ class AI_Site_Connector_Application_Passwords {
 			return self::unavailable_error();
 		}
 		if ( ! AI_Site_Connector_Plugin::require_https() ) {
-			return new WP_Error( 'https_required', __( 'Refusing to create an Application Password over plain HTTP. Enable HTTPS or define AI_SITE_CONNECTOR_ALLOW_HTTP for local dev only.', 'ai-site-connector' ) );
+			return self::error( 'https_required', __( 'Refusing to create an Application Password over plain HTTP. Enable HTTPS or define AI_SITE_CONNECTOR_ALLOW_HTTP for local dev only.', 'ai-site-connector' ) );
 		}
 		$user = get_userdata( (int) $user_id );
 		if ( ! $user ) {
-			return new WP_Error( 'invalid_user', __( 'User not found.', 'ai-site-connector' ) );
+			return self::error( 'invalid_user', __( 'User not found.', 'ai-site-connector' ) );
 		}
 		if ( function_exists( 'wp_is_application_passwords_available_for_user' ) && ! wp_is_application_passwords_available_for_user( $user ) ) {
 			return self::unavailable_error( $user );
 		}
 		$app_name = sanitize_text_field( $app_name );
 		if ( empty( $app_name ) ) {
-			return new WP_Error( 'invalid_name', __( 'Application Password name is required.', 'ai-site-connector' ) );
+			return self::error( 'invalid_name', __( 'Application Password name is required.', 'ai-site-connector' ) );
 		}
 
 		$created = WP_Application_Passwords::create_new_application_password(
@@ -213,7 +213,7 @@ class AI_Site_Connector_Application_Passwords {
 		$user_id = (int) $user_id;
 		$uuid    = sanitize_text_field( $uuid );
 		if ( ! $user_id || '' === $uuid ) {
-			return new WP_Error( 'invalid_input', __( 'Both user ID and UUID are required.', 'ai-site-connector' ) );
+			return self::error( 'invalid_input', __( 'Both user ID and UUID are required.', 'ai-site-connector' ) );
 		}
 
 		// Find the existing password's record so we can copy its name + app_id.
@@ -228,7 +228,7 @@ class AI_Site_Connector_Application_Passwords {
 			}
 		}
 		if ( null === $existing ) {
-			return new WP_Error( 'password_not_found', __( 'The Application Password to rotate does not exist.', 'ai-site-connector' ) );
+			return self::error( 'password_not_found', __( 'The Application Password to rotate does not exist.', 'ai-site-connector' ) );
 		}
 
 		// R19UX-01: rotation copies the extras, expiry included, so an
@@ -368,10 +368,55 @@ class AI_Site_Connector_Application_Passwords {
 		return $candidate;
 	}
 
-	public static function suggested_name() {
+	/**
+	 * Default name for a new Application Password. With a user, the name is
+	 * made unique among that user's passwords with a " (2)", " (3)" ...
+	 * counter (R20UX-02): WordPress 5.7 to 6.7 refuse a duplicate name, and
+	 * on later versions identical names make the Rotate and Revoke prompts
+	 * impossible to tell apart.
+	 *
+	 * @param int $user_id Optional target user; 0 for the plain suggestion.
+	 * @return string
+	 */
+	public static function suggested_name( $user_id = 0 ) {
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		$host = $host ? $host : 'site';
-		return sprintf( 'Claude AI Connector - %s - %s', $host, gmdate( 'Y-m-d' ) );
+		$name = sprintf( 'Claude AI Connector - %s - %s', $host, gmdate( 'Y-m-d' ) );
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || ! AI_Site_Connector_Plugin::app_passwords_available() ) {
+			return $name;
+		}
+		return self::unique_name( WP_Application_Passwords::get_user_application_passwords( $user_id ), $name );
+	}
+
+	/**
+	 * $name, or $name with the lowest " (N)" counter (N >= 2) that no
+	 * password in $items uses. Names compare case-insensitively, as core's
+	 * duplicate check does.
+	 *
+	 * @param array|mixed $items Current Application Passwords of the user.
+	 * @param string      $name  Wanted name.
+	 * @return string
+	 */
+	public static function unique_name( $items, $name ) {
+		$taken = array();
+		if ( is_array( $items ) ) {
+			foreach ( $items as $item ) {
+				if ( is_array( $item ) && isset( $item['name'] ) ) {
+					$taken[ strtolower( (string) $item['name'] ) ] = true;
+				}
+			}
+		}
+		if ( ! isset( $taken[ strtolower( $name ) ] ) ) {
+			return $name;
+		}
+		for ( $n = 2; $n < 1000; $n++ ) {
+			$try = $name . ' (' . $n . ')';
+			if ( ! isset( $taken[ strtolower( $try ) ] ) ) {
+				return $try;
+			}
+		}
+		return $name;
 	}
 
 	/**
@@ -426,8 +471,36 @@ class AI_Site_Connector_Application_Passwords {
 	private static function unavailable_error( $user = null ) {
 		$blocker = AI_Site_Connector_Plugin::app_passwords_blocker( $user );
 		if ( $blocker ) {
-			return new WP_Error( 'app_passwords_unavailable', $blocker['message'] . ' ' . $blocker['fix'], array( 'blocked_by' => $blocker['source'] ) );
+			return self::error( 'app_passwords_unavailable', $blocker['message'] . ' ' . $blocker['fix'], array( 'blocked_by' => $blocker['source'] ) );
 		}
-		return new WP_Error( 'app_passwords_unavailable', $user ? __( 'Application Passwords are not available for this user.', 'ai-site-connector' ) : __( 'Application Passwords are not available on this site.', 'ai-site-connector' ) );
+		return self::error( 'app_passwords_unavailable', $user ? __( 'Application Passwords are not available for this user.', 'ai-site-connector' ) : __( 'Application Passwords are not available on this site.', 'ai-site-connector' ) );
+	}
+
+	/**
+	 * HTTP status of each refusal this class returns (R20QA-01). Without
+	 * one, REST answers a client error such as an unknown UUID with 500.
+	 */
+	const ERROR_STATUS = array(
+		'invalid_input'             => 400,
+		'invalid_name'              => 400,
+		'https_required'            => 403,
+		'app_passwords_unavailable' => 403,
+		'invalid_user'              => 404,
+		'password_not_found'        => 404,
+	);
+
+	/**
+	 * WP_Error with its ERROR_STATUS status in the data.
+	 *
+	 * @param string $code    Error code, a key of ERROR_STATUS.
+	 * @param string $message Error message.
+	 * @param array  $data    Extra error data.
+	 * @return WP_Error
+	 */
+	private static function error( $code, $message, array $data = array() ) {
+		if ( isset( self::ERROR_STATUS[ $code ] ) ) {
+			$data['status'] = self::ERROR_STATUS[ $code ];
+		}
+		return new WP_Error( $code, $message, $data );
 	}
 }

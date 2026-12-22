@@ -1,0 +1,213 @@
+<?php
+/**
+ * R19UX-04: Setup Wizard refusals stay on their fields.
+ *
+ * - An invalid username (sanitize_user() empties "!!!") is kept as typed,
+ *   not replaced by the suggestion, and the Username field is marked
+ *   aria-invalid with the error first in its help text.
+ * - A handler-side Administrator refusal marks the confirmation field the
+ *   same way, instead of only flashing at the top of the page.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class Wizard_R19_Redirect extends \RuntimeException {
+}
+
+class AdminWizardR19UxTest extends TestCase {
+
+	/** @var array<string, mixed> Fake transient store. */
+	private $transients = array();
+
+	/** @var array<string, mixed> */
+	private $post_backup = array();
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-user-manager.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+		$this->transients  = array();
+		$this->post_backup = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+
+		$echo = static function ( $s ) {
+			echo $s; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test double.
+		};
+		WP_Mock::userFunction( 'esc_html_e' )->andReturnUsing( $echo );
+		WP_Mock::userFunction( 'esc_attr' )->andReturnUsing(
+			static function ( $s ) {
+				return htmlspecialchars( (string) $s, ENT_QUOTES );
+			}
+		);
+		WP_Mock::userFunction( 'esc_url' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
+		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
+			function ( $key, $value ) {
+				$this->transients[ $key ] = $value;
+				return true;
+			}
+		);
+		WP_Mock::userFunction( 'get_transient' )->andReturnUsing(
+			function ( $key ) {
+				return array_key_exists( $key, $this->transients ) ? $this->transients[ $key ] : false;
+			}
+		);
+		WP_Mock::userFunction( 'delete_transient' )->andReturnUsing(
+			function ( $key ) {
+				unset( $this->transients[ $key ] );
+				return true;
+			}
+		);
+	}
+
+	protected function tearDown(): void {
+		$_POST = $this->post_backup;
+		WP_Mock::tearDown();
+	}
+
+	/** Render the wizard tab with the given kept state (null: none). */
+	private function render( ?array $kept ): string {
+		if ( null !== $kept ) {
+			$this->transients['ai_site_connector_form_wizard_7'] = $kept;
+		}
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/admin-post.php' );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true );
+		WP_Mock::userFunction(
+			'wp_roles',
+			array(
+				'return' => (object) array(
+					'roles' => array(
+						'administrator'    => array( 'name' => 'Administrator' ),
+						'ai_site_operator' => array( 'name' => 'AI Site Operator' ),
+					),
+				),
+			)
+		);
+		WP_Mock::userFunction( 'username_exists' )->andReturn( false );
+		WP_Mock::userFunction( 'get_option' )->with( 'admin_email', '' )->andReturn( 'owner@example.com' );
+		WP_Mock::userFunction( 'wp_create_nonce' )->andReturn( 'NONCE' );
+		WP_Mock::userFunction( 'wp_referer_field' )->andReturn( '' );
+		WP_Mock::userFunction( 'selected' )->andReturn( '' );
+		ob_start();
+		\AI_Site_Connector_Admin_Wizard::render_wizard();
+		return (string) ob_get_clean();
+	}
+
+	private static function field( string $html, string $id ): string {
+		self::assertSame( 1, preg_match( '#<input type="text" id="' . $id . '"[^>]*>#', $html, $m ) );
+		return $m[0];
+	}
+
+	private static function help( string $html, string $id ): string {
+		self::assertSame( 1, preg_match( '#<p class="description" id="' . $id . '_help">(.*?)</p>#s', $html, $m ) );
+		return trim( $m[1] );
+	}
+
+	private static function kept( string $username, string $role, string $error ): array {
+		return array(
+			'username' => $username,
+			'email'    => 'agent@example.test',
+			'role'     => $role,
+			'display'  => 'AI Agent',
+			'error'    => $error,
+		);
+	}
+
+	/* ------------------------------------------------------------ username */
+
+	public function test_username_error_only_for_invalid_username(): void {
+		$this->assertSame( 'A valid username is required.', \AI_Site_Connector_Admin_Wizard::username_error( 'invalid_username' ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_Wizard::username_error( 'invalid_email' ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_Wizard::username_error( '' ) );
+	}
+
+	public function test_invalid_username_is_kept_as_typed_and_marked(): void {
+		$html  = $this->render( self::kept( '!!!', 'ai_site_operator', 'invalid_username' ) );
+		$input = self::field( $html, 'ai_username' );
+		$this->assertStringContainsString( 'value="!!!"', $input, 'the typed username was replaced' );
+		$this->assertStringContainsString( ' aria-invalid="true"', $input );
+		$help = self::help( $html, 'ai_username' );
+		$this->assertStringStartsWith( 'A valid username is required. ', $help );
+		$this->assertStringNotContainsString( 'not taken', $help );
+	}
+
+	public function test_emptied_username_is_not_refilled_with_the_suggestion(): void {
+		$html = $this->render( self::kept( '', 'ai_site_operator', 'invalid_username' ) );
+		$this->assertStringContainsString( 'value=""', self::field( $html, 'ai_username' ) );
+		$this->assertStringContainsString( ' aria-invalid="true"', self::field( $html, 'ai_username' ) );
+	}
+
+	public function test_email_refusal_leaves_the_username_field_valid(): void {
+		$html = $this->render( self::kept( 'my-bot', 'ai_site_operator', 'invalid_email' ) );
+		$this->assertStringNotContainsString( 'aria-invalid', self::field( $html, 'ai_username' ) );
+		$this->assertStringStartsWith( 'Must be unique on this site.', self::help( $html, 'ai_username' ) );
+	}
+
+	/* ------------------------------------------------- Administrator confirm */
+
+	public function test_handler_side_admin_refusal_marks_the_confirmation_field(): void {
+		$html  = $this->render( self::kept( 'ai-agent-2', 'administrator', '' ) );
+		$input = self::field( $html, 'ai_admin_confirm' );
+		$this->assertStringContainsString( ' aria-invalid="true"', $input );
+		$this->assertStringContainsString( 'value=""', $input, 'the phrase must never be refilled' );
+		$help = self::help( $html, 'ai_admin_confirm' );
+		$this->assertStringStartsWith( 'Administrator role refused: the confirmation phrase was missing or wrong.', $help );
+		$this->assertStringContainsString( \AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE, $help );
+	}
+
+	public function test_confirmation_field_is_valid_otherwise(): void {
+		foreach (
+			array(
+				'fresh form'                    => null,
+				'operator refused by handler'   => self::kept( 'ai-agent-2', 'ai_site_operator', '' ),
+				'administrator, email refusal'  => self::kept( 'ai-agent-2', 'administrator', 'invalid_email' ),
+			) as $case => $kept
+		) {
+			$html = $this->render( $kept );
+			$this->assertStringNotContainsString( 'aria-invalid', self::field( $html, 'ai_admin_confirm' ), $case );
+			$this->assertStringStartsWith( 'Only needed when the role is Administrator', self::help( $html, 'ai_admin_confirm' ), $case );
+		}
+	}
+
+	/* --------------------------------------------------------------- handler */
+
+	public function test_handler_keeps_the_raw_username_when_it_is_refused(): void {
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true );
+		WP_Mock::userFunction( 'check_admin_referer' )->once()->andReturn( 1 );
+		WP_Mock::userFunction( 'wp_unslash' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'sanitize_email' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/tools.php' );
+		WP_Mock::userFunction( 'add_query_arg' )->andReturn( 'https://example.com/wp-admin/tools.php?page=ai-site-connector' );
+		WP_Mock::userFunction( 'wp_parse_args' )->andReturnUsing(
+			static function ( $args, $defaults ) {
+				return array_merge( $defaults, $args );
+			}
+		);
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'wp_safe_redirect' )->andReturnUsing(
+			static function () {
+				throw new Wizard_R19_Redirect( 'redirect' );
+			}
+		);
+		$_POST = array(
+			'ai_username' => '!!!',
+			'ai_email'    => 'agent@example.test',
+			'ai_role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
+		);
+		try {
+			\AI_Site_Connector_Admin_Wizard::handle_create_user();
+			$this->fail( 'handler did not redirect' );
+		} catch ( Wizard_R19_Redirect $e ) {
+			$this->assertSame( 'redirect', $e->getMessage() );
+		}
+		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
+		$this->assertSame( '!!!', $kept['username'] );
+		$this->assertSame( 'invalid_username', $kept['error'] );
+	}
+}

@@ -36,10 +36,12 @@ class AI_Site_Connector_Admin_Wizard {
 		$confirm  = isset( $_POST['ai_admin_confirm'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['ai_admin_confirm'] ) ) ) : '';
 		// R5UX-11: the form gets these back if the submission is refused.
 		// The raw email is kept (sanitize_email() empties an invalid one) so
-		// the admin can fix a typo; the Administrator confirmation phrase is
-		// never kept and has to be typed again.
+		// the admin can fix a typo; so is the raw username (R19UX-04:
+		// sanitize_user() empties one such as "!!!", which used to put the
+		// suggestion back in its place). The Administrator confirmation
+		// phrase is never kept and has to be typed again.
 		$input = array(
-			'username' => $username,
+			'username' => isset( $_POST['ai_username'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_username'] ) ) : '',
 			'email'    => isset( $_POST['ai_email'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_email'] ) ) : '',
 			'role'     => $role,
 			'display'  => $display,
@@ -170,6 +172,38 @@ class AI_Site_Connector_Admin_Wizard {
 		return '';
 	}
 
+	/**
+	 * Error text for the Username field after a refused submission
+	 * (R19UX-04). A taken name is already explained by username_help().
+	 *
+	 * @param string $error_code Error code kept from create_user().
+	 * @return string Error text, or '' when the error is not about the username.
+	 */
+	public static function username_error( $error_code ) {
+		return 'invalid_username' === (string) $error_code
+			? __( 'A valid username is required.', 'ai-site-connector' )
+			: '';
+	}
+
+	/**
+	 * Error text for the Administrator confirmation field (R19UX-04): the
+	 * handler refuses a missing or wrong phrase itself, so the kept input
+	 * has no create_user() error code and the Administrator role.
+	 *
+	 * @param array|null $kept take_wizard_input() result.
+	 * @return string Error text, or '' when the confirmation was not refused.
+	 */
+	public static function admin_confirm_error( $kept ) {
+		if ( ! is_array( $kept ) || '' !== $kept['error'] || 'administrator' !== $kept['role'] ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: %s: required confirmation phrase */
+			__( 'Administrator role refused: the confirmation phrase was missing or wrong. Type "%s" exactly.', 'ai-site-connector' ),
+			AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE
+		);
+	}
+
 	public static function render_wizard() {
 		if ( ! current_user_can( 'create_users' ) ) {
 			// R18SEC-02: a multisite site admin may not add network users.
@@ -186,9 +220,18 @@ class AI_Site_Connector_Admin_Wizard {
 		$email_example = AI_Site_Connector_User_Manager::suggest_email( $suggested, (string) get_option( 'admin_email', '' ) );
 		// Input of a refused submission, refilled below (R5UX-11).
 		$kept          = self::take_wizard_input();
-		$username      = $kept && '' !== $kept['username'] ? $kept['username'] : $suggested;
+		$username_err  = self::username_error( $kept ? $kept['error'] : '' );
+		// A refused username stays as typed, even when it was emptied (R19UX-04).
+		$username      = $kept && ( '' !== $kept['username'] || '' !== $username_err ) ? $kept['username'] : $suggested;
 		$display       = $kept ? $kept['display'] : __( 'AI Agent', 'ai-site-connector' );
 		$username_help = self::username_help( $username, $suggested );
+		if ( '' !== $username_err ) {
+			$username_help = array(
+				'invalid' => true,
+				'text'    => $username_err . ' ' . $username_help['text'],
+			);
+		}
+		$confirm_error = self::admin_confirm_error( $kept );
 		$email_error   = self::email_error( $kept ? $kept['error'] : '' );
 		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : AI_SITE_CONNECTOR_OPERATOR_ROLE;
 		// The Administrator confirmation row is rendered visible so it works
@@ -244,8 +287,15 @@ class AI_Site_Connector_Admin_Wizard {
 								/* translators: %s: required confirmation phrase */
 								echo esc_html( sprintf( __( 'To proceed, type the exact phrase below into this field: %s', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ) );
 							?></p>
-							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" aria-describedby="ai_admin_confirm_help" />
-							<p class="description" id="ai_admin_confirm_help"><?php esc_html_e( 'Only needed when the role is Administrator; leave it empty for any other role.', 'ai-site-connector' ); ?></p>
+							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" aria-describedby="ai_admin_confirm_help"<?php echo '' !== $confirm_error ? ' aria-invalid="true"' : ''; ?> />
+							<p class="description" id="ai_admin_confirm_help">
+								<?php
+								if ( '' !== $confirm_error ) {
+									echo esc_html( $confirm_error ) . ' ';
+								}
+								esc_html_e( 'Only needed when the role is Administrator; leave it empty for any other role.', 'ai-site-connector' );
+								?>
+							</p>
 						</td></tr>
 				</table>
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Create AI user', 'ai-site-connector' ); ?></button></p>

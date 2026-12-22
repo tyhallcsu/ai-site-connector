@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 20 running (5 fix lanes, 15 items)",
-  "updated": "2026-12-22 03:47 MST",
-  "state": "Round 20 running on v0.31.0 (release afe1b5a). Audit done (4 lanes): 14 new findings plus R20-01, 15 items, no P1 findings, 3 P2 and 12 P3, all starred round 20 and running in 5 fix lanes (asc20-creds, asc20-scopes, asc20-events, asc20-adminui, asc20-nojs), each with a Codex review. R20-AUDIT done; no release requested yet (v0.32.0 not requested). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 20 done (5 PRs merged, unreleased on main)",
+  "updated": "2026-12-22 05:49 MST",
+  "state": "Round 20 done on v0.31.0, unreleased on main (version stays 0.31.0). All 15 starred round 20 items merged (#401, #403-#406, main CI green after each); status PR #402. No round running; round 21 not started; no v0.32.0 release requested. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -931,36 +931,36 @@
       "id": "asc20-creds",
       "what": "Round 20: R20UX-02, R20QA-03, R20-01, R20QA-01, R20QA-02. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #401 merged"
     },
     {
       "id": "asc20-scopes",
       "what": "Round 20: R20SEC-01, R20SEC-02. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #403 merged"
     },
     {
       "id": "asc20-events",
       "what": "Round 20: R20API-01, R20API-02, R20SEC-03. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #404 merged"
     },
     {
       "id": "asc20-adminui",
       "what": "Round 20: R20UX-01, R20UX-03, R20UX-04, R20UX-06. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #405 merged"
     },
     {
       "id": "asc20-nojs",
       "what": "Round 20: R20UX-05. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #406 merged"
     }
   ],
   "questions": [
@@ -8587,12 +8587,14 @@
       "value": 2,
       "evidence": "PR #393 body, R18UX-05 section",
       "why": "",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "star": true,
       "rank": 196,
       "star_round": 20,
-      "lane": "asc20-creds"
+      "lane": "asc20-creds",
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20SEC-01",
@@ -8604,12 +8606,14 @@
       "evidence": "includes/class-app-password-meta.php:1233-1237 normalize_scopes() turns any method outside the allowed list into '*' instead of refusing it. includes/admin/class-admin-app-passwords.php:652-657 parse_scopes_input() passes on any free-text method from the advanced textarea or JSON field, and includes/class-wp-cli.php:158 sends `--scopes` through the same parser. So `--scopes=GTE:/wp/v2/posts` (or 'READ:', 'GET,POST:') is stored as {method:'*'}, and route_matches_scopes() (1153-1184) then allows POST, PUT and DELETE on that route. Also at 1230-1231: entries with an empty route are dropped, so set_scopes() given only route-less entries saves [], which means no restriction at all.",
       "why": "An admin who means to make a credential read-only on a route, and mistypes the method, silently gets a credential that can also write and delete there.",
       "fix": "Have parse_scopes_input() and the CLI refuse unknown methods (and entries with an empty route) with a WP_Error naming the bad entry, and make normalize_scopes() drop unknown-method entries (keeping a deny-all marker if nothing valid is left) instead of turning them into '*'.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 182,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-scopes"
+      "lane": "asc20-scopes",
+      "pr": 403,
+      "sha": "ab436f1"
     },
     {
       "id": "R20SEC-02",
@@ -8621,12 +8625,14 @@
       "evidence": "includes/class-app-password-meta.php:1052-1083 ip_matches_cidr() does `$mask = (int) $mask`, so '203.0.113.9/' or '203.0.113.9/x' becomes /0 and matches every IPv4 address (same for IPv6). The site guard copy has the same cast (mu-plugin/site-guard.php:78-105). normalize_cidrs() (1288-1305) deliberately keeps an all-invalid list as stored because ip_matches_cidr() 'never matches an invalid entry'. For these entries that is false, so a public set_ip_allowlist()/set_extras() call with such an entry gives allow-all instead of deny-all. The same matcher reads the WP_TRUSTED_PROXIES list in includes/class-permissions.php:1001 and 1009, which is free text from wp-config and never checked by is_valid_cidr(): a proxy entry like '10.0.0.5/' makes every client a trusted proxy, so X-Forwarded-For from any client is believed and the per-password IP allowlist can be spoofed.",
       "why": "A malformed range turns an IP restriction (or the trusted-proxy list) into 'any IP', the opposite of the fail-closed behaviour the code documents.",
       "fix": "In ip_matches_cidr() and the guard copy, skip any entry whose prefix is not ctype_digit (the same rule as is_valid_cidr()) before casting, and add tests for '/', '/x' and empty-prefix entries in both the allowlist and WP_TRUSTED_PROXIES.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 183,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-scopes"
+      "lane": "asc20-scopes",
+      "pr": 403,
+      "sha": "ab436f1"
     },
     {
       "id": "R20SEC-03",
@@ -8638,12 +8644,14 @@
       "evidence": "includes/class-audit-webhook.php:317-327 on_transition_post_status() records only when new_status is 'publish' and is_ai_request() is true. An AI credential that creates or updates a post through core /wp/v2 (or the MCP core proxies) with status 'future' is not audited at that point, and when WP-Cron later publishes it is_ai_request() is false (no Application Password), so no content_published row or webhook event is ever written. A post the AI publishes as 'private' is never audited either. Only the plugin's own wp_update_content writes a content_updated row; core-route writes write nothing.",
       "why": "Admins who rely on the content_published webhook or audit row to watch what AI credentials put live get no record of AI-scheduled publications, so a scheduled post can go live unnoticed.",
       "fix": "Also record when an AI request moves a post to 'future' or 'private' (for example content_scheduled, or content_published with the status in meta), or tag AI-scheduled posts with post meta so the later future-to-publish transition is attributed and audited.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 184,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-events"
+      "lane": "asc20-events",
+      "pr": 404,
+      "sha": "ca4a249"
     },
     {
       "id": "R20API-01",
@@ -8655,12 +8663,14 @@
       "evidence": "includes/class-usage-tracker.php:372-382 mcp_tool() decodes the body and returns '' unless it is a single object with jsonrpc/method/id/params.name. A batch body is a JSON list, so isset($msg['jsonrpc']) fails and the request is filed with tool ''. Batches are accepted and run per element for protocol versions 2025-03-26 and 2024-11-05, and also when no MCP-Protocol-Version header is sent (includes/class-mcp-server.php:492-571, up to MAX_BATCH=20 tools/call per request). observe_request() (:101-156) adds one request under /mcp with no tool, so add_usage() by_tool (class-app-password-meta.php:839-847) and the admin per-tool list (admin/class-admin-app-passwords.php:1193-1195) leave those calls out. FEAT-19 (done) added per-tool metrics before batching existed (R5API-09).",
       "why": "A client that batches can make up to 20 tool calls per request without any showing in the per-tool usage that admins use to scope credentials (FEAT-19's goal), and a whole batch counts as one request.",
       "fix": "Have handle_tool_call() record each dispatched tool name for the current request (a static list the tracker reads, or a request attribute) and have observe_request() add one by_tool hit per name, instead of re-parsing the body.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 185,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-events"
+      "lane": "asc20-events",
+      "pr": 404,
+      "sha": "ca4a249"
     },
     {
       "id": "R20API-02",
@@ -8672,12 +8682,14 @@
       "evidence": "includes/class-mcp-server.php:402-414 handle() keeps the tool_definitions() memo only while depth>0 and clears defs/signature in its finally block. Usage_Tracker::observe_request runs on rest_request_after_callbacks (class-usage-tracker.php:46), after handle() has returned, and mcp_tool() calls AI_Site_Connector_MCP_Server::tool_definitions() (:380) at depth 0. That triggers a second build_tool_definitions(): core_tools, the read tools and the full REST_Controller::tools_catalog() with status enums. It happens on every sampled tools/call over an Application Password. definitions_builds() and the R18QA-04 test count builds per handle() call, not per HTTP request, so the second build goes unnoticed.",
       "why": "The hot path R18QA-04 meant to fix (one catalog build per MCP request) still pays for two builds on every agent tools/call, and the cost grows with each tool and post type.",
       "fix": "Have the tracker use the tool name the server already resolved (see R20API-01), or keep a name-only set cached past handle(), so tool_definitions() is not called after the callback. Extend the R18QA-04 test to count builds across rest_do_request() of a tools/call.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 186,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-events"
+      "lane": "asc20-events",
+      "pr": 404,
+      "sha": "ca4a249"
     },
     {
       "id": "R20UX-01",
@@ -8689,12 +8701,14 @@
       "evidence": "includes/class-rest-controller.php:116,182-210 maybe_stamp_last_request() stamps LAST_REQUEST_OPTION for any is_user_logged_in() successful /ai-site-connector/v1/* request. That includes the admin's API Explorer Try it (includes/class-api-explorer.php:503-513, rest_do_request inside admin-ajax as the admin; GET is the default), cookie-auth REST calls from wp-admin, and `wp ai-connector health --user=\u2026` / self-test (includes/class-wp-cli.php:58-59, 444-445). includes/class-onboarding.php:146-154,297-306 then marks step 5 done: 'Your AI tool is connected: the last successful signed-in plugin API request arrived at \u2026'. includes/admin/class-admin-connection.php:222,267-271 shows the same time as the AI's last request. Follows up UX-13: its fix uses a test that is too loose. The tests (tests/phpunit/test-paging-r5api17.php:382-390) never cover a non-Application-Password caller.",
       "why": "An admin who explores the API before pasting the pack sees setup 'complete' and a fresh 'last request' when no AI client has ever connected, which hides exactly the auth-stripping or wrong-credential failures this step exists to catch.",
       "fix": "Stamp only when the request authenticated with an Application Password (rest_get_authenticated_app_password() / application_password_did_authenticate), never for cookie, in-process admin-ajax or WP-CLI calls, and add a test for the admin-dispatch case.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 187,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-adminui"
+      "lane": "asc20-adminui",
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20UX-02",
@@ -8706,12 +8720,14 @@
       "evidence": "includes/class-application-passwords.php:371-375 suggested_name() returns 'Claude AI Connector - <host> - <UTC date>' for every user and call; includes/admin/class-admin-app-passwords.php:1020,1055 pre-fills it. On WP 5.7-6.7 (plugin requires 5.6; the plugin's own comment at class-application-passwords.php:249-252 says these versions refuse duplicate names and works around it for Rotate only) a second Generate for the same user that day is refused by core with 'Each application name should be unique.' generate_error_field() (class-admin-app-passwords.php:189-200) has no mapping for that code, so the field is not marked invalid, and the refill (take_generate_input) puts the same duplicate name back. On WP 6.8+ two rows get identical names, and credential_action_text() (1296-1300) builds the Rotate/Revoke labels and confirm prompts from the name, so the prompts cannot be told apart (the R14UX-03 problem returns). Onboarding step 4 itself invites 'You can generate more on the Credentials tab'.",
       "why": "The documented 'generate another pack for a second tool' flow fails with an unexplained core error on supported WordPress versions, or silently creates passwords whose revoke prompts look identical.",
       "fix": "Make the suggested name unique among the target user's existing passwords (a counter or time suffix, reusing the unique_rotated_name approach), and map core's duplicate-name error to the App Password name field with aria-invalid.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 188,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-creds"
+      "lane": "asc20-creds",
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20UX-03",
@@ -8723,12 +8739,14 @@
       "evidence": "includes/admin/class-admin-connection.php:366 prints the same link text in every Available tools row, each with a different asc_op target; the tool name is in a plain <td> (line 360), not a row header, so the link has no programmatic context. tests/admin-snapshots/html/connection.html has 39 identical links. Same class of defect as R14UX-03 (Try it/Rotate/Revoke), which did not cover this table.",
       "why": "Screen-reader users listing links hear 39 identical 'Check for an AI credential' entries and cannot tell which tool each one previews (WCAG 2.4.4).",
       "fix": "Give each link an accessible name that includes the tool (visually hidden text or aria-label 'Check <tool> for an AI credential'), or make the tool-name cell a <th scope=\"row\">.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 189,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-adminui"
+      "lane": "asc20-adminui",
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20UX-04",
@@ -8740,12 +8758,14 @@
       "evidence": "includes/admin/class-admin-export.php:82-86 runs the admin's own Download export through Permissions::require_permission(TOOL_EXPORT_MANIFEST), so the kill switch or turning off 'Export manifest' on the Permissions tab refuses it. The admin gets the AI-facing message 'This tool is disabled in the AI Site Connector permission settings.' or 'AI Site Connector is disabled on this site\u2026' (class-permissions.php:388-397), and a tool_denied audit row is recorded against the admin (class-permissions.php:1016-1029). render_export() (lines 26-56) and the kill-switch notice (class-admin-page.php:800-801) never mention that the admin download obeys these switches.",
       "why": "An admin who turned off the AI export tool, or used the kill switch, finds their own Download export button refused with a message about 'tools', and a denial is logged against them as if an agent had been blocked.",
       "fix": "Either let the manage_options admin download bypass the AI tool gate, or say on the Export tab, with a link to Permissions, that the download follows the Export manifest switch and the kill switch, and disable the button when it is off.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 190,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-adminui"
+      "lane": "asc20-adminui",
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20UX-05",
@@ -8757,12 +8777,14 @@
       "evidence": "The only confirmation for destructive admin-post forms is the data-asc-confirm submit listener in assets/admin.js:237-244. Without admin.js these submit straight away: Revoke (includes/admin/class-admin-app-passwords.php:1257-1262, next to Rotate), Reset to defaults (class-admin-permissions.php:95-102), Prune now (class-admin-audit.php:1020), Rollback (class-admin-overview.php:269-283, which deactivates and reactivates the plugin). Earlier no-JS fixes (R5UX-26, R15UX-04, R16UX-07) covered other controls but not these.",
       "why": "With scripts blocked (CSP, extensions, a failed asset load) one mis-click irreversibly revokes a live AI credential or rolls the plugin back, with no 'are you sure' step.",
       "fix": "Add a server-side confirmation step for these handlers when the request lacks a JS-set confirmed=1 field (an interstitial 'Confirm revoke' page), so the JS confirm becomes a shortcut rather than the only safeguard.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 191,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-nojs"
+      "lane": "asc20-nojs",
+      "pr": 406,
+      "sha": "750dac3"
     },
     {
       "id": "R20UX-06",
@@ -8774,12 +8796,14 @@
       "evidence": "includes/admin/class-admin-docs.php:125 says 'Every step happens on this page except the last one in the client.' The checklists it introduces (lines 46-90) have steps 3-4 in the client or OS too: editing claude_desktop_config.json, installing Node and restarting Claude Desktop, running 'claude mcp list', saving .cursor/mcp.json and enabling it under Settings \u2192 MCP. Only steps 1-2 happen in wp-admin.",
       "why": "The intro sets the wrong expectation for a first-time user following the offline quick start, who then looks for in-page controls for config-file and restart steps.",
       "fix": "Reword to say steps 1-2 happen in this plugin and the rest in the AI client, or label each step with where it happens.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 192,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-adminui"
+      "lane": "asc20-adminui",
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20QA-01",
@@ -8791,12 +8815,14 @@
       "evidence": "includes/rest/class-rest-connection.php:198-201 returns the rotate() WP_Error as is. includes/class-application-passwords.php:216 (invalid_input), :231 (password_not_found), :114 (https_required), :118 (invalid_user), :125 (invalid_name) and unavailable_error() :429/:431 (app_passwords_unavailable) set no 'status', so core's error_to_response() falls back to 500. class-errors.php annotate_response only adds aliases, not a status. Only the new password_expired (:239-243) carries 409. No integration test calls POST /credentials/rotate-password with an unknown uuid; test-app-password-auth.php covers only the 403 refusals.",
       "why": "A typo'd uuid, a plain-HTTP site or a disabled Application Passwords feature looks like a server crash (500) to API clients and monitoring. Retry logic will retry what are really client errors.",
       "fix": "Give these WP_Errors a status (400 invalid_input/invalid_name, 404 password_not_found/invalid_user, 403 https_required/app_passwords_unavailable), list them in OpenAPI and add an integration test that asserts the REST status of each.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 193,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-creds"
+      "lane": "asc20-creds",
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20QA-02",
@@ -8808,12 +8834,14 @@
       "evidence": "includes/class-openapi.php:349-358 EXTRA_ERROR_CODES lists only content writes and media uploads. POST /redirects returns 409 asc_redirect_exists (includes/class-redirects.php:113) and asc_redirect_no_plugin (:279, :285), which reach REST through class-rest-diagnostics.php:293/306. POST /credentials/rotate-password now returns 409 password_expired (class-application-passwords.php:239-243, added in the same release as R19API-02). tests/integration/test-openapi.php:144-161 only checks that the map's own entries are registered operations; nothing compares it with the codes routes actually return.",
       "why": "R19API-02 was meant to document every 409/413/422, but clients generated from the spec still have no Conflict response for duplicate redirects or expired-password rotation, and the next new 409 will drift the same way unnoticed.",
       "fix": "Add 'POST /redirects', 'POST /redirects/delete' and 'POST /credentials/rotate-password' => ['409'] to EXTRA_ERROR_CODES. Add a test that drives each route into its 409 (or scans each route's callback class for status 409/413/422) and asserts that the operation documents it.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 194,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-creds"
+      "lane": "asc20-creds",
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20QA-03",
@@ -8825,12 +8853,14 @@
       "evidence": "includes/admin/class-admin-app-passwords.php:26 sanitizes a whitespace-only ai_app_name to '' (HTML 'required' at :1055 lets whitespace through). create_for_user() then refuses with invalid_name (class-application-passwords.php:125). On reload, :1020 `$kept && '' !== $kept['app_name'] ? ... : suggested_name()` fills the field with the suggestion while the flash says the name is required. generate_error_field() (:188-200) maps only expires/IP/sites/scopes, so invalid_name and rest_forbidden_target_user/invalid_user get no aria-invalid or field text, and ai_app_name and ai_user_id have no aria-describedby. R19UX-04 fixed the same refill bug in the Wizard only.",
       "why": "The refusal contradicts what the form shows, and screen-reader users get no field-level cue for these two refusals, so R19UX-02 is only partly done.",
       "fix": "Keep an empty kept app_name as typed (refill only when there is no kept state). Map invalid_name to ai_app_name and rest_forbidden_target_user/invalid_user to ai_user_id in generate_error_field(), with help ids and aria-describedby, and add phpunit cases.",
-      "status": "running",
+      "status": "merged",
       "round": 20,
       "rank": 195,
       "star": true,
       "star_round": 20,
-      "lane": "asc20-creds"
+      "lane": "asc20-creds",
+      "pr": 401,
+      "sha": "58055f3"
     }
   ],
   "done": [
@@ -12336,150 +12366,180 @@
       "area": "Security",
       "lane": "asc20-scopes",
       "title": "Mistyped scope method widens the scope to every HTTP method (fails open)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 403,
+      "sha": "ab436f1"
     },
     {
       "id": "R20SEC-02",
       "area": "Security",
       "lane": "asc20-scopes",
       "title": "CIDR with a non-numeric prefix ('1.2.3.4/', '/x') matches every address",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 403,
+      "sha": "ab436f1"
     },
     {
       "id": "R20SEC-03",
       "area": "Security",
       "lane": "asc20-events",
       "title": "content_published audit misses AI-scheduled posts that go live and AI 'private' publishes",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 404,
+      "sha": "ca4a249"
     },
     {
       "id": "R20API-01",
       "area": "MCP / API",
       "lane": "asc20-events",
       "title": "Usage tracker never credits tools/call messages inside a JSON-RPC batch to by_tool",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 404,
+      "sha": "ca4a249"
     },
     {
       "id": "R20API-02",
       "area": "MCP / API",
       "lane": "asc20-events",
       "title": "R18QA-04 partly regressed: usage tracker rebuilds the full MCP tool catalog after handle()",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 404,
+      "sha": "ca4a249"
     },
     {
       "id": "R20UX-01",
       "area": "Admin UI",
       "lane": "asc20-adminui",
       "title": "Onboarding step 5 'AI tool connected' is set by the admin's own Try it / WP-CLI requests",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20UX-02",
       "area": "Admin UI",
       "lane": "asc20-creds",
       "title": "Default App Password name is the same per user per day: second Generate fails or duplicates",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20UX-03",
       "area": "Admin UI",
       "lane": "asc20-adminui",
       "title": "Connection tab repeats 'Check for an AI credential' 39 times with no tool context",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20UX-04",
       "area": "Admin UI",
       "lane": "asc20-adminui",
       "title": "Export tab downloads are blocked by AI tool switches, but the tab never says so",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20UX-05",
       "area": "Admin UI",
       "lane": "asc20-nojs",
       "title": "Revoke, Reset, Prune and Rollback run with no confirmation when JavaScript is off",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 406,
+      "sha": "750dac3"
     },
     {
       "id": "R20UX-06",
       "area": "Admin UI",
       "lane": "asc20-adminui",
       "title": "Docs quick start claims every step but the last happens on this page; most don't",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 405,
+      "sha": "24096b7"
     },
     {
       "id": "R20QA-01",
       "area": "CI / QA",
       "lane": "asc20-creds",
       "title": "REST rotate-password answers HTTP 500 for client errors (unknown uuid, plain HTTP, empty name)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20QA-02",
       "area": "CI / QA",
       "lane": "asc20-creds",
       "title": "OpenAPI misses 409 on /redirects, /redirects/delete, rotate-password; drift test checks only its own map",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20QA-03",
       "area": "CI / QA",
       "lane": "asc20-creds",
       "title": "Generate form: an emptied name is refilled with the suggestion; name/user refusals not marked",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 401,
+      "sha": "58055f3"
     },
     {
       "id": "R20-01",
       "area": "Admin UI",
       "lane": "asc20-creds",
       "title": "Per-user wp_is_application_passwords_available_for_user=false still lists passwords; Rotate fails after confirm",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 20,
-      "star_round": 20
+      "star_round": 20,
+      "pr": 401,
+      "sha": "58055f3"
     }
   ],
   "version": "0.31.0"

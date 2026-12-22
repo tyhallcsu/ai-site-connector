@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-22T00:21:29+00:00\n"
+"POT-Creation-Date: 2026-12-22T00:58:45+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1296,9 +1296,10 @@ msgstr ""
 msgid "Up to date"
 msgstr ""
 
-#. translators: %s: error code.
-#, php-format
-msgid "Check failed (%s)"
+msgid "No release to offer"
+msgstr ""
+
+msgid "Check failed"
 msgstr ""
 
 msgid "Checking in the background — reload in a minute, or use Check for updates now"
@@ -1484,6 +1485,14 @@ msgid "A valid email address is required."
 msgstr ""
 
 msgid "A user with that email address already exists."
+msgstr ""
+
+msgid "A valid username is required."
+msgstr ""
+
+#. translators: %s: required confirmation phrase
+#, php-format
+msgid "Administrator role refused: the confirmation phrase was missing or wrong. Type \"%s\" exactly."
 msgstr ""
 
 msgid "Create a dedicated AI user"
@@ -2931,9 +2940,9 @@ msgstr ""
 msgid "You are running the latest version (%s)."
 msgstr ""
 
-#. translators: %s: error code.
+#. translators: %s: why the check failed and when it is retried.
 #, php-format
-msgid "Could not reach GitHub to check for updates (code: %s). Try again in ~30 minutes."
+msgid "The update check failed. %s"
 msgstr ""
 
 msgid "Update check completed but no release info was returned."
@@ -2998,6 +3007,54 @@ msgstr ""
 msgid "AI Site Connector %1$s requires WordPress %2$s; this site runs WordPress %3$s. The update was not installed."
 msgstr ""
 
+msgid "AI_SITE_CONNECTOR_UPDATE_PIN in wp-config.php is not a version number, so no release is offered. Use a form such as 0.30 or 0.30.1, or remove the constant."
+msgstr ""
+
+#. translators: %s: wp-config.php constant name(s).
+#, php-format
+msgid "No release matches the rollout settings in wp-config.php (%s) yet. This is not an error."
+msgstr ""
+
+msgid "GitHub lists no release this site can install yet. This is not an error."
+msgstr ""
+
+msgid "The GitHub API rate limit for this server was reached."
+msgstr ""
+
+#. translators: %s: transport error from WordPress, e.g. a cURL timeout.
+#, php-format
+msgid "Could not connect to GitHub: %s"
+msgstr ""
+
+msgid "Could not connect to GitHub."
+msgstr ""
+
+#. translators: %d: HTTP status code.
+#, php-format
+msgid "GitHub answered with HTTP status %d."
+msgstr ""
+
+msgid "GitHub sent a response that could not be read."
+msgstr ""
+
+msgid "Could not read the requirements of the new release from GitHub."
+msgstr ""
+
+#. translators: %s: error code.
+#, php-format
+msgid "The newest release on GitHub is incomplete, so it is not offered (%s)."
+msgstr ""
+
+#. translators: %s: error code.
+#, php-format
+msgid "The update check failed (%s)."
+msgstr ""
+
+#. translators: %s: human time span, e.g. "25 mins".
+#, php-format
+msgid "The next automatic check is in about %s."
+msgstr ""
+
 msgid "See the GitHub release page for full release notes."
 msgstr ""
 
@@ -3015,9 +3072,9 @@ msgstr ""
 msgid "Self-updates disabled (AI_SITE_CONNECTOR_UPDATE_DISABLE)"
 msgstr ""
 
-#. translators: %s: error code.
+#. translators: %s: why the check failed and when it is retried.
 #, php-format
-msgid "Update check failed (%s); use \"Check for updates\" to retry"
+msgid "Update check failed: %s"
 msgstr ""
 
 #. translators: 1: available version, 2: installed version.
@@ -3088,9 +3145,6 @@ msgid "Remote file is larger than the %d byte limit."
 msgstr ""
 
 msgid "Too many redirects."
-msgstr ""
-
-msgid "A valid username is required."
 msgstr ""
 
 #. translators: 1: requested username, 2: a free alternative.

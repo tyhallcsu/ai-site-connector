@@ -163,11 +163,15 @@ class AI_Site_Connector_Admin_Overview {
 						} elseif ( $remote ) {
 							echo '<span class="asc-badge asc-ok">' . esc_html__( 'Up to date', 'ai-site-connector' ) . '</span>';
 						} elseif ( $error ) {
-							echo '<span class="asc-badge asc-bad">' . sprintf(
-								/* translators: %s: error code. */
-								esc_html__( 'Check failed (%s)', 'ai-site-connector' ),
-								esc_html( (string) $error['error'] )
-							) . '</span>';
+							// R19UX-03: say why, name the constant to fix and when
+							// the cached result expires; a rollout setting that
+							// holds back every release is not a failure.
+							$about = AI_Site_Connector_Updater::describe_error( $error );
+							echo $about['neutral']
+								? '<span class="asc-badge asc-na">' . esc_html__( 'No release to offer', 'ai-site-connector' ) . '</span>'
+								: '<span class="asc-badge asc-bad">' . esc_html__( 'Check failed', 'ai-site-connector' ) . '</span>';
+							echo '<br /><span class="description">' . esc_html( trim( $about['message'] . ' ' . $about['retry'] ) )
+								. ' <code>' . esc_html( $about['code'] ) . '</code></span>';
 						} elseif ( $queued ) {
 							echo '<span class="asc-badge">' . esc_html__( 'Checking in the background — reload in a minute, or use Check for updates now', 'ai-site-connector' ) . '</span>';
 						} else {

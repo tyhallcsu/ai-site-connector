@@ -44,12 +44,27 @@ asc_it(
 				$key,
 				array(
 					'error'     => 'rate_limited',
+					'detail'    => '',
+					'cached_at' => time(),
+					'retry_at'  => time() + HOUR_IN_SECONDS,
+				),
+				HOUR_IN_SECONDS
+			);
+			$meta = implode( ' | ', AI_Site_Connector_Updater::plugin_row_meta( array(), AI_SITE_CONNECTOR_BASENAME ) );
+			// R19UX-03: a sentence, not a bare code, and when it is retried.
+			asc_assert( false !== strpos( $meta, 'Update check failed: The GitHub API rate limit for this server was reached.' ), 'failed-check status: ' . $meta );
+			asc_assert( false !== strpos( $meta, 'The next automatic check is in about' ), 'failed-check retry time: ' . $meta );
+
+			set_site_transient(
+				$key,
+				array(
+					'error'     => 'no_valid_release',
 					'cached_at' => time(),
 				),
 				HOUR_IN_SECONDS
 			);
 			$meta = implode( ' | ', AI_Site_Connector_Updater::plugin_row_meta( array(), AI_SITE_CONNECTOR_BASENAME ) );
-			asc_assert( false !== strpos( $meta, 'Update check failed (rate_limited)' ), 'failed-check status: ' . $meta );
+			asc_assert( false === strpos( $meta, 'Update check failed' ) && false !== strpos( $meta, 'This is not an error.' ), 'no-release status is not a failure: ' . $meta );
 
 			asc_assert_same( array( 'kept' ), AI_Site_Connector_Updater::plugin_row_meta( array( 'kept' ), 'hello.php' ), 'another plugin row was changed' );
 			$as_sub = asc_it_as_user(

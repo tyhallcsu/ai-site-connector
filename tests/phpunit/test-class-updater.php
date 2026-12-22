@@ -1134,4 +1134,83 @@ class UpdaterTest extends TestCase {
 
 		$this->assertNull( self::call( 'incompatibility', array( 'version' => '9.9.9', 'requires_php' => '', 'requires' => '' ) ) );
 	}
+
+	/* --------------------------------------------------------------- R19UX-03 */
+
+	/**
+	 * A failed check used to cache only the code: the transport error text
+	 * and the time the cached failure expires were dropped.
+	 */
+	public function test_failed_check_caches_the_transport_error_and_retry_time(): void {
+		unset( $this->responses[ self::LATEST ] );
+		$before = time();
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$cached = $this->stored[0][1];
+		$this->assertSame( 'http_error', $cached['error'] );
+		$this->assertSame( 'no fake response for ' . self::LATEST, $cached['detail'] );
+		$this->assertGreaterThanOrEqual( $before + \AI_Site_Connector_Updater::ERROR_TTL, $cached['retry_at'] );
+		$this->assertLessThanOrEqual( time() + \AI_Site_Connector_Updater::ERROR_TTL, $cached['retry_at'] );
+
+		// A rate limit is kept until GitHub allows requests again.
+		$this->transient = false;
+		$this->stored    = array();
+		$this->respond( self::LATEST, 429, '{}', array( 'retry-after' => '3600' ) );
+		$this->assertFalse( self::call( 'get_remote_release' ) );
+		$this->assertSame( 'rate_limited', $this->stored[0][1]['error'] );
+		$this->assertSame( '', $this->stored[0][1]['detail'] );
+		$this->assertGreaterThanOrEqual( $before + 3600, $this->stored[0][1]['retry_at'] );
+	}
+
+	public function test_describe_error_explains_each_known_code(): void {
+		WP_Mock::userFunction( 'human_time_diff', array( 'return' => '25 mins' ) );
+		$none = array( 'prerelease' => false, 'pin' => '', 'min_age_hours' => 0 );
+		$say  = static function ( array $error, ?array $policy = null ) use ( $none ) {
+			return \AI_Site_Connector_Updater::describe_error( $error, $policy ?? $none );
+		};
+
+		$pin = $say( array( 'error' => 'invalid_update_pin' ) );
+		$this->assertStringContainsString( 'AI_SITE_CONNECTOR_UPDATE_PIN', $pin['message'] );
+		$this->assertStringContainsString( 'wp-config.php', $pin['message'] );
+		$this->assertFalse( $pin['neutral'] );
+
+		$http = $say( array( 'error' => 'http_error', 'detail' => 'cURL error 28: Operation timed out' ) );
+		$this->assertSame( 'Could not connect to GitHub: cURL error 28: Operation timed out', $http['message'] );
+		$this->assertSame( 'Could not connect to GitHub.', $say( array( 'error' => 'http_error' ) )['message'] );
+
+		$this->assertStringContainsString( 'rate limit', $say( array( 'error' => 'rate_limited' ) )['message'] );
+		$this->assertSame( 'GitHub answered with HTTP status 503.', $say( array( 'error' => 'http_503' ) )['message'] );
+		$this->assertStringContainsString( '(no_release_zip)', $say( array( 'error' => 'no_release_zip' ) )['message'] );
+		$this->assertSame( 'The update check failed (something_new).', $say( array( 'error' => 'something_new' ) )['message'] );
+
+		// No release under the rollout settings is not a failure.
+		$held = $say( array( 'error' => 'no_valid_release' ), array( 'prerelease' => false, 'pin' => '0.15', 'min_age_hours' => 48 ) );
+		$this->assertTrue( $held['neutral'] );
+		$this->assertStringContainsString( 'AI_SITE_CONNECTOR_UPDATE_PIN, AI_SITE_CONNECTOR_UPDATE_MIN_AGE_HOURS', $held['message'] );
+		$this->assertStringContainsString( 'This is not an error.', $held['message'] );
+		$soak = $say( array( 'error' => 'no_valid_release' ), array( 'prerelease' => false, 'pin' => '', 'min_age_hours' => 24 ) );
+		$this->assertStringNotContainsString( 'AI_SITE_CONNECTOR_UPDATE_PIN', $soak['message'] );
+		$plain = $say( array( 'error' => 'no_valid_release' ) );
+		$this->assertTrue( $plain['neutral'] );
+		$this->assertStringNotContainsString( 'AI_SITE_CONNECTOR_', $plain['message'] );
+
+		// When the cached result expires.
+		$this->assertSame( 'The next automatic check is in about 25 mins.', $say( array( 'error' => 'http_500', 'retry_at' => time() + 1500 ) )['retry'] );
+		$this->assertSame( '', $say( array( 'error' => 'http_500', 'retry_at' => time() - 1 ) )['retry'] );
+		$this->assertSame( '', $say( array( 'error' => 'http_500' ) )['retry'], 'a cache written before R19UX-03 has no retry time' );
+	}
+
+	public function test_plugins_row_explains_a_failed_check(): void {
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'esc_html__', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'esc_url', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'self_admin_url', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'human_time_diff', array( 'return' => '20 mins' ) );
+		$this->transient = array(
+			'error'    => 'http_error',
+			'detail'   => 'cURL error 6: Could not resolve host',
+			'retry_at' => time() + 1200,
+		);
+		$meta = \AI_Site_Connector_Updater::plugin_row_meta( array(), AI_SITE_CONNECTOR_BASENAME );
+		$this->assertSame( 'Update check failed: Could not connect to GitHub: cURL error 6: Could not resolve host The next automatic check is in about 20 mins.', $meta[0] );
+	}
 }

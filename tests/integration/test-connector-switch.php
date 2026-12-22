@@ -76,3 +76,37 @@ asc_it(
 		asc_assert_same( $before + 2, $after, 'two audit rows (no row for the no-op)' );
 	}
 );
+
+asc_it(
+	'switch: wp-admin shows the kill switch and the Diagnostics report flags it (R18UX-01)',
+	function () {
+		$render = static function ( $tab ) {
+			$_GET['tab'] = $tab;
+			ob_start();
+			try {
+				AI_Site_Connector_Admin_Page::render_page();
+			} finally {
+				$html = (string) ob_get_clean();
+				unset( $_GET['tab'] );
+			}
+			return $html;
+		};
+		asc_assert_same( false, AI_Site_Connector_Diagnostics::generate()['rest_mcp']['disabled'], 'diagnostics: enabled' );
+		$enabled = $render( 'permissions' );
+		asc_assert( false === strpos( $enabled, 'asc-kill-switch-notice' ), 'no notice while enabled' );
+		asc_assert( false !== strpos( $enabled, 'asc-kill-switch-state' ), 'Permissions tab shows the switch state' );
+		asc_it_while_disabled(
+			function () use ( $render ) {
+				asc_assert_same( true, AI_Site_Connector_Diagnostics::generate()['rest_mcp']['disabled'], 'diagnostics: disabled' );
+				foreach ( array( 'permissions', 'credentials', 'docs' ) as $tab ) {
+					$html = $render( $tab );
+					asc_assert( false !== strpos( $html, 'asc-kill-switch-notice' ), "{$tab}: notice while disabled" );
+					asc_assert( false !== strpos( $html, '<code>wp ai-connector enable --user=&lt;administrator&gt;</code>' ), "{$tab}: names the enable command" );
+				}
+				$state = AI_Site_Connector_Admin_Page::kill_switch_state();
+				asc_assert_same( true, $state['disabled'], 'state: disabled' );
+				asc_assert( '' !== $state['at'], 'state: time from the connector_disabled audit row' );
+			}
+		);
+	}
+);

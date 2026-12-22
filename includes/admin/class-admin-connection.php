@@ -198,6 +198,21 @@ class AI_Site_Connector_Admin_Connection {
 	}
 
 	/**
+	 * Connection check row for the kill switch (R18UX-01), shown only while
+	 * it is on: it is the reason every tool below shows Denied.
+	 *
+	 * @return array{label:string, ok:bool, ok_label:string, bad_label:string}
+	 */
+	public static function kill_switch_check() {
+		return array(
+			'label'     => __( 'Connector switch', 'ai-site-connector' ),
+			'ok'        => false,
+			'ok_label'  => '',
+			'bad_label' => __( 'DISABLED with WP-CLI — plugin routes and MCP return 503 and every tool is denied', 'ai-site-connector' ),
+		);
+	}
+
+	/**
 	 * Connection Test tab — verifies every link in the MCP chain and shows
 	 * pass/fail badges plus a copyable Claude/Codex agent prompt.
 	 */
@@ -256,6 +271,10 @@ class AI_Site_Connector_Admin_Connection {
 				'bad_label' => __( 'None yet (no successful signed-in request to /ai-site-connector/v1/*)', 'ai-site-connector' ),
 			),
 		);
+		// R18UX-01: the kill switch explains every other failure, so it goes first.
+		if ( ! empty( $diag['rest_mcp']['disabled'] ) ) {
+			array_unshift( $checks, self::kill_switch_check() );
+		}
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Connection checks', 'ai-site-connector' ); ?></h2>
@@ -316,6 +335,9 @@ class AI_Site_Connector_Admin_Connection {
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Available tools', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Allow / deny state is per the Permissions tab. WP capability checks still apply on top.', 'ai-site-connector' ); ?></p>
+<?php if ( ! empty( $diag['rest_mcp']['disabled'] ) ) : ?>
+			<p class="description asc-kill-switch-tools"><strong><?php esc_html_e( 'Every tool shows Denied because the connector is disabled with WP-CLI. Run wp ai-connector enable --user=<administrator> to restore them.', 'ai-site-connector' ); ?></strong></p>
+<?php endif; ?>
 			<p class="description asc-admin-perspective">
 				<strong><?php esc_html_e( 'This column shows what your own administrator account may run, not the AI user.', 'ai-site-connector' ); ?></strong>
 				<?php esc_html_e( 'An AI credential can have a smaller role, route scopes, an IP allowlist or an expiry.', 'ai-site-connector' ); ?>

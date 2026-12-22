@@ -611,7 +611,7 @@ class AI_Site_Connector_Admin_Page {
 			<?php // Core's common.js moves admin notices to just after this marker, keeping them out of the header. ?>
 			<hr class="wp-header-end">
 
-			<?php if ( $flash ) : ?>
+			<?php echo wp_kses_post( self::kill_switch_notice_html( self::kill_switch_state() ) ); // R18UX-01: no output while enabled. ?><?php if ( $flash ) : ?>
 				<div class="<?php echo esc_attr( self::notice_classes( $flash['type'], $flash['extra'] ) ); ?>">
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
@@ -754,6 +754,67 @@ class AI_Site_Connector_Admin_Page {
 				),
 			),
 		);
+	}
+
+	/**
+	 * The connector kill switch as the admin screens show it (R18UX-01).
+	 * It is turned on and off with `wp ai-connector disable|enable` only, so
+	 * without this nothing in wp-admin said why every tool was denied.
+	 *
+	 * @return array{disabled:bool, by:string, at:string} 'by' (user login)
+	 *         and 'at' (UTC MySQL time) come from the latest
+	 *         connector_disabled audit row and are '' when it is missing.
+	 */
+	public static function kill_switch_state() {
+		$state = array(
+			'disabled' => class_exists( 'AI_Site_Connector_Permissions' ) && AI_Site_Connector_Permissions::is_disabled(),
+			'by'       => '',
+			'at'       => '',
+		);
+		if ( ! $state['disabled'] ) {
+			return $state;
+		}
+		$rows = AI_Site_Connector_Audit_Log::recent( 1, array( 'action' => 'connector_disabled' ) );
+		$row  = is_array( $rows ) && $rows ? $rows[0] : null;
+		if ( is_object( $row ) ) {
+			$state['at'] = isset( $row->created_at ) ? (string) $row->created_at : '';
+			$actor       = isset( $row->actor_user_id ) ? (int) $row->actor_user_id : 0;
+			$user        = $actor > 0 ? get_userdata( $actor ) : false;
+			if ( $user ) {
+				$state['by'] = (string) $user->user_login;
+			}
+		}
+		return $state;
+	}
+
+	/**
+	 * Error notice shown above every tab while the kill switch is on.
+	 *
+	 * @param array{disabled:bool, by:string, at:string} $state {@see kill_switch_state()}.
+	 * @return string HTML, '' while the connector is enabled.
+	 */
+	public static function kill_switch_notice_html( array $state ) {
+		if ( empty( $state['disabled'] ) ) {
+			return '';
+		}
+		$html  = '<div class="notice notice-error inline asc-kill-switch-notice"><p><strong>' . esc_html__( 'AI Site Connector is disabled on this site.', 'ai-site-connector' ) . '</strong> ';
+		$html .= esc_html__( 'Every plugin REST route except /health, including the MCP endpoint, answers 503 and every tool is denied, so tool checks on these screens show Denied. Application Passwords are not revoked.', 'ai-site-connector' ) . '</p>';
+		if ( '' !== $state['by'] && '' !== $state['at'] ) {
+			$html .= '<p>' . esc_html(
+				sprintf(
+					/* translators: 1: user login, 2: date and time. */
+					__( 'Turned off by %1$s on %2$s.', 'ai-site-connector' ),
+					$state['by'],
+					self::format_local_mysql( $state['at'] )
+				)
+			) . '</p>';
+		}
+		$html .= '<p>' . sprintf(
+			/* translators: %s: the WP-CLI command, in a code element. */
+			esc_html__( 'The switch is changed with WP-CLI only. Run %s to turn the connector back on.', 'ai-site-connector' ),
+			'<code>' . esc_html( 'wp ai-connector enable --user=<administrator>' ) . '</code>'
+		) . ' <a href="' . esc_url( self::tab_url( 'audit', array( 'filter_action' => 'connector_disabled' ) ) ) . '">' . esc_html__( 'See who turned it off in the audit log', 'ai-site-connector' ) . '</a></p></div>';
+		return $html;
 	}
 
 	public static function status_badge( $ok, $label_ok, $label_bad ) {

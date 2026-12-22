@@ -173,8 +173,8 @@ class AI_Site_Connector_REST_Controller {
 	 * Failures (WP_Error, HTTP >= 400) never count, and neither do MCP
 	 * JSON-RPC errors or tool results with isError, which travel as HTTP 200.
 	 * The stamp is rewritten at most once per LAST_REQUEST_THROTTLE seconds.
-	 * Only requests that signed in with an Application Password count
-	 * (R20UX-01): the admin's own API Explorer Try it, cookie-auth REST calls
+	 * Only requests that signed in with an Application Password or an OAuth
+	 * Bearer token count (R20UX-01): the admin's own API Explorer Try it, cookie-auth REST calls
 	 * from wp-admin and WP-CLI --user runs are not an AI tool connecting.
 	 *
 	 * @param mixed           $response Callback result: WP_REST_Response, WP_Error or raw data.
@@ -187,7 +187,7 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $response ) || ! is_user_logged_in() || ! ( $request instanceof WP_REST_Request ) ) {
 			return $response;
 		}
-		if ( ! self::authenticated_with_app_password() ) {
+		if ( ! self::authenticated_with_app_password() && ! self::authenticated_with_bearer( $request ) ) {
 			return $response;
 		}
 		$route = (string) $request->get_route();
@@ -215,6 +215,20 @@ class AI_Site_Connector_REST_Controller {
 		}
 		update_option( self::LAST_REQUEST_OPTION, gmdate( 'c', $now ), false );
 		return $response;
+	}
+
+	/**
+	 * Whether a signed-in request carried an OAuth Bearer token, as an AI
+	 * client does on sites that advertise oauth2_bearer: an OAuth server
+	 * plugin signs it in through determine_current_user, with no
+	 * Application Password. Browsers on wp-admin send no Bearer header.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return bool
+	 */
+	private static function authenticated_with_bearer( $request ) {
+		$header = $request->get_header( 'authorization' );
+		return is_string( $header ) && 1 === preg_match( '/^\s*Bearer\s+\S/i', $header );
 	}
 
 	/**

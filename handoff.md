@@ -1,6 +1,31 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 18 done, v0.30.0 released, round 19 started (2026-12-21 17:55 MST)
+
+- **Release:** #391 merged as 9ef01f7, main CI green; tag v0.30.0 on 9ef01f7; release-zip run 50937948134 succeeded. ai-site-connector-v0.30.0.zip is 612,984 B (v0.29.0 was 605,822 B; budget 655,360 B) and the wporg ZIP is 562,724 B; `shasum -a 256 -c` OK for both; version 0.30.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).
+- **Round 18 PRs, merged one at a time, main green after each merge:**
+  - #384 R18SEC-03 asc18-media (816aa27).
+  - #383 R18API-03, R18QA-03 asc18-openapi (d16cf25); integration test API-15 expected 200 for GET/DELETE /mcp, fixed in the PR to expect 405.
+  - #385 R18API-02, R18QA-04 asc18-mcp (42c1f5f).
+  - #388 R18-01, R18QA-01, R18QA-02 asc18-guard (69ec886).
+  - #386 R18UX-03, R18UX-04 asc18-adminui (b31bb51); R18UX-05 skipped (see PR body), carried into round 19.
+  - #389 R18SEC-01, R18API-01 asc18-export (d3e2fbe).
+  - #387 R18UX-01, R18UX-02 asc18-killswitch (5bcd96e).
+  - #390 R18SEC-02, R18UX-06 asc18-wizard (f385f89).
+  - Also: status PR #382 (1966d0a) and Dependabot #381 (71d1051).
+- **Lanes:** all asc18 lanes done.
+- **Round 19 audit (R19-AUDIT, done):** 4 read-only lanes (asc19-audit-sec, asc19-audit-api, asc19-audit-ux, asc19-audit-qa) audited v0.30.0 (9ef01f7) and produced 10 new findings, all added to the backlog as starred round 19 items; R18UX-05 moves to round 19. 11 items in total: no P1, 2 P2 (R19UX-01, R19UX-02), 9 P3.
+- **Fix lanes (5, running) and items:**
+  - asc19-creds (opus, Codex review): R19UX-01, R19UX-02, R18UX-05.
+  - asc19-cli (opus, Codex review): R19SEC-01, R19API-01.
+  - asc19-api (opus, Codex review): R19API-02, R19API-03, R19API-04.
+  - asc19-admin (opus, Codex review): R19UX-03, R19UX-04.
+  - asc19-qa (sonnet): R19QA-01.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI. No v0.31.0 release has been requested.
+
 ## Round 18 started (audit + 8 fix lanes) (2026-12-21 15:07 MST)
 
 - **Release in force:** v0.29.0 is the current release (658bc4c). Round 18 is running. No v0.30.0 release has been requested.

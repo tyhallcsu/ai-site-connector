@@ -207,6 +207,14 @@ if ( ! class_exists( 'WP_Application_Passwords' ) ) {
 		public static function get_user_application_passwords( $user_id ) {
 			return self::$items;
 		}
+		public static function get_user_application_password( $user_id, $uuid ) {
+			foreach ( self::$items as $item ) {
+				if ( isset( $item['uuid'] ) && $item['uuid'] === $uuid ) {
+					return $item;
+				}
+			}
+			return null;
+		}
 	}
 }
 if ( ! class_exists( 'WP_Error' ) ) {

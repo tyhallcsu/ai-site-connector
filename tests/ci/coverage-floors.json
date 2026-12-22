@@ -4,6 +4,7 @@
   "files": {
     "includes/admin/class-admin-app-passwords.php": 14.0,
     "includes/admin/class-admin-audit.php": 1.0,
+    "includes/admin/class-admin-confirm.php": 80.0,
     "includes/admin/class-admin-docs.php": 55.0,
     "includes/class-abilities.php": 39.0,
     "includes/class-access-preview.php": 16.0,

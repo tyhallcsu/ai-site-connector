@@ -1114,6 +1114,18 @@ class AI_Site_Connector_Permissions {
 		}
 		check_admin_referer( 'ai_site_connector_reset_permissions', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
+		// R20UX-05: confirm on the server too, for browsers without admin.js.
+		AI_Site_Connector_Admin_Confirm::require_confirmation(
+			array(
+				'title'        => __( 'Confirm reset', 'ai-site-connector' ),
+				'question'     => __( 'Reset every tool switch to the Default column? Unsaved changes above are discarded. Read-only mode and the core-routes switch are not changed.', 'ai-site-connector' ),
+				'button'       => __( 'Reset to defaults', 'ai-site-connector' ),
+				'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'permissions' ),
+				'nonce_action' => 'ai_site_connector_reset_permissions',
+				'fields'       => array( 'action' => 'ai_site_connector_reset_permissions' ),
+			)
+		);
+
 		self::reset_to_defaults();
 
 		AI_Site_Connector_Admin_Page::flash_public(

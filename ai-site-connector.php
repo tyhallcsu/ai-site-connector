@@ -119,6 +119,7 @@ require_once AI_SITE_CONNECTOR_DIR . 'includes/class-connection-formats.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-api.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-app-passwords.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-audit.php';
+require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-confirm.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-connection.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-diagnostics.php';
 require_once AI_SITE_CONNECTOR_DIR . 'includes/admin/class-admin-docs.php';

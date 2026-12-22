@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.29.0
+Stable tag: 0.30.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.30.0 =
+* Security: export_page_content and acf_fields refuse post types outside the content inventory allowlist (privacy requests, hidden types) with the same 404 as an unknown id; the Setup Wizard and create_user() need create_users, so a multisite site admin cannot create network users; set_featured_image on a media upload needs the write_content (update content) switch and the old thumbnail is recorded in the audit log.
+* Changed: recent-changes returns 400 rest_invalid_param for an unparseable since instead of ignoring it; OpenAPI documents GET/DELETE /mcp as 405 and the event-stream POST reply; MCP audit rows name the object a tool acted on.
+* Fixed: where the connector is inactive, the site guard's own refusal codes reach clients instead of 401 rest_not_logged_in, and a refusal inside /batch/v1 on WordPress 5.6 is a 403, not a fatal error.
+* Changed: wp-admin shows when the connector is disabled with WP-CLI; the Permissions intro, Audit retention form, API Explorer live region and Wizard email errors are fixed. Full list in CHANGELOG.md.
+
 = 0.29.0 =
 * Security: where the connector is not running, the must-use site guard (Version 3) refuses AI and restricted Application Passwords that try to manage Application Passwords or set a login password, email or roles through core's /wp/v2/users routes; the guard is refreshed after WP-CLI, cron and auto-updates and written atomically.
 * Changed: on plain-permalink sites OpenAPI and discovery say to join query parameters with &, and a query glued on with a second ? is accepted; MCP resources/read refusals use -32001, -32003, -32002 or -32602 instead of -32603.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: MCP returns -32603 with an error_id when any method throws, -32600 for valid JSON that is not a message, and -32603 for unencodable resources; wp_list_posts lists attachments without a status argument.
 * Changed: wp ai-connector broken-links accepts --offset and --after_id; the API Explorer refuses a Try it body that is not a JSON object and explains expired sessions; audit rows are stored in English; times show in the site timezone. Full list in CHANGELOG.md.
 
-= 0.25.0 =
-* New: MCP completion/complete suggests post ids for prompt targets and wp://post/{id}, and post types for fix_broken_links, listing only posts the caller may read; initialize declares completions.
-* New: the Permissions tab has Enable all / Disable all buttons and an audit-logged Reset to defaults that leaves read-only mode alone; Overview can reopen the Get Started checklist.
-* New: the API Explorer has a Query arguments field, so Try it can send per_page, search, status and other query arguments.
-* Changed: MCP tool descriptions name every argument and match what the tools return; links that open a new tab say so; the Wizard's Administrator confirmation works without JavaScript. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.30.0 =
+Export one post and acf_fields refuse post types outside the content allowlist. Multisite site admins without create_users can no longer create users in the Setup Wizard. Setting a featured image from an upload needs the update content switch. recent-changes rejects an unparseable since with 400.
 = 0.29.0 =
 Where the connector is not running, AI and restricted Application Passwords can no longer manage Application Passwords or set a login password, email or roles. MCP resources/read refusals are no longer -32603. User pickers list AI users and connector-password holders, with a search for anyone else.
 = 0.28.0 =

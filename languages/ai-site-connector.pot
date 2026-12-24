@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T12:33:53+00:00\n"
+"POT-Creation-Date: 2026-12-24T12:32:42+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -551,9 +551,6 @@ msgid_plural "Pruned %d audit log rows."
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "OAuth Bearer token (AI client)"
-msgstr ""
-
 msgid "(Stored meta is not valid JSON, so it is not shown.)"
 msgstr ""
 
@@ -990,7 +987,7 @@ msgstr ""
 msgid "No (security plugin or filter disabled them)"
 msgstr ""
 
-msgid "MCP namespace registered"
+msgid "Plugin REST routes registered"
 msgstr ""
 
 #. translators: %d: number of MCP REST routes currently registered.
@@ -1021,9 +1018,9 @@ msgstr ""
 msgid "Connection checks"
 msgstr ""
 
-#. translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL
+#. translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL, 4: MCP endpoint URL
 #, php-format
-msgid "Signed in as %1$s (roles: %2$s). MCP base URL: %3$s"
+msgid "Signed in as %1$s (roles: %2$s). REST base: %3$s — MCP endpoint: %4$s"
 msgstr ""
 
 msgid "Run REST self-test"
@@ -1938,6 +1935,11 @@ msgstr ""
 #. translators: 1: HTTP method, 2: REST route.
 #, php-format
 msgid "%1$s %2$s — error"
+msgstr ""
+
+#. translators: 1: HTTP method, 2: REST route, 3: why the request was refused.
+#, php-format
+msgid "%1$s %2$s — refused: %3$s"
 msgstr ""
 
 #. translators: 1: HTTP method, 2: REST route.

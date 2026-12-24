@@ -29,7 +29,7 @@ class Asc21ApiTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		foreach ( array( 'params', 'content-inventory', 'export' ) as $file ) {
+		foreach ( array( 'params', 'content-inventory', 'secret-box', 'export' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		require_once __DIR__ . '/fixtures/asc21-wp-query-double.php';
@@ -44,6 +44,7 @@ class Asc21ApiTest extends TestCase {
 		);
 		WP_Mock::userFunction( 'sanitize_key' )->andReturnArg( 0 );
 		WP_Mock::userFunction( 'remove_filter' )->andReturn( true );
+		WP_Mock::userFunction( 'wp_salt' )->andReturn( 'TEST_FAKE_SALT' );
 	}
 
 	protected function tearDown(): void {
@@ -84,8 +85,10 @@ class Asc21ApiTest extends TestCase {
 			}
 		);
 		$GLOBALS['asc21_transients'] = array();
+		$GLOBALS['asc21_sets']       = 0;
 		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
 			function ( $key, $value ) {
+				++$GLOBALS['asc21_sets'];
 				$GLOBALS['asc21_transients'][ $key ] = $value;
 				return true;
 			}
@@ -102,6 +105,22 @@ class Asc21ApiTest extends TestCase {
 			}
 		);
 		WP_Mock::userFunction( 'get_permalink' )->andReturn( 'https://example.com/p' );
+		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
+			function ( $id ) {
+				foreach ( \WP_Query::$rows as $row ) {
+					if ( (int) $row->ID === (int) $id ) {
+						return $row;
+					}
+				}
+				return null;
+			}
+		);
+		$GLOBALS['asc21_json'] = true;
+		WP_Mock::userFunction( 'wp_json_encode' )->andReturnUsing(
+			function ( $value ) {
+				return $GLOBALS['asc21_json'] ? json_encode( $value ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- test double.
+			}
+		);
 		WP_Mock::userFunction( 'home_url' )->andReturn( 'https://example.com' );
 	}
 
@@ -153,7 +172,8 @@ class Asc21ApiTest extends TestCase {
 		$res = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4 ) );
 		$this->assertTrue( $res['has_more'] );
 		$this->assertSame( array( 7, 6, 5 ), array_column( $res['items'], 'id' ) );
-		$this->assertMatchesRegularExpression( '/^t[a-f0-9]{32}$/', $res['next_cursor'] );
+		$this->assertMatchesRegularExpression( '/^s[a-f0-9]+$/', $res['next_cursor'], 'sealed, stateless cursor (R22API-02)' );
+		$this->assertSame( 0, $GLOBALS['asc21_sets'], 'a sealed cursor stores nothing' );
 		$this->assertStringNotContainsString( '20260102100000', $res['next_cursor'], 'hidden post modified time leaked' );
 		$this->assertStringNotContainsString( '-4', $res['next_cursor'], 'hidden post id leaked' );
 
@@ -167,6 +187,65 @@ class Asc21ApiTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $other );
 		$GLOBALS['asc21_user'] = 5;
 		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Export::recent_changes( array( 'cursor' => 't' . str_repeat( 'a', 32 ) ) ) );
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Export::recent_changes( array( 'cursor' => 's' . str_repeat( 'a', 160 ) ) ) );
+
+		// Repeating the same page stores nothing either.
+		\AI_Site_Connector_Export::recent_changes( array( 'limit' => 4 ) );
+		\AI_Site_Connector_Export::recent_changes( array( 'limit' => 4 ) );
+		$this->assertSame( 0, $GLOBALS['asc21_sets'] );
+	}
+
+	/**
+	 * R22SEC-06: a crafted plain cursor must not position the page, or
+	 * has_more and omitted_forbidden reveal where hidden rows sit.
+	 */
+	public function test_a_crafted_plain_cursor_is_refused_unless_it_names_an_editable_row(): void {
+		$this->seed();
+		foreach ( array(
+			'20260102100000-4', // The hidden post itself.
+			'20260102093000-3', // Editable post, but not its modified time.
+			'20260102100001-9', // No such post.
+			'20260102100000-4.' . str_repeat( '0', 32 ), // Forged signature.
+		) as $crafted ) {
+			$res = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 1, 'cursor' => $crafted ) );
+			$this->assertInstanceOf( \WP_Error::class, $res, $crafted );
+			$this->assertSame( 'cursor', $res->get_error_data()['param'] );
+		}
+		$this->assertSame( 0, \WP_Query::$built );
+
+		// A 0.33.0 plain cursor at an editable row's real position still resumes.
+		$legacy = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4, 'cursor' => '20260103100000-5' ) );
+		$this->assertSame( array( 3, 2, 1 ), array_column( $legacy['items'], 'id' ) );
+	}
+
+	public function test_a_signed_cursor_is_bound_to_its_user_and_position(): void {
+		$this->seed();
+		$res = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 2 ) );
+		$this->assertMatchesRegularExpression( '/^20260104100000-6\.[a-f0-9]{32}$/', $res['next_cursor'] );
+		$this->assertSame( array( 5 ), array_column( \AI_Site_Connector_Export::recent_changes( array( 'limit' => 2, 'cursor' => $res['next_cursor'] ) )['items'], 'id' ), 'resumes after 6: [5, hidden 4]' );
+
+		// The signature does not carry over to another position.
+		$sig = substr( $res['next_cursor'], strpos( $res['next_cursor'], '.' ) );
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Export::recent_changes( array( 'cursor' => '20260102100000-4' . $sig ) ) );
+		$GLOBALS['asc21_user'] = 6;
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Export::recent_changes( array( 'cursor' => $res['next_cursor'] ) ) );
+	}
+
+	/** R22API-02 / R22QA-03: without sealing, one reused transient per (user, position). */
+	public function test_the_token_fallback_reuses_one_transient_per_position(): void {
+		$this->seed();
+		$GLOBALS['asc21_json'] = false; // Secret_Box::seal() then returns ''.
+		$a = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4 ) );
+		$b = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4 ) );
+		$this->assertMatchesRegularExpression( '/^t[a-f0-9]{32}$/', $a['next_cursor'] );
+		$this->assertSame( $a['next_cursor'], $b['next_cursor'], 'the same position reuses its token' );
+		$this->assertSame( 1, $GLOBALS['asc21_sets'], 'repeat pages must not write new rows' );
+		$this->assertCount( 1, $GLOBALS['asc21_transients'] );
+		$this->assertSame( array( 3, 2, 1 ), array_column( \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4, 'cursor' => $a['next_cursor'] ) )['items'], 'id' ) );
+		$GLOBALS['asc21_user'] = 6;
+		$c = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4 ) );
+		$this->assertNotSame( $a['next_cursor'], $c['next_cursor'], 'tokens are per user' );
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Export::recent_changes( array( 'cursor' => $a['next_cursor'] ) ) );
 	}
 
 	public function test_an_invalid_cursor_is_a_400_and_runs_no_query(): void {

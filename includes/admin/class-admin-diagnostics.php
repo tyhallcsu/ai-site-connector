@@ -31,7 +31,7 @@ class AI_Site_Connector_Admin_Diagnostics {
 
 		<div class="asc-card">
 			<h2 id="asc-site-report-heading"><?php esc_html_e( 'Site capability report', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread.', 'ai-site-connector' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Same payload returned by GET /diagnostics/site-report. No passwords or API keys are included, but it does contain the site admin email, your username and roles, and server file paths. Review or remove those before pasting it into a public support thread.', 'ai-site-connector' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_export_diagnostics' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_export_diagnostics" />

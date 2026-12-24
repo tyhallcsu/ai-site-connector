@@ -261,3 +261,59 @@ asc_it(
 		asc_assert_same( 200, $ok->get_status(), 'valid since still works' );
 	}
 );
+
+asc_it(
+	'export: recent-changes pages with has_more and next_cursor, ties broken by ID, on REST and MCP (R21API-01)',
+	function () {
+		global $wpdb;
+		$ids = array();
+		for ( $i = 0; $i < 3; $i++ ) {
+			$ids[] = asc_it_post( array( 'post_title' => 'R21API-01 tie ' . $i ) );
+		}
+		$ids[] = asc_it_post( array( 'post_title' => 'R21API-01 newest' ) );
+		try {
+			// Three posts share one modified time; the fourth is newer.
+			foreach ( $ids as $n => $id ) {
+				$when = 3 === $n ? '2099-01-02 00:00:00' : '2099-01-01 00:00:00';
+				$wpdb->update( $wpdb->posts, array( 'post_modified' => $when, 'post_modified_gmt' => $when ), array( 'ID' => $id ) );
+				clean_post_cache( $id );
+			}
+			$since  = '2098-12-31T00:00:00Z';
+			$seen   = array();
+			$cursor = '';
+			$pages  = 0;
+			do {
+				$params = array( 'since' => $since, 'limit' => 1 );
+				if ( '' !== $cursor ) {
+					$params['cursor'] = $cursor;
+				}
+				$res = asc_it_rest( 'GET', '/export/recent-changes', $params );
+				asc_assert_same( 200, $res->get_status(), 'status: ' . wp_json_encode( $res->get_data() ) );
+				$data = $res->get_data();
+				asc_assert( array_key_exists( 'has_more', $data ) && array_key_exists( 'next_cursor', $data ), 'no has_more/next_cursor' );
+				$seen   = array_merge( $seen, array_column( $data['items'], 'id' ) );
+				$cursor = (string) $data['next_cursor'];
+				++$pages;
+			} while ( $data['has_more'] && $pages < 10 );
+			$ties = array_slice( $ids, 0, 3 );
+			rsort( $ties );
+			asc_assert_same( array_merge( array( $ids[3] ), $ties ), $seen, 'every changed post once, newest first, ties by ID DESC' );
+			asc_assert_same( 4, $pages, 'pages' );
+			asc_assert( null === $data['next_cursor'], 'last page has no cursor' );
+
+			$first = asc_it_mcp_call( 'wp_recent_changes', array( 'since' => $since, 'limit' => 2 ) );
+			asc_assert( ! $first['is_error'] && true === $first['data']['has_more'], 'MCP first page: ' . wp_json_encode( $first['data'] ) );
+			$next = asc_it_mcp_call( 'wp_recent_changes', array( 'since' => $since, 'limit' => 2, 'cursor' => $first['data']['next_cursor'] ) );
+			asc_assert( ! $next['is_error'], 'MCP next page: ' . wp_json_encode( $next['data'] ) );
+			asc_assert_same( array_slice( $ties, 1 ), array_column( $next['data']['items'], 'id' ), 'MCP second page' );
+			asc_assert( false === $next['data']['has_more'], 'MCP has_more on the last page' );
+
+			$bad = asc_it_rest( 'GET', '/export/recent-changes', array( 'cursor' => 'not a cursor!' ) );
+			asc_assert_same( 400, $bad->get_status(), 'invalid cursor status' );
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+		}
+	}
+);

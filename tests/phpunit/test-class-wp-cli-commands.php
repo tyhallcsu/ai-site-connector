@@ -241,6 +241,20 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( 'count=1 omitted_forbidden=2 since=2099-01-01', Cli_Double::$logs[0] );
 	}
 
+	public function test_recent_changes_passes_the_cursor_and_prints_how_to_continue(): void {
+		Service_Calls::$returns['Export::recent_changes'] = array( array_merge( self::changes(), array( 'has_more' => true, 'next_cursor' => 'TEST_FAKE_CURSOR' ) ) );
+		self::run_cli( 'recent_changes', array(), array( 'cursor' => 'TEST_PREV_CURSOR' ) );
+		$this->assertSame( 'TEST_PREV_CURSOR', Service_Calls::args_of( 'Export::recent_changes' )[0][0]['cursor'] );
+		$this->assertSame( 'count=1 omitted_forbidden=2 since=2099-01-01', Cli_Double::$logs[0] );
+		$this->assertSame( 'has_more=1 next_cursor=TEST_FAKE_CURSOR (pass --cursor=TEST_FAKE_CURSOR for the next page)', Cli_Double::$logs[1] );
+	}
+
+	public function test_recent_changes_last_page_prints_no_cursor_footer(): void {
+		Service_Calls::$returns['Export::recent_changes'] = array( array_merge( self::changes(), array( 'has_more' => false, 'next_cursor' => null ) ) );
+		self::run_cli( 'recent_changes' );
+		$this->assertCount( 1, Cli_Double::$logs );
+	}
+
 	public function test_recent_changes_errors_exit_and_gates_apply(): void {
 		Service_Calls::$returns['Export::recent_changes'] = array( new \WP_Error( 'rest_invalid_param', 'Unsupported post_types: wp_block.' ) );
 		$this->assertSame( 'Unsupported post_types: wp_block.', self::run_cli( 'recent_changes', array(), array( 'post_types' => 'wp_block' ) ) );

@@ -45,6 +45,7 @@ class AI_Site_Connector_REST_Export {
 				'permission_callback' => array( 'AI_Site_Connector_REST_Controller', 'auth_edit_posts' ),
 				'args'                => AI_Site_Connector_REST_Controller::paging_args( 50, 500, false, false ) + array(
 					'since'      => array( 'type' => 'string' ),
+					'cursor'     => AI_Site_Connector_REST_Controller::recent_cursor_arg(),
 					'post_types' => array(
 						'type'    => 'array',
 						'items'   => array( 'type' => 'string' ),
@@ -184,6 +185,7 @@ class AI_Site_Connector_REST_Export {
 			'limit'      => (int) $request->get_param( 'limit' ),
 			'since'      => (string) $request->get_param( 'since' ),
 			'post_types' => (array) $request->get_param( 'post_types' ),
+			'cursor'     => (string) $request->get_param( 'cursor' ),
 		);
 		$res = AI_Site_Connector_Export::recent_changes( $args );
 		return is_wp_error( $res ) ? $res : rest_ensure_response( $res );

@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T10:29:17+00:00\n"
+"POT-Creation-Date: 2026-12-24T11:06:57+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -92,7 +92,7 @@ msgstr ""
 msgid "Sent with every Try it as the query string, for example to page, search or filter a list. Only the route path is checked against the explorer allowlist."
 msgstr ""
 
-msgid "JSON body for POST, PUT and PATCH (optional)"
+msgid "JSON body for POST, PUT, PATCH and DELETE (optional)"
 msgstr ""
 
 msgid "Sent with any non-GET Try it. It must be a JSON object: an invalid body is refused and nothing is sent. Routes with path parameters such as (?P<id>…) need a value in the box next to Try it."
@@ -182,6 +182,12 @@ msgid "Revoke"
 msgstr ""
 
 msgid "Application Password revoked."
+msgstr ""
+
+msgid "Confirm rotate"
+msgstr ""
+
+msgid "Rotate"
 msgstr ""
 
 #. translators: %s: new UUID.
@@ -360,9 +366,6 @@ msgid "Expires soon"
 msgstr ""
 
 msgid "Expired"
-msgstr ""
-
-msgid "Rotate"
 msgstr ""
 
 msgid "No Application Passwords found for any visible user yet."
@@ -1088,7 +1091,7 @@ msgstr ""
 msgid "Site capability report"
 msgstr ""
 
-msgid "Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread."
+msgid "Same payload returned by GET /diagnostics/site-report. No passwords or API keys are included, but it does contain the site admin email, your username and roles, and server file paths. Review or remove those before pasting it into a public support thread."
 msgstr ""
 
 msgid "Download diagnostic report (JSON)"
@@ -2275,6 +2278,9 @@ msgstr ""
 msgid "Delivery to %1$s failed (%2$s)."
 msgstr ""
 
+msgid "Webhook settings not saved: you entered a new secret and also ticked \"Remove the stored secret\". Enter the secret again to save it, or leave the field empty and tick Remove to delete the stored one."
+msgstr ""
+
 #. translators: %s: guard error message.
 #, php-format
 msgid "Webhook settings not saved: the URL was rejected: %s"
@@ -2486,6 +2492,14 @@ msgstr ""
 msgid "Could not reach REST API: %s"
 msgstr ""
 
+msgid "an unknown location"
+msgstr ""
+
+#. translators: %s: host name the REST API redirects to.
+#, php-format
+msgid "The REST API redirects to %s. The sign-in check does not follow redirects, so the Application Password is never sent to another URL. Make the site URL (Settings → General) match the address the site is served from, or remove the redirect for /wp-json/."
+msgstr ""
+
 msgid "REST API accepts the Application Password."
 msgstr ""
 
@@ -2520,9 +2534,6 @@ msgstr ""
 #. translators: %s: comma-separated unknown section file names.
 #, php-format
 msgid "Unknown section(s): %s."
-msgstr ""
-
-msgid "cursor is not a valid recent-changes cursor, or it has expired. Pass next_cursor from the previous page unchanged, or start again without a cursor."
 msgstr ""
 
 #. translators: 1: rejected post types, 2: allowed post types.
@@ -2809,6 +2820,9 @@ msgid "This Application Password is not allowed on this site."
 msgstr ""
 
 msgid "Confirm reset"
+msgstr ""
+
+msgid "Reset every tool switch to the Default column? Read-only mode and the core-routes switch are not changed."
 msgstr ""
 
 msgid "Tool permissions reset to their defaults. Read-only mode and the core-routes switch were not changed."

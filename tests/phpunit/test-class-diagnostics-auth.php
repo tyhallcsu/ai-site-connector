@@ -40,4 +40,43 @@ class DiagnosticsAuthTest extends TestCase {
 		$this->assertSame( 'http_request_failed', $result['code'] );
 		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', $result['hint'] );
 	}
+
+	public function test_auth_probe_does_not_follow_redirects_with_credentials(): void {
+		$response = array(
+			'response' => array( 'code' => 301 ),
+			'headers'  => array( 'location' => 'https://other-host.example.net/wp-json/wp/v2/users/me' ),
+		);
+		WP_Mock::userFunction(
+			'wp_remote_get',
+			array(
+				'times'  => 1,
+				'return' => function ( $url, $args ) use ( $response ) {
+					$this->assertArrayHasKey( 'redirection', $args );
+					$this->assertSame( 0, $args['redirection'] );
+					return $response;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'wp_remote_retrieve_response_code', array( 'return' => 301 ) );
+		WP_Mock::userFunction(
+			'wp_remote_retrieve_header',
+			array(
+				'args'   => array( $response, 'location' ),
+				'return' => 'https://other-host.example.net/wp-json/wp/v2/users/me',
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_parse_url',
+			array(
+				'return' => function ( $url, $component = -1 ) {
+					return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+				},
+			)
+		);
+		$result = \AI_Site_Connector_Diagnostics::auth_probe( 'test_user', 'TEST_FAKE_KEY' );
+		$this->assertSame( 'fail', $result['status'] );
+		$this->assertSame( 301, $result['code'] );
+		$this->assertStringContainsString( 'other-host.example.net', $result['hint'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', $result['hint'] );
+	}
 }

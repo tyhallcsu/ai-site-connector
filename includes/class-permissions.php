@@ -458,15 +458,16 @@ class AI_Site_Connector_Permissions {
 	 * @param WP_User|int $user   User the password belongs to.
 	 * @param string      $app_id The password's app_id.
 	 * @param string      $method HTTP method (XML-RPC is always POST).
+	 * @param bool|null   $is_ai  Whether the caller is an AI client; null to decide from the password (is_ai_credential()).
 	 * @return string allowed, not_covered, connector_disabled or read_only_mode.
 	 */
-	public static function core_switch_reason( $user, $app_id, $method ) {
+	public static function core_switch_reason( $user, $app_id, $method, $is_ai = null ) {
 		$disabled  = self::is_disabled();
 		$read_only = self::is_read_only();
 		if ( ! $disabled && ! $read_only ) {
 			return 'allowed';
 		}
-		if ( ! self::switches_cover_core() || ! self::is_ai_credential( $user, $app_id ) ) {
+		if ( ! self::switches_cover_core() || ! ( null === $is_ai ? self::is_ai_credential( $user, $app_id ) : $is_ai ) ) {
 			return 'not_covered';
 		}
 		if ( $disabled ) {
@@ -486,15 +487,16 @@ class AI_Site_Connector_Permissions {
 	 * @param string      $route   Route ('/xmlrpc.php' outside REST).
 	 * @param string      $method  HTTP method.
 	 * @param string      $channel Audit label: 'rest' or 'xmlrpc'.
+	 * @param bool|null   $is_ai   Whether the caller is an AI client; null to decide from the password.
 	 * @return true|WP_Error
 	 */
-	public static function check_core_switches( $user, $uuid, $app_id, $route, $method, $channel = 'rest' ) {
+	public static function check_core_switches( $user, $uuid, $app_id, $route, $method, $channel = 'rest', $is_ai = null ) {
 		$route = (string) $route;
 		$ns    = '/' . strtolower( AI_SITE_CONNECTOR_REST_NAMESPACE );
 		if ( 'rest' === $channel && 0 === strpos( strtolower( untrailingslashit( $route ) ) . '/', $ns . '/' ) ) {
 			return true;
 		}
-		$reason = self::core_switch_reason( $user, $app_id, $method );
+		$reason = self::core_switch_reason( $user, $app_id, $method, $is_ai );
 		if ( 'connector_disabled' !== $reason && 'read_only_mode' !== $reason ) {
 			return true;
 		}
@@ -510,6 +512,7 @@ class AI_Site_Connector_Permissions {
 						'route'  => $route,
 						'method' => strtoupper( (string) $method ),
 						'uuid'   => (string) $uuid,
+						'auth'   => '' === (string) $uuid ? 'oauth2_bearer' : 'application_password',
 					),
 				)
 			);
@@ -533,7 +536,10 @@ class AI_Site_Connector_Permissions {
 	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
-	 * @return true|null|WP_Error Null when the request is not App-Password authenticated.
+	 * An OAuth Bearer AI client (is_bearer_ai_request()) counts as an AI
+	 * credential here too (R21SEC-01).
+	 *
+	 * @return true|null|WP_Error Null when the request is neither App-Password nor OAuth Bearer AI authenticated.
 	 */
 	public static function require_core_switches( $route, $method ) {
 		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {
@@ -541,11 +547,108 @@ class AI_Site_Connector_Permissions {
 		}
 		$uuid = AI_Site_Connector_App_Password_Resolver::current_uuid();
 		$user = wp_get_current_user();
-		if ( ! $uuid || ! $user->ID ) {
+		if ( ! $user->ID ) {
 			return null;
+		}
+		if ( ! $uuid ) {
+			return self::is_bearer_ai_request() ? self::check_core_switches( $user, '', '', $route, $method, 'rest', true ) : null;
 		}
 		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
 		return self::check_core_switches( $user, $uuid, $app_id, $route, $method, 'rest' );
+	}
+
+	/**
+	 * Is the current request an AI client: an AI credential's Application
+	 * Password (is_ai_credential()), or an OAuth Bearer AI client
+	 * (is_bearer_ai_request())? Cookie sessions, WP-CLI and ordinary
+	 * Application Passwords are not.
+	 *
+	 * @return bool
+	 */
+	public static function is_ai_request() {
+		$user_id = get_current_user_id();
+		if ( ! $user_id ) {
+			return false;
+		}
+		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) && null !== AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
+			return self::is_ai_credential( $user_id, AI_Site_Connector_App_Password_Resolver::current_app_id() );
+		}
+		return self::is_bearer_ai_request();
+	}
+
+	/**
+	 * Is the current request an AI client signed in with an OAuth Bearer
+	 * token (R21SEC-01)? True for a signed-in request with no Application
+	 * Password and no cookie session that carries an Authorization: Bearer
+	 * header, on a site that advertises oauth2_bearer (an OAuth
+	 * authorization server is configured). An OAuth server plugin signs such
+	 * a request in through determine_current_user, so it has no Application
+	 * Password for the kill switch, read-only mode, rate limits and
+	 * credential guards to key on; this predicate lets them apply anyway.
+	 *
+	 * The header is read from the server environment, not the dispatched
+	 * WP_REST_Request, so core /batch/v1 sub-requests (which carry no
+	 * headers of their own) are covered too.
+	 *
+	 * @return bool
+	 */
+	public static function is_bearer_ai_request() {
+		$user_id = get_current_user_id();
+		if ( ! $user_id ) {
+			return false;
+		}
+		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) && null !== AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
+			return false;
+		}
+		// A cookie session that survived rest_cookie_check_errors() carried
+		// a valid REST nonce: a browser in wp-admin, not an AI client.
+		if ( ( isset( $GLOBALS['wp_rest_auth_cookie'] ) && true === $GLOBALS['wp_rest_auth_cookie'] ) || ! self::request_has_bearer_token() ) {
+			return false;
+		}
+		$is_ai = class_exists( 'AI_Site_Connector_Discovery' ) && array() !== AI_Site_Connector_Discovery::oauth_authorization_servers();
+		/**
+		 * Filter whether a signed-in request that carries an
+		 * Authorization: Bearer header (and no Application Password or
+		 * cookie session) is an AI client, which the kill switch, read-only
+		 * mode, rate limits and the Application Password and account
+		 * credential guards then apply to as to an AI credential. Defaults
+		 * to true when an OAuth authorization server is configured. Return
+		 * true when an OAuth or JWT plugin signs AI clients in without an
+		 * authorization server configured here.
+		 *
+		 * @param bool $is_ai   Default decision.
+		 * @param int  $user_id Signed-in user.
+		 */
+		return (bool) apply_filters( 'ai_site_connector_is_bearer_ai_request', $is_ai, $user_id );
+	}
+
+	/**
+	 * Does the current HTTP request carry an Authorization: Bearer header?
+	 * Checks the places PHP and web servers put it (HTTP_AUTHORIZATION,
+	 * REDIRECT_HTTP_AUTHORIZATION after a rewrite, and getallheaders()).
+	 *
+	 * @return bool
+	 */
+	private static function request_has_bearer_token() {
+		$values = array();
+		foreach ( array( 'HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION' ) as $key ) {
+			if ( isset( $_SERVER[ $key ] ) && is_string( $_SERVER[ $key ] ) ) {
+				$values[] = wp_unslash( $_SERVER[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Matched against a pattern, never stored or output.
+			}
+		}
+		if ( function_exists( 'getallheaders' ) ) {
+			foreach ( (array) getallheaders() as $name => $value ) {
+				if ( is_string( $name ) && is_string( $value ) && 0 === strcasecmp( $name, 'authorization' ) ) {
+					$values[] = $value;
+				}
+			}
+		}
+		foreach ( $values as $value ) {
+			if ( 1 === preg_match( '/^\s*Bearer\s+\S/i', (string) $value ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -639,15 +742,16 @@ class AI_Site_Connector_Permissions {
 	 * @param string      $route   REST route.
 	 * @param string      $method  HTTP method.
 	 * @param array       $params  Request params (WP_REST_Request::get_params()).
+	 * @param bool|null   $is_ai   Whether the caller is an AI client; null to decide from the password.
 	 * @return true|WP_Error
 	 */
-	public static function check_app_password_management( $user, $uuid, $app_id, $route, $method, $params = array() ) {
+	public static function check_app_password_management( $user, $uuid, $app_id, $route, $method, $params = array(), $is_ai = null ) {
 		$fields = self::account_credential_fields( $route, $method, $params );
 		if ( array() === $fields && ! self::is_app_password_management_request( $route, $method ) ) {
 			return true;
 		}
 		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
-		$block   = self::is_ai_credential( $user, $app_id ) || self::app_password_has_extras( $user_id, (string) $uuid );
+		$block   = ( null === $is_ai ? self::is_ai_credential( $user, $app_id ) : $is_ai ) || self::app_password_has_extras( $user_id, (string) $uuid );
 		/**
 		 * Filter whether an Application Password may not manage Application
 		 * Passwords, or set a login password, email or roles, through core's
@@ -719,7 +823,11 @@ class AI_Site_Connector_Permissions {
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
 	 * @param array  $params Request params (WP_REST_Request::get_params()).
-	 * @return true|null|WP_Error Null when the request is not App-Password authenticated.
+	 * An OAuth Bearer AI client (is_bearer_ai_request()) is refused the same
+	 * way (R21SEC-01): a password or login it set would outlive revoking
+	 * its OAuth token.
+	 *
+	 * @return true|null|WP_Error Null when the request is neither App-Password nor OAuth Bearer AI authenticated.
 	 */
 	public static function require_no_app_password_management( $route, $method, $params = array() ) {
 		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {
@@ -727,8 +835,11 @@ class AI_Site_Connector_Permissions {
 		}
 		$uuid = AI_Site_Connector_App_Password_Resolver::current_uuid();
 		$user = wp_get_current_user();
-		if ( ! $uuid || ! $user->ID ) {
+		if ( ! $user->ID ) {
 			return null;
+		}
+		if ( ! $uuid ) {
+			return self::is_bearer_ai_request() ? self::check_app_password_management( $user, '', '', $route, $method, $params, true ) : null;
 		}
 		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
 		return self::check_app_password_management( $user, $uuid, $app_id, $route, $method, $params );
@@ -1118,7 +1229,8 @@ class AI_Site_Connector_Permissions {
 		AI_Site_Connector_Admin_Confirm::require_confirmation(
 			array(
 				'title'        => __( 'Confirm reset', 'ai-site-connector' ),
-				'question'     => __( 'Reset every tool switch to the Default column? Unsaved changes above are discarded. Read-only mode and the core-routes switch are not changed.', 'ai-site-connector' ),
+				// R21UX-06: no "Unsaved changes above" here; this page has no form above it.
+				'question'     => __( 'Reset every tool switch to the Default column? Read-only mode and the core-routes switch are not changed.', 'ai-site-connector' ),
 				'button'       => __( 'Reset to defaults', 'ai-site-connector' ),
 				'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'permissions' ),
 				'nonce_action' => 'ai_site_connector_reset_permissions',

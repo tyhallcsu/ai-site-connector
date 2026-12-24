@@ -426,6 +426,9 @@ class AI_Site_Connector_Audit_Log {
 		if ( null === $uuid ) {
 			$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
 		}
+		if ( '' === (string) $uuid ) {
+			$args['meta'] = self::mark_bearer_auth( $args['meta'] );
+		}
 
 		$request_id = $args['request_id'];
 		if ( null === $request_id ) {
@@ -773,7 +776,7 @@ class AI_Site_Connector_Audit_Log {
 		$filters = (array) $filters;
 		unset( $filters['offset'] );
 
-		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message', 'app_password_uuid', 'request_id' ), ',', '"', '' );
+		fputcsv( $fh, array( 'id', 'created_at_utc', 'action', 'tool', 'status', 'actor_user_id', 'target_type', 'target_id', 'target_user_id', 'ip_hash', 'user_agent', 'summary', 'message', 'app_password_uuid', 'request_id', 'auth' ), ',', '"', '' );
 		$written   = 0;
 		$before_id = 0;
 		do {
@@ -795,6 +798,55 @@ class AI_Site_Connector_Audit_Log {
 			fflush( $fh );
 		} while ( count( $rows ) === self::EXPORT_BATCH && $before_id > 0 );
 		return $written;
+	}
+
+	/**
+	 * Add meta.auth = oauth2_bearer to a row recorded for an OAuth Bearer
+	 * AI client (R22SEC-03). Such a request has no Application Password, so
+	 * without the marker its rows read as cookie, WP-CLI or cron activity.
+	 * A caller's own auth key is kept. Meta that is a non-object JSON string
+	 * (or not JSON) is left alone.
+	 *
+	 * @param mixed $meta Caller's meta (array, JSON string or null).
+	 * @return mixed
+	 */
+	private static function mark_bearer_auth( $meta ) {
+		if ( ! class_exists( 'AI_Site_Connector_Permissions' ) || ! AI_Site_Connector_Permissions::is_bearer_ai_request() ) {
+			return $meta;
+		}
+		$decoded = $meta;
+		if ( null === $meta ) {
+			$decoded = array();
+		} elseif ( is_string( $meta ) ) {
+			$decoded = json_decode( $meta, true );
+		}
+		if ( is_object( $decoded ) ) {
+			$decoded = get_object_vars( $decoded );
+		}
+		if ( ! is_array( $decoded ) || ( array() !== $decoded && array_keys( $decoded ) === range( 0, count( $decoded ) - 1 ) ) ) {
+			return $meta;
+		}
+		if ( ! isset( $decoded['auth'] ) ) {
+			$decoded['auth'] = 'oauth2_bearer';
+		}
+		return $decoded;
+	}
+
+	/**
+	 * How the request behind an audit row authenticated: application_password
+	 * when it carries an Application Password UUID, oauth2_bearer when it was
+	 * an OAuth Bearer AI client (meta.auth, R22SEC-03), '' otherwise (cookie,
+	 * WP-CLI, cron).
+	 *
+	 * @param object $r Table row.
+	 * @return string
+	 */
+	public static function row_auth( $r ) {
+		if ( isset( $r->app_password_uuid ) && '' !== (string) $r->app_password_uuid ) {
+			return 'application_password';
+		}
+		$meta = isset( $r->meta ) && is_string( $r->meta ) ? json_decode( $r->meta, true ) : null;
+		return is_array( $meta ) && isset( $meta['auth'] ) && 'oauth2_bearer' === $meta['auth'] ? 'oauth2_bearer' : '';
 	}
 
 	/**
@@ -822,6 +874,7 @@ class AI_Site_Connector_Audit_Log {
 				$r->message,
 				isset( $r->app_password_uuid ) ? $r->app_password_uuid : '',
 				isset( $r->request_id ) ? $r->request_id : '',
+				self::row_auth( $r ),
 			)
 		);
 	}

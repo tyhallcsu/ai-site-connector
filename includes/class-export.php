@@ -445,48 +445,109 @@ class AI_Site_Connector_Export {
 	}
 
 	/**
-	 * next_cursor for a page ending at $last. When the caller cannot edit
-	 * that row, a plain cursor would reveal its ID and modified time, so
-	 * the position is kept server-side for a day behind a random token
-	 * bound to the user.
+	 * next_cursor for a page ending at $last (R22SEC-06, R22API-02).
+	 *
+	 * Every issued cursor is bound to the user and cannot be forged, so a
+	 * caller can only resume at positions this plugin handed them:
+	 * - an editable last row: its plain position plus an HMAC
+	 *   (YYYYMMDDhhmmss-ID.sig), which reveals nothing the caller could
+	 *   not already see;
+	 * - a row the caller cannot edit: the position sealed with
+	 *   AI_Site_Connector_Secret_Box ('s' + hex), so no server state is
+	 *   stored and its ID and modified time stay hidden;
+	 * - the same, without libsodium: a deterministic token ('t' + 32 hex)
+	 *   derived from (user, position) whose transient is written once and
+	 *   reused, so repeated pages never add rows.
 	 *
 	 * @param object $last   Last row of the page.
 	 * @param bool   $hidden Whether the caller cannot edit it.
 	 * @return string
 	 */
 	private static function next_recent_cursor( $last, $hidden ) {
+		$plain = self::encode_recent_cursor( (string) $last->post_modified, (int) $last->ID );
+		$user  = (int) get_current_user_id();
 		if ( ! $hidden ) {
-			return self::encode_recent_cursor( (string) $last->post_modified, (int) $last->ID );
+			return $plain . '.' . self::recent_cursor_mac( 'plain', $user, $plain );
 		}
-		$token = bin2hex( random_bytes( 16 ) );
-		set_transient(
-			self::RECENT_CURSOR_VAR . '_' . $token,
-			array(
-				'modified' => (string) $last->post_modified,
-				'id'       => (int) $last->ID,
-				'user'     => (int) get_current_user_id(),
-			),
-			DAY_IN_SECONDS
-		);
+		$sealed = AI_Site_Connector_Secret_Box::seal( array( 'p' => $plain ), self::recent_cursor_context( $user ) );
+		if ( '' !== $sealed && 0 === strpos( $sealed, AI_Site_Connector_Secret_Box::PREFIX ) ) {
+			return 's' . substr( $sealed, strlen( AI_Site_Connector_Secret_Box::PREFIX ) );
+		}
+		$token  = self::recent_cursor_mac( 'token', $user, $plain );
+		$key    = self::RECENT_CURSOR_VAR . '_' . $token;
+		$stored = get_transient( $key );
+		if ( ! is_array( $stored ) || ! isset( $stored['modified'], $stored['id'], $stored['user'] ) || (int) $stored['user'] !== $user ) {
+			set_transient(
+				$key,
+				array(
+					'modified' => (string) $last->post_modified,
+					'id'       => (int) $last->ID,
+					'user'     => $user,
+				),
+				DAY_IN_SECONDS
+			);
+		}
 		return 't' . $token;
 	}
 
 	/**
-	 * Resolve a plain or token cursor to its (post_modified, ID) position.
+	 * Secret_Box context for one user's hidden-row cursors.
+	 *
+	 * @param int $user User ID.
+	 * @return string
+	 */
+	private static function recent_cursor_context( $user ) {
+		return 'recent-cursor|' . (int) $user;
+	}
+
+	/**
+	 * 32-hex HMAC over (purpose, user, plain cursor), keyed by wp_salt().
+	 *
+	 * @param string $purpose 'plain' (signature) or 'token' (transient key).
+	 * @param int    $user    User ID.
+	 * @param string $plain   encode_recent_cursor() output.
+	 * @return string
+	 */
+	private static function recent_cursor_mac( $purpose, $user, $plain ) {
+		return substr( hash_hmac( 'sha256', 'ai-site-connector-recent-cursor|' . $purpose . '|' . (int) $user . '|' . $plain, wp_salt( 'auth' ) ), 0, 32 );
+	}
+
+	/**
+	 * Resolve a cursor to its (post_modified, ID) position.
+	 *
+	 * An unsigned plain cursor (issued by 0.33.0) is accepted only when it
+	 * points at an existing row the caller can edit, at that row's current
+	 * modified time: otherwise any crafted position would let a caller
+	 * binary-search hidden rows through has_more and omitted_forbidden.
 	 *
 	 * @param string $cursor next_cursor from a previous page.
 	 * @return array|null { modified: string, id: int }, or null when invalid,
-	 *                    expired or issued to another user.
+	 *                    expired, forged or issued to another user.
 	 */
 	private static function resolve_recent_cursor( $cursor ) {
-		if ( ! preg_match( '/^t([a-f0-9]{32})$/D', $cursor, $m ) ) {
-			return self::decode_recent_cursor( $cursor );
+		if ( preg_match( '/^(\d{14}-[1-9]\d{0,18})\.([a-f0-9]{32})$/D', $cursor, $m ) ) {
+			return hash_equals( self::recent_cursor_mac( 'plain', (int) get_current_user_id(), $m[1] ), $m[2] ) ? self::decode_recent_cursor( $m[1] ) : null;
 		}
-		$stored = get_transient( self::RECENT_CURSOR_VAR . '_' . $m[1] );
-		if ( ! is_array( $stored ) || ! isset( $stored['modified'], $stored['id'], $stored['user'] ) || (int) $stored['user'] !== (int) get_current_user_id() ) {
+		if ( preg_match( '/^s([a-f0-9]{2,1024})$/D', $cursor, $m ) ) {
+			$open = AI_Site_Connector_Secret_Box::open( AI_Site_Connector_Secret_Box::PREFIX . $m[1], self::recent_cursor_context( (int) get_current_user_id() ) );
+			return is_array( $open ) && isset( $open['p'] ) && is_string( $open['p'] ) ? self::decode_recent_cursor( $open['p'] ) : null;
+		}
+		if ( preg_match( '/^t([a-f0-9]{32})$/D', $cursor, $m ) ) {
+			$stored = get_transient( self::RECENT_CURSOR_VAR . '_' . $m[1] );
+			if ( ! is_array( $stored ) || ! isset( $stored['modified'], $stored['id'], $stored['user'] ) || (int) $stored['user'] !== (int) get_current_user_id() ) {
+				return null;
+			}
+			return self::decode_recent_cursor( self::encode_recent_cursor( (string) $stored['modified'], (int) $stored['id'] ) );
+		}
+		$pos = self::decode_recent_cursor( $cursor );
+		if ( null === $pos ) {
 			return null;
 		}
-		return self::decode_recent_cursor( self::encode_recent_cursor( (string) $stored['modified'], (int) $stored['id'] ) );
+		$post = get_post( $pos['id'] );
+		if ( ! is_object( $post ) || (string) $post->post_modified !== $pos['modified'] || ! current_user_can( 'edit_post', $pos['id'] ) ) {
+			return null;
+		}
+		return $pos;
 	}
 
 	/**

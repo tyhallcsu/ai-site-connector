@@ -169,7 +169,8 @@ class SecurityR14SecTest extends TestCase {
 		\AI_Site_Connector_Usage_Tracker::observe_request( $ok, array(), new \WP_REST_Request( 'HEAD', '/y/b' ) );
 		\AI_Site_Connector_Usage_Tracker::observe_request( $ok, array(), new \WP_REST_Request( 'GET', '/nowhere' ) );
 		\AI_Site_Connector_Usage_Tracker::flush_buffer();
-		$day = \AI_Site_Connector_App_Password_Meta::get_extras( self::USER, self::UUID )['usage_counters'][ gmdate( 'Y-m-d' ) ];
+		// The one bucket written (the flush day), not the clock now: UTC midnight cannot break it.
+		$day = reset( \AI_Site_Connector_App_Password_Meta::get_extras( self::USER, self::UUID )['usage_counters'] );
 		$this->assertEquals(
 			array( '/x/{name}' => 1, '/x/{slug}' => 1, '/y/{two}' => 1, '/y/{one}' => 1, \AI_Site_Connector_App_Password_Meta::OTHER_ROUTE_KEY => 1 ),
 			$day['by_route']
@@ -189,7 +190,8 @@ class SecurityR14SecTest extends TestCase {
 		// A second flush adds a new route and an already-counted one.
 		$meta::add_usage( self::USER, self::UUID, 2, 0, array( '/route/new' => 1, '/route/r0' => 1 ), array( 'latency_by_route' => array( '/route/new' => array( 'ms' => 1, 'n' => 1, 'max' => 1 ) ) ) );
 
-		$day = $meta::get_extras( self::USER, self::UUID )['usage_counters'][ gmdate( 'Y-m-d' ) ];
+		$counters = $meta::get_extras( self::USER, self::UUID )['usage_counters'];
+		$day      = reset( $counters ); // The one bucket written, not the clock now.
 		$this->assertCount( $meta::MAX_ROUTES_PER_DAY + 1, $day['by_route'] );
 		$this->assertSame( 32, $day['by_route'][ $meta::OTHER_ROUTE_KEY ] );
 		$this->assertSame( 2, $day['by_route']['/route/r0'] );

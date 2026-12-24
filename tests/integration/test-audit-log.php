@@ -110,10 +110,11 @@ asc_it(
 			$header = fgetcsv( $fh, 0, ',', '"', '' );
 			$row    = fgetcsv( $fh, 0, ',', '"', '' );
 			fclose( $fh );
-			// app_password_uuid (SEC-30) and request_id (R5UX-10) are appended, so older columns keep their positions.
-			asc_assert_same( 15, count( $header ), 'CSV header' );
+			// app_password_uuid (SEC-30), request_id (R5UX-10) and auth (R22SEC-03) are appended, so older columns keep their positions.
+			asc_assert_same( 16, count( $header ), 'CSV header' );
+			asc_assert_same( 'auth', end( $header ), 'auth column (R22SEC-03)' );
 			asc_assert_same( 'app_password_uuid', $header[13], 'SEC-30 column position' );
-			asc_assert_same( 'request_id', $header[14], 'new column is last' );
+			asc_assert_same( 'request_id', $header[14], 'R5UX-10 column position' );
 			asc_assert_same( count( $header ), count( $row ), 'CSV row width' );
 			asc_assert_same( $message, $row[12], 'slashes, quotes, commas and newlines must round-trip' );
 		} finally {

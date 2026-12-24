@@ -223,6 +223,8 @@ class AI_Site_Connector_Admin_Connection {
 		$tools = AI_Site_Connector_REST_Controller::tools_catalog();
 		$user  = wp_get_current_user();
 		$base  = trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE;
+		// R22UX-03: the MCP endpoint is the /mcp route, not the namespace root.
+		$mcp_url = rest_url( AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
 		// R5UX-03: the prompt names the AI user, never the signed-in admin.
 		$ai_login = self::prompt_username();
 
@@ -248,7 +250,7 @@ class AI_Site_Connector_Admin_Connection {
 					: __( 'No (security plugin or filter disabled them)', 'ai-site-connector' ),
 			),
 			array(
-				'label'   => __( 'MCP namespace registered', 'ai-site-connector' ),
+				'label'   => __( 'Plugin REST routes registered', 'ai-site-connector' ),
 				'ok'      => ! empty( $diag['rest_mcp']['registered_routes'] ),
 				'ok_label'  => sprintf(
 					/* translators: %d: number of MCP REST routes currently registered. */
@@ -290,11 +292,12 @@ class AI_Site_Connector_Admin_Connection {
 				<?php
 				echo esc_html(
 					sprintf(
-						/* translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL */
-						__( 'Signed in as %1$s (roles: %2$s). MCP base URL: %3$s', 'ai-site-connector' ),
+						/* translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL, 4: MCP endpoint URL */
+						__( 'Signed in as %1$s (roles: %2$s). REST base: %3$s — MCP endpoint: %4$s', 'ai-site-connector' ),
 						$user->user_login,
 						implode( ', ', (array) $user->roles ),
-						$base
+						$base,
+						$mcp_url
 					)
 				);
 				?>

@@ -158,6 +158,31 @@ class AI_Site_Connector_Admin_Audit {
 	}
 
 	/**
+	 * Was an audit row recorded for an OAuth Bearer AI client (R22SEC-03)?
+	 * Such rows have no Application Password UUID and carry meta.auth =
+	 * oauth2_bearer.
+	 *
+	 * @param object $r Audit table row.
+	 * @return bool
+	 */
+	public static function audit_row_is_bearer( $r ) {
+		if ( isset( $r->app_password_uuid ) && '' !== (string) $r->app_password_uuid ) {
+			return false;
+		}
+		$meta = isset( $r->meta ) && is_string( $r->meta ) ? json_decode( $r->meta, true ) : null;
+		return is_array( $meta ) && isset( $meta['auth'] ) && 'oauth2_bearer' === $meta['auth'];
+	}
+
+	/**
+	 * Credential label for a row from an OAuth Bearer AI client.
+	 *
+	 * @return string
+	 */
+	public static function audit_bearer_label() {
+		return __( 'OAuth Bearer token (AI client)', 'ai-site-connector' );
+	}
+
+	/**
 	 * Name of the Application Password an audit row came from, or '' when
 	 * the row has no credential or the credential no longer exists.
 	 *
@@ -306,11 +331,14 @@ class AI_Site_Connector_Admin_Audit {
 				'kind'  => 'text',
 			);
 		}
+		if ( '' === $uuid ) {
+			$credential = self::audit_row_is_bearer( $r ) ? self::audit_bearer_label() : __( 'None (cookie, WP-CLI or cron)', 'ai-site-connector' );
+		} else {
+			$credential = '' !== $cred_name ? $cred_name : __( 'Revoked or rotated Application Password', 'ai-site-connector' );
+		}
 		$details[] = array(
 			'label' => __( 'Credential', 'ai-site-connector' ),
-			'value' => '' === $uuid
-				? __( 'None (cookie, WP-CLI or cron)', 'ai-site-connector' )
-				: ( '' !== $cred_name ? $cred_name : __( 'Revoked or rotated Application Password', 'ai-site-connector' ) ),
+			'value' => $credential,
 			'kind'  => 'text',
 		);
 		if ( '' !== $uuid ) {
@@ -870,7 +898,7 @@ class AI_Site_Connector_Admin_Audit {
 						$actor_user  = $r->actor_user_id ? get_userdata( $r->actor_user_id ) : null;
 						$cred_uuid   = isset( $r->app_password_uuid ) ? (string) $r->app_password_uuid : '';
 						$cred_name   = self::audit_credential_name( (int) $r->actor_user_id, $cred_uuid );
-						$credential  = '' === $cred_uuid ? '' : ( '' !== $cred_name ? $cred_name : substr( $cred_uuid, 0, 8 ) );
+						$credential  = '' === $cred_uuid ? ( self::audit_row_is_bearer( $r ) ? self::audit_bearer_label() : '' ) : ( '' !== $cred_name ? $cred_name : substr( $cred_uuid, 0, 8 ) );
 						$summary     = '' !== (string) ( isset( $r->summary ) ? $r->summary : '' ) ? $r->summary : $r->message;
 						$target_lbl  = '';
 						if ( ! empty( $r->target_type ) && ! empty( $r->target_id ) ) {

@@ -916,6 +916,48 @@ class AuditWebhookTest extends TestCase {
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 	}
 
+	/**
+	 * R22SEC-02 / R22QA-02: an OAuth Bearer AI client (Bearer header, no
+	 * Application Password, an OAuth issuer configured) that publishes or
+	 * schedules a post gets the same content_published rows and scheduled
+	 * tag as an AI credential's Application Password.
+	 */
+	public function test_bearer_ai_publish_and_schedule_are_audited(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		$meta = array();
+		$this->mock_post_meta( $meta );
+		$this->as_ai( false );
+		WP_Mock::passthruFunction( 'wp_unslash' );
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( 'https://auth.example.test' ) );
+		unset( $GLOBALS['wp_rest_auth_cookie'] );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_TOKEN';
+		try {
+			\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'draft', $this->post( 70 ) );
+			\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'future', 'draft', $this->post( 71, 'future' ) );
+		} finally {
+			unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		}
+		$rows = $this->published_rows();
+		$this->assertCount( 2, $rows );
+		$this->assertSame( 70, $rows[0][1]['target_id'] );
+		$this->assertSame( 71, $rows[1][1]['target_id'] );
+		$this->assertSame( 'future', $rows[1][1]['meta']['post_status'] );
+		$this->assertSame( array( 71 => 1 ), $meta, 'the Bearer-scheduled post is tagged' );
+	}
+
+	public function test_bearer_header_without_an_oauth_issuer_is_not_audited(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		$this->as_ai( false );
+		WP_Mock::passthruFunction( 'wp_unslash' );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_TOKEN';
+		try {
+			\AI_Site_Connector_Audit_Webhook::on_transition_post_status( 'publish', 'draft', $this->post( 72 ) );
+		} finally {
+			unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		}
+		$this->assertSame( array(), $this->published_rows() );
+	}
+
 	public function test_content_events_are_opt_in(): void {
 		$this->assertSame( array(), array_intersect( \AI_Site_Connector_Audit_Webhook::content_event_list(), \AI_Site_Connector_Audit_Webhook::default_filter_list() ) );
 		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'content_published' );

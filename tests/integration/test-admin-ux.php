@@ -294,11 +294,13 @@ asc_it(
 		$old_tz = get_option( 'timezone_string' );
 		update_option( 'timezone_string', 'Pacific/Kiritimati' ); // UTC+14: the local day differs from the UTC day.
 		$marker = 'asc_it_ux22_' . strtolower( wp_generate_password( 6, false ) );
+		// Local day before and after the write: a run crossing local midnight (10:00 UTC) still brackets the row.
+		$since_local = wp_date( 'Y-m-d' );
 		AI_Site_Connector_Audit_Log::record( $marker, array( 'message' => 'UX-22 fixture' ) );
-		$today_local = wp_date( 'Y-m-d' );
+		$until_local = wp_date( 'Y-m-d' );
 		$_GET['filter_action'] = $marker;
-		$_GET['filter_since']  = $today_local;
-		$_GET['filter_until']  = $today_local;
+		$_GET['filter_since']  = $since_local;
+		$_GET['filter_until']  = $until_local;
 		try {
 			$html = asc_it_render_admin_tab( 'audit' );
 		} finally {

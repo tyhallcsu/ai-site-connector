@@ -5,6 +5,16 @@
  * @package AI_Site_Connector_Tests
  */
 
+/** Sleep past UTC midnight when it is under 3s away, so the day key cannot roll mid-test. */
+if ( ! function_exists( 'asc_it_avoid_utc_midnight' ) ) {
+	function asc_it_avoid_utc_midnight() {
+		$left = DAY_IN_SECONDS - ( time() % DAY_IN_SECONDS );
+		if ( $left < 3 ) {
+			sleep( $left + 1 );
+		}
+	}
+}
+
 asc_it(
 	'usage counters: a flush re-reads the stored counts, so another process\'s increments are not overwritten (PERF-04)',
 	function () {
@@ -12,6 +22,7 @@ asc_it(
 		$user = asc_it_user( 'editor' );
 		$uuid = 'asc-it-usage-' . wp_generate_password( 8, false );
 		$key  = AI_Site_Connector_App_Password_Meta::META_KEY;
+		asc_it_avoid_utc_midnight();
 		$day  = gmdate( 'Y-m-d' );
 		try {
 			AI_Site_Connector_App_Password_Meta::add_usage( $user, $uuid, 1, 0, array( '/wp/v2/posts' => 1 ), array(), array( 'wp_list_posts' => 1 ) );
@@ -86,6 +97,7 @@ asc_it(
 	function () {
 		$user  = get_current_user_id();
 		$uuid  = 'asc-it-latency-' . wp_generate_password( 8, false );
+		asc_it_avoid_utc_midnight();
 		$day   = gmdate( 'Y-m-d' );
 		$cache = new ReflectionProperty( 'AI_Site_Connector_App_Password_Resolver', 'cache' );
 		if ( PHP_VERSION_ID < 80100 ) {

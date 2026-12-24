@@ -171,6 +171,8 @@ class AI_Site_Connector_Admin_Page {
 			'httpStatus'   => __( '%1$s %2$s — HTTP %3$s', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */
 			'requestError' => __( '%1$s %2$s — error', 'ai-site-connector' ),
+			/* translators: 1: HTTP method, 2: REST route, 3: why the request was refused. */
+			'requestErrorWithReason' => __( '%1$s %2$s — refused: %3$s', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */
 			'networkError' => __( '%1$s %2$s — network error', 'ai-site-connector' ),
 			/* translators: 1: HTTP method, 2: REST route. */

@@ -6,6 +6,92 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-24
+
+Minor: the round 22 release after v0.33.0 (#418–#422). OAuth Bearer
+AI clients can no longer rotate Application Passwords through the
+plugin's own rotate-password route, their publishes and schedules are
+audited, and their audit rows say they came from a Bearer token.
+Recent-changes cursors are signed or sealed per user and cleaned up at
+uninstall. Content dry runs, which echo current titles, diffs and block
+markup, now need the `read_content` permission, and search-replace
+`plan_token`s expire and are bound to the credential and site. The
+OAuth protected resource metadata URL starts at the host root on
+subdirectory installs, and Try it and the Connection Test are clearer.
+Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Content dry runs: dry runs of `/content/update` and MCP
+  `wp_update_content`, `edit_block` and `search_replace_content` need
+  the `read_content` tool permission as well as `write_content`. Real
+  runs still need only `write_content`. Because `batch_update_content`
+  validates every item as a dry run, every batch call (dry or real)
+  now needs `read_content`; without it each item reports
+  `rest_forbidden_tool` and the batch returns `invalid_items`. The
+  Access preview lists `read_content` under the new `dry_tools` field
+  and in the batch `tools` (#422).
+- Search-replace: `plan_token` is now `v2.<issued_at>.<hmac>`, bound to
+  the user, Application Password and site. A token from 0.33.0 or
+  earlier is refused with 409 `asc_plan_changed`, and a token older
+  than an hour (filter `ai_site_connector_search_replace_plan_ttl`) is
+  refused with 410 `asc_plan_expired`. Run the dry run again (#422).
+- OAuth Bearer AI clients: `POST /credentials/rotate-password` refuses
+  them with 403 `rest_forbidden_app_password_auth` and writes an
+  `application_password_rotation_refused` audit row (#420).
+- Audit log: rows written for an OAuth Bearer AI client carry
+  `meta.auth = oauth2_bearer` and show "OAuth Bearer token (AI client)"
+  as the credential. The Audit CSV export has a new trailing `auth`
+  column; the existing columns keep their positions (#420).
+- OAuth on subdirectory installs: the `WWW-Authenticate` header and the
+  `oauth_protected_resource` discovery field now point at
+  `https://host/.well-known/oauth-protected-resource/<path>/wp-json/…`
+  (RFC 9728 section 3.1) instead of a URL under the subdirectory.
+  Without a web-server rewrite that URL is a 404 from the web server;
+  add the rewrite from docs/DISCOVERY.md or set the new
+  `ai_site_connector_oauth_protected_resource_metadata_url` filter.
+  Root installs are unaffected (#418).
+- Recent changes: cursors issued from now on are signed
+  (`YYYYMMDDhhmmss-ID.<sig>`) or sealed (`s<hex>`) for the caller. An
+  unsigned cursor from 0.33.0 still works only when it names a post the
+  caller can edit at its current modified time; any other hand-made
+  cursor is a 400 (#419).
+
+### Added
+
+- R22API-01: `ai_site_connector_oauth_protected_resource_metadata_url` filter, and a subdirectory section with Apache and nginx rewrite examples in docs/DISCOVERY.md (#418).
+- R22SEC-03: `AI_Site_Connector_Audit_Log::row_auth()`, a `meta.auth = oauth2_bearer` marker on audit rows from OAuth Bearer AI clients, and a trailing `auth` column in the Audit CSV export (#420).
+- R22SEC-04: `AI_Site_Connector_Content_Update::read_gate()` and a `dry_tools` field in the Access preview (#422).
+- R22SEC-05: `ai_site_connector_search_replace_plan_ttl` filter (default 3600 seconds) (#422).
+
+### Changed
+
+- R22UX-01: API Explorer Try it shows the route with the path values filled in, in the write confirmation and every status line, instead of the route regex (#418).
+- R22UX-02: Try it refusals (bad path value, allowlist, query, body, missing confirmation) say why in the status line and the screen-reader announcement (#418).
+- R22UX-03: Connection Test shows the REST base and the MCP endpoint (`/mcp`) with separate labels; the route check is renamed "Plugin REST routes registered" (#418).
+- R22SEC-03: The Audit tab shows "OAuth Bearer token (AI client)" as the credential for rows from OAuth Bearer AI clients (#420).
+- R22SEC-04: Dry runs of update_content, edit_block, batch_update_content and search_replace_content need `read_content`; README permission rows are updated (#422).
+- R22SEC-05: Search-replace `plan_token` uses the batch v2 format `v2.<issued_at>.<hmac>` (#422).
+- Internal: the POT is regenerated for the new admin strings (#418, #420).
+- Internal: unit and integration tests for the Bearer rotate refusal, Bearer publish auditing, the audit `auth` marker, signed and sealed cursors, the uninstall sweep, the dry-run read gate, the plan_token format and the subdirectory metadata URL; the Connection Test admin snapshots are updated (#418–#420, #422).
+- Internal (R22QA-04): the remaining date-reading unit and integration tests no longer flake when a run crosses UTC midnight or Kiritimati local midnight (#421).
+
+### Fixed
+
+- R22SEC-02 / R22QA-02: Publishes, private publishes and schedules by OAuth Bearer AI clients wrote no `content_published` audit row, set no scheduled tag and did not reach the webhook (#420).
+- R22API-01: On subdirectory installs the OAuth protected resource metadata URL put `/.well-known` after the subdirectory instead of right after the host (#418).
+- R22API-02: A recent-changes page ending on a hidden post wrote a new transient on every call; sealed cursors store nothing, and the fallback without libsodium reuses one transient per position (#419).
+- R22QA-03: Uninstall left recent-changes cursor transients behind (#419).
+
+### Security
+
+- R22QA-01 / R22SEC-01: An OAuth Bearer AI client could mint Application Passwords through `POST /credentials/rotate-password` (#420).
+- R22SEC-03: Audit rows from OAuth Bearer AI clients looked like cookie, WP-CLI or cron activity (#420).
+- R22SEC-06: A hand-made recent-changes cursor could bypass the hidden-row token, so `has_more` and `omitted_forbidden` could be used to binary-search hidden posts; cursors are now signed or sealed per user (#419).
+- R22SEC-04: Dry runs returned current titles, diffs, block markup and search-replace matches to callers with the read_content permission switched off (#422).
+- R22SEC-05: Search-replace `plan_token`s never expired and were not bound to the Application Password or site (#422).
+
 ## [0.33.0] - 2026-12-24
 
 Minor: the round 21 release after v0.32.0 (#410–#415). AI clients

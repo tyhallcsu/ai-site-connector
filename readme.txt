@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.33.0
+Stable tag: 0.34.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.34.0 =
+* Security: OAuth Bearer AI clients can no longer rotate Application Passwords through POST /credentials/rotate-password; their publishes and schedules write content_published audit rows and their audit rows are marked auth=oauth2_bearer; recent-changes cursors are signed or sealed per user.
+* Changed: dry runs of update_content, edit_block, batch_update_content and search_replace_content need the read_content permission, and every batch call now needs it; search-replace plan_tokens expire after an hour and are bound to the Application Password and site.
+* Changed: on subdirectory installs the OAuth protected resource metadata URL starts at the host root (RFC 9728); the Audit CSV export has a trailing auth column.
+* Fixed: Try it names the filled route and says why a request was refused; Connection Test lists the REST base and the MCP endpoint; uninstall removes recent-changes cursor tokens. Full list in CHANGELOG.md.
+
 = 0.33.0 =
 * Security: AI clients signed in with an OAuth Bearer token on a site that advertises oauth2_bearer now get the kill switch, read-only mode, rate limits and the Application Password and login-credential guards on core REST routes and /batch/v1; the diagnostics sign-in check no longer follows redirects while sending a password.
 * Changed: recent-changes (REST, MCP wp_recent_changes, WP-CLI --cursor) returns has_more and next_cursor and accepts cursor; MCP list methods answer -32602 for an unknown cursor; GET /tools shows the last AI request time only to administrators.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: where the connector is inactive, the site guard's own refusal codes reach clients instead of 401 rest_not_logged_in, and a refusal inside /batch/v1 on WordPress 5.6 is a 403, not a fatal error.
 * Changed: wp-admin shows when the connector is disabled with WP-CLI; the Permissions intro, Audit retention form, API Explorer live region and Wizard email errors are fixed. Full list in CHANGELOG.md.
 
-= 0.29.0 =
-* Security: where the connector is not running, the must-use site guard (Version 3) refuses AI and restricted Application Passwords that try to manage Application Passwords or set a login password, email or roles through core's /wp/v2/users routes; the guard is refreshed after WP-CLI, cron and auto-updates and written atomically.
-* Changed: on plain-permalink sites OpenAPI and discovery say to join query parameters with &, and a query glued on with a second ? is accepted; MCP resources/read refusals use -32001, -32003, -32002 or -32602 instead of -32603.
-* Fixed: MCP clients get list_changed after an upgrade changes the tools; user pickers reach users beyond the first 200 logins.
-* Changed: the Credentials table shows extra scopes and IPs in a +N more disclosure and a Sites column on multisite; the API Explorer response is a named region; the release ZIP no longer ships the operator guides. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.34.0 =
+Batch calls and content dry runs now need read_content. Search-replace plan_tokens expire after an hour. Bearer AI clients cannot rotate passwords. Subdirectory OAuth sites must route /.well-known/oauth-protected-resource at the host root. Audit CSV gains an auth column. See CHANGELOG.md.
 = 0.33.0 =
 OAuth Bearer AI clients now get the kill switch, read-only mode, rate limits and credential guards. The sign-in check fails on a redirect. Recent changes pages with cursor/has_more. Scripts that post the Rotate form must send ai_site_connector_confirmed=1. See CHANGELOG.md.
 = 0.32.0 =

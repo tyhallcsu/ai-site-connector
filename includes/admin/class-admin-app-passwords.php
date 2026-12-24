@@ -478,7 +478,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * Application Passwords whose stored scopes are an older expansion of
 	 * the "MCP (all tools)" preset (R4-06).
 	 *
-	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int, removed:int}>
+	 * routes_added and routes_removed list the "METHOD /route" keys a
+	 * refresh would add and drop (R24UX-01); missing and removed count them.
+	 *
+	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int, removed:int, routes_added:string[], routes_removed:string[]}>
 	 */
 	public static function stale_mcp_preset_passwords() {
 		$out = array();
@@ -500,12 +503,16 @@ class AI_Site_Connector_Admin_App_Passwords {
 				}
 				$release = self::stale_mcp_preset_release( $extras['scopes'], $current );
 				if ( null !== $release ) {
-					$out[] = array(
-						'user_id' => (int) $user_id,
-						'uuid'    => (string) $uuid,
-						'release' => $release,
-						'missing' => count( array_diff( self::scope_keys( $current ), self::scope_keys( $extras['scopes'] ) ) ),
-						'removed' => count( array_diff( self::scope_keys( $extras['scopes'] ), self::scope_keys( $current ) ) ),
+					$added   = array_values( array_diff( self::scope_keys( $current ), self::scope_keys( $extras['scopes'] ) ) );
+					$dropped = array_values( array_diff( self::scope_keys( $extras['scopes'] ), self::scope_keys( $current ) ) );
+					$out[]   = array(
+						'user_id'        => (int) $user_id,
+						'uuid'           => (string) $uuid,
+						'release'        => $release,
+						'missing'        => count( $added ),
+						'removed'        => count( $dropped ),
+						'routes_added'   => $added,
+						'routes_removed' => $dropped,
 					);
 				}
 			}
@@ -576,6 +583,24 @@ class AI_Site_Connector_Admin_App_Passwords {
 		}
 		check_admin_referer( 'ai_site_connector_refresh_mcp_preset', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
+		// R24UX-01: the refresh widens scopes, write routes included, so it
+		// is confirmed on the server too (the no-JS path), naming each
+		// password and the routes it gains and loses. Only passwords this
+		// user may manage are listed, as only those are refreshed.
+		$pending = self::refresh_stale_mcp_preset_passwords( true, true );
+		if ( ! empty( $pending ) ) {
+			AI_Site_Connector_Admin_Confirm::require_confirmation(
+				array(
+					'title'        => __( 'Confirm MCP preset update', 'ai-site-connector' ),
+					'question'     => self::stale_mcp_preset_confirm_text( $pending, true ),
+					'button'       => __( 'Update MCP preset scopes', 'ai-site-connector' ),
+					'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'credentials' ),
+					'nonce_action' => 'ai_site_connector_refresh_mcp_preset',
+					'fields'       => array( 'action' => 'ai_site_connector_refresh_mcp_preset' ),
+				)
+			);
+		}
+
 		$done = self::refresh_stale_mcp_preset_passwords( false, true );
 		AI_Site_Connector_Admin_Page::flash_public(
 			sprintf(
@@ -589,8 +614,80 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
-	 * Notice + one-click refresh on the Credentials tab when passwords hold
-	 * an older "MCP (all tools)" expansion (R4-06).
+	 * Login and Application Password name of a stale preset row (R24UX-01).
+	 *
+	 * @param array $row A stale_mcp_preset_passwords() row.
+	 * @return array{login:string, name:string}
+	 */
+	private static function stale_mcp_preset_label( array $row ) {
+		$user = get_userdata( (int) $row['user_id'] );
+		$item = WP_Application_Passwords::get_user_application_password( (int) $row['user_id'], (string) $row['uuid'] );
+		return array(
+			'login' => $user ? (string) $user->user_login : (string) $row['user_id'],
+			'name'  => is_array( $item ) && isset( $item['name'] ) ? (string) $item['name'] : (string) $row['uuid'],
+		);
+	}
+
+	/**
+	 * Whether a "METHOD /route" key grants more than reading.
+	 *
+	 * @param string $key Scope key.
+	 * @return bool
+	 */
+	private static function is_write_scope_key( $key ) {
+		$method = strtoupper( (string) strtok( (string) $key, ' ' ) );
+		return ! in_array( $method, array( 'GET', 'HEAD', 'OPTIONS' ), true );
+	}
+
+	/**
+	 * Plain-text confirmation of a preset refresh (R24UX-01): the browser
+	 * dialog gets the summary, the no-JS interstitial also every route.
+	 *
+	 * @param array $rows       stale_mcp_preset_passwords() rows.
+	 * @param bool  $with_routes List each route added and removed.
+	 * @return string
+	 */
+	private static function stale_mcp_preset_confirm_text( array $rows, $with_routes ) {
+		$lines = array();
+		foreach ( $rows as $row ) {
+			$label  = self::stale_mcp_preset_label( $row );
+			$writes = count( array_filter( (array) $row['routes_added'], array( __CLASS__, 'is_write_scope_key' ) ) );
+			$line   = sprintf(
+				/* translators: 1: user login, 2: Application Password name, 3: number of routes added, 4: how many of them allow writes, 5: number of routes removed. */
+				__( '%1$s, "%2$s": adds %3$d routes (%4$d with write access), removes %5$d.', 'ai-site-connector' ),
+				$label['login'],
+				$label['name'],
+				(int) $row['missing'],
+				$writes,
+				(int) $row['removed']
+			);
+			if ( $with_routes && ! empty( $row['routes_added'] ) ) {
+				/* translators: %s: comma-separated routes. */
+				$line .= ' ' . sprintf( __( 'Added: %s.', 'ai-site-connector' ), implode( ', ', (array) $row['routes_added'] ) );
+			}
+			if ( $with_routes && ! empty( $row['routes_removed'] ) ) {
+				/* translators: %s: comma-separated routes. */
+				$line .= ' ' . sprintf( __( 'Removed: %s.', 'ai-site-connector' ), implode( ', ', (array) $row['routes_removed'] ) );
+			}
+			$lines[] = $line;
+		}
+		return sprintf(
+			/* translators: 1: number of Application Passwords, 2: one line per password. */
+			_n(
+				'Update %1$d Application Password to the current "MCP (all tools)" scopes? %2$s',
+				'Update %1$d Application Passwords to the current "MCP (all tools)" scopes? %2$s',
+				count( $rows ),
+				'ai-site-connector'
+			),
+			count( $rows ),
+			implode( ' ', $lines )
+		);
+	}
+
+	/**
+	 * Notice + reviewed refresh on the Credentials tab when passwords hold
+	 * an older "MCP (all tools)" expansion (R4-06). Each password is listed
+	 * with the routes the refresh adds and removes (R24UX-01).
 	 */
 	private static function render_stale_mcp_preset_notice() {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -623,7 +720,40 @@ class AI_Site_Connector_Admin_App_Passwords {
 				);
 				?>
 			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<ul class="asc-stale-preset-list">
+				<?php
+				foreach ( $stale as $row ) :
+					$label = self::stale_mcp_preset_label( $row );
+					?>
+					<li>
+						<strong><?php echo esc_html( $label['login'] ); ?></strong>, <?php echo esc_html( $label['name'] ); ?>
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: 1: plugin release, 2: number of routes added, 3: number of routes removed. */
+								__( '(saved before %1$s): adds %2$d routes, removes %3$d.', 'ai-site-connector' ),
+								$row['release'],
+								(int) $row['missing'],
+								(int) $row['removed']
+							)
+						);
+						?>
+						<?php if ( ! empty( $row['routes_added'] ) ) : ?>
+							<br /><?php esc_html_e( 'Adds:', 'ai-site-connector' ); ?>
+							<?php foreach ( $row['routes_added'] as $key ) : ?>
+								<code><?php echo esc_html( $key ); ?></code><?php if ( self::is_write_scope_key( $key ) ) : ?> <em><?php esc_html_e( '(write)', 'ai-site-connector' ); ?></em><?php endif; ?>
+							<?php endforeach; ?>
+						<?php endif; ?>
+						<?php if ( ! empty( $row['routes_removed'] ) ) : ?>
+							<br /><?php esc_html_e( 'Removes:', 'ai-site-connector' ); ?>
+							<?php foreach ( $row['routes_removed'] as $key ) : ?>
+								<code><?php echo esc_html( $key ); ?></code>
+							<?php endforeach; ?>
+						<?php endif; ?>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-confirm="<?php echo esc_attr( self::stale_mcp_preset_confirm_text( $stale, false ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_refresh_mcp_preset' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_refresh_mcp_preset" />
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Update MCP preset scopes', 'ai-site-connector' ); ?></button></p>

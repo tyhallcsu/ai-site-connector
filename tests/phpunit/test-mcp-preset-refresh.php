@@ -80,6 +80,18 @@ class MCPPresetRefreshTest extends TestCase {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-read-tools.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-confirm.php';
+		$this->post_backup = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
+		\WP_Application_Passwords::$items = array(
+			array(
+				'uuid' => self::LEGACY,
+				'name' => 'Legacy agent',
+			),
+		);
+		$user             = new \stdClass();
+		$user->ID         = self::USER_ID;
+		$user->user_login = 'ai-legacy';
+		WP_Mock::userFunction( 'get_userdata' )->andReturn( $user );
 		$types = array(
 			'post' => (object) array( 'name' => 'post', 'show_in_rest' => true, 'rest_base' => 'posts', 'rest_namespace' => 'wp/v2' ),
 			'book' => (object) array( 'name' => 'book', 'show_in_rest' => true, 'rest_base' => 'books', 'rest_namespace' => 'library/v1' ),
@@ -112,7 +124,12 @@ class MCPPresetRefreshTest extends TestCase {
 		};
 	}
 
+	/** @var array<string, mixed> */
+	private $post_backup = array();
+
 	protected function tearDown(): void {
+		$_POST                            = $this->post_backup;
+		\WP_Application_Passwords::$items = array();
 		unset( $GLOBALS['wpdb'], $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'] );
 		WP_Mock::tearDown();
 	}
@@ -257,6 +274,8 @@ class MCPPresetRefreshTest extends TestCase {
 		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_user', self::USER_ID )->andReturn( true );
 		WP_Mock::userFunction( 'check_admin_referer' )->once()->with( 'ai_site_connector_refresh_mcp_preset', \AI_Site_Connector_Admin_Page::NONCE_FIELD )->andReturn( 1 );
 		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+		WP_Mock::userFunction( 'wp_unslash' )->andReturnArg( 0 );
+		$_POST = array( \AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD => '1' );
 		WP_Mock::userFunction( 'set_transient' )->andReturn( true );
 		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/tools.php' );
 		WP_Mock::userFunction( 'add_query_arg' )->andReturn( 'https://example.com/wp-admin/tools.php?page=ai-site-connector&tab=credentials' );
@@ -297,5 +316,71 @@ class MCPPresetRefreshTest extends TestCase {
 		ob_start();
 		$m->invoke( null );
 		$this->assertSame( '', (string) ob_get_clean(), 'no notice without stale passwords' );
+	}
+
+	public function test_unconfirmed_refresh_shows_the_passwords_and_routes_and_writes_nothing(): void {
+		self::seed();
+		$before = $GLOBALS['asc_ut_user_meta'];
+		$_POST  = array();
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_user', self::USER_ID )->andReturn( true );
+		WP_Mock::userFunction( 'check_admin_referer' )->andReturn( 1 );
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/admin-post.php' );
+		WP_Mock::userFunction( 'add_query_arg' )->andReturn( 'https://example.com/wp-admin/tools.php?page=ai-site-connector&tab=credentials' );
+		WP_Mock::userFunction( 'wp_create_nonce' )->andReturn( 'TEST_FAKE_NONCE' );
+		$page = '';
+		WP_Mock::userFunction( 'wp_die' )->andReturnUsing(
+			static function ( $html ) use ( &$page ) {
+				$page = (string) $html;
+				throw new Preset_Redirect( 'confirm' );
+			}
+		);
+		try {
+			\AI_Site_Connector_Admin_Page::handle_refresh_mcp_preset();
+			$this->fail( 'handler did not ask for confirmation' );
+		} catch ( Preset_Redirect $e ) {
+			$this->assertSame( 'confirm', $e->getMessage() );
+		}
+		$this->assertSame( $before, $GLOBALS['asc_ut_user_meta'], 'nothing refreshed before confirming' );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+		$this->assertStringContainsString( 'Legacy agent', $page );
+		$this->assertStringContainsString( ': adds 9 routes (2 with write access), removes 0. Added: ', $page );
+		$this->assertStringContainsString( 'POST /ai-site-connector/v1/content/batch-update', $page );
+		$this->assertStringContainsString( 'POST /ai-site-connector/v1/content/block-edit', $page );
+		$this->assertStringContainsString( 'value="ai_site_connector_refresh_mcp_preset"', $page );
+		$this->assertStringContainsString( 'name="' . \AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD . '" value="1"', $page );
+	}
+
+	public function test_stale_rows_list_the_routes_a_refresh_adds_and_removes(): void {
+		self::seed();
+		$stale = \AI_Site_Connector_Admin_App_Passwords::stale_mcp_preset_passwords();
+		$this->assertCount( 9, $stale[0]['routes_added'] );
+		$this->assertContains( 'POST /ai-site-connector/v1/content/batch-update', $stale[0]['routes_added'] );
+		$this->assertSame( array(), $stale[0]['routes_removed'] );
+	}
+
+	public function test_credentials_notice_lists_each_password_and_confirms(): void {
+		self::seed();
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_user', self::USER_ID )->andReturn( true );
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/admin-post.php' );
+		WP_Mock::userFunction( 'wp_create_nonce' )->andReturn( 'TEST_FAKE_NONCE' );
+		WP_Mock::userFunction( 'wp_referer_field' )->andReturn( '' );
+		$m = new \ReflectionMethod( 'AI_Site_Connector_Admin_App_Passwords', 'render_stale_mcp_preset_notice' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		ob_start();
+		$m->invoke( null );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '<strong>ai-legacy</strong>, Legacy agent', $html );
+		$this->assertStringContainsString( '(saved before 0.17.0): adds 9 routes, removes 0.', $html );
+		$this->assertStringContainsString( '<code>POST /ai-site-connector/v1/content/block-edit</code> <em>(write)</em>', $html );
+		$this->assertStringContainsString( '<code>GET /wp/v2/users</code>', $html );
+		$this->assertStringNotContainsString( '<code>GET /wp/v2/users</code> <em>', $html );
+		// The stub esc_attr() keeps quotes; WordPress encodes them.
+		$this->assertMatchesRegularExpression( '/<form [^>]*data-asc-confirm="Update 1 Application Password to the current .{1,6}MCP \(all tools\).{1,6} scopes\? ai-legacy, .{1,6}Legacy agent.{1,6}: adds 9 routes \(2 with write access\), removes 0\./', $html );
+		$this->assertStringNotContainsString( 'Added: ', $html, 'the dialog gets the summary; the list is on the page' );
 	}
 }

@@ -120,13 +120,12 @@ class AI_Site_Connector_Content_Update {
 			return self::error( 'asc_no_changes', 'No changes given.', 400 );
 		}
 		// R22SEC-04: a dry run echoes the current values (diff before sides,
-		// text_diff, no_op), so it needs the read_content switch. Real runs
-		// are gated by write_content in write_gate().
-		if ( $dry_run ) {
-			$read = self::read_gate();
-			if ( is_wp_error( $read ) ) {
-				return $read;
-			}
+		// text_diff, no_op), so it needs the read_content switch. R23QA-02: a
+		// real run checks write_content before the conflict and no_op answers,
+		// which also reveal current values (write_gate() adds update_seo).
+		$access = self::access_gate( $dry_run, $post->ID );
+		if ( is_wp_error( $access ) ) {
+			return $access;
 		}
 		if ( '' !== (string) $args['expected_modified_gmt'] && (string) $args['expected_modified_gmt'] !== (string) $post->post_modified_gmt ) {
 			return self::error( 'asc_conflict', 'The post was modified since expected_modified_gmt.', 409, array( 'current_modified_gmt' => $post->post_modified_gmt ) );
@@ -242,6 +241,24 @@ class AI_Site_Connector_Content_Update {
 	 */
 	public static function read_gate() {
 		return AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
+	}
+
+	/**
+	 * The tool permission an update-style call needs before it answers
+	 * anything derived from the post's current values: read_content for a
+	 * dry run (R22SEC-04), write_content for a real run (R23QA-02), so a
+	 * conflict, no_op or block mismatch never reaches a caller who holds
+	 * neither switch.
+	 *
+	 * @param bool $dry_run Whether the call is a dry run.
+	 * @param int  $post_id Target post, for the tool filter context.
+	 * @return true|WP_Error
+	 */
+	public static function access_gate( $dry_run, $post_id = 0 ) {
+		if ( $dry_run ) {
+			return self::read_gate();
+		}
+		return AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT, array( 'post_id' => (int) $post_id ) );
 	}
 
 	/**

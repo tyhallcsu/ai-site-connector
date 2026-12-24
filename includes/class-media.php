@@ -457,6 +457,16 @@ class AI_Site_Connector_Media {
 			);
 		}
 
+		// R23SEC-02: a dry run returns each attachment's current alt text,
+		// title, caption and description, so it needs read_content
+		// (R22SEC-04). Real runs check upload_media below.
+		if ( $dry_run ) {
+			$read = AI_Site_Connector_Content_Update::read_gate();
+			if ( is_wp_error( $read ) ) {
+				return $read;
+			}
+		}
+
 		$planned = array();
 		$seen    = array();
 		foreach ( array_values( $items ) as $index => $item ) {

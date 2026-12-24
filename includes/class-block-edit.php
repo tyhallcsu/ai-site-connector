@@ -105,7 +105,8 @@ class AI_Site_Connector_Block_Edit {
 		}
 		// R22SEC-04: a dry run echoes the target block's markup and the
 		// content diff, so it needs read_content (as list_blocks does).
-		if ( rest_sanitize_boolean( $args['dry_run'] ) ) {
+		$dry_run = rest_sanitize_boolean( $args['dry_run'] );
+		if ( $dry_run ) {
 			$read = AI_Site_Connector_Content_Update::read_gate();
 			if ( is_wp_error( $read ) ) {
 				return $read;
@@ -114,6 +115,15 @@ class AI_Site_Connector_Block_Edit {
 		$post = self::readable_post( $args['post_id'] );
 		if ( is_wp_error( $post ) ) {
 			return $post;
+		}
+		// R23QA-02: a real run checks write_content before the block
+		// mismatch and not-block-content answers, which reveal the post's
+		// current blocks.
+		if ( ! $dry_run ) {
+			$write = AI_Site_Connector_Content_Update::access_gate( false, $post->ID );
+			if ( is_wp_error( $write ) ) {
+				return $write;
+			}
 		}
 		$content = (string) $post->post_content;
 		if ( ! has_blocks( $content ) ) {

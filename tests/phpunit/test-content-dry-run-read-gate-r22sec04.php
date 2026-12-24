@@ -5,6 +5,10 @@
  * markup), so they need the read_content tool permission. Real runs stay
  * gated by write_content only.
  *
+ * R23QA-02: real runs check write_content before their conflict, no_op
+ * and block answers. R23SEC-02: trash and media-metadata dry runs need
+ * read_content too.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -22,6 +26,15 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 	/** @var bool Whether the read_content switch allows the caller. */
 	public $read_on = false;
 
+	/** @var bool Whether the write_content switch allows the caller. */
+	public $write_on = true;
+
+	/** @var string Status of the stub post. */
+	public $status = 'draft';
+
+	/** @var string Post type of the stub post. */
+	public $type = 'post';
+
 	/** @var string[] Tools require_permission() was asked about. */
 	public $asked = array();
 
@@ -30,7 +43,7 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
-		foreach ( array( 'permissions', 'redirects', 'content-inventory', 'content-update', 'block-edit', 'content-search-replace' ) as $file ) {
+		foreach ( array( 'permissions', 'redirects', 'content-inventory', 'content-update', 'block-edit', 'content-search-replace', 'content-trash', 'media' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		$self = $this;
@@ -38,7 +51,7 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 			'AI_Site_Connector_Permissions::require_permission',
 			static function ( $tool ) use ( $self ) {
 				$self->asked[] = $tool;
-				if ( 'read_content' === $tool && ! $self->read_on ) {
+				if ( ( 'read_content' === $tool && ! $self->read_on ) || ( 'write_content' === $tool && ! $self->write_on ) ) {
 					return new \WP_Error( 'rest_forbidden_tool', 'Tool not enabled.', array( 'status' => 403, 'tool' => $tool ) );
 				}
 				return true;
@@ -70,12 +83,12 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
 		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 3 );
 		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
-			static function ( $id ) {
+			static function ( $id ) use ( $self ) {
 				return new \WP_Post(
 					array(
 						'ID'                => (int) $id,
-						'post_type'         => 'post',
-						'post_status'       => 'draft',
+						'post_type'         => $self->type,
+						'post_status'       => $self->status,
 						'post_title'        => 'Secret title',
 						'post_excerpt'      => '',
 						'post_content'      => 'secret-codeword inside',
@@ -113,9 +126,13 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 	}
 
 	private function assert_read_refused( $res ) {
+		$this->assert_tool_refused( $res, 'read_content' );
+	}
+
+	private function assert_tool_refused( $res, $tool ) {
 		$this->assertInstanceOf( \WP_Error::class, $res );
 		$this->assertSame( 'rest_forbidden_tool', $res->get_error_code() );
-		$this->assertSame( 'read_content', $res->get_error_data()['tool'] );
+		$this->assertSame( $tool, $res->get_error_data()['tool'] );
 	}
 
 	public function test_update_dry_run_needs_read_content(): void {
@@ -175,5 +192,82 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $res );
 		$this->assertSame( 'asc_plan_token_required', $res->get_error_code() );
 		$this->assertNotContains( 'read_content', $this->asked );
+	}
+
+	public function test_update_real_run_checks_write_content_before_no_op_and_conflict_r23qa02(): void {
+		$this->write_on = false;
+		// Guessed values equal to the current ones: no no_op answer.
+		$res = \AI_Site_Connector_Content_Update::update( 5, array( 'title' => 'Secret title' ), array( 'dry_run' => false ) );
+		$this->assert_tool_refused( $res, 'write_content' );
+		// A stale expected_modified_gmt: no 409 with current_modified_gmt.
+		$res = \AI_Site_Connector_Content_Update::update(
+			5,
+			array( 'title' => 'x' ),
+			array(
+				'dry_run'               => false,
+				'expected_modified_gmt' => '1999-01-01 00:00:00',
+			)
+		);
+		$this->assert_tool_refused( $res, 'write_content' );
+		$this->assertNotContains( 'read_content', $this->asked );
+	}
+
+	public function test_block_edit_real_run_checks_write_content_before_block_answers_r23qa02(): void {
+		$this->write_on = false;
+		WP_Mock::userFunction( 'has_blocks' )->andReturn( false );
+		$args = array(
+			'post_id'        => 5,
+			'path'           => '0',
+			'action'         => 'remove',
+			'expected_block' => 'core/paragraph',
+			'dry_run'        => false,
+		);
+		// Without the gate this would answer asc_not_block_content (or asc_block_mismatch with current_block).
+		$this->assert_tool_refused( \AI_Site_Connector_Block_Edit::edit( $args ), 'write_content' );
+	}
+
+	public function test_trash_dry_run_needs_read_content_r23sec02(): void {
+		WP_Mock::userFunction( 'get_the_title' )->andReturn( 'Secret title' );
+		$this->status = 'trash';
+		$this->assert_read_refused( \AI_Site_Connector_Content_Trash::run( 5, 'trash', true ) );
+		$this->assert_read_refused( \AI_Site_Connector_Content_Trash::run( 5, 'restore', true ) );
+
+		$this->read_on = true;
+		$res           = \AI_Site_Connector_Content_Trash::run( 5, 'trash', true );
+		$this->assertIsArray( $res );
+		$this->assertSame( 'Secret title', $res['title'] );
+	}
+
+	public function test_trash_real_run_checks_write_content_before_no_op_r23sec02(): void {
+		WP_Mock::userFunction( 'get_the_title' )->andReturn( 'Secret title' );
+		$this->status   = 'trash';
+		$this->write_on = false;
+		$this->assert_tool_refused( \AI_Site_Connector_Content_Trash::run( 5, 'trash', false ), 'write_content' );
+		$this->assertNotContains( 'read_content', $this->asked );
+	}
+
+	public function test_media_metadata_dry_run_needs_read_content_r23sec02(): void {
+		$this->type = 'attachment';
+		WP_Mock::userFunction( 'get_post_meta' )->andReturn( 'Secret alt' );
+		WP_Mock::userFunction( 'sanitize_text_field' )->andReturnUsing(
+			static function ( $v ) {
+				return (string) $v;
+			}
+		);
+		$args = array(
+			'items' => array(
+				array(
+					'attachment_id' => 9,
+					'alt_text'      => 'New alt',
+				),
+			),
+		);
+		$this->assert_read_refused( \AI_Site_Connector_Media::update_metadata( $args ) );
+
+		$this->read_on = true;
+		$res           = \AI_Site_Connector_Media::update_metadata( $args );
+		$this->assertIsArray( $res );
+		$this->assertSame( 'Secret alt', $res['items'][0]['diff']['alt_text']['before'] );
+		$this->assertNotContains( 'upload_media', $this->asked, 'dry runs need no upload_media' );
 	}
 }

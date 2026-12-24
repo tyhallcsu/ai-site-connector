@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T13:10:20+00:00\n"
+"POT-Creation-Date: 2026-12-24T14:17:32+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2186,6 +2186,11 @@ msgstr[1] ""
 msgid "You are not allowed to manage Application Passwords for this user."
 msgstr ""
 
+#. translators: %d: ID of the current site.
+#, php-format
+msgid "You manage this user only on this site, so its Application Passwords can only be limited to this site (blog ID %d). Leave Sites blank or enter that ID. No Application Password was created."
+msgstr ""
+
 msgid "Refusing to create an Application Password over plain HTTP. Enable HTTPS or define AI_SITE_CONNECTOR_ALLOW_HTTP for local dev only."
 msgstr ""
 
@@ -2202,6 +2207,9 @@ msgid "The Application Password to rotate does not exist."
 msgstr ""
 
 msgid "This Application Password has expired, and rotating it would give the new password the same past expiry, so it would never work. Generate a new Application Password with a future expiry instead, then revoke the expired one."
+msgstr ""
+
+msgid "This Application Password cannot be limited to this site, so it was not rotated."
 msgstr ""
 
 msgid "New password was created but its UUID could not be read."

@@ -158,6 +158,7 @@ if ( ! function_exists( 'delete_user_meta' ) ) {
 if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 	class AI_Site_Connector_Plugin {
 		public static function app_passwords_available() { return true; }
+		public static function require_https() { return true; }
 	}
 }
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
@@ -200,6 +201,14 @@ if ( ! class_exists( 'WP_Application_Passwords' ) ) {
 	class WP_Application_Passwords {
 		public static $deleted_with = null;
 		public static $items = array();
+		/** @var array|null [ plaintext, item ] to return from a mint; null makes a mint fail the test. */
+		public static $mint = null;
+		public static function create_new_application_password( $user_id, $args = array() ) {
+			if ( null === self::$mint ) {
+				throw new \LogicException( 'Unexpected Application Password mint in a test that did not allow one.' );
+			}
+			return self::$mint;
+		}
 		public static function delete_application_password( $user_id, $uuid ) {
 			self::$deleted_with = array( $user_id, $uuid );
 			return true;

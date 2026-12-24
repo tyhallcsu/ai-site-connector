@@ -64,6 +64,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 			self::refuse( $authorized, $input );
 		}
 
+		// R23SEC-01: a site admin who manages the operator user only on this
+		// site may mint a password for this site only.
+		$sites_parsed = AI_Site_Connector_Application_Passwords::locked_site_allowlist( $user_id, (array) $sites_parsed );
+		if ( is_wp_error( $sites_parsed ) ) {
+			self::refuse( $sites_parsed, $input );
+		}
+
 		// R20UX-02: an untouched default name, with or without a counter,
 		// gets a free counter when the chosen user already has it.
 		$app_name = AI_Site_Connector_Application_Passwords::default_name_for( $user_id, $app_name );

@@ -62,6 +62,57 @@ class AI_Site_Connector_Application_Passwords {
 	}
 
 	/**
+	 * Site allowlist a password the current user mints or rotates for
+	 * $user_id must carry (R23SEC-01), or null when none is required.
+	 *
+	 * A site admin who manages the operator user only through the multisite
+	 * carve-out (no edit_user) is trusted for this site alone, but the
+	 * password is network-wide: once the operator user joins another site
+	 * it would work there too, and that site admin could then no longer
+	 * revoke it. So such a password is always locked to the current site.
+	 *
+	 * @param int $user_id Target WP user ID.
+	 * @return int[]|null Blog IDs, or null when the caller has edit_user.
+	 */
+	public static function required_site_lock( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || current_user_can( 'edit_user', $user_id ) ) {
+			return null;
+		}
+		if ( ! self::site_admin_may_manage_operator( $user_id ) ) {
+			return null;
+		}
+		return array( (int) get_current_blog_id() );
+	}
+
+	/**
+	 * Apply required_site_lock() to a requested site allowlist.
+	 *
+	 * @param int   $user_id   Target WP user ID.
+	 * @param int[] $requested Blog IDs the admin asked for; empty means every site.
+	 * @return int[]|WP_Error The allowlist to store (unchanged without a lock),
+	 *                        or a 400 error when it names any other site.
+	 */
+	public static function locked_site_allowlist( $user_id, array $requested ) {
+		$lock = self::required_site_lock( $user_id );
+		if ( null === $lock ) {
+			return $requested;
+		}
+		$requested = array_values( array_unique( array_map( 'intval', $requested ) ) );
+		if ( ! empty( $requested ) && $lock !== $requested ) {
+			return self::error(
+				'invalid_site_allowlist',
+				sprintf(
+					/* translators: %d: ID of the current site. */
+					__( 'You manage this user only on this site, so its Application Passwords can only be limited to this site (blog ID %d). Leave Sites blank or enter that ID. No Application Password was created.', 'ai-site-connector' ),
+					$lock[0]
+				)
+			);
+		}
+		return $lock;
+	}
+
+	/**
 	 * Multisite carve-out: may a site administrator manage the AI operator
 	 * user's Application Passwords on their own site?
 	 *
@@ -249,6 +300,18 @@ class AI_Site_Connector_Application_Passwords {
 		// 1. Capture existing extras before we change anything.
 		$had_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' );
 		$old_extras = $had_extras ? AI_Site_Connector_App_Password_Meta::get_extras( $user_id, $uuid ) : array();
+
+		// R23SEC-01: a site admin managing the operator user through the
+		// multisite carve-out gets a password locked to this site, whatever
+		// the old one allowed (passwords minted before the lock may allow
+		// every site).
+		$site_lock = self::required_site_lock( $user_id );
+		if ( null !== $site_lock ) {
+			if ( ! $had_extras ) {
+				return self::error( 'app_passwords_unavailable', __( 'This Application Password cannot be limited to this site, so it was not rotated.', 'ai-site-connector' ) );
+			}
+			$old_extras['blog_ids'] = $site_lock;
+		}
 
 		// 2. Mint the new password. WordPress 5.7 to 6.7 refuse a name the user
 		// already has, and a second rotation on the same day resolves to the
@@ -510,6 +573,7 @@ class AI_Site_Connector_Application_Passwords {
 	const ERROR_STATUS = array(
 		'invalid_input'             => 400,
 		'invalid_name'              => 400,
+		'invalid_site_allowlist'    => 400,
 		'https_required'            => 403,
 		'app_passwords_unavailable' => 403,
 		'invalid_user'              => 404,

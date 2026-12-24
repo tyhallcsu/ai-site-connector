@@ -39,6 +39,14 @@ class CredsR20Test extends TestCase {
 		WP_Mock::tearDown();
 	}
 
+	/** Sleep past UTC midnight when it is under 3s away, so the date in suggested names cannot roll mid-test (R21QA-02). */
+	private function avoid_utc_midnight(): void {
+		$left = DAY_IN_SECONDS - ( time() % DAY_IN_SECONDS );
+		if ( $left < 3 ) {
+			sleep( $left + 1 );
+		}
+	}
+
 	private static function source( string $rel ): string {
 		return (string) file_get_contents( dirname( __DIR__, 2 ) . '/' . $rel );
 	}
@@ -46,6 +54,7 @@ class CredsR20Test extends TestCase {
 	/* ---------------------------------------------------------------- R20UX-02 */
 
 	public function test_suggested_name_gets_a_counter_when_the_user_has_it(): void {
+		$this->avoid_utc_midnight();
 		$base                             = \AI_Site_Connector_Application_Passwords::suggested_name();
 		\WP_Application_Passwords::$items = array(
 			array( 'uuid' => 'a', 'name' => $base ),
@@ -55,6 +64,7 @@ class CredsR20Test extends TestCase {
 	}
 
 	public function test_suggested_name_is_unchanged_without_a_user_or_a_clash(): void {
+		$this->avoid_utc_midnight();
 		$base                             = \AI_Site_Connector_Application_Passwords::suggested_name();
 		\WP_Application_Passwords::$items = array( array( 'uuid' => 'a', 'name' => $base ) );
 		$this->assertSame( $base, \AI_Site_Connector_Application_Passwords::suggested_name( 0 ) );
@@ -78,6 +88,7 @@ class CredsR20Test extends TestCase {
 	}
 
 	public function test_default_name_for_replaces_only_a_taken_suggestion(): void {
+		$this->avoid_utc_midnight();
 		$base                             = \AI_Site_Connector_Application_Passwords::suggested_name();
 		\WP_Application_Passwords::$items = array(
 			array( 'uuid' => 'a', 'name' => $base ),

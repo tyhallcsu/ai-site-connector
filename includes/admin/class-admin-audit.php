@@ -429,14 +429,14 @@ class AI_Site_Connector_Admin_Audit {
 								<?php if ( $form['secret_dropped'] ) : ?>
 									<div class="notice notice-error inline asc-webhook-secret-dropped"><p><?php esc_html_e( 'The secret you entered was not saved. Enter it again, or generate a new one and update your receiver.', 'ai-site-connector' ); ?></p></div>
 								<?php endif; ?>
-								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
+								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" aria-describedby="webhook_secret_desc webhook_secret_rule" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
 								<button type="button" class="button" data-asc-generate-secret="webhook_secret" hidden="hidden"><?php esc_html_e( 'Generate secret', 'ai-site-connector' ); ?></button>
 								<span class="screen-reader-text" role="status" aria-live="polite"></span>
 								<?php if ( $secret['has_secret'] ) : ?>
-									<label class="asc-webhook-option"><input type="checkbox" name="webhook_secret_clear" value="1" <?php checked( $form['clear'] ); ?> /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
+									<label class="asc-webhook-option"><input type="checkbox" id="webhook_secret_clear" name="webhook_secret_clear" value="1" <?php checked( $form['clear'] ); ?> /> <?php esc_html_e( 'Remove the stored secret', 'ai-site-connector' ); ?></label>
 								<?php endif; ?>
-								<p class="description"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
-								<p class="description">
+								<p class="description" id="webhook_secret_desc"><?php esc_html_e( 'Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.', 'ai-site-connector' ); ?></p>
+								<p class="description" id="webhook_secret_rule">
 									<?php
 									printf(
 										/* translators: %d: minimum length in bytes. */
@@ -460,12 +460,12 @@ class AI_Site_Connector_Admin_Audit {
 						</td></tr>
 					<tr><th><label for="webhook_format"><?php esc_html_e( 'Format', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<select id="webhook_format" name="webhook_format">
+							<select id="webhook_format" name="webhook_format" aria-describedby="webhook_format_desc">
 								<?php foreach ( self::webhook_format_labels() as $f => $f_label ) : ?>
 									<option value="<?php echo esc_attr( $f ); ?>" <?php selected( $form['format'], $f ); ?>><?php echo esc_html( $f_label ); ?></option>
 								<?php endforeach; ?>
 							</select>
-							<p class="description"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
+							<p class="description" id="webhook_format_desc"><?php esc_html_e( 'Auto-detect picks the format from the webhook URL host.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Signature', 'ai-site-connector' ); ?></th>
 						<td>
@@ -587,8 +587,8 @@ class AI_Site_Connector_Admin_Audit {
 					<tr>
 						<th><label for="digest_recipients"><?php esc_html_e( 'Recipients', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" value="<?php echo esc_attr( $recipients ); ?>" placeholder="<?php echo esc_attr( get_option( 'admin_email' ) ); ?>" />
-							<p class="description"><?php esc_html_e( 'Comma-separated emails. Defaults to the WordPress admin email if blank.', 'ai-site-connector' ); ?></p>
+							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" aria-describedby="digest_recipients_desc" value="<?php echo esc_attr( $recipients ); ?>" placeholder="<?php echo esc_attr( get_option( 'admin_email' ) ); ?>" />
+							<p class="description" id="digest_recipients_desc"><?php esc_html_e( 'Comma-separated emails. Defaults to the WordPress admin email if blank.', 'ai-site-connector' ); ?></p>
 						</td>
 					</tr>
 					<?php if ( $next_send ) : ?>

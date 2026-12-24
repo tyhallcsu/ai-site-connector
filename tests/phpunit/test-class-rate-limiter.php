@@ -352,6 +352,27 @@ class RateLimiterTest extends TestCase {
 		$this->assertNull( \AI_Site_Connector_Rate_Limiter::enforce( null, null, new \WP_REST_Request( 'POST', '/wp/v2/pages' ) ) );
 	}
 
+	/**
+	 * R21SEC-01: an AI client signed in with an OAuth Bearer token (no
+	 * Application Password) is limited on core routes too.
+	 */
+	public function test_oauth_bearer_client_is_limited_on_core_routes(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( 'https://auth.example.test' ) );
+		WP_Mock::passthruFunction( 'wp_unslash' );
+		$this->limits( 2, 0 );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_TOKEN';
+		try {
+			$this->assertNull( $this->call( '/wp/v2/posts' ) );
+			$this->assertNull( $this->call( '/wp/v2/pages' ) );
+			$res = $this->call( '/wp/v2/users/me' );
+			$this->assertInstanceOf( \WP_Error::class, $res );
+			$this->assertSame( 429, $res->get_error_data()['status'] );
+		} finally {
+			unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		}
+	}
+
 	/** Ordinary Application Passwords on core routes stay unlimited. */
 	public function test_non_ai_app_password_is_not_counted_on_core_routes(): void {
 		$this->limits( 1, 0 );

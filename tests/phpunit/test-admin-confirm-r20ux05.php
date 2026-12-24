@@ -176,6 +176,9 @@ class AdminConfirmR20ux05Test extends TestCase {
 		$died = $this->interstitial_of( array( 'AI_Site_Connector_Permissions', 'handle_reset' ) );
 		$this->assertStringContainsString( 'name="action" value="ai_site_connector_reset_permissions"', $died->html );
 		$this->assertStringContainsString( 'value="nonce-for-ai_site_connector_reset_permissions"', $died->html );
+		// R21UX-06: the standalone page has nothing "above" it to discard.
+		$this->assertStringContainsString( 'Reset every tool switch to the Default column? Read-only mode and the core-routes switch are not changed.', $died->html );
+		$this->assertStringNotContainsString( 'above', $died->html );
 	}
 
 	public function test_revoke_without_confirmation_shows_the_page_and_keeps_the_password(): void {
@@ -220,6 +223,57 @@ class AdminConfirmR20ux05Test extends TestCase {
 			$this->assertSame( 'redirect', $redirect->getMessage() );
 		}
 		$this->assertNull( \WP_Application_Passwords::$deleted_with, 'nothing revoked' );
+	}
+
+	/**
+	 * R21UX-01 / R21QA-01: Rotate deletes the old password at once, so it
+	 * gets the same server-side confirmation as Revoke.
+	 */
+	public function test_rotate_without_confirmation_shows_the_page_and_keeps_the_password(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-application-passwords.php';
+		\WP_Application_Passwords::$deleted_with = null;
+		$items_backup                            = \WP_Application_Passwords::$items;
+		\WP_Application_Passwords::$items        = array(
+			array(
+				'uuid' => 'TEST-UUID',
+				'name' => 'Claude Desktop',
+			),
+		);
+		WP_Mock::userFunction( 'get_userdata' )->andReturn( (object) array( 'user_login' => 'ai-agent' ) );
+		$_POST = array(
+			'ai_user_id' => '7',
+			'ai_uuid'    => 'TEST-UUID',
+		);
+		try {
+			$died = $this->interstitial_of( array( 'AI_Site_Connector_Admin_App_Passwords', 'handle_rotate_password' ) );
+		} finally {
+			\WP_Application_Passwords::$items = $items_backup;
+		}
+		$this->assertNull( \WP_Application_Passwords::$deleted_with, 'nothing rotated' );
+		$this->assertStringContainsString( '<input type="hidden" name="action" value="ai_site_connector_rotate_password" />', $died->html );
+		$this->assertStringContainsString( '<input type="hidden" name="ai_user_id" value="7" />', $died->html );
+		$this->assertStringContainsString( '<input type="hidden" name="ai_uuid" value="TEST-UUID" />', $died->html );
+		$this->assertStringContainsString( 'value="nonce-for-ai_site_connector_rotate_password"', $died->html );
+		$this->assertStringContainsString( 'Rotate the Application Password "Claude Desktop" for ai-agent?', $died->html );
+	}
+
+	public function test_rotate_for_a_target_the_user_cannot_manage_is_refused_without_naming_it(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-application-passwords.php';
+		\WP_Application_Passwords::$deleted_with = null;
+		$this->may_edit_user = false;
+		$_POST = array(
+			'ai_user_id' => '99',
+			'ai_uuid'    => 'TEST-UUID',
+		);
+		try {
+			\AI_Site_Connector_Admin_App_Passwords::handle_rotate_password();
+			$this->fail( 'handler did not redirect' );
+		} catch ( R20UX05_Died $died ) {
+			$this->fail( 'confirmation page shown for a target the user cannot manage' );
+		} catch ( R20UX05_Redirect $redirect ) {
+			$this->assertSame( 'redirect', $redirect->getMessage() );
+		}
+		$this->assertNull( \WP_Application_Passwords::$deleted_with, 'nothing rotated' );
 	}
 
 	public function test_rollback_waits_for_confirmation_then_proceeds(): void {

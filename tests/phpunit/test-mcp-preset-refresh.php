@@ -345,7 +345,7 @@ class MCPPresetRefreshTest extends TestCase {
 		$this->assertSame( $before, $GLOBALS['asc_ut_user_meta'], 'nothing refreshed before confirming' );
 		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
 		$this->assertStringContainsString( 'Legacy agent', $page );
-		$this->assertStringContainsString( ': adds 9 routes (2 with write access), removes 0. Added: ', $page );
+		$this->assertStringContainsString( ': routes added: 9 (with write access: 2), routes removed: 0. Added: ', $page );
 		$this->assertStringContainsString( 'POST /ai-site-connector/v1/content/batch-update', $page );
 		$this->assertStringContainsString( 'POST /ai-site-connector/v1/content/block-edit', $page );
 		$this->assertStringContainsString( 'value="ai_site_connector_refresh_mcp_preset"', $page );
@@ -375,12 +375,12 @@ class MCPPresetRefreshTest extends TestCase {
 		$m->invoke( null );
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( '<strong>ai-legacy</strong>, Legacy agent', $html );
-		$this->assertStringContainsString( '(saved before 0.17.0): adds 9 routes, removes 0.', $html );
+		$this->assertStringContainsString( '(saved before 0.17.0): routes added: 9, routes removed: 0.', $html );
 		$this->assertStringContainsString( '<code>POST /ai-site-connector/v1/content/block-edit</code> <em>(write)</em>', $html );
 		$this->assertStringContainsString( '<code>GET /wp/v2/users</code>', $html );
 		$this->assertStringNotContainsString( '<code>GET /wp/v2/users</code> <em>', $html );
 		// The stub esc_attr() keeps quotes; WordPress encodes them.
-		$this->assertMatchesRegularExpression( '/<form [^>]*data-asc-confirm="Update 1 Application Password to the current .{1,6}MCP \(all tools\).{1,6} scopes\? ai-legacy, .{1,6}Legacy agent.{1,6}: adds 9 routes \(2 with write access\), removes 0\./', $html );
+		$this->assertMatchesRegularExpression( '/<form [^>]*data-asc-confirm="Update 1 Application Password to the current .{1,6}MCP \(all tools\).{1,6} scopes\? ai-legacy, .{1,6}Legacy agent.{1,6}: routes added: 9 \(with write access: 2\), routes removed: 0\./', $html );
 		$this->assertStringNotContainsString( 'Added: ', $html, 'the dialog gets the summary; the list is on the page' );
 	}
 }

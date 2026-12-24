@@ -633,7 +633,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$item = WP_Application_Passwords::get_user_application_password( (int) $row['user_id'], (string) $row['uuid'] );
 		return array(
 			'login' => $user ? (string) $user->user_login : (string) $row['user_id'],
-			'name'  => is_array( $item ) && isset( $item['name'] ) ? (string) $item['name'] : (string) $row['uuid'],
+			'name'  => is_array( $item ) ? (string) $item['name'] : (string) $row['uuid'],
 		);
 	}
 
@@ -663,7 +663,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$writes = count( array_filter( (array) $row['routes_added'], array( __CLASS__, 'is_write_scope_key' ) ) );
 			$line   = sprintf(
 				/* translators: 1: user login, 2: Application Password name, 3: number of routes added, 4: how many of them allow writes, 5: number of routes removed. */
-				__( '%1$s, "%2$s": adds %3$d routes (%4$d with write access), removes %5$d.', 'ai-site-connector' ),
+				__( '%1$s, "%2$s": routes added: %3$d (with write access: %4$d), routes removed: %5$d.', 'ai-site-connector' ),
 				$label['login'],
 				$label['name'],
 				(int) $row['missing'],
@@ -740,7 +740,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 						echo esc_html(
 							sprintf(
 								/* translators: 1: plugin release, 2: number of routes added, 3: number of routes removed. */
-								__( '(saved before %1$s): adds %2$d routes, removes %3$d.', 'ai-site-connector' ),
+								__( '(saved before %1$s): routes added: %2$d, routes removed: %3$d.', 'ai-site-connector' ),
 								$row['release'],
 								(int) $row['missing'],
 								(int) $row['removed']

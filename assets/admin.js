@@ -224,6 +224,10 @@
 		if (!field || !window.crypto || !window.crypto.getRandomValues) return;
 		field.value = randomSecret(64);
 		field.type = 'text';
+		// R21UX-02: a generated secret is meant to be saved, so untick
+		// "Remove the stored secret" (id <field>_clear) if it is ticked.
+		var clearBox = document.getElementById(field.id + '_clear');
+		if (clearBox) clearBox.checked = false;
 		field.focus();
 		field.select();
 		announce(btn, t('secretGenerated', 'A new secret was generated and is shown in the field. Copy it to your receiver, then save.'));

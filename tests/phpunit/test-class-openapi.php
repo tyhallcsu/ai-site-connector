@@ -84,6 +84,23 @@ class OpenApiTest extends TestCase {
 		$this->assertNull( \AI_Site_Connector_OpenAPI::cached_spec( $server, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( true ) ) ) );
 	}
 
+	/** R23API-01: documents cached before explode=false (revision 7) are rebuilt. */
+	public function test_cached_spec_from_revision_7_is_rejected_r23api01(): void {
+		$this->assertGreaterThanOrEqual( 8, \AI_Site_Connector_OpenAPI::SPEC_REVISION );
+		$server = 'https://example.com/wp-json/ai-site-connector/v1';
+		$print  = \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) );
+		WP_Mock::userFunction( 'get_transient' )->with( \AI_Site_Connector_OpenAPI::CACHE_TRANSIENT )->andReturn(
+			array(
+				'version'     => AI_SITE_CONNECTOR_VERSION,
+				'revision'    => 7,
+				'server'      => $server,
+				'fingerprint' => $print,
+				'spec'        => array( 'openapi' => '3.0.3' ),
+			)
+		);
+		$this->assertNull( \AI_Site_Connector_OpenAPI::cached_spec( $server, $print ) );
+	}
+
 	public function test_cache_written_before_the_fingerprint_is_rebuilt(): void {
 		$server = 'https://example.com/wp-json/ai-site-connector/v1';
 		WP_Mock::userFunction( 'get_transient' )->andReturn(

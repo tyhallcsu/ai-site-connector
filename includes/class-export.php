@@ -299,11 +299,11 @@ class AI_Site_Connector_Export {
 		);
 		$cursor = null;
 		if ( '' !== (string) $args['cursor'] ) {
-			$cursor = self::decode_recent_cursor( (string) $args['cursor'] );
+			$cursor = self::resolve_recent_cursor( (string) $args['cursor'] );
 			if ( null === $cursor ) {
 				return new WP_Error(
 					'rest_invalid_param',
-					__( 'cursor is not a valid recent-changes cursor. Pass next_cursor from the previous page unchanged.', 'ai-site-connector' ),
+					__( 'cursor is not a valid recent-changes cursor, or it has expired. Pass next_cursor from the previous page unchanged, or start again without a cursor.', 'ai-site-connector' ),
 					array( 'status' => 400, 'param' => 'cursor' )
 				);
 			}
@@ -381,9 +381,11 @@ class AI_Site_Connector_Export {
 		$last     = $has_more ? end( $posts ) : false;
 		$items    = array();
 		$omitted  = 0;
+		$hidden   = array();
 		foreach ( $posts as $p ) {
 			if ( ! current_user_can( 'edit_post', $p->ID ) ) {
 				++$omitted;
+				$hidden[ (int) $p->ID ] = true;
 				continue;
 			}
 			$items[] = array(
@@ -409,7 +411,7 @@ class AI_Site_Connector_Export {
 			// count < limit does not prove the list is complete (omitted
 			// rows count toward the page); has_more does.
 			'has_more'          => $has_more,
-			'next_cursor'       => $last ? self::encode_recent_cursor( (string) $last->post_modified, (int) $last->ID ) : null,
+			'next_cursor'       => $last ? self::next_recent_cursor( $last, isset( $hidden[ (int) $last->ID ] ) ) : null,
 			'items'             => $items,
 		);
 	}
@@ -438,6 +440,51 @@ class AI_Site_Connector_Export {
 			'modified' => sprintf( '%s-%s-%s %s:%s:%s', $m[1], $m[2], $m[3], $m[4], $m[5], $m[6] ),
 			'id'       => (int) $m[7],
 		);
+	}
+
+	/**
+	 * next_cursor for a page ending at $last. When the caller cannot edit
+	 * that row, a plain cursor would reveal its ID and modified time, so
+	 * the position is kept server-side for a day behind a random token
+	 * bound to the user.
+	 *
+	 * @param object $last   Last row of the page.
+	 * @param bool   $hidden Whether the caller cannot edit it.
+	 * @return string
+	 */
+	private static function next_recent_cursor( $last, $hidden ) {
+		if ( ! $hidden ) {
+			return self::encode_recent_cursor( (string) $last->post_modified, (int) $last->ID );
+		}
+		$token = bin2hex( random_bytes( 16 ) );
+		set_transient(
+			self::RECENT_CURSOR_VAR . '_' . $token,
+			array(
+				'modified' => (string) $last->post_modified,
+				'id'       => (int) $last->ID,
+				'user'     => (int) get_current_user_id(),
+			),
+			DAY_IN_SECONDS
+		);
+		return 't' . $token;
+	}
+
+	/**
+	 * Resolve a plain or token cursor to its (post_modified, ID) position.
+	 *
+	 * @param string $cursor next_cursor from a previous page.
+	 * @return array|null { modified: string, id: int }, or null when invalid,
+	 *                    expired or issued to another user.
+	 */
+	private static function resolve_recent_cursor( $cursor ) {
+		if ( ! preg_match( '/^t([a-f0-9]{32})$/D', $cursor, $m ) ) {
+			return self::decode_recent_cursor( $cursor );
+		}
+		$stored = get_transient( self::RECENT_CURSOR_VAR . '_' . $m[1] );
+		if ( ! is_array( $stored ) || ! isset( $stored['modified'], $stored['id'], $stored['user'] ) || (int) $stored['user'] !== (int) get_current_user_id() ) {
+			return null;
+		}
+		return self::decode_recent_cursor( self::encode_recent_cursor( (string) $stored['modified'], (int) $stored['id'] ) );
 	}
 
 	/**

@@ -83,6 +83,24 @@ class Asc21ApiTest extends TestCase {
 				return 4 !== $id;
 			}
 		);
+		$GLOBALS['asc21_transients'] = array();
+		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
+			function ( $key, $value ) {
+				$GLOBALS['asc21_transients'][ $key ] = $value;
+				return true;
+			}
+		);
+		WP_Mock::userFunction( 'get_transient' )->andReturnUsing(
+			function ( $key ) {
+				return isset( $GLOBALS['asc21_transients'][ $key ] ) ? $GLOBALS['asc21_transients'][ $key ] : false;
+			}
+		);
+		$GLOBALS['asc21_user'] = 5;
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturnUsing(
+			function () {
+				return $GLOBALS['asc21_user'];
+			}
+		);
 		WP_Mock::userFunction( 'get_permalink' )->andReturn( 'https://example.com/p' );
 		WP_Mock::userFunction( 'home_url' )->andReturn( 'https://example.com' );
 	}
@@ -127,6 +145,28 @@ class Asc21ApiTest extends TestCase {
 		$all = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 7 ) );
 		$this->assertFalse( $all['has_more'] );
 		$this->assertNull( $all['next_cursor'] );
+	}
+
+	public function test_a_page_ending_on_a_hidden_post_does_not_reveal_it_in_the_cursor(): void {
+		$this->seed();
+		// Pages of 2: [7,6] [5,3] [2,1] with 4 hidden; limit 4 ends on 4: [7,6,5,4].
+		$res = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4 ) );
+		$this->assertTrue( $res['has_more'] );
+		$this->assertSame( array( 7, 6, 5 ), array_column( $res['items'], 'id' ) );
+		$this->assertMatchesRegularExpression( '/^t[a-f0-9]{32}$/', $res['next_cursor'] );
+		$this->assertStringNotContainsString( '20260102100000', $res['next_cursor'], 'hidden post modified time leaked' );
+		$this->assertStringNotContainsString( '-4', $res['next_cursor'], 'hidden post id leaked' );
+
+		$next = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4, 'cursor' => $res['next_cursor'] ) );
+		$this->assertSame( array( 3, 2, 1 ), array_column( $next['items'], 'id' ), 'the token resumes right after the hidden post' );
+		$this->assertFalse( $next['has_more'] );
+
+		// Another user cannot replay it, and an unknown token is a 400.
+		$GLOBALS['asc21_user'] = 6;
+		$other = \AI_Site_Connector_Export::recent_changes( array( 'limit' => 4, 'cursor' => $res['next_cursor'] ) );
+		$this->assertInstanceOf( \WP_Error::class, $other );
+		$GLOBALS['asc21_user'] = 5;
+		$this->assertInstanceOf( \WP_Error::class, \AI_Site_Connector_Export::recent_changes( array( 'cursor' => 't' . str_repeat( 'a', 32 ) ) ) );
 	}
 
 	public function test_an_invalid_cursor_is_a_400_and_runs_no_query(): void {
@@ -209,6 +249,20 @@ class Asc21McpCursorTest extends TestCase {
 				$this->assertSame( 9, $out['id'] );
 			}
 		}
+	}
+
+	public function test_a_rejected_list_call_is_not_observed_as_a_list_fetch(): void {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'observed_method' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		// A rejected tools/list returns no list, so list_changed must not
+		// record it as fetched (that would swallow the next notification).
+		$this->assertSame( '', $m->invoke( null, 'tools/list', array( 'cursor' => 'stale' ) ) );
+		$this->assertSame( '', $m->invoke( null, 'resources/list', array( 'cursor' => 3 ) ) );
+		$this->assertSame( 'tools/list', $m->invoke( null, 'tools/list', array() ) );
+		$this->assertSame( 'tools/list', $m->invoke( null, 'tools/list', array( 'cursor' => '' ) ) );
+		$this->assertSame( 'ping', $m->invoke( null, 'ping', array( 'cursor' => 'x' ) ) );
 	}
 
 	public function test_other_methods_ignore_a_cursor_param(): void {

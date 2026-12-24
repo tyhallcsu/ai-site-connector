@@ -77,6 +77,12 @@ class AdminWizardR19UxTest extends TestCase {
 		}
 		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/admin-post.php' );
 		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'promote_users' )->andReturn( true );
+		WP_Mock::userFunction( 'get_editable_roles' )->andReturnUsing(
+			static function () {
+				return wp_roles()->roles;
+			}
+		);
 		WP_Mock::userFunction(
 			'wp_roles',
 			array(

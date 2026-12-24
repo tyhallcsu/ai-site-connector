@@ -49,7 +49,12 @@ class AI_Site_Connector_Admin_Wizard {
 			'display'  => $display,
 		);
 
-		if ( 'administrator' === $role && AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE !== $confirm ) {
+		// R24SEC-01: a role the caller may not give is refused by
+		// create_user() below, so the phrase is only asked of callers who
+		// may give Administrator.
+		if ( 'administrator' === $role
+			&& AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE !== $confirm
+			&& isset( AI_Site_Connector_User_Manager::assignable_roles()['administrator'] ) ) {
 			AI_Site_Connector_Admin_Page::flash_public(
 				sprintf(
 					/* translators: %s: required confirmation phrase */
@@ -217,7 +222,18 @@ class AI_Site_Connector_Admin_Wizard {
 			<?php
 			return;
 		}
-		$roles         = AI_Site_Connector_User_Manager::allowed_roles();
+		// R24SEC-01: only roles the current user may give (promote_users
+		// and get_editable_roles()), as on core's Add New User screen.
+		$roles = AI_Site_Connector_User_Manager::assignable_roles();
+		if ( ! $roles ) {
+			?>
+		<div class="asc-card">
+			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
+			<div class="notice notice-warning inline"><p><?php esc_html_e( 'Your account cannot give new users any of the roles an AI user needs (AI Site Operator, Editor or Administrator). Ask an administrator who can change user roles to create the AI user. You can then generate an Application Password for that user on the Credentials tab.', 'ai-site-connector' ); ?></p></div>
+		</div>
+			<?php
+			return;
+		}
 		$suggested     = AI_Site_Connector_User_Manager::suggest_username( 'ai-agent' );
 		$email_example = AI_Site_Connector_User_Manager::suggest_email( $suggested, (string) get_option( 'admin_email', '' ) );
 		// Input of a refused submission, refilled below (R5UX-11).
@@ -235,7 +251,8 @@ class AI_Site_Connector_Admin_Wizard {
 		}
 		$confirm_error = self::admin_confirm_error( $kept );
 		$email_error   = self::email_error( $kept ? $kept['error'] : '' );
-		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : AI_SITE_CONNECTOR_OPERATOR_ROLE;
+		$role_default  = isset( $roles[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] ) ? AI_SITE_CONNECTOR_OPERATOR_ROLE : (string) key( $roles );
+		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : $role_default;
 		// The Administrator confirmation row is rendered visible so it works
 		// without JavaScript; assets/admin.js hides it unless Administrator
 		// is selected (R5UX-26).
@@ -281,6 +298,7 @@ class AI_Site_Connector_Admin_Wizard {
 							</select>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
 						</td></tr>
+<?php if ( isset( $roles['administrator'] ) ) : // Flush left so the rendered HTML (admin snapshot) is unchanged. ?>
 					<tr id="asc-admin-warn-row" class="asc-admin-warn-row">
 						<th><label for="ai_admin_confirm" class="asc-danger-label"><?php esc_html_e( 'Confirm Administrator', 'ai-site-connector' ); ?></label></th>
 						<td>
@@ -298,6 +316,7 @@ class AI_Site_Connector_Admin_Wizard {
 								esc_html_e( 'Only needed when the role is Administrator; leave it empty for any other role.', 'ai-site-connector' );
 							?></p>
 						</td></tr>
+<?php endif; ?>
 				</table>
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Create AI user', 'ai-site-connector' ); ?></button></p>
 			</form>

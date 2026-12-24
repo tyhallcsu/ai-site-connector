@@ -336,19 +336,16 @@ class AI_Site_Connector_Rate_Limiter {
 
 	/**
 	 * Was this request authenticated by an AI credential's Application
-	 * Password? Cookie sessions and ordinary Application Passwords are not.
+	 * Password, or by an OAuth Bearer AI client (R21SEC-01)? Cookie
+	 * sessions and ordinary Application Passwords are not.
 	 *
 	 * @return bool
 	 */
 	private static function is_ai_request() {
-		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
+		if ( ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
 			return false;
 		}
-		$user_id = get_current_user_id();
-		if ( ! $user_id || null === AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
-			return false;
-		}
-		return AI_Site_Connector_Permissions::is_ai_credential( $user_id, AI_Site_Connector_App_Password_Resolver::current_app_id() );
+		return AI_Site_Connector_Permissions::is_ai_request();
 	}
 
 	/**

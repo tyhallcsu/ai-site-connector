@@ -65,7 +65,7 @@ function load({ byId = {}, lists = {}, windowExtra = {}, documentExtra = {} } = 
 
 /* ---------------------------------------------------------------- Try it */
 
-function tryItFixture({ method = 'GET', body = '', confirm = true, respond, withLive = true } = {}) {
+function tryItFixture({ method = 'GET', body = '', confirm = true, respond, withLive = true, route = '/ai-site-connector/v1/cache/purge', params = {} } = {}) {
 	const calls = { confirm: [], alert: [], fetch: [] };
 	const focused = [];
 	const bodyField = { value: body, ...attrs(), focus() { focused.push('body'); } };
@@ -74,9 +74,12 @@ function tryItFixture({ method = 'GET', body = '', confirm = true, respond, with
 	const out = { textContent: '' };
 	const wrap = { hidden: true, ...attrs(), focus() {} };
 	const row = {
-		dataset: { route: '/ai-site-connector/v1/cache/purge' },
+		dataset: { route },
 		querySelector(sel) { return sel === '.asc-try-method' ? { value: method } : null; },
-		querySelectorAll() { return []; },
+		querySelectorAll(sel) {
+			if (sel !== '.asc-try-param') return [];
+			return Object.keys(params).map((name) => ({ dataset: { param: name }, value: params[name] }));
+		},
 	};
 	const btn = {
 		disabled: false,
@@ -201,6 +204,45 @@ test('a JSON error from the explorer is still shown as an error', async () => {
 	await settle();
 	assert.match(f.meta.textContent, /— error$/);
 	assert.match(f.out.textContent, /asc_explorer_invalid_body/);
+});
+
+test('R22UX-01: the write confirmation and status name the filled route, not the regex', async () => {
+	const f = tryItFixture({
+		method: 'POST',
+		route: '/ai-site-connector/v1/content/blocks/(?P<id>\\d+)',
+		params: { id: ' 42 ' },
+		respond: () => textResponse(200, JSON.stringify({ success: true, data: { status: 200, data: {} } })),
+	});
+	f.fire('click', f.btn);
+	assert.match(f.calls.confirm[0], /POST request to \/ai-site-connector\/v1\/content\/blocks\/42 /);
+	assert.doesNotMatch(f.calls.confirm[0], /\(\?P</);
+	assert.match(f.live.textContent, /blocks\/42 — running…$/);
+	assert.equal(f.calls.fetch[0].route, '/ai-site-connector/v1/content/blocks/(?P<id>\\d+)', 'the template still goes to the server');
+	assert.equal(f.calls.fetch[0]['params[id]'], '42');
+	await settle();
+	assert.match(f.meta.textContent, /blocks\/42 — HTTP 200$/);
+});
+
+test('R22UX-01: nested groups and several params are filled and encoded', () => {
+	const f = tryItFixture({
+		route: '/ai-site-connector/v1/users/(?P<user_id>(?:[\\d]+|me))/x/(?P<slug>[a-z(]+)',
+		params: { user_id: 'me', slug: 'a b/c' },
+	});
+	f.fire('click', f.btn);
+	assert.match(f.meta.textContent, /^GET \/ai-site-connector\/v1\/users\/me\/x\/a%20b%2Fc — running…$/);
+});
+
+test('R22UX-02: a refusal with a message says why in the status and live region', async () => {
+	const f = tryItFixture({
+		route: '/ai-site-connector/v1/content/blocks/(?P<id>\\d+)',
+		params: { id: 'abc' },
+		respond: () => textResponse(400, JSON.stringify({ success: false, data: { message: 'The value for "id" does not match the route pattern \\d+.', code: 'asc_explorer_invalid_param' } })),
+	});
+	f.fire('click', f.btn);
+	await settle();
+	assert.match(f.meta.textContent, /blocks\/abc — refused: The value for "id" does not match/);
+	assert.equal(f.live.textContent, f.meta.textContent);
+	assert.match(f.out.textContent, /asc_explorer_invalid_param/);
 });
 
 test('a success shows the REST status and data', async () => {

@@ -672,4 +672,28 @@ class ToolAccessModelTest extends TestCase {
 		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['trash_content'] );
 		$this->assertFalse( $out['dry_run_only'], 'dry runs need read_content, which is off; a real restore works' );
 	}
+
+	/**
+	 * Review r2 D2 (PR #427): a search_replace_content real run needs a
+	 * plan_token that only a dry run mints (verify() refuses any other), and
+	 * dry runs need read_content (R22SEC-04). With read_content off and
+	 * write_content on every use is refused, like batch_update_content, so
+	 * tool_access must not report it allowed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_search_replace_refused_without_read_content_review_r2_d2(): void {
+		$this->post_types();
+		$by = array();
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			$by[ $tool['name'] ] = $tool;
+		}
+		$this->server( array( $by['search_replace_content']['route'] ) );
+		$this->scoped_password( array() );
+		$GLOBALS['asc_ut_options'][ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'read_content' => false, 'write_content' => true );
+		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['search_replace_content'] );
+		$this->assertFalse( $out['allowed'], 'no dry run, so no plan_token, so no real run either' );
+		$this->assertSame( 'read_content:whitelist_off', $out['reason'] );
+	}
 }

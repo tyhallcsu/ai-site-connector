@@ -58,4 +58,16 @@ class AccessPreviewCoverageTest extends TestCase {
 		$this->assertSame( 'edit_post', $ops['mcp:wp_get_blocks']['object'] );
 		$this->assertSame( '/wp/v2/block-patterns/patterns', $ops['mcp:wp_list_block_parts']['route'] );
 	}
+
+	public function test_dry_runs_that_echo_content_check_read_content() {
+		// R22SEC-04: these dry runs return current values, so they need read_content.
+		$ops  = \AI_Site_Connector_Access_Preview::operations();
+		$read = \AI_Site_Connector_Permissions::TOOL_READ_CONTENT;
+		foreach ( array( 'update_content', 'edit_block', 'search_replace_content' ) as $name ) {
+			$this->assertSame( array( $read ), $ops[ 'rest:' . $name ]['dry_tools'], $name );
+		}
+		$this->assertContains( $read, $ops['rest:batch_update_content']['tools'], 'batch validates every item as a dry run' );
+		$this->assertSame( array(), $ops['rest:rollback_content']['dry_tools'] );
+		$this->assertSame( array(), $ops['rest:trash_content']['dry_tools'] );
+	}
 }

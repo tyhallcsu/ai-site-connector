@@ -18,14 +18,29 @@ class AI_Site_Connector_Admin_Diagnostics {
 	/** Diagnostics tab — renders the capability report + a cache purge button. */
 	public static function render_diagnostics() {
 		$report = AI_Site_Connector_Diagnostics::generate();
+		// R23UX-01: the admin purge obeys the Purge cache switch, read-only
+		// mode and the kill switch, so say so and disable the button.
+		$gate = AI_Site_Connector_Permissions::gate_reason( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Cache purge', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options.', 'ai-site-connector' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Clears the WordPress object cache and every supported cache plugin that is active. On a site with a persistent object cache (such as Redis or Memcached), only the runtime object cache is cleared, so other sites sharing that cache are not flushed.', 'ai-site-connector' ); ?></p>
+<?php if ( AI_Site_Connector_Cache::cloudflare_configured() ) : ?>
+			<p class="description asc-cache-cloudflare"><?php esc_html_e( 'Cloudflare is configured and is purged too.', 'ai-site-connector' ); ?></p>
+<?php else : ?>
+			<p class="description asc-cache-cloudflare"><?php echo esc_html( self::cloudflare_setup_message() ); ?></p>
+<?php endif; ?>
+			<p class="description asc-cache-switches">
+				<?php esc_html_e( 'This button follows the AI tool switches: it works only while the Purge cache tool is on, read-only mode is off and the connector is not disabled with WP-CLI.', 'ai-site-connector' ); ?>
+				<a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'permissions' ) ); ?>"><?php esc_html_e( 'Open Permissions', 'ai-site-connector' ); ?></a>
+			</p>
+<?php if ( 'allowed' !== $gate ) : ?>
+			<div class="notice notice-warning inline asc-cache-blocked"><p><?php echo esc_html( self::purge_blocked_message( $gate ) ); ?></p></div>
+<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_purge_cache' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_purge_cache" />
-				<p><button type="submit" class="button button-secondary"><?php esc_html_e( 'Purge all caches now', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-secondary"<?php disabled( 'allowed' !== $gate ); ?>><?php esc_html_e( 'Purge all caches now', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 
@@ -44,6 +59,40 @@ class AI_Site_Connector_Admin_Diagnostics {
 			</details>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Why the Diagnostics tab's Purge all caches now button is off
+	 * (R23UX-01), in admin terms rather than the AI-facing gate message.
+	 *
+	 * @param string $reason AI_Site_Connector_Permissions::gate_reason() code.
+	 * @return string
+	 */
+	public static function purge_blocked_message( $reason ) {
+		switch ( $reason ) {
+			case 'connector_disabled':
+				return __( 'Purge all caches now is off because AI Site Connector is disabled with WP-CLI. Run wp ai-connector enable --user=<administrator> to turn it back on.', 'ai-site-connector' );
+			case 'read_only_mode':
+				return __( 'Purge all caches now is off because global read-only mode is on. Turn it off on the Permissions tab to purge from here.', 'ai-site-connector' );
+			case 'whitelist_off':
+				return __( 'Purge all caches now is off because the Purge cache tool is turned off on the Permissions tab.', 'ai-site-connector' );
+		}
+		return AI_Site_Connector_Permissions::gate_message( $reason );
+	}
+
+	/**
+	 * How to turn on Cloudflare purging (R23UX-03): no admin screen sets
+	 * it, only the two wp-config.php constants.
+	 *
+	 * @return string
+	 */
+	public static function cloudflare_setup_message() {
+		return sprintf(
+			/* translators: 1: AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN, 2: AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID (PHP constant names, do not translate). */
+			__( 'Cloudflare is not configured. To purge it too, define %1$s and %2$s in wp-config.php.', 'ai-site-connector' ),
+			'AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN',
+			'AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID'
+		);
 	}
 
 	public static function handle_export_diagnostics() {

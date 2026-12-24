@@ -270,4 +270,43 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 		$this->assertSame( 'Secret alt', $res['items'][0]['diff']['alt_text']['before'] );
 		$this->assertNotContains( 'upload_media', $this->asked, 'dry runs need no upload_media' );
 	}
+
+	/**
+	 * Review r3 D3 (PR #427): a media-metadata real run with read_content
+	 * and upload_media both off skips the new read gate (dry runs only) and
+	 * checks upload_media only when an item would change, so guessing an
+	 * attachment's current alt text answers no_op instead of a refusal:
+	 * the R23QA-02 oracle the PR closed for update_content and trash.
+	 */
+	public function test_media_metadata_real_run_refused_before_no_op_review_r3_d3(): void {
+		$self = $this;
+		\Patchwork\redefine(
+			'AI_Site_Connector_Permissions::require_permission',
+			static function ( $tool ) use ( $self ) {
+				$self->asked[] = $tool;
+				if ( in_array( $tool, array( 'read_content', 'upload_media' ), true ) ) {
+					return new \WP_Error( 'rest_forbidden_tool', 'Tool not enabled.', array( 'status' => 403, 'tool' => $tool ) );
+				}
+				return true;
+			}
+		);
+		$this->type = 'attachment';
+		WP_Mock::userFunction( 'get_post_meta' )->andReturn( 'Secret alt' );
+		WP_Mock::userFunction( 'sanitize_text_field' )->andReturnUsing(
+			static function ( $v ) {
+				return (string) $v;
+			}
+		);
+		$args = array(
+			'items'   => array(
+				array(
+					'attachment_id' => 9,
+					'alt_text'      => 'Secret alt',
+				),
+			),
+			'dry_run' => false,
+		);
+		$res  = \AI_Site_Connector_Media::update_metadata( $args );
+		$this->assertInstanceOf( \WP_Error::class, $res, 'a correct guess of the current alt text is confirmed as no_op: ' . json_encode( $res ) );
+	}
 }

@@ -102,11 +102,32 @@ class AI_Site_Connector_Discovery {
 
 	/**
 	 * RFC 9728 metadata URL for the MCP resource: the well-known prefix is
-	 * inserted between the host and the resource's path.
+	 * inserted between the host and the resource's full path (section 3.1).
+	 *
+	 * R22API-01: built from the resource URL's scheme, host and port, not
+	 * home_url(), so on a subdirectory install (home https://ex.com/blog)
+	 * the URL is https://ex.com/.well-known/oauth-protected-resource/blog/wp-json/...
+	 * rather than a non-standard /blog/.well-known/... location.
 	 */
 	public static function protected_resource_metadata_url() {
-		$resource = (string) wp_parse_url( self::mcp_resource_url(), PHP_URL_PATH );
-		return home_url( self::PROTECTED_RESOURCE_PATH . '/' . ltrim( $resource, '/' ) );
+		$parts    = wp_parse_url( self::mcp_resource_url() );
+		$parts    = is_array( $parts ) ? $parts : array();
+		$resource = isset( $parts['path'] ) ? (string) $parts['path'] : '';
+		if ( empty( $parts['host'] ) ) {
+			return home_url( self::PROTECTED_RESOURCE_PATH . '/' . ltrim( $resource, '/' ) );
+		}
+		$origin = ( isset( $parts['scheme'] ) ? $parts['scheme'] : 'https' ) . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . (int) $parts['port'] : '' );
+		$url    = $origin . self::PROTECTED_RESOURCE_PATH . '/' . ltrim( $resource, '/' );
+		/**
+		 * Filters the advertised RFC 9728 metadata URL. A subdirectory site
+		 * that cannot route the host-root well-known path to WordPress can
+		 * return the in-WordPress form, home_url( '/.well-known/oauth-protected-resource' ).
+		 *
+		 * @param string $url Metadata URL, well-known segment right after the host.
+		 */
+		/** @var mixed $filtered A filter callback can return anything. */
+		$filtered = apply_filters( 'ai_site_connector_oauth_protected_resource_metadata_url', $url );
+		return is_string( $filtered ) && '' !== $filtered ? $filtered : $url;
 	}
 
 	/**

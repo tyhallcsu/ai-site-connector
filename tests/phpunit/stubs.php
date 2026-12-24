@@ -129,7 +129,8 @@ if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
 }
 // User meta is empty unless a test opts in to an in-memory store by
 // setting $GLOBALS['asc_ut_user_meta'] (an array); writes are then kept
-// there and counted in $GLOBALS['asc_ut_user_meta_writes'].
+// there and counted in $GLOBALS['asc_ut_user_meta_writes'];
+// $GLOBALS['asc_ut_user_meta_fail'] makes update_user_meta() fail.
 if ( ! function_exists( 'get_user_meta' ) ) {
 	function get_user_meta( $user_id, $key, $single = false ) {
 		if ( isset( $GLOBALS['asc_ut_user_meta'][ $user_id ][ $key ] ) ) {
@@ -141,6 +142,10 @@ if ( ! function_exists( 'get_user_meta' ) ) {
 }
 if ( ! function_exists( 'update_user_meta' ) ) {
 	function update_user_meta( $user_id, $key, $value ) {
+		// A test sets $GLOBALS['asc_ut_user_meta_fail'] to make every write fail.
+		if ( ! empty( $GLOBALS['asc_ut_user_meta_fail'] ) ) {
+			return false;
+		}
 		if ( isset( $GLOBALS['asc_ut_user_meta'] ) && is_array( $GLOBALS['asc_ut_user_meta'] ) ) {
 			$GLOBALS['asc_ut_user_meta'][ $user_id ][ $key ] = $value;
 			$GLOBALS['asc_ut_user_meta_writes']              = ( isset( $GLOBALS['asc_ut_user_meta_writes'] ) ? $GLOBALS['asc_ut_user_meta_writes'] : 0 ) + 1;

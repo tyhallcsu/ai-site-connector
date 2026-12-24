@@ -70,6 +70,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( is_wp_error( $sites_parsed ) ) {
 			self::refuse( $sites_parsed, $input );
 		}
+		// R24QA-02: the lock is stored in the extras, so without them the
+		// password would work on every site. Refuse before minting.
+		$site_lock = AI_Site_Connector_Application_Passwords::required_site_lock( $user_id );
+		if ( null !== $site_lock && ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			self::refuse( new WP_Error( 'app_passwords_unavailable', __( 'This Application Password cannot be limited to this site, so it was not created.', 'ai-site-connector' ) ), $input );
+		}
 
 		// R20UX-02: an untouched default name, with or without a counter,
 		// gets a free counter when the chosen user already has it.
@@ -98,6 +104,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 			if ( count( $extras ) > 1 ) { // more than just created_by
 				AI_Site_Connector_App_Password_Meta::set_extras( $user_id, $res['uuid'], $extras );
 			}
+		}
+		// R24QA-02: a lock that did not save revokes the new password.
+		$locked = AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( $user_id, $res['uuid'], $site_lock );
+		if ( is_wp_error( $locked ) ) {
+			self::refuse( $locked, $input );
 		}
 
 		$extras = self::connection_pack_extras( $user_id, $res );

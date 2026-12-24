@@ -113,6 +113,45 @@ class AI_Site_Connector_Application_Passwords {
 	}
 
 	/**
+	 * Confirm a freshly minted password carries its required site lock
+	 * (R23SEC-01, R24QA-02). When the extras write failed, the password
+	 * would work on every site, so it is revoked and an error returned
+	 * instead of the plaintext.
+	 *
+	 * @param int        $user_id   Owner of the new password.
+	 * @param string     $uuid      UUID of the new password.
+	 * @param int[]|null $site_lock required_site_lock() for the caller; null skips the check.
+	 * @return true|WP_Error True when no lock is needed or it was saved.
+	 */
+	public static function ensure_site_lock_saved( $user_id, $uuid, $site_lock ) {
+		if ( null === $site_lock ) {
+			return true;
+		}
+		$user_id = (int) $user_id;
+		$uuid    = (string) $uuid;
+		$saved   = class_exists( 'AI_Site_Connector_App_Password_Meta' ) ? AI_Site_Connector_App_Password_Meta::get_site_allowlist( $user_id, $uuid ) : array();
+		$want    = array_values( array_map( 'intval', (array) $site_lock ) );
+		sort( $saved );
+		sort( $want );
+		if ( $saved === $want && ! empty( $want ) ) {
+			return true;
+		}
+		WP_Application_Passwords::delete_application_password( $user_id, $uuid );
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			AI_Site_Connector_App_Password_Meta::delete_extras( $user_id, $uuid );
+		}
+		AI_Site_Connector_Audit_Log::record(
+			'application_password_site_lock_failed',
+			array(
+				'target_user_id' => $user_id,
+				'status'         => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				'message'        => sprintf( 'Application Password %s (user id %d) could not be limited to this site, so it was revoked.', $uuid, $user_id ),
+			)
+		);
+		return self::error( 'site_lock_failed', __( 'The new Application Password could not be limited to this site, so it was revoked. Nothing was changed; try again.', 'ai-site-connector' ) );
+	}
+
+	/**
 	 * Multisite carve-out: may a site administrator manage the AI operator
 	 * user's Application Passwords on their own site?
 	 *
@@ -330,6 +369,12 @@ class AI_Site_Connector_Application_Passwords {
 		// 3. Copy extras to the new UUID before deleting the old one.
 		if ( $had_extras && ! empty( $old_extras ) ) {
 			AI_Site_Connector_App_Password_Meta::set_extras( $user_id, $new_uuid, $old_extras );
+		}
+		// R24QA-02: never hand back a password that lost its site lock. The
+		// old password is untouched, so the caller still has a working one.
+		$locked = self::ensure_site_lock_saved( $user_id, $new_uuid, $site_lock );
+		if ( is_wp_error( $locked ) ) {
+			return $locked;
 		}
 
 		// 4. Delete the old password.
@@ -578,6 +623,7 @@ class AI_Site_Connector_Application_Passwords {
 		'app_passwords_unavailable' => 403,
 		'invalid_user'              => 404,
 		'password_not_found'        => 404,
+		'site_lock_failed'          => 500,
 	);
 
 	/**

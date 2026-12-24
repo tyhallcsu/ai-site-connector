@@ -103,6 +103,14 @@ class AI_Site_Connector_Block_Edit {
 		if ( is_wp_error( $path ) ) {
 			return $path;
 		}
+		// R22SEC-04: a dry run echoes the target block's markup and the
+		// content diff, so it needs read_content (as list_blocks does).
+		if ( rest_sanitize_boolean( $args['dry_run'] ) ) {
+			$read = AI_Site_Connector_Content_Update::read_gate();
+			if ( is_wp_error( $read ) ) {
+				return $read;
+			}
+		}
 		$post = self::readable_post( $args['post_id'] );
 		if ( is_wp_error( $post ) ) {
 			return $post;

@@ -22,6 +22,13 @@ class ContentSearchReplaceReviewTest extends TestCase {
 		foreach ( array( 'content-inventory', 'content-update', 'content-search-replace' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
+		// Dry runs need read_content (R22SEC-04); this test is about edit_post.
+		\Patchwork\redefine(
+			'AI_Site_Connector_Content_Update::read_gate',
+			static function () {
+				return true;
+			}
+		);
 		$this->previous_wpdb = $GLOBALS['wpdb'] ?? null;
 		$GLOBALS['wpdb']        = \Mockery::mock();
 		$GLOBALS['wpdb']->posts = 'wp_posts';
@@ -55,6 +62,7 @@ class ContentSearchReplaceReviewTest extends TestCase {
 
 	protected function tearDown(): void {
 		$GLOBALS['wpdb'] = $this->previous_wpdb;
+		\Patchwork\restoreAll();
 		WP_Mock::tearDown();
 	}
 

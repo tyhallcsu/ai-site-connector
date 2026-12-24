@@ -38,7 +38,8 @@ class AI_Site_Connector_Access_Preview {
 	 * Fields: channel, name, method, route ({base} is the post type's
 	 * core route, {post} the post ID), post_type (for {base}), tools
 	 * (permissions always checked), apply_tools (checked only when changes
-	 * are applied), seo (update_seo is checked when SEO fields change) and
+	 * are applied), dry_tools (checked only for a dry run, which echoes
+	 * current values: R22SEC-04), seo (update_seo is checked when SEO fields change) and
 	 * object (content: the safe-update rules; edit_post: the post must be
 	 * editable), and in_process (an MCP tool that runs in process: the
 	 * check it runs instead of the mirrored route's). MCP tools backed by
@@ -58,6 +59,8 @@ class AI_Site_Connector_Access_Preview {
 		);
 		$write   = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ) );
 		$read    = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ) );
+		// Dry runs that echo current post values need read_content (R22SEC-04).
+		$dry_read = array( 'dry_tools' => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ) );
 
 		// Core /wp/v2 proxies (AI_Site_Connector_MCP_Server::core_tools()).
 		// Every other MCP tool is a catalog entry and inherits its route
@@ -103,11 +106,12 @@ class AI_Site_Connector_Access_Preview {
 		// Catalog tools take method, route and permissions from the tools
 		// catalog; these add the object-level rules their routes apply.
 		$rest = array(
-			'update_content'         => $content,
+			'update_content'         => array_merge( $content, $dry_read ),
 			'rollback_content'       => $content,
 			'export_page_content'    => array( 'object' => 'edit_post' ),
 			'list_content_snapshots' => array( 'object' => 'content' ),
-			// Dry runs need no tool permission; applying needs these.
+			// Dry runs need no tool permission (read_content where listed as
+			// dry_tools); applying needs these.
 			'trash_content'          => array(
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT, AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION ),
@@ -116,16 +120,19 @@ class AI_Site_Connector_Access_Preview {
 			'search_replace_content' => array(
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
+				'dry_tools'   => $dry_read['dry_tools'],
 			),
 			// Extension tools (FEAT-25, FEAT-28, API-26).
+			// Every batch call validates each item as a dry run.
 			'batch_update_content'   => array(
-				'tools'       => array(),
+				'tools'       => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
 				'seo'         => true,
 			),
 			'edit_block'             => array(
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
+				'dry_tools'   => $dry_read['dry_tools'],
 				'object'      => 'content',
 			),
 			'list_blocks'            => array( 'object' => 'edit_post' ),
@@ -587,6 +594,11 @@ class AI_Site_Connector_Access_Preview {
 		foreach ( $op['tools'] as $tool ) {
 			$checks[] = self::tool_check( $user, $tool, false );
 		}
+		if ( $dry_run ) {
+			foreach ( $op['dry_tools'] as $tool ) {
+				$checks[] = self::tool_check( $user, $tool, false );
+			}
+		}
 		foreach ( $op['apply_tools'] as $tool ) {
 			$checks[] = $dry_run
 				? self::check( 'plugin', self::tool_label( $tool, true ), self::SKIPPED, __( 'Not checked for a dry run.', 'ai-site-connector' ) )
@@ -601,7 +613,7 @@ class AI_Site_Connector_Access_Preview {
 			}
 			$checks[] = $seo;
 		}
-		if ( ! $op['tools'] && ! $op['apply_tools'] ) {
+		if ( ! $op['tools'] && ! $op['apply_tools'] && ! $op['dry_tools'] ) {
 			$checks[] = self::check( 'plugin', __( 'Tool permissions', 'ai-site-connector' ), self::SKIPPED, __( 'This operation checks no tool permission, so read-only mode and the tool switches do not limit it.', 'ai-site-connector' ) );
 		} elseif ( has_filter( 'ai_site_connector_can_execute_tool' ) ) {
 			$checks[] = self::check( 'plugin', __( 'Custom filter', 'ai-site-connector' ), self::UNKNOWN, __( 'Code on this site hooks ai_site_connector_can_execute_tool and can still refuse the tool when it runs.', 'ai-site-connector' ) );
@@ -807,6 +819,7 @@ class AI_Site_Connector_Access_Preview {
 				'post_type'   => 'post',
 				'tools'       => array(),
 				'apply_tools' => array(),
+				'dry_tools'   => array(),
 				'seo'         => false,
 				'object'      => '',
 				'in_process'  => '',

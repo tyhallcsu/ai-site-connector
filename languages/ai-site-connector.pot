@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T16:29:31+00:00\n"
+"POT-Creation-Date: 2026-12-24T16:56:58+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -910,7 +910,9 @@ msgstr ""
 msgid "On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options."
 msgstr ""
 
-msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone."
+#. translators: %s: the WP-CLI command, in a code element.
+#, php-format
+msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or %s if you want them gone."
 msgstr ""
 
 msgid "Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php."
@@ -1374,6 +1376,9 @@ msgid "Check failed"
 msgstr ""
 
 msgid "Checking in the background — reload in a minute, or use Check for updates now"
+msgstr ""
+
+msgid "Checking in the background — reload in a minute"
 msgstr ""
 
 msgid "Not checked yet"

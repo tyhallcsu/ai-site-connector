@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: rounds 22-23 done, v0.34.0 and v0.35.0 released; round 24 running",
-  "updated": "2026-12-24 09:10 MST",
-  "state": "Rounds 22 and 23 done; v0.34.0 (release PR #423, 5dabae8) and v0.35.0 (release PR #428, afb9486) released, main CI green, release-zip runs 51599172331 and 51620261645 succeeded. Round 24 running: audit of v0.35.0 done (14 findings, 0 P1, 3 P2, 11 P3), 5 fix lanes running (asc24-rollback, asc24-users, asc24-apppw, asc24-admin, asc24-cli). v0.36.0 is planned after round 24 lands (R24-REL). Risk: the release ZIP is 641,662 B of the 655,360 B budget (98 percent). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 24 done, v0.36.0 released; no lanes running",
+  "updated": "2026-12-24 16:42 MST",
+  "state": "Round 24 done; v0.36.0 released (release PR #435, 970ce4e), main CI green, release-zip run 51687891060 succeeded. Round 24 fixes merged one at a time: #430 asc24-cli 471b09e, #431 asc24-users 228e823, #432 asc24-admin c750aab, #433 asc24-rollback ff11328, #434 asc24-apppw b33f773. No lanes running and no round 25 started. Risk: the release ZIP is 647,046 B of the 655,360 B budget (98.7 percent, about 8.3 KB left); proposed ZIP-BUDGET. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1190,36 +1190,36 @@
       "id": "asc24-rollback",
       "what": "Round 24: R24SEC-02 (= R24API-01 = R24QA-03), R24API-02, R24API-03. Model: opus.",
       "account": "Claude worker (cli-subagents picker)",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #433 merged (ff11328)"
     },
     {
       "id": "asc24-users",
       "what": "Round 24: R24SEC-01 (P2, wizard role without promote_users). Model: opus.",
       "account": "Claude worker (cli-subagents picker)",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #431 merged (228e823)"
     },
     {
       "id": "asc24-apppw",
       "what": "Round 24: R24UX-01 (P2), R24QA-02, R24UX-05, R24UX-04. Model: opus.",
       "account": "Claude worker (cli-subagents picker)",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #434 merged (b33f773)"
     },
     {
       "id": "asc24-admin",
       "what": "Round 24: R24UX-02, R24UX-03, R24UX-06. Model: opus.",
       "account": "Claude worker (cli-subagents picker)",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #432 merged (c750aab)"
     },
     {
       "id": "asc24-cli",
       "what": "Round 24: R24QA-01 (P2). Model: opus.",
       "account": "Claude worker (cli-subagents picker)",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #430 merged (471b09e)"
     }
   ],
   "questions": [
@@ -14018,150 +14018,190 @@
       "area": "Security",
       "lane": "asc24-users",
       "title": "Wizard Create AI user grants Administrator without promote_users or get_editable_roles() check",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 431,
+      "sha": "228e823"
     },
     {
       "id": "R24SEC-02",
       "area": "Security",
       "lane": "asc24-rollback",
       "title": "Content rollback skips access_gate: dry and real runs answer with read_content/write_content off",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 433,
+      "sha": "ff11328"
     },
     {
       "id": "R24API-01",
       "area": "MCP / API",
       "lane": "asc24-rollback",
       "title": "rollback_content answers conflict/no_op/fields before any tool-permission gate",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 433,
+      "sha": "ff11328"
     },
     {
       "id": "R24API-02",
       "area": "MCP / API",
       "lane": "asc24-rollback",
       "title": "MCP initialize instructions still promise dry runs that read_content now refuses",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 433,
+      "sha": "ff11328"
     },
     {
       "id": "R24API-03",
       "area": "MCP / API",
       "lane": "asc24-rollback",
       "title": "wp://post/{id} resource regex accepts a trailing newline and echoes it back as the uri",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 433,
+      "sha": "ff11328"
     },
     {
       "id": "R24UX-01",
       "area": "Admin UI",
       "lane": "asc24-apppw",
       "title": "Stale MCP preset refresh widens scopes in one click with no list of passwords or routes",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 434,
+      "sha": "b33f773"
     },
     {
       "id": "R24UX-02",
       "area": "Admin UI",
       "lane": "asc24-admin",
       "title": "Live sign-in check forgets the user: search hit not preselected, dropped after the run",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 432,
+      "sha": "c750aab"
     },
     {
       "id": "R24UX-03",
       "area": "Admin UI",
       "lane": "asc24-admin",
       "title": "Updates status says 'use Check for updates now' when that button is not shown",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 432,
+      "sha": "c750aab"
     },
     {
       "id": "R24UX-04",
       "area": "Admin UI",
       "lane": "asc24-apppw",
       "title": "Disabled Purge / Download export / Generate buttons have no aria-describedby to the reason",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 434,
+      "sha": "b33f773"
     },
     {
       "id": "R24UX-05",
       "area": "Admin UI",
       "lane": "asc24-apppw",
       "title": "Per-user Application Password tables have no accessible name",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 434,
+      "sha": "b33f773"
     },
     {
       "id": "R24UX-06",
       "area": "Admin UI",
       "lane": "asc24-admin",
       "title": "Plugin removal help shows literal Markdown backticks around `wp user delete`",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 432,
+      "sha": "c750aab"
     },
     {
       "id": "R24QA-01",
       "area": "CI / QA",
       "lane": "asc24-cli",
       "title": "R23API-03 incomplete: redirects, media-audit, content-inventory, broken-links CSV still cut off silently",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 430,
+      "sha": "471b09e"
     },
     {
       "id": "R24QA-02",
       "area": "CI / QA",
       "lane": "asc24-apppw",
       "title": "R23SEC-01 site lock fails open: Generate/rotate ignore a failed set_extras() and still return the password",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 434,
+      "sha": "b33f773"
     },
     {
       "id": "R24QA-03",
       "area": "CI / QA",
       "lane": "asc24-rollback",
       "title": "R23QA-02 gap: rollback_content checks write_content after its conflict/no_op/validation answers",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 24,
-      "star_round": 24
+      "star_round": 24,
+      "pr": 433,
+      "sha": "ff11328"
     },
     {
       "id": "R24-REL",
       "area": "Release",
       "lane": "",
       "title": "Release v0.36.0 after round 24",
-      "status": "planned",
+      "status": "merged",
       "star": true,
+      "round": 24,
+      "pr": 435,
+      "sha": "970ce4e",
+      "note": "tag v0.36.0 on 970ce4e; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "ZIP-BUDGET",
+      "area": "Release",
+      "lane": "",
+      "title": "Release ZIP at 98.7% of the 640 KiB budget: trim shipped files (docs, examples, dev assets) or raise the budget with Tyler's OK",
+      "status": "proposed",
+      "star": false,
       "round": 24
     }
   ],
-  "version": "0.35.0"
+  "version": "0.36.0"
 }

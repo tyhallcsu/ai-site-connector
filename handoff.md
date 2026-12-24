@@ -1,6 +1,20 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 24 done, v0.36.0 released (2026-12-24 16:42 MST)
+
+- **Round 24 fixes (all merged one at a time, main CI green, no blocks):**
+  - #430 R24QA-01 asc24-cli (471b09e).
+  - #431 R24SEC-01 asc24-users (228e823).
+  - #432 R24UX-02, R24UX-03, R24UX-06 asc24-admin (c750aab).
+  - #433 R24SEC-02, R24API-01, R24QA-03, R24API-02, R24API-03 asc24-rollback (ff11328).
+  - #434 R24QA-02, R24UX-01, R24UX-05, R24UX-04 asc24-apppw (b33f773).
+- **v0.36.0:** release #435 merged as 970ce4e, main CI green; tag v0.36.0; release-zip run 51687891060 succeeded. ZIP 647,046 B (v0.35.0 was 641,662 B; budget 655,360 B), wporg ZIP 596,371 B; `shasum -a 256 -c` OK; version 0.36.0 inside; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1) for both.
+- **Top risk:** the release ZIP is at 98.7 percent of the 640 KiB budget, about 8.3 KB left. The next release will likely break the budget. Proposed ZIP-BUDGET (round 24, not starred): trim shipped files (docs, examples, dev assets) or raise the budget with Tyler's OK.
+- **State:** no lanes running, no round 25 started.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Rounds 22-23 done, v0.34.0 and v0.35.0 released, round 24 started (2026-12-24 09:10 MST)
 
 - **v0.34.0:** round 22 merged (#418 asc22-ui 07f90f3, #419 asc22-export 3779409, #420 asc22-oauth ae9167a, #421 asc22-qa 5b9b166, #422 asc22-content 96f34f7). Release #423 merged as 5dabae8, main CI green; tag v0.34.0; release-zip run 51599172331 succeeded. ZIP 637,097 B (v0.33.0 was 632,713 B; budget 655,360 B), wporg ZIP 586,620 B; `shasum -a 256 -c` OK; version 0.34.0 inside; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1) for both.

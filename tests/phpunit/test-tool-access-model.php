@@ -60,7 +60,15 @@ class ToolAccessModelTest extends TestCase {
 			)
 		);
 		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
-		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		$GLOBALS['asc_ut_denied_caps'] = array();
+		WP_Mock::userFunction(
+			'current_user_can',
+			array(
+				'return' => static function ( $cap ) {
+					return ! in_array( $cap, $GLOBALS['asc_ut_denied_caps'], true );
+				},
+			)
+		);
 		$user        = \Mockery::mock( 'WP_User' );
 		$user->ID    = self::USER;
 		$user->roles = array();
@@ -70,7 +78,7 @@ class ToolAccessModelTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_options'] );
+		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_options'], $GLOBALS['asc_ut_denied_caps'] );
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
 	}
@@ -290,6 +298,31 @@ class ToolAccessModelTest extends TestCase {
 			$this->assertSame( $access['reason'], $by[ $tool['name'] ]['reason'], $tool['name'] );
 			$this->assertSame( $access['dry_run_only'], $by[ $tool['name'] ]['dry_run_only'], $tool['name'] );
 		}
+	}
+
+	/**
+	 * R21SEC-03: GET /tools is open to any signed-in user, so when the AI
+	 * client last connected (admin operational data) is only shown to
+	 * manage_options callers.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_get_tools_shows_last_request_only_to_admins(): void {
+		WP_Mock::userFunction( 'rest_ensure_response', array( 'return' => static function ( $data ) { return $data; } ) );
+		$this->post_types();
+		$this->server( array( '/me/capabilities' ) );
+		$GLOBALS['asc_ut_options'][ \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ] = '2026-12-24T10:00:00+00:00';
+
+		$admin = \AI_Site_Connector_REST_Read::route_tools_list( new \WP_REST_Request( 'GET', '/ai-site-connector/v1/tools' ) );
+		$this->assertSame( '2026-12-24T10:00:00+00:00', $admin['last_successful_request'] );
+
+		$GLOBALS['asc_ut_denied_caps'] = array( 'manage_options' );
+		\AI_Site_Connector_REST_Controller::reset_route_memo();
+		$subscriber = \AI_Site_Connector_REST_Read::route_tools_list( new \WP_REST_Request( 'GET', '/ai-site-connector/v1/tools' ) );
+		$this->assertArrayNotHasKey( 'last_successful_request', $subscriber, 'a subscriber must not see when the AI client last connected' );
+		$this->assertArrayHasKey( 'tools', $subscriber );
+		$this->assertArrayHasKey( 'read_only_mode', $subscriber );
 	}
 
 	/**

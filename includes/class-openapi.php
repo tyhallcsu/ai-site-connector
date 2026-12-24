@@ -450,6 +450,9 @@ class AI_Site_Connector_OpenAPI {
 					$op['requestBody'] = $request_body;
 				}
 				$op['responses'] = self::responses( $tool, $method, $path );
+				if ( '/tools' === $path && 'get' === $method ) {
+					$op = self::describe_tools_list( $op );
+				}
 				if ( '/mcp' === $path && 'post' === $method ) {
 					$op = self::describe_mcp( $op );
 				} elseif ( '/mcp' === $path ) {
@@ -654,6 +657,37 @@ class AI_Site_Connector_OpenAPI {
 			'/connection-pack/{token}'      => 'One-time connection-pack download',
 		);
 		return isset( $known[ $path ] ) ? $known[ $path ] : strtoupper( $method ) . ' ' . $path;
+	}
+
+	/**
+	 * GET /tools response shape. last_successful_request is admin
+	 * operational data and is only present for manage_options callers
+	 * (R21SEC-03).
+	 *
+	 * @param array $op Operation.
+	 * @return array
+	 */
+	private static function describe_tools_list( array $op ) {
+		$op['responses']['200']['content'] = array(
+			'application/json' => array(
+				'schema' => array(
+					'type'       => 'object',
+					'required'   => array( 'tools', 'read_only_mode' ),
+					'properties' => array(
+						'tools'                   => array(
+							'type'  => 'array',
+							'items' => array( 'type' => 'object' ),
+						),
+						'read_only_mode'          => array( 'type' => 'boolean' ),
+						'last_successful_request' => array(
+							'type'        => 'string',
+							'description' => 'When the AI client last made a successful request. Only returned to administrators (manage_options).',
+						),
+					),
+				),
+			),
+		);
+		return $op;
 	}
 
 	private static function description( array $h, $tool ) {

@@ -205,3 +205,19 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'openapi: recent-changes documents cursor/has_more/next_cursor and /tools marks last_successful_request admin-only (R21API-01, R21SEC-03)',
+	function () {
+		$doc   = AI_Site_Connector_OpenAPI::generate();
+		$op    = $doc['paths']['/export/recent-changes']['get'];
+		$names = array_column( isset( $op['parameters'] ) ? $op['parameters'] : array(), 'name' );
+		asc_assert( in_array( 'cursor', $names, true ), 'recent-changes cursor parameter missing' );
+		$props = $op['responses']['200']['content']['application/json']['schema']['properties'];
+		asc_assert( isset( $props['has_more'], $props['next_cursor'] ), 'recent-changes has_more/next_cursor not documented' );
+
+		$tools = $doc['paths']['/tools']['get']['responses']['200']['content']['application/json']['schema'];
+		asc_assert( ! in_array( 'last_successful_request', $tools['required'], true ), 'last_successful_request must be optional' );
+		asc_assert( false !== strpos( $tools['properties']['last_successful_request']['description'], 'administrators' ), 'admin-only not documented' );
+	}
+);

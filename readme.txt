@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.34.0
+Stable tag: 0.35.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.35.0 =
+* Security: on multisite, Application Passwords a site admin generates or rotates for the AI operator user are locked to that site (other sites are refused with invalid_site_allowlist); trash_content and update_media_metadata dry runs need the read_content permission.
+* Changed: with read_content off, tools/list, GET /tools, wp_whoami and the Abilities API hide batch_update_content, and hide the other content-editing tools when their write permission is off too; real runs check write_content before conflict or no_op answers.
+* Changed: OpenAPI array query parameters are comma-separated (explode=false, SPEC_REVISION 8); wp_list_posts and wp_list_pages let offset win over page; WP-CLI recent-changes CSV warns on stderr when cut off.
+* Fixed: the Diagnostics cache purge card follows the Purge cache switch, read-only mode and the kill switch, no longer warns on persistent object cache sites, and names the Cloudflare wp-config.php constants. Full list in CHANGELOG.md.
+
 = 0.34.0 =
 * Security: OAuth Bearer AI clients can no longer rotate Application Passwords through POST /credentials/rotate-password; their publishes and schedules write content_published audit rows and their audit rows are marked auth=oauth2_bearer; recent-changes cursors are signed or sealed per user.
 * Changed: dry runs of update_content, edit_block, batch_update_content and search_replace_content need the read_content permission, and every batch call now needs it; search-replace plan_tokens expire after an hour and are bound to the Application Password and site.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: mixed-case REST paths get paging and the last-request stamp; a failed update check says why and when checks resume; Generate and Setup Wizard refusals mark the rejected field.
 * New: wp ai-connector list-block-parts --page, --limit/--offset on list-comments and list-users, --limit on list-revisions. Full list in CHANGELOG.md.
 
-= 0.30.0 =
-* Security: export_page_content and acf_fields refuse post types outside the content inventory allowlist (privacy requests, hidden types) with the same 404 as an unknown id; the Setup Wizard and create_user() need create_users, so a multisite site admin cannot create network users; set_featured_image on a media upload needs the write_content (update content) switch and the old thumbnail is recorded in the audit log.
-* Changed: recent-changes returns 400 rest_invalid_param for an unparseable since instead of ignoring it; OpenAPI documents GET/DELETE /mcp as 405 and the event-stream POST reply; MCP audit rows name the object a tool acted on.
-* Fixed: where the connector is inactive, the site guard's own refusal codes reach clients instead of 401 rest_not_logged_in, and a refusal inside /batch/v1 on WordPress 5.6 is a 403, not a fatal error.
-* Changed: wp-admin shows when the connector is disabled with WP-CLI; the Permissions intro, Audit retention form, API Explorer live region and Wizard email errors are fixed. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.35.0 =
+Multisite site admins' App Passwords for the AI operator are locked to their site. With read_content off, tools/list hides batch and write-off editing tools; trash and media dry runs need it. OpenAPI array params are comma-separated (SPEC_REVISION 8). See CHANGELOG.md.
 = 0.34.0 =
 Batch calls and content dry runs now need read_content. Search-replace plan_tokens expire after an hour. Bearer AI clients cannot rotate passwords. Subdirectory OAuth sites must route /.well-known/oauth-protected-resource at the host root. Audit CSV gains an auth column. See CHANGELOG.md.
 = 0.33.0 =

@@ -311,8 +311,8 @@
 					<tr>
 						<th><label for="digest_recipients">Recipients</label></th>
 						<td>
-							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" value="" placeholder="admin@example.test" />
-							<p class="description">Comma-separated emails. Defaults to the WordPress admin email if blank.</p>
+							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" aria-describedby="digest_recipients_desc" value="" placeholder="admin@example.test" />
+							<p class="description" id="digest_recipients_desc">Comma-separated emails. Defaults to the WordPress admin email if blank.</p>
 						</td>
 					</tr>
 									</table>
@@ -339,23 +339,23 @@
 						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="" placeholder="https://hooks.slack.com/services/..." /></td></tr>
 					<tr><th><label for="webhook_secret">Shared secret (optional)</label></th>
 						<td>
-																							<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" placeholder="" />
+																							<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" aria-describedby="webhook_secret_desc webhook_secret_rule" placeholder="" />
 								<button type="button" class="button" data-asc-generate-secret="webhook_secret" hidden="hidden">Generate secret</button>
 								<span class="screen-reader-text" role="status" aria-live="polite"></span>
-																<p class="description">Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.</p>
-								<p class="description">
+																<p class="description" id="webhook_secret_desc">Write-only: the saved value is never displayed. Prefer defining AI_SITE_CONNECTOR_WEBHOOK_SECRET in wp-config.php to keep it out of the database.</p>
+								<p class="description" id="webhook_secret_rule">
 									At least 32 characters. &quot;Generate secret&quot; fills in a random 64-character secret: copy it to your receiver before saving.								</p>
 																				</td></tr>
 					<tr><th><label for="webhook_format">Format</label></th>
 						<td>
-							<select id="webhook_format" name="webhook_format">
+							<select id="webhook_format" name="webhook_format" aria-describedby="webhook_format_desc">
 																	<option value="auto"  selected='selected'>Auto-detect</option>
 																	<option value="generic" >Generic JSON</option>
 																	<option value="slack" >Slack</option>
 																	<option value="discord" >Discord</option>
 																	<option value="datadog" >Datadog</option>
 															</select>
-							<p class="description">Auto-detect picks the format from the webhook URL host.</p>
+							<p class="description" id="webhook_format_desc">Auto-detect picks the format from the webhook URL host.</p>
 						</td></tr>
 					<tr><th>Signature</th>
 						<td>

@@ -221,6 +221,32 @@ class AdminAuditR16UxTest extends TestCase {
 		$this->assertSame( 'discord', $locked['format'] );
 	}
 
+	// --- R21UX-02 ---------------------------------------------------------
+
+	public function test_new_secret_with_remove_ticked_is_refused_not_silently_dropped(): void {
+		$secret = 'TEST_FAKE_KEY_' . str_repeat( 'x', 40 );
+		$this->save_webhook(
+			$this->form(
+				array(
+					'webhook_secret'       => $secret,
+					'webhook_secret_clear' => '1',
+				)
+			)
+		);
+
+		$this->assertSame( array(), $this->updated, 'neither the new secret is dropped nor the stored one deleted' );
+		$flash = $this->transients['ai_site_connector_flash_7'];
+		$this->assertSame( 'error', $flash['type'] );
+		$this->assertStringStartsWith( 'Webhook settings not saved:', $flash['msg'] );
+		$this->assertStringContainsString( 'Remove the stored secret', $flash['msg'] );
+		$this->assertStringNotContainsString( $secret, serialize( $this->transients ), 'the secret is never kept' );
+
+		$kept = \AI_Site_Connector_Audit_Webhook::take_form_input();
+		$this->assertFalse( $kept['clear'], 'Remove is unticked on the re-shown form' );
+		$this->assertTrue( $kept['secret_dropped'] );
+		$this->assertSame( 'https://hooks.example.org/new', $kept['url'] );
+	}
+
 	// --- R16UX-06 ---------------------------------------------------------
 
 	/**

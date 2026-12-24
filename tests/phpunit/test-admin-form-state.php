@@ -27,6 +27,7 @@ class AdminFormStateTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-secret-box.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-user-manager.php';
 		$this->post_backup = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
 		$this->transients  = array();
 		\AI_Site_Connector_Audit_Log::$recorded = array();
@@ -189,6 +190,11 @@ class AdminFormStateTest extends TestCase {
 	 */
 	public function test_refused_admin_role_keeps_wizard_input_but_not_the_phrase(): void {
 		$this->expect_admin_post( 'ai_site_connector_create_user' );
+		// R24SEC-01: the phrase is only asked of a user who may give Administrator.
+		$roles = array( 'administrator' => array( 'name' => 'Administrator' ) );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'promote_users' )->andReturn( true );
+		WP_Mock::userFunction( 'get_editable_roles' )->andReturn( $roles );
+		WP_Mock::userFunction( 'wp_roles' )->andReturn( (object) array( 'roles' => $roles ) );
 		$_POST = array(
 			'ai_username'      => 'ai-agent-2',
 			'ai_email'         => 'agent@example.test',

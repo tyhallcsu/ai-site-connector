@@ -44,6 +44,12 @@ class UserManagerTest extends TestCase {
 			)
 		);
 		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true )->byDefault();
+		WP_Mock::userFunction( 'current_user_can' )->with( 'promote_users' )->andReturn( true )->byDefault();
+		WP_Mock::userFunction( 'get_editable_roles' )->andReturnUsing(
+			static function () {
+				return wp_roles()->roles;
+			}
+		)->byDefault();
 		WP_Mock::userFunction(
 			'wp_roles',
 			array(

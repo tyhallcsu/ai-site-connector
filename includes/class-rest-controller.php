@@ -1647,6 +1647,17 @@ class AI_Site_Connector_REST_Controller {
 				$reason = 'allowed' === $reason ? 'filter_override' : $reason;
 				return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason, 'dry_run_only' => false ) );
 			}
+		} elseif ( $dry_perms && $result['dry_run_only'] ) {
+			// Review D1: an extra permission is off (e.g. trash_content's
+			// destructive_operations), so the tool was flagged dry-run-only,
+			// but its dry runs are refused too while real runs (a restore)
+			// still work: it is not dry-run-only.
+			foreach ( $dry_perms as $perm ) {
+				if ( ! AI_Site_Connector_Permissions::can( $perm ) ) {
+					$result['dry_run_only'] = false;
+					break;
+				}
+			}
 		}
 		if ( null !== $target ) {
 			$switch = self::core_switch_block( $target['method'], $target['routes'] );

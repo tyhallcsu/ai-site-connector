@@ -633,10 +633,11 @@ class ToolAccessModelTest extends TestCase {
 		$this->assertSame( 'read_content:whitelist_off', $out['reason'] );
 		$this->assertFalse( \AI_Site_Connector_REST_Controller::tool_permitted( $by['batch_update_content'] ) );
 		// A restore needs only write_content, so trash_content stays usable
-		// (dry_run_only, as before) with destructive_operations off.
+		// with destructive_operations off; its dry runs need read_content,
+		// which is off, so it is not dry-run-only (review D1).
 		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['trash_content'] );
 		$this->assertTrue( $out['allowed'] );
-		$this->assertTrue( $out['dry_run_only'] );
+		$this->assertFalse( $out['dry_run_only'] );
 		$this->assertSame( 'destructive_operations:whitelist_off', $out['reason'] );
 		$this->assertTrue( \AI_Site_Connector_REST_Controller::tool_permitted( $by['update_content'] ) );
 

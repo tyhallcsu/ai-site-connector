@@ -101,3 +101,74 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'read_content off: tools/list and GET /tools refuse the content-editing tools whose dry runs need it (R23QA-01)',
+	function () {
+		$tools = array(
+			'update_content'         => 'wp_update_content',
+			'edit_block'             => 'wp_edit_block',
+			'search_replace_content' => 'wp_search_replace_content',
+			'batch_update_content'   => 'wp_batch_update_content',
+			'trash_content'          => 'wp_trash_content',
+			'update_media_metadata'  => 'wp_update_media_metadata',
+		);
+		$by_rest = function () {
+			$out = array();
+			foreach ( asc_it_rest( 'GET', '/tools' )->get_data()['tools'] as $tool ) {
+				$out[ $tool['name'] ] = $tool;
+			}
+			return $out;
+		};
+
+		// Both switches off: dry runs are refused too, so nothing is usable.
+		asc_it_with_permissions(
+			array(
+				'read_content'  => false,
+				'write_content' => false,
+				'upload_media'  => false,
+			),
+			function () use ( $tools, $by_rest ) {
+				$listed = asc_it_listed_tools();
+				$rest   = $by_rest();
+				foreach ( $tools as $name => $mcp ) {
+					asc_assert_same( false, $listed[ $mcp ]['_meta']['ai-site-connector/allowed'], "{$mcp} allowed" );
+					asc_assert_same( 'read_content:whitelist_off', $listed[ $mcp ]['_meta']['ai-site-connector/reason'], "{$mcp} reason" );
+					asc_assert_same( 0, strpos( $listed[ $mcp ]['description'], 'UNAVAILABLE' ), "{$mcp} description" );
+					asc_assert_same( false, $rest[ $name ]['allowed'], "GET /tools {$name} allowed" );
+					asc_assert_same( false, $rest[ $name ]['dry_run_only'], "GET /tools {$name} dry_run_only" );
+				}
+				// The flag predicts the real outcome: a dry run is refused.
+				$post = asc_it_post( array( 'post_title' => 'ASC IT r23qa01' ) );
+				try {
+					$call = asc_it_mcp_call(
+						'wp_update_content',
+						array(
+							'post_id' => $post,
+							'changes' => array( 'title' => 'x' ),
+						)
+					);
+					asc_assert( $call['is_error'], 'flagged update_content dry run was not refused' );
+				} finally {
+					wp_delete_post( $post, true );
+				}
+			}
+		);
+
+		// write_content on, read_content off: real runs work, the batch never does.
+		asc_it_with_permissions(
+			array(
+				'read_content'  => false,
+				'write_content' => true,
+			),
+			function () use ( $by_rest ) {
+				$listed = asc_it_listed_tools();
+				$rest   = $by_rest();
+				asc_assert_same( true, $listed['wp_update_content']['_meta']['ai-site-connector/allowed'], 'update_content allowed for real runs' );
+				asc_assert( empty( $listed['wp_update_content']['_meta']['ai-site-connector/dry_run_only'] ), 'update_content dry_run_only' );
+				asc_assert_same( false, $listed['wp_batch_update_content']['_meta']['ai-site-connector/allowed'], 'batch allowed without read_content' );
+				asc_assert_same( 'read_content:whitelist_off', $rest['batch_update_content']['reason'], 'GET /tools batch reason' );
+			}
+		);
+	}
+);

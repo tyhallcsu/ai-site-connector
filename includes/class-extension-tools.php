@@ -381,10 +381,13 @@ class AI_Site_Connector_Extension_Tools {
 			'name'             => 'batch_update_content',
 			'cli'              => 'batch-update-content',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+			// R23QA-01: every call validates each item as a dry run (R22SEC-04).
+			'dry_permissions'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
+			'dry_run_always'   => true,
 			'method'           => 'POST',
 			'route'            => '/content/batch-update',
 			'expensive'        => true,
-			'description'      => 'Apply up to 50 update_content changes (one item per post) in one call. DRY-RUN BY DEFAULT and mandatory: the dry run validates every item and returns each diff, plus a plan_token only when all items are valid. A real run (dry_run=false) needs that plan_token and the write_content permission (update_seo for SEO fields); it is refused if any post changed since. All or report: if any item is invalid nothing is written, and if a write fails the items already applied in the call are rolled back. Each applied post gets its own rollback snapshot.',
+			'description'      => 'Apply up to 50 update_content changes (one item per post) in one call. DRY-RUN BY DEFAULT and mandatory: the dry run validates every item and returns each diff, plus a plan_token only when all items are valid. Every call (dry or real) needs the read_content permission, because each item is validated as a dry run. A real run (dry_run=false) needs that plan_token and the write_content permission (update_seo for SEO fields); it is refused if any post changed since. All or report: if any item is invalid nothing is written, and if a write fails the items already applied in the call are rolled back. Each applied post gets its own rollback snapshot.',
 			'risk_level'       => 'high',
 			'read_only'        => false,
 			'supports_dry_run' => true,
@@ -424,7 +427,7 @@ class AI_Site_Connector_Extension_Tools {
 			'mcp'              => array(
 				'name'        => 'wp_batch_update_content',
 				'title'       => 'Batch update content (dry run first)',
-				'description' => 'Apply many wp_update_content changes at once, e.g. rewriting meta descriptions or excerpts across 30 posts. Required: items, a list of {post_id, changes, expected_modified_gmt?} (at most 50, one per post; changes takes the same fields as wp_update_content). ALWAYS DRY RUN FIRST (the default): review every item\'s diff; when all items are valid you get a plan_token. Then repeat with the same items plus dry_run=false and that plan_token. Optional text_diff=true (dry runs) adds a bounded unified diff of each item\'s content. Needs the write_content permission (update_seo for seo fields). All or report: an invalid item blocks the whole batch (reason=invalid_items, each item says why); a post edited since the dry run refuses the run; if a write fails mid-way the earlier items are rolled back (reason=failed_rolled_back). Each applied item returns its own snapshot_id for wp_rollback_content.',
+				'description' => 'Apply many wp_update_content changes at once, e.g. rewriting meta descriptions or excerpts across 30 posts. Required: items, a list of {post_id, changes, expected_modified_gmt?} (at most 50, one per post; changes takes the same fields as wp_update_content). ALWAYS DRY RUN FIRST (the default): review every item\'s diff; when all items are valid you get a plan_token. Then repeat with the same items plus dry_run=false and that plan_token. Optional text_diff=true (dry runs) adds a bounded unified diff of each item\'s content. Every call needs the read_content permission; applying also needs write_content (update_seo for seo fields). All or report: an invalid item blocks the whole batch (reason=invalid_items, each item says why); a post edited since the dry run refuses the run; if a write fails mid-way the earlier items are rolled back (reason=failed_rolled_back). Each applied item returns its own snapshot_id for wp_rollback_content.',
 			),
 		);
 	}
@@ -476,9 +479,10 @@ class AI_Site_Connector_Extension_Tools {
 			'name'             => 'edit_block',
 			'cli'              => 'edit-block',
 			'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+			'dry_permissions'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
 			'method'           => 'POST',
 			'route'            => '/content/block-edit',
-			'description'      => 'Replace, insert before/after, or remove one block of a post by its path instead of sending the whole content. DRY-RUN BY DEFAULT. The edited content is written through update_content, so real writes need dry_run=false plus the write_content permission and get a rollback snapshot. Optional guards: expected_block (the target\'s block name) and expected_modified_gmt.',
+			'description'      => 'Replace, insert before/after, or remove one block of a post by its path instead of sending the whole content. DRY-RUN BY DEFAULT; dry runs need the read_content permission. The edited content is written through update_content, so real writes need dry_run=false plus the write_content permission and get a rollback snapshot. Optional guards: expected_block (the target\'s block name) and expected_modified_gmt.',
 			'risk_level'       => 'high',
 			'read_only'        => false,
 			'supports_dry_run' => true,
@@ -513,7 +517,7 @@ class AI_Site_Connector_Extension_Tools {
 			'mcp'              => array(
 				'name'        => 'wp_edit_block',
 				'title'       => 'Edit one block (dry run by default)',
-				'description' => 'Change one Gutenberg block without resending the whole page. First call wp_list_blocks (or wp_get_blocks: same paths) to get the path. Required: post_id, path ("2" or "2.0"). action: replace (default), insert_before, insert_after or remove. block: serialized block markup for the new block(s), e.g. <!-- wp:paragraph --><p>New text</p><!-- /wp:paragraph --> (not needed for remove; up to 20 blocks). Guards: expected_block (e.g. core/paragraph) and expected_modified_gmt from wp_list_blocks. DRY-RUN BY DEFAULT: returns the diff and block_edit {before, after}; text_diff=true adds a unified diff. Set dry_run=false to write (requires write_content); a snapshot_id is returned for wp_rollback_content.',
+				'description' => 'Change one Gutenberg block without resending the whole page. First call wp_list_blocks (or wp_get_blocks: same paths) to get the path. Required: post_id, path ("2" or "2.0"). action: replace (default), insert_before, insert_after or remove. block: serialized block markup for the new block(s), e.g. <!-- wp:paragraph --><p>New text</p><!-- /wp:paragraph --> (not needed for remove; up to 20 blocks). Guards: expected_block (e.g. core/paragraph) and expected_modified_gmt from wp_list_blocks. DRY-RUN BY DEFAULT: returns the diff and block_edit {before, after} (dry runs need the read_content permission); text_diff=true adds a unified diff. Set dry_run=false to write (requires write_content); a snapshot_id is returned for wp_rollback_content.',
 			),
 		);
 	}

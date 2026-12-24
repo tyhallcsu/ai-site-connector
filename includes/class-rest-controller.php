@@ -275,6 +275,10 @@ class AI_Site_Connector_REST_Controller {
 	 * medium, high, destructive}, read_only, supports_dry_run, input_schema,
 	 * output_schema. Optional:
 	 *  - extra_permissions: further tool permissions the route also checks.
+	 *  - dry_permissions: tool permissions a dry run checks because it
+	 *    echoes current values (R22SEC-04, R23QA-01): read_content.
+	 *  - dry_run_always: every call runs a dry run (batch validation), so
+	 *    dry_permissions are needed for real runs too.
 	 *  - expensive: true when the route hashes media, crawls links, scans
 	 *    or rewrites many posts or builds bundles; it then also counts
 	 *    against the rate limiter's expensive bucket (R5SEC-04).
@@ -526,9 +530,10 @@ class AI_Site_Connector_REST_Controller {
 				'name'             => 'update_media_metadata',
 				'title'            => 'Update media alt text and metadata',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA,
+				'dry_permissions'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
 				'method'           => 'POST',
 				'route'            => '/media/metadata',
-				'description'      => 'Update alt text, title, caption and/or description of existing attachments (up to 100 per call). DRY-RUN BY DEFAULT: returns the before/after diff per attachment. Real writes need dry_run=false plus the upload_media permission; each attachment needs edit access. Invalid items are reported and skipped. Never touches files.',
+				'description'      => 'Update alt text, title, caption and/or description of existing attachments (up to 100 per call). DRY-RUN BY DEFAULT: returns the before/after diff per attachment; dry runs need the read_content permission. Real writes need dry_run=false plus the upload_media permission; each attachment needs edit access. Invalid items are reported and skipped. Never touches files.',
 				'risk_level'       => 'medium',
 				'read_only'        => false,
 				'supports_dry_run' => true,
@@ -573,7 +578,7 @@ class AI_Site_Connector_REST_Controller {
 					'title'       => 'Update media alt text (dry run by default)',
 					// R15API-03: overwrites existing alt text, title, caption or description.
 					'destructive' => true,
-					'description' => 'Write alt text, title, caption or description on existing media. Either items: [{attachment_id, alt_text?, title?, caption?, description?}] (up to 100, e.g. every missing_alt item from wp_media_audit with include_context=true) or a single attachment_id plus fields. DRY-RUN BY DEFAULT — returns the before/after diff per attachment; repeat with dry_run=false to write (requires the upload_media permission and edit access to each attachment). Invalid items are reported and skipped. An empty alt_text removes the alt text. Never touches files.',
+					'description' => 'Write alt text, title, caption or description on existing media. Either items: [{attachment_id, alt_text?, title?, caption?, description?}] (up to 100, e.g. every missing_alt item from wp_media_audit with include_context=true) or a single attachment_id plus fields. DRY-RUN BY DEFAULT — returns the before/after diff per attachment (dry runs need the read_content permission); repeat with dry_run=false to write (requires the upload_media permission and edit access to each attachment). Invalid items are reported and skipped. An empty alt_text removes the alt text. Never touches files.',
 				),
 				'cli'              => 'update-media',
 			),
@@ -967,9 +972,10 @@ class AI_Site_Connector_REST_Controller {
 			array(
 				'name'             => 'update_content',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+				'dry_permissions'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
 				'method'           => 'POST',
 				'route'            => '/content/update',
-				'description'      => 'Safely update title, excerpt, content, slug, status (draft/pending/publish/private/future), publishing date (date_gmt; status future + date_gmt schedules), featured image, taxonomy terms, SEO fields and registered post meta (show_in_rest, single, scalar) of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing, plus a redirect_suggestion when a published slug changes. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, schedules, slug conflicts, taxonomies, meta keys and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.',
+				'description'      => 'Safely update title, excerpt, content, slug, status (draft/pending/publish/private/future), publishing date (date_gmt; status future + date_gmt schedules), featured image, taxonomy terms, SEO fields and registered post meta (show_in_rest, single, scalar) of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing, plus a redirect_suggestion when a published slug changes; dry runs need the read_content permission. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, schedules, slug conflicts, taxonomies, meta keys and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.',
 				'risk_level'       => 'high',
 				'read_only'        => false,
 				'supports_dry_run' => true,
@@ -996,7 +1002,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_update_content',
 					'title'       => 'Update content (dry run by default)',
-					'description' => 'Safely update one post by post_id (required): title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*, twitter_*, focus_keyword}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff, and a redirect_suggestion (301 source/target, ready for wp_create_redirect) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
+					'description' => 'Safely update one post by post_id (required): title, excerpt, content, slug, status (draft/pending/publish/private/future), date_gmt (UTC, e.g. 2030-01-31 09:00:00; to schedule send status=future with date_gmt at least 2 minutes ahead; publishing a scheduled post without date_gmt publishes it now), featured_image (attachment id, 0 removes), terms ({taxonomy: [id|slug]}, existing terms only), seo ({title, description, canonical, og_*, twitter_*, focus_keyword}), meta ({key: value|null}; only keys registered with show_in_rest, single and scalar; null deletes). DRY-RUN BY DEFAULT — returns the before/after diff (dry runs need the read_content permission), and a redirect_suggestion (301 source/target, ready for wp_create_redirect) when a published post\'s slug changes. Set dry_run=false to write (requires the write_content permission; SEO also update_seo); a rollback snapshot_id is returned, plus edit_link and (while unpublished) preview_link for human review. Optional expected_modified_gmt for concurrency; text_diff=true (dry runs) adds a bounded unified diff of the content for human review. Never trashes or deletes (use wp_trash_content).',
 				),
 				'cli'              => 'update-content',
 			),
@@ -1062,9 +1068,10 @@ class AI_Site_Connector_REST_Controller {
 				'name'              => 'trash_content',
 				'permission'        => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'extra_permissions' => array( AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION ),
+				'dry_permissions'   => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
 				'method'            => 'POST',
 				'route'             => '/content/trash',
-				'description'       => 'Move one post to the trash, or restore it from the trash with its previous status. DRY-RUN BY DEFAULT. Trashing needs dry_run=false plus the write_content and destructive_operations permissions (restoring needs write_content). Never deletes permanently: refused when the site has the trash disabled, and for the front page, posts page and privacy policy page.',
+				'description'       => 'Move one post to the trash, or restore it from the trash with its previous status. DRY-RUN BY DEFAULT; dry runs need the read_content permission. Trashing needs dry_run=false plus the write_content and destructive_operations permissions (restoring needs write_content). Never deletes permanently: refused when the site has the trash disabled, and for the front page, posts page and privacy policy page.',
 				'risk_level'        => 'destructive',
 				'read_only'         => false,
 				'supports_dry_run'  => true,
@@ -1093,17 +1100,18 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'               => array(
 					'name'        => 'wp_trash_content',
 					'title'       => 'Trash or restore content (dry run by default)',
-					'description' => 'Move one post or page (required: post_id) to the trash (action=trash, default) or bring it back (action=restore, with the status it had before). DRY-RUN BY DEFAULT: returns what would happen plus warnings (published URL goes 404, child pages). Set dry_run=false to apply; trashing needs the write_content and destructive_operations permissions, restoring needs write_content. Never deletes permanently; refused for the front page, posts page and privacy policy page, and when the site has the trash disabled.',
+					'description' => 'Move one post or page (required: post_id) to the trash (action=trash, default) or bring it back (action=restore, with the status it had before). DRY-RUN BY DEFAULT: returns what would happen plus warnings (published URL goes 404, child pages); dry runs need the read_content permission. Set dry_run=false to apply; trashing needs the write_content and destructive_operations permissions, restoring needs write_content. Never deletes permanently; refused for the front page, posts page and privacy policy page, and when the site has the trash disabled.',
 				),
 				'cli'               => 'trash-content',
 			),
 			array(
 				'name'             => 'search_replace_content',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+				'dry_permissions'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
 				'method'           => 'POST',
 				'route'            => '/content/search-replace',
 				'expensive'        => true,
-				'description'      => 'Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.',
+				'description'      => 'Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run (needs the read_content permission) returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.',
 				'risk_level'       => 'high',
 				'read_only'        => false,
 				'supports_dry_run' => true,
@@ -1137,7 +1145,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_search_replace_content',
 					'title'       => 'Search and replace content (dry run first)',
-					'description' => 'Find and replace text across post titles, excerpts and content (e.g. a domain move or brand rename). Required: search (3-1000 chars), replace (may be empty). Optional: fields (comma-separated: title,excerpt,content; default all), post_types and statuses (comma-separated; default all editable), case_sensitive (default true), limit (1-50 posts, default 20), after_id (next page: pass next_after_id), text_diff (dry runs: unified diff per post). ALWAYS DRY RUN FIRST (the default): review each post\'s diff, then repeat with the same arguments plus dry_run=false and the returned plan_token; it is refused if anything changed since. Needs the write_content permission to apply. Each changed post returns a snapshot_id for wp_rollback_content. Never touches post meta, options or serialized data.',
+					'description' => 'Find and replace text across post titles, excerpts and content (e.g. a domain move or brand rename). Required: search (3-1000 chars), replace (may be empty). Optional: fields (comma-separated: title,excerpt,content; default all), post_types and statuses (comma-separated; default all editable), case_sensitive (default true), limit (1-50 posts, default 20), after_id (next page: pass next_after_id), text_diff (dry runs: unified diff per post). ALWAYS DRY RUN FIRST (the default): review each post\'s diff, then repeat with the same arguments plus dry_run=false and the returned plan_token; it is refused if anything changed since. Dry runs need the read_content permission; applying needs write_content. Each changed post returns a snapshot_id for wp_rollback_content. Never touches post meta, options or serialized data.',
 				),
 				'cli'              => 'search-replace',
 			),
@@ -1559,6 +1567,9 @@ class AI_Site_Connector_REST_Controller {
 			return false;
 		}
 		$perms = array_merge( array( (string) $tool['permission'] ), isset( $tool['extra_permissions'] ) ? (array) $tool['extra_permissions'] : array() );
+		if ( ! empty( $tool['dry_run_always'] ) && isset( $tool['dry_permissions'] ) ) {
+			$perms = array_merge( $perms, (array) $tool['dry_permissions'] );
+		}
 		foreach ( array_filter( $perms ) as $perm ) {
 			if ( ! AI_Site_Connector_Permissions::can( $perm ) ) {
 				return false;
@@ -1575,7 +1586,10 @@ class AI_Site_Connector_REST_Controller {
 	 * (reason scope_off), the WordPress capability of the tool's route (its
 	 * own permission callback), every tool permission it needs, and the
 	 * core-route switches for tools that call core routes. A dry-run tool
-	 * whose write permission is off is still usable for dry runs.
+	 * whose write permission is off is still usable for dry runs, unless a
+	 * permission its dry runs need (dry_permissions) is off too; a tool
+	 * whose every call runs a dry run (dry_run_always) is refused when one
+	 * is off (R23QA-01).
 	 *
 	 * @param array $tool Catalog entry, or an MCP tool with no route. An
 	 *                    entry may carry 'scope' => array( 'method' => ...,
@@ -1615,6 +1629,20 @@ class AI_Site_Connector_REST_Controller {
 			// A refused tool is never dry-run-only, even if an earlier
 			// permission was dry-run eligible (same verdict as tools/list).
 			return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason, 'dry_run_only' => false ) );
+		}
+		// R23QA-01: dry runs that echo current values check these too
+		// (R22SEC-04). Off: a dry-run-only tool, or one whose every call
+		// runs a dry run, cannot be used at all; otherwise real runs still work.
+		$dry_perms = isset( $tool['dry_permissions'] ) ? array_filter( (array) $tool['dry_permissions'] ) : array();
+		if ( $dry_perms && ( $result['dry_run_only'] || ! empty( $tool['dry_run_always'] ) ) ) {
+			foreach ( $dry_perms as $perm ) {
+				if ( AI_Site_Connector_Permissions::can( $perm ) ) {
+					continue;
+				}
+				$reason = AI_Site_Connector_Permissions::gate_reason( $perm );
+				$reason = 'allowed' === $reason ? 'filter_override' : $reason;
+				return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason, 'dry_run_only' => false ) );
+			}
 		}
 		if ( null !== $target ) {
 			$switch = self::core_switch_block( $target['method'], $target['routes'] );

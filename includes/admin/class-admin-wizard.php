@@ -298,7 +298,7 @@ class AI_Site_Connector_Admin_Wizard {
 							</select>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
 						</td></tr>
-<?php if ( isset( $roles['administrator'] ) ) : ?>
+<?php if ( isset( $roles['administrator'] ) ) : // Flush left so the rendered HTML (admin snapshot) is unchanged. ?>
 					<tr id="asc-admin-warn-row" class="asc-admin-warn-row">
 						<th><label for="ai_admin_confirm" class="asc-danger-label"><?php esc_html_e( 'Confirm Administrator', 'ai-site-connector' ); ?></label></th>
 						<td>

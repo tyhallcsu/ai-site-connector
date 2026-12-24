@@ -210,17 +210,23 @@ class AI_Site_Connector_REST_Connection {
 	 *    agent credential must not rotate the user's other passwords (lockout)
 	 *    or mint a replacement that outlives revocation of the original.
 	 *    Rotate from wp-admin or WP-CLI instead.
+	 *  - the request is an OAuth Bearer AI client (R22SEC-01): the plaintext
+	 *    password it would receive outlives revocation of the OAuth token.
 	 *  - read-only mode is on.
 	 *
 	 * @return true|WP_Error
 	 */
 	private static function rotate_password_guard() {
-		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) && AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
+		$app_password = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) && AI_Site_Connector_App_Password_Resolver::current_uuid();
+		if ( $app_password || AI_Site_Connector_Permissions::is_bearer_ai_request() ) {
 			AI_Site_Connector_Audit_Log::record(
 				'application_password_rotation_refused',
 				array(
 					'status'  => 'denied',
-					'message' => 'REST rotate-password refused: the request authenticated with an Application Password.',
+					'message' => $app_password
+						? 'REST rotate-password refused: the request authenticated with an Application Password.'
+						: 'REST rotate-password refused: the request is an OAuth Bearer AI client.',
+					'meta'    => array( 'auth' => $app_password ? 'application_password' : 'oauth2_bearer' ),
 				)
 			);
 			return new WP_Error(

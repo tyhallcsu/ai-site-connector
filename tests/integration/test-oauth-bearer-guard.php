@@ -108,3 +108,82 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'oauth bearer: the plugin rotate-password route refuses a Bearer AI client (R22QA-01, R22SEC-01)',
+	function () {
+		$admin = asc_it_user( 'administrator' );
+		try {
+			$created = WP_Application_Passwords::create_new_application_password( $admin, array( 'name' => 'asc-it-bearer-rotate' ) );
+			asc_assert( ! is_wp_error( $created ), 'could not mint fixture password' );
+			$uuid   = (string) $created[1]['uuid'];
+			$rotate = asc_it_with_switches(
+				false,
+				false,
+				true,
+				static function () use ( $admin, $uuid ) {
+					return asc_it_core_rest_as_bearer(
+						$admin,
+						'POST',
+						'/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/credentials/rotate-password',
+						array(
+							'user_id' => $admin,
+							'uuid'    => $uuid,
+						)
+					);
+				}
+			);
+			$data = $rotate->get_data();
+			asc_assert_same( 403, $rotate->get_status(), 'Bearer rotated a password: ' . wp_json_encode( $data ) );
+			asc_assert_same( 'rest_forbidden_app_password_auth', is_array( $data ) && isset( $data['code'] ) ? $data['code'] : '', 'Bearer rotate code' );
+			asc_assert_same( array( $uuid ), wp_list_pluck( (array) WP_Application_Passwords::get_user_application_passwords( $admin ), 'uuid' ), 'the password was neither replaced nor added to' );
+		} finally {
+			asc_it_delete_user( $admin );
+		}
+	}
+);
+
+asc_it(
+	'oauth bearer: a Bearer AI publish writes a content_published row marked auth=oauth2_bearer (R22SEC-02, R22QA-02, R22SEC-03)',
+	function () {
+		$editor = asc_it_user( 'editor' );
+		$id     = 0;
+		try {
+			$post = asc_it_with_switches(
+				false,
+				false,
+				true,
+				static function () use ( $editor ) {
+					return asc_it_core_rest_as_bearer(
+						$editor,
+						'POST',
+						'/wp/v2/posts',
+						array(
+							'title'  => 'ASC IT bearer publish',
+							'status' => 'publish',
+						)
+					);
+				}
+			);
+			asc_assert_same( 201, $post->get_status(), 'Bearer publish: ' . wp_json_encode( $post->get_data() ) );
+			$data = $post->get_data();
+			$id   = (int) $data['id'];
+			$rows = array_values(
+				array_filter(
+					(array) AI_Site_Connector_Audit_Log::recent( 50, array( 'action' => 'content_published' ) ),
+					static function ( $r ) use ( $id ) {
+						return 'post' === $r->target_type && $id === (int) $r->target_id;
+					}
+				)
+			);
+			asc_assert_same( 1, count( $rows ), 'content_published rows for the Bearer publish' );
+			asc_assert_same( '', (string) $rows[0]->app_password_uuid, 'no Application Password on the row' );
+			asc_assert_same( 'oauth2_bearer', AI_Site_Connector_Audit_Log::row_auth( $rows[0] ), 'row marked as an OAuth Bearer client' );
+		} finally {
+			if ( $id ) {
+				wp_delete_post( $id, true );
+			}
+			asc_it_delete_user( $editor );
+		}
+	}
+);

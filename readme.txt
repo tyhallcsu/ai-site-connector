@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.32.0
+Stable tag: 0.33.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.33.0 =
+* Security: AI clients signed in with an OAuth Bearer token on a site that advertises oauth2_bearer now get the kill switch, read-only mode, rate limits and the Application Password and login-credential guards on core REST routes and /batch/v1; the diagnostics sign-in check no longer follows redirects while sending a password.
+* Changed: recent-changes (REST, MCP wp_recent_changes, WP-CLI --cursor) returns has_more and next_cursor and accepts cursor; MCP list methods answer -32602 for an unknown cursor; GET /tools shows the last AI request time only to administrators.
+* Fixed: Rotate asks for confirmation when JavaScript is off; a webhook save with a new secret and Remove the stored secret both set is refused instead of dropping the secret.
+* Changed: Diagnostics names the personal data in the site report; more admin help text is announced by screen readers. Full list in CHANGELOG.md.
+
 = 0.32.0 =
 * Security: a route scope with a mistyped method (such as GTE:/wp/v2/posts) or an empty route is refused by the Credentials form and wp ai-connector generate-password --scopes, and is dropped (never widened to every method) when saved by code; an IP allowlist, site guard or WP_TRUSTED_PROXIES entry with a missing or non-numeric prefix (such as 203.0.113.9/) no longer matches every address.
 * Changed: content_published also records posts an AI credential schedules (and again when WP-Cron publishes them) or publishes privately; onboarding step 5 and the last request count only Application Password or OAuth Bearer sign-ins; Revoke, Reset, Prune and Rollback show a confirmation page when JavaScript is off.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: MCP clients get list_changed after an upgrade changes the tools; user pickers reach users beyond the first 200 logins.
 * Changed: the Credentials table shows extra scopes and IPs in a +N more disclosure and a Sites column on multisite; the API Explorer response is a named region; the release ZIP no longer ships the operator guides. Full list in CHANGELOG.md.
 
-= 0.28.0 =
-* Security: the must-use site guard now enforces Application Password expiry, IP allowlists and route scopes wherever the connector is not running, including single-site installs after deactivation; restricted password hashes fail closed if the guard cannot be installed.
-* Changed: MCP tools/call, GET /tools and the WordPress abilities refuse arguments a tool does not declare (additionalProperties false); MCP accepts integer enums sent as digit strings and declares resources.listChanged.
-* Fixed: WP-CLI boolean flags such as --restore=false, --discard-all=false and --dry-run=false now mean off; rotating a password twice in one day no longer fails on WordPress 5.7-6.7.
-* Changed: a refused webhook save keeps the form input; Rotate is disabled on plain HTTP; each admin tab has its own title; the one-time pack link shows a friendly expired page. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.33.0 =
+OAuth Bearer AI clients now get the kill switch, read-only mode, rate limits and credential guards. The sign-in check fails on a redirect. Recent changes pages with cursor/has_more. Scripts that post the Rotate form must send ai_site_connector_confirmed=1. See CHANGELOG.md.
 = 0.32.0 =
 Mistyped scope methods are refused and CIDRs with a bad prefix no longer match everything. Revoke, Reset, Prune and Rollback now ask for confirmation even without JavaScript; scripts that post these forms must send ai_site_connector_confirmed=1. See CHANGELOG.md.
 = 0.31.0 =

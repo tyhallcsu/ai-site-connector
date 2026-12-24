@@ -6,6 +6,90 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-24
+
+Minor: the round 21 release after v0.32.0 (#410–#415). AI clients
+signed in with an OAuth Bearer token on a site that advertises
+`oauth2_bearer` now get the same kill switch, read-only mode, rate
+limits and credential-minting guards on WordPress core routes as
+Application Password clients. The diagnostics sign-in probe no longer
+follows redirects while sending a password. Recent changes can be paged
+with `has_more` and `next_cursor`, MCP list methods reject a cursor the
+server never issued, and `GET /tools` shows the last AI request time
+only to administrators. Rotate asks for confirmation without
+JavaScript, and a webhook save that both sets and removes the secret is
+refused. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- OAuth Bearer AI clients: on a site with an OAuth authorization server
+  configured, a signed-in request with `Authorization: Bearer` and no
+  Application Password or cookie session is treated as an AI request on
+  `/wp/v2/*` and `/batch/v1`. The kill switch (503), read-only mode (403
+  on writes) and the rate limits now apply to it, and it can no longer
+  create, change or delete Application Passwords or set a login
+  password, email or roles. A site whose OAuth or JWT plugin has no
+  issuer configured here can opt in with the new
+  `ai_site_connector_is_bearer_ai_request` filter. Refusal messages
+  still say "Application Passwords cannot …" for these clients; the
+  error code and status are correct (#412).
+- Diagnostics: the sign-in check (connection-pack pre-flight,
+  Connection Test, `wp ai-connector self-test`) no longer follows
+  redirects while sending an Application Password. Any 3xx answer is
+  reported as a fail naming the redirect host; a site whose REST URL
+  redirects (for example http to https, or to another host) now fails
+  this check instead of passing (#413).
+- Recent changes: `/export/recent-changes`, MCP `wp_recent_changes` and
+  `wp ai-connector recent-changes` are ordered newest first by modified
+  time, then by ID, and return `has_more` and `next_cursor`. Pass
+  `cursor` (`--cursor` in WP-CLI) to fetch the next page. Rows the
+  caller cannot edit still count toward the page, so use `has_more`,
+  not `count < limit`, to tell whether more rows exist. An invalid,
+  expired or other user's cursor is a 400 `rest_invalid_param` (#414).
+- MCP: `tools/list`, `resources/list`, `resources/templates/list` and
+  `prompts/list` answer -32602 `Invalid params: unknown cursor` for any
+  `params.cursor` other than an empty string, instead of returning the
+  first page (#414).
+- `GET /tools` returns `last_successful_request` only to users with
+  `manage_options` (#414).
+- Rotate: with JavaScript off, Rotate shows a server-side confirmation
+  page instead of replacing the password at once. Scripts that POST the
+  Rotate form directly must add `ai_site_connector_confirmed=1` (#410).
+- Webhooks: saving a new secret with "Remove the stored secret" ticked
+  is refused and nothing is saved (#410).
+
+### Added
+
+- R21SEC-01: `AI_Site_Connector_Permissions::is_bearer_ai_request()` and `is_ai_request()`, the `ai_site_connector_is_bearer_ai_request` filter, and an `auth` field (`oauth2_bearer` or `application_password`) on `ai_credential_blocked` audit rows (#412).
+- R21API-01: `cursor` input and `has_more` / `next_cursor` output on `/export/recent-changes`, MCP `wp_recent_changes` and `wp ai-connector recent-changes --cursor`; the WP-CLI table footer says how to continue (#414).
+
+### Changed
+
+- R21UX-03: Diagnostics no longer calls the site capability report safe to paste publicly; it names the admin email, username, roles and server paths it contains (#413).
+- R21UX-04: Help text for the webhook secret and format, digest recipients, API Explorer query and body, and Access preview route and post fields is linked with `aria-describedby` (#410).
+- R21UX-05: The API Explorer body label names DELETE, which also sends the body (#410).
+- R21UX-06: The no-JS Reset to defaults confirmation page no longer mentions unsaved changes (#410).
+- R21SEC-03 / R21API-01: OpenAPI documents the `GET /tools` response (with `last_successful_request` marked admin-only) and the recent-changes paging fields; docs/FEATURES.md and docs/DISCOVERY.md are updated (#412, #414).
+- Internal: `bin/ci-local-wp.sh` runs the integration suite, the admin HTML snapshots and Official Plugin Check locally against a throwaway MySQL; `tests/runtime-smoke.sh` honours `TMPDIR`, `bin/build-release-zip.sh` takes `ASC_BUILD_DIR`, and `composer lint` skips `.tmp/` (#415).
+- Internal: the release workflow waits up to 30 minutes for CI instead of 20 (R21QA-03, #411).
+- Internal: unit and integration tests for the OAuth Bearer guards, the redirect-free sign-in probe, recent-changes paging, MCP list cursors and the admin fixes; admin snapshots, the route snapshot and the POT are updated (#410, #412–#414).
+
+### Fixed
+
+- R21UX-02: A webhook save with a new secret and "Remove the stored secret" both set silently dropped the new secret; it is now refused, and Generate secret unticks Remove (#410).
+- R21API-01: Recent changes could not be fetched past the limit, and ties on modified time had no stable order (#414).
+- R21API-02: MCP list methods ignored an unknown cursor and returned the first page; a list call rejected for its cursor is no longer counted as a list fetch, so it cannot swallow a pending `list_changed` (#414).
+- R21QA-02: The R20UX-02 default-name tests failed when a run crossed UTC midnight (#411).
+
+### Security
+
+- R21SEC-01: OAuth Bearer AI clients skipped the kill switch, read-only mode and rate limits on core REST routes and `/batch/v1`, and could mint Application Passwords or change the login password or email (#412).
+- R21SEC-02: The diagnostics sign-in probe followed redirects while sending the Application Password, so a redirect could hand it to another host and end in a false pass (#413).
+- R21SEC-03: `GET /tools` showed the last successful AI request time to any signed-in caller (#414).
+- R21API-01: A recent-changes cursor never reveals the ID or modified time of a post the caller cannot edit; such a page gets a user-bound server-side token instead (#414).
+- R21UX-01 / R21QA-01: Rotate replaced an Application Password without confirmation when JavaScript was blocked (#410).
+
 ## [0.32.0] - 2026-12-22
 
 Minor: the round 20 release after v0.31.0 (#401–#406). A route scope

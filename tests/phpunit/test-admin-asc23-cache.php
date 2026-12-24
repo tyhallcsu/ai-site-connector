@@ -57,7 +57,7 @@ class AdminAsc23CacheTest extends TestCase {
 	public function test_purge_card_follows_the_switches_r23ux01(): void {
 		$src = self::source( 'includes/admin/class-admin-diagnostics.php' );
 		$this->assertStringContainsString( 'gate_reason( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE )', $src );
-		$this->assertStringContainsString( "class=\"button button-secondary\"<?php disabled( 'allowed' !== \$gate ); ?>>", $src, 'Purge all caches now is not disabled while the tool is blocked' );
+		$this->assertStringContainsString( "class=\"button button-secondary\"<?php disabled( 'allowed' !== \$gate ); ?>", $src, 'Purge all caches now is not disabled while the tool is blocked' );
 		$this->assertStringContainsString( "tab_url( 'permissions' )", $src, 'no link to Permissions' );
 
 		$html = self::snapshot( 'diagnostics' );
@@ -66,7 +66,9 @@ class AdminAsc23CacheTest extends TestCase {
 		// The Purge cache tool is off by default, so the snapshot site shows why.
 		$this->assertStringContainsString( 'asc-cache-blocked', $html );
 		$this->assertStringContainsString( 'the Purge cache tool is turned off on the Permissions tab', $html );
-		$this->assertStringContainsString( '<button type="submit" class="button button-secondary" disabled=\'disabled\'>Purge all caches now</button>', $html );
+		// R24UX-04: the disabled button points at the notice that says why.
+		$this->assertStringContainsString( '<div class="notice notice-warning inline asc-cache-blocked" id="asc-cache-blocked">', $html );
+		$this->assertStringContainsString( '<button type="submit" class="button button-secondary" disabled=\'disabled\' aria-describedby="asc-cache-blocked">Purge all caches now</button>', $html );
 	}
 
 	public function test_purge_blocked_message_is_admin_facing_r23ux01(): void {

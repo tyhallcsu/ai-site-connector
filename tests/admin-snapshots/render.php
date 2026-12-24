@@ -263,6 +263,7 @@ $asc_known = array(
 	'user_id=' . $asc_ai_id      => 'user_id={AI_USER_ID}',
 	'value="' . $asc_ai_id . ':' => 'value="{AI_USER_ID}:',
 	'asc_cred=' . $asc_ai_id . '%3A' => 'asc_cred={AI_USER_ID}%3A',
+	'asc-credentials-user-' . $asc_ai_id . '"' => 'asc-credentials-user-{AI_USER_ID}"',
 );
 
 $asc_written = 0;

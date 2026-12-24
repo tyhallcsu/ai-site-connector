@@ -132,6 +132,15 @@ class AI_Site_Connector_Admin_App_Passwords {
 	/** Form_State key of the Generate form. */
 	const FORM_KEY = 'generate';
 
+	/** Id of the HTTPS blocker that explains a disabled Generate button (R24UX-04). */
+	const HTTPS_BLOCKER_ID = 'asc-https-blocker';
+
+	/** Id of the wrapper of the Application Passwords blocker above Generate (R24UX-04). */
+	const APP_PASSWORDS_BLOCKER_ID = 'asc-generate-app-passwords-blocker';
+
+	/** Id prefix of each managed user's heading, which names their table (R24UX-05). */
+	const USER_HEADING_PREFIX = 'asc-credentials-user-';
+
 	/** Id of the note that explains disabled Rotate buttons (R16UX-03). */
 	const ROTATE_BLOCKED_NOTE_ID = 'asc-rotate-blocked';
 
@@ -1158,7 +1167,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			return false;
 		}
 		?>
-		<div class="notice notice-error inline asc-https-blocker">
+		<div class="notice notice-error inline asc-https-blocker" id="<?php echo esc_attr( self::HTTPS_BLOCKER_ID ); ?>">
 			<p><strong><?php esc_html_e( 'Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' ); ?></strong></p>
 			<p><?php esc_html_e( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ); ?></p>
 		</div>
@@ -1175,6 +1184,25 @@ class AI_Site_Connector_Admin_App_Passwords {
 		?>
 		<p class="description asc-rotate-blocked" id="<?php echo esc_attr( self::ROTATE_BLOCKED_NOTE_ID ); ?>"><?php esc_html_e( 'Rotate is unavailable: it generates a new Application Password, and Application Passwords cannot be generated over plain HTTP. Serve this site over HTTPS to rotate. Revoke still works.', 'ai-site-connector' ); ?></p>
 		<?php
+	}
+
+	/**
+	 * Ids of the notices that say why Generate is disabled (R24UX-04), for
+	 * its aria-describedby, the way rotate_button_state() does for Rotate.
+	 *
+	 * @param bool $https_blocked           Plain HTTP blocks minting.
+	 * @param bool $app_passwords_available Application Passwords are on for the site.
+	 * @return string Space-separated ids; '' when Generate is enabled.
+	 */
+	public static function generate_blocked_describedby( $https_blocked, $app_passwords_available ) {
+		$ids = array();
+		if ( ! $app_passwords_available ) {
+			$ids[] = self::APP_PASSWORDS_BLOCKER_ID;
+		}
+		if ( $https_blocked ) {
+			$ids[] = self::HTTPS_BLOCKER_ID;
+		}
+		return implode( ' ', $ids );
 	}
 
 	/**
@@ -1310,12 +1338,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
 			<?php $app_passwords_available = AI_Site_Connector_Plugin::app_passwords_available(); ?>
 			<?php if ( ! $app_passwords_available ) : ?>
-				<?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?>
+				<div id="<?php echo esc_attr( self::APP_PASSWORDS_BLOCKER_ID ); ?>"><?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?></div>
 			<?php endif; ?>
 			<?php
 			// R15UX-01: create_for_user() refuses plain HTTP without the opt-in, so say so and disable Generate.
 			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https() );
 			$generate_off  = $https_blocked || ! $app_passwords_available;
+			$generate_why  = self::generate_blocked_describedby( $https_blocked, $app_passwords_available );
 			?>
 			<?php self::render_user_search( 'credentials', $user_search, $preselect ? array( 'ai_user' => $preselect ) : array() ); ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -1395,7 +1424,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 							<p class="description" id="ai_scopes_help"><?php self::render_field_error( $scopes_error ); ?><?php esc_html_e( 'Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 				</table>
-				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?><?php echo '' !== $generate_why ? ' aria-describedby="' . esc_attr( $generate_why ) . '"' : ''; ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 
@@ -1422,13 +1451,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 				// R20-01: Application Passwords may be off for this user alone.
 				$user_blocked_note = self::rotate_user_blocked_note_id( (int) $u->ID );
 				?>
-				<h3><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
+				<h3 id="<?php echo esc_attr( self::USER_HEADING_PREFIX . (int) $u->ID ); ?>"><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
 				<?php
 				if ( '' !== $user_blocked_note ) {
 					self::render_rotate_user_blocked_note( $user_blocked_note, (int) $u->ID );
 				}
 				// Close the tag inline so this block adds no whitespace to the markup (admin HTML snapshots).
-				?><table class="widefat striped">
+				?><table class="widefat striped" aria-labelledby="<?php echo esc_attr( self::USER_HEADING_PREFIX . (int) $u->ID ); ?>">
 					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><?php if ( $network ) : ?><th><?php esc_html_e( 'Sites', 'ai-site-connector' ); ?></th><?php endif; ?><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
 					<tbody>
 					<?php foreach ( $pwds as $p ) : ?>

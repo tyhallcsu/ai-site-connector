@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 20 done, v0.32.0 released",
-  "updated": "2026-12-22 08:09 MST",
-  "state": "Round 20 done and v0.32.0 released: release PR #408 merged as e9ea557, tag v0.32.0 on e9ea557, release-zip run 51089731501 succeeded (on attempt 2). All 15 starred round 20 items merged. No round running; round 21 not started or approved. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 21 done, v0.33.0 released; round 22 running",
+  "updated": "2026-12-24 05:31 MST",
+  "state": "Round 21 done and v0.33.0 released: release PR #416 merged as 713a443, tag v0.33.0 on 713a443, release-zip run 51583674328 succeeded. Round 22 running: audit of v0.33.0 done (15 findings, 1 P1, 3 P2, 11 P3), 5 fix lanes running (asc22-oauth, asc22-export, asc22-content, asc22-ui, asc22-qa). v0.34.0 is planned after round 22 lands (R22-REL). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -961,6 +961,139 @@
       "account": "Claude worker (cli-subagents picker) + Codex review",
       "status": "done",
       "result": "PR #406 merged"
+    },
+    {
+      "id": "asc21-audit-sec",
+      "what": "Round 21 audit (read-only): security review of v0.32.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc21-audit-api",
+      "what": "Round 21 audit (read-only): API/MCP review of v0.32.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc21-audit-ux",
+      "what": "Round 21 audit (read-only): admin UX/a11y review of v0.32.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc21-audit-qa",
+      "what": "Round 21 audit (read-only): QA/compat review of v0.32.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc21-admin",
+      "what": "Round 21: R21UX-01 (=R21QA-01), R21UX-02, R21UX-04, R21UX-05, R21UX-06. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #410 merged"
+    },
+    {
+      "id": "asc21-qa",
+      "what": "Round 21: R21QA-02, R21QA-03. Model: sonnet.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #411 merged"
+    },
+    {
+      "id": "asc21-oauth",
+      "what": "Round 21: R21SEC-01. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #412 merged"
+    },
+    {
+      "id": "asc21-diag",
+      "what": "Round 21: R21SEC-02, R21UX-03. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #413 merged"
+    },
+    {
+      "id": "asc21-api",
+      "what": "Round 21: R21API-01, R21API-02, R21SEC-03. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #414 merged"
+    },
+    {
+      "id": "asc21-localci",
+      "what": "Round 21: R21-LOCALCI (bin/ci-local.sh)",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #415 merged"
+    },
+    {
+      "id": "asc22-audit-sec",
+      "what": "Round 22 audit (read-only): security review of v0.33.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc22-audit-api",
+      "what": "Round 22 audit (read-only): API/MCP review of v0.33.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc22-audit-ux",
+      "what": "Round 22 audit (read-only): admin UX/a11y review of v0.33.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc22-audit-qa",
+      "what": "Round 22 audit (read-only): QA/compat review of v0.33.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc22-oauth",
+      "what": "Round 22: R22QA-01 (=R22SEC-01, P1), R22SEC-02 (=R22QA-02), R22SEC-03. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc22-export",
+      "what": "Round 22: R22SEC-06, R22API-02, R22QA-03. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc22-content",
+      "what": "Round 22: R22SEC-04, R22SEC-05. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc22-ui",
+      "what": "Round 22: R22UX-01, R22UX-02, R22UX-03, R22API-01. Model: opus. Codex CLI second-opinion review before PR.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc22-qa",
+      "what": "Round 22: R22QA-04. Model: sonnet.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "running",
+      "result": ""
     }
   ],
   "questions": [
@@ -8861,6 +8994,656 @@
       "lane": "asc20-creds",
       "pr": 401,
       "sha": "58055f3"
+    },
+    {
+      "id": "R21SEC-01",
+      "title": "OAuth Bearer AI clients bypass kill switch, read-only and password-minting guard on core routes",
+      "category": "security",
+      "severity": "P2",
+      "effort": "M",
+      "value": 4,
+      "evidence": "includes/class-permissions.php:538-549 (require_core_switches) and :724-735 (require_no_app_password_management) return null whenever AI_Site_Connector_App_Password_Resolver::current_uuid() is empty, and the resolver only fills that from application_password_did_authenticate (includes/class-app-password-resolver.php:35-50). includes/class-rest-controller.php:131-168 therefore enforces nothing for a Bearer-authenticated request on /wp/v2/* or /batch/v1. The rate limiter also skips those requests: includes/class-rate-limiter.php:343-352 needs a uuid. Yet the plugin advertises oauth2_bearer (includes/class-discovery.php:315-321), and R20UX-01 already treats a signed-in request with a Bearer header as an AI client (includes/class-rest-controller.php:229-232). The kill switch, read-only mode and the R14SEC-01/R15SEC-01 guards are never applied to it.",
+      "why": "On a site that sets AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS, an OAuth AI client can keep editing and deleting through core REST while the admin has the connector disabled or read-only. It can also mint an Application Password with any app_id, or change the login email or password, which outlives revoking its OAuth token.",
+      "fix": "Add a shared 'AI request' predicate: an App Password AI credential, OR a signed-in non-cookie request carrying a Bearer header while an OAuth issuer is configured (filterable). Apply it in require_core_switches, require_no_app_password_management and Rate_Limiter::is_ai_request, and add tests.",
+      "files": [
+        "includes/class-permissions.php",
+        "includes/class-rest-controller.php",
+        "includes/class-rate-limiter.php",
+        "includes/class-discovery.php",
+        "tests/"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 197,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-oauth",
+      "pr": 412,
+      "sha": "db69780"
+    },
+    {
+      "id": "R21SEC-02",
+      "title": "Sign-in probe follows redirects while sending the real pack password in Basic auth",
+      "category": "security",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-diagnostics.php:1212-1222: auth_probe() calls wp_remote_get( rest_url( 'wp/v2/users/me' ) ) with an 'Authorization: Basic base64(user:password)' header and no 'redirection' => 0, so it uses WP_Http's default of following 5 redirects. The connection-pack pre-flight passes the freshly minted, long-lived pack password (includes/admin/class-admin-app-passwords.php:807), not a temporary one. On a 3xx, the HTTP library sends the request again, with the same headers, to the Location URL. The code also counts a final 200 from wherever the chain ends as 'pass' (lines 1235-1241).",
+      "why": "If the site's REST URL redirects to another host (old domain 301 to a new one, a CDN or maintenance page, a security plugin bouncing REST to an SSO host), the real Application Password goes to that host. The pre-flight can also report a false 'pass'.",
+      "fix": "Pass 'redirection' => 0 in auth_probe() and treat any 3xx as a fail, with a hint naming the Location host. Optionally refuse when rest_url()'s host differs from home_url()'s.",
+      "files": [
+        "includes/class-diagnostics.php",
+        "tests/"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 198,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-diag",
+      "pr": 413,
+      "sha": "f978cc7"
+    },
+    {
+      "id": "R21SEC-03",
+      "title": "GET /tools shows any signed-in subscriber when the AI client last connected",
+      "category": "security",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/rest/class-rest-read.php:107-113 registers /tools with auth_logged_in, and route_tools_list() (:151-183) returns 'last_successful_request' => get_option( LAST_REQUEST_OPTION ) and read_only_mode to every caller. R14SEC-03 hid version and stack details from subscribers on /health (:281-292), but this admin-facing timestamp is still shown to any signed-in user.",
+      "why": "A subscriber account or a subscriber's Application Password can watch when the site's AI agent is active, and whether read-only mode is on. That is admin operational data and helps time attacks against the AI user.",
+      "fix": "Include last_successful_request (and read_only_mode, if wanted) only when current_user_can( 'manage_options' ), or move it to an admin-only diagnostics route, and update the OpenAPI schema.",
+      "files": [
+        "includes/rest/class-rest-read.php",
+        "includes/class-openapi.php",
+        "tests/"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 199,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-api",
+      "pr": 414,
+      "sha": "8808f31"
+    },
+    {
+      "id": "R21API-01",
+      "title": "recent-changes silently truncates at limit (max 500), gives no has_more and cannot page",
+      "category": "api",
+      "severity": "P2",
+      "effort": "M",
+      "value": 4,
+      "evidence": "includes/rest/class-rest-export.php:46 and the catalog schema at includes/class-rest-controller.php:616 register /export/recent-changes with paging_args(50, 500, false, false): only limit and its per_page alias, with no offset, after_id or until/before. includes/class-export.php:313-319 runs get_posts(posts_per_page = min(500, limit), orderby modified DESC) with no ID tie-breaker. The result (:362-369) has generated_at, site_url, since, count, omitted_forbidden and items, but no has_more, truncated, total or cursor. Paging::add_block() (includes/class-paging.php:215) only adds the pagination block when the route declares offset, page or after_id, so this route gets none. count also excludes posts the caller cannot edit (omitted_forbidden), so count < limit does not prove the list is complete. The MCP wp_recent_changes description (class-rest-controller.php:625) and the WP-CLI recent-changes command (includes/class-wp-cli.php:2255-2283, --limit only) inherit the same gap.",
+      "why": "An agent or script syncing 'everything changed since my last run' gets only the newest 500 posts with no sign more exist. On its next run it moves since forward, so the older changes in that window are never fetched (silent data loss in incremental sync).",
+      "fix": "Add a keyset cursor such as (post_modified, ID) via next_cursor or an until/before bound, order by post_modified DESC then ID DESC, and return has_more and next_cursor (for example by fetching limit+1) in REST, MCP and the CLI table footer.",
+      "files": [
+        "includes/class-export.php",
+        "includes/rest/class-rest-export.php",
+        "includes/class-rest-controller.php",
+        "includes/class-wp-cli.php",
+        "tests/integration/test-export.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 200,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-api",
+      "pr": 414,
+      "sha": "8808f31"
+    },
+    {
+      "id": "R21API-02",
+      "title": "tools/list, resources/list, templates/list and prompts/list ignore params.cursor",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-mcp-server.php:695-706: dispatch_method() answers tools/list, resources/list, resources/templates/list and prompts/list without reading $params, so a cursor is never looked at. No list ever returns nextCursor, and rg finds no 'cursor' handling in class-mcp-server.php. A client that sends a cursor (stale, or from another server instance) gets the full first page back as if it were valid.",
+      "why": "This breaks MCP 2025-06-18 pagination, which says invalid cursors SHOULD get a -32602 error. A client that resumes from a stored cursor cannot tell it was ignored and may merge duplicate pages.",
+      "fix": "In those four list methods, answer -32602 'Invalid params: unknown cursor' when params.cursor is present and not a string, or is any non-empty string, since this server issues no cursors.",
+      "files": [
+        "includes/class-mcp-server.php",
+        "tests/integration/test-mcp-asc18.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 201,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-api",
+      "pr": 414,
+      "sha": "8808f31"
+    },
+    {
+      "id": "R21UX-01",
+      "title": "R20UX-05 incomplete: Rotate has no server-side confirmation, so without JS it revokes at once",
+      "category": "ux",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/admin/class-admin-app-passwords.php:1375 gives the Rotate form a data-asc-confirm attribute, which only assets/admin.js:237-255 enforces. handle_rotate_password() (:908-937) checks the nonce and goes straight to Application_Passwords::rotate(). rotate() then deletes the old password immediately (includes/class-application-passwords.php:272-273, 'Delete the old password'). Revoke (:867), Prune (class-admin-audit.php:115), Reset (class-permissions.php:1118) and Rollback (class-backup-manager.php:458) all call AI_Site_Connector_Admin_Confirm::require_confirmation(); Rotate is the only data-asc-confirm form that doesn't. tests/phpunit/test-admin-confirm-r20ux05.php has no Rotate case. The R20UX-05 evidence (progress.json) listed Revoke 'next to Rotate' but not Rotate itself.",
+      "why": "With scripts blocked, one click on Rotate cuts off every AI tool using the old password, the same destructive no-JS path R20UX-05 closed for Revoke.",
+      "fix": "Call require_confirmation() in handle_rotate_password() after authorize_target(), using the rotate_confirm text and re-posting ai_user_id/ai_uuid, and add a Rotate case to the R20UX-05 test.",
+      "files": [
+        "includes/admin/class-admin-app-passwords.php",
+        "tests/phpunit/test-admin-confirm-r20ux05.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 202,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-admin",
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-02",
+      "title": "Webhook: ticked 'Remove the stored secret' silently discards a newly entered or generated secret",
+      "category": "ux",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/class-audit-webhook.php:209-227 apply_posted_secret() checks $clear before $posted: with the box ticked, the new secret is thrown away and the option deleted. The handler then flashes 'Webhook settings saved.' (:1431) with no warning. A refused save restores the tick: remember_refused_input() stores 'clear' (:1326, :1356), and class-admin-audit.php:436/540 re-checks the box. When the box is ticked, secret_dropped is false (:1394), so the 'enter it again' notice is not shown either. The Generate secret button (assets/admin.js:219-230) fills the field and tells the admin to copy it to the receiver, but leaves the clear box ticked.",
+      "why": "The admin copies a generated secret to the receiver and saves. The site then sends unsigned deliveries, the receiver rejects them, and the page reported success.",
+      "fix": "Refuse the save (or flash a warning) when a new secret and Remove are both submitted, and have Generate secret untick the Remove box.",
+      "files": [
+        "includes/class-audit-webhook.php",
+        "assets/admin.js",
+        "includes/admin/class-admin-audit.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 203,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-admin",
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-03",
+      "title": "Diagnostics says 'No secrets, safe to paste into a support thread' but report has admin email, login, paths",
+      "category": "ux",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/admin/class-admin-diagnostics.php:33 says 'No secrets are included \u2014 safe to paste into a support thread.' above the Preview/Copy JSON and Download buttons. AI_Site_Connector_Diagnostics::generate() puts in the site admin_email (includes/class-diagnostics.php:62), the downloading administrator's login, roles and capability snapshot (:126-131), and the absolute server path of uploads (wp_uploads.basedir, :85).",
+      "why": "An admin who follows the copy posts an administrator username (half of a login), a contact email and a server path in a public support thread.",
+      "fix": "Change the copy to name the personal data the report contains, or redact admin_email, current_user.login and basedir from the copied/downloaded report.",
+      "files": [
+        "includes/admin/class-admin-diagnostics.php",
+        "includes/class-diagnostics.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 204,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-diag",
+      "pr": 413,
+      "sha": "f978cc7"
+    },
+    {
+      "id": "R21UX-04",
+      "title": "Several fields' help text (incl. webhook secret min length) isn't tied to the field via aria-describedby",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "The Wizard and Generate fields use aria-describedby, but these do not. includes/admin/class-admin-audit.php:432: the webhook_secret input has no aria-describedby, so the write-only note (:437) and the 'At least %d characters' rule (:439-447) are not announced. :463 webhook_format has its hint at :468. :590 digest_recipients has its hint at :591 ('Comma-separated\u2026defaults to admin email'). includes/admin/class-admin-api.php:79 asc-try-query and :84 asc-try-body have their hints at :80 and :85 (the 'must be a JSON object' rule). includes/admin/class-admin-app-passwords.php:1688 asc-ap-route and :1693 asc-ap-post have their hints at :1689 and :1694.",
+      "why": "Screen-reader users focusing these fields don't hear the format and length rules, so they hit errors such as a refused short secret or an invalid body that sighted users avoid (WCAG 1.3.1 / 3.3.2).",
+      "fix": "Give each description an id and reference it from its control with aria-describedby, as the Wizard and Generate forms already do.",
+      "files": [
+        "includes/admin/class-admin-audit.php",
+        "includes/admin/class-admin-api.php",
+        "includes/admin/class-admin-app-passwords.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 205,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-admin",
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-05",
+      "title": "API Explorer body label says 'POST, PUT and PATCH' but the body is also sent with DELETE",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/admin/class-admin-api.php:83 labels the field 'JSON body for POST, PUT and PATCH (optional)'. assets/admin.js:316 sets confirmWrite = method !== 'GET' and :342/:381-383 sends the body for any non-GET, including DELETE. includes/class-api-explorer.php:498-510 decodes it and sets it as body params for DELETE too. The hint at class-admin-api.php:85 says 'any non-GET', which contradicts the label.",
+      "why": "A body left over from a POST test (e.g. {\"dry_run\": false}) is silently sent with a DELETE that the label says ignores it.",
+      "fix": "Relabel the field 'JSON body for POST, PUT, PATCH and DELETE (optional)', or stop sending the body for DELETE.",
+      "files": [
+        "includes/admin/class-admin-api.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 206,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-admin",
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-06",
+      "title": "No-JS Reset confirmation page says 'Unsaved changes above are discarded' with nothing above",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 1,
+      "evidence": "includes/class-permissions.php:1121 reuses the data-asc-confirm question for the standalone wp_die() page built by AI_Site_Connector_Admin_Confirm::interstitial_html() (includes/admin/class-admin-confirm.php:80-89). That page holds only a heading, the question and two buttons, and by then the admin has already left the Permissions form and its unsaved edits.",
+      "why": "The confirmation points at content that isn't on the page, so readers can't tell what will be lost.",
+      "fix": "Pass interstitial-specific question text without the 'above' sentence (keep the read-only/core-routes note).",
+      "files": [
+        "includes/class-permissions.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 207,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-admin",
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21QA-01",
+      "title": "R20UX-05 incomplete: Rotate deletes the live password with no confirmation when JS is off",
+      "category": "qa",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/admin/class-admin-app-passwords.php:1375-1381 renders the Rotate form with data-asc-confirm (text at :1429), the same JS-only prompt R20UX-05 found insufficient. handle_rotate_password() at :908-938 checks the capability and nonce, then calls AI_Site_Connector_Application_Passwords::rotate() straight away, with no AI_Site_Connector_Admin_Confirm::require_confirmation() call. Compare handle_revoke_password() at :867. rotate() deletes the old password immediately (includes/class-application-passwords.php:272-273). The R20UX-05 evidence (progress.json:8777) names Rotate as sitting next to Revoke but did not cover it, and tests/phpunit/test-admin-confirm-r20ux05.php covers only prune, reset, revoke and rollback.",
+      "why": "With scripts blocked (CSP, an extension, a failed asset load), one mis-click on Rotate cuts off the AI client using that password, the exact case R20UX-05 was meant to close.",
+      "fix": "Call require_confirmation() in handle_rotate_password() after authorize_target(), posting action, ai_user_id and ai_uuid again with revoke-style wording, and add a rotate case to the R20UX-05 PHPUnit test.",
+      "files": [
+        "includes/admin/class-admin-app-passwords.php",
+        "tests/phpunit/test-admin-confirm-r20ux05.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 208,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-admin",
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21QA-02",
+      "title": "New R20UX-02 name tests read today's UTC date twice, so they fail across midnight",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "suggested_name() puts gmdate('Y-m-d') in the name (includes/class-application-passwords.php:384). tests/integration/test-creds-r20.php:17-25 stores $base = suggested_name() and then mints two Application Passwords, calling suggested_name($user) again before each assertion against $base . ' (2)' and $base . ' (3)'. The PHPUnit tests in tests/phpunit/test-creds-r20.php:48-54, 57-62 and 80-92 do the same. A run that crosses UTC midnight between the two reads gets a new date, so the counter assertions fail. R19QA-01 (CHANGELOG 0.31.0, 'Internal') fixed this pattern in the usage-counter and rotated-name tests, and the R20 tests bring it back.",
+      "why": "A release-gating CI run started near 00:00 UTC can fail at random, and the integration test mints real passwords between the reads, which widens the window.",
+      "fix": "Build expected names from the first name the test actually got back (for example derive $base from $first['name']), or pin the date through a filter or injectable clock, as the R19QA-01 fix did.",
+      "files": [
+        "tests/integration/test-creds-r20.php",
+        "tests/phpunit/test-creds-r20.php"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 209,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-qa",
+      "pr": 411,
+      "sha": "86c62b3"
+    },
+    {
+      "id": "R21QA-03",
+      "title": "Release workflow waits 20 min for CI, but CI may legitimately take over 25 min",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "bin/wait-for-release-ci.py:67 defaults --timeout to 1200 s, and .github/workflows/release-zip.yml ('CI passed for the tagged commit') runs it without --timeout. In .github/workflows/ci.yml, plugin-check (:418), wordpress-runtime (:562) and admin-a11y (:656) each have timeout-minutes: 20. ci-gate (:964-984) needs every job and adds up to 5 more minutes, and the wait script also requires 'CI gate' (REQUIRED_JOBS, :11-15). A tag pushed when the release PR merges therefore fails the release job as 'Timed out' whenever the main CI run takes more than 20 minutes, even though CI is allowed up to about 25 minutes plus queue time. The release job's own budget is 35 minutes (release-zip.yml timeout-minutes: 35).",
+      "why": "A slow but green CI run makes the release workflow fail, and someone has to re-run it by hand.",
+      "fix": "Pass --timeout 1800 (inside the 35-minute job budget) from release-zip.yml, or raise the default to at least the CI critical path plus the gate.",
+      "files": [
+        ".github/workflows/release-zip.yml",
+        "bin/wait-for-release-ci.py"
+      ],
+      "status": "merged",
+      "round": 21,
+      "rank": 210,
+      "star": true,
+      "star_round": 21,
+      "lane": "asc21-qa",
+      "pr": 411,
+      "sha": "86c62b3"
+    },
+    {
+      "id": "R22SEC-01",
+      "title": "OAuth Bearer AI client can rotate (mint) Application Passwords via the plugin's REST route",
+      "category": "security",
+      "severity": "P2",
+      "effort": "S",
+      "value": 5,
+      "evidence": "includes/rest/class-rest-connection.php:217-229 rotate_password_guard() refuses only when App_Password_Resolver::current_uuid() is set, and a Bearer-signed request has no uuid. Nothing else stops it: maybe_enforce_app_password_extras (class-rest-controller.php:142-167) runs require_core_switches, but check_core_switches returns early for the plugin namespace (class-permissions.php:496-498), and require_no_app_password_management only matches /wp/v2 routes (class-permissions.php:663-700). The route itself only needs auth_admin (class-rest-connection.php:31). route_rotate_password (186-203) then calls Application_Passwords::rotate(), which returns $minted with the new plaintext password (class-application-passwords.php:~308). The docblock at class-permissions.php:731 says core management follows 'the same rule as the plugin's own rotate route (SEC-08)', but R21SEC-01 changed only the core side. tests/phpunit/test-security-r21sec.php:160 tests only core routes.",
+      "why": "An admin's OAuth token held by an AI client can swap any user's Application Password (edit_user) for a new plaintext one. That locks out the real tool and leaves a credential that outlives revoking the OAuth token: exactly what R21SEC-01 meant to prevent.",
+      "fix": "In rotate_password_guard(), also refuse when Permissions::is_bearer_ai_request() (or use is_ai_request() || current_uuid()), and add a Bearer case to the R21SEC tests.",
+      "files": [
+        "includes/rest/class-rest-connection.php",
+        "tests/phpunit/test-security-r21sec.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 211,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-oauth"
+    },
+    {
+      "id": "R22SEC-02",
+      "title": "content_published audit and webhook skip OAuth Bearer AI publishes and schedules",
+      "category": "security",
+      "severity": "P3",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/class-audit-webhook.php:412-420: the private is_ai_request() returns false whenever current_uuid() is null and never calls Permissions::is_ai_request()/is_bearer_ai_request() (class-permissions.php:568-622). on_transition_post_status (331-360) bails at line 349 when it returns false, so a Bearer AI client that publishes, privately publishes or schedules a post through /wp/v2 or the MCP proxies writes no content_published row and no _ai_site_connector_ai_scheduled tag, and sends no webhook alert. The rate limiter already uses the shared predicate (class-rate-limiter.php:344-348).",
+      "why": "The R20SEC-03 publish alert stays silent for the AI auth path R21SEC-01 added, so admins and webhook receivers miss AI-driven publishes.",
+      "fix": "Make Audit_Webhook::is_ai_request() delegate to AI_Site_Connector_Permissions::is_ai_request(), and test that a Bearer publish records content_published.",
+      "files": [
+        "includes/class-audit-webhook.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 212,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-oauth"
+    },
+    {
+      "id": "R22SEC-03",
+      "title": "Audit rows from OAuth Bearer AI clients carry no credential and read as cookie/CLI/cron",
+      "category": "security",
+      "severity": "P3",
+      "effort": "M",
+      "value": 3,
+      "evidence": "includes/class-audit-log.php:425-428 fills app_password_uuid from current_uuid() only, which is '' for Bearer requests, and nothing else on the row marks the auth method (only check_core_switches denials put 'auth' in meta, class-permissions.php:515). The admin audit details then show 'None (cookie, WP-CLI or cron)' for every such row (includes/admin/class-admin-audit.php:309-313), so every MCP tool call, write and denial made by an OAuth AI client looks like the admin's own wp-admin or CLI activity.",
+      "why": "During an incident, an admin can't tell AI-client actions from their own, which defeats the audit log's main purpose for the newly supported OAuth path.",
+      "fix": "Record an auth marker (for example meta auth=oauth2_bearer, or a dedicated column/label) whenever Permissions::is_bearer_ai_request() is true, and show it in the Credential field and in exports.",
+      "files": [
+        "includes/class-audit-log.php",
+        "includes/admin/class-admin-audit.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 213,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-oauth"
+    },
+    {
+      "id": "R22SEC-04",
+      "title": "Dry runs return post content and titles with the read_content switch off",
+      "category": "security",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "These routes only need edit_posts and check no tool permission before a dry run: route_content_update (includes/rest/class-rest-content.php:356-369), route_content_search_replace (391-404), route_edit_block (includes/class-extension-tools.php:244-254) and route_batch_update (221-233). Content_Update::update() dry runs return the diff with raw before values for title, excerpt, slug, meta and SEO, a content summary, and with text_diff=true a unified diff of the old content (class-content-update.php:151-158, 1588-1607). Block_Edit::edit() returns block_edit.before = the target block's markup (class-block-edit.php:151-159), while the matching outline route requires TOOL_READ_CONTENT (class-extension-tools.php:235-240). A search-replace dry run lists the title, status and diff of every editable post matching any string (class-content-search-replace.php:62-133). Not covered by the earlier item 'Enforce read_content on /posts,/pages,...'.",
+      "why": "An admin who turns off 'Read content' to stop AI clients reading the site still lets every credential read titles, meta, SEO and content diffs through the write tools' dry runs.",
+      "fix": "Require TOOL_READ_CONTENT, besides write_content for real runs, before returning any dry-run diff in Content_Update::update(), Block_Edit::edit() and the search-replace dry-run listing.",
+      "files": [
+        "includes/class-content-update.php",
+        "includes/class-block-edit.php",
+        "includes/class-content-search-replace.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 214,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-content"
+    },
+    {
+      "id": "R22SEC-05",
+      "title": "Search-replace plan_token lacks the expiry, credential/blog binding and domain tag R5SEC-09 added to batch",
+      "category": "security",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-content-search-replace.php:377-383 token() = hash_hmac('sha256', json([user_id, opts, posts]), wp_salt('nonce')): no issued_at, no App Password uuid, no get_current_blog_id(), no domain tag. Batch was fixed under R5SEC-09 (class-content-batch.php:37, 243-312: 'v2.<issued_at>.<hmac>', TOKEN_DOMAIN 'asc-batch|', uuid and blog in the MAC, wp_salt('auth')). The token is checked at 136-142 before write_content is gated.",
+      "why": "A reviewed site-wide replace plan stays valid indefinitely and for any credential of the same user, so the review step is weaker than for batch edits.",
+      "fix": "Reuse the batch token format (domain tag, issued_at with about a 1-hour TTL, uuid, blog id) for search-replace plan tokens.",
+      "files": [
+        "includes/class-content-search-replace.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 215,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-content"
+    },
+    {
+      "id": "R22SEC-06",
+      "title": "recent-changes hidden-row cursor tokens can be bypassed and create unbounded transients",
+      "category": "security",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-export.php:457-475 (new in R21API-01) hides the position of a last row the caller can't edit behind a random-token transient kept for a day. But resolve_recent_cursor() (481-483) also accepts any crafted plain 'YYYYMMDDhhmmss-ID' cursor. With limit=1, has_more, and omitted_forbidden (line 412) showing whether the next row is hidden, a contributor can binary-search the exact post_modified and ID of other users' drafts and private posts, which the token was meant to hide. Each page ending on a hidden row also writes a new ai_site_connector_recent_cursor_* transient (no per-user cap; one per call under the 60s rate window), and uninstall.php:93-156 never deletes that prefix.",
+      "why": "The privacy measure doesn't hold, and a low-privilege account can fill the options table with transient rows that survive uninstall until they expire.",
+      "fix": "Accept plain cursors only when the caller can edit the row they point to (otherwise refuse or snap to a token), reuse one token per user/position instead of minting one per call, and add the prefix to uninstall cleanup.",
+      "files": [
+        "includes/class-export.php",
+        "uninstall.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 216,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-export"
+    },
+    {
+      "id": "R22API-01",
+      "title": "OAuth metadata URL puts /.well-known under the home path on subdirectory installs",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-discovery.php:107-110 builds the metadata URL with home_url( PROTECTED_RESOURCE_PATH . '/' . <resource path> ). On a site whose home is https://ex.com/blog, mcp_resource_url() (line 99-101) is https://ex.com/blog/wp-json/ai-site-connector/v1/mcp, so the advertised URL (WWW-Authenticate line 146, discovery payload line 261) becomes https://ex.com/blog/.well-known/oauth-protected-resource/blog/wp-json/ai-site-connector/v1/mcp. RFC 9728 section 3.1 puts the well-known segment right after the host: https://ex.com/.well-known/oauth-protected-resource/blog/wp-json/.... maybe_serve_protected_resource() (lines 176-192) strips the home path first (lines 179-182), so the document is only served at the non-standard /blog/.well-known/... location. tests/phpunit/test-class-discovery.php:134 covers only a root install.",
+      "why": "On subdirectory installs with OAuth set up, a client that derives the metadata URL from the MCP URL as RFC 9728 describes gets a 404, so only clients that follow the WWW-Authenticate header can discover how to sign in.",
+      "fix": "Build the URL from the scheme and host of the resource URL plus /.well-known/oauth-protected-resource plus the full resource path (not home_url). Either serve it from the host root when WordPress owns it, or document that subdirectory sites need a web-server rewrite. Add a subdirectory test.",
+      "files": [
+        "includes/class-discovery.php",
+        "tests/phpunit/test-class-discovery.php",
+        "docs/DISCOVERY.md"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 217,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-ui"
+    },
+    {
+      "id": "R22API-02",
+      "title": "recent-changes writes one new transient per page that ends on a hidden post",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-export.php:457-472 next_recent_cursor(): when the last row of a page is a post the caller cannot edit, it calls set_transient( RECENT_CURSOR_VAR . '_' . bin2hex(random_bytes(16)), ..., DAY_IN_SECONDS ) and returns a 't<token>' cursor. It does this on every call (REST /export/recent-changes, MCP wp_recent_changes, WP-CLI recent-changes), even repeated calls for the same position. There is no reuse and no per-user cap. Without a persistent object cache each token is two non-autoloaded wp_options rows that remain until the daily delete_expired_transients cron. An Author-level credential on a site where most posts are by others hits this on almost every page.",
+      "why": "A low-privilege credential can grow wp_options by about two rows per request, up to the rate limit, for 24 hours, and the hidden-row cursor was meant to avoid leaking data, not to cost storage.",
+      "fix": "Make the token deterministic for (user, modified, ID), e.g. an HMAC with wp_salt() used as both the cursor and the transient key (or an HMAC-signed cursor with no server state), so repeated pages reuse one entry; or cap tokens per user.",
+      "files": [
+        "includes/class-export.php",
+        "tests/phpunit/test-class-export.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 218,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-export"
+    },
+    {
+      "id": "R22UX-01",
+      "title": "Try it write confirm and status show the route regex, not the ID that will be changed",
+      "category": "ux",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/admin/class-admin-api.php:45 puts the raw template in data-route (e.g. /ai-site-connector/v1/content/blocks/(?P<id>\\d+); also integrations/acf/(?P<id>\\d+) at class-extension-tools.php:89,149). assets/admin.js:317 reads route = row.dataset.route; the path-param values go only into params (:323-328). shown is built from that template (:351), and the write confirmation uses it (:353-357): 'Send a real POST request to \u2026/content/blocks/(?P<id>\\d+) \u2026 ?'. The running, HTTP status, error and timed-out lines use it too (:372, :434-447). The server fills the path itself (class-api-explorer.php:471-475) but never sends the filled route back.",
+      "why": "The admin approves a real write without seeing which post or block ID it targets, so a typo in the small ID box changes the wrong content, and the result line never shows what was actually hit.",
+      "fix": "In tryIt(), fill each (?P<name>\u2026) group with its typed value (encoded) before building shown, or return the dispatched route from handle_ajax and show that; then add a test case to tests/js/admin-try-it.test.mjs.",
+      "files": [
+        "assets/admin.js",
+        "includes/class-api-explorer.php",
+        "tests/js/admin-try-it.test.mjs"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 219,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-ui"
+    },
+    {
+      "id": "R22UX-02",
+      "title": "Try it refusals (bad path param, allowlist, query, body) announce only 'error', not why",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "class-api-explorer.php:463, :473, :487, :493 and :500 answer wp_send_json_error({message, code}, 400) for a route not on the allowlist, a path value that fails its pattern, a bad query, a write sent without confirmation, or a bad body. assets/admin.js:436-438 handles !j.success with setStatus('%1$s %2$s \u2014 error') and dumps the raw JSON into the <pre>. The live region #asc-try-it-status and the focused result region (aria-describedby=asc-try-it-meta, class-admin-api.php:88-89) only ever get the word 'error'; j.data.message is never shown as text.",
+      "why": "Screen-reader users hear only 'error'. Sighted users have to read a JSON dump to learn that, for example, 'abc' is not a valid id.",
+      "fix": "When j.success is false and j.data.message is a string, put it in the status line through a new translated requestErrorWithReason string ('%1$s %2$s \u2014 refused: %3$s').",
+      "files": [
+        "assets/admin.js",
+        "includes/class-admin-page.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 220,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-ui"
+    },
+    {
+      "id": "R22UX-03",
+      "title": "Connection Test labels the REST namespace root as 'MCP base URL'; the MCP endpoint is /mcp",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/admin/class-admin-connection.php:225 sets $base = rest_url()/ai-site-connector/v1, and :294 prints it as 'Signed in as %1$s (roles: %2$s). MCP base URL: %3$s'. The actual MCP endpoint is $base/mcp (class-admin-app-passwords.php:965 mcp_endpoint, class-network.php:201). The check row at :251-258 is titled 'MCP namespace registered' but counts the plugin's REST routes.",
+      "why": "An admin who copies the labelled 'MCP base URL' into an MCP client (Claude Desktop, Cursor) gets a URL that does not answer MCP, which breaks the connection the tab is meant to check.",
+      "fix": "Show both URLs with clear labels, 'REST base: \u2026' and 'MCP endpoint: \u2026/mcp', rename the check row to 'Plugin REST routes registered', and update the connection snapshots.",
+      "files": [
+        "includes/admin/class-admin-connection.php",
+        "tests/admin-snapshots/html/connection.html",
+        "tests/admin-snapshots/html/connection-disabled.html"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 221,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-ui"
+    },
+    {
+      "id": "R22QA-01",
+      "title": "R21SEC-01 incomplete: OAuth Bearer AI client can mint passwords via REST rotate-password",
+      "category": "qa",
+      "severity": "P1",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/rest/class-rest-connection.php:27-37 registers POST /ai-site-connector/v1/credentials/rotate-password with permission_callback auth_admin (includes/class-rest-controller.php:2099-2101, only is_user_logged_in && manage_options). rotate_password_guard() (class-rest-connection.php:217-239) refuses only when App_Password_Resolver::current_uuid() is set, or in read-only mode; it never calls Permissions::is_bearer_ai_request(). route_rotate_password (:186-201) then calls Application_Passwords::rotate(), which mints a new password and returns its plaintext (class-application-passwords.php:155,258). The R21SEC-01 guard require_no_app_password_management() only matches core /wp/v2/users/*/application-passwords (class-permissions.php:666), so this plugin route escapes it. Neither tests/phpunit/test-security-r21sec.php nor tests/integration/test-oauth-bearer-guard.php mentions rotate.",
+      "why": "An admin-role OAuth Bearer AI client can still swap any Application Password for a fresh one it receives in plaintext. That is a credential that outlives the OAuth token, which the 0.33.0 notes say Bearer clients can no longer create, and which SEC-08 blocks for App Password clients.",
+      "fix": "In rotate_password_guard() also refuse when AI_Site_Connector_Permissions::is_bearer_ai_request() is true (same 403 rest_forbidden_app_password_auth plus audit row), and add a unit and an integration case using asc_it_core_rest_as_bearer.",
+      "files": [
+        "includes/rest/class-rest-connection.php",
+        "tests/phpunit/test-security-r21sec.php",
+        "tests/integration/test-oauth-bearer-guard.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 222,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-oauth"
+    },
+    {
+      "id": "R22QA-02",
+      "title": "content_published audit/webhook never fires for OAuth Bearer AI clients",
+      "category": "qa",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-audit-webhook.php:349 on_transition_post_status() records AI publishes, schedules and private publishes only when self::is_ai_request() is true. That private helper (:412-420) returns false whenever App_Password_Resolver::current_uuid() is null, so it ignores the R21SEC-01 predicate AI_Site_Connector_Permissions::is_ai_request()/is_bearer_ai_request() (class-permissions.php:568-623), which the rate limiter already uses (class-rate-limiter.php:344-349). A Bearer AI client that publishes via POST /wp/v2/posts writes no content_published row, sends no webhook or digest entry, and does not set AI_SCHEDULED_META. No audit-webhook test mentions Bearer.",
+      "why": "Since 0.33.0 the site treats OAuth Bearer clients as AI clients for the kill switch and rate limits, but the audit trail operators rely on to see what an AI published silently misses everything those clients publish.",
+      "fix": "Make Audit_Webhook::is_ai_request() delegate to AI_Site_Connector_Permissions::is_ai_request() and add a unit test that signs in with a Bearer header plus an issuer and expects a content_published row.",
+      "files": [
+        "includes/class-audit-webhook.php",
+        "tests/phpunit/test-security-r21sec.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 223,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-oauth"
+    },
+    {
+      "id": "R22QA-03",
+      "title": "Hidden-tail recent-changes cursor writes a new transient row per call; uninstall misses it",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-export.php:457-470 next_recent_cursor() mints bin2hex(random_bytes(16)) and set_transient('ai_site_connector_recent_cursor_<token>', ..., DAY_IN_SECONDS) every time a page ends on a row the caller cannot edit. Repeating the same request (same since/limit/position) creates a new options row each time instead of reusing one, so a limited editor polling the endpoint adds up to rate-limit x 1440 rows per day per credential. Without a persistent object cache these stay in wp_options until core's daily expired-transient sweep. uninstall.php:144 clears only the 'ai_site_connector_flash_', 'asc_rl_' and 'asc_mcp_tools_seen_' prefixes, and tests/phpunit/test-uninstall.php does not cover this prefix.",
+      "why": "A routine sync loop by a limited-capability AI credential inflates wp_options with throwaway rows, and uninstall leaves them behind.",
+      "fix": "Derive the token deterministically (for example wp_hash(user|modified|id)) so the same position reuses one transient, or seal the position with the existing Secret_Box so no storage is needed, and add the prefix to the uninstall transient sweep and its test.",
+      "files": [
+        "includes/class-export.php",
+        "uninstall.php",
+        "tests/phpunit/test-uninstall.php",
+        "tests/phpunit/test-asc21-api.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 224,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-export"
+    },
+    {
+      "id": "R22QA-04",
+      "title": "R19QA-01 incomplete: more tests still read today's date around writes (midnight flakes)",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "Commit 3b2ba3e (R19QA-01) fixed only the lines it listed. These remain: tests/phpunit/test-security-r14sec.php:172 and :192 flush or add_usage, then index usage_counters[gmdate('Y-m-d')] taken after the write. tests/integration/test-usage-counters.php:15 and :89 take $day before add_usage/flush_buffer and index by it afterwards, with no avoid_utc_midnight() guard like test-class-usage-tracker.php:64. tests/integration/test-admin-ux.php:298 records an audit row and then computes wp_date('Y-m-d') under Pacific/Kiritimati (local midnight is 10:00 UTC) and filters Since/Until to that day, so a run crossing that instant misses the row.",
+      "why": "A CI run that crosses UTC midnight (or 10:00 UTC for the Kiritimati test) fails with an undefined index or a missing row unrelated to the change under test.",
+      "fix": "Read the single bucket actually present (reset($extras['usage_counters'])) or call a shared avoid-midnight helper before the write, and in test-admin-ux take the date before recording and retry or widen the range by a day.",
+      "files": [
+        "tests/phpunit/test-security-r14sec.php",
+        "tests/integration/test-usage-counters.php",
+        "tests/integration/test-admin-ux.php"
+      ],
+      "status": "running",
+      "round": 22,
+      "rank": 225,
+      "star": true,
+      "star_round": 22,
+      "lane": "asc22-qa"
     }
   ],
   "done": [
@@ -9087,7 +9870,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 20,
+  "round": 22,
   "roadmap": [
     {
       "id": "A1",
@@ -12552,7 +13335,375 @@
       "pr": 408,
       "sha": "e9ea557",
       "note": "tag v0.32.0 on e9ea557; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "R21-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit v0.32.0: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 21
+    },
+    {
+      "id": "R21SEC-01",
+      "area": "Security",
+      "lane": "asc21-oauth",
+      "title": "OAuth Bearer AI clients bypass kill switch, read-only and password-minting guard on core routes",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 412,
+      "sha": "db69780"
+    },
+    {
+      "id": "R21SEC-02",
+      "area": "Security",
+      "lane": "asc21-diag",
+      "title": "Sign-in probe follows redirects while sending the real pack password in Basic auth",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 413,
+      "sha": "f978cc7"
+    },
+    {
+      "id": "R21SEC-03",
+      "area": "Security",
+      "lane": "asc21-api",
+      "title": "GET /tools shows any signed-in subscriber when the AI client last connected",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 414,
+      "sha": "8808f31"
+    },
+    {
+      "id": "R21API-01",
+      "area": "MCP / API",
+      "lane": "asc21-api",
+      "title": "recent-changes silently truncates at limit (max 500), gives no has_more and cannot page",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 414,
+      "sha": "8808f31"
+    },
+    {
+      "id": "R21API-02",
+      "area": "MCP / API",
+      "lane": "asc21-api",
+      "title": "tools/list, resources/list, templates/list and prompts/list ignore params.cursor",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 414,
+      "sha": "8808f31"
+    },
+    {
+      "id": "R21UX-01",
+      "area": "Admin UI",
+      "lane": "asc21-admin",
+      "title": "R20UX-05 incomplete: Rotate has no server-side confirmation, so without JS it revokes at once",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-02",
+      "area": "Admin UI",
+      "lane": "asc21-admin",
+      "title": "Webhook: ticked 'Remove the stored secret' silently discards a newly entered or generated secret",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-03",
+      "area": "Admin UI",
+      "lane": "asc21-diag",
+      "title": "Diagnostics says 'No secrets, safe to paste into a support thread' but report has admin email, login, paths",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 413,
+      "sha": "f978cc7"
+    },
+    {
+      "id": "R21UX-04",
+      "area": "Admin UI",
+      "lane": "asc21-admin",
+      "title": "Several fields' help text (incl. webhook secret min length) isn't tied to the field via aria-describedby",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-05",
+      "area": "Admin UI",
+      "lane": "asc21-admin",
+      "title": "API Explorer body label says 'POST, PUT and PATCH' but the body is also sent with DELETE",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21UX-06",
+      "area": "Admin UI",
+      "lane": "asc21-admin",
+      "title": "No-JS Reset confirmation page says 'Unsaved changes above are discarded' with nothing above",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21QA-01",
+      "area": "CI / QA",
+      "lane": "asc21-admin",
+      "title": "R20UX-05 incomplete: Rotate deletes the live password with no confirmation when JS is off",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 410,
+      "sha": "aaa5d7d"
+    },
+    {
+      "id": "R21QA-02",
+      "area": "CI / QA",
+      "lane": "asc21-qa",
+      "title": "New R20UX-02 name tests read today's UTC date twice, so they fail across midnight",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 411,
+      "sha": "86c62b3"
+    },
+    {
+      "id": "R21QA-03",
+      "area": "CI / QA",
+      "lane": "asc21-qa",
+      "title": "Release workflow waits 20 min for CI, but CI may legitimately take over 25 min",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "star_round": 21,
+      "pr": 411,
+      "sha": "86c62b3"
+    },
+    {
+      "id": "R21-LOCALCI",
+      "area": "CI / QA",
+      "lane": "asc21-localci",
+      "title": "bin/ci-local.sh runs the integration suite, admin snapshots and Plugin Check locally on Docker MySQL",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "pr": 415,
+      "sha": "afab825"
+    },
+    {
+      "id": "R21-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.33.0",
+      "status": "merged",
+      "star": true,
+      "round": 21,
+      "pr": 416,
+      "sha": "713a443",
+      "note": "tag v0.33.0 on 713a443; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "R22-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit v0.33.0: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 22
+    },
+    {
+      "id": "R22SEC-01",
+      "area": "Security",
+      "lane": "asc22-oauth",
+      "title": "OAuth Bearer AI client can rotate (mint) Application Passwords via the plugin's REST route",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22SEC-02",
+      "area": "Security",
+      "lane": "asc22-oauth",
+      "title": "content_published audit and webhook skip OAuth Bearer AI publishes and schedules",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22SEC-03",
+      "area": "Security",
+      "lane": "asc22-oauth",
+      "title": "Audit rows from OAuth Bearer AI clients carry no credential and read as cookie/CLI/cron",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22SEC-04",
+      "area": "Security",
+      "lane": "asc22-content",
+      "title": "Dry runs return post content and titles with the read_content switch off",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22SEC-05",
+      "area": "Security",
+      "lane": "asc22-content",
+      "title": "Search-replace plan_token lacks the expiry, credential/blog binding and domain tag R5SEC-09 added to batch",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22SEC-06",
+      "area": "Security",
+      "lane": "asc22-export",
+      "title": "recent-changes hidden-row cursor tokens can be bypassed and create unbounded transients",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22API-01",
+      "area": "MCP / API",
+      "lane": "asc22-ui",
+      "title": "OAuth metadata URL puts /.well-known under the home path on subdirectory installs",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22API-02",
+      "area": "MCP / API",
+      "lane": "asc22-export",
+      "title": "recent-changes writes one new transient per page that ends on a hidden post",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22UX-01",
+      "area": "Admin UI",
+      "lane": "asc22-ui",
+      "title": "Try it write confirm and status show the route regex, not the ID that will be changed",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22UX-02",
+      "area": "Admin UI",
+      "lane": "asc22-ui",
+      "title": "Try it refusals (bad path param, allowlist, query, body) announce only 'error', not why",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22UX-03",
+      "area": "Admin UI",
+      "lane": "asc22-ui",
+      "title": "Connection Test labels the REST namespace root as 'MCP base URL'; the MCP endpoint is /mcp",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22QA-01",
+      "area": "CI / QA",
+      "lane": "asc22-oauth",
+      "title": "R21SEC-01 incomplete: OAuth Bearer AI client can mint passwords via REST rotate-password",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22QA-02",
+      "area": "CI / QA",
+      "lane": "asc22-oauth",
+      "title": "content_published audit/webhook never fires for OAuth Bearer AI clients",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22QA-03",
+      "area": "CI / QA",
+      "lane": "asc22-export",
+      "title": "Hidden-tail recent-changes cursor writes a new transient row per call; uninstall misses it",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22QA-04",
+      "area": "CI / QA",
+      "lane": "asc22-qa",
+      "title": "R19QA-01 incomplete: more tests still read today's date around writes (midnight flakes)",
+      "status": "running",
+      "star": true,
+      "round": 22,
+      "star_round": 22
+    },
+    {
+      "id": "R22-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.34.0 after round 22",
+      "status": "queued",
+      "star": true,
+      "round": 22
     }
   ],
-  "version": "0.32.0"
+  "version": "0.33.0"
 }

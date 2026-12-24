@@ -1,6 +1,28 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 21 done, v0.33.0 released, round 22 started (2026-12-24 05:31 MST)
+
+- **Release:** #416 merged as 713a443, main CI green; tag v0.33.0 on 713a443; release-zip run 51583674328 succeeded. ai-site-connector-v0.33.0.zip is 632,713 B (v0.32.0 was 627,483 B; budget 655,360 B) and the wporg ZIP is 582,081 B; `shasum -a 256 -c` OK for both; version 0.33.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).
+- **Round 21 (no "started" status PR, items added now):** audit R21-AUDIT of v0.32.0 (e9ea557) by 4 read-only lanes (asc21-audit-sec/api/ux/qa) gave 14 findings, all starred round 21 items, now merged:
+  - #410 R21UX-01 (= R21QA-01, one defect fixed once), R21UX-02, R21UX-04, R21UX-05, R21UX-06 asc21-admin (aaa5d7d).
+  - #411 R21QA-02, R21QA-03 asc21-qa (86c62b3).
+  - #412 R21SEC-01 asc21-oauth (db69780).
+  - #413 R21SEC-02, R21UX-03 asc21-diag (f978cc7).
+  - #414 R21API-01, R21API-02, R21SEC-03 asc21-api (8808f31).
+  - #415 R21-LOCALCI (afab825): `bin/ci-local.sh` runs the integration suite, admin snapshots and Plugin Check locally on Docker MySQL.
+- **Landing notes:** main CI flaked twice and passed on rerun (after #411: the `wp_resolve_url` DB fingerprint changed by a concurrent wp-cron on WP 5.6; after #413: the MariaDB service container failed to start). #414 first failed PHPCS, Plugin Check (new `suppress_filters`) and the admin snapshots; a CLI fix lane (asc21-apifix) fixed them in the PR. The internal disk ran low; the coordinator moved the review gate's work folders and lane state to the external SSD and pruned Docker build cache and unused images with Tyler's OK.
+- **Round 22 audit (R22-AUDIT, done):** 4 read-only lanes (asc22-audit-sec/api/ux/qa) audited v0.33.0 (713a443) and produced 15 findings, all added as starred round 22 items with status running: 1 P1 (R22QA-01 = R22SEC-01), 3 P2, 11 P3. Some duplicates are grouped in one lane.
+- **Fix lanes (5, running) and items** (opus with Codex review, qa on sonnet):
+  - asc22-oauth: R22QA-01 (P1, = R22SEC-01), R22SEC-02 (= R22QA-02), R22SEC-03.
+  - asc22-export: R22SEC-06, R22API-02, R22QA-03.
+  - asc22-content: R22SEC-04, R22SEC-05.
+  - asc22-ui: R22UX-01, R22UX-02, R22UX-03, R22API-01.
+  - asc22-qa (sonnet): R22QA-04.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI. Tyler asked for v0.34.0 after round 22 lands (R22-REL, planned).
+
 ## v0.32.0 released (2026-12-22 08:09 MST)
 
 - **Release:** #408 merged as e9ea557, main CI green (its first CI run failed Official Plugin Check because the 0.32.0 readme upgrade notice was over 300 characters; the coordinator shortened it); tag v0.32.0 on e9ea557; release-zip run 51089731501 succeeded on attempt 2 (attempt 1 failed in the Published release verification step and passed on rerun). ai-site-connector-v0.32.0.zip is 627,483 B (v0.31.0 was 618,149 B; budget 655,360 B) and the wporg ZIP is 576,493 B; `shasum -a 256 -c` OK for both; version 0.32.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1). Not run locally: runtime smoke, admin snapshots, ZIP-upgrade smoke (CI covers them).

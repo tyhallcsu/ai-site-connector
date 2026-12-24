@@ -21,17 +21,17 @@
 # test value asc_test_only. Both are stopped and removed on exit, including
 # Ctrl-C. Only what this script started is stopped or deleted.
 #
-# Every scratch file (WordPress sites, WP-CLI cache, logs) lives under
-# .tmp/ci-local-wp/; TMPDIR points there too. bin/build-release-zip.sh still
-# builds into the gitignored build/ as it always does. Needs php, wp (the
+# Every file it writes (WordPress sites, the Plugin Check ZIP build, WP-CLI
+# cache, logs) lives under .tmp/ci-local-wp/; TMPDIR points there too. Logs
+# for each run stay in .tmp/ci-local-wp/logs/<run id>/. Needs php, wp (the
 # WP-CLI phar), mysql, mysqladmin, jq, rsync, curl, unzip, python3 and the
 # network (WordPress, Plugin Check downloads). Exit 0 when every selected
 # check passed, 1 when one failed, 2 for usage or setup errors.
 #
 # Docker Desktop forwards each MySQL query through its VM (about 2 ms a
-# query against ~0.1 ms on a CI runner), so these runs are slower than CI:
-# about 1 minute for snapshots, 5-7 for plugin-check and 20-30 for
-# integration, the in-WordPress suite being query-heavy. Use --only.
+# query), so runs are slower than CI. Measured on an M-series Mac: about
+# 10 minutes for integration (3 in CI), 2 for plugin-check, under 1 for
+# snapshots; about 12 for all three. Use --only to run fewer.
 set -uo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -107,12 +107,11 @@ mkdir -p "$ROOT_DIR/.tmp/ci-local-wp"
 reap_stale_runs
 RUN_DIR="$(mktemp -d "$ROOT_DIR/.tmp/ci-local-wp/run.XXXXXX")" || exit 2
 echo "$$" > "$RUN_DIR/owner.pid"
-# bin/build-release-zip.sh (plugin-check) builds into build/; remove it
-# afterwards only when this run created it.
-BUILD_EXISTED=0
-BUILT=0
-[ -e "$ROOT_DIR/build" ] && BUILD_EXISTED=1
-LOG_DIR="$ROOT_DIR/.tmp/ci-local-wp/logs"
+# Logs outlive the run; one directory per run so parallel runs never share
+# a report or summary.
+RUN_ID="${RUN_DIR##*.}"
+LOG_REL=".tmp/ci-local-wp/logs/$RUN_ID"
+LOG_DIR="$ROOT_DIR/$LOG_REL"
 mkdir -p "$LOG_DIR" "$RUN_DIR/tmp"
 export TMPDIR="$RUN_DIR/tmp"
 # WP-CLI caches core and plugin downloads under ~/.wp-cli by default; keep
@@ -139,9 +138,6 @@ cleanup() {
 		wait "$MYSQLD_PID" 2>/dev/null || true
 	fi
 	rm -rf "$RUN_DIR"
-	if [ "$BUILD_EXISTED" -eq 0 ] && [ "$BUILT" -eq 1 ]; then
-		rm -rf "$ROOT_DIR/build"
-	fi
 	exit "$status"
 }
 trap cleanup EXIT
@@ -164,7 +160,7 @@ wait_for_mysql() {
 
 start_docker_mysql() {
 	command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || return 1
-	local name="asc-ci-local-wp-$$-${RUN_DIR##*.}"
+	local name="asc-ci-local-wp-$$-$RUN_ID"
 	echo "==> MySQL: docker run --rm $MYSQL_IMAGE ($name)"
 	CONTAINER_ID="$(docker run -d --rm --name "$name" \
 		-e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" \
@@ -218,10 +214,21 @@ case "$DB_MODE" in
 			start_homebrew_mysql
 		}
 		;;
-esac || { echo "Could not start a throwaway MySQL (see .tmp/ci-local-wp/logs/)." >&2; exit 2; }
+esac || { echo "Could not start a throwaway MySQL (see $LOG_REL/)." >&2; exit 2; }
 
+# Inherited settings must not point the checks at a real site or another
+# URL: runtime-smoke.sh force-downloads WordPress into an exported WP_DIR.
+unset WP_DIR WP_URL ASC_A11Y ASC_A11Y_REPORT ASC_SNAPSHOT_WP_VERSION
 export WP_DB_USER=root WP_DB_PASSWORD="$DB_PASSWORD" WP_DB_HOST="127.0.0.1:$DB_PORT"
 export WP_CLI_MEMORY_LIMIT=512M
+# tests/wp-cli.sh prepends tests/wp-cli-quiet-deprecations.php so WP-CLI's
+# own phar deprecations (WP-CLI 2.12 on PHP 8.5, display_errors=1 as in
+# Homebrew PHP) stay out of JSON output. Child processes such as
+# WP_CLI::runcommand() in tests/integration do not get that -d flag, so add
+# it through an extra ini directory (the leading ":" keeps PHP's own).
+mkdir -p "$RUN_DIR/php-ini"
+printf 'auto_prepend_file="%s"\n' "$ROOT_DIR/tests/wp-cli-quiet-deprecations.php" > "$RUN_DIR/php-ini/zz-asc-ci-local.ini"
+export PHP_INI_SCAN_DIR=":$RUN_DIR/php-ini"
 
 # shellcheck source=tests/wp-cli.sh
 source "$ROOT_DIR/tests/wp-cli.sh"
@@ -254,8 +261,7 @@ run_plugin_check() {
 		--skip-email --quiet || return 1
 	wp_cli_php plugin install plugin-check --version="$PLUGIN_CHECK_VERSION" --activate \
 		--path="$wp_dir" --quiet || return 1
-	BUILT=1
-	zip_path="$(bin/build-release-zip.sh --wporg | tail -n1)" || return 1
+	zip_path="$(ASC_BUILD_DIR="$RUN_DIR/build" bin/build-release-zip.sh --wporg | tail -n1)" || return 1
 	wp_cli_php plugin install "$zip_path" --activate --path="$wp_dir" --quiet || return 1
 	wp_cli_php plugin check ai-site-connector --format=json --path="$wp_dir" \
 		--require="$wp_dir/wp-content/plugins/plugin-check/cli.php" > "$report" || return 1
@@ -271,7 +277,7 @@ for check in $CHECKS; do
 		printf 'SKIP  %-13s earlier check failed\n' "$check" | tee -a "$SUMMARY"
 		continue
 	fi
-	echo "==> $check (log: .tmp/ci-local-wp/logs/$check.log)"
+	echo "==> $check (log: $LOG_REL/$check.log)"
 	start="$(date +%s)"
 	if "run_${check//-/_}" > "$LOG_DIR/$check.log" 2>&1 < /dev/null; then
 		status=PASS
@@ -280,11 +286,11 @@ for check in $CHECKS; do
 		failed=1
 		tail -n 40 "$LOG_DIR/$check.log"
 	fi
-	printf '%s  %-13s %4ss  .tmp/ci-local-wp/logs/%s.log\n' "$status" "$check" "$(($(date +%s) - start))" "$check" | tee -a "$SUMMARY"
+	printf '%s  %-13s %4ss  %s/%s.log\n' "$status" "$check" "$(($(date +%s) - start))" "$LOG_REL" "$check" | tee -a "$SUMMARY"
 done
 
 echo
-echo "Local WordPress CI summary (MySQL: $([ -n "$CONTAINER_ID" ] && echo "docker $MYSQL_IMAGE" || echo "Homebrew mysqld"); also in .tmp/ci-local-wp/logs/summary.txt):"
+echo "Local WordPress CI summary (MySQL: $([ -n "$CONTAINER_ID" ] && echo "docker $MYSQL_IMAGE" || echo "Homebrew mysqld"); also in $LOG_REL/summary.txt):"
 cat "$SUMMARY"
 if [ "$failed" -ne 0 ]; then
 	echo "Local WordPress CI: FAILED"

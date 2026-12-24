@@ -32,11 +32,14 @@ if [ -z "$VERSION" ]; then
 	exit 1
 fi
 
-BUILD_DIR="$ROOT_DIR/build"
+# ASC_BUILD_DIR moves the output (bin/ci-local-wp.sh builds into its own
+# scratch directory); the default stays build/.
+BUILD_ROOT="${ASC_BUILD_DIR:-$ROOT_DIR/build}"
+BUILD_DIR="$BUILD_ROOT"
 ZIP_NAME="ai-site-connector-v${VERSION}.zip"
 VARIANT_EXCLUDES=()
 if [ "$WPORG" -eq 1 ]; then
-	BUILD_DIR="$ROOT_DIR/build/wporg"
+	BUILD_DIR="$BUILD_ROOT/wporg"
 	ZIP_NAME="ai-site-connector-wporg-v${VERSION}.zip"
 	VARIANT_EXCLUDES=(
 		--exclude='/includes/class-updater.php' --exclude='/includes/class-backup-manager.php'

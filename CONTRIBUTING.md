@@ -133,14 +133,18 @@ bin/ci-local-wp.sh --only integration --only plugin-check
 It starts a throwaway MySQL (`docker run --rm mysql:8.0` on a free local
 port; without Docker, a Homebrew `mysqld` with its datadir under `.tmp/`;
 force one with `--db docker|homebrew`) and stops and removes it on exit.
-Scratch files, logs and the WP-CLI download cache stay under
-`.tmp/ci-local-wp/`; each check prints one `PASS`/`FAIL` line and the script
-exits 0 only when all of them passed. It needs `php`, `wp`, `mysql`,
+Scratch files and the WP-CLI download cache stay under `.tmp/ci-local-wp/`,
+each run's logs under `.tmp/ci-local-wp/logs/<run id>/`. Each check prints
+one `PASS`/`FAIL` line and the script exits 0 only when all of them passed
+(1 on a failure, 2 on a setup error). It needs `php`, `wp`, `mysql`,
 `mysqladmin`, `jq`, `rsync`, `curl`, `unzip`, `python3` and the network.
-Docker Desktop adds about 2 ms to every query, so the integration check
-takes 20-30 minutes locally (3 in CI); run it in a shell that will not time
-out. A run killed with SIGKILL cannot clean up; the next run stops the
-MySQL container it left behind and removes its run directory.
+Docker Desktop adds about 2 ms to every query, so a full run takes about
+12 minutes (integration about 10, CI's 3); start it where a 10-minute tool
+timeout will not kill it. A run killed with SIGKILL cannot clean up; the
+next run stops the MySQL container it left behind and removes its run
+directory. The OpenAPI validation step that follows the smoke in CI runs
+only when `openapi-spec-validator` (`tests/openapi/requirements.txt`) is
+installed; otherwise the log says it was skipped.
 
 ## Dev dependencies and drift
 

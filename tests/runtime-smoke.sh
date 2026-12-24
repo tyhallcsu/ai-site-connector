@@ -189,6 +189,7 @@ rsync -a \
 	--exclude='vendor/' \
 	--exclude='build/' \
 	--exclude='dist/' \
+	--exclude='.tmp/' \
 	"$ROOT_DIR/" "$PLUGIN_DIR/"
 wp_cli plugin activate ai-site-connector --path="$WP_DIR" --quiet
 wp_cli rewrite structure '/%postname%/' --path="$WP_DIR" --quiet

@@ -215,7 +215,7 @@
 							</td>
 						</tr>
 																	<tr>
-							<td><strong>export_recent_changes</strong><br><span class="description">Return posts/pages modified since the given UTC datetime, with content hash for diffing.</span></td>
+							<td><strong>export_recent_changes</strong><br><span class="description">Return posts/pages modified since the given UTC datetime, with content hash for diffing. Newest first (modified, then ID); returns has_more and next_cursor, pass cursor=next_cursor for the next page.</span></td>
 							<td><code>GET</code></td>
 							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/recent-changes</code></td>
 							<td><code>export_manifest</code></td>

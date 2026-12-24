@@ -366,6 +366,8 @@ class AI_Site_Connector_Export {
 			add_filter( 'posts_pre_query', array( __CLASS__, 'apply_recent_cursor' ), 10, 2 );
 		}
 		try {
+			// Third-party query filters must not reshape this service listing; the posts_pre_query cursor still runs.
+			// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters
 			$query = new WP_Query( $query_args + array( 'suppress_filters' => true, 'no_found_rows' => true, 'ignore_sticky_posts' => true ) );
 		} finally {
 			if ( null !== $cursor ) {

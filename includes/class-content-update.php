@@ -277,6 +277,13 @@ class AI_Site_Connector_Content_Update {
 		if ( is_wp_error( $post ) ) {
 			return $post;
 		}
+		// R24SEC-02 / R24API-01 / R24QA-03: like update_content, no
+		// conflict, no_op, field list or restore error reaches a caller
+		// without read_content (dry run) or write_content (real run).
+		$access = self::access_gate( $dry_run, $post->ID );
+		if ( is_wp_error( $access ) ) {
+			return $access;
+		}
 		$snap = self::load_snapshot( (string) $snapshot_id );
 		if ( ! $snap || (int) $snap['post_id'] !== (int) $post->ID ) {
 			return self::error( 'asc_snapshot_not_found', 'Snapshot not found for this post.', 404 );

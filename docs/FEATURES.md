@@ -225,7 +225,7 @@ List one post's rollback snapshots, newest first: snapshot_id, created_gmt, user
 
 ### rollback_content
 
-Roll a post back to a snapshot taken by update_content. Dry-run by default. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.
+Roll a post back to a snapshot taken by update_content. Dry-run by default; dry runs need the read_content permission, real runs need write_content. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.
 
 ### trash_content
 

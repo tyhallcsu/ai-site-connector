@@ -150,6 +150,46 @@ class DiscoveryTest extends TestCase {
 		$this->assertFalse( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/oauth-protected-resource/wp-json/wp/v2/posts' ) );
 		$this->assertFalse( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/ai-site-connector.json' ) );
 	}
+	/**
+	 * R22API-01: on a subdirectory install the metadata URL puts the
+	 * well-known segment right after the host (RFC 9728 section 3.1), and
+	 * that path is recognised when it reaches WordPress.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_subdirectory_install_metadata_url_starts_at_the_host_r22api01(): void {
+		WP_Mock::tearDown();
+		WP_Mock::setUp();
+		WP_Mock::userFunction(
+			'rest_url',
+			array(
+				'return' => function ( $path = '' ) {
+					return 'https://example.com:8443/blog/wp-json/' . ltrim( (string) $path, '/' );
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'home_url',
+			array(
+				'return' => function ( $path = '' ) {
+					return 'https://example.com:8443/blog' . $path;
+				},
+			)
+		);
+		$this->with_issuers( array( 'https://auth.example.org' ) );
+
+		$url = 'https://example.com:8443/.well-known/oauth-protected-resource/blog/wp-json/ai-site-connector/v1/mcp';
+		$this->assertSame( $url, \AI_Site_Connector_Discovery::protected_resource_metadata_url() );
+		$this->assertStringContainsString( 'resource_metadata="' . $url . '"', \AI_Site_Connector_Discovery::www_authenticate_header() );
+		$this->assertSame( 'https://example.com:8443/blog/wp-json/ai-site-connector/v1/mcp', \AI_Site_Connector_Discovery::protected_resource_metadata()['resource'] );
+		$this->assertTrue( \AI_Site_Connector_Discovery::is_protected_resource_path( '/.well-known/oauth-protected-resource/blog/wp-json/ai-site-connector/v1/mcp' ) );
+
+		// A site without the host-root rewrite can advertise the in-WordPress form.
+		WP_Mock::onFilter( 'ai_site_connector_oauth_protected_resource_metadata_url' )->with( $url )->reply( 'https://example.com:8443/blog/.well-known/oauth-protected-resource' );
+		$this->assertSame( 'https://example.com:8443/blog/.well-known/oauth-protected-resource', \AI_Site_Connector_Discovery::protected_resource_metadata_url() );
+	}
+
 	public function test_mcp_object_reports_enabled_by_default_r19api03(): void {
 		$payload = \AI_Site_Connector_Discovery::build_payload();
 		$this->assertTrue( $payload['mcp']['enabled'] );

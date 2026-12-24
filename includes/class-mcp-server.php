@@ -67,6 +67,8 @@ class AI_Site_Connector_MCP_Server {
 	const JSONRPC_INTERNAL     = -32603;
 	/** MCP "resource not found" error code. */
 	const JSONRPC_RESOURCE_NF  = -32002;
+	/** Paginated MCP list methods (R21API-02); all are answered in one page. */
+	const LIST_METHODS = array( 'tools/list', 'resources/list', 'resources/templates/list', 'prompts/list' );
 	/** resources/read refused: 401/403 from the REST route (R17API-03). */
 	const JSONRPC_ACCESS_DENIED = -32001;
 	/** resources/read rate-limited or unavailable (429/503): retry later (R17API-03). */
@@ -687,6 +689,13 @@ class AI_Site_Connector_MCP_Server {
 	 * @return WP_REST_Response
 	 */
 	private static function dispatch_method( $id, $method, array $params ) {
+		// R21API-02: this server returns every list in one page and never
+		// issues a nextCursor, so any cursor a client sends is unknown.
+		// MCP pagination says invalid cursors SHOULD get -32602 rather
+		// than a silent first page the client may merge as a duplicate.
+		if ( in_array( $method, self::LIST_METHODS, true ) && array_key_exists( 'cursor', $params ) && '' !== $params['cursor'] ) {
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, 'Invalid params: unknown cursor' ), 200 );
+		}
 		switch ( $method ) {
 			case 'initialize':
 				return new WP_REST_Response( self::jsonrpc_result( $id, self::initialize( $params ) ), 200 );

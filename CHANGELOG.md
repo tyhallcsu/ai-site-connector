@@ -6,6 +6,95 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-24
+
+Minor: the round 24 release after v0.35.0 (#430–#434). Creating an AI
+user in the Setup Wizard needs `promote_users` and a role the current
+user may assign. `rollback_content` joins the dry-run access model:
+dry runs need `read_content`, real runs check `write_content` before
+anything state-derived, and tools/list, GET /tools, Abilities and the
+Access preview report it. A multisite site lock that fails to save now
+revokes the new Application Password instead of returning it. MCP
+instructions match the `read_content` switch, the `wp://post/{id}`
+resource refuses a trailing newline, the remaining WP-CLI CSV exports
+say when they are cut off, and the stale MCP preset refresh is
+confirmed with a per-password route list. Read **Upgrade notes**
+before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Setup Wizard: Create AI user needs the `promote_users` capability and
+  a role from `get_editable_roles()`, as on core's Add New User screen.
+  The role list offers only those roles, the Administrator confirmation
+  appears only when Administrator may be given, and the form is hidden
+  with a notice when no role may be given. `create_user()` refuses
+  other callers with `forbidden_promote_users` or `forbidden_role`
+  before any write; WP-CLI is unaffected (#431).
+- rollback_content: dry runs need `read_content`, and real runs check
+  `write_content` first, so a caller without it gets the permission
+  refusal instead of `conflict`, `no_op` or a restore validation error.
+  With `read_content` and `write_content` both off, tools/list,
+  GET /tools, the Abilities API and the Access preview no longer offer
+  rollback_content, and the Access preview lists `read_content` under
+  its `dry_tools`. WP-CLI `rollback-content` follows the same rules
+  (#433).
+- MCP: the `wp://post/{id}` resource no longer matches a URI with a
+  trailing newline (`wp://post/5\n` is resource-not-found, -32002)
+  (#433).
+- Multisite: when a site lock is required (a site admin's carve-out
+  for the AI operator user) and the new password's site allowlist does
+  not save, Generate and Rotate revoke the new password and return 500
+  `site_lock_failed` instead of the plaintext. Rotate keeps the old
+  password. The failure is audited as
+  `application_password_site_lock_failed` (#434).
+- Credentials: Update stale "MCP (all tools)" passwords now asks for
+  confirmation, listing each password and the routes it gains or
+  loses; without JavaScript it shows a confirmation page. Scripts that
+  post the form must send `ai_site_connector_confirmed=1`, as for
+  Rotate (#434).
+- WP-CLI: `redirects`, `media-audit`, `content-inventory` (without
+  `--all`) and `broken-links` (without `--all`) print a warning on
+  stderr with `next_offset` / `next_after_id` when a `--format=csv`
+  page is cut off; stdout stays pure CSV (#430).
+
+### Added
+
+- R24SEC-01: `AI_Site_Connector_User_Manager::assignable_roles()` and the `forbidden_promote_users` and `forbidden_role` errors (#431).
+- R24QA-02: `AI_Site_Connector_Application_Passwords::ensure_site_lock_saved()`, the `site_lock_failed` (500) error and the `application_password_site_lock_failed` audit event (#434).
+- R24UX-01: stale MCP preset rows carry `routes_added` and `routes_removed`; the `missing` and `removed` counts and WP-CLI output are unchanged (#434).
+- R24QA-01: WP-CLI `warn_csv_cut_off()` and `next_page_hint()` helpers, shared with `recent-changes` (#430).
+
+### Changed
+
+- R24API-01: The rollback_content catalog entry declares `read_content` in `dry_permissions`; its description says dry runs need `read_content` and real runs need `write_content`; docs/FEATURES.md is regenerated (#433).
+- R24API-02: MCP `initialize` instructions say content tools only dry-run (in read-only mode or with `write_content` off) only when `read_content` is on; otherwise they say the content tools are unavailable, dry runs included (#433).
+- R24API-03: The resource-read audit message sanitizes the URI as the error path does (#433).
+- R24UX-01: The Credentials notice lists each stale MCP preset password (user, name, release it was saved before, routes added with write routes marked, routes removed), and the refresh goes through `Admin_Confirm::require_confirmation()`; only passwords that pass `authorize_target()` are listed and refreshed (#434).
+- R24UX-02: The live sign-in check comes back to Connection with the tested user selected and the user search kept; a "Find another user" search with a single database match preselects that user (#432).
+- R24UX-03: The Updates card's queued status mentions "Check for updates now" only to users who can see that button (#432).
+- R24UX-04: Disabled Generate Connection Pack, Purge all caches now and Download export buttons are described (`aria-describedby`) by the notice that explains why (#434).
+- R24UX-05: Each user's Application Password table is named by that user's heading (`aria-labelledby`) (#434).
+- R24UX-06: The plugin removal help shows `wp user delete` in `<code>` instead of Markdown backticks (#432).
+- Internal: the POT is regenerated for the new admin strings (#431, #432, #434).
+- Internal: unit and integration tests for the wizard role gate, the rollback access gate, the MCP instructions and resource URI, the site lock check, the preset refresh confirmation, the admin a11y attributes and the CLI CSV warnings; the Connection, Audit, App Passwords and Diagnostics admin snapshots are updated (#430–#434).
+
+### Fixed
+
+- R24QA-01: WP-CLI redirects, media-audit, content-inventory and broken-links CSV exports were cut off silently; finishes R23API-03 (#430).
+- R24QA-03: rollback_content real runs answered conflict, no-op and restore validation checks before checking `write_content`, unlike update_content (R23QA-02) (#433).
+- R24API-02: MCP instructions promised dry runs to callers with `read_content` off, where dry runs are refused (#433).
+- R24API-03: `wp://post/5\n` was read as post 5 (#433).
+- R24UX-02: The live sign-in check lost the tested user and the search (#432).
+- R24UX-03: The Updates status named a button that users without `update_plugins` cannot see (#432).
+- R24UX-06: The plugin removal help showed stray Markdown backticks (#432).
+
+### Security
+
+- R24SEC-01: A role with `manage_options` and `create_users` but without `promote_users`, or whose `editable_roles` filter leaves out Administrator, could create an Administrator account through the Setup Wizard (#431).
+- R24SEC-02: rollback_content compared the snapshot with the post before any permission check, so dry runs revealed changed fields and old values to callers without `read_content` (#433).
+- R24QA-02: When saving a required multisite site lock failed, Generate and Rotate returned a network-wide Application Password (fail open) (#434).
+
 ## [0.35.0] - 2026-12-24
 
 Minor: the round 23 release after v0.34.0 (#424–#427). On multisite,

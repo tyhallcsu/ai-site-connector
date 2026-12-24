@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.35.0
+Stable tag: 0.36.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,12 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.36.0 =
+* Security: creating an AI user in the Setup Wizard needs promote_users and a role you may assign (get_editable_roles()); rollback_content checks read_content (dry run) or write_content (real run) before comparing the snapshot; Generate and Rotate revoke a password whose multisite site lock did not save.
+* Changed: rollback_content is listed unavailable when read_content and write_content are both off; MCP instructions promise dry runs only with read_content on; wp://post/{id} refuses a trailing newline.
+* Changed: WP-CLI redirects, media-audit, content-inventory and broken-links CSV exports warn on stderr when cut off; refreshing stale MCP preset passwords lists each password and route change and asks for confirmation.
+* Fixed: the live sign-in check keeps the tested user and search; the Updates card names Check for updates now only when shown; per-user password tables and disabled buttons have accessible descriptions. Full list in CHANGELOG.md.
+
 = 0.35.0 =
 * Security: on multisite, Application Passwords a site admin generates or rotates for the AI operator user are locked to that site (other sites are refused with invalid_site_allowlist); trash_content and update_media_metadata dry runs need the read_content permission.
 * Changed: with read_content off, tools/list, GET /tools, wp_whoami and the Abilities API hide batch_update_content, and hide the other content-editing tools when their write permission is off too; real runs check write_content before conflict or no_op answers.
@@ -143,15 +149,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: REST rotate-password answers client errors with 400, 403 or 404 instead of 500; the default App Password name gets a (2), (3) counter instead of being refused as a duplicate; per-tool usage counts every tools/call in an MCP batch.
 * New: OpenAPI documents 409 on POST /redirects, /redirects/delete and /credentials/rotate-password; the Export tab says when Download export is switched off. Full list in CHANGELOG.md.
 
-= 0.31.0 =
-* Security: WP-CLI --format=csv output (audit-log, media-audit, broken-links, recent-changes, terms, redirects and the other list commands) is RFC 4180-quoted and formula-neutralised: cells starting with = + - @ get a leading apostrophe.
-* Changed: rotating an expired Application Password is refused with password_expired instead of minting a password that is already expired; with AI_SITE_CONNECTOR_MCP_DISABLE, discovery and GET /tools stop advertising MCP; OpenAPI documents 409, 413 and 422 (SPEC_REVISION 7).
-* Fixed: mixed-case REST paths get paging and the last-request stamp; a failed update check says why and when checks resume; Generate and Setup Wizard refusals mark the rejected field.
-* New: wp ai-connector list-block-parts --page, --limit/--offset on list-comments and list-users, --limit on list-revisions. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.36.0 =
+Setup Wizard AI users need promote_users and an assignable role. rollback_content needs read_content for dry runs and write_content for real runs, checked first. A failed multisite site lock revokes the new password. WP-CLI CSV exports warn when cut off. See CHANGELOG.md.
 = 0.35.0 =
 Multisite site admins' App Passwords for the AI operator are locked to their site. With read_content off, tools/list hides batch and write-off editing tools; trash and media dry runs need it. OpenAPI array params are comma-separated (SPEC_REVISION 8). See CHANGELOG.md.
 = 0.34.0 =

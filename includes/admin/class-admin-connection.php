@@ -78,10 +78,15 @@ class AI_Site_Connector_Admin_Connection {
 		if ( $user && is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $user_id ) ) ) {
 			$user = false;
 		}
+		// R24UX-02: come back with the search that listed the user, and the
+		// tested user preselected, so a failed check can be run again.
+		$search = isset( $_POST[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ? sanitize_text_field( wp_unslash( $_POST[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ) : '';
+		$back   = '' !== $search ? array( AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM => $search ) : array();
 		if ( ! $user ) {
 			AI_Site_Connector_Admin_Page::flash_public( __( 'Choose a user for the live sign-in check.', 'ai-site-connector' ), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'connection' );
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'connection', $back );
 		}
+		$back['ai_user'] = (int) $user->ID;
 		$result = AI_Site_Connector_Diagnostics::credential_round_trip( $user );
 		if ( 'pass' === $result['status'] ) {
 			$message = sprintf(
@@ -109,7 +114,32 @@ class AI_Site_Connector_Admin_Connection {
 			'skipped' => 'warning',
 		);
 		AI_Site_Connector_Admin_Page::flash_public( $message, isset( $types[ $result['status'] ] ) ? $types[ $result['status'] ] : 'error' );
-		AI_Site_Connector_Admin_Page::redirect_back_public( 'connection' );
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'connection', $back );
+	}
+
+	/**
+	 * The user a "Find another user" search found, to preselect in the live
+	 * sign-in check (R24UX-02): the search's only match, asked of the
+	 * database with the picker's own search so collation rules agree. None
+	 * when the term matches no user or several.
+	 *
+	 * @param string $search Search term.
+	 * @return int User ID, or 0.
+	 */
+	public static function search_hit_id( $search ) {
+		$search = trim( (string) $search );
+		if ( '' === $search ) {
+			return 0;
+		}
+		$ids = (array) get_users(
+			array(
+				'search'         => '*' . $search . '*',
+				'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
+				'fields'         => 'ID',
+				'number'         => 2,
+			)
+		);
+		return 1 === count( $ids ) ? (int) reset( $ids ) : 0;
 	}
 
 	/** Markup allowed in a formatted timestamp: <time datetime>. */
@@ -314,20 +344,29 @@ class AI_Site_Connector_Admin_Connection {
 			<h2><?php esc_html_e( 'Live sign-in check', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Signs in over HTTP exactly as an AI tool does, using a temporary Application Password for the chosen user that is revoked immediately. It detects hosts, CDNs and security plugins that strip the Authorization header or block Basic auth, which the in-process REST self-test cannot see.', 'ai-site-connector' ); ?></p>
 			<?php
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only search.
+			// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only search and preselection.
 			$live_search = isset( $_GET[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ? sanitize_text_field( wp_unslash( $_GET[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ) : '';
-			$live_users  = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( get_current_user_id() ) ), $live_search );
+			// R24UX-02: the user of the last check, set by handle_live_signin_check().
+			$live_pick = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
+			// phpcs:enable WordPress.Security.NonceVerification.Recommended
+			$live_users = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( $live_pick, get_current_user_id() ) ), $live_search );
+			if ( ! $live_pick ) {
+				$live_pick = self::search_hit_id( $live_search );
+			}
 			AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', $live_search );
 			?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_live_signin_check' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_live_signin_check" />
+				<?php if ( '' !== $live_search ) : ?>
+					<input type="hidden" name="<?php echo esc_attr( AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $live_search ); ?>" />
+				<?php endif; ?>
 				<p>
 					<label for="asc-live-user"><?php esc_html_e( 'Sign in as', 'ai-site-connector' ); ?></label>
 					<select id="asc-live-user" name="ai_user_id" required>
 						<option value=""><?php esc_html_e( '— Select a user —', 'ai-site-connector' ); ?></option>
 						<?php foreach ( $live_users as $u ) : ?>
-							<option value="<?php echo esc_attr( $u->ID ); ?>"><?php echo esc_html( sprintf( '%s (id=%d)', $u->user_login, $u->ID ) ); ?></option>
+							<option value="<?php echo esc_attr( $u->ID ); ?>"<?php selected( $live_pick, (int) $u->ID ); ?>><?php echo esc_html( sprintf( '%s (id=%d)', $u->user_login, $u->ID ) ); ?></option>
 						<?php endforeach; ?>
 					</select>
 					<button type="submit" class="button button-secondary"><?php esc_html_e( 'Run live sign-in check', 'ai-site-connector' ); ?></button>

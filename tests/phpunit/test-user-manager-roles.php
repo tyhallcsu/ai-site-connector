@@ -1,0 +1,247 @@
+<?php
+/**
+ * R24SEC-01: creating an AI user with a role needs promote_users and a
+ * role from get_editable_roles(), as on core's Add New User screen.
+ *
+ * A custom role (an agency "site manager") with manage_options and
+ * create_users, whose editable_roles filter leaves out administrator,
+ * used to be able to create an Administrator account through the wizard.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+class User_Roles_R24_Redirect extends \RuntimeException {
+}
+
+class UserManagerRolesR24SecTest extends TestCase {
+
+	/** Every role on the fake site. */
+	const ROLES = array(
+		'administrator'    => array( 'name' => 'Administrator' ),
+		'editor'           => array( 'name' => 'Editor' ),
+		'author'           => array( 'name' => 'Author' ),
+		'ai_site_operator' => array( 'name' => 'AI Site Operator' ),
+	);
+
+	/** @var array<string, mixed> Fake transient store. */
+	private $transients = array();
+
+	/** @var array<string, mixed> */
+	private $post_backup = array();
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-user-manager.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+		$this->transients  = array();
+		$this->post_backup = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+
+		WP_Mock::userFunction( 'wp_roles' )->andReturn( (object) array( 'roles' => self::ROLES ) );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true );
+		WP_Mock::userFunction( 'wp_parse_args' )->andReturnUsing(
+			static function ( $args, $defaults ) {
+				return array_merge( $defaults, (array) $args );
+			}
+		);
+		WP_Mock::userFunction( 'sanitize_email' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'is_email' )->andReturn( true );
+		WP_Mock::userFunction( 'username_exists' )->andReturn( false );
+		WP_Mock::userFunction( 'email_exists' )->andReturn( false );
+
+		$echo = static function ( $s ) {
+			echo $s; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test double.
+		};
+		WP_Mock::userFunction( 'esc_html_e' )->andReturnUsing( $echo );
+		WP_Mock::userFunction( 'esc_attr' )->andReturnUsing(
+			static function ( $s ) {
+				return htmlspecialchars( (string) $s, ENT_QUOTES );
+			}
+		);
+		WP_Mock::userFunction( 'esc_url' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
+		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
+			function ( $key, $value ) {
+				$this->transients[ $key ] = $value;
+				return true;
+			}
+		);
+		WP_Mock::userFunction( 'get_transient' )->andReturnUsing(
+			function ( $key ) {
+				return array_key_exists( $key, $this->transients ) ? $this->transients[ $key ] : false;
+			}
+		);
+		WP_Mock::userFunction( 'delete_transient' )->andReturnUsing(
+			function ( $key ) {
+				unset( $this->transients[ $key ] );
+				return true;
+			}
+		);
+	}
+
+	protected function tearDown(): void {
+		$_POST = $this->post_backup;
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		WP_Mock::tearDown();
+	}
+
+	/**
+	 * The current user's promote_users and the roles editable_roles leaves.
+	 *
+	 * @param bool          $promote  Whether the user has promote_users.
+	 * @param array<string> $editable Role slugs get_editable_roles() returns.
+	 */
+	private function can( bool $promote, array $editable ): void {
+		WP_Mock::userFunction( 'current_user_can' )->with( 'promote_users' )->andReturn( $promote );
+		WP_Mock::userFunction( 'get_editable_roles' )->andReturn( array_intersect_key( self::ROLES, array_flip( $editable ) ) );
+	}
+
+	private function code( $result ): string {
+		return $result instanceof \WP_Error ? $result->get_error_code() : 'ok';
+	}
+
+	private function create( string $role ) {
+		return \AI_Site_Connector_User_Manager::create_user(
+			array(
+				'username' => 'ai-bot',
+				'email'    => 'ai@example.com',
+				'role'     => $role,
+			)
+		);
+	}
+
+	private function render(): string {
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/admin-post.php' );
+		WP_Mock::userFunction( 'get_option' )->with( 'admin_email', '' )->andReturn( 'owner@example.com' );
+		WP_Mock::userFunction( 'wp_create_nonce' )->andReturn( 'NONCE' );
+		WP_Mock::userFunction( 'wp_referer_field' )->andReturn( '' );
+		WP_Mock::userFunction( 'selected' )->andReturnUsing(
+			static function ( $a, $b ) {
+				$out = $a === $b ? " selected='selected'" : '';
+				echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test double of selected().
+				return $out;
+			}
+		);
+		ob_start();
+		\AI_Site_Connector_Admin_Wizard::render_wizard();
+		return (string) ob_get_clean();
+	}
+
+	/* ------------------------------------------------------- User_Manager */
+
+	public function test_assignable_roles_follow_the_editable_roles_filter(): void {
+		$this->can( true, array( 'editor', 'author', 'ai_site_operator' ) );
+		$this->assertSame(
+			array(
+				'editor'           => 'Editor',
+				'ai_site_operator' => 'AI Site Operator',
+			),
+			\AI_Site_Connector_User_Manager::assignable_roles()
+		);
+	}
+
+	public function test_assignable_roles_are_empty_without_promote_users(): void {
+		$this->can( false, array_keys( self::ROLES ) );
+		$this->assertSame( array(), \AI_Site_Connector_User_Manager::assignable_roles() );
+	}
+
+	public function test_administrator_left_out_of_editable_roles_is_refused_before_any_write(): void {
+		$this->can( true, array( 'editor', 'author', 'ai_site_operator' ) );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'update_user_meta', array( 'times' => 0 ) );
+
+		$result = $this->create( 'administrator' );
+		$this->assertSame( 'forbidden_role', $this->code( $result ) );
+		$this->assertStringContainsString( 'Administrator', $result->get_error_message() );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_any_role_is_refused_without_promote_users(): void {
+		$this->can( false, array_keys( self::ROLES ) );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+
+		foreach ( array( 'administrator', 'editor', 'ai_site_operator' ) as $role ) {
+			$this->assertSame( 'forbidden_promote_users', $this->code( $this->create( $role ) ), $role );
+		}
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_an_editable_role_is_still_created(): void {
+		$this->can( true, array( 'editor', 'ai_site_operator' ) );
+		WP_Mock::userFunction( 'wp_generate_password' )->andReturn( 'TEST_FAKE_GENERATED_PASSWORD_000' );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 1, 'return' => 42 ) );
+		WP_Mock::userFunction( 'update_user_meta', array( 'times' => 1 ) );
+
+		$this->assertSame( 42, $this->create( 'editor' ) );
+	}
+
+	/* ------------------------------------------------------------- Wizard */
+
+	public function test_wizard_offers_only_editable_roles_and_no_admin_confirmation(): void {
+		$this->can( true, array( 'editor', 'author', 'ai_site_operator' ) );
+		$html = $this->render();
+
+		$this->assertStringContainsString( '<form', $html );
+		$this->assertStringContainsString( 'value="editor"', $html );
+		$this->assertStringContainsString( "value=\"ai_site_operator\"  selected='selected'", $html );
+		$this->assertStringNotContainsString( 'value="administrator"', $html );
+		$this->assertStringNotContainsString( 'ai_admin_confirm', $html );
+	}
+
+	public function test_wizard_keeps_the_admin_confirmation_when_administrator_is_editable(): void {
+		$this->can( true, array_keys( self::ROLES ) );
+		$html = $this->render();
+
+		$this->assertStringContainsString( 'value="administrator"', $html );
+		$this->assertStringContainsString( 'id="asc-admin-warn-row"', $html );
+	}
+
+	public function test_wizard_hides_the_form_when_no_role_may_be_given(): void {
+		$this->can( false, array_keys( self::ROLES ) );
+		$html = $this->render();
+
+		$this->assertStringNotContainsString( '<form', $html );
+		$this->assertStringNotContainsString( 'ai_site_connector_create_user', $html );
+		$this->assertStringContainsString( 'cannot give new users any of the roles', $html );
+	}
+
+	/**
+	 * A forged POST with the Administrator role and the right phrase is
+	 * still refused when Administrator is not an editable role.
+	 */
+	public function test_handler_refuses_a_forged_administrator_post(): void {
+		$this->can( true, array( 'editor', 'ai_site_operator' ) );
+		WP_Mock::userFunction( 'check_admin_referer' )->once()->andReturn( 1 );
+		WP_Mock::userFunction( 'wp_unslash' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/tools.php' );
+		WP_Mock::userFunction( 'add_query_arg' )->andReturn( 'https://example.com/wp-admin/tools.php?page=ai-site-connector' );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'wp_safe_redirect' )->andReturnUsing(
+			static function () {
+				throw new User_Roles_R24_Redirect( 'redirect' );
+			}
+		);
+		$_POST = array(
+			'ai_username'      => 'ai-takeover',
+			'ai_email'         => 'attacker@example.test',
+			'ai_role'          => 'administrator',
+			'ai_admin_confirm' => \AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE,
+		);
+		try {
+			\AI_Site_Connector_Admin_Wizard::handle_create_user();
+			$this->fail( 'handler did not redirect' );
+		} catch ( User_Roles_R24_Redirect $e ) {
+			$this->assertSame( 'redirect', $e->getMessage() );
+		}
+
+		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
+		$this->assertSame( 'forbidden_role', $kept['error'] );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+}

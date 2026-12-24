@@ -603,7 +603,7 @@ class ToolAccessModelTest extends TestCase {
 		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
 			$by[ $tool['name'] ] = $tool;
 		}
-		$names = array( 'update_content', 'edit_block', 'search_replace_content', 'batch_update_content', 'trash_content', 'update_media_metadata' );
+		$names = array( 'update_content', 'rollback_content', 'edit_block', 'search_replace_content', 'batch_update_content', 'trash_content', 'update_media_metadata' );
 		$paths = array();
 		foreach ( $names as $name ) {
 			$this->assertSame( array( \AI_Site_Connector_Permissions::TOOL_READ_CONTENT ), $by[ $name ]['dry_permissions'], $name );
@@ -643,7 +643,7 @@ class ToolAccessModelTest extends TestCase {
 
 		// read_content on, write_content off: dry runs only, as before.
 		$GLOBALS['asc_ut_options'][ $key ] = array( 'read_content' => true, 'write_content' => false );
-		foreach ( array( 'update_content', 'edit_block', 'search_replace_content', 'batch_update_content' ) as $name ) {
+		foreach ( array( 'update_content', 'rollback_content', 'edit_block', 'search_replace_content', 'batch_update_content' ) as $name ) {
 			$out = \AI_Site_Connector_REST_Controller::tool_access( $by[ $name ] );
 			$this->assertTrue( $out['allowed'], $name );
 			$this->assertTrue( $out['dry_run_only'], $name );

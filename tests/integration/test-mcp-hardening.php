@@ -173,6 +173,15 @@ asc_it(
 					asc_assert( false !== strpos( $text(), 'Content writes are off' ), 'write_content off not reported' );
 				}
 			);
+			// R24API-02: dry runs need read_content; never promise them without it.
+			asc_it_with_permissions(
+				array( 'write_content' => false, 'read_content' => false ),
+				function () use ( $text ) {
+					$off = $text();
+					asc_assert( false === strpos( $off, 'only dry-run' ), 'dry runs promised without read_content' );
+					asc_assert( false !== strpos( $off, 'dry runs included' ), 'content tools not reported unavailable' );
+				}
+			);
 		} finally {
 			update_option( 'blogname', $prev );
 		}

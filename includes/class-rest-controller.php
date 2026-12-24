@@ -1042,9 +1042,10 @@ class AI_Site_Connector_REST_Controller {
 			array(
 				'name'             => 'rollback_content',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
+				'dry_permissions'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
 				'method'           => 'POST',
 				'route'            => '/content/rollback',
-				'description'      => 'Roll a post back to a snapshot taken by update_content. Dry-run by default. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.',
+				'description'      => 'Roll a post back to a snapshot taken by update_content. Dry-run by default; dry runs need the read_content permission, real runs need write_content. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.',
 				'risk_level'       => 'high',
 				'read_only'        => false,
 				'supports_dry_run' => true,

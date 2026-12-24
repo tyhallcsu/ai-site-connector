@@ -77,3 +77,41 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'read_content and write_content off: rollback dry and real runs are refused before the snapshot check (R24SEC-02, R24API-01, R24QA-03)',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'ASC IT r24 original-title' ) );
+		try {
+			$res = asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post ) {
+					return AI_Site_Connector_Content_Update::update( $post, array( 'title' => 'ASC IT r24 ai-title' ), array( 'dry_run' => false ) );
+				}
+			);
+			asc_assert( is_array( $res ) && '' !== $res['snapshot_id'], 'update for rollback fixture' );
+			// Edited since: an ungated rollback answers reason=conflict.
+			wp_update_post( array( 'ID' => $post, 'post_title' => 'ASC IT r24 edited-title' ) );
+			asc_it_with_permissions(
+				array( 'read_content' => false, 'write_content' => false ),
+				function () use ( $post, $res ) {
+					foreach ( array( 'dry' => true, 'real' => false ) as $name => $dry_run ) {
+						$rb = AI_Site_Connector_Content_Update::rollback( $post, $res['snapshot_id'], $dry_run );
+						asc_assert( is_wp_error( $rb ) && 'rest_forbidden_tool' === $rb->get_error_code(), "rollback {$name} run answered without read_content/write_content: " . wp_json_encode( $rb ) );
+					}
+				}
+			);
+			asc_it_with_permissions(
+				array( 'read_content' => true, 'write_content' => false ),
+				function () use ( $post, $res ) {
+					$rb = AI_Site_Connector_Content_Update::rollback( $post, $res['snapshot_id'], true );
+					asc_assert( is_array( $rb ) && 'conflict' === $rb['reason'], 'rollback dry run with read_content' );
+					$rb = AI_Site_Connector_Content_Update::rollback( $post, $res['snapshot_id'], false );
+					asc_assert( is_wp_error( $rb ) && 'rest_forbidden_tool' === $rb->get_error_code(), 'rollback real run without write_content answered before the gate' );
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);

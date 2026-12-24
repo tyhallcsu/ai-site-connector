@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T16:35:52+00:00\n"
+"POT-Creation-Date: 2026-12-24T16:56:58+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -104,9 +104,6 @@ msgstr ""
 msgid "Insufficient permissions."
 msgstr ""
 
-msgid "This Application Password cannot be limited to this site, so it was not created."
-msgstr ""
-
 msgid "Application Password generated. Copy it now — it will not be shown again."
 msgstr ""
 
@@ -137,38 +134,10 @@ msgstr ""
 msgid "MCP (all tools): the MCP endpoint plus every route its tools call"
 msgstr ""
 
-msgid "Confirm MCP preset update"
-msgstr ""
-
-msgid "Update MCP preset scopes"
-msgstr ""
-
 #. translators: %d: number of Application Passwords updated.
 #, php-format
 msgid "Updated %d Application Password to the current \"MCP (all tools)\" scopes."
 msgid_plural "Updated %d Application Passwords to the current \"MCP (all tools)\" scopes."
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: 1: user login, 2: Application Password name, 3: number of routes added, 4: how many of them allow writes, 5: number of routes removed.
-#, php-format
-msgid "%1$s, \"%2$s\": routes added: %3$d (with write access: %4$d), routes removed: %5$d."
-msgstr ""
-
-#. translators: %s: comma-separated routes.
-#, php-format
-msgid "Added: %s."
-msgstr ""
-
-#. translators: %s: comma-separated routes.
-#, php-format
-msgid "Removed: %s."
-msgstr ""
-
-#. translators: 1: number of Application Passwords, 2: one line per password.
-#, php-format
-msgid "Update %1$d Application Password to the current \"MCP (all tools)\" scopes? %2$s"
-msgid_plural "Update %1$d Application Passwords to the current \"MCP (all tools)\" scopes? %2$s"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -179,18 +148,7 @@ msgid_plural "%d Application Passwords were saved with an older \"MCP (all tools
 msgstr[0] ""
 msgstr[1] ""
 
-#. translators: 1: plugin release, 2: number of routes added, 3: number of routes removed.
-#, php-format
-msgid "(saved before %1$s): routes added: %2$d, routes removed: %3$d."
-msgstr ""
-
-msgid "Adds:"
-msgstr ""
-
-msgid "(write)"
-msgstr ""
-
-msgid "Removes:"
+msgid "Update MCP preset scopes"
 msgstr ""
 
 msgid "Unknown scope preset. Reload the Credentials tab and try again."
@@ -952,7 +910,9 @@ msgstr ""
 msgid "On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options."
 msgstr ""
 
-msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone."
+#. translators: %s: the WP-CLI command, in a code element.
+#, php-format
+msgid "Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or %s if you want them gone."
 msgstr ""
 
 msgid "Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php."
@@ -1418,6 +1378,9 @@ msgstr ""
 msgid "Checking in the background — reload in a minute, or use Check for updates now"
 msgstr ""
 
+msgid "Checking in the background — reload in a minute"
+msgstr ""
+
 msgid "Not checked yet"
 msgstr ""
 
@@ -1612,6 +1575,9 @@ msgid "Create a dedicated AI user"
 msgstr ""
 
 msgid "Your account cannot create user accounts on this site. On a multisite network, ask a network administrator to create the AI user, or to let site administrators add new users in Network Settings. You can then generate an Application Password for that user on the Credentials tab."
+msgstr ""
+
+msgid "Your account cannot give new users any of the roles an AI user needs (AI Site Operator, Editor or Administrator). Ask an administrator who can change user roles to create the AI user. You can then generate an Application Password for that user on the Credentials tab."
 msgstr ""
 
 msgid "Application Passwords inherit the user's permissions. We recommend \"AI Site Operator\" for least privilege. Avoid Administrator unless absolutely required."
@@ -2254,12 +2220,6 @@ msgstr ""
 #. translators: %d: ID of the current site.
 #, php-format
 msgid "You manage this user only on this site, so its Application Passwords can only be limited to this site (blog ID %d). Leave Sites blank or enter that ID. No Application Password was created."
-msgstr ""
-
-msgid "The new Application Password could not be limited to this site, and revoking it failed. Revoke it from the Credentials tab now; it is not shown here."
-msgstr ""
-
-msgid "The new Application Password could not be limited to this site, so it was revoked. Nothing was changed; try again."
 msgstr ""
 
 msgid "Refusing to create an Application Password over plain HTTP. Enable HTTPS or define AI_SITE_CONNECTOR_ALLOW_HTTP for local dev only."
@@ -3325,6 +3285,14 @@ msgid "A user named \"%1$s\" already exists. Choose another username (for exampl
 msgstr ""
 
 msgid "Selected role is not permitted by AI Site Connector."
+msgstr ""
+
+msgid "You are not allowed to give user accounts a role on this site."
+msgstr ""
+
+#. translators: %s: role name, such as Administrator.
+#, php-format
+msgid "You are not allowed to give a user the %s role."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

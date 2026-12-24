@@ -675,6 +675,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::log( sprintf( 'plugin_detected=%s total=%s next_after_id=%s', $result['plugin_detected'], null === $result['total'] ? 'not counted' : $result['total'], null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		}
 		self::output_items( $format, $result['redirects'], array( 'id', 'source', 'target', 'status_code', 'match_type', 'enabled', 'plugin' ) );
+		self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'] ?? null, $result['next_after_id'] ?? null, false ) );
 	}
 
 	/**
@@ -954,7 +955,7 @@ class AI_Site_Connector_CLI {
 		$total   = null;
 		$omitted = 0;
 		do {
-			$result = AI_Site_Connector_Content_Inventory::query( $query );
+			$result = static::content_inventory_page( $query );
 			if ( is_wp_error( $result ) ) {
 				self::fail( $result, self::requested_format( $assoc ) );
 			}
@@ -988,6 +989,9 @@ class AI_Site_Connector_CLI {
 		}
 		if ( 'csv' === $format ) {
 			WP_CLI::line( rtrim( AI_Site_Connector_Content_Inventory::to_csv( $items, $result['seo_plugin'] ), "\r\n" ) );
+			if ( ! $all ) {
+				self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], $result['next_after_id'], true ) );
+			}
 			return;
 		}
 		$rows = array();
@@ -1077,6 +1081,8 @@ class AI_Site_Connector_CLI {
 		self::output_items( $format, $rows, array( 'attachment_id', 'filename', 'mime_type', 'width', 'height', 'file_size', 'issues' ) );
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'total=%d scanned=%d clean=%d next_offset=%s next_after_id=%s', $result['total'], $result['scanned'], $result['clean'], null === $result['next_offset'] ? 'none' : $result['next_offset'], null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
+		} else {
+			self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], $result['next_after_id'], false ) );
 		}
 	}
 
@@ -1267,6 +1273,8 @@ class AI_Site_Connector_CLI {
 		self::output_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'ok=%d broken=%d invalid=%d skipped=%d next_offset=%s next_after_id=%s', $summary['ok'], $summary['broken'], $summary['invalid'], $summary['skipped'], $all || null === $result['next_offset'] ? 'none' : $result['next_offset'], $all || null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
+		} elseif ( ! $all ) {
+			self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], $result['next_after_id'], true ) );
 		}
 	}
 
@@ -2288,8 +2296,7 @@ class AI_Site_Connector_CLI {
 				WP_CLI::log( sprintf( 'has_more=1 next_cursor=%s (pass --cursor=%s for the next page)', $result['next_cursor'], $result['next_cursor'] ) );
 			}
 		} elseif ( ! empty( $result['has_more'] ) && ! empty( $result['next_cursor'] ) ) {
-			// R23API-03: csv stays clean on stdout; the continuation goes to stderr.
-			WP_CLI::warning( sprintf( 'has_more=1 next_cursor=%s (pass --cursor=%s for the next page)', $result['next_cursor'], $result['next_cursor'] ) );
+			self::warn_csv_cut_off( $format, sprintf( 'has_more=1 next_cursor=%s (pass --cursor=%s for the next page)', $result['next_cursor'], $result['next_cursor'] ) );
 		}
 	}
 
@@ -2443,6 +2450,55 @@ class AI_Site_Connector_CLI {
 		$stream = null !== self::$error_stream ? self::$error_stream : STDERR;
 		fwrite( $stream, wp_json_encode( self::error_document( $error ) ) . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI stderr, not the filesystem.
 		WP_CLI::halt( 1 );
+	}
+
+	/**
+	 * One content-inventory page. A seam so unit tests can feed pages
+	 * without a WordPress install.
+	 *
+	 * @param array $query Query args for AI_Site_Connector_Content_Inventory::query().
+	 * @return array|WP_Error
+	 */
+	protected static function content_inventory_page( array $query ) {
+		return AI_Site_Connector_Content_Inventory::query( $query );
+	}
+
+	/**
+	 * R23API-03 / R24QA-01: when a --format=csv export is cut off, say so on
+	 * stderr (WP_CLI::warning) so stdout stays pure CSV and a redirected
+	 * export is not silently incomplete.
+	 *
+	 * @param string $format Output format.
+	 * @param string $hint   How to continue; empty when nothing is cut off.
+	 */
+	private static function warn_csv_cut_off( $format, $hint ) {
+		if ( 'csv' === $format && '' !== $hint ) {
+			WP_CLI::warning( $hint );
+		}
+	}
+
+	/**
+	 * Continuation hint for offset/after_id paged commands, or '' on the
+	 * last page.
+	 *
+	 * @param int|null $next_offset   Next --offset, or null.
+	 * @param int|null $next_after_id Next --after_id, or null.
+	 * @param bool     $can_all       Whether the command takes --all.
+	 */
+	private static function next_page_hint( $next_offset, $next_after_id, $can_all ) {
+		if ( null === $next_offset && null === $next_after_id ) {
+			return '';
+		}
+		$next = null === $next_after_id
+			? sprintf( '--offset=%d', $next_offset )
+			: sprintf( '--after_id=%d', $next_after_id );
+		return sprintf(
+			'Output cut off: more rows remain. next_offset=%s next_after_id=%s (pass %s for the next page%s)',
+			null === $next_offset ? 'none' : $next_offset,
+			null === $next_after_id ? 'none' : $next_after_id,
+			$next,
+			$can_all ? ', or --all for every page' : ''
+		);
 	}
 
 	/**

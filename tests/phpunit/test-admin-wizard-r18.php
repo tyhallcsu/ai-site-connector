@@ -61,6 +61,12 @@ class AdminWizardR18Test extends TestCase {
 			$this->transients['ai_site_connector_form_wizard_7'] = $kept;
 		}
 		WP_Mock::userFunction( 'current_user_can' )->with( 'create_users' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'promote_users' )->andReturn( true );
+		WP_Mock::userFunction( 'get_editable_roles' )->andReturnUsing(
+			static function () {
+				return wp_roles()->roles;
+			}
+		);
 		WP_Mock::userFunction(
 			'wp_roles',
 			array(

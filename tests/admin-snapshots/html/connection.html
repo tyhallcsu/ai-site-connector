@@ -85,7 +85,7 @@
 		</form>
 					<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" />				<input type="hidden" name="action" value="ai_site_connector_live_signin_check" />
-				<p>
+								<p>
 					<label for="asc-live-user">Sign in as</label>
 					<select id="asc-live-user" name="ai_user_id" required>
 						<option value="">— Select a user —</option>
@@ -332,7 +332,7 @@
 							</td>
 						</tr>
 																	<tr>
-							<td><strong>rollback_content</strong><br><span class="description">Roll a post back to a snapshot taken by update_content. Dry-run by default. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.</span></td>
+							<td><strong>rollback_content</strong><br><span class="description">Roll a post back to a snapshot taken by update_content. Dry-run by default; dry runs need the read_content permission, real runs need write_content. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.</span></td>
 							<td><code>POST</code></td>
 							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/rollback</code></td>
 							<td><code>write_content</code></td>

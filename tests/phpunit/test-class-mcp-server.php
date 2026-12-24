@@ -529,7 +529,7 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( '/export/site-manifest', \AI_Site_Connector_MCP_Server::resource_route( 'wp://site/manifest' ) );
 		$this->assertSame( '/export/media-manifest', \AI_Site_Connector_MCP_Server::resource_route( 'wp://media/manifest' ) );
 		$this->assertSame( '/export/page/42', \AI_Site_Connector_MCP_Server::resource_route( 'wp://post/42' ) );
-		foreach ( array( 'wp://post/0', 'wp://post/abc', 'wp://post/42/../1', 'wp://post/', 'wp://site', 'https://example.com/', 'WP://POST/1' ) as $uri ) {
+		foreach ( array( 'wp://post/0', "wp://post/42\n", 'wp://post/abc', 'wp://post/42/../1', 'wp://post/', 'wp://site', 'https://example.com/', 'WP://POST/1' ) as $uri ) {
 			$this->assertNull( \AI_Site_Connector_MCP_Server::resource_route( $uri ), $uri );
 		}
 	}

@@ -25,6 +25,49 @@ class AI_Site_Connector_User_Manager {
 	}
 
 	/**
+	 * Allowed roles the current caller may give a new user (R24SEC-01).
+	 *
+	 * Like core's user-new.php and the REST users controller, giving a
+	 * new user a role needs promote_users and a role from
+	 * get_editable_roles(). A custom role with manage_options and
+	 * create_users but not those could otherwise create an Administrator.
+	 * WP-CLI runs as the shell owner and keeps every allowed role.
+	 *
+	 * @return array<string, string> Role slug => label, may be empty.
+	 */
+	public static function assignable_roles() {
+		$allowed = self::allowed_roles();
+		if ( self::is_cli() ) {
+			return $allowed;
+		}
+		if ( ! current_user_can( 'promote_users' ) ) {
+			return array();
+		}
+		return array_intersect_key( $allowed, self::editable_roles() );
+	}
+
+	/**
+	 * Roles core lets the current user give (get_editable_roles()).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function editable_roles() {
+		if ( ! function_exists( 'get_editable_roles' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
+		return get_editable_roles();
+	}
+
+	/**
+	 * Whether this request runs under WP-CLI.
+	 *
+	 * @return bool
+	 */
+	private static function is_cli() {
+		return defined( 'WP_CLI' ) && WP_CLI;
+	}
+
+	/**
 	 * Whether the current caller may create user accounts (R18SEC-02).
 	 *
 	 * WP-CLI runs as the shell owner, often with no current user, so it is
@@ -96,6 +139,23 @@ class AI_Site_Connector_User_Manager {
 		$allowed = self::allowed_roles();
 		if ( ! isset( $allowed[ $role ] ) ) {
 			return new WP_Error( 'invalid_role', __( 'Selected role is not permitted by AI Site Connector.', 'ai-site-connector' ) );
+		}
+		// R24SEC-01: like core's edit_user(), giving the new user a role
+		// needs promote_users and a role from get_editable_roles().
+		if ( ! self::is_cli() ) {
+			if ( ! current_user_can( 'promote_users' ) ) {
+				return new WP_Error( 'forbidden_promote_users', __( 'You are not allowed to give user accounts a role on this site.', 'ai-site-connector' ) );
+			}
+			if ( ! isset( self::editable_roles()[ $role ] ) ) {
+				return new WP_Error(
+					'forbidden_role',
+					sprintf(
+						/* translators: %s: role name, such as Administrator. */
+						__( 'You are not allowed to give a user the %s role.', 'ai-site-connector' ),
+						$allowed[ $role ]
+					)
+				);
+			}
 		}
 
 		$password = wp_generate_password( 32, true, true );

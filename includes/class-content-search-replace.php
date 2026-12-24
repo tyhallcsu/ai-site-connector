@@ -15,7 +15,13 @@
  *  - Bounded: at most MAX_LIMIT posts per call, paged by after_id. Only
  *    post_title, post_excerpt and post_content are searched and changed:
  *    never post meta, options or serialized data.
- *  - Real writes need the write_content tool permission.
+ *  - Real writes need the write_content tool permission. Dry runs list
+ *    titles and diffs of current values, so they need read_content
+ *    (R22SEC-04).
+ *  - The plan_token ("v2.<issued_at>.<hmac>") expires an hour after the
+ *    dry run (filter ai_site_connector_search_replace_plan_ttl; 410
+ *    asc_plan_expired) and is bound to the user, Application Password and
+ *    blog that ran it (R22SEC-05, as R5SEC-09 did for batch).
  *  - Only posts the caller can edit are searched: others' posts are never
  *    listed and never affect has_more/next_after_id, so the search string
  *    cannot probe drafts or private posts the caller may not read.
@@ -41,6 +47,18 @@ class AI_Site_Connector_Content_Search_Replace {
 	const DEFAULT_LIMIT = 20;
 	const MAX_ROUNDS    = 20;
 
+	/** Version prefix of the plan_token format (issued_at + HMAC). */
+	const TOKEN_VERSION = 'v2';
+
+	/** Domain tag mixed into the HMAC so no other plugin token can collide. */
+	const TOKEN_DOMAIN = 'asc-search-replace|';
+
+	/** Default plan lifetime in seconds (filter: ai_site_connector_search_replace_plan_ttl). */
+	const TOKEN_TTL = 3600;
+
+	/** Clock skew tolerated for an issued_at in the future, in seconds. */
+	const TOKEN_SKEW = 60;
+
 	/**
 	 * Preview (default) or apply a search and replace.
 	 *
@@ -65,6 +83,13 @@ class AI_Site_Connector_Content_Search_Replace {
 			return $opts;
 		}
 		$dry_run = rest_sanitize_boolean( isset( $args['dry_run'] ) ? $args['dry_run'] : true );
+		if ( $dry_run ) {
+			// R22SEC-04: the preview lists titles, statuses and diffs.
+			$read = AI_Site_Connector_Content_Update::read_gate();
+			if ( is_wp_error( $read ) ) {
+				return $read;
+			}
+		}
 
 		list( $posts, $has_more, $next_after_id ) = self::find_editable( $opts );
 		$items = array();
@@ -100,7 +125,6 @@ class AI_Site_Connector_Content_Search_Replace {
 			);
 		}
 
-		$token  = self::token( $opts, $items );
 		$result = array(
 			'dry_run'       => $dry_run,
 			'applied'       => false,
@@ -128,7 +152,7 @@ class AI_Site_Connector_Content_Search_Replace {
 				);
 				$result['items'][] = self::item( $item, $res );
 			}
-			$result['plan_token'] = $items ? $token : '';
+			$result['plan_token'] = $items ? self::token( $opts, $items ) : '';
 			$result['reason']     = $items ? 'dry_run' : 'no_matches';
 			return $result;
 		}
@@ -137,8 +161,9 @@ class AI_Site_Connector_Content_Search_Replace {
 		if ( '' === $given ) {
 			return self::error( 'asc_plan_token_required', 'Run a dry run first and pass its plan_token with dry_run=false.', 400 );
 		}
-		if ( ! hash_equals( $token, $given ) ) {
-			return self::error( 'asc_plan_changed', 'The matching posts changed since the dry run (or the arguments differ). Run the dry run again and review it.', 409 );
+		$check = self::verify( $given, $opts, $items );
+		if ( is_wp_error( $check ) ) {
+			return $check;
 		}
 		$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT );
 		if ( is_wp_error( $gate ) ) {
@@ -371,16 +396,80 @@ class AI_Site_Connector_Content_Search_Replace {
 	}
 
 	/**
-	 * Binds a real run to the dry run: same user, arguments, posts, post
-	 * versions and searched field values.
+	 * Binds a real run to the dry run: same user, Application Password,
+	 * blog, arguments, posts, post versions and searched field values,
+	 * issued at a known time.
+	 *
+	 * Format: "v2.<issued_at>.<hmac>". The HMAC (wp_salt auth) covers the
+	 * 'asc-search-replace|' domain tag and issued_at, so neither can be altered.
+	 *
+	 * @param array    $opts      Normalised arguments.
+	 * @param array    $items     Matched items.
+	 * @param int|null $issued_at Unix time the plan was issued; default now.
+	 * @return string
 	 */
-	private static function token( array $opts, array $items ) {
+	public static function token( array $opts, array $items, $issued_at = null ) {
+		$issued_at = null === $issued_at ? time() : (int) $issued_at;
+		return self::TOKEN_VERSION . '.' . $issued_at . '.' . self::mac( $issued_at, $opts, $items );
+	}
+
+	/**
+	 * Check a plan_token against the current request and matches.
+	 *
+	 * @param string $given Token from the caller.
+	 * @param array  $opts  Normalised arguments.
+	 * @param array  $items Matched items.
+	 * @return true|WP_Error
+	 */
+	private static function verify( $given, array $opts, array $items ) {
+		$changed = self::error( 'asc_plan_changed', 'The matching posts, the arguments or the credential changed since the dry run. Run the dry run again and review it.', 409 );
+		// Pre-v2 tokens (a bare HMAC) carry no issue time: refuse them like a changed plan.
+		if ( ! preg_match( '/^' . self::TOKEN_VERSION . '\.([0-9]{1,12})\.([0-9a-f]{64})$/D', $given, $m ) ) {
+			return $changed;
+		}
+		$issued_at = (int) $m[1];
+		if ( ! hash_equals( self::mac( $issued_at, $opts, $items ), $m[2] ) ) {
+			return $changed;
+		}
+		/**
+		 * Filters how long a search-replace plan_token stays valid, in seconds.
+		 *
+		 * @param int $ttl Default 3600 (one hour). Values below 1 use the default.
+		 */
+		$ttl = (int) apply_filters( 'ai_site_connector_search_replace_plan_ttl', self::TOKEN_TTL );
+		$ttl = $ttl > 0 ? $ttl : self::TOKEN_TTL;
+		$now = time();
+		if ( $issued_at > $now + self::TOKEN_SKEW || $now - $issued_at > $ttl ) {
+			return self::error( 'asc_plan_expired', 'The plan_token has expired. Run the dry run again and review it.', 410 );
+		}
+		return true;
+	}
+
+	/**
+	 * HMAC over the domain tag, issue time, caller, credential, site and plan.
+	 *
+	 * @param int   $issued_at Unix time the plan was issued.
+	 * @param array $opts      Normalised arguments.
+	 * @param array $items     Matched items.
+	 * @return string
+	 */
+	private static function mac( $issued_at, array $opts, array $items ) {
 		$posts = array();
 		foreach ( $items as $item ) {
 			$posts[] = array( $item['post_id'], $item['modified_gmt'], $item['source_hash'] );
 		}
-		$data = wp_json_encode( array( get_current_user_id(), $opts, $posts ) );
-		return hash_hmac( 'sha256', (string) $data, wp_salt( 'nonce' ) );
+		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? AI_Site_Connector_App_Password_Resolver::current_uuid() : null;
+		$data = wp_json_encode(
+			array(
+				(int) $issued_at,
+				get_current_user_id(),
+				null === $uuid ? '' : (string) $uuid,
+				(int) get_current_blog_id(),
+				$opts,
+				$posts,
+			)
+		);
+		return hash_hmac( 'sha256', self::TOKEN_DOMAIN . (string) $data, wp_salt( 'auth' ) );
 	}
 
 	private static function error( $code, $message, $status ) {

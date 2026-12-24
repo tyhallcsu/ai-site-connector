@@ -119,6 +119,15 @@ class AI_Site_Connector_Content_Update {
 		if ( empty( $changes ) ) {
 			return self::error( 'asc_no_changes', 'No changes given.', 400 );
 		}
+		// R22SEC-04: a dry run echoes the current values (diff before sides,
+		// text_diff, no_op), so it needs the read_content switch. Real runs
+		// are gated by write_content in write_gate().
+		if ( $dry_run ) {
+			$read = self::read_gate();
+			if ( is_wp_error( $read ) ) {
+				return $read;
+			}
+		}
 		if ( '' !== (string) $args['expected_modified_gmt'] && (string) $args['expected_modified_gmt'] !== (string) $post->post_modified_gmt ) {
 			return self::error( 'asc_conflict', 'The post was modified since expected_modified_gmt.', 409, array( 'current_modified_gmt' => $post->post_modified_gmt ) );
 		}
@@ -222,6 +231,17 @@ class AI_Site_Connector_Content_Update {
 		}
 		self::audit( 'content_updated', $post->ID, sprintf( 'Content updated (%s); snapshot %s.', implode( ',', array_keys( $plan ) ), $snapshot_id ) );
 		return $response;
+	}
+
+	/**
+	 * The read_content tool permission a dry run needs before it returns
+	 * current post values (R22SEC-04). Shared by the block edit and
+	 * search-replace previews, which also echo current values.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function read_gate() {
+		return AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 	}
 
 	/**

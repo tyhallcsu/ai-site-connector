@@ -90,8 +90,9 @@ class ReviewBatchTextDiffTest extends TestCase {
 		// Stop at the write gate: we only need to get past the token check.
 		\Patchwork\redefine(
 			'AI_Site_Connector_Permissions::require_permission',
-			static function () {
-				return new \WP_Error( 'reached_write_gate', 'token accepted', array( 'status' => 403 ) );
+			static function ( $tool ) {
+				// Dry runs need read_content (R22SEC-04); stop at write_content.
+				return 'read_content' === $tool ? true : new \WP_Error( 'reached_write_gate', 'token accepted', array( 'status' => 403 ) );
 			}
 		);
 

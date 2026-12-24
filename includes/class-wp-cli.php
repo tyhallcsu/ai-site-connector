@@ -2287,6 +2287,9 @@ class AI_Site_Connector_CLI {
 			if ( ! empty( $result['has_more'] ) && ! empty( $result['next_cursor'] ) ) {
 				WP_CLI::log( sprintf( 'has_more=1 next_cursor=%s (pass --cursor=%s for the next page)', $result['next_cursor'], $result['next_cursor'] ) );
 			}
+		} elseif ( ! empty( $result['has_more'] ) && ! empty( $result['next_cursor'] ) ) {
+			// R23API-03: csv stays clean on stdout; the continuation goes to stderr.
+			WP_CLI::warning( sprintf( 'has_more=1 next_cursor=%s (pass --cursor=%s for the next page)', $result['next_cursor'], $result['next_cursor'] ) );
 		}
 	}
 

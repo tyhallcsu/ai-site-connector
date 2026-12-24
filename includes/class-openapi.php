@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 7;
+	const SPEC_REVISION   = 8; // 8: R23API-01 array query params explode=false.
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -770,9 +770,11 @@ class AI_Site_Connector_OpenAPI {
 				$param['schema'] = $schema;
 			}
 			if ( isset( $schema['type'] ) && 'array' === $schema['type'] ) {
-				// WordPress accepts ?a[]=1&a[]=2 and ?a=1,2; repeated keys are the closest standard form.
+				// R23API-01: comma-separated (?a=1,2), which WordPress's array
+				// sanitizer splits. explode=true (?a=1&a=2) would lose all but
+				// the last value: PHP's query parser keeps only the last repeat.
 				$param['style']   = 'form';
-				$param['explode'] = true;
+				$param['explode'] = false;
 			}
 			if ( '' !== $description ) {
 				$param['description'] = $description;

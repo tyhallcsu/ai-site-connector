@@ -84,6 +84,23 @@ class OpenApiTest extends TestCase {
 		$this->assertNull( \AI_Site_Connector_OpenAPI::cached_spec( $server, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( true ) ) ) );
 	}
 
+	/** R23API-01: documents cached before explode=false (revision 7) are rebuilt. */
+	public function test_cached_spec_from_revision_7_is_rejected_r23api01(): void {
+		$this->assertGreaterThanOrEqual( 8, \AI_Site_Connector_OpenAPI::SPEC_REVISION );
+		$server = 'https://example.com/wp-json/ai-site-connector/v1';
+		$print  = \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) );
+		WP_Mock::userFunction( 'get_transient' )->with( \AI_Site_Connector_OpenAPI::CACHE_TRANSIENT )->andReturn(
+			array(
+				'version'     => AI_SITE_CONNECTOR_VERSION,
+				'revision'    => 7,
+				'server'      => $server,
+				'fingerprint' => $print,
+				'spec'        => array( 'openapi' => '3.0.3' ),
+			)
+		);
+		$this->assertNull( \AI_Site_Connector_OpenAPI::cached_spec( $server, $print ) );
+	}
+
 	public function test_cache_written_before_the_fingerprint_is_rebuilt(): void {
 		$server = 'https://example.com/wp-json/ai-site-connector/v1';
 		WP_Mock::userFunction( 'get_transient' )->andReturn(
@@ -214,6 +231,31 @@ class OpenApiTest extends TestCase {
 		$this->assertEquals( $list, $props['l'] );
 		$this->assertEquals( $number, $props['n'] );
 	}
+	/**
+	 * R23API-01: PHP keeps only the last of repeated query keys, so array
+	 * query params must be declared comma-separated (explode=false).
+	 */
+	public function test_array_query_params_are_comma_separated_r23api01(): void {
+		$op    = $this->operations(
+			'/export/recent-changes',
+			'GET',
+			array(
+				'post_types' => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'string' ),
+				),
+				'since'      => array( 'type' => 'string' ),
+			)
+		)['get'];
+		$by    = array_column( $op['parameters'], null, 'name' );
+		$types = $by['post_types'];
+		$this->assertSame( 'query', $types['in'] );
+		$this->assertSame( 'form', $types['style'] );
+		$this->assertFalse( $types['explode'], 'explode=true would send ?post_types=a&post_types=b, which PHP collapses to b' );
+		$this->assertArrayNotHasKey( 'explode', $by['since'] );
+		$this->assertArrayNotHasKey( 'style', $by['since'] );
+	}
+
 	public function test_conflict_size_and_idempotency_errors_are_documented_r19api02(): void {
 		$update = $this->operations( '/content/update', 'POST' )['post']['responses'];
 		$this->assertSame( '#/components/responses/Conflict', $update['409']['$ref'] );

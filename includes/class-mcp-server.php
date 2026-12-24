@@ -2878,8 +2878,11 @@ class AI_Site_Connector_MCP_Server {
 			$query['search'] = (string) $args['search'];
 		}
 		if ( isset( $args['offset'] ) ) {
-			// Core ignores page when offset is set.
+			// R23API-02: offset wins over page (Paging::normalize()). Core's
+			// WP_Query falls back to paged when offset is 0, and the posts
+			// controller rejects a page past the last one, so send page=1.
 			$query['offset'] = max( 0, (int) $args['offset'] );
+			$query['page']   = 1;
 		}
 		foreach ( array( 'categories', 'tags' ) as $key ) {
 			if ( ! empty( $args[ $key ] ) && is_array( $args[ $key ] ) ) {

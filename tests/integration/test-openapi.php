@@ -221,3 +221,38 @@ asc_it(
 		asc_assert( false !== strpos( $tools['properties']['last_successful_request']['description'], 'administrators' ), 'admin-only not documented' );
 	}
 );
+
+asc_it(
+	'openapi: array query params are comma-separated (explode=false) and the routes accept that form (R23API-01)',
+	function () {
+		$doc = AI_Site_Connector_OpenAPI::generate();
+		foreach ( array( '/export/recent-changes' => 'post_types', '/diagnostics/page-builder' => 'post_ids' ) as $path => $name ) {
+			$params = isset( $doc['paths'][ $path ]['get']['parameters'] ) ? $doc['paths'][ $path ]['get']['parameters'] : array();
+			$param  = wp_list_filter( $params, array( 'name' => $name ) );
+			asc_assert( ! empty( $param ), "{$path}: {$name} parameter missing" );
+			$param = reset( $param );
+			asc_assert_same( 'form', $param['style'], "{$path}: {$name} style" );
+			asc_assert_same( false, $param['explode'], "{$path}: {$name} explode" );
+		}
+
+		$admin = asc_it_user( 'administrator' );
+		$post  = asc_it_post( array( 'post_title' => 'ASC IT R23API-01 post' ) );
+		$page  = asc_it_post( array( 'post_type' => 'page', 'post_title' => 'ASC IT R23API-01 page' ) );
+		try {
+			$res = asc_it_as_user(
+				$admin,
+				function () {
+					return asc_it_rest( 'GET', '/export/recent-changes', array( 'post_types' => 'post,page', 'limit' => 500 ) );
+				}
+			);
+			asc_assert_same( 200, $res->get_status(), 'status' );
+			$ids = array_column( $res->get_data()['items'], 'id' );
+			asc_assert( in_array( $post, $ids, true ), 'post missing from a comma-separated post_types list' );
+			asc_assert( in_array( $page, $ids, true ), 'page missing from a comma-separated post_types list' );
+		} finally {
+			wp_delete_post( $post, true );
+			wp_delete_post( $page, true );
+			asc_it_delete_user( $admin );
+		}
+	}
+);

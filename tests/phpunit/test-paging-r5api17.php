@@ -270,6 +270,21 @@ class PagingR5API17Test extends TestCase {
 		$this->assertSame( 30, \AI_Site_Connector_MCP_Server::list_query( array( 'limit' => 25, 'per_page' => 30 ) )['per_page'], 'per_page wins' );
 	}
 
+	/**
+	 * R23API-02: offset wins over page. Core uses paged whenever offset is
+	 * empty (so offset=0 with page=3 returned page 3) and refuses a page
+	 * past the last one with 400 even when the offset is valid.
+	 */
+	public function test_list_query_offset_wins_over_page_r23api02(): void {
+		$zero = \AI_Site_Connector_MCP_Server::list_query( array( 'offset' => 0, 'page' => 3 ) );
+		$this->assertSame( 0, $zero['offset'] );
+		$this->assertSame( 1, $zero['page'], 'offset=0 must not let core page to 3' );
+		$far = \AI_Site_Connector_MCP_Server::list_query( array( 'offset' => 5, 'page' => 99 ) );
+		$this->assertSame( 5, $far['offset'] );
+		$this->assertSame( 1, $far['page'], 'a page past the last one would make core refuse a valid offset' );
+		$this->assertSame( 3, \AI_Site_Connector_MCP_Server::list_query( array( 'page' => 3 ) )['page'], 'page alone still pages' );
+	}
+
 	public function test_read_tools_page_by_offset_too(): void {
 		$page = \AI_Site_Connector_MCP_Read_Tools::paged( array( array( 'id' => 1 ), array( 'id' => 2 ) ), 10, 2, 1, 5 );
 		$this->assertSame(

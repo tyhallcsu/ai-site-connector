@@ -249,6 +249,21 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( 'has_more=1 next_cursor=TEST_FAKE_CURSOR (pass --cursor=TEST_FAKE_CURSOR for the next page)', Cli_Double::$logs[1] );
 	}
 
+	public function test_recent_changes_csv_warns_how_to_continue_r23api03(): void {
+		Service_Calls::$returns['Export::recent_changes'] = array( array_merge( self::changes(), array( 'has_more' => true, 'next_cursor' => 'TEST_FAKE_CURSOR' ) ) );
+		self::run_cli( 'recent_changes', array(), array( 'format' => 'csv' ) );
+		$this->assertNotEmpty( Cli_Double::$lines, 'csv rows printed' );
+		$this->assertStringNotContainsString( 'next_cursor', implode( "\n", Cli_Double::$lines ), 'stdout stays pure csv' );
+		$this->assertSame( array(), Cli_Double::$logs );
+		$this->assertSame( array( 'has_more=1 next_cursor=TEST_FAKE_CURSOR (pass --cursor=TEST_FAKE_CURSOR for the next page)' ), Cli_Double::$warnings );
+	}
+
+	public function test_recent_changes_csv_last_page_warns_nothing_r23api03(): void {
+		Service_Calls::$returns['Export::recent_changes'] = array( array_merge( self::changes(), array( 'has_more' => false, 'next_cursor' => null ) ) );
+		self::run_cli( 'recent_changes', array(), array( 'format' => 'csv' ) );
+		$this->assertSame( array(), Cli_Double::$warnings );
+	}
+
 	public function test_recent_changes_last_page_prints_no_cursor_footer(): void {
 		Service_Calls::$returns['Export::recent_changes'] = array( array_merge( self::changes(), array( 'has_more' => false, 'next_cursor' => null ) ) );
 		self::run_cli( 'recent_changes' );

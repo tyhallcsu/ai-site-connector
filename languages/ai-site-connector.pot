@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T09:55:47+00:00\n"
+"POT-Creation-Date: 2026-12-24T11:06:57+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1091,7 +1091,7 @@ msgstr ""
 msgid "Site capability report"
 msgstr ""
 
-msgid "Same payload returned by GET /diagnostics/site-report. No secrets are included — safe to paste into a support thread."
+msgid "Same payload returned by GET /diagnostics/site-report. No passwords or API keys are included, but it does contain the site admin email, your username and roles, and server file paths. Review or remove those before pasting it into a public support thread."
 msgstr ""
 
 msgid "Download diagnostic report (JSON)"
@@ -2490,6 +2490,14 @@ msgstr ""
 #. translators: %s: WP error message.
 #, php-format
 msgid "Could not reach REST API: %s"
+msgstr ""
+
+msgid "an unknown location"
+msgstr ""
+
+#. translators: %s: host name the REST API redirects to.
+#, php-format
+msgid "The REST API redirects to %s. The sign-in check does not follow redirects, so the Application Password is never sent to another URL. Make the site URL (Settings → General) match the address the site is served from, or remove the redirect for /wp-json/."
 msgstr ""
 
 msgid "REST API accepts the Application Password."

@@ -214,9 +214,11 @@ if ( ! class_exists( 'WP_Application_Passwords' ) ) {
 			}
 			return self::$mint;
 		}
+		/** @var mixed What delete_application_password() returns; a test may set a WP_Error. */
+		public static $delete_result = true;
 		public static function delete_application_password( $user_id, $uuid ) {
 			self::$deleted_with = array( $user_id, $uuid );
-			return true;
+			return self::$delete_result;
 		}
 		public static function get_user_application_passwords( $user_id ) {
 			return self::$items;

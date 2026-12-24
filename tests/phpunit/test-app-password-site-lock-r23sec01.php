@@ -61,8 +61,9 @@ class AppPasswordSiteLockR23sec01Test extends TestCase {
 	protected function tearDown(): void {
 		$_POST = $this->post_backup;
 		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'], $GLOBALS['asc_ut_user_meta_fail'] );
-		\WP_Application_Passwords::$items = array();
-		\WP_Application_Passwords::$mint  = null;
+		\WP_Application_Passwords::$items         = array();
+		\WP_Application_Passwords::$mint          = null;
+		\WP_Application_Passwords::$delete_result = true;
 		$this->set_meta_state( 'site_guard_active', null );
 		WP_Mock::tearDown();
 	}
@@ -221,6 +222,23 @@ class AppPasswordSiteLockR23sec01Test extends TestCase {
 			\AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( self::OPERATOR, self::UUID, array() ) instanceof \WP_Error,
 			'an empty lock never counts as saved'
 		);
+	}
+
+	public function test_failed_revoke_is_reported_and_keeps_the_saved_extras(): void {
+		$this->as_site_admin();
+		$this->stub_rotate_plumbing();
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::OPERATOR, self::NEW_UUID, array( 'ip_allowlist' => array( '192.0.2.0/24' ) ) );
+		\WP_Application_Passwords::$delete_result = new \WP_Error( 'db_error', 'TEST_FAKE_DB_ERROR' );
+
+		$res = \AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( self::OPERATOR, self::NEW_UUID, array( self::BLOG ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'site_lock_failed', $res->get_error_code() );
+		$this->assertStringContainsString( 'revoking it failed', $res->get_error_message() );
+		$this->assertSame( array( '192.0.2.0/24' ), \AI_Site_Connector_App_Password_Meta::get_ip_allowlist( self::OPERATOR, self::NEW_UUID ), 'extras that did save are kept' );
+		$last = end( \AI_Site_Connector_Audit_Log::$recorded );
+		$this->assertSame( 'application_password_site_lock_failed', $last[0] );
+		$this->assertStringContainsString( 'revoking it failed too', $last[1]['message'] );
 	}
 
 	public function test_generate_revokes_the_new_password_when_the_lock_does_not_save(): void {

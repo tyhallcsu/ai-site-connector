@@ -136,7 +136,19 @@ class AI_Site_Connector_Application_Passwords {
 		if ( $saved === $want && ! empty( $want ) ) {
 			return true;
 		}
-		WP_Application_Passwords::delete_application_password( $user_id, $uuid );
+		$revoked = WP_Application_Passwords::delete_application_password( $user_id, $uuid );
+		if ( true !== $revoked ) {
+			// Keep whatever extras did save: they still restrict the password.
+			AI_Site_Connector_Audit_Log::record(
+				'application_password_site_lock_failed',
+				array(
+					'target_user_id' => $user_id,
+					'status'         => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+					'message'        => sprintf( 'Application Password %s (user id %d) could not be limited to this site, and revoking it failed too. Revoke it by hand.', $uuid, $user_id ),
+				)
+			);
+			return self::error( 'site_lock_failed', __( 'The new Application Password could not be limited to this site, and revoking it failed. Revoke it from the Credentials tab now; it is not shown here.', 'ai-site-connector' ) );
+		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			AI_Site_Connector_App_Password_Meta::delete_extras( $user_id, $uuid );
 		}

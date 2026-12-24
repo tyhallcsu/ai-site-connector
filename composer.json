@@ -28,7 +28,7 @@
     },
     "scripts": {
         "lint": [
-            "find . -name '*.php' -not -path './vendor/*' -not -path './.git/*' -not -path './build/*' -not -path './dist/*' -print0 | xargs -0 -n1 -P4 php -l"
+            "find . -name '*.php' -not -path './vendor/*' -not -path './.git/*' -not -path './build/*' -not -path './dist/*' -not -path './.tmp/*' -print0 | xargs -0 -n1 -P4 php -l"
         ],
         "phpcs": [
             "phpcs --standard=phpcs.xml.dist"

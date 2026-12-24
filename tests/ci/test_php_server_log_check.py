@@ -126,7 +126,7 @@ class PhpServerLogCheckTest(unittest.TestCase):
 
     def test_runtime_smoke_runs_the_check_and_logs_errors(self):
         smoke = SMOKE.read_text()
-        self.assertIn('tests/php-server-log-check.sh" /tmp/asc-runtime-server.log', smoke)
+        self.assertIn('tests/php-server-log-check.sh" "$SMOKE_TMP/asc-runtime-server.log"', smoke)
         self.assertIn("php -d log_errors=1 -d error_log= -S", smoke)
         check_at = smoke.index("php-server-log-check.sh")
         self.assertLess(check_at, smoke.index('echo "WordPress runtime smoke test passed."'))

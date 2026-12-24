@@ -141,27 +141,39 @@ class AdminAsc24AdminTest extends TestCase {
 		);
 	}
 
-	private static function user( int $id, string $login, string $email = '', string $name = '' ): object {
-		return (object) array(
-			'ID'           => $id,
-			'user_login'   => $login,
-			'user_email'   => '' !== $email ? $email : $login . '@example.test',
-			'display_name' => '' !== $name ? $name : $login,
+	/**
+	 * Run search_hit_id() with get_users() returning $ids; return the
+	 * result and the query args it used.
+	 *
+	 * @param string $search Search term.
+	 * @param array  $ids    IDs the database matched.
+	 */
+	private static function search_hit( string $search, array $ids ): array {
+		$asked = array();
+		WP_Mock::userFunction( 'get_users' )->andReturnUsing(
+			static function ( $args ) use ( $ids, &$asked ) {
+				$asked[] = $args;
+				return $ids;
+			}
 		);
+		return array( \AI_Site_Connector_Admin_Connection::search_hit_id( $search ), $asked );
 	}
 
-	public function test_search_hit_is_the_one_listed_user_matching_the_term(): void {
-		$users = array(
-			self::user( 1, 'admin' ),
-			self::user( 7, 'ai-agent' ),
-			self::user( 42, 'jdoe', 'jane@example.test', 'Jane Writer' ),
-		);
-		$this->assertSame( 42, \AI_Site_Connector_Admin_Connection::search_hit_id( $users, 'JANE' ) );
-		$this->assertSame( 42, \AI_Site_Connector_Admin_Connection::search_hit_id( $users, ' writer ' ) );
-		// Several matches, none, or no search: nothing is preselected.
-		$this->assertSame( 0, \AI_Site_Connector_Admin_Connection::search_hit_id( $users, 'example' ) );
-		$this->assertSame( 0, \AI_Site_Connector_Admin_Connection::search_hit_id( $users, 'nobody' ) );
-		$this->assertSame( 0, \AI_Site_Connector_Admin_Connection::search_hit_id( $users, '' ) );
+	public function test_search_hit_is_the_only_user_the_database_matched(): void {
+		list( $hit, $asked ) = self::search_hit( ' jane ', array( '42' ) );
+		$this->assertSame( 42, $hit );
+		$this->assertSame( '*jane*', $asked[0]['search'] );
+		$this->assertSame( array( 'user_login', 'user_email', 'display_name' ), $asked[0]['search_columns'] );
+		$this->assertSame( 2, $asked[0]['number'] );
+	}
+
+	public function test_no_search_hit_for_several_matches_none_or_no_search(): void {
+		// The database decides what matches (accent- and case-insensitive
+		// collations), so two matches stay ambiguous.
+		$this->assertSame( 0, self::search_hit( 'elodie', array( 3, 4 ) )[0] );
+		$this->assertSame( 0, self::search_hit( 'nobody', array() )[0] );
+		list( $hit, $asked ) = self::search_hit( '  ', array( 5 ) );
+		$this->assertSame( array( 0, array() ), array( $hit, $asked ) );
 	}
 
 	public function test_live_check_form_preselects_and_posts_the_search(): void {

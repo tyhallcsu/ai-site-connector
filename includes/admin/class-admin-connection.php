@@ -119,29 +119,27 @@ class AI_Site_Connector_Admin_Connection {
 
 	/**
 	 * The user a "Find another user" search found, to preselect in the live
-	 * sign-in check (R24UX-02): the one listed user whose login, email or
-	 * display name contains the search term. None when the term matches no
-	 * listed user or several.
+	 * sign-in check (R24UX-02): the search's only match, asked of the
+	 * database with the picker's own search so collation rules agree. None
+	 * when the term matches no user or several.
 	 *
-	 * @param object[] $users  Listed users (ID, user_login, user_email, display_name).
-	 * @param string   $search Search term.
+	 * @param string $search Search term.
 	 * @return int User ID, or 0.
 	 */
-	public static function search_hit_id( array $users, $search ) {
-		$search = strtolower( trim( (string) $search ) );
+	public static function search_hit_id( $search ) {
+		$search = trim( (string) $search );
 		if ( '' === $search ) {
 			return 0;
 		}
-		$hits = array();
-		foreach ( $users as $u ) {
-			foreach ( array( 'user_login', 'user_email', 'display_name' ) as $field ) {
-				if ( isset( $u->$field ) && false !== strpos( strtolower( (string) $u->$field ), $search ) ) {
-					$hits[] = (int) $u->ID;
-					break;
-				}
-			}
-		}
-		return 1 === count( $hits ) ? $hits[0] : 0;
+		$ids = (array) get_users(
+			array(
+				'search'         => '*' . $search . '*',
+				'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
+				'fields'         => 'ID',
+				'number'         => 2,
+			)
+		);
+		return 1 === count( $ids ) ? (int) reset( $ids ) : 0;
 	}
 
 	/** Markup allowed in a formatted timestamp: <time datetime>. */
@@ -353,7 +351,7 @@ class AI_Site_Connector_Admin_Connection {
 			// phpcs:enable WordPress.Security.NonceVerification.Recommended
 			$live_users = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( $live_pick, get_current_user_id() ) ), $live_search );
 			if ( ! $live_pick ) {
-				$live_pick = self::search_hit_id( $live_users, $live_search );
+				$live_pick = self::search_hit_id( $live_search );
 			}
 			AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', $live_search );
 			?>

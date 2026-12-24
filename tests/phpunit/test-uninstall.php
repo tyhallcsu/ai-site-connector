@@ -392,6 +392,26 @@ class AI_Site_Connector_Uninstall_Test extends TestCase {
 		);
 	}
 
+	/** R22QA-03: recent-changes hidden-row cursor tokens go with the other per-site transients. */
+	public function test_wipe_removes_recent_changes_cursor_tokens(): void {
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
+		$this->options[1] = array( 'ai_site_connector_wipe_on_uninstall' => true );
+		$rows = array( '_transient_ai_site_connector_recent_cursor_' . str_repeat( 'a', 32 ), '_transient_timeout_ai_site_connector_recent_cursor_' . str_repeat( 'a', 32 ) );
+		$GLOBALS['wpdb']->option_rows['wp_1_options'] = $rows;
+		$this->run_uninstall();
+		$deletes = $this->flash_deletes();
+		$this->assertCount( 1, $deletes );
+		foreach ( array( '\\_transient\\_ai\\_site\\_connector\\_recent\\_cursor\\_%', '\\_transient\\_timeout\\_ai\\_site\\_connector\\_recent\\_cursor\\_%' ) as $pattern ) {
+			$this->assertStringContainsString( $pattern, $deletes[0] );
+		}
+		$this->assertSame(
+			array_map( function ( $row ) {
+				return array( $row, 'options' );
+			}, $rows ),
+			$this->user_cache_cleared
+		);
+	}
+
 	/** R5SEC-20: the cache purge cooldown and the updater health token are removed. */
 	public function test_wipe_removes_purge_cooldown_and_health_token(): void {
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );

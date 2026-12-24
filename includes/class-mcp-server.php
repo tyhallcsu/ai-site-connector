@@ -881,10 +881,17 @@ class AI_Site_Connector_MCP_Server {
 		$lines[] = 'Use tools/list to discover operations; a tool this credential cannot use is marked UNAVAILABLE (or DRY RUNS ONLY) in its description and _meta.';
 		$lines[] = 'Read-only site context (site manifest, media manifest, wp://post/{id}) is also available through resources/list and resources/templates/list.';
 		if ( class_exists( 'AI_Site_Connector_Permissions' ) && function_exists( 'rest_get_server' ) ) {
+			// R24API-02: dry runs need read_content (R22SEC-04), so only
+			// promise them when that switch is on.
+			$can_dry = AI_Site_Connector_Permissions::can( AI_Site_Connector_Permissions::TOOL_READ_CONTENT );
 			if ( AI_Site_Connector_Permissions::is_read_only() ) {
-				$lines[] = 'READ-ONLY MODE is on for this site: every write tool is refused and content updates only dry-run. Do not retry writes; an administrator must turn read-only mode off.';
+				$lines[] = $can_dry
+					? 'READ-ONLY MODE is on for this site: every write tool is refused and content updates only dry-run. Do not retry writes; an administrator must turn read-only mode off.'
+					: 'READ-ONLY MODE is on for this site: every write tool is refused, and content tools are unavailable because read_content is off too (dry runs need it). Do not retry; an administrator must change these settings.';
 			} elseif ( ! AI_Site_Connector_Permissions::can( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ) ) {
-				$lines[] = 'Content writes are off for this credential (write_content permission): wp_update_content and wp_rollback_content only dry-run, and wp_create_post and wp_update_post are refused.';
+				$lines[] = $can_dry
+					? 'Content writes are off for this credential (write_content permission): wp_update_content and wp_rollback_content only dry-run, and wp_create_post and wp_update_post are refused.'
+					: 'Content writes are off for this credential (write_content permission) and read_content is off too: wp_update_content, wp_rollback_content, wp_create_post and wp_update_post are unavailable, dry runs included.';
 			}
 		}
 		$lines[] = 'Safe edit flow: read with wp_get_post (content.raw keeps block markup); preview with wp_update_content, whose dry_run defaults to true and returns a diff; apply by repeating the same call with dry_run=false, which returns a snapshot_id; undo with wp_rollback_content. Prefer wp_update_content to the legacy wp_update_post. Look up term ids with wp_list_terms rather than guessing.';
@@ -1571,7 +1578,7 @@ class AI_Site_Connector_MCP_Server {
 				'title'       => 'Post or page export',
 				'description' => 'One post or page you can edit: raw content, excerpt, status, slug, permalink, dates, featured image and public meta keys. Find the id with wp_resolve_url or wp_list_posts. Needs the export_manifest permission.',
 				'catalog'     => 'export_page_content',
-				'pattern'     => '#^wp://post/([1-9][0-9]{0,17})$#',
+				'pattern'     => '#^wp://post/([1-9][0-9]{0,17})\z#',
 			),
 		);
 	}
@@ -1791,7 +1798,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'message' => sprintf(
 					'MCP resource %s read.',
-					$uri
+					substr( sanitize_text_field( $uri ), 0, 200 )
 				),
 			)
 		);
@@ -1872,7 +1879,7 @@ class AI_Site_Connector_MCP_Server {
 					'code'         => $code,
 					'http'         => $status,
 					'reason'       => isset( $payload['reason'] ) ? (string) $payload['reason'] : '',
-					'requested_id' => 1 === preg_match( '#^wp://post/([1-9][0-9]{0,17})$#', $uri, $m ) ? (int) $m[1] : 0,
+					'requested_id' => 1 === preg_match( '#^wp://post/([1-9][0-9]{0,17})\z#', $uri, $m ) ? (int) $m[1] : 0,
 				),
 			)
 		);

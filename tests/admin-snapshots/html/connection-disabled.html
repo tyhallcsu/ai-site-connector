@@ -337,7 +337,7 @@
 							</td>
 						</tr>
 																	<tr>
-							<td><strong>rollback_content</strong><br><span class="description">Roll a post back to a snapshot taken by update_content. Dry-run by default. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.</span></td>
+							<td><strong>rollback_content</strong><br><span class="description">Roll a post back to a snapshot taken by update_content. Dry-run by default; dry runs need the read_content permission, real runs need write_content. Refuses (reason=conflict) if any field it would restore was changed after the update, so later edits are never overwritten; only the fields the update touched are restored.</span></td>
 							<td><code>POST</code></td>
 							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/content/rollback</code></td>
 							<td><code>write_content</code></td>

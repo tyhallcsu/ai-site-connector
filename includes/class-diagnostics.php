@@ -1213,9 +1213,12 @@ class AI_Site_Connector_Diagnostics {
 		$response = wp_remote_get(
 			rest_url( 'wp/v2/users/me' ),
 			array(
-				'timeout'   => 10,
-				'sslverify' => $sslverify,
-				'headers'   => array(
+				'timeout'     => 10,
+				'sslverify'   => $sslverify,
+				// Never follow redirects: WP_Http would resend the Authorization
+				// header (a real Application Password) to the Location host.
+				'redirection' => 0,
+				'headers'     => array(
 					'Authorization' => 'Basic ' . base64_encode( $username . ':' . $password ),
 				),
 			)
@@ -1233,6 +1236,20 @@ class AI_Site_Connector_Diagnostics {
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code >= 300 && $code < 400 ) {
+			$location = (string) wp_remote_retrieve_header( $response, 'location' );
+			$host     = '' !== $location ? wp_parse_url( $location, PHP_URL_HOST ) : null;
+			$host     = is_string( $host ) && '' !== $host ? $host : __( 'an unknown location', 'ai-site-connector' );
+			return array(
+				'status' => 'fail',
+				'code'   => $code,
+				'hint'   => sprintf(
+					/* translators: %s: host name the REST API redirects to. */
+					__( 'The REST API redirects to %s. The sign-in check does not follow redirects, so the Application Password is never sent to another URL. Make the site URL (Settings → General) match the address the site is served from, or remove the redirect for /wp-json/.', 'ai-site-connector' ),
+					$host
+				),
+			);
+		}
 		if ( 200 === $code ) {
 			return array(
 				'status' => 'pass',

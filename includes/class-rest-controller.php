@@ -1631,10 +1631,14 @@ class AI_Site_Connector_REST_Controller {
 			return array_merge( $result, array( 'allowed' => false, 'reason' => $perm . ':' . $reason, 'dry_run_only' => false ) );
 		}
 		// R23QA-01: dry runs that echo current values check these too
-		// (R22SEC-04). Off: a dry-run-only tool, or one whose every call
-		// runs a dry run, cannot be used at all; otherwise real runs still work.
+		// (R22SEC-04). Off: a tool whose main permission is off (so only dry
+		// runs were left), or whose every call runs a dry run, cannot be used
+		// at all; otherwise real runs still work. An extra permission alone
+		// (trash_content's destructive_operations) does not refuse it: a
+		// restore needs only write_content.
 		$dry_perms = isset( $tool['dry_permissions'] ) ? array_filter( (array) $tool['dry_permissions'] ) : array();
-		if ( $dry_perms && ( $result['dry_run_only'] || ! empty( $tool['dry_run_always'] ) ) ) {
+		$main_off  = ! empty( $tool['permission'] ) && ! AI_Site_Connector_Permissions::can( (string) $tool['permission'] );
+		if ( $dry_perms && ( $main_off || ! empty( $tool['dry_run_always'] ) ) ) {
 			foreach ( $dry_perms as $perm ) {
 				if ( AI_Site_Connector_Permissions::can( $perm ) ) {
 					continue;

@@ -214,6 +214,31 @@ class OpenApiTest extends TestCase {
 		$this->assertEquals( $list, $props['l'] );
 		$this->assertEquals( $number, $props['n'] );
 	}
+	/**
+	 * R23API-01: PHP keeps only the last of repeated query keys, so array
+	 * query params must be declared comma-separated (explode=false).
+	 */
+	public function test_array_query_params_are_comma_separated_r23api01(): void {
+		$op    = $this->operations(
+			'/export/recent-changes',
+			'GET',
+			array(
+				'post_types' => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'string' ),
+				),
+				'since'      => array( 'type' => 'string' ),
+			)
+		)['get'];
+		$by    = array_column( $op['parameters'], null, 'name' );
+		$types = $by['post_types'];
+		$this->assertSame( 'query', $types['in'] );
+		$this->assertSame( 'form', $types['style'] );
+		$this->assertFalse( $types['explode'], 'explode=true would send ?post_types=a&post_types=b, which PHP collapses to b' );
+		$this->assertArrayNotHasKey( 'explode', $by['since'] );
+		$this->assertArrayNotHasKey( 'style', $by['since'] );
+	}
+
 	public function test_conflict_size_and_idempotency_errors_are_documented_r19api02(): void {
 		$update = $this->operations( '/content/update', 'POST' )['post']['responses'];
 		$this->assertSame( '#/components/responses/Conflict', $update['409']['$ref'] );

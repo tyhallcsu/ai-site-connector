@@ -1118,7 +1118,8 @@ class AI_Site_Connector_Permissions {
 		AI_Site_Connector_Admin_Confirm::require_confirmation(
 			array(
 				'title'        => __( 'Confirm reset', 'ai-site-connector' ),
-				'question'     => __( 'Reset every tool switch to the Default column? Unsaved changes above are discarded. Read-only mode and the core-routes switch are not changed.', 'ai-site-connector' ),
+				// R21UX-06: no "Unsaved changes above" here; this page has no form above it.
+				'question'     => __( 'Reset every tool switch to the Default column? Read-only mode and the core-routes switch are not changed.', 'ai-site-connector' ),
 				'button'       => __( 'Reset to defaults', 'ai-site-connector' ),
 				'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'permissions' ),
 				'nonce_action' => 'ai_site_connector_reset_permissions',

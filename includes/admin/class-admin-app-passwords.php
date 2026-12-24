@@ -1703,13 +1703,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 									<option value="<?php echo esc_attr( $m ); ?>" <?php selected( $method, $m ); ?>><?php echo esc_html( $m ); ?></option>
 								<?php endforeach; ?>
 							</select>
-							<input type="text" id="asc-ap-route" name="asc_route" class="regular-text" placeholder="/wp/v2/posts/123" value="<?php echo esc_attr( $route ); ?>" />
-							<p class="description"><?php esc_html_e( 'Only for "Another REST route", for example a WordPress core route an agent calls directly.', 'ai-site-connector' ); ?></p>
+							<input type="text" id="asc-ap-route" name="asc_route" class="regular-text" aria-describedby="asc-ap-route-desc" placeholder="/wp/v2/posts/123" value="<?php echo esc_attr( $route ); ?>" />
+							<p class="description" id="asc-ap-route-desc"><?php esc_html_e( 'Only for "Another REST route", for example a WordPress core route an agent calls directly.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><label for="asc-ap-post"><?php esc_html_e( 'Post ID (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="number" min="0" id="asc-ap-post" name="asc_post" class="small-text" value="<?php echo $post_id ? esc_attr( (string) $post_id ) : ''; ?>" />
-							<p class="description"><?php esc_html_e( 'Checks access to one post, for operations that take a post.', 'ai-site-connector' ); ?></p>
+							<input type="number" min="0" id="asc-ap-post" name="asc_post" class="small-text" aria-describedby="asc-ap-post-desc" value="<?php echo $post_id ? esc_attr( (string) $post_id ) : ''; ?>" />
+							<p class="description" id="asc-ap-post-desc"><?php esc_html_e( 'Checks access to one post, for operations that take a post.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Dry run', 'ai-site-connector' ); ?></th>
 						<td><label for="asc-ap-dry"><input type="checkbox" id="asc-ap-dry" name="asc_dry" value="1" <?php checked( $dry_run ); ?> /> <?php esc_html_e( 'Preview a dry run (content update and rollback only)', 'ai-site-connector' ); ?></label></td></tr>

@@ -176,6 +176,9 @@ class AdminConfirmR20ux05Test extends TestCase {
 		$died = $this->interstitial_of( array( 'AI_Site_Connector_Permissions', 'handle_reset' ) );
 		$this->assertStringContainsString( 'name="action" value="ai_site_connector_reset_permissions"', $died->html );
 		$this->assertStringContainsString( 'value="nonce-for-ai_site_connector_reset_permissions"', $died->html );
+		// R21UX-06: the standalone page has nothing "above" it to discard.
+		$this->assertStringContainsString( 'Reset every tool switch to the Default column? Read-only mode and the core-routes switch are not changed.', $died->html );
+		$this->assertStringNotContainsString( 'above', $died->html );
 	}
 
 	public function test_revoke_without_confirmation_shows_the_page_and_keeps_the_password(): void {

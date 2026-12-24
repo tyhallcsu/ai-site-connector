@@ -173,7 +173,11 @@ class AI_Site_Connector_Admin_Overview {
 							echo '<br /><span class="description">' . esc_html( trim( $about['message'] . ' ' . $about['retry'] ) )
 								. ' <code>' . esc_html( $about['code'] ) . '</code></span>';
 						} elseif ( $queued ) {
-							echo '<span class="asc-badge">' . esc_html__( 'Checking in the background — reload in a minute, or use Check for updates now', 'ai-site-connector' ) . '</span>';
+							// R24UX-03: name the button only when it is shown below.
+							echo '<span class="asc-badge">' . ( $can_update
+								? esc_html__( 'Checking in the background — reload in a minute, or use Check for updates now', 'ai-site-connector' )
+								: esc_html__( 'Checking in the background — reload in a minute', 'ai-site-connector' )
+							) . '</span>';
 						} else {
 							echo '<span class="asc-badge">' . esc_html__( 'Not checked yet', 'ai-site-connector' ) . '</span>';
 						}

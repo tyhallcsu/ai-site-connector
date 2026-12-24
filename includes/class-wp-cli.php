@@ -2244,12 +2244,17 @@ class AI_Site_Connector_CLI {
 	 * [--limit=<n>]
 	 * : 1-500. Default: 50.
 	 *
+	 * [--cursor=<cursor>]
+	 * : Resume after the previous page: its next_cursor, with the same
+	 * --since and --post_types.
+	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *   wp ai-connector recent-changes --since=2026-12-01 --user=editor
+	 *   wp ai-connector recent-changes --since=2026-12-01 --cursor=<next_cursor> --user=editor
 	 *   wp ai-connector recent-changes --post_types=page --format=json --user=editor
 	 */
 	public function recent_changes( $args, $assoc ) {
@@ -2259,13 +2264,15 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( 'The --user needs the edit_posts capability.' );
 		}
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
-		$result = AI_Site_Connector_Export::recent_changes(
-			array(
-				'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 50,
-				'since'      => isset( $assoc['since'] ) ? (string) $assoc['since'] : '',
-				'post_types' => isset( $assoc['post_types'] ) ? explode( ',', (string) $assoc['post_types'] ) : array( 'post', 'page' ),
-			)
+		$query = array(
+			'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 50,
+			'since'      => isset( $assoc['since'] ) ? (string) $assoc['since'] : '',
+			'post_types' => isset( $assoc['post_types'] ) ? explode( ',', (string) $assoc['post_types'] ) : array( 'post', 'page' ),
 		);
+		if ( isset( $assoc['cursor'] ) ) {
+			$query['cursor'] = (string) $assoc['cursor'];
+		}
+		$result = AI_Site_Connector_Export::recent_changes( $query );
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result, self::requested_format( $assoc ) );
 		}
@@ -2276,6 +2283,10 @@ class AI_Site_Connector_CLI {
 		self::output_items( $format, $result['items'], array( 'id', 'type', 'status', 'slug', 'title', 'modified_gmt', 'content_hash' ) );
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'count=%d omitted_forbidden=%d since=%s', $result['count'], $result['omitted_forbidden'], '' === $result['since'] ? '-' : $result['since'] ) );
+			// R21API-01: say when the list is cut off and how to continue.
+			if ( ! empty( $result['has_more'] ) && ! empty( $result['next_cursor'] ) ) {
+				WP_CLI::log( sprintf( 'has_more=1 next_cursor=%s (pass --cursor=%s for the next page)', $result['next_cursor'], $result['next_cursor'] ) );
+			}
 		}
 	}
 

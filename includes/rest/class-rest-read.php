@@ -174,13 +174,16 @@ class AI_Site_Connector_REST_Read {
 			}
 		}
 		unset( $tool );
-		return rest_ensure_response(
-			array(
-				'tools'                  => array_merge( $catalog, self::mcp_only_tools() ),
-				'read_only_mode'         => AI_Site_Connector_Permissions::is_read_only(),
-				'last_successful_request' => (string) get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' ),
-			)
+		$out = array(
+			'tools'          => array_merge( $catalog, self::mcp_only_tools() ),
+			'read_only_mode' => AI_Site_Connector_Permissions::is_read_only(),
 		);
+		// R21SEC-03: when the AI client last connected is admin operational
+		// data; any signed-in subscriber can call this route.
+		if ( current_user_can( 'manage_options' ) ) {
+			$out['last_successful_request'] = (string) get_option( AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION, '' );
+		}
+		return rest_ensure_response( $out );
 	}
 
 	/**

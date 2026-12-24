@@ -607,7 +607,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST,
 				'method'           => 'GET',
 				'route'            => '/export/recent-changes',
-				'description'      => 'Return posts/pages modified since the given UTC datetime, with content hash for diffing.',
+				'description'      => 'Return posts/pages modified since the given UTC datetime, with content hash for diffing. Newest first (modified, then ID); returns has_more and next_cursor, pass cursor=next_cursor for the next page.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
 				'supports_dry_run' => false,
@@ -615,14 +615,24 @@ class AI_Site_Connector_REST_Controller {
 					'type'       => 'object',
 					'properties' => self::paging_args( 50, 500, false, false ) + array(
 						'since'      => array( 'type' => 'string' ),
+						'cursor'     => self::recent_cursor_arg(),
 						'post_types' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
 					),
 				),
-				'output_schema'    => array( 'type' => 'object' ),
+				'output_schema'    => array(
+					'type'       => 'object',
+					'properties' => array(
+						'count'             => array( 'type' => 'integer' ),
+						'omitted_forbidden' => array( 'type' => 'integer' ),
+						'has_more'          => array( 'type' => 'boolean' ),
+						'next_cursor'       => array( 'type' => array( 'string', 'null' ) ),
+						'items'             => array( 'type' => 'array', 'items' => array( 'type' => 'object' ) ),
+					),
+				),
 				'mcp'              => array(
 					'name'        => 'wp_recent_changes',
 					'title'       => 'Recently changed content',
-					'description' => 'Posts and pages modified since a UTC date/time, newest first, with a content hash for diffing. Optional: since (UTC, e.g. 2026-01-31T00:00:00Z; omit for the most recent changes overall), limit (1-500, default 50), post_types (array, default [post, page]). Only content you can edit is listed. Read-only.',
+					'description' => 'Posts and pages modified since a UTC date/time, newest first, with a content hash for diffing. Optional: since (UTC, e.g. 2026-01-31T00:00:00Z; omit for the most recent changes overall), limit (1-500, default 50), post_types (array, default [post, page]), cursor (the previous page\'s next_cursor). When has_more is true, call again with the same since and post_types and cursor=next_cursor until has_more is false. Only content you can edit is listed. Read-only.',
 				),
 			),
 			array(
@@ -1439,6 +1449,19 @@ class AI_Site_Connector_REST_Controller {
 			);
 		}
 		return $args + AI_Site_Connector_Paging::alias_args( $maximum, $offset );
+	}
+
+	/**
+	 * The recent-changes keyset cursor argument (R21API-01).
+	 *
+	 * @return array
+	 */
+	public static function recent_cursor_arg() {
+		return array(
+			'type'        => 'string',
+			'default'     => '',
+			'description' => 'Resume after the previous page: pass its next_cursor unchanged, with the same since and post_types. Results are ordered by modified time, then ID, newest first.',
+		);
 	}
 
 	/**

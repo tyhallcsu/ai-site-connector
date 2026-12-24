@@ -123,6 +123,11 @@ class AI_Site_Connector_Export {
 	const FULL_MANIFEST_SECONDS   = 20.0;
 
 	/**
+	 * WP_Query var carrying the recent-changes keyset cursor (R21API-01).
+	 */
+	const RECENT_CURSOR_VAR = 'ai_site_connector_recent_cursor';
+
+	/**
 	 * The whole media manifest in one array, for writing to disk (QAL-04):
 	 * walks media_manifest() pages with keyset paging until the library is
 	 * done, the item cap or the time budget is reached. When it stops early
@@ -277,8 +282,10 @@ class AI_Site_Connector_Export {
 	 *   @type string[] $post_types  default ['post','page']. Must be content
 	 *                               types the inventory exports (no wp_block,
 	 *                               wp_template, wp_navigation, changesets...).
+	 *   @type string $cursor  next_cursor of the previous page (R21API-01).
 	 * }
-	 * @return array|WP_Error WP_Error (400) for an unsupported post type.
+	 * @return array|WP_Error WP_Error (400) for an unsupported post type or
+	 *                        an invalid cursor.
 	 */
 	public static function recent_changes( $args = array() ) {
 		$args = wp_parse_args(
@@ -287,8 +294,21 @@ class AI_Site_Connector_Export {
 				'limit'      => 50,
 				'since'      => '',
 				'post_types' => array( 'post', 'page' ),
+				'cursor'     => '',
 			)
 		);
+		$cursor = null;
+		if ( '' !== (string) $args['cursor'] ) {
+			$cursor = self::resolve_recent_cursor( (string) $args['cursor'] );
+			if ( null === $cursor ) {
+				return new WP_Error(
+					'rest_invalid_param',
+					__( 'cursor is not a valid recent-changes cursor, or it has expired. Pass next_cursor from the previous page unchanged, or start again without a cursor.', 'ai-site-connector' ),
+					array( 'status' => 400, 'param' => 'cursor' )
+				);
+			}
+		}
+		$limit = max( 1, min( 500, (int) $args['limit'] ) );
 		$types = array_values( array_unique( array_filter( array_map( 'sanitize_key', array_map( 'strval', (array) $args['post_types'] ) ) ) ) );
 		if ( empty( $types ) ) {
 			$types = array( 'post', 'page' );
@@ -313,9 +333,13 @@ class AI_Site_Connector_Export {
 		$query_args = array(
 			'post_type'      => $types,
 			'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
-			'posts_per_page' => max( 1, min( 500, (int) $args['limit'] ) ),
-			'orderby'        => 'modified',
-			'order'          => 'DESC',
+			// One extra row tells whether another page exists (R21API-01).
+			'posts_per_page' => $limit + 1,
+			// ID breaks ties so the keyset cursor never skips or repeats rows.
+			'orderby'        => array(
+				'modified' => 'DESC',
+				'ID'       => 'DESC',
+			),
 		);
 		if ( '' !== (string) $args['since'] ) {
 			$since_ts = strtotime( (string) $args['since'] );
@@ -337,12 +361,33 @@ class AI_Site_Connector_Export {
 				),
 			);
 		}
-		$posts   = get_posts( $query_args );
-		$items   = array();
-		$omitted = 0;
+		if ( null !== $cursor ) {
+			$query_args[ self::RECENT_CURSOR_VAR ] = $cursor;
+			add_filter( 'posts_pre_query', array( __CLASS__, 'apply_recent_cursor' ), 10, 2 );
+		}
+		try {
+			// Third-party query filters must not reshape this service listing; the posts_pre_query cursor still runs.
+			// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters
+			$query = new WP_Query( $query_args + array( 'suppress_filters' => true, 'no_found_rows' => true, 'ignore_sticky_posts' => true ) );
+		} finally {
+			if ( null !== $cursor ) {
+				remove_filter( 'posts_pre_query', array( __CLASS__, 'apply_recent_cursor' ), 10 );
+			}
+		}
+		if ( null !== $cursor && $query->get( self::RECENT_CURSOR_VAR . '_failed' ) ) {
+			return new WP_Error( 'asc_keyset_unavailable', 'cursor pagination is unavailable on this site.', array( 'status' => 500 ) );
+		}
+		$posts    = is_array( $query->posts ) ? $query->posts : array();
+		$has_more = count( $posts ) > $limit;
+		$posts    = array_slice( $posts, 0, $limit );
+		$last     = $has_more ? end( $posts ) : false;
+		$items    = array();
+		$omitted  = 0;
+		$hidden   = array();
 		foreach ( $posts as $p ) {
 			if ( ! current_user_can( 'edit_post', $p->ID ) ) {
 				++$omitted;
+				$hidden[ (int) $p->ID ] = true;
 				continue;
 			}
 			$items[] = array(
@@ -365,8 +410,121 @@ class AI_Site_Connector_Export {
 			'since'             => (string) $args['since'],
 			'count'             => count( $items ),
 			'omitted_forbidden' => $omitted,
+			// count < limit does not prove the list is complete (omitted
+			// rows count toward the page); has_more does.
+			'has_more'          => $has_more,
+			'next_cursor'       => $last ? self::next_recent_cursor( $last, isset( $hidden[ (int) $last->ID ] ) ) : null,
 			'items'             => $items,
 		);
+	}
+
+	/**
+	 * Opaque recent-changes cursor: the (post_modified, ID) of the last row
+	 * of a page, as YYYYMMDDhhmmss-ID.
+	 *
+	 * @param string $modified Local post_modified of the last row.
+	 * @param int    $id       Its ID.
+	 * @return string
+	 */
+	public static function encode_recent_cursor( $modified, $id ) {
+		return preg_replace( '/\D/', '', (string) $modified ) . '-' . (int) $id;
+	}
+
+	/**
+	 * @param string $cursor Cursor from encode_recent_cursor().
+	 * @return array|null { modified: string, id: int }, or null when invalid.
+	 */
+	public static function decode_recent_cursor( $cursor ) {
+		if ( ! preg_match( '/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})-([1-9]\d{0,18})$/D', (string) $cursor, $m ) ) {
+			return null;
+		}
+		return array(
+			'modified' => sprintf( '%s-%s-%s %s:%s:%s', $m[1], $m[2], $m[3], $m[4], $m[5], $m[6] ),
+			'id'       => (int) $m[7],
+		);
+	}
+
+	/**
+	 * next_cursor for a page ending at $last. When the caller cannot edit
+	 * that row, a plain cursor would reveal its ID and modified time, so
+	 * the position is kept server-side for a day behind a random token
+	 * bound to the user.
+	 *
+	 * @param object $last   Last row of the page.
+	 * @param bool   $hidden Whether the caller cannot edit it.
+	 * @return string
+	 */
+	private static function next_recent_cursor( $last, $hidden ) {
+		if ( ! $hidden ) {
+			return self::encode_recent_cursor( (string) $last->post_modified, (int) $last->ID );
+		}
+		$token = bin2hex( random_bytes( 16 ) );
+		set_transient(
+			self::RECENT_CURSOR_VAR . '_' . $token,
+			array(
+				'modified' => (string) $last->post_modified,
+				'id'       => (int) $last->ID,
+				'user'     => (int) get_current_user_id(),
+			),
+			DAY_IN_SECONDS
+		);
+		return 't' . $token;
+	}
+
+	/**
+	 * Resolve a plain or token cursor to its (post_modified, ID) position.
+	 *
+	 * @param string $cursor next_cursor from a previous page.
+	 * @return array|null { modified: string, id: int }, or null when invalid,
+	 *                    expired or issued to another user.
+	 */
+	private static function resolve_recent_cursor( $cursor ) {
+		if ( ! preg_match( '/^t([a-f0-9]{32})$/D', $cursor, $m ) ) {
+			return self::decode_recent_cursor( $cursor );
+		}
+		$stored = get_transient( self::RECENT_CURSOR_VAR . '_' . $m[1] );
+		if ( ! is_array( $stored ) || ! isset( $stored['modified'], $stored['id'], $stored['user'] ) || (int) $stored['user'] !== (int) get_current_user_id() ) {
+			return null;
+		}
+		return self::decode_recent_cursor( self::encode_recent_cursor( (string) $stored['modified'], (int) $stored['id'] ) );
+	}
+
+	/**
+	 * posts_pre_query callback for recent_changes(): resume strictly after
+	 * the cursor row in (post_modified DESC, ID DESC) order. Runs even with
+	 * suppress_filters, like Content_Inventory::apply_after_id().
+	 *
+	 * @param array|null     $posts Short-circuit result so far.
+	 * @param WP_Query|mixed $query Query.
+	 * @return array|null
+	 */
+	public static function apply_recent_cursor( $posts, $query ) {
+		global $wpdb;
+		if ( null !== $posts || ! is_object( $query ) || ! method_exists( $query, 'get' ) ) {
+			return $posts;
+		}
+		$cursor = $query->get( self::RECENT_CURSOR_VAR );
+		if ( ! is_array( $cursor ) || ! isset( $cursor['modified'], $cursor['id'] ) ) {
+			return $posts;
+		}
+		$col   = $wpdb->posts . '.post_modified';
+		$cond  = $wpdb->prepare(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- column name only.
+			"( {$col} < %s OR ( {$col} = %s AND {$wpdb->posts}.ID < %d ) )",
+			(string) $cursor['modified'],
+			(string) $cursor['modified'],
+			(int) $cursor['id']
+		);
+		$count = 0;
+		// $cond holds only digits, dashes, colons and spaces from the
+		// validated cursor, so it is safe as a replacement string.
+		$query->request = preg_replace( '/\bWHERE 1=1\b/', 'WHERE 1=1 AND ' . $cond, (string) $query->request, 1, $count );
+		if ( 1 !== $count ) {
+			// Never return the first page again as if it were the next one.
+			$query->set( self::RECENT_CURSOR_VAR . '_failed', true );
+			return array();
+		}
+		return null;
 	}
 
 	/**

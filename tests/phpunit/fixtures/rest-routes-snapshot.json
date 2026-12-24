@@ -395,6 +395,11 @@
                 "since": {
                     "type": "string"
                 },
+                "cursor": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Resume after the previous page: pass its next_cursor unchanged, with the same since and post_types. Results are ordered by modified time, then ID, newest first."
+                },
                 "post_types": {
                     "type": "array",
                     "items": {

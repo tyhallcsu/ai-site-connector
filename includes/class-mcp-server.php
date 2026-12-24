@@ -67,6 +67,8 @@ class AI_Site_Connector_MCP_Server {
 	const JSONRPC_INTERNAL     = -32603;
 	/** MCP "resource not found" error code. */
 	const JSONRPC_RESOURCE_NF  = -32002;
+	/** Paginated MCP list methods (R21API-02); all are answered in one page. */
+	const LIST_METHODS = array( 'tools/list', 'resources/list', 'resources/templates/list', 'prompts/list' );
 	/** resources/read refused: 401/403 from the REST route (R17API-03). */
 	const JSONRPC_ACCESS_DENIED = -32001;
 	/** resources/read rate-limited or unavailable (429/503): retry later (R17API-03). */
@@ -575,7 +577,7 @@ class AI_Site_Connector_MCP_Server {
 				// Only requests handle_message() will execute: not batched
 				// initialize, not malformed messages.
 				if ( is_array( $msg ) && isset( $msg['jsonrpc'], $msg['method'] ) && '2.0' === $msg['jsonrpc'] && is_string( $msg['method'] ) && '' !== $msg['method'] && 'initialize' !== $msg['method'] && array_key_exists( 'id', $msg ) && self::is_valid_id( $msg['id'] ) ) {
-					$methods[] = $msg['method'];
+					$methods[] = self::observed_method( $msg['method'], isset( $msg['params'] ) && is_array( $msg['params'] ) ? $msg['params'] : array() );
 				}
 			}
 			if ( $methods ) {
@@ -664,7 +666,7 @@ class AI_Site_Connector_MCP_Server {
 			return self::accepted();
 		}
 		if ( $observe && class_exists( 'AI_Site_Connector_MCP_List_Changed' ) ) {
-			AI_Site_Connector_MCP_List_Changed::observe( $request, $method );
+			AI_Site_Connector_MCP_List_Changed::observe( $request, self::observed_method( $method, $params ) );
 		}
 
 		try {
@@ -679,6 +681,31 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * Whether a list request carries a cursor this server never issued
+	 * (R21API-02): anything but an absent or empty-string cursor.
+	 *
+	 * @param string $method Method name.
+	 * @param array  $params Params.
+	 * @return bool
+	 */
+	private static function rejects_cursor( $method, array $params ) {
+		return in_array( $method, self::LIST_METHODS, true ) && array_key_exists( 'cursor', $params ) && '' !== $params['cursor'];
+	}
+
+	/**
+	 * The method list_changed observation should see. A list request whose
+	 * cursor is rejected returns no list, so it must not record the list as
+	 * fetched; it counts as any other request (an empty label).
+	 *
+	 * @param string $method Method name.
+	 * @param array  $params Params.
+	 * @return string
+	 */
+	private static function observed_method( $method, array $params ) {
+		return self::rejects_cursor( $method, $params ) ? '' : $method;
+	}
+
+	/**
 	 * Answer one JSON-RPC request (id present, headers checked).
 	 *
 	 * @param mixed  $id     JSON-RPC id.
@@ -687,6 +714,13 @@ class AI_Site_Connector_MCP_Server {
 	 * @return WP_REST_Response
 	 */
 	private static function dispatch_method( $id, $method, array $params ) {
+		// R21API-02: this server returns every list in one page and never
+		// issues a nextCursor, so any cursor a client sends is unknown.
+		// MCP pagination says invalid cursors SHOULD get -32602 rather
+		// than a silent first page the client may merge as a duplicate.
+		if ( self::rejects_cursor( $method, $params ) ) {
+			return new WP_REST_Response( self::jsonrpc_error( $id, self::JSONRPC_INVALID_PARM, 'Invalid params: unknown cursor' ), 200 );
+		}
 		switch ( $method ) {
 			case 'initialize':
 				return new WP_REST_Response( self::jsonrpc_result( $id, self::initialize( $params ) ), 200 );

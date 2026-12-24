@@ -173,7 +173,7 @@ Return a JSON manifest of all attachments with metadata (id, url, alt, caption, 
 
 ### export_recent_changes
 
-Return posts/pages modified since the given UTC datetime, with content hash for diffing.
+Return posts/pages modified since the given UTC datetime, with content hash for diffing. Newest first (modified, then ID); returns has_more and next_cursor, pass cursor=next_cursor for the next page.
 
 ### export_page_content
 

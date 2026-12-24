@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T14:35:57+00:00\n"
+"POT-Creation-Date: 2026-12-24T16:29:31+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1570,6 +1570,9 @@ msgid "Create a dedicated AI user"
 msgstr ""
 
 msgid "Your account cannot create user accounts on this site. On a multisite network, ask a network administrator to create the AI user, or to let site administrators add new users in Network Settings. You can then generate an Application Password for that user on the Credentials tab."
+msgstr ""
+
+msgid "Your account cannot give new users any of the roles an AI user needs (AI Site Operator, Editor or Administrator). Ask an administrator who can change user roles to create the AI user. You can then generate an Application Password for that user on the Credentials tab."
 msgstr ""
 
 msgid "Application Passwords inherit the user's permissions. We recommend \"AI Site Operator\" for least privilege. Avoid Administrator unless absolutely required."
@@ -3277,6 +3280,14 @@ msgid "A user named \"%1$s\" already exists. Choose another username (for exampl
 msgstr ""
 
 msgid "Selected role is not permitted by AI Site Connector."
+msgstr ""
+
+msgid "You are not allowed to give user accounts a role on this site."
+msgstr ""
+
+#. translators: %s: role name, such as Administrator.
+#, php-format
+msgid "You are not allowed to give a user the %s role."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

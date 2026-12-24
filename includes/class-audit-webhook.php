@@ -404,19 +404,15 @@ class AI_Site_Connector_Audit_Webhook {
 	}
 
 	/**
-	 * Did this request authenticate with an AI credential (an Application
-	 * Password minted by this plugin or owned by an AI Site Operator)?
+	 * Is this request an AI client: an AI credential's Application Password
+	 * (minted by this plugin or owned by an AI Site Operator), or an OAuth
+	 * Bearer AI client (R22SEC-02)? Delegates to the shared predicate the
+	 * kill switch and rate limiter use, so every AI auth path is audited.
 	 *
 	 * @return bool
 	 */
 	private static function is_ai_request() {
-		if ( ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_Permissions' ) ) {
-			return false;
-		}
-		if ( null === AI_Site_Connector_App_Password_Resolver::current_uuid() ) {
-			return false;
-		}
-		return AI_Site_Connector_Permissions::is_ai_credential( get_current_user_id(), AI_Site_Connector_App_Password_Resolver::current_app_id() );
+		return class_exists( 'AI_Site_Connector_Permissions' ) && AI_Site_Connector_Permissions::is_ai_request();
 	}
 
 	public static function maybe_enqueue( $row_id, $action ) {

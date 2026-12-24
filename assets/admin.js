@@ -310,6 +310,46 @@
 		});
 	}
 
+	/*
+	 * R22UX-01: the route with each (?P<name>…) group replaced by the value
+	 * typed for it, so the confirmation and status lines name the post or
+	 * block the request will hit. Mirrors route_groups() in
+	 * class-api-explorer.php: escapes and character classes are skipped
+	 * when matching the group's closing parenthesis.
+	 */
+	function fillRoute(route, params) {
+		var out = '';
+		var pos = 0;
+		var start;
+		while ((start = route.indexOf('(?P<', pos)) !== -1) {
+			var nameEnd = route.indexOf('>', start + 4);
+			if (nameEnd === -1) break;
+			var name = route.slice(start + 4, nameEnd);
+			var depth = 1;
+			var inClass = false;
+			var i = nameEnd + 1;
+			for (; i < route.length && depth > 0; i++) {
+				var c = route.charAt(i);
+				if (c === '\\') {
+					i++;
+					continue;
+				}
+				if (inClass) {
+					if (c === ']') inClass = false;
+					continue;
+				}
+				if (c === '[') inClass = true;
+				else if (c === '(') depth++;
+				else if (c === ')') depth--;
+			}
+			if (depth !== 0) break;
+			var value = Object.prototype.hasOwnProperty.call(params, name) ? params[name] : '';
+			out += route.slice(pos, start) + encodeURIComponent(value);
+			pos = i;
+		}
+		return out + route.slice(pos);
+	}
+
 	function tryIt(btn) {
 		if (tryItRunning || btn.disabled) return;
 		var row = btn.closest('.asc-explorer-row');
@@ -348,7 +388,8 @@
 		// as their own field, so they never reach the route, action or nonce.
 		var queryField = document.getElementById('asc-try-query');
 		var queryText = queryField ? new URLSearchParams(queryField.value.trim().replace(/^\?/, '')).toString() : '';
-		var shown = queryText !== '' ? route + '?' + queryText : route;
+		var target = fillRoute(route, params);
+		var shown = queryText !== '' ? target + '?' + queryText : target;
 		// Non-GET requests run a real action as this admin: ask first (UX-04).
 		var question = sendBody
 			? t('confirmWriteBody', 'Send a real %1$s request to %2$s with the JSON body from the box below as your administrator account?')
@@ -433,6 +474,10 @@
 				} else if (j.success) {
 					setStatus(fmt(t('httpStatus', '%1$s %2$s — HTTP %3$s'), [method, shown, j.data && j.data.status]));
 					body.textContent = JSON.stringify(j.data && j.data.data, null, 2);
+				} else if (j.data && typeof j.data.message === 'string' && j.data.message !== '') {
+					// R22UX-02: say why the explorer refused, not just "error".
+					setStatus(fmt(t('requestErrorWithReason', '%1$s %2$s — refused: %3$s'), [method, shown, j.data.message]));
+					body.textContent = JSON.stringify(j, null, 2);
 				} else {
 					setStatus(fmt(t('requestError', '%1$s %2$s — error'), [method, shown]));
 					body.textContent = JSON.stringify(j, null, 2);

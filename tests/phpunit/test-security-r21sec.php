@@ -183,6 +183,24 @@ class SecurityR21SecTest extends TestCase {
 		$this->assertSame( 'ai_site_connector_disabled', $res->get_error_code() );
 	}
 
+	/**
+	 * R22QA-01 / R22SEC-01: the plugin's own POST /credentials/rotate-password
+	 * mints a new Application Password and returns its plaintext, so a Bearer
+	 * AI client is refused there too (same rule as SEC-08), before any lookup.
+	 */
+	public function test_bearer_client_cannot_rotate_passwords_through_the_plugin_route(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/rest/class-rest-connection.php';
+		$this->oauth_site();
+		$this->bearer();
+		$req = new \WP_REST_Request( 'POST', '/ai-site-connector/v1/credentials/rotate-password' );
+		$res = \AI_Site_Connector_REST_Connection::route_rotate_password( $req );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $res->get_error_code() );
+		$this->assertSame( 403, $res->get_error_data()['status'] );
+		$this->assertSame( 'application_password_rotation_refused', \AI_Site_Connector_Audit_Log::$recorded[0][0] );
+		$this->assertSame( 'oauth2_bearer', \AI_Site_Connector_Audit_Log::$recorded[0][1]['meta']['auth'] );
+	}
+
 	public function test_application_password_takes_precedence_over_the_bearer_path(): void {
 		$this->oauth_site();
 		$this->bearer();

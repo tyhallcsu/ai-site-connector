@@ -310,6 +310,10 @@ asc_it(
 
 			$bad = asc_it_rest( 'GET', '/export/recent-changes', array( 'cursor' => 'not a cursor!' ) );
 			asc_assert_same( 400, $bad->get_status(), 'invalid cursor status' );
+			// R22SEC-06: a hand-made position that is not a row's real one is refused.
+			$crafted = asc_it_rest( 'GET', '/export/recent-changes', array( 'cursor' => '20990101000001-' . $ids[0] ) );
+			asc_assert_same( 400, $crafted->get_status(), 'crafted plain cursor status' );
+			asc_assert( false !== strpos( (string) $first['data']['next_cursor'], '.' ), 'issued cursors are signed: ' . $first['data']['next_cursor'] );
 		} finally {
 			foreach ( $ids as $id ) {
 				wp_delete_post( $id, true );

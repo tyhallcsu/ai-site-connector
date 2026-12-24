@@ -6,6 +6,90 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-24
+
+Minor: the round 23 release after v0.34.0 (#424–#427). On multisite,
+Application Passwords that a site admin generates or rotates for the AI
+operator user are locked to that site. The `read_content` gate from
+0.34.0 now also covers trash and media-metadata dry runs, real runs
+check `write_content` before answering anything state-derived, and
+tools/list, GET /tools, `wp_whoami` and the Abilities API report the
+dry-run requirement. OpenAPI array query parameters are comma-separated,
+`wp_list_posts`/`wp_list_pages` let `offset` win over `page`, WP-CLI
+recent-changes CSV says when it is cut off, and the Diagnostics cache
+purge card follows the switches. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Multisite: an Application Password that a site admin who is not a
+  super admin generates or rotates for the AI operator user (the
+  site-admin carve-out) is locked to the current site. A blank Sites
+  allowlist becomes this site, and an allowlist naming another site is
+  refused with 400 `invalid_site_allowlist`. Rotating a password minted
+  earlier (every site, or other sites listed) returns one locked to this
+  site only. Super admins, users with `edit_user`, single sites and
+  WP-CLI are unaffected (#425).
+- Tool access with `read_content` off: MCP tools/list, GET /tools,
+  `wp_whoami` and the Abilities API no longer offer update_content,
+  edit_block, search_replace_content, trash_content or
+  update_media_metadata when their write permission is off too (only
+  dry runs were left, and those need `read_content`), and never offer
+  batch_update_content (#427).
+- Dry runs of trash_content and update_media_metadata need the
+  `read_content` permission; the Access preview lists it under
+  `dry_tools`. Media-metadata dry runs no longer check `upload_media`
+  (#427).
+- Real runs of update_content, edit_block and trash_content check
+  `write_content` first, so a caller without it gets the permission
+  refusal instead of `asc_conflict`, `no_op`, `asc_block_mismatch` or
+  `asc_not_block_content` (#427).
+- OpenAPI: array query parameters (`post_types` on
+  `/export/recent-changes`, `post_ids` on `/diagnostics/page-builder`)
+  are declared `style=form, explode=false` (`?post_types=post,page`).
+  `SPEC_REVISION` is 8, so cached specs are rebuilt. Regenerate clients
+  built from an earlier spec (#426).
+- MCP `wp_list_posts` / `wp_list_pages`: when `offset` is given it wins
+  over `page`, as in the REST paging rules (#426).
+- Diagnostics: the cache purge card follows the Purge cache switch,
+  read-only mode and the kill switch. Purge cache is off by default, so
+  on a default site the card shows a notice and a disabled button (the
+  button was already refused there) (#424).
+
+### Added
+
+- R23SEC-01: `AI_Site_Connector_Application_Passwords::required_site_lock()` and `locked_site_allowlist()`, and the `invalid_site_allowlist` (400) error (#425).
+- R23QA-01: `dry_permissions` and `dry_run_always` tool catalog fields; the Access preview derives `dry_tools` from them (#427).
+- R23QA-02: `AI_Site_Connector_Content_Update::access_gate()` (#427).
+- R23UX-01: `AI_Site_Connector_Admin_Diagnostics::purge_blocked_message()` (#424).
+- R23UX-02 / R23UX-03: `AI_Site_Connector_Cache::admin_report()` and `cloudflare_configured()`; the admin cache report has a Notes row (#424).
+
+### Changed
+
+- R23QA-01: tools/list, GET /tools, `wp_whoami` and the Abilities API refuse the content-editing tools whose remaining dry runs need `read_content`, and refuse batch_update_content whenever `read_content` is off; REST and MCP tool descriptions say dry runs need `read_content` (#427).
+- R23API-01: OpenAPI array query parameters use `style=form, explode=false`; `SPEC_REVISION` 8 (#426).
+- R23API-02: `wp_list_posts` / `wp_list_pages` send `page=1` when `offset` is given (#426).
+- R23API-03: `wp ai-site-connector recent-changes --format=csv` prints `has_more` and `next_cursor` to stderr as a warning when the list is cut off; stdout stays pure CSV (#426).
+- R23UX-01: The Diagnostics cache purge card says it follows the Purge cache switch, read-only mode and the kill switch, links to Permissions, disables the button while blocked and refuses with admin wording (#424).
+- R23UX-02: The card says only the runtime object cache is cleared when a persistent object cache is present (#424).
+- R23UX-03: The card says whether Cloudflare is configured and names the `AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN` and `AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID` wp-config.php constants (#424).
+- Internal: the POT is regenerated for the new admin strings (#424, #425).
+- Internal: unit, integration and multisite tests for the site lock, the dry-run access model, the trash and media dry-run gate, write-first real runs, OpenAPI array params, list paging, the CSV warning and the cache card; the Diagnostics and Connection admin snapshots are updated (#424–#427).
+
+### Fixed
+
+- R23API-01: Generated clients that sent repeated array keys lost all but the last post type or post id, because PHP keeps only the last repeated key (#426).
+- R23API-02: `{offset:0,page:3}` returned page 3, and a valid `offset` with a large `page` got 400 `rest_post_invalid_page_number` (#426).
+- R23API-03: WP-CLI recent-changes CSV output was cut off silently (#426).
+- R23UX-02: An admin cache purge on Redis or Memcached sites always flashed a warning about `object_global`; it is now a success with a neutral note (#424).
+- R23UX-03: The cache purge card pointed at Cloudflare plugin options that do not exist (#424).
+
+### Security
+
+- R23SEC-01: On multisite, a site admin could mint network-wide Application Passwords for the AI operator user through the site-admin carve-out; after the operator joined another site, that admin held a working credential there and could not revoke it (#425).
+- R23SEC-02: trash_content and update_media_metadata dry runs returned current content to callers with `read_content` switched off; finishes R22SEC-04 (#427).
+- R23QA-02: Real runs of update_content, edit_block and trash_content answered conflict, no-op and block-shape checks from current content before checking `write_content` (#427).
+
 ## [0.34.0] - 2026-12-24
 
 Minor: the round 22 release after v0.33.0 (#418–#422). OAuth Bearer

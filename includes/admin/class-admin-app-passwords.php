@@ -867,7 +867,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			AI_Site_Connector_Admin_Confirm::require_confirmation(
 				array(
 					'title'        => __( 'Confirm revoke', 'ai-site-connector' ),
-					'question'     => self::revoke_confirm_question( $user_id, $uuid ),
+					'question'     => self::credential_confirm_question( $user_id, $uuid, 'revoke_confirm' ),
 					'button'       => __( 'Revoke', 'ai-site-connector' ),
 					'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'credentials' ),
 					'nonce_action' => 'ai_site_connector_revoke_password',
@@ -889,20 +889,22 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
-	 * The Revoke button's confirmation question (R20UX-05) for the
-	 * server-side interstitial: the same text as data-asc-confirm.
+	 * The Revoke or Rotate button's confirmation question (R20UX-05,
+	 * R21UX-01) for the server-side interstitial: the same text as
+	 * data-asc-confirm.
 	 *
 	 * @param int    $user_id Owner of the password.
 	 * @param string $uuid    Password UUID.
+	 * @param string $key     'revoke_confirm' or 'rotate_confirm'.
 	 * @return string
 	 */
-	private static function revoke_confirm_question( $user_id, $uuid ) {
+	private static function credential_confirm_question( $user_id, $uuid, $key ) {
 		$user  = get_userdata( (int) $user_id );
 		$login = $user ? (string) $user->user_login : (string) $user_id;
 		$item  = WP_Application_Passwords::get_user_application_password( (int) $user_id, (string) $uuid );
 		$name  = is_array( $item ) ? (string) $item['name'] : '';
 		$text  = self::credential_action_text( $name, $login, (string) $uuid );
-		return $text['revoke_confirm'];
+		return 'rotate_confirm' === $key ? $text['rotate_confirm'] : $text['revoke_confirm'];
 	}
 
 	public static function handle_rotate_password() {
@@ -916,6 +918,22 @@ class AI_Site_Connector_Admin_App_Passwords {
 
 		$res = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
 		if ( true === $res ) {
+			// R21UX-01: rotate() deletes the old password at once, so it
+			// needs the same server-side confirmation as Revoke (R20UX-05).
+			AI_Site_Connector_Admin_Confirm::require_confirmation(
+				array(
+					'title'        => __( 'Confirm rotate', 'ai-site-connector' ),
+					'question'     => self::credential_confirm_question( $user_id, $uuid, 'rotate_confirm' ),
+					'button'       => __( 'Rotate', 'ai-site-connector' ),
+					'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'credentials' ),
+					'nonce_action' => 'ai_site_connector_rotate_password',
+					'fields'       => array(
+						'action'     => 'ai_site_connector_rotate_password',
+						'ai_user_id' => $user_id,
+						'ai_uuid'    => $uuid,
+					),
+				)
+			);
 			$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );
 		}
 		if ( is_wp_error( $res ) ) {

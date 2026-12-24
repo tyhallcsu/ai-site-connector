@@ -129,7 +129,8 @@ if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
 }
 // User meta is empty unless a test opts in to an in-memory store by
 // setting $GLOBALS['asc_ut_user_meta'] (an array); writes are then kept
-// there and counted in $GLOBALS['asc_ut_user_meta_writes'].
+// there and counted in $GLOBALS['asc_ut_user_meta_writes'];
+// $GLOBALS['asc_ut_user_meta_fail'] makes update_user_meta() fail.
 if ( ! function_exists( 'get_user_meta' ) ) {
 	function get_user_meta( $user_id, $key, $single = false ) {
 		if ( isset( $GLOBALS['asc_ut_user_meta'][ $user_id ][ $key ] ) ) {
@@ -141,6 +142,10 @@ if ( ! function_exists( 'get_user_meta' ) ) {
 }
 if ( ! function_exists( 'update_user_meta' ) ) {
 	function update_user_meta( $user_id, $key, $value ) {
+		// A test sets $GLOBALS['asc_ut_user_meta_fail'] to make every write fail.
+		if ( ! empty( $GLOBALS['asc_ut_user_meta_fail'] ) ) {
+			return false;
+		}
 		if ( isset( $GLOBALS['asc_ut_user_meta'] ) && is_array( $GLOBALS['asc_ut_user_meta'] ) ) {
 			$GLOBALS['asc_ut_user_meta'][ $user_id ][ $key ] = $value;
 			$GLOBALS['asc_ut_user_meta_writes']              = ( isset( $GLOBALS['asc_ut_user_meta_writes'] ) ? $GLOBALS['asc_ut_user_meta_writes'] : 0 ) + 1;
@@ -209,9 +214,11 @@ if ( ! class_exists( 'WP_Application_Passwords' ) ) {
 			}
 			return self::$mint;
 		}
+		/** @var mixed What delete_application_password() returns; a test may set a WP_Error. */
+		public static $delete_result = true;
 		public static function delete_application_password( $user_id, $uuid ) {
 			self::$deleted_with = array( $user_id, $uuid );
-			return true;
+			return self::$delete_result;
 		}
 		public static function get_user_application_passwords( $user_id ) {
 			return self::$items;

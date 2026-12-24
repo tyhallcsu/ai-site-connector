@@ -61,7 +61,7 @@ class AdminAsc20AdminuiTest extends TestCase {
 	public function test_export_tab_explains_and_follows_the_switches_r20ux04(): void {
 		$src = self::source( 'includes/admin/class-admin-export.php' );
 		$this->assertStringContainsString( 'gate_reason( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST )', $src );
-		$this->assertStringContainsString( "class=\"button button-primary\"<?php disabled( 'allowed' !== \$gate ); ?>>", $src, 'Download export is not disabled while the tool is off' );
+		$this->assertStringContainsString( "class=\"button button-primary\"<?php disabled( 'allowed' !== \$gate ); ?>", $src, 'Download export is not disabled while the tool is off' );
 		$this->assertStringContainsString( "tab_url( 'permissions' )", $src, 'no link to Permissions' );
 
 		$html = self::snapshot( 'export' );

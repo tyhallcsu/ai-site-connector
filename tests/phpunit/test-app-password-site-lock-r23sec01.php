@@ -60,9 +60,10 @@ class AppPasswordSiteLockR23sec01Test extends TestCase {
 
 	protected function tearDown(): void {
 		$_POST = $this->post_backup;
-		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'] );
-		\WP_Application_Passwords::$items = array();
-		\WP_Application_Passwords::$mint  = null;
+		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'], $GLOBALS['asc_ut_user_meta_fail'] );
+		\WP_Application_Passwords::$items         = array();
+		\WP_Application_Passwords::$mint          = null;
+		\WP_Application_Passwords::$delete_result = true;
 		$this->set_meta_state( 'site_guard_active', null );
 		WP_Mock::tearDown();
 	}
@@ -186,6 +187,78 @@ class AppPasswordSiteLockR23sec01Test extends TestCase {
 		$this->assertStringContainsString( '$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid, $name );', $rest );
 		$admin = (string) file_get_contents( $root . '/includes/admin/class-admin-app-passwords.php' );
 		$this->assertStringContainsString( '$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );', $admin );
+	}
+
+	/* ------------------------------------------------- R24QA-02 failed write */
+
+	public function test_rotate_revokes_the_new_password_when_the_lock_does_not_save(): void {
+		$this->as_site_admin();
+		$this->stub_rotate_plumbing();
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::OPERATOR, self::UUID, array( 'ip_allowlist' => array( '192.0.2.0/24' ) ) );
+		$GLOBALS['asc_ut_user_meta_fail'] = true;
+
+		$res = \AI_Site_Connector_Application_Passwords::rotate( self::OPERATOR, self::UUID );
+
+		$this->assertInstanceOf( \WP_Error::class, $res, 'no plaintext is returned' );
+		$this->assertSame( 'site_lock_failed', $res->get_error_code() );
+		$this->assertSame( 500, $res->get_error_data()['status'] );
+		$this->assertSame( array( self::OPERATOR, self::NEW_UUID ), \WP_Application_Passwords::$deleted_with, 'the new password is revoked, the old one kept' );
+		$this->assertContains( 'application_password_site_lock_failed', array_column( \AI_Site_Connector_Audit_Log::$recorded, 0 ) );
+	}
+
+	public function test_rotate_without_a_lock_ignores_the_check(): void {
+		$this->as_site_admin( true );
+		$this->assertTrue( \AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( self::OPERATOR, self::NEW_UUID, null ) );
+	}
+
+	public function test_lock_check_refuses_an_allowlist_that_differs(): void {
+		$this->as_site_admin();
+		$this->stub_rotate_plumbing();
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::OPERATOR, self::NEW_UUID, array( 'blog_ids' => array( 1 ) ) );
+		$res = \AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( self::OPERATOR, self::NEW_UUID, array( self::BLOG ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( array( self::OPERATOR, self::NEW_UUID ), \WP_Application_Passwords::$deleted_with );
+		$this->assertTrue(
+			\AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( self::OPERATOR, self::UUID, array() ) instanceof \WP_Error,
+			'an empty lock never counts as saved'
+		);
+	}
+
+	public function test_failed_revoke_is_reported_and_keeps_the_saved_extras(): void {
+		$this->as_site_admin();
+		$this->stub_rotate_plumbing();
+		\AI_Site_Connector_App_Password_Meta::set_extras( self::OPERATOR, self::NEW_UUID, array( 'ip_allowlist' => array( '192.0.2.0/24' ) ) );
+		\WP_Application_Passwords::$delete_result = new \WP_Error( 'db_error', 'TEST_FAKE_DB_ERROR' );
+
+		$res = \AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( self::OPERATOR, self::NEW_UUID, array( self::BLOG ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'site_lock_failed', $res->get_error_code() );
+		$this->assertStringContainsString( 'revoking it failed', $res->get_error_message() );
+		$this->assertSame( array( '192.0.2.0/24' ), \AI_Site_Connector_App_Password_Meta::get_ip_allowlist( self::OPERATOR, self::NEW_UUID ), 'extras that did save are kept' );
+		$last = end( \AI_Site_Connector_Audit_Log::$recorded );
+		$this->assertSame( 'application_password_site_lock_failed', $last[0] );
+		$this->assertStringContainsString( 'revoking it failed too', $last[1]['message'] );
+	}
+
+	public function test_generate_revokes_the_new_password_when_the_lock_does_not_save(): void {
+		$this->as_site_admin();
+		$this->stub_rotate_plumbing();
+		$this->expect_generate_post();
+		$_POST                            = array(
+			'ai_user_id'  => (string) self::OPERATOR,
+			'ai_app_name' => 'Agent laptop',
+		);
+		$GLOBALS['asc_ut_user_meta_fail'] = true;
+
+		$this->run_generate();
+
+		$flash = $this->transients['ai_site_connector_flash_7'];
+		$this->assertSame( 'error', $flash['type'], 'no connection pack is flashed' );
+		$this->assertStringContainsString( 'could not be limited to this site', $flash['msg'] );
+		$this->assertArrayNotHasKey( 'password', (array) ( isset( $flash['extras'] ) ? $flash['extras'] : array() ) );
+		$this->assertSame( array( self::OPERATOR, self::NEW_UUID ), \WP_Application_Passwords::$deleted_with );
+		$this->assertNotContains( 'connection_pack_generated', array_column( \AI_Site_Connector_Audit_Log::$recorded, 0 ) );
 	}
 
 	private function stub_rotate_plumbing(): void {

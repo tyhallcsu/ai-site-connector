@@ -35,12 +35,12 @@ class AI_Site_Connector_Admin_Diagnostics {
 				<a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'permissions' ) ); ?>"><?php esc_html_e( 'Open Permissions', 'ai-site-connector' ); ?></a>
 			</p>
 <?php if ( 'allowed' !== $gate ) : ?>
-			<div class="notice notice-warning inline asc-cache-blocked"><p><?php echo esc_html( self::purge_blocked_message( $gate ) ); ?></p></div>
+			<div class="notice notice-warning inline asc-cache-blocked" id="asc-cache-blocked"><p><?php echo esc_html( self::purge_blocked_message( $gate ) ); ?></p></div>
 <?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_purge_cache' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_purge_cache" />
-				<p><button type="submit" class="button button-secondary"<?php disabled( 'allowed' !== $gate ); ?>><?php esc_html_e( 'Purge all caches now', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-secondary"<?php disabled( 'allowed' !== $gate ); ?><?php echo 'allowed' !== $gate ? ' aria-describedby="asc-cache-blocked"' : ''; ?>><?php esc_html_e( 'Purge all caches now', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 

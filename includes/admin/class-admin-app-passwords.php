@@ -70,6 +70,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( is_wp_error( $sites_parsed ) ) {
 			self::refuse( $sites_parsed, $input );
 		}
+		// R24QA-02: the lock is stored in the extras, so without them the
+		// password would work on every site. Refuse before minting.
+		$site_lock = AI_Site_Connector_Application_Passwords::required_site_lock( $user_id );
+		if ( null !== $site_lock && ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			self::refuse( new WP_Error( 'app_passwords_unavailable', __( 'This Application Password cannot be limited to this site, so it was not created.', 'ai-site-connector' ) ), $input );
+		}
 
 		// R20UX-02: an untouched default name, with or without a counter,
 		// gets a free counter when the chosen user already has it.
@@ -99,6 +105,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 				AI_Site_Connector_App_Password_Meta::set_extras( $user_id, $res['uuid'], $extras );
 			}
 		}
+		// R24QA-02: a lock that did not save revokes the new password.
+		$locked = AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( $user_id, $res['uuid'], $site_lock );
+		if ( is_wp_error( $locked ) ) {
+			self::refuse( $locked, $input );
+		}
 
 		$extras = self::connection_pack_extras( $user_id, $res );
 		AI_Site_Connector_Admin_Page::flash_public(
@@ -120,6 +131,15 @@ class AI_Site_Connector_Admin_App_Passwords {
 
 	/** Form_State key of the Generate form. */
 	const FORM_KEY = 'generate';
+
+	/** Id of the HTTPS blocker that explains a disabled Generate button (R24UX-04). */
+	const HTTPS_BLOCKER_ID = 'asc-https-blocker';
+
+	/** Id of the wrapper of the Application Passwords blocker above Generate (R24UX-04). */
+	const APP_PASSWORDS_BLOCKER_ID = 'asc-generate-app-passwords-blocker';
+
+	/** Id prefix of each managed user's heading, which names their table (R24UX-05). */
+	const USER_HEADING_PREFIX = 'asc-credentials-user-';
 
 	/** Id of the note that explains disabled Rotate buttons (R16UX-03). */
 	const ROTATE_BLOCKED_NOTE_ID = 'asc-rotate-blocked';
@@ -467,7 +487,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * Application Passwords whose stored scopes are an older expansion of
 	 * the "MCP (all tools)" preset (R4-06).
 	 *
-	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int, removed:int}>
+	 * routes_added and routes_removed list the "METHOD /route" keys a
+	 * refresh would add and drop (R24UX-01); missing and removed count them.
+	 *
+	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int, removed:int, routes_added:string[], routes_removed:string[]}>
 	 */
 	public static function stale_mcp_preset_passwords() {
 		$out = array();
@@ -489,12 +512,16 @@ class AI_Site_Connector_Admin_App_Passwords {
 				}
 				$release = self::stale_mcp_preset_release( $extras['scopes'], $current );
 				if ( null !== $release ) {
-					$out[] = array(
-						'user_id' => (int) $user_id,
-						'uuid'    => (string) $uuid,
-						'release' => $release,
-						'missing' => count( array_diff( self::scope_keys( $current ), self::scope_keys( $extras['scopes'] ) ) ),
-						'removed' => count( array_diff( self::scope_keys( $extras['scopes'] ), self::scope_keys( $current ) ) ),
+					$added   = array_values( array_diff( self::scope_keys( $current ), self::scope_keys( $extras['scopes'] ) ) );
+					$dropped = array_values( array_diff( self::scope_keys( $extras['scopes'] ), self::scope_keys( $current ) ) );
+					$out[]   = array(
+						'user_id'        => (int) $user_id,
+						'uuid'           => (string) $uuid,
+						'release'        => $release,
+						'missing'        => count( $added ),
+						'removed'        => count( $dropped ),
+						'routes_added'   => $added,
+						'routes_removed' => $dropped,
 					);
 				}
 			}
@@ -565,6 +592,24 @@ class AI_Site_Connector_Admin_App_Passwords {
 		}
 		check_admin_referer( 'ai_site_connector_refresh_mcp_preset', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
+		// R24UX-01: the refresh widens scopes, write routes included, so it
+		// is confirmed on the server too (the no-JS path), naming each
+		// password and the routes it gains and loses. Only passwords this
+		// user may manage are listed, as only those are refreshed.
+		$pending = self::refresh_stale_mcp_preset_passwords( true, true );
+		if ( ! empty( $pending ) ) {
+			AI_Site_Connector_Admin_Confirm::require_confirmation(
+				array(
+					'title'        => __( 'Confirm MCP preset update', 'ai-site-connector' ),
+					'question'     => self::stale_mcp_preset_confirm_text( $pending, true ),
+					'button'       => __( 'Update MCP preset scopes', 'ai-site-connector' ),
+					'cancel_url'   => AI_Site_Connector_Admin_Page::tab_url( 'credentials' ),
+					'nonce_action' => 'ai_site_connector_refresh_mcp_preset',
+					'fields'       => array( 'action' => 'ai_site_connector_refresh_mcp_preset' ),
+				)
+			);
+		}
+
 		$done = self::refresh_stale_mcp_preset_passwords( false, true );
 		AI_Site_Connector_Admin_Page::flash_public(
 			sprintf(
@@ -578,8 +623,80 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
-	 * Notice + one-click refresh on the Credentials tab when passwords hold
-	 * an older "MCP (all tools)" expansion (R4-06).
+	 * Login and Application Password name of a stale preset row (R24UX-01).
+	 *
+	 * @param array $row A stale_mcp_preset_passwords() row.
+	 * @return array{login:string, name:string}
+	 */
+	private static function stale_mcp_preset_label( array $row ) {
+		$user = get_userdata( (int) $row['user_id'] );
+		$item = WP_Application_Passwords::get_user_application_password( (int) $row['user_id'], (string) $row['uuid'] );
+		return array(
+			'login' => $user ? (string) $user->user_login : (string) $row['user_id'],
+			'name'  => is_array( $item ) ? (string) $item['name'] : (string) $row['uuid'],
+		);
+	}
+
+	/**
+	 * Whether a "METHOD /route" key grants more than reading.
+	 *
+	 * @param string $key Scope key.
+	 * @return bool
+	 */
+	private static function is_write_scope_key( $key ) {
+		$method = strtoupper( (string) strtok( (string) $key, ' ' ) );
+		return ! in_array( $method, array( 'GET', 'HEAD', 'OPTIONS' ), true );
+	}
+
+	/**
+	 * Plain-text confirmation of a preset refresh (R24UX-01): the browser
+	 * dialog gets the summary, the no-JS interstitial also every route.
+	 *
+	 * @param array $rows       stale_mcp_preset_passwords() rows.
+	 * @param bool  $with_routes List each route added and removed.
+	 * @return string
+	 */
+	private static function stale_mcp_preset_confirm_text( array $rows, $with_routes ) {
+		$lines = array();
+		foreach ( $rows as $row ) {
+			$label  = self::stale_mcp_preset_label( $row );
+			$writes = count( array_filter( (array) $row['routes_added'], array( __CLASS__, 'is_write_scope_key' ) ) );
+			$line   = sprintf(
+				/* translators: 1: user login, 2: Application Password name, 3: number of routes added, 4: how many of them allow writes, 5: number of routes removed. */
+				__( '%1$s, "%2$s": routes added: %3$d (with write access: %4$d), routes removed: %5$d.', 'ai-site-connector' ),
+				$label['login'],
+				$label['name'],
+				(int) $row['missing'],
+				$writes,
+				(int) $row['removed']
+			);
+			if ( $with_routes && ! empty( $row['routes_added'] ) ) {
+				/* translators: %s: comma-separated routes. */
+				$line .= ' ' . sprintf( __( 'Added: %s.', 'ai-site-connector' ), implode( ', ', (array) $row['routes_added'] ) );
+			}
+			if ( $with_routes && ! empty( $row['routes_removed'] ) ) {
+				/* translators: %s: comma-separated routes. */
+				$line .= ' ' . sprintf( __( 'Removed: %s.', 'ai-site-connector' ), implode( ', ', (array) $row['routes_removed'] ) );
+			}
+			$lines[] = $line;
+		}
+		return sprintf(
+			/* translators: 1: number of Application Passwords, 2: one line per password. */
+			_n(
+				'Update %1$d Application Password to the current "MCP (all tools)" scopes? %2$s',
+				'Update %1$d Application Passwords to the current "MCP (all tools)" scopes? %2$s',
+				count( $rows ),
+				'ai-site-connector'
+			),
+			count( $rows ),
+			implode( ' ', $lines )
+		);
+	}
+
+	/**
+	 * Notice + reviewed refresh on the Credentials tab when passwords hold
+	 * an older "MCP (all tools)" expansion (R4-06). Each password is listed
+	 * with the routes the refresh adds and removes (R24UX-01).
 	 */
 	private static function render_stale_mcp_preset_notice() {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -612,7 +729,40 @@ class AI_Site_Connector_Admin_App_Passwords {
 				);
 				?>
 			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<ul class="asc-stale-preset-list">
+				<?php
+				foreach ( $stale as $row ) :
+					$label = self::stale_mcp_preset_label( $row );
+					?>
+					<li>
+						<strong><?php echo esc_html( $label['login'] ); ?></strong>, <?php echo esc_html( $label['name'] ); ?>
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: 1: plugin release, 2: number of routes added, 3: number of routes removed. */
+								__( '(saved before %1$s): routes added: %2$d, routes removed: %3$d.', 'ai-site-connector' ),
+								$row['release'],
+								(int) $row['missing'],
+								(int) $row['removed']
+							)
+						);
+						?>
+						<?php if ( ! empty( $row['routes_added'] ) ) : ?>
+							<br /><?php esc_html_e( 'Adds:', 'ai-site-connector' ); ?>
+							<?php foreach ( $row['routes_added'] as $key ) : ?>
+								<code><?php echo esc_html( $key ); ?></code><?php if ( self::is_write_scope_key( $key ) ) : ?> <em><?php esc_html_e( '(write)', 'ai-site-connector' ); ?></em><?php endif; ?>
+							<?php endforeach; ?>
+						<?php endif; ?>
+						<?php if ( ! empty( $row['routes_removed'] ) ) : ?>
+							<br /><?php esc_html_e( 'Removes:', 'ai-site-connector' ); ?>
+							<?php foreach ( $row['routes_removed'] as $key ) : ?>
+								<code><?php echo esc_html( $key ); ?></code>
+							<?php endforeach; ?>
+						<?php endif; ?>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-confirm="<?php echo esc_attr( self::stale_mcp_preset_confirm_text( $stale, false ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_refresh_mcp_preset' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_refresh_mcp_preset" />
 				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Update MCP preset scopes', 'ai-site-connector' ); ?></button></p>
@@ -1017,7 +1167,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			return false;
 		}
 		?>
-		<div class="notice notice-error inline asc-https-blocker">
+		<div class="notice notice-error inline asc-https-blocker" id="<?php echo esc_attr( self::HTTPS_BLOCKER_ID ); ?>">
 			<p><strong><?php esc_html_e( 'Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' ); ?></strong></p>
 			<p><?php esc_html_e( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ); ?></p>
 		</div>
@@ -1034,6 +1184,25 @@ class AI_Site_Connector_Admin_App_Passwords {
 		?>
 		<p class="description asc-rotate-blocked" id="<?php echo esc_attr( self::ROTATE_BLOCKED_NOTE_ID ); ?>"><?php esc_html_e( 'Rotate is unavailable: it generates a new Application Password, and Application Passwords cannot be generated over plain HTTP. Serve this site over HTTPS to rotate. Revoke still works.', 'ai-site-connector' ); ?></p>
 		<?php
+	}
+
+	/**
+	 * Ids of the notices that say why Generate is disabled (R24UX-04), for
+	 * its aria-describedby, the way rotate_button_state() does for Rotate.
+	 *
+	 * @param bool $https_blocked           Plain HTTP blocks minting.
+	 * @param bool $app_passwords_available Application Passwords are on for the site.
+	 * @return string Space-separated ids; '' when Generate is enabled.
+	 */
+	public static function generate_blocked_describedby( $https_blocked, $app_passwords_available ) {
+		$ids = array();
+		if ( ! $app_passwords_available ) {
+			$ids[] = self::APP_PASSWORDS_BLOCKER_ID;
+		}
+		if ( $https_blocked ) {
+			$ids[] = self::HTTPS_BLOCKER_ID;
+		}
+		return implode( ' ', $ids );
 	}
 
 	/**
@@ -1169,12 +1338,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
 			<?php $app_passwords_available = AI_Site_Connector_Plugin::app_passwords_available(); ?>
 			<?php if ( ! $app_passwords_available ) : ?>
-				<?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?>
+				<div id="<?php echo esc_attr( self::APP_PASSWORDS_BLOCKER_ID ); ?>"><?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?></div>
 			<?php endif; ?>
 			<?php
 			// R15UX-01: create_for_user() refuses plain HTTP without the opt-in, so say so and disable Generate.
 			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https() );
 			$generate_off  = $https_blocked || ! $app_passwords_available;
+			$generate_why  = self::generate_blocked_describedby( $https_blocked, $app_passwords_available );
 			?>
 			<?php self::render_user_search( 'credentials', $user_search, $preselect ? array( 'ai_user' => $preselect ) : array() ); ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -1254,7 +1424,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 							<p class="description" id="ai_scopes_help"><?php self::render_field_error( $scopes_error ); ?><?php esc_html_e( 'Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 				</table>
-				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?><?php echo '' !== $generate_why ? ' aria-describedby="' . esc_attr( $generate_why ) . '"' : ''; ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 
@@ -1281,13 +1451,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 				// R20-01: Application Passwords may be off for this user alone.
 				$user_blocked_note = self::rotate_user_blocked_note_id( (int) $u->ID );
 				?>
-				<h3><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
+				<h3 id="<?php echo esc_attr( self::USER_HEADING_PREFIX . (int) $u->ID ); ?>"><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
 				<?php
 				if ( '' !== $user_blocked_note ) {
 					self::render_rotate_user_blocked_note( $user_blocked_note, (int) $u->ID );
 				}
 				// Close the tag inline so this block adds no whitespace to the markup (admin HTML snapshots).
-				?><table class="widefat striped">
+				?><table class="widefat striped" aria-labelledby="<?php echo esc_attr( self::USER_HEADING_PREFIX . (int) $u->ID ); ?>">
 					<thead><tr><th><?php esc_html_e( 'Name', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'UUID', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Created', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Last used', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Usage (7d)', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Route scopes', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'IP allowlist', 'ai-site-connector' ); ?></th><?php if ( $network ) : ?><th><?php esc_html_e( 'Sites', 'ai-site-connector' ); ?></th><?php endif; ?><th><?php esc_html_e( 'Expires', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Action', 'ai-site-connector' ); ?></th></tr></thead>
 					<tbody>
 					<?php foreach ( $pwds as $p ) : ?>

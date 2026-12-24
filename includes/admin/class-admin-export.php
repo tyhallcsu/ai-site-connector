@@ -41,7 +41,7 @@ class AI_Site_Connector_Admin_Export {
 				<a href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'permissions' ) ); ?>"><?php esc_html_e( 'Open Permissions', 'ai-site-connector' ); ?></a>
 			</p>
 <?php if ( 'allowed' !== $gate ) : ?>
-			<div class="notice notice-warning inline asc-export-blocked"><p><?php echo esc_html( self::blocked_message( $gate ) ); ?></p></div>
+			<div class="notice notice-warning inline asc-export-blocked" id="asc-export-blocked"><p><?php echo esc_html( self::blocked_message( $gate ) ); ?></p></div>
 <?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_export_write' ); ?>
@@ -61,7 +61,7 @@ class AI_Site_Connector_Admin_Export {
 						<?php esc_html_e( 'Site manifest (counts + recent + detected plugins)', 'ai-site-connector' ); ?>
 					</label>
 				</fieldset>
-				<p><button type="submit" class="button button-primary"<?php disabled( 'allowed' !== $gate ); ?>><?php esc_html_e( 'Download export', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary"<?php disabled( 'allowed' !== $gate ); ?><?php echo 'allowed' !== $gate ? ' aria-describedby="asc-export-blocked"' : ''; ?>><?php esc_html_e( 'Download export', 'ai-site-connector' ); ?></button></p>
 			</form>
 		</div>
 

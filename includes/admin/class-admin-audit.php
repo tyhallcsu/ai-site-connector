@@ -1094,7 +1094,13 @@ class AI_Site_Connector_Admin_Audit {
 					</label>
 				</p>
 				<p class="description">
-					<?php esc_html_e( 'Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or `wp user delete` if you want them gone.', 'ai-site-connector' ); ?>
+					<?php
+					printf(
+						/* translators: %s: the WP-CLI command, in a code element. */
+						esc_html__( 'Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or %s if you want them gone.', 'ai-site-connector' ),
+						'<code>wp user delete</code>'
+					);
+					?>
 					<?php if ( $constant_force ) : ?>
 						<br><strong><?php esc_html_e( 'Locked ON by the AI_SITE_CONNECTOR_WIPE_ON_UNINSTALL constant in wp-config.php.', 'ai-site-connector' ); ?></strong>
 					<?php endif; ?>

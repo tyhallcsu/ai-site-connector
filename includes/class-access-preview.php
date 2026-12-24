@@ -59,8 +59,6 @@ class AI_Site_Connector_Access_Preview {
 		);
 		$write   = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ) );
 		$read    = array( 'tools' => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ) );
-		// Dry runs that echo current post values need read_content (R22SEC-04).
-		$dry_read = array( 'dry_tools' => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ) );
 
 		// Core /wp/v2 proxies (AI_Site_Connector_MCP_Server::core_tools()).
 		// Every other MCP tool is a catalog entry and inherits its route
@@ -106,12 +104,12 @@ class AI_Site_Connector_Access_Preview {
 		// Catalog tools take method, route and permissions from the tools
 		// catalog; these add the object-level rules their routes apply.
 		$rest = array(
-			'update_content'         => array_merge( $content, $dry_read ),
+			'update_content'         => $content,
 			'rollback_content'       => $content,
 			'export_page_content'    => array( 'object' => 'edit_post' ),
 			'list_content_snapshots' => array( 'object' => 'content' ),
-			// Dry runs need no tool permission (read_content where listed as
-			// dry_tools); applying needs these.
+			// Dry runs need only the catalog's dry_permissions (read_content,
+			// R22SEC-04, R23SEC-02); applying needs these.
 			'trash_content'          => array(
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT, AI_Site_Connector_Permissions::TOOL_DESTRUCTIVE_OPERATION ),
@@ -120,19 +118,23 @@ class AI_Site_Connector_Access_Preview {
 			'search_replace_content' => array(
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
-				'dry_tools'   => $dry_read['dry_tools'],
+			),
+			'update_media_metadata'  => array(
+				'tools'       => array(),
+				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA ),
 			),
 			// Extension tools (FEAT-25, FEAT-28, API-26).
-			// Every batch call validates each item as a dry run.
+			// Every batch call validates each item as a dry run, so its
+			// dry_permissions land in tools (dry_run_always); search-replace
+			// too, as a real run needs a dry run's plan_token.
 			'batch_update_content'   => array(
-				'tools'       => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
+				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
 				'seo'         => true,
 			),
 			'edit_block'             => array(
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),
-				'dry_tools'   => $dry_read['dry_tools'],
 				'object'      => 'content',
 			),
 			'list_blocks'            => array( 'object' => 'edit_post' ),
@@ -146,6 +148,14 @@ class AI_Site_Connector_Access_Preview {
 		foreach ( AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
 			$perms = array_merge( array( (string) $tool['permission'] ), isset( $tool['extra_permissions'] ) ? (array) $tool['extra_permissions'] : array() );
 			$extra = array_merge( array( 'tools' => array_values( array_filter( $perms ) ) ), isset( $rest[ $tool['name'] ] ) ? $rest[ $tool['name'] ] : array() );
+			// The catalog's dry_permissions (R23QA-01) drive the preview too,
+			// so the two answers cannot disagree.
+			$dry = isset( $tool['dry_permissions'] ) ? array_values( array_filter( (array) $tool['dry_permissions'] ) ) : array();
+			if ( $dry && ! empty( $tool['dry_run_always'] ) ) {
+				$extra['tools'] = array_values( array_unique( array_merge( $extra['tools'], $dry ) ) );
+			} elseif ( $dry ) {
+				$extra['dry_tools'] = $dry;
+			}
 			$route = $ns . str_replace( '<id>', '{post}', $tool['route'] );
 
 			$ops[ 'rest:' . $tool['name'] ] = self::operation( 'rest', $tool['name'], $tool['method'], $route, $extra );

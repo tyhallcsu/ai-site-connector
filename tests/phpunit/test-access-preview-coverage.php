@@ -63,11 +63,20 @@ class AccessPreviewCoverageTest extends TestCase {
 		// R22SEC-04: these dry runs return current values, so they need read_content.
 		$ops  = \AI_Site_Connector_Access_Preview::operations();
 		$read = \AI_Site_Connector_Permissions::TOOL_READ_CONTENT;
-		foreach ( array( 'update_content', 'edit_block', 'search_replace_content' ) as $name ) {
+		// R23SEC-02: trash and media-metadata dry runs too.
+		foreach ( array( 'update_content', 'edit_block', 'trash_content', 'update_media_metadata' ) as $name ) {
 			$this->assertSame( array( $read ), $ops[ 'rest:' . $name ]['dry_tools'], $name );
+			$this->assertNotContains( $read, $ops[ 'rest:' . $name ]['tools'], $name );
 		}
+		$this->assertSame( array( $read ), $ops['mcp:wp_trash_content']['dry_tools'] );
+		$this->assertSame( array( $read ), $ops['mcp:wp_update_media_metadata']['dry_tools'] );
+		// Media dry runs need no upload_media (only applying does).
+		$this->assertSame( array( \AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA ), $ops['rest:update_media_metadata']['apply_tools'] );
 		$this->assertContains( $read, $ops['rest:batch_update_content']['tools'], 'batch validates every item as a dry run' );
+		$this->assertSame( array(), $ops['rest:batch_update_content']['dry_tools'] );
+		// Review r2 D2: a real search-replace needs a plan_token only a dry run mints.
+		$this->assertContains( $read, $ops['rest:search_replace_content']['tools'], 'every use needs a dry run' );
+		$this->assertSame( array(), $ops['rest:search_replace_content']['dry_tools'] );
 		$this->assertSame( array(), $ops['rest:rollback_content']['dry_tools'] );
-		$this->assertSame( array(), $ops['rest:trash_content']['dry_tools'] );
 	}
 }

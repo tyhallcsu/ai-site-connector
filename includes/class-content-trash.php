@@ -51,6 +51,14 @@ class AI_Site_Connector_Content_Trash {
 		if ( ! current_user_can( 'delete_post', $post->ID ) ) {
 			return self::error( 'asc_forbidden_post', 'You cannot trash or restore this post.', 403 );
 		}
+		// R23SEC-02: a dry run returns the title, status, child count and
+		// publish warning, so it needs read_content (R22SEC-04); a real run
+		// checks write_content before its no_op answer (destructive_operations
+		// is still checked before trashing).
+		$access = AI_Site_Connector_Content_Update::access_gate( (bool) $dry_run, $post->ID );
+		if ( is_wp_error( $access ) ) {
+			return $access;
+		}
 		return 'trash' === $action ? self::trash( $post, (bool) $dry_run ) : self::restore( $post, (bool) $dry_run );
 	}
 

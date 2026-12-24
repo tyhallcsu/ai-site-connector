@@ -586,4 +586,114 @@ class ToolAccessModelTest extends TestCase {
 		$this->assertSame( array(), $f::pending(), 'told once' );
 		unset( $GLOBALS['asc_ut_transients'] );
 	}
+
+	/**
+	 * R23QA-01: dry runs of the content-editing tools need read_content
+	 * (R22SEC-04), so with it off a dry-run-only tool is refused, and the
+	 * batch tool (every call runs a dry run) is refused even with
+	 * write_content on. update_content with write_content on stays usable
+	 * for real runs.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_dry_run_read_requirement_is_part_of_the_access_model_r23qa01(): void {
+		$this->post_types();
+		$by = array();
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			$by[ $tool['name'] ] = $tool;
+		}
+		$names = array( 'update_content', 'edit_block', 'search_replace_content', 'batch_update_content', 'trash_content', 'update_media_metadata' );
+		$paths = array();
+		foreach ( $names as $name ) {
+			$this->assertSame( array( \AI_Site_Connector_Permissions::TOOL_READ_CONTENT ), $by[ $name ]['dry_permissions'], $name );
+			$paths[] = $by[ $name ]['route'];
+		}
+		$this->assertTrue( $by['batch_update_content']['dry_run_always'] );
+		$this->server( $paths );
+		$this->scoped_password( array() );
+		$key = \AI_Site_Connector_Permissions::OPTION_KEY;
+
+		// read_content off, write_content off: nothing works, not even dry runs.
+		$GLOBALS['asc_ut_options'][ $key ] = array( 'read_content' => false, 'write_content' => false, 'upload_media' => false );
+		foreach ( $names as $name ) {
+			$out = \AI_Site_Connector_REST_Controller::tool_access( $by[ $name ] );
+			$this->assertFalse( $out['allowed'], $name );
+			$this->assertFalse( $out['dry_run_only'], $name );
+			$this->assertSame( 'read_content:whitelist_off', $out['reason'], $name );
+		}
+
+		// read_content off, write_content on: real runs work, the batch never does.
+		$GLOBALS['asc_ut_options'][ $key ] = array( 'read_content' => false, 'write_content' => true );
+		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['update_content'] );
+		$this->assertTrue( $out['allowed'] );
+		$this->assertFalse( $out['dry_run_only'] );
+		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['batch_update_content'] );
+		$this->assertFalse( $out['allowed'] );
+		$this->assertSame( 'read_content:whitelist_off', $out['reason'] );
+		$this->assertFalse( \AI_Site_Connector_REST_Controller::tool_permitted( $by['batch_update_content'] ) );
+		// A restore needs only write_content, so trash_content stays usable
+		// with destructive_operations off; its dry runs need read_content,
+		// which is off, so it is not dry-run-only (review D1).
+		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['trash_content'] );
+		$this->assertTrue( $out['allowed'] );
+		$this->assertFalse( $out['dry_run_only'] );
+		$this->assertSame( 'destructive_operations:whitelist_off', $out['reason'] );
+		$this->assertTrue( \AI_Site_Connector_REST_Controller::tool_permitted( $by['update_content'] ) );
+
+		// read_content on, write_content off: dry runs only, as before.
+		$GLOBALS['asc_ut_options'][ $key ] = array( 'read_content' => true, 'write_content' => false );
+		foreach ( array( 'update_content', 'edit_block', 'search_replace_content', 'batch_update_content' ) as $name ) {
+			$out = \AI_Site_Connector_REST_Controller::tool_access( $by[ $name ] );
+			$this->assertTrue( $out['allowed'], $name );
+			$this->assertTrue( $out['dry_run_only'], $name );
+			$this->assertSame( 'write_content:whitelist_off', $out['reason'], $name );
+		}
+	}
+
+	/**
+	 * Review D1 (PR #427): with read_content off, write_content on and
+	 * destructive_operations off, trash_content dry runs are refused by the
+	 * new read gate (R23SEC-02) while a real restore works, so the tool must
+	 * not be flagged "DRY RUNS ONLY; dry_run=false will be refused".
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_trash_not_flagged_dry_run_only_when_its_dry_runs_are_refused_review_d1(): void {
+		$this->post_types();
+		$by = array();
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			$by[ $tool['name'] ] = $tool;
+		}
+		$this->server( array( $by['trash_content']['route'] ) );
+		$this->scoped_password( array() );
+		$GLOBALS['asc_ut_options'][ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'read_content' => false, 'write_content' => true );
+		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['trash_content'] );
+		$this->assertFalse( $out['dry_run_only'], 'dry runs need read_content, which is off; a real restore works' );
+	}
+
+	/**
+	 * Review r2 D2 (PR #427): a search_replace_content real run needs a
+	 * plan_token that only a dry run mints (verify() refuses any other), and
+	 * dry runs need read_content (R22SEC-04). With read_content off and
+	 * write_content on every use is refused, like batch_update_content, so
+	 * tool_access must not report it allowed.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_search_replace_refused_without_read_content_review_r2_d2(): void {
+		$this->post_types();
+		$by = array();
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			$by[ $tool['name'] ] = $tool;
+		}
+		$this->server( array( $by['search_replace_content']['route'] ) );
+		$this->scoped_password( array() );
+		$GLOBALS['asc_ut_options'][ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'read_content' => false, 'write_content' => true );
+		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['search_replace_content'] );
+		$this->assertFalse( $out['allowed'], 'no dry run, so no plan_token, so no real run either' );
+		$this->assertSame( 'read_content:whitelist_off', $out['reason'] );
+	}
 }

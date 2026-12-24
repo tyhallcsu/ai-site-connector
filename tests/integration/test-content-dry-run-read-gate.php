@@ -8,7 +8,7 @@
  */
 
 asc_it(
-	'read_content off: update, block-edit, batch and search-replace dry runs are refused (R22SEC-04)',
+	'read_content off: update, block-edit, batch, trash and search-replace dry runs are refused (R22SEC-04, R23SEC-02)',
 	function () {
 		$post = asc_it_post(
 			array(
@@ -32,6 +32,10 @@ asc_it(
 				},
 				'batch'          => function () use ( $post ) {
 					return AI_Site_Connector_Content_Batch::run( array( 'items' => array( array( 'post_id' => $post, 'changes' => array( 'title' => 'x' ) ) ) ) );
+				},
+				// R23SEC-02: the trash dry run returns the title too.
+				'trash'          => function () use ( $post ) {
+					return AI_Site_Connector_Content_Trash::run( $post, 'trash', true );
 				},
 				'search_replace' => function () {
 					return AI_Site_Connector_Content_Search_Replace::run(

@@ -34,10 +34,15 @@
 
 					<div class="asc-card">
 			<h2>Cache purge</h2>
-			<p class="description">Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options.</p>
+			<p class="description">Clears the WordPress object cache and every supported cache plugin that is active. On a site with a persistent object cache (such as Redis or Memcached), only the runtime object cache is cleared, so other sites sharing that cache are not flushed.</p>
+			<p class="description asc-cache-cloudflare">Cloudflare is not configured. To purge it too, define AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN and AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID in wp-config.php.</p>
+			<p class="description asc-cache-switches">
+				This button follows the AI tool switches: it works only while the Purge cache tool is on, read-only mode is off and the connector is not disabled with WP-CLI.				<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=permissions">Open Permissions</a>
+			</p>
+			<div class="notice notice-warning inline asc-cache-blocked"><p>Purge all caches now is off because the Purge cache tool is turned off on the Permissions tab.</p></div>
 			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=diagnostics" />				<input type="hidden" name="action" value="ai_site_connector_purge_cache" />
-				<p><button type="submit" class="button button-secondary">Purge all caches now</button></p>
+				<p><button type="submit" class="button button-secondary" disabled='disabled'>Purge all caches now</button></p>
 			</form>
 		</div>
 

@@ -199,6 +199,7 @@ class CredsR20Test extends TestCase {
 			array(
 				'invalid_input'             => 400,
 				'invalid_name'              => 400,
+				'invalid_site_allowlist'    => 400,
 				'https_required'            => 403,
 				'app_passwords_unavailable' => 403,
 				'invalid_user'              => 404,

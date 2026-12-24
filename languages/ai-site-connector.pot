@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T13:10:20+00:00\n"
+"POT-Creation-Date: 2026-12-24T14:35:57+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1085,7 +1085,16 @@ msgstr ""
 msgid "Cache purge"
 msgstr ""
 
-msgid "Flushes WP object cache plus every supported cache plugin that is active. Cloudflare runs only if both API token and zone are set in plugin options."
+msgid "Clears the WordPress object cache and every supported cache plugin that is active. On a site with a persistent object cache (such as Redis or Memcached), only the runtime object cache is cleared, so other sites sharing that cache are not flushed."
+msgstr ""
+
+msgid "Cloudflare is configured and is purged too."
+msgstr ""
+
+msgid "This button follows the AI tool switches: it works only while the Purge cache tool is on, read-only mode is off and the connector is not disabled with WP-CLI."
+msgstr ""
+
+msgid "Open Permissions"
 msgstr ""
 
 msgid "Purge all caches now"
@@ -1104,6 +1113,20 @@ msgid "Preview JSON"
 msgstr ""
 
 msgid "Copy JSON"
+msgstr ""
+
+msgid "Purge all caches now is off because AI Site Connector is disabled with WP-CLI. Run wp ai-connector enable --user=<administrator> to turn it back on."
+msgstr ""
+
+msgid "Purge all caches now is off because global read-only mode is on. Turn it off on the Permissions tab to purge from here."
+msgstr ""
+
+msgid "Purge all caches now is off because the Purge cache tool is turned off on the Permissions tab."
+msgstr ""
+
+#. translators: 1: AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN, 2: AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID (PHP constant names, do not translate).
+#, php-format
+msgid "Cloudflare is not configured. To purge it too, define %1$s and %2$s in wp-config.php."
 msgstr ""
 
 msgid "Setup Wizard: create a dedicated AI user (role: AI Site Operator)."
@@ -1208,9 +1231,6 @@ msgid "A large media manifest can stop at the item or time limit. The download i
 msgstr ""
 
 msgid "This download follows the AI tool switches: it works only while the Export manifest tool is on and the connector is not disabled with WP-CLI."
-msgstr ""
-
-msgid "Open Permissions"
 msgstr ""
 
 msgid "Export type"
@@ -2103,6 +2123,9 @@ msgstr ""
 msgid "Skipped"
 msgstr ""
 
+msgid "Notes"
+msgstr ""
+
 msgid "Warnings"
 msgstr ""
 
@@ -2186,6 +2209,11 @@ msgstr[1] ""
 msgid "You are not allowed to manage Application Passwords for this user."
 msgstr ""
 
+#. translators: %d: ID of the current site.
+#, php-format
+msgid "You manage this user only on this site, so its Application Passwords can only be limited to this site (blog ID %d). Leave Sites blank or enter that ID. No Application Password was created."
+msgstr ""
+
 msgid "Refusing to create an Application Password over plain HTTP. Enable HTTPS or define AI_SITE_CONNECTOR_ALLOW_HTTP for local dev only."
 msgstr ""
 
@@ -2202,6 +2230,9 @@ msgid "The Application Password to rotate does not exist."
 msgstr ""
 
 msgid "This Application Password has expired, and rotating it would give the new password the same past expiry, so it would never work. Generate a new Application Password with a future expiry instead, then revoke the expired one."
+msgstr ""
+
+msgid "This Application Password cannot be limited to this site, so it was not rotated."
 msgstr ""
 
 msgid "New password was created but its UUID could not be read."
@@ -2408,6 +2439,12 @@ msgstr ""
 #. translators: %d: seconds to wait.
 #, php-format
 msgid "Caches were purged moments ago. Retry in %d seconds."
+msgstr ""
+
+msgid "A persistent object cache (such as Redis or Memcached) is in use, so only the runtime object cache was cleared. Its stored entries were kept because other sites may share that cache; flush it from your host or object-cache plugin if you need to."
+msgstr ""
+
+msgid "A persistent object cache (such as Redis or Memcached) is in use and this WordPress version cannot clear only its runtime part, so the object cache was left as is. Flush it from your host or object-cache plugin if you need to."
 msgstr ""
 
 #. translators: 1: count purged, 2: count skipped, 3: count warnings. The plural form follows the warning count.

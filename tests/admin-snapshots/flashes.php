@@ -76,6 +76,7 @@ if ( ! function_exists( 'asc_snapshot_flashes' ) ) {
 						'purged'   => array( 'object' ),
 						'skipped'  => array( 'rocket', 'litespeed' ),
 						'warnings' => array( 'Snapshot warning one.', 'Snapshot warning two.' ),
+						'notes'    => array( 'Snapshot note.' ),
 					),
 				),
 			),

@@ -277,7 +277,8 @@ class AI_Site_Connector_REST_Controller {
 	 *  - extra_permissions: further tool permissions the route also checks.
 	 *  - dry_permissions: tool permissions a dry run checks because it
 	 *    echoes current values (R22SEC-04, R23QA-01): read_content.
-	 *  - dry_run_always: every call runs a dry run (batch validation), so
+	 *  - dry_run_always: every call runs a dry run (batch validation), or
+	 *    a real run needs a plan_token only a dry run mints, so
 	 *    dry_permissions are needed for real runs too.
 	 *  - expensive: true when the route hashes media, crawls links, scans
 	 *    or rewrites many posts or builds bundles; it then also counts
@@ -1108,6 +1109,9 @@ class AI_Site_Connector_REST_Controller {
 				'name'             => 'search_replace_content',
 				'permission'       => AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT,
 				'dry_permissions'  => array( AI_Site_Connector_Permissions::TOOL_READ_CONTENT ),
+				// Review r2 D2: a real run needs a plan_token only a dry run
+				// mints, so read_content is needed for every use.
+				'dry_run_always'   => true,
 				'method'           => 'POST',
 				'route'            => '/content/search-replace',
 				'expensive'        => true,

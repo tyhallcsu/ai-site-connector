@@ -125,7 +125,8 @@ class AI_Site_Connector_Access_Preview {
 			),
 			// Extension tools (FEAT-25, FEAT-28, API-26).
 			// Every batch call validates each item as a dry run, so its
-			// dry_permissions land in tools (dry_run_always).
+			// dry_permissions land in tools (dry_run_always); search-replace
+			// too, as a real run needs a dry run's plan_token.
 			'batch_update_content'   => array(
 				'tools'       => array(),
 				'apply_tools' => array( AI_Site_Connector_Permissions::TOOL_WRITE_CONTENT ),

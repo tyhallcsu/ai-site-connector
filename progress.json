@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 21 done, v0.33.0 released; round 22 running",
-  "updated": "2026-12-24 05:31 MST",
-  "state": "Round 21 done and v0.33.0 released: release PR #416 merged as 713a443, tag v0.33.0 on 713a443, release-zip run 51583674328 succeeded. Round 22 running: audit of v0.33.0 done (15 findings, 1 P1, 3 P2, 11 P3), 5 fix lanes running (asc22-oauth, asc22-export, asc22-content, asc22-ui, asc22-qa). v0.34.0 is planned after round 22 lands (R22-REL). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: rounds 22-23 done, v0.34.0 and v0.35.0 released; round 24 running",
+  "updated": "2026-12-24 09:10 MST",
+  "state": "Rounds 22 and 23 done; v0.34.0 (release PR #423, 5dabae8) and v0.35.0 (release PR #428, afb9486) released, main CI green, release-zip runs 51599172331 and 51620261645 succeeded. Round 24 running: audit of v0.35.0 done (14 findings, 0 P1, 3 P2, 11 P3), 5 fix lanes running (asc24-rollback, asc24-users, asc24-apppw, asc24-admin, asc24-cli). v0.36.0 is planned after round 24 lands (R24-REL). Risk: the release ZIP is 641,662 B of the 655,360 B budget (98 percent). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1064,33 +1064,159 @@
       "id": "asc22-oauth",
       "what": "Round 22: R22QA-01 (=R22SEC-01, P1), R22SEC-02 (=R22QA-02), R22SEC-03. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #420 merged"
     },
     {
       "id": "asc22-export",
       "what": "Round 22: R22SEC-06, R22API-02, R22QA-03. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #419 merged"
     },
     {
       "id": "asc22-content",
       "what": "Round 22: R22SEC-04, R22SEC-05. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #422 merged"
     },
     {
       "id": "asc22-ui",
       "what": "Round 22: R22UX-01, R22UX-02, R22UX-03, R22API-01. Model: opus. Codex CLI second-opinion review before PR.",
       "account": "Claude worker (cli-subagents picker) + Codex review",
-      "status": "running",
-      "result": ""
+      "status": "done",
+      "result": "PR #418 merged"
     },
     {
       "id": "asc22-qa",
       "what": "Round 22: R22QA-04. Model: sonnet.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #421 merged"
+    },
+    {
+      "id": "asc23-audit-sec",
+      "what": "Round 23 audit (read-only): security review of v0.34.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc23-audit-api",
+      "what": "Round 23 audit (read-only): API/MCP review of v0.34.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc23-audit-ux",
+      "what": "Round 23 audit (read-only): admin UX/a11y review of v0.34.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc23-audit-qa",
+      "what": "Round 23 audit (read-only): QA/compat review of v0.34.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc23-cache",
+      "what": "Round 23: R23UX-01, R23UX-02, R23UX-03. Model: opus.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #424 merged"
+    },
+    {
+      "id": "asc23-apppw",
+      "what": "Round 23: R23SEC-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #425 merged"
+    },
+    {
+      "id": "asc23-api",
+      "what": "Round 23: R23API-01, R23API-02, R23API-03. Model: opus.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #426 merged"
+    },
+    {
+      "id": "asc23-readgate",
+      "what": "Round 23: R23SEC-02, R23QA-01, R23QA-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker) + Codex review",
+      "status": "done",
+      "result": "PR #427 merged"
+    },
+    {
+      "id": "asc23-readfix",
+      "what": "Round 23 fix lane: regenerate docs/FEATURES.md and two admin snapshots for the new tool descriptions in PR #427. Model: sonnet.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "fixed in PR #427"
+    },
+    {
+      "id": "asc24-audit-sec",
+      "what": "Round 24 audit (read-only): security review of v0.35.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc24-audit-api",
+      "what": "Round 24 audit (read-only): API/MCP review of v0.35.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc24-audit-ux",
+      "what": "Round 24 audit (read-only): admin UX/a11y review of v0.35.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc24-audit-qa",
+      "what": "Round 24 audit (read-only): QA/compat review of v0.35.0",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": ""
+    },
+    {
+      "id": "asc24-rollback",
+      "what": "Round 24: R24SEC-02 (= R24API-01 = R24QA-03), R24API-02, R24API-03. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc24-users",
+      "what": "Round 24: R24SEC-01 (P2, wizard role without promote_users). Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc24-apppw",
+      "what": "Round 24: R24UX-01 (P2), R24QA-02, R24UX-05, R24UX-04. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc24-admin",
+      "what": "Round 24: R24UX-02, R24UX-03, R24UX-06. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "running",
+      "result": ""
+    },
+    {
+      "id": "asc24-cli",
+      "what": "Round 24: R24QA-01 (P2). Model: opus.",
       "account": "Claude worker (cli-subagents picker)",
       "status": "running",
       "result": ""
@@ -9870,7 +9996,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 22,
+  "round": 24,
   "roadmap": [
     {
       "id": "A1",
@@ -13550,160 +13676,492 @@
       "area": "Security",
       "lane": "asc22-oauth",
       "title": "OAuth Bearer AI client can rotate (mint) Application Passwords via the plugin's REST route",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 420,
+      "sha": "ae9167a"
     },
     {
       "id": "R22SEC-02",
       "area": "Security",
       "lane": "asc22-oauth",
       "title": "content_published audit and webhook skip OAuth Bearer AI publishes and schedules",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 420,
+      "sha": "ae9167a"
     },
     {
       "id": "R22SEC-03",
       "area": "Security",
       "lane": "asc22-oauth",
       "title": "Audit rows from OAuth Bearer AI clients carry no credential and read as cookie/CLI/cron",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 420,
+      "sha": "ae9167a"
     },
     {
       "id": "R22SEC-04",
       "area": "Security",
       "lane": "asc22-content",
       "title": "Dry runs return post content and titles with the read_content switch off",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 422,
+      "sha": "96f34f7"
     },
     {
       "id": "R22SEC-05",
       "area": "Security",
       "lane": "asc22-content",
       "title": "Search-replace plan_token lacks the expiry, credential/blog binding and domain tag R5SEC-09 added to batch",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 422,
+      "sha": "96f34f7"
     },
     {
       "id": "R22SEC-06",
       "area": "Security",
       "lane": "asc22-export",
       "title": "recent-changes hidden-row cursor tokens can be bypassed and create unbounded transients",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 419,
+      "sha": "3779409"
     },
     {
       "id": "R22API-01",
       "area": "MCP / API",
       "lane": "asc22-ui",
       "title": "OAuth metadata URL puts /.well-known under the home path on subdirectory installs",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 418,
+      "sha": "07f90f3"
     },
     {
       "id": "R22API-02",
       "area": "MCP / API",
       "lane": "asc22-export",
       "title": "recent-changes writes one new transient per page that ends on a hidden post",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 419,
+      "sha": "3779409"
     },
     {
       "id": "R22UX-01",
       "area": "Admin UI",
       "lane": "asc22-ui",
       "title": "Try it write confirm and status show the route regex, not the ID that will be changed",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 418,
+      "sha": "07f90f3"
     },
     {
       "id": "R22UX-02",
       "area": "Admin UI",
       "lane": "asc22-ui",
       "title": "Try it refusals (bad path param, allowlist, query, body) announce only 'error', not why",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 418,
+      "sha": "07f90f3"
     },
     {
       "id": "R22UX-03",
       "area": "Admin UI",
       "lane": "asc22-ui",
       "title": "Connection Test labels the REST namespace root as 'MCP base URL'; the MCP endpoint is /mcp",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 418,
+      "sha": "07f90f3"
     },
     {
       "id": "R22QA-01",
       "area": "CI / QA",
       "lane": "asc22-oauth",
       "title": "R21SEC-01 incomplete: OAuth Bearer AI client can mint passwords via REST rotate-password",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 420,
+      "sha": "ae9167a"
     },
     {
       "id": "R22QA-02",
       "area": "CI / QA",
       "lane": "asc22-oauth",
       "title": "content_published audit/webhook never fires for OAuth Bearer AI clients",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 420,
+      "sha": "ae9167a"
     },
     {
       "id": "R22QA-03",
       "area": "CI / QA",
       "lane": "asc22-export",
       "title": "Hidden-tail recent-changes cursor writes a new transient row per call; uninstall misses it",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 419,
+      "sha": "3779409"
     },
     {
       "id": "R22QA-04",
       "area": "CI / QA",
       "lane": "asc22-qa",
       "title": "R19QA-01 incomplete: more tests still read today's date around writes (midnight flakes)",
-      "status": "running",
+      "status": "merged",
       "star": true,
       "round": 22,
-      "star_round": 22
+      "star_round": 22,
+      "pr": 421,
+      "sha": "5b9b166"
     },
     {
       "id": "R22-REL",
       "area": "Release",
       "lane": "",
       "title": "Release v0.34.0 after round 22",
-      "status": "queued",
+      "status": "merged",
       "star": true,
-      "round": 22
+      "round": 22,
+      "pr": 423,
+      "sha": "5dabae8",
+      "note": "tag v0.34.0 on 5dabae8; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "R23-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit v0.34.0: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 23
+    },
+    {
+      "id": "R23SEC-01",
+      "area": "Security",
+      "lane": "asc23-apppw",
+      "title": "Multisite site-admin path mints network-wide App Passwords with no site lock",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 425,
+      "sha": "7b5024b"
+    },
+    {
+      "id": "R23SEC-02",
+      "area": "Security",
+      "lane": "asc23-readgate",
+      "title": "R22SEC-04 incomplete: trash and media-metadata dry runs skip the read_content gate",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 427,
+      "sha": "f0fc1ad"
+    },
+    {
+      "id": "R23API-01",
+      "area": "MCP / API",
+      "lane": "asc23-api",
+      "title": "OpenAPI declares array query params explode=true; PHP keeps only the last repeated key",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 426,
+      "sha": "ff4adb4"
+    },
+    {
+      "id": "R23API-02",
+      "area": "MCP / API",
+      "lane": "asc23-api",
+      "title": "wp_list_posts/wp_list_pages send page to core with offset: offset=0 returns page N",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 426,
+      "sha": "ff4adb4"
+    },
+    {
+      "id": "R23API-03",
+      "area": "MCP / API",
+      "lane": "asc23-api",
+      "title": "WP-CLI recent-changes --format=csv truncates silently; has_more/next_cursor only in table",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 426,
+      "sha": "ff4adb4"
+    },
+    {
+      "id": "R23UX-01",
+      "area": "Admin UI",
+      "lane": "asc23-cache",
+      "title": "Diagnostics 'Purge all caches now' is refused by AI read-only mode with no warning and an AI-facing message",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 424,
+      "sha": "92502f2"
+    },
+    {
+      "id": "R23UX-02",
+      "area": "Admin UI",
+      "lane": "asc23-cache",
+      "title": "Admin cache purge always warns 'set object_global=true' on persistent-cache sites; the button can't",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 424,
+      "sha": "92502f2"
+    },
+    {
+      "id": "R23UX-03",
+      "area": "Admin UI",
+      "lane": "asc23-cache",
+      "title": "Cache purge card says Cloudflare is set 'in plugin options', but no screen sets them",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 424,
+      "sha": "92502f2"
+    },
+    {
+      "id": "R23QA-01",
+      "area": "CI / QA",
+      "lane": "asc23-readgate",
+      "title": "tools/list, GET /tools and Abilities ignore the R22SEC-04 read_content gate on dry runs",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 427,
+      "sha": "f0fc1ad"
+    },
+    {
+      "id": "R23QA-02",
+      "area": "CI / QA",
+      "lane": "asc23-readgate",
+      "title": "R22SEC-04 incomplete: dry_run=false still reveals no_op, block names and modified time",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "star_round": 23,
+      "pr": 427,
+      "sha": "f0fc1ad"
+    },
+    {
+      "id": "R23-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.35.0",
+      "status": "merged",
+      "star": true,
+      "round": 23,
+      "pr": 428,
+      "sha": "afb9486",
+      "note": "tag v0.35.0 on afb9486; ZIPs + sha256 + attestations verified"
+    },
+    {
+      "id": "R24-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit v0.35.0: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 24
+    },
+    {
+      "id": "R24SEC-01",
+      "area": "Security",
+      "lane": "asc24-users",
+      "title": "Wizard Create AI user grants Administrator without promote_users or get_editable_roles() check",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24SEC-02",
+      "area": "Security",
+      "lane": "asc24-rollback",
+      "title": "Content rollback skips access_gate: dry and real runs answer with read_content/write_content off",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24API-01",
+      "area": "MCP / API",
+      "lane": "asc24-rollback",
+      "title": "rollback_content answers conflict/no_op/fields before any tool-permission gate",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24API-02",
+      "area": "MCP / API",
+      "lane": "asc24-rollback",
+      "title": "MCP initialize instructions still promise dry runs that read_content now refuses",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24API-03",
+      "area": "MCP / API",
+      "lane": "asc24-rollback",
+      "title": "wp://post/{id} resource regex accepts a trailing newline and echoes it back as the uri",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24UX-01",
+      "area": "Admin UI",
+      "lane": "asc24-apppw",
+      "title": "Stale MCP preset refresh widens scopes in one click with no list of passwords or routes",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24UX-02",
+      "area": "Admin UI",
+      "lane": "asc24-admin",
+      "title": "Live sign-in check forgets the user: search hit not preselected, dropped after the run",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24UX-03",
+      "area": "Admin UI",
+      "lane": "asc24-admin",
+      "title": "Updates status says 'use Check for updates now' when that button is not shown",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24UX-04",
+      "area": "Admin UI",
+      "lane": "asc24-apppw",
+      "title": "Disabled Purge / Download export / Generate buttons have no aria-describedby to the reason",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24UX-05",
+      "area": "Admin UI",
+      "lane": "asc24-apppw",
+      "title": "Per-user Application Password tables have no accessible name",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24UX-06",
+      "area": "Admin UI",
+      "lane": "asc24-admin",
+      "title": "Plugin removal help shows literal Markdown backticks around `wp user delete`",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24QA-01",
+      "area": "CI / QA",
+      "lane": "asc24-cli",
+      "title": "R23API-03 incomplete: redirects, media-audit, content-inventory, broken-links CSV still cut off silently",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24QA-02",
+      "area": "CI / QA",
+      "lane": "asc24-apppw",
+      "title": "R23SEC-01 site lock fails open: Generate/rotate ignore a failed set_extras() and still return the password",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24QA-03",
+      "area": "CI / QA",
+      "lane": "asc24-rollback",
+      "title": "R23QA-02 gap: rollback_content checks write_content after its conflict/no_op/validation answers",
+      "status": "running",
+      "star": true,
+      "round": 24,
+      "star_round": 24
+    },
+    {
+      "id": "R24-REL",
+      "area": "Release",
+      "lane": "",
+      "title": "Release v0.36.0 after round 24",
+      "status": "planned",
+      "star": true,
+      "round": 24
     }
   ],
-  "version": "0.33.0"
+  "version": "0.35.0"
 }

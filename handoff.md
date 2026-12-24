@@ -1,6 +1,28 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Rounds 22-23 done, v0.34.0 and v0.35.0 released, round 24 started (2026-12-24 09:10 MST)
+
+- **v0.34.0:** round 22 merged (#418 asc22-ui 07f90f3, #419 asc22-export 3779409, #420 asc22-oauth ae9167a, #421 asc22-qa 5b9b166, #422 asc22-content 96f34f7). Release #423 merged as 5dabae8, main CI green; tag v0.34.0; release-zip run 51599172331 succeeded. ZIP 637,097 B (v0.33.0 was 632,713 B; budget 655,360 B), wporg ZIP 586,620 B; `shasum -a 256 -c` OK; version 0.34.0 inside; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1) for both.
+- **Round 23 (R23-AUDIT, done):** 4 read-only lanes (asc23-audit-sec/api/ux/qa) audited v0.34.0 (5dabae8): 10 findings, all starred round 23 items, now merged:
+  - #424 R23UX-01, R23UX-02, R23UX-03 asc23-cache (92502f2).
+  - #426 R23API-01, R23API-02, R23API-03 asc23-api (ff4adb4).
+  - #425 R23SEC-01 asc23-apppw (7b5024b).
+  - #427 R23SEC-02, R23QA-01, R23QA-02 asc23-readgate (f0fc1ad).
+- **Landing notes:** #425 was first skipped because the review gate read a stale head right after prep pushed a merge commit (retried, merged). #427 first failed CI because docs/FEATURES.md and two admin snapshots were not regenerated for its new tool descriptions; a sonnet fix lane (asc23-readfix) regenerated them.
+- **v0.35.0:** release #428 merged as afb9486, main CI green; tag v0.35.0; release-zip run 51620261645 succeeded. ZIP 641,662 B, wporg ZIP 591,254 B; `shasum -a 256 -c` OK; version 0.35.0 inside; site guard present; SLSA v1 attestations OK for both.
+- **Risk:** the release ZIP is 641,662 B of the 655,360 B budget (98 percent). Watch the size in the next releases.
+- **Round 24 audit (R24-AUDIT, done):** 4 read-only lanes (asc24-audit-sec/api/ux/qa) audited v0.35.0 (afb9486) and produced 14 findings, all added as starred round 24 items with status running: 0 P1, 3 P2, 11 P3.
+- **Fix lanes (5, running, opus):**
+  - asc24-rollback: R24SEC-02 (= R24API-01 = R24QA-03), R24API-02, R24API-03.
+  - asc24-users: R24SEC-01 (P2, wizard role without promote_users).
+  - asc24-apppw: R24UX-01 (P2), R24QA-02, R24UX-05, R24UX-04.
+  - asc24-admin: R24UX-02, R24UX-03, R24UX-06.
+  - asc24-cli: R24QA-01 (P2).
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+- **Plan:** land PRs one at a time via the review gate + CI. v0.36.0 after round 24 lands (R24-REL, planned).
+
 ## Round 21 done, v0.33.0 released, round 22 started (2026-12-24 05:31 MST)
 
 - **Release:** #416 merged as 713a443, main CI green; tag v0.33.0 on 713a443; release-zip run 51583674328 succeeded. ai-site-connector-v0.33.0.zip is 632,713 B (v0.32.0 was 627,483 B; budget 655,360 B) and the wporg ZIP is 582,081 B; `shasum -a 256 -c` OK for both; version 0.33.0 inside both; `site-guard.php` present; `gh attestation verify` OK (SLSA provenance v1).

@@ -272,3 +272,22 @@ test('role toggle: change events from other fields are ignored', () => {
 	f.fire('change', { matches: () => false });
 	assert.equal(f.warnRow.hidden, false, 'only [data-asc-role] changes resync the row');
 });
+
+test('R21UX-02: Generate secret unticks "Remove the stored secret"', () => {
+	const clearBox = { checked: true };
+	const field = { id: 'webhook_secret', type: 'password', value: '', focus() {}, select() {} };
+	const status = { textContent: '', getAttribute: (k) => (k === 'role' ? 'status' : null) };
+	const btn = {
+		...attrHolder({ 'data-asc-generate-secret': 'webhook_secret' }),
+		hidden: false,
+		nextElementSibling: status,
+		closest: (sel) => (sel === '[data-asc-generate-secret]' ? btn : null),
+	};
+	const env = load({
+		getRandomValues: streamSource([], 1),
+		byId: { webhook_secret: field, webhook_secret_clear: clearBox },
+	});
+	env.fire('click', btn);
+	assert.equal(field.value.length, 64);
+	assert.equal(clearBox.checked, false, 'a generated secret is saved, not discarded by Remove');
+});

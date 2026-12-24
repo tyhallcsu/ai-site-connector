@@ -77,6 +77,7 @@ With an issuer configured:
 - `GET /.well-known/oauth-protected-resource/wp-json/ai-site-connector/v1/mcp` (and the root form `/.well-known/oauth-protected-resource`) returns the RFC 9728 document: `resource` (the MCP URL), `authorization_servers`, `bearer_methods_supported: ["header"]`, `resource_name`, `resource_documentation`.
 - MCP `401` responses add a Bearer challenge first: `WWW-Authenticate: Bearer resource_metadata="https://example.com/.well-known/oauth-protected-resource/wp-json/ai-site-connector/v1/mcp", Basic realm="example.com", charset="UTF-8"`.
 - `auth_methods` lists `oauth2_bearer` and `oauth_protected_resource` holds the metadata URL.
+- A signed-in request that carries `Authorization: Bearer` (and no Application Password or cookie session) counts as an AI client, like an AI credential's Application Password: the kill switch, read-only mode and rate limits also apply to it on WordPress core routes (`/wp/v2/*`, `/batch/v1`), and it cannot create, change or delete Application Passwords or set a login password, email or roles through `/wp/v2/users`. If an OAuth or JWT plugin signs AI clients in with Bearer tokens without an issuer configured here, opt in with `add_filter( 'ai_site_connector_is_bearer_ai_request', '__return_true' )`.
 
 Without an issuer, the metadata path is not served (WordPress answers as usual) and only the Basic challenge is sent. `AI_SITE_CONNECTOR_DISCOVERY_DISABLE` also turns the metadata document and the Bearer challenge off.
 

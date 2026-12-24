@@ -1385,6 +1385,20 @@ class AI_Site_Connector_Audit_Webhook {
 			exit;
 		}
 
+		// R21UX-02: a new secret and "Remove the stored secret" together are
+		// ambiguous. Saving used to drop the new secret silently, so the
+		// receiver (given the new secret) rejected every unsigned delivery.
+		// Refuse instead, and re-show the form with Remove unticked.
+		if ( $clear && '' !== $secret && '' === self::constant_secret() ) {
+			self::remember_refused_input( $url, $format, $events, $v2only, false, true );
+			AI_Site_Connector_Admin_Page::flash_public(
+				__( 'Webhook settings not saved: you entered a new secret and also ticked "Remove the stored secret". Enter the secret again to save it, or leave the field empty and tick Remove to delete the stored one.', 'ai-site-connector' ),
+				'error'
+			);
+			wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
+			exit;
+		}
+
 		// SSRF guard at save time gives operators a clear inline error instead
 		// of a silent delivery failure later. Empty URL is fine (disables the
 		// webhook) — only check when there's something to validate.

@@ -89,7 +89,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 bin/wait-for-release-ci.py "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+        # 1800s: CI jobs may run 20 min each plus the 5 min gate and queue time (R21QA-03); the job budget is 35 min.
+        run: python3 bin/wait-for-release-ci.py "$GITHUB_REPOSITORY" "$GITHUB_SHA" --timeout 1800
 
       - name: Refuse to replace an existing release
         if: startsWith(github.ref, 'refs/tags/v')

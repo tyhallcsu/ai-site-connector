@@ -12,6 +12,11 @@
 asc_it(
 	'creds: the suggested name is unique for a user who already has it (R20UX-02)',
 	function () {
+		// The date is part of the name: stay clear of UTC midnight so it cannot roll between reads (R21QA-02).
+		$left = DAY_IN_SECONDS - ( time() % DAY_IN_SECONDS );
+		if ( $left < 5 ) {
+			sleep( $left + 1 );
+		}
 		$user = asc_it_user( 'editor' );
 		try {
 			$base  = AI_Site_Connector_Application_Passwords::suggested_name();

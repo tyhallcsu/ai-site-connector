@@ -18,6 +18,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class AI_Site_Connector_Cache {
 
+	/** Report warning when only the runtime object cache was cleared. */
+	const OBJECT_RUNTIME_WARNING = 'Only runtime object cache was cleared; persistent entries were preserved. Set object_global=true only if flushing every site sharing this cache is intended.';
+
+	/** Report warning when the persistent object cache was left untouched. */
+	const OBJECT_PRESERVED_WARNING = 'Persistent object cache was preserved because a safe runtime flush is unavailable. Set object_global=true only if flushing every site sharing this cache is intended.';
+
 	public static function register_hooks() {
 		add_action( 'admin_post_ai_site_connector_purge_cache', array( __CLASS__, 'handle_admin_purge' ) );
 	}
@@ -159,9 +165,9 @@ class AI_Site_Connector_Cache {
 				// Core polyfills may flush everything: the feature check is essential.
 				$layer = 'object_cache_runtime';
 				$ok    = wp_cache_flush_runtime();
-				$report['warnings'][] = 'Only runtime object cache was cleared; persistent entries were preserved. Set object_global=true only if flushing every site sharing this cache is intended.';
+				$report['warnings'][] = self::OBJECT_RUNTIME_WARNING;
 			} else {
-				$report['warnings'][] = 'Persistent object cache was preserved because a safe runtime flush is unavailable. Set object_global=true only if flushing every site sharing this cache is intended.';
+				$report['warnings'][] = self::OBJECT_PRESERVED_WARNING;
 			}
 			$report[ $ok ? 'purged' : 'skipped' ][] = $layer;
 			if ( ! $ok && empty( $report['warnings'] ) ) {
@@ -334,6 +340,62 @@ class AI_Site_Connector_Cache {
 	}
 
 	/**
+	 * Cloudflare API token and zone ID, constants first (see purge_cloudflare()).
+	 *
+	 * @return array{0: string, 1: string} Token and zone; '' when unset.
+	 */
+	private static function cloudflare_credentials() {
+		$token = defined( 'AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN' ) && '' !== (string) AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN
+			? (string) AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN
+			: trim( (string) get_option( 'ai_site_connector_cloudflare_api_token', '' ) );
+		$zone  = defined( 'AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID' ) && '' !== (string) AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID
+			? (string) AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID
+			: trim( (string) get_option( 'ai_site_connector_cloudflare_zone_id', '' ) );
+		return array( $token, $zone );
+	}
+
+	/**
+	 * Are both a Cloudflare API token and zone ID set (R23UX-03)?
+	 *
+	 * @return bool
+	 */
+	public static function cloudflare_configured() {
+		list( $token, $zone ) = self::cloudflare_credentials();
+		return '' !== $token && '' !== $zone;
+	}
+
+	/**
+	 * Reword a purge() report for the admin button (R23UX-02, R23UX-03).
+	 *
+	 * The button cannot set object_global, so the REST advice about it is
+	 * not actionable there: the object-cache warnings become neutral notes
+	 * in admin words, and an unconfigured Cloudflare gets a note naming the
+	 * wp-config.php constants. Other warnings are kept as they are.
+	 *
+	 * @param array $report purge() result.
+	 * @return array Same report plus a notes list.
+	 */
+	public static function admin_report( array $report ) {
+		$notes    = array();
+		$warnings = array();
+		foreach ( (array) $report['warnings'] as $warning ) {
+			if ( self::OBJECT_RUNTIME_WARNING === $warning ) {
+				$notes[] = __( 'A persistent object cache (such as Redis or Memcached) is in use, so only the runtime object cache was cleared. Its stored entries were kept because other sites may share that cache; flush it from your host or object-cache plugin if you need to.', 'ai-site-connector' );
+			} elseif ( self::OBJECT_PRESERVED_WARNING === $warning ) {
+				$notes[] = __( 'A persistent object cache (such as Redis or Memcached) is in use and this WordPress version cannot clear only its runtime part, so the object cache was left as is. Flush it from your host or object-cache plugin if you need to.', 'ai-site-connector' );
+			} else {
+				$warnings[] = $warning;
+			}
+		}
+		if ( in_array( 'cloudflare', (array) $report['skipped'], true ) && ! self::cloudflare_configured() ) {
+			$notes[] = AI_Site_Connector_Admin_Diagnostics::cloudflare_setup_message();
+		}
+		$report['warnings'] = $warnings;
+		$report['notes']    = $notes;
+		return $report;
+	}
+
+	/**
 	 * Best-effort Cloudflare zone purge. Returns:
 	 *  - null  → no token/zone configured; caller should skip
 	 *  - true  → purge accepted by CF API
@@ -346,12 +408,7 @@ class AI_Site_Connector_Cache {
 	 * the preferred posture for backups, dumps, and SQLi blast radius.
 	 */
 	private static function purge_cloudflare() {
-		$token = defined( 'AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN' ) && '' !== (string) AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN
-			? (string) AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN
-			: trim( (string) get_option( 'ai_site_connector_cloudflare_api_token', '' ) );
-		$zone  = defined( 'AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID' ) && '' !== (string) AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID
-			? (string) AI_SITE_CONNECTOR_CLOUDFLARE_ZONE_ID
-			: trim( (string) get_option( 'ai_site_connector_cloudflare_zone_id', '' ) );
+		list( $token, $zone ) = self::cloudflare_credentials();
 		if ( '' === $token || '' === $zone ) {
 			return null;
 		}
@@ -391,11 +448,14 @@ class AI_Site_Connector_Cache {
 
 		$check = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_PURGE_CACHE );
 		if ( is_wp_error( $check ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $check->get_error_message(), 'error' );
+			// R23UX-01: say which setting blocks the admin, not the AI-facing message.
+			$data    = $check->get_error_data();
+			$message = is_array( $data ) && isset( $data['reason'] ) ? AI_Site_Connector_Admin_Diagnostics::purge_blocked_message( (string) $data['reason'] ) : '';
+			AI_Site_Connector_Admin_Page::flash_public( '' !== $message ? $message : $check->get_error_message(), 'error' );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'diagnostics' );
 		}
 
-		$report = self::purge();
+		$report = self::admin_report( self::purge() );
 		AI_Site_Connector_Admin_Page::flash_public(
 			sprintf(
 				/* translators: 1: count purged, 2: count skipped, 3: count warnings. The plural form follows the warning count. */

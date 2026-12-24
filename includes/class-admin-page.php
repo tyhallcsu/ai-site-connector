@@ -1089,6 +1089,9 @@ class AI_Site_Connector_Admin_Page {
 			<table class="asc-kv">
 				<tr><th><?php esc_html_e( 'Purged', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( implode( ', ', (array) $report['purged'] ) ); ?></code></td></tr>
 				<tr><th><?php esc_html_e( 'Skipped', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( implode( ', ', (array) $report['skipped'] ) ); ?></code></td></tr>
+				<?php if ( ! empty( $report['notes'] ) ) : ?>
+					<tr><th><?php esc_html_e( 'Notes', 'ai-site-connector' ); ?></th><td><ul class="asc-cache-notes"><?php foreach ( (array) $report['notes'] as $note ) : ?><li><?php echo esc_html( $note ); ?></li><?php endforeach; ?></ul></td></tr>
+				<?php endif; ?>
 				<?php if ( ! empty( $report['warnings'] ) ) : ?>
 					<tr><th><?php esc_html_e( 'Warnings', 'ai-site-connector' ); ?></th><td><pre class="asc-codeblock" tabindex="0"><?php echo esc_html( implode( "\n", (array) $report['warnings'] ) ); ?></pre></td></tr>
 				<?php endif; ?>

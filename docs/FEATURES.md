@@ -165,7 +165,7 @@ Upload a file sent inline as base64 (for images with no public URL, e.g. generat
 
 ### update_media_metadata
 
-Update alt text, title, caption and/or description of existing attachments (up to 100 per call). DRY-RUN BY DEFAULT: returns the before/after diff per attachment. Real writes need dry_run=false plus the upload_media permission; each attachment needs edit access. Invalid items are reported and skipped. Never touches files.
+Update alt text, title, caption and/or description of existing attachments (up to 100 per call). DRY-RUN BY DEFAULT: returns the before/after diff per attachment; dry runs need the read_content permission. Real writes need dry_run=false plus the upload_media permission; each attachment needs edit access. Invalid items are reported and skipped. Never touches files.
 
 ### export_media_manifest
 
@@ -217,7 +217,7 @@ Resolve a URL on this site, a path, a slug or a post ID to the post it shows: id
 
 ### update_content
 
-Safely update title, excerpt, content, slug, status (draft/pending/publish/private/future), publishing date (date_gmt; status future + date_gmt schedules), featured image, taxonomy terms, SEO fields and registered post meta (show_in_rest, single, scalar) of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing, plus a redirect_suggestion when a published slug changes. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, schedules, slug conflicts, taxonomies, meta keys and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.
+Safely update title, excerpt, content, slug, status (draft/pending/publish/private/future), publishing date (date_gmt; status future + date_gmt schedules), featured image, taxonomy terms, SEO fields and registered post meta (show_in_rest, single, scalar) of one post. DRY-RUN BY DEFAULT: returns the before/after diff without writing, plus a redirect_suggestion when a published slug changes; dry runs need the read_content permission. Real writes need dry_run=false plus the write_content permission (and update_seo for SEO fields), validate capabilities, transitions, schedules, slug conflicts, taxonomies, meta keys and attachments, take a rollback snapshot first, and restore every written field if any step fails. Never trashes or deletes.
 
 ### list_content_snapshots
 
@@ -229,11 +229,11 @@ Roll a post back to a snapshot taken by update_content. Dry-run by default. Refu
 
 ### trash_content
 
-Move one post to the trash, or restore it from the trash with its previous status. DRY-RUN BY DEFAULT. Trashing needs dry_run=false plus the write_content and destructive_operations permissions (restoring needs write_content). Never deletes permanently: refused when the site has the trash disabled, and for the front page, posts page and privacy policy page.
+Move one post to the trash, or restore it from the trash with its previous status. DRY-RUN BY DEFAULT; dry runs need the read_content permission. Trashing needs dry_run=false plus the write_content and destructive_operations permissions (restoring needs write_content). Never deletes permanently: refused when the site has the trash disabled, and for the front page, posts page and privacy policy page.
 
 ### search_replace_content
 
-Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.
+Find and replace text in post titles, excerpts and content across the site. DRY-RUN BY DEFAULT and mandatory: the dry run (needs the read_content permission) returns per-post diffs and a plan_token; a real run (dry_run=false) needs that plan_token and the write_content permission, and is refused if any matching post changed since. Each post is changed through update_content, so it gets its own rollback snapshot. Only posts the caller can edit are searched or reported. At most 50 posts per call (page with after_id). Never touches post meta, options or serialized data.
 
 ### mcp_self_test
 
@@ -265,7 +265,7 @@ Read the plugin audit log, newest first: who (or which AI credential) did what, 
 
 ### batch_update_content
 
-Apply up to 50 update_content changes (one item per post) in one call. DRY-RUN BY DEFAULT and mandatory: the dry run validates every item and returns each diff, plus a plan_token only when all items are valid. A real run (dry_run=false) needs that plan_token and the write_content permission (update_seo for SEO fields); it is refused if any post changed since. All or report: if any item is invalid nothing is written, and if a write fails the items already applied in the call are rolled back. Each applied post gets its own rollback snapshot.
+Apply up to 50 update_content changes (one item per post) in one call. DRY-RUN BY DEFAULT and mandatory: the dry run validates every item and returns each diff, plus a plan_token only when all items are valid. Every call (dry or real) needs the read_content permission, because each item is validated as a dry run. A real run (dry_run=false) needs that plan_token and the write_content permission (update_seo for SEO fields); it is refused if any post changed since. All or report: if any item is invalid nothing is written, and if a write fails the items already applied in the call are rolled back. Each applied post gets its own rollback snapshot.
 
 ### list_blocks
 
@@ -273,7 +273,7 @@ Block outline of one post the caller can edit: each block's path (e.g. 2 or 2.0 
 
 ### edit_block
 
-Replace, insert before/after, or remove one block of a post by its path instead of sending the whole content. DRY-RUN BY DEFAULT. The edited content is written through update_content, so real writes need dry_run=false plus the write_content permission and get a rollback snapshot. Optional guards: expected_block (the target's block name) and expected_modified_gmt.
+Replace, insert before/after, or remove one block of a post by its path instead of sending the whole content. DRY-RUN BY DEFAULT; dry runs need the read_content permission. The edited content is written through update_content, so real writes need dry_run=false plus the write_content permission and get a rollback snapshot. Optional guards: expected_block (the target's block name) and expected_modified_gmt.
 
 ### network_sites
 

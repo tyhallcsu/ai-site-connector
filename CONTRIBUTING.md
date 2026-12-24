@@ -112,6 +112,40 @@ behavior, route documentation and OpenAPI contracts in sync. Report which
 checks actually ran and any unavailable integration environment in the PR;
 CI's `CI gate` must be green on the current PR head.
 
+## Run the CI-only checks locally
+
+`bin/ci-local.sh` runs the gates that need no database. The three CI jobs
+that need WordPress and MySQL run with one more command:
+
+```bash
+bin/ci-local-wp.sh                         # integration, snapshots, plugin-check
+bin/ci-local-wp.sh --only snapshots        # one check (repeatable)
+bin/ci-local-wp.sh --only integration --only plugin-check
+```
+
+- `integration`: `tests/runtime-smoke.sh` on the latest WordPress, including
+  the in-WordPress suite in `tests/integration` (CI "WordPress runtime smoke").
+- `snapshots`: `tests/admin-snapshot.sh --install` against
+  `tests/admin-snapshots/html/` (CI "Admin HTML snapshots").
+- `plugin-check`: Plugin Check 2.2.0 on the WordPress.org ZIP, compared with
+  `tests/ci/plugin-check-baseline.json` (CI "Official Plugin Check").
+
+It starts a throwaway MySQL (`docker run --rm mysql:8.0` on a free local
+port; without Docker, a Homebrew `mysqld` with its datadir under `.tmp/`;
+force one with `--db docker|homebrew`) and stops and removes it on exit.
+Scratch files and the WP-CLI download cache stay under `.tmp/ci-local-wp/`,
+each run's logs under `.tmp/ci-local-wp/logs/<run id>/`. Each check prints
+one `PASS`/`FAIL` line and the script exits 0 only when all of them passed
+(1 on a failure, 2 on a setup error). It needs `php`, `wp`, `mysql`,
+`mysqladmin`, `jq`, `rsync`, `curl`, `unzip`, `python3` and the network.
+Docker Desktop adds about 2 ms to every query, so a full run takes about
+12 minutes (integration about 10, CI's 3); start it where a 10-minute tool
+timeout will not kill it. A run killed with SIGKILL cannot clean up; the
+next run stops the MySQL container it left behind and removes its run
+directory. The OpenAPI validation step that follows the smoke in CI runs
+only when `openapi-spec-validator` (`tests/openapi/requirements.txt`) is
+installed; otherwise the log says it was skipped.
+
 ## Dev dependencies and drift
 
 `composer.lock` is committed, so PR and main CI install exactly the locked

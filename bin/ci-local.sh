@@ -9,9 +9,11 @@
 #   bin/ci-local.sh --offline      # skip gates that need the network (audits, npm)
 #
 # Gates whose tools are missing (pcov for coverage, npm, PyYAML) are
-# reported as SKIP, never as PASS. Service-backed CI jobs (WordPress runtime
-# smoke, version compat, multisite, ZIP install/upgrade, Plugin Check) stay
-# manual; see docs/RELEASE_CHECKLIST.md. Scratch files go under .tmp/.
+# reported as SKIP, never as PASS. The WordPress runtime smoke (with the
+# integration suite), Admin HTML snapshots and Plugin Check run locally with
+# bin/ci-local-wp.sh; the other service-backed jobs (version compat,
+# multisite, ZIP install/upgrade) stay manual, see docs/RELEASE_CHECKLIST.md.
+# Scratch files go under .tmp/.
 set -uo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -110,7 +112,7 @@ while [ $# -gt 0 ]; do
 		--only) ONLY="$ONLY ${2:?--only needs a gate name} "; shift ;;
 		--keep-going) KEEP_GOING=1 ;;
 		--offline) OFFLINE=1 ;;
-		-h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,16p' "$0"; exit 0 ;;
 		*) echo "Unknown argument: $1" >&2; exit 2 ;;
 	esac
 	shift

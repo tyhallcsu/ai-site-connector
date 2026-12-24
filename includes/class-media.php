@@ -426,8 +426,9 @@ class AI_Site_Connector_Media {
 	 *
 	 * Each item is checked on its own: the attachment must exist and the
 	 * caller must be able to edit it (edit_post). Invalid items are reported
-	 * and skipped; valid items are still applied. Real writes also need the
-	 * upload_media tool permission (and are refused in read-only mode).
+	 * and skipped; valid items are still applied. Dry runs need the
+	 * read_content tool permission; real runs need upload_media before any
+	 * item is compared (and are refused in read-only mode).
 	 *
 	 * @param array $args {
 	 *   @type array $items   [{ attachment_id, alt_text?, title?, caption?, description? }], 1..100.
@@ -459,12 +460,14 @@ class AI_Site_Connector_Media {
 
 		// R23SEC-02: a dry run returns each attachment's current alt text,
 		// title, caption and description, so it needs read_content
-		// (R22SEC-04). Real runs check upload_media below.
-		if ( $dry_run ) {
-			$read = AI_Site_Connector_Content_Update::read_gate();
-			if ( is_wp_error( $read ) ) {
-				return $read;
-			}
+		// (R22SEC-04). R23QA-02: a real run checks upload_media before any
+		// item is compared, so a no_op never confirms a guessed value to a
+		// caller who holds neither switch.
+		$gate = $dry_run
+			? AI_Site_Connector_Content_Update::read_gate()
+			: AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
+		if ( is_wp_error( $gate ) ) {
+			return $gate;
 		}
 
 		$planned = array();
@@ -482,13 +485,6 @@ class AI_Site_Connector_Media {
 		foreach ( $planned as $row ) {
 			if ( 'would_update' === $row['status'] ) {
 				++$would;
-			}
-		}
-
-		if ( ! $dry_run && $would > 0 ) {
-			$gate = AI_Site_Connector_Permissions::require_permission( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA );
-			if ( is_wp_error( $gate ) ) {
-				return $gate;
 			}
 		}
 

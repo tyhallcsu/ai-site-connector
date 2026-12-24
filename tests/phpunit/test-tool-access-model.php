@@ -649,4 +649,26 @@ class ToolAccessModelTest extends TestCase {
 			$this->assertSame( 'write_content:whitelist_off', $out['reason'], $name );
 		}
 	}
+
+	/**
+	 * Review D1 (PR #427): with read_content off, write_content on and
+	 * destructive_operations off, trash_content dry runs are refused by the
+	 * new read gate (R23SEC-02) while a real restore works, so the tool must
+	 * not be flagged "DRY RUNS ONLY; dry_run=false will be refused".
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_trash_not_flagged_dry_run_only_when_its_dry_runs_are_refused_review_d1(): void {
+		$this->post_types();
+		$by = array();
+		foreach ( \AI_Site_Connector_REST_Controller::tools_catalog() as $tool ) {
+			$by[ $tool['name'] ] = $tool;
+		}
+		$this->server( array( $by['trash_content']['route'] ) );
+		$this->scoped_password( array() );
+		$GLOBALS['asc_ut_options'][ \AI_Site_Connector_Permissions::OPTION_KEY ] = array( 'read_content' => false, 'write_content' => true );
+		$out = \AI_Site_Connector_REST_Controller::tool_access( $by['trash_content'] );
+		$this->assertFalse( $out['dry_run_only'], 'dry runs need read_content, which is off; a real restore works' );
+	}
 }

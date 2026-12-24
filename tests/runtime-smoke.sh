@@ -34,6 +34,10 @@ WP_DB_NAME="${WP_DB_NAME:-asc_runtime_smoke}"
 WP_DB_USER="${WP_DB_USER:-root}"
 WP_DB_PASSWORD="${WP_DB_PASSWORD:-root}"
 WP_DB_HOST="${WP_DB_HOST:-127.0.0.1}"
+# Fixed-name scratch files (server log, response bodies). CI leaves TMPDIR
+# unset, so they stay in /tmp there; bin/ci-local-wp.sh points TMPDIR at .tmp/.
+SMOKE_TMP="${TMPDIR:-/tmp}"
+SMOKE_TMP="${SMOKE_TMP%/}"
 
 if [ -z "$WP_DIR" ]; then
 	WP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/asc-wp.XXXXXX")"
@@ -68,9 +72,9 @@ on_error() {
 	local line="$1"
 	local command="$2"
 	echo "Runtime smoke failed at line ${line}: ${command}" >&2
-	if [ -f /tmp/asc-runtime-server.log ]; then
+	if [ -f "$SMOKE_TMP/asc-runtime-server.log" ]; then
 		echo "--- php -S log ---" >&2
-		cat /tmp/asc-runtime-server.log >&2 || true
+		cat "$SMOKE_TMP/asc-runtime-server.log" >&2 || true
 		echo "--- end php -S log ---" >&2
 	fi
 }
@@ -185,6 +189,7 @@ rsync -a \
 	--exclude='vendor/' \
 	--exclude='build/' \
 	--exclude='dist/' \
+	--exclude='.tmp/' \
 	"$ROOT_DIR/" "$PLUGIN_DIR/"
 wp_cli plugin activate ai-site-connector --path="$WP_DIR" --quiet
 wp_cli rewrite structure '/%postname%/' --path="$WP_DIR" --quiet
@@ -257,7 +262,7 @@ printf '%s' "$SELF_TEST_OUT" | jq -e '.ok == true and (.checks | length) >= 5' >
 log "Creating managed AI user."
 AI_USER="ai-agent"
 wp_cli ai-connector create-user --username="$AI_USER" --role=ai_site_operator --path="$WP_DIR" >/dev/null
-if wp_cli ai-connector create-user --username="$AI_USER" --role=ai_site_operator --path="$WP_DIR" >/tmp/asc-duplicate-user.out 2>&1; then
+if wp_cli ai-connector create-user --username="$AI_USER" --role=ai_site_operator --path="$WP_DIR" >"$SMOKE_TMP/asc-duplicate-user.out" 2>&1; then
 	echo "Duplicate AI user creation unexpectedly succeeded." >&2
 	exit 1
 fi
@@ -268,7 +273,7 @@ PACK="$(
 		--username="$AI_USER" \
 		--name='CI Runtime Smoke' \
 		--format=json \
-		--path="$WP_DIR" 2>/tmp/asc-generate-password.err
+		--path="$WP_DIR" 2>"$SMOKE_TMP/asc-generate-password.err"
 )"
 APP_PASSWORD="$(printf '%s' "$PACK" | jq -r '.application_password')"
 APP_UUID="$(printf '%s' "$PACK" | jq -r '.app_password_uuid')"
@@ -300,7 +305,7 @@ PHP
 # while serving a request to the server's stderr (this log), whatever the
 # host php.ini says, so php-server-log-check.sh can fail the run on them.
 PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}" \
-	php -d log_errors=1 -d error_log= -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >/tmp/asc-runtime-server.log 2>&1 &
+	php -d log_errors=1 -d error_log= -S "127.0.0.1:${WP_PORT}" -t "$WP_DIR" "$ROUTER" >"$SMOKE_TMP/asc-runtime-server.log" 2>&1 &
 SERVER_PID="$!"
 
 log "Waiting for REST API."
@@ -338,8 +343,8 @@ log "Checking /.well-known/ai-site-connector.json discovery payload (information
 # the harness, not a real-WP regression. Shape pinning lives in the unit test
 # `tests/phpunit/test-class-discovery.php`. Treat this as informational until
 # the harness limitation is resolved.
-DISCOVERY_HTTP_STATUS="$(curl -sS -o /tmp/asc-discovery-body -w '%{http_code}' "$WP_URL/.well-known/ai-site-connector.json" || echo 000)"
-DISCOVERY_BODY_HEAD="$(head -c 120 /tmp/asc-discovery-body 2>/dev/null || echo '')"
+DISCOVERY_HTTP_STATUS="$(curl -sS -o "$SMOKE_TMP/asc-discovery-body" -w '%{http_code}' "$WP_URL/.well-known/ai-site-connector.json" || echo 000)"
+DISCOVERY_BODY_HEAD="$(head -c 120 "$SMOKE_TMP/asc-discovery-body" 2>/dev/null || echo '')"
 echo "[runtime-smoke] discovery http_status=${DISCOVERY_HTTP_STATUS} body_head='${DISCOVERY_BODY_HEAD}'"
 if [ "$DISCOVERY_HTTP_STATUS" = "200" ] \
 	&& printf '%s' "$DISCOVERY_BODY_HEAD" | grep -q '"plugin"'; then
@@ -353,7 +358,7 @@ if [ "$DISCOVERY_HTTP_STATUS" = "200" ] \
 		and (.tools_catalog_url | type == "string")
 		and (.mcp.http | type == "string")
 		and (.auth_methods | index("basic_auth_application_password"))
-	' </tmp/asc-discovery-body >/dev/null; then
+	' <"$SMOKE_TMP/asc-discovery-body" >/dev/null; then
 		echo "[runtime-smoke] discovery payload shape OK"
 	else
 		echo "[runtime-smoke] WARN: discovery payload shape mismatch (non-fatal)"
@@ -418,10 +423,10 @@ log "Checking query parameters glued onto ?rest_route= (R17API-01, R18QA-03)."
 # and on serve_request() reading $_GET, which only a real request exercises.
 # Core matches routes case-insensitively, so the mixed-case form must work too.
 for ns in ai-site-connector AI-Site-Connector; do
-	status="$(curl -sS -o /tmp/asc-glued-query.json -w '%{http_code}' --user "$AI_USER:$APP_PASSWORD" "$WP_URL/?rest_route=/$ns/v1/export/content-inventory?limit=1")"
-	if [ "$status" != "200" ] || ! jq -e '.limit == 1 and (.items | length) <= 1' /tmp/asc-glued-query.json >/dev/null; then
+	status="$(curl -sS -o "$SMOKE_TMP/asc-glued-query.json" -w '%{http_code}' --user "$AI_USER:$APP_PASSWORD" "$WP_URL/?rest_route=/$ns/v1/export/content-inventory?limit=1")"
+	if [ "$status" != "200" ] || ! jq -e '.limit == 1 and (.items | length) <= 1' "$SMOKE_TMP/asc-glued-query.json" >/dev/null; then
 		echo "Glued query on /?rest_route=/$ns/v1/export/content-inventory?limit=1 returned $status without limit 1:" >&2
-		head -c 500 /tmp/asc-glued-query.json >&2
+		head -c 500 "$SMOKE_TMP/asc-glued-query.json" >&2
 		exit 1
 	fi
 done
@@ -494,12 +499,12 @@ if wp_cli ai-connector recent-changes --user=admin --post_types=wp_block --path=
 	echo "recent-changes accepted an internal post type." >&2
 	exit 1
 fi
-if wp_cli ai-connector cache-purge --user=admin --path="$WP_DIR" >/tmp/asc-cache-purge.out 2>&1; then
+if wp_cli ai-connector cache-purge --user=admin --path="$WP_DIR" >"$SMOKE_TMP/asc-cache-purge.out" 2>&1; then
 	echo "cache-purge ran although the purge_cache permission is off by default." >&2
 	exit 1
 fi
-grep -q 'whitelist_off' /tmp/asc-cache-purge.out \
-	|| { echo "cache-purge refusal did not name the permission gate" >&2; cat /tmp/asc-cache-purge.out >&2; exit 1; }
+grep -q 'whitelist_off' "$SMOKE_TMP/asc-cache-purge.out" \
+	|| { echo "cache-purge refusal did not name the permission gate" >&2; cat "$SMOKE_TMP/asc-cache-purge.out" >&2; exit 1; }
 if wp_cli ai-connector media-sideload https://example.com/a.jpg --user=admin --path="$WP_DIR" >/dev/null 2>&1; then
 	echo "media-sideload ran although the upload_media permission is off by default." >&2
 	exit 1
@@ -773,7 +778,7 @@ if [ "${ASC_A11Y:-0}" = "1" ]; then
 	ASC_A11Y_URL="$WP_URL" \
 	ASC_A11Y_USER=admin \
 	ASC_A11Y_PASSWORD='admin-password-please-ignore' \
-	ASC_A11Y_REPORT="${ASC_A11Y_REPORT:-/tmp/asc-a11y-report.json}" \
+	ASC_A11Y_REPORT="${ASC_A11Y_REPORT:-$SMOKE_TMP/asc-a11y-report.json}" \
 		node "$ROOT_DIR/tests/a11y/admin-a11y.mjs" || a11y_status=$?
 	rm -f "$A11Y_MU_DIR/asc-a11y-fixtures.php" "$A11Y_MU_DIR/asc-a11y/flashes.php"
 	rmdir "$A11Y_MU_DIR/asc-a11y" 2>/dev/null || true
@@ -927,7 +932,7 @@ expect_manage 'human password mints an Application Password' admin "$GUARD_HUMAN
 expect_manage 'human password sets its own email' admin "$GUARD_HUMAN_PW" POST /wp/v2/users/me "$(jq -cn --arg email "$GUARD_ADMIN_EMAIL" '{email: $email}')" 200
 expect_batch 'human password in /batch/v1' admin "$GUARD_HUMAN_PW" "$GUARD_ADMIN_ID" "$GUARD_ADMIN_EMAIL" not-guard
 rm -f "$GUARD_BODY_FILE"
-if grep -E 'PHP (Fatal error|Warning|Notice|Deprecated)' /tmp/asc-runtime-server.log 2>/dev/null | grep -F 'ai-site-connector-site-guard.php'; then
+if grep -E 'PHP (Fatal error|Warning|Notice|Deprecated)' "$SMOKE_TMP/asc-runtime-server.log" 2>/dev/null | grep -F 'ai-site-connector-site-guard.php'; then
 	echo "site guard: PHP errors from the installed guard (above)" >&2
 	exit 1
 fi
@@ -1009,6 +1014,6 @@ foreach ( array_keys( $seeded ) as $name ) {
 log "Checking the php -S log for PHP deprecations, warnings and errors from plugin code (R16QA-02)."
 # Most curl checks above read only the status code, so a deprecation raised
 # on a real HTTP path (Application Password auth, MCP HTTP) shows up only here.
-bash "$ROOT_DIR/tests/php-server-log-check.sh" /tmp/asc-runtime-server.log
+bash "$ROOT_DIR/tests/php-server-log-check.sh" "$SMOKE_TMP/asc-runtime-server.log"
 
 echo "WordPress runtime smoke test passed."

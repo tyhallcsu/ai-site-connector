@@ -10,7 +10,10 @@
  * wp.getUsers never sorts by login name or email for an AI credential
  * either (R31QA-01). Core's block renderer never draws another user's
  * avatar or author block for an AI credential without list_users, and
- * never a Gravatar email hash for one with it (R32SEC-01).
+ * never a Gravatar email hash for one with it (R32SEC-01). No name, slug,
+ * author link or revision author name carries a non-author's login name
+ * (core's default display name and slug) to an AI client (R33SEC-01,
+ * R33SEC-02).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -521,6 +524,185 @@ asc_it(
 				wp_delete_post( $post, true );
 			}
 			asc_it_delete_user( $target );
+			asc_it_delete_user( $operator );
+			asc_it_delete_user( $admin );
+		}
+	}
+);
+
+asc_it(
+	'core users PII: a list_users AI credential gets no name, slug or author link that carries a non-author\'s login (R33SEC-02)',
+	function () {
+		if ( ! class_exists( 'IXR_Value' ) ) {
+			require_once ABSPATH . WPINC . '/class-IXR.php';
+		}
+		if ( ! class_exists( 'wp_xmlrpc_server' ) ) {
+			require_once ABSPATH . WPINC . '/class-wp-xmlrpc-server.php';
+		}
+		$admin       = asc_it_user( 'administrator' );
+		$admin_login = get_userdata( $admin )->user_login;
+		$suffix      = strtolower( wp_generate_password( 6, false, false ) );
+		$login       = 'ascitr33slug' . $suffix;
+		// Core's defaults: display name and nickname are the login, the
+		// nicename is sanitize_title() of it. No published posts.
+		$target = wp_insert_user(
+			array(
+				'user_login' => $login,
+				'user_pass'  => wp_generate_password( 24 ),
+				'user_email' => 'asc-it-r33-slug-' . $suffix . '@example.test',
+				'role'       => 'editor',
+			)
+		);
+		asc_assert( is_int( $target ), 'could not create target user' );
+		$minted = WP_Application_Passwords::create_new_application_password(
+			$admin,
+			array(
+				'name'   => 'asc-it-r33-users',
+				'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+			)
+		);
+		try {
+			asc_assert( is_array( $minted ) && isset( $minted[1]['uuid'] ), 'could not mint an Application Password' );
+			$uuid = $minted[1]['uuid'];
+
+			// Baseline: the cookie session sees the name and slug.
+			$cookie = asc_it_users_get( $admin, null, '/wp/v2/users/' . $target, array() );
+			asc_assert_same( $login, $cookie->get_data()['slug'], 'cookie session sees the slug' );
+
+			$one  = asc_it_users_get( $admin, $uuid, '/wp/v2/users/' . $target, array( 'context' => 'edit' ) );
+			$list = asc_it_users_get(
+				$admin,
+				$uuid,
+				'/wp/v2/users',
+				array(
+					'include'  => array( $target ),
+					'per_page' => 100,
+				)
+			);
+			asc_assert_same( 200, $one->get_status(), 'AI single: ' . wp_json_encode( $one->get_data() ) );
+			asc_assert_same( 200, $list->get_status(), 'AI list: ' . wp_json_encode( $list->get_data() ) );
+			asc_assert_same( 1, count( $list->get_data() ), 'AI still sees the user' );
+			foreach ( array( $one->get_data(), $list->get_data()[0] ) as $item ) {
+				asc_assert_same( $target, (int) $item['id'], 'user id is kept' );
+				asc_assert( false === stripos( wp_json_encode( $item ), $login ), 'REST users leaked a login as name, slug or link: ' . wp_json_encode( $item ) );
+			}
+
+			// XML-RPC wp.getUsers.
+			$prev = get_current_user_id();
+			$api  = static function () {
+				return true;
+			};
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			add_filter( 'application_password_is_api_request', $api );
+			try {
+				$server = new wp_xmlrpc_server();
+				$rows   = $server->wp_getUsers( array( 1, $admin_login, $minted[0], array( 'number' => 500 ) ) );
+			} finally {
+				remove_filter( 'application_password_is_api_request', $api );
+				AI_Site_Connector_App_Password_Resolver::reset_cache();
+				wp_set_current_user( $prev );
+			}
+			asc_assert( is_array( $rows ), 'wp.getUsers failed: ' . wp_json_encode( $rows ) );
+			$found = false;
+			foreach ( $rows as $row ) {
+				if ( (int) $row['user_id'] === $target ) {
+					$found = true;
+					asc_assert( false === stripos( wp_json_encode( $row ), $login ), 'wp.getUsers leaked a login as display name or nicename: ' . wp_json_encode( $row ) );
+				}
+			}
+			asc_assert( $found, 'user missing from wp.getUsers' );
+
+			// MCP wp_list_users (list_users: every user).
+			$seen = false;
+			for ( $page = 1; $page <= 50 && ! $seen; $page++ ) {
+				$res = asc_it_as_user(
+					$admin,
+					static function () use ( $page ) {
+						return asc_it_mcp_call(
+							'wp_list_users',
+							array(
+								'role'     => 'editor',
+								'per_page' => 100,
+								'page'     => $page,
+							)
+						);
+					}
+				);
+				asc_assert( ! $res['is_error'], 'wp_list_users: ' . wp_json_encode( $res['data'] ) );
+				$items = is_array( $res['data'] ) ? $res['data'] : array();
+				if ( array() === $items ) {
+					break;
+				}
+				foreach ( $items as $row ) {
+					if ( (int) $row['id'] === $target ) {
+						$seen = true;
+						asc_assert( false === stripos( wp_json_encode( $row ), $login ), 'wp_list_users leaked a login as name, slug or url: ' . wp_json_encode( $row ) );
+					}
+				}
+			}
+			asc_assert( $seen, 'user missing from wp_list_users' );
+		} finally {
+			if ( isset( $uuid ) ) {
+				WP_Application_Passwords::delete_application_password( $admin, $uuid );
+			}
+			asc_it_delete_user( $target );
+			asc_it_delete_user( $admin );
+		}
+	}
+);
+
+asc_it(
+	'mcp wp_list_revisions: an AI Site Operator never gets the login of an admin who revised its draft (R33SEC-01)',
+	function () {
+		$admin    = asc_it_user( 'administrator' );
+		$operator = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		$login    = get_userdata( $admin )->user_login;
+		asc_assert_same( $login, get_userdata( $admin )->display_name, 'core default display name is the login' );
+		$post = wp_insert_post(
+			array(
+				'post_title'   => 'ASC IT R33SEC revisions',
+				'post_content' => 'one',
+				'post_status'  => 'draft',
+				'post_author'  => $operator,
+			)
+		);
+		try {
+			asc_assert( is_int( $post ) && $post > 0, 'could not create post' );
+			asc_it_as_user(
+				$admin,
+				static function () use ( $post ) {
+					wp_update_post(
+						array(
+							'ID'           => $post,
+							'post_content' => 'two',
+						)
+					);
+				}
+			);
+			$res = asc_it_as_user(
+				$operator,
+				static function () use ( $post ) {
+					return asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post ) );
+				}
+			);
+			asc_assert( ! $res['is_error'], 'wp_list_revisions: ' . wp_json_encode( $res['data'] ) );
+			if ( ! wp_revisions_enabled( get_post( $post ) ) ) {
+				return;
+			}
+			$by_admin = array_values(
+				array_filter(
+					(array) $res['data']['revisions'],
+					static function ( $row ) use ( $admin ) {
+						return (int) $row['author'] === $admin;
+					}
+				)
+			);
+			asc_assert( array() !== $by_admin, 'the admin\'s revision is listed: ' . wp_json_encode( $res['data'] ) );
+			asc_assert( false === stripos( wp_json_encode( $res['data'] ), $login ), 'wp_list_revisions leaked an admin login as author_name: ' . wp_json_encode( $res['data'] ) );
+		} finally {
+			if ( is_int( $post ) ) {
+				wp_delete_post( $post, true );
+			}
 			asc_it_delete_user( $operator );
 			asc_it_delete_user( $admin );
 		}

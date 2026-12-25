@@ -432,6 +432,11 @@ asc_it(
 			asc_assert_same( 403, $res->get_status(), 'operator post-author: ' . wp_json_encode( $res->get_data() ) );
 			asc_assert_same( '', $leaks( $res ), 'operator post-author refusal leaks nothing' );
 
+			// 1a. A name parameter outranks the route's block name (Codex review).
+			$res = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/block-renderer/core/paragraph', $avatar + array( 'name' => 'core/avatar' ) );
+			asc_assert_same( 403, $res->get_status(), 'operator name override: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert_same( '', $leaks( $res ), 'operator name override leaks nothing' );
+
 			// 1b. Its own avatar still renders, hash-free for nobody else's.
 			$own = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/block-renderer/core/avatar', array( 'context' => 'edit', 'attributes' => array( 'userId' => $operator ) ) );
 			asc_assert_same( 200, $own->get_status(), 'operator own avatar: ' . wp_json_encode( $own->get_data() ) );

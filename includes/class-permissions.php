@@ -1245,11 +1245,18 @@ class AI_Site_Connector_Permissions {
 			return $result;
 		}
 		$route = strtolower( untrailingslashit( (string) $request->get_route() ) );
-		if ( 1 !== preg_match( '#^/wp/v2/block-renderer/([a-z0-9-]+/[a-z0-9-]+)$#', $route, $m )
-			|| ! in_array( $m[1], self::USER_BLOCKS, true ) || ! self::is_ai_request() ) {
+		if ( 1 !== preg_match( '#^/wp/v2/block-renderer/([^/]+/[^/]+)$#', $route, $m ) ) {
 			return $result;
 		}
-		$target = self::block_renderer_target_user( $m[1], method_exists( $request, 'get_params' ) ? (array) $request->get_params() : array() );
+		$params = method_exists( $request, 'get_params' ) ? (array) $request->get_params() : array();
+		// A name query or body parameter outranks the route's own (core's
+		// URL parameters come last), and core renders that block, so judge
+		// the block it will render. URL parameters are not set yet here.
+		$block = isset( $params['name'] ) && is_string( $params['name'] ) && '' !== $params['name'] ? strtolower( $params['name'] ) : $m[1];
+		if ( ! in_array( $block, self::USER_BLOCKS, true ) || ! self::is_ai_request() ) {
+			return $result;
+		}
+		$target = self::block_renderer_target_user( $block, $params );
 		if ( $target <= 0 || get_current_user_id() === $target || current_user_can( 'list_users' ) ) {
 			return $result;
 		}

@@ -133,6 +133,9 @@ class SecurityR32SecTest extends TestCase {
 				'upper-case route'            => new \WP_REST_Request( 'GET', '/wp/v2/block-renderer/CORE/Avatar/' ),
 			);
 			$cases['upper-case route']->set_query_params( array( 'attributes' => array( 'userId' => self::OTHER ) ) );
+			// Codex review: a name parameter outranks the route's block name.
+			$cases['name query override'] = self::render( 'core/paragraph', array( 'name' => 'core/avatar', 'attributes' => array( 'userId' => self::OTHER ) ) );
+			$cases['name body override']  = self::render( 'core/paragraph', array( 'name' => 'Core/Post-Author', 'post_id' => self::POST ), 'POST' );
 			foreach ( $cases as $label => $req ) {
 				$out = self::gate( $req );
 				$this->assertInstanceOf( \WP_Error::class, $out, $sign_in . ': ' . $label );
@@ -150,6 +153,7 @@ class SecurityR32SecTest extends TestCase {
 		$this->assertNull( self::gate( self::render( 'core/avatar', array() ) ), 'no user to draw' );
 		$this->assertNull( self::gate( self::render( 'core/post-author', array() ) ), 'no post' );
 		$this->assertNull( self::gate( self::render( 'core/paragraph', array( 'post_id' => self::POST ) ) ), 'other block' );
+		$this->assertNull( self::gate( self::render( 'core/avatar', array( 'name' => 'core/paragraph', 'attributes' => array( 'userId' => self::OTHER ) ) ) ), 'name parameter renders another block' );
 		$this->assertNull( self::gate( new \WP_REST_Request( 'GET', '/wp/v2/users/' . self::OTHER ) ), 'other route' );
 		$this->list_users = true;
 		$this->assertNull( self::gate( self::render( 'core/avatar', array( 'attributes' => array( 'userId' => self::OTHER ) ) ) ), 'list_users caller' );

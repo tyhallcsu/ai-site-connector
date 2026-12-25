@@ -260,6 +260,61 @@ class SecurityR31SecTest extends TestCase {
 		$this->assertStringNotContainsString( 'ascutother', (string) json_encode( $res['rows'] ), 'another actor login leaks through the row message' );
 	}
 
+	/**
+	 * Review r2 D2: Diagnostics::credential_round_trip() (admin Connection
+	 * "live sign-in check", WP-CLI doctor) records live_signin_check with
+	 * "Live sign-in check for <login>: ..." in message but never sets
+	 * target_user_id. With actor 0 (WP-CLI) or the caller itself (admin
+	 * page), nothing is masked and search reads the message, so an AI
+	 * client reads and can probe another user's login.
+	 */
+	public function test_review_ai_client_cannot_read_other_login_from_live_signin_check(): void {
+		foreach ( array( 0, R31Actors::USER ) as $actor ) {
+			$GLOBALS['wpdb'] = new class( $actor ) {
+				public $prefix = 'wp_';
+				public $calls  = array();
+				private $actor;
+				public function __construct( $actor ) {
+					$this->actor = $actor;
+				}
+				public function prepare( $query, ...$args ) {
+					$this->calls[] = array( $query, $args );
+					return $query;
+				}
+				public function esc_like( $text ) {
+					return $text;
+				}
+				public function get_var( $query ) {
+					return '1';
+				}
+				public function get_results( $query ) {
+					return array(
+						(object) array(
+							'id'             => 4,
+							'created_at'     => '2026-12-25 00:00:00',
+							'action'         => 'live_signin_check',
+							'tool'           => '',
+							'status'         => 'success',
+							'actor_user_id'  => $this->actor,
+							'target_type'    => '',
+							'target_id'      => 0,
+							'target_user_id' => 0,
+							'summary'        => '',
+							'message'        => sprintf( 'Live sign-in check for %1$s: %2$s (%3$s).', 'ascutother', 'pass', '200' ),
+							'request_id'     => '',
+							'meta'           => '',
+						),
+					);
+				}
+			};
+			$this->ai_client();
+			$res = self::query( array( 'search' => 'check for ascutother:' ) );
+			$this->assertIsArray( $res );
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- wp_json_encode is not loaded in unit tests.
+			$this->assertStringNotContainsString( 'ascutother', (string) json_encode( $res['rows'] ), 'actor ' . $actor . ': another user login leaks through a live_signin_check message' );
+		}
+	}
+
 	public function test_non_ai_caller_keeps_login_lookup_and_actor_logins(): void {
 		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
 		$res = self::query( array( 'actor' => 'ascutother' ) );

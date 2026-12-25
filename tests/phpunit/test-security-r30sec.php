@@ -4,6 +4,7 @@
  * get other users' email, login name, real name, nickname, registration
  * date or Gravatar hash from core's /wp/v2/users or XML-RPC wp.getUsers,
  * and core's user search cannot match an email or login name for them.
+ * R31QA-01: XML-RPC wp.getUsers never sorts by login name or email for them.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -231,6 +232,83 @@ class SecurityR30SecTest extends TestCase {
 		$own = $this->xmlrpc_user( self::USER );
 		$this->assertSame( $own, \AI_Site_Connector_Permissions::strip_xmlrpc_user_pii( $own, self::wp_user( self::USER ) ), 'wp.getProfile keeps the caller\'s own data' );
 		$this->assertSame( 'x', \AI_Site_Connector_Permissions::strip_xmlrpc_user_pii( 'x' ) );
+	}
+
+	/** Prepared query of core's wp_getUsers() (fields all_with_meta). */
+	private static function get_users_query( string $orderby ): \WP_User_Query {
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		$GLOBALS['wpdb'] = (object) array( 'users' => 'wp_users' );
+		return new \WP_User_Query( array( 'fields' => 'all_with_meta' ), 'wp_users.ID', $orderby );
+	}
+
+	public function test_xmlrpc_get_users_never_sorts_by_login_or_email_for_ai_clients(): void {
+		$this->ai_app_password();
+		$p     = \AI_Site_Connector_Permissions::class;
+		$cases = array(
+			// get_users() default (no orderby in the wp.getUsers filter).
+			'ORDER BY user_login ASC'                 => 'ORDER BY wp_users.display_name ASC',
+			// orderby=email / orderby=login, order=DESC.
+			'ORDER BY user_email DESC'                => 'ORDER BY wp_users.display_name DESC',
+			'ORDER BY wp_users.user_login DESC'       => 'ORDER BY wp_users.display_name DESC',
+			'ORDER BY user_registered ASC, USER_EMAIL ASC' => 'ORDER BY user_registered ASC, wp_users.display_name ASC',
+			// Not login or email: untouched.
+			'ORDER BY user_registered ASC'            => 'ORDER BY user_registered ASC',
+			'ORDER BY user_nicename ASC'              => 'ORDER BY user_nicename ASC',
+		);
+		foreach ( $cases as $orderby => $expected ) {
+			$p::watch_xmlrpc_get_authors( 'wp.getUsers' );
+			$query = self::get_users_query( $orderby );
+			$p::hide_xmlrpc_author_logins( $query );
+			$this->assertSame( $expected, $query->query_orderby, $orderby );
+			$this->assertSame( 'wp_users.ID', $query->query_fields, 'wp.getUsers keeps its SELECT list' );
+		}
+		// One query only: the next user query is untouched.
+		$p::watch_xmlrpc_get_authors( 'wp.getUsers' );
+		$p::hide_xmlrpc_author_logins( self::get_users_query( 'ORDER BY user_login ASC' ) );
+		$next = self::get_users_query( 'ORDER BY user_login ASC' );
+		$p::hide_xmlrpc_author_logins( $next );
+		$this->assertSame( 'ORDER BY user_login ASC', $next->query_orderby );
+	}
+
+	public function test_xmlrpc_get_users_waits_for_its_own_query(): void {
+		$this->ai_app_password();
+		$p = \AI_Site_Connector_Permissions::class;
+		$p::watch_xmlrpc_get_authors( 'wp.getUsers' );
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		$GLOBALS['wpdb'] = (object) array( 'users' => 'wp_users' );
+		$other           = new \WP_User_Query( array( 'fields' => 'ID' ), 'wp_users.ID', 'ORDER BY user_login ASC' );
+		$p::hide_xmlrpc_author_logins( $other );
+		$this->assertSame( 'ORDER BY user_login ASC', $other->query_orderby, 'another user query is not wp_getUsers()\' own' );
+		$own = self::get_users_query( 'ORDER BY user_login ASC' );
+		$p::hide_xmlrpc_author_logins( $own );
+		$this->assertSame( 'ORDER BY wp_users.display_name ASC', $own->query_orderby );
+	}
+
+	public function test_xmlrpc_get_users_order_is_untouched_for_other_sign_ins_and_methods(): void {
+		$p = \AI_Site_Connector_Permissions::class;
+		// Not an AI client: core's order stands.
+		$p::watch_xmlrpc_get_authors( 'wp.getUsers' );
+		$query = self::get_users_query( 'ORDER BY user_login ASC' );
+		$p::hide_xmlrpc_author_logins( $query );
+		$this->assertSame( 'ORDER BY user_login ASC', $query->query_orderby );
+		// An AI client, but another method.
+		$this->ai_app_password();
+		$p::watch_xmlrpc_get_authors( 'wp.getPosts' );
+		$query = self::get_users_query( 'ORDER BY user_login ASC' );
+		$p::hide_xmlrpc_author_logins( $query );
+		$this->assertSame( 'ORDER BY user_login ASC', $query->query_orderby );
+	}
+
+	public function test_xmlrpc_get_authors_still_blanks_logins_and_sorts_by_display_name(): void {
+		$this->ai_app_password();
+		$p = \AI_Site_Connector_Permissions::class;
+		$p::watch_xmlrpc_get_authors( 'wp.getAuthors' );
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		$GLOBALS['wpdb'] = (object) array( 'users' => 'wp_users' );
+		$query           = new \WP_User_Query( array( 'fields' => array( 'ID', 'user_login', 'display_name' ) ), 'wp_users.ID,wp_users.user_login,wp_users.display_name', 'ORDER BY user_login ASC' );
+		$p::hide_xmlrpc_author_logins( $query );
+		$this->assertSame( "wp_users.ID,CASE WHEN wp_users.ID = 7 THEN wp_users.user_login ELSE '' END AS user_login,wp_users.display_name", $query->query_fields );
+		$this->assertSame( 'ORDER BY wp_users.display_name ASC', $query->query_orderby );
 	}
 }
 

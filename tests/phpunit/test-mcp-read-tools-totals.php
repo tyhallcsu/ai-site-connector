@@ -57,13 +57,19 @@ namespace AISiteConnector\Tests {
 			return $m->invoke( null, $args );
 		}
 
+		/** get_posts() calls made by the mocked wp_block query. */
+		private $get_posts_calls = 0;
+
 		/**
-		 * 250 readable wp_block posts, served by offset like WP_Query.
+		 * $count readable wp_block posts after $hidden unreadable drafts,
+		 * served by offset like WP_Query. Each chunk is built on demand so
+		 * a 13000-post table stays within the suite's memory limit.
 		 */
 		private function mock_synced_patterns( $count, $hidden = 0 ): void {
-			$posts = array();
-			for ( $i = 1 - $hidden; $i <= $count; $i++ ) {
-				$posts[] = (object) array(
+			$this->get_posts_calls = 0;
+			$calls                 = &$this->get_posts_calls;
+			$post                  = static function ( $i ) use ( $hidden ) {
+				return (object) array(
 					'ID'                => 1000 + $i,
 					'post_author'       => $i < 1 ? 8 : 7,
 					'post_title'        => sprintf( 'Pattern %05d', $i + $hidden ),
@@ -72,7 +78,7 @@ namespace AISiteConnector\Tests {
 					'post_content'      => '',
 					'post_modified_gmt' => '2026-01-01 00:00:00',
 				);
-			}
+			};
 			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
 			WP_Mock::userFunction( 'get_post_type_object' )->andReturn( (object) array( 'name' => 'wp_block', 'show_in_rest' => true, 'rest_base' => 'blocks', 'rest_namespace' => 'wp/v2' ) );
 			WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
@@ -83,10 +89,15 @@ namespace AISiteConnector\Tests {
 			);
 			WP_Mock::userFunction( 'get_post_meta' )->andReturn( '' );
 			WP_Mock::userFunction( 'get_posts' )->andReturnUsing(
-				static function ( $query ) use ( $posts ) {
+				static function ( $query ) use ( $post, $count, $hidden, &$calls ) {
+					++$calls;
 					$offset = isset( $query['offset'] ) ? (int) $query['offset'] : 0;
 					$number = isset( $query['numberposts'] ) ? (int) $query['numberposts'] : 5;
-					return array_slice( $posts, $offset, $number );
+					$rows   = array();
+					for ( $n = $offset; $n < $offset + $number && $n < $hidden + $count; $n++ ) {
+						$rows[] = $post( $n + 1 - $hidden );
+					}
+					return $rows;
 				}
 			);
 		}
@@ -176,6 +187,77 @@ namespace AISiteConnector\Tests {
 		public function test_block_parts_schema_accepts_page(): void {
 			$defs = array_column( \AI_Site_Connector_MCP_Read_Tools::definitions(), null, 'name' );
 			$this->assertArrayHasKey( 'page', $defs['wp_list_block_parts']['input_schema']['properties'] );
+		}
+
+		public function test_block_parts_page_has_a_schema_maximum(): void {
+			// R30API-01: MCP rejects a page past the scan cap.
+			$defs = array_column( \AI_Site_Connector_MCP_Read_Tools::definitions(), null, 'name' );
+			$page = $defs['wp_list_block_parts']['input_schema']['properties']['page'];
+			$this->assertSame( \AI_Site_Connector_MCP_Read_Tools::PART_MAX_PAGE, $page['maximum'] );
+			$this->assertSame( 1, $page['minimum'] );
+			$this->assertLessThanOrEqual(
+				\AI_Site_Connector_MCP_Read_Tools::PART_SCAN_MAX,
+				( $page['maximum'] - 1 ) * \AI_Site_Connector_MCP_Read_Tools::MAX_PARTS_PER_TYPE,
+				'the deepest page must start inside the scan cap'
+			);
+		}
+
+		public function test_deep_block_parts_page_reads_nothing(): void {
+			// R30API-01: page=100000000 (WP-CLI skips the schema) used to
+			// read every wp_block post, one deeper OFFSET per 200 rows.
+			$this->mock_synced_patterns( 250 );
+			$out = self::call( 'list_block_parts', array( 'type' => 'wp_block', 'page' => 100000000 ) );
+			$this->assertSame( 0, $this->get_posts_calls, 'a page past the cap must not query' );
+			$this->assertSame( array(), $out['items'] );
+			$this->assertFalse( $out['truncated'] );
+			$this->assertNull( $out['next_page'] );
+			$this->assertTrue( $out['scan_limit_reached'] );
+			$this->assertTrue( $out['totals'][0]['scan_limit_reached'] );
+			$this->assertFalse( $out['totals'][0]['truncated'] );
+			$this->assertFalse( $out['totals'][0]['total_exact'] );
+		}
+
+		public function test_block_parts_scan_stops_at_the_hard_cap(): void {
+			// R30API-01: 13000 unreadable drafts sort before 250 published
+			// patterns; one call reads at most PART_SCAN_MAX of them.
+			$this->mock_synced_patterns( 250, 13000 );
+			$out = self::call( 'list_block_parts', array( 'type' => 'wp_block' ) );
+			$this->assertSame(
+				\AI_Site_Connector_MCP_Read_Tools::PART_SCAN_MAX / \AI_Site_Connector_MCP_Read_Tools::PART_SCAN_CHUNK,
+				$this->get_posts_calls,
+				'the scan must stop at the hard cap'
+			);
+			$this->assertSame( array(), $out['items'] );
+			$this->assertFalse( $out['truncated'] );
+			$this->assertNull( $out['next_page'] );
+			$this->assertTrue( $out['scan_limit_reached'] );
+			$this->assertSame( 0, $out['totals'][0]['total'] );
+			$this->assertTrue( $out['totals'][0]['scan_limit_reached'] );
+		}
+
+		public function test_last_block_parts_page_offers_no_next_page(): void {
+			// R30API-01: page 122 ends at the cap, so it returns its rows but
+			// offers no page 123, which would start past it.
+			$this->mock_synced_patterns( 12500 );
+			$out = self::call( 'list_block_parts', array( 'type' => 'wp_block', 'page' => \AI_Site_Connector_MCP_Read_Tools::PART_MAX_PAGE ) );
+			$this->assertCount( 100, $out['items'] );
+			$this->assertSame( 13101, $out['items'][0]['id'] );
+			$this->assertFalse( $out['truncated'] );
+			$this->assertNull( $out['next_page'] );
+			$this->assertTrue( $out['scan_limit_reached'] );
+			$this->assertLessThanOrEqual( 61, $this->get_posts_calls );
+		}
+
+		public function test_block_parts_page_inside_the_cap_still_pages_on(): void {
+			// Page 121 of 12500 readable patterns: a full page with more
+			// after it, inside the cap, so no scan_limit_reached.
+			$this->mock_synced_patterns( 12500 );
+			$out = self::call( 'list_block_parts', array( 'type' => 'wp_block', 'page' => 121 ) );
+			$this->assertCount( 100, $out['items'] );
+			$this->assertTrue( $out['truncated'] );
+			$this->assertSame( 122, $out['next_page'] );
+			$this->assertArrayNotHasKey( 'scan_limit_reached', $out );
+			$this->assertArrayNotHasKey( 'scan_limit_reached', $out['totals'][0] );
 		}
 
 		public function test_navigation_list_reports_truncation(): void {

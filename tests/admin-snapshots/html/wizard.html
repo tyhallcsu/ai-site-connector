@@ -45,12 +45,12 @@
 						</td></tr>
 					<tr><th><label for="ai_email">Email</label></th>
 						<td>
-							<input type="email" id="ai_email" name="ai_email" value="" class="regular-text" required aria-describedby="ai_email_help" placeholder="admin+ai-agent@example.test" />
+							<input type="email" id="ai_email" name="ai_email" value="" class="regular-text" maxlength="100" required aria-describedby="ai_email_help" placeholder="admin+ai-agent@example.test" />
 							<p class="description" id="ai_email_help">
 								Required: WordPress gives every user a unique email. It receives the expiry reminders for this user&#039;s Application Passwords and any password-reset email, so use an inbox you read.																	A tagged copy of your own address, such as admin+ai-agent@example.test, usually works.															</p>
 						</td></tr>
 					<tr><th><label for="ai_display">Display name</label></th>
-						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" /></td></tr>
+						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" maxlength="250" /></td></tr>
 					<tr><th><label for="ai_role">Role</label></th>
 						<td>
 							<select id="ai_role" name="ai_role" data-asc-role aria-describedby="ai_role_help">

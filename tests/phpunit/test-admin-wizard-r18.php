@@ -6,6 +6,8 @@
  *   create_users (a multisite site admin may not add network users).
  * - R18UX-06: an email refusal marks the Email field aria-invalid and puts
  *   the error first in its help text, as the Username field already did.
+ * - R37UX-01: Email and Display name carry their users-table maxlength
+ *   (100 and 250), and a too-long refusal is tied to its field.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -131,6 +133,7 @@ class AdminWizardR18Test extends TestCase {
 		return array(
 			'invalid' => array( 'invalid_email', 'A valid email address is required.' ),
 			'taken'   => array( 'email_exists', 'A user with that email address already exists.' ),
+			'long'    => array( 'user_email_too_long', 'The email address is too long. Use 100 characters or fewer.' ),
 		);
 	}
 
@@ -170,5 +173,48 @@ class AdminWizardR18Test extends TestCase {
 		$html = $this->render( null );
 		$this->assertStringNotContainsString( 'aria-invalid', self::email_input( $html ) );
 		$this->assertStringStartsWith( 'Required:', self::email_help( $html ) );
+	}
+
+	/* ---------------------------------------------------------------- R37UX-01 */
+
+	private static function display_input( string $html ): string {
+		self::assertSame( 1, preg_match( '#<input type="text" id="ai_display"[^>]*>#', $html, $m ) );
+		return $m[0];
+	}
+
+	public function test_email_and_display_fields_have_column_maxlength(): void {
+		$html = $this->render( null );
+		$this->assertStringContainsString( ' maxlength="100"', self::email_input( $html ) );
+		$this->assertStringContainsString( ' maxlength="250"', self::display_input( $html ) );
+		$this->assertStringNotContainsString( 'aria-invalid', self::display_input( $html ) );
+		$this->assertStringNotContainsString( 'ai_display_help', $html );
+	}
+
+	public function test_length_error_codes(): void {
+		$this->assertSame( '', \AI_Site_Connector_Admin_Wizard::length_error( str_repeat( 'a', 87 ) . '@example.test', str_repeat( 'd', 250 ) ) );
+		$this->assertSame( 'user_email_too_long', \AI_Site_Connector_Admin_Wizard::length_error( str_repeat( 'a', 88 ) . '@example.test', 'AI Agent' ) );
+		$this->assertSame( 'display_name_too_long', \AI_Site_Connector_Admin_Wizard::length_error( 'agent@example.test', str_repeat( 'é', 251 ) ) );
+	}
+
+	public function test_display_refusal_marks_the_display_field(): void {
+		$html = $this->render(
+			array(
+				'username' => 'ai-agent',
+				'email'    => 'agent@example.test',
+				'role'     => 'ai_site_operator',
+				'display'  => str_repeat( 'd', 251 ),
+				'error'    => 'display_name_too_long',
+			)
+		);
+		$input = self::display_input( $html );
+		$this->assertStringContainsString( ' aria-invalid="true"', $input );
+		$this->assertStringContainsString( 'aria-describedby="ai_display_help"', $input );
+		$this->assertStringContainsString( '<p class="description" id="ai_display_help">The display name is too long. Use 250 characters or fewer.</p>', $html );
+		$this->assertStringNotContainsString( 'aria-invalid', self::email_input( $html ) );
+	}
+
+	public function test_email_length_refusal_leaves_the_display_field_alone(): void {
+		$this->assertSame( '', \AI_Site_Connector_Admin_Wizard::display_error( 'user_email_too_long' ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_Wizard::email_error( 'display_name_too_long' ) );
 	}
 }

@@ -1395,24 +1395,29 @@ class AI_Site_Connector_Permissions {
 		if ( ! in_array( $method, array( 'metaWeblog.getPost', 'metaWeblog.getRecentPosts' ), true ) ) {
 			return;
 		}
-		if ( ! is_array( $args ) ) {
+		if ( is_array( $args ) ) {
+			$arg_sets = array( $args );
+		} else {
 			// WordPress < 5.7 fires xmlrpc_call with the method name alone:
-			// read the arguments from the request core's server is handling,
-			// when that request is this method (not system.multicall).
-			$args = self::current_xmlrpc_params( $method );
+			// read the arguments from the request core's server is handling.
+			// Inside system.multicall that is every inner call of this
+			// method, since the hook does not say which one is running.
+			$arg_sets = self::current_xmlrpc_params( $method );
 		}
-		if ( ! is_array( $args ) || ! self::is_ai_request() ) {
+		if ( array() === $arg_sets || ! self::is_ai_request() ) {
 			return;
 		}
 		$author_ids = array();
-		if ( 'metaWeblog.getPost' === $method ) {
-			$post = isset( $args[0] ) && is_scalar( $args[0] ) ? get_post( (int) $args[0] ) : null;
-			if ( $post instanceof WP_Post ) {
-				$author_ids[] = (int) $post->post_author;
+		foreach ( $arg_sets as $set ) {
+			if ( 'metaWeblog.getPost' === $method ) {
+				$post = isset( $set[0] ) && is_scalar( $set[0] ) ? get_post( (int) $set[0] ) : null;
+				if ( $post instanceof WP_Post ) {
+					$author_ids[] = (int) $post->post_author;
+				}
+				continue;
 			}
-		} else {
 			// The query core's mw_getRecentPosts() runs next.
-			$query = isset( $args[3] ) && is_scalar( $args[3] ) ? array( 'numberposts' => absint( $args[3] ) ) : array();
+			$query = isset( $set[3] ) && is_scalar( $set[3] ) ? array( 'numberposts' => absint( $set[3] ) ) : array();
 			foreach ( (array) wp_get_recent_posts( $query ) as $entry ) {
 				if ( isset( $entry['post_author'] ) ) {
 					$author_ids[] = (int) $entry['post_author'];
@@ -1435,20 +1440,34 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * The parameters of the XML-RPC request core's server is running, when
-	 * its method is $method (R33SEC-01 review, WordPress < 5.7). Null when
-	 * there is no such request (for instance inside system.multicall).
+	 * The parameter lists of the XML-RPC calls to $method in the request
+	 * core's server is running (R33SEC-01 review, WordPress < 5.7): the
+	 * request itself when its method is $method, or each inner call to
+	 * $method when it is system.multicall. Empty when there is none.
 	 *
 	 * @param string $method XML-RPC method name.
-	 * @return array|null
+	 * @return array<int,array>
 	 */
 	private static function current_xmlrpc_params( $method ) {
 		$server  = isset( $GLOBALS['wp_xmlrpc_server'] ) && is_object( $GLOBALS['wp_xmlrpc_server'] ) ? $GLOBALS['wp_xmlrpc_server'] : null;
 		$message = null !== $server && isset( $server->message ) && is_object( $server->message ) ? $server->message : null;
-		if ( null === $message || ! isset( $message->methodName, $message->params ) || $method !== $message->methodName || ! is_array( $message->params ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- core's IXR_Message property.
-			return null;
+		if ( null === $message || ! isset( $message->methodName, $message->params ) || ! is_array( $message->params ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- core's IXR_Message property.
+			return array();
 		}
-		return $message->params;
+		$outer = $message->methodName; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- core's IXR_Message property.
+		if ( $method === $outer ) {
+			return array( $message->params );
+		}
+		if ( 'system.multicall' !== $outer || ! isset( $message->params[0] ) || ! is_array( $message->params[0] ) ) {
+			return array();
+		}
+		$sets = array();
+		foreach ( $message->params[0] as $call ) {
+			if ( is_array( $call ) && isset( $call['methodName'], $call['params'] ) && $method === $call['methodName'] && is_array( $call['params'] ) ) {
+				$sets[] = $call['params'];
+			}
+		}
+		return $sets;
 	}
 
 	/**

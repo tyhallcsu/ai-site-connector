@@ -2324,7 +2324,42 @@ class AI_Site_Connector_MCP_Server {
 			unset( $args[ $arg ] );
 		}
 		$props = isset( $def['input_schema']['properties'] ) && is_array( $def['input_schema']['properties'] ) ? array_keys( $def['input_schema']['properties'] ) : array();
+		// R28API-01: validate_value() accepts a JSON number for a string
+		// argument, but core REST validation of the catalog route would
+		// refuse it, so it is sent as the string the validator checked.
+		$args = self::stringify_numbers( $def['input_schema'], $args );
 		return self::dispatch_checked( (string) $def['catalog']['method'], $route, self::pick( $args, $props ) );
+	}
+
+	/**
+	 * Int and float values of string-typed properties, cast to strings the
+	 * way validate_value() checks them, recursing into object properties and
+	 * array items (R28API-01). Everything else is returned unchanged.
+	 *
+	 * @param array $schema Schema of the value.
+	 * @param mixed $value  Value.
+	 * @return mixed
+	 */
+	private static function stringify_numbers( array $schema, $value ) {
+		$type = isset( $schema['type'] ) ? $schema['type'] : null;
+		if ( 'string' === $type ) {
+			return is_int( $value ) || is_float( $value ) ? (string) $value : $value;
+		}
+		if ( ! is_array( $value ) ) {
+			return $value;
+		}
+		if ( 'object' === $type && isset( $schema['properties'] ) && is_array( $schema['properties'] ) ) {
+			foreach ( $schema['properties'] as $key => $prop ) {
+				if ( array_key_exists( $key, $value ) && is_array( $prop ) ) {
+					$value[ $key ] = self::stringify_numbers( $prop, $value[ $key ] );
+				}
+			}
+		} elseif ( 'array' === $type && isset( $schema['items'] ) && is_array( $schema['items'] ) ) {
+			foreach ( $value as $i => $item ) {
+				$value[ $i ] = self::stringify_numbers( $schema['items'], $item );
+			}
+		}
+		return $value;
 	}
 
 	/**

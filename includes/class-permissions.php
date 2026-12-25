@@ -39,6 +39,14 @@ class AI_Site_Connector_Permissions {
 	 */
 	const COMMENT_PII_FIELDS = array( 'author_email', 'author_ip', 'author_user_agent' );
 
+	/**
+	 * Fields of core's REST comment schema stripped for AI clients: the
+	 * COMMENT_PII_FIELDS plus author_avatar_urls (view, edit and embed
+	 * context), Gravatar URLs keyed on a hash of the commenter's email,
+	 * which would let a client confirm a guessed address (R29SEC-01).
+	 */
+	const REST_COMMENT_PII_FIELDS = array( 'author_email', 'author_ip', 'author_user_agent', 'author_avatar_urls' );
+
 	const TOOL_READ_CONTENT          = 'read_content';
 	const TOOL_WRITE_CONTENT         = 'write_content';
 	const TOOL_UPLOAD_MEDIA          = 'upload_media';
@@ -917,8 +925,10 @@ class AI_Site_Connector_Permissions {
 	 * returns to an AI client (is_ai_request()). Core adds them for
 	 * context=edit, which any moderate_comments user (the AI Site Operator
 	 * role by default) may ask for, on GET /wp/v2/comments, a single
-	 * comment and the comment a POST or PUT returns. The plugin's own
-	 * wp_list_comments tool never returns them either.
+	 * comment and the comment a POST or PUT returns. The Gravatar
+	 * author_avatar_urls (every context, a hash of the email) go too
+	 * (R29SEC-01). The plugin's own wp_list_comments tool never returns
+	 * any of them either.
 	 *
 	 * @param mixed $response WP_REST_Response (filter input, so unchecked).
 	 * @param mixed $comment  WP_Comment (unused).
@@ -931,13 +941,13 @@ class AI_Site_Connector_Permissions {
 			return $response;
 		}
 		$data = $response->get_data();
-		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( self::COMMENT_PII_FIELDS ) ) ) {
+		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( self::REST_COMMENT_PII_FIELDS ) ) ) {
 			return $response;
 		}
 		if ( ! self::is_ai_request() ) {
 			return $response;
 		}
-		foreach ( self::COMMENT_PII_FIELDS as $field ) {
+		foreach ( self::REST_COMMENT_PII_FIELDS as $field ) {
 			unset( $data[ $field ] );
 		}
 		$response->set_data( $data );

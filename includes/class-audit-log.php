@@ -725,9 +725,11 @@ class AI_Site_Connector_Audit_Log {
 					// another user's login through the row text.
 					$owner     = max( 0, (int) $filters['search_owner'] );
 					// live_signin_check rows written before they carried
-					// target_user_id name the checked user only in message,
-					// so their text is never searched for an AI client.
-					$where[]   = "((actor_user_id IN (0, %d) AND target_user_id IN (0, %d) AND action <> 'live_signin_check' AND (message LIKE %s OR summary LIKE %s)) OR tool LIKE %s OR action LIKE %s OR request_id = %s)";
+					// target_user_id, and ai_user_admin_refused rows (whose
+					// username has no user id), name a login only in
+					// message, so their text is never searched for an AI
+					// client.
+					$where[]   = "((actor_user_id IN (0, %d) AND target_user_id IN (0, %d) AND action NOT IN ('live_signin_check', 'ai_user_admin_refused') AND (message LIKE %s OR summary LIKE %s)) OR tool LIKE %s OR action LIKE %s OR request_id = %s)";
 					$prepare[] = $owner;
 					$prepare[] = $owner;
 				} else {
@@ -1229,7 +1231,9 @@ class AI_Site_Connector_Audit_Log {
 				$summary = self::mask_user( $summary, $uid );
 			}
 			if ( 'live_signin_check' === (string) $row->action ) {
-				$message = self::mask_signin_login( $message, (int) $self );
+				$message = self::mask_text_login( $message, (int) $self, '/^(Live sign-in check for )(.*?)(: [^:]*)$/s' );
+			} elseif ( 'ai_user_admin_refused' === (string) $row->action ) {
+				$message = self::mask_text_login( $message, (int) $self, '/^(.*?username ")(.*)(".*)$/s' );
 			}
 		}
 		$meta = null;
@@ -1256,17 +1260,20 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
-	 * Mask the login in a "Live sign-in check for <login>: ..." message
-	 * unless it is the caller's own (R31SEC-01). Rows written before
-	 * live_signin_check carried target_user_id name the checked user only
-	 * in the message, so the login is masked from the text itself.
+	 * Mask the login a row message names only in its text, unless it is
+	 * the caller's own (R31SEC-01). live_signin_check rows written before
+	 * they carried target_user_id, and ai_user_admin_refused rows (the
+	 * refused username has no user id yet, but may belong to a user
+	 * later), name the login only in the message, so it is masked from
+	 * the text itself. $pattern captures prefix, login and suffix.
 	 *
-	 * @param string $text Row message.
-	 * @param int    $self The AI client's own user id.
+	 * @param string $text    Row message.
+	 * @param int    $self    The AI client's own user id.
+	 * @param string $pattern Regex with three groups: prefix, login, suffix.
 	 * @return string
 	 */
-	private static function mask_signin_login( $text, $self ) {
-		if ( ! preg_match( '/^(Live sign-in check for )(.*?)(: [^:]*)$/s', $text, $m ) ) {
+	private static function mask_text_login( $text, $self, $pattern ) {
+		if ( ! preg_match( $pattern, $text, $m ) ) {
 			return $text;
 		}
 		$me  = $self > 0 ? get_userdata( $self ) : false;

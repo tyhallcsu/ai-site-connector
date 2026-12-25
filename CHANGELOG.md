@@ -6,6 +6,73 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-25
+
+Minor: the round 30 release after v0.41.0 (#471–#474). AI clients (AI
+credentials and OAuth Bearer AI clients) no longer receive other users'
+email address, login name, real name, nickname, registration date or
+Gravatar hash from core's `/wp/v2/users` routes or XML-RPC
+`wp.getUsers`/`wp.getUser`/`wp.getAuthors`, and their user searches
+(core and `wp_list_users`) no longer match on email or login name.
+`wp_list_block_parts` reads at most 12200 synced patterns per call,
+whatever the page. The Setup Wizard's Role select and Administrator
+confirmation field point screen readers at their help text, and the
+Plugins-row "GitHub release" link announces that it opens a new tab.
+Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- AI clients on `/wp/v2/users`: for every user except the client's own
+  (`/wp/v2/users/me`), responses no longer include `username`, `email`,
+  `first_name`, `last_name`, `nickname`, `registered_date` or
+  `avatar_urls`, in any context. `name`, `slug`, `url` and `roles` stay.
+  A search only matches `ID`, `user_nicename` and `display_name` (asked-for
+  `search_columns` are narrowed, never widened), and `orderby=email` or
+  `login` falls back to `display_name`. Cookie sessions, WP-CLI and other
+  Application Passwords are unchanged (#473).
+- AI clients on XML-RPC: `wp.getUsers` and `wp.getUser` drop `username`,
+  `email`, `first_name`, `last_name`, `nickname` and `registered` for
+  every user except the caller (`wp.getProfile` is unchanged);
+  `wp.getAuthors` returns an empty `user_login` for every user but the
+  caller and is ordered by display name (#473).
+- `wp_list_users`: with `list_users`, `search` no longer matches login
+  names; it searches `ID`, `user_nicename` and `display_name`, as without
+  `list_users` (#473).
+- `wp_list_block_parts`: `page` has a schema `maximum` of 122, so the MCP
+  server refuses larger values with `asc_invalid_arguments`. One call
+  reads at most 12200 `wp_block` posts; when that cap cuts a listing
+  short (or the next page would start past it), the `wp_block` type
+  returns what it found with `next_page` null and `scan_limit_reached:
+  true` on its `totals` entry and at the top level. WP-CLI
+  `list-block-parts --page` above 122 returns an empty `wp_block` page
+  with `scan_limit_reached: true` (#472).
+
+### Added
+
+- R30API-01: `AI_Site_Connector_MCP_Read_Tools::PART_SCAN_MAX` (12200) and `PART_MAX_PAGE` (122), and the `scan_limit_reached` field on `wp_list_block_parts` (#472).
+- R30SEC-01: `AI_Site_Connector_Permissions::AI_USER_SEARCH_COLUMNS` and the `strip_user_pii()` (`rest_prepare_user`), `restrict_core_user_search()` (`rest_user_query`), `strip_xmlrpc_user_pii()` (`xmlrpc_prepare_user`) and `watch_xmlrpc_get_authors()`/`hide_xmlrpc_author_logins()` (`xmlrpc_call`/`pre_user_query`) hooks (#473).
+
+### Changed
+
+- R30API-01: The `wp_list_block_parts` description gives the 12200 cap (#472).
+- R30SEC-01: `wp_list_users` search uses `AI_USER_SEARCH_COLUMNS` even when the client has `list_users`, so its total cannot confirm a login name (#473).
+- R30UX-01: The Setup Wizard's Role select has `aria-describedby="ai_role_help"`, and the Administrator confirmation field is described by the DANGER notice, the exact phrase to type and its help, so screen readers announce the phrase after the placeholder is gone (completes R21UX-04) (#474).
+- R30UX-02: The Installed Plugins row's "GitHub release" link ends with the screen-reader "opens in a new tab" cue and uses `rel="noopener noreferrer"` like the other external links (completes R5UX-22) (#471).
+- `docs/SECURITY_MODEL.md`: new "User personal data" rule next to the commenter rule (#473).
+- Internal (CI): the real-WordPress integration tests `tests/integration/test-user-pii-ai.php` (REST `context=edit`, view context, `users/me`, email and login searches, XML-RPC `wp.getUsers` through core's Application Password login) and `tests/integration/test-review-473-r2.php` (XML-RPC `wp.getAuthors`) (#473).
+- Internal: unit tests cover the user PII strip and search restriction, `wp_list_users` search columns, the block-parts scan cap, the wizard `aria-describedby` targets and the Plugins-row link; the `wp_block` test mock builds chunks lazily; the wizard admin snapshot is updated (#471, #472, #473, #474).
+
+### Fixed
+
+- R30API-01: `wp_list_block_parts` with a huge `page` (for example `page=100000000`, MCP or WP-CLI) read the whole `wp_block` table, one 200-row query per chunk, and returned nothing (#472).
+- R30UX-01: The wizard's Role help and the Administrator DANGER notice and confirmation phrase were not tied to their fields for screen readers (#474).
+- R30UX-02: The Plugins-row "GitHub release" link opened a new tab without saying so (#471).
+
+### Security
+
+- R30SEC-01: AI clients read every user's email address, login name, real name, nickname, registration date and Gravatar hash from core's `/wp/v2/users` routes and XML-RPC `wp.getUsers`/`wp.getUser`/`wp.getAuthors`, and could confirm an email address or login name through user search counts (core search and `wp_list_users`). These are now removed or restricted for AI requests, except on the client's own user (#473).
+
 ## [0.41.0] - 2026-12-25
 
 Minor: the round 29 release after v0.40.0 (#465–#468). AI clients (AI

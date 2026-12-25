@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.41.0
+Stable tag: 0.42.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.42.0 =
+* Security: AI clients no longer get other users' email, login name, real name, nickname, registration date or Gravatar hash from core /wp/v2/users or XML-RPC wp.getUsers, wp.getUser and wp.getAuthors, and their user searches (including wp_list_users) cannot match an email or login name.
+* Changed: wp_list_block_parts (MCP and WP-CLI) reads at most 12200 synced patterns per call; MCP refuses a page above 122, and a listing the cap cuts short sets scan_limit_reached.
+* Fixed: the Setup Wizard's Role select and Administrator confirmation field point screen readers at their help, DANGER notice and phrase; the Plugins-row GitHub release link says it opens a new tab. Full list in CHANGELOG.md.
+
 = 0.41.0 =
 * Security: AI clients no longer receive commenters' Gravatar avatar URLs (author_avatar_urls, a hash of the email address) from core /wp/v2/comments routes, in edit or view context.
 * Changed: wp_list_comments (MCP and WP-CLI) reads at most 12200 comments per call; MCP refuses an offset or page above 12200, and a listing the cap cuts short returns scan_limit_reached with has_more false.
@@ -139,14 +144,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: on multisite, the Setup Wizard offers site administrators without network user rights only the AI Site Operator role; the Generate and live sign-in pickers list only users whose Application Passwords you may manage.
 * Fixed: the wizard no longer creates AI users the Credentials tab cannot manage; the live sign-in check says when you may not manage the chosen user; the withdrawn-release notice points only at controls the Updates card shows. Full list in CHANGELOG.md.
 
-= 0.37.0 =
-* Security: OAuth clients sending access_token as a query or form-body parameter are held to the kill switch, read-only mode, rate limits and credential guards; site-limited App Passwords see only their sites in network_sites; the Credentials tab and access preview show only users you may manage.
-* Changed: a new or rotated App Password whose scopes, IP or site allowlist or expiry did not save is revoked; the wizard preselects the least-privileged role; the release ZIP no longer ships the POT, examples/, scripts/, CHANGELOG.md or SECURITY.md.
-* Fixed: wp_list_posts offset paging no longer repeats or loops when rows are hidden; the 401 sign-in hint ends its sentence after the guide URL. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.42.0 =
+AI clients no longer get other users' email, login or Gravatar hash from core /wp/v2/users or XML-RPC, and their user searches skip email and login. MCP wp_list_block_parts refuses a page above 122 and sets scan_limit_reached when its 12200-post cap cuts a listing short. See CHANGELOG.md.
 = 0.41.0 =
 AI clients no longer get commenters' Gravatar avatar URLs (an email hash) from core /wp/v2/comments. MCP wp_list_comments refuses an offset or page above 12200, and a listing cut short at 12200 scanned comments sets scan_limit_reached with has_more false. See CHANGELOG.md.
 = 0.40.0 =

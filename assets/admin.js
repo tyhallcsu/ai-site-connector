@@ -228,6 +228,22 @@
 		// "Remove the stored secret" (id <field>_clear) if it is ticked.
 		var clearBox = document.getElementById(field.id + '_clear');
 		if (clearBox) clearBox.checked = false;
+		// R32UX-01: the generated value is valid, so drop the server-side
+		// "invalid" flag and stop describing the field with the stale
+		// "not saved" notice (id <field>_dropped) before focus moves here.
+		field.removeAttribute('aria-invalid');
+		var describedBy = field.getAttribute('aria-describedby');
+		if (describedBy) {
+			var dropped = field.id + '_dropped';
+			var ids = describedBy.split(/\s+/).filter(function (id) {
+				return id && id !== dropped;
+			});
+			if (ids.length) {
+				field.setAttribute('aria-describedby', ids.join(' '));
+			} else {
+				field.removeAttribute('aria-describedby');
+			}
+		}
 		field.focus();
 		field.select();
 		announce(btn, t('secretGenerated', 'A new secret was generated and is shown in the field. Copy it to your receiver, then save.'));

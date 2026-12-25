@@ -579,16 +579,23 @@ class AI_Site_Connector_Permissions {
 	/**
 	 * Is the current request an AI client signed in with an OAuth Bearer
 	 * token (R21SEC-01)? True for a signed-in request with no Application
-	 * Password and no cookie session that carries an Authorization: Bearer
-	 * header, on a site that advertises oauth2_bearer (an OAuth
-	 * authorization server is configured). An OAuth server plugin signs such
-	 * a request in through determine_current_user, so it has no Application
-	 * Password for the kill switch, read-only mode, rate limits and
-	 * credential guards to key on; this predicate lets them apply anyway.
+	 * Password and no cookie session that carries a Bearer access token, on
+	 * a site that advertises oauth2_bearer (an OAuth authorization server is
+	 * configured). An OAuth server plugin signs such a request in through
+	 * determine_current_user, so it has no Application Password for the kill
+	 * switch, read-only mode, rate limits and credential guards to key on;
+	 * this predicate lets them apply anyway.
 	 *
-	 * The header is read from the server environment, not the dispatched
-	 * WP_REST_Request, so core /batch/v1 sub-requests (which carry no
-	 * headers of their own) are covered too.
+	 * The token counts in every form RFC 6750 allows (R25SEC-01): an
+	 * Authorization: Bearer header, an access_token form-body parameter or
+	 * an access_token query parameter. It is read from the server
+	 * environment, not the dispatched WP_REST_Request, so core /batch/v1
+	 * sub-requests (which carry no headers of their own) are covered too.
+	 *
+	 * The ai_site_connector_is_bearer_ai_request filter also runs for a
+	 * signed-in REST request that carries no recognised token (an OAuth or
+	 * JWT plugin that reads its own header or cookie), so a site owner can
+	 * opt those clients in as well; it defaults to false there.
 	 *
 	 * @return bool
 	 */
@@ -602,30 +609,45 @@ class AI_Site_Connector_Permissions {
 		}
 		// A cookie session that survived rest_cookie_check_errors() carried
 		// a valid REST nonce: a browser in wp-admin, not an AI client.
-		if ( ( isset( $GLOBALS['wp_rest_auth_cookie'] ) && true === $GLOBALS['wp_rest_auth_cookie'] ) || ! self::request_has_bearer_token() ) {
+		if ( isset( $GLOBALS['wp_rest_auth_cookie'] ) && true === $GLOBALS['wp_rest_auth_cookie'] ) {
 			return false;
 		}
-		$is_ai = class_exists( 'AI_Site_Connector_Discovery' ) && array() !== AI_Site_Connector_Discovery::oauth_authorization_servers();
+		$has_token = self::request_has_bearer_token();
+		// Without a token only a REST request can be an AI client: a REST
+		// request that is signed in with no Application Password and no
+		// nonce-checked cookie was signed in by another authentication
+		// plugin. wp-admin pages, admin-ajax, WP-CLI and cron are not.
+		if ( ! $has_token && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return false;
+		}
+		$is_ai = $has_token && class_exists( 'AI_Site_Connector_Discovery' ) && array() !== AI_Site_Connector_Discovery::oauth_authorization_servers();
 		/**
-		 * Filter whether a signed-in request that carries an
-		 * Authorization: Bearer header (and no Application Password or
-		 * cookie session) is an AI client, which the kill switch, read-only
-		 * mode, rate limits and the Application Password and account
-		 * credential guards then apply to as to an AI credential. Defaults
-		 * to true when an OAuth authorization server is configured. Return
-		 * true when an OAuth or JWT plugin signs AI clients in without an
-		 * authorization server configured here.
+		 * Filter whether a signed-in request with no Application Password
+		 * or nonce-checked cookie session is an AI client, which the kill
+		 * switch, read-only mode, rate limits and the Application Password
+		 * and account credential guards then apply to as to an AI
+		 * credential. Runs for any such request that carries a Bearer
+		 * access token (Authorization header, access_token query or form
+		 * body parameter), defaulting to true when an OAuth authorization
+		 * server is configured, and for any such REST request without one,
+		 * defaulting to false. Return true when an OAuth or JWT plugin
+		 * signs AI clients in without an authorization server configured
+		 * here, or reads its token from somewhere else.
 		 *
-		 * @param bool $is_ai   Default decision.
-		 * @param int  $user_id Signed-in user.
+		 * @param bool $is_ai     Default decision.
+		 * @param int  $user_id   Signed-in user.
+		 * @param bool $has_token Whether the request carries a Bearer access token.
 		 */
-		return (bool) apply_filters( 'ai_site_connector_is_bearer_ai_request', $is_ai, $user_id );
+		return (bool) apply_filters( 'ai_site_connector_is_bearer_ai_request', $is_ai, $user_id, $has_token );
 	}
 
 	/**
-	 * Does the current HTTP request carry an Authorization: Bearer header?
-	 * Checks the places PHP and web servers put it (HTTP_AUTHORIZATION,
-	 * REDIRECT_HTTP_AUTHORIZATION after a rewrite, and getallheaders()).
+	 * Does the current HTTP request carry an OAuth Bearer access token in
+	 * any form RFC 6750 defines? Checks the Authorization: Bearer header
+	 * (HTTP_AUTHORIZATION, REDIRECT_HTTP_AUTHORIZATION after a rewrite, and
+	 * getallheaders()), then a non-empty access_token form-body or query
+	 * parameter (RFC 6750 2.2 and 2.3), which some OAuth server plugins
+	 * accept too.
 	 *
 	 * @return bool
 	 */
@@ -648,6 +670,13 @@ class AI_Site_Connector_Permissions {
 				return true;
 			}
 		}
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- Presence check only, never stored or output.
+		foreach ( array( $_POST, $_GET ) as $params ) {
+			if ( isset( $params['access_token'] ) && is_string( $params['access_token'] ) && '' !== trim( $params['access_token'] ) ) {
+				return true;
+			}
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing
 		return false;
 	}
 

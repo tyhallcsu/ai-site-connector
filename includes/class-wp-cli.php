@@ -1762,6 +1762,7 @@ class AI_Site_Connector_CLI {
 	public function update_media( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
+		self::require_upload_files( $assoc );
 		if ( isset( $assoc['items-file'] ) ) {
 			if ( isset( $args[0] ) ) {
 				WP_CLI::error( 'Use either <attachment_id> or --items-file, not both.' );
@@ -2463,10 +2464,20 @@ class AI_Site_Connector_CLI {
 	 * @param array $assoc Associative CLI arguments.
 	 */
 	private static function require_media_read_tool( $assoc ) {
+		self::require_upload_files( $assoc );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
+	}
+
+	/**
+	 * The upload_files check of the REST media routes (auth_upload), as a
+	 * 403 rest_forbidden error document under --format=json.
+	 *
+	 * @param array $assoc Associative CLI arguments.
+	 */
+	private static function require_upload_files( $assoc ) {
 		if ( ! current_user_can( 'upload_files' ) ) {
 			self::fail( new WP_Error( 'rest_forbidden', 'The --user needs the upload_files capability.', array( 'status' => 403 ) ), self::requested_format( $assoc ) );
 		}
-		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
 	}
 
 	/**

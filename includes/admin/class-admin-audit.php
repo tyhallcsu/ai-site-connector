@@ -615,12 +615,39 @@ class AI_Site_Connector_Admin_Audit {
 		return sprintf( _n( 'Download %s filtered row as CSV', 'Download all %s filtered rows as CSV', $total_rows, 'ai-site-connector' ), number_format_i18n( $total_rows ) );
 	}
 
+	/**
+	 * Value and inline error of the digest Recipients field (R33UX-01).
+	 * A save that rejected recipients comes back with what was typed and
+	 * the error, instead of the saved list.
+	 *
+	 * @param string                                         $saved Stored recipient list.
+	 * @param array{recipients: string, error: string}|null $kept  Input of the refused save, or null.
+	 * @return array{value: string, error: string}
+	 */
+	public static function digest_recipients_field( $saved, $kept ) {
+		if ( ! is_array( $kept ) ) {
+			return array(
+				'value' => (string) $saved,
+				'error' => '',
+			);
+		}
+		return array(
+			'value' => (string) $kept['recipients'],
+			'error' => (string) $kept['error'],
+		);
+	}
+
 	private static function render_audit_digest_card() {
 		$cadence    = AI_Site_Connector_Audit_Digest::cadence();
-		$recipients = (string) get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, '' );
+		$recipients = self::digest_recipients_field(
+			(string) get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, '' ),
+			AI_Site_Connector_Audit_Digest::take_form_input()
+		);
 		$next_send  = wp_next_scheduled( AI_Site_Connector_Audit_Digest::CRON_HOOK );
+		// R33UX-01: a refused entry adds the inline error to the field's description list.
+		$recipients_desc = '' !== $recipients['error'] ? 'digest_recipients_error digest_recipients_desc' : 'digest_recipients_desc';
 		?>
-		<div class="asc-card">
+		<div class="asc-card" id="<?php echo esc_attr( AI_Site_Connector_Audit_Digest::CARD_ID ); ?>">
 			<h2><?php esc_html_e( 'Email digest', 'ai-site-connector' ); ?></h2>
 			<p class="description">
 				<?php esc_html_e( 'Optional periodic summary of audit events sent by email. Lighter-weight alternative to a real-time webhook. Empty windows (no events) are skipped automatically.', 'ai-site-connector' ); ?>
@@ -642,8 +669,11 @@ class AI_Site_Connector_Admin_Audit {
 					<tr>
 						<th><label for="digest_recipients"><?php esc_html_e( 'Recipients', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" aria-describedby="digest_recipients_desc" value="<?php echo esc_attr( $recipients ); ?>" placeholder="<?php echo esc_attr( get_option( 'admin_email' ) ); ?>" />
+							<input type="text" name="digest_recipients" id="digest_recipients" class="regular-text" aria-describedby="<?php echo esc_attr( $recipients_desc ); ?>" value="<?php echo esc_attr( $recipients['value'] ); ?>" placeholder="<?php echo esc_attr( get_option( 'admin_email' ) ); ?>"<?php echo '' !== $recipients['error'] ? ' aria-invalid="true"' : ''; ?> />
 							<p class="description" id="digest_recipients_desc"><?php esc_html_e( 'Comma-separated emails. Defaults to the WordPress admin email if blank.', 'ai-site-connector' ); ?></p>
+<?php if ( '' !== $recipients['error'] ) : ?>
+							<p class="description" id="digest_recipients_error"><strong class="asc-field-error"><?php echo esc_html( $recipients['error'] ); ?></strong></p>
+<?php endif; ?>
 						</td>
 					</tr>
 					<?php if ( $next_send ) : ?>

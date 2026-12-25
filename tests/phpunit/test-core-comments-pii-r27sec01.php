@@ -4,7 +4,9 @@
  * get commenters' emails, IPs or user agents from core's comments routes:
  * the fields are stripped from context=edit responses, the author_email
  * filter is refused, and a search must also match the comment text or
- * author name, so counts cannot confirm an email or IP.
+ * author name, so counts cannot confirm an email or IP. The same fields
+ * are stripped from XML-RPC wp.getComment / wp.getComments too
+ * (R28QA-01, R28SEC-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -87,6 +89,7 @@ class CoreCommentsPiiR27Sec01Test extends TestCase {
 	public function test_register_hooks_filters_core_comment_responses_and_queries(): void {
 		WP_Mock::expectFilterAdded( 'rest_prepare_comment', array( \AI_Site_Connector_Permissions::class, 'strip_comment_pii' ), PHP_INT_MAX, 3 );
 		WP_Mock::expectFilterAdded( 'rest_comment_query', array( \AI_Site_Connector_Permissions::class, 'restrict_core_comment_search' ), 10, 2 );
+		WP_Mock::expectFilterAdded( 'xmlrpc_prepare_comment', array( \AI_Site_Connector_Permissions::class, 'strip_xmlrpc_comment_pii' ), PHP_INT_MAX, 2 );
 		\AI_Site_Connector_Permissions::register_hooks();
 		WP_Mock::assertHooksAdded();
 		$this->addToAssertionCount( 1 );
@@ -167,5 +170,56 @@ class CoreCommentsPiiR27Sec01Test extends TestCase {
 		$this->ai_client();
 		$this->assertSame( array( 'search' => ' ' ), $p::restrict_core_comment_search( array( 'search' => ' ' ) ) );
 		$this->assertSame( array( 'post' => array( 12 ) ), $p::restrict_core_comment_search( array( 'post' => array( 12 ) ) ) );
+	}
+
+	/** A comment as core's wp_xmlrpc_server::_prepare_comment() builds it. */
+	private function xmlrpc_comment(): array {
+		return array(
+			'comment_id'   => '5',
+			'post_id'      => '12',
+			'author'       => 'Visitor',
+			'author_url'   => 'https://visitor.example.test',
+			'author_email' => 'visitor@example.test',
+			'author_ip'    => '192.0.2.10',
+			'content'      => 'Nice post',
+			'type'         => 'comment',
+		);
+	}
+
+	/** Sign this PHP request in with an Application Password the plugin minted (XML-RPC sign-in). */
+	private function ai_app_password(): void {
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	public function test_xmlrpc_comment_loses_commenter_email_and_ip_for_ai_credentials(): void {
+		$this->ai_app_password();
+		$out = \AI_Site_Connector_Permissions::strip_xmlrpc_comment_pii( $this->xmlrpc_comment(), null );
+		foreach ( array( 'author_email', 'author_ip', 'author_user_agent' ) as $field ) {
+			$this->assertArrayNotHasKey( $field, $out, $field );
+		}
+		$this->assertSame( 'Visitor', $out['author'] );
+		$this->assertSame( 'https://visitor.example.test', $out['author_url'] );
+		$this->assertSame( 'Nice post', $out['content'] );
+	}
+
+	public function test_xmlrpc_comment_loses_commenter_pii_for_bearer_ai_clients(): void {
+		$this->ai_client();
+		$out = \AI_Site_Connector_Permissions::strip_xmlrpc_comment_pii( $this->xmlrpc_comment() + array( 'author_user_agent' => 'TestAgent/1.0' ) );
+		$this->assertArrayNotHasKey( 'author_email', $out );
+		$this->assertArrayNotHasKey( 'author_ip', $out );
+		$this->assertArrayNotHasKey( 'author_user_agent', $out );
+	}
+
+	public function test_xmlrpc_comment_is_untouched_for_other_sign_ins(): void {
+		$this->assertSame( $this->xmlrpc_comment(), \AI_Site_Connector_Permissions::strip_xmlrpc_comment_pii( $this->xmlrpc_comment() ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'other-app' ) );
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+		$this->assertSame( $this->xmlrpc_comment(), \AI_Site_Connector_Permissions::strip_xmlrpc_comment_pii( $this->xmlrpc_comment() ) );
+	}
+
+	public function test_xmlrpc_non_array_input_passes_through(): void {
+		$this->ai_app_password();
+		$this->assertSame( 'x', \AI_Site_Connector_Permissions::strip_xmlrpc_comment_pii( 'x' ) );
 	}
 }

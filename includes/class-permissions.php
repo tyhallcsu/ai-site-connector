@@ -33,8 +33,9 @@ class AI_Site_Connector_Permissions {
 	const PLUGIN_APP_ID = 'ai-site-connector';
 
 	/**
-	 * Fields of core's comment schema (edit context) that hold a commenter's
-	 * personal data, which AI clients never see (R27SEC-01).
+	 * Fields of core's comment schema (edit context) and of its XML-RPC
+	 * comment struct that hold a commenter's personal data, which AI clients
+	 * never see (R27SEC-01, R28SEC-01).
 	 */
 	const COMMENT_PII_FIELDS = array( 'author_email', 'author_ip', 'author_user_agent' );
 
@@ -66,6 +67,9 @@ class AI_Site_Connector_Permissions {
 		// every comment core prepares, and not matchable through search.
 		add_filter( 'rest_prepare_comment', array( __CLASS__, 'strip_comment_pii' ), PHP_INT_MAX, 3 );
 		add_filter( 'rest_comment_query', array( __CLASS__, 'restrict_core_comment_search' ), 10, 2 );
+		// The same fields leave XML-RPC wp.getComment / wp.getComments,
+		// where an AI credential signs in too (R28QA-01, R28SEC-01).
+		add_filter( 'xmlrpc_prepare_comment', array( __CLASS__, 'strip_xmlrpc_comment_pii' ), PHP_INT_MAX, 2 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -938,6 +942,32 @@ class AI_Site_Connector_Permissions {
 		}
 		$response->set_data( $data );
 		return $response;
+	}
+
+	/**
+	 * xmlrpc_prepare_comment filter (R28QA-01, R28SEC-01): the XML-RPC side
+	 * of strip_comment_pii(). Core's wp.getComment and wp.getComments
+	 * (edit_posts / edit_comment) return each commenter's author_email and
+	 * author_ip through wp_xmlrpc_server::_prepare_comment(), and an AI
+	 * credential signs in to XML-RPC with its Application Password, so drop
+	 * them (and a user agent, should a plugin add one) for an AI client.
+	 *
+	 * @param mixed $comment_data Prepared comment array (filter input, so unchecked).
+	 * @param mixed $comment      WP_Comment (unused).
+	 * @return mixed The array, without the commenter's personal data for an AI client.
+	 */
+	public static function strip_xmlrpc_comment_pii( $comment_data, $comment = null ) {
+		unset( $comment );
+		if ( ! is_array( $comment_data ) || array() === array_intersect_key( $comment_data, array_flip( self::COMMENT_PII_FIELDS ) ) ) {
+			return $comment_data;
+		}
+		if ( ! self::is_ai_request() ) {
+			return $comment_data;
+		}
+		foreach ( self::COMMENT_PII_FIELDS as $field ) {
+			unset( $comment_data[ $field ] );
+		}
+		return $comment_data;
 	}
 
 	/**

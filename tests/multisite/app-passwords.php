@@ -71,6 +71,10 @@ wp_set_current_user( $asc_ms_prev );
 $asc_ms_left = wp_list_pluck( (array) WP_Application_Passwords::get_user_application_passwords( $asc_ms_super ), 'uuid' );
 $asc_ms_check( in_array( $asc_ms_uuid, $asc_ms_left, true ) && 1 === count( $asc_ms_left ), 'super admin passwords unchanged' );
 
+// R27QA-01: the wizard's operator-only rule (R26UX-01) is skipped under WP-CLI,
+// so it is covered by tests/multisite/wizard-operator-role-http.php, run as a
+// plain PHP request by the same CI job.
+
 // R5SEC-05: a site allowlist limits a network-wide password to those blogs.
 $asc_ms_main = (int) $asc_ms_sites[0]->blog_id;
 $asc_ms_check( true === AI_Site_Connector_Permissions::check_app_password_extras( $asc_ms_super, $asc_ms_uuid, '/wp/v2/posts', 'GET' ), 'no site allowlist: allowed on this site' );

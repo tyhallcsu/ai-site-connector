@@ -1143,7 +1143,9 @@ class AI_Site_Connector_Permissions {
 		if ( ! is_array( $args ) ) {
 			return $args;
 		}
-		$search  = isset( $args['search'] ) && '' !== trim( (string) $args['search'], " \t\n\r\0\x0B*" );
+		// Any search at all, even only wildcards and spaces: WP_User_Query
+		// still matches an embedded space, so nothing is treated as empty.
+		$search  = isset( $args['search'] ) && is_scalar( $args['search'] ) && '' !== (string) $args['search'];
 		$orderby = isset( $args['orderby'] ) && is_string( $args['orderby'] )
 			&& in_array( strtolower( $args['orderby'] ), array( 'email', 'user_email', 'login', 'user_login' ), true );
 		if ( ( ! $search && ! $orderby ) || ! self::is_ai_request() ) {

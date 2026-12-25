@@ -181,7 +181,17 @@ class SecurityR30SecTest extends TestCase {
 		);
 		$this->assertSame( $args, $p::restrict_core_user_search( $args ) );
 		$this->ai_client();
-		$this->assertSame( array( 'search' => '**' ), $p::restrict_core_user_search( array( 'search' => '**' ) ) );
+		$this->assertSame( array( 'search' => '' ), $p::restrict_core_user_search( array( 'search' => '' ) ) );
+		// Wildcards around a space still search (Codex review): restricted too.
+		foreach ( array( '* *', '**' ) as $term ) {
+			$args = $p::restrict_core_user_search(
+				array(
+					'search'         => $term,
+					'search_columns' => array( 'user_login' ),
+				)
+			);
+			$this->assertSame( array( 'ID', 'user_nicename', 'display_name' ), $args['search_columns'], $term );
+		}
 		$this->assertSame( array( 'number' => 5 ), $p::restrict_core_user_search( array( 'number' => 5 ) ) );
 		$this->assertSame( 'x', $p::restrict_core_user_search( 'x' ) );
 	}

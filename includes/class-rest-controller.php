@@ -468,6 +468,8 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_purge_cache',
 					'title'       => 'Purge caches',
+					// R35API-01: calls third-party purge APIs (Cloudflare, Kinsta and others) when configured.
+					'open_world'  => true,
 					'description' => 'Purge cache layers after edits so changes show up. Layer flags, each default true (pass false to skip one): object (this site\'s object cache scope; a shared persistent cache keeps its entries), rocket (WP Rocket), litespeed, w3tc (W3 Total Cache), elementor (Elementor CSS), cloudflare (when configured), siteground, super_cache (WP Super Cache), breeze, nginx_helper, kinsta, wp_engine. object_global (default false): set true with object=true to flush the whole persistent object cache, affecting every site that shares it. Returns purged, skipped and warnings. One purge per 30 seconds per site; sooner calls get a 429 error with retry_after. Never changes content. Requires the purge_cache permission (off by default); admin only; blocked in read-only mode.',
 				),
 			),
@@ -507,6 +509,8 @@ class AI_Site_Connector_REST_Controller {
 					'title'       => 'Upload media from URL',
 					// R15API-03: set_featured_image / seo_social_image replace the post's existing images.
 					'destructive' => true,
+					// R35API-01: downloads from any public host the caller names.
+					'open_world'  => true,
 					'description' => 'Download a public http(s) URL into the Media Library (private, internal and metadata addresses are refused; size and type limits apply). Required: url. Optional: title, alt_text, caption, description, post_id (attach to this post), set_featured_image (with post_id), seo_social_image (also set it as the SEO social image), filename_override, idempotency_key (e.g. a UUID: a retry with the same key and arguments within a day returns the first result instead of downloading a duplicate). Returns the attachment id and URL. Requires the upload_media permission (off by default) and upload_files; blocked in read-only mode.',
 				),
 			),

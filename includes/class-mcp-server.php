@@ -1092,8 +1092,9 @@ class AI_Site_Connector_MCP_Server {
 				'destructiveHint' => $def['destructive'],
 				// Writes snapshot, bump modified dates or create posts: never "safe to repeat".
 				'idempotentHint'  => $def['read_only'],
-				// Every tool acts on this WordPress site only.
-				'openWorldHint'   => false,
+				// R35API-01: tools that reach hosts other than this site (a
+				// URL download, third-party cache purge APIs) are open-world.
+				'openWorldHint'   => ! empty( $def['open_world'] ),
 			),
 		);
 	}
@@ -1123,6 +1124,7 @@ class AI_Site_Connector_MCP_Server {
 				$def['input_schema'],
 				$def['read_only'],
 				$def['destructive'],
+				! empty( $def['open_world'] ),
 				$def['output'],
 				$def['permission'],
 			);
@@ -1153,7 +1155,8 @@ class AI_Site_Connector_MCP_Server {
 	 * /wp/v2 routes in core_tools() are defined here.
 	 *
 	 * Fields: name, title, description, input_schema, read_only,
-	 * destructive, output (object|list|paged), permission, catalog (the
+	 * destructive, open_world (optional, default false: the tool can reach
+	 * hosts other than this site), output (object|list|paged), permission, catalog (the
 	 * catalog entry, or null for core proxies), path_args.
 	 *
 	 * Built once per MCP HTTP request (R18QA-04, see $definitions_memo).
@@ -1207,6 +1210,8 @@ class AI_Site_Connector_MCP_Server {
 				// R15API-03: a catalog entry may flag itself destructive
 				// (it overwrites existing data) even at risk_level medium.
 				'destructive'  => isset( $mcp['destructive'] ) ? (bool) $mcp['destructive'] : in_array( $tool['risk_level'], array( 'high', 'destructive' ), true ),
+				// R35API-01: a catalog entry that contacts other hosts says so.
+				'open_world'   => ! empty( $mcp['open_world'] ),
 				'output'       => isset( $tool['output_schema']['type'] ) && 'array' === $tool['output_schema']['type'] ? 'list' : 'object',
 				'permission'   => (string) $tool['permission'],
 				'catalog'      => $tool,

@@ -1381,6 +1381,10 @@ class AI_Site_Connector_Permissions {
 	 * user's display name (core's default is the login name), with no
 	 * rest_prepare filter. For an AI client, blank it on every item whose
 	 * author hides_user_name_from_ai() hides, where it is that user's name.
+	 * _fields can drop author (and id) from an item while keeping
+	 * author_text, so the author is resolved without them too: from the
+	 * template itself, looked up by its id or the route's, and failing that
+	 * from the name shown (R33SEC-01 review, round 7).
 	 *
 	 * @param mixed $response Response (filter input, so unchecked).
 	 * @param mixed $handler  Route handler (unused).
@@ -1402,22 +1406,22 @@ class AI_Site_Connector_Permissions {
 		$is_list = array_key_exists( 0, $data ) && ! array_key_exists( 'author_text', $data );
 		$items   = $is_list ? $data : array( $data );
 		$changed = false;
+		$type    = preg_match( '#^/wp/v2/template-parts(?:/|$)#i', (string) $request->get_route() ) ? 'wp_template_part' : 'wp_template';
 		foreach ( $items as $key => $item ) {
 			if ( ! is_array( $item ) || ! isset( $item['author_text'] ) || '' === $item['author_text'] ) {
 				continue;
 			}
-			$author_id = isset( $item['author'] ) && is_numeric( $item['author'] ) ? (int) $item['author'] : 0;
-			if ( $author_id <= 0 ) {
-				continue;
-			}
-			$author = get_userdata( $author_id );
-			if ( ! ( $author instanceof WP_User ) || ! self::hides_user_name_from_ai( $author ) ) {
-				continue;
-			}
-			// A theme's, plugin's or the site's name stays (core's other
-			// original_source values); only the user's own name goes.
 			$shown = trim( (string) $item['author_text'] );
-			if ( 0 !== strcasecmp( $shown, trim( (string) $author->display_name ) ) && ! self::is_login_name( $author, $shown ) ) {
+			if ( array_key_exists( 'author', $item ) ) {
+				$author_id = is_numeric( $item['author'] ) ? (int) $item['author'] : 0;
+				$hidden    = $author_id > 0 && self::hides_template_author_text( get_userdata( $author_id ), $shown );
+			} else {
+				// _fields omitted author: look the template up instead.
+				$author_id = self::template_author_id( $item, $request, $type, $is_list );
+				$hidden    = ( $author_id > 0 && self::hides_template_author_text( get_userdata( $author_id ), $shown ) )
+					|| self::hides_template_author_name( $shown );
+			}
+			if ( ! $hidden ) {
 				continue;
 			}
 			$items[ $key ]['author_text'] = '';
@@ -1427,6 +1431,84 @@ class AI_Site_Connector_Permissions {
 			$response->set_data( $is_list ? $items : $items[0] );
 		}
 		return $response;
+	}
+
+	/**
+	 * Whether author_text $shown is $author's own name (not a theme's,
+	 * plugin's or the site's, core's other original_source values) and
+	 * hides_user_name_from_ai() hides it (R33SEC-01 review).
+	 *
+	 * @param mixed  $author WP_User, or false.
+	 * @param string $shown  author_text shown.
+	 * @return bool
+	 */
+	private static function hides_template_author_text( $author, $shown ) {
+		if ( ! ( $author instanceof WP_User ) || ! self::hides_user_name_from_ai( $author ) ) {
+			return false;
+		}
+		return 0 === strcasecmp( $shown, trim( (string) $author->display_name ) ) || self::is_login_name( $author, $shown );
+	}
+
+	/**
+	 * The author ID of a templates-route item whose response omits author
+	 * (_fields), from the template itself: looked up by the item's id, or
+	 * on a single-item route by the route's (R33SEC-01 review, round 7).
+	 * get_block_template() is WordPress 5.8+, as the routes are.
+	 *
+	 * @param array           $item    Response item.
+	 * @param WP_REST_Request $request Request.
+	 * @param string          $type    wp_template or wp_template_part.
+	 * @param bool            $is_list Whether the response is a list.
+	 * @return int 0 when unknown.
+	 */
+	private static function template_author_id( $item, $request, $type, $is_list ) {
+		$id = isset( $item['id'] ) && is_string( $item['id'] ) ? $item['id'] : '';
+		if ( '' === $id && ! $is_list ) {
+			// An autosave or revision is not the template the route names.
+			$route = (string) $request->get_route();
+			if ( preg_match( '#^/wp/v2/(?:templates|template-parts)/(.+)$#i', $route, $m ) && ! preg_match( '#/(?:autosaves|revisions)(?:/|$)#i', $route ) ) {
+				$id = rawurldecode( $m[1] );
+			}
+		}
+		if ( '' === $id || ! function_exists( 'get_block_template' ) ) {
+			return 0;
+		}
+		$template = get_block_template( $id, $type );
+		return null !== $template && is_numeric( $template->author ) ? (int) $template->author : 0;
+	}
+
+	/**
+	 * Whether author_text $shown, on an item whose author is not otherwise
+	 * known, is the login name or display name of a user whose name
+	 * hides_user_name_from_ai() hides: the fallback when _fields drops both
+	 * author and id, and for autosaves and revisions, whose author the
+	 * template lookup does not give (R33SEC-01 review, round 7).
+	 *
+	 * @param string $shown author_text shown.
+	 * @return bool
+	 */
+	private static function hides_template_author_name( $shown ) {
+		if ( '' === $shown ) {
+			return false;
+		}
+		$by_login = get_user_by( 'login', $shown );
+		if ( $by_login instanceof WP_User && self::hides_template_author_text( $by_login, $shown ) ) {
+			return true;
+		}
+		$named = get_users(
+			array(
+				'search'         => $shown,
+				'search_columns' => array( 'display_name' ),
+				'number'         => 20,
+				'count_total'    => false,
+			)
+		);
+		foreach ( $named as $user ) {
+			if ( self::hides_template_author_text( $user, $shown ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

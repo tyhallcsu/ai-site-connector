@@ -13,7 +13,10 @@
  *
  * Super admins see every site; other users see the sites they are a member
  * of, minus any the network has flagged deleted, spam or archived
- * (R5SEC-21). Sites outside that set are reported as not found.
+ * (R5SEC-21). A request made with an Application Password whose site
+ * allowlist is set sees only the listed sites, super admin or not
+ * (R25SEC-03), and the response reports that list as site_allowlist. Sites
+ * outside that set are reported as not found.
  *
  * Cost (R5API-08): one get_sites() call returns WP_Site objects with the
  * site cache primed, and each row switches to its blog once, so the home,
@@ -50,12 +53,14 @@ class AI_Site_Connector_Network {
 				'multisite'       => false,
 				'current_blog_id' => $current,
 				'scope'           => 'site',
+				'site_allowlist'  => null,
 				'total'           => 1,
 				'items'           => array( self::row( $current ) ),
 				'next_offset'     => null,
 			);
 		}
 
+		$allowlist = self::credential_site_allowlist();
 		if ( self::sees_all() ) {
 			$query = array(
 				'number'  => $limit,
@@ -65,6 +70,10 @@ class AI_Site_Connector_Network {
 			);
 			if ( '' !== $search ) {
 				$query['search'] = $search;
+			}
+			if ( $allowlist ) {
+				// The password reaches only these sites (R25SEC-03).
+				$query['site__in'] = $allowlist;
 			}
 			$sites = (array) get_sites( array_merge( $query, array( 'update_site_meta_cache' => false ) ) );
 			$total = (int) get_sites( array_merge( $query, array( 'count' => true, 'number' => 0, 'offset' => 0 ) ) );
@@ -79,6 +88,16 @@ class AI_Site_Connector_Network {
 				(array) get_blogs_of_user( get_current_user_id(), false ),
 				array( __CLASS__, 'is_live' )
 			);
+			if ( $allowlist ) {
+				// Leave out sites the password may not be used on (R25SEC-03).
+				$blogs = array_filter(
+					$blogs,
+					static function ( $blog_id ) {
+						return self::credential_allows( (int) $blog_id );
+					},
+					ARRAY_FILTER_USE_KEY
+				);
+			}
 			ksort( $blogs );
 			if ( '' !== $search ) {
 				$blogs = array_filter(
@@ -111,6 +130,7 @@ class AI_Site_Connector_Network {
 			'multisite'       => true,
 			'current_blog_id' => $current,
 			'scope'           => $scope,
+			'site_allowlist'  => $allowlist ? $allowlist : null,
 			'total'           => $total,
 			'items'           => $items,
 			'next_offset'     => $offset + count( $items ) < $total ? $offset + count( $items ) : null,
@@ -140,7 +160,54 @@ class AI_Site_Connector_Network {
 			// that a disabled one exists (R5SEC-21).
 			return self::not_found();
 		}
+		if ( ! self::credential_allows( $blog_id ) ) {
+			// Nor a site the password's allowlist keeps it off (R25SEC-03).
+			return self::not_found();
+		}
 		return self::row( $site );
+	}
+
+	/**
+	 * Site allowlist (blog_ids, R5SEC-05) of the Application Password behind
+	 * this request, sorted; empty when the request did not use one, the
+	 * password has no list, or this is not a multisite network.
+	 *
+	 * @return int[]
+	 */
+	public static function credential_site_allowlist() {
+		$uuid = self::credential_uuid();
+		if ( '' === $uuid ) {
+			return array();
+		}
+		$ids = array_values( array_unique( array_map( 'intval', AI_Site_Connector_App_Password_Meta::get_site_allowlist( get_current_user_id(), $uuid ) ) ) );
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
+	 * Whether the Application Password behind this request may be used on
+	 * a site (R25SEC-03). True when the request used none.
+	 *
+	 * @param int $blog_id Blog ID.
+	 * @return bool
+	 */
+	private static function credential_allows( $blog_id ) {
+		$uuid = self::credential_uuid();
+		return '' === $uuid || AI_Site_Connector_App_Password_Meta::site_allowed( get_current_user_id(), $uuid, (int) $blog_id );
+	}
+
+	/**
+	 * UUID of the Application Password behind this request on a multisite
+	 * network, or '' (single site, cookie or CLI request, or a user-less
+	 * request).
+	 *
+	 * @return string
+	 */
+	private static function credential_uuid() {
+		if ( ! is_multisite() || ! class_exists( 'AI_Site_Connector_App_Password_Resolver' ) || ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) || ! get_current_user_id() ) {
+			return '';
+		}
+		return (string) AI_Site_Connector_App_Password_Resolver::current_uuid();
 	}
 
 	/**

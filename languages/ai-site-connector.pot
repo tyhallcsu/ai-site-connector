@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T02:26:46+00:00\n"
+"POT-Creation-Date: 2026-12-25T02:51:33+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -998,6 +998,11 @@ msgstr ""
 msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
 msgstr ""
 
+#. translators: %s: user login.
+#, php-format
+msgid "You may not run the live sign-in check as %s: you are not allowed to manage that user's Application Passwords. Choose another user."
+msgstr ""
+
 msgid "Choose a user for the live sign-in check."
 msgstr ""
 
@@ -1391,6 +1396,24 @@ msgstr ""
 msgid "Revoke the password on the %s tab when access is no longer needed."
 msgstr ""
 
+msgid "Self-update is disabled by AI_SITE_CONNECTOR_UPDATE_DISABLE, so install a newer release or a known-good one by hand; docs/RECOVERY.md explains how."
+msgstr ""
+
+msgid "Ask an administrator with the update_plugins capability to update this plugin or roll it back."
+msgstr ""
+
+msgid "Use Update now below, or roll back to a backup below."
+msgstr ""
+
+msgid "Use Update now below to install the newer release."
+msgstr ""
+
+msgid "Roll back to a backup below."
+msgstr ""
+
+msgid "No newer release or backup is available yet. Check for updates below later, or install a known-good release by hand; docs/RECOVERY.md explains how."
+msgstr ""
+
 msgid "Updates"
 msgstr ""
 
@@ -1436,9 +1459,6 @@ msgid "Installed release"
 msgstr ""
 
 msgid "Withdrawn by the maintainer"
-msgstr ""
-
-msgid "Update to a newer release, or roll back to a backup below."
 msgstr ""
 
 msgid "Rollout"

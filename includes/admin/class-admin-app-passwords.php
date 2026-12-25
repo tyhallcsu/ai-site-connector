@@ -1323,7 +1323,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 		// logins (R17UX-01); plus the preselected user and yourself. A search
 		// adds any other user of this site.
 		$managed_ids = array_values( array_unique( array_merge( AI_Site_Connector_Onboarding::ai_user_ids(), AI_Site_Connector_User_Manager::credential_holder_ids() ) ) );
-		$users       = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search );
+		// R26UX-02: only users whose passwords this admin may manage, so the
+		// Generate select, the list and the preview never offer one that
+		// would be refused.
+		$users = self::manageable_users( AI_Site_Connector_User_Manager::list_candidate_users( array_merge( $managed_ids, array( $preselect, $preview_user, get_current_user_id() ) ), $user_search ) );
 		// R20QA-03: a refused submission keeps the name as typed, even when
 		// empty. R20UX-02: the suggestion is unique for the preselected user,
 		// read only when the admin may manage that user's passwords.
@@ -1793,6 +1796,25 @@ class AI_Site_Connector_Admin_App_Passwords {
 			</p>
 		</form>
 		<?php
+	}
+
+	/**
+	 * The users whose Application Passwords the current admin may manage
+	 * (R25SEC-02, R26UX-02), for every user picker that leads to
+	 * authorize_target(). Side-effect free: no audit entry.
+	 *
+	 * @param array $users Candidate users (WP_User or objects with an ID).
+	 * @return array Re-indexed list.
+	 */
+	public static function manageable_users( array $users ) {
+		return array_values(
+			array_filter(
+				$users,
+				static function ( $u ) {
+					return AI_Site_Connector_Application_Passwords::may_manage_target( (int) $u->ID );
+				}
+			)
+		);
 	}
 
 	/**

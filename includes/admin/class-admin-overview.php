@@ -111,6 +111,35 @@ class AI_Site_Connector_Admin_Overview {
 		return sprintf( esc_html( $step['text'] ), $link );
 	}
 
+	/**
+	 * What to do about a withdrawn installed release, naming only the
+	 * controls the Updates card actually shows (R26UX-03).
+	 *
+	 * @param bool $disabled    AI_SITE_CONNECTOR_UPDATE_DISABLE is set.
+	 * @param bool $can_update  The admin has update_plugins.
+	 * @param bool $has_update  A newer release is offered (Update now is shown).
+	 * @param bool $has_backups Rollback backups are listed.
+	 * @return string
+	 */
+	public static function withdrawn_advice( $disabled, $can_update, $has_update, $has_backups ) {
+		if ( $disabled ) {
+			return __( 'Self-update is disabled by AI_SITE_CONNECTOR_UPDATE_DISABLE, so install a newer release or a known-good one by hand; docs/RECOVERY.md explains how.', 'ai-site-connector' );
+		}
+		if ( ! $can_update ) {
+			return __( 'Ask an administrator with the update_plugins capability to update this plugin or roll it back.', 'ai-site-connector' );
+		}
+		if ( $has_update && $has_backups ) {
+			return __( 'Use Update now below, or roll back to a backup below.', 'ai-site-connector' );
+		}
+		if ( $has_update ) {
+			return __( 'Use Update now below to install the newer release.', 'ai-site-connector' );
+		}
+		if ( $has_backups ) {
+			return __( 'Roll back to a backup below.', 'ai-site-connector' );
+		}
+		return __( 'No newer release or backup is available yet. Check for updates below later, or install a known-good release by hand; docs/RECOVERY.md explains how.', 'ai-site-connector' );
+	}
+
 	private static function render_updates_card() {
 		// The WordPress.org build ships without the GitHub updater (and a host may
 		// remove the file): updates then come through Dashboard → Updates.
@@ -140,6 +169,8 @@ class AI_Site_Connector_Admin_Overview {
 		$available   = AI_Site_Connector_Updater::update_available();
 		$rollout     = AI_Site_Connector_Updater::rollout_policy();
 		$withdrawn   = AI_Site_Connector_Updater::installed_withdrawn();
+		// Rollback backups, listed below only when the admin may update.
+		$backups = ! $disabled && $can_update && class_exists( 'AI_Site_Connector_Backup_Manager' ) ? AI_Site_Connector_Backup_Manager::available_backups() : array();
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Updates', 'ai-site-connector' ); ?></h2>
@@ -201,7 +232,7 @@ class AI_Site_Connector_Admin_Overview {
 						<?php if ( '' !== $withdrawn ) : ?>
 							<br /><?php echo esc_html( $withdrawn ); ?>
 						<?php endif; ?>
-						<br /><span class="description"><?php esc_html_e( 'Update to a newer release, or roll back to a backup below.', 'ai-site-connector' ); ?></span>
+						<br /><span class="description"><?php echo esc_html( self::withdrawn_advice( $disabled, $can_update, (bool) $available, ! empty( $backups ) ) ); ?></span>
 					</td>
 				</tr>
 				<?php endif; ?>
@@ -258,7 +289,7 @@ class AI_Site_Connector_Admin_Overview {
 						</form>
 					<?php endif; ?>
 				</div>
-				<?php $backups = class_exists( 'AI_Site_Connector_Backup_Manager' ) ? AI_Site_Connector_Backup_Manager::available_backups() : array(); ?>
+				<?php /* $backups is computed above (R26UX-03). */ ?>
 				<?php if ( ! empty( $backups ) ) : ?>
 					<details class="asc-rollback">
 						<summary><?php

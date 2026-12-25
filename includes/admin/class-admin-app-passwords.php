@@ -1925,9 +1925,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 				<input type="search" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $search ); ?>" class="regular-text" aria-describedby="<?php echo esc_attr( $describedby ); ?>" />
 				<button type="submit" class="button"><?php esc_html_e( 'Search users', 'ai-site-connector' ); ?></button>
 			</p>
-			<?php if ( '' !== $status ) : ?>
-				<p class="asc-user-search-status" id="<?php echo esc_attr( $field_id . '-status' ); ?>" role="status"><?php echo esc_html( $status ); ?></p>
-			<?php endif; ?>
+<?php if ( '' !== $status ) : ?>
+			<p class="asc-user-search-status" id="<?php echo esc_attr( $field_id . '-status' ); ?>" role="status"><?php echo esc_html( $status ); ?></p>
+<?php endif; ?>
 			<p class="description" id="<?php echo esc_attr( $field_id . '-help' ); ?>">
 				<?php
 				echo esc_html(

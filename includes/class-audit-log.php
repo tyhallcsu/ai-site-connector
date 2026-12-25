@@ -1286,7 +1286,9 @@ class AI_Site_Connector_Audit_Log {
 
 	/**
 	 * Replace a user's login and email in audit text with a placeholder
-	 * (case-insensitive), for AI-client reads (R31SEC-01).
+	 * (case-insensitive), for AI-client reads (R31SEC-01). Only whole-token
+	 * matches are replaced: blanking the login inside an unrelated word
+	 * (e.g. "admin" in "Administrator") would itself reveal the login.
 	 *
 	 * @param string $text Row text.
 	 * @param int    $uid  User id.
@@ -1300,14 +1302,18 @@ class AI_Site_Connector_Audit_Log {
 		if ( ! $user ) {
 			return $text;
 		}
-		$needles = array();
 		foreach ( array( 'user_email', 'user_login' ) as $field ) {
 			$value = isset( $user->$field ) ? (string) $user->$field : '';
-			if ( '' !== $value ) {
-				$needles[] = $value;
+			if ( '' === $value ) {
+				continue;
 			}
+			// Token boundaries: no login/email character directly before, and
+			// none after (a trailing "." counts only when a word follows it).
+			$pattern  = '/(?<![A-Za-z0-9_.@\x80-\xff-])' . preg_quote( $value, '/' ) . '(?![A-Za-z0-9_@\x80-\xff-]|\.[A-Za-z0-9_\x80-\xff])/i';
+			$replaced = preg_replace( $pattern, '[user]', $text );
+			$text     = null === $replaced ? str_ireplace( $value, '[user]', $text ) : $replaced;
 		}
-		return $needles ? str_ireplace( $needles, '[user]', $text ) : $text;
+		return $text;
 	}
 
 	/**

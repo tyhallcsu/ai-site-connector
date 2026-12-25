@@ -808,18 +808,21 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * @return AI_Site_Connector_MCP_Paged_Result
 	 */
 	private static function scan_comments( array $query, $per_page, $skip, $page ) {
+		$offset = null === $page ? $skip : null;
+		$page   = null === $page ? 1 : $page;
+		if ( $skip >= self::COMMENT_SCAN_MAX ) {
+			// R29API-01: no comment at or past the hard cap can be listed, so
+			// read nothing, and answer the same whether or not anything
+			// (readable or not) matches.
+			return self::scan_capped( self::paged( array(), 0, $per_page, $page, $offset ), $offset );
+		}
 		$matched  = (int) get_comments( array_merge( $query, array( 'count' => true ) ) );
-		$offset   = null === $page ? $skip : null;
-		$page     = null === $page ? 1 : $page;
-		$wanted   = self::COMMENT_SCAN_LIMIT + $skip + $per_page;
-		$budget   = min( $wanted, self::COMMENT_SCAN_MAX );
+		$budget   = min( self::COMMENT_SCAN_LIMIT + $skip + $per_page, self::COMMENT_SCAN_MAX );
 		$readable = 0;
 		$scanned  = 0;
 		$items    = array();
 		$posts    = array();
-		// R29API-01: no readable comment past the hard cap can be listed, so
-		// a skip at or past it reads nothing (beyond the count).
-		while ( $skip < self::COMMENT_SCAN_MAX && $scanned < $matched && $scanned < $budget ) {
+		while ( $scanned < $matched && $scanned < $budget ) {
 			if ( $scanned >= self::COMMENT_SCAN_LIMIT && $readable >= $skip + $per_page ) {
 				break;
 			}
@@ -860,18 +863,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 		// comments, so count none of them (their number would itself leak)
 		// and report the total as a lower bound with more to come.
 		$result = self::paged( $items, $readable, $per_page, $page, $offset );
-		if ( ( $wanted > $budget && $readable < $skip + $per_page ) || $skip + $per_page >= self::COMMENT_SCAN_MAX ) {
+		if ( ( $scanned >= self::COMMENT_SCAN_MAX && $readable < $skip + $per_page ) || $skip + $per_page >= self::COMMENT_SCAN_MAX ) {
 			// R29API-01: the hard cap cut the scan short of this page, or
 			// the next page starts past it; a deeper page would hit the same
 			// cap, so offer none.
-			$result->pagination['has_more']           = false;
-			$result->pagination['next_offset']        = null;
-			$result->pagination['total_exact']        = false;
-			$result->pagination['scan_limit_reached'] = true;
-			if ( null === $offset ) {
-				$result->pagination['next_page'] = null;
-			}
-			return $result;
+			return self::scan_capped( $result, $offset );
 		}
 		$result->pagination['has_more']    = true;
 		// Always a full page on, as next_page: the next call's scan budget
@@ -881,6 +877,25 @@ class AI_Site_Connector_MCP_Read_Tools {
 		if ( null === $offset ) {
 			$result->pagination['total_pages'] = max( $page + 1, (int) $result->pagination['total_pages'] );
 			$result->pagination['next_page']   = $page + 1;
+		}
+		return $result;
+	}
+
+	/**
+	 * Mark a wp_list_comments page as cut short by COMMENT_SCAN_MAX
+	 * (R29API-01): inexact total and no next page.
+	 *
+	 * @param AI_Site_Connector_MCP_Paged_Result $result Page built by paged().
+	 * @param int|null                           $offset Offset, or null when paged by page number.
+	 * @return AI_Site_Connector_MCP_Paged_Result
+	 */
+	private static function scan_capped( $result, $offset ) {
+		$result->pagination['has_more']           = false;
+		$result->pagination['next_offset']        = null;
+		$result->pagination['total_exact']        = false;
+		$result->pagination['scan_limit_reached'] = true;
+		if ( null === $offset ) {
+			$result->pagination['next_page'] = null;
 		}
 		return $result;
 	}

@@ -348,4 +348,47 @@ class MCPListCommentsAccessTest extends TestCase {
 		$this->assertSame( 5100, $earlier->pagination['next_offset'] );
 		$this->assertArrayNotHasKey( 'scan_limit_reached', $earlier->pagination );
 	}
+	/**
+	 * Codex review: an offset at the cap answers the same whether nothing
+	 * or only unreadable comments match, and reads no rows.
+	 */
+	public function test_an_offset_at_the_cap_does_not_reveal_unreadable_matches(): void {
+		$max = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_MAX;
+		$seen = array();
+		foreach ( array( array(), array( self::comment( 20, 12 ) ) ) as $comments ) {
+			$queries = array();
+			$filters = array();
+			$this->mock_site( $comments, $queries, $filters );
+			$result = self::list_comments( array( 'status' => 'all', 'search' => 'TEST_FAKE_PHRASE', 'limit' => 20, 'offset' => $max ) );
+			$this->assertSame( array(), $queries, 'Nothing is queried at or past the cap.' );
+			$seen[] = array( $result->items, $result->pagination );
+			WP_Mock::tearDown();
+			WP_Mock::setUp();
+		}
+		$this->assertSame( $seen[0], $seen[1] );
+		$this->assertTrue( $seen[0][1]['scan_limit_reached'] );
+		$this->assertFalse( $seen[0][1]['total_exact'] );
+	}
+
+	/**
+	 * Codex review: a scan that used up the cap without filling the page
+	 * offers no next page, even when the page's own budget equalled the cap.
+	 */
+	public function test_a_scan_that_hits_the_cap_exactly_offers_no_next_page(): void {
+		$max      = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_MAX;
+		$limit    = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_LIMIT;
+		$queries  = array();
+		$filters  = array();
+		$comments = array();
+		for ( $i = 0; $i < 2 * $max; $i++ ) {
+			$comments[] = self::comment( 20, 12 );
+		}
+		$this->mock_site( $comments, $queries, $filters );
+
+		$result = self::list_comments( array( 'status' => 'all', 'limit' => 100, 'offset' => $max - $limit - 100 ) );
+		$this->assertSame( array(), $result->items );
+		$this->assertFalse( $result->pagination['has_more'] );
+		$this->assertNull( $result->pagination['next_offset'] );
+		$this->assertTrue( $result->pagination['scan_limit_reached'] );
+	}
 }

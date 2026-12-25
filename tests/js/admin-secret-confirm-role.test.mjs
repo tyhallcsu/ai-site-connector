@@ -69,6 +69,7 @@ function load(opts = {}) {
 function secretFixture(getRandomValues) {
 	const status = { textContent: '', getAttribute: (k) => (k === 'role' ? 'status' : null) };
 	const field = {
+		...attrHolder(),
 		type: 'password',
 		value: '',
 		focused: 0,
@@ -275,7 +276,7 @@ test('role toggle: change events from other fields are ignored', () => {
 
 test('R21UX-02: Generate secret unticks "Remove the stored secret"', () => {
 	const clearBox = { checked: true };
-	const field = { id: 'webhook_secret', type: 'password', value: '', focus() {}, select() {} };
+	const field = { ...attrHolder(), id: 'webhook_secret', type: 'password', value: '', focus() {}, select() {} };
 	const status = { textContent: '', getAttribute: (k) => (k === 'role' ? 'status' : null) };
 	const btn = {
 		...attrHolder({ 'data-asc-generate-secret': 'webhook_secret' }),
@@ -290,4 +291,52 @@ test('R21UX-02: Generate secret unticks "Remove the stored secret"', () => {
 	env.fire('click', btn);
 	assert.equal(field.value.length, 64);
 	assert.equal(clearBox.checked, false, 'a generated secret is saved, not discarded by Remove');
+});
+
+test('R32UX-01: Generate secret clears aria-invalid and the stale "not saved" description before focusing', () => {
+	const status = { textContent: '', getAttribute: (k) => (k === 'role' ? 'status' : null) };
+	const seenAtFocus = [];
+	const field = {
+		...attrHolder({
+			'aria-invalid': 'true',
+			'aria-describedby': 'webhook_secret_dropped webhook_secret_desc webhook_secret_rule',
+		}),
+		id: 'webhook_secret',
+		type: 'password',
+		value: '',
+		focus() { seenAtFocus.push({ ...this.attrs }); },
+		select() {},
+	};
+	const btn = {
+		...attrHolder({ 'data-asc-generate-secret': 'webhook_secret' }),
+		hidden: false,
+		nextElementSibling: status,
+		closest: (sel) => (sel === '[data-asc-generate-secret]' ? btn : null),
+	};
+	const env = load({ getRandomValues: streamSource([], 1), byId: { webhook_secret: field } });
+	env.fire('click', btn);
+	assert.equal(field.value.length, 64);
+	assert.equal(field.hasAttribute('aria-invalid'), false, 'a generated secret is not announced as invalid');
+	assert.equal(field.getAttribute('aria-describedby'), 'webhook_secret_desc webhook_secret_rule');
+	assert.equal(seenAtFocus.length, 1);
+	assert.equal('aria-invalid' in seenAtFocus[0], false, 'flag is gone before focus moves to the field');
+	assert.ok(!seenAtFocus[0]['aria-describedby'].includes('webhook_secret_dropped'));
+});
+
+test('R32UX-01: Generate secret drops aria-describedby when the stale notice was its only target', () => {
+	const status = { textContent: '', getAttribute: (k) => (k === 'role' ? 'status' : null) };
+	const field = {
+		...attrHolder({ 'aria-invalid': 'true', 'aria-describedby': 'webhook_secret_dropped' }),
+		id: 'webhook_secret', type: 'password', value: '', focus() {}, select() {},
+	};
+	const btn = {
+		...attrHolder({ 'data-asc-generate-secret': 'webhook_secret' }),
+		hidden: false,
+		nextElementSibling: status,
+		closest: (sel) => (sel === '[data-asc-generate-secret]' ? btn : null),
+	};
+	const env = load({ getRandomValues: streamSource([], 1), byId: { webhook_secret: field } });
+	env.fire('click', btn);
+	assert.equal(field.hasAttribute('aria-describedby'), false);
+	assert.equal(field.hasAttribute('aria-invalid'), false);
 });

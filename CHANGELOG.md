@@ -6,6 +6,62 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-25
+
+Minor: the round 31 release after v0.42.0 (#477–#480). For AI clients
+(AI credentials and OAuth Bearer AI clients), the audit-log tool (REST
+`/diagnostics/audit-log`, MCP `wp_audit_log`) no longer looks up other
+users by login or email, no longer returns other actors' login names,
+and masks other users' logins and emails in row text; every row gains
+`actor_name`. XML-RPC `wp.getUsers` no longer sorts by login name or
+email for AI clients. A refused audit webhook save marks the refused
+field inline and returns to the webhook card. Read **Upgrade notes**
+before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Audit-log tool for AI clients: `actor` accepts a numeric user id or
+  the caller's own login or email (case-insensitive). Any other login or
+  email is refused with `asc_audit_unknown_actor` (400) whether or not
+  the user exists. When `actor` was a login or email, the response's
+  `filters` leave out `actor_user_id`. `actor_login` is blank on every
+  row but the caller's own, and other users' logins and emails in
+  `message` and `summary` are replaced with `[user]`. `search` matches
+  `message` and `summary` only on rows whose actor and target user are
+  the caller or nobody (never on `live_signin_check` or
+  `ai_user_admin_refused` rows); `tool`, `action` and `request_id` still
+  match. Cookie sessions, WP-CLI and other Application Passwords are
+  unchanged (#478).
+- Audit-log rows gain `actor_name` (the actor's display name) for every
+  caller, and new `live_signin_check` rows record the checked user as
+  `target_user_id` (#478).
+- XML-RPC `wp.getUsers` for AI clients: users are ordered by display
+  name instead of login name (the default) or email; `orderby=email` or
+  `login` sorts by display name, keeping the ASC/DESC direction. Other
+  sign-ins are unchanged (#480).
+
+### Added
+
+- R31SEC-01: The `actor_name` field on audit-log tool rows, and `AI_Site_Connector_Audit_Log::LOGIN_SLOTS` (where the plugin's audit messages write a login) (#478).
+
+### Changed
+
+- R31SEC-01: The audit-log tool resolves an AI client's `actor` filter without a user lookup and does not echo the resolved id; `live_signin_check` audit rows record `target_user_id` (#478).
+- R31UX-02: The Audit tab's webhook card has `id="asc-audit-webhook"`; a refused save stores which field was refused (`url` or `secret`) and its message, and redirects to `#asc-audit-webhook` (#479).
+- R31UX-01: The Connection tab's "Sign in as" list already includes AI users without a connector password (through `list_candidate_users()`, since R17UX-01); a code comment says so and regression tests pin it. No behaviour change (#477).
+- Internal (CI): the real-WordPress integration tests cover the AI-client audit-log actor filter, login masking and search (`tests/integration/test-audit-log-tool.php`), `wp.getUsers` ordering for AI credentials (`tests/integration/test-user-pii-ai.php`), the refused webhook save (`tests/integration/test-audit-webhook.php`) and password-less AI users in "Sign in as" (`tests/integration/test-connection-r31ux.php`) (#477, #478, #479, #480).
+- Internal: unit tests cover the audit-log changes (`tests/phpunit/test-security-r31sec*.php`), `wp.getUsers` ordering (with a `WP_User_Query` stub fixture), the webhook field errors and the "Sign in as" candidates; the `audit.html` and `audit-filtered.html` admin snapshots are updated for the card id (#477, #478, #479, #480).
+
+### Fixed
+
+- R31UX-02: A refused audit webhook save showed its error only at the top of the Audit tab. It now shows under the URL or secret field, marks that field `aria-invalid` and ties the error to it with `aria-describedby`, and lands on the webhook card (#479).
+
+### Security
+
+- R31SEC-01: AI clients could look up any user by login or email through the audit-log tool's `actor` filter (and learn the matching user id), read every actor's login name, and read or search other users' logins and emails in row text. These are now refused or masked for AI requests, except for the caller's own (#478).
+- R31QA-01: XML-RPC `wp.getUsers` sorted users by login name (or email with `orderby=email`) for AI clients, so their position revealed where each hidden login or email fell alphabetically. Any ORDER BY on `user_login` or `user_email` now becomes `display_name` for AI clients, closing the ordering side channel R30SEC-01 left open there (#480).
+
 ## [0.42.0] - 2026-12-25
 
 Minor: the round 30 release after v0.41.0 (#471–#474). AI clients (AI

@@ -900,7 +900,7 @@ class AI_Site_Connector_CLI {
 			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();

@@ -142,4 +142,33 @@ class CliScopesTest extends TestCase {
 			self::stored_scopes()
 		);
 	}
+
+	/**
+	 * R25QA-01: the CLI checks that every limit it stored actually saved,
+	 * and prints no password when the check revoked it.
+	 */
+	public function test_generate_checks_the_saved_limits(): void {
+		$this->assertNull( self::generate( 'GET:/wp/v2/posts' ) );
+		$calls = Service_Calls::args_of( 'Application_Passwords::ensure_extras_saved' );
+		$this->assertCount( 1, $calls );
+		$this->assertSame( self::USER_ID, $calls[0][0] );
+		$this->assertSame( self::UUID, $calls[0][1] );
+		$this->assertSame( array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) ), $calls[0][2]['scopes'] );
+	}
+
+	public function test_generate_prints_no_password_when_the_limits_did_not_save(): void {
+		Service_Calls::$returns['Application_Passwords::ensure_extras_saved'] = array(
+			new \WP_Error( 'limits_save_failed', 'TEST_FAKE_LIMITS_NOT_SAVED', array( 'status' => 500 ) ),
+		);
+		$message = null;
+		try {
+			( new \AI_Site_Connector_CLI() )->generate_password( array(), array( 'username' => 'ai-agent', 'format' => 'table', 'scopes' => 'GET:/wp/v2/posts', 'ip-allowlist' => '192.0.2.0/24' ) );
+		} catch ( Cli_Exit $exit ) {
+			$message = $exit->getMessage();
+		}
+		$this->assertSame( 'TEST_FAKE_LIMITS_NOT_SAVED', $message );
+		$this->assertStringNotContainsString( 'TEST_FAKE_PASSWORD', (string) wp_json_encode( array( Cli_Double::$lines, Cli_Double::$items, Cli_Double::$printed ) ) );
+		$calls = Service_Calls::args_of( 'Application_Passwords::ensure_extras_saved' );
+		$this->assertSame( array( '192.0.2.0/24' ), $calls[0][2]['ip_allowlist'] );
+	}
 }

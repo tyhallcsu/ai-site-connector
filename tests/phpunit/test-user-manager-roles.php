@@ -194,6 +194,40 @@ class UserManagerRolesR24SecTest extends TestCase {
 		$this->assertStringNotContainsString( 'ai_admin_confirm', $html );
 	}
 
+	/**
+	 * R25UX-01: with the operator role left out, Editor is preselected over
+	 * Administrator (which core lists first), and the copy no longer
+	 * recommends a role that is not on the page.
+	 */
+	public function test_wizard_preselects_editor_when_operator_role_is_not_offered(): void {
+		$this->can( true, array( 'editor', 'administrator' ) );
+		$html = $this->render();
+
+		$this->assertStringContainsString( "value=\"editor\"  selected='selected'", $html );
+		$this->assertStringNotContainsString( "value=\"administrator\"  selected='selected'", $html );
+		$this->assertStringNotContainsString( 'value="ai_site_operator"', $html );
+		$this->assertStringNotContainsString( 'We recommend "AI Site Operator"', $html );
+		$this->assertStringNotContainsString( 'AI Site Operator is the recommended least-privilege option.', $html );
+		$this->assertStringContainsString( 'AI Site Operator, the recommended least-privilege role, is not offered', $html );
+		$this->assertStringContainsString( 'The lowest role you may give is selected by default.', $html );
+	}
+
+	public function test_wizard_keeps_the_operator_recommendation_when_operator_is_offered(): void {
+		$this->can( true, array_keys( self::ROLES ) );
+		$html = $this->render();
+
+		$this->assertStringContainsString( "value=\"ai_site_operator\"  selected='selected'", $html );
+		$this->assertStringContainsString( 'AI Site Operator is the recommended least-privilege option.', $html );
+		$this->assertStringNotContainsString( 'is not offered', $html );
+	}
+
+	public function test_default_role_falls_back_through_least_privilege_order(): void {
+		$this->assertSame( 'ai_site_operator', \AI_Site_Connector_Admin_Wizard::default_role( array( 'administrator' => 'A', 'editor' => 'E', 'ai_site_operator' => 'O' ) ) );
+		$this->assertSame( 'editor', \AI_Site_Connector_Admin_Wizard::default_role( array( 'administrator' => 'A', 'editor' => 'E' ) ) );
+		$this->assertSame( 'administrator', \AI_Site_Connector_Admin_Wizard::default_role( array( 'administrator' => 'A' ) ) );
+		$this->assertSame( '', \AI_Site_Connector_Admin_Wizard::default_role( array() ) );
+	}
+
 	public function test_wizard_keeps_the_admin_confirmation_when_administrator_is_editable(): void {
 		$this->can( true, array_keys( self::ROLES ) );
 		$html = $this->render();

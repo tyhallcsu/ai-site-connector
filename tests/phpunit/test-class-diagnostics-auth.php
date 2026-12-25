@@ -79,4 +79,40 @@ class DiagnosticsAuthTest extends TestCase {
 		$this->assertStringContainsString( 'other-host.example.net', $result['hint'] );
 		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', $result['hint'] );
 	}
+
+	/**
+	 * R25QA-02: the 401 hint ends its sentence after the hosting-guide URL,
+	 * so the next sentence of the Connection message does not run into it.
+	 */
+	public function test_401_hint_ends_with_a_full_stop_after_the_guide_url(): void {
+		$response = array(
+			'response' => array( 'code' => 401 ),
+			'body'     => '{"code":"rest_not_logged_in"}',
+		);
+		WP_Mock::userFunction( 'wp_remote_get', array( 'times' => 1, 'return' => $response ) );
+		WP_Mock::userFunction( 'wp_remote_retrieve_response_code', array( 'return' => 401 ) );
+		WP_Mock::userFunction( 'wp_remote_retrieve_body', array( 'return' => $response['body'] ) );
+
+		$result = \AI_Site_Connector_Diagnostics::auth_probe( 'test_user', 'TEST_FAKE_KEY' );
+		$this->assertSame( 'fail', $result['status'] );
+		$this->assertSame( 401, $result['code'] );
+		$this->assertStringEndsWith( 'docs/HOSTING_LIMITS.md#host-specific-authentication-playbooks.', $result['hint'] );
+		$this->assertStringContainsString( \AI_Site_Connector_Admin_Docs::docs_base(), $result['hint'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', $result['hint'] );
+
+		$message = \AI_Site_Connector_Admin_Connection::live_signin_message( 'test_user', $result );
+		$this->assertStringStartsWith( 'Live sign-in check failed for test_user (401). The most common cause', $message );
+		$this->assertStringContainsString( '#host-specific-authentication-playbooks. The temporary password was revoked.', $message );
+	}
+
+	public function test_live_signin_message_pass_and_skipped(): void {
+		$this->assertStringStartsWith(
+			'Live sign-in check passed for test_user:',
+			\AI_Site_Connector_Admin_Connection::live_signin_message( 'test_user', array( 'status' => 'pass', 'code' => 200, 'hint' => '' ) )
+		);
+		$this->assertSame(
+			'Live sign-in check skipped: Skipped by filter.',
+			\AI_Site_Connector_Admin_Connection::live_signin_message( 'test_user', array( 'status' => 'skipped', 'code' => 'filter', 'hint' => 'Skipped by filter.' ) )
+		);
+	}
 }

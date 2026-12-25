@@ -188,6 +188,33 @@ class CliToolGatesTest extends TestCase {
 		$this->assertSame( array(), Service_Calls::$calls );
 	}
 
+	/**
+	 * R33API-01: REST POST /media/metadata (and MCP wp_update_media_metadata)
+	 * need upload_files, so update-media refuses a --user without it before
+	 * it reads --items-file or reaches the media service, for the dry run
+	 * (which shows the current metadata) and for --apply alike.
+	 */
+	public function test_update_media_needs_upload_files(): void {
+		self::$caps = array( 'edit_posts' );
+		$this->assertStringContainsString( 'upload_files', (string) self::run_cli( 'update_media', array( '7' ), array( 'alt' => 'New alt' ) ) );
+		$this->assertStringContainsString( 'upload_files', (string) self::run_cli( 'update_media', array( '7' ), array( 'alt' => 'New alt', 'apply' => true ) ) );
+		$this->assertStringContainsString( 'upload_files', (string) self::run_cli( 'update_media', array(), array( 'items-file' => '/nonexistent/asc-test-items.json', 'apply' => true ) ) );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
+	/** R33API-01: --format=json gets the update-media refusal as a 403 rest_forbidden document. */
+	public function test_update_media_refusal_is_json_with_format_json(): void {
+		$stream                               = fopen( 'php://memory', 'w+' );
+		\AI_Site_Connector_CLI::$error_stream = $stream;
+		self::$caps                           = array( 'edit_posts' );
+		$this->assertSame( 'halt', self::run_cli( 'update_media', array( '7' ), array( 'alt' => 'New alt', 'format' => 'json' ) ) );
+		rewind( $stream );
+		$doc = json_decode( (string) stream_get_contents( $stream ), true );
+		$this->assertSame( 'rest_forbidden', $doc['code'] );
+		$this->assertSame( 403, $doc['data']['status'] );
+		$this->assertStringContainsString( 'upload_files', $doc['message'] );
+	}
+
 	/** Allowed: the service runs after one gate check for the route's tool. */
 	public function test_allowed_diagnostics_reach_the_service(): void {
 		Service_Calls::$returns['Diagnostics::redirects'] = array(

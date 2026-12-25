@@ -268,7 +268,8 @@ asc_it(
 		$admin       = asc_it_user( 'administrator' );
 		$admin_login = get_userdata( $admin )->user_login;
 		$suffix      = strtolower( wp_generate_password( 6, false, false ) );
-		// Login and email sort one way, the display name the other way.
+		// Login and email both sort one way, the display name the other
+		// way, so every AI assertion below fails if either order leaks.
 		$make  = static function ( $login, $email, $name ) {
 			$id = wp_insert_user(
 				array(
@@ -282,8 +283,8 @@ asc_it(
 			asc_assert( is_int( $id ), 'could not create user ' . $login );
 			return $id;
 		};
-		$first = $make( 'aaaascitorder' . $suffix, 'zzz-asc-it-order-' . $suffix . '@example.test', 'ZZZ ASC IT Order ' . $suffix );
-		$last  = $make( 'zzzascitorder' . $suffix, 'aaa-asc-it-order-' . $suffix . '@example.test', 'AAA ASC IT Order ' . $suffix );
+		$first = $make( 'aaaascitorder' . $suffix, 'aaa-asc-it-order-' . $suffix . '@example.test', 'ZZZ ASC IT Order ' . $suffix );
+		$last  = $make( 'zzzascitorder' . $suffix, 'zzz-asc-it-order-' . $suffix . '@example.test', 'AAA ASC IT Order ' . $suffix );
 		$minted = WP_Application_Passwords::create_new_application_password(
 			$admin,
 			array(
@@ -322,7 +323,7 @@ asc_it(
 
 			// Baseline: a plain Application Password gets core's order.
 			asc_assert_same( array( $first, $last ), $order( $plain[0], array() ), 'plain password: default order is by login' );
-			asc_assert_same( array( $last, $first ), $order( $plain[0], array( 'orderby' => 'email' ) ), 'plain password: orderby=email' );
+			asc_assert_same( array( $first, $last ), $order( $plain[0], array( 'orderby' => 'email' ) ), 'plain password: orderby=email' );
 			asc_assert_same( array( $first, $last ), $order( $plain[0], array( 'orderby' => 'login' ) ), 'plain password: orderby=login' );
 
 			// AI credential: always the display-name order, direction kept.

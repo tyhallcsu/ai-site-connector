@@ -1345,7 +1345,8 @@ class AI_Site_Connector_Diagnostics {
 		AI_Site_Connector_Audit_Log::record(
 			'live_signin_check',
 			array(
-				'message' => sprintf(
+				'target_user_id' => $user_id,
+				'message'        => sprintf(
 					'Live sign-in check for %1$s: %2$s (%3$s).',
 					$user->user_login,
 					$result['status'],

@@ -6,6 +6,72 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-25
+
+Minor: the round 33 release after v0.44.0 (#488–#491). Core's default
+display name is the login name and its default slug is derived from it,
+so for users other than the caller who have no published posts, AI
+clients (AI credentials and OAuth Bearer AI clients) no longer get their
+slug, author link, or a name that is their login, from core's users
+routes, XML-RPC, `wp_list_users`, `wp_list_revisions`, templates or the
+audit log. WP-CLI `update-media` needs `upload_files`, as REST does. An
+audit digest save where every recipient is invalid keeps the existing
+list, and the Overview and Connection Test show translated role names.
+Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools or commands are removed.
+- AI clients, for any user other than the caller with no published posts
+  of a REST post type (public authors and the caller are unchanged):
+  core's `/wp/v2/users` drops `name`, `slug` and `link`; XML-RPC
+  `wp.getUsers` / `wp.getUser` drop `display_name` and `nicename`;
+  `wp_list_users` returns an empty `name`, `slug` and `url`. A client
+  with `list_users` keeps a display name that is not the login name
+  (#491).
+- AI clients: a `/wp/v2/users` `slug` lookup matches public authors
+  only; without `list_users`, a search core does not already limit to
+  public authors (`who=authors`) is limited to them and ordered by ID.
+  With `list_users` the user search runs over ID and display name only
+  (not the slug), and ordering by slug falls back to display name. XML-RPC
+  `wp.getUsers` ordered by `nicename` is ordered by display name, and
+  `wp.getAuthors` is ordered by ID (#491).
+- AI clients: XML-RPC `wp.getAuthors` returns an empty `display_name`
+  for another user whose display name is their login name; `wp.getPage`
+  / `wp.getPages` (`wp_author`, `wp_author_display_name`),
+  `metaWeblog.getPost` / `metaWeblog.getRecentPosts`
+  (`wp_author_display_name`), `wp_list_revisions` (`author_name`),
+  `/wp/v2/templates` and `/wp/v2/template-parts` (`author_text`) and the
+  audit-log tool (`actor_name`, when it is the actor's login) return an
+  empty name where the users routes would hide it (#491).
+- WP-CLI: `update-media` now needs a `--user` with `upload_files`, as
+  REST `/media/metadata` and MCP `wp_update_media_metadata` do. Without
+  it the command exits with a 403 `rest_forbidden` error (a JSON error
+  document under `--format=json`) before it reads `--items-file` (#488).
+- Audit digest: a save where every typed recipient is invalid now keeps
+  the stored recipient list instead of clearing it (which sent the
+  digest to the site admin email). A blank field still means the admin
+  email (#489).
+
+### Changed
+
+- R33UX-02: Overview ("Authenticated as") and Connection Test ("Signed in as … (roles: …)") show translated role names for the signed-in user, and "Super Admin" (multisite super admin) or "No role on this site" in place of an empty list. A role slug core no longer defines is shown as the slug. The `.pot` has two new strings (#490).
+- R33UX-01: the audit digest card has `id="asc-audit-digest"`; the audit row for a digest settings save counts the recipients in effect after the save. The `.pot` has three new strings (#489).
+- R33SEC-01, R33SEC-02: `docs/SECURITY_MODEL.md` documents the name and slug rule for AI clients and the residual below; the `wp_list_users` and `wp_list_revisions` tool descriptions say which names they leave empty (#491).
+- Internal (CI): `tests/integration/test-user-pii-ai.php`, `tests/integration/test-review-473-r2.php`, `tests/integration/test-review-491-r1.php` and `tests/integration/test-review-491-r7.php` cover default display names and slugs on real WordPress (core users, `wp.getUsers`, `wp.getAuthors`, `wp.getPage`, `metaWeblog.getPost`, `wp_list_users`, `wp_list_revisions`, templates); `tests/integration/test-audit-digest.php` covers the all-invalid recipient save (#489, #491).
+- Internal: unit tests `tests/phpunit/test-security-r33sec.php`, `tests/phpunit/test-review-491-r1.php` to `-r8.php`, `tests/phpunit/test-admin-audit-r33ux.php`, `tests/phpunit/test-admin-roles-r33ux.php` and new cases in `tests/phpunit/test-cli-tool-gates.php`; the `WP_User` and `WP_User_Query` test stubs gain name fields; admin HTML snapshots updated for the digest card `id` and role names (#488–#491).
+
+### Fixed
+
+- R33UX-01: an audit digest save where every recipient was invalid overwrote the stored list with an empty value, so the digest quietly switched to the site admin email. The list is now kept, the warning names who the digest still goes to, and the Recipients field keeps what was typed, marked `aria-invalid` with an inline error tied by `aria-describedby`. A clean save drops the kept input (#489).
+- R33UX-02: the Overview and Connection Test showed raw role slugs (`administrator`) and an empty list for a user with no role on the site (#490).
+
+### Security
+
+- R33SEC-01: XML-RPC `wp.getAuthors`, `wp.getPage` / `wp.getPages`, `metaWeblog.getPost` / `metaWeblog.getRecentPosts`, `wp_list_revisions`, core's templates and template-parts `author_text` and the audit-log tool's `actor_name` gave AI clients another user's display name, which by core default is their login name, and `wp.getAuthors` was sorted by it. These names are now empty for users the users routes hide (on WordPress 5.6, including inside `system.multicall`), and `wp.getAuthors` is ordered by ID (#491).
+- R33SEC-02: core's `/wp/v2/users`, XML-RPC `wp.getUsers` / `wp.getUser` and `wp_list_users` gave AI clients the slug (by default `sanitize_title()` of the login), author link and login-equal name of users with no published posts, and slug searches, exact slug lookups and slug ordering could confirm a guessed login. These fields are removed and slug matching and ordering are limited as described in Upgrade notes. Known residual: a `list_users` AI client can still search on the display name, so a hit can confirm a guessed login where the display name is still the login, though the row shows neither (#491).
+- R33API-01: WP-CLI `update-media` checked only the tool gate and per-item `edit_post`, so a `--user` without `upload_files` (for example a contributor who owns an attachment) could read and `--apply` media metadata that REST and MCP refuse (#488).
+
 ## [0.44.0] - 2026-12-25
 
 Minor: the round 32 release after v0.43.0 (#483–#485). For AI clients

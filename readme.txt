@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.44.0
+Stable tag: 0.45.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.45.0 =
+* Security: for users with no published posts, AI clients no longer get the slug, author link or a display name that is the login (without list_users, any name) from core /wp/v2/users, XML-RPC, wp_list_users, wp_list_revisions, templates or the audit log, and slug lookups match public authors only.
+* Changed: WP-CLI update-media needs upload_files, as REST /media/metadata does. Overview and Connection Test show translated role names.
+* Fixed: an audit digest save with only invalid recipients keeps the existing list instead of switching to the admin email. Full list in CHANGELOG.md.
+
 = 0.44.0 =
 * Security: AI clients without list_users can no longer render another user's avatar or author block through core's block renderer, and every avatar shown to an AI client, except its own, uses Gravatar's default image with no email hash.
 * Changed: WP-CLI read and diagnostic commands apply the same tool permissions, kill switch and filter as REST and MCP; routes, page-builder, redirects, audit-log and mcp-self-test need an administrator. broken-links, media-audit, media-duplicates and content-inventory accept the REST arguments.
@@ -139,14 +144,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: wp_list_comments (MCP and WP-CLI) reads at most 12200 comments per call; MCP refuses an offset or page above 12200, and a listing the cap cuts short returns scan_limit_reached with has_more false.
 * Changed: "Find another user" says how many users a search matched or why none is listed, and the Credentials tab preselects a single manageable match. Fixed: the Export tab lists every /export REST route and who may call it. Full list in CHANGELOG.md.
 
-= 0.40.0 =
-* Security: XML-RPC wp.getComment and wp.getComments no longer give AI clients the commenter's email address or IP (completes the 0.39.0 comment fix).
-* Changed: MCP catalog tools such as wp_edit_block accept a JSON integer for a string argument (a block path) and send it as a string; MCP tools refuse a JSON float for a string argument (quote it) instead of rewriting it.
-* Changed: on multisite, Rotate and the Credentials Sites field say when a password will work on this site only (blog ID N). Fixed: the selected connection-format tab no longer relies on colour alone. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.45.0 =
+AI clients no longer get the slug, link or login-equal name of users with no published posts (users routes, XML-RPC, wp_list_users, revisions, templates, audit log); slug lookups match public authors only. WP-CLI update-media needs upload_files. See CHANGELOG.md.
 = 0.44.0 =
 WP-CLI read and diagnostic commands now obey the Permissions toggles and kill switch; routes, page-builder, redirects, audit-log and mcp-self-test must run as an administrator (--user=admin). AI clients get no other user's avatar or Gravatar hash. See CHANGELOG.md.
 = 0.43.0 =

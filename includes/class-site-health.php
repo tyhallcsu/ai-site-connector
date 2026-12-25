@@ -112,12 +112,18 @@ class AI_Site_Connector_Site_Health {
 		$stuck   = count( $usage['stuck'] );
 		$full    = $usage['percent'] >= AI_Site_Connector_Content_Update::QUOTA_WARN_PERCENT;
 		$summary = sprintf(
-			/* translators: 1: snapshots stored, 2: site limit, 3: stuck recovery snapshots. */
-			__( '%1$d of %2$d rollback snapshot slots are in use; %3$d are stuck recovery records from interrupted updates or failed rollbacks.', 'ai-site-connector' ),
+			/* translators: 1: snapshots stored, 2: site limit. Plural form follows the number stored. */
+			_n( '%1$d of %2$d rollback snapshot slots is in use.', '%1$d of %2$d rollback snapshot slots are in use.', (int) $usage['total'], 'ai-site-connector' ),
 			$usage['total'],
-			$usage['limit'],
-			$stuck
+			$usage['limit']
 		);
+		if ( $stuck > 0 ) {
+			$summary .= ' ' . sprintf(
+				/* translators: %d: stuck recovery snapshots. */
+				_n( '%d is a stuck recovery record from an interrupted update or failed rollback.', '%d are stuck recovery records from interrupted updates or failed rollbacks.', $stuck, 'ai-site-connector' ),
+				$stuck
+			);
+		}
 		if ( ! $full && 0 === $stuck ) {
 			return array(
 				'healthy'     => true,

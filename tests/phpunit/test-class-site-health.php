@@ -44,6 +44,34 @@ class SiteHealthTest extends TestCase {
 		$this->assertStringContainsString( 'stuck', $state['label'] );
 	}
 
+	/** R34UX-02: one stuck record reads in the singular, not "1 are stuck". */
+	public function test_single_stuck_record_uses_singular_wording(): void {
+		$description = \AI_Site_Connector_Site_Health::snapshot_state( $this->usage( 1, 1 ) )['description'];
+		$this->assertStringContainsString( '1 of 100 rollback snapshot slots is in use.', $description );
+		$this->assertStringContainsString( '1 is a stuck recovery record from an interrupted update or failed rollback.', $description );
+		$this->assertStringNotContainsString( '1 are', $description );
+	}
+
+	/** R34UX-02: several stuck records read in the plural. */
+	public function test_several_stuck_records_use_plural_wording(): void {
+		$description = \AI_Site_Connector_Site_Health::snapshot_state( $this->usage( 5, 3 ) )['description'];
+		$this->assertStringContainsString( '5 of 100 rollback snapshot slots are in use.', $description );
+		$this->assertStringContainsString( '3 are stuck recovery records from interrupted updates or failed rollbacks.', $description );
+	}
+
+	/** R34UX-02: the stuck clause is left out when nothing is stuck. */
+	public function test_no_stuck_records_omits_the_stuck_clause(): void {
+		$description = \AI_Site_Connector_Site_Health::snapshot_state( $this->usage( 79, 0 ) )['description'];
+		$this->assertSame( '79 of 100 rollback snapshot slots are in use.', $description );
+	}
+
+	/** R34UX-02: both clauses go through _n() so translators get every plural form. */
+	public function test_summary_clauses_are_pluralised_in_source(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-site-health.php' );
+		$this->assertStringNotContainsString( '%3$d are stuck', $source );
+		$this->assertSame( 2, substr_count( $source, "_n( '%" ) );
+	}
+
 	public function test_unreadable_store_is_not_reported_healthy(): void {
 		$this->assertFalse( \AI_Site_Connector_Site_Health::snapshot_state( null )['healthy'] );
 	}

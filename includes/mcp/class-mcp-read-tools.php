@@ -52,6 +52,20 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 */
 	const PART_SCAN_LIMIT = 2000;
 
+	/**
+	 * Hard cap on the wp_block posts one wp_list_block_parts call reads,
+	 * whatever the page (R30API-01), in whole chunks. Past it the wp_block
+	 * type returns what it found, not truncated, with scan_limit_reached
+	 * true instead of reading the whole table; deeper pages need a search.
+	 */
+	const PART_SCAN_MAX = 12200;
+
+	/**
+	 * Largest page wp_list_block_parts accepts (R30API-01): the last page
+	 * that starts before PART_SCAN_MAX.
+	 */
+	const PART_MAX_PAGE = 122;
+
 	/** Most wp_navigation posts wp_list_menus lists. */
 	const MAX_NAVIGATION = 100;
 
@@ -223,7 +237,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_block_parts',
 				'title'        => 'List patterns and template parts',
-				'description'  => 'Where shared content lives: synced patterns / reusable blocks (wp_block: id, title, sync_status; referenced in content as <!-- wp:block {"ref":id} /-->), block-theme template parts (header, footer, ...: id like theme//slug, area, source theme|custom, wp_id once customised) and templates (wp_template), and registered block patterns (pattern: name, categories). Optional: type (one of wp_block, wp_template_part, wp_template, pattern; default all), search (title/slug), include_content (adds the block markup), page (per type, default 1). At most 100 per type per page: totals gives each type\'s total, returned and truncated (more on the next page), truncated is true when any type has more, and next_page is the page to ask for then. Templates and template parts need edit_theme_options; wp_block needs edit_posts. Read the blocks of a wp_block or customised part with wp_get_blocks (post_id = id or wp_id). Read-only.',
+				'description'  => 'Where shared content lives: synced patterns / reusable blocks (wp_block: id, title, sync_status; referenced in content as <!-- wp:block {"ref":id} /-->), block-theme template parts (header, footer, ...: id like theme//slug, area, source theme|custom, wp_id once customised) and templates (wp_template), and registered block patterns (pattern: name, categories). Optional: type (one of wp_block, wp_template_part, wp_template, pattern; default all), search (title/slug), include_content (adds the block markup), page (per type, default 1, at most 122). At most 100 per type per page: totals gives each type\'s total, returned and truncated (more on the next page), truncated is true when any type has more, and next_page is the page to ask for then. One call reads at most 12200 synced patterns: when that cap cuts the wp_block listing short, its totals entry and the result set scan_limit_reached and it is not truncated; narrow with search. Templates and template parts need edit_theme_options; wp_block needs edit_posts. Read the blocks of a wp_block or customised part with wp_get_blocks (post_id = id or wp_id). Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -233,7 +247,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 						),
 						'search'          => array( 'type' => 'string' ),
 						'include_content' => array( 'type' => 'boolean' ),
-						'page'            => $page,
+						'page'            => $page + array( 'maximum' => self::PART_MAX_PAGE ),
 					),
 					'additionalProperties' => false,
 				),
@@ -1108,6 +1122,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$more    = false;
 		$skipped = array();
 		$denied  = null;
+		$capped  = false;
 		foreach ( $types as $type ) {
 			$scope = self::scope_error( self::part_route( $type ) );
 			if ( null !== $scope ) {
@@ -1138,27 +1153,38 @@ class AI_Site_Connector_MCP_Read_Tools {
 			}
 			$items    = array_merge( $items, $found['rows'] );
 			$more     = $more || $found['truncated'];
-			$totals[] = array(
+			$total    = array(
 				'type'        => $type,
 				'total'       => $found['total'],
 				'total_exact' => $found['exact'],
 				'returned'    => count( $found['rows'] ),
 				'truncated'   => $found['truncated'],
 			);
+			if ( ! empty( $found['capped'] ) ) {
+				// R30API-01: PART_SCAN_MAX cut this type's scan short.
+				$total['scan_limit_reached'] = true;
+				$capped                      = true;
+			}
+			$totals[] = $total;
 		}
 		if ( null !== $denied && count( $skipped ) === count( $types ) ) {
 			throw $denied;
 		}
-		return array(
+		$result = array(
 			'block_theme' => function_exists( 'wp_is_block_theme' ) ? (bool) wp_is_block_theme() : false,
 			'items'       => $items,
 			'page'        => $page,
 			'per_type'    => self::MAX_PARTS_PER_TYPE,
 			'totals'      => $totals,
 			'truncated'   => $more,
-			'next_page'   => $more ? $page + 1 : null,
+			// R30API-01: never offer a page past the schema maximum.
+			'next_page'   => $more && $page < self::PART_MAX_PAGE ? $page + 1 : null,
 			'skipped'     => $skipped,
 		);
+		if ( $capped ) {
+			$result['scan_limit_reached'] = true;
+		}
+		return $result;
 	}
 
 	/**
@@ -1212,12 +1238,15 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * page, and every readable one is counted. Once the page is full and
 	 * more than PART_SCAN_LIMIT posts were read, the count stops and the
 	 * total is a lower bound (total_exact false). Unreadable posts are
-	 * never counted.
+	 * never counted. R30API-01: one call reads at most PART_SCAN_MAX posts;
+	 * when that cap cuts the scan short of the page, or the next page would
+	 * start past it, the page is returned as found with truncated false and
+	 * capped true, and a page starting past the cap reads nothing.
 	 *
 	 * @param string $search  Lowercase search, or ''.
 	 * @param bool   $content Include markup.
 	 * @param int    $page    Page, from 1.
-	 * @return array{rows: array[], total: int, exact: bool, truncated: bool}
+	 * @return array{rows: array[], total: int, exact: bool, truncated: bool, capped: bool}
 	 */
 	private static function synced_patterns( $search, $content, $page = 1 ) {
 		$query = array(
@@ -1234,13 +1263,26 @@ class AI_Site_Connector_MCP_Read_Tools {
 		if ( '' !== $search ) {
 			$query['s'] = $search;
 		}
-		$skip     = ( max( 1, (int) $page ) - 1 ) * self::MAX_PARTS_PER_TYPE;
+		$page = max( 1, (int) $page );
+		if ( $page > self::PART_MAX_PAGE ) {
+			// R30API-01: no post at or past the hard cap can be listed, so
+			// read nothing, and answer the same whether or not anything
+			// (readable or not) matches.
+			return array(
+				'rows'      => array(),
+				'total'     => 0,
+				'exact'     => false,
+				'truncated' => false,
+				'capped'    => true,
+			);
+		}
+		$skip     = ( $page - 1 ) * self::MAX_PARTS_PER_TYPE;
 		$wanted   = $skip + self::MAX_PARTS_PER_TYPE;
 		$rows     = array();
 		$readable = 0;
 		$scanned  = 0;
 		$done     = false;
-		while ( true ) {
+		while ( $scanned < self::PART_SCAN_MAX ) {
 			$chunk = (array) get_posts( array_merge( $query, array( 'offset' => $scanned ) ) );
 			foreach ( $chunk as $post ) {
 				++$scanned;
@@ -1260,11 +1302,24 @@ class AI_Site_Connector_MCP_Read_Tools {
 				break;
 			}
 		}
+		if ( ! $done && ( ( $scanned >= self::PART_SCAN_MAX && $readable <= $wanted ) || $wanted >= self::PART_SCAN_MAX ) ) {
+			// R30API-01: the hard cap cut the scan short of knowing whether
+			// more follows, or the next page starts past it; a deeper page
+			// would hit the same cap, so offer none.
+			return array(
+				'rows'      => $rows,
+				'total'     => $readable,
+				'exact'     => false,
+				'truncated' => false,
+				'capped'    => true,
+			);
+		}
 		return array(
 			'rows'      => $rows,
 			'total'     => $readable,
 			'exact'     => $done,
 			'truncated' => $readable > $wanted || ! $done,
+			'capped'    => false,
 		);
 	}
 

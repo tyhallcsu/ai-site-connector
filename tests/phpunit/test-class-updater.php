@@ -1214,6 +1214,23 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( 'Update check failed: Could not connect to GitHub: cURL error 6: Could not resolve host Automatic checks resume in about 20 mins.', $meta[0] );
 	}
 
+	public function test_plugins_row_github_release_link_announces_new_tab(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'esc_html__', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'esc_url', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'self_admin_url', array( 'return_arg' => 0 ) );
+		$this->transient = array(
+			'version'  => '99.0.0',
+			'html_url' => 'https://github.com/tyhallcsu/ai-site-connector/releases/tag/v99.0.0',
+		);
+		$meta = \AI_Site_Connector_Updater::plugin_row_meta( array(), AI_SITE_CONNECTOR_BASENAME );
+		$link = end( $meta );
+		$this->assertStringContainsString( 'GitHub release', $link );
+		$this->assertStringContainsString( 'rel="noopener noreferrer"', $link );
+		$this->assertStringContainsString( \AI_Site_Connector_Admin_Page::new_tab_cue() . '</a>', $link, 'R30UX-02: the new-tab cue must sit inside the link' );
+	}
+
 	public function test_transport_error_text_is_cut_on_a_character_boundary(): void {
 		$this->responses[ self::LATEST ] = new \WP_Error( 'http_request_failed', str_repeat( 'a', 199 ) . 'éé tail' );
 		self::call( 'get_remote_release' );

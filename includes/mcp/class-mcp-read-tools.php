@@ -79,6 +79,21 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 */
 	const COMMENT_SCAN_LIMIT = 2000;
 
+	/**
+	 * Hard cap on the comments one wp_list_comments call reads, whatever the
+	 * offset or page (R29API-01), in whole chunks. Past it the call returns
+	 * what it found with has_more false and scan_limit_reached true instead
+	 * of reading the whole table; deeper pages need a narrower status,
+	 * post_id or search.
+	 */
+	const COMMENT_SCAN_MAX = 12200;
+
+	/**
+	 * Largest offset (and page) wp_list_comments accepts (R29API-01): no
+	 * comment at or past COMMENT_SCAN_MAX can be listed.
+	 */
+	const COMMENT_MAX_OFFSET = self::COMMENT_SCAN_MAX;
+
 	/** Query var tagging the wp_list_comments search for comments_clauses. */
 	const COMMENT_SEARCH_VAR = 'ai_site_connector_comment_search';
 
@@ -163,7 +178,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_comments',
 				'title'        => 'List comments',
-				'description'  => 'Comments for moderation, newest first. Optional: status (hold = the moderation queue, the default; approve, spam, trash or all), type (comment, the default; pingback, trackback or all of those three), post_id, search (matches comment text and author name only), per_page or limit (1-100, default 20), page or offset. Only comments the caller may read are listed, as in the REST comments endpoint. Each item: id, post_id, post_title, parent, status, type, date_gmt, author_name, author_url, user_id, content and link; never email addresses or IPs. The second text block gives pagination. Needs the moderate_comments capability. Read-only.',
+				'description'  => 'Comments for moderation, newest first. Optional: status (hold = the moderation queue, the default; approve, spam, trash or all), type (comment, the default; pingback, trackback or all of those three), post_id, search (matches comment text and author name only), per_page or limit (1-100, default 20), page or offset (at most 12200: one call reads at most 12200 comments, and when that cap cuts the listing short it sets scan_limit_reached and has_more false; narrow with status, post_id or search). Only comments the caller may read are listed, as in the REST comments endpoint. Each item: id, post_id, post_title, parent, status, type, date_gmt, author_name, author_url, user_id, content and link; never email addresses or IPs. The second text block gives pagination. Needs the moderate_comments capability. Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -178,9 +193,9 @@ class AI_Site_Connector_MCP_Read_Tools {
 						'post_id'  => $post_id,
 						'search'   => array( 'type' => 'string' ),
 						'per_page' => $per_page,
-						'page'     => $page,
+						'page'     => $page + array( 'maximum' => self::COMMENT_MAX_OFFSET ),
 						'limit'    => $limit,
-						'offset'   => $offset,
+						'offset'   => array( 'maximum' => self::COMMENT_MAX_OFFSET ) + $offset,
 					),
 					'additionalProperties' => false,
 				),
@@ -793,10 +808,16 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * @return AI_Site_Connector_MCP_Paged_Result
 	 */
 	private static function scan_comments( array $query, $per_page, $skip, $page ) {
+		$offset = null === $page ? $skip : null;
+		$page   = null === $page ? 1 : $page;
+		if ( $skip >= self::COMMENT_SCAN_MAX ) {
+			// R29API-01: no comment at or past the hard cap can be listed, so
+			// read nothing, and answer the same whether or not anything
+			// (readable or not) matches.
+			return self::scan_capped( self::paged( array(), 0, $per_page, $page, $offset ), $offset );
+		}
 		$matched  = (int) get_comments( array_merge( $query, array( 'count' => true ) ) );
-		$offset   = null === $page ? $skip : null;
-		$page     = null === $page ? 1 : $page;
-		$budget   = self::COMMENT_SCAN_LIMIT + $skip + $per_page;
+		$budget   = min( self::COMMENT_SCAN_LIMIT + $skip + $per_page, self::COMMENT_SCAN_MAX );
 		$readable = 0;
 		$scanned  = 0;
 		$items    = array();
@@ -842,6 +863,12 @@ class AI_Site_Connector_MCP_Read_Tools {
 		// comments, so count none of them (their number would itself leak)
 		// and report the total as a lower bound with more to come.
 		$result = self::paged( $items, $readable, $per_page, $page, $offset );
+		if ( ( $scanned >= self::COMMENT_SCAN_MAX && $readable < $skip + $per_page ) || $skip + $per_page >= self::COMMENT_SCAN_MAX ) {
+			// R29API-01: the hard cap cut the scan short of this page, or
+			// the next page starts past it; a deeper page would hit the same
+			// cap, so offer none.
+			return self::scan_capped( $result, $offset );
+		}
 		$result->pagination['has_more']    = true;
 		// Always a full page on, as next_page: the next call's scan budget
 		// grows with it, so a page with no readable comment cannot loop.
@@ -850,6 +877,25 @@ class AI_Site_Connector_MCP_Read_Tools {
 		if ( null === $offset ) {
 			$result->pagination['total_pages'] = max( $page + 1, (int) $result->pagination['total_pages'] );
 			$result->pagination['next_page']   = $page + 1;
+		}
+		return $result;
+	}
+
+	/**
+	 * Mark a wp_list_comments page as cut short by COMMENT_SCAN_MAX
+	 * (R29API-01): inexact total and no next page.
+	 *
+	 * @param AI_Site_Connector_MCP_Paged_Result $result Page built by paged().
+	 * @param int|null                           $offset Offset, or null when paged by page number.
+	 * @return AI_Site_Connector_MCP_Paged_Result
+	 */
+	private static function scan_capped( $result, $offset ) {
+		$result->pagination['has_more']           = false;
+		$result->pagination['next_offset']        = null;
+		$result->pagination['total_exact']        = false;
+		$result->pagination['scan_limit_reached'] = true;
+		if ( null === $offset ) {
+			$result->pagination['next_page'] = null;
 		}
 		return $result;
 	}

@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.36.0
+Stable tag: 0.37.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.37.0 =
+* Security: OAuth clients sending access_token as a query or form-body parameter are held to the kill switch, read-only mode, rate limits and credential guards; site-limited App Passwords see only their sites in network_sites; the Credentials tab and access preview show only users you may manage.
+* Changed: a new or rotated App Password whose scopes, IP or site allowlist or expiry did not save is revoked; the wizard preselects the least-privileged role; the release ZIP no longer ships the POT, examples/, scripts/, CHANGELOG.md or SECURITY.md.
+* Fixed: wp_list_posts offset paging no longer repeats or loops when rows are hidden; the 401 sign-in hint ends its sentence after the guide URL. Full list in CHANGELOG.md.
+
 = 0.36.0 =
 * Security: creating an AI user in the Setup Wizard needs promote_users and a role you may assign (get_editable_roles()); rollback_content checks read_content (dry run) or write_content (real run) before comparing the snapshot; Generate and Rotate revoke a password whose multisite site lock did not save.
 * Changed: rollback_content is listed unavailable when read_content and write_content are both off; MCP instructions promise dry runs only with read_content on; wp://post/{id} refuses a trailing newline.
@@ -143,15 +148,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: Rotate asks for confirmation when JavaScript is off; a webhook save with a new secret and Remove the stored secret both set is refused instead of dropping the secret.
 * Changed: Diagnostics names the personal data in the site report; more admin help text is announced by screen readers. Full list in CHANGELOG.md.
 
-= 0.32.0 =
-* Security: a route scope with a mistyped method (such as GTE:/wp/v2/posts) or an empty route is refused by the Credentials form and wp ai-connector generate-password --scopes, and is dropped (never widened to every method) when saved by code; an IP allowlist, site guard or WP_TRUSTED_PROXIES entry with a missing or non-numeric prefix (such as 203.0.113.9/) no longer matches every address.
-* Changed: content_published also records posts an AI credential schedules (and again when WP-Cron publishes them) or publishes privately; onboarding step 5 and the last request count only Application Password or OAuth Bearer sign-ins; Revoke, Reset, Prune and Rollback show a confirmation page when JavaScript is off.
-* Fixed: REST rotate-password answers client errors with 400, 403 or 404 instead of 500; the default App Password name gets a (2), (3) counter instead of being refused as a duplicate; per-tool usage counts every tools/call in an MCP batch.
-* New: OpenAPI documents 409 on POST /redirects, /redirects/delete and /credentials/rotate-password; the Export tab says when Download export is switched off. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.37.0 =
+OAuth access_token query/body clients now get the AI guards. App Passwords whose limits fail to save are revoked. Site-limited passwords see only their sites in network_sites. The ZIP drops examples/, scripts/, the POT, CHANGELOG.md and SECURITY.md (still on GitHub). See CHANGELOG.md.
 = 0.36.0 =
 Setup Wizard AI users need promote_users and an assignable role. rollback_content needs read_content for dry runs and write_content for real runs, checked first. A failed multisite site lock revokes the new password. WP-CLI CSV exports warn when cut off. See CHANGELOG.md.
 = 0.35.0 =

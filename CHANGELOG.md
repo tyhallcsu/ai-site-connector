@@ -6,6 +6,71 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-24
+
+Minor: the round 25 release after v0.36.0 (#437–#443). OAuth clients
+that send their token as an `access_token` query or form-body parameter
+are now treated as AI clients, so every AI guard applies to them. A new
+or rotated Application Password whose scopes, IP allowlist, site
+allowlist or expiry did not save is revoked instead of returned. On
+multisite, a password's site allowlist also limits `network_sites` /
+`network_site`, and the Credentials tab and Access preview show only
+users the admin may manage. `wp_list_posts` offset paging steps by the
+rows core read, the Create AI user wizard preselects the
+least-privileged role, the 401 hint ends its sentence after the guide
+URL, and the release ZIP is about 43 KB smaller. Read **Upgrade notes**
+before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- Release ZIP: both ZIPs leave out `languages/ai-site-connector.pot`,
+  `examples/` (including the stdio MCP bridge in
+  `examples/mcp-server/`), `scripts/` (including
+  `scripts/diagnose-hosting-auth.sh`), `CHANGELOG.md` and
+  `SECURITY.md`. They stay in the GitHub repository, and each GitHub
+  release attaches `ai-site-connector-vX.Y.Z.pot`. Nothing at runtime
+  read them; clone the repository for the bridge or the script.
+  `docs/RECOVERY.md` and `mu-plugin/site-guard.php` still ship (#437).
+- OAuth: a client that sends `access_token` as a query parameter or a
+  form-body parameter (RFC 6750 2.2/2.3) is now an AI client. The kill
+  switch, read-only mode, rate limits, the audit `oauth2_bearer`
+  marker and the Application Password and account-credential guards
+  apply to it (#443).
+- Filter `ai_site_connector_is_bearer_ai_request`: it now also runs
+  (default false) for signed-in REST requests that carry no recognised
+  token, and gets a third `$has_token` argument. Sites that opted in
+  with `__return_true` now also flag token-less REST clients that are
+  not an Application Password or wp-admin cookie session; check
+  `$has_token` to keep the old scope (#443).
+- Application Passwords: when any requested limit (scopes, IP
+  allowlist, site allowlist, expiry) does not save, admin Generate,
+  `wp ai-connector generate-password` and Rotate revoke the new password
+  and return 500 `limits_save_failed` instead of the plaintext; Rotate
+  keeps the old password. The failure is audited as
+  `application_password_limits_failed`. Admin Generate refuses before
+  minting when a limit is requested and the extras class is missing
+  (#439).
+- Multisite: an Application Password with a site allowlist lists and
+  looks up only those sites in `network_sites` / `network_site`, even
+  for super admins; other sites return 404 `asc_site_not_found`. The
+  list reports `site_allowlist` (#442).
+- Multisite: the Credentials tab and Access preview list only users
+  whose Application Passwords the current admin may manage, and
+  `AI_Site_Connector_Access_Preview::explain()` refuses other users with
+  403 `rest_forbidden_target_user`. WP-CLI `access-preview` is
+  unaffected (#439).
+- `wp_list_posts` offset mode: `next_offset` and `has_more` step by
+  `limit` (rows read), not by the number of items returned (#441).
+
+### Added
+
+- R25QA-01: `AI_Site_Connector_Application_Passwords::ensure_extras_saved()` (`ensure_site_lock_saved()` now wraps it), the `limits_save_failed` (500) error and the `application_password_limits_failed` audit event (#439).
+- R25SEC-02: `AI_Site_Connector_Access_Preview::explain()` takes an `authorize` argument (default true) (#439).
+- R25SEC-03: `network_sites` and `network_site` responses report `site_allowlist` (sorted blog IDs, or `null` when not limited) (#442).
+- R25SEC-01: the `ai_site_connector_is_bearer_ai_request` filter receives a third `$has_token` argument (#443).
+- ZIP-BUDGET: each GitHub release attaches `ai-site-connector-vX.Y.Z.pot`; `languages/index.php` keeps the `Domain Path` folder in the package (#437).
+
 ### Changed
 
 - ZIP-BUDGET: the GitHub release ZIP is about 43 KB smaller (647,046 to
@@ -14,12 +79,30 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `CHANGELOG.md` and `SECURITY.md`; they stay in the repository, and each
   GitHub release now attaches `ai-site-connector-vX.Y.Z.pot`. The empty
   `languages/` folder keeps an `index.php` for the `Domain Path` header.
-  `docs/RECOVERY.md` and `mu-plugin/site-guard.php` still ship.
+  `docs/RECOVERY.md` and `mu-plugin/site-guard.php` still ship (#437).
 - The Diagnostics sign-in check's 401 hint now links the host-specific
   authentication guide (`docs/HOSTING_LIMITS.md`) at the installed release
-  instead of naming `SECURITY.md` and a local script.
+  instead of naming `SECURITY.md` and a local script (#437).
 - The admin header mark PNG is requantized (7,593 to 5,561 bytes, visually
-  identical at its 64px display size).
+  identical at its 64px display size) (#437).
+- R25UX-01: The Create AI user wizard preselects AI Site Operator, then Editor, then Administrator (new `AI_Site_Connector_Admin_Wizard::default_role()`), instead of the first offered role. When AI Site Operator is not offered, the intro and role help no longer recommend it and say why it is missing (#438).
+- R25SEC-03: The network_sites and network_site descriptions (REST and MCP) say a site-limited password lists only its sites; docs/FEATURES.md and the Connection admin snapshots are regenerated (#442).
+- R25QA-02: The live sign-in flash message moved unchanged into `AI_Site_Connector_Admin_Connection::live_signin_message()` (#440).
+- Internal: the POT is regenerated for the new and changed admin strings (#437, #438, #439, #440).
+- Internal: the package smoke, package size and WordPress.org package checks enforce the trimmed file list (#437); unit, integration and multisite tests cover the wizard default role, the limits check, the manageable-user filter, the 401 hint, offset paging, the network site allowlist and the query/body access token (#438–#443).
+
+### Fixed
+
+- R25API-01: `wp_list_posts` in offset mode repeated posts, or looped on the same offset with `has_more=true`, when core hid rows the caller cannot read (for example other authors' drafts) (#441).
+- R25QA-02: The 401 sign-in hint ran the hosting-guide URL into the next sentence on the Connection tab, in the pre-flight badge, in the audit log and in WP-CLI (#440).
+- R25UX-01: The Create AI user wizard preselected Administrator when AI Site Operator was not offered (#438).
+
+### Security
+
+- R25SEC-01: An OAuth client that sent its token as an `access_token` query or form-body parameter skipped the kill switch, read-only mode, rate limits and the Application Password and account-credential guards (#443).
+- R25QA-01: A new or rotated Application Password whose scopes, IP allowlist, site allowlist or expiry did not save was returned without those limits (fail open) (#439).
+- R25SEC-02: On multisite, a site admin could see a super admin's Application Password inventory in the Credentials tab and Access preview (#439).
+- R25SEC-03: On multisite, `network_sites` listed, and `network_site` described, sites outside the password's site allowlist (#442).
 
 ## [0.36.0] - 2026-12-24
 

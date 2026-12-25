@@ -697,9 +697,6 @@ class AI_Site_Connector_Permissions {
 		}
 		$raw = class_exists( 'WP_REST_Server' ) ? WP_REST_Server::get_raw_data() : file_get_contents( 'php://input' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads the request body, not a file.
 		$raw = is_string( $raw ) ? $raw : '';
-		if ( false === stripos( $raw, 'access_token' ) ) {
-			return array();
-		}
 		$params = array();
 		parse_str( $raw, $params );
 		return $params;

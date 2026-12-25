@@ -186,6 +186,12 @@ class SecurityR25Sec01Test extends TestCase {
 			$res = $p::require_no_app_password_management( '/wp/v2/users/me', $method, array( 'email' => 'someone@example.test' ) );
 			$this->assertInstanceOf( \WP_Error::class, $res, $method );
 		}
+		// Percent-encoded keys decode to access_token too.
+		$_SERVER['REQUEST_METHOD'] = 'PATCH';
+		foreach ( array( 'access%5Ftoken=TEST_FAKE_TOKEN', '%61ccess_token=TEST_FAKE_TOKEN' ) as $body ) {
+			$GLOBALS['asc_ut_raw_body'] = $body;
+			$this->assertTrue( $p::is_bearer_ai_request(), $body );
+		}
 	}
 
 	public function test_raw_body_is_ignored_for_other_content_types_and_post(): void {

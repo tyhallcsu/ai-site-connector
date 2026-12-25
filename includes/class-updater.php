@@ -2075,7 +2075,8 @@ class AI_Site_Connector_Updater {
 		$changelog = self_admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . self::PLUGIN_SLUG . '&section=changelog&TB_iframe=true&width=772&height=600' );
 		$meta[]    = sprintf( '<a href="%1$s" class="thickbox open-plugin-details-modal">%2$s</a>', esc_url( $changelog ), esc_html__( 'Changelog', 'ai-site-connector' ) );
 		if ( $remote && ! empty( $remote['html_url'] ) ) {
-			$meta[] = sprintf( '<a href="%1$s" target="_blank" rel="noopener">%2$s</a>', esc_url( $remote['html_url'] ), esc_html__( 'GitHub release', 'ai-site-connector' ) );
+			// Same new-tab cue as every other external link (R5UX-22, R30UX-02).
+			$meta[] = sprintf( '<a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s%3$s</a>', esc_url( $remote['html_url'] ), esc_html__( 'GitHub release', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::new_tab_cue() );
 		}
 		return $meta;
 	}

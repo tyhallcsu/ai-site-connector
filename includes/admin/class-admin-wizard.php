@@ -73,6 +73,17 @@ class AI_Site_Connector_Admin_Wizard {
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
 		}
 
+		// R37UX-01: wp_insert_user() does not check these lengths, and the
+		// users table refuses a longer value, so refuse it here, tied to
+		// its field.
+		$too_long = self::length_error( $email, $display );
+		if ( '' !== $too_long ) {
+			$input['error'] = $too_long;
+			AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
+			AI_Site_Connector_Admin_Page::flash_public( 'user_email_too_long' === $too_long ? self::email_error( $too_long ) : self::display_error( $too_long ), 'error' );
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
+		}
+
 		$result = AI_Site_Connector_User_Manager::create_user(
 			array(
 				'username' => $username,
@@ -175,6 +186,41 @@ class AI_Site_Connector_Admin_Wizard {
 				return __( 'A valid email address is required.', 'ai-site-connector' );
 			case 'email_exists':
 				return __( 'A user with that email address already exists.', 'ai-site-connector' );
+			case 'user_email_too_long':
+				return __( 'The email address is too long. Use 100 characters or fewer.', 'ai-site-connector' );
+		}
+		return '';
+	}
+
+	/**
+	 * Error text for the Display name field after a refused submission
+	 * (R37UX-01).
+	 *
+	 * @param string $error_code Error code kept from the refusal.
+	 * @return string Error text, or '' when the error is not about the display name.
+	 */
+	public static function display_error( $error_code ) {
+		if ( 'display_name_too_long' === (string) $error_code ) {
+			return __( 'The display name is too long. Use 250 characters or fewer.', 'ai-site-connector' );
+		}
+		return '';
+	}
+
+	/**
+	 * Error code for an email or display name longer than its users table
+	 * column (R37UX-01): user_email is VARCHAR(100) and display_name is
+	 * VARCHAR(250). wp_insert_user() checks neither, so the insert fails.
+	 *
+	 * @param string $email   Sanitized email.
+	 * @param string $display Sanitized display name.
+	 * @return string 'user_email_too_long', 'display_name_too_long' or ''.
+	 */
+	public static function length_error( $email, $display ) {
+		if ( mb_strlen( (string) $email ) > 100 ) {
+			return 'user_email_too_long';
+		}
+		if ( mb_strlen( (string) $display ) > 250 ) {
+			return 'display_name_too_long';
 		}
 		return '';
 	}
@@ -282,6 +328,7 @@ class AI_Site_Connector_Admin_Wizard {
 		}
 		$confirm_error = self::admin_confirm_error( $kept );
 		$email_error   = self::email_error( $kept ? $kept['error'] : '' );
+		$display_error = self::display_error( $kept ? $kept['error'] : '' );
 		$role_default  = self::default_role( $roles );
 		$has_operator  = isset( $roles[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] );
 		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : $role_default;
@@ -307,7 +354,7 @@ class AI_Site_Connector_Admin_Wizard {
 						</td></tr>
 					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="email" id="ai_email" name="ai_email" value="<?php echo esc_attr( $kept ? $kept['email'] : '' ); ?>" class="regular-text" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>"<?php echo '' !== $email_error ? ' aria-invalid="true"' : ''; ?> />
+							<input type="email" id="ai_email" name="ai_email" value="<?php echo esc_attr( $kept ? $kept['email'] : '' ); ?>" class="regular-text" maxlength="100" required aria-describedby="ai_email_help" placeholder="<?php echo esc_attr( '' !== $email_example ? $email_example : $suggested . '@' . wp_parse_url( home_url(), PHP_URL_HOST ) ); ?>"<?php echo '' !== $email_error ? ' aria-invalid="true"' : ''; ?> />
 							<p class="description" id="ai_email_help">
 								<?php
 								if ( '' !== $email_error ) {
@@ -324,7 +371,7 @@ class AI_Site_Connector_Admin_Wizard {
 							</p>
 						</td></tr>
 					<tr><th><label for="ai_display"><?php esc_html_e( 'Display name', 'ai-site-connector' ); ?></label></th>
-						<td><input type="text" id="ai_display" name="ai_display" value="<?php echo esc_attr( $display ); ?>" class="regular-text" /></td></tr>
+						<td><input type="text" id="ai_display" name="ai_display" value="<?php echo esc_attr( $display ); ?>" class="regular-text" maxlength="250"<?php echo '' !== $display_error ? ' aria-invalid="true" aria-describedby="ai_display_help"' : ''; ?> /><?php if ( '' !== $display_error ) : ?><p class="description" id="ai_display_help"><?php echo esc_html( $display_error ); ?></p><?php endif; ?></td></tr>
 					<tr><th><label for="ai_role"><?php esc_html_e( 'Role', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<select id="ai_role" name="ai_role" data-asc-role aria-describedby="ai_role_help">

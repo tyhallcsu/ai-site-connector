@@ -1064,8 +1064,12 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$query    = array(
 			'number'      => $per_page,
 			'offset'      => $paging['offset'],
-			'orderby'     => 'display_name',
-			'order'       => 'ASC',
+			// R37API-01: display_name is not unique, so ID breaks ties
+			// and offset pages never overlap or skip a user.
+			'orderby'     => array(
+				'display_name' => 'ASC',
+				'ID'           => 'ASC',
+			),
 			'count_total' => true,
 			'fields'      => 'all',
 		);

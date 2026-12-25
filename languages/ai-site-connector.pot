@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T23:05:34+00:00\n"
+"POT-Creation-Date: 2026-12-25T23:08:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1699,6 +1699,12 @@ msgstr ""
 msgid "A user with that email address already exists."
 msgstr ""
 
+msgid "The email address is too long. Use 100 characters or fewer."
+msgstr ""
+
+msgid "The display name is too long. Use 250 characters or fewer."
+msgstr ""
+
 msgid "A valid username is required."
 msgstr ""
 
@@ -3015,18 +3021,6 @@ msgid "Destructive operations"
 msgstr ""
 
 msgid "Move posts and pages to the trash (wp_trash_content), in addition to write_content. Never deletes permanently; restoring from the trash needs only write_content."
-msgstr ""
-
-msgid "Read"
-msgstr ""
-
-msgid "Write"
-msgstr ""
-
-msgid "Admin"
-msgstr ""
-
-msgid "Destructive"
 msgstr ""
 
 #. translators: %s: tool slug

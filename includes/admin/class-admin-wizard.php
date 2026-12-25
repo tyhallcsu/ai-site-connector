@@ -244,11 +244,17 @@ class AI_Site_Connector_Admin_Wizard {
 		// R24SEC-01: only roles the current user may give (promote_users
 		// and get_editable_roles()), as on core's Add New User screen.
 		$roles = AI_Site_Connector_User_Manager::assignable_roles();
+		// R26UX-01: a multisite site admin is offered the operator role only.
+		$operator_only = AI_Site_Connector_User_Manager::limited_to_operator_role();
 		if ( ! $roles ) {
 			?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
+<?php if ( $operator_only ) : ?>
+			<div class="notice notice-warning inline"><p><?php esc_html_e( 'On this multisite network the Credentials tab can only manage Application Passwords of AI Site Operator users for site administrators, and your account cannot give new users that role (it may be missing on this site). Ask a network administrator to create the AI user.', 'ai-site-connector' ); ?></p></div>
+<?php else : ?>
 			<div class="notice notice-warning inline"><p><?php esc_html_e( 'Your account cannot give new users any of the roles an AI user needs (AI Site Operator, Editor or Administrator). Ask an administrator who can change user roles to create the AI user. You can then generate an Application Password for that user on the Credentials tab.', 'ai-site-connector' ); ?></p></div>
+<?php endif; ?>
 		</div>
 			<?php
 			return;
@@ -320,7 +326,9 @@ class AI_Site_Connector_Admin_Wizard {
 									<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $slug, $role_selected ); ?>><?php echo esc_html( $label ); ?></option>
 								<?php endforeach; ?>
 							</select>
-<?php if ( $has_operator ) : ?>
+<?php if ( $operator_only ) : ?>
+							<p class="description"><?php esc_html_e( 'Only AI Site Operator is offered: on this multisite network the Credentials tab can only manage Application Passwords of AI Site Operator users for site administrators. For an Editor or Administrator AI user, ask a network administrator.', 'ai-site-connector' ); ?></p>
+<?php elseif ( $has_operator ) : ?>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
 <?php else : ?>
 							<p class="description"><?php esc_html_e( 'AI Site Operator, the recommended least-privilege role, is not offered: it is missing on this site or your account may not give it to new users. The lowest role you may give is selected by default.', 'ai-site-connector' ); ?></p>

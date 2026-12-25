@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T01:06:04+00:00\n"
+"POT-Creation-Date: 2026-12-25T02:26:46+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1619,6 +1619,9 @@ msgstr ""
 msgid "Your account cannot create user accounts on this site. On a multisite network, ask a network administrator to create the AI user, or to let site administrators add new users in Network Settings. You can then generate an Application Password for that user on the Credentials tab."
 msgstr ""
 
+msgid "On this multisite network the Credentials tab can only manage Application Passwords of AI Site Operator users for site administrators, and your account cannot give new users that role (it may be missing on this site). Ask a network administrator to create the AI user."
+msgstr ""
+
 msgid "Your account cannot give new users any of the roles an AI user needs (AI Site Operator, Editor or Administrator). Ask an administrator who can change user roles to create the AI user. You can then generate an Application Password for that user on the Credentials tab."
 msgstr ""
 
@@ -1646,6 +1649,9 @@ msgid "Display name"
 msgstr ""
 
 msgid "Role"
+msgstr ""
+
+msgid "Only AI Site Operator is offered: on this multisite network the Credentials tab can only manage Application Passwords of AI Site Operator users for site administrators. For an Editor or Administrator AI user, ask a network administrator."
 msgstr ""
 
 msgid "AI Site Operator is the recommended least-privilege option."
@@ -3358,6 +3364,11 @@ msgstr ""
 #. translators: %s: role name, such as Administrator.
 #, php-format
 msgid "You are not allowed to give a user the %s role."
+msgstr ""
+
+#. translators: 1: role name, such as Editor, 2: AI Site Operator role name.
+#, php-format
+msgid "You are not allowed to give an AI user the %1$s role on this network: the Credentials tab can only manage Application Passwords of %2$s users for site administrators. Choose %2$s, or ask a network administrator to create the user."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

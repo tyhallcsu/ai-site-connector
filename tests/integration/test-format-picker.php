@@ -108,7 +108,12 @@ asc_it(
 		asc_assert( false !== has_action( 'init', array( 'AI_Site_Connector_Plugin', 'load_textdomain' ) ), 'load_textdomain is not hooked to init' );
 		$data = get_file_data( AI_SITE_CONNECTOR_FILE, array( 'domain_path' => 'Domain Path' ) );
 		asc_assert_same( '/languages', $data['domain_path'], 'Domain Path header' );
-		asc_assert( is_file( AI_SITE_CONNECTOR_DIR . 'languages/ai-site-connector.pot' ), 'languages/ai-site-connector.pot missing' );
+		if ( is_file( AI_SITE_CONNECTOR_DIR . 'README.md' ) || is_file( AI_SITE_CONNECTOR_DIR . 'docs/FEATURES.md' ) ) {
+			// A repo checkout: the .pot template must exist.
+			asc_assert( is_file( AI_SITE_CONNECTOR_DIR . 'languages/ai-site-connector.pot' ), 'languages/ai-site-connector.pot missing' );
+		} else {
+			echo "  SKIP i18n: languages/ai-site-connector.pot is not shipped (installed release ZIP); the .pot file is not checked\n";
+		}
 
 		$expected = realpath( AI_SITE_CONNECTOR_DIR . 'languages' );
 		$seen     = array();

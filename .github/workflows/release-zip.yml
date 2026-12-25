@@ -137,6 +137,9 @@ jobs:
           sha256sum "ai-site-connector-wporg-v${v}.zip" > "ai-site-connector-wporg-v${v}.zip.sha256"
           cat "ai-site-connector-wporg-v${v}.zip.sha256"
           cd ../..
+          # ZIP-BUDGET: the translation template ships as a release asset,
+          # not inside the ZIPs. The updater only matches *.zip assets.
+          cp languages/ai-site-connector.pot "build/ai-site-connector-v${v}.pot"
           # Body = this version's CHANGELOG.md section.
           awk -v v="$v" '
             $0 ~ "^## \\[" v "\\]" { on = 1; next }
@@ -150,6 +153,7 @@ jobs:
             echo
             echo "**Install / upgrade:** download \`ai-site-connector-v${v}.zip\` and upload it under Plugins → Add New → Upload, or let the built-in updater pick it up. Verify with the attached \`.sha256\`."
             echo "**WordPress.org variant:** \`ai-site-connector-wporg-v${v}.zip\` is the same plugin without the GitHub self-updater and rollback manager. It has no GitHub self-updater, so install new versions by hand until it is listed on WordPress.org."
+            echo "**Translations:** \`ai-site-connector-v${v}.pot\` is the translation template for this release. Put compiled \`.mo\` files in the plugin's \`languages/\` folder or in \`wp-content/languages/plugins/\`."
             echo "**Provenance:** both ZIPs carry a GitHub build-provenance attestation. Check one with \`gh attestation verify ai-site-connector-v${v}.zip --repo ${GITHUB_REPOSITORY} --source-ref refs/tags/v${v}\` (docs/RELEASE_CHECKLIST.md)."
             echo "**Rollback:** the built-in updater keeps a backup of the version it replaces. Open Tools → AI Site Connector → Overview; on the Updates card, expand **backups available for rollback** and click **Rollback to v…**: one click, the plugin is deactivated and reactivated for you. With no backup there (a manual install, or the WordPress.org variant, which has no rollback manager), reinstall the previous release ZIP from the Releases page. Data and settings are preserved either way."
             echo "**If this release is withdrawn:** the maintainer adds a withdraw line to these notes (docs/RELEASE_CHECKLIST.md, section 4). Sites running it then show **Withdrawn by the maintainer** with the reason on the Updates card and the Installed Plugins row, and the updater offers the newest release that is not withdrawn; until a fix ships, use the rollback above (docs/RECOVERY.md)."
@@ -217,6 +221,7 @@ jobs:
             build/ai-site-connector-v${{ steps.ver.outputs.version }}.zip.sha256
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip.sha256
+            build/ai-site-connector-v${{ steps.ver.outputs.version }}.pot
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -228,6 +233,7 @@ jobs:
             build/ai-site-connector-v${{ steps.ver.outputs.version }}.zip.sha256
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip
             build/wporg/ai-site-connector-wporg-v${{ steps.ver.outputs.version }}.zip.sha256
+            build/ai-site-connector-v${{ steps.ver.outputs.version }}.pot
             ${{ steps.sign.outputs.sig }}
           body_path: build/release-notes.md
           draft: false

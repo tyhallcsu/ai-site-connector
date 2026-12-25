@@ -127,7 +127,7 @@ See [Create an AI user](#create-an-ai-user), [Generate a connection pack](#gener
 | ChatGPT connectors, claude.ai custom connectors | Not supported yet: they need OAuth. [Why, and what to use instead](docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors) |
 | Codex, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
 | n8n, Make.com, or Zapier | Use the connection pack's platform-specific Basic Auth instructions with the platform's HTTP request action. |
-| Developers maintaining their own MCP bridge | Use the [bundled Node.js stdio adapter](examples/mcp-server/README.md). |
+| Developers maintaining their own MCP bridge | Use the [Node.js stdio adapter in this repository](examples/mcp-server/README.md). |
 
 ## Updating
 
@@ -286,7 +286,7 @@ The simplest path: open **Tools → AI Site Connector → Credentials**, generat
 
 Claude Code users can skip Node entirely with the **Claude Code (CLI)** tab: `claude mcp add --transport http <name> <mcp-url> --header "Authorization: Basic …"`.
 
-For air-gapped / debugging / hand-modified workflows the plugin also ships a Node 18+ stdio MCP bridge at [**examples/mcp-server/**](examples/mcp-server/) — the same job as `mcp-remote` but with the source in-tree so you can clone, modify, and run it locally. See [examples/mcp-server/README.md](examples/mcp-server/README.md).
+For air-gapped / debugging / hand-modified workflows this repository includes a Node 18+ stdio MCP bridge at [**examples/mcp-server/**](examples/mcp-server/) — the same job as `mcp-remote` but with the source in-tree so you can clone, modify, and run it locally. It is not in the plugin ZIP; clone the repository to use it. See [examples/mcp-server/README.md](examples/mcp-server/README.md).
 
 ### Discovery — `/.well-known/ai-site-connector.json`
 
@@ -388,7 +388,7 @@ Media manifests default to `include_sha256=false`. Opt in with `include_sha256=t
 
 | Endpoint                                  | Auth                                              | Returns |
 | ----------------------------------------- | ------------------------------------------------- | ------- |
-| `POST /mcp`                               | Authenticated; per-tool permission gates apply (incl. `write_content` for `wp_create_post` / `wp_update_post`) | JSON-RPC 2.0 MCP transport (`initialize`, `tools/list`, `tools/call`, `resources/*`, `prompts/list`, `prompts/get`, `completion/complete`, `ping`). Disable with `define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true )`. See [`examples/mcp-server/`](examples/mcp-server/) for the bundled stdio adapter. |
+| `POST /mcp`                               | Authenticated; per-tool permission gates apply (incl. `write_content` for `wp_create_post` / `wp_update_post`) | JSON-RPC 2.0 MCP transport (`initialize`, `tools/list`, `tools/call`, `resources/*`, `prompts/list`, `prompts/get`, `completion/complete`, `ping`). Disable with `define( 'AI_SITE_CONNECTOR_MCP_DISABLE', true )`. See [`examples/mcp-server/`](examples/mcp-server/) for the stdio adapter in this repository. |
 | `GET /mcp`                                | Authenticated                                     | `405 Method Not Allowed` with `Allow: POST`; the transport offers no SSE stream. |
 | `DELETE /mcp`                             | Authenticated                                     | `405 Method Not Allowed` with `Allow: POST`; there are no sessions to end. |
 | `GET /openapi.json`                       | Public                                            | OpenAPI 3 spec for every route, generated live from the REST registry: GET arguments are query parameters, POST arguments a JSON `requestBody`; every operation has an `operationId` (the tools-catalog name, e.g. `update_content`), a summary, a 200 schema for catalog tools and shared 400/401/403/404/429/503 responses. 1-hour cache, busted on plugin version change. |

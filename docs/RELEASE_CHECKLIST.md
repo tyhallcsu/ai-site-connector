@@ -142,7 +142,8 @@ unzip -p ai-site-connector-vX.Y.Z.zip ai-site-connector/ai-site-connector.php | 
 ```
 
 - [ ] Status (stable / prerelease) is as intended; exactly two ZIPs (release
-      and `-wporg-`), each with its checksum.
+      and `-wporg-`), each with its checksum, plus the translation template
+      `ai-site-connector-vX.Y.Z.pot` (ZIP-BUDGET: the POT is not in the ZIPs).
 - [ ] Each downloaded ZIP matches its checksum and embeds `X.Y.Z`.
 - [ ] Each ZIP passes `gh attestation verify` (build provenance, R5UX-18).
 - [ ] Rebuilding the tag gives the same bytes. Builds are reproducible

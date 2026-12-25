@@ -1258,7 +1258,11 @@ class AI_Site_Connector_Diagnostics {
 			);
 		}
 		$hints = array(
-			401 => __( 'The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). See SECURITY.md and scripts/diagnose-hosting-auth.sh for fixes.', 'ai-site-connector' ),
+			401 => sprintf(
+				/* translators: %s: URL of the host-specific authentication guide at the installed release. */
+				__( 'The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). The host-specific fixes and a diagnostic script are in the hosting guide: %s', 'ai-site-connector' ),
+				AI_Site_Connector_Admin_Docs::docs_base() . 'docs/HOSTING_LIMITS.md#host-specific-authentication-playbooks'
+			),
 			403 => __( 'The user may lack the required REST capability, or a security plugin / WAF is blocking REST access.', 'ai-site-connector' ),
 			404 => __( 'The REST API may be disabled, or pretty permalinks are off. Settings → Permalinks → save without changes.', 'ai-site-connector' ),
 			500 => __( 'WordPress returned a server error. Check the PHP error log.', 'ai-site-connector' ),

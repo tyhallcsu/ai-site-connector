@@ -128,4 +128,4 @@ Backwards-incompatible changes to existing fields require a major plugin release
 
 - [OpenAPI spec](../includes/class-openapi.php) — the source of truth for route shapes.
 - [`GET /tools`](../includes/class-rest-controller.php) — the runtime tool catalog the discovery file points at.
-- [`examples/mcp-server/`](../examples/mcp-server/) — the bundled stdio MCP server.
+- [`examples/mcp-server/`](../examples/mcp-server/) — the stdio MCP server in this repository (not in the plugin ZIP).

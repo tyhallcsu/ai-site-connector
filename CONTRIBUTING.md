@@ -164,7 +164,7 @@ upstream release can no longer break every open PR. `config.platform.php` is
 - The official Plugin Check version is pinned in `.github/workflows/ci.yml`.
 - The stdio MCP bridge contract test installs `@modelcontextprotocol/sdk`
   from `tests/bridge/package-lock.json` with `npm ci` (`bash tests/bridge/run.sh`).
-  The shipped `examples/mcp-server/package.json` keeps its `^1` range and gets
+  The repository's `examples/mcp-server/package.json` keeps its `^1` range and gets
   no lockfile. To bump the tested SDK, change the exact version in
   `tests/bridge/package.json` and run
   `npm install --package-lock-only --ignore-scripts` in `tests/bridge`.

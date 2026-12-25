@@ -154,7 +154,8 @@ class CoreCommentsPiiR27Sec01Test extends TestCase {
 			)
 		);
 		$this->assertSame( 'visitor@example.test', $args[ \AI_Site_Connector_MCP_Read_Tools::COMMENT_SEARCH_VAR ] );
-		$this->assertSame( array( 3, 0 ), $args['comment__not_in'], 'kept out of the unrestricted query cache entry' );
+		$this->assertSame( 'ai_site_connector_restricted_search', $args['cache_domain'], 'kept apart from unrestricted query cache entries' );
+		$this->assertSame( array( 3 ), $args['comment__not_in'], 'exclude is left as asked' );
 		WP_Mock::assertHooksAdded();
 		$this->addToAssertionCount( 1 );
 	}

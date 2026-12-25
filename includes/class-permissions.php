@@ -985,10 +985,11 @@ class AI_Site_Connector_Permissions {
 			return $args;
 		}
 		$args[ AI_Site_Connector_MCP_Read_Tools::COMMENT_SEARCH_VAR ] = (string) $args['search'];
-		// Keep these results out of the cache entry an unrestricted query
-		// with the same arguments would share: the cache key covers only
-		// core's query vars.
-		$args['comment__not_in'] = array_merge( isset( $args['comment__not_in'] ) ? (array) $args['comment__not_in'] : array(), array( 0 ) );
+		// Keep these results apart from the cache entries of unrestricted
+		// queries: the cache key covers only core's query vars, and a cache
+		// hit skips comments_clauses. cache_domain is one of them, and no
+		// REST parameter sets it.
+		$args['cache_domain'] = 'ai_site_connector_restricted_search';
 		// Only acts on tagged queries, so it can stay hooked.
 		add_filter( 'comments_clauses', array( 'AI_Site_Connector_MCP_Read_Tools', 'restrict_comment_search' ), 10, 2 );
 		return $args;

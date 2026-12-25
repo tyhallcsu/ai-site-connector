@@ -1259,8 +1259,8 @@ class AI_Site_Connector_Diagnostics {
 		}
 		$hints = array(
 			401 => sprintf(
-				/* translators: %s: URL of the host-specific authentication guide at the installed release. */
-				__( 'The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). The host-specific fixes and a diagnostic script are in the hosting guide: %s', 'ai-site-connector' ),
+				/* translators: %s: URL of the host-specific authentication guide at the installed release. Keep the full stop after it: another sentence follows the hint. */
+				__( 'The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). The host-specific fixes and a diagnostic script are in the hosting guide: %s.', 'ai-site-connector' ),
 				AI_Site_Connector_Admin_Docs::docs_base() . 'docs/HOSTING_LIMITS.md#host-specific-authentication-playbooks'
 			),
 			403 => __( 'The user may lack the required REST capability, or a security plugin / WAF is blocking REST access.', 'ai-site-connector' ),

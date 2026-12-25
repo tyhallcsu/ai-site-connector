@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T23:58:50+00:00\n"
+"POT-Creation-Date: 2026-12-25T00:39:05+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1625,6 +1625,9 @@ msgstr ""
 msgid "Application Passwords inherit the user's permissions. We recommend \"AI Site Operator\" for least privilege. Avoid Administrator unless absolutely required."
 msgstr ""
 
+msgid "Application Passwords inherit the user's permissions. Pick the lowest role that covers the work, and avoid Administrator unless absolutely required."
+msgstr ""
+
 msgid "Username"
 msgstr ""
 
@@ -1646,6 +1649,9 @@ msgid "Role"
 msgstr ""
 
 msgid "AI Site Operator is the recommended least-privilege option."
+msgstr ""
+
+msgid "AI Site Operator, the recommended least-privilege role, is not offered: it is missing on this site or your account may not give it to new users. The lowest role you may give is selected by default."
 msgstr ""
 
 msgid "Confirm Administrator"

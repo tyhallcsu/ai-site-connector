@@ -6,6 +6,55 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-25
+
+Minor: the round 35 release after v0.46.0 (#499, #503). AI clients
+(AI credentials and OAuth Bearer AI clients) can no longer install
+plugins or activate, deactivate or delete any plugin through core's
+`/wp/v2/plugins` routes; v0.46.0 only protected AI Site Connector
+itself. A new filter opts other plugins back in. MCP `tools/list` now
+marks the two tools that reach other hosts as open-world. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools or commands are removed.
+- AI clients: every non-read request (anything but GET, HEAD or
+  OPTIONS) to core's `/wp/v2/plugins` or `/wp/v2/plugins/...` is
+  refused with 403 `ai_site_connector_plugin_protected` and an
+  `ai_credential_blocked` audit row: reason `plugin_management` for
+  installs and other plugins, `connector_plugin_change` for AI Site
+  Connector itself. This covers `POST /wp/v2/plugins` (install by slug,
+  with `status=active` also activating) and `/batch/v1` sub-requests.
+  Reads, cookie sessions and WP-CLI are unchanged. Return true from
+  `ai_site_connector_allow_ai_plugin_management` (bool, route, method,
+  params) to let AI clients manage other plugins under core's own
+  capability checks; the connector stays protected either way (#499).
+- MCP clients: `tools/list` sends `openWorldHint: true` for
+  `wp_upload_media` and `wp_purge_cache`, and the tool-list signature
+  changes, so clients see a changed tool list once. Clients that
+  auto-approve closed-world tools may now ask before running these
+  two (#503).
+
+### Added
+
+- R35SEC-01: filter `ai_site_connector_allow_ai_plugin_management` (bool, route, method, params) to let AI clients install, activate, deactivate or delete plugins other than AI Site Connector (#499).
+
+### Changed
+
+- R35API-01: the REST catalog `mcp` blocks of `upload_media` and `purge_cache` set `open_world`; `tool_definitions()` passes it through (default false, core `/wp/v2` proxy tools stay false), `descriptor_for()` sends it as `openWorldHint` and `list_signature()` includes it (#503).
+- R35SEC-01: `docs/SECURITY_MODEL.md` "The connector itself" describes the wider plugin guard. The `.pot` has one new string (#499).
+- Internal (CI): `tests/integration/test-security-r35sec.php` covers install, activate and delete refusals with an Administrator AI credential, the audit row, GET and cookie sessions, and the filter; `tests/integration/test-security-r34sec.php` now expects other-plugin and install requests to be refused and asserts reason `connector_plugin_change` for the connector cases (#499).
+- Internal: unit tests `tests/phpunit/test-security-r35sec.php` and updated `tests/phpunit/test-security-r34sec.php` (#499); `MCPServerTest::test_every_tool_has_a_title_and_annotations` checks `openWorldHint` per tool (#503).
+
+### Fixed
+
+- R35API-01: MCP `tools/list` set `openWorldHint` false for every tool, including `wp_upload_media` (downloads any public http(s) URL) and `wp_purge_cache` (calls third-party purge APIs such as Cloudflare when configured) (#503).
+
+### Security
+
+- R35SEC-01: the v0.46.0 guard refused only changes to the connector's own `/wp/v2/plugins` entry. An AI client on an Administrator could still install a plugin from wordpress.org (`POST /wp/v2/plugins`, `status=active` also activates) or activate any installed plugin, for example one that runs supplied PHP, and use it to deactivate or unhook the connector. The REST AI-client gate now refuses every plugin install and status change or delete by AI clients by default (#499).
+
 ## [0.46.0] - 2026-12-25
 
 Minor: the round 34 release after v0.45.0 (#494–#496). AI

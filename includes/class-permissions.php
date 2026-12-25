@@ -1339,9 +1339,16 @@ class AI_Site_Connector_Permissions {
 			// with or without the table name; keep each clause's direction.
 			// R33SEC-02: the nicename (slug) is hidden for users who are not
 			// public authors, so never order by it either, as on REST.
+			// R33SEC-01 (round 8): for wp.getAuthors the raw display_name
+			// column (core's default is the login name, blanked above only
+			// in the SELECT list) is hidden too, so order by ID there, as
+			// REST who=authors does.
+			$is_authors           = 'wp.getAuthors' === $method;
 			$query->query_orderby = (string) preg_replace(
-				'/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?user_(?:login|email|nicename)(?!\\w)/i',
-				"{$users}.display_name",
+				$is_authors
+					? '/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?(?:user_(?:login|email|nicename)|display_name)(?!\\w)/i'
+					: '/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?user_(?:login|email|nicename)(?!\\w)/i',
+				$is_authors ? "{$users}.ID" : "{$users}.display_name",
 				$query->query_orderby
 			);
 		}

@@ -304,7 +304,7 @@ class SecurityR30SecTest extends TestCase {
 		$this->assertSame( 'ORDER BY user_login ASC', $query->query_orderby );
 	}
 
-	public function test_xmlrpc_get_authors_still_blanks_logins_and_sorts_by_display_name(): void {
+	public function test_xmlrpc_get_authors_still_blanks_logins_and_sorts_by_id(): void {
 		$this->ai_app_password();
 		$p = \AI_Site_Connector_Permissions::class;
 		$p::watch_xmlrpc_get_authors( 'wp.getAuthors' );
@@ -313,7 +313,7 @@ class SecurityR30SecTest extends TestCase {
 		$query           = new \WP_User_Query( array( 'fields' => array( 'ID', 'user_login', 'display_name' ) ), 'wp_users.ID,wp_users.user_login,wp_users.display_name', 'ORDER BY user_login ASC' );
 		$p::hide_xmlrpc_author_logins( $query );
 		$this->assertSame( "wp_users.ID,CASE WHEN wp_users.ID = 7 THEN wp_users.user_login ELSE '' END AS user_login,CASE WHEN wp_users.ID <> 7 AND LOWER( TRIM( wp_users.display_name ) ) = LOWER( TRIM( wp_users.user_login ) ) THEN '' ELSE wp_users.display_name END AS display_name", $query->query_fields );
-		$this->assertSame( 'ORDER BY wp_users.display_name ASC', $query->query_orderby );
+		$this->assertSame( 'ORDER BY wp_users.ID ASC', $query->query_orderby );
 	}
 }
 

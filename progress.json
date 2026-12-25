@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 31 done (4 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-25 05:52 MST",
-  "state": "Round 31 done: audit of main 9c464ea by 4 read-only lanes (asc31-audit-sec/api/ux/qa) found 4 findings (0 P1, 2 P2, 2 P3), all fixed. Merged one at a time, main CI green: #478 asc31-sec1 9c55cbb (R31SEC-01), #477 asc31-ux1 ce46d5e (R31UX-01), #479 asc31-ux2 6b38bfa (R31UX-02), #480 asc31-qa1 d5e1ac1 (R31QA-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 32 done (5 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-25 07:32 MST",
+  "state": "Round 32 done: audit of main 3125dc8 by 4 read-only lanes (asc32-audit-sec/api/ux/qa) found 5 findings (0 P1, 2 P2, 3 P3), all fixed. Merged one at a time, main CI green: #484 asc32-sec1 d648c0d (R32SEC-01), #485 asc32-api1 0934885 (R32API-01, R32API-02, R32API-03), #483 asc32-ux1 edbb1e3 (R32UX-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1437,6 +1437,27 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #480 merged (d5e1ac1)"
+    },
+    {
+      "id": "asc32-sec1",
+      "what": "Round 32: R32SEC-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #484 merged (d648c0d)"
+    },
+    {
+      "id": "asc32-api1",
+      "what": "Round 32: R32API-01, R32API-02, R32API-03. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #485 merged (0934885)"
+    },
+    {
+      "id": "asc32-ux1",
+      "what": "Round 32: R32UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #483 merged (edbb1e3)"
     }
   ],
   "questions": [
@@ -10213,7 +10234,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 31,
+  "round": 32,
   "roadmap": [
     {
       "id": "A1",
@@ -14913,6 +14934,75 @@
       "star_round": 31,
       "pr": 480,
       "sha": "d5e1ac1"
+    },
+    {
+      "id": "R32-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 3125dc8: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 32
+    },
+    {
+      "id": "R32SEC-01",
+      "area": "Security",
+      "lane": "asc32-sec1",
+      "title": "R30SEC-01 incomplete: core block-renderer core/avatar leaks any user's Gravatar hash and login",
+      "status": "merged",
+      "star": true,
+      "round": 32,
+      "star_round": 32,
+      "pr": 484,
+      "sha": "d648c0d"
+    },
+    {
+      "id": "R32API-01",
+      "area": "MCP / API",
+      "lane": "asc32-api1",
+      "title": "WP-CLI read/diagnostic commands skip the tool-permission gate that REST and MCP enforce",
+      "status": "merged",
+      "star": true,
+      "round": 32,
+      "star_round": 32,
+      "pr": 485,
+      "sha": "0934885"
+    },
+    {
+      "id": "R32API-02",
+      "area": "MCP / API",
+      "lane": "asc32-api1",
+      "title": "Catalog CLI commands lack arguments REST/MCP accept (max_links, max_dimension, max_bytes, ...)",
+      "status": "merged",
+      "star": true,
+      "round": 32,
+      "star_round": 32,
+      "pr": 485,
+      "sha": "0934885"
+    },
+    {
+      "id": "R32API-03",
+      "area": "MCP / API",
+      "lane": "asc32-api1",
+      "title": "QAL-02 regressed: resolve-url --format=json prints via WP_CLI::log, so --quiet empties it",
+      "status": "merged",
+      "star": true,
+      "round": 32,
+      "star_round": 32,
+      "pr": 485,
+      "sha": "0934885"
+    },
+    {
+      "id": "R32UX-01",
+      "area": "Admin UI",
+      "lane": "asc32-ux1",
+      "title": "Generate secret leaves aria-invalid=true on the webhook secret it just filled and focused",
+      "status": "merged",
+      "star": true,
+      "round": 32,
+      "star_round": 32,
+      "pr": 483,
+      "sha": "edbb1e3"
     }
   ],
   "version": "0.37.0"

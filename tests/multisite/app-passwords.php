@@ -107,10 +107,13 @@ $asc_ms_check( AI_Site_Connector_Application_Passwords::may_manage_target( $asc_
 $asc_ms_check( array( $asc_ms_blog ) === AI_Site_Connector_Application_Passwords::required_site_lock( $asc_ms_operator ), 'carve-out passwords are locked to the site admin\'s site' );
 $asc_ms_check( array( $asc_ms_blog ) === AI_Site_Connector_Application_Passwords::locked_site_allowlist( $asc_ms_operator, array() ), 'Generate: a blank site allowlist becomes this site' );
 $asc_ms_check( is_wp_error( AI_Site_Connector_Application_Passwords::locked_site_allowlist( $asc_ms_operator, array( $asc_ms_main ) ) ), 'Generate: another site in the allowlist is refused' );
+// R28UX-01: the Rotate confirm and flash say the new password is locked to this site.
+$asc_ms_check( $asc_ms_blog === AI_Site_Connector_Admin_App_Passwords::rotation_site_lock( $asc_ms_operator, $asc_ms_op_uuid ), 'Rotate warns that an every-site password becomes this site only' );
 $asc_ms_rotated = AI_Site_Connector_Application_Passwords::rotate( $asc_ms_operator, $asc_ms_op_uuid );
 $asc_ms_check( is_array( $asc_ms_rotated ) && ! empty( $asc_ms_rotated['uuid'] ), 'site admin rotates the operator password' );
 $asc_ms_op_new = is_array( $asc_ms_rotated ) ? (string) $asc_ms_rotated['uuid'] : '';
 $asc_ms_check( array( $asc_ms_blog ) === AI_Site_Connector_App_Password_Meta::get_site_allowlist( $asc_ms_operator, $asc_ms_op_new ), 'rotated password is locked to this site' );
+$asc_ms_check( 0 === AI_Site_Connector_Admin_App_Passwords::rotation_site_lock( $asc_ms_operator, $asc_ms_op_new ), 'Rotate does not warn for a password already locked to this site' );
 restore_current_blog();
 wp_set_current_user( $asc_ms_prev );
 if ( null === $asc_ms_https ) {

@@ -1064,8 +1064,43 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$login = $user ? (string) $user->user_login : (string) $user_id;
 		$item  = WP_Application_Passwords::get_user_application_password( (int) $user_id, (string) $uuid );
 		$name  = is_array( $item ) ? (string) $item['name'] : '';
-		$text  = self::credential_action_text( $name, $login, (string) $uuid );
+		$lock  = 'rotate_confirm' === $key ? self::rotation_site_lock( $user_id, $uuid ) : 0;
+		$text  = self::credential_action_text( $name, $login, (string) $uuid, $lock );
 		return 'rotate_confirm' === $key ? $text['rotate_confirm'] : $text['revoke_confirm'];
+	}
+
+	/**
+	 * R28UX-01: the blog ID rotate() will lock the new password to
+	 * (R23SEC-01) when that narrows the old password's sites, or 0 when
+	 * the new password keeps the same sites.
+	 *
+	 * @param int    $user_id Owner of the password.
+	 * @param string $uuid    Password UUID.
+	 * @return int
+	 */
+	public static function rotation_site_lock( $user_id, $uuid ) {
+		$lock = AI_Site_Connector_Application_Passwords::required_site_lock( (int) $user_id );
+		if ( null === $lock ) {
+			return 0;
+		}
+		$extras = class_exists( 'AI_Site_Connector_App_Password_Meta' ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $user_id, (string) $uuid ) : array();
+		return self::site_lock_narrows( $lock, $extras );
+	}
+
+	/**
+	 * R28UX-01: the blog ID of $lock when it differs from the site
+	 * allowlist in $extras (empty means every site), else 0.
+	 *
+	 * @param int[]|null $lock   required_site_lock() for the caller.
+	 * @param array      $extras The old password's extras.
+	 * @return int
+	 */
+	public static function site_lock_narrows( $lock, array $extras ) {
+		if ( empty( $lock ) ) {
+			return 0;
+		}
+		$old = self::credential_restrictions( $extras )['sites'];
+		return array_map( 'intval', (array) $lock ) === $old ? 0 : (int) reset( $lock );
 	}
 
 	public static function handle_rotate_password() {
@@ -1077,7 +1112,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$user_id = isset( $_POST['ai_user_id'] ) ? (int) $_POST['ai_user_id'] : 0;
 		$uuid    = isset( $_POST['ai_uuid'] ) ? sanitize_text_field( wp_unslash( $_POST['ai_uuid'] ) ) : '';
 
-		$res = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
+		$site_lock = 0;
+		$res       = AI_Site_Connector_Application_Passwords::authorize_target( $user_id );
 		if ( true === $res ) {
 			// R21UX-01: rotate() deletes the old password at once, so it
 			// needs the same server-side confirmation as Revoke (R20UX-05).
@@ -1095,6 +1131,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 					),
 				)
 			);
+			// R28UX-01: read before rotate() replaces the old password.
+			$site_lock = self::rotation_site_lock( $user_id, $uuid );
+
 			$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );
 		}
 		if ( is_wp_error( $res ) ) {
@@ -1105,15 +1144,35 @@ class AI_Site_Connector_Admin_App_Passwords {
 		// Same post-mint path as Generate: pack, pre-flight check and
 		// one-time download URL for the new password (UX-17).
 		AI_Site_Connector_Admin_Page::flash_public(
-			sprintf(
-				/* translators: %s: new UUID. */
-				__( 'Application Password rotated. New UUID: %s. Copy the new password now — it will not be shown again.', 'ai-site-connector' ),
-				$res['uuid']
-			),
+			self::rotated_message( (string) $res['uuid'], $site_lock ),
 			'success',
 			self::connection_pack_extras( $user_id, $res )
 		);
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/**
+	 * Success flash of a rotation. R28UX-01: says so when the new password
+	 * was locked to this site and the old one was not.
+	 *
+	 * @param string $uuid      New UUID.
+	 * @param int    $site_lock rotation_site_lock() read before rotating.
+	 * @return string
+	 */
+	public static function rotated_message( $uuid, $site_lock = 0 ) {
+		if ( $site_lock > 0 ) {
+			return sprintf(
+				/* translators: 1: new UUID, 2: ID of the current site. */
+				__( 'Application Password rotated. New UUID: %1$s. The new password works on this site only (blog ID %2$d), because you manage this user only on this site; AI tools that used the old one on other sites of the network lose access there. Copy the new password now — it will not be shown again.', 'ai-site-connector' ),
+				$uuid,
+				$site_lock
+			);
+		}
+		return sprintf(
+			/* translators: %s: new UUID. */
+			__( 'Application Password rotated. New UUID: %s. Copy the new password now — it will not be shown again.', 'ai-site-connector' ),
+			$uuid
+		);
 	}
 
 	private static function build_connection_pack( $user_id, $cred ) {
@@ -1420,10 +1479,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 							<p class="description" id="ai_ip_allowlist_help"><?php self::render_field_error( $ip_error ); ?><?php esc_html_e( 'Requests from non-matching IPs are rejected at REST auth. Leave blank to allow any IP. IPv4 + IPv6 supported.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 <?php if ( is_multisite() ) : ?>
+					<?php $site_field = self::site_allowlist_field( $kept, $preselect ); ?>
 					<tr><th><label for="ai_site_allowlist"><?php esc_html_e( 'Sites (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="<?php echo esc_attr( $kept ? $kept['site_allowlist'] : '' ); ?>" class="regular-text" aria-describedby="ai_site_allowlist_help"<?php echo '' !== $sites_error ? ' aria-invalid="true"' : ''; ?> placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
-							<p class="description" id="ai_site_allowlist_help"><?php self::render_field_error( $sites_error ); ?><?php esc_html_e( 'Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site.', 'ai-site-connector' ); ?></p>
+							<input type="text" id="ai_site_allowlist" name="ai_site_allowlist" value="<?php echo esc_attr( $site_field['value'] ); ?>" class="regular-text" aria-describedby="ai_site_allowlist_help"<?php echo '' !== $sites_error ? ' aria-invalid="true"' : ''; ?> placeholder="<?php echo esc_attr( (string) get_current_blog_id() ); ?>" />
+							<p class="description" id="ai_site_allowlist_help"><?php self::render_field_error( $sites_error ); ?><?php echo esc_html( $site_field['help'] ); ?></p>
 						</td></tr>
 <?php endif; ?>
 					<tr><th><?php esc_html_e( 'REST scopes (optional)', 'ai-site-connector' ); ?></th>
@@ -1491,6 +1551,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 				$any = true;
 				// R20-01: Application Passwords may be off for this user alone.
 				$user_blocked_note = self::rotate_user_blocked_note_id( (int) $u->ID );
+				// R28UX-01: the site lock a rotation applies (R23SEC-01).
+				$user_site_lock = AI_Site_Connector_Application_Passwords::required_site_lock( (int) $u->ID );
 				?>
 				<h3 id="<?php echo esc_attr( self::USER_HEADING_PREFIX . (int) $u->ID ); ?>"><?php echo esc_html( $u->user_login ); ?> <span class="description">(id=<?php echo (int) $u->ID; ?>)</span></h3>
 				<?php
@@ -1505,8 +1567,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 						<?php $usage = class_exists( 'AI_Site_Connector_Usage_Tracker' ) && ! empty( $p['uuid'] )
 							? AI_Site_Connector_Usage_Tracker::rollup_for( (int) $u->ID, (string) $p['uuid'], 7 )
 							: null; ?>
-						<?php $limits = self::credential_restrictions( class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array() ); ?>
-						<?php $actions = self::credential_action_text( isset( $p['name'] ) ? (string) $p['name'] : '', (string) $u->user_login, isset( $p['uuid'] ) ? (string) $p['uuid'] : '' ); ?>
+						<?php $p_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array(); $limits = self::credential_restrictions( $p_extras ); ?>
+						<?php $actions = self::credential_action_text( isset( $p['name'] ) ? (string) $p['name'] : '', (string) $u->user_login, isset( $p['uuid'] ) ? (string) $p['uuid'] : '', self::site_lock_narrows( $user_site_lock, $p_extras ) ); ?>
 						<?php
 						$expired_note = self::ROTATE_EXPIRED_NOTE_PREFIX . ( ++$row );
 						$rotate_state = self::rotate_button_state( $https_blocked, 'expired' === $limits['expiry_state'], $expired_note, $user_blocked_note );
@@ -1638,6 +1700,40 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
+	 * Value and help text of the multisite Sites field (R28UX-02). A site
+	 * admin without manage_network_users manages other users only through
+	 * the carve-out, so the passwords they mint for them are locked to this
+	 * site (R23SEC-01): the help says so instead of promising every site,
+	 * and the field is prefilled with this blog ID for a preselected user
+	 * that lock applies to.
+	 *
+	 * @param array|null $kept      take_generate_input() of a refused submission.
+	 * @param int        $preselect Preselected user ID; 0 for none.
+	 * @return array{value: string, help: string}
+	 */
+	public static function site_allowlist_field( $kept, $preselect ) {
+		$value = is_array( $kept ) && isset( $kept['site_allowlist'] ) ? (string) $kept['site_allowlist'] : '';
+		if ( ! AI_Site_Connector_User_Manager::limited_to_operator_role() ) {
+			return array(
+				'value' => $value,
+				'help'  => __( 'Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site.', 'ai-site-connector' ),
+			);
+		}
+		$blog_id = (int) get_current_blog_id();
+		if ( ! $kept && $preselect > 0 && null !== AI_Site_Connector_Application_Passwords::required_site_lock( (int) $preselect ) ) {
+			$value = (string) $blog_id;
+		}
+		return array(
+			'value' => $value,
+			'help'  => sprintf(
+				/* translators: %d: ID of the current site. */
+				__( 'Passwords you create for other users are limited to this site (blog ID %1$d), because you manage them only on this site: leave this blank or enter %1$d. Passwords for your own account can list blog IDs (comma-separated) to limit them to those sites, or leave this blank for every site you can reach.', 'ai-site-connector' ),
+				$blog_id
+			),
+		);
+	}
+
+	/**
 	 * Accessible names and confirm questions for one credential row's Rotate
 	 * and Revoke buttons, naming the password and its user so repeated
 	 * buttons are told apart and the confirm shows which one was picked
@@ -1646,17 +1742,24 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * @param string $name  Application Password name ('' when unnamed).
 	 * @param string $login User login the password belongs to.
 	 * @param string $uuid  Password UUID, used when the name is empty.
+	 * @param int    $site_lock R28UX-01: rotation_site_lock(), the blog ID the
+	 *                          new password is limited to; 0 when unchanged.
 	 * @return array{rotate_label: string, revoke_label: string, rotate_confirm: string, revoke_confirm: string}
 	 */
-	public static function credential_action_text( $name, $login, $uuid = '' ) {
-		$label = '' !== trim( $name ) ? $name : $uuid;
+	public static function credential_action_text( $name, $login, $uuid = '', $site_lock = 0 ) {
+		$label     = '' !== trim( $name ) ? $name : $uuid;
+		$site_lock = (int) $site_lock;
 		return array(
 			/* translators: 1: Application Password name, 2: user login. */
 			'rotate_label'   => sprintf( __( 'Rotate %1$s (%2$s)', 'ai-site-connector' ), $label, $login ),
 			/* translators: 1: Application Password name, 2: user login. */
 			'revoke_label'   => sprintf( __( 'Revoke %1$s (%2$s)', 'ai-site-connector' ), $label, $login ),
 			/* translators: 1: Application Password name, 2: user login. */
-			'rotate_confirm' => sprintf( __( 'Rotate the Application Password "%1$s" for %2$s? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward.', 'ai-site-connector' ), $label, $login ),
+			'rotate_confirm' => $site_lock > 0
+				/* translators: 1: Application Password name, 2: user login, 3: ID of the current site. */
+				? sprintf( __( 'Rotate the Application Password "%1$s" for %2$s? A new one will be minted with the same scopes/IP/expiry, but it will work on this site only (blog ID %3$d), because you manage this user only on this site; AI tools that use it on other sites of the network will lose access there. AI tools must use the new password going forward.', 'ai-site-connector' ), $label, $login, $site_lock )
+				/* translators: 1: Application Password name, 2: user login. */
+				: sprintf( __( 'Rotate the Application Password "%1$s" for %2$s? A new one will be minted with the same scopes/IP/expiry; AI tools must use the new password going forward.', 'ai-site-connector' ), $label, $login ),
 			/* translators: 1: Application Password name, 2: user login. */
 			'revoke_confirm' => sprintf( __( 'Revoke the Application Password "%1$s" for %2$s? AI tools using it will lose access immediately.', 'ai-site-connector' ), $label, $login ),
 		);

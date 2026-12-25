@@ -428,8 +428,11 @@ class AI_Site_Connector_Admin_Audit {
 			AI_Site_Connector_Audit_Webhook::take_form_input(),
 			$v2_only_locked
 		);
+		$url_error    = 'url' === $form['error_field'] ? $form['error_message'] : '';
+		$secret_error = 'secret' === $form['error_field'] ? $form['error_message'] : '';
+		$secret_desc  = $form['secret_dropped'] ? 'webhook_secret_dropped webhook_secret_desc webhook_secret_rule' : 'webhook_secret_desc webhook_secret_rule';
 		?>
-		<div class="asc-card">
+		<div class="asc-card" id="<?php echo esc_attr( AI_Site_Connector_Audit_Webhook::CARD_ID ); ?>">
 			<h2><?php esc_html_e( 'Webhook forwarder', 'ai-site-connector' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.', 'ai-site-connector' ); ?></p>
 			<p class="description"><?php esc_html_e( 'With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.', 'ai-site-connector' ); ?></p>
@@ -447,7 +450,7 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="action" value="ai_site_connector_save_webhook" />
 				<table class="asc-kv">
 					<tr><th><label for="webhook_url"><?php esc_html_e( 'Webhook URL', 'ai-site-connector' ); ?></label></th>
-						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="<?php echo esc_attr( $form['url'] ); ?>" placeholder="https://hooks.slack.com/services/..." /></td></tr>
+						<td><input type="url" id="webhook_url" name="webhook_url" class="regular-text" value="<?php echo esc_attr( $form['url'] ); ?>" placeholder="https://hooks.slack.com/services/..."<?php echo '' !== $url_error ? ' aria-invalid="true" aria-describedby="webhook_url_error"' : ''; ?> /><?php if ( '' !== $url_error ) : ?><p class="description" id="webhook_url_error"><strong class="asc-field-error"><?php echo esc_html( $url_error ); ?></strong></p><?php endif; ?></td></tr>
 					<tr><th><label for="webhook_secret"><?php esc_html_e( 'Shared secret (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<?php if ( ! $secret['editable'] ) : ?>
@@ -455,9 +458,9 @@ class AI_Site_Connector_Admin_Audit {
 								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
 							<?php else : ?>
 								<?php if ( $form['secret_dropped'] ) : ?>
-									<div class="notice notice-error inline asc-webhook-secret-dropped"><p><?php esc_html_e( 'The secret you entered was not saved. Enter it again, or generate a new one and update your receiver.', 'ai-site-connector' ); ?></p></div>
+									<div class="notice notice-error inline asc-webhook-secret-dropped" id="webhook_secret_dropped"><p><?php if ( '' !== $secret_error ) : ?><strong class="asc-field-error"><?php echo esc_html( $secret_error ); ?></strong> <?php endif; ?><?php esc_html_e( 'The secret you entered was not saved. Enter it again, or generate a new one and update your receiver.', 'ai-site-connector' ); ?></p></div>
 								<?php endif; ?>
-								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" aria-describedby="webhook_secret_desc webhook_secret_rule" placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
+								<input type="password" id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" aria-describedby="<?php echo esc_attr( $secret_desc ); ?>"<?php echo '' !== $secret_error ? ' aria-invalid="true"' : ''; ?> placeholder="<?php echo $secret['has_secret'] ? esc_attr__( 'Stored — leave blank to keep', 'ai-site-connector' ) : ''; ?>" />
 								<button type="button" class="button" data-asc-generate-secret="webhook_secret" hidden="hidden"><?php esc_html_e( 'Generate secret', 'ai-site-connector' ); ?></button>
 								<span class="screen-reader-text" role="status" aria-live="polite"></span>
 								<?php if ( $secret['has_secret'] ) : ?>
@@ -548,7 +551,7 @@ class AI_Site_Connector_Admin_Audit {
 	 * @param array{url: string, format: string, events: string[], v2_only: bool} $saved  Saved settings.
 	 * @param array<string, mixed>|null                                            $kept   AI_Site_Connector_Audit_Webhook::take_form_input().
 	 * @param bool                                                                 $locked Whether V2-only is set by a constant.
-	 * @return array{url: string, format: string, events: string[], v2_only: bool, clear: bool, secret_dropped: bool}
+	 * @return array{url: string, format: string, events: string[], v2_only: bool, clear: bool, secret_dropped: bool, error_field: string, error_message: string}
 	 */
 	public static function webhook_form_values( array $saved, $kept, $locked ) {
 		$values = array(
@@ -558,6 +561,8 @@ class AI_Site_Connector_Admin_Audit {
 			'v2_only'        => (bool) $saved['v2_only'],
 			'clear'          => false,
 			'secret_dropped' => false,
+			'error_field'    => '',
+			'error_message'  => '',
 		);
 		if ( ! is_array( $kept ) ) {
 			return $values;
@@ -567,6 +572,9 @@ class AI_Site_Connector_Admin_Audit {
 		$values['events']         = array_values( (array) $kept['events'] );
 		$values['clear']          = ! empty( $kept['clear'] );
 		$values['secret_dropped'] = ! empty( $kept['secret_dropped'] );
+		// R31UX-02: the field a refusal is about, for the inline error.
+		$values['error_field']   = isset( $kept['error_field'] ) && in_array( $kept['error_field'], array( 'url', 'secret' ), true ) ? (string) $kept['error_field'] : '';
+		$values['error_message'] = '' !== $values['error_field'] && isset( $kept['error_message'] ) ? (string) $kept['error_message'] : '';
 		if ( ! $locked ) {
 			$values['v2_only'] = ! empty( $kept['v2_only'] );
 		}

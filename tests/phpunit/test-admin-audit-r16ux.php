@@ -28,6 +28,9 @@ class AdminAuditR16UxTest extends TestCase {
 	/** @var array<string, mixed> */
 	private $post_backup = array();
 
+	/** @var string Location the handler redirected to. */
+	private $redirect = '';
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-secret-box.php';
@@ -96,7 +99,8 @@ class AdminAuditR16UxTest extends TestCase {
 			}
 		);
 		WP_Mock::userFunction( 'wp_safe_redirect' )->andReturnUsing(
-			static function () {
+			function ( $location ) {
+				$this->redirect = (string) $location;
 				throw new R16UX_Webhook_Redirect( 'redirect' );
 			}
 		);
@@ -138,6 +142,8 @@ class AdminAuditR16UxTest extends TestCase {
 				'v2_only'        => true,
 				'clear'          => false,
 				'secret_dropped' => true,
+				'error_field'    => 'secret',
+				'error_message'  => $flash['msg'],
 			),
 			$kept
 		);
@@ -207,6 +213,8 @@ class AdminAuditR16UxTest extends TestCase {
 			'v2_only'        => false,
 			'clear'          => true,
 			'secret_dropped' => true,
+			'error_field'    => 'url',
+			'error_message'  => 'Webhook settings not saved: the URL was rejected: TEST',
 		);
 
 		$none = \AI_Site_Connector_Admin_Audit::webhook_form_values( $saved, null, false );
@@ -245,6 +253,80 @@ class AdminAuditR16UxTest extends TestCase {
 		$this->assertFalse( $kept['clear'], 'Remove is unticked on the re-shown form' );
 		$this->assertTrue( $kept['secret_dropped'] );
 		$this->assertSame( 'https://hooks.example.org/new', $kept['url'] );
+	}
+
+	// --- R31UX-02 ---------------------------------------------------------
+
+	public function test_rejected_url_is_kept_as_a_url_field_error_and_lands_on_the_card(): void {
+		$this->save_webhook(
+			$this->form(
+				array(
+					'webhook_url'    => 'ftp://hooks.example.org/new',
+					'webhook_secret' => 'TEST_FAKE_KEY_' . str_repeat( 'x', 40 ),
+				)
+			)
+		);
+
+		$this->assertStringEndsWith( '#asc-audit-webhook', $this->redirect, 'a refused save lands on the webhook card' );
+		$kept = \AI_Site_Connector_Audit_Webhook::take_form_input();
+		$this->assertSame( 'url', $kept['error_field'] );
+		$this->assertStringStartsWith( 'Webhook settings not saved: the URL was rejected:', $kept['error_message'] );
+		$this->assertStringNotContainsString( 'enter it again', $kept['error_message'], 'the secret sentence belongs to the secret field' );
+	}
+
+	public function test_short_secret_and_secret_with_remove_are_secret_field_errors_on_the_card(): void {
+		$this->save_webhook( $this->form( array( 'webhook_secret' => 'TEST_FAKE_SHORT' ) ) );
+		$this->assertStringEndsWith( '#asc-audit-webhook', $this->redirect );
+		$this->assertSame( 'secret', \AI_Site_Connector_Audit_Webhook::take_form_input()['error_field'] );
+
+		$this->redirect = '';
+		$this->save_webhook(
+			$this->form(
+				array(
+					'webhook_secret'       => 'TEST_FAKE_KEY_' . str_repeat( 'x', 40 ),
+					'webhook_secret_clear' => '1',
+				)
+			)
+		);
+		$this->assertStringEndsWith( '#asc-audit-webhook', $this->redirect );
+		$kept = \AI_Site_Connector_Audit_Webhook::take_form_input();
+		$this->assertSame( 'secret', $kept['error_field'] );
+		$this->assertStringContainsString( 'Remove the stored secret', $kept['error_message'] );
+	}
+
+	public function test_unknown_error_field_is_dropped(): void {
+		\AI_Site_Connector_Admin_Form_State::remember(
+			\AI_Site_Connector_Audit_Webhook::FORM_KEY,
+			array(
+				'error_field'   => 'events',
+				'error_message' => 'TEST',
+			)
+		);
+		$kept = \AI_Site_Connector_Audit_Webhook::take_form_input();
+		$this->assertSame( '', $kept['error_field'] );
+
+		$values = \AI_Site_Connector_Admin_Audit::webhook_form_values(
+			array(
+				'url'     => '',
+				'format'  => 'auto',
+				'events'  => array(),
+				'v2_only' => false,
+			),
+			array( 'url' => '', 'format' => 'auto', 'events' => array(), 'error_field' => 'events', 'error_message' => 'TEST' ),
+			false
+		);
+		$this->assertSame( '', $values['error_field'] );
+		$this->assertSame( '', $values['error_message'], 'no message without a known field' );
+	}
+
+	public function test_webhook_card_marks_the_refused_field_inline(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-audit.php' );
+		$this->assertStringContainsString( 'id="<?php echo esc_attr( AI_Site_Connector_Audit_Webhook::CARD_ID ); ?>"', $src, 'the redirect target exists' );
+		$this->assertStringContainsString( "' aria-invalid=\"true\" aria-describedby=\"webhook_url_error\"'", $src );
+		$this->assertStringContainsString( '<p class="description" id="webhook_url_error"><strong class="asc-field-error"><?php echo esc_html( $url_error ); ?></strong></p>', $src );
+		$this->assertStringContainsString( 'asc-webhook-secret-dropped" id="webhook_secret_dropped"', $src );
+		$this->assertStringContainsString( "'webhook_secret_dropped webhook_secret_desc webhook_secret_rule'", $src, 'the secret input points at the dropped notice' );
+		$this->assertStringContainsString( "' aria-invalid=\"true\"' : ''; ?> placeholder=", $src );
 	}
 
 	// --- R16UX-06 ---------------------------------------------------------

@@ -403,6 +403,47 @@ asc_it(
 );
 
 asc_it(
+	'webhook: a refused save lands on the webhook card and marks the refused field (R31UX-02)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				$location = '';
+				$capture  = static function ( $to ) use ( &$location ) {
+					$location = (string) $to;
+					return $to;
+				};
+				add_filter( 'wp_redirect', $capture, 0 );
+				$form = array(
+					'webhook_format' => 'generic',
+					'webhook_events' => array( 'webhook_it_event' ),
+				);
+				try {
+					$flash = asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_url' => 'https://127.0.0.1/hook' ) );
+				} finally {
+					remove_filter( 'wp_redirect', $capture, 0 );
+				}
+				asc_assert_same( 'error', $flash['type'], 'internal URL accepted' );
+				asc_assert( '#' . AI_Site_Connector_Audit_Webhook::CARD_ID === substr( $location, -strlen( '#' . AI_Site_Connector_Audit_Webhook::CARD_ID ) ), 'refused save did not land on the webhook card: ' . $location );
+
+				$html = asc_it_render_admin_tab( 'audit' );
+				asc_assert( false !== strpos( $html, 'id="' . AI_Site_Connector_Audit_Webhook::CARD_ID . '"' ), 'webhook card has no anchor id' );
+				asc_assert( 1 === preg_match( '/<input type="url" id="webhook_url"[^>]* aria-invalid="true" aria-describedby="webhook_url_error"/', $html ), 'refused URL input not marked invalid' );
+				asc_assert( 1 === preg_match( '/id="webhook_url_error"><strong class="asc-field-error">Webhook settings not saved: the URL was rejected:/', $html ), 'no inline URL error' );
+				asc_assert( false === strpos( $html, 'id="webhook_secret_dropped"' ), 'secret flagged although none was typed' );
+				asc_assert( false === strpos( asc_it_render_admin_tab( 'audit' ), 'aria-invalid="true" aria-describedby="webhook_url_error"' ), 'inline error shown twice' );
+
+				asc_it_webhook_admin_post( array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ), $form + array( 'webhook_url' => 'https://webhook.example.org/hook', 'webhook_secret' => 'TEST_FAKE_SHORT' ) );
+				$html = asc_it_render_admin_tab( 'audit' );
+				asc_assert( 1 === preg_match( '/<input type="password" id="webhook_secret" name="webhook_secret"[^>]* aria-describedby="webhook_secret_dropped webhook_secret_desc webhook_secret_rule" aria-invalid="true"/', $html ), 'refused secret input not tied to its notice' );
+				asc_assert( 1 === preg_match( '/id="webhook_secret_dropped"><p><strong class="asc-field-error">Webhook settings not saved: the secret must be at least/', $html ), 'no inline secret error' );
+				asc_assert( false === strpos( $html, 'aria-describedby="webhook_url_error"' ), 'URL marked invalid on a secret refusal' );
+			}
+		);
+	}
+);
+
+asc_it(
 	'webhook: "Send test webhook" is queued with the default event filter (SEC2-07)',
 	function () {
 		asc_it_with_webhook(

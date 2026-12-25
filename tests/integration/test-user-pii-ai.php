@@ -587,6 +587,18 @@ asc_it(
 				asc_assert( false === stripos( wp_json_encode( $item ), $login ), 'REST users leaked a login as name, slug or link: ' . wp_json_encode( $item ) );
 			}
 
+			// An exact slug lookup cannot confirm the hidden slug either
+			// (Codex review); the cookie session still finds the user.
+			$slug_args = array(
+				'slug'    => array( $login ),
+				'include' => array( $target ),
+			);
+			$cookie    = asc_it_users_get( $admin, null, '/wp/v2/users', $slug_args );
+			asc_assert_same( array( $target ), array_map( 'intval', wp_list_pluck( $cookie->get_data(), 'id' ) ), 'cookie slug lookup finds the user' );
+			$guess = asc_it_users_get( $admin, $uuid, '/wp/v2/users', $slug_args );
+			asc_assert_same( 200, $guess->get_status(), 'AI slug lookup: ' . wp_json_encode( $guess->get_data() ) );
+			asc_assert_same( array(), $guess->get_data(), 'a slug lookup confirmed a non-author\'s slug for an AI credential' );
+
 			// XML-RPC wp.getUsers.
 			$prev = get_current_user_id();
 			$api  = static function () {

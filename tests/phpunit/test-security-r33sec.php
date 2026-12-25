@@ -213,6 +213,48 @@ class SecurityR33SecTest extends TestCase {
 		$this->assertSame( array( 'ID', 'display_name' ), $p::restrict_core_user_search( array( 'search' => '*x*', 'search_columns' => array( 'user_nicename' ) ) )['search_columns'] );
 	}
 
+	public function test_slug_lookups_and_unlimited_searches_only_match_public_authors(): void {
+		$this->ai_client();
+		$p     = \AI_Site_Connector_Permissions::class;
+		$types = array( 'post' );
+		foreach ( array( true, false ) as $full ) {
+			$this->list_users = $full;
+			// ?slug=GUESS (core: nicename__in) with or without include[].
+			$args = $p::restrict_core_user_search(
+				array(
+					'include'      => array( self::ADMIN ),
+					'nicename__in' => array( 'siteboss' ),
+				)
+			);
+			$this->assertSame( $types, $args['has_published_posts'], 'slug lookup ' . ( $full ? 'with' : 'without' ) . ' list_users' );
+			$this->assertSame( $types, $p::restrict_core_user_search( array( 'nicename' => 'siteboss' ) )['has_published_posts'] );
+		}
+		// who=authors (no has_published_posts from core) search without list_users.
+		$this->list_users = false;
+		$args             = $p::restrict_core_user_search(
+			array(
+				'search'         => '*siteboss*',
+				'search_columns' => array( 'user_nicename' ),
+				'capability'     => array( 'edit_posts' ),
+			)
+		);
+		$this->assertSame( $types, $args['has_published_posts'] );
+		$this->assertSame( array( 'user_nicename' ), $args['search_columns'], 'slugs of public authors stay searchable' );
+		// Core's own public-author limit is kept as it is.
+		$this->assertSame( array( 'page' ), $p::restrict_core_user_search( array( 'search' => '*x*', 'has_published_posts' => array( 'page' ) ) )['has_published_posts'] );
+		// list_users: a search may reach every user (slug column gone), ordering by slug may not.
+		$this->list_users = true;
+		$this->assertArrayNotHasKey( 'has_published_posts', $p::restrict_core_user_search( array( 'search' => '*jane*' ) ) );
+		$this->assertSame( 'display_name', $p::restrict_core_user_search( array( 'orderby' => 'user_nicename' ) )['orderby'] );
+		$this->list_users = false;
+		$this->assertSame( array( 'orderby' => 'user_nicename' ), $p::restrict_core_user_search( array( 'orderby' => 'user_nicename' ) ), 'without list_users only public authors are listed' );
+	}
+
+	public function test_slug_lookups_untouched_for_other_sign_ins(): void {
+		$args = array( 'nicename__in' => array( 'siteboss' ) );
+		$this->assertSame( $args, \AI_Site_Connector_Permissions::restrict_core_user_search( $args ) );
+	}
+
 	/** @return object[] Revisions by USER, ADMIN, AUTHOR and NAMED. */
 	private static function revisions(): array {
 		$rows = array();

@@ -1546,6 +1546,14 @@ class AI_Site_Connector_Permissions {
 	 * Keep its search on AI_USER_SEARCH_COLUMNS (the columns core allows a
 	 * user without list_users), and its ordering off email and login.
 	 *
+	 * R33SEC-02: slugs of users who are not public authors are hidden from
+	 * AI clients (hides_user_slug_from_ai()), so a slug lookup (?slug=,
+	 * nicename__in) only matches public authors, a list_users search skips
+	 * the slug and ordering by slug falls back to display name. A search
+	 * without list_users that core does not already limit to public
+	 * authors (who=authors) is limited to them too, as names and slugs of
+	 * other users are hidden from such a client.
+	 *
 	 * @param mixed $args    WP_User_Query arguments (filter input, so unchecked).
 	 * @param mixed $request WP_REST_Request (unused).
 	 * @return mixed The arguments, restricted for an AI client.
@@ -1558,17 +1566,23 @@ class AI_Site_Connector_Permissions {
 		// Any search at all, even only wildcards and spaces: WP_User_Query
 		// still matches an embedded space, so nothing is treated as empty.
 		$search  = isset( $args['search'] ) && is_scalar( $args['search'] ) && '' !== (string) $args['search'];
-		$orderby = isset( $args['orderby'] ) && is_string( $args['orderby'] )
-			&& in_array( strtolower( $args['orderby'] ), array( 'email', 'user_email', 'login', 'user_login' ), true );
-		if ( ( ! $search && ! $orderby ) || ! self::is_ai_request() ) {
+		$by      = isset( $args['orderby'] ) && is_string( $args['orderby'] ) ? strtolower( $args['orderby'] ) : '';
+		$orderby = in_array( $by, array( 'email', 'user_email', 'login', 'user_login' ), true );
+		$slugs   = ! empty( $args['nicename__in'] ) || ( isset( $args['nicename'] ) && is_scalar( $args['nicename'] ) && '' !== (string) $args['nicename'] );
+		$by_slug = in_array( $by, array( 'nicename', 'user_nicename' ), true );
+		if ( ( ! $search && ! $orderby && ! $slugs && ! $by_slug ) || ! self::is_ai_request() ) {
 			return $args;
 		}
+		$full = current_user_can( 'list_users' );
 		if ( $search ) {
 			$allowed                = self::ai_user_search_columns();
 			$asked                  = isset( $args['search_columns'] ) ? array_values( array_intersect( (array) $args['search_columns'], $allowed ) ) : array();
 			$args['search_columns'] = array() !== $asked ? $asked : $allowed;
 		}
-		if ( $orderby ) {
+		if ( ( $slugs || ( $search && ! $full ) ) && empty( $args['has_published_posts'] ) ) {
+			$args['has_published_posts'] = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+		}
+		if ( $orderby || ( $by_slug && $full ) ) {
 			$args['orderby'] = 'display_name';
 		}
 		return $args;

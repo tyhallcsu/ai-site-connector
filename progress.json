@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 35 done (2 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-25 14:16 MST",
-  "state": "Round 35 done: audit of main 8516c09 by 4 read-only lanes (asc35-audit-sec/api/ux/qa) found 2 findings (0 P1, 1 P2, 1 P3), all fixed. Merged one at a time, main CI green: #499 asc35-sec1 16aaf42 (R35SEC-01), #503 asc35-api1 35629b6 (R35API-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 36 done (1 finding fixed), no release cut; no lanes running",
+  "updated": "2026-12-25 15:29 MST",
+  "state": "Round 36 done: audit of main 754542c by 4 read-only lanes (asc36-audit-sec/api/ux/qa) found 1 finding (0 P1, 0 P2, 1 P3), fixed. Merged, main CI green: #506 asc36-ux1 3572684 (R36UX-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1521,6 +1521,13 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #503 merged (35629b6)"
+    },
+    {
+      "id": "asc36-ux1",
+      "what": "Round 36: R36UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #506 merged (3572684)"
     }
   ],
   "questions": [
@@ -10297,7 +10304,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 35,
+  "round": 36,
   "roadmap": [
     {
       "id": "A1",
@@ -15237,6 +15244,27 @@
       "star_round": 35,
       "pr": 503,
       "sha": "35629b6"
+    },
+    {
+      "id": "R36-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 754542c: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 36
+    },
+    {
+      "id": "R36UX-01",
+      "area": "Admin UI",
+      "lane": "asc36-ux1",
+      "title": "Wizard Username has no maxlength; WP's user_login_too_long refusal is not tied to the field",
+      "status": "merged",
+      "star": true,
+      "round": 36,
+      "star_round": 36,
+      "pr": 506,
+      "sha": "3572684"
     }
   ],
   "version": "0.37.0"

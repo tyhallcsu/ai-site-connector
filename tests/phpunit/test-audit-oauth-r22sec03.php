@@ -35,6 +35,8 @@ class AuditOauthR22Sec03Test extends TestCase {
 		self::load_real_class();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+		$_GET  = array();
+		$_POST = array();
 
 		$this->db        = new class() {
 			public $prefix    = 'wp_';
@@ -64,6 +66,8 @@ class AuditOauthR22Sec03Test extends TestCase {
 
 	protected function tearDown(): void {
 		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'], $GLOBALS['wpdb'] );
+		$_GET  = array();
+		$_POST = array();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
 	}
@@ -110,6 +114,28 @@ class AuditOauthR22Sec03Test extends TestCase {
 
 		$real::record( 'mcp_tool_call', array( 'status' => 'success', 'meta' => array( 'a', 'b' ) ) );
 		$this->assertSame( array( 'a', 'b' ), $this->last_meta(), 'list meta is left alone' );
+	}
+
+	/**
+	 * R25SEC-01: a client that sends its token as an access_token query or
+	 * form-body parameter (RFC 6750 2.2 / 2.3) is marked the same way.
+	 */
+	public function test_access_token_parameter_rows_carry_the_auth_marker(): void {
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( 'https://auth.example.test' ) );
+		$real = self::REAL;
+
+		$_GET['access_token'] = 'TEST_FAKE_TOKEN';
+		$real::record( 'content_published', array( 'status' => 'success' ) );
+		$this->assertSame( array( 'auth' => 'oauth2_bearer' ), $this->last_meta(), 'query parameter' );
+
+		$_GET                  = array();
+		$_POST['access_token'] = 'TEST_FAKE_TOKEN';
+		$real::record( 'content_published', array( 'status' => 'success' ) );
+		$this->assertSame( array( 'auth' => 'oauth2_bearer' ), $this->last_meta(), 'form-body parameter' );
+
+		$_POST = array();
+		$real::record( 'content_published', array( 'status' => 'success' ) );
+		$this->assertNull( $this->last_meta(), 'no token at all' );
 	}
 
 	public function test_cookie_cli_and_app_password_rows_are_not_marked(): void {

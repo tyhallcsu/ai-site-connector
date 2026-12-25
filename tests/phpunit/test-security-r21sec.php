@@ -123,7 +123,7 @@ class SecurityR21SecTest extends TestCase {
 
 	public function test_filter_can_mark_a_bearer_request_as_ai_without_an_issuer(): void {
 		$this->bearer();
-		WP_Mock::onFilter( 'ai_site_connector_is_bearer_ai_request' )->with( false, self::USER )->reply( true );
+		WP_Mock::onFilter( 'ai_site_connector_is_bearer_ai_request' )->with( false, self::USER, true )->reply( true );
 		$this->assertTrue( \AI_Site_Connector_Permissions::is_bearer_ai_request() );
 	}
 

@@ -282,6 +282,7 @@ class SecurityR33SecTest extends TestCase {
 	}
 
 	public function test_wp_list_revisions_names_no_non_author_without_list_users(): void {
+		$this->ai_client();
 		$rows  = \AI_Site_Connector_MCP_Read_Tools::revision_rows( self::revisions(), 4, false );
 		$names = array_column( $rows, 'author_name', 'author' );
 		$this->assertSame( 'aiop', $names[ self::USER ], 'own name' );
@@ -291,6 +292,7 @@ class SecurityR33SecTest extends TestCase {
 	}
 
 	public function test_wp_list_revisions_with_list_users_hides_only_login_names(): void {
+		$this->ai_client();
 		$this->list_users = true;
 		$names            = array_column( \AI_Site_Connector_MCP_Read_Tools::revision_rows( self::revisions(), 4, false ), 'author_name', 'author' );
 		$this->assertSame( '', $names[ self::ADMIN ] );
@@ -299,6 +301,7 @@ class SecurityR33SecTest extends TestCase {
 	}
 
 	public function test_wp_list_users_hides_non_author_slugs_and_login_names(): void {
+		$this->ai_client();
 		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
 		$this->list_users        = true;
 		$users                   = self::users();

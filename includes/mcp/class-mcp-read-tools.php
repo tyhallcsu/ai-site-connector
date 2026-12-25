@@ -625,6 +625,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'content' => 'post_content',
 			'excerpt' => 'post_excerpt',
 		);
+		$is_ai  = AI_Site_Connector_Permissions::is_ai_request();
 		foreach ( array_slice( $revisions, 0, $limit ) as $i => $rev ) {
 			$older   = isset( $revisions[ $i + 1 ] ) ? $revisions[ $i + 1 ] : null;
 			$changed = null;
@@ -645,7 +646,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 				// R33SEC-01: an AI client sees no name of another user who is
 				// not a public author (only one that is not the login name,
 				// with list_users), as wp_list_users and core's users route.
-				'author_name' => $user && ! AI_Site_Connector_Permissions::hides_user_name_from_ai( $user ) ? (string) $user->display_name : '',
+				// R34QA-01: AI clients only; WP-CLI and other callers see it.
+				'author_name' => $user && ! ( $is_ai && AI_Site_Connector_Permissions::hides_user_name_from_ai( $user ) ) ? (string) $user->display_name : '',
 				'autosave'    => false !== strpos( (string) $rev->post_name, 'autosave' ),
 				'changed'     => $changed,
 			);
@@ -1056,6 +1058,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 	private static function list_users( array $args ) {
 		self::require_scope( '/wp/v2/users' );
 		$full     = current_user_can( 'list_users' );
+		$is_ai    = AI_Site_Connector_Permissions::is_ai_request();
 		$paging   = AI_Site_Connector_Paging::normalize( $args, 20, 100, 'per_page' );
 		$per_page = $paging['limit'];
 		$query    = array(
@@ -1080,12 +1083,13 @@ class AI_Site_Connector_MCP_Read_Tools {
 		}
 		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
 			$query['search']         = '*' . trim( (string) $args['search'] ) . '*';
-			// R30SEC-01: this tool always serves an AI client, which never
-			// sees login names or emails, so even with list_users its search
-			// (and so its total) stays off user_login and user_email, the
-			// same columns rest_user_query allows on core's users route.
-			// R33SEC-02: with list_users, off user_nicename too.
-			$query['search_columns'] = AI_Site_Connector_Permissions::ai_user_search_columns();
+			// R30SEC-01: this tool never returns login names or emails, so
+			// even with list_users its search (and so its total) stays off
+			// user_login and user_email, the same columns rest_user_query
+			// allows on core's users route.
+			// R33SEC-02: with list_users, off user_nicename too, for an AI
+			// client only (R34QA-01): WP-CLI and other callers see slugs.
+			$query['search_columns'] = $is_ai ? AI_Site_Connector_Permissions::ai_user_search_columns() : AI_Site_Connector_Permissions::AI_USER_SEARCH_COLUMNS;
 		}
 		$user_query = new WP_User_Query( $query );
 		$users      = (array) $user_query->get_results();
@@ -1100,12 +1104,13 @@ class AI_Site_Connector_MCP_Read_Tools {
 		foreach ( $users as $user ) {
 			$posts = isset( $counts[ $user->ID ] ) ? (int) $counts[ $user->ID ] : 0;
 			// R33SEC-02: a user who is not a public author (listed only with
-			// list_users) shows no slug or author URL (both carry the login
-			// name by default), and no name that is the login name.
-			$no_slug = AI_Site_Connector_Permissions::hides_user_slug_from_ai( $user, $posts > 0 );
+			// list_users) shows an AI client no slug or author URL (both
+			// carry the login name by default), and no name that is the
+			// login name. Other callers (WP-CLI) see them (R34QA-01).
+			$no_slug = $is_ai && AI_Site_Connector_Permissions::hides_user_slug_from_ai( $user, $posts > 0 );
 			$row     = array(
 				'id'         => (int) $user->ID,
-				'name'       => AI_Site_Connector_Permissions::hides_user_name_from_ai( $user, $posts > 0 ) ? '' : (string) $user->display_name,
+				'name'       => $is_ai && AI_Site_Connector_Permissions::hides_user_name_from_ai( $user, $posts > 0 ) ? '' : (string) $user->display_name,
 				'slug'       => $no_slug ? '' : (string) $user->user_nicename,
 				'url'        => $no_slug ? '' : (string) get_author_posts_url( (int) $user->ID, (string) $user->user_nicename ),
 				'post_count' => $posts,

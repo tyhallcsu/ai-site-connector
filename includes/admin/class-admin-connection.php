@@ -107,13 +107,22 @@ class AI_Site_Connector_Admin_Connection {
 		// Any user of this site the admin may manage, not only the first 200
 		// logins (R17UX-01); authorize_target() below still applies.
 		$user = AI_Site_Connector_User_Manager::is_pickable( $user_id ) ? get_userdata( $user_id ) : false;
-		if ( $user && is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $user_id ) ) ) {
-			$user = false;
-		}
 		// R24UX-02: come back with the search that listed the user, and the
 		// tested user preselected, so a failed check can be run again.
 		$search = isset( $_POST[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ? sanitize_text_field( wp_unslash( $_POST[ AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM ] ) ) : '';
 		$back   = '' !== $search ? array( AI_Site_Connector_Admin_App_Passwords::USER_SEARCH_PARAM => $search ) : array();
+		// R26UX-02: say the admin may not manage this user, not that none was chosen.
+		if ( $user && is_wp_error( AI_Site_Connector_Application_Passwords::authorize_target( $user_id ) ) ) {
+			AI_Site_Connector_Admin_Page::flash_public(
+				sprintf(
+					/* translators: %s: user login. */
+					__( 'You may not run the live sign-in check as %s: you are not allowed to manage that user\'s Application Passwords. Choose another user.', 'ai-site-connector' ),
+					$user->user_login
+				),
+				'error'
+			);
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'connection', $back );
+		}
 		if ( ! $user ) {
 			AI_Site_Connector_Admin_Page::flash_public( __( 'Choose a user for the live sign-in check.', 'ai-site-connector' ), 'error' );
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'connection', $back );
@@ -361,7 +370,8 @@ class AI_Site_Connector_Admin_Connection {
 			// R24UX-02: the user of the last check, set by handle_live_signin_check().
 			$live_pick = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
 			// phpcs:enable WordPress.Security.NonceVerification.Recommended
-			$live_users = AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( $live_pick, get_current_user_id() ) ), $live_search );
+			// R26UX-02: only users the check would accept (authorize_target()).
+			$live_users = AI_Site_Connector_Admin_App_Passwords::manageable_users( AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( $live_pick, get_current_user_id() ) ), $live_search ) );
 			if ( ! $live_pick ) {
 				$live_pick = self::search_hit_id( $live_search );
 			}

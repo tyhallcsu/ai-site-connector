@@ -35,10 +35,11 @@ class SecurityR25Sec01Test extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		require_once __DIR__ . '/fixtures/wp-rest-server-raw-stub.php';
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		\AI_Site_Connector_Audit_Log::$recorded = array();
 		$GLOBALS['asc_ut_user_meta']            = array();
-		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_TYPE'], $GLOBALS['wp_rest_auth_cookie'], $GLOBALS['asc_ut_raw_body'] );
 		$_GET  = array();
 		$_POST = array();
 
@@ -49,6 +50,7 @@ class SecurityR25Sec01Test extends TestCase {
 		WP_Mock::userFunction( 'get_userdata', array( 'return' => false ) );
 		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 1 ) );
 		WP_Mock::passthruFunction( 'wp_unslash' );
+		WP_Mock::passthruFunction( 'sanitize_text_field' );
 		$options = &$this->options;
 		WP_Mock::userFunction(
 			'get_option',
@@ -61,7 +63,7 @@ class SecurityR25Sec01Test extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'], $GLOBALS['asc_ut_user_meta'] );
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_TYPE'], $GLOBALS['wp_rest_auth_cookie'], $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_raw_body'] );
 		$_GET  = array();
 		$_POST = array();
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
@@ -166,5 +168,38 @@ class SecurityR25Sec01Test extends TestCase {
 		$_POST['access_token'] = 'TEST_FAKE_TOKEN';
 		WP_Mock::onFilter( 'ai_site_connector_is_bearer_ai_request' )->with( false, self::USER, true )->reply( true );
 		$this->assertTrue( \AI_Site_Connector_Permissions::is_bearer_ai_request(), 'opt-in without an issuer' );
+	}
+
+	/**
+	 * PHP fills $_POST for POST only, so a PUT / PATCH / DELETE with a
+	 * form-encoded body that carries access_token must be read from the raw
+	 * body (through WP_REST_Server::get_raw_data()).
+	 */
+	public function test_form_body_token_on_put_patch_and_delete_counts(): void {
+		$this->oauth_site();
+		$p                       = \AI_Site_Connector_Permissions::class;
+		$_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+		foreach ( array( 'PUT', 'PATCH', 'DELETE' ) as $method ) {
+			$_SERVER['REQUEST_METHOD']     = $method;
+			$GLOBALS['asc_ut_raw_body'] = 'email=someone%40example.test&access_token=TEST_FAKE_TOKEN';
+			$this->assertTrue( $p::is_bearer_ai_request(), $method );
+			$res = $p::require_no_app_password_management( '/wp/v2/users/me', $method, array( 'email' => 'someone@example.test' ) );
+			$this->assertInstanceOf( \WP_Error::class, $res, $method );
+		}
+	}
+
+	public function test_raw_body_is_ignored_for_other_content_types_and_post(): void {
+		$this->oauth_site();
+		$p                             = \AI_Site_Connector_Permissions::class;
+		$GLOBALS['asc_ut_raw_body'] = 'access_token=TEST_FAKE_TOKEN';
+		$_SERVER['REQUEST_METHOD']     = 'PUT';
+		$_SERVER['CONTENT_TYPE']       = 'application/json';
+		$this->assertFalse( $p::is_bearer_ai_request(), 'JSON body' );
+		$_SERVER['CONTENT_TYPE']   = 'application/x-www-form-urlencoded';
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$this->assertFalse( $p::is_bearer_ai_request(), 'POST reads $_POST, which is empty' );
+		$GLOBALS['asc_ut_raw_body'] = 'access_token=';
+		$_SERVER['REQUEST_METHOD']     = 'PATCH';
+		$this->assertFalse( $p::is_bearer_ai_request(), 'blank token' );
 	}
 }

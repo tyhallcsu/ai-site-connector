@@ -645,9 +645,9 @@ class AI_Site_Connector_Permissions {
 	 * Does the current HTTP request carry an OAuth Bearer access token in
 	 * any form RFC 6750 defines? Checks the Authorization: Bearer header
 	 * (HTTP_AUTHORIZATION, REDIRECT_HTTP_AUTHORIZATION after a rewrite, and
-	 * getallheaders()), then a non-empty access_token form-body or query
-	 * parameter (RFC 6750 2.2 and 2.3), which some OAuth server plugins
-	 * accept too.
+	 * getallheaders()), then a non-empty access_token form-body (on any
+	 * method, see form_body_params()) or query parameter (RFC 6750 2.2 and
+	 * 2.3), which some OAuth server plugins accept too.
 	 *
 	 * @return bool
 	 */
@@ -671,13 +671,38 @@ class AI_Site_Connector_Permissions {
 			}
 		}
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- Presence check only, never stored or output.
-		foreach ( array( $_POST, $_GET ) as $params ) {
+		foreach ( array( $_POST, $_GET, self::form_body_params() ) as $params ) {
 			if ( isset( $params['access_token'] ) && is_string( $params['access_token'] ) && '' !== trim( $params['access_token'] ) ) {
 				return true;
 			}
 		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing
 		return false;
+	}
+
+	/**
+	 * Form-encoded body params of a non-POST request (PUT, PATCH, DELETE).
+	 * PHP fills $_POST for POST only, but WordPress REST and RFC 6750 2.2
+	 * accept an application/x-www-form-urlencoded body on any method. The
+	 * raw body is read through WP_REST_Server::get_raw_data(), which caches
+	 * it, so it stays readable for core afterwards.
+	 *
+	 * @return array<string|int, mixed>
+	 */
+	private static function form_body_params() {
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
+		$type   = isset( $_SERVER['CONTENT_TYPE'] ) && is_string( $_SERVER['CONTENT_TYPE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['CONTENT_TYPE'] ) ) : '';
+		if ( in_array( $method, array( '', 'GET', 'HEAD', 'OPTIONS', 'POST' ), true ) || 1 !== preg_match( '#^\s*application/x-www-form-urlencoded\b#i', $type ) ) {
+			return array();
+		}
+		$raw = class_exists( 'WP_REST_Server' ) ? WP_REST_Server::get_raw_data() : file_get_contents( 'php://input' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads the request body, not a file.
+		$raw = is_string( $raw ) ? $raw : '';
+		if ( false === stripos( $raw, 'access_token' ) ) {
+			return array();
+		}
+		$params = array();
+		parse_str( $raw, $params );
+		return $params;
 	}
 
 	/**

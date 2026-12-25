@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 33 done (5 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-25 11:23 MST",
-  "state": "Round 33 done: audit of main 3432948 by 4 read-only lanes (asc33-audit-sec/api/ux/qa) found 5 findings (0 P1, 1 P2, 4 P3), all fixed. Merged one at a time, main CI green: #491 asc33-sec1 cd2f948 (R33SEC-01, R33SEC-02), #488 asc33-api1 788d1a4 (R33API-01), #489 asc33-ux1 f1e73a9 (R33UX-01), #490 asc33-ux2 d2134af (R33UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 34 done (5 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-25 12:55 MST",
+  "state": "Round 34 done: audit of main 6e06f77 by 4 read-only lanes (asc34-audit-sec/api/ux/qa) found 5 findings (0 P1, 1 P2, 4 P3), all fixed. Merged one at a time, main CI green: #496 asc34-sec1 97b52fd (R34SEC-01, R34QA-01, R34QA-02), #495 asc34-ux1 e6b4786 (R34UX-01), #494 asc34-ux2 0889d51 (R34UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1486,6 +1486,27 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #490 merged (d2134af)"
+    },
+    {
+      "id": "asc34-sec1",
+      "what": "Round 34: R34SEC-01, R34QA-01, R34QA-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #496 merged (97b52fd)"
+    },
+    {
+      "id": "asc34-ux1",
+      "what": "Round 34: R34UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #495 merged (e6b4786)"
+    },
+    {
+      "id": "asc34-ux2",
+      "what": "Round 34: R34UX-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #494 merged (0889d51)"
     }
   ],
   "questions": [
@@ -10262,7 +10283,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 33,
+  "round": 34,
   "roadmap": [
     {
       "id": "A1",
@@ -15100,6 +15121,75 @@
       "star_round": 33,
       "pr": 490,
       "sha": "d2134af"
+    },
+    {
+      "id": "R34-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 6e06f77: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 34
+    },
+    {
+      "id": "R34SEC-01",
+      "area": "Security",
+      "lane": "asc34-sec1",
+      "title": "AI client on an Administrator can deactivate the connector via core /wp/v2/plugins",
+      "status": "merged",
+      "star": true,
+      "round": 34,
+      "star_round": 34,
+      "pr": 496,
+      "sha": "97b52fd"
+    },
+    {
+      "id": "R34UX-01",
+      "area": "Admin UI",
+      "lane": "asc34-ux1",
+      "title": "Setup Wizard Role dropdown and role errors show untranslated English role names",
+      "status": "merged",
+      "star": true,
+      "round": 34,
+      "star_round": 34,
+      "pr": 495,
+      "sha": "e6b4786"
+    },
+    {
+      "id": "R34UX-02",
+      "area": "Admin UI",
+      "lane": "asc34-ux2",
+      "title": "Site Health snapshot summary has no plural forms (\"1 are stuck\", \"1 of 1 ... slots are\")",
+      "status": "merged",
+      "star": true,
+      "round": 34,
+      "star_round": 34,
+      "pr": 494,
+      "sha": "0889d51"
+    },
+    {
+      "id": "R34QA-01",
+      "area": "QA / Compat",
+      "lane": "asc34-sec1",
+      "title": "wp_list_users/wp_list_revisions hide names from non-AI callers (WP-CLI) with no is_ai_request check",
+      "status": "merged",
+      "star": true,
+      "round": 34,
+      "star_round": 34,
+      "pr": 496,
+      "sha": "97b52fd"
+    },
+    {
+      "id": "R34QA-02",
+      "area": "QA / Compat",
+      "lane": "asc34-sec1",
+      "title": "R33SEC user hiding runs a count_user_posts query per user, twice per row (N+1)",
+      "status": "merged",
+      "star": true,
+      "round": 34,
+      "star_round": 34,
+      "pr": 496,
+      "sha": "97b52fd"
     }
   ],
   "version": "0.37.0"

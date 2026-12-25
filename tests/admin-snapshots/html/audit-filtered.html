@@ -71,17 +71,8 @@
 				<button type="submit" class="button">Filter</button>
 				<a class="button" href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit">Clear</a>
 			</form>
-			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-export-csv-form">
-				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit&#038;filter_action=ai_user_created&#038;filter_status=success&#038;filter_since={DATE}&#038;filter_until={DATE}&#038;filter_search=Snapshot&#038;paged=1" />				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
-				<input type="hidden" name="filter_action" value="ai_user_created" />
-				<input type="hidden" name="filter_tool" value="" />
-				<input type="hidden" name="filter_status" value="success" />
-				<input type="hidden" name="filter_since" value="{DATE}" />
-				<input type="hidden" name="filter_until" value="{DATE}" />
-				<input type="hidden" name="filter_search" value="Snapshot" />
-				<button type="submit" class="button">Download all 0 filtered rows as CSV</button>
-			</form>
-		</div>
+							<p class="description asc-export-csv-empty">Nothing to export for this filter.</p>
+					</div>
 		<div class="asc-card">
 			<h2>Recent audit events</h2>
 			<table class="widefat striped">

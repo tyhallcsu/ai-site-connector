@@ -333,5 +333,27 @@ namespace AISiteConnector\Tests {
 			}
 			$this->assertSame( 3, $out->items[0]['post_count'] ?? null );
 		}
+
+		/**
+		 * R37API-01: display_name alone is not unique, so offset pages could
+		 * overlap or skip users that share one; ID must break the tie.
+		 */
+		public function test_user_list_order_has_an_id_tiebreak(): void {
+			\WP_User_Query::$results = array();
+			\WP_User_Query::$last    = null;
+			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+			WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+			WP_Mock::userFunction( 'get_post_types' )->andReturn( array( 'post' => 'post' ) );
+			WP_Mock::userFunction( 'count_many_users_posts' )->andReturn( array() );
+			self::call( 'list_users', array( 'limit' => 2, 'offset' => 2 ) );
+			$this->assertSame(
+				array(
+					'display_name' => 'ASC',
+					'ID'           => 'ASC',
+				),
+				\WP_User_Query::$last['orderby'] ?? null
+			);
+			$this->assertSame( 2, \WP_User_Query::$last['offset'] ?? null );
+		}
 	}
 }

@@ -117,6 +117,54 @@ asc_it(
 );
 
 asc_it(
+	'paging contract: wp_list_posts offset mode steps past rows core hides from the caller (R25API-01)',
+	function () {
+		$admin_id    = get_current_user_id();
+		$contributor = asc_it_user( 'contributor' );
+		$token       = 'ascitr25api01' . strtolower( wp_generate_password( 8, false ) );
+		$ids         = array();
+		try {
+			// Ordered by id: own, other, other, own. Core reads two rows per
+			// page and drops the other author's drafts for a contributor.
+			$ids['own_a']   = asc_it_post( array( 'post_title' => $token . ' own a', 'post_status' => 'draft', 'post_author' => $contributor ) );
+			$ids['other_b'] = asc_it_post( array( 'post_title' => $token . ' other b', 'post_status' => 'draft', 'post_author' => $admin_id ) );
+			$ids['other_c'] = asc_it_post( array( 'post_title' => $token . ' other c', 'post_status' => 'draft', 'post_author' => $admin_id ) );
+			$ids['own_d']   = asc_it_post( array( 'post_title' => $token . ' own d', 'post_status' => 'draft', 'post_author' => $contributor ) );
+
+			$list = static function ( $offset ) use ( $contributor, $token ) {
+				return asc_it_as_user(
+					$contributor,
+					static function () use ( $offset, $token ) {
+						return asc_it_paging_mcp( 'wp_list_posts', array( 'status' => 'draft', 'search' => $token, 'limit' => 2, 'offset' => $offset, 'orderby' => 'id', 'order' => 'asc' ) );
+					}
+				);
+			};
+
+			$first = $list( 0 );
+			asc_assert( ! $first['is_error'], 'contributor wp_list_posts failed: ' . wp_json_encode( $first['items'] ) );
+			asc_assert_same( array( $ids['own_a'] ), array_map( 'intval', wp_list_pluck( $first['items'], 'id' ) ), 'first page: own draft only' );
+			asc_assert_same( 4, $first['pagination']['total'], 'X-WP-Total counts every row' );
+			asc_assert_same( 2, $first['pagination']['next_offset'], 'next_offset steps by rows read, not items returned' );
+			asc_assert_same( true, $first['pagination']['has_more'], 'first page has_more' );
+
+			$hidden = $list( 1 );
+			asc_assert_same( array(), $hidden['items'], 'rows 1-2 are both hidden' );
+			asc_assert_same( 3, $hidden['pagination']['next_offset'], 'an empty page must not loop on the same offset' );
+
+			$last = $list( 2 );
+			asc_assert_same( array( $ids['own_d'] ), array_map( 'intval', wp_list_pluck( $last['items'], 'id' ) ), 'second page: own draft only' );
+			asc_assert_same( false, $last['pagination']['has_more'], 'has_more turns false after the last row' );
+			asc_assert_same( null, $last['pagination']['next_offset'], 'no next_offset after the last row' );
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+			asc_it_delete_user( $contributor );
+		}
+	}
+);
+
+asc_it(
 	'core proxy schemas: per_page above 100 and unknown statuses are refused, not clamped or passed to core (R5API-15)',
 	function () {
 		$list   = null;

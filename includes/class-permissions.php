@@ -123,6 +123,13 @@ class AI_Site_Connector_Permissions {
 		// for an AI client either (R31QA-01).
 		add_action( 'xmlrpc_call', array( __CLASS__, 'watch_xmlrpc_get_authors' ), PHP_INT_MAX, 1 );
 		add_action( 'pre_user_query', array( __CLASS__, 'hide_xmlrpc_author_logins' ), PHP_INT_MAX, 1 );
+		// Core's wp.getPage / wp.getPages and metaWeblog.getPost /
+		// metaWeblog.getRecentPosts return the post author's display name
+		// (core's default is the login name): blank it for an AI client
+		// where the users routes would hide it (R33SEC-01 review).
+		add_filter( 'xmlrpc_prepare_page', array( __CLASS__, 'strip_xmlrpc_page_author_name' ), PHP_INT_MAX, 2 );
+		add_action( 'xmlrpc_call', array( __CLASS__, 'mask_xmlrpc_author_names' ), PHP_INT_MAX, 2 );
+		add_action( 'shutdown', array( __CLASS__, 'unmask_xmlrpc_author_names' ), 0, 0 );
 		// Core's block renderer draws any user's avatar (core/avatar with a
 		// userId, core/post-author for a post's author) for any edit_posts
 		// caller, so refuse those blocks for another user's data to an AI
@@ -1331,6 +1338,104 @@ class AI_Site_Connector_Permissions {
 				$query->query_orderby
 			);
 		}
+	}
+
+	/**
+	 * xmlrpc_prepare_page filter (R33SEC-01 review): wp.getPage and
+	 * wp.getPages return the page author's display name as wp_author and
+	 * wp_author_display_name. Blank both for an AI client where
+	 * hides_user_name_from_ai() hides the name.
+	 *
+	 * @param mixed $page_data Prepared page array (filter input, so unchecked).
+	 * @param mixed $page      WP_Post.
+	 * @return mixed The array, without the author's name where hidden.
+	 */
+	public static function strip_xmlrpc_page_author_name( $page_data, $page = null ) {
+		if ( ! is_array( $page_data ) || ! ( isset( $page_data['wp_author'] ) || isset( $page_data['wp_author_display_name'] ) ) ) {
+			return $page_data;
+		}
+		$author_id = $page instanceof WP_Post ? (int) $page->post_author : ( isset( $page_data['wp_author_id'] ) && is_numeric( $page_data['wp_author_id'] ) ? (int) $page_data['wp_author_id'] : 0 );
+		$author    = $author_id > 0 ? get_userdata( $author_id ) : false;
+		if ( ! ( $author instanceof WP_User ) || ! self::is_ai_request() || ! self::hides_user_name_from_ai( $author ) ) {
+			return $page_data;
+		}
+		foreach ( array( 'wp_author', 'wp_author_display_name' ) as $field ) {
+			if ( isset( $page_data[ $field ] ) ) {
+				$page_data[ $field ] = '';
+			}
+		}
+		return $page_data;
+	}
+
+	/**
+	 * Users whose cached row mask_xmlrpc_author_names() replaced, by ID.
+	 *
+	 * @var array<int,true>
+	 */
+	private static $masked_xmlrpc_authors = array();
+
+	/**
+	 * xmlrpc_call action (R33SEC-01 review): core's metaWeblog.getPost and
+	 * metaWeblog.getRecentPosts read each post author's display name
+	 * (wp_author_display_name) straight from get_userdata(), with no filter
+	 * on the result. For an AI client, before the method body runs, put a
+	 * copy of each such author's user row with an empty display name in
+	 * the object cache, for every author hides_user_name_from_ai() hides;
+	 * get_userdata() reads it from there. The copy never leaves this
+	 * request: with a persistent object cache the users group turns
+	 * request-local first. It is dropped at the next XML-RPC method (inside
+	 * system.multicall) and at shutdown.
+	 *
+	 * @param mixed $method XML-RPC method name.
+	 * @param mixed $args   Method arguments (escaped by core).
+	 * @return void
+	 */
+	public static function mask_xmlrpc_author_names( $method, $args = null ) {
+		self::unmask_xmlrpc_author_names();
+		if ( ! in_array( $method, array( 'metaWeblog.getPost', 'metaWeblog.getRecentPosts' ), true ) || ! is_array( $args ) || ! self::is_ai_request() ) {
+			return;
+		}
+		$author_ids = array();
+		if ( 'metaWeblog.getPost' === $method ) {
+			$post = isset( $args[0] ) && is_scalar( $args[0] ) ? get_post( (int) $args[0] ) : null;
+			if ( $post instanceof WP_Post ) {
+				$author_ids[] = (int) $post->post_author;
+			}
+		} else {
+			// The query core's mw_getRecentPosts() runs next.
+			$query = isset( $args[3] ) && is_scalar( $args[3] ) ? array( 'numberposts' => absint( $args[3] ) ) : array();
+			foreach ( (array) wp_get_recent_posts( $query ) as $entry ) {
+				if ( isset( $entry['post_author'] ) ) {
+					$author_ids[] = (int) $entry['post_author'];
+				}
+			}
+		}
+		foreach ( array_unique( $author_ids ) as $author_id ) {
+			$author = $author_id > 0 ? get_userdata( $author_id ) : false;
+			if ( ! ( $author instanceof WP_User ) || ! self::hides_user_name_from_ai( $author ) ) {
+				continue;
+			}
+			if ( array() === self::$masked_xmlrpc_authors && wp_using_ext_object_cache() ) {
+				wp_cache_add_non_persistent_groups( array( 'users' ) );
+			}
+			$row               = clone $author->data;
+			$row->display_name = '';
+			wp_cache_set( $author_id, $row, 'users' );
+			self::$masked_xmlrpc_authors[ $author_id ] = true;
+		}
+	}
+
+	/**
+	 * Drop the user rows mask_xmlrpc_author_names() put in the object cache
+	 * (R33SEC-01 review), so the next read loads the real row.
+	 *
+	 * @return void
+	 */
+	public static function unmask_xmlrpc_author_names() {
+		foreach ( array_keys( self::$masked_xmlrpc_authors ) as $author_id ) {
+			wp_cache_delete( $author_id, 'users' );
+		}
+		self::$masked_xmlrpc_authors = array();
 	}
 
 	/**

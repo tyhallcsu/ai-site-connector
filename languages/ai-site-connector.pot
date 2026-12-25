@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T04:53:28+00:00\n"
+"POT-Creation-Date: 2026-12-25T06:00:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -232,6 +232,11 @@ msgstr ""
 msgid "Rotate"
 msgstr ""
 
+#. translators: 1: new UUID, 2: ID of the current site.
+#, php-format
+msgid "Application Password rotated. New UUID: %1$s. The new password works on this site only (blog ID %2$d), because you manage this user only on this site; AI tools that used the old one on other sites of the network lose access there. Copy the new password now — it will not be shown again."
+msgstr ""
+
 #. translators: %s: new UUID.
 #, php-format
 msgid "Application Password rotated. New UUID: %s. Copy the new password now — it will not be shown again."
@@ -313,9 +318,6 @@ msgid "Requests from non-matching IPs are rejected at REST auth. Leave blank to 
 msgstr ""
 
 msgid "Sites (optional)"
-msgstr ""
-
-msgid "Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site."
 msgstr ""
 
 msgid "REST scopes (optional)"
@@ -416,6 +418,14 @@ msgstr ""
 msgid "No Application Passwords found for any visible user yet."
 msgstr ""
 
+msgid "Application Passwords work on every site of the network the user can reach. List blog IDs (comma-separated) to limit this password to those sites; requests to any other site are refused. Leave blank for every site."
+msgstr ""
+
+#. translators: %d: ID of the current site.
+#, php-format
+msgid "Passwords you create for other users are limited to this site (blog ID %1$d), because you manage them only on this site: leave this blank or enter %1$d. Passwords for your own account can list blog IDs (comma-separated) to limit them to those sites, or leave this blank for every site you can reach."
+msgstr ""
+
 #. translators: 1: Application Password name, 2: user login.
 #, php-format
 msgid "Rotate %1$s (%2$s)"
@@ -424,6 +434,11 @@ msgstr ""
 #. translators: 1: Application Password name, 2: user login.
 #, php-format
 msgid "Revoke %1$s (%2$s)"
+msgstr ""
+
+#. translators: 1: Application Password name, 2: user login, 3: ID of the current site.
+#, php-format
+msgid "Rotate the Application Password \"%1$s\" for %2$s? A new one will be minted with the same scopes/IP/expiry, but it will work on this site only (blog ID %3$d), because you manage this user only on this site; AI tools that use it on other sites of the network will lose access there. AI tools must use the new password going forward."
 msgstr ""
 
 #. translators: 1: Application Password name, 2: user login.

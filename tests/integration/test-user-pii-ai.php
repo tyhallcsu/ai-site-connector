@@ -8,7 +8,9 @@
  * user_email) or a login name matches nothing and counts nothing. Cookie
  * sessions and plain Application Passwords still see what core allows.
  * wp.getUsers never sorts by login name or email for an AI credential
- * either (R31QA-01).
+ * either (R31QA-01). Core's block renderer never draws another user's
+ * avatar or author block for an AI credential without list_users, and
+ * never a Gravatar email hash for one with it (R32SEC-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -349,6 +351,177 @@ asc_it(
 			}
 			asc_it_delete_user( $first );
 			asc_it_delete_user( $last );
+			asc_it_delete_user( $admin );
+		}
+	}
+);
+
+asc_it(
+	'core block renderer: AI credentials get no other user\'s avatar, login or Gravatar hash (R32SEC-01)',
+	function () {
+		if ( ! WP_Block_Type_Registry::get_instance()->is_registered( 'core/avatar' ) ) {
+			// core/avatar arrived in WordPress 6.0: nothing to render before it.
+			return;
+		}
+		$avatars                        = static function () {
+			return '1';
+		};
+		$admin                          = asc_it_user( 'administrator' );
+		$operator                       = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		list( $target, $login, $email ) = asc_it_pii_target_user();
+		// Display name left at the login name, as core does by default.
+		wp_update_user(
+			array(
+				'ID'           => $target,
+				'display_name' => $login,
+			)
+		);
+		$post = wp_insert_post(
+			array(
+				'post_title'  => 'ASC IT R32SEC post',
+				'post_status' => 'draft',
+				'post_author' => $target,
+			)
+		);
+		add_filter( 'pre_option_show_avatars', $avatars );
+		$hashes = array( md5( $email ), hash( 'sha256', $email ) );
+		$leaks  = static function ( $res ) use ( $hashes, $login ) {
+			$json = wp_json_encode( $res->get_data() );
+			foreach ( $hashes as $hash ) {
+				if ( false !== strpos( $json, $hash ) ) {
+					return 'hash';
+				}
+			}
+			return false !== strpos( $json, $login ) ? 'login' : '';
+		};
+		try {
+			asc_assert( is_int( $post ) && $post > 0, 'could not create post' );
+			$minted = array();
+			foreach ( array( $admin, $operator ) as $uid ) {
+				$pw = WP_Application_Passwords::create_new_application_password(
+					$uid,
+					array(
+						'name'   => 'asc-it-block-renderer',
+						'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+					)
+				);
+				asc_assert( is_array( $pw ) && isset( $pw[1]['uuid'] ), 'could not mint an Application Password' );
+				$minted[ $uid ] = $pw[1]['uuid'];
+			}
+			$avatar = array(
+				'context'    => 'edit',
+				'attributes' => array( 'userId' => $target ),
+			);
+			$author = array(
+				'context'    => 'edit',
+				'post_id'    => $post,
+				'attributes' => array( 'showAvatar' => true ),
+			);
+
+			// Baseline: the administrator's cookie session gets core's markup, hash included.
+			$cookie = asc_it_users_get( $admin, null, '/wp/v2/block-renderer/core/avatar', $avatar );
+			asc_assert_same( 200, $cookie->get_status(), 'cookie avatar: ' . wp_json_encode( $cookie->get_data() ) );
+			asc_assert_same( 'hash', $leaks( $cookie ), 'cookie session sees core\'s Gravatar URL' );
+
+			// 1. The AI Site Operator (edit_posts, no list_users) is refused another user's avatar and author.
+			$res = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/block-renderer/core/avatar', $avatar );
+			asc_assert_same( 403, $res->get_status(), 'operator avatar: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert_same( 'ai_site_connector_user_pii_block', $res->get_data()['code'], 'operator avatar refusal code' );
+			asc_assert_same( '', $leaks( $res ), 'operator avatar refusal leaks nothing' );
+			$res = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/block-renderer/core/post-author', $author );
+			asc_assert_same( 403, $res->get_status(), 'operator post-author: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert_same( '', $leaks( $res ), 'operator post-author refusal leaks nothing' );
+
+			// 1a. A name parameter outranks the route's block name (Codex review).
+			$res = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/block-renderer/core/paragraph', $avatar + array( 'name' => 'core/avatar' ) );
+			asc_assert_same( 403, $res->get_status(), 'operator name override: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert_same( '', $leaks( $res ), 'operator name override leaks nothing' );
+
+			// 1c. The same blocks nested in core/post-content of the operator's
+			// own draft render empty (R32SEC-01 review), and so does that
+			// draft's content.rendered on the posts route.
+			$draft = wp_insert_post(
+				array(
+					'post_title'   => 'ASC IT R32SEC nested',
+					'post_status'  => 'draft',
+					'post_author'  => $operator,
+					'post_content' => '<!-- wp:avatar {"userId":' . $target . '} /--><!-- wp:group --><div class="wp-block-group"><!-- wp:avatar {"userId":' . $target . '} /--></div><!-- /wp:group -->',
+				)
+			);
+			asc_assert( is_int( $draft ) && $draft > 0, 'could not create nested draft' );
+			try {
+				$res = asc_it_users_get(
+					$operator,
+					$minted[ $operator ],
+					'/wp/v2/block-renderer/core/post-content',
+					array(
+						'context' => 'edit',
+						'post_id' => $draft,
+					)
+				);
+				asc_assert_same( 200, $res->get_status(), 'operator post-content: ' . wp_json_encode( $res->get_data() ) );
+				asc_assert_same( '', $leaks( $res ), 'operator post-content leaks nothing: ' . wp_json_encode( $res->get_data() ) );
+				$res = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/posts/' . $draft, array( 'context' => 'edit' ) );
+				asc_assert_same( 200, $res->get_status(), 'operator own draft: ' . wp_json_encode( $res->get_data() ) );
+				asc_assert_same( '', $leaks( $res ), 'operator own draft content.rendered leaks nothing' );
+				$res = asc_it_users_get( $admin, null, '/wp/v2/block-renderer/core/post-content', array( 'context' => 'edit', 'post_id' => $draft ) );
+				asc_assert_same( 'hash', $leaks( $res ), 'cookie session renders the nested avatar as core does' );
+			} finally {
+				wp_delete_post( $draft, true );
+			}
+
+			// 1b. Its own avatar still renders, hash-free for nobody else's.
+			$own = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/block-renderer/core/avatar', array( 'context' => 'edit', 'attributes' => array( 'userId' => $operator ) ) );
+			asc_assert_same( 200, $own->get_status(), 'operator own avatar: ' . wp_json_encode( $own->get_data() ) );
+
+			// 2. An Administrator's AI credential (list_users) renders the block, but with no hash.
+			$res = asc_it_users_get( $admin, $minted[ $admin ], '/wp/v2/block-renderer/core/avatar', $avatar );
+			asc_assert_same( 200, $res->get_status(), 'admin AI avatar: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert( false !== strpos( wp_json_encode( $res->get_data() ), 'gravatar.com\\/avatar\\/?s=' ), 'admin AI avatar is the hash-free default: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert( 'hash' !== $leaks( $res ), 'admin AI avatar carries no email hash' );
+
+			// 3. get_avatar_url() itself, during an AI request.
+			AI_Site_Connector_App_Password_Resolver::capture_uuid(
+				get_userdata( $operator ),
+				array(
+					'uuid'   => $minted[ $operator ],
+					'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+				)
+			);
+			$urls = asc_it_as_user(
+				$operator,
+				static function () use ( $target, $email, $operator ) {
+					return array( get_avatar_url( $target ), get_avatar_url( $email ), get_avatar_url( $operator ) );
+				}
+			);
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			foreach ( array( $urls[0], $urls[1] ) as $url ) {
+				foreach ( $hashes as $hash ) {
+					asc_assert( false === strpos( $url, $hash ), 'get_avatar_url leaks the hash: ' . $url );
+				}
+			}
+			$own_email = strtolower( trim( get_userdata( $operator )->user_email ) ); // Gravatar hashes the lower-cased address.
+			asc_assert( false !== strpos( $urls[2], md5( $own_email ) ) || false !== strpos( $urls[2], hash( 'sha256', $own_email ) ), 'own avatar keeps its Gravatar: ' . $urls[2] );
+			$plain = asc_it_as_user(
+				$operator,
+				static function () use ( $target ) {
+					return get_avatar_url( $target );
+				}
+			);
+			asc_assert( false !== strpos( $plain, md5( $email ) ) || false !== strpos( $plain, hash( 'sha256', $email ) ), 'cookie session keeps core\'s Gravatar: ' . $plain );
+		} finally {
+			remove_filter( 'pre_option_show_avatars', $avatars );
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			if ( isset( $minted ) ) {
+				foreach ( $minted as $uid => $uuid ) {
+					WP_Application_Passwords::delete_application_password( $uid, $uuid );
+				}
+			}
+			if ( is_int( $post ) && $post > 0 ) {
+				wp_delete_post( $post, true );
+			}
+			asc_it_delete_user( $target );
+			asc_it_delete_user( $operator );
 			asc_it_delete_user( $admin );
 		}
 	}

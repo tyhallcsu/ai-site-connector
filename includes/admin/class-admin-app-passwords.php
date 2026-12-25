@@ -1567,8 +1567,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 						<?php $usage = class_exists( 'AI_Site_Connector_Usage_Tracker' ) && ! empty( $p['uuid'] )
 							? AI_Site_Connector_Usage_Tracker::rollup_for( (int) $u->ID, (string) $p['uuid'], 7 )
 							: null; ?>
-						<?php $p_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array(); ?>
-						<?php $limits = self::credential_restrictions( $p_extras ); ?>
+						<?php $p_extras = class_exists( 'AI_Site_Connector_App_Password_Meta' ) && ! empty( $p['uuid'] ) ? AI_Site_Connector_App_Password_Meta::get_extras( (int) $u->ID, (string) $p['uuid'] ) : array(); $limits = self::credential_restrictions( $p_extras ); ?>
 						<?php $actions = self::credential_action_text( isset( $p['name'] ) ? (string) $p['name'] : '', (string) $u->user_login, isset( $p['uuid'] ) ? (string) $p['uuid'] : '', self::site_lock_narrows( $user_site_lock, $p_extras ) ); ?>
 						<?php
 						$expired_note = self::ROTATE_EXPIRED_NOTE_PREFIX . ( ++$row );

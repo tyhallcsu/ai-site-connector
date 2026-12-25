@@ -43,7 +43,32 @@ class AI_Site_Connector_User_Manager {
 		if ( ! current_user_can( 'promote_users' ) ) {
 			return array();
 		}
-		return array_intersect_key( $allowed, self::editable_roles() );
+		$roles = array_intersect_key( $allowed, self::editable_roles() );
+		if ( self::limited_to_operator_role() ) {
+			$roles = array_intersect_key( $roles, array( AI_SITE_CONNECTOR_OPERATOR_ROLE => true ) );
+		}
+		return $roles;
+	}
+
+	/**
+	 * Whether the current caller may only give new AI users the operator
+	 * role (R26UX-01).
+	 *
+	 * On multisite core maps edit_user to do_not_allow for anyone without
+	 * manage_network_users, so the only users a site administrator may
+	 * mint Application Passwords for are the ones whose sole grant is the
+	 * AI Site Operator role (the carve-out in
+	 * AI_Site_Connector_Application_Passwords::may_manage_target()). An
+	 * Editor or Administrator made here would be a user the Credentials tab
+	 * then refuses and hides. WP-CLI keeps every allowed role.
+	 *
+	 * @return bool
+	 */
+	public static function limited_to_operator_role() {
+		if ( self::is_cli() || ! function_exists( 'is_multisite' ) || ! is_multisite() ) {
+			return false;
+		}
+		return ! current_user_can( 'manage_network_users' );
 	}
 
 	/**
@@ -153,6 +178,19 @@ class AI_Site_Connector_User_Manager {
 						/* translators: %s: role name, such as Administrator. */
 						__( 'You are not allowed to give a user the %s role.', 'ai-site-connector' ),
 						$allowed[ $role ]
+					)
+				);
+			}
+			// R26UX-01: on multisite a site administrator could never mint
+			// an Application Password for any other role.
+			if ( AI_SITE_CONNECTOR_OPERATOR_ROLE !== $role && self::limited_to_operator_role() ) {
+				return new WP_Error(
+					'forbidden_role_multisite',
+					sprintf(
+						/* translators: 1: role name, such as Editor, 2: AI Site Operator role name. */
+						__( 'You are not allowed to give an AI user the %1$s role on this network: the Credentials tab can only manage Application Passwords of %2$s users for site administrators. Choose %2$s, or ask a network administrator to create the user.', 'ai-site-connector' ),
+						$allowed[ $role ],
+						isset( $allowed[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] ) ? $allowed[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] : __( 'AI Site Operator', 'ai-site-connector' )
 					)
 				);
 			}

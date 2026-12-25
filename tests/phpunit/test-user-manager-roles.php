@@ -94,10 +94,14 @@ class UserManagerRolesR24SecTest extends TestCase {
 	/**
 	 * The current user's promote_users and the roles editable_roles leaves.
 	 *
-	 * @param bool          $promote  Whether the user has promote_users.
-	 * @param array<string> $editable Role slugs get_editable_roles() returns.
+	 * @param bool          $promote   Whether the user has promote_users.
+	 * @param array<string> $editable  Role slugs get_editable_roles() returns.
+	 * @param bool          $multisite Whether the site is part of a network.
+	 * @param bool          $network   Whether the user has manage_network_users.
 	 */
-	private function can( bool $promote, array $editable ): void {
+	private function can( bool $promote, array $editable, bool $multisite = false, bool $network = false ): void {
+		WP_Mock::userFunction( 'is_multisite' )->andReturn( $multisite );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_network_users' )->andReturn( $network );
 		WP_Mock::userFunction( 'current_user_can' )->with( 'promote_users' )->andReturn( $promote );
 		WP_Mock::userFunction( 'get_editable_roles' )->andReturn( array_intersect_key( self::ROLES, array_flip( $editable ) ) );
 	}
@@ -277,5 +281,75 @@ class UserManagerRolesR24SecTest extends TestCase {
 		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
 		$this->assertSame( 'forbidden_role', $kept['error'] );
 		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	/* ----------------------------------------- R26UX-01: multisite site admin */
+
+	/**
+	 * R26UX-01: on multisite a site admin without manage_network_users can
+	 * mint Application Passwords only for operator-only users, so the wizard
+	 * offers AI Site Operator alone and says why.
+	 */
+	public function test_multisite_site_admin_is_offered_only_the_operator_role(): void {
+		$this->can( true, array_keys( self::ROLES ), true, false );
+
+		$this->assertTrue( \AI_Site_Connector_User_Manager::limited_to_operator_role() );
+		$this->assertSame( array( 'ai_site_operator' => 'AI Site Operator' ), \AI_Site_Connector_User_Manager::assignable_roles() );
+
+		$html = $this->render();
+		$this->assertStringContainsString( "value=\"ai_site_operator\"  selected='selected'", $html );
+		$this->assertStringNotContainsString( 'value="editor"', $html );
+		$this->assertStringNotContainsString( 'value="administrator"', $html );
+		$this->assertStringNotContainsString( 'ai_admin_confirm', $html );
+		$this->assertStringContainsString( 'Only AI Site Operator is offered', $html );
+		$this->assertStringContainsString( 'can only manage Application Passwords of AI Site Operator users', $html );
+	}
+
+	public function test_multisite_site_admin_is_refused_an_editor_ai_user_before_any_write(): void {
+		$this->can( true, array_keys( self::ROLES ), true, false );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+		WP_Mock::userFunction( 'update_user_meta', array( 'times' => 0 ) );
+
+		foreach ( array( 'editor', 'administrator' ) as $role ) {
+			$result = $this->create( $role );
+			$this->assertSame( 'forbidden_role_multisite', $this->code( $result ), $role );
+			$this->assertStringContainsString( 'AI Site Operator', $result->get_error_message() );
+		}
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_multisite_site_admin_may_still_create_an_operator_ai_user(): void {
+		$this->can( true, array_keys( self::ROLES ), true, false );
+		WP_Mock::userFunction( 'wp_generate_password' )->andReturn( 'TEST_FAKE_GENERATED_PASSWORD_000' );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 1, 'return' => 43 ) );
+		WP_Mock::userFunction( 'update_user_meta', array( 'times' => 1 ) );
+
+		$this->assertSame( 43, $this->create( 'ai_site_operator' ) );
+	}
+
+	public function test_multisite_site_admin_without_the_operator_role_gets_a_network_notice(): void {
+		$this->can( true, array( 'editor', 'administrator' ), true, false );
+		$html = $this->render();
+
+		$this->assertStringNotContainsString( '<form', $html );
+		$this->assertStringContainsString( 'Ask a network administrator to create the AI user.', $html );
+		$this->assertStringNotContainsString( 'cannot give new users any of the roles', $html );
+	}
+
+	public function test_network_admin_on_multisite_keeps_every_editable_role(): void {
+		$this->can( true, array_keys( self::ROLES ), true, true );
+
+		$this->assertFalse( \AI_Site_Connector_User_Manager::limited_to_operator_role() );
+		$this->assertSame(
+			array(
+				'administrator'    => 'Administrator',
+				'editor'           => 'Editor',
+				'ai_site_operator' => 'AI Site Operator',
+			),
+			\AI_Site_Connector_User_Manager::assignable_roles()
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( 'value="editor"', $html );
+		$this->assertStringNotContainsString( 'Only AI Site Operator is offered', $html );
 	}
 }

@@ -319,7 +319,7 @@ class Asc21McpCursorTest extends TestCase {
 		$methods = array( 'tools/list', 'resources/list', 'resources/templates/list', 'prompts/list' );
 		$this->assertSame( $methods, \AI_Site_Connector_MCP_Server::LIST_METHODS );
 		foreach ( $methods as $method ) {
-			foreach ( array( 'eyJwYWdlIjoyfQ', 'stale', 0, 2, false, null, array( 'page' => 2 ) ) as $cursor ) {
+			foreach ( array( 'eyJwYWdlIjoyfQ', 'stale', 0, 2, false, array( 'page' => 2 ) ) as $cursor ) {
 				$out = $this->dispatch( $method, array( 'cursor' => $cursor ) );
 				$label = $method . ' ' . var_export( $cursor, true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- assertion label.
 				$this->assertArrayHasKey( 'error', $out, $label . ' must not return a first page' );
@@ -328,6 +328,21 @@ class Asc21McpCursorTest extends TestCase {
 				$this->assertSame( 9, $out['id'] );
 			}
 		}
+	}
+
+	public function test_a_null_cursor_is_the_first_page(): void {
+		// R27API-01: JSON null means "not provided", like an absent cursor.
+		foreach ( \AI_Site_Connector_MCP_Server::LIST_METHODS as $method ) {
+			$out = $this->dispatch( $method, array( 'cursor' => null ) );
+			$this->assertArrayNotHasKey( 'error', $out, $method . ' rejected a null cursor' );
+			$this->assertArrayHasKey( 'result', $out, $method );
+			$this->assertArrayNotHasKey( 'nextCursor', (array) $out['result'], $method );
+		}
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'observed_method' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		$this->assertSame( 'tools/list', $m->invoke( null, 'tools/list', array( 'cursor' => null ) ), 'a null-cursor list is observed as fetched' );
 	}
 
 	public function test_a_rejected_list_call_is_not_observed_as_a_list_fetch(): void {

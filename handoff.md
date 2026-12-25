@@ -1,6 +1,22 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 25 done, no release cut (2026-12-24 18:52 MST)
+
+- **Audit:** main 6b71a01, 4 read-only lanes (asc25-audit-sec, asc25-audit-api, asc25-audit-ux, asc25-audit-qa). 7 findings: 0 P1, 4 P2, 3 P3. All 7 fixed.
+- **Round 25 fixes (all merged one at a time, main CI green):**
+  - #438 R25UX-01 asc25-ux1 (78b4569).
+  - #439 R25QA-01, R25SEC-02 asc25-qa1 (937fd0f).
+  - #440 R25QA-02 asc25-qa2 (59f4ca8).
+  - #441 R25API-01 asc25-api1 (69dd715).
+  - #442 R25SEC-03 asc25-sec2 (2d92cd7).
+  - #443 R25SEC-01 asc25-sec1 (a56edbd).
+- **Landing note:** main CI flaked once after #439 (WP 5.6 wp_resolve_url DB fingerprint, concurrent wp-cron); the rerun passed.
+- **Release:** none cut. v0.36.0 is still the latest; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET (release ZIP at 98.7 percent of the budget as of v0.36.0).
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Round 24 done, v0.36.0 released (2026-12-24 16:42 MST)
 
 - **Round 24 fixes (all merged one at a time, main CI green, no blocks):**

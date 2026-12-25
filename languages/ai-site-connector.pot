@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T13:29:52+00:00\n"
+"POT-Creation-Date: 2026-12-25T15:38:56+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1387,6 +1387,12 @@ msgid_plural "Partial export: %1$d of %2$d media items (%3$d bytes) before the t
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Super Admin"
+msgstr ""
+
+msgid "No role on this site"
+msgstr ""
+
 msgid "Site"
 msgstr ""
 
@@ -2417,6 +2423,21 @@ msgstr ""
 #. translators: %s: comma-separated list of rejected recipient entries.
 #, php-format
 msgid "Audit digest settings saved, but these recipients are not valid email addresses and were not saved: %s"
+msgstr ""
+
+#. translators: %s: comma-separated list of rejected recipient entries.
+#, php-format
+msgid "Audit digest settings saved, but none of the recipients is a valid email address, so the recipient list was not changed and the digest has no recipient. Not valid: %s"
+msgstr ""
+
+#. translators: 1: comma-separated list of rejected recipient entries, 2: comma-separated list of the email addresses the digest still goes to.
+#, php-format
+msgid "Audit digest settings saved, but none of the recipients is a valid email address, so the recipient list was not changed. The digest still goes to %2$s. Not valid: %1$s"
+msgstr ""
+
+#. translators: %s: comma-separated list of rejected recipient entries.
+#, php-format
+msgid "Not valid email addresses: %s"
 msgstr ""
 
 msgid "Audit digest settings saved."

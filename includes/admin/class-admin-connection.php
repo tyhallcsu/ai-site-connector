@@ -335,7 +335,7 @@ class AI_Site_Connector_Admin_Connection {
 						/* translators: 1: username, 2: comma-separated role list, 3: REST namespace root URL, 4: MCP endpoint URL */
 						__( 'Signed in as %1$s (roles: %2$s). REST base: %3$s — MCP endpoint: %4$s', 'ai-site-connector' ),
 						$user->user_login,
-						implode( ', ', (array) $user->roles ),
+						AI_Site_Connector_Admin_Overview::role_labels( $user ),
 						$base,
 						$mcp_url
 					)

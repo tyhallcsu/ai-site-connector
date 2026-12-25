@@ -15,6 +15,32 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class AI_Site_Connector_Admin_Overview {
 
+	/**
+	 * R33UX-02: the signed-in user's roles as translated display names,
+	 * comma-separated, for the Overview "Authenticated as" row and the
+	 * Connection tab "Signed in as" line. A slug core no longer defines
+	 * stays as the slug; an empty role list reads "Super Admin" for a
+	 * network super admin and "No role on this site" otherwise.
+	 *
+	 * @param WP_User|object $user User with ID and roles.
+	 * @return string Plain text (escape on output).
+	 */
+	public static function role_labels( $user ) {
+		$roles  = isset( $user->roles ) ? array_values( array_filter( (array) $user->roles, 'is_string' ) ) : array();
+		$names  = function_exists( 'wp_roles' ) ? (array) wp_roles()->role_names : array();
+		$labels = array();
+		foreach ( $roles as $slug ) {
+			$labels[] = isset( $names[ $slug ] ) ? translate_user_role( $names[ $slug ] ) : $slug;
+		}
+		if ( $labels ) {
+			return implode( ', ', $labels );
+		}
+		if ( is_multisite() && isset( $user->ID ) && is_super_admin( (int) $user->ID ) ) {
+			return __( 'Super Admin', 'ai-site-connector' );
+		}
+		return __( 'No role on this site', 'ai-site-connector' );
+	}
+
 	public static function render_overview() {
 		$user = wp_get_current_user();
 		?>
@@ -40,7 +66,7 @@ class AI_Site_Connector_Admin_Overview {
 <?php if ( AI_Site_Connector_Permissions::is_disabled() ) : // R18UX-01. ?>
 					<tr class="asc-kill-switch-row"><th><?php esc_html_e( 'Connector', 'ai-site-connector' ); ?></th><td><?php echo wp_kses_post( AI_Site_Connector_Admin_Page::status_badge( false, '', __( 'Disabled with WP-CLI — AI requests get 503', 'ai-site-connector' ) ) ); ?></td></tr>
 <?php endif; ?>
-					<tr><th><?php esc_html_e( 'Authenticated as', 'ai-site-connector' ); ?></th><td><?php echo esc_html( $user->user_login ); ?> (<?php echo esc_html( implode( ', ', (array) $user->roles ) ); ?>)</td></tr>
+					<tr><th><?php esc_html_e( 'Authenticated as', 'ai-site-connector' ); ?></th><td><?php echo esc_html( $user->user_login ); ?> (<?php echo esc_html( self::role_labels( $user ) ); ?>)</td></tr>
 				</table>
 				<?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( '' ); ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">

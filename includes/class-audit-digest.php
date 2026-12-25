@@ -18,6 +18,10 @@ class AI_Site_Connector_Audit_Digest {
 	const CRON_HOOK         = 'ai_site_connector_audit_digest';
 	const CADENCE_OPTION    = 'ai_site_connector_digest_cadence';
 	const RECIPIENTS_OPTION = 'ai_site_connector_digest_recipients';
+	// Admin_Form_State key for a save with rejected recipients (R33UX-01).
+	const FORM_KEY = 'digest';
+	// Element id of the Audit tab's digest card; a save with rejected recipients lands on it (R33UX-01).
+	const CARD_ID = 'asc-audit-digest';
 
 	/**
 	 * Most events listed in one digest (QAL-15). Older events in the window
@@ -120,6 +124,84 @@ class AI_Site_Connector_Audit_Digest {
 		);
 	}
 
+	/**
+	 * Whether a save keeps the stored recipient list (R33UX-01): every
+	 * typed entry was rejected. Storing '' there would quietly switch the
+	 * digest to the site admin email. A blank field still means "use the
+	 * admin email" and is stored.
+	 *
+	 * @param array{valid: string[], rejected: string[]} $parsed Result of parse_recipients().
+	 * @return bool
+	 */
+	public static function keeps_previous_recipients( array $parsed ) {
+		return empty( $parsed['valid'] ) && ! empty( $parsed['rejected'] );
+	}
+
+	/**
+	 * Warning flash for a save with rejected recipients. When every entry
+	 * was rejected the list is left as it was, and the flash names who the
+	 * digest still goes to (R33UX-01).
+	 *
+	 * @param string[] $rejected      Rejected entries.
+	 * @param bool     $kept_previous Whether the stored list was kept.
+	 * @param string[] $current       Recipients the digest goes to after the save.
+	 * @return string
+	 */
+	public static function rejected_recipients_message( array $rejected, $kept_previous, array $current ) {
+		$list = implode( ', ', $rejected );
+		if ( ! $kept_previous ) {
+			return sprintf(
+				/* translators: %s: comma-separated list of rejected recipient entries. */
+				__( 'Audit digest settings saved, but these recipients are not valid email addresses and were not saved: %s', 'ai-site-connector' ),
+				$list
+			);
+		}
+		if ( ! $current ) {
+			return sprintf(
+				/* translators: %s: comma-separated list of rejected recipient entries. */
+				__( 'Audit digest settings saved, but none of the recipients is a valid email address, so the recipient list was not changed and the digest has no recipient. Not valid: %s', 'ai-site-connector' ),
+				$list
+			);
+		}
+		return sprintf(
+			/* translators: 1: comma-separated list of rejected recipient entries, 2: comma-separated list of the email addresses the digest still goes to. */
+			__( 'Audit digest settings saved, but none of the recipients is a valid email address, so the recipient list was not changed. The digest still goes to %2$s. Not valid: %1$s', 'ai-site-connector' ),
+			$list,
+			implode( ', ', $current )
+		);
+	}
+
+	/**
+	 * Inline error under the Recipients field for rejected entries (R33UX-01).
+	 *
+	 * @param string[] $rejected Rejected entries.
+	 * @return string
+	 */
+	public static function rejected_recipients_field_error( array $rejected ) {
+		return sprintf(
+			/* translators: %s: comma-separated list of rejected recipient entries. */
+			__( 'Not valid email addresses: %s', 'ai-site-connector' ),
+			implode( ', ', $rejected )
+		);
+	}
+
+	/**
+	 * Read (once) the input of a save that rejected recipients, so the
+	 * field shows what the admin typed instead of the saved list (R33UX-01).
+	 *
+	 * @return array{recipients: string, error: string}|null
+	 */
+	public static function take_form_input() {
+		$state = AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
+		if ( ! $state || ! isset( $state['recipients'] ) || ! is_string( $state['recipients'] ) ) {
+			return null;
+		}
+		return array(
+			'recipients' => $state['recipients'],
+			'error'      => isset( $state['error'] ) && is_string( $state['error'] ) ? $state['error'] : '',
+		);
+	}
+
 	public static function handle_save_settings() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions.', 'ai-site-connector' ) );
@@ -132,8 +214,11 @@ class AI_Site_Connector_Audit_Digest {
 
 		$recipients_raw = isset( $_POST['digest_recipients'] ) ? sanitize_text_field( wp_unslash( $_POST['digest_recipients'] ) ) : '';
 		$parsed         = self::parse_recipients( $recipients_raw );
-		$cleaned        = $parsed['valid'];
-		update_option( self::RECIPIENTS_OPTION, implode( ', ', $cleaned ) );
+		$keep_previous  = self::keeps_previous_recipients( $parsed );
+		if ( ! $keep_previous ) {
+			update_option( self::RECIPIENTS_OPTION, implode( ', ', $parsed['valid'] ) );
+		}
+		$effective = self::recipients();
 
 		// Re-schedule based on new cadence.
 		self::unschedule_cron();
@@ -146,24 +231,28 @@ class AI_Site_Connector_Audit_Digest {
 					// Audit rows are stored in English, untranslated (R5UX-27).
 					'Audit digest settings saved. Cadence: %1$s, recipients: %2$d.',
 					$cadence,
-					count( $cleaned )
+					count( $effective )
 				),
 			)
 		);
 
 		if ( $parsed['rejected'] ) {
 			// R5UX-12: a typo must not leave the operator believing the digest goes out.
-			AI_Site_Connector_Admin_Page::flash_public(
-				sprintf(
-					/* translators: %s: comma-separated list of rejected recipient entries. */
-					__( 'Audit digest settings saved, but these recipients are not valid email addresses and were not saved: %s', 'ai-site-connector' ),
-					implode( ', ', $parsed['rejected'] )
-				),
-				'warning'
+			AI_Site_Connector_Admin_Page::flash_public( self::rejected_recipients_message( $parsed['rejected'], $keep_previous, $effective ), 'warning' );
+			// R33UX-01: refill the field with what was typed, so one typo is fixed in place.
+			AI_Site_Connector_Admin_Form_State::remember(
+				self::FORM_KEY,
+				array(
+					'recipients' => $recipients_raw,
+					'error'      => self::rejected_recipients_field_error( $parsed['rejected'] ),
+				)
 			);
-		} else {
-			AI_Site_Connector_Admin_Page::flash_public( __( 'Audit digest settings saved.', 'ai-site-connector' ), 'success' );
+			wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) . '#' . self::CARD_ID );
+			exit;
 		}
+		// A clean save drops input kept from an earlier refused one, so it never resurfaces.
+		AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
+		AI_Site_Connector_Admin_Page::flash_public( __( 'Audit digest settings saved.', 'ai-site-connector' ), 'success' );
 		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}

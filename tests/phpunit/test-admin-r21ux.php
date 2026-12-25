@@ -26,7 +26,6 @@ class AdminR21UxTest extends TestCase {
 	public static function described_controls(): array {
 		return array(
 			'webhook format'    => array( 'includes/admin/class-admin-audit.php', 'id="webhook_format"', array( 'webhook_format_desc' ) ),
-			'digest recipients' => array( 'includes/admin/class-admin-audit.php', 'id="digest_recipients"', array( 'digest_recipients_desc' ) ),
 			'try it query'      => array( 'includes/admin/class-admin-api.php', 'id="asc-try-query"', array( 'asc-try-query-desc' ) ),
 			'try it body'       => array( 'includes/admin/class-admin-api.php', 'id="asc-try-body"', array( 'asc-try-body-desc' ) ),
 			'preview route'     => array( 'includes/admin/class-admin-app-passwords.php', 'id="asc-ap-route"', array( 'asc-ap-route-desc' ) ),
@@ -66,6 +65,18 @@ class AdminR21UxTest extends TestCase {
 			$this->assertSame( 1, substr_count( $src, 'class="description" id="' . $id . '"' ), $id . ' description missing' );
 		}
 		$this->assertSame( 1, substr_count( $src, 'id="webhook_secret_dropped"' ) );
+	}
+
+	/**
+	 * The digest recipients' list is built in PHP (R33UX-01 adds the
+	 * inline error to it), so check the list rather than the tag.
+	 */
+	public function test_digest_recipients_references_its_help_text(): void {
+		$src = self::source( 'includes/admin/class-admin-audit.php' );
+		$this->assertStringContainsString( 'id="digest_recipients" class="regular-text" aria-describedby="<?php echo esc_attr( $recipients_desc ); ?>"', $src );
+		$this->assertStringContainsString( "\$recipients_desc = '' !== \$recipients['error'] ? 'digest_recipients_error digest_recipients_desc' : 'digest_recipients_desc';", $src );
+		$this->assertSame( 1, substr_count( $src, 'class="description" id="digest_recipients_desc"' ) );
+		$this->assertSame( 1, substr_count( $src, 'class="description" id="digest_recipients_error"' ) );
 	}
 
 	public function test_explorer_body_label_names_delete(): void {

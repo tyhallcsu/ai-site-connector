@@ -117,6 +117,40 @@ asc_it(
 );
 
 asc_it(
+	'paging contract: wp_list_users pages users who share a display_name without repeats or gaps (R37API-01)',
+	function () {
+		$token = 'ascitr37api01' . strtolower( wp_generate_password( 8, false ) );
+		$users = array();
+		try {
+			for ( $i = 0; $i < 4; $i++ ) {
+				$id = asc_it_user( 'author' );
+				wp_update_user(
+					array(
+						'ID'           => $id,
+						'display_name' => $token,
+					)
+				);
+				$users[] = $id;
+			}
+			sort( $users );
+			$seen = array();
+			for ( $offset = 0; $offset < 4; $offset++ ) {
+				$page = asc_it_paging_mcp( 'wp_list_users', array( 'search' => $token, 'limit' => 1, 'offset' => $offset ) );
+				asc_assert( ! $page['is_error'], 'wp_list_users failed at offset ' . $offset );
+				asc_assert_same( 4, $page['pagination']['total'], 'total of the shared-name users' );
+				$seen = array_merge( $seen, array_map( 'intval', wp_list_pluck( $page['items'], 'id' ) ) );
+			}
+			// Every user once, in ID order: ID breaks the display_name tie.
+			asc_assert_same( $users, $seen, 'one-row pages over a shared display_name' );
+		} finally {
+			foreach ( $users as $user ) {
+				asc_it_delete_user( $user );
+			}
+		}
+	}
+);
+
+asc_it(
 	'paging contract: wp_list_posts offset mode steps past rows core hides from the caller (R25API-01)',
 	function () {
 		$admin_id    = get_current_user_id();

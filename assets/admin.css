@@ -47,7 +47,8 @@
 .ai-site-connector-wrap .asc-fmt-tabs[hidden] { display: none; }
 .ai-site-connector-wrap .asc-fmt-tab { display: inline-block; margin: 0; padding: 8px 14px; background: #f0f0f1; border: 1px solid #c3c4c7; border-bottom: none; border-radius: 4px 4px 0 0; cursor: pointer; font: inherit; font-weight: 500; color: #2c3338; position: relative; bottom: -1px; }
 .ai-site-connector-wrap .asc-fmt-tab:hover { background: #e4e6ea; }
-.ai-site-connector-wrap .asc-fmt-tab[aria-selected="true"] { background: #fff; color: #1d2327; }
+/* R28UX-03: the selected tab carries a 3px #2271b1 top bar, not only a background shift. */
+.ai-site-connector-wrap .asc-fmt-tab[aria-selected="true"] { background: #fff; color: #1d2327; box-shadow: inset 0 3px 0 #2271b1; }
 .ai-site-connector-wrap .asc-fmt-tab:focus-visible, .ai-site-connector-wrap .asc-fmt-panel:focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; }
 .ai-site-connector-wrap .asc-fmt-panels { border: 1px solid #c3c4c7; padding: 14px 16px; background: #fff; border-radius: 4px; }
 .ai-site-connector-wrap .asc-tabs-ready .asc-fmt-panels { border-top: none; border-radius: 0 4px 4px 4px; }
@@ -104,6 +105,9 @@
 @media (forced-colors: active) {
 	.ai-site-connector-wrap .asc-badge, .ai-site-connector-wrap .asc-pack-download { border-color: CanvasText; }
 	.ai-site-connector-wrap .asc-danger-label { color: CanvasText; }
+	/* R28UX-03: box-shadow is dropped in forced colours, so the selected tab gets a real Highlight border. */
+	.ai-site-connector-wrap .asc-fmt-tab { border-color: CanvasText; }
+	.ai-site-connector-wrap .asc-fmt-tab[aria-selected="true"] { border: 3px solid Highlight; border-bottom: none; padding: 6px 12px 8px; }
 }
 .ai-site-connector-wrap .asc-quick-start { margin: 8px 0; }
 .ai-site-connector-wrap .asc-quick-start summary { cursor: pointer; font-weight: 600; }

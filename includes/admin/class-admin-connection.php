@@ -360,6 +360,9 @@ class AI_Site_Connector_Admin_Connection {
 			$live_pick = isset( $_GET['ai_user'] ) ? absint( $_GET['ai_user'] ) : 0;
 			// phpcs:enable WordPress.Security.NonceVerification.Recommended
 			// R26UX-02: only users the check would accept (authorize_target()).
+			// R31UX-01: list_candidate_users always adds the AI users
+			// (Onboarding::ai_user_ids()), so one without a connector password
+			// yet is listed too, as the search help text says.
 			$live_users = AI_Site_Connector_Admin_App_Passwords::manageable_users( AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( $live_pick, get_current_user_id() ) ), $live_search ) );
 			// R29UX-01: one search lookup feeds the preselect and the status line.
 			$live_result = AI_Site_Connector_Admin_App_Passwords::user_search_result( $live_search );

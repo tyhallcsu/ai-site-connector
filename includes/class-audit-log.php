@@ -26,6 +26,20 @@ class AI_Site_Connector_Audit_Log {
 	const STATUS_DENIED  = 'denied';
 	const STATUS_INFO    = 'info';
 
+	/**
+	 * Where the plugin's audit messages write a user login (R31SEC-01):
+	 * sprintf() patterns for the escaped login, each with two groups kept
+	 * around the masked login. 'user "%s"' / 'username "%s"' (ai_user_created,
+	 * app password generated, ai_user_admin_refused), 'user %s (id=%d)'
+	 * (health_accessed_authenticated) and 'for %s: ' / 'for %s (' (live
+	 * sign-in check).
+	 */
+	const LOGIN_SLOTS = array(
+		'/(\buser(?:name)? ")%s(")/i',
+		'/(\buser )%s( \(id=)/i',
+		'/(\bfor )%s(: | \()/i',
+	);
+
 	public static function register_hooks() {
 		// Priority 20: the plugin boots from plugins_loaded at 10, and WordPress
 		// does not run a callback added to the priority that is executing, so
@@ -717,8 +731,24 @@ class AI_Site_Connector_Audit_Log {
 			$like_raw  = trim( (string) $filters['search'] );
 			if ( '' !== $like_raw ) {
 				global $wpdb;
-				$like      = '%' . $wpdb->esc_like( $like_raw ) . '%';
-				$where[]   = '(message LIKE %s OR summary LIKE %s OR tool LIKE %s OR action LIKE %s OR request_id = %s)';
+				$like = '%' . $wpdb->esc_like( $like_raw ) . '%';
+				if ( isset( $filters['search_owner'] ) ) {
+					// R31SEC-01: an AI client's free-text search reads message
+					// and summary only on rows that name no other user (actor
+					// and target are the caller or nobody), so it cannot probe
+					// another user's login through the row text.
+					$owner     = max( 0, (int) $filters['search_owner'] );
+					// live_signin_check rows written before they carried
+					// target_user_id, and ai_user_admin_refused rows (whose
+					// username has no user id), name a login only in
+					// message, so their text is never searched for an AI
+					// client.
+					$where[]   = "((actor_user_id IN (0, %d) AND target_user_id IN (0, %d) AND action NOT IN ('live_signin_check', 'ai_user_admin_refused') AND (message LIKE %s OR summary LIKE %s)) OR tool LIKE %s OR action LIKE %s OR request_id = %s)";
+					$prepare[] = $owner;
+					$prepare[] = $owner;
+				} else {
+					$where[] = '(message LIKE %s OR summary LIKE %s OR tool LIKE %s OR action LIKE %s OR request_id = %s)';
+				}
 				$prepare[] = $like;
 				$prepare[] = $like;
 				$prepare[] = $like;
@@ -891,7 +921,8 @@ class AI_Site_Connector_Audit_Log {
 	 * Read-only; newest first.
 	 *
 	 * Filters: tool, action, status (exact slugs), actor (user id, login or
-	 * email), since / until (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a
+	 * email; an AI client may give only a user id or its own login or email,
+	 * R31SEC-01), since / until (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a
 	 * relative window such as 30m, 24h, 7d meaning "that long ago"),
 	 * search (substring of message, summary, tool or action), limit
 	 * (1-200, default 50), offset.
@@ -914,12 +945,16 @@ class AI_Site_Connector_Audit_Log {
 		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
 			$filters['search'] = substr( trim( (string) $args['search'] ), 0, 200 );
 		}
+		$ai           = self::is_ai_request();
+		$hidden_actor = false;
 		if ( isset( $args['actor'] ) && '' !== trim( (string) $args['actor'] ) ) {
-			$actor = self::resolve_actor( trim( (string) $args['actor'] ) );
+			$raw   = trim( (string) $args['actor'] );
+			$actor = $ai ? self::resolve_ai_actor( $raw ) : self::resolve_actor( $raw );
 			if ( is_wp_error( $actor ) ) {
 				return $actor;
 			}
 			$filters['actor_user_id'] = $actor;
+			$hidden_actor             = $ai && ! ctype_digit( $raw );
 		}
 		foreach ( array( 'since', 'until' ) as $key ) {
 			if ( isset( $args[ $key ] ) && '' !== trim( (string) $args[ $key ] ) ) {
@@ -935,14 +970,23 @@ class AI_Site_Connector_Audit_Log {
 			}
 		}
 
-		$total = self::count( $filters );
-		$rows  = self::recent( $limit, $filters + array( 'offset' => $offset ) );
+		$self  = $ai ? get_current_user_id() : null;
+		$query = $filters;
+		if ( null !== $self ) {
+			$query['search_owner'] = (int) $self;
+		}
+		$total = self::count( $query );
+		$rows  = self::recent( $limit, $query + array( 'offset' => $offset ) );
 		$out   = array();
 		$users = array();
 		foreach ( (array) $rows as $row ) {
-			$out[] = self::public_row( $row, $users );
+			$out[] = self::public_row( $row, $users, $self );
 		}
 		$next = $offset + count( $out );
+		if ( $hidden_actor ) {
+			// R31SEC-01: never echo the id a login or email resolved to.
+			unset( $filters['actor_user_id'] );
+		}
 		return array(
 			'total'       => (int) $total,
 			'count'       => count( $out ),
@@ -972,6 +1016,42 @@ class AI_Site_Connector_Audit_Log {
 			return new WP_Error( 'asc_audit_unknown_actor', 'actor must be a user id, login or email of an existing user.', array( 'status' => 400 ) );
 		}
 		return (int) $user->ID;
+	}
+
+	/**
+	 * Is this an AI client (an AI credential or an OAuth Bearer AI client)?
+	 * Such callers never learn other users' login names or emails
+	 * (R30SEC-01, R31SEC-01).
+	 *
+	 * @return bool
+	 */
+	private static function is_ai_request() {
+		return class_exists( 'AI_Site_Connector_Permissions' ) && AI_Site_Connector_Permissions::is_ai_request();
+	}
+
+	/**
+	 * Resolve an actor filter for an AI client (R31SEC-01): a numeric user
+	 * id, or the caller's own login or email. Any other login or email is
+	 * refused with the same error whether or not such a user exists, and
+	 * without a user lookup, so the tool cannot confirm an account or map
+	 * it to an id.
+	 *
+	 * @param string $actor Raw filter.
+	 * @return int|WP_Error
+	 */
+	private static function resolve_ai_actor( $actor ) {
+		if ( ctype_digit( $actor ) ) {
+			return (int) $actor;
+		}
+		$me = wp_get_current_user();
+		if ( $me->ID > 0 ) {
+			$login = isset( $me->user_login ) ? (string) $me->user_login : '';
+			$email = isset( $me->user_email ) ? (string) $me->user_email : '';
+			if ( ( '' !== $login && 0 === strcasecmp( $actor, $login ) ) || ( '' !== $email && 0 === strcasecmp( $actor, $email ) ) ) {
+				return (int) $me->ID;
+			}
+		}
+		return new WP_Error( 'asc_audit_unknown_actor', 'AI clients may filter actor by user id, or by their own login or email.', array( 'status' => 400 ) );
 	}
 
 	/**
@@ -1125,17 +1205,50 @@ class AI_Site_Connector_Audit_Log {
 
 	/**
 	 * Agent-facing shape of one row: no raw IP, IP hash or user agent, and
-	 * meta filtered through public_meta().
+	 * meta filtered through public_meta(). actor_name is the actor's
+	 * display name; actor_login is the login name, which an AI client
+	 * ($self set) gets only for its own rows (R31SEC-01).
 	 *
-	 * @param object $row   Table row.
-	 * @param array  $users Login cache, user id => login (by reference).
+	 * @param object   $row   Table row.
+	 * @param array    $users User cache, user id => array( login, name ) (by reference).
+	 * @param int|null $self  The AI client's own user id, or null when the caller is not an AI client.
 	 * @return array
 	 */
-	private static function public_row( $row, array &$users ) {
+	private static function public_row( $row, array &$users, $self = null ) {
 		$actor = (int) $row->actor_user_id;
 		if ( $actor > 0 && ! array_key_exists( $actor, $users ) ) {
 			$user            = get_userdata( $actor );
-			$users[ $actor ] = $user ? (string) $user->user_login : '';
+			$users[ $actor ] = $user ? array( (string) $user->user_login, (string) $user->display_name ) : array( '', '' );
+		}
+		$login   = '';
+		$name    = '';
+		$message = (string) $row->message;
+		$summary = (string) $row->summary;
+		if ( $actor > 0 ) {
+			list( $login, $name ) = $users[ $actor ];
+		}
+		if ( null !== $self ) {
+			// R31SEC-01: rows the plugin writes name users by login in
+			// message and summary; mask every login or email of a user
+			// other than the caller that the row refers to.
+			$hide = array();
+			if ( $actor > 0 && (int) $self !== $actor ) {
+				$hide[] = $actor;
+				$login  = '';
+			}
+			$target = isset( $row->target_user_id ) ? (int) $row->target_user_id : 0;
+			if ( $target > 0 && (int) $self !== $target ) {
+				$hide[] = $target;
+			}
+			foreach ( array_unique( $hide ) as $uid ) {
+				$message = self::mask_user( $message, $uid );
+				$summary = self::mask_user( $summary, $uid );
+			}
+			if ( 'live_signin_check' === (string) $row->action ) {
+				$message = self::mask_text_login( $message, (int) $self, '/^(Live sign-in check for )(.*?)(: [^:]*)$/s' );
+			} elseif ( 'ai_user_admin_refused' === (string) $row->action ) {
+				$message = self::mask_text_login( $message, (int) $self, '/^(.*?username ")(.*)(".*)$/s' );
+			}
 		}
 		$meta = null;
 		if ( isset( $row->meta ) && is_string( $row->meta ) && '' !== $row->meta ) {
@@ -1148,15 +1261,85 @@ class AI_Site_Connector_Audit_Log {
 			'tool'           => (string) $row->tool,
 			'status'         => (string) $row->status,
 			'actor_user_id'  => $actor,
-			'actor_login'    => $actor > 0 ? $users[ $actor ] : '',
+			'actor_login'    => $login,
+			'actor_name'     => $name,
 			'target_type'    => (string) $row->target_type,
 			'target_id'      => (int) $row->target_id,
 			'target_user_id' => (int) $row->target_user_id,
-			'summary'        => (string) $row->summary,
-			'message'        => (string) $row->message,
+			'summary'        => $summary,
+			'message'        => $message,
 			'request_id'     => isset( $row->request_id ) ? (string) $row->request_id : '',
 			'meta'           => $meta,
 		);
+	}
+
+	/**
+	 * Mask the login a row message names only in its text, unless it is
+	 * the caller's own (R31SEC-01). live_signin_check rows written before
+	 * they carried target_user_id, and ai_user_admin_refused rows (the
+	 * refused username has no user id yet, but may belong to a user
+	 * later), name the login only in the message, so it is masked from
+	 * the text itself. $pattern captures prefix, login and suffix.
+	 *
+	 * @param string $text    Row message.
+	 * @param int    $self    The AI client's own user id.
+	 * @param string $pattern Regex with three groups: prefix, login, suffix.
+	 * @return string
+	 */
+	private static function mask_text_login( $text, $self, $pattern ) {
+		if ( ! preg_match( $pattern, $text, $m ) ) {
+			return $text;
+		}
+		$me  = $self > 0 ? get_userdata( $self ) : false;
+		$own = $me && isset( $me->user_login ) ? (string) $me->user_login : '';
+		if ( '' !== $own && 0 === strcasecmp( $own, $m[2] ) ) {
+			return $text;
+		}
+		return $m[1] . '[user]' . $m[3];
+	}
+
+	/**
+	 * Replace a user's login and email in audit text with a placeholder
+	 * (case-insensitive), for AI-client reads (R31SEC-01).
+	 *
+	 * The email is masked as a whole token: it holds an "@", so it never
+	 * matches the plugin's own wording. The login is masked only in the
+	 * slots where the plugin writes a login (LOGIN_SLOTS), never as a bare
+	 * word: a login can be an ordinary word of the fixed text ("admin" in
+	 * "Administrator", Bitnami's "user" in "disabled by user 1."), and
+	 * marking that word would itself reveal the login.
+	 *
+	 * @param string $text Row text.
+	 * @param int    $uid  User id.
+	 * @return string
+	 */
+	private static function mask_user( $text, $uid ) {
+		if ( '' === $text ) {
+			return $text;
+		}
+		$user = get_userdata( (int) $uid );
+		if ( ! $user ) {
+			return $text;
+		}
+		$email = isset( $user->user_email ) ? (string) $user->user_email : '';
+		if ( '' !== $email ) {
+			// Token boundaries: no email character directly before, and none
+			// after (a trailing "." counts only when a word follows it).
+			$pattern  = '/(?<![A-Za-z0-9_.@\x80-\xff-])' . preg_quote( $email, '/' ) . '(?![A-Za-z0-9_@\x80-\xff-]|\.[A-Za-z0-9_\x80-\xff])/i';
+			$replaced = preg_replace( $pattern, '[user]', $text );
+			$text     = null === $replaced ? str_ireplace( $email, '[user]', $text ) : $replaced;
+		}
+		$login = isset( $user->user_login ) ? (string) $user->user_login : '';
+		if ( '' !== $login ) {
+			$quoted = preg_quote( $login, '/' );
+			foreach ( self::LOGIN_SLOTS as $slot ) {
+				$replaced = preg_replace( sprintf( $slot, $quoted ), '${1}[user]${2}', $text );
+				if ( null !== $replaced ) {
+					$text = $replaced;
+				}
+			}
+		}
+		return $text;
 	}
 
 	/**

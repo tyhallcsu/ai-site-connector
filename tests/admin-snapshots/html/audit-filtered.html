@@ -134,7 +134,7 @@
 				</p>
 			</form>
 		</div>
-				<div class="asc-card">
+				<div class="asc-card" id="asc-audit-webhook">
 			<h2>Webhook forwarder</h2>
 			<p class="description">POST every selected audit event to an HTTPS endpoint (Slack / Discord / Datadog / generic JSON). Delivery is non-blocking — a broken receiver never delays REST traffic. HMAC-SHA256 signature in the X-AISC-Signature header when a secret is set.</p>
 			<p class="description">With a secret, each delivery also carries X-AISC-Timestamp, X-AISC-Nonce and X-AISC-Signature-V2 (HMAC of timestamp.nonce.body). Verify V2 and reject old timestamps or repeated nonces to block replayed payloads.</p>

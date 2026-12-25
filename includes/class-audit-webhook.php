@@ -26,6 +26,8 @@ class AI_Site_Connector_Audit_Webhook {
 	const V2_ONLY_OPTION = 'ai_site_connector_webhook_v2_only';
 	// Admin_Form_State key for a refused save's input (R16UX-01).
 	const FORM_KEY = 'webhook';
+	// Element id of the Audit tab's webhook card; refused saves land on it (R31UX-02).
+	const CARD_ID = 'asc-audit-webhook';
 	const DELIVERY_HOOK = 'ai_site_connector_webhook_deliver'; // Legacy per-row event (pre-queue).
 	const DRAIN_HOOK    = 'ai_site_connector_webhook_drain';
 	const QUEUE_OPTION  = 'ai_site_connector_webhook_queue';
@@ -1310,8 +1312,10 @@ class AI_Site_Connector_Audit_Webhook {
 	 * @param bool     $v2only         Whether "V2 only" was ticked.
 	 * @param bool     $clear          Whether "remove stored secret" was ticked.
 	 * @param bool     $secret_dropped Whether a typed secret was not saved.
+	 * @param string   $error_field    Field the refusal is about (R31UX-02): 'url', 'secret' or ''.
+	 * @param string   $error_message  Refusal text shown inline under that field.
 	 */
-	private static function remember_refused_input( $url, $format, array $events, $v2only, $clear, $secret_dropped ) {
+	private static function remember_refused_input( $url, $format, array $events, $v2only, $clear, $secret_dropped, $error_field = '', $error_message = '' ) {
 		AI_Site_Connector_Admin_Form_State::remember(
 			self::FORM_KEY,
 			array(
@@ -1321,15 +1325,27 @@ class AI_Site_Connector_Audit_Webhook {
 				'v2_only'        => (bool) $v2only,
 				'clear'          => (bool) $clear,
 				'secret_dropped' => (bool) $secret_dropped,
+				'error_field'    => (string) $error_field,
+				'error_message'  => (string) $error_message,
 			)
 		);
+	}
+
+	/**
+	 * Audit tab URL a refused webhook save returns to (R31UX-02): the
+	 * webhook card, not the top of the tab above the 50-row log table.
+	 *
+	 * @return string
+	 */
+	public static function refused_save_url() {
+		return AI_Site_Connector_Admin_Page::tab_url( 'audit' ) . '#' . self::CARD_ID;
 	}
 
 	/**
 	 * Read (once) the input of a refused webhook save, so the form shows
 	 * what the admin submitted instead of the saved settings.
 	 *
-	 * @return array{url: string, format: string, events: string[], v2_only: bool, clear: bool, secret_dropped: bool}|null
+	 * @return array{url: string, format: string, events: string[], v2_only: bool, clear: bool, secret_dropped: bool, error_field: string, error_message: string}|null
 	 */
 	public static function take_form_input() {
 		$state = AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
@@ -1351,6 +1367,8 @@ class AI_Site_Connector_Audit_Webhook {
 			'v2_only'        => ! empty( $state['v2_only'] ),
 			'clear'          => ! empty( $state['clear'] ),
 			'secret_dropped' => ! empty( $state['secret_dropped'] ),
+			'error_field'    => isset( $state['error_field'] ) && in_array( $state['error_field'], array( 'url', 'secret' ), true ) ? $state['error_field'] : '',
+			'error_message'  => isset( $state['error_message'] ) && is_string( $state['error_message'] ) ? $state['error_message'] : '',
 		);
 	}
 
@@ -1375,9 +1393,9 @@ class AI_Site_Connector_Audit_Webhook {
 
 		if ( is_wp_error( $secret ) ) {
 			// R16UX-01: nothing is saved, so keep the rest of the form.
-			self::remember_refused_input( $url, $format, $events, $v2only, $clear, true );
+			self::remember_refused_input( $url, $format, $events, $v2only, $clear, true, 'secret', $secret->get_error_message() );
 			AI_Site_Connector_Admin_Page::flash_public( $secret->get_error_message(), 'error' );
-			wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
+			wp_safe_redirect( self::refused_save_url() );
 			exit;
 		}
 
@@ -1386,12 +1404,10 @@ class AI_Site_Connector_Audit_Webhook {
 		// receiver (given the new secret) rejected every unsigned delivery.
 		// Refuse instead, and re-show the form with Remove unticked.
 		if ( $clear && '' !== $secret && '' === self::constant_secret() ) {
-			self::remember_refused_input( $url, $format, $events, $v2only, false, true );
-			AI_Site_Connector_Admin_Page::flash_public(
-				__( 'Webhook settings not saved: you entered a new secret and also ticked "Remove the stored secret". Enter the secret again to save it, or leave the field empty and tick Remove to delete the stored one.', 'ai-site-connector' ),
-				'error'
-			);
-			wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
+			$message = __( 'Webhook settings not saved: you entered a new secret and also ticked "Remove the stored secret". Enter the secret again to save it, or leave the field empty and tick Remove to delete the stored one.', 'ai-site-connector' );
+			self::remember_refused_input( $url, $format, $events, $v2only, false, true, 'secret', $message );
+			AI_Site_Connector_Admin_Page::flash_public( $message, 'error' );
+			wp_safe_redirect( self::refused_save_url() );
 			exit;
 		}
 
@@ -1402,17 +1418,17 @@ class AI_Site_Connector_Audit_Webhook {
 			$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_save' );
 			if ( is_wp_error( $guard ) ) {
 				$secret_dropped = '' !== $secret && ! $clear;
-				self::remember_refused_input( $url, $format, $events, $v2only, $clear, $secret_dropped );
-				$message = sprintf(
+				$message        = sprintf(
 					/* translators: %s: guard error message. */
 					__( 'Webhook settings not saved: the URL was rejected: %s', 'ai-site-connector' ),
 					$guard->get_error_message()
 				);
+				self::remember_refused_input( $url, $format, $events, $v2only, $clear, $secret_dropped, 'url', $message );
 				if ( $secret_dropped ) {
 					$message .= ' ' . __( 'The secret you entered was not saved either; enter it again.', 'ai-site-connector' );
 				}
 				AI_Site_Connector_Admin_Page::flash_public( $message, 'error' );
-				wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
+				wp_safe_redirect( self::refused_save_url() );
 				exit;
 			}
 		}

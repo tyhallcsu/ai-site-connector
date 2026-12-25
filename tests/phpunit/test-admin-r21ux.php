@@ -25,7 +25,6 @@ class AdminR21UxTest extends TestCase {
 	 */
 	public static function described_controls(): array {
 		return array(
-			'webhook secret'    => array( 'includes/admin/class-admin-audit.php', 'id="webhook_secret" name="webhook_secret"', array( 'webhook_secret_desc', 'webhook_secret_rule' ) ),
 			'webhook format'    => array( 'includes/admin/class-admin-audit.php', 'id="webhook_format"', array( 'webhook_format_desc' ) ),
 			'digest recipients' => array( 'includes/admin/class-admin-audit.php', 'id="digest_recipients"', array( 'digest_recipients_desc' ) ),
 			'try it query'      => array( 'includes/admin/class-admin-api.php', 'id="asc-try-query"', array( 'asc-try-query-desc' ) ),
@@ -53,6 +52,20 @@ class AdminR21UxTest extends TestCase {
 		foreach ( $ids as $id ) {
 			$this->assertSame( 1, substr_count( $src, 'class="description" id="' . $id . '"' ), $id . ' description missing' );
 		}
+	}
+
+	/**
+	 * The webhook secret's list is built in PHP (R31UX-02 adds the
+	 * "not saved" notice to it), so check the list rather than the tag.
+	 */
+	public function test_webhook_secret_references_its_help_text(): void {
+		$src = self::source( 'includes/admin/class-admin-audit.php' );
+		$this->assertStringContainsString( 'id="webhook_secret" name="webhook_secret" class="regular-text" value="" autocomplete="new-password" aria-describedby="<?php echo esc_attr( $secret_desc ); ?>"', $src );
+		$this->assertStringContainsString( "\$secret_desc  = \$form['secret_dropped'] ? 'webhook_secret_dropped webhook_secret_desc webhook_secret_rule' : 'webhook_secret_desc webhook_secret_rule';", $src );
+		foreach ( array( 'webhook_secret_desc', 'webhook_secret_rule' ) as $id ) {
+			$this->assertSame( 1, substr_count( $src, 'class="description" id="' . $id . '"' ), $id . ' description missing' );
+		}
+		$this->assertSame( 1, substr_count( $src, 'id="webhook_secret_dropped"' ) );
 	}
 
 	public function test_explorer_body_label_names_delete(): void {

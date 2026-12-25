@@ -220,3 +220,122 @@ asc_it(
 		}
 	}
 );
+
+/**
+ * GET /diagnostics/audit-log as $user_id signed in with a plugin-minted
+ * Application Password (an AI credential).
+ *
+ * @param int    $user_id User to act as.
+ * @param string $uuid    Application Password UUID.
+ * @param array  $params  Query parameters.
+ * @return WP_REST_Response
+ */
+function asc_it_audit_log_as_ai( $user_id, $uuid, array $params ) {
+	AI_Site_Connector_App_Password_Resolver::reset_cache();
+	AI_Site_Connector_App_Password_Resolver::capture_uuid(
+		get_userdata( $user_id ),
+		array(
+			'uuid'   => $uuid,
+			'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+		)
+	);
+	try {
+		return asc_it_as_user(
+			$user_id,
+			static function () use ( $params ) {
+				return asc_it_rest( 'GET', '/diagnostics/audit-log', $params );
+			}
+		);
+	} finally {
+		AI_Site_Connector_App_Password_Resolver::reset_cache();
+	}
+}
+
+asc_it(
+	'audit log tool: an AI credential cannot look up a login or email, gets no resolved id back and sees only its own login (R31SEC-01)',
+	function () {
+		global $wpdb;
+		$admin  = asc_it_user( 'administrator' );
+		$suffix = strtolower( wp_generate_password( 6, false, false ) );
+		$login  = 'ascitauditlogin' . $suffix;
+		$email  = 'audit-actor-asc-it-' . $suffix . '@example.test';
+		$other  = wp_insert_user(
+			array(
+				'user_login'   => $login,
+				'user_pass'    => wp_generate_password( 24 ),
+				'user_email'   => $email,
+				'display_name' => 'ASC IT Audit Actor',
+				'role'         => 'author',
+			)
+		);
+		asc_assert( is_int( $other ), 'could not create the other actor' );
+		$tool = 'asc_it_audit_ai_' . wp_rand( 1000, 999999 );
+		foreach ( array( $other, $admin ) as $i => $actor ) {
+			$wpdb->insert(
+				AI_Site_Connector_Audit_Log::table_name(),
+				array(
+					'created_at'    => gmdate( 'Y-m-d H:i:s', time() - 60 + $i ),
+					'action'        => 'asc_it_ai_actor',
+					'tool'          => $tool,
+					'status'        => 'success',
+					'actor_user_id' => $actor,
+					'message'       => 'Synthetic actor row.',
+				)
+			);
+		}
+		try {
+			$minted = WP_Application_Passwords::create_new_application_password(
+				$admin,
+				array(
+					'name'   => 'asc-it-audit-actor',
+					'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+				)
+			);
+			asc_assert( is_array( $minted ) && isset( $minted[1]['uuid'] ), 'could not mint an Application Password' );
+			$uuid = $minted[1]['uuid'];
+
+			// Baseline: the cookie session (not an AI client) still resolves a login.
+			$cookie = asc_it_as_user(
+				$admin,
+				static function () use ( $tool, $login ) {
+					return AI_Site_Connector_Audit_Log::tool_query( array( 'tool' => $tool, 'actor' => $login ) );
+				}
+			);
+			asc_assert_same( 1, $cookie['total'], 'cookie session filters by login' );
+
+			// 1. Known and unknown login/email look the same: no existence or id oracle.
+			$codes = array();
+			foreach ( array( $login, $email, 'asc-it-no-such-user-' . $suffix, 'nobody-' . $suffix . '@example.test' ) as $probe ) {
+				$res = asc_it_audit_log_as_ai( $admin, $uuid, array( 'tool' => $tool, 'actor' => $probe ) );
+				asc_assert_same( 400, $res->get_status(), 'AI actor probe ' . $probe . ': ' . wp_json_encode( $res->get_data() ) );
+				$codes[] = $res->get_data()['code'];
+			}
+			asc_assert_same( array_fill( 0, 4, 'asc_audit_unknown_actor' ), $codes, 'same error for known and unknown users' );
+
+			// 2. A numeric id and the caller's own login/email still work; a login is not echoed as an id.
+			$by_id = asc_it_audit_log_as_ai( $admin, $uuid, array( 'tool' => $tool, 'actor' => (string) $other ) );
+			asc_assert_same( 200, $by_id->get_status(), 'AI filter by id' );
+			asc_assert_same( 1, $by_id->get_data()['total'], 'AI filter by id total' );
+			$me = get_userdata( $admin );
+			foreach ( array( $me->user_login, strtoupper( $me->user_email ) ) as $own ) {
+				$res = asc_it_audit_log_as_ai( $admin, $uuid, array( 'tool' => $tool, 'actor' => $own ) );
+				asc_assert_same( 200, $res->get_status(), 'AI filter by own ' . $own );
+				asc_assert_same( 1, $res->get_data()['total'], 'AI own filter total' );
+				asc_assert( ! array_key_exists( 'actor_user_id', $res->get_data()['filters'] ), 'resolved id echoed in filters' );
+			}
+
+			// 3. Rows: display names for everyone, login only on the caller's own rows.
+			$all  = asc_it_audit_log_as_ai( $admin, $uuid, array( 'tool' => $tool ) );
+			$rows = array_column( $all->get_data()['rows'], null, 'actor_user_id' );
+			asc_assert_same( '', $rows[ $other ]['actor_login'], 'other actor login hidden' );
+			asc_assert_same( 'ASC IT Audit Actor', $rows[ $other ]['actor_name'], 'other actor display name' );
+			asc_assert_same( $me->user_login, $rows[ $admin ]['actor_login'], 'own login kept' );
+			$json = wp_json_encode( $all->get_data() );
+			asc_assert( false === strpos( $json, $login ) && false === strpos( $json, $email ), 'other actor login or email leaked' );
+		} finally {
+			asc_it_audit_tool_cleanup( $tool );
+			asc_it_delete_user( $other );
+			asc_it_delete_user( $admin );
+		}
+	}
+);

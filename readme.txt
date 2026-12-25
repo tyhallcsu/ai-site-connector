@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.47.0
+Stable tag: 0.48.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,9 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.48.0 =
+* Fixed: the Setup Wizard Username field is capped at 60 characters like core's. A too-long username refusal marks the field invalid for screen readers and explains the limit in its help text. Full list in CHANGELOG.md.
+
 = 0.47.0 =
 * Security: AI clients can no longer install plugins or activate, deactivate or delete any plugin through core /wp/v2/plugins; the request gets 403 and an audit row. The ai_site_connector_allow_ai_plugin_management filter opts other plugins back in; the connector stays protected.
 * Changed: MCP tools/list marks wp_upload_media and wp_purge_cache as open-world (openWorldHint true), since they reach other hosts. Full list in CHANGELOG.md.
@@ -138,14 +141,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: WP-CLI read and diagnostic commands apply the same tool permissions, kill switch and filter as REST and MCP; routes, page-builder, redirects, audit-log and mcp-self-test need an administrator. broken-links, media-audit, media-duplicates and content-inventory accept the REST arguments.
 * Fixed: resolve-url --format=json prints under --quiet; Generate secret clears the stale invalid flag on the webhook secret. Full list in CHANGELOG.md.
 
-= 0.43.0 =
-* Security: the audit-log tool (REST /diagnostics/audit-log, MCP wp_audit_log) no longer lets AI clients look up other users by login or email or read other users' login names and emails in rows; XML-RPC wp.getUsers no longer sorts by login or email for AI clients.
-* Changed: for AI clients the audit-log actor filter takes a user id or the caller's own login or email; rows gain actor_name (display name) for every caller.
-* Fixed: a refused audit webhook save shows its error under the URL or secret field, marks it invalid for screen readers and returns to the webhook card. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.48.0 =
+The Setup Wizard Username field now has a 60-character limit, as in core, and a too-long username refusal is shown on the field with the limit in its help text. No routes, tools, settings or permissions change. See CHANGELOG.md.
 = 0.47.0 =
 AI clients can no longer install plugins or activate, deactivate or delete any plugin through core /wp/v2/plugins (403); the ai_site_connector_allow_ai_plugin_management filter opts other plugins back in. Manage plugins from wp-admin or WP-CLI. See CHANGELOG.md.
 = 0.46.0 =

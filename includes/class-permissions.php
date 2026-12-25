@@ -1291,7 +1291,8 @@ class AI_Site_Connector_Permissions {
 	 * wp_getUsers() strips the login and email from each row
 	 * (strip_xmlrpc_user_pii()) but passes the caller's orderby to
 	 * get_users(), whose default is the login name. For both, order by
-	 * display name wherever the query would order by login name or email,
+	 * display name wherever the query would order by login name, email or
+	 * nicename (slug, hidden for users who are not public authors),
 	 * so the row order gives neither away either. One query only: the flag
 	 * clears here.
 	 *
@@ -1330,10 +1331,12 @@ class AI_Site_Connector_Permissions {
 		}
 		self::$xmlrpc_user_query_method = '';
 		if ( is_string( $query->query_orderby ) ) {
-			// WP_User_Query orders by user_login / user_email, with or without
-			// the table name; keep each clause's direction.
+			// WP_User_Query orders by user_login / user_email / user_nicename,
+			// with or without the table name; keep each clause's direction.
+			// R33SEC-02: the nicename (slug) is hidden for users who are not
+			// public authors, so never order by it either, as on REST.
 			$query->query_orderby = (string) preg_replace(
-				'/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?user_(?:login|email)(?!\\w)/i',
+				'/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?user_(?:login|email|nicename)(?!\\w)/i',
 				"{$users}.display_name",
 				$query->query_orderby
 			);

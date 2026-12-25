@@ -257,7 +257,8 @@ class SecurityR30SecTest extends TestCase {
 			'ORDER BY user_registered ASC, USER_EMAIL ASC' => 'ORDER BY user_registered ASC, wp_users.display_name ASC',
 			// Not login or email: untouched.
 			'ORDER BY user_registered ASC'            => 'ORDER BY user_registered ASC',
-			'ORDER BY user_nicename ASC'              => 'ORDER BY user_nicename ASC',
+			// R33SEC-02: the slug is hidden for non-authors, so not by slug either.
+			'ORDER BY user_nicename ASC'              => 'ORDER BY wp_users.display_name ASC',
 		);
 		foreach ( $cases as $orderby => $expected ) {
 			$p::watch_xmlrpc_get_authors( 'wp.getUsers' );

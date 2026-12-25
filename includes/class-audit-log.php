@@ -891,7 +891,8 @@ class AI_Site_Connector_Audit_Log {
 	 * Read-only; newest first.
 	 *
 	 * Filters: tool, action, status (exact slugs), actor (user id, login or
-	 * email), since / until (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a
+	 * email; an AI client may give only a user id or its own login or email,
+	 * R31SEC-01), since / until (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a
 	 * relative window such as 30m, 24h, 7d meaning "that long ago"),
 	 * search (substring of message, summary, tool or action), limit
 	 * (1-200, default 50), offset.
@@ -914,12 +915,16 @@ class AI_Site_Connector_Audit_Log {
 		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
 			$filters['search'] = substr( trim( (string) $args['search'] ), 0, 200 );
 		}
+		$ai           = self::is_ai_request();
+		$hidden_actor = false;
 		if ( isset( $args['actor'] ) && '' !== trim( (string) $args['actor'] ) ) {
-			$actor = self::resolve_actor( trim( (string) $args['actor'] ) );
+			$raw   = trim( (string) $args['actor'] );
+			$actor = $ai ? self::resolve_ai_actor( $raw ) : self::resolve_actor( $raw );
 			if ( is_wp_error( $actor ) ) {
 				return $actor;
 			}
 			$filters['actor_user_id'] = $actor;
+			$hidden_actor             = $ai && ! ctype_digit( $raw );
 		}
 		foreach ( array( 'since', 'until' ) as $key ) {
 			if ( isset( $args[ $key ] ) && '' !== trim( (string) $args[ $key ] ) ) {
@@ -939,10 +944,15 @@ class AI_Site_Connector_Audit_Log {
 		$rows  = self::recent( $limit, $filters + array( 'offset' => $offset ) );
 		$out   = array();
 		$users = array();
+		$self  = $ai ? get_current_user_id() : null;
 		foreach ( (array) $rows as $row ) {
-			$out[] = self::public_row( $row, $users );
+			$out[] = self::public_row( $row, $users, $self );
 		}
 		$next = $offset + count( $out );
+		if ( $hidden_actor ) {
+			// R31SEC-01: never echo the id a login or email resolved to.
+			unset( $filters['actor_user_id'] );
+		}
 		return array(
 			'total'       => (int) $total,
 			'count'       => count( $out ),
@@ -972,6 +982,42 @@ class AI_Site_Connector_Audit_Log {
 			return new WP_Error( 'asc_audit_unknown_actor', 'actor must be a user id, login or email of an existing user.', array( 'status' => 400 ) );
 		}
 		return (int) $user->ID;
+	}
+
+	/**
+	 * Is this an AI client (an AI credential or an OAuth Bearer AI client)?
+	 * Such callers never learn other users' login names or emails
+	 * (R30SEC-01, R31SEC-01).
+	 *
+	 * @return bool
+	 */
+	private static function is_ai_request() {
+		return class_exists( 'AI_Site_Connector_Permissions' ) && AI_Site_Connector_Permissions::is_ai_request();
+	}
+
+	/**
+	 * Resolve an actor filter for an AI client (R31SEC-01): a numeric user
+	 * id, or the caller's own login or email. Any other login or email is
+	 * refused with the same error whether or not such a user exists, and
+	 * without a user lookup, so the tool cannot confirm an account or map
+	 * it to an id.
+	 *
+	 * @param string $actor Raw filter.
+	 * @return int|WP_Error
+	 */
+	private static function resolve_ai_actor( $actor ) {
+		if ( ctype_digit( $actor ) ) {
+			return (int) $actor;
+		}
+		$me = wp_get_current_user();
+		if ( $me->ID > 0 ) {
+			$login = isset( $me->user_login ) ? (string) $me->user_login : '';
+			$email = isset( $me->user_email ) ? (string) $me->user_email : '';
+			if ( ( '' !== $login && $actor === $login ) || ( '' !== $email && 0 === strcasecmp( $actor, $email ) ) ) {
+				return (int) $me->ID;
+			}
+		}
+		return new WP_Error( 'asc_audit_unknown_actor', 'AI clients may filter actor by user id, or by their own login or email.', array( 'status' => 400 ) );
 	}
 
 	/**
@@ -1125,17 +1171,28 @@ class AI_Site_Connector_Audit_Log {
 
 	/**
 	 * Agent-facing shape of one row: no raw IP, IP hash or user agent, and
-	 * meta filtered through public_meta().
+	 * meta filtered through public_meta(). actor_name is the actor's
+	 * display name; actor_login is the login name, which an AI client
+	 * ($self set) gets only for its own rows (R31SEC-01).
 	 *
-	 * @param object $row   Table row.
-	 * @param array  $users Login cache, user id => login (by reference).
+	 * @param object   $row   Table row.
+	 * @param array    $users User cache, user id => array( login, name ) (by reference).
+	 * @param int|null $self  The AI client's own user id, or null when the caller is not an AI client.
 	 * @return array
 	 */
-	private static function public_row( $row, array &$users ) {
+	private static function public_row( $row, array &$users, $self = null ) {
 		$actor = (int) $row->actor_user_id;
 		if ( $actor > 0 && ! array_key_exists( $actor, $users ) ) {
 			$user            = get_userdata( $actor );
-			$users[ $actor ] = $user ? (string) $user->user_login : '';
+			$users[ $actor ] = $user ? array( (string) $user->user_login, (string) $user->display_name ) : array( '', '' );
+		}
+		$login = '';
+		$name  = '';
+		if ( $actor > 0 ) {
+			list( $login, $name ) = $users[ $actor ];
+			if ( null !== $self && (int) $self !== $actor ) {
+				$login = '';
+			}
 		}
 		$meta = null;
 		if ( isset( $row->meta ) && is_string( $row->meta ) && '' !== $row->meta ) {
@@ -1148,7 +1205,8 @@ class AI_Site_Connector_Audit_Log {
 			'tool'           => (string) $row->tool,
 			'status'         => (string) $row->status,
 			'actor_user_id'  => $actor,
-			'actor_login'    => $actor > 0 ? $users[ $actor ] : '',
+			'actor_login'    => $login,
+			'actor_name'     => $name,
 			'target_type'    => (string) $row->target_type,
 			'target_id'      => (int) $row->target_id,
 			'target_user_id' => (int) $row->target_user_id,

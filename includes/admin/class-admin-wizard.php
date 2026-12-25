@@ -323,7 +323,7 @@ class AI_Site_Connector_Admin_Wizard {
 <?php if ( $has_operator ) : ?>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
 <?php else : ?>
-							<p class="description"><?php esc_html_e( 'AI Site Operator, the recommended least-privilege role, is not offered: it is missing on this site or your account may not give it to new users. The lowest role you may give is selected.', 'ai-site-connector' ); ?></p>
+							<p class="description"><?php esc_html_e( 'AI Site Operator, the recommended least-privilege role, is not offered: it is missing on this site or your account may not give it to new users. The lowest role you may give is selected by default.', 'ai-site-connector' ); ?></p>
 <?php endif; ?>
 						</td></tr>
 <?php if ( isset( $roles['administrator'] ) ) : // Flush left so the rendered HTML (admin snapshot) is unchanged. ?>

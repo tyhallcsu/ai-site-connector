@@ -209,6 +209,7 @@ class UserManagerRolesR24SecTest extends TestCase {
 		$this->assertStringNotContainsString( 'We recommend "AI Site Operator"', $html );
 		$this->assertStringNotContainsString( 'AI Site Operator is the recommended least-privilege option.', $html );
 		$this->assertStringContainsString( 'AI Site Operator, the recommended least-privilege role, is not offered', $html );
+		$this->assertStringContainsString( 'The lowest role you may give is selected by default.', $html );
 	}
 
 	public function test_wizard_keeps_the_operator_recommendation_when_operator_is_offered(): void {

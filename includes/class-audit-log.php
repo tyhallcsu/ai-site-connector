@@ -1013,7 +1013,7 @@ class AI_Site_Connector_Audit_Log {
 		if ( $me->ID > 0 ) {
 			$login = isset( $me->user_login ) ? (string) $me->user_login : '';
 			$email = isset( $me->user_email ) ? (string) $me->user_email : '';
-			if ( ( '' !== $login && $actor === $login ) || ( '' !== $email && 0 === strcasecmp( $actor, $email ) ) ) {
+			if ( ( '' !== $login && 0 === strcasecmp( $actor, $login ) ) || ( '' !== $email && 0 === strcasecmp( $actor, $email ) ) ) {
 				return (int) $me->ID;
 			}
 		}

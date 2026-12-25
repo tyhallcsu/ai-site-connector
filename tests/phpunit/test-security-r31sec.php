@@ -189,7 +189,7 @@ class SecurityR31SecTest extends TestCase {
 		$by_id = self::query( array( 'actor' => (string) self::OTHER ) );
 		$this->assertSame( self::OTHER, $by_id['filters']['actor_user_id'], 'a numeric id is echoed as given' );
 
-		foreach ( array( 'ascutme', 'me@example.TEST' ) as $own ) {
+		foreach ( array( 'ascutme', 'AscUtMe', 'me@example.TEST' ) as $own ) {
 			$res = self::query( array( 'actor' => $own ) );
 			$this->assertIsArray( $res, $own );
 			$this->assertArrayNotHasKey( 'actor_user_id', $res['filters'], $own . ': resolved id not echoed' );

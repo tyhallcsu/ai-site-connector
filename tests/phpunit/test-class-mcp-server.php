@@ -529,6 +529,22 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( array( array( 'title' => 'T' ) ), $flat, 'compact flattens the whole field' );
 
 		$this->assertSame( '<!-- wp:p -->x', \AI_Site_Connector_MCP_Server::compact_item( $rows[0] )['content'], 'compact collapses a {raw} projection' );
+
+		$only = \AI_Site_Connector_MCP_Server::project_items( array( $full ), array( 'title.rendered' ), true );
+		$this->assertSame( array( array( 'title' => 'T' ) ), $only, 'compact flattens a dotted rendered field too' );
+
+		$custom = \AI_Site_Connector_MCP_Server::project_items( array( array( 'custom' => (object) array( 'label' => 'visible', 'secret' => 'no' ) ) ), array( 'custom.label' ), false );
+		$this->assertSame( array( array( 'custom' => array( 'label' => 'visible' ) ) ), $custom, 'object-valued fields project too' );
+	}
+
+	public function test_rest_fields_param_sends_parents_unless_the_controller_reads_dotted_names(): void {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'rest_fields_param' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		WP_Mock::userFunction( 'get_post_type_object' )->with( 'attachment' )->andReturn( null );
+		$this->assertSame( 'id,caption,media_details', $m->invoke( null, array( 'id', 'caption.raw', 'media_details.width', 'caption' ), 'media' ), 'exact-match controllers get the parent field' );
+		$this->assertSame( 'id,content', $m->invoke( null, array( 'id', 'content.raw' ), '' ), 'no post type: parents' );
 	}
 
 	// --- FEAT-09 / FEAT-13: new read tools --------------------------------

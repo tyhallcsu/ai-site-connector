@@ -398,3 +398,30 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp wp_get_post: media caption.raw keeps the caption (the attachments controller matches _fields exactly) (R26API-01)',
+	function () {
+		$media = wp_insert_attachment(
+			array(
+				'post_title'     => 'R26API01 media',
+				'post_excerpt'   => 'R26API01 caption',
+				'post_mime_type' => 'text/plain',
+				'post_status'    => 'inherit',
+			)
+		);
+		try {
+			asc_it_as_user(
+				asc_it_user( 'administrator' ),
+				static function () use ( $media ) {
+					$one = asc_it_mcp_call( 'wp_get_post', array( 'id' => $media, 'post_type' => 'attachment', 'fields' => array( 'id', 'caption.raw' ) ) );
+					asc_assert( ! $one['is_error'], 'media get failed: ' . wp_json_encode( $one['data'] ) );
+					asc_assert_same( array( 'id', 'caption' ), array_keys( $one['data'] ), 'media dotted keys: ' . wp_json_encode( $one['data'] ) );
+					asc_assert_same( array( 'raw' => 'R26API01 caption' ), $one['data']['caption'], 'only caption.raw' );
+				}
+			);
+		} finally {
+			wp_delete_attachment( $media, true );
+		}
+	}
+);

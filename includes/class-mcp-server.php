@@ -2273,7 +2273,8 @@ class AI_Site_Connector_MCP_Server {
 				return self::get_post(
 					self::post_type_route( $pt ) . '/' . $id,
 					self::list_fields( array( 'fields' => isset( $args['fields'] ) ? $args['fields'] : null ) ),
-					! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true )
+					! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true ),
+					$pt
 				);
 			case 'wp_create_post':
 				self::require_write_content();
@@ -2818,7 +2819,7 @@ class AI_Site_Connector_MCP_Server {
 		$fields = self::list_fields( $args );
 		if ( $fields ) {
 			// Core then skips preparing (and rendering) every other field.
-			$query['_fields'] = implode( ',', $fields );
+			$query['_fields'] = self::rest_fields_param( $fields, $pt );
 		}
 		$req = new WP_REST_Request( 'GET', $route );
 		$req->set_query_params( $query );
@@ -2995,6 +2996,37 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * The _fields query value for $fields. WP_REST_Posts_Controller reads
+	 * dotted names (content.raw) and prepares only that part; other
+	 * controllers, attachments among them, match top-level names exactly
+	 * and would drop the field, so they get the parent (caption for
+	 * caption.raw) and project_items() keeps just the sub-field.
+	 *
+	 * @param string[] $fields Fields from list_fields().
+	 * @param string   $pt     Post type (media and attachment are the same).
+	 * @return string
+	 */
+	private static function rest_fields_param( array $fields, $pt ) {
+		$pt         = 'media' === $pt ? 'attachment' : (string) $pt;
+		$obj        = '' !== $pt && function_exists( 'get_post_type_object' ) ? get_post_type_object( $pt ) : null;
+		$controller = $obj instanceof WP_Post_Type ? $obj->get_rest_controller() : null;
+		$nested     = $controller instanceof WP_REST_Posts_Controller && ! $controller instanceof WP_REST_Attachments_Controller;
+		if ( ! $nested ) {
+			$fields = array_values(
+				array_unique(
+					array_map(
+						static function ( $field ) {
+							return strtok( $field, '.' );
+						},
+						$fields
+					)
+				)
+			);
+		}
+		return implode( ',', $fields );
+	}
+
+	/**
 	 * Fields to keep per list item: fields=[...] wins, compact=true means
 	 * COMPACT_FIELDS, otherwise all (empty array).
 	 *
@@ -3083,19 +3115,28 @@ class AI_Site_Connector_MCP_Server {
 				$path  = explode( '.', $field );
 				$value = $item;
 				foreach ( $path as $key ) {
+					if ( is_object( $value ) ) {
+						// register_rest_field() callbacks may return objects.
+						$value = get_object_vars( $value );
+					}
 					if ( ! is_array( $value ) || ! array_key_exists( $key, $value ) ) {
 						continue 2;
 					}
 					$value = $value[ $key ];
-				}
-				if ( $flatten && is_array( $value ) && array_key_exists( 'rendered', $value ) ) {
-					$value = html_entity_decode( wp_strip_all_tags( (string) $value['rendered'] ), ENT_QUOTES, 'UTF-8' );
 				}
 				if ( 1 === count( $path ) ) {
 					$row[ $field ] = $value;
 					continue;
 				}
 				$row = self::set_path( $row, $path, $value );
+			}
+			if ( $flatten ) {
+				// After assembly, so title.rendered flattens like title.
+				foreach ( $row as $key => $value ) {
+					if ( is_array( $value ) && array_key_exists( 'rendered', $value ) ) {
+						$row[ $key ] = html_entity_decode( wp_strip_all_tags( (string) $value['rendered'] ), ENT_QUOTES, 'UTF-8' );
+					}
+				}
 			}
 			$out[] = $row;
 		}
@@ -3139,12 +3180,13 @@ class AI_Site_Connector_MCP_Server {
 	 * @param string   $path    Item route, e.g. /wp/v2/posts/5.
 	 * @param string[] $fields  Fields to keep (empty: all).
 	 * @param bool     $compact Collapse {raw, rendered} objects.
+	 * @param string   $pt      Post type, for the _fields syntax its controller reads.
 	 * @return mixed
 	 */
-	private static function get_post( $path, array $fields = array(), $compact = false ) {
+	private static function get_post( $path, array $fields = array(), $compact = false, $pt = '' ) {
 		$query = array( 'context' => 'edit' );
 		if ( $fields ) {
-			$query['_fields'] = implode( ',', $fields );
+			$query['_fields'] = self::rest_fields_param( $fields, $pt );
 		}
 		$req = new WP_REST_Request( 'GET', $path );
 		$req->set_query_params( $query );

@@ -1,6 +1,19 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 31 done, no release cut (2026-12-25 05:52 MST)
+
+- **Audit:** main 9c464ea, 4 read-only lanes (asc31-audit-sec, asc31-audit-api, asc31-audit-ux, asc31-audit-qa). 4 findings: 0 P1, 2 P2, 2 P3. All 4 fixed.
+- **Round 31 fixes (all merged one at a time, main CI green):**
+  - #478 R31SEC-01 asc31-sec1 (9c55cbb).
+  - #477 R31UX-01 asc31-ux1 (ce46d5e).
+  - #479 R31UX-02 asc31-ux2 (6b38bfa).
+  - #480 R31QA-01 asc31-qa1 (d5e1ac1).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Round 30 done, no release cut (2026-12-25 03:45 MST)
 
 - **Audit:** main 85665b6, 4 read-only lanes (asc30-audit-sec, asc30-audit-api, asc30-audit-ux, asc30-audit-qa). 4 findings: 0 P1, 0 P2, 4 P3. All 4 fixed.

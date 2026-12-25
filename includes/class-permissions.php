@@ -1096,11 +1096,15 @@ class AI_Site_Connector_Permissions {
 		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
 			return false;
 		}
-		$route = '/' . ltrim( rawurldecode( (string) $route ), '/' );
-		if ( 1 !== preg_match( '#^/wp/v2/plugins/(.+?)/?$#i', $route, $m ) ) {
+		$route  = '/' . ltrim( (string) $route, '/' );
+		$prefix = '/wp/v2/plugins/';
+		if ( 0 !== stripos( $route, $prefix ) || strlen( $route ) <= strlen( $prefix ) ) {
 			return false;
 		}
-		$candidates = array( $m[1] );
+		// The path segment as given (core's sanitize_text_field() strips
+		// octets like %41 and line breaks) and URL-decoded.
+		$segment    = (string) substr( $route, strlen( $prefix ) );
+		$candidates = array( $segment, rawurldecode( $segment ) );
 		if ( isset( $params['plugin'] ) && is_scalar( $params['plugin'] ) ) {
 			$candidates[] = (string) $params['plugin'];
 		}

@@ -181,7 +181,13 @@ class SecurityR34SecTest extends TestCase {
 			'sanitize_text_field',
 			array(
 				'return' => static function ( $str ) {
-					return trim( strip_tags( (string) $str ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Test double of core's tag stripping.
+					// Core's _sanitize_text_fields(): tags, line breaks, octets.
+					$str = strip_tags( (string) $str ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Test double of core's tag stripping.
+					$str = trim( (string) preg_replace( '/[\r\n\t ]+/', ' ', $str ) );
+					while ( preg_match( '/%[a-f0-9]{2}/i', $str ) ) {
+						$str = (string) preg_replace( '/%[a-f0-9]{2}/i', '', $str );
+					}
+					return trim( $str );
 				},
 			)
 		);
@@ -191,6 +197,9 @@ class SecurityR34SecTest extends TestCase {
 			$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => $plugin ) ), $plugin );
 		}
 		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/<b>ai-site-connector', 'PUT' ), 'path form' );
+		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site%41-connector', 'PUT' ), 'octet in the path' );
+		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( "/wp/v2/plugins/hello\nworld", 'PUT', array( 'plugin' => 'ai-site-connector/ai-site-connector' ) ), 'line break in the path' );
+		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( "/wp/v2/plugins/ai-site-connector/ai-site-connector\n", 'PUT' ), 'trailing line break' );
 		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => '<b>hello</b>' ) ) );
 	}
 

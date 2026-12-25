@@ -315,6 +315,56 @@ class SecurityR31SecTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Review r3 D3: the setup wizard records ai_user_admin_refused with
+	 * 'Refused to create AI user with Administrator role for username
+	 * "<login>"' in message and no target_user_id. When the admin retries
+	 * with the phrase, that login becomes another user's account. The row
+	 * names no actor/target to mask, its action is not excluded from
+	 * search, so an AI client (here on the admin's own account, which
+	 * wrote the row) reads and can probe the other user's login.
+	 */
+	public function test_review_ai_client_cannot_read_other_login_from_admin_refused_row(): void {
+		$GLOBALS['wpdb'] = new class() {
+			public $prefix = 'wp_';
+			public $calls  = array();
+			public function prepare( $query, ...$args ) {
+				$this->calls[] = array( $query, $args );
+				return $query;
+			}
+			public function esc_like( $text ) {
+				return $text;
+			}
+			public function get_var( $query ) {
+				return '1';
+			}
+			public function get_results( $query ) {
+				return array(
+					(object) array(
+						'id'             => 5,
+						'created_at'     => '2026-12-25 00:00:00',
+						'action'         => 'ai_user_admin_refused',
+						'tool'           => '',
+						'status'         => 'success',
+						'actor_user_id'  => R31Actors::USER,
+						'target_type'    => '',
+						'target_id'      => 0,
+						'target_user_id' => 0,
+						'summary'        => '',
+						'message'        => sprintf( 'Refused to create AI user with Administrator role for username "%s" — typed confirmation missing or wrong.', 'ascutother' ),
+						'request_id'     => '',
+						'meta'           => '',
+					),
+				);
+			}
+		};
+		$this->ai_client();
+		$res = self::query( array( 'search' => 'username "ascutother"' ) );
+		$this->assertIsArray( $res );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- wp_json_encode is not loaded in unit tests.
+		$this->assertStringNotContainsString( 'ascutother', (string) json_encode( $res['rows'] ), 'another user login leaks through an ai_user_admin_refused message' );
+	}
+
 	public function test_non_ai_caller_keeps_login_lookup_and_actor_logins(): void {
 		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
 		$res = self::query( array( 'actor' => 'ascutother' ) );

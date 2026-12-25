@@ -247,7 +247,16 @@ class SecurityR33SecTest extends TestCase {
 		$this->assertArrayNotHasKey( 'has_published_posts', $p::restrict_core_user_search( array( 'search' => '*jane*' ) ) );
 		$this->assertSame( 'display_name', $p::restrict_core_user_search( array( 'orderby' => 'user_nicename' ) )['orderby'] );
 		$this->list_users = false;
-		$this->assertSame( array( 'orderby' => 'user_nicename' ), $p::restrict_core_user_search( array( 'orderby' => 'user_nicename' ) ), 'without list_users only public authors are listed' );
+		// Without list_users core limits the list to public authors
+		// (has_published_posts), so slug ordering is kept there ...
+		$limited = array(
+			'orderby'             => 'user_nicename',
+			'has_published_posts' => $types,
+		);
+		$this->assertSame( $limited, $p::restrict_core_user_search( $limited ), 'without list_users only public authors are listed' );
+		// ... but who=authors sets no such limit, so neither slug nor name may order it.
+		$this->assertSame( 'ID', $p::restrict_core_user_search( array( 'who' => 'authors', 'orderby' => 'user_nicename' ) )['orderby'] );
+		$this->assertSame( 'ID', $p::restrict_core_user_search( array( 'who' => 'authors', 'orderby' => 'display_name' ) )['orderby'] );
 	}
 
 	public function test_slug_lookups_untouched_for_other_sign_ins(): void {

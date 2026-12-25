@@ -1731,7 +1731,10 @@ class AI_Site_Connector_Permissions {
 	 * the slug and ordering by slug falls back to display name. A search
 	 * without list_users that core does not already limit to public
 	 * authors (who=authors) is limited to them too, as names and slugs of
-	 * other users are hidden from such a client.
+	 * other users are hidden from such a client. A client without
+	 * list_users whose list core does not limit (who=authors) orders by ID
+	 * instead of by slug or name, as those of authors with no published
+	 * posts are hidden.
 	 *
 	 * @param mixed $args    WP_User_Query arguments (filter input, so unchecked).
 	 * @param mixed $request WP_REST_Request (unused).
@@ -1749,7 +1752,8 @@ class AI_Site_Connector_Permissions {
 		$orderby = in_array( $by, array( 'email', 'user_email', 'login', 'user_login' ), true );
 		$slugs   = ! empty( $args['nicename__in'] ) || ( isset( $args['nicename'] ) && is_scalar( $args['nicename'] ) && '' !== (string) $args['nicename'] );
 		$by_slug = in_array( $by, array( 'nicename', 'user_nicename' ), true );
-		if ( ( ! $search && ! $orderby && ! $slugs && ! $by_slug ) || ! self::is_ai_request() ) {
+		$by_name = in_array( $by, array( 'name', 'display_name' ), true );
+		if ( ( ! $search && ! $orderby && ! $slugs && ! $by_slug && ! $by_name ) || ! self::is_ai_request() ) {
 			return $args;
 		}
 		$full = current_user_can( 'list_users' );
@@ -1761,7 +1765,12 @@ class AI_Site_Connector_Permissions {
 		if ( ( $slugs || ( $search && ! $full ) ) && empty( $args['has_published_posts'] ) ) {
 			$args['has_published_posts'] = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
 		}
-		if ( $orderby || ( $by_slug && $full ) ) {
+		if ( ! $full && empty( $args['has_published_posts'] ) && ( $by_slug || $by_name ) ) {
+			// who=authors without list_users lists authors with no
+			// published posts too, whose slug and name are both hidden:
+			// order by ID, which the response shows anyway.
+			$args['orderby'] = 'ID';
+		} elseif ( $orderby || ( $by_slug && $full ) ) {
 			$args['orderby'] = 'display_name';
 		}
 		return $args;

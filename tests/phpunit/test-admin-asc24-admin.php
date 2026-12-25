@@ -158,11 +158,18 @@ class AdminAsc24AdminTest extends TestCase {
 	 * Run search_hit_id() with get_users() returning $ids; return the
 	 * result and the query args it used.
 	 *
-	 * @param string $search Search term.
-	 * @param array  $ids    IDs the database matched.
+	 * @param string     $search     Search term.
+	 * @param array      $ids        IDs the database matched.
+	 * @param array|null $manageable IDs the admin may manage (null: all).
 	 */
-	private static function search_hit( string $search, array $ids ): array {
+	private static function search_hit( string $search, array $ids, ?array $manageable = null ): array {
 		$asked = array();
+		WP_Mock::userFunction( 'is_multisite' )->andReturn( false );
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			static function ( $cap, $id = 0 ) use ( $manageable ) {
+				return 'edit_user' === $cap && ( null === $manageable || in_array( (int) $id, $manageable, true ) );
+			}
+		);
 		WP_Mock::userFunction( 'get_users' )->andReturnUsing(
 			static function ( $args ) use ( $ids, &$asked ) {
 				$asked[] = $args;
@@ -177,7 +184,23 @@ class AdminAsc24AdminTest extends TestCase {
 		$this->assertSame( 42, $hit );
 		$this->assertSame( '*jane*', $asked[0]['search'] );
 		$this->assertSame( array( 'user_login', 'user_email', 'display_name' ), $asked[0]['search_columns'] );
-		$this->assertSame( 2, $asked[0]['number'] );
+		// R29UX-01: the picker's own limit, plus one to see "more".
+		$this->assertSame( 51, $asked[0]['number'] );
+		$this->assertSame( 'login', $asked[0]['orderby'] );
+	}
+
+	public function test_search_hit_skips_a_lone_match_the_admin_may_not_manage(): void {
+		// R29UX-01: the check would refuse it and it is not among the options.
+		$this->assertSame( 0, self::search_hit( 'boss', array( 7 ), array() )[0] );
+	}
+
+	public function test_search_hit_is_the_only_manageable_one_of_several_matches(): void {
+		$this->assertSame( 8, self::search_hit( 'team', array( 7, 8 ), array( 8 ) )[0] );
+	}
+
+	public function test_no_search_hit_past_the_picker_limit(): void {
+		// Another manageable match may be past the 50 the picker lists.
+		$this->assertSame( 0, self::search_hit( 'user', range( 100, 150 ), array( 100 ) )[0] );
 	}
 
 	public function test_no_search_hit_for_several_matches_none_or_no_search(): void {

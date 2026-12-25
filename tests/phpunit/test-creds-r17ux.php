@@ -195,7 +195,7 @@ class CredsR17uxTest extends TestCase {
 		$this->assertStringContainsString( 'if ( ! in_array( (int) $u->ID, $managed_ids, true ) && ! self::has_connector_password( $pwds ) ) {', $creds );
 		$conn = self::source( 'includes/admin/class-admin-connection.php' );
 		$this->assertStringContainsString( '$user = AI_Site_Connector_User_Manager::is_pickable( $user_id ) ? get_userdata( $user_id ) : false;', $conn );
-		$this->assertStringContainsString( "AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', \$live_search );", $conn );
+		$this->assertStringContainsString( "AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', \$live_search, array(), \$live_result );", $conn );
 		$this->assertStringNotContainsString( 'list_candidate_users()', $conn );
 	}
 
@@ -214,6 +214,7 @@ class CredsR17uxTest extends TestCase {
 
 	public function test_user_search_form_is_a_labelled_get_form(): void {
 		$this->echo_mocks();
+		$this->mock_search( array(), array() );
 		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.test/wp-admin/admin.php' ) );
 		ob_start();
 		\AI_Site_Connector_Admin_App_Passwords::render_user_search( 'credentials', 'shop', array( 'ai_user' => 900 ) );
@@ -223,6 +224,101 @@ class CredsR17uxTest extends TestCase {
 		$this->assertStringContainsString( 'name="ai_user_search" value="shop"', $html );
 		$this->assertStringContainsString( '<input type="hidden" name="ai_user" value="900" />', $html );
 		$this->assertStringContainsString( 'add up to 50 other users', $html );
+	}
+
+	/* ---------------------------------------------------------------- R29UX-01 */
+
+	/**
+	 * Mock a search where the database matches $ids and the admin may
+	 * manage $manageable.
+	 *
+	 * @param array $ids        IDs the database matched.
+	 * @param array $manageable IDs the admin may manage.
+	 */
+	private function mock_search( array $ids, array $manageable ): void {
+		WP_Mock::userFunction( 'is_multisite' )->andReturn( false );
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			static function ( $cap, $id = 0 ) use ( $manageable ) {
+				return 'edit_user' === $cap && in_array( (int) $id, $manageable, true );
+			}
+		);
+		WP_Mock::userFunction( 'get_users' )->andReturn( $ids );
+		WP_Mock::userFunction( '__', array( 'return_arg' => 0 ) );
+	}
+
+	/** Render the Credentials search form for "shop"; return its HTML. */
+	private function search_form( array $ids, array $manageable ): string {
+		$this->echo_mocks();
+		$this->mock_search( $ids, $manageable );
+		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.test/wp-admin/admin.php' ) );
+		ob_start();
+		\AI_Site_Connector_Admin_App_Passwords::render_user_search( 'credentials', 'shop' );
+		return (string) ob_get_clean();
+	}
+
+	private static function status_of( string $html ): string {
+		self::assertSame( 1, preg_match( '#<p class="asc-user-search-status" id="asc-user-search-credentials-status" role="status">(.*?)</p>#s', $html, $m ), $html );
+		self::assertStringContainsString( 'aria-describedby="asc-user-search-credentials-help asc-user-search-credentials-status"', $html );
+		return $m[1];
+	}
+
+	public function test_search_with_no_match_says_so(): void {
+		$this->assertSame( 'No user matches “shop”.', self::status_of( $this->search_form( array(), array() ) ) );
+	}
+
+	public function test_search_counts_the_users_it_adds(): void {
+		$this->assertSame( '“shop” matches 2 users, added to the list below.', self::status_of( $this->search_form( array( 4, 5 ), array( 4, 5 ) ) ) );
+	}
+
+	public function test_search_says_when_the_only_match_may_not_be_managed(): void {
+		$this->assertSame(
+			'“shop” matches 1 user, but you may not manage that user’s Application Passwords, so it is not listed.',
+			self::status_of( $this->search_form( array( 7 ), array() ) )
+		);
+	}
+
+	public function test_search_counts_unmanageable_and_over_limit_matches(): void {
+		$status = self::status_of( $this->search_form( range( 100, 150 ), range( 101, 150 ) ) );
+		$this->assertStringContainsString( '“shop” matches 49 users, added to the list below.', $status );
+		$this->assertStringContainsString( '1 more matching user is not listed because you may not manage that user’s Application Passwords.', $status );
+		$this->assertStringContainsString( 'Only the first 50 matching users are shown; refine the search to find the others.', $status );
+	}
+
+	public function test_over_limit_hint_follows_an_all_unmanageable_page(): void {
+		$status = self::status_of( $this->search_form( range( 100, 150 ), array( 150 ) ) );
+		$this->assertStringContainsString( '“shop” matches 50 users, but you may not manage their Application Passwords, so none is listed.', $status );
+		$this->assertStringContainsString( 'Only the first 50 matching users are shown; refine the search to find the others.', $status );
+	}
+
+	public function test_preselected_search_hit_is_called_selected(): void {
+		$this->mock_search( array( 9 ), array( 9 ) );
+		$result = \AI_Site_Connector_Admin_App_Passwords::user_search_result( ' shop ' );
+		$this->assertSame( 9, $result['hit'] );
+		$this->assertSame( 'shop', $result['search'] );
+		$result['selected'] = true;
+		$this->assertSame( '“shop” matches 1 user you may manage, selected in the list below.', \AI_Site_Connector_Admin_App_Passwords::user_search_status( $result ) );
+	}
+
+	public function test_no_status_line_without_a_search(): void {
+		$this->echo_mocks();
+		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.test/wp-admin/admin.php' ) );
+		ob_start();
+		\AI_Site_Connector_Admin_App_Passwords::render_user_search( 'credentials', '' );
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( 'role="status"', $html );
+		$this->assertStringContainsString( 'aria-describedby="asc-user-search-credentials-help" />', $html );
+	}
+
+	public function test_credentials_preselects_the_single_manageable_search_match(): void {
+		$creds = self::source( 'includes/admin/class-admin-app-passwords.php' );
+		$this->assertStringContainsString( "\$search_result = self::user_search_result( \$user_search );\n\t\tif ( \$search_result['hit'] ) {\n\t\t\t\$preselect = \$search_result['hit'];", $creds );
+		// A refused submission's user still wins over the search.
+		$this->assertLessThan(
+			strpos( $creds, "if ( \$kept && \$kept['user_id'] ) {\n\t\t\t\$preselect = \$kept['user_id'];" ),
+			strpos( $creds, "\$preselect = \$search_result['hit'];" )
+		);
+		$this->assertStringContainsString( "self::render_user_search( 'credentials', \$user_search, \$url_pick ? array( 'ai_user' => \$url_pick ) : array(), \$search_result );", $creds );
+		$this->assertStringContainsString( '<?php selected( $preselect, (int) $u->ID ); ?>', $creds );
 	}
 
 	/* ---------------------------------------------------------------- R17UX-02 */

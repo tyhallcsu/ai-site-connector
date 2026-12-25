@@ -20,7 +20,7 @@
 			<pre class="asc-codeblock" data-copy tabindex="0">{SITE_URL}/?asc_pack=TEST_FAKE_TOKEN</pre>
 			<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy download URL</button><span class="asc-copy-status" role="status" aria-live="polite"></span>		</div>
 																				<div class="asc-pack asc-format-picker" data-asc-tabs>
-			<h3>Connection pack — copy now, you will not see this password again</h3>
+			<h2>Connection pack — copy now, you will not see this password again</h2>
 			<p class="description"><strong>Save this in a password manager. Do not commit it to git.</strong></p>
 			<p class="description">ChatGPT connectors and claude.ai custom connectors are not supported yet: they need OAuth and cannot send this Basic-auth header. <a href="https://github.com/tyhallcsu/ai-site-connector/blob/v{PLUGIN_VERSION}/docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors" target="_blank" rel="noopener noreferrer">Why, and what to use instead<span class="screen-reader-text"> (opens in a new tab)</span><span class="dashicons dashicons-external asc-external-icon" aria-hidden="true"></span></a>.</p>
 
@@ -126,7 +126,7 @@
 						tabindex="0"
 						data-asc-format="claude_desktop_mcp"
 					>
-						<h4 class="asc-fmt-panel-title">Claude Desktop (MCP)</h4>
+						<h3 class="asc-fmt-panel-title">Claude Desktop (MCP)</h3>
 						<p class="description">Paste into Claude Desktop&#039;s MCP config and restart the app — no other setup. The snippet uses npm&#039;s mcp-remote package to proxy this site&#039;s HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there&#039;s no path to fill in and no npm install step. Requires Node 18+ on the machine running Claude Desktop. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\Claude\claude_desktop_config.json. Windows: if the server fails to start with &quot;spawn npx ENOENT&quot;, set &quot;command&quot; to &quot;cmd&quot; and put &quot;/c&quot;, &quot;npx&quot; at the start of &quot;args&quot;. Keep the Authorization value in &quot;env&quot; as shown: an argument that contains a space is split on Windows.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">{
     &quot;mcpServers&quot;: {
@@ -155,7 +155,7 @@
 						tabindex="0"
 						data-asc-format="claude_code_cli"
 					>
-						<h4 class="asc-fmt-panel-title">Claude Code (CLI)</h4>
+						<h3 class="asc-fmt-panel-title">Claude Code (CLI)</h3>
 						<p class="description">Run once in a terminal. Claude Code connects to this site&#039;s HTTP MCP endpoint directly: no Node, npx or mcp-remote. --scope user makes the server available in every project; use --scope project to write it to .mcp.json instead (do not commit that file, it holds the password). Check it with &quot;claude mcp list&quot; or /mcp inside Claude Code. The command is saved in your shell history, so clear that entry if others share the machine.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">claude mcp add --transport http --scope user &quot;example.test&quot; &quot;{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/mcp&quot; --header &quot;Authorization: Basic YWktc25hcHNob3Q6VEVTVCBGQUtFIFBBU1MgV09SRCBYWFhYIFlZWVk=&quot;</pre>
 						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy Claude Code (CLI)</button>
@@ -168,7 +168,7 @@
 						tabindex="0"
 						data-asc-format="cursor_mcp"
 					>
-						<h4 class="asc-fmt-panel-title">Cursor / VS Code (MCP)</h4>
+						<h3 class="asc-fmt-panel-title">Cursor / VS Code (MCP)</h3>
 						<p class="description">Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm&#039;s mcp-remote package to proxy this site&#039;s HTTP MCP endpoint — no path placeholder, no npm install. Requires Node 18+. Windows: if the server fails to start with &quot;spawn npx ENOENT&quot;, set &quot;command&quot; to &quot;cmd&quot; and put &quot;/c&quot;, &quot;npx&quot; at the start of &quot;args&quot;. Keep the Authorization value in &quot;env&quot; as shown: an argument that contains a space is split on Windows.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">{
     &quot;mcpServers&quot;: {
@@ -197,7 +197,7 @@
 						tabindex="0"
 						data-asc-format="n8n_makecom_zapier"
 					>
-						<h4 class="asc-fmt-panel-title">n8n / Make.com / Zapier</h4>
+						<h3 class="asc-fmt-panel-title">n8n / Make.com / Zapier</h3>
 						<p class="description">Plain-text instructions for the three most common no-code automation platforms. All three accept WordPress Basic Auth with an Application Password.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0"># n8n — built-in WordPress credential
   Credentials → New → &quot;WordPress API&quot;
@@ -229,7 +229,7 @@ WordPress accepts it with or without the spaces.</pre>
 						tabindex="0"
 						data-asc-format="curl"
 					>
-						<h4 class="asc-fmt-panel-title">curl</h4>
+						<h3 class="asc-fmt-panel-title">curl</h3>
 						<p class="description">Quickest way to verify the credential works. Should return your user record as JSON.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">curl -s -u &#039;ai-snapshot:TEST FAKE PASS WORD XXXX YYYY&#039; \
   &#039;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&#039;</pre>
@@ -243,7 +243,7 @@ WordPress accepts it with or without the spaces.</pre>
 						tabindex="0"
 						data-asc-format="python"
 					>
-						<h4 class="asc-fmt-panel-title">Python (requests)</h4>
+						<h3 class="asc-fmt-panel-title">Python (requests)</h3>
 						<p class="description">Standard `requests` library with HTTP Basic Auth. Drop into a script or notebook.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">import requests
 
@@ -264,7 +264,7 @@ print(r.json())</pre>
 						tabindex="0"
 						data-asc-format="node"
 					>
-						<h4 class="asc-fmt-panel-title">Node.js (fetch)</h4>
+						<h3 class="asc-fmt-panel-title">Node.js (fetch)</h3>
 						<p class="description">Native fetch (Node 18+ or any modern browser). Use `btoa` in the browser instead of Buffer.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">const auth = &#039;Basic &#039; + Buffer.from(&quot;ai-snapshot:TEST FAKE PASS WORD XXXX YYYY&quot;).toString(&#039;base64&#039;);
 const r = await fetch(&quot;{SITE_URL}/index.php?rest_route=/wp/v2/users/me&quot;, {
@@ -281,7 +281,7 @@ console.log(r.status, await r.json());</pre>
 						tabindex="0"
 						data-asc-format="json_pack"
 					>
-						<h4 class="asc-fmt-panel-title">connection-pack.json</h4>
+						<h3 class="asc-fmt-panel-title">connection-pack.json</h3>
 						<p class="description">The full structured pack. Use this when the tool you&#039;re integrating doesn&#039;t fit any of the other tabs — it has every field you might need.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">{
     &quot;site_name&quot;: &quot;Snapshot site&quot;,
@@ -309,7 +309,7 @@ console.log(r.status, await r.json());</pre>
 						tabindex="0"
 						data-asc-format="agent_instructions"
 					>
-						<h4 class="asc-fmt-panel-title">Agent instructions (plain text)</h4>
+						<h3 class="asc-fmt-panel-title">Agent instructions (plain text)</h3>
 						<p class="description">Drop into a system prompt, task description, or onboarding doc so the AI agent knows how to authenticate.</p>
 						<pre class="asc-codeblock" data-copy tabindex="0">You can authenticate to this WordPress site over the REST API using HTTP Basic Auth.
 

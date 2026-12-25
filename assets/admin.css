@@ -34,7 +34,7 @@
 .ai-site-connector-wrap .asc-preflight { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 12px; }
 .ai-site-connector-wrap .asc-preflight-hint { color: #50575e; font-size: 13px; }
 .ai-site-connector-wrap .asc-pack details { margin: 12px 0; }
-.ai-site-connector-wrap .asc-pack h4 { margin-bottom: 4px; }
+.ai-site-connector-wrap .asc-pack h2, .ai-site-connector-wrap .asc-pack h3 { margin-bottom: 4px; }
 .ai-site-connector-wrap .asc-pack .button { margin-top: 4px; }
 
 /*

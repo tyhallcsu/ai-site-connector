@@ -906,7 +906,7 @@ class AI_Site_Connector_Admin_Page {
 		$group = 'asc-fmt-' . substr( md5( wp_json_encode( $pack ) . microtime( true ) ), 0, 8 );
 		?>
 		<div class="asc-pack asc-format-picker" data-asc-tabs>
-			<h3><?php esc_html_e( 'Connection pack — copy now, you will not see this password again', 'ai-site-connector' ); ?></h3>
+			<h2><?php esc_html_e( 'Connection pack — copy now, you will not see this password again', 'ai-site-connector' ); ?></h2>
 			<p class="description"><strong><?php esc_html_e( 'Save this in a password manager. Do not commit it to git.', 'ai-site-connector' ); ?></strong></p>
 			<p class="description"><?php self::render_web_connector_note(); ?></p>
 
@@ -944,7 +944,7 @@ class AI_Site_Connector_Admin_Page {
 						tabindex="0"
 						data-asc-format="<?php echo esc_attr( $fmt['id'] ); ?>"
 					>
-						<h4 class="asc-fmt-panel-title"><?php echo esc_html( $fmt['label'] ); ?></h4>
+						<h3 class="asc-fmt-panel-title"><?php echo esc_html( $fmt['label'] ); ?></h3>
 						<p class="description"><?php echo esc_html( $fmt['hint'] ); ?></p>
 						<pre class="asc-codeblock" data-copy tabindex="0"><?php echo esc_html( $fmt['code'] ); ?></pre>
 						<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden><?php
@@ -1085,7 +1085,7 @@ class AI_Site_Connector_Admin_Page {
 	private static function render_cache_report( $report ) {
 		?>
 		<div class="asc-pack">
-			<h4><?php esc_html_e( 'Cache purge report', 'ai-site-connector' ); ?></h4>
+			<h2><?php esc_html_e( 'Cache purge report', 'ai-site-connector' ); ?></h2>
 			<table class="asc-kv">
 				<tr><th><?php esc_html_e( 'Purged', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( implode( ', ', (array) $report['purged'] ) ); ?></code></td></tr>
 				<tr><th><?php esc_html_e( 'Skipped', 'ai-site-connector' ); ?></th><td><code><?php echo esc_html( implode( ', ', (array) $report['skipped'] ) ); ?></code></td></tr>

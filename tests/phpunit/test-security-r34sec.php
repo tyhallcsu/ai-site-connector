@@ -157,6 +157,23 @@ class SecurityR34SecTest extends TestCase {
 		}
 	}
 
+	public function test_plugin_param_cannot_point_another_route_at_the_connector(): void {
+		$this->ai_client();
+		$p = \AI_Site_Connector_Permissions::class;
+		// A query or body plugin param outranks the path one in core.
+		foreach ( array( 'ai-site-connector/ai-site-connector', 'AI-Site-Connector/ai-site-connector.php', ' /ai-site-connector/ai-site-connector/ ' ) as $plugin ) {
+			$res = $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => $plugin, 'status' => 'inactive' ) );
+			$this->assertInstanceOf( \WP_Error::class, $res, $plugin );
+		}
+		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => 'hello' ) ) );
+		$request = new \WP_REST_Request( 'PUT', '/wp/v2/plugins/hello' );
+		$request->set_query_params( array( 'plugin' => 'ai-site-connector/ai-site-connector' ) );
+		$request->set_body_params( array( 'status' => 'inactive' ) );
+		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code() );
+	}
+
 	public function test_ai_app_password_cannot_change_the_connector_plugin(): void {
 		$this->ai_app_password();
 		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT' );
@@ -309,5 +326,12 @@ class SecurityR34SecTest extends TestCase {
 		$p::reset_public_author_memo();
 		$this->assertTrue( $p::is_public_author( self::AUTHOR ) );
 		$this->assertSame( 2, $this->post_counts[ self::AUTHOR ], 'reset forgets the memo' );
+	}
+
+	public function test_a_post_change_forgets_the_public_author_memo(): void {
+		WP_Mock::expectActionAdded( 'clean_post_cache', array( \AI_Site_Connector_Permissions::class, 'reset_public_author_memo' ), 10, 0 );
+		\AI_Site_Connector_Permissions::register_hooks();
+		WP_Mock::assertHooksAdded();
+		$this->addToAssertionCount( 1 );
 	}
 }

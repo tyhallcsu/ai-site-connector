@@ -116,6 +116,10 @@ class AI_Site_Connector_Permissions {
 		add_filter( 'rest_prepare_user', array( __CLASS__, 'strip_user_pii' ), PHP_INT_MAX, 3 );
 		add_filter( 'rest_user_query', array( __CLASS__, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
 		add_filter( 'xmlrpc_prepare_user', array( __CLASS__, 'strip_xmlrpc_user_pii' ), PHP_INT_MAX, 3 );
+		// Whether a user is a public author is memoized per request
+		// (R34QA-02); a post written, published or deleted in the same
+		// request (an MCP or /batch/v1 batch) may change it.
+		add_action( 'clean_post_cache', array( __CLASS__, 'reset_public_author_memo' ), 10, 0 );
 		// wp.getAuthors reads user_login straight from get_users(), never
 		// through _prepare_user(), so the filter above misses it: blank the
 		// column in that one query for an AI client (R30SEC-01). That
@@ -1078,23 +1082,49 @@ class AI_Site_Connector_Permissions {
 	 * Is this a request that changes or deletes this plugin through core's
 	 * /wp/v2/plugins/<plugin> route (R34SEC-01)? Core's plugin parameter is
 	 * the basename without ".php" (ai-site-connector/ai-site-connector).
-	 * Reads (GET, HEAD, OPTIONS) are not. Core matches routes
-	 * case-insensitively, so this does too.
+	 * A plugin query or body parameter outranks the one in the path
+	 * (WP_REST_Request::get_parameter_order()), so it counts too. Reads
+	 * (GET, HEAD, OPTIONS) are not. Core matches routes case-insensitively,
+	 * so this does too.
 	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
 	 * @return bool
 	 */
-	public static function is_connector_plugin_change_request( $route, $method ) {
+	public static function is_connector_plugin_change_request( $route, $method, $params = array() ) {
 		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
 			return false;
 		}
-		$basename = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? (string) AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
-		$plugin   = preg_replace( '/\.php$/i', '', $basename );
-		if ( '' === (string) $plugin ) {
+		$route = '/' . ltrim( rawurldecode( (string) $route ), '/' );
+		if ( 1 !== preg_match( '#^/wp/v2/plugins/(.+?)/?$#i', $route, $m ) ) {
 			return false;
 		}
-		return 1 === preg_match( '#^/wp/v2/plugins/' . preg_quote( (string) $plugin, '#' ) . '(?:\.php)?/?$#i', '/' . ltrim( rawurldecode( (string) $route ), '/' ) );
+		$candidates = array( $m[1] );
+		if ( isset( $params['plugin'] ) && is_scalar( $params['plugin'] ) ) {
+			$candidates[] = (string) $params['plugin'];
+		}
+		foreach ( $candidates as $candidate ) {
+			if ( self::is_connector_plugin( $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a /wp/v2/plugins plugin parameter names this plugin:
+	 * its basename with or without ".php", any case, surrounding slashes
+	 * and spaces ignored (R34SEC-01).
+	 *
+	 * @param string $plugin Plugin parameter.
+	 * @return bool
+	 */
+	private static function is_connector_plugin( $plugin ) {
+		$basename = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? (string) AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
+		$own      = (string) preg_replace( '/\.php$/i', '', $basename );
+		$plugin   = (string) preg_replace( '/\.php$/i', '', trim( str_replace( '\\', '/', (string) $plugin ), " \t\n\r\0\x0B/" ) );
+		return '' !== $own && 0 === strcasecmp( $plugin, $own );
 	}
 
 	/**
@@ -1110,10 +1140,11 @@ class AI_Site_Connector_Permissions {
 	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
 	 * @return WP_Error|null
 	 */
-	public static function require_no_connector_plugin_change( $route, $method ) {
-		if ( ! self::is_connector_plugin_change_request( $route, $method ) || ! self::is_ai_request() ) {
+	public static function require_no_connector_plugin_change( $route, $method, $params = array() ) {
+		if ( ! self::is_connector_plugin_change_request( $route, $method, $params ) || ! self::is_ai_request() ) {
 			return null;
 		}
 		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
@@ -1260,8 +1291,10 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * Forget the is_public_author() results of this request (tests, or code
-	 * that publishes posts and then lists users again).
+	 * Forget the is_public_author() results of this request. Runs on
+	 * clean_post_cache, which core fires whenever a post is inserted,
+	 * updated or deleted, so a batch that publishes and then lists users
+	 * sees the change.
 	 *
 	 * @return void
 	 */

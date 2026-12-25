@@ -180,7 +180,8 @@ class AI_Site_Connector_REST_Controller {
 		// control above with it (R34SEC-01).
 		$check = AI_Site_Connector_Permissions::require_no_connector_plugin_change(
 			(string) $request->get_route(),
-			(string) $request->get_method()
+			(string) $request->get_method(),
+			(array) $request->get_params()
 		);
 		if ( is_wp_error( $check ) ) {
 			return $check;

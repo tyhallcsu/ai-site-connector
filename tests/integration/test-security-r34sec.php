@@ -56,6 +56,15 @@ asc_it(
 			array( 'PUT', $route, array( 'status' => 'inactive' ) ),
 			array( 'POST', strtoupper( $route ), array( 'status' => 'inactive' ) ),
 			array( 'DELETE', $route . '/', array() ),
+			// A plugin body param outranks the path one (Codex review).
+			array(
+				'PUT',
+				'/wp/v2/plugins/hello',
+				array(
+					'plugin' => $plugin,
+					'status' => 'inactive',
+				),
+			),
 		);
 		foreach ( $refused as $case ) {
 			$res = asc_it_r34_as(

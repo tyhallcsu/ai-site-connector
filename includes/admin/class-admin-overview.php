@@ -289,6 +289,7 @@ class AI_Site_Connector_Admin_Overview {
 						</form>
 					<?php endif; ?>
 				</div>
+				<?php /* $backups is computed above (R26UX-03). */ ?>
 				<?php if ( ! empty( $backups ) ) : ?>
 					<details class="asc-rollback">
 						<summary><?php

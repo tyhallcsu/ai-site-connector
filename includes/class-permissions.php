@@ -1398,11 +1398,14 @@ class AI_Site_Connector_Permissions {
 		if ( is_array( $args ) ) {
 			$arg_sets = array( $args );
 		} else {
-			// WordPress < 5.7 fires xmlrpc_call with the method name alone:
-			// read the arguments from the request core's server is handling.
-			// Inside system.multicall that is every inner call of this
-			// method, since the hook does not say which one is running.
-			$arg_sets = self::current_xmlrpc_params( $method );
+			// WordPress < 5.7 fires xmlrpc_call with the method name alone.
+			// Read the arguments of the core method running it (its frame on
+			// the call stack), which covers a server built outside
+			// xmlrpc.php and each inner call of system.multicall; else the
+			// request core's global server is handling (inside
+			// system.multicall: every inner call of this method).
+			$stack_args = self::running_xmlrpc_method_args( $method );
+			$arg_sets   = null !== $stack_args ? array( $stack_args ) : self::current_xmlrpc_params( $method );
 		}
 		if ( array() === $arg_sets || ! self::is_ai_request() ) {
 			return;
@@ -1437,6 +1440,32 @@ class AI_Site_Connector_Permissions {
 			wp_cache_set( $author_id, $row, 'users' );
 			self::$masked_xmlrpc_authors[ $author_id ] = true;
 		}
+	}
+
+	/**
+	 * The arguments of the wp_xmlrpc_server method behind $method that is
+	 * running now (R33SEC-01 review, WordPress < 5.7, where xmlrpc_call
+	 * does not pass them): read from that method's frame on the call stack.
+	 * Null when no such frame is found.
+	 *
+	 * @param string $method metaWeblog.getPost or metaWeblog.getRecentPosts.
+	 * @return array|null
+	 */
+	private static function running_xmlrpc_method_args( $method ) {
+		$functions = array(
+			'metaWeblog.getPost'        => 'mw_getPost',
+			'metaWeblog.getRecentPosts' => 'mw_getRecentPosts',
+		);
+		if ( ! isset( $functions[ $method ] ) || ! class_exists( 'wp_xmlrpc_server', false ) ) {
+			return null;
+		}
+		// Only reached on WordPress < 5.7, for these two methods.
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_PROVIDE_OBJECT ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace, PHPCompatibility.FunctionUse.ArgumentFunctionsReportCurrentValue.NeedsInspection -- reads core's method arguments, which xmlrpc_call does not pass before WordPress 5.7.
+			if ( isset( $frame['object'], $frame['args'][0] ) && $functions[ $method ] === $frame['function'] && $frame['object'] instanceof wp_xmlrpc_server && is_array( $frame['args'][0] ) ) {
+				return $frame['args'][0];
+			}
+		}
+		return null;
 	}
 
 	/**

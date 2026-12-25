@@ -8,6 +8,9 @@
  * - A handler-side Administrator refusal marks the confirmation field the
  *   same way, instead of only flashing at the top of the page.
  *
+ * R36UX-01: the Username field has core's maxlength="60", and a
+ * user_login_too_long refusal is tied to the field like invalid_username.
+ *
  * R30UX-01: the Role select and the Administrator confirmation field are
  * described by their help, DANGER notice and required-phrase paragraphs.
  *
@@ -143,6 +146,31 @@ class AdminWizardR19UxTest extends TestCase {
 		$help = self::help( $html, 'ai_username' );
 		$this->assertStringStartsWith( 'A valid username is required. ', $help );
 		$this->assertStringNotContainsString( 'not taken', $help );
+	}
+
+	/**
+	 * R36UX-01: core refuses a login over 60 characters with
+	 * user_login_too_long; the field is marked and its help says why.
+	 */
+	public function test_username_error_maps_user_login_too_long(): void {
+		$this->assertSame( 'The username is too long. Use 60 characters or fewer.', \AI_Site_Connector_Admin_Wizard::username_error( 'user_login_too_long' ) );
+	}
+
+	public function test_too_long_username_is_kept_and_marked(): void {
+		$long  = str_repeat( 'a', 61 );
+		$html  = $this->render( self::kept( $long, 'ai_site_operator', 'user_login_too_long' ) );
+		$input = self::field( $html, 'ai_username' );
+		$this->assertStringContainsString( 'value="' . $long . '"', $input );
+		$this->assertStringContainsString( ' aria-invalid="true"', $input );
+		$help = self::help( $html, 'ai_username' );
+		$this->assertStringStartsWith( 'The username is too long. Use 60 characters or fewer. ', $help );
+		$this->assertStringContainsString( 'Use up to 60 letters', $help );
+	}
+
+	public function test_username_field_has_core_maxlength(): void {
+		$html = $this->render( null );
+		$this->assertStringContainsString( ' maxlength="60"', self::field( $html, 'ai_username' ) );
+		$this->assertStringContainsString( 'Use up to 60 letters', self::help( $html, 'ai_username' ) );
 	}
 
 	public function test_emptied_username_is_not_refilled_with_the_suggestion(): void {

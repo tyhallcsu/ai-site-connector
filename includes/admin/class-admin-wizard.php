@@ -134,11 +134,11 @@ class AI_Site_Connector_Admin_Wizard {
 	 * @return array{invalid: bool, text: string}
 	 */
 	public static function username_help( $username, $suggested ) {
-		$rules = __( 'Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' );
+		$rules = __( 'Use up to 60 letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' );
 		if ( (string) $username === (string) $suggested ) {
 			return array(
 				'invalid' => false,
-				'text'    => __( 'Must be unique on this site. The suggested name is not taken yet. Use letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ),
+				'text'    => __( 'Must be unique on this site. The suggested name is not taken yet. Use up to 60 letters, numbers, dots, dashes, underscores or @.', 'ai-site-connector' ),
 			);
 		}
 		if ( username_exists( $username ) ) {
@@ -182,14 +182,20 @@ class AI_Site_Connector_Admin_Wizard {
 	/**
 	 * Error text for the Username field after a refused submission
 	 * (R19UX-04). A taken name is already explained by username_help().
+	 * wp_insert_user() refuses a login over 60 characters with
+	 * 'user_login_too_long', which is tied to the field too (R36UX-01).
 	 *
 	 * @param string $error_code Error code kept from create_user().
 	 * @return string Error text, or '' when the error is not about the username.
 	 */
 	public static function username_error( $error_code ) {
-		return 'invalid_username' === (string) $error_code
-			? __( 'A valid username is required.', 'ai-site-connector' )
-			: '';
+		switch ( (string) $error_code ) {
+			case 'invalid_username':
+				return __( 'A valid username is required.', 'ai-site-connector' );
+			case 'user_login_too_long':
+				return __( 'The username is too long. Use 60 characters or fewer.', 'ai-site-connector' );
+		}
+		return '';
 	}
 
 	/**
@@ -296,7 +302,7 @@ class AI_Site_Connector_Admin_Wizard {
 				<table class="form-table">
 					<tr><th><label for="ai_username"><?php esc_html_e( 'Username', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $username ); ?>" class="regular-text" required autocomplete="off" aria-describedby="ai_username_help"<?php echo $username_help['invalid'] ? ' aria-invalid="true"' : ''; ?> />
+							<input type="text" id="ai_username" name="ai_username" value="<?php echo esc_attr( $username ); ?>" class="regular-text" maxlength="60" required autocomplete="off" aria-describedby="ai_username_help"<?php echo $username_help['invalid'] ? ' aria-invalid="true"' : ''; ?> />
 							<p class="description" id="ai_username_help"><?php echo esc_html( $username_help['text'] ); ?></p>
 						</td></tr>
 					<tr><th><label for="ai_email"><?php esc_html_e( 'Email', 'ai-site-connector' ); ?></label></th>

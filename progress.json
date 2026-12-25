@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 26 done (4 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-24 20:16 MST",
-  "state": "Round 26 done: audit of main ba90585 by 4 read-only lanes (asc26-audit-sec/api/ux/qa) found 4 findings (0 P1, 1 P2, 3 P3), all fixed. Merged one at a time, main CI green: #446 asc26-ux1 10bea75 (R26UX-01), #448 asc26-api1 c2fe708 (R26API-01), #447 asc26-ux2 adde239 (R26UX-02, R26UX-03). No release cut (v0.37.0 is still the latest). No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 27 done (5 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-24 22:09 MST",
+  "state": "Round 27 done: audit of main 6bb4ac5 by 4 read-only lanes (asc27-audit-sec/api/ux/qa) found 5 findings (0 P1, 1 P2, 4 P3), all fixed. Merged one at a time, main CI green: #454 asc27-sec1 161790b (R27SEC-01), #451 asc27-api1 8b3b934 (R27API-01), #452 asc27-ux1 ba46741 (R27UX-01), #455 asc27-ux2 aed643c (R27UX-02), #453 asc27-qa1 f53cb16 (R27QA-01). No release cut (v0.37.0 is still the latest). No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1283,6 +1283,41 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #447 merged (adde239)"
+    },
+    {
+      "id": "asc27-sec1",
+      "what": "Round 27: R27SEC-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #454 merged (161790b)"
+    },
+    {
+      "id": "asc27-api1",
+      "what": "Round 27: R27API-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #451 merged (8b3b934)"
+    },
+    {
+      "id": "asc27-ux1",
+      "what": "Round 27: R27UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #452 merged (ba46741)"
+    },
+    {
+      "id": "asc27-ux2",
+      "what": "Round 27: R27UX-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #455 merged (aed643c)"
+    },
+    {
+      "id": "asc27-qa1",
+      "what": "Round 27: R27QA-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #453 merged (f53cb16)"
     }
   ],
   "questions": [
@@ -10059,7 +10094,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 26,
+  "round": 27,
   "roadmap": [
     {
       "id": "A1",
@@ -14414,6 +14449,75 @@
       "star_round": 26,
       "pr": 447,
       "sha": "adde239"
+    },
+    {
+      "id": "R27-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 6bb4ac5: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 27
+    },
+    {
+      "id": "R27SEC-01",
+      "area": "Security",
+      "lane": "asc27-sec1",
+      "title": "Operator role + MCP preset expose commenter emails/IPs via core /wp/v2/comments?context=edit",
+      "status": "merged",
+      "star": true,
+      "round": 27,
+      "star_round": 27,
+      "pr": 454,
+      "sha": "161790b"
+    },
+    {
+      "id": "R27API-01",
+      "area": "MCP / API",
+      "lane": "asc27-api1",
+      "title": "MCP list methods reject \"cursor\": null as an unknown cursor (-32602) instead of page one",
+      "status": "merged",
+      "star": true,
+      "round": 27,
+      "star_round": 27,
+      "pr": 451,
+      "sha": "8b3b934"
+    },
+    {
+      "id": "R27UX-01",
+      "area": "Admin UI",
+      "lane": "asc27-ux1",
+      "title": "Audit CSV button reads \"Download all 0 filtered rows as CSV\" when nothing matches",
+      "status": "merged",
+      "star": true,
+      "round": 27,
+      "star_round": 27,
+      "pr": 452,
+      "sha": "ba46741"
+    },
+    {
+      "id": "R27UX-02",
+      "area": "Admin UI",
+      "lane": "asc27-ux2",
+      "title": "Credentials usage column shows \"(sampled at 0%)\" for sample rates under 0.5%",
+      "status": "merged",
+      "star": true,
+      "round": 27,
+      "star_round": 27,
+      "pr": 455,
+      "sha": "aed643c"
+    },
+    {
+      "id": "R27QA-01",
+      "area": "QA",
+      "lane": "asc27-qa1",
+      "title": "R26UX-01 multisite operator-only wizard has no real-multisite test, only WP_Mock stubs",
+      "status": "merged",
+      "star": true,
+      "round": 27,
+      "star_round": 27,
+      "pr": 453,
+      "sha": "f53cb16"
     }
   ],
   "version": "0.37.0"

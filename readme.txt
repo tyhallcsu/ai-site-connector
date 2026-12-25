@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.42.0
+Stable tag: 0.43.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.43.0 =
+* Security: the audit-log tool (REST /diagnostics/audit-log, MCP wp_audit_log) no longer lets AI clients look up other users by login or email or read other users' login names and emails in rows; XML-RPC wp.getUsers no longer sorts by login or email for AI clients.
+* Changed: for AI clients the audit-log actor filter takes a user id or the caller's own login or email; rows gain actor_name (display name) for every caller.
+* Fixed: a refused audit webhook save shows its error under the URL or secret field, marks it invalid for screen readers and returns to the webhook card. Full list in CHANGELOG.md.
+
 = 0.42.0 =
 * Security: AI clients no longer get other users' email, login name, real name, nickname, registration date or Gravatar hash from core /wp/v2/users or XML-RPC wp.getUsers, wp.getUser and wp.getAuthors, and their user searches (including wp_list_users) cannot match an email or login name.
 * Changed: wp_list_block_parts (MCP and WP-CLI) reads at most 12200 synced patterns per call; MCP refuses a page above 122, and a listing the cap cuts short sets scan_limit_reached.
@@ -139,14 +144,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: MCP list methods treat a null cursor as page one; the Credentials usage column shows small sample rates such as 0.1% instead of 0%.
 * Fixed: the Audit tab no longer offers a zero-row CSV download when a filter matches nothing. Full list in CHANGELOG.md.
 
-= 0.38.0 =
-* Changed: wp_get_post and wp_list_posts fields accept dotted sub-fields such as content.raw (also for media); an invalid field name is refused with asc_invalid_arguments instead of being dropped (which returned the full object); an empty projection is {}.
-* Changed: on multisite, the Setup Wizard offers site administrators without network user rights only the AI Site Operator role; the Generate and live sign-in pickers list only users whose Application Passwords you may manage.
-* Fixed: the wizard no longer creates AI users the Credentials tab cannot manage; the live sign-in check says when you may not manage the chosen user; the withdrawn-release notice points only at controls the Updates card shows. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.43.0 =
+AI clients of the audit-log tool (wp_audit_log) may filter actor only by user id or their own login or email, and see other users' logins and emails masked in rows. XML-RPC wp.getUsers sorts by display name for AI clients. Rows gain actor_name. See CHANGELOG.md.
 = 0.42.0 =
 AI clients no longer get other users' email, login or Gravatar hash from core /wp/v2/users or XML-RPC, and their user searches skip email and login. MCP wp_list_block_parts refuses a page above 122 and sets scan_limit_reached when its 12200-post cap cuts a listing short. See CHANGELOG.md.
 = 0.41.0 =

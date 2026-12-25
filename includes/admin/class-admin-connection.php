@@ -140,27 +140,16 @@ class AI_Site_Connector_Admin_Connection {
 
 	/**
 	 * The user a "Find another user" search found, to preselect in the live
-	 * sign-in check (R24UX-02): the search's only match, asked of the
-	 * database with the picker's own search so collation rules agree. None
-	 * when the term matches no user or several.
+	 * sign-in check (R24UX-02): the search's only match among the users
+	 * the check would accept (R29UX-01), asked of the database with the
+	 * picker's own search so collation rules agree. None when the term
+	 * matches no such user or several.
 	 *
 	 * @param string $search Search term.
 	 * @return int User ID, or 0.
 	 */
 	public static function search_hit_id( $search ) {
-		$search = trim( (string) $search );
-		if ( '' === $search ) {
-			return 0;
-		}
-		$ids = (array) get_users(
-			array(
-				'search'         => '*' . $search . '*',
-				'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
-				'fields'         => 'ID',
-				'number'         => 2,
-			)
-		);
-		return 1 === count( $ids ) ? (int) reset( $ids ) : 0;
+		return (int) AI_Site_Connector_Admin_App_Passwords::user_search_result( $search )['hit'];
 	}
 
 	/** Markup allowed in a formatted timestamp: <time datetime>. */
@@ -372,10 +361,13 @@ class AI_Site_Connector_Admin_Connection {
 			// phpcs:enable WordPress.Security.NonceVerification.Recommended
 			// R26UX-02: only users the check would accept (authorize_target()).
 			$live_users = AI_Site_Connector_Admin_App_Passwords::manageable_users( AI_Site_Connector_User_Manager::list_candidate_users( array_merge( AI_Site_Connector_User_Manager::credential_holder_ids(), array( $live_pick, get_current_user_id() ) ), $live_search ) );
+			// R29UX-01: one search lookup feeds the preselect and the status line.
+			$live_result = AI_Site_Connector_Admin_App_Passwords::user_search_result( $live_search );
 			if ( ! $live_pick ) {
-				$live_pick = self::search_hit_id( $live_search );
+				$live_pick = (int) $live_result['hit'];
 			}
-			AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', $live_search );
+			$live_result['selected'] = $live_result['hit'] && $live_result['hit'] === $live_pick;
+			AI_Site_Connector_Admin_App_Passwords::render_user_search( 'connection', $live_search, array(), $live_result );
 			?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_live_signin_check' ); ?>

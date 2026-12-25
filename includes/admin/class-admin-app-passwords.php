@@ -1405,9 +1405,18 @@ class AI_Site_Connector_Admin_App_Passwords {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		// Input of a refused submission, refilled below (R5UX-11).
 		$kept = self::take_generate_input();
+		// R29UX-01: what the search found; its only manageable match is
+		// preselected unless a refused submission names a user. The search
+		// form keeps the ai_user it came with, so that user stays listed.
+		$url_pick      = $preselect;
+		$search_result = self::user_search_result( $user_search );
+		if ( $search_result['hit'] ) {
+			$preselect = $search_result['hit'];
+		}
 		if ( $kept && $kept['user_id'] ) {
 			$preselect = $kept['user_id'];
 		}
+		$search_result['selected'] = $search_result['hit'] && $search_result['hit'] === $preselect;
 		// AI users and users holding connector passwords, not the first 200
 		// logins (R17UX-01); plus the preselected user and yourself. A search
 		// adds any other user of this site.
@@ -1442,7 +1451,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$generate_off  = $https_blocked || ! $app_passwords_available;
 			$generate_why  = self::generate_blocked_describedby( $https_blocked, $app_passwords_available );
 			?>
-			<?php self::render_user_search( 'credentials', $user_search, $preselect ? array( 'ai_user' => $preselect ) : array() ); ?>
+			<?php self::render_user_search( 'credentials', $user_search, $url_pick ? array( 'ai_user' => $url_pick ) : array(), $search_result ); ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_generate_password' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_generate_password" />
@@ -1887,12 +1896,23 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * adds up to PICKER_SEARCH_LIMIT other users of the site matching a
 	 * login, email or display name, without loading every user.
 	 *
-	 * @param string $tab    Admin tab the form returns to.
-	 * @param string $search Current search term.
-	 * @param array  $hidden Extra GET args to keep (name => value).
+	 * R29UX-01: with a search term, a role="status" line says what the
+	 * search found (see user_search_result()), so "no match", "added to
+	 * the list" and "you may not manage that user" no longer look alike.
+	 *
+	 * @param string     $tab    Admin tab the form returns to.
+	 * @param string     $search Current search term.
+	 * @param array      $hidden Extra GET args to keep (name => value).
+	 * @param array|null $result user_search_result() for $search, plus an
+	 *                           optional 'selected' flag; looked up when null.
 	 */
-	public static function render_user_search( $tab, $search, array $hidden = array() ) {
+	public static function render_user_search( $tab, $search, array $hidden = array(), $result = null ) {
 		$field_id = 'asc-user-search-' . sanitize_key( $tab );
+		$status   = '';
+		if ( '' !== trim( (string) $search ) ) {
+			$status = self::user_search_status( is_array( $result ) ? $result : self::user_search_result( $search ) );
+		}
+		$describedby = $field_id . '-help' . ( '' !== $status ? ' ' . $field_id . '-status' : '' );
 		?>
 		<form method="get" action="<?php echo esc_url( AI_Site_Connector_Admin_Page::page_base_url() ); ?>" class="asc-user-search" role="search">
 			<input type="hidden" name="page" value="<?php echo esc_attr( AI_Site_Connector_Admin_Page::PAGE_SLUG ); ?>" />
@@ -1902,9 +1922,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 			<?php endforeach; ?>
 			<p>
 				<label for="<?php echo esc_attr( $field_id ); ?>"><?php esc_html_e( 'Find another user', 'ai-site-connector' ); ?></label>
-				<input type="search" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $search ); ?>" class="regular-text" aria-describedby="<?php echo esc_attr( $field_id . '-help' ); ?>" />
+				<input type="search" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $search ); ?>" class="regular-text" aria-describedby="<?php echo esc_attr( $describedby ); ?>" />
 				<button type="submit" class="button"><?php esc_html_e( 'Search users', 'ai-site-connector' ); ?></button>
 			</p>
+			<?php if ( '' !== $status ) : ?>
+				<p class="asc-user-search-status" id="<?php echo esc_attr( $field_id . '-status' ); ?>" role="status"><?php echo esc_html( $status ); ?></p>
+			<?php endif; ?>
 			<p class="description" id="<?php echo esc_attr( $field_id . '-help' ); ?>">
 				<?php
 				echo esc_html(
@@ -1923,6 +1946,141 @@ class AI_Site_Connector_Admin_App_Passwords {
 			</p>
 		</form>
 		<?php
+	}
+
+	/**
+	 * What a "Find another user" search found (R29UX-01): the users it adds
+	 * to a picker, asked of the database with the picker's own search
+	 * (list_candidate_users()) so collation rules agree, one row past
+	 * PICKER_SEARCH_LIMIT to tell "exactly the limit" from "more".
+	 *
+	 * @param string $search Search term.
+	 * @return array {
+	 *     @type string $search     Trimmed term.
+	 *     @type int    $matched    Users the picker adds (at most the limit).
+	 *     @type bool   $more       More users match than the picker adds.
+	 *     @type int[]  $manageable IDs among them whose passwords the current
+	 *                              admin may manage (manageable_users()).
+	 *     @type int    $hit        The only manageable match, to preselect;
+	 *                              0 when none, several, or past the limit.
+	 * }
+	 */
+	public static function user_search_result( $search ) {
+		$search = trim( (string) $search );
+		$result = array(
+			'search'     => $search,
+			'matched'    => 0,
+			'more'       => false,
+			'manageable' => array(),
+			'hit'        => 0,
+		);
+		if ( '' === $search ) {
+			return $result;
+		}
+		$limit = AI_Site_Connector_User_Manager::PICKER_SEARCH_LIMIT;
+		$ids   = array_map(
+			'intval',
+			(array) get_users(
+				array(
+					'search'         => '*' . $search . '*',
+					'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
+					'fields'         => 'ID',
+					'orderby'        => 'login',
+					'order'          => 'ASC',
+					'number'         => $limit + 1,
+				)
+			)
+		);
+		$result['more']       = count( $ids ) > $limit;
+		$ids                  = array_slice( $ids, 0, $limit );
+		$result['matched']    = count( $ids );
+		$result['manageable'] = array_values(
+			array_filter(
+				$ids,
+				static function ( $id ) {
+					return AI_Site_Connector_Application_Passwords::may_manage_target( $id );
+				}
+			)
+		);
+		if ( 1 === count( $result['manageable'] ) && ! $result['more'] ) {
+			$result['hit'] = (int) $result['manageable'][0];
+		}
+		return $result;
+	}
+
+	/**
+	 * The status line for a user search (R29UX-01).
+	 *
+	 * @param array $result user_search_result(), plus 'selected' => true when
+	 *                      the caller preselected its hit.
+	 * @return string Plain text; empty without a search term.
+	 */
+	public static function user_search_status( array $result ) {
+		$search = isset( $result['search'] ) ? (string) $result['search'] : '';
+		if ( '' === $search ) {
+			return '';
+		}
+		$matched = (int) $result['matched'];
+		$listed  = count( (array) $result['manageable'] );
+		$hidden  = $matched - $listed;
+		if ( 0 === $matched ) {
+			/* translators: %s: user search term. */
+			return sprintf( __( 'No user matches “%s”.', 'ai-site-connector' ), $search );
+		}
+		if ( 0 === $listed ) {
+			return sprintf(
+				/* translators: 1: user search term, 2: number of matching users. */
+				_n(
+					'“%1$s” matches %2$d user, but you may not manage that user’s Application Passwords, so it is not listed.',
+					'“%1$s” matches %2$d users, but you may not manage their Application Passwords, so none is listed.',
+					$matched,
+					'ai-site-connector'
+				),
+				$search,
+				$matched
+			);
+		}
+		if ( ! empty( $result['selected'] ) ) {
+			/* translators: %s: user search term. */
+			$text = sprintf( __( '“%s” matches 1 user you may manage, selected in the list below.', 'ai-site-connector' ), $search );
+		} else {
+			$text = sprintf(
+				/* translators: 1: user search term, 2: number of matching users added to the list. */
+				_n(
+					'“%1$s” matches %2$d user, added to the list below.',
+					'“%1$s” matches %2$d users, added to the list below.',
+					$listed,
+					'ai-site-connector'
+				),
+				$search,
+				$listed
+			);
+		}
+		if ( $hidden > 0 ) {
+			$text .= ' ' . sprintf(
+				/* translators: %d: number of matching users the admin may not manage. */
+				_n(
+					'%d more matching user is not listed because you may not manage that user’s Application Passwords.',
+					'%d more matching users are not listed because you may not manage their Application Passwords.',
+					$hidden,
+					'ai-site-connector'
+				),
+				$hidden
+			);
+		}
+		if ( ! empty( $result['more'] ) ) {
+			$text .= ' ' . sprintf(
+				/* translators: %d: most users a search adds to the list. */
+				_n(
+					'Only the first %d matching user is shown; refine the search to find the others.',
+					'Only the first %d matching users are shown; refine the search to find the others.',
+					AI_Site_Connector_User_Manager::PICKER_SEARCH_LIMIT,
+					'ai-site-connector'
+				),
+				AI_Site_Connector_User_Manager::PICKER_SEARCH_LIMIT
+			);
+		}
+		return $text;
 	}
 
 	/**

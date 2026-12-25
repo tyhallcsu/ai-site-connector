@@ -1147,15 +1147,52 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Is this a write to any of core's /wp/v2/plugins routes (R35SEC-01)?
+	 * POST /wp/v2/plugins installs a plugin from wordpress.org (and with
+	 * status=active activates it); PUT, POST, PATCH and DELETE on
+	 * /wp/v2/plugins/<plugin> activate, deactivate or delete one. Reads
+	 * (GET, HEAD, OPTIONS) are not. Core matches routes case-insensitively
+	 * and its $ also matches before a trailing line break, so this does too.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return bool
+	 */
+	public static function is_plugin_management_request( $route, $method ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/wp/v2/plugins(?:/|$)#i', $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Refuse an AI client (is_ai_request(): an AI credential or an OAuth
-	 * Bearer AI client) that tries to deactivate, update or delete this
-	 * plugin through core's /wp/v2/plugins route (R34SEC-01). An AI client
-	 * on an Administrator has activate_plugins, and once the connector is
-	 * inactive its kill switch, read-only mode, tool permissions, rate
-	 * limits and personal-data filters stop loading with it. Batch
-	 * sub-requests run rest_pre_dispatch too, and is_ai_request() reads the
-	 * server environment, so they are covered. Manage the plugin from
-	 * wp-admin or WP-CLI.
+	 * Bearer AI client) that tries to change plugins through core's
+	 * /wp/v2/plugins routes.
+	 *
+	 * R34SEC-01: deactivating, updating or deleting this plugin is always
+	 * refused. An AI client on an Administrator has activate_plugins, and
+	 * once the connector is inactive its kill switch, read-only mode, tool
+	 * permissions, rate limits and personal-data filters stop loading
+	 * with it.
+	 *
+	 * R35SEC-01: installing a plugin (POST /wp/v2/plugins) and activating,
+	 * deactivating or deleting any other plugin are refused too by default.
+	 * An installed and activated plugin runs code the AI client chooses
+	 * (a snippets plugin takes PHP over REST), which can deactivate or
+	 * unhook the connector just the same. Filter
+	 * ai_site_connector_allow_ai_plugin_management (return true) to let AI
+	 * clients manage other plugins under core's own capability checks.
+	 *
+	 * Batch sub-requests run rest_pre_dispatch too, and is_ai_request()
+	 * reads the server environment, so they are covered. Manage plugins
+	 * from wp-admin or WP-CLI.
 	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
@@ -1163,8 +1200,31 @@ class AI_Site_Connector_Permissions {
 	 * @return WP_Error|null
 	 */
 	public static function require_no_connector_plugin_change( $route, $method, $params = array() ) {
-		if ( ! self::is_connector_plugin_change_request( $route, $method, $params ) || ! self::is_ai_request() ) {
+		if ( ! self::is_plugin_management_request( $route, $method ) || ! self::is_ai_request() ) {
 			return null;
+		}
+		if ( self::is_connector_plugin_change_request( $route, $method, $params ) ) {
+			$reason  = 'connector_plugin_change';
+			$message = __( 'AI clients cannot deactivate, update or delete AI Site Connector. Manage this plugin from wp-admin or WP-CLI.', 'ai-site-connector' );
+		} else {
+			/**
+			 * Filters whether an AI client may install, activate, deactivate
+			 * or delete plugins other than AI Site Connector through core's
+			 * /wp/v2/plugins routes (R35SEC-01). Default false: an
+			 * installed plugin can run code that switches the connector's
+			 * controls off. AI Site Connector itself stays protected either
+			 * way.
+			 *
+			 * @param bool   $allow  Whether to allow the request.
+			 * @param string $route  REST route.
+			 * @param string $method HTTP method.
+			 * @param array  $params Request params.
+			 */
+			if ( true === apply_filters( 'ai_site_connector_allow_ai_plugin_management', false, (string) $route, strtoupper( (string) $method ), (array) $params ) ) {
+				return null;
+			}
+			$reason  = 'plugin_management';
+			$message = __( 'AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' );
 		}
 		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
 		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
@@ -1173,9 +1233,9 @@ class AI_Site_Connector_Permissions {
 				array(
 					'tool'              => 'rest',
 					'status'            => 'denied',
-					'summary'           => sprintf( 'AI client refused (connector_plugin_change): method=%s route=%s.', strtoupper( (string) $method ), (string) $route ),
+					'summary'           => sprintf( 'AI client refused (%s): method=%s route=%s.', $reason, strtoupper( (string) $method ), (string) $route ),
 					'meta'              => array(
-						'reason' => 'connector_plugin_change',
+						'reason' => $reason,
 						'route'  => (string) $route,
 						'method' => strtoupper( (string) $method ),
 						'uuid'   => $uuid,
@@ -1187,8 +1247,8 @@ class AI_Site_Connector_Permissions {
 		}
 		return new WP_Error(
 			'ai_site_connector_plugin_protected',
-			__( 'AI clients cannot deactivate, update or delete AI Site Connector. Manage this plugin from wp-admin or WP-CLI.', 'ai-site-connector' ),
-			array( 'status' => 403, 'reason' => 'connector_plugin_change' )
+			$message,
+			array( 'status' => 403, 'reason' => $reason )
 		);
 	}
 

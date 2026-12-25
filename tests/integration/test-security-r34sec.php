@@ -89,6 +89,8 @@ asc_it(
 				asc_assert_same( 403, $res->get_status(), $case[0] . ' ' . $case[1] . ' status' );
 				$data = $res->get_data();
 				asc_assert_same( 'ai_site_connector_plugin_protected', isset( $data['code'] ) ? $data['code'] : null, $case[0] . ' ' . $case[1] . ' code' );
+				// Refused as the connector itself, not only by R35SEC-01's blanket refusal.
+				asc_assert_same( 'connector_plugin_change', isset( $data['data']['reason'] ) ? $data['data']['reason'] : null, $case[0] . ' ' . $case[1] . ' reason' );
 			}
 			// The same change as a batch sub-request is refused by this
 			// guard too. Core does not allow the plugins route in a batch,
@@ -135,6 +137,7 @@ asc_it(
 			$sub = $body['responses'][0];
 			asc_assert_same( 403, isset( $sub['status'] ) ? (int) $sub['status'] : 0, 'batch sub-request status: ' . wp_json_encode( $sub ) );
 			asc_assert_same( 'ai_site_connector_plugin_protected', isset( $sub['body']['code'] ) ? $sub['body']['code'] : null, 'batch sub-request code: ' . wp_json_encode( $sub ) );
+			asc_assert_same( 'connector_plugin_change', isset( $sub['body']['data']['reason'] ) ? $sub['body']['data']['reason'] : null, 'batch sub-request reason: ' . wp_json_encode( $sub ) );
 			asc_assert_same( $active, is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'connector activation unchanged' );
 			// A read is not refused by the guard.
 			$read = asc_it_r34_as(

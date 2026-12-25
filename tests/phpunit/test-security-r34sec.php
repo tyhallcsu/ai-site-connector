@@ -131,6 +131,19 @@ class SecurityR34SecTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
 	}
 
+	/**
+	 * Refused as the connector itself (R34SEC-01), not only by the
+	 * R35SEC-01 blanket plugin-management refusal.
+	 *
+	 * @param mixed  $res   Guard result.
+	 * @param string $label Assertion label.
+	 */
+	private function assert_connector_refused( $res, string $label ): void {
+		$this->assertInstanceOf( \WP_Error::class, $res, $label );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code(), $label );
+		$this->assertSame( 'connector_plugin_change', $res->get_error_data()['reason'], $label );
+	}
+
 	// --- R34SEC-01 -------------------------------------------------------
 
 	/** @return array<int, array{0: string, 1: string}> Requests that would deactivate, update or delete the connector. */
@@ -151,8 +164,7 @@ class SecurityR34SecTest extends TestCase {
 		$p = \AI_Site_Connector_Permissions::class;
 		foreach ( self::connector_changes() as $case ) {
 			$res = $p::require_no_connector_plugin_change( $case[1], $case[0] );
-			$this->assertInstanceOf( \WP_Error::class, $res, implode( ' ', $case ) );
-			$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code() );
+			$this->assert_connector_refused( $res, implode( ' ', $case ) );
 			$this->assertSame( 403, $res->get_error_data()['status'] );
 		}
 	}
@@ -163,15 +175,14 @@ class SecurityR34SecTest extends TestCase {
 		// A query or body plugin param outranks the path one in core.
 		foreach ( array( 'ai-site-connector/ai-site-connector', 'AI-Site-Connector/ai-site-connector.php', ' /ai-site-connector/ai-site-connector/ ' ) as $plugin ) {
 			$res = $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => $plugin, 'status' => 'inactive' ) );
-			$this->assertInstanceOf( \WP_Error::class, $res, $plugin );
+			$this->assert_connector_refused( $res, $plugin );
 		}
-		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => 'hello' ) ) );
+		$this->assertFalse( $p::is_connector_plugin_change_request( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => 'hello' ) ) );
 		$request = new \WP_REST_Request( 'PUT', '/wp/v2/plugins/hello' );
 		$request->set_query_params( array( 'plugin' => 'ai-site-connector/ai-site-connector' ) );
 		$request->set_body_params( array( 'status' => 'inactive' ) );
 		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
-		$this->assertInstanceOf( \WP_Error::class, $res );
-		$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code() );
+		$this->assert_connector_refused( $res, 'rest gate' );
 	}
 
 	public function test_plugin_param_is_compared_as_core_sanitizes_it(): void {
@@ -194,30 +205,35 @@ class SecurityR34SecTest extends TestCase {
 		WP_Mock::passthruFunction( 'plugin_basename' );
 		$p = \AI_Site_Connector_Permissions::class;
 		foreach ( array( 'ai-site-connector/<b>ai-site-connector</b>', '<i>ai-site-connector/ai-site-connector' ) as $plugin ) {
-			$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => $plugin ) ), $plugin );
+			$this->assert_connector_refused( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => $plugin ) ), $plugin );
 		}
-		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/<b>ai-site-connector', 'PUT' ), 'path form' );
-		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site%41-connector', 'PUT' ), 'octet in the path' );
-		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( "/wp/v2/plugins/hello\nworld", 'PUT', array( 'plugin' => 'ai-site-connector/ai-site-connector' ) ), 'line break in the path' );
-		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( "/wp/v2/plugins/ai-site-connector/ai-site-connector\n", 'PUT' ), 'trailing line break' );
-		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => '<b>hello</b>' ) ) );
+		$this->assert_connector_refused( $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/<b>ai-site-connector', 'PUT' ), 'path form' );
+		$this->assert_connector_refused( $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site%41-connector', 'PUT' ), 'octet in the path' );
+		$this->assert_connector_refused( $p::require_no_connector_plugin_change( "/wp/v2/plugins/hello\nworld", 'PUT', array( 'plugin' => 'ai-site-connector/ai-site-connector' ) ), 'line break in the path' );
+		$this->assert_connector_refused( $p::require_no_connector_plugin_change( "/wp/v2/plugins/ai-site-connector/ai-site-connector\n", 'PUT' ), 'trailing line break' );
+		$this->assertFalse( $p::is_connector_plugin_change_request( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => '<b>hello</b>' ) ) );
 	}
 
 	public function test_ai_app_password_cannot_change_the_connector_plugin(): void {
 		$this->ai_app_password();
 		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT' );
-		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assert_connector_refused( $res, 'app password' );
 	}
 
-	public function test_reads_and_other_plugins_stay_allowed(): void {
+	public function test_reads_stay_allowed_and_other_plugins_are_not_the_connector(): void {
 		$this->ai_client();
 		$p = \AI_Site_Connector_Permissions::class;
 		foreach ( array( 'GET', 'HEAD', 'OPTIONS' ) as $method ) {
 			$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', $method ), $method );
 		}
-		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello-dolly/hello', 'PUT' ) );
-		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector-addon/ai-site-connector-addon', 'PUT' ) );
-		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins', 'POST' ), 'installing a plugin is core\'s own install_plugins check' );
+		// Other plugins are refused by default since R35SEC-01, but not as
+		// the connector itself.
+		foreach ( array( '/wp/v2/plugins/hello-dolly/hello', '/wp/v2/plugins/ai-site-connector-addon/ai-site-connector-addon' ) as $route ) {
+			$this->assertFalse( $p::is_connector_plugin_change_request( $route, 'PUT' ), $route );
+			$res = $p::require_no_connector_plugin_change( $route, 'PUT' );
+			$this->assertInstanceOf( \WP_Error::class, $res, $route );
+			$this->assertSame( 'plugin_management', $res->get_error_data()['reason'], $route );
+		}
 	}
 
 	public function test_other_sign_ins_may_manage_the_connector_plugin(): void {
@@ -231,8 +247,7 @@ class SecurityR34SecTest extends TestCase {
 		$request = new \WP_REST_Request( 'PUT', '/wp/v2/plugins/ai-site-connector/ai-site-connector' );
 		$request->set_body_params( array( 'status' => 'inactive' ) );
 		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
-		$this->assertInstanceOf( \WP_Error::class, $res );
-		$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code() );
+		$this->assert_connector_refused( $res, 'rest gate' );
 		$this->assertNull( \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, new \WP_REST_Request( 'GET', '/wp/v2/plugins/ai-site-connector/ai-site-connector' ) ) );
 	}
 

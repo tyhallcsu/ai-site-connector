@@ -1113,9 +1113,12 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * Whether a /wp/v2/plugins plugin parameter names this plugin:
-	 * its basename with or without ".php", any case, surrounding slashes
-	 * and spaces ignored (R34SEC-01).
+	 * Whether a /wp/v2/plugins plugin parameter names this plugin
+	 * (R34SEC-01): as written (any case, ".php" suffix and surrounding
+	 * slashes ignored), or as core's WP_REST_Plugins_Controller turns it
+	 * into a plugin file, plugin_basename( sanitize_text_field( $p . '.php' ) ),
+	 * which strips tags, octets and line breaks that its unanchored
+	 * validation pattern lets through.
 	 *
 	 * @param string $plugin Plugin parameter.
 	 * @return bool
@@ -1123,8 +1126,20 @@ class AI_Site_Connector_Permissions {
 	private static function is_connector_plugin( $plugin ) {
 		$basename = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? (string) AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
 		$own      = (string) preg_replace( '/\.php$/i', '', $basename );
-		$plugin   = (string) preg_replace( '/\.php$/i', '', trim( str_replace( '\\', '/', (string) $plugin ), " \t\n\r\0\x0B/" ) );
-		return '' !== $own && 0 === strcasecmp( $plugin, $own );
+		if ( '' === $own ) {
+			return false;
+		}
+		$forms = array( (string) $plugin );
+		if ( function_exists( 'sanitize_text_field' ) && function_exists( 'plugin_basename' ) ) {
+			$forms[] = (string) plugin_basename( sanitize_text_field( (string) $plugin . '.php' ) );
+		}
+		foreach ( $forms as $form ) {
+			$form = (string) preg_replace( '/\.php$/i', '', trim( str_replace( '\\', '/', $form ), " \t\n\r\0\x0B/" ) );
+			if ( 0 === strcasecmp( $form, $own ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

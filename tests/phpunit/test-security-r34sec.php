@@ -174,6 +174,26 @@ class SecurityR34SecTest extends TestCase {
 		$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code() );
 	}
 
+	public function test_plugin_param_is_compared_as_core_sanitizes_it(): void {
+		$this->ai_client();
+		// Core: plugin_basename( sanitize_text_field( $plugin . '.php' ) ).
+		WP_Mock::userFunction(
+			'sanitize_text_field',
+			array(
+				'return' => static function ( $str ) {
+					return trim( strip_tags( (string) $str ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Test double of core's tag stripping.
+				},
+			)
+		);
+		WP_Mock::passthruFunction( 'plugin_basename' );
+		$p = \AI_Site_Connector_Permissions::class;
+		foreach ( array( 'ai-site-connector/<b>ai-site-connector</b>', '<i>ai-site-connector/ai-site-connector' ) as $plugin ) {
+			$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => $plugin ) ), $plugin );
+		}
+		$this->assertInstanceOf( \WP_Error::class, $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/<b>ai-site-connector', 'PUT' ), 'path form' );
+		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', 'PUT', array( 'plugin' => '<b>hello</b>' ) ) );
+	}
+
 	public function test_ai_app_password_cannot_change_the_connector_plugin(): void {
 		$this->ai_app_password();
 		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT' );

@@ -52,76 +52,89 @@ asc_it(
 		$route   = '/wp/v2/plugins/' . $plugin;
 		$active  = is_plugin_active( AI_SITE_CONNECTOR_BASENAME );
 		$uuid    = wp_generate_uuid4();
-		$refused = array(
-			array( 'PUT', $route, array( 'status' => 'inactive' ) ),
-			array( 'POST', strtoupper( $route ), array( 'status' => 'inactive' ) ),
-			array( 'DELETE', $route . '/', array() ),
-			// A plugin body param outranks the path one (Codex review).
-			array(
-				'PUT',
-				'/wp/v2/plugins/hello',
+		try {
+			$refused = array(
+				array( 'PUT', $route, array( 'status' => 'inactive' ) ),
+				array( 'POST', strtoupper( $route ), array( 'status' => 'inactive' ) ),
+				array( 'DELETE', $route . '/', array() ),
+				// A plugin body param outranks the path one (Codex review).
 				array(
-					'plugin' => $plugin,
-					'status' => 'inactive',
+					'PUT',
+					'/wp/v2/plugins/hello',
+					array(
+						'plugin' => $plugin,
+						'status' => 'inactive',
+					),
 				),
-			),
-		);
-		foreach ( $refused as $case ) {
-			$res = asc_it_r34_as(
+				// Core sanitize_text_field() strips tags from it (Codex review).
+				array(
+					'PUT',
+					'/wp/v2/plugins/hello',
+					array(
+						'plugin' => str_replace( '/', '/<b>', $plugin ) . '</b>',
+						'status' => 'inactive',
+					),
+				),
+			);
+			foreach ( $refused as $case ) {
+				$res = asc_it_r34_as(
+					$admin,
+					$uuid,
+					static function () use ( $case ) {
+						$req = new WP_REST_Request( $case[0], $case[1] );
+						$req->set_body_params( $case[2] );
+						return asc_it_response( rest_do_request( $req ) );
+					}
+				);
+				asc_assert_same( 403, $res->get_status(), $case[0] . ' ' . $case[1] . ' status' );
+				$data = $res->get_data();
+				asc_assert_same( 'ai_site_connector_plugin_protected', isset( $data['code'] ) ? $data['code'] : null, $case[0] . ' ' . $case[1] . ' code' );
+			}
+			// The same change as a batch sub-request is refused too.
+			$batch = asc_it_r34_as(
 				$admin,
 				$uuid,
-				static function () use ( $case ) {
-					$req = new WP_REST_Request( $case[0], $case[1] );
-					$req->set_body_params( $case[2] );
+				static function () use ( $route ) {
+					$req = new WP_REST_Request( 'POST', '/batch/v1' );
+					$req->set_body_params(
+						array(
+							'requests' => array(
+								array(
+									'method' => 'PUT',
+									'path'   => $route,
+									'body'   => array( 'status' => 'inactive' ),
+								),
+							),
+						)
+					);
 					return asc_it_response( rest_do_request( $req ) );
 				}
 			);
-			asc_assert_same( 403, $res->get_status(), $case[0] . ' ' . $case[1] . ' status' );
-			$data = $res->get_data();
-			asc_assert_same( 'ai_site_connector_plugin_protected', isset( $data['code'] ) ? $data['code'] : null, $case[0] . ' ' . $case[1] . ' code' );
+			$body = $batch->get_data();
+			$sub  = isset( $body['responses'][0]['status'] ) ? (int) $body['responses'][0]['status'] : $batch->get_status();
+			asc_assert( $sub >= 400, 'batch sub-request refused, got ' . $sub );
+			asc_assert_same( $active, is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'connector activation unchanged' );
+			// A read is not refused by the guard.
+			$read = asc_it_r34_as(
+				$admin,
+				$uuid,
+				static function () use ( $route ) {
+					return AI_Site_Connector_Permissions::require_no_connector_plugin_change( $route, 'GET' );
+				}
+			);
+			asc_assert_same( null, $read, 'GET allowed' );
+			// A cookie session (wp-admin) is not an AI client.
+			$cookie = asc_it_r34_as(
+				$admin,
+				null,
+				static function () use ( $route ) {
+					return AI_Site_Connector_Permissions::require_no_connector_plugin_change( $route, 'PUT' );
+				}
+			);
+			asc_assert_same( null, $cookie, 'cookie session not refused' );
+		} finally {
+			asc_it_delete_user( $admin );
 		}
-		// The same change as a batch sub-request is refused too.
-		$batch = asc_it_r34_as(
-			$admin,
-			$uuid,
-			static function () use ( $route ) {
-				$req = new WP_REST_Request( 'POST', '/batch/v1' );
-				$req->set_body_params(
-					array(
-						'requests' => array(
-							array(
-								'method' => 'PUT',
-								'path'   => $route,
-								'body'   => array( 'status' => 'inactive' ),
-							),
-						),
-					)
-				);
-				return asc_it_response( rest_do_request( $req ) );
-			}
-		);
-		$body = $batch->get_data();
-		$sub  = isset( $body['responses'][0]['status'] ) ? (int) $body['responses'][0]['status'] : $batch->get_status();
-		asc_assert( $sub >= 400, 'batch sub-request refused, got ' . $sub );
-		asc_assert_same( $active, is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'connector activation unchanged' );
-		// A read is not refused by the guard.
-		$read = asc_it_r34_as(
-			$admin,
-			$uuid,
-			static function () use ( $route ) {
-				return AI_Site_Connector_Permissions::require_no_connector_plugin_change( $route, 'GET' );
-			}
-		);
-		asc_assert_same( null, $read, 'GET allowed' );
-		// A cookie session (wp-admin) is not an AI client.
-		$cookie = asc_it_r34_as(
-			$admin,
-			null,
-			static function () use ( $route ) {
-				return AI_Site_Connector_Permissions::require_no_connector_plugin_change( $route, 'PUT' );
-			}
-		);
-		asc_assert_same( null, $cookie, 'cookie session not refused' );
 	}
 );
 
@@ -140,26 +153,31 @@ asc_it(
 			)
 		);
 		asc_assert( is_int( $target ), 'could not create target user' );
-		$find = static function () use ( $login, $target ) {
-			$out = AI_Site_Connector_MCP_Read_Tools::call(
-				'wp_list_users',
-				array(
-					'search'   => $login,
-					'per_page' => 100,
-				)
-			);
-			foreach ( $out->items as $row ) {
-				if ( (int) $row['id'] === (int) $target ) {
-					return $row;
+		try {
+			$find = static function () use ( $login, $target ) {
+				$out = AI_Site_Connector_MCP_Read_Tools::call(
+					'wp_list_users',
+					array(
+						'search'   => $login,
+						'per_page' => 100,
+					)
+				);
+				foreach ( $out->items as $row ) {
+					if ( (int) $row['id'] === (int) $target ) {
+						return $row;
+					}
 				}
-			}
-			return null;
-		};
-		$cookie = asc_it_r34_as( $admin, null, $find );
-		asc_assert( is_array( $cookie ), 'cookie session finds the user by its slug or name' );
-		asc_assert_same( $login, $cookie['name'], 'cookie session sees the default display name' );
-		asc_assert_same( $login, $cookie['slug'], 'cookie session sees the slug' );
-		$ai = asc_it_r34_as( $admin, wp_generate_uuid4(), $find );
-		asc_assert( null === $ai || ( '' === $ai['name'] && '' === $ai['slug'] && '' === $ai['url'] ), 'AI credential sees no default name or slug' );
+				return null;
+			};
+			$cookie = asc_it_r34_as( $admin, null, $find );
+			asc_assert( is_array( $cookie ), 'cookie session finds the user by its slug or name' );
+			asc_assert_same( $login, $cookie['name'], 'cookie session sees the default display name' );
+			asc_assert_same( $login, $cookie['slug'], 'cookie session sees the slug' );
+			$ai = asc_it_r34_as( $admin, wp_generate_uuid4(), $find );
+			asc_assert( null === $ai || ( '' === $ai['name'] && '' === $ai['slug'] && '' === $ai['url'] ), 'AI credential sees no default name or slug' );
+		} finally {
+			asc_it_delete_user( $target );
+			asc_it_delete_user( $admin );
+		}
 	}
 );

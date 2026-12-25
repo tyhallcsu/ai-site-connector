@@ -2324,7 +2324,7 @@ class AI_Site_Connector_MCP_Server {
 			unset( $args[ $arg ] );
 		}
 		$props = isset( $def['input_schema']['properties'] ) && is_array( $def['input_schema']['properties'] ) ? array_keys( $def['input_schema']['properties'] ) : array();
-		// R28API-01: validate_value() accepts a JSON number for a string
+		// R28API-01: validate_value() accepts a JSON integer for a string
 		// argument, but core REST validation of the catalog route would
 		// refuse it, so it is sent as the string the validator checked.
 		$args = self::stringify_numbers( $def['input_schema'], $args );
@@ -2332,9 +2332,10 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
-	 * Int and float values of string-typed properties, cast to strings the
-	 * way validate_value() checks them, recursing into object properties and
-	 * array items (R28API-01). Everything else is returned unchanged.
+	 * Integer values of string-typed properties, cast to strings the way
+	 * validate_value() checks them, recursing into object properties and
+	 * array items (R28API-01). validate_value() refuses floats for strings.
+	 * Everything else is returned unchanged.
 	 *
 	 * @param array $schema Schema of the value.
 	 * @param mixed $value  Value.
@@ -2343,7 +2344,7 @@ class AI_Site_Connector_MCP_Server {
 	private static function stringify_numbers( array $schema, $value ) {
 		$type = isset( $schema['type'] ) ? $schema['type'] : null;
 		if ( 'string' === $type ) {
-			return is_int( $value ) || is_float( $value ) ? (string) $value : $value;
+			return is_int( $value ) ? (string) $value : $value;
 		}
 		if ( ! is_array( $value ) ) {
 			return $value;
@@ -2626,7 +2627,13 @@ class AI_Site_Connector_MCP_Server {
 				}
 				break;
 			case 'string':
-				if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) ) {
+				// An integer is sent on as its exact string (R28API-01). A
+				// float is not: PHP cannot give back the JSON text, so 2.0
+				// would become "2" and 1.10 "1.1" (another block path).
+				if ( is_float( $value ) ) {
+					return $label . ' must be a string (quote numbers with a decimal point)';
+				}
+				if ( ! is_string( $value ) && ! is_int( $value ) ) {
 					return $label . ' must be a string';
 				}
 				$error = self::string_error( $schema, (string) $value, $label );

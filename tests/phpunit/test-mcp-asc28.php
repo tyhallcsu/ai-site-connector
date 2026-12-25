@@ -1,8 +1,10 @@
 <?php
 /**
- * MCP lane asc28: a JSON number passed for a string-typed argument of a
+ * MCP lane asc28: a JSON integer passed for a string-typed argument of a
  * catalog tool reaches the REST route as a string (R28API-01), so the call
- * MCP validation accepts is not then refused by core REST type checks.
+ * MCP validation accepts is not then refused by core REST type checks. A
+ * JSON float is refused up front: PHP cannot give back its text, so 2.0
+ * would turn into the block path "2" and 1.10 into "1.1".
  *
  * @package AI_Site_Connector_Tests
  */
@@ -71,7 +73,8 @@ class MCPAsc28Test extends TestCase {
 						'name'      => $tool,
 						'arguments' => (object) $args,
 					),
-				)
+				),
+				JSON_PRESERVE_ZERO_FRACTION
 			)
 		);
 		return \AI_Site_Connector_MCP_Server::handle( $req )->get_data();
@@ -86,10 +89,22 @@ class MCPAsc28Test extends TestCase {
 		$this->assertSame( 5, $this->sent[0]['post_id'], 'integer arguments stay integers' );
 	}
 
-	public function test_float_and_string_paths_reach_the_route_as_strings(): void {
-		$this->call( 'wp_edit_block', array( 'post_id' => 5, 'path' => 1.5, 'action' => 'remove' ) );
-		$this->call( 'wp_edit_block', array( 'post_id' => 5, 'path' => '0.1', 'action' => 'remove' ) );
-		$this->assertSame( array( '1.5', '0.1' ), array_column( $this->sent, 'path' ) );
+	public function test_float_paths_are_refused_before_any_rest_call(): void {
+		// JSON 2.0 and 1.10 on the wire both decode to floats.
+		foreach ( array( 2.0, 1.10, 1.5 ) as $path ) {
+			$reply = $this->call( 'wp_edit_block', array( 'post_id' => 5, 'path' => $path, 'action' => 'remove', 'dry_run' => false ) );
+			$this->assertTrue( $reply['result']['isError'], var_export( $path, true ) );
+			$this->assertSame( 'asc_invalid_arguments', $reply['result']['structuredContent']['code'] );
+			$this->assertSame( array( 'path must be a string (quote numbers with a decimal point)' ), $reply['result']['structuredContent']['errors'] );
+		}
+		$this->assertSame( array(), $this->sent, 'a float never reaches the route as another block path' );
+		$this->assertSame( array( 'path must be a string (quote numbers with a decimal point)' ), \AI_Site_Connector_MCP_Server::validate_arguments( array( 'type' => 'object', 'properties' => array( 'path' => array( 'type' => 'string' ) ) ), array( 'path' => 2.0 ) ) );
+	}
+
+	public function test_string_paths_reach_the_route_unchanged(): void {
+		$this->call( 'wp_edit_block', array( 'post_id' => 5, 'path' => '2.0', 'action' => 'remove' ) );
+		$this->call( 'wp_edit_block', array( 'post_id' => 5, 'path' => '1.10', 'action' => 'remove' ) );
+		$this->assertSame( array( '2.0', '1.10' ), array_column( $this->sent, 'path' ) );
 	}
 
 	public function test_numbers_for_string_types_are_stringified_in_nested_objects_and_lists(): void {
@@ -118,7 +133,7 @@ class MCPAsc28Test extends TestCase {
 			array(
 				's'     => 7,
 				'n'     => 8,
-				'list'  => array( 1, 'two', 3.25 ),
+				'list'  => array( 1, 'two', -3 ),
 				'obj'   => array(
 					'inner' => 9,
 					'other' => 10,
@@ -130,7 +145,7 @@ class MCPAsc28Test extends TestCase {
 			array(
 				's'     => '7',
 				'n'     => 8,
-				'list'  => array( '1', 'two', '3.25' ),
+				'list'  => array( '1', 'two', '-3' ),
 				'obj'   => array(
 					'inner' => '9',
 					'other' => 10,

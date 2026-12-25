@@ -53,19 +53,19 @@
 						<td><input type="text" id="ai_display" name="ai_display" value="AI Agent" class="regular-text" /></td></tr>
 					<tr><th><label for="ai_role">Role</label></th>
 						<td>
-							<select id="ai_role" name="ai_role" data-asc-role>
+							<select id="ai_role" name="ai_role" data-asc-role aria-describedby="ai_role_help">
 																	<option value="administrator" >Administrator</option>
 																	<option value="editor" >Editor</option>
 																	<option value="ai_site_operator"  selected='selected'>AI Site Operator</option>
 															</select>
-							<p class="description">AI Site Operator is the recommended least-privilege option.</p>
+							<p class="description" id="ai_role_help">AI Site Operator is the recommended least-privilege option.</p>
 						</td></tr>
 					<tr id="asc-admin-warn-row" class="asc-admin-warn-row">
 						<th><label for="ai_admin_confirm" class="asc-danger-label">Confirm Administrator</label></th>
 						<td>
-							<div class="notice notice-error inline asc-admin-warn-notice"><p><strong>DANGER:</strong> Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.</p></div>
-							<p>To proceed, type the exact phrase below into this field: I UNDERSTAND THIS GRANTS FULL SITE ACCESS</p>
-							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="I UNDERSTAND THIS GRANTS FULL SITE ACCESS" aria-describedby="ai_admin_confirm_help" />
+							<div class="notice notice-error inline asc-admin-warn-notice"><p id="ai_admin_confirm_danger"><strong>DANGER:</strong> Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.</p></div>
+							<p id="ai_admin_confirm_phrase">To proceed, type the exact phrase below into this field: I UNDERSTAND THIS GRANTS FULL SITE ACCESS</p>
+							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="I UNDERSTAND THIS GRANTS FULL SITE ACCESS" aria-describedby="ai_admin_confirm_danger ai_admin_confirm_phrase ai_admin_confirm_help" />
 							<p class="description" id="ai_admin_confirm_help">Only needed when the role is Administrator; leave it empty for any other role.</p>
 						</td></tr>
 				</table>

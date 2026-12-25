@@ -321,29 +321,29 @@ class AI_Site_Connector_Admin_Wizard {
 						<td><input type="text" id="ai_display" name="ai_display" value="<?php echo esc_attr( $display ); ?>" class="regular-text" /></td></tr>
 					<tr><th><label for="ai_role"><?php esc_html_e( 'Role', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<select id="ai_role" name="ai_role" data-asc-role>
+							<select id="ai_role" name="ai_role" data-asc-role aria-describedby="ai_role_help">
 								<?php foreach ( $roles as $slug => $label ) : ?>
 									<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $slug, $role_selected ); ?>><?php echo esc_html( $label ); ?></option>
 								<?php endforeach; ?>
 							</select>
 <?php if ( $operator_only ) : ?>
-							<p class="description"><?php esc_html_e( 'Only AI Site Operator is offered: on this multisite network the Credentials tab can only manage Application Passwords of AI Site Operator users for site administrators. For an Editor or Administrator AI user, ask a network administrator.', 'ai-site-connector' ); ?></p>
+							<p class="description" id="ai_role_help"><?php esc_html_e( 'Only AI Site Operator is offered: on this multisite network the Credentials tab can only manage Application Passwords of AI Site Operator users for site administrators. For an Editor or Administrator AI user, ask a network administrator.', 'ai-site-connector' ); ?></p>
 <?php elseif ( $has_operator ) : ?>
-							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
+							<p class="description" id="ai_role_help"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
 <?php else : ?>
-							<p class="description"><?php esc_html_e( 'AI Site Operator, the recommended least-privilege role, is not offered: it is missing on this site or your account may not give it to new users. The lowest role you may give is selected by default.', 'ai-site-connector' ); ?></p>
+							<p class="description" id="ai_role_help"><?php esc_html_e( 'AI Site Operator, the recommended least-privilege role, is not offered: it is missing on this site or your account may not give it to new users. The lowest role you may give is selected by default.', 'ai-site-connector' ); ?></p>
 <?php endif; ?>
 						</td></tr>
 <?php if ( isset( $roles['administrator'] ) ) : // Flush left so the rendered HTML (admin snapshot) is unchanged. ?>
 					<tr id="asc-admin-warn-row" class="asc-admin-warn-row">
 						<th><label for="ai_admin_confirm" class="asc-danger-label"><?php esc_html_e( 'Confirm Administrator', 'ai-site-connector' ); ?></label></th>
 						<td>
-							<div class="notice notice-error inline asc-admin-warn-notice"><p><strong><?php esc_html_e( 'DANGER:', 'ai-site-connector' ); ?></strong> <?php esc_html_e( 'Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.', 'ai-site-connector' ); ?></p></div>
-							<p><?php
+							<div class="notice notice-error inline asc-admin-warn-notice"><p id="ai_admin_confirm_danger"><strong><?php esc_html_e( 'DANGER:', 'ai-site-connector' ); ?></strong> <?php esc_html_e( 'Administrator gives the AI agent full control of this site, including user creation, plugin install, theme switching, and file editing. The Application Password inherits ALL of those abilities.', 'ai-site-connector' ); ?></p></div>
+							<p id="ai_admin_confirm_phrase"><?php
 								/* translators: %s: required confirmation phrase */
 								echo esc_html( sprintf( __( 'To proceed, type the exact phrase below into this field: %s', 'ai-site-connector' ), AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ) );
 							?></p>
-							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" aria-describedby="ai_admin_confirm_help"<?php echo '' !== $confirm_error ? ' aria-invalid="true"' : ''; ?> />
+							<input type="text" id="ai_admin_confirm" name="ai_admin_confirm" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE ); ?>" aria-describedby="ai_admin_confirm_danger ai_admin_confirm_phrase ai_admin_confirm_help"<?php echo '' !== $confirm_error ? ' aria-invalid="true"' : ''; ?> />
 							<p class="description" id="ai_admin_confirm_help"><?php
 								// Inline open/close tags keep the rendered paragraph on one line (admin HTML snapshot).
 								if ( '' !== $confirm_error ) {

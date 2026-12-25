@@ -8,6 +8,9 @@
  * - A handler-side Administrator refusal marks the confirmation field the
  *   same way, instead of only flashing at the top of the page.
  *
+ * R30UX-01: the Role select and the Administrator confirmation field are
+ * described by their help, DANGER notice and required-phrase paragraphs.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -178,6 +181,33 @@ class AdminWizardR19UxTest extends TestCase {
 			$this->assertStringNotContainsString( 'aria-invalid', self::field( $html, 'ai_admin_confirm' ), $case );
 			$this->assertStringStartsWith( 'Only needed when the role is Administrator', self::help( $html, 'ai_admin_confirm' ), $case );
 		}
+	}
+
+	/* ------------------------------------------- R30UX-01 describedby wiring */
+
+	/** Every id in the element's aria-describedby must exist in $html. */
+	private static function described_by( string $html, string $tag ): array {
+		self::assertSame( 1, preg_match( '#aria-describedby="([^"]+)"#', $tag, $m ), 'no aria-describedby on ' . $tag );
+		$ids = preg_split( '/\\s+/', trim( $m[1] ) );
+		foreach ( $ids as $id ) {
+			self::assertSame( 1, substr_count( $html, ' id="' . $id . '"' ), 'aria-describedby points at missing or duplicate id ' . $id );
+		}
+		return $ids;
+	}
+
+	public function test_role_select_is_described_by_its_help(): void {
+		$html = $this->render( null );
+		$this->assertSame( 1, preg_match( '#<select id="ai_role"[^>]*>#', $html, $m ) );
+		$this->assertSame( array( 'ai_role_help' ), self::described_by( $html, $m[0] ) );
+		$this->assertSame( 1, preg_match( '#<p class="description" id="ai_role_help">AI Site Operator is the recommended#', $html ) );
+	}
+
+	public function test_admin_confirm_is_described_by_danger_and_phrase(): void {
+		$html = $this->render( null );
+		$ids  = self::described_by( $html, self::field( $html, 'ai_admin_confirm' ) );
+		$this->assertSame( array( 'ai_admin_confirm_danger', 'ai_admin_confirm_phrase', 'ai_admin_confirm_help' ), $ids );
+		$this->assertSame( 1, preg_match( '#<p id="ai_admin_confirm_danger"><strong>DANGER:</strong>#', $html ) );
+		$this->assertSame( 1, preg_match( '#<p id="ai_admin_confirm_phrase">.*?' . preg_quote( \AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE, '#' ) . '</p>#s', $html ) );
 	}
 
 	/* --------------------------------------------------------------- handler */

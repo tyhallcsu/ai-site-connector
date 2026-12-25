@@ -6,6 +6,57 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-24
+
+Minor: the round 27 release after v0.38.0 (#451–#455). AI clients
+(AI credentials and OAuth Bearer AI clients) no longer receive
+commenters' email addresses, IPs or user agents from core's
+`/wp/v2/comments` routes, cannot filter comments by author email, and
+their comment searches no longer match on email or IP. MCP list methods
+treat a `null` cursor as page one, the Audit tab no longer offers a
+zero-row CSV download, and the Credentials usage column no longer
+rounds small sample rates to 0%. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- AI clients on core comment routes: `GET /wp/v2/comments` (list,
+  single comment, embeds) and comment POST/PUT responses no longer
+  include `author_email`, `author_ip` or `author_user_agent` for AI
+  requests, even with `context=edit`. The `author_email` filter of
+  `GET|HEAD /wp/v2/comments` is refused with
+  `403 ai_site_connector_comment_pii_filter`, and a `search` there must
+  also match the comment text or author name. Cookie sessions, WP-CLI
+  and other Application Passwords are unchanged (#454).
+- MCP `tools/list`, `resources/list`, `resources/templates/list` and
+  `prompts/list` now answer `"cursor": null` with page one instead of
+  `-32602` "unknown cursor". Any other cursor value is still refused
+  (#451).
+
+### Added
+
+- R27SEC-01: `AI_Site_Connector_Permissions::strip_comment_pii()` (`rest_prepare_comment`), `require_no_comment_pii_query()` and `restrict_core_comment_search()` (`rest_comment_query`), and the `ai_site_connector_comment_pii_filter` error (#454).
+- R27UX-01: `AI_Site_Connector_Admin_Audit::audit_csv_export_label()`, which returns an empty label for zero rows (#452).
+- R27UX-02: `AI_Site_Connector_Admin_App_Passwords::usage_sample_label()` (#455).
+
+### Changed
+
+- R27SEC-01: For AI requests, core comment searches reuse the `wp_list_comments` search restriction (R5SEC-15) with their own query `cache_domain`, so restricted results never share a query-cache entry with unrestricted ones. `docs/SECURITY_MODEL.md` documents the comment PII rules (#454).
+- R27UX-02: The Credentials usage column's sample note keeps up to two decimals ("sampled at 0.1%", "0.25%", "12.5%") and shows "(sampled at under 0.01%)" below that (#455).
+- Internal (CI): the Multisite job runs a new `tests/multisite/wizard-operator-role-http.php`, which checks the operator-only Setup Wizard path for a real site admin on a two-site network without WP-CLI (R27QA-01, #453).
+- Internal: the POT is regenerated for the new admin and error strings (#452, #454, #455).
+- Internal: unit and integration tests cover null MCP list cursors, the empty-filter audit export, core comment PII stripping and filtering, and sample-rate labels (#451, #452, #454, #455).
+
+### Fixed
+
+- R27API-01: MCP list methods rejected a JSON `"cursor": null` with `-32602` "unknown cursor", and `observed_method()` stopped recording the list as fetched (#451).
+- R27UX-01: When a filter matched no audit rows, the Audit tab showed an enabled "Download all 0 filtered rows as CSV" button that downloaded only the header row; it now shows "Nothing to export for this filter." (#452).
+- R27UX-02: The Credentials usage column showed "(sampled at 0%)" for small sample rates (#455).
+
+### Security
+
+- R27SEC-01: The AI Site Operator role has `moderate_comments` and the "MCP (all tools)" preset allows `GET /wp/v2/comments`, so AI clients could read commenters' email addresses, IPs and user agents with `context=edit`, confirm an address by filtering on `author_email`, and match email or IP through `search`. These are now stripped, refused and restricted for AI requests (#454).
+
 ## [0.38.0] - 2026-12-24
 
 Minor: the round 26 release after v0.37.0 (#446–#448). `wp_get_post`

@@ -90,29 +90,51 @@ asc_it(
 				$data = $res->get_data();
 				asc_assert_same( 'ai_site_connector_plugin_protected', isset( $data['code'] ) ? $data['code'] : null, $case[0] . ' ' . $case[1] . ' code' );
 			}
-			// The same change as a batch sub-request is refused too.
-			$batch = asc_it_r34_as(
-				$admin,
-				$uuid,
-				static function () use ( $route ) {
-					$req = new WP_REST_Request( 'POST', '/batch/v1' );
-					$req->set_body_params(
-						array(
-							'requests' => array(
-								array(
-									'method' => 'PUT',
-									'path'   => $route,
-									'body'   => array( 'status' => 'inactive' ),
-								),
-							),
-						)
-					);
-					return asc_it_response( rest_do_request( $req ) );
+			// The same change as a batch sub-request is refused by this
+			// guard too. Core does not allow the plugins route in a batch,
+			// so allow it for this call to reach the guard (Codex review).
+			$allow_batch = static function ( $endpoints ) {
+				foreach ( $endpoints as $pattern => $handlers ) {
+					if ( 0 !== strpos( $pattern, '/wp/v2/plugins/' ) || ! is_array( $handlers ) ) {
+						continue;
+					}
+					foreach ( $handlers as $i => $handler ) {
+						if ( is_array( $handler ) && isset( $handler['methods'] ) ) {
+							$endpoints[ $pattern ][ $i ]['allow_batch'] = array( 'v1' => true );
+						}
+					}
 				}
-			);
+				return $endpoints;
+			};
+			add_filter( 'rest_endpoints', $allow_batch, PHP_INT_MAX );
+			try {
+				$batch = asc_it_r34_as(
+					$admin,
+					$uuid,
+					static function () use ( $route ) {
+						$req = new WP_REST_Request( 'POST', '/batch/v1' );
+						$req->set_body_params(
+							array(
+								'requests' => array(
+									array(
+										'method' => 'PUT',
+										'path'   => $route,
+										'body'   => array( 'status' => 'inactive' ),
+									),
+								),
+							)
+						);
+						return asc_it_response( rest_do_request( $req ) );
+					}
+				);
+			} finally {
+				remove_filter( 'rest_endpoints', $allow_batch, PHP_INT_MAX );
+			}
 			$body = $batch->get_data();
-			$sub  = isset( $body['responses'][0]['status'] ) ? (int) $body['responses'][0]['status'] : $batch->get_status();
-			asc_assert( $sub >= 400, 'batch sub-request refused, got ' . $sub );
+			asc_assert( isset( $body['responses'][0] ) && is_array( $body['responses'][0] ), 'batch envelope: ' . wp_json_encode( $body ) );
+			$sub = $body['responses'][0];
+			asc_assert_same( 403, isset( $sub['status'] ) ? (int) $sub['status'] : 0, 'batch sub-request status: ' . wp_json_encode( $sub ) );
+			asc_assert_same( 'ai_site_connector_plugin_protected', isset( $sub['body']['code'] ) ? $sub['body']['code'] : null, 'batch sub-request code: ' . wp_json_encode( $sub ) );
 			asc_assert_same( $active, is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'connector activation unchanged' );
 			// A read is not refused by the guard.
 			$read = asc_it_r34_as(

@@ -172,8 +172,8 @@ asc_it(
 			}
 			// R32API-02: the same for every catalog tool with a WP-CLI
 			// command: each REST/MCP argument is a documented option, or a
-			// frozen alias (tests/phpunit/fixtures/cli-option-aliases.php).
-			$aliases = require dirname( __DIR__ ) . '/phpunit/fixtures/cli-option-aliases.php';
+			// frozen alias (tests/integration/fixtures/cli-option-aliases.php).
+			$aliases = require __DIR__ . '/fixtures/cli-option-aliases.php';
 			foreach ( $catalog as $tool ) {
 				if ( empty( $tool['cli'] ) || ! isset( $cli[ $tool['cli'] ] ) ) {
 					continue;

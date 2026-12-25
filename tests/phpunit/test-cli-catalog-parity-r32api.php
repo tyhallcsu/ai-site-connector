@@ -236,10 +236,10 @@ class CliCatalogParityTest extends TestCase {
 	 * R32API-02: every argument REST and MCP accept is an option of the
 	 * WP-CLI command (--name, or --name-with-dashes as the trait commands
 	 * spell them; optional or required), a positional <name>, or has an
-	 * alias in fixtures/cli-option-aliases.php.
+	 * alias in integration/fixtures/cli-option-aliases.php.
 	 */
 	public function test_every_catalog_argument_is_a_cli_option(): void {
-		$aliases = require __DIR__ . '/fixtures/cli-option-aliases.php';
+		$aliases = require dirname( __DIR__ ) . '/integration/fixtures/cli-option-aliases.php';
 		$missing = array();
 		foreach ( self::catalog_commands() as $command => $tool ) {
 			$doc    = (string) ( new \ReflectionMethod( 'AI_Site_Connector_CLI', self::method_of( $command ) ) )->getDocComment();

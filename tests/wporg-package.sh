@@ -32,11 +32,16 @@ with ZipFile(sys.argv[1]) as github, ZipFile(sys.argv[2]) as wporg:
     assert prefix + 'LICENSE' in wporg.namelist()
     # R17-01: the GitHub ZIP ships docs/RECOVERY.md only (the Docs tab links
     # GitHub), plus every file a runtime message names by local path.
+    # ZIP-BUDGET: the 401 hint links the hosting guide on GitHub, so
+    # SECURITY.md and scripts/ no longer ship.
     gh_names = github.namelist()
     gh_docs = sorted(n for n in gh_names if n.startswith(prefix + 'docs/') and not n.endswith('/'))
     assert gh_docs == [prefix + 'docs/RECOVERY.md'], gh_docs
-    for local in ('docs/RECOVERY.md', 'SECURITY.md', 'scripts/diagnose-hosting-auth.sh'):
-        assert prefix + local in gh_names, local
+    for local in ('SECURITY.md', 'CHANGELOG.md', 'scripts/', 'examples/', 'languages/ai-site-connector.pot'):
+        assert prefix + local not in gh_names, local
+    for archive in (github, wporg):
+        assert prefix + 'languages/index.php' in archive.namelist()
+    assert 'docs/HOSTING_LIMITS.md#host-specific-authentication-playbooks' in github.read(prefix + 'includes/class-diagnostics.php').decode()
     assert 'docs/RECOVERY.md' in github.read(prefix + 'includes/class-updater.php').decode()
 print('WordPress.org variant content checks passed.')
 PY

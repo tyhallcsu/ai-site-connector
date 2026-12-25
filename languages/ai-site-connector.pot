@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T17:16:48+00:00\n"
+"POT-Creation-Date: 2026-12-24T23:58:50+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2604,7 +2604,9 @@ msgstr ""
 msgid "REST API accepts the Application Password."
 msgstr ""
 
-msgid "The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). See SECURITY.md and scripts/diagnose-hosting-auth.sh for fixes."
+#. translators: %s: URL of the host-specific authentication guide at the installed release.
+#, php-format
+msgid "The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). The host-specific fixes and a diagnostic script are in the hosting guide: %s"
 msgstr ""
 
 msgid "The user may lack the required REST capability, or a security plugin / WAF is blocking REST access."

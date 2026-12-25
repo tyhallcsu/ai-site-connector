@@ -63,8 +63,8 @@ class AI_Site_Connector_Connection_Formats {
 	 * plugin's HTTP MCP endpoint over stdio. Keeping the space of "Basic <b64>"
 	 * out of args avoids the Windows quoting bug where Claude Desktop and Cursor
 	 * split an argument that contains a space (UX-31). No local install, no
-	 * path placeholder. The bundled stdio bridge in examples/mcp-server/ is
-	 * still available for air-gapped use; see examples/mcp-server/README.md.
+	 * path placeholder. The stdio bridge in the repository's examples/mcp-server/
+	 * is still available for air-gapped use; see examples/mcp-server/README.md.
 	 * ------------------------------------------------------------------ */
 
 	/**

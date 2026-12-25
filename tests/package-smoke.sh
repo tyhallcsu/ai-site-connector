@@ -50,17 +50,17 @@ require_file 'ai-site-connector/includes/class-rate-limiter.php'
 require_file 'ai-site-connector/includes/class-openapi.php'
 require_file 'ai-site-connector/includes/class-idempotency.php'
 require_file 'ai-site-connector/includes/class-discovery.php'
-require_file 'ai-site-connector/examples/mcp-server/package.json'
-require_file 'ai-site-connector/examples/mcp-server/index.mjs'
-require_file 'ai-site-connector/examples/mcp-server/README.md'
 require_file 'ai-site-connector/assets/admin.css'
 require_file 'ai-site-connector/assets/admin.js'
 require_file 'ai-site-connector/assets/ai-site-connector-mark-128.png'
-require_file 'ai-site-connector/scripts/diagnose-hosting-auth.sh'
 require_file 'ai-site-connector/readme.txt'
-require_file 'ai-site-connector/CHANGELOG.md'
 require_file 'ai-site-connector/LICENSE'
-require_file 'ai-site-connector/languages/ai-site-connector.pot'
+# docs/RECOVERY.md: the updater's failed-rollback notice names that path,
+# and a site that cannot reach wp-admin may need the local copy.
+require_file 'ai-site-connector/docs/RECOVERY.md'
+# ZIP-BUDGET: the POT is a release asset; index.php keeps the Domain Path
+# folder (Plugin Check requires it to exist).
+require_file 'ai-site-connector/languages/index.php'
 
 forbid_path 'ai-site-connector/\.git'
 forbid_path 'ai-site-connector/\.github/'
@@ -80,11 +80,18 @@ forbid_path 'ai-site-connector/\.env'
 forbid_path 'ai-site-connector/handoff\.md$'
 forbid_path 'ai-site-connector/progress\.json$'
 forbid_path 'ai-site-connector/\.review/'
+# ZIP-BUDGET: developer material, the changelog, the security policy and
+# the translation template stay in the repository (the POT is a release
+# asset). CHANGELOG.md, SECURITY.md and examples/ are also kept out by the
+# top-level allowlist below; these checks name the rule when they fail.
+forbid_path 'ai-site-connector/languages/[^/]+\.pot$'
+forbid_path 'ai-site-connector/(examples|scripts)/'
+forbid_path 'ai-site-connector/(CHANGELOG|SECURITY)\.md$'
 
 # Allowlist of top-level entries: anything else (stray scratch files, logs,
 # local directories) fails the build.
 unexpected="$(awk -F/ 'NF >= 2 && $2 != "" { print $2 }' "$LISTING" | sort -u \
-	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|CHANGELOG\.md|SECURITY\.md|LICENSE|assets|docs|examples|includes|languages|mu-plugin|scripts' || true)"
+	| grep -vxE 'ai-site-connector\.php|uninstall\.php|readme\.txt|LICENSE|assets|docs|includes|languages|mu-plugin' || true)"
 if [ -n "$unexpected" ]; then
 	echo "Release ZIP contains unexpected top-level entries:" >&2
 	printf '%s\n' "$unexpected" >&2
@@ -99,26 +106,10 @@ forbid_path 'ai-site-connector/docs/BRAND_ASSETS.md'
 forbid_path 'ai-site-connector/docs/ICON_ARTWORK.md'
 forbid_path 'ai-site-connector/docs/README_ARTWORK.md'
 forbid_path 'ai-site-connector/docs/RELEASE_CHECKLIST.md'
-# The Bash/Node/Python sample agents are repo-only developer examples; the
-# plugin never links them (size budget, #125). The MCP bridge still ships.
-forbid_path 'ai-site-connector/examples/(bash|node|python)/'
 # R5-09: the developer runtime-testing notes are not read at runtime. README.md
 # (the GitHub landing page) is kept out by the top-level allowlist above;
 # readme.txt and the admin Docs tab's GitHub links cover both.
 forbid_path 'ai-site-connector/docs/RUNTIME_TESTING_REQUIRED\.md$'
-# R5-09: the shipped CHANGELOG.md holds the latest release only, plus a link
-# to the full history on GitHub.
-ZIP_CHANGELOG="$(unzip -p "$ZIP_PATH" ai-site-connector/CHANGELOG.md)"
-CHANGELOG_RELEASES="$(grep -cE '^## \[[0-9]' <<< "$ZIP_CHANGELOG" || true)"
-if [ "$CHANGELOG_RELEASES" -gt 1 ]; then
-	echo "Release ZIP CHANGELOG.md has $CHANGELOG_RELEASES release sections; the build ships the latest one only (R5-09)." >&2
-	exit 1
-fi
-if ! grep -qF 'https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md' <<< "$ZIP_CHANGELOG"; then
-	echo "Release ZIP CHANGELOG.md does not link the full changelog on GitHub (R5-09)." >&2
-	exit 1
-fi
-
 # Size budget (#125): brand sources once made the ZIP 4x larger. Raised from
 # 400 KiB to 512 KiB once the security, updater and integrations lanes (#208)
 # took runtime code past 400 KiB, then to 640 KiB for the round 3 lanes (new

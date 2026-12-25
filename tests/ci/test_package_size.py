@@ -61,21 +61,15 @@ class PackageSizeTest(unittest.TestCase):
         names = self.names()
         self.assertNotIn(PREFIX + "README.md", names)
         self.assertNotIn(PREFIX + "docs/RUNTIME_TESTING_REQUIRED.md", names)
+        # ZIP-BUDGET: repository-only material stays out of the ZIP.
+        for member in ("CHANGELOG.md", "SECURITY.md", "languages/ai-site-connector.pot",
+                       "scripts/diagnose-hosting-auth.sh", "examples/mcp-server/README.md",
+                       "examples/agent-bootstrap-prompt.md"):
+            self.assertNotIn(PREFIX + member, names)
         # Runtime and user-facing files still ship.
-        for member in ("readme.txt", "LICENSE", "CHANGELOG.md", "SECURITY.md",
-                       "docs/RECOVERY.md", "scripts/diagnose-hosting-auth.sh",
-                       "examples/mcp-server/README.md"):
+        for member in ("readme.txt", "LICENSE", "docs/RECOVERY.md", "mu-plugin/site-guard.php",
+                       "languages/index.php"):
             self.assertIn(PREFIX + member, names)
-
-    def test_build_ships_latest_changelog_section_only(self):
-        with zipfile.ZipFile(self.release_zip) as archive:
-            shipped = archive.read(PREFIX + "CHANGELOG.md").decode()
-        source = (ROOT / "CHANGELOG.md").read_text()
-        headings = [line for line in shipped.splitlines() if line.startswith("## [") and line[4:5].isdigit()]
-        first = next(line for line in source.splitlines() if line.startswith("## [") and line[4:5].isdigit())
-        self.assertEqual([first], headings)
-        self.assertIn("https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md", shipped)
-        self.assertLess(len(shipped), len(source))
 
     def test_smoke_rejects_readme_md(self):
         self.put("README.md", "# AI Site Connector\n")
@@ -85,9 +79,17 @@ class PackageSizeTest(unittest.TestCase):
         self.put("docs/RUNTIME_TESTING_REQUIRED.md", "# Runtime testing\n")
         self.assert_rejected("forbidden path matching: ai-site-connector/docs/RUNTIME_TESTING_REQUIRED")
 
-    def test_smoke_rejects_full_changelog(self):
+    def test_smoke_rejects_changelog(self):
         self.put("CHANGELOG.md", (ROOT / "CHANGELOG.md").read_text())
-        self.assert_rejected("release sections; the build ships the latest one only (R5-09)")
+        self.assert_rejected("forbidden path matching: ai-site-connector/(CHANGELOG|SECURITY)")
+
+    def test_smoke_rejects_translation_template(self):
+        self.put("languages/ai-site-connector.pot", "msgid \"\"\n")
+        self.assert_rejected("forbidden path matching: ai-site-connector/languages/")
+
+    def test_smoke_rejects_examples(self):
+        self.put("examples/mcp-server/index.mjs", "// bridge\n")
+        self.assert_rejected("forbidden path matching: ai-site-connector/(examples|scripts)/")
 
     def test_smoke_rejects_zip_over_budget(self):
         self.put("assets/padding.bin", os.urandom(600 * 1024))

@@ -10,7 +10,7 @@ The illustrated README now uses three generated PNGs documented in [README artwo
 
 ## Files
 
-- `assets/ai-site-connector-mark-128.png` — **runtime asset** (7.6 KB). 128px export of the compact mark, shown at 64px (sharp on 2× displays) in the Tools → AI Site Connector page header. It is the only brand image in the plugin install.
+- `assets/ai-site-connector-mark-128.png` — **runtime asset** (5.6 KB). 128px export of the compact mark, shown at 64px (sharp on 2× displays) in the Tools → AI Site Connector page header. It is the only brand image in the plugin install.
 - `assets/brand/ai-site-connector-mark.svg` — compact square mark, the source of the PNG exports. Repo display and the updater's `svg` icon (served from GitHub).
 - `assets/brand/ai-site-connector-logo.svg` — horizontal logo with the AI Site Connector wordmark. Repo display only.
 - `assets/brand/ai-site-connector-readme-banner.svg` — README banner with the tagline "Secure REST API access for AI coding agents". Repo display only.
@@ -22,7 +22,7 @@ The release ZIP build script (`bin/build-release-zip.sh`) excludes all of `asset
 
 ## Usage Notes
 
-- Use `assets/ai-site-connector-mark-128.png` at runtime and the PNG exports for updater/plugin-details surfaces. The embedded icon has a native resolution of 512px. Regenerate the runtime PNG from the 512px export: `magick assets/brand/ai-site-connector-logo-512.png -resize 128x128 assets/ai-site-connector-mark-128.png`, then `pngquant --quality=88-99` and `oxipng -o max --strip all`.
+- Use `assets/ai-site-connector-mark-128.png` at runtime and the PNG exports for updater/plugin-details surfaces. The embedded icon has a native resolution of 512px. Regenerate the runtime PNG from the 512px export: `magick assets/brand/ai-site-connector-logo-512.png -resize 128x128 assets/ai-site-connector-mark-128.png`, then `pngquant --quality=80-95 --speed 1 --strip` and `oxipng -o max --strip all -Z` (ZIP-BUDGET: 5.6 KB, visually identical at 64px).
 - Use the compact mark when the available space is square or narrow.
 - Use the README banner at the top of repo documentation or social preview contexts where a wide aspect ratio is useful.
 - Keep sufficient whitespace around the mark so the connection links remain legible.

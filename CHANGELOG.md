@@ -6,6 +6,21 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- ZIP-BUDGET: the GitHub release ZIP is about 43 KB smaller (647,046 to
+  604,466 bytes at 0.36.0, under the unchanged 640 KiB budget). Both ZIPs
+  leave out the translation template, `examples/`, `scripts/`,
+  `CHANGELOG.md` and `SECURITY.md`; they stay in the repository, and each
+  GitHub release now attaches `ai-site-connector-vX.Y.Z.pot`. The empty
+  `languages/` folder keeps an `index.php` for the `Domain Path` header.
+  `docs/RECOVERY.md` and `mu-plugin/site-guard.php` still ship.
+- The Diagnostics sign-in check's 401 hint now links the host-specific
+  authentication guide (`docs/HOSTING_LIMITS.md`) at the installed release
+  instead of naming `SECURITY.md` and a local script.
+- The admin header mark PNG is requantized (7,593 to 5,561 bytes, visually
+  identical at its 64px display size).
+
 ## [0.36.0] - 2026-12-24
 
 Minor: the round 24 release after v0.35.0 (#430–#434). Creating an AI

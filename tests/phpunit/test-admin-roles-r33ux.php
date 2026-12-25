@@ -17,6 +17,7 @@ class AdminRolesR33UxTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-user-manager.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-overview.php';
 		WP_Mock::userFunction(
 			'wp_roles',
@@ -52,8 +53,10 @@ class AdminRolesR33UxTest extends TestCase {
 	}
 
 	public function test_slugs_become_translated_role_names(): void {
+		// R34UX-01: the operator name comes from the plugin's text domain
+		// (role_label()), not from translate_user_role()'s 'default' domain.
 		$this->assertSame(
-			'T:Administrator, T:AI Site Operator',
+			'T:Administrator, AI Site Operator',
 			\AI_Site_Connector_Admin_Overview::role_labels( self::user( array( 'administrator', 'ai_site_operator' ) ) )
 		);
 	}

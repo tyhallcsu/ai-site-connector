@@ -34,6 +34,11 @@ if ( ! function_exists( '__' ) ) {
 		return $s;
 	}
 }
+if ( ! function_exists( 'translate_user_role' ) ) {
+	function translate_user_role( $name, $domain = 'default' ) {
+		return $name;
+	}
+}
 if ( ! function_exists( 'home_url' ) ) {
 	function home_url( $path = '' ) {
 		return 'https://example.com' . $path;

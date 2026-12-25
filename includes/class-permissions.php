@@ -130,6 +130,10 @@ class AI_Site_Connector_Permissions {
 		add_filter( 'xmlrpc_prepare_page', array( __CLASS__, 'strip_xmlrpc_page_author_name' ), PHP_INT_MAX, 2 );
 		add_action( 'xmlrpc_call', array( __CLASS__, 'mask_xmlrpc_author_names' ), PHP_INT_MAX, 2 );
 		add_action( 'shutdown', array( __CLASS__, 'unmask_xmlrpc_author_names' ), 0, 0 );
+		// Core's templates and template-parts routes (and their autosaves)
+		// add author_text, the creator's display name, with no rest_prepare
+		// filter of their own: blank it there too (R33SEC-01 review).
+		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'strip_template_author_text' ), PHP_INT_MAX, 3 );
 		// Core's block renderer draws any user's avatar (core/avatar with a
 		// userId, core/post-author for a post's author) for any edit_posts
 		// caller, so refuse those blocks for another user's data to an AI
@@ -1368,6 +1372,61 @@ class AI_Site_Connector_Permissions {
 			}
 		}
 		return $page_data;
+	}
+
+	/**
+	 * rest_request_after_callbacks filter (R33SEC-01 review): core's
+	 * WP_REST_Templates_Controller (GET /wp/v2/templates, /wp/v2/template-parts,
+	 * their single items and autosaves) returns author_text, the creating
+	 * user's display name (core's default is the login name), with no
+	 * rest_prepare filter. For an AI client, blank it on every item whose
+	 * author hides_user_name_from_ai() hides, where it is that user's name.
+	 *
+	 * @param mixed $response Response (filter input, so unchecked).
+	 * @param mixed $handler  Route handler (unused).
+	 * @param mixed $request  WP_REST_Request.
+	 * @return mixed The response, without hidden author names.
+	 */
+	public static function strip_template_author_text( $response, $handler = null, $request = null ) {
+		unset( $handler );
+		if ( ! ( $response instanceof WP_HTTP_Response ) || ! ( $request instanceof WP_REST_Request ) ) {
+			return $response;
+		}
+		if ( ! preg_match( '#^/wp/v2/(?:templates|template-parts)(?:/|$)#i', (string) $request->get_route() ) ) {
+			return $response;
+		}
+		$data = $response->get_data();
+		if ( ! is_array( $data ) || ! self::is_ai_request() ) {
+			return $response;
+		}
+		$is_list = array_key_exists( 0, $data ) && ! array_key_exists( 'author_text', $data );
+		$items   = $is_list ? $data : array( $data );
+		$changed = false;
+		foreach ( $items as $key => $item ) {
+			if ( ! is_array( $item ) || ! isset( $item['author_text'] ) || '' === $item['author_text'] ) {
+				continue;
+			}
+			$author_id = isset( $item['author'] ) && is_numeric( $item['author'] ) ? (int) $item['author'] : 0;
+			if ( $author_id <= 0 ) {
+				continue;
+			}
+			$author = get_userdata( $author_id );
+			if ( ! ( $author instanceof WP_User ) || ! self::hides_user_name_from_ai( $author ) ) {
+				continue;
+			}
+			// A theme's, plugin's or the site's name stays (core's other
+			// original_source values); only the user's own name goes.
+			$shown = trim( (string) $item['author_text'] );
+			if ( 0 !== strcasecmp( $shown, trim( (string) $author->display_name ) ) && ! self::is_login_name( $author, $shown ) ) {
+				continue;
+			}
+			$items[ $key ]['author_text'] = '';
+			$changed                      = true;
+		}
+		if ( $changed ) {
+			$response->set_data( $is_list ? $items : $items[0] );
+		}
+		return $response;
 	}
 
 	/**

@@ -457,19 +457,19 @@ log "Checking diagnostics WP-CLI commands."
 wp_cli ai-connector mcp-self-test --user=admin --format=json --path="$WP_DIR" \
 	| jq -e '(.overall | IN("pass","warn")) and (.checks | length >= 11) and (.summary | has("pass","warn","fail"))' >/dev/null \
 	|| { echo "mcp-self-test --format=json unexpected output" >&2; exit 1; }
-wp_cli ai-connector routes --namespace=ai-site-connector/v1 --format=json --path="$WP_DIR" \
+wp_cli ai-connector routes --namespace=ai-site-connector/v1 --format=json --user=admin --path="$WP_DIR" \
 	| jq -e '.namespaces == ["ai-site-connector/v1"] and (.routes | map(.route) | index("/ai-site-connector/v1/diagnostics/redirects") != null)' >/dev/null \
 	|| { echo "routes --format=json unexpected output" >&2; exit 1; }
 # CSV output is quoted and formula-neutralised since R19SEC-01, like content-inventory below.
 # Capture before inspecting: piping into `head` closes the pipe early and
 # WP-CLI's SIGPIPE then fails the step under pipefail (flaky on WP 5.6).
-ROUTES_CSV="$(wp_cli ai-connector routes --namespace=ai-site-connector/v1 --format=csv --path="$WP_DIR")"
+ROUTES_CSV="$(wp_cli ai-connector routes --namespace=ai-site-connector/v1 --format=csv --user=admin --path="$WP_DIR")"
 printf '%s\n' "$ROUTES_CSV" | sed -n 1p | grep -q '^"namespace","route","methods","args","has_permission_callback"' \
 	|| { echo "routes --format=csv missing header" >&2; exit 1; }
-wp_cli ai-connector page-builder --format=json --path="$WP_DIR" \
+wp_cli ai-connector page-builder --format=json --user=admin --path="$WP_DIR" \
 	| jq -e '.site.detected | has("elementor") and has("block_editor")' >/dev/null \
 	|| { echo "page-builder --format=json unexpected output" >&2; exit 1; }
-wp_cli ai-connector redirects --format=json --path="$WP_DIR" \
+wp_cli ai-connector redirects --format=json --user=admin --path="$WP_DIR" \
 	| jq -e '.plugin_detected == "none" and .redirects == []' >/dev/null \
 	|| { echo "redirects --format=json unexpected output" >&2; exit 1; }
 wp_cli ai-connector content-inventory --user=admin --all --format=json --path="$WP_DIR" \
@@ -560,6 +560,11 @@ curl -sS "$WP_URL/wp-json/ai-site-connector/v1/health" | jq -e '.enabled == fals
 	|| { echo "health does not report disabled" >&2; exit 1; }
 wp_cli ai-connector status --user=admin --path="$WP_DIR" | grep -Eq 'connector[[:space:]]+disabled' \
 	|| { echo "status does not show disabled" >&2; exit 1; }
+# R32API-01: the kill switch refuses the WP-CLI read commands as it does REST/MCP.
+if wp_cli ai-connector content-inventory --user=admin --format=json --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "content-inventory ran while the connector was disabled" >&2
+	exit 1
+fi
 wp_cli ai-connector enable --yes --user=admin --path="$WP_DIR" >/dev/null
 status="$(curl -sS -o /dev/null -w '%{http_code}' --user "$AI_USER:$APP_PASSWORD" "$WP_URL/wp-json/ai-site-connector/v1/site-info")"
 [ "$status" = "200" ] || { echo "site-info after enable returned $status, expected 200" >&2; exit 1; }
@@ -571,8 +576,13 @@ if wp_cli ai-connector content-inventory --user=admin --post_type=attachment --p
 	echo "content-inventory accepted post_type=attachment" >&2
 	exit 1
 fi
-if wp_cli ai-connector routes --format=xml --path="$WP_DIR" >/dev/null 2>&1; then
+if wp_cli ai-connector routes --format=xml --user=admin --path="$WP_DIR" >/dev/null 2>&1; then
 	echo "routes accepted an unsupported --format" >&2
+	exit 1
+fi
+# R32API-01: the diagnostics commands are admin-only, as their REST routes are.
+if wp_cli ai-connector audit-log --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "audit-log ran without an administrator --user" >&2
 	exit 1
 fi
 

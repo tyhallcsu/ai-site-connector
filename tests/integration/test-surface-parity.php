@@ -170,6 +170,34 @@ asc_it(
 					);
 				}
 			}
+			// R32API-02: the same for every catalog tool with a WP-CLI
+			// command: each REST/MCP argument is a documented option, or a
+			// frozen alias (tests/integration/fixtures/cli-option-aliases.php).
+			$aliases = require __DIR__ . '/fixtures/cli-option-aliases.php';
+			foreach ( $catalog as $tool ) {
+				if ( empty( $tool['cli'] ) || ! isset( $cli[ $tool['cli'] ] ) ) {
+					continue;
+				}
+				$command = $tool['cli'];
+				$doc     = (string) ( new ReflectionMethod( 'AI_Site_Connector_CLI', $cli[ $command ] ) )->getDocComment();
+				$fields  = array_keys( isset( $tool['input_schema']['properties'] ) ? (array) $tool['input_schema']['properties'] : array() );
+				if ( isset( $tool['mcp']['input_schema']['properties'] ) ) {
+					$fields = array_unique( array_merge( $fields, array_keys( (array) $tool['mcp']['input_schema']['properties'] ) ) );
+				}
+				$map = ( isset( $aliases['commands'][ $command ] ) ? $aliases['commands'][ $command ] : array() ) + $aliases['common'];
+				foreach ( $fields as $field ) {
+					if ( isset( $map[ $field ] ) && '' === $map[ $field ] ) {
+						continue;
+					}
+					$found = false;
+					foreach ( array_filter( array( $field, isset( $map[ $field ] ) ? $map[ $field ] : '' ) ) as $name ) {
+						foreach ( array_unique( array( $name, str_replace( '_', '-', $name ) ) ) as $flag ) {
+							$found = $found || false !== strpos( $doc, "[--{$flag}]" ) || false !== strpos( $doc, "[--{$flag}=" ) || false !== strpos( $doc, "* --{$flag}=" ) || false !== strpos( $doc, "<{$flag}>" );
+						}
+					}
+					asc_assert( $found, "wp ai-connector {$command}: no option for the {$tool['name']} argument {$field}" );
+				}
+			}
 		}
 		$other = array_values( array_diff( array_keys( $cli ), $backed ) );
 		sort( $other );

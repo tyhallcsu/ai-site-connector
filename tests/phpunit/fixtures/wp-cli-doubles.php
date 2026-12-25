@@ -121,6 +121,7 @@ namespace AISiteConnector\Tests {
 		const TOOL_UPLOAD_MEDIA     = 'upload_media';
 		const TOOL_EXPORT_MANIFEST  = 'export_manifest';
 		const TOOL_VIEW_DIAGNOSTICS = 'view_diagnostics';
+		const TOOL_READ_CONTENT     = 'read_content';
 
 		/** @var array<string, \WP_Error> Tool slug => refusal. */
 		public static $deny = array();

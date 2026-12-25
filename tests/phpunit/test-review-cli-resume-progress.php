@@ -22,8 +22,10 @@ class ReviewCliResumeProgressTest extends TestCase {
 		WP_Mock::setUp();
 		class_alias( AI_Site_Connector_Test_CLI::class, 'WP_CLI' );
 		class_alias( AI_Site_Connector_Test_Media_Service::class, 'AI_Site_Connector_Media_Audit' );
+		class_alias( Permissions_Double::class, 'AI_Site_Connector_Permissions' );
 		require_once dirname( __DIR__, 2 ) . '/includes/class-wp-cli.php';
 		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
 		WP_Mock::userFunction( 'wp_json_encode', array( 'return' => static function ( $value, $flags ) {
 			return json_encode( $value, $flags );
 		} ) );

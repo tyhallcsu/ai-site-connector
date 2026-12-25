@@ -540,7 +540,8 @@ class AI_Site_Connector_CLI {
 	 * Run the MCP-surface self-test (pass/warn/fail checks).
 	 *
 	 * Distinct from `self-test`, which exercises the credential round trip.
-	 * Exits 1 when any check fails. Read-only.
+	 * Exits 1 when any check fails. Read-only; needs the view_diagnostics
+	 * tool permission. Run as an administrator.
 	 *
 	 * ## OPTIONS
 	 *
@@ -552,8 +553,11 @@ class AI_Site_Connector_CLI {
 	 *   wp ai-connector mcp-self-test --user=admin --format=json
 	 */
 	public function mcp_self_test( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'table', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$result = AI_Site_Connector_Diagnostics::self_test();
-		if ( 'json' === self::format( $assoc, array( 'table', 'json' ) ) ) {
+		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 		} else {
 			\WP_CLI\Utils\format_items( 'table', $result['checks'], array( 'name', 'status', 'message' ) );
@@ -565,7 +569,8 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * List registered REST routes. Read-only.
+	 * List registered REST routes. Read-only; needs the view_diagnostics
+	 * tool permission. Run as an administrator.
 	 *
 	 * ## OPTIONS
 	 *
@@ -577,11 +582,13 @@ class AI_Site_Connector_CLI {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *   wp ai-connector routes --namespace=ai-site-connector/v1
+	 *   wp ai-connector routes --namespace=ai-site-connector/v1 --user=admin
 	 */
 	public function routes( $args, $assoc ) {
-		$result = AI_Site_Connector_Diagnostics::rest_routes( array( 'namespace' => isset( $assoc['namespace'] ) ? (string) $assoc['namespace'] : '' ) );
+		self::require_admin_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
+		$result = AI_Site_Connector_Diagnostics::rest_routes( array( 'namespace' => isset( $assoc['namespace'] ) ? (string) $assoc['namespace'] : '' ) );
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
@@ -600,7 +607,8 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * Detect page builders site-wide and optionally per post. Read-only.
+	 * Detect page builders site-wide and optionally per post. Read-only;
+	 * needs the view_diagnostics tool permission. Run as an administrator.
 	 *
 	 * ## OPTIONS
 	 *
@@ -612,14 +620,17 @@ class AI_Site_Connector_CLI {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *   wp ai-connector page-builder --post_ids=12,34 --format=json
+	 *   wp ai-connector page-builder --post_ids=12,34 --format=json --user=admin
 	 */
 	public function page_builder( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'table', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$result = AI_Site_Connector_Diagnostics::page_builder( array( 'post_ids' => isset( $assoc['post_ids'] ) ? (string) $assoc['post_ids'] : '' ) );
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result, self::requested_format( $assoc ) );
 		}
-		if ( 'json' === self::format( $assoc, array( 'table', 'json' ) ) ) {
+		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
@@ -642,7 +653,8 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * Export redirects from the active redirect plugin. Read-only.
+	 * Export redirects from the active redirect plugin. Read-only; needs the
+	 * view_diagnostics tool permission. Run as an administrator.
 	 *
 	 * ## OPTIONS
 	 *
@@ -660,9 +672,12 @@ class AI_Site_Connector_CLI {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *   wp ai-connector redirects --format=csv > redirects.csv
+	 *   wp ai-connector redirects --format=csv --user=admin > redirects.csv
 	 */
 	public function redirects( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$result = AI_Site_Connector_Diagnostics::redirects(
 			array(
 				'limit'    => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 500,
@@ -673,7 +688,6 @@ class AI_Site_Connector_CLI {
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result, self::requested_format( $assoc ) );
 		}
-		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
@@ -687,7 +701,8 @@ class AI_Site_Connector_CLI {
 
 	/**
 	 * Read the plugin audit log, newest first (same service as REST
-	 * /diagnostics/audit-log and MCP wp_audit_log). Read-only. Rows never
+	 * /diagnostics/audit-log and MCP wp_audit_log). Read-only; needs the
+	 * view_diagnostics tool permission. Run as an administrator. Rows never
 	 * include IPs or user agents.
 	 *
 	 * ## OPTIONS
@@ -724,10 +739,13 @@ class AI_Site_Connector_CLI {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *   wp ai-connector audit-log --since=24h
-	 *   wp ai-connector audit-log --tool=content_update --since=2026-12-01 --format=json
+	 *   wp ai-connector audit-log --since=24h --user=admin
+	 *   wp ai-connector audit-log --tool=content_update --since=2026-12-01 --format=json --user=admin
 	 */
 	public function audit_log( $args, $assoc ) {
+		self::require_admin_context();
+		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$query = array();
 		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search', 'limit', 'offset' ) as $key ) {
 			if ( isset( $assoc[ $key ] ) ) {
@@ -738,7 +756,6 @@ class AI_Site_Connector_CLI {
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result, self::requested_format( $assoc ) );
 		}
-		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
@@ -751,7 +768,7 @@ class AI_Site_Connector_CLI {
 
 	/**
 	 * List taxonomies (same service as REST /taxonomies and MCP
-	 * wp_list_taxonomies). Read-only.
+	 * wp_list_taxonomies). Read-only; needs the read_content tool permission.
 	 *
 	 * ## OPTIONS
 	 *
@@ -768,6 +785,7 @@ class AI_Site_Connector_CLI {
 	public function taxonomies( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT, $assoc );
 		$result = AI_Site_Connector_Taxonomies::list_taxonomies( array( 'post_type' => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '' ) );
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result, self::requested_format( $assoc ) );
@@ -792,7 +810,7 @@ class AI_Site_Connector_CLI {
 
 	/**
 	 * List or look up terms of one taxonomy (same service as REST /terms and
-	 * MCP wp_list_terms). Read-only.
+	 * MCP wp_list_terms). Read-only; needs the read_content tool permission.
 	 *
 	 * ## OPTIONS
 	 *
@@ -830,6 +848,7 @@ class AI_Site_Connector_CLI {
 	public function terms( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT, $assoc );
 		$result = AI_Site_Connector_Taxonomies::list_terms(
 			array(
 				'taxonomy'   => isset( $args[0] ) ? (string) $args[0] : '',
@@ -857,8 +876,8 @@ class AI_Site_Connector_CLI {
 
 	/**
 	 * Resolve a URL, path, slug or post ID to the post behind it (same
-	 * service as REST /resolve-url and MCP wp_resolve_url). Read-only; the
-	 * URL is never fetched.
+	 * service as REST /resolve-url and MCP wp_resolve_url). Read-only; needs
+	 * the read_content tool permission. The URL is never fetched.
 	 *
 	 * ## OPTIONS
 	 *
@@ -875,12 +894,13 @@ class AI_Site_Connector_CLI {
 	public function resolve_url( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT, $assoc );
 		$result = AI_Site_Connector_URL_Resolver::resolve( isset( $args[0] ) ? (string) $args[0] : '' );
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result, self::requested_format( $assoc ) );
 		}
 		if ( 'json' === $format ) {
-			WP_CLI::log( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 		$rows = array();
@@ -902,7 +922,9 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * Export the content inventory. Read-only.
+	 * Export the content inventory (same service as REST
+	 * /export/content-inventory and MCP wp_content_inventory). Read-only;
+	 * needs the export_manifest tool permission.
 	 *
 	 * Runs as the --user given (posts that user cannot edit are omitted).
 	 *
@@ -932,6 +954,12 @@ class AI_Site_Connector_CLI {
 	 * [--all]
 	 * : Page through every result by ID (ignores --offset and --after_id).
 	 *
+	 * [--include_terms]
+	 * : Add each post's terms. On by default; --no-include_terms leaves them out.
+	 *
+	 * [--include_seo]
+	 * : Add each post's SEO title, description, canonical and noindex. On by default; --no-include_seo leaves them out.
+	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
 	 *
@@ -942,6 +970,7 @@ class AI_Site_Connector_CLI {
 	public function content_inventory( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
 		$query  = array(
 			'post_type'       => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '',
 			'status'          => isset( $assoc['status'] ) ? (string) $assoc['status'] : 'any',
@@ -950,6 +979,8 @@ class AI_Site_Connector_CLI {
 			'limit'           => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT,
 			'offset'          => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
 			'after_id'        => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
+			'include_terms'   => ! isset( $assoc['include_terms'] ) || self::flag_true( $assoc, 'include_terms' ),
+			'include_seo'     => ! isset( $assoc['include_seo'] ) || self::flag_true( $assoc, 'include_seo' ),
 		);
 		$all    = self::flag_true( $assoc, 'all' );
 		if ( $all ) {
@@ -1017,7 +1048,9 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * Audit media for SEO/hygiene issues. Read-only.
+	 * Audit media for SEO/hygiene issues (same service as REST /media/audit
+	 * and MCP wp_media_audit). Read-only; the --user needs upload_files and
+	 * the export_manifest tool permission.
 	 *
 	 * Runs as the --user given (media that user cannot access is omitted).
 	 *
@@ -1044,6 +1077,12 @@ class AI_Site_Connector_CLI {
 	 * [--include-context]
 	 * : Add alt_context (image URLs, parent post, text around the image) to missing_alt items. Use with --format=json.
 	 *
+	 * [--max_dimension=<px>]
+	 * : Flag images wider or taller than this. Default: the big_image_size_threshold (2560). 0 disables.
+	 *
+	 * [--max_bytes=<n>]
+	 * : Flag images larger than this many bytes. Default: 1048576. 0 disables.
+	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
 	 *
@@ -1055,17 +1094,23 @@ class AI_Site_Connector_CLI {
 	public function media_audit( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
-		$result = AI_Site_Connector_Media_Audit::audit(
-			array(
-				'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Media_Audit::DEFAULT_LIMIT,
-				'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
-				'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
-				'mime'        => isset( $assoc['mime'] ) ? (string) $assoc['mime'] : 'image',
-				'only_issues'     => ! self::flag_true( $assoc, 'all-items' ),
-				'issue'           => isset( $assoc['issue'] ) ? (string) $assoc['issue'] : '',
-				'include_context' => self::flag_true( $assoc, 'include-context' ),
-			)
+		self::require_media_read_tool( $assoc );
+		$query = array(
+			'limit'           => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Media_Audit::DEFAULT_LIMIT,
+			'offset'          => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+			'after_id'        => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
+			'mime'            => isset( $assoc['mime'] ) ? (string) $assoc['mime'] : 'image',
+			'only_issues'     => ! self::flag_true( $assoc, 'all-items' ),
+			'issue'           => isset( $assoc['issue'] ) ? (string) $assoc['issue'] : '',
+			'include_context' => self::flag_true( $assoc, 'include-context' ),
 		);
+		// Unset thresholds keep the service defaults, as on REST.
+		foreach ( array( 'max_dimension', 'max_bytes' ) as $key ) {
+			if ( isset( $assoc[ $key ] ) ) {
+				$query[ $key ] = (int) $assoc[ $key ];
+			}
+		}
+		$result = AI_Site_Connector_Media_Audit::audit( $query );
 		if ( is_wp_error( $result ) ) {
 			self::fail( $result, self::requested_format( $assoc ) );
 		}
@@ -1116,7 +1161,10 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * Find duplicate media by filename and content hash. Read-only; never deletes.
+	 * Find duplicate media by filename and content hash (same service as REST
+	 * /media/duplicates and MCP wp_media_duplicates). Read-only; never
+	 * deletes. The --user needs upload_files and the export_manifest tool
+	 * permission.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1125,6 +1173,9 @@ class AI_Site_Connector_CLI {
 	 *
 	 * [--scan_id=<id>]
 	 * : Resume a duplicate scan paused at its hashing time limit.
+	 *
+	 * [--max_file_bytes=<n>]
+	 * : Skip hashing files larger than this many bytes. Default and maximum: 52428800 (50 MB).
 	 *
 	 * [--format=<format>]
 	 * : table|json. Default: table.
@@ -1136,6 +1187,13 @@ class AI_Site_Connector_CLI {
 	public function media_duplicates( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'json' ) );
+		self::require_media_read_tool( $assoc );
+		$scan_args = array(
+			'max_scan' => isset( $assoc['max_scan'] ) ? (int) $assoc['max_scan'] : AI_Site_Connector_Media_Audit::DUP_DEFAULT_SCAN,
+		);
+		if ( isset( $assoc['max_file_bytes'] ) ) {
+			$scan_args['max_file_bytes'] = (int) $assoc['max_file_bytes'];
+		}
 		$scan_id = isset( $assoc['scan_id'] ) ? (string) $assoc['scan_id'] : '';
 		$calls   = 0;
 		$pending = null;
@@ -1144,12 +1202,7 @@ class AI_Site_Connector_CLI {
 				AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
 				WP_CLI::error( 'Duplicate scan did not complete within 1000 calls.' );
 			}
-			$result = AI_Site_Connector_Media_Audit::duplicates(
-				array(
-					'scan_id'  => $scan_id,
-					'max_scan' => isset( $assoc['max_scan'] ) ? (int) $assoc['max_scan'] : AI_Site_Connector_Media_Audit::DUP_DEFAULT_SCAN,
-				)
-			);
+			$result = AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $scan_id ) + $scan_args );
 			if ( is_wp_error( $result ) ) {
 				self::fail( $result, self::requested_format( $assoc ) );
 			}
@@ -1185,7 +1238,9 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * Scan content for broken internal links (offline; no HTTP). Read-only.
+	 * Scan content for broken internal links (offline; no HTTP; same service
+	 * as REST /content/broken-links and MCP wp_broken_links). Read-only;
+	 * needs the export_manifest tool permission.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1210,6 +1265,9 @@ class AI_Site_Connector_CLI {
 	 * [--all-links]
 	 * : Include ok/skipped links, not just broken/invalid ones.
 	 *
+	 * [--max_links=<n>]
+	 * : Link rows examined per page of posts, 1-5000. Default: 5000.
+	 *
 	 * [--format=<format>]
 	 * : table|csv|json. Default: table.
 	 *
@@ -1221,6 +1279,7 @@ class AI_Site_Connector_CLI {
 	public function broken_links( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
 		$query  = array(
 			'post_type'   => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '',
 			'status'      => isset( $assoc['status'] ) ? (string) $assoc['status'] : 'publish',
@@ -1229,6 +1288,9 @@ class AI_Site_Connector_CLI {
 			'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
 			'only_broken' => ! self::flag_true( $assoc, 'all-links' ),
 		);
+		if ( isset( $assoc['max_links'] ) ) {
+			$query['max_links'] = (int) $assoc['max_links'];
+		}
 		$all     = self::flag_true( $assoc, 'all' );
 		if ( $all ) {
 			$query['offset']   = 0;
@@ -1278,6 +1340,10 @@ class AI_Site_Connector_CLI {
 			return;
 		}
 		self::output_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
+		if ( $partial ) {
+			// On stderr, so CSV stays pure; JSON carries partial_posts.
+			WP_CLI::warning( sprintf( 'Only the first --max_links links of post(s) %s were checked; raise --max_links to check the rest.', implode( ',', array_unique( $partial ) ) ) );
+		}
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'ok=%d broken=%d invalid=%d skipped=%d next_offset=%s next_after_id=%s', $summary['ok'], $summary['broken'], $summary['invalid'], $summary['skipped'], $all || null === $result['next_offset'] ? 'none' : $result['next_offset'], $all || null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		} elseif ( ! $all ) {
@@ -1292,6 +1358,10 @@ class AI_Site_Connector_CLI {
 	 * into that local directory (created if missing; existing files with the
 	 * same names are overwritten) — ready to commit from your own checkout.
 	 * WordPress never commits or pushes anything.
+	 *
+	 * Needs the export_manifest and view_diagnostics tool permissions, as
+	 * REST /export/bundle and MCP wp_export_bundle do. Run as an
+	 * administrator.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1315,6 +1385,9 @@ class AI_Site_Connector_CLI {
 	public function export( $args, $assoc ) {
 		self::format( $assoc, array( 'json' ) );
 		self::require_admin_context();
+		// The bundle includes admin diagnostics, so both gates apply (as on REST).
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$bundle = AI_Site_Connector_Export_Bundle::build(
 			array(
 				'max_items' => isset( $assoc['max_items'] ) ? (int) $assoc['max_items'] : AI_Site_Connector_Export_Bundle::DEFAULT_MAX_ITEMS,
@@ -1869,7 +1942,8 @@ class AI_Site_Connector_CLI {
 	 * the snapshot_id for rollback-content without the original update
 	 * output (API-22). Same service as REST /content/snapshots/<id> and MCP
 	 * wp_list_content_snapshots: values are never printed, and the --user
-	 * must be able to edit the post. Read-only.
+	 * must be able to edit the post. Read-only; needs the read_content tool
+	 * permission.
 	 *
 	 * ## OPTIONS
 	 *
@@ -1887,6 +1961,7 @@ class AI_Site_Connector_CLI {
 	public function list_snapshots( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT, $assoc );
 		$result = AI_Site_Connector_Content_Update::snapshots( isset( $args[0] ) ? (int) $args[0] : 0 );
 		if ( in_array( $format, array( 'json', 'yaml' ), true ) ) {
 			self::print_content_result( $result, $format, $assoc );
@@ -2379,6 +2454,19 @@ class AI_Site_Connector_CLI {
 			self::fail( $result, self::requested_format( $assoc ), $result->get_error_code() . ': ' . $result->get_error_message() . ( $detail ? ' ' . wp_json_encode( $detail ) : '' ) );
 		}
 		WP_CLI::print_value( $result, array( 'format' => $format ) );
+	}
+
+	/**
+	 * Gate of the media audit and duplicate scans: REST /media/audit and
+	 * /media/duplicates need upload_files and the export_manifest tool.
+	 *
+	 * @param array $assoc Associative CLI arguments.
+	 */
+	private static function require_media_read_tool( $assoc ) {
+		if ( ! current_user_can( 'upload_files' ) ) {
+			self::fail( new WP_Error( 'rest_forbidden', 'The --user needs the upload_files capability.', array( 'status' => 403 ) ), self::requested_format( $assoc ) );
+		}
+		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
 	}
 
 	/**

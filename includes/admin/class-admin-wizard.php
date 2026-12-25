@@ -211,6 +211,25 @@ class AI_Site_Connector_Admin_Wizard {
 		);
 	}
 
+	/**
+	 * The role the wizard preselects: the least-privileged one offered (R25UX-01).
+	 *
+	 * Falls through AI Site Operator, Editor, then Administrator, so a site
+	 * whose editable_roles filter leaves out the operator role does not
+	 * default to Administrator just because core lists it first.
+	 *
+	 * @param array<string, string> $roles Offered roles, slug => label.
+	 * @return string Role slug, or '' when none is offered.
+	 */
+	public static function default_role( $roles ) {
+		foreach ( array( AI_SITE_CONNECTOR_OPERATOR_ROLE, 'editor', 'administrator' ) as $slug ) {
+			if ( isset( $roles[ $slug ] ) ) {
+				return $slug;
+			}
+		}
+		return (string) key( $roles );
+	}
+
 	public static function render_wizard() {
 		if ( ! current_user_can( 'create_users' ) ) {
 			// R18SEC-02: a multisite site admin may not add network users.
@@ -251,7 +270,8 @@ class AI_Site_Connector_Admin_Wizard {
 		}
 		$confirm_error = self::admin_confirm_error( $kept );
 		$email_error   = self::email_error( $kept ? $kept['error'] : '' );
-		$role_default  = isset( $roles[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] ) ? AI_SITE_CONNECTOR_OPERATOR_ROLE : (string) key( $roles );
+		$role_default  = self::default_role( $roles );
+		$has_operator  = isset( $roles[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] );
 		$role_selected = $kept && isset( $roles[ $kept['role'] ] ) ? $kept['role'] : $role_default;
 		// The Administrator confirmation row is rendered visible so it works
 		// without JavaScript; assets/admin.js hides it unless Administrator
@@ -259,7 +279,11 @@ class AI_Site_Connector_Admin_Wizard {
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Create a dedicated AI user', 'ai-site-connector' ); ?></h2>
+<?php if ( $has_operator ) : ?>
 			<p><?php esc_html_e( 'Application Passwords inherit the user\'s permissions. We recommend "AI Site Operator" for least privilege. Avoid Administrator unless absolutely required.', 'ai-site-connector' ); ?></p>
+<?php else : ?>
+			<p><?php esc_html_e( 'Application Passwords inherit the user\'s permissions. Pick the lowest role that covers the work, and avoid Administrator unless absolutely required.', 'ai-site-connector' ); ?></p>
+<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_create_user' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_create_user" />
@@ -296,7 +320,11 @@ class AI_Site_Connector_Admin_Wizard {
 									<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $slug, $role_selected ); ?>><?php echo esc_html( $label ); ?></option>
 								<?php endforeach; ?>
 							</select>
+<?php if ( $has_operator ) : ?>
 							<p class="description"><?php esc_html_e( 'AI Site Operator is the recommended least-privilege option.', 'ai-site-connector' ); ?></p>
+<?php else : ?>
+							<p class="description"><?php esc_html_e( 'AI Site Operator, the recommended least-privilege role, is not offered: it is missing on this site or your account may not give it to new users. The lowest role you may give is selected.', 'ai-site-connector' ); ?></p>
+<?php endif; ?>
 						</td></tr>
 <?php if ( isset( $roles['administrator'] ) ) : // Flush left so the rendered HTML (admin snapshot) is unchanged. ?>
 					<tr id="asc-admin-warn-row" class="asc-admin-warn-row">

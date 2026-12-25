@@ -50,6 +50,7 @@ class CliCsvContinuationTest extends TestCase {
 			Diagnostics_Double::class           => 'AI_Site_Connector_Diagnostics',
 			Media_Audit_Double_R24::class       => 'AI_Site_Connector_Media_Audit',
 			Link_Scanner_Double_R24::class      => 'AI_Site_Connector_Link_Scanner',
+			Permissions_Double::class           => 'AI_Site_Connector_Permissions',
 		);
 		foreach ( $aliases as $double => $name ) {
 			class_alias( $double, $name );
@@ -57,6 +58,7 @@ class CliCsvContinuationTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-wp-cli.php';
 		require_once __DIR__ . '/fixtures/cli-r24qa01-inventory-double.php';
 		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
 		WP_Mock::userFunction( 'wp_json_encode' )->andReturnUsing(
 			static function ( $value, $flags = 0 ) {
 				return json_encode( $value, $flags );

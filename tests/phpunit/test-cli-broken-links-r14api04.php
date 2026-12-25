@@ -35,6 +35,7 @@ class CliBrokenLinksPagingTest extends TestCase {
 		WP_Mock::setUp();
 		class_alias( Cli_Double::class, 'WP_CLI' );
 		class_alias( Link_Scanner_Double_R14::class, 'AI_Site_Connector_Link_Scanner' );
+		class_alias( Permissions_Double::class, 'AI_Site_Connector_Permissions' );
 		require_once dirname( __DIR__, 2 ) . '/includes/class-wp-cli.php';
 		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
 		WP_Mock::userFunction( 'wp_json_encode' )->andReturnUsing(

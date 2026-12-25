@@ -26,6 +26,20 @@ class AI_Site_Connector_Audit_Log {
 	const STATUS_DENIED  = 'denied';
 	const STATUS_INFO    = 'info';
 
+	/**
+	 * Where the plugin's audit messages write a user login (R31SEC-01):
+	 * sprintf() patterns for the escaped login, each with two groups kept
+	 * around the masked login. 'user "%s"' / 'username "%s"' (ai_user_created,
+	 * app password generated, ai_user_admin_refused), 'user %s (id=%d)'
+	 * (health_accessed_authenticated) and 'for %s: ' / 'for %s (' (live
+	 * sign-in check).
+	 */
+	const LOGIN_SLOTS = array(
+		'/(\buser(?:name)? ")%s(")/i',
+		'/(\buser )%s( \(id=)/i',
+		'/(\bfor )%s(: | \()/i',
+	);
+
 	public static function register_hooks() {
 		// Priority 20: the plugin boots from plugins_loaded at 10, and WordPress
 		// does not run a callback added to the priority that is executing, so
@@ -1286,9 +1300,14 @@ class AI_Site_Connector_Audit_Log {
 
 	/**
 	 * Replace a user's login and email in audit text with a placeholder
-	 * (case-insensitive), for AI-client reads (R31SEC-01). Only whole-token
-	 * matches are replaced: blanking the login inside an unrelated word
-	 * (e.g. "admin" in "Administrator") would itself reveal the login.
+	 * (case-insensitive), for AI-client reads (R31SEC-01).
+	 *
+	 * The email is masked as a whole token: it holds an "@", so it never
+	 * matches the plugin's own wording. The login is masked only in the
+	 * slots where the plugin writes a login (LOGIN_SLOTS), never as a bare
+	 * word: a login can be an ordinary word of the fixed text ("admin" in
+	 * "Administrator", Bitnami's "user" in "disabled by user 1."), and
+	 * marking that word would itself reveal the login.
 	 *
 	 * @param string $text Row text.
 	 * @param int    $uid  User id.
@@ -1302,16 +1321,23 @@ class AI_Site_Connector_Audit_Log {
 		if ( ! $user ) {
 			return $text;
 		}
-		foreach ( array( 'user_email', 'user_login' ) as $field ) {
-			$value = isset( $user->$field ) ? (string) $user->$field : '';
-			if ( '' === $value ) {
-				continue;
-			}
-			// Token boundaries: no login/email character directly before, and
-			// none after (a trailing "." counts only when a word follows it).
-			$pattern  = '/(?<![A-Za-z0-9_.@\x80-\xff-])' . preg_quote( $value, '/' ) . '(?![A-Za-z0-9_@\x80-\xff-]|\.[A-Za-z0-9_\x80-\xff])/i';
+		$email = isset( $user->user_email ) ? (string) $user->user_email : '';
+		if ( '' !== $email ) {
+			// Token boundaries: no email character directly before, and none
+			// after (a trailing "." counts only when a word follows it).
+			$pattern  = '/(?<![A-Za-z0-9_.@\x80-\xff-])' . preg_quote( $email, '/' ) . '(?![A-Za-z0-9_@\x80-\xff-]|\.[A-Za-z0-9_\x80-\xff])/i';
 			$replaced = preg_replace( $pattern, '[user]', $text );
-			$text     = null === $replaced ? str_ireplace( $value, '[user]', $text ) : $replaced;
+			$text     = null === $replaced ? str_ireplace( $email, '[user]', $text ) : $replaced;
+		}
+		$login = isset( $user->user_login ) ? (string) $user->user_login : '';
+		if ( '' !== $login ) {
+			$quoted = preg_quote( $login, '/' );
+			foreach ( self::LOGIN_SLOTS as $slot ) {
+				$replaced = preg_replace( sprintf( $slot, $quoted ), '${1}[user]${2}', $text );
+				if ( null !== $replaced ) {
+					$text = $replaced;
+				}
+			}
 		}
 		return $text;
 	}

@@ -47,6 +47,29 @@ class AI_Site_Connector_Permissions {
 	 */
 	const REST_COMMENT_PII_FIELDS = array( 'author_email', 'author_ip', 'author_user_agent', 'author_avatar_urls' );
 
+	/**
+	 * Fields of core's REST user schema stripped for AI clients from every
+	 * user but their own (R30SEC-01): the login name, email, real name,
+	 * nickname (which defaults to the login name), registration date and
+	 * the Gravatar avatar_urls (a hash of the email). The plugin's own
+	 * wp_list_users tool returns none of them either.
+	 */
+	const REST_USER_PII_FIELDS = array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'registered_date', 'avatar_urls' );
+
+	/**
+	 * The same fields as XML-RPC's wp_xmlrpc_server::_prepare_user() names
+	 * them (wp.getUsers, wp.getUser), stripped for AI clients (R30SEC-01).
+	 */
+	const XMLRPC_USER_PII_FIELDS = array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'registered' );
+
+	/**
+	 * WP_User_Query search columns an AI client's core user search may use
+	 * (R30SEC-01): never user_email or user_login, which it cannot see, so a
+	 * hit cannot confirm an address or login name. Core's own set for a
+	 * user without list_users.
+	 */
+	const AI_USER_SEARCH_COLUMNS = array( 'ID', 'user_nicename', 'display_name' );
+
 	const TOOL_READ_CONTENT          = 'read_content';
 	const TOOL_WRITE_CONTENT         = 'write_content';
 	const TOOL_UPLOAD_MEDIA          = 'upload_media';
@@ -78,6 +101,13 @@ class AI_Site_Connector_Permissions {
 		// The same fields leave XML-RPC wp.getComment / wp.getComments,
 		// where an AI credential signs in too (R28QA-01, R28SEC-01).
 		add_filter( 'xmlrpc_prepare_comment', array( __CLASS__, 'strip_xmlrpc_comment_pii' ), PHP_INT_MAX, 2 );
+		// Other users' emails, login names and real names stay out of AI
+		// clients' reach on core's users route and XML-RPC wp.getUsers,
+		// and core's user search cannot match an email or login name for
+		// them (R30SEC-01).
+		add_filter( 'rest_prepare_user', array( __CLASS__, 'strip_user_pii' ), PHP_INT_MAX, 3 );
+		add_filter( 'rest_user_query', array( __CLASS__, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
+		add_filter( 'xmlrpc_prepare_user', array( __CLASS__, 'strip_xmlrpc_user_pii' ), PHP_INT_MAX, 3 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -1032,6 +1062,100 @@ class AI_Site_Connector_Permissions {
 		$args['cache_domain'] = 'ai_site_connector_restricted_search';
 		// Only acts on tagged queries, so it can stay hooked.
 		add_filter( 'comments_clauses', array( 'AI_Site_Connector_MCP_Read_Tools', 'restrict_comment_search' ), 10, 2 );
+		return $args;
+	}
+
+	/**
+	 * rest_prepare_user filter (R30SEC-01): drop the REST_USER_PII_FIELDS
+	 * from every user core's users routes return to an AI client
+	 * (is_ai_request()), except the client's own user. Core adds most of
+	 * them for context=edit, which any list_users user (an Administrator's
+	 * AI credential, or the AI Site Operator role given list_users) may ask
+	 * for on GET /wp/v2/users, and avatar_urls in every context.
+	 *
+	 * @param mixed $response WP_REST_Response (filter input, so unchecked).
+	 * @param mixed $user     WP_User the response describes.
+	 * @param mixed $request  WP_REST_Request (unused).
+	 * @return mixed The response, without the user's personal data for an AI client.
+	 */
+	public static function strip_user_pii( $response, $user = null, $request = null ) {
+		unset( $request );
+		if ( ! ( $response instanceof WP_HTTP_Response ) ) {
+			return $response;
+		}
+		$data = $response->get_data();
+		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( self::REST_USER_PII_FIELDS ) ) ) {
+			return $response;
+		}
+		$user_id = $user instanceof WP_User ? (int) $user->ID : ( isset( $data['id'] ) ? (int) $data['id'] : 0 );
+		if ( ( $user_id > 0 && get_current_user_id() === $user_id ) || ! self::is_ai_request() ) {
+			return $response;
+		}
+		foreach ( self::REST_USER_PII_FIELDS as $field ) {
+			unset( $data[ $field ] );
+		}
+		$response->set_data( $data );
+		return $response;
+	}
+
+	/**
+	 * xmlrpc_prepare_user filter (R30SEC-01): the XML-RPC side of
+	 * strip_user_pii(). Core's wp.getUsers and wp.getUser (list_users /
+	 * edit_user) return each user's email and login name through
+	 * wp_xmlrpc_server::_prepare_user(), and an AI credential signs in to
+	 * XML-RPC with its Application Password, so drop them for an AI
+	 * client, except on its own user (wp.getProfile).
+	 *
+	 * @param mixed $user_data Prepared user array (filter input, so unchecked).
+	 * @param mixed $user      WP_User.
+	 * @param mixed $fields    Requested fields (unused).
+	 * @return mixed The array, without the user's personal data for an AI client.
+	 */
+	public static function strip_xmlrpc_user_pii( $user_data, $user = null, $fields = null ) {
+		unset( $fields );
+		if ( ! is_array( $user_data ) || array() === array_intersect_key( $user_data, array_flip( self::XMLRPC_USER_PII_FIELDS ) ) ) {
+			return $user_data;
+		}
+		$user_id = $user instanceof WP_User ? (int) $user->ID : ( isset( $user_data['user_id'] ) ? (int) $user_data['user_id'] : 0 );
+		if ( ( $user_id > 0 && get_current_user_id() === $user_id ) || ! self::is_ai_request() ) {
+			return $user_data;
+		}
+		foreach ( self::XMLRPC_USER_PII_FIELDS as $field ) {
+			unset( $user_data[ $field ] );
+		}
+		return $user_data;
+	}
+
+	/**
+	 * rest_user_query filter (R30SEC-01): with list_users, core searches
+	 * GET /wp/v2/users across user_email and user_login too (WP_User_Query
+	 * picks user_email for a search containing "@"), so for an AI client
+	 * the hit count would confirm an address or login name it never sees.
+	 * Keep its search on AI_USER_SEARCH_COLUMNS (the columns core allows a
+	 * user without list_users), and its ordering off email and login.
+	 *
+	 * @param mixed $args    WP_User_Query arguments (filter input, so unchecked).
+	 * @param mixed $request WP_REST_Request (unused).
+	 * @return mixed The arguments, restricted for an AI client.
+	 */
+	public static function restrict_core_user_search( $args, $request = null ) {
+		unset( $request );
+		if ( ! is_array( $args ) ) {
+			return $args;
+		}
+		$search  = isset( $args['search'] ) && '' !== trim( (string) $args['search'], " \t\n\r\0\x0B*" );
+		$orderby = isset( $args['orderby'] ) && is_string( $args['orderby'] )
+			&& in_array( strtolower( $args['orderby'] ), array( 'email', 'user_email', 'login', 'user_login' ), true );
+		if ( ( ! $search && ! $orderby ) || ! self::is_ai_request() ) {
+			return $args;
+		}
+		if ( $search ) {
+			$asked                  = isset( $args['search_columns'] ) ? array_values( array_intersect( (array) $args['search_columns'], self::AI_USER_SEARCH_COLUMNS ) ) : array();
+			$args['search_columns'] = array() !== $asked ? $asked : self::AI_USER_SEARCH_COLUMNS;
+		}
+		if ( $orderby ) {
+			$args['orderby'] = 'display_name';
+		}
 		return $args;
 	}
 

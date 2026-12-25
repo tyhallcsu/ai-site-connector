@@ -1,0 +1,235 @@
+<?php
+/**
+ * R30SEC-01: AI clients (AI credentials and OAuth Bearer AI clients) never
+ * get other users' email, login name, real name, nickname, registration
+ * date or Gravatar hash from core's /wp/v2/users or XML-RPC wp.getUsers,
+ * and core's user search cannot match an email or login name for them.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class SecurityR30SecTest extends TestCase {
+
+	const USER   = 7;
+	const OTHER  = 9;
+	const ISSUER = 'https://auth.example.test';
+
+	/** @var array<string, mixed> Option values get_option() returns. */
+	private $options = array();
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		$GLOBALS['asc_ut_user_meta'] = array();
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+
+		$user     = new \WP_User();
+		$user->ID = self::USER;
+		WP_Mock::userFunction( 'wp_get_current_user', array( 'return' => $user ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'get_userdata', array( 'return' => false ) );
+		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 1 ) );
+		WP_Mock::passthruFunction( 'wp_unslash' );
+		$options = &$this->options;
+		WP_Mock::userFunction(
+			'get_option',
+			array(
+				'return' => function ( $name, $fallback = false ) use ( &$options ) {
+					return array_key_exists( $name, $options ) ? $options[ $name ] : $fallback;
+				},
+			)
+		);
+	}
+
+	protected function tearDown(): void {
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'], $GLOBALS['asc_ut_user_meta'] );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		WP_Mock::tearDown();
+	}
+
+	/** Sign this PHP request in as an OAuth Bearer AI client. */
+	private function ai_client(): void {
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( self::ISSUER ) );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_TOKEN';
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	/** Sign this PHP request in with an Application Password the plugin minted. */
+	private function ai_app_password(): void {
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	private static function wp_user( int $id ): \WP_User {
+		$user     = new \WP_User();
+		$user->ID = $id;
+		return $user;
+	}
+
+	/** A user as core's users controller prepares it for context=edit. */
+	private function edit_context_user( int $id = self::OTHER ): \WP_REST_Response {
+		return new \WP_REST_Response(
+			array(
+				'id'              => $id,
+				'username'        => 'jdoe',
+				'name'            => 'Jane Doe',
+				'first_name'      => 'Jane',
+				'last_name'       => 'Doe',
+				'email'           => 'jane@example.test',
+				'url'             => 'https://jane.example.test',
+				'nickname'        => 'jdoe',
+				'slug'            => 'jdoe-slug',
+				'registered_date' => '2020-01-02T03:04:05+00:00',
+				'roles'           => array( 'editor' ),
+				'avatar_urls'     => array( '96' => 'https://secure.gravatar.com/avatar/' . md5( 'jane@example.test' ) . '?s=96' ),
+			)
+		);
+	}
+
+	public function test_register_hooks_filters_core_user_responses_and_queries(): void {
+		$p = \AI_Site_Connector_Permissions::class;
+		WP_Mock::expectFilterAdded( 'rest_prepare_user', array( $p, 'strip_user_pii' ), PHP_INT_MAX, 3 );
+		WP_Mock::expectFilterAdded( 'rest_user_query', array( $p, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
+		WP_Mock::expectFilterAdded( 'xmlrpc_prepare_user', array( $p, 'strip_xmlrpc_user_pii' ), PHP_INT_MAX, 3 );
+		$p::register_hooks();
+		WP_Mock::assertHooksAdded();
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_ai_client_gets_no_user_email_or_login(): void {
+		foreach ( array( 'ai_client', 'ai_app_password' ) as $sign_in ) {
+			$this->$sign_in();
+			$data = \AI_Site_Connector_Permissions::strip_user_pii( $this->edit_context_user(), self::wp_user( self::OTHER ) )->get_data();
+			foreach ( array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'registered_date', 'avatar_urls' ) as $field ) {
+				$this->assertArrayNotHasKey( $field, $data, $sign_in . ': ' . $field );
+			}
+			$this->assertSame( 'Jane Doe', $data['name'] );
+			$this->assertSame( 'jdoe-slug', $data['slug'] );
+			$this->assertSame( array( 'editor' ), $data['roles'] );
+			$this->assertStringNotContainsString( 'jane@example.test', (string) wp_json_encode_stub( $data ) );
+			unset( $_SERVER['HTTP_AUTHORIZATION'] );
+			\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		}
+	}
+
+	public function test_ai_client_keeps_its_own_record(): void {
+		$this->ai_client();
+		$own = $this->edit_context_user( self::USER );
+		$this->assertSame( $own->get_data(), \AI_Site_Connector_Permissions::strip_user_pii( $own, self::wp_user( self::USER ) )->get_data() );
+		$this->assertSame( $own->get_data(), \AI_Site_Connector_Permissions::strip_user_pii( $this->edit_context_user( self::USER ) )->get_data(), 'id from the data when no WP_User' );
+	}
+
+	public function test_cookie_session_still_sees_what_core_allows(): void {
+		$res = $this->edit_context_user();
+		$this->assertSame( $res->get_data(), \AI_Site_Connector_Permissions::strip_user_pii( $this->edit_context_user(), self::wp_user( self::OTHER ) )->get_data() );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'other-app' ) );
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+		$this->assertSame( $res->get_data(), \AI_Site_Connector_Permissions::strip_user_pii( $this->edit_context_user(), self::wp_user( self::OTHER ) )->get_data() );
+	}
+
+	public function test_non_response_input_passes_through(): void {
+		$this->ai_client();
+		$error = new \WP_Error( 'x', 'y' );
+		$this->assertSame( $error, \AI_Site_Connector_Permissions::strip_user_pii( $error ) );
+	}
+
+	public function test_ai_search_never_matches_email_or_login(): void {
+		$this->ai_client();
+		$p = \AI_Site_Connector_Permissions::class;
+		// list_users: core sets no search_columns, so WP_User_Query would pick user_email for an "@".
+		$args = $p::restrict_core_user_search( array( 'search' => '*jane@example.test*', 'number' => 10 ) );
+		$this->assertSame( array( 'ID', 'user_nicename', 'display_name' ), $args['search_columns'] );
+		$this->assertSame( 10, $args['number'] );
+		// Asked-for columns are narrowed, never widened back to email or login.
+		$args = $p::restrict_core_user_search( array( 'search' => '*jane*', 'search_columns' => array( 'user_email', 'display_name', 'user_login' ) ) );
+		$this->assertSame( array( 'display_name' ), $args['search_columns'] );
+		$args = $p::restrict_core_user_search( array( 'search' => '*jane*', 'search_columns' => array( 'user_email' ) ) );
+		$this->assertSame( array( 'ID', 'user_nicename', 'display_name' ), $args['search_columns'] );
+		// WordPress 5.6 core: user_login is in the non-list_users set.
+		$args = $p::restrict_core_user_search( array( 'search' => '*jdoe*', 'search_columns' => array( 'ID', 'user_login', 'user_nicename', 'display_name' ) ) );
+		$this->assertSame( array( 'ID', 'user_nicename', 'display_name' ), $args['search_columns'] );
+	}
+
+	public function test_ai_ordering_never_sorts_by_email_or_login(): void {
+		$this->ai_client();
+		$p = \AI_Site_Connector_Permissions::class;
+		foreach ( array( 'user_email', 'email', 'user_login', 'login' ) as $orderby ) {
+			$this->assertSame( 'display_name', $p::restrict_core_user_search( array( 'orderby' => $orderby ) )['orderby'], $orderby );
+		}
+		$this->assertSame( array( 'orderby' => 'registered' ), $p::restrict_core_user_search( array( 'orderby' => 'registered' ) ) );
+	}
+
+	public function test_search_is_untouched_for_cookie_sessions_and_empty_searches(): void {
+		$p    = \AI_Site_Connector_Permissions::class;
+		$args = array(
+			'search'  => '*jane@example.test*',
+			'orderby' => 'user_email',
+		);
+		$this->assertSame( $args, $p::restrict_core_user_search( $args ) );
+		$this->ai_client();
+		$this->assertSame( array( 'search' => '**' ), $p::restrict_core_user_search( array( 'search' => '**' ) ) );
+		$this->assertSame( array( 'number' => 5 ), $p::restrict_core_user_search( array( 'number' => 5 ) ) );
+		$this->assertSame( 'x', $p::restrict_core_user_search( 'x' ) );
+	}
+
+	/** A user as core's wp_xmlrpc_server::_prepare_user() builds it. */
+	private function xmlrpc_user( int $id = self::OTHER ): array {
+		return array(
+			'user_id'      => (string) $id,
+			'username'     => 'jdoe',
+			'first_name'   => 'Jane',
+			'last_name'    => 'Doe',
+			'registered'   => '20200102T03:04:05',
+			'bio'          => 'Bio',
+			'email'        => 'jane@example.test',
+			'nickname'     => 'jdoe',
+			'nicename'     => 'jdoe-slug',
+			'url'          => 'https://jane.example.test',
+			'display_name' => 'Jane Doe',
+			'roles'        => array( 'editor' ),
+		);
+	}
+
+	public function test_xmlrpc_user_loses_email_and_login_for_ai_credentials(): void {
+		$this->ai_app_password();
+		$out = \AI_Site_Connector_Permissions::strip_xmlrpc_user_pii( $this->xmlrpc_user(), self::wp_user( self::OTHER ), array() );
+		foreach ( array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'registered' ) as $field ) {
+			$this->assertArrayNotHasKey( $field, $out, $field );
+		}
+		$this->assertSame( 'Jane Doe', $out['display_name'] );
+		$this->assertSame( 'jdoe-slug', $out['nicename'] );
+		$this->assertSame( array( 'editor' ), $out['roles'] );
+	}
+
+	public function test_xmlrpc_user_is_untouched_for_own_profile_and_other_sign_ins(): void {
+		$this->assertSame( $this->xmlrpc_user(), \AI_Site_Connector_Permissions::strip_xmlrpc_user_pii( $this->xmlrpc_user(), self::wp_user( self::OTHER ) ) );
+		$this->ai_app_password();
+		$own = $this->xmlrpc_user( self::USER );
+		$this->assertSame( $own, \AI_Site_Connector_Permissions::strip_xmlrpc_user_pii( $own, self::wp_user( self::USER ) ), 'wp.getProfile keeps the caller\'s own data' );
+		$this->assertSame( 'x', \AI_Site_Connector_Permissions::strip_xmlrpc_user_pii( 'x' ) );
+	}
+}
+
+/**
+ * JSON-encode for assertions without core's wp_json_encode().
+ *
+ * @param mixed $data Data.
+ * @return string|false
+ */
+function wp_json_encode_stub( $data ) {
+	return json_encode( $data ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
+}

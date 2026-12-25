@@ -27,10 +27,10 @@ class AI_Site_Connector_Admin_Overview {
 	 */
 	public static function role_labels( $user ) {
 		$roles  = isset( $user->roles ) ? array_values( array_filter( (array) $user->roles, 'is_string' ) ) : array();
-		$names  = function_exists( 'wp_roles' ) ? (array) wp_roles()->role_names : array();
 		$labels = array();
 		foreach ( $roles as $slug ) {
-			$labels[] = isset( $names[ $slug ] ) ? translate_user_role( $names[ $slug ] ) : $slug;
+			// R34UX-01: one helper, so the operator role is translated too.
+			$labels[] = AI_Site_Connector_User_Manager::role_label( $slug );
 		}
 		if ( $labels ) {
 			return implode( ', ', $labels );

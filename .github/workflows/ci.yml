@@ -946,6 +946,9 @@ jobs:
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/activation.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/openapi.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/app-passwords.php" --path="$WP_DIR" --user=admin
+          # R27QA-01: the wizard's operator-only rule is skipped under WP-CLI, so
+          # run it as a plain PHP request to the subsite (no WP_CLI constant).
+          php tests/multisite/wizard-operator-role-http.php "$WP_DIR" localhost /second/
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/pack-token.php" --path="$WP_DIR" --user=admin
           wp eval-file "$WP_DIR/wp-content/plugins/ai-site-connector/tests/multisite/network-sites.php" --path="$WP_DIR" --user=admin
           # R17QA-01: the site guard refuses restricted passwords over HTTP on a

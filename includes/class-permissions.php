@@ -115,6 +115,17 @@ class AI_Site_Connector_Permissions {
 		// for an AI client either (R31QA-01).
 		add_action( 'xmlrpc_call', array( __CLASS__, 'watch_xmlrpc_get_authors' ), PHP_INT_MAX, 1 );
 		add_action( 'pre_user_query', array( __CLASS__, 'hide_xmlrpc_author_logins' ), PHP_INT_MAX, 1 );
+		// Core's block renderer draws any user's avatar (core/avatar with a
+		// userId, core/post-author for a post's author) for any edit_posts
+		// caller, so refuse those blocks for another user's data to an AI
+		// client without list_users, and give AI clients a hash-free
+		// default for every avatar but their own (R32SEC-01).
+		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'refuse_block_renderer_user_pii' ), 10, 3 );
+		add_filter( 'pre_get_avatar_data', array( __CLASS__, 'hash_free_avatar_data' ), PHP_INT_MAX, 2 );
+		// The same blocks nested in any other one (core/post-content of the
+		// client's own draft, a pattern, a template part) or in a post's
+		// rendered content render empty for that client (R32SEC-01 review).
+		add_filter( 'render_block', array( __CLASS__, 'hide_nested_user_blocks' ), PHP_INT_MAX, 3 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -1206,6 +1217,211 @@ class AI_Site_Connector_Permissions {
 				$query->query_orderby
 			);
 		}
+	}
+
+	/**
+	 * Blocks core's block renderer (GET or POST
+	 * /wp/v2/block-renderer/<name>) draws a user's avatar and name for:
+	 * core/avatar (attributes.userId, else the post_id's author) and
+	 * core/post-author, core/post-author-name and core/post-author-biography
+	 * (the post_id's author) (R32SEC-01).
+	 */
+	const USER_BLOCKS = array( 'core/avatar', 'core/post-author', 'core/post-author-name', 'core/post-author-biography' );
+
+	/**
+	 * rest_pre_dispatch filter (R32SEC-01): core's block renderer needs only
+	 * edit_posts (edit_post for a post_id), and core/avatar renders
+	 * get_avatar() for any attributes.userId, with the user's display name
+	 * (which defaults to the login name) as alt text; core/post-author does
+	 * the same for a post's author. The AI Site Operator role has
+	 * edit_posts but not list_users, so for an AI client (is_ai_request())
+	 * without list_users refuse those blocks when the user they would draw
+	 * is not the client's own. hash_free_avatar_data() keeps the Gravatar
+	 * hash out of every other avatar an AI client is shown.
+	 *
+	 * @param mixed $result  Short-circuit value.
+	 * @param mixed $server  WP_REST_Server (unused).
+	 * @param mixed $request WP_REST_Request.
+	 * @return mixed The short-circuit value, or a 403 WP_Error.
+	 */
+	public static function refuse_block_renderer_user_pii( $result, $server = null, $request = null ) {
+		unset( $server );
+		if ( null !== $result || ! is_object( $request ) || ! method_exists( $request, 'get_route' ) ) {
+			return $result;
+		}
+		$route = strtolower( untrailingslashit( (string) $request->get_route() ) );
+		if ( 1 !== preg_match( '#^/wp/v2/block-renderer/([^/]+/[^/]+)$#', $route, $m ) ) {
+			return $result;
+		}
+		$params = method_exists( $request, 'get_params' ) ? (array) $request->get_params() : array();
+		// A name query or body parameter outranks the route's own (core's
+		// URL parameters come last), and core renders that block, so judge
+		// the block it will render. URL parameters are not set yet here.
+		$block = isset( $params['name'] ) && is_string( $params['name'] ) && '' !== $params['name'] ? strtolower( $params['name'] ) : $m[1];
+		if ( ! in_array( $block, self::USER_BLOCKS, true ) || ! self::is_ai_request() ) {
+			return $result;
+		}
+		$target = self::block_renderer_target_user( $block, $params );
+		if ( $target <= 0 || get_current_user_id() === $target || current_user_can( 'list_users' ) ) {
+			return $result;
+		}
+		return new WP_Error(
+			'ai_site_connector_user_pii_block',
+			__( 'AI clients cannot render another user\'s avatar or author block without the list_users capability.', 'ai-site-connector' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * The user core's block renderer would draw for a USER_BLOCKS block:
+	 * core/avatar's attributes.userId, else (and for core/post-author) the
+	 * author of post_id. 0 when none.
+	 *
+	 * @param string $block  Block name.
+	 * @param array  $params Request parameters.
+	 * @return int
+	 */
+	private static function block_renderer_target_user( $block, array $params ) {
+		$attributes = isset( $params['attributes'] ) ? $params['attributes'] : array();
+		if ( is_string( $attributes ) ) {
+			$decoded    = json_decode( $attributes, true );
+			$attributes = is_array( $decoded ) ? $decoded : array();
+		}
+		if ( 'core/avatar' === $block && is_array( $attributes ) && isset( $attributes['userId'] )
+			&& is_scalar( $attributes['userId'] ) && is_numeric( $attributes['userId'] ) ) {
+			$user_id = (int) $attributes['userId'];
+			if ( 0 !== $user_id ) {
+				return abs( $user_id );
+			}
+		}
+		$post_id = isset( $params['post_id'] ) && is_scalar( $params['post_id'] ) ? absint( $params['post_id'] ) : 0;
+		return $post_id > 0 ? (int) get_post_field( 'post_author', $post_id ) : 0;
+	}
+
+	/**
+	 * render_block filter (R32SEC-01 review): rest_pre_dispatch only sees
+	 * the block a block-renderer request names, but core renders every
+	 * block nested in it too (core/post-content of the client's own draft
+	 * holding <!-- wp:avatar {"userId":N} /-->, a synced pattern, a
+	 * template part), and a post's content.rendered renders its blocks the
+	 * same way. So wherever a USER_BLOCKS block renders for an AI client
+	 * (is_ai_request()) without list_users, its markup is dropped unless
+	 * the user it draws is the client's own.
+	 *
+	 * @param mixed $content  Rendered block markup.
+	 * @param mixed $block    Parsed block.
+	 * @param mixed $instance WP_Block being rendered.
+	 * @return mixed The markup, or '' for another user's block.
+	 */
+	public static function hide_nested_user_blocks( $content, $block = null, $instance = null ) {
+		if ( ! is_array( $block ) || ! isset( $block['blockName'] ) || ! is_string( $block['blockName'] ) ) {
+			return $content;
+		}
+		$name = strtolower( $block['blockName'] );
+		if ( ! in_array( $name, self::USER_BLOCKS, true ) || ! self::is_ai_request() || current_user_can( 'list_users' ) ) {
+			return $content;
+		}
+		$target = self::rendered_block_target_user( $name, $block, $instance );
+		if ( 0 === $target || ( $target > 0 && get_current_user_id() === $target ) ) {
+			return $content;
+		}
+		return '';
+	}
+
+	/**
+	 * The user a rendered USER_BLOCKS block draws, as core resolves it:
+	 * the commentId context's comment author, else core/avatar's
+	 * attrs.userId, else (and for the post-author blocks) the postId context's
+	 * (or current post's) author. 0 when it draws no user; -1 when that
+	 * cannot be told, so the caller fails closed.
+	 *
+	 * @param string $name     Lower-cased block name.
+	 * @param array  $block    Parsed block.
+	 * @param mixed  $instance WP_Block being rendered.
+	 * @return int
+	 */
+	private static function rendered_block_target_user( $name, array $block, $instance ) {
+		$attrs   = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+		$context = is_object( $instance ) && isset( $instance->context ) && is_array( $instance->context ) ? $instance->context : array();
+		if ( 'core/avatar' === $name ) {
+			// Core's own order: a comment context wins over attrs.userId.
+			if ( isset( $context['commentId'] ) ) {
+				$comment = is_scalar( $context['commentId'] ) ? get_comment( absint( $context['commentId'] ) ) : null;
+				return $comment instanceof WP_Comment ? (int) $comment->user_id : -1;
+			}
+			if ( isset( $attrs['userId'] ) ) {
+				if ( ! is_scalar( $attrs['userId'] ) || ! is_numeric( $attrs['userId'] ) ) {
+					return -1;
+				}
+				$user_id = abs( (int) $attrs['userId'] );
+				if ( $user_id > 0 ) {
+					return $user_id;
+				}
+			}
+		}
+		$post_id = isset( $context['postId'] ) && is_scalar( $context['postId'] ) ? absint( $context['postId'] ) : 0;
+		if ( 0 === $post_id ) {
+			$post_id = (int) get_the_ID();
+		}
+		return $post_id > 0 ? (int) get_post_field( 'post_author', $post_id ) : 0;
+	}
+
+	/**
+	 * pre_get_avatar_data filter (R32SEC-01): while an AI client
+	 * (is_ai_request()) is served, every avatar but its own user's resolves
+	 * to Gravatar's default image with no hash in the URL, so no rendered
+	 * block, comment or other markup hands it a hash of another user's or
+	 * commenter's email to check guesses against.
+	 *
+	 * @param mixed $args        Avatar arguments (filter input, so unchecked).
+	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
+	 * @return mixed The arguments, with a hash-free url for an AI client.
+	 */
+	public static function hash_free_avatar_data( $args, $id_or_email = null ) {
+		if ( ! is_array( $args ) || ! self::is_ai_request() ) {
+			return $args;
+		}
+		$own = get_current_user_id();
+		if ( $own > 0 && self::avatar_user_id( $id_or_email ) === $own ) {
+			return $args;
+		}
+		$size    = isset( $args['size'] ) && is_numeric( $args['size'] ) && (int) $args['size'] > 0 ? (int) $args['size'] : 96;
+		$default = isset( $args['default'] ) && is_string( $args['default'] ) && '' !== $args['default'] ? $args['default'] : 'mm';
+		if ( in_array( $default, array( 'mystery', 'mystery-man', 'gravatar_default' ), true ) ) {
+			$default = 'mm';
+		}
+		$args['url']          = 'https://secure.gravatar.com/avatar/?s=' . $size . '&d=' . rawurlencode( $default ) . '&f=y&r=g';
+		$args['found_avatar'] = false;
+		return $args;
+	}
+
+	/**
+	 * The user an avatar request is for, as get_avatar_data() resolves it;
+	 * 0 for a guest commenter or an address that is not the caller's.
+	 *
+	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
+	 * @return int
+	 */
+	private static function avatar_user_id( $id_or_email ) {
+		if ( is_numeric( $id_or_email ) ) {
+			return absint( $id_or_email );
+		}
+		if ( $id_or_email instanceof WP_User ) {
+			return (int) $id_or_email->ID;
+		}
+		if ( $id_or_email instanceof WP_Post ) {
+			return (int) $id_or_email->post_author;
+		}
+		if ( $id_or_email instanceof WP_Comment ) {
+			return (int) $id_or_email->user_id;
+		}
+		if ( is_string( $id_or_email ) && '' !== $id_or_email ) {
+			$me = wp_get_current_user();
+			if ( '' !== (string) $me->user_email && 0 === strcasecmp( (string) $me->user_email, $id_or_email ) ) {
+				return (int) $me->ID;
+			}
+		}
+		return 0;
 	}
 
 	/**

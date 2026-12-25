@@ -187,6 +187,7 @@ class AI_Site_Connector_CLI {
 		}
 
 		// Persist extras now that we have the UUID.
+		$extras = array();
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			$extras = array( 'created_by' => 0 ); // 0 = CLI/automated.
 			if ( ! empty( $scopes ) ) {
@@ -204,6 +205,12 @@ class AI_Site_Connector_CLI {
 			if ( count( $extras ) > 1 ) {
 				AI_Site_Connector_App_Password_Meta::set_extras( $user->ID, $res['uuid'], $extras );
 			}
+		}
+		// R25QA-01: a scope, IP allowlist, site allowlist or expiry that did
+		// not save revokes the new password instead of printing it.
+		$saved = AI_Site_Connector_Application_Passwords::ensure_extras_saved( $user->ID, $res['uuid'], $extras );
+		if ( is_wp_error( $saved ) ) {
+			self::fail( $saved, self::requested_format( $assoc ) );
 		}
 
 		$pack = array(
@@ -2039,6 +2046,8 @@ class AI_Site_Connector_CLI {
 				'route'     => isset( $assoc['route'] ) ? (string) $assoc['route'] : '',
 				'post_id'   => isset( $assoc['post'] ) ? (int) $assoc['post'] : 0,
 				'dry_run'   => self::flag_true( $assoc, 'dry-run' ),
+				// The shell operator is trusted with every user (R25SEC-02 is admin-only).
+				'authorize' => false,
 			)
 		);
 		if ( is_wp_error( $result ) ) {

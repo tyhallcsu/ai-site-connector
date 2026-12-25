@@ -70,11 +70,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( is_wp_error( $sites_parsed ) ) {
 			self::refuse( $sites_parsed, $input );
 		}
-		// R24QA-02: the lock is stored in the extras, so without them the
-		// password would work on every site. Refuse before minting.
+		// R24QA-02, R25QA-01: the lock and every other limit are stored in
+		// the extras, so without them the password would be unrestricted.
+		// Refuse before minting.
 		$site_lock = AI_Site_Connector_Application_Passwords::required_site_lock( $user_id );
-		if ( null !== $site_lock && ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
-			self::refuse( new WP_Error( 'app_passwords_unavailable', __( 'This Application Password cannot be limited to this site, so it was not created.', 'ai-site-connector' ) ), $input );
+		$limited   = null !== $site_lock || ! empty( $scopes_parsed ) || ! empty( $ip_parsed ) || null !== $expires_parsed || ! empty( $sites_parsed );
+		if ( $limited && ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
+			self::refuse( new WP_Error( 'app_passwords_unavailable', __( 'The limits of this Application Password (scopes, IP allowlist, sites or expiry) cannot be saved, so it was not created.', 'ai-site-connector' ) ), $input );
 		}
 
 		// R20UX-02: an untouched default name, with or without a counter,
@@ -87,6 +89,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 		}
 
 		// Persist extras now that we have the new UUID.
+		$extras = array();
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			$extras = array( 'created_by' => get_current_user_id() );
 			if ( ! empty( $scopes_parsed ) ) {
@@ -105,8 +108,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 				AI_Site_Connector_App_Password_Meta::set_extras( $user_id, $res['uuid'], $extras );
 			}
 		}
-		// R24QA-02: a lock that did not save revokes the new password.
-		$locked = AI_Site_Connector_Application_Passwords::ensure_site_lock_saved( $user_id, $res['uuid'], $site_lock );
+		// R24QA-02, R25QA-01: a lock, scope, IP allowlist or expiry that did
+		// not save revokes the new password.
+		$locked = AI_Site_Connector_Application_Passwords::ensure_extras_saved( $user_id, $res['uuid'], $extras, $site_lock );
 		if ( is_wp_error( $locked ) ) {
 			self::refuse( $locked, $input );
 		}
@@ -1435,6 +1439,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$network = is_multisite();
 			$row     = 0;
 			foreach ( $users as $u ) :
+				// R25SEC-02: only users whose passwords this admin may manage.
+				if ( ! AI_Site_Connector_Application_Passwords::may_manage_target( (int) $u->ID ) ) {
+					continue;
+				}
 				$pwds = AI_Site_Connector_Application_Passwords::list_for_user( $u->ID );
 				if ( ! $pwds ) {
 					continue;
@@ -1793,6 +1801,16 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * @param array $users Candidate users.
 	 */
 	private static function render_access_preview( array $users ) {
+		// R25SEC-02: list only users whose passwords this admin may manage;
+		// explain() refuses any other user_id in the URL.
+		$users = array_values(
+			array_filter(
+				$users,
+				static function ( $u ) {
+					return AI_Site_Connector_Application_Passwords::may_manage_target( (int) $u->ID );
+				}
+			)
+		);
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only preview; nothing is changed.
 		$cred    = isset( $_GET['asc_cred'] ) ? sanitize_text_field( wp_unslash( $_GET['asc_cred'] ) ) : '';
 		$op      = isset( $_GET['asc_op'] ) ? sanitize_text_field( wp_unslash( $_GET['asc_op'] ) ) : '';

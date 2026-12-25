@@ -588,6 +588,25 @@ class AI_Site_Connector_Admin_Audit {
 		return min( max( 1, (int) $requested ), max( 1, $total_pages ) );
 	}
 
+	/**
+	 * Label for the audit CSV export button.
+	 *
+	 * The export streams every matching row; the count says so (R5UX-02).
+	 * With no matching rows there is nothing to download, so the caller
+	 * shows a note instead of a button (R27UX-01).
+	 *
+	 * @param int $total_rows Rows matching the filter.
+	 * @return string Button label, or '' when no rows match.
+	 */
+	public static function audit_csv_export_label( $total_rows ) {
+		$total_rows = max( 0, (int) $total_rows );
+		if ( 0 === $total_rows ) {
+			return '';
+		}
+		/* translators: %s: number of audit rows matching the filter. */
+		return sprintf( _n( 'Download %s filtered row as CSV', 'Download all %s filtered rows as CSV', $total_rows, 'ai-site-connector' ), number_format_i18n( $total_rows ) );
+	}
+
 	private static function render_audit_digest_card() {
 		$cadence    = AI_Site_Connector_Audit_Digest::cadence();
 		$recipients = (string) get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, '' );
@@ -801,9 +820,7 @@ class AI_Site_Connector_Admin_Audit {
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
 		$tools          = AI_Site_Connector_Audit_Log::distinct_tools();
 		$status_labels  = self::audit_status_labels();
-		// The export streams every matching row; the count says so (R5UX-02).
-		/* translators: %s: number of audit rows matching the filter. */
-		$csv_label = sprintf( _n( 'Download %s filtered row as CSV', 'Download all %s filtered rows as CSV', $total_rows, 'ai-site-connector' ), number_format_i18n( $total_rows ) );
+		$csv_label      = self::audit_csv_export_label( $total_rows );
 		?>
 		<p class="asc-audit-jump">
 			<a href="#asc-audit-settings"><?php esc_html_e( 'Jump to audit settings: email digest, webhook, retention and plugin removal', 'ai-site-connector' ); ?></a>
@@ -861,6 +878,9 @@ class AI_Site_Connector_Admin_Audit {
 				<button type="submit" class="button"><?php esc_html_e( 'Filter', 'ai-site-connector' ); ?></button>
 				<a class="button" href="<?php echo esc_url( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) ); ?>"><?php esc_html_e( 'Clear', 'ai-site-connector' ); ?></a>
 			</form>
+			<?php if ( '' === $csv_label ) : ?>
+				<p class="description asc-export-csv-empty"><?php esc_html_e( 'Nothing to export for this filter.', 'ai-site-connector' ); ?></p>
+			<?php else : ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-export-csv-form">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_export_audit_csv' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_export_audit_csv" />
@@ -872,6 +892,7 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" />
 				<button type="submit" class="button"><?php echo esc_html( $csv_label ); ?></button>
 			</form>
+			<?php endif; ?>
 		</div>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Recent audit events', 'ai-site-connector' ); ?></h2>

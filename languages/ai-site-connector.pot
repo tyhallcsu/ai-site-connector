@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T03:55:10+00:00\n"
+"POT-Creation-Date: 2026-12-25T03:50:41+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -722,6 +722,13 @@ msgstr ""
 msgid "Send test event"
 msgstr ""
 
+#. translators: %s: number of audit rows matching the filter.
+#, php-format
+msgid "Download %s filtered row as CSV"
+msgid_plural "Download all %s filtered rows as CSV"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Email digest"
 msgstr ""
 
@@ -824,13 +831,6 @@ msgstr ""
 msgid "Info"
 msgstr ""
 
-#. translators: %s: number of audit rows matching the filter.
-#, php-format
-msgid "Download %s filtered row as CSV"
-msgid_plural "Download all %s filtered rows as CSV"
-msgstr[0] ""
-msgstr[1] ""
-
 msgid "Jump to audit settings: email digest, webhook, retention and plugin removal"
 msgstr ""
 
@@ -867,6 +867,9 @@ msgid "Filter"
 msgstr ""
 
 msgid "Clear"
+msgstr ""
+
+msgid "Nothing to export for this filter."
 msgstr ""
 
 msgid "Recent audit events"
@@ -2952,9 +2955,6 @@ msgid "Application Passwords cannot change a login password, email address or ro
 msgstr ""
 
 msgid "Application Passwords cannot create, change or delete Application Passwords. Manage them from wp-admin or WP-CLI."
-msgstr ""
-
-msgid "AI clients cannot filter comments by author email: commenter emails are not available to them."
 msgstr ""
 
 msgid "This Application Password has expired."

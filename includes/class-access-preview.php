@@ -178,6 +178,9 @@ class AI_Site_Connector_Access_Preview {
 	 *     @type string $route     Typed REST route, e.g. /wp/v2/posts/12.
 	 *     @type int    $post_id   Target post for object checks (optional).
 	 *     @type bool   $dry_run   Preview a dry run of a content update or rollback.
+	 *     @type bool   $authorize Refuse a user the current user may not manage
+	 *                             (R25SEC-02). Default true; WP-CLI, run by the
+	 *                             site's operator, passes false.
 	 * }
 	 * @return array|WP_Error
 	 */
@@ -192,8 +195,15 @@ class AI_Site_Connector_Access_Preview {
 				'route'     => '',
 				'post_id'   => 0,
 				'dry_run'   => false,
+				'authorize' => true,
 			)
 		);
+		// R25SEC-02: the preview prints the credential's name, dates, IPs,
+		// sites and scopes, so it is limited to users whose Application
+		// Passwords the caller may manage (SEC-01).
+		if ( ! empty( $args['authorize'] ) && ! AI_Site_Connector_Application_Passwords::may_manage_target( (int) $args['user_id'] ) ) {
+			return new WP_Error( 'rest_forbidden_target_user', __( 'You are not allowed to manage this user\'s Application Passwords, so their access cannot be previewed here.', 'ai-site-connector' ), array( 'status' => 403 ) );
+		}
 		$user = get_userdata( (int) $args['user_id'] );
 		if ( ! $user ) {
 			return new WP_Error( 'asc_preview_user', __( 'Choose an existing user.', 'ai-site-connector' ) );

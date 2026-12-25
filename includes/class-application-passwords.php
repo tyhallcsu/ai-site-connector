@@ -114,9 +114,8 @@ class AI_Site_Connector_Application_Passwords {
 
 	/**
 	 * Confirm a freshly minted password carries its required site lock
-	 * (R23SEC-01, R24QA-02). When the extras write failed, the password
-	 * would work on every site, so it is revoked and an error returned
-	 * instead of the plaintext.
+	 * (R23SEC-01, R24QA-02). Kept for callers that only need the lock;
+	 * ensure_extras_saved() also checks scopes, IPs and expiry (R25QA-01).
 	 *
 	 * @param int        $user_id   Owner of the new password.
 	 * @param string     $uuid      UUID of the new password.
@@ -124,43 +123,129 @@ class AI_Site_Connector_Application_Passwords {
 	 * @return true|WP_Error True when no lock is needed or it was saved.
 	 */
 	public static function ensure_site_lock_saved( $user_id, $uuid, $site_lock ) {
-		if ( null === $site_lock ) {
+		return self::ensure_extras_saved( $user_id, $uuid, array(), $site_lock );
+	}
+
+	/**
+	 * Extras keys that limit what a password can do: an empty value means
+	 * "no limit", so losing one on a failed write widens the password.
+	 */
+	const RESTRICTING_EXTRAS = array( 'scopes', 'ip_allowlist', 'blog_ids', 'expires_at' );
+
+	/**
+	 * Restricting extras a mint path asked for, without empty (unlimited) ones.
+	 *
+	 * @param array $extras Extras passed to set_extras().
+	 * @return array
+	 */
+	public static function requested_limits( array $extras ) {
+		$out = array();
+		foreach ( self::RESTRICTING_EXTRAS as $key ) {
+			if ( isset( $extras[ $key ] ) && ! empty( $extras[ $key ] ) ) {
+				$out[ $key ] = $extras[ $key ];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Confirm a freshly minted password carries every limit it was minted
+	 * with (R24QA-02, R25QA-01): scopes, IP allowlist, site allowlist,
+	 * expiry, and the carve-out site lock. When the extras write failed the
+	 * password would have the user's full REST power, so it is revoked and
+	 * an error returned instead of the plaintext.
+	 *
+	 * Expiry and the site lock must match exactly. Scopes, IP and site
+	 * allowlists are normalised on save, so they must be stored and non-empty
+	 * (an empty list means no limit).
+	 *
+	 * @param int        $user_id   Owner of the new password.
+	 * @param string     $uuid      UUID of the new password.
+	 * @param array      $requested Extras the caller asked to save (other keys ignored).
+	 * @param int[]|null $site_lock required_site_lock() for the caller; null when none.
+	 * @return true|WP_Error True when nothing was asked for or all of it was saved.
+	 */
+	public static function ensure_extras_saved( $user_id, $uuid, array $requested, $site_lock = null ) {
+		$requested = self::requested_limits( $requested );
+		if ( null === $site_lock && empty( $requested ) ) {
 			return true;
 		}
 		$user_id = (int) $user_id;
 		$uuid    = (string) $uuid;
-		$saved   = class_exists( 'AI_Site_Connector_App_Password_Meta' ) ? AI_Site_Connector_App_Password_Meta::get_site_allowlist( $user_id, $uuid ) : array();
-		$want    = array_values( array_map( 'intval', (array) $site_lock ) );
-		sort( $saved );
-		sort( $want );
-		if ( $saved === $want && ! empty( $want ) ) {
+		$stored  = class_exists( 'AI_Site_Connector_App_Password_Meta' ) ? AI_Site_Connector_App_Password_Meta::get_extras( $user_id, $uuid ) : array();
+		$lost    = self::lost_limits( $stored, $requested );
+		if ( null !== $site_lock ) {
+			$saved = isset( $stored['blog_ids'] ) ? array_values( array_map( 'intval', (array) $stored['blog_ids'] ) ) : array();
+			$want  = array_values( array_map( 'intval', (array) $site_lock ) );
+			sort( $saved );
+			sort( $want );
+			if ( $saved !== $want || empty( $want ) ) {
+				$lost[] = 'site_lock';
+			}
+		}
+		if ( empty( $lost ) ) {
 			return true;
 		}
-		$revoked = WP_Application_Passwords::delete_application_password( $user_id, $uuid );
+		// A lost site lock keeps its R24QA-02 code and wording.
+		$lock_lost = in_array( 'site_lock', $lost, true );
+		$what      = implode( ', ', $lost );
+		$revoked   = WP_Application_Passwords::delete_application_password( $user_id, $uuid );
 		if ( true !== $revoked ) {
 			// Keep whatever extras did save: they still restrict the password.
 			AI_Site_Connector_Audit_Log::record(
-				'application_password_site_lock_failed',
+				$lock_lost ? 'application_password_site_lock_failed' : 'application_password_limits_failed',
 				array(
 					'target_user_id' => $user_id,
 					'status'         => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
-					'message'        => sprintf( 'Application Password %s (user id %d) could not be limited to this site, and revoking it failed too. Revoke it by hand.', $uuid, $user_id ),
+					'message'        => $lock_lost
+						? sprintf( 'Application Password %s (user id %d) could not be limited to this site, and revoking it failed too. Revoke it by hand.', $uuid, $user_id )
+						: sprintf( 'Application Password %1$s (user id %2$d) was minted without its limits (%3$s), and revoking it failed too. Revoke it by hand.', $uuid, $user_id, $what ),
 				)
 			);
-			return self::error( 'site_lock_failed', __( 'The new Application Password could not be limited to this site, and revoking it failed. Revoke it from the Credentials tab now; it is not shown here.', 'ai-site-connector' ) );
+			return $lock_lost
+				? self::error( 'site_lock_failed', __( 'The new Application Password could not be limited to this site, and revoking it failed. Revoke it from the Credentials tab now; it is not shown here.', 'ai-site-connector' ) )
+				: self::error( 'limits_save_failed', __( 'The limits of the new Application Password (scopes, IP allowlist, sites or expiry) could not be saved, and revoking it failed. Revoke it from the Credentials tab now; it is not shown here.', 'ai-site-connector' ) );
 		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
 			AI_Site_Connector_App_Password_Meta::delete_extras( $user_id, $uuid );
 		}
 		AI_Site_Connector_Audit_Log::record(
-			'application_password_site_lock_failed',
+			$lock_lost ? 'application_password_site_lock_failed' : 'application_password_limits_failed',
 			array(
 				'target_user_id' => $user_id,
 				'status'         => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
-				'message'        => sprintf( 'Application Password %s (user id %d) could not be limited to this site, so it was revoked.', $uuid, $user_id ),
+				'message'        => $lock_lost
+					? sprintf( 'Application Password %s (user id %d) could not be limited to this site, so it was revoked.', $uuid, $user_id )
+					: sprintf( 'Application Password %1$s (user id %2$d) was minted without its limits (%3$s), so it was revoked.', $uuid, $user_id, $what ),
 			)
 		);
-		return self::error( 'site_lock_failed', __( 'The new Application Password could not be limited to this site, so it was revoked. Nothing was changed; try again.', 'ai-site-connector' ) );
+		return $lock_lost
+			? self::error( 'site_lock_failed', __( 'The new Application Password could not be limited to this site, so it was revoked. Nothing was changed; try again.', 'ai-site-connector' ) )
+			: self::error( 'limits_save_failed', __( 'The limits of the new Application Password (scopes, IP allowlist, sites or expiry) could not be saved, so it was revoked. Nothing was changed; try again.', 'ai-site-connector' ) );
+	}
+
+	/**
+	 * Requested limits missing from, or different in, the stored extras.
+	 *
+	 * @param array $stored    get_extras() of the new password.
+	 * @param array $requested requested_limits() output.
+	 * @return string[] Keys that did not save.
+	 */
+	private static function lost_limits( array $stored, array $requested ) {
+		$lost = array();
+		foreach ( $requested as $key => $want ) {
+			$have = isset( $stored[ $key ] ) ? $stored[ $key ] : null;
+			if ( 'expires_at' === $key ) {
+				if ( (int) $have !== (int) $want ) {
+					$lost[] = $key;
+				}
+				continue;
+			}
+			if ( ! is_array( $have ) || empty( $have ) ) {
+				$lost[] = $key;
+			}
+		}
+		return $lost;
 	}
 
 	/**
@@ -382,9 +467,10 @@ class AI_Site_Connector_Application_Passwords {
 		if ( $had_extras && ! empty( $old_extras ) ) {
 			AI_Site_Connector_App_Password_Meta::set_extras( $user_id, $new_uuid, $old_extras );
 		}
-		// R24QA-02: never hand back a password that lost its site lock. The
-		// old password is untouched, so the caller still has a working one.
-		$locked = self::ensure_site_lock_saved( $user_id, $new_uuid, $site_lock );
+		// R24QA-02, R25QA-01: never hand back a password that lost its site
+		// lock, scopes, IP allowlist or expiry. The old password is
+		// untouched, so the caller still has a working one.
+		$locked = self::ensure_extras_saved( $user_id, $new_uuid, $old_extras, $site_lock );
 		if ( is_wp_error( $locked ) ) {
 			return $locked;
 		}
@@ -636,6 +722,7 @@ class AI_Site_Connector_Application_Passwords {
 		'invalid_user'              => 404,
 		'password_not_found'        => 404,
 		'site_lock_failed'          => 500,
+		'limits_save_failed'        => 500,
 	);
 
 	/**

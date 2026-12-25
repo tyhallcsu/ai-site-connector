@@ -240,6 +240,36 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Translated display names for the catalog's category slugs (R37UX-03).
+	 *
+	 * The slugs ('read', 'write', 'admin', 'destructive') stay the stored and
+	 * machine-readable value; this map is only for showing them to people.
+	 * Read-only mode allows exactly the 'read' category.
+	 *
+	 * @return array<string,string> Slug => translated name.
+	 */
+	public static function category_labels() {
+		return array(
+			'read'        => __( 'Read', 'ai-site-connector' ),
+			'write'       => __( 'Write', 'ai-site-connector' ),
+			'admin'       => __( 'Admin', 'ai-site-connector' ),
+			'destructive' => __( 'Destructive', 'ai-site-connector' ),
+		);
+	}
+
+	/**
+	 * Translated display name of one category slug. An unknown slug is
+	 * returned unchanged so a filtered-in category still shows something.
+	 *
+	 * @param string $slug Category slug from catalog().
+	 * @return string
+	 */
+	public static function category_label( $slug ) {
+		$labels = self::category_labels();
+		return isset( $labels[ $slug ] ) ? $labels[ $slug ] : (string) $slug;
+	}
+
+	/**
 	 * Get the persisted permission map merged with defaults.
 	 *
 	 * Unknown keys in the option are ignored. Missing keys fall back to

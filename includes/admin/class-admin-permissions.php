@@ -16,6 +16,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Admin_Permissions {
 
 	/**
+	 * Category column content (R37UX-03): the translated category name, with
+	 * 'destructive' shown as a warning badge so it stands out from the rest.
+	 * The slug itself stays in the cell's data-asc-category attribute.
+	 *
+	 * @param string $slug Category slug from AI_Site_Connector_Permissions::catalog().
+	 * @return string Escaped HTML.
+	 */
+	public static function category_cell( $slug ) {
+		$label = esc_html( AI_Site_Connector_Permissions::category_label( $slug ) );
+		if ( 'destructive' === $slug ) {
+			return '<span class="asc-badge asc-bad">' . $label . '</span>';
+		}
+		return $label;
+	}
+
+	/**
 	 * Permissions tab — checkbox grid for the tool whitelist and read-only toggle.
 	 */
 	public static function render_permissions() {
@@ -83,7 +99,7 @@ class AI_Site_Connector_Admin_Permissions {
 									<br>
 									<span class="description" id="asc-perm-desc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $row['description'] ); ?></span>
 								</td>
-								<td><code><?php echo esc_html( $row['category'] ); ?></code></td>
+								<td data-asc-category="<?php echo esc_attr( $row['category'] ); ?>"><?php echo wp_kses_post( self::category_cell( $row['category'] ) ); ?></td>
 								<td><code><?php echo esc_html( $row['wp_cap'] ); ?></code></td>
 								<td><?php echo $row['default'] ? esc_html__( 'on', 'ai-site-connector' ) : esc_html__( 'off', 'ai-site-connector' ); ?></td>
 							</tr>

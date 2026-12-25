@@ -76,7 +76,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-read_content">Read posts, pages, plugin and theme metadata via /posts, /pages, /plugins, /themes, /site-info and the matching MCP read tools.</span>
 								</td>
-								<td><code>read</code></td>
+								<td data-asc-category="read">Read</td>
 								<td><code>edit_posts</code></td>
 								<td>on</td>
 							</tr>
@@ -87,7 +87,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-view_diagnostics">Run site capability reports and health probes.</span>
 								</td>
-								<td><code>read</code></td>
+								<td data-asc-category="read">Read</td>
 								<td><code>manage_options</code></td>
 								<td>on</td>
 							</tr>
@@ -98,7 +98,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-export_manifest">Export media manifest, recent changes, page content, or full site manifest for repo sync.</span>
 								</td>
-								<td><code>read</code></td>
+								<td data-asc-category="read">Read</td>
 								<td><code>edit_posts</code></td>
 								<td>on</td>
 							</tr>
@@ -109,7 +109,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-write_content">Create or update posts and pages. Does not include deletion (see destructive_operations).</span>
 								</td>
-								<td><code>write</code></td>
+								<td data-asc-category="write">Write</td>
 								<td><code>edit_posts</code></td>
 								<td>off</td>
 							</tr>
@@ -120,7 +120,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-upload_media">Upload files to the Media Library and set basic metadata (title, alt, caption, description).</span>
 								</td>
-								<td><code>write</code></td>
+								<td data-asc-category="write">Write</td>
 								<td><code>upload_files</code></td>
 								<td>off</td>
 							</tr>
@@ -131,7 +131,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-update_seo">Write Rank Math / Yoast / AIOSEO meta keys (title, description, canonical, social images) when those plugins are active.</span>
 								</td>
-								<td><code>write</code></td>
+								<td data-asc-category="write">Write</td>
 								<td><code>edit_posts</code></td>
 								<td>off</td>
 							</tr>
@@ -142,7 +142,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-purge_cache">Flush WP object cache and any supported cache plugin (WP Rocket, LiteSpeed, W3TC, Elementor, Cloudflare).</span>
 								</td>
-								<td><code>write</code></td>
+								<td data-asc-category="write">Write</td>
 								<td><code>manage_options</code></td>
 								<td>off</td>
 							</tr>
@@ -153,7 +153,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-manage_redirects">Create and delete redirects in the Redirection or Rank Math plugin (exact-match sources only). Dry runs do not need this permission.</span>
 								</td>
-								<td><code>admin</code></td>
+								<td data-asc-category="admin">Admin</td>
 								<td><code>manage_options</code></td>
 								<td>off</td>
 							</tr>
@@ -165,7 +165,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-update_options">Reserved: no tool checks this permission yet, so this switch currently changes nothing. Future tools that change wp_options values will require it.</span>
 								</td>
-								<td><code>admin</code></td>
+								<td data-asc-category="admin">Admin</td>
 								<td><code>manage_options</code></td>
 								<td>off</td>
 							</tr>
@@ -176,7 +176,7 @@
 																		<br>
 									<span class="description" id="asc-perm-desc-destructive_operations">Move posts and pages to the trash (wp_trash_content), in addition to write_content. Never deletes permanently; restoring from the trash needs only write_content.</span>
 								</td>
-								<td><code>destructive</code></td>
+								<td data-asc-category="destructive"><span class="asc-badge asc-bad">Destructive</span></td>
 								<td><code>manage_options</code></td>
 								<td>off</td>
 							</tr>

@@ -165,6 +165,16 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
+		// No author_email filter on core's comment list for AI clients:
+		// it would confirm commenter emails they never see (R27SEC-01).
+		$check = AI_Site_Connector_Permissions::require_no_comment_pii_query(
+			(string) $request->get_route(),
+			(string) $request->get_method(),
+			(array) $request->get_params()
+		);
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		return $result;
 	}
 

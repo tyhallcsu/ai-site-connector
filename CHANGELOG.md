@@ -6,6 +6,64 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-25
+
+Minor: the round 32 release after v0.43.0 (#483–#485). For AI clients
+(AI credentials and OAuth Bearer AI clients) without `list_users`, core's
+block renderer refuses another user's `core/avatar` and `core/post-author`
+blocks, and every avatar an AI client is shown, except its own, carries
+no Gravatar email hash. WP-CLI read and diagnostic commands now apply the
+same tool permissions as REST and MCP, and the catalog CLI commands accept
+the REST/MCP arguments. Generate secret clears the stale invalid flag on
+the webhook secret field. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools or commands are removed.
+- WP-CLI: `routes`, `page-builder`, `redirects`, `audit-log` and
+  `mcp-self-test` now need an administrator, as their REST routes do.
+  Scripts calling them without `--user` get "Run this as an
+  administrator, e.g. --user=admin." `export` also needs
+  `view_diagnostics` (as `/export/bundle`) (#485).
+- WP-CLI: `content-inventory`, `media-audit`, `media-duplicates`,
+  `broken-links`, `taxonomies`, `terms`, `resolve-url`, `list-snapshots`
+  and the diagnostics commands are refused (with a `tool_denied` audit
+  row) when their tool is turned off on the Permissions tab, when the
+  kill switch is on, or when the `ai_site_connector_can_execute_tool`
+  filter denies them. `media-audit` and `media-duplicates` also need
+  `upload_files` (#485).
+- Block renderer for AI clients without `list_users`:
+  `/wp/v2/block-renderer/core/avatar` (another user's `userId`, or the
+  author of `post_id`) and `core/post-author` (another user's post) are
+  refused with `ai_site_connector_user_pii_block` (403). A `name`
+  parameter is judged as the block core renders. Cookie sessions, WP-CLI
+  and plain Application Passwords are unchanged (#484).
+- Avatars for AI clients: while an AI client is served, every avatar URL
+  except the caller's own is Gravatar's default image with no hash
+  (`pre_get_avatar_data` at `PHP_INT_MAX`), including avatars for callers
+  with `list_users` (#484).
+
+### Added
+
+- R32API-02: WP-CLI `broken-links --max_links`, `media-audit --max_dimension` and `--max_bytes`, `media-duplicates --max_file_bytes`, and `content-inventory --include_terms` / `--include_seo` (on by default, `--no-<flag>` turns them off), matching REST and MCP. `broken-links` warns on stderr which posts `--max_links` cut short (#485).
+
+### Changed
+
+- R32API-01: WP-CLI `mcp-self-test`, `routes`, `page-builder`, `redirects`, `audit-log` (`view_diagnostics`), `export` (`export_manifest` + `view_diagnostics`), `taxonomies`, `terms`, `resolve-url`, `list-snapshots` (`read_content`), `content-inventory`, `broken-links` (`export_manifest`) and `media-audit`, `media-duplicates` (`export_manifest` + `upload_files`) check the same tool permission as their REST route, after context and format and before the service runs (#485).
+- R32SEC-01: `docs/SECURITY_MODEL.md` gains "Avatars and the block renderer"; the `.pot` has one new string (#484).
+- Internal (CI): `tests/integration/test-user-pii-ai.php` covers the block renderer refusals, the `name` override and hash-free avatars on real WordPress; `tests/integration/test-surface-parity.php` checks every catalog tool's arguments against its CLI command's options (intended differences in `tests/integration/fixtures/cli-option-aliases.php`); `tests/runtime-smoke.sh` runs the diagnostics commands as `--user=admin` and checks the no-user and kill-switch refusals (#484, #485).
+- Internal: unit tests cover the block renderer gate and avatar filter (`tests/phpunit/test-security-r32sec.php`, new `WP_Comment` stub), the CLI tool gates and catalog parity (`tests/phpunit/test-cli-tool-gates.php`, `tests/phpunit/test-cli-catalog-parity-r32api.php`), `resolve-url` JSON output (`tests/phpunit/test-cli-json-output.php`) and Generate secret (`tests/js/admin-secret-confirm-role.test.mjs`) (#483, #484, #485).
+
+### Fixed
+
+- R32API-03: `wp ai-connector resolve-url --format=json` printed its JSON with `WP_CLI::log()`, so `--quiet` dropped it. It now uses `WP_CLI::line()` (#485).
+- R32UX-01: after a refused webhook save, Generate secret filled the secret field but left `aria-invalid="true"` and the stale "not saved" description on it, so screen readers called the new secret invalid. Both are now cleared before focus moves to the field (#483).
+
+### Security
+
+- R32SEC-01: AI clients with `edit_posts` but no `list_users` could render `core/avatar` or `core/post-author` for another user through `/wp/v2/block-renderer` and read that user's login (in the alt text) and Gravatar email hash. These blocks are now refused unless they draw the caller, and avatar URLs shown to AI clients carry no hash except the caller's own (#484).
+- R32API-01: WP-CLI read and diagnostic commands ran with the tool turned off or the kill switch on, and the diagnostics commands ran without an administrator. They now apply the same gate as REST and MCP (#485).
+
 ## [0.43.0] - 2026-12-25
 
 Minor: the round 31 release after v0.42.0 (#477–#480). For AI clients

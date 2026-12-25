@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.40.0
+Stable tag: 0.41.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.41.0 =
+* Security: AI clients no longer receive commenters' Gravatar avatar URLs (author_avatar_urls, a hash of the email address) from core /wp/v2/comments routes, in edit or view context.
+* Changed: wp_list_comments (MCP and WP-CLI) reads at most 12200 comments per call; MCP refuses an offset or page above 12200, and a listing the cap cuts short returns scan_limit_reached with has_more false.
+* Changed: "Find another user" says how many users a search matched or why none is listed, and the Credentials tab preselects a single manageable match. Fixed: the Export tab lists every /export REST route and who may call it. Full list in CHANGELOG.md.
+
 = 0.40.0 =
 * Security: XML-RPC wp.getComment and wp.getComments no longer give AI clients the commenter's email address or IP (completes the 0.39.0 comment fix).
 * Changed: MCP catalog tools such as wp_edit_block accept a JSON integer for a string argument (a block path) and send it as a string; MCP tools refuse a JSON float for a string argument (quote it) instead of rewriting it.
@@ -139,15 +144,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: a new or rotated App Password whose scopes, IP or site allowlist or expiry did not save is revoked; the wizard preselects the least-privileged role; the release ZIP no longer ships the POT, examples/, scripts/, CHANGELOG.md or SECURITY.md.
 * Fixed: wp_list_posts offset paging no longer repeats or loops when rows are hidden; the 401 sign-in hint ends its sentence after the guide URL. Full list in CHANGELOG.md.
 
-= 0.36.0 =
-* Security: creating an AI user in the Setup Wizard needs promote_users and a role you may assign (get_editable_roles()); rollback_content checks read_content (dry run) or write_content (real run) before comparing the snapshot; Generate and Rotate revoke a password whose multisite site lock did not save.
-* Changed: rollback_content is listed unavailable when read_content and write_content are both off; MCP instructions promise dry runs only with read_content on; wp://post/{id} refuses a trailing newline.
-* Changed: WP-CLI redirects, media-audit, content-inventory and broken-links CSV exports warn on stderr when cut off; refreshing stale MCP preset passwords lists each password and route change and asks for confirmation.
-* Fixed: the live sign-in check keeps the tested user and search; the Updates card names Check for updates now only when shown; per-user password tables and disabled buttons have accessible descriptions. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.41.0 =
+AI clients no longer get commenters' Gravatar avatar URLs (an email hash) from core /wp/v2/comments. MCP wp_list_comments refuses an offset or page above 12200, and a listing cut short at 12200 scanned comments sets scan_limit_reached with has_more false. See CHANGELOG.md.
 = 0.40.0 =
 XML-RPC comments no longer give AI clients commenter emails or IPs. MCP catalog tools send a JSON integer for a string argument as a string; MCP tools now refuse a JSON float for a string argument (quote it). On multisite, Rotate says when a new password works on this site only. See CHANGELOG.md.
 = 0.39.0 =

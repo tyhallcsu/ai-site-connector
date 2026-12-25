@@ -6,6 +6,62 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-25
+
+Minor: the round 29 release after v0.40.0 (#465–#468). AI clients (AI
+credentials and OAuth Bearer AI clients) no longer receive the Gravatar
+`author_avatar_urls` (a hash of the commenter's email address) from
+core's `/wp/v2/comments` routes. `wp_list_comments` reads at most 12200
+comments per call, whatever the offset or page, so a huge offset no
+longer scans the whole comment table. "Find another user" now says how
+many users a search matched, and the Export tab lists every `/export`
+REST route. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- AI clients on `/wp/v2/comments`: responses no longer include
+  `author_avatar_urls` for AI credentials and OAuth Bearer AI clients,
+  in edit or view context (including embeds). Cookie sessions, WP-CLI
+  and other Application Passwords keep the avatars core allows (#465).
+- `wp_list_comments`: `offset` and `page` have a schema `maximum` of
+  12200, so the MCP server refuses larger values with
+  `asc_invalid_arguments`. One call reads at most 12200 comments; when
+  that cap cuts a listing short (or the next page would start past it),
+  the page returns what was found with `has_more` false,
+  `next_offset`/`next_page` null, `total_exact` false and the new
+  `scan_limit_reached: true`. Narrow with `status`, `post_id` or
+  `search` to reach older comments. WP-CLI `list-comments
+  --offset/--page` reaches the same cap (#466).
+
+### Added
+
+- R29API-01: `AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_MAX` and `COMMENT_MAX_OFFSET` (12200), and the `scan_limit_reached` pagination field on `wp_list_comments` (#466).
+- R29SEC-01: `AI_Site_Connector_Permissions::REST_COMMENT_PII_FIELDS` (the commenter email, IP and user agent plus `author_avatar_urls`) (#465).
+- R29UX-01: `AI_Site_Connector_Admin_App_Passwords::user_search_result()` and `user_search_status()` (#467).
+- R29UX-02: `AI_Site_Connector_Admin_Export::rest_routes()` and `route_access_label()` (#468).
+
+### Changed
+
+- R29API-01: The `wp_list_comments` description mentions the 12200 cap and `scan_limit_reached` (#466).
+- R29UX-01: "Find another user" on the Credentials and Connection tabs prints a `role="status"` line saying how many users a search matched, that none matched, or that matches are users whose Application Passwords you may not manage, and when only the first 50 are shown. The Credentials tab preselects a single manageable match (a refused submission's user still wins); the Connection tab preselects only users it lists (#467).
+- R29UX-02: The Export tab's "REST routes for AI agents" table lists all six `/export` GET routes and has a "Who can call it" column ("Administrators" for `bundle` and `site-manifest`, "Users who can edit posts" for the rest) (#468).
+- `docs/SECURITY_MODEL.md`: the commenter PII rules cover `author_avatar_urls` (#465).
+- Internal (CI): the real-WordPress integration test `tests/integration/test-core-comments-pii.php` calls XML-RPC `wp.getComment` and `wp.getComments` through core's login and checks that AI credentials get no commenter email or IP while plain Application Passwords do; the REST case checks avatars and email hashes in edit and view context (R29QA-01, #465).
+- Internal: a drift test checks the Export tab route list against the routes `class-rest-export.php` registers; the export admin snapshot is updated (#468).
+- Internal: the POT is regenerated for the new user search and Export tab strings (#467, #468).
+- Internal: unit tests cover the avatar strip, the comment scan cap and the user search status (#465, #466, #467).
+
+### Fixed
+
+- R29API-01: `wp_list_comments` with a huge `offset` or `page` (for example `offset=100000000` with `status=all`) read every matching comment, one query per 200 rows (#466).
+- R29UX-01: A user search gave no feedback on its result, and the Connection tab could "preselect" a lone match the admin may not manage, which was not among the options (#467).
+- R29UX-02: The Export tab's REST routes table omitted `/export/content-inventory` and `/export/bundle` (#468).
+
+### Security
+
+- R29SEC-01: AI clients received `author_avatar_urls` from core's `/wp/v2/comments` routes. The Gravatar URLs carry a hash of the commenter's email address, bypassing the R27SEC-01 email strip, and view context (where only the avatars are present) was not stripped at all. They are now removed for AI requests (#465).
+
 ## [0.40.0] - 2026-12-25
 
 Minor: the round 28 release after v0.39.0 (#458–#462). XML-RPC

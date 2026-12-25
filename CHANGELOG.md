@@ -6,6 +6,54 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-25
+
+Minor: the round 34 release after v0.45.0 (#494–#496). AI
+clients (AI credentials and OAuth Bearer AI clients) can no longer
+deactivate, update or delete AI Site Connector itself through core's
+`/wp/v2/plugins` route. The R33SEC name and slug hiding from v0.45.0 now
+applies to AI clients only, so WP-CLI `list-users` and `list-revisions`
+show names, slugs and author URLs again, and user and revision listings
+make one author lookup per user. The Setup Wizard role list and role
+messages show translated role names, and the Site Health rollback
+snapshot summary has plural forms. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- No routes, tools or commands are removed.
+- AI clients: every non-read request to core's `/wp/v2/plugins` that
+  targets AI Site Connector itself (deactivate, update or delete, by
+  path or by a `plugin` query or body parameter, including inside
+  `/batch/v1`) is refused with 403 `ai_site_connector_plugin_protected`
+  and an `ai_credential_blocked` audit row (reason
+  `connector_plugin_change`). Reads, other plugins, cookie sessions and
+  WP-CLI are unchanged (#496).
+- WP-CLI and other non-AI callers: `list-users` and `list-revisions`
+  (and `wp_list_users` / `wp_list_revisions` outside an AI request)
+  return user names, slugs and author URLs again, and a `list-users`
+  search runs over ID, slug and display name (never login or email).
+  The v0.45.0 hiding still applies to AI clients (#496).
+
+### Changed
+
+- R34QA-01: the R33SEC name and slug rule in `wp_list_users` and `wp_list_revisions` applies only to AI requests; the WP-CLI `list-users --search` help is corrected (#496).
+- R34SEC-01: `docs/SECURITY_MODEL.md` documents the connector-plugin guard ("The connector itself"). The `.pot` has one new string (#496).
+- R34UX-02: the Site Health "Rollback snapshots" summary is built from two plural-aware clauses; the old msgid is replaced by two plural entries in the `.pot` (#494).
+- Internal (CI): `tests/integration/test-security-r34sec.php` covers the plugin guard (PUT/POST/DELETE, a `plugin` body-param override, a tag-wrapped param, a `/batch/v1` sub-request) and non-AI user listings; `tests/integration/test-user-manager-r34ux.php` covers translated role names on real WordPress; two R33SEC cases in `tests/integration/test-user-pii-ai.php` now sign in as an AI client (#495, #496).
+- Internal: unit tests `tests/phpunit/test-security-r34sec.php`, new cases in `tests/phpunit/test-class-wp-cli-tools.php`, `tests/phpunit/test-user-manager-roles.php` and `tests/phpunit/test-class-site-health.php`; the R33SEC unit tests sign in as an AI client; an identity `translate_user_role()` test stub (#494–#496).
+
+### Fixed
+
+- R34QA-01: since v0.45.0, WP-CLI `list-users` / `list-revisions --user=admin` and other non-AI callers lost user names, slugs and author URLs for users with no published posts (#496).
+- R34QA-02: AI requests listing users or revisions ran up to two post-count queries per user per row. The public-author lookup is now memoized per user for the request and cleared on `clean_post_cache` (#496).
+- R34UX-01: the Setup Wizard Role list, its `forbidden_role` / `forbidden_role_multisite` refusal messages and the Overview "Authenticated as" role showed English role names on a non-English site; AI Site Operator now uses the plugin text domain (#495).
+- R34UX-02: the Site Health "Rollback snapshots" summary read "1 are stuck" and could not be pluralised in translation; the stuck clause is left out when there are none (#494).
+
+### Security
+
+- R34SEC-01: an AI client with plugin capabilities could deactivate, update or delete AI Site Connector through core's `/wp/v2/plugins`, switching off the kill switch and every other connector control. The REST AI-client gate now refuses these requests, matching the plugin as written and as core sanitizes it (#496). Known residual: `mu-plugin/site-guard.php` has no equivalent rule; it only matters once the plugin is already inactive.
+
 ## [0.45.0] - 2026-12-25
 
 Minor: the round 33 release after v0.44.0 (#488–#491). Core's default

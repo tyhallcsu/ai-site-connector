@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.45.0
+Stable tag: 0.46.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.46.0 =
+* Security: AI clients can no longer deactivate, update or delete AI Site Connector through core /wp/v2/plugins; the request gets 403 and an audit row.
+* Changed: the 0.45.0 name and slug hiding applies to AI clients only, so WP-CLI list-users and list-revisions show names, slugs and author URLs again. User and revision listings make one author lookup per user.
+* Fixed: the Setup Wizard role list and role messages show translated role names; the Site Health rollback snapshot summary uses plural forms. Full list in CHANGELOG.md.
+
 = 0.45.0 =
 * Security: for users with no published posts, AI clients no longer get the slug, author link or a display name that is the login (without list_users, any name) from core /wp/v2/users, XML-RPC, wp_list_users, wp_list_revisions, templates or the audit log, and slug lookups match public authors only.
 * Changed: WP-CLI update-media needs upload_files, as REST /media/metadata does. Overview and Connection Test show translated role names.
@@ -139,14 +144,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: wp_list_block_parts (MCP and WP-CLI) reads at most 12200 synced patterns per call; MCP refuses a page above 122, and a listing the cap cuts short sets scan_limit_reached.
 * Fixed: the Setup Wizard's Role select and Administrator confirmation field point screen readers at their help, DANGER notice and phrase; the Plugins-row GitHub release link says it opens a new tab. Full list in CHANGELOG.md.
 
-= 0.41.0 =
-* Security: AI clients no longer receive commenters' Gravatar avatar URLs (author_avatar_urls, a hash of the email address) from core /wp/v2/comments routes, in edit or view context.
-* Changed: wp_list_comments (MCP and WP-CLI) reads at most 12200 comments per call; MCP refuses an offset or page above 12200, and a listing the cap cuts short returns scan_limit_reached with has_more false.
-* Changed: "Find another user" says how many users a search matched or why none is listed, and the Credentials tab preselects a single manageable match. Fixed: the Export tab lists every /export REST route and who may call it. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.46.0 =
+AI clients can no longer deactivate, update or delete AI Site Connector through core /wp/v2/plugins (403). WP-CLI list-users and list-revisions show user names, slugs and author URLs again; the 0.45.0 hiding is for AI clients only. See CHANGELOG.md.
 = 0.45.0 =
 AI clients no longer get the slug, link or login-equal name of users with no published posts (users routes, XML-RPC, wp_list_users, revisions, templates, audit log); slug lookups match public authors only. WP-CLI update-media needs upload_files. See CHANGELOG.md.
 = 0.44.0 =

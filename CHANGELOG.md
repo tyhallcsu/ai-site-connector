@@ -6,6 +6,34 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-25
+
+Minor: the round 36 release after v0.47.0 (#506). The Setup Wizard's
+Username field now has core's 60-character limit, and a refusal for a
+too-long username is tied to the field. No routes, tools, settings or permissions change.
+Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings or permissions are added,
+  removed or changed.
+- Setup Wizard: the Username input has `maxlength="60"`, so browsers
+  stop typing at 60 characters. If `wp_insert_user()` still refuses a
+  login as too long (`user_login_too_long`), the field is marked
+  `aria-invalid="true"` and its help starts with "The username is too
+  long. Use 60 characters or fewer." The help text now reads "Use up to
+  60 letters, numbers, dots, dashes, underscores or @." Translations of
+  the old help strings need updating (#506).
+
+### Changed
+
+- R36UX-01: the Setup Wizard Username help text states the 60-character limit; the `.pot` has the changed and new strings (#506).
+- Internal: unit tests `test_username_error_maps_user_login_too_long`, `test_too_long_username_is_kept_and_marked` and `test_username_field_has_core_maxlength` in `tests/phpunit/test-admin-wizard-r19ux.php`; the `wizard.html` admin snapshot is updated (#506).
+
+### Fixed
+
+- R36UX-01: the Setup Wizard Username field had no length limit, and the `user_login_too_long` refusal `wp_insert_user()` returns for a username over 60 characters was not tied to the field. `username_error()` now maps that code, so the field is marked invalid and explains the limit, through the same path as R19UX-04 (#506).
+
 ## [0.47.0] - 2026-12-25
 
 Minor: the round 35 release after v0.46.0 (#499, #503). AI clients

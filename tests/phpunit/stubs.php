@@ -164,6 +164,7 @@ if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 	class AI_Site_Connector_Plugin {
 		public static function app_passwords_available() { return true; }
 		public static function require_https() { return true; }
+		public static function rest_api_restrictions() { return array(); }
 	}
 }
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {

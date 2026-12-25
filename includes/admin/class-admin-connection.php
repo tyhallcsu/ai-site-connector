@@ -50,6 +50,38 @@ class AI_Site_Connector_Admin_Connection {
 	}
 
 	/**
+	 * Flash message for a live sign-in check result (R25QA-02: kept separate
+	 * so the composed text, hint included, is covered by a unit test).
+	 *
+	 * @param string $user_login Login of the user the check signed in as.
+	 * @param array  $result     credential_round_trip() result.
+	 * @return string
+	 */
+	public static function live_signin_message( $user_login, array $result ) {
+		if ( 'pass' === $result['status'] ) {
+			return sprintf(
+				/* translators: %s: user login. */
+				__( 'Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked.', 'ai-site-connector' ),
+				$user_login
+			);
+		}
+		if ( 'skipped' === $result['status'] ) {
+			return sprintf(
+				/* translators: %s: why the check was skipped and what to do. */
+				__( 'Live sign-in check skipped: %s', 'ai-site-connector' ),
+				$result['hint']
+			);
+		}
+		return sprintf(
+			/* translators: 1: user login, 2: HTTP status or error code, 3: hint. */
+			__( 'Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked.', 'ai-site-connector' ),
+			$user_login,
+			(string) $result['code'],
+			$result['hint']
+		);
+	}
+
+	/**
 	 * Restrict a posted return tab to the tabs that host the form.
 	 *
 	 * @param string   $requested Sanitized tab key from the request.
@@ -88,27 +120,7 @@ class AI_Site_Connector_Admin_Connection {
 		}
 		$back['ai_user'] = (int) $user->ID;
 		$result = AI_Site_Connector_Diagnostics::credential_round_trip( $user );
-		if ( 'pass' === $result['status'] ) {
-			$message = sprintf(
-				/* translators: %s: user login. */
-				__( 'Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked.', 'ai-site-connector' ),
-				$user->user_login
-			);
-		} elseif ( 'skipped' === $result['status'] ) {
-			$message = sprintf(
-				/* translators: %s: why the check was skipped and what to do. */
-				__( 'Live sign-in check skipped: %s', 'ai-site-connector' ),
-				$result['hint']
-			);
-		} else {
-			$message = sprintf(
-				/* translators: 1: user login, 2: HTTP status or error code, 3: hint. */
-				__( 'Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked.', 'ai-site-connector' ),
-				$user->user_login,
-				(string) $result['code'],
-				$result['hint']
-			);
-		}
+		$message = self::live_signin_message( $user->user_login, $result );
 		$types = array(
 			'pass'    => 'success',
 			'skipped' => 'warning',

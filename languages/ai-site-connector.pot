@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T23:58:50+00:00\n"
+"POT-Creation-Date: 2026-12-25T00:33:33+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -983,9 +983,6 @@ msgstr ""
 msgid "REST test (internal dispatch) responded with HTTP %d."
 msgstr ""
 
-msgid "Choose a user for the live sign-in check."
-msgstr ""
-
 #. translators: %s: user login.
 #, php-format
 msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked."
@@ -999,6 +996,9 @@ msgstr ""
 #. translators: 1: user login, 2: HTTP status or error code, 3: hint.
 #, php-format
 msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
+msgstr ""
+
+msgid "Choose a user for the live sign-in check."
 msgstr ""
 
 msgid "Connector switch"
@@ -2604,9 +2604,9 @@ msgstr ""
 msgid "REST API accepts the Application Password."
 msgstr ""
 
-#. translators: %s: URL of the host-specific authentication guide at the installed release.
+#. translators: %s: URL of the host-specific authentication guide at the installed release. Keep the full stop after it: another sentence follows the hint.
 #, php-format
-msgid "The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). The host-specific fixes and a diagnostic script are in the hosting guide: %s"
+msgid "The most common cause is your host stripping the Authorization header (some shared hosts and security plugins do this). The host-specific fixes and a diagnostic script are in the hosting guide: %s."
 msgstr ""
 
 msgid "The user may lack the required REST capability, or a security plugin / WAF is blocking REST access."

@@ -43,6 +43,10 @@ class AdminUsageSampleR27uxTest extends TestCase {
 			'10%'         => array( 0.1, '(sampled at 10%)' ),
 			'12.5%'       => array( 0.125, '(sampled at 12.5%)' ),
 			'under 0.01%' => array( 0.00001, '(sampled at under 0.01%)' ),
+			'0.005%'      => array( 0.00005, '(sampled at under 0.01%)' ),
+			'0.0099%'     => array( 0.000099, '(sampled at under 0.01%)' ),
+			'0.01%'       => array( 0.0001, '(sampled at 0.01%)' ),
+			'0.015%'      => array( 0.00015, '(sampled at 0.02%)' ),
 		);
 	}
 

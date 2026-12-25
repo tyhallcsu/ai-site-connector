@@ -1317,7 +1317,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 */
 	public static function usage_sample_label( $rate ) {
 		$percent = max( 0.0, (float) $rate ) * 100;
-		if ( round( $percent, 2 ) <= 0 ) {
+		if ( $percent < 0.01 - 1e-9 ) {
 			return __( '(sampled at under 0.01%)', 'ai-site-connector' );
 		}
 		$decimals = 2;

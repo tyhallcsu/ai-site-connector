@@ -1077,8 +1077,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 		}
 		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {
 			$query['search']         = '*' . trim( (string) $args['search'] ) . '*';
-			// As core's users controller: without list_users, login names stay unsearchable.
-			$query['search_columns'] = $full ? array( 'user_login', 'user_nicename', 'display_name' ) : array( 'ID', 'user_nicename', 'display_name' );
+			// R30SEC-01: this tool always serves an AI client, which never
+			// sees login names or emails, so even with list_users its search
+			// (and so its total) stays off user_login and user_email, the
+			// same columns rest_user_query allows on core's users route.
+			$query['search_columns'] = AI_Site_Connector_Permissions::AI_USER_SEARCH_COLUMNS;
 		}
 		$user_query = new WP_User_Query( $query );
 		$users      = (array) $user_query->get_results();

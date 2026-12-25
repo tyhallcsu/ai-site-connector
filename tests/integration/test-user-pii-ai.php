@@ -627,19 +627,32 @@ asc_it(
 			// MCP wp_list_users (list_users: every user).
 			$seen = false;
 			for ( $page = 1; $page <= 50 && ! $seen; $page++ ) {
-				$res = asc_it_as_user(
-					$admin,
-					static function () use ( $page ) {
-						return asc_it_mcp_call(
-							'wp_list_users',
-							array(
-								'role'     => 'editor',
-								'per_page' => 100,
-								'page'     => $page,
-							)
-						);
-					}
+				// As the AI credential: the hiding is for AI clients only (R34QA-01).
+				AI_Site_Connector_App_Password_Resolver::reset_cache();
+				AI_Site_Connector_App_Password_Resolver::capture_uuid(
+					get_userdata( $admin ),
+					array(
+						'uuid'   => $uuid,
+						'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+					)
 				);
+				try {
+					$res = asc_it_as_user(
+						$admin,
+						static function () use ( $page ) {
+							return asc_it_mcp_call(
+								'wp_list_users',
+								array(
+									'role'     => 'editor',
+									'per_page' => 100,
+									'page'     => $page,
+								)
+							);
+						}
+					);
+				} finally {
+					AI_Site_Connector_App_Password_Resolver::reset_cache();
+				}
 				asc_assert( ! $res['is_error'], 'wp_list_users: ' . wp_json_encode( $res['data'] ) );
 				$items = is_array( $res['data'] ) ? $res['data'] : array();
 				if ( array() === $items ) {
@@ -691,12 +704,25 @@ asc_it(
 					);
 				}
 			);
-			$res = asc_it_as_user(
-				$operator,
-				static function () use ( $post ) {
-					return asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post ) );
-				}
+			// As an AI credential: the hiding is for AI clients only (R34QA-01).
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Resolver::capture_uuid(
+				get_userdata( $operator ),
+				array(
+					'uuid'   => wp_generate_uuid4(),
+					'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+				)
 			);
+			try {
+				$res = asc_it_as_user(
+					$operator,
+					static function () use ( $post ) {
+						return asc_it_mcp_call( 'wp_list_revisions', array( 'post_id' => $post ) );
+					}
+				);
+			} finally {
+				AI_Site_Connector_App_Password_Resolver::reset_cache();
+			}
 			asc_assert( ! $res['is_error'], 'wp_list_revisions: ' . wp_json_encode( $res['data'] ) );
 			if ( ! wp_revisions_enabled( get_post( $post ) ) ) {
 				return;

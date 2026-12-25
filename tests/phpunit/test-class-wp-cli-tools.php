@@ -286,6 +286,49 @@ class CliToolCommandsTest extends TestCase {
 
 	// --- MCP read tools: same code as MCP tools/call ------------------------
 
+	/**
+	 * R34QA-01: the R33SEC name and slug hiding is for AI clients only, so
+	 * a WP-CLI --user admin (no Application Password, no Bearer token) gets
+	 * every user's name, slug and author URL from list-users, and its
+	 * search may match the slug, as the command help says.
+	 */
+	public function test_list_users_shows_names_and_slugs_to_a_cli_admin(): void {
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		\Patchwork\restoreAll();
+		\Patchwork\redefine(
+			'AI_Site_Connector_Permissions::require_permission',
+			static function () {
+				return true;
+			}
+		);
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+		$admin                   = new \WP_User();
+		$admin->ID               = 2;
+		$admin->user_login       = 'siteboss';
+		$admin->display_name     = 'siteboss';
+		$admin->user_nicename    = 'siteboss';
+		$admin->roles            = array( 'administrator' );
+		\WP_User_Query::$results = array( $admin );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_post_types', array( 'return' => array( 'post' => 'post' ) ) );
+		WP_Mock::userFunction( 'count_many_users_posts', array( 'return' => array() ) );
+		WP_Mock::userFunction( 'count_user_posts', array( 'times' => 0 ) );
+		WP_Mock::userFunction(
+			'get_author_posts_url',
+			array(
+				'return' => static function ( $id, $nicename ) {
+					return 'https://example.test/author/' . $nicename . '/';
+				},
+			)
+		);
+		$this->assertNull( self::run_cli( 'list_users', array(), array( 'search' => 'boss' ) ) );
+		$this->assertSame( \AI_Site_Connector_Permissions::AI_USER_SEARCH_COLUMNS, \WP_User_Query::$last['search_columns'] );
+		$row = Cli_Double::$printed[0]['value']['items'][0];
+		$this->assertSame( array( 'siteboss', 'siteboss', 'https://example.test/author/siteboss/' ), array( $row['name'], $row['slug'], $row['url'] ) );
+	}
+
+
 	public function test_read_tools_call_the_mcp_read_tool_with_typed_arguments(): void {
 		$cases = array(
 			array( 'list_menus', array(), array( 'menu-id' => '3' ), 'wp_list_menus', array( 'menu_id' => 3 ) ),

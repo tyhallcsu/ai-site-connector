@@ -507,7 +507,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 	 * ## OPTIONS
 	 *
 	 * [--search=<text>]
-	 * : Match name or slug.
+	 * : Match ID, display name or slug (never login name or email).
 	 *
 	 * [--role=<role>]
 	 * : Only users with this role (needs list_users).

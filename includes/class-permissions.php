@@ -116,6 +116,10 @@ class AI_Site_Connector_Permissions {
 		add_filter( 'rest_prepare_user', array( __CLASS__, 'strip_user_pii' ), PHP_INT_MAX, 3 );
 		add_filter( 'rest_user_query', array( __CLASS__, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
 		add_filter( 'xmlrpc_prepare_user', array( __CLASS__, 'strip_xmlrpc_user_pii' ), PHP_INT_MAX, 3 );
+		// Whether a user is a public author is memoized per request
+		// (R34QA-02); a post written, published or deleted in the same
+		// request (an MCP or /batch/v1 batch) may change it.
+		add_action( 'clean_post_cache', array( __CLASS__, 'reset_public_author_memo' ), 10, 0 );
 		// wp.getAuthors reads user_login straight from get_users(), never
 		// through _prepare_user(), so the filter above misses it: blank the
 		// column in that one query for an AI client (R30SEC-01). That
@@ -1075,6 +1079,120 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Is this a request that changes or deletes this plugin through core's
+	 * /wp/v2/plugins/<plugin> route (R34SEC-01)? Core's plugin parameter is
+	 * the basename without ".php" (ai-site-connector/ai-site-connector).
+	 * A plugin query or body parameter outranks the one in the path
+	 * (WP_REST_Request::get_parameter_order()), so it counts too. Reads
+	 * (GET, HEAD, OPTIONS) are not. Core matches routes case-insensitively,
+	 * so this does too.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
+	 * @return bool
+	 */
+	public static function is_connector_plugin_change_request( $route, $method, $params = array() ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		$route  = '/' . ltrim( (string) $route, '/' );
+		$prefix = '/wp/v2/plugins/';
+		if ( 0 !== stripos( $route, $prefix ) || strlen( $route ) <= strlen( $prefix ) ) {
+			return false;
+		}
+		// The path segment as given (core's sanitize_text_field() strips
+		// octets like %41 and line breaks) and URL-decoded.
+		$segment    = (string) substr( $route, strlen( $prefix ) );
+		$candidates = array( $segment, rawurldecode( $segment ) );
+		if ( isset( $params['plugin'] ) && is_scalar( $params['plugin'] ) ) {
+			$candidates[] = (string) $params['plugin'];
+		}
+		foreach ( $candidates as $candidate ) {
+			if ( self::is_connector_plugin( $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a /wp/v2/plugins plugin parameter names this plugin
+	 * (R34SEC-01): as written (any case, ".php" suffix and surrounding
+	 * slashes ignored), or as core's WP_REST_Plugins_Controller turns it
+	 * into a plugin file, plugin_basename( sanitize_text_field( $p . '.php' ) ),
+	 * which strips tags, octets and line breaks that its unanchored
+	 * validation pattern lets through.
+	 *
+	 * @param string $plugin Plugin parameter.
+	 * @return bool
+	 */
+	private static function is_connector_plugin( $plugin ) {
+		$basename = defined( 'AI_SITE_CONNECTOR_BASENAME' ) ? (string) AI_SITE_CONNECTOR_BASENAME : 'ai-site-connector/ai-site-connector.php';
+		$own      = (string) preg_replace( '/\.php$/i', '', $basename );
+		if ( '' === $own ) {
+			return false;
+		}
+		$forms = array( (string) $plugin );
+		if ( function_exists( 'sanitize_text_field' ) && function_exists( 'plugin_basename' ) ) {
+			$forms[] = (string) plugin_basename( sanitize_text_field( (string) $plugin . '.php' ) );
+		}
+		foreach ( $forms as $form ) {
+			$form = (string) preg_replace( '/\.php$/i', '', trim( str_replace( '\\', '/', $form ), " \t\n\r\0\x0B/" ) );
+			if ( 0 === strcasecmp( $form, $own ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Refuse an AI client (is_ai_request(): an AI credential or an OAuth
+	 * Bearer AI client) that tries to deactivate, update or delete this
+	 * plugin through core's /wp/v2/plugins route (R34SEC-01). An AI client
+	 * on an Administrator has activate_plugins, and once the connector is
+	 * inactive its kill switch, read-only mode, tool permissions, rate
+	 * limits and personal-data filters stop loading with it. Batch
+	 * sub-requests run rest_pre_dispatch too, and is_ai_request() reads the
+	 * server environment, so they are covered. Manage the plugin from
+	 * wp-admin or WP-CLI.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
+	 * @return WP_Error|null
+	 */
+	public static function require_no_connector_plugin_change( $route, $method, $params = array() ) {
+		if ( ! self::is_connector_plugin_change_request( $route, $method, $params ) || ! self::is_ai_request() ) {
+			return null;
+		}
+		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'ai_credential_blocked',
+				array(
+					'tool'              => 'rest',
+					'status'            => 'denied',
+					'summary'           => sprintf( 'AI client refused (connector_plugin_change): method=%s route=%s.', strtoupper( (string) $method ), (string) $route ),
+					'meta'              => array(
+						'reason' => 'connector_plugin_change',
+						'route'  => (string) $route,
+						'method' => strtoupper( (string) $method ),
+						'uuid'   => $uuid,
+						'auth'   => '' === $uuid ? 'oauth2_bearer' : 'application_password',
+					),
+					'app_password_uuid' => $uuid,
+				)
+			);
+		}
+		return new WP_Error(
+			'ai_site_connector_plugin_protected',
+			__( 'AI clients cannot deactivate, update or delete AI Site Connector. Manage this plugin from wp-admin or WP-CLI.', 'ai-site-connector' ),
+			array( 'status' => 403, 'reason' => 'connector_plugin_change' )
+		);
+	}
+
+	/**
 	 * rest_comment_query filter (R27SEC-01): core's comment search also
 	 * matches the author email, URL and IP, so for an AI client the hit
 	 * count would confirm an email or IP it never sees. Tag the query so
@@ -1135,10 +1253,11 @@ class AI_Site_Connector_Permissions {
 		// carry the login name too, for users who are not public authors.
 		$user = $user instanceof WP_User ? $user : ( $user_id > 0 ? get_userdata( $user_id ) : false );
 		if ( $user instanceof WP_User ) {
-			if ( self::hides_user_name_from_ai( $user ) ) {
+			$is_author = self::is_public_author( $user->ID );
+			if ( self::hides_user_name_from_ai( $user, $is_author ) ) {
 				unset( $data['name'] );
 			}
-			if ( self::hides_user_slug_from_ai( $user ) ) {
+			if ( self::hides_user_slug_from_ai( $user, $is_author ) ) {
 				unset( $data['slug'], $data['link'] );
 			}
 		}
@@ -1161,6 +1280,13 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * is_public_author() results of this request, by user ID (R34QA-02).
+	 *
+	 * @var array<int, bool>
+	 */
+	private static $public_author_memo = array();
+
+	/**
 	 * Whether the user has published posts of a REST-visible type, so core
 	 * already shows their name and slug to anyone (the author archive, the
 	 * view context of /wp/v2/users) (R33SEC-01, R33SEC-02).
@@ -1170,8 +1296,29 @@ class AI_Site_Connector_Permissions {
 	 */
 	public static function is_public_author( $user_id ) {
 		$user_id = (int) $user_id;
-		$types   = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
-		return $user_id > 0 && array() !== $types && (int) count_user_posts( $user_id, $types, true ) > 0;
+		if ( $user_id <= 0 ) {
+			return false;
+		}
+		// R34QA-02: one count_user_posts() query per user per request, not
+		// one per helper call (strip_user_pii() asks for the name and the
+		// slug of every user it prepares, revision_rows() for every row).
+		if ( ! isset( self::$public_author_memo[ $user_id ] ) ) {
+			$types = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+			self::$public_author_memo[ $user_id ] = array() !== $types && (int) count_user_posts( $user_id, $types, true ) > 0;
+		}
+		return self::$public_author_memo[ $user_id ];
+	}
+
+	/**
+	 * Forget the is_public_author() results of this request. Runs on
+	 * clean_post_cache, which core fires whenever a post is inserted,
+	 * updated or deleted, so a batch that publishes and then lists users
+	 * sees the change.
+	 *
+	 * @return void
+	 */
+	public static function reset_public_author_memo() {
+		self::$public_author_memo = array();
 	}
 
 	/**
@@ -1252,10 +1399,11 @@ class AI_Site_Connector_Permissions {
 		// R33SEC-02: as strip_user_pii(), the display name and nicename.
 		$user = $user instanceof WP_User ? $user : ( $user_id > 0 ? get_userdata( $user_id ) : false );
 		if ( $user instanceof WP_User ) {
-			if ( self::hides_user_name_from_ai( $user ) ) {
+			$is_author = self::is_public_author( $user->ID );
+			if ( self::hides_user_name_from_ai( $user, $is_author ) ) {
 				unset( $user_data['display_name'] );
 			}
-			if ( self::hides_user_slug_from_ai( $user ) ) {
+			if ( self::hides_user_slug_from_ai( $user, $is_author ) ) {
 				unset( $user_data['nicename'] );
 			}
 		}

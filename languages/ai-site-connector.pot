@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-24T23:58:50+00:00\n"
+"POT-Creation-Date: 2026-12-25T00:37:49+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -104,7 +104,7 @@ msgstr ""
 msgid "Insufficient permissions."
 msgstr ""
 
-msgid "This Application Password cannot be limited to this site, so it was not created."
+msgid "The limits of this Application Password (scopes, IP allowlist, sites or expiry) cannot be saved, so it was not created."
 msgstr ""
 
 msgid "Application Password generated. Copy it now — it will not be shown again."
@@ -1671,6 +1671,9 @@ msgstr ""
 msgid "Site inventory, diagnostics, exports and guarded content, SEO, media and redirect updates from AI Site Connector."
 msgstr ""
 
+msgid "You are not allowed to manage this user's Application Passwords, so their access cannot be previewed here."
+msgstr ""
+
 msgid "Choose an existing user."
 msgstr ""
 
@@ -2267,7 +2270,13 @@ msgstr ""
 msgid "The new Application Password could not be limited to this site, and revoking it failed. Revoke it from the Credentials tab now; it is not shown here."
 msgstr ""
 
+msgid "The limits of the new Application Password (scopes, IP allowlist, sites or expiry) could not be saved, and revoking it failed. Revoke it from the Credentials tab now; it is not shown here."
+msgstr ""
+
 msgid "The new Application Password could not be limited to this site, so it was revoked. Nothing was changed; try again."
+msgstr ""
+
+msgid "The limits of the new Application Password (scopes, IP allowlist, sites or expiry) could not be saved, so it was revoked. Nothing was changed; try again."
 msgstr ""
 
 msgid "Refusing to create an Application Password over plain HTTP. Enable HTTPS or define AI_SITE_CONNECTOR_ALLOW_HTTP for local dev only."

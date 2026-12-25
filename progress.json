@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 27 done (5 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-24 22:09 MST",
-  "state": "Round 27 done: audit of main 6bb4ac5 by 4 read-only lanes (asc27-audit-sec/api/ux/qa) found 5 findings (0 P1, 1 P2, 4 P3), all fixed. Merged one at a time, main CI green: #454 asc27-sec1 161790b (R27SEC-01), #451 asc27-api1 8b3b934 (R27API-01), #452 asc27-ux1 ba46741 (R27UX-01), #455 asc27-ux2 aed643c (R27UX-02), #453 asc27-qa1 f53cb16 (R27QA-01). No release cut (v0.37.0 is still the latest). No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 28 done (7 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-25 00:12 MST",
+  "state": "Round 28 done: audit of main 680dfaa by 4 read-only lanes (asc28-audit-sec/api/ux/qa) found 7 findings (0 P1, 2 P2, 5 P3), all fixed. Merged one at a time, main CI green: #461 asc28-qa1 011f4af (R28QA-01, R28SEC-01), #459 asc28-ux1 9a9aa65 (R28UX-01, R28UX-02), #460 asc28-api1 e4167c1 (R28API-01), #458 asc28-ux2 0a2a803 (R28UX-03), #462 asc28-qa2 a5e8ff5 (R28QA-02). No release cut (v0.37.0 is still the latest). No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1318,6 +1318,41 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #453 merged (f53cb16)"
+    },
+    {
+      "id": "asc28-qa1",
+      "what": "Round 28: R28SEC-01, R28QA-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #461 merged (011f4af)"
+    },
+    {
+      "id": "asc28-ux1",
+      "what": "Round 28: R28UX-01, R28UX-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #459 merged (9a9aa65)"
+    },
+    {
+      "id": "asc28-api1",
+      "what": "Round 28: R28API-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #460 merged (e4167c1)"
+    },
+    {
+      "id": "asc28-ux2",
+      "what": "Round 28: R28UX-03. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #458 merged (0a2a803)"
+    },
+    {
+      "id": "asc28-qa2",
+      "what": "Round 28: R28QA-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #462 merged (a5e8ff5)"
     }
   ],
   "questions": [
@@ -10094,7 +10129,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 27,
+  "round": 28,
   "roadmap": [
     {
       "id": "A1",
@@ -14518,6 +14553,99 @@
       "star_round": 27,
       "pr": 453,
       "sha": "f53cb16"
+    },
+    {
+      "id": "R28-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 680dfaa: security, API/MCP, admin UI/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 28
+    },
+    {
+      "id": "R28SEC-01",
+      "area": "Security",
+      "lane": "asc28-qa1",
+      "title": "R27SEC-01 incomplete: AI credentials still read commenter emails/IPs via XML-RPC wp.getComments",
+      "status": "merged",
+      "star": true,
+      "round": 28,
+      "star_round": 28,
+      "pr": 461,
+      "sha": "011f4af"
+    },
+    {
+      "id": "R28API-01",
+      "area": "MCP / API",
+      "lane": "asc28-api1",
+      "title": "MCP validator accepts numbers for string args; catalog REST routes then reject them",
+      "status": "merged",
+      "star": true,
+      "round": 28,
+      "star_round": 28,
+      "pr": 460,
+      "sha": "e4167c1"
+    },
+    {
+      "id": "R28UX-01",
+      "area": "Admin UI",
+      "lane": "asc28-ux1",
+      "title": "Rotate silently locks a network-wide password to this site; confirm promises same limits",
+      "status": "merged",
+      "star": true,
+      "round": 28,
+      "star_round": 28,
+      "pr": 459,
+      "sha": "9a9aa65"
+    },
+    {
+      "id": "R28UX-02",
+      "area": "Admin UI",
+      "lane": "asc28-ux1",
+      "title": "Multisite Sites help says 'Leave blank for every site' but site admins' passwords are locked",
+      "status": "merged",
+      "star": true,
+      "round": 28,
+      "star_round": 28,
+      "pr": 459,
+      "sha": "9a9aa65"
+    },
+    {
+      "id": "R28UX-03",
+      "area": "Admin UI",
+      "lane": "asc28-ux2",
+      "title": "Connection-format tabs: selected tab is shown only by a 1.13:1 background shift, none in forced-colours mode",
+      "status": "merged",
+      "star": true,
+      "round": 28,
+      "star_round": 28,
+      "pr": 458,
+      "sha": "0a2a803"
+    },
+    {
+      "id": "R28QA-01",
+      "area": "QA",
+      "lane": "asc28-qa1",
+      "title": "R27SEC-01 incomplete: XML-RPC wp.getComments still gives AI credentials commenter email/IP",
+      "status": "merged",
+      "star": true,
+      "round": 28,
+      "star_round": 28,
+      "pr": 461,
+      "sha": "011f4af"
+    },
+    {
+      "id": "R28QA-02",
+      "area": "QA",
+      "lane": "asc28-qa2",
+      "title": "R27SEC-01 has no real-WordPress test; the cache_domain search fix is only WP_Mock-tested",
+      "status": "merged",
+      "star": true,
+      "round": 28,
+      "star_round": 28,
+      "pr": 462,
+      "sha": "a5e8ff5"
     }
   ],
   "version": "0.37.0"

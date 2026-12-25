@@ -1,0 +1,149 @@
+<?php
+/**
+ * R35SEC-01: AI clients cannot install, activate, deactivate or delete
+ * any plugin through core's /wp/v2/plugins routes (default deny), since
+ * an installed plugin can run code that switches the connector off. The
+ * ai_site_connector_allow_ai_plugin_management filter opts other plugins
+ * back in; the connector itself stays protected (R34SEC-01).
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class SecurityR35SecTest extends TestCase {
+
+	const USER   = 7;
+	const ISSUER = 'https://auth.example.test';
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		if ( ! defined( 'AI_SITE_CONNECTOR_BASENAME' ) ) {
+			define( 'AI_SITE_CONNECTOR_BASENAME', 'ai-site-connector/ai-site-connector.php' );
+		}
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
+		foreach ( array( 'idempotency', 'permissions', 'app-password-meta', 'app-password-resolver', 'discovery', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'block-edit', 'rest-controller', 'mcp-server' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+
+		$me               = new \WP_User();
+		$me->ID           = self::USER;
+		$me->user_login   = 'aiop';
+		$me->display_name = 'aiop';
+		WP_Mock::userFunction( 'wp_get_current_user', array( 'return' => $me ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'get_userdata', array( 'return' => $me ) );
+		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => false ) );
+		WP_Mock::passthruFunction( 'wp_unslash' );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+	}
+
+	protected function tearDown(): void {
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		WP_Mock::tearDown();
+	}
+
+	/** Sign this PHP request in as an OAuth Bearer AI client. */
+	private function ai_client(): void {
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( self::ISSUER ) );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_TOKEN';
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	/** Sign this PHP request in with an Application Password the plugin minted. */
+	private function ai_app_password(): void {
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	/** @return array<int, array{0: string, 1: string, 2: array<string, string>}> Plugin writes that are not about the connector. */
+	private static function plugin_writes(): array {
+		return array(
+			// Install from wordpress.org, and activate it in one go.
+			array( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets', 'status' => 'active' ) ),
+			array( 'POST', '/wp/v2/plugins/', array( 'slug' => 'code-snippets' ) ),
+			array( 'post', '/WP/V2/Plugins', array( 'slug' => 'code-snippets' ) ),
+			array( 'POST', 'wp/v2/plugins', array( 'slug' => 'code-snippets' ) ),
+			array( 'POST', "/wp/v2/plugins\n", array( 'slug' => 'code-snippets' ) ),
+			array( 'POST', '/wp/v2/plugin%73', array( 'slug' => 'code-snippets' ) ),
+			// Activate, deactivate or delete another plugin.
+			array( 'PUT', '/wp/v2/plugins/code-snippets/code-snippets', array( 'status' => 'active' ) ),
+			array( 'POST', '/wp/v2/plugins/hello', array( 'status' => 'active' ) ),
+			array( 'PATCH', '/wp/v2/plugins/akismet/akismet', array( 'status' => 'inactive' ) ),
+			array( 'DELETE', '/wp/v2/plugins/hello', array() ),
+		);
+	}
+
+	public function test_ai_client_cannot_install_or_activate_plugins(): void {
+		$this->ai_client();
+		foreach ( self::plugin_writes() as $case ) {
+			$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( $case[1], $case[0], $case[2] );
+			$label = $case[0] . ' ' . $case[1];
+			$this->assertInstanceOf( \WP_Error::class, $res, $label );
+			$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code(), $label );
+			$this->assertSame( 403, $res->get_error_data()['status'], $label );
+			$this->assertSame( 'plugin_management', $res->get_error_data()['reason'], $label );
+		}
+	}
+
+	public function test_ai_app_password_cannot_install_plugins(): void {
+		$this->ai_app_password();
+		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'plugin_management', $res->get_error_data()['reason'] );
+	}
+
+	public function test_rest_gate_refuses_installing_a_plugin(): void {
+		$this->ai_client();
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/plugins' );
+		$request->set_body_params( array( 'slug' => 'code-snippets', 'status' => 'active' ) );
+		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code() );
+		$this->assertNull( \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, new \WP_REST_Request( 'GET', '/wp/v2/plugins' ) ) );
+	}
+
+	public function test_reads_and_other_routes_stay_allowed(): void {
+		$this->ai_client();
+		$p = \AI_Site_Connector_Permissions::class;
+		foreach ( array( 'GET', 'HEAD', 'OPTIONS' ) as $method ) {
+			$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins', $method ), $method );
+			$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', $method ), $method );
+		}
+		foreach ( array( '/wp/v2/pluginsx', '/wp/v2/posts', '/wp/v2/themes', '/ai-site-connector/v1/plugins' ) as $route ) {
+			$this->assertNull( $p::require_no_connector_plugin_change( $route, 'POST' ), $route );
+		}
+	}
+
+	public function test_other_sign_ins_may_manage_plugins(): void {
+		foreach ( self::plugin_writes() as $case ) {
+			$this->assertNull( \AI_Site_Connector_Permissions::require_no_connector_plugin_change( $case[1], $case[0], $case[2] ), $case[0] . ' ' . $case[1] );
+		}
+	}
+
+	public function test_filter_opts_other_plugins_in_but_never_the_connector(): void {
+		$this->ai_client();
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_plugin_management' )
+			->with( false, '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) )
+			->reply( true );
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_plugin_management' )
+			->with( false, '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT', array( 'status' => 'inactive' ) )
+			->reply( true );
+		$p = \AI_Site_Connector_Permissions::class;
+		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) ) );
+		$res = $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT', array( 'status' => 'inactive' ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'connector_plugin_change', $res->get_error_data()['reason'] );
+	}
+}

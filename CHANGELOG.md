@@ -6,6 +6,69 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-24
+
+Minor: the round 26 release after v0.37.0 (#446–#448). `wp_get_post`
+and `wp_list_posts` `fields` accept dotted sub-fields such as
+`content.raw` (also for media), and an invalid field name is now
+refused with `asc_invalid_arguments` instead of being dropped, which
+used to return the full object. On multisite, the Setup Wizard offers
+site administrators without network user rights only the AI Site
+Operator role, so it no longer creates AI users the Credentials tab
+cannot manage, and the Generate and live sign-in pickers list only
+users whose Application Passwords the admin may manage. The
+withdrawn-release notice on the Updates card points only at controls
+the page shows. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- `wp_get_post` / `wp_list_posts` `fields`: a list containing an
+  invalid name (anything other than a top-level REST field name,
+  `[a-z0-9_]{1,64}` after lowercasing, followed by up to three dotted
+  sub-keys) used to succeed with that name ignored, and a list made only
+  of invalid names returned the whole object. It now fails with
+  `asc_invalid_arguments`, naming the rejected field. Clients that sent
+  mistyped field names must fix them (#448).
+- `wp_get_post` / `wp_list_posts` `fields`: an empty projection (for
+  example `fields=["nonexistent_field"]` on a post without it) is now
+  `{}` for `wp_get_post` instead of `{"items":[]}`, and an item with no
+  matching fields in `wp_list_posts` is `{}` instead of `[]` (#448).
+- Multisite: a site administrator without `manage_network_users` can
+  create Setup Wizard AI users only with the AI Site Operator role.
+  `AI_Site_Connector_User_Manager::create_user()` refuses any other role
+  from those callers with `forbidden_role_multisite` before any write.
+  WP-CLI and network administrators keep every editable role (#446).
+- Multisite: the Credentials tab's Generate picker and the Connection
+  tab's live sign-in picker list only users whose Application Passwords
+  the current admin may manage (#447).
+
+### Added
+
+- R26API-01: `fields` in `wp_get_post` and `wp_list_posts` accepts dotted sub-field names (`content.raw`, `title.rendered`, `meta.My_Key`; up to three sub-keys, case kept) using core's nested `_fields` syntax, and returns the sub-field nested as core does; with `compact`, `title.rendered` is flattened to a string like `title` (#448).
+- R26UX-01: `AI_Site_Connector_User_Manager::limited_to_operator_role()` and the `forbidden_role_multisite` error (#446).
+- R26UX-02: `AI_Site_Connector_Admin_App_Passwords::manageable_users()`, which keeps only users that pass `may_manage_target()` without side effects or audit rows (#447).
+- R26UX-03: `AI_Site_Connector_Admin_Overview::withdrawn_advice()` builds the withdrawn-release advice from the controls the Updates card renders (#447).
+
+### Changed
+
+- R26UX-01: On multisite, `assignable_roles()` returns only the AI Site Operator role for site administrators without `manage_network_users` (not on WP-CLI), so the Setup Wizard offers that role alone and drops the Administrator confirmation row. The role help says why; when the operator role cannot be given either, a network-specific notice replaces the form. Single-site markup is unchanged (#446).
+- R26UX-02: The Credentials tab's candidate list (Generate select, list and preview) and the Connection tab's live sign-in select go through `manageable_users()`; on multisite a site admin is no longer offered AI users, credential holders, search hits or super admins they may not manage (#447).
+- R26API-01: For `WP_REST_Posts_Controller` the dotted `_fields` are passed through; other controllers (including `WP_REST_Attachments_Controller`, which matches names exactly) get the parent field and the sub-field is projected locally, so media `caption.raw` keeps the caption. Object-valued fields from `register_rest_field` are walked too. The `fields` inputSchema descriptions and the `wp_get_post` description mention dotted names (#448).
+- Internal: the POT is regenerated for the new and changed admin strings (#446, #447).
+- Internal: unit and integration tests cover the operator-only wizard role, the manageable-user pickers, the withdrawn-release advice branches and dotted `fields` projection (#446–#448).
+
+### Fixed
+
+- R26UX-01: On multisite, the Setup Wizard offered Editor and Administrator to site administrators who can mint Application Passwords only for AI Site Operator users, and fell back to Editor when the operator role was missing; the Credentials tab then refused with "You are not allowed to manage Application Passwords for this user" (#446).
+- R26UX-02: When the live sign-in check refused the chosen user, it said "Choose a user for the live sign-in check."; it now says the admin may not manage that user's Application Passwords and keeps the search (#447).
+- R26UX-03: The withdrawn-release notice on the Updates card pointed at Update now or a backup list "below" even when neither was shown; it now names only the controls shown, `AI_SITE_CONNECTOR_UPDATE_DISABLE`, the `update_plugins` capability or `docs/RECOVERY.md` (#447).
+- R26API-01: `wp_get_post` and `wp_list_posts` silently dropped dotted or invalid `fields` names, and when none were left returned the full object (#448).
+
+### Security
+
+- No security fixes in this release.
+
 ## [0.37.0] - 2026-12-24
 
 Minor: the round 25 release after v0.36.0 (#437–#443). OAuth clients

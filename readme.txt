@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.37.0
+Stable tag: 0.38.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.38.0 =
+* Changed: wp_get_post and wp_list_posts fields accept dotted sub-fields such as content.raw (also for media); an invalid field name is refused with asc_invalid_arguments instead of being dropped (which returned the full object); an empty projection is {}.
+* Changed: on multisite, the Setup Wizard offers site administrators without network user rights only the AI Site Operator role; the Generate and live sign-in pickers list only users whose Application Passwords you may manage.
+* Fixed: the wizard no longer creates AI users the Credentials tab cannot manage; the live sign-in check says when you may not manage the chosen user; the withdrawn-release notice points only at controls the Updates card shows. Full list in CHANGELOG.md.
+
 = 0.37.0 =
 * Security: OAuth clients sending access_token as a query or form-body parameter are held to the kill switch, read-only mode, rate limits and credential guards; site-limited App Passwords see only their sites in network_sites; the Credentials tab and access preview show only users you may manage.
 * Changed: a new or rotated App Password whose scopes, IP or site allowlist or expiry did not save is revoked; the wizard preselects the least-privileged role; the release ZIP no longer ships the POT, examples/, scripts/, CHANGELOG.md or SECURITY.md.
@@ -142,15 +147,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: on subdirectory installs the OAuth protected resource metadata URL starts at the host root (RFC 9728); the Audit CSV export has a trailing auth column.
 * Fixed: Try it names the filled route and says why a request was refused; Connection Test lists the REST base and the MCP endpoint; uninstall removes recent-changes cursor tokens. Full list in CHANGELOG.md.
 
-= 0.33.0 =
-* Security: AI clients signed in with an OAuth Bearer token on a site that advertises oauth2_bearer now get the kill switch, read-only mode, rate limits and the Application Password and login-credential guards on core REST routes and /batch/v1; the diagnostics sign-in check no longer follows redirects while sending a password.
-* Changed: recent-changes (REST, MCP wp_recent_changes, WP-CLI --cursor) returns has_more and next_cursor and accepts cursor; MCP list methods answer -32602 for an unknown cursor; GET /tools shows the last AI request time only to administrators.
-* Fixed: Rotate asks for confirmation when JavaScript is off; a webhook save with a new secret and Remove the stored secret both set is refused instead of dropping the secret.
-* Changed: Diagnostics names the personal data in the site report; more admin help text is announced by screen readers. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.38.0 =
+wp_get_post/wp_list_posts fields accept dotted names (content.raw); an invalid name now returns asc_invalid_arguments instead of being ignored, and an empty projection is {}. On multisite, site admins without network user rights can create only AI Site Operator AI users. See CHANGELOG.md.
 = 0.37.0 =
 OAuth access_token query/body clients now get the AI guards. App Passwords whose limits fail to save are revoked. Site-limited passwords see only their sites in network_sites. The ZIP drops examples/, scripts/, the POT, CHANGELOG.md and SECURITY.md (still on GitHub). See CHANGELOG.md.
 = 0.36.0 =

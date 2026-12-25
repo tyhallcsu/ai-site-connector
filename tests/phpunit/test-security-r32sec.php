@@ -115,6 +115,7 @@ class SecurityR32SecTest extends TestCase {
 		$p = \AI_Site_Connector_Permissions::class;
 		WP_Mock::expectFilterAdded( 'rest_pre_dispatch', array( $p, 'refuse_block_renderer_user_pii' ), 10, 3 );
 		WP_Mock::expectFilterAdded( 'pre_get_avatar_data', array( $p, 'hash_free_avatar_data' ), PHP_INT_MAX, 2 );
+		WP_Mock::expectFilterAdded( 'render_block', array( $p, 'hide_nested_user_blocks' ), PHP_INT_MAX, 3 );
 		$p::register_hooks();
 		WP_Mock::assertHooksAdded();
 		$this->addToAssertionCount( 1 );
@@ -168,6 +169,76 @@ class SecurityR32SecTest extends TestCase {
 		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'other-app' ) );
 		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
 		$this->assertNull( self::gate( $req ), 'plain Application Password' );
+	}
+
+	/** Run the render_block filter on a parsed block with the given context. */
+	private static function nested( string $name, array $attrs = array(), array $context = array() ) {
+		$instance          = new \stdClass();
+		$instance->context = $context;
+		return \AI_Site_Connector_Permissions::hide_nested_user_blocks(
+			'<img alt="other-login">',
+			array(
+				'blockName' => $name,
+				'attrs'     => $attrs,
+			),
+			$instance
+		);
+	}
+
+	private function nested_mocks( int $current_post = 0 ): void {
+		WP_Mock::userFunction( 'get_the_ID', array( 'return' => $current_post ) );
+		WP_Mock::userFunction(
+			'get_comment',
+			array(
+				'return' => function ( $id ) {
+					$c          = new \WP_Comment();
+					$c->user_id = 1 === (int) $id ? self::OTHER : ( 2 === (int) $id ? self::USER : 0 );
+					return 3 === (int) $id ? null : $c;
+				},
+			)
+		);
+	}
+
+	public function test_nested_user_blocks_render_empty_for_ai_client(): void {
+		$this->nested_mocks( self::POST );
+		foreach ( array( 'ai_client', 'ai_app_password' ) as $sign_in ) {
+			$this->$sign_in();
+			$cases = array(
+				'avatar userId'                   => self::nested( 'core/avatar', array( 'userId' => self::OTHER ) ),
+				'avatar userId string'            => self::nested( 'core/avatar', array( 'userId' => (string) self::OTHER ) ),
+				'avatar userId negative'          => self::nested( 'core/avatar', array( 'userId' => -self::OTHER ) ),
+				'avatar userId not numeric'       => self::nested( 'core/avatar', array( 'userId' => array( self::USER ) ) ),
+				'avatar post context'             => self::nested( 'core/avatar', array(), array( 'postId' => self::POST ) ),
+				'avatar current post'             => self::nested( 'core/avatar' ),
+				'avatar comment by other user'    => self::nested( 'core/avatar', array(), array( 'commentId' => 1 ) ),
+				'comment context outranks userId' => self::nested( 'core/avatar', array( 'userId' => self::USER ), array( 'commentId' => 1 ) ),
+				'avatar unknown comment'          => self::nested( 'core/avatar', array(), array( 'commentId' => 3 ) ),
+				'upper-case name'                 => self::nested( 'Core/Avatar', array( 'userId' => self::OTHER ) ),
+				'post-author'                     => self::nested( 'core/post-author', array(), array( 'postId' => self::POST ) ),
+				'post-author-name'                => self::nested( 'core/post-author-name', array(), array( 'postId' => self::POST ) ),
+				'post-author-biography'           => self::nested( 'core/post-author-biography', array(), array( 'postId' => self::POST ) ),
+			);
+			foreach ( $cases as $label => $out ) {
+				$this->assertSame( '', $out, $sign_in . ': ' . $label );
+			}
+			unset( $_SERVER['HTTP_AUTHORIZATION'] );
+			\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		}
+	}
+
+	public function test_nested_own_and_other_blocks_and_non_ai_render_as_core(): void {
+		$this->nested_mocks();
+		$markup = '<img alt="other-login">';
+		$this->assertSame( $markup, self::nested( 'core/avatar', array( 'userId' => self::OTHER ) ), 'cookie session' );
+		$this->ai_client();
+		$this->assertSame( $markup, self::nested( 'core/avatar', array( 'userId' => self::USER ) ), 'own avatar' );
+		$this->assertSame( $markup, self::nested( 'core/avatar', array(), array( 'commentId' => 2 ) ), 'own comment' );
+		$this->assertSame( $markup, self::nested( 'core/avatar', array(), array( 'commentId' => 5 ) ), 'guest comment' );
+		$this->assertSame( $markup, self::nested( 'core/post-author' ), 'no post' );
+		$this->assertSame( $markup, self::nested( 'core/paragraph', array( 'userId' => self::OTHER ), array( 'postId' => self::POST ) ), 'other block' );
+		$this->assertSame( 'x', \AI_Site_Connector_Permissions::hide_nested_user_blocks( 'x', 'not a block' ), 'no parsed block' );
+		$this->list_users = true;
+		$this->assertSame( $markup, self::nested( 'core/avatar', array( 'userId' => self::OTHER ) ), 'list_users caller' );
 	}
 
 	private static function avatar( $id_or_email, array $args = array() ) {

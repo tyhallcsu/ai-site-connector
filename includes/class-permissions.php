@@ -122,6 +122,10 @@ class AI_Site_Connector_Permissions {
 		// default for every avatar but their own (R32SEC-01).
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'refuse_block_renderer_user_pii' ), 10, 3 );
 		add_filter( 'pre_get_avatar_data', array( __CLASS__, 'hash_free_avatar_data' ), PHP_INT_MAX, 2 );
+		// The same blocks nested in any other one (core/post-content of the
+		// client's own draft, a pattern, a template part) or in a post's
+		// rendered content render empty for that client (R32SEC-01 review).
+		add_filter( 'render_block', array( __CLASS__, 'hide_nested_user_blocks' ), PHP_INT_MAX, 3 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -1219,9 +1223,10 @@ class AI_Site_Connector_Permissions {
 	 * Blocks core's block renderer (GET or POST
 	 * /wp/v2/block-renderer/<name>) draws a user's avatar and name for:
 	 * core/avatar (attributes.userId, else the post_id's author) and
-	 * core/post-author (the post_id's author) (R32SEC-01).
+	 * core/post-author, core/post-author-name and core/post-author-biography
+	 * (the post_id's author) (R32SEC-01).
 	 */
-	const USER_BLOCKS = array( 'core/avatar', 'core/post-author' );
+	const USER_BLOCKS = array( 'core/avatar', 'core/post-author', 'core/post-author-name', 'core/post-author-biography' );
 
 	/**
 	 * rest_pre_dispatch filter (R32SEC-01): core's block renderer needs only
@@ -1290,6 +1295,74 @@ class AI_Site_Connector_Permissions {
 			}
 		}
 		$post_id = isset( $params['post_id'] ) && is_scalar( $params['post_id'] ) ? absint( $params['post_id'] ) : 0;
+		return $post_id > 0 ? (int) get_post_field( 'post_author', $post_id ) : 0;
+	}
+
+	/**
+	 * render_block filter (R32SEC-01 review): rest_pre_dispatch only sees
+	 * the block a block-renderer request names, but core renders every
+	 * block nested in it too (core/post-content of the client's own draft
+	 * holding <!-- wp:avatar {"userId":N} /-->, a synced pattern, a
+	 * template part), and a post's content.rendered renders its blocks the
+	 * same way. So wherever a USER_BLOCKS block renders for an AI client
+	 * (is_ai_request()) without list_users, its markup is dropped unless
+	 * the user it draws is the client's own.
+	 *
+	 * @param mixed $content  Rendered block markup.
+	 * @param mixed $block    Parsed block.
+	 * @param mixed $instance WP_Block being rendered.
+	 * @return mixed The markup, or '' for another user's block.
+	 */
+	public static function hide_nested_user_blocks( $content, $block = null, $instance = null ) {
+		if ( ! is_array( $block ) || ! isset( $block['blockName'] ) || ! is_string( $block['blockName'] ) ) {
+			return $content;
+		}
+		$name = strtolower( $block['blockName'] );
+		if ( ! in_array( $name, self::USER_BLOCKS, true ) || ! self::is_ai_request() || current_user_can( 'list_users' ) ) {
+			return $content;
+		}
+		$target = self::rendered_block_target_user( $name, $block, $instance );
+		if ( 0 === $target || ( $target > 0 && get_current_user_id() === $target ) ) {
+			return $content;
+		}
+		return '';
+	}
+
+	/**
+	 * The user a rendered USER_BLOCKS block draws, as core resolves it:
+	 * the commentId context's comment author, else core/avatar's
+	 * attrs.userId, else (and for the post-author blocks) the postId context's
+	 * (or current post's) author. 0 when it draws no user; -1 when that
+	 * cannot be told, so the caller fails closed.
+	 *
+	 * @param string $name     Lower-cased block name.
+	 * @param array  $block    Parsed block.
+	 * @param mixed  $instance WP_Block being rendered.
+	 * @return int
+	 */
+	private static function rendered_block_target_user( $name, array $block, $instance ) {
+		$attrs   = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+		$context = is_object( $instance ) && isset( $instance->context ) && is_array( $instance->context ) ? $instance->context : array();
+		if ( 'core/avatar' === $name ) {
+			// Core's own order: a comment context wins over attrs.userId.
+			if ( isset( $context['commentId'] ) ) {
+				$comment = is_scalar( $context['commentId'] ) ? get_comment( absint( $context['commentId'] ) ) : null;
+				return $comment instanceof WP_Comment ? (int) $comment->user_id : -1;
+			}
+			if ( isset( $attrs['userId'] ) ) {
+				if ( ! is_scalar( $attrs['userId'] ) || ! is_numeric( $attrs['userId'] ) ) {
+					return -1;
+				}
+				$user_id = abs( (int) $attrs['userId'] );
+				if ( $user_id > 0 ) {
+					return $user_id;
+				}
+			}
+		}
+		$post_id = isset( $context['postId'] ) && is_scalar( $context['postId'] ) ? absint( $context['postId'] ) : 0;
+		if ( 0 === $post_id ) {
+			$post_id = (int) get_the_ID();
+		}
 		return $post_id > 0 ? (int) get_post_field( 'post_author', $post_id ) : 0;
 	}
 

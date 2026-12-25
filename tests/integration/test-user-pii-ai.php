@@ -437,6 +437,39 @@ asc_it(
 			asc_assert_same( 403, $res->get_status(), 'operator name override: ' . wp_json_encode( $res->get_data() ) );
 			asc_assert_same( '', $leaks( $res ), 'operator name override leaks nothing' );
 
+			// 1c. The same blocks nested in core/post-content of the operator's
+			// own draft render empty (R32SEC-01 review), and so does that
+			// draft's content.rendered on the posts route.
+			$draft = wp_insert_post(
+				array(
+					'post_title'   => 'ASC IT R32SEC nested',
+					'post_status'  => 'draft',
+					'post_author'  => $operator,
+					'post_content' => '<!-- wp:avatar {"userId":' . $target . '} /--><!-- wp:group --><div class="wp-block-group"><!-- wp:avatar {"userId":' . $target . '} /--></div><!-- /wp:group -->',
+				)
+			);
+			asc_assert( is_int( $draft ) && $draft > 0, 'could not create nested draft' );
+			try {
+				$res = asc_it_users_get(
+					$operator,
+					$minted[ $operator ],
+					'/wp/v2/block-renderer/core/post-content',
+					array(
+						'context' => 'edit',
+						'post_id' => $draft,
+					)
+				);
+				asc_assert_same( 200, $res->get_status(), 'operator post-content: ' . wp_json_encode( $res->get_data() ) );
+				asc_assert_same( '', $leaks( $res ), 'operator post-content leaks nothing: ' . wp_json_encode( $res->get_data() ) );
+				$res = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/posts/' . $draft, array( 'context' => 'edit' ) );
+				asc_assert_same( 200, $res->get_status(), 'operator own draft: ' . wp_json_encode( $res->get_data() ) );
+				asc_assert_same( '', $leaks( $res ), 'operator own draft content.rendered leaks nothing' );
+				$res = asc_it_users_get( $admin, null, '/wp/v2/block-renderer/core/post-content', array( 'context' => 'edit', 'post_id' => $draft ) );
+				asc_assert_same( 'hash', $leaks( $res ), 'cookie session renders the nested avatar as core does' );
+			} finally {
+				wp_delete_post( $draft, true );
+			}
+
 			// 1b. Its own avatar still renders, hash-free for nobody else's.
 			$own = asc_it_users_get( $operator, $minted[ $operator ], '/wp/v2/block-renderer/core/avatar', array( 'context' => 'edit', 'attributes' => array( 'userId' => $operator ) ) );
 			asc_assert_same( 200, $own->get_status(), 'operator own avatar: ' . wp_json_encode( $own->get_data() ) );

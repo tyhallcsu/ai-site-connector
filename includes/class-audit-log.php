@@ -724,7 +724,10 @@ class AI_Site_Connector_Audit_Log {
 					// and target are the caller or nobody), so it cannot probe
 					// another user's login through the row text.
 					$owner     = max( 0, (int) $filters['search_owner'] );
-					$where[]   = '((actor_user_id IN (0, %d) AND target_user_id IN (0, %d) AND (message LIKE %s OR summary LIKE %s)) OR tool LIKE %s OR action LIKE %s OR request_id = %s)';
+					// live_signin_check rows written before they carried
+					// target_user_id name the checked user only in message,
+					// so their text is never searched for an AI client.
+					$where[]   = "((actor_user_id IN (0, %d) AND target_user_id IN (0, %d) AND action <> 'live_signin_check' AND (message LIKE %s OR summary LIKE %s)) OR tool LIKE %s OR action LIKE %s OR request_id = %s)";
 					$prepare[] = $owner;
 					$prepare[] = $owner;
 				} else {
@@ -1225,6 +1228,9 @@ class AI_Site_Connector_Audit_Log {
 				$message = self::mask_user( $message, $uid );
 				$summary = self::mask_user( $summary, $uid );
 			}
+			if ( 'live_signin_check' === (string) $row->action ) {
+				$message = self::mask_signin_login( $message, (int) $self );
+			}
 		}
 		$meta = null;
 		if ( isset( $row->meta ) && is_string( $row->meta ) && '' !== $row->meta ) {
@@ -1247,6 +1253,28 @@ class AI_Site_Connector_Audit_Log {
 			'request_id'     => isset( $row->request_id ) ? (string) $row->request_id : '',
 			'meta'           => $meta,
 		);
+	}
+
+	/**
+	 * Mask the login in a "Live sign-in check for <login>: ..." message
+	 * unless it is the caller's own (R31SEC-01). Rows written before
+	 * live_signin_check carried target_user_id name the checked user only
+	 * in the message, so the login is masked from the text itself.
+	 *
+	 * @param string $text Row message.
+	 * @param int    $self The AI client's own user id.
+	 * @return string
+	 */
+	private static function mask_signin_login( $text, $self ) {
+		if ( ! preg_match( '/^(Live sign-in check for )(.*?)(: [^:]*)$/s', $text, $m ) ) {
+			return $text;
+		}
+		$me  = $self > 0 ? get_userdata( $self ) : false;
+		$own = $me && isset( $me->user_login ) ? (string) $me->user_login : '';
+		if ( '' !== $own && 0 === strcasecmp( $own, $m[2] ) ) {
+			return $text;
+		}
+		return $m[1] . '[user]' . $m[3];
 	}
 
 	/**

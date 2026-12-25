@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 25 done (7 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-24 18:52 MST",
-  "state": "Round 25 done: audit of main 6b71a01 by 4 read-only lanes (asc25-audit-sec/api/ux/qa) found 7 findings (0 P1, 4 P2, 3 P3), all fixed. Merged one at a time, main CI green: #438 asc25-ux1 78b4569 (R25UX-01), #439 asc25-qa1 937fd0f (R25QA-01, R25SEC-02), #440 asc25-qa2 59f4ca8 (R25QA-02), #441 asc25-api1 69dd715 (R25API-01), #442 asc25-sec2 2d92cd7 (R25SEC-03), #443 asc25-sec1 a56edbd (R25SEC-01). Main CI flaked once after #439 (WP 5.6 wp_resolve_url DB fingerprint, concurrent wp-cron); the rerun passed. No release cut (v0.36.0 is still the latest). No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 26 done (4 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-24 20:16 MST",
+  "state": "Round 26 done: audit of main ba90585 by 4 read-only lanes (asc26-audit-sec/api/ux/qa) found 4 findings (0 P1, 1 P2, 3 P3), all fixed. Merged one at a time, main CI green: #446 asc26-ux1 10bea75 (R26UX-01), #448 asc26-api1 c2fe708 (R26API-01), #447 asc26-ux2 adde239 (R26UX-02, R26UX-03). No release cut (v0.37.0 is still the latest). No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1262,6 +1262,27 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #440 merged (59f4ca8)"
+    },
+    {
+      "id": "asc26-ux1",
+      "what": "Round 26: R26UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #446 merged (10bea75)"
+    },
+    {
+      "id": "asc26-api1",
+      "what": "Round 26: R26API-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #448 merged (c2fe708)"
+    },
+    {
+      "id": "asc26-ux2",
+      "what": "Round 26: R26UX-02, R26UX-03. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #447 merged (adde239)"
     }
   ],
   "questions": [
@@ -10038,7 +10059,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 25,
+  "round": 26,
   "roadmap": [
     {
       "id": "A1",
@@ -14336,7 +14357,64 @@
       "star_round": 25,
       "pr": 440,
       "sha": "59f4ca8"
+    },
+    {
+      "id": "R26-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main ba90585: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 26
+    },
+    {
+      "id": "R26API-01",
+      "area": "MCP / API",
+      "lane": "asc26-api1",
+      "title": "wp_get_post/wp_list_posts fields silently drop dotted names and return the full object",
+      "status": "merged",
+      "star": true,
+      "round": 26,
+      "star_round": 26,
+      "pr": 448,
+      "sha": "c2fe708"
+    },
+    {
+      "id": "R26UX-01",
+      "area": "Admin UI",
+      "lane": "asc26-ux1",
+      "title": "Multisite wizard creates an Editor/Admin AI user the site admin can then never mint a password for",
+      "status": "merged",
+      "star": true,
+      "round": 26,
+      "star_round": 26,
+      "pr": 446,
+      "sha": "10bea75"
+    },
+    {
+      "id": "R26UX-02",
+      "area": "Admin UI",
+      "lane": "asc26-ux2",
+      "title": "Live sign-in and Generate pickers offer unmanageable users; live check then says 'Choose a user'",
+      "status": "merged",
+      "star": true,
+      "round": 26,
+      "star_round": 26,
+      "pr": 447,
+      "sha": "adde239"
+    },
+    {
+      "id": "R26UX-03",
+      "area": "Admin UI",
+      "lane": "asc26-ux2",
+      "title": "Withdrawn-release row says 'roll back to a backup below' when no rollback list is shown",
+      "status": "merged",
+      "star": true,
+      "round": 26,
+      "star_round": 26,
+      "pr": 447,
+      "sha": "adde239"
     }
   ],
-  "version": "0.36.0"
+  "version": "0.37.0"
 }

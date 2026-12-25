@@ -8,6 +8,9 @@
  *   that button is shown.
  * - R24UX-06: the plugin removal help shows wp user delete in a <code>
  *   element, not between Markdown backticks.
+ * - R26UX-02: the Generate and live sign-in pickers list only users the
+ *   admin may manage, and the live check names that refusal.
+ * - R26UX-03: the withdrawn-release advice names only controls shown.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -24,6 +27,9 @@ class Asc24_Redirect extends \Exception {
 }
 
 class AdminAsc24AdminTest extends TestCase {
+
+	/** @var string[] Messages flashed by the last live_check(). */
+	private $flashes = array();
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
@@ -57,7 +63,7 @@ class AdminAsc24AdminTest extends TestCase {
 	 * @param bool   $known  Whether the user can be picked.
 	 * @param string $status Result of the round trip.
 	 */
-	private function live_check( array $post, bool $known = true, string $status = 'fail' ): array {
+	private function live_check( array $post, bool $known = true, string $status = 'fail', bool $manageable = true ): array {
 		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
 		WP_Mock::userFunction( 'check_admin_referer', array( 'return' => 1 ) );
 		WP_Mock::userFunction( 'wp_unslash', array( 'return_arg' => 0 ) );
@@ -76,8 +82,8 @@ class AdminAsc24AdminTest extends TestCase {
 		);
 		\Patchwork\redefine(
 			'AI_Site_Connector_Application_Passwords::authorize_target',
-			static function () {
-				return true;
+			static function () use ( $manageable ) {
+				return $manageable ? true : new \WP_Error( 'rest_forbidden_target_user', 'TEST denied.' );
 			}
 		);
 		\Patchwork\redefine(
@@ -90,7 +96,14 @@ class AdminAsc24AdminTest extends TestCase {
 				);
 			}
 		);
-		\Patchwork\redefine( 'AI_Site_Connector_Admin_Page::flash_public', static function () {} );
+		$this->flashes = array();
+		$flashes       = &$this->flashes;
+		\Patchwork\redefine(
+			'AI_Site_Connector_Admin_Page::flash_public',
+			static function ( $message ) use ( &$flashes ) {
+				$flashes[] = $message;
+			}
+		);
 		\Patchwork\redefine(
 			'AI_Site_Connector_Admin_Page::redirect_back_public',
 			static function ( $tab = 'overview', array $extra = array() ) {
@@ -188,6 +201,14 @@ class AdminAsc24AdminTest extends TestCase {
 
 	/** Render the Updates card status with nothing cached and a check queued. */
 	private static function queued_status( bool $can_update ): string {
+		$html = self::render_updates( $can_update );
+		self::assertSame( 1, preg_match( '#<th>Status</th>\s*<td>(.*?)</td>#s', $html, $s ) );
+		self::assertSame( $can_update, false !== strpos( $html, '>Check for updates now</button>' ) );
+		return trim( $s[1] );
+	}
+
+	/** Render the Updates card with nothing cached and a check queued. */
+	private static function render_updates( bool $can_update ): string {
 		WP_Mock::userFunction( 'esc_html__', array( 'return_arg' => 0 ) );
 		WP_Mock::userFunction( 'esc_attr', array( 'return_arg' => 0 ) );
 		WP_Mock::userFunction( 'esc_url', array( 'return_arg' => 0 ) );
@@ -217,10 +238,7 @@ class AdminAsc24AdminTest extends TestCase {
 		}
 		ob_start();
 		$m->invoke( null );
-		$html = (string) ob_get_clean();
-		self::assertSame( 1, preg_match( '#<th>Status</th>\s*<td>(.*?)</td>#s', $html, $s ) );
-		self::assertSame( $can_update, false !== strpos( $html, '>Check for updates now</button>' ) );
-		return trim( $s[1] );
+		return (string) ob_get_clean();
 	}
 
 	public function test_queued_status_names_the_button_only_when_it_is_shown(): void {
@@ -244,5 +262,95 @@ class AdminAsc24AdminTest extends TestCase {
 		$this->assertStringNotContainsString( '`wp user delete`', $src );
 		$this->assertStringContainsString( "via the Users screen or %s if you want them gone.', 'ai-site-connector' ),\n\t\t\t\t\t\t'<code>wp user delete</code>'", $src );
 		$this->assertStringContainsString( "/* translators: %s: the WP-CLI command, in a code element. */\n\t\t\t\t\t\tesc_html__( 'Even when ticked,", $src );
+	}
+
+	/* ---------------------------------------------------------------- R26UX-02 */
+
+	public function test_live_check_names_an_unmanageable_user_and_keeps_the_search(): void {
+		$this->assertSame(
+			array( 'ai_user_search' => 'found' ),
+			$this->live_check(
+				array(
+					'ai_user_id'     => '42',
+					'ai_user_search' => 'found',
+				),
+				true,
+				'pass',
+				false
+			)
+		);
+		$this->assertCount( 1, $this->flashes );
+		$this->assertStringContainsString( 'You may not run the live sign-in check as found-editor', $this->flashes[0] );
+		$this->assertStringNotContainsString( 'Choose a user for the live sign-in check.', $this->flashes[0] );
+	}
+
+	public function test_live_check_without_a_user_still_asks_to_choose_one(): void {
+		$this->live_check( array( 'ai_user_id' => '0' ), false );
+		$this->assertSame( array( 'Choose a user for the live sign-in check.' ), $this->flashes );
+	}
+
+	public function test_manageable_users_drops_users_the_admin_may_not_manage(): void {
+		\Patchwork\redefine(
+			'AI_Site_Connector_Application_Passwords::may_manage_target',
+			static function ( $id ) {
+				return 0 === $id % 2;
+			}
+		);
+		$users = array();
+		foreach ( array( 1, 2, 3, 4 ) as $id ) {
+			$users[] = (object) array( 'ID' => $id );
+		}
+		$ids = array_map(
+			static function ( $u ) {
+				return $u->ID;
+			},
+			\AI_Site_Connector_Admin_App_Passwords::manageable_users( $users )
+		);
+		$this->assertSame( array( 2, 4 ), $ids );
+	}
+
+	public function test_generate_and_live_pickers_list_only_manageable_users(): void {
+		$cred = self::source( 'includes/admin/class-admin-app-passwords.php' );
+		$this->assertStringContainsString( '$users = self::manageable_users( AI_Site_Connector_User_Manager::list_candidate_users(', $cred );
+		$conn = self::source( 'includes/admin/class-admin-connection.php' );
+		$this->assertStringContainsString( '$live_users = AI_Site_Connector_Admin_App_Passwords::manageable_users( AI_Site_Connector_User_Manager::list_candidate_users(', $conn );
+	}
+
+	/* ---------------------------------------------------------------- R26UX-03 */
+
+	public function test_withdrawn_advice_names_only_the_controls_shown(): void {
+		$advice = array( \AI_Site_Connector_Admin_Overview::class, 'withdrawn_advice' );
+		$this->assertSame( 'Use Update now below, or roll back to a backup below.', $advice( false, true, true, true ) );
+		$this->assertSame( 'Use Update now below to install the newer release.', $advice( false, true, true, false ) );
+		$this->assertSame( 'Roll back to a backup below.', $advice( false, true, false, true ) );
+		foreach ( array( $advice( false, true, false, false ), $advice( true, true, true, true ), $advice( false, false, true, true ) ) as $text ) {
+			$this->assertStringNotContainsString( 'below.', $text );
+			$this->assertStringNotContainsString( 'Update now', $text );
+		}
+		$this->assertStringContainsString( 'docs/RECOVERY.md', $advice( false, true, false, false ) );
+		$this->assertStringContainsString( 'AI_SITE_CONNECTOR_UPDATE_DISABLE', $advice( true, true, true, true ) );
+		$this->assertStringContainsString( 'update_plugins', $advice( false, false, true, true ) );
+	}
+
+	public function test_withdrawn_row_without_backups_or_update_does_not_point_below(): void {
+		\Patchwork\redefine(
+			'AI_Site_Connector_Updater::installed_withdrawn',
+			static function () {
+				return 'TEST reason';
+			}
+		);
+		\Patchwork\redefine(
+			'AI_Site_Connector_Updater::update_available',
+			static function () {
+				return false;
+			}
+		);
+		WP_Mock::userFunction( 'esc_html', array( 'return_arg' => 0 ) );
+		$html = self::render_updates( true );
+		$this->assertSame( 1, preg_match( '#<th>Installed release</th>\s*<td>(.*?)</td>#s', $html, $row ) );
+		$this->assertStringContainsString( 'TEST reason', $row[1] );
+		$this->assertStringNotContainsString( 'backup below', $row[1] );
+		$this->assertStringContainsString( 'No newer release or backup is available yet.', $row[1] );
+		$this->assertStringNotContainsString( 'asc-rollback', $html );
 	}
 }

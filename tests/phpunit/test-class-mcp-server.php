@@ -463,7 +463,7 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::list_fields( array() ) );
 		$this->assertSame( array( 'id', 'title', 'status', 'link', 'modified' ), \AI_Site_Connector_MCP_Server::list_fields( array( 'compact' => true ) ) );
 		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::list_fields( array( 'compact' => false ) ) );
-		$this->assertSame( array( 'id', 'slug' ), \AI_Site_Connector_MCP_Server::list_fields( array( 'compact' => true, 'fields' => array( 'ID', 'slug', 'id', 'bad field!' ) ) ) );
+		$this->assertSame( array( 'id', 'slug' ), \AI_Site_Connector_MCP_Server::list_fields( array( 'compact' => true, 'fields' => array( 'ID', 'slug', 'id' ) ) ) );
 
 		$full  = array(
 			'id'       => 5,
@@ -491,6 +491,60 @@ class MCPServerTest extends TestCase {
 
 		$raw = \AI_Site_Connector_MCP_Server::project_items( array( $full ), array( 'title', 'missing' ), false );
 		$this->assertSame( array( array( 'title' => $full['title'] ) ), $raw, 'fields keep REST shapes unless compact' );
+	}
+
+	public function test_fields_accept_dotted_names_and_reject_invalid_ones(): void {
+		// R26API-01: dotted names were silently dropped, leaving _fields empty
+		// so the agent got the whole object back.
+		$this->assertSame(
+			array( 'content.raw', 'title.rendered', 'meta.My_Key', 'id' ),
+			\AI_Site_Connector_MCP_Server::list_fields( array( 'fields' => array( 'content.raw', ' Title.rendered ', 'meta.My_Key', 'id', 'content.raw' ) ) )
+		);
+		foreach ( array( 'bad field!', 'content.', '.raw', 'a.b.c.d.e', 'content..raw', str_repeat( 'x', 65 ), '' ) as $bad ) {
+			try {
+				\AI_Site_Connector_MCP_Server::list_fields( array( 'fields' => array( 'id', $bad ) ) );
+				$this->fail( 'accepted invalid field ' . $bad );
+			} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+				$this->assertSame( 'asc_invalid_arguments', $e->payload['code'], $bad );
+				$this->assertSame( 400, $e->payload['status'] );
+			}
+		}
+	}
+
+	public function test_project_items_keeps_dotted_sub_fields_nested(): void {
+		$this->mock_formatting();
+		$full = array(
+			'id'      => 7,
+			'title'   => array( 'raw' => 'T', 'rendered' => '<b>T</b>' ),
+			'content' => array( 'raw' => '<!-- wp:p -->x', 'rendered' => str_repeat( '<p>x</p>', 100 ), 'protected' => false ),
+			'meta'    => array( 'a' => 1, 'b' => 2 ),
+		);
+		$rows = \AI_Site_Connector_MCP_Server::project_items( array( $full ), array( 'id', 'content.raw', 'meta.b', 'title.missing', 'nope.x' ), false );
+		$this->assertSame( array( array( 'id' => 7, 'content' => array( 'raw' => '<!-- wp:p -->x' ), 'meta' => array( 'b' => 2 ) ) ), $rows );
+
+		$whole = \AI_Site_Connector_MCP_Server::project_items( array( $full ), array( 'content', 'content.raw' ), false );
+		$this->assertSame( array( array( 'content' => $full['content'] ) ), $whole, 'a whole parent wins over its sub-field' );
+
+		$flat = \AI_Site_Connector_MCP_Server::project_items( array( $full ), array( 'title.rendered', 'title' ), true );
+		$this->assertSame( array( array( 'title' => 'T' ) ), $flat, 'compact flattens the whole field' );
+
+		$this->assertSame( '<!-- wp:p -->x', \AI_Site_Connector_MCP_Server::compact_item( $rows[0] )['content'], 'compact collapses a {raw} projection' );
+
+		$only = \AI_Site_Connector_MCP_Server::project_items( array( $full ), array( 'title.rendered' ), true );
+		$this->assertSame( array( array( 'title' => 'T' ) ), $only, 'compact flattens a dotted rendered field too' );
+
+		$custom = \AI_Site_Connector_MCP_Server::project_items( array( array( 'custom' => (object) array( 'label' => 'visible', 'secret' => 'no' ) ) ), array( 'custom.label' ), false );
+		$this->assertSame( array( array( 'custom' => array( 'label' => 'visible' ) ) ), $custom, 'object-valued fields project too' );
+	}
+
+	public function test_rest_fields_param_sends_parents_unless_the_controller_reads_dotted_names(): void {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'rest_fields_param' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		WP_Mock::userFunction( 'get_post_type_object' )->with( 'attachment' )->andReturn( null );
+		$this->assertSame( 'id,caption,media_details', $m->invoke( null, array( 'id', 'caption.raw', 'media_details.width', 'caption' ), 'media' ), 'exact-match controllers get the parent field' );
+		$this->assertSame( 'id,content', $m->invoke( null, array( 'id', 'content.raw' ), '' ), 'no post type: parents' );
 	}
 
 	// --- FEAT-09 / FEAT-13: new read tools --------------------------------

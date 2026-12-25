@@ -1257,7 +1257,7 @@ class AI_Site_Connector_MCP_Server {
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
 				'maxItems'    => 30,
-				'description' => 'Top-level REST fields to keep per item, e.g. ["id","slug","date"]. Overrides the compact field set.',
+				'description' => 'REST fields to keep per item, e.g. ["id","slug","date"]; dotted names keep one sub-field, e.g. "title.rendered". Invalid names are rejected. Overrides the compact field set.',
 			),
 			// FEAT-08: server-side filters instead of paging through everything.
 			'author'   => array( 'type' => 'integer', 'minimum' => 1 ),
@@ -1308,7 +1308,7 @@ class AI_Site_Connector_MCP_Server {
 			array(
 				'name'         => 'wp_get_post',
 				'title'        => 'Get post',
-				'description'  => 'Fetch a single post by ID. Required: id. Optional: post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected), fields (top-level REST fields to return, e.g. ["id","content","meta"]; core skips preparing the rest), compact (true: title/content/excerpt/guid become one string each, the raw value when you can edit the post, else the rendered one, instead of a {raw, rendered} object; far fewer tokens on long pages). Uses the edit context when you can edit the post, so title/content/excerpt include raw (block markup and shortcodes intact) next to rendered; edit the raw value with wp_update_content.',
+				'description'  => 'Fetch a single post by ID. Required: id. Optional: post_type (default post; any REST-enabled type, e.g. page or attachment; unknown types are rejected), fields (REST fields to return, e.g. ["id","content","meta"], or dotted sub-fields such as "content.raw"; core skips preparing the rest), compact (true: title/content/excerpt/guid become one string each, the raw value when you can edit the post, else the rendered one, instead of a {raw, rendered} object; far fewer tokens on long pages). Uses the edit context when you can edit the post, so title/content/excerpt include raw (block markup and shortcodes intact) next to rendered; edit the raw value with wp_update_content.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -1318,7 +1318,7 @@ class AI_Site_Connector_MCP_Server {
 							'type'        => 'array',
 							'items'       => array( 'type' => 'string' ),
 							'maxItems'    => 30,
-							'description' => 'Top-level REST fields to keep, e.g. ["id","modified_gmt","content"].',
+							'description' => 'REST fields to keep, e.g. ["id","modified_gmt","content"]; dotted names keep one sub-field, e.g. "content.raw".',
 						),
 						'compact'   => array(
 							'type'        => 'boolean',
@@ -2273,7 +2273,8 @@ class AI_Site_Connector_MCP_Server {
 				return self::get_post(
 					self::post_type_route( $pt ) . '/' . $id,
 					self::list_fields( array( 'fields' => isset( $args['fields'] ) ? $args['fields'] : null ) ),
-					! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true )
+					! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true ),
+					$pt
 				);
 			case 'wp_create_post':
 				self::require_write_content();
@@ -2818,7 +2819,7 @@ class AI_Site_Connector_MCP_Server {
 		$fields = self::list_fields( $args );
 		if ( $fields ) {
 			// Core then skips preparing (and rendering) every other field.
-			$query['_fields'] = implode( ',', $fields );
+			$query['_fields'] = self::rest_fields_param( $fields, $pt );
 		}
 		$req = new WP_REST_Request( 'GET', $route );
 		$req->set_query_params( $query );
@@ -2827,6 +2828,12 @@ class AI_Site_Connector_MCP_Server {
 		$items = is_array( $items ) ? array_values( $items ) : array();
 		if ( $fields ) {
 			$items = self::project_items( $items, $fields, ! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true ) );
+			foreach ( $items as $i => $item ) {
+				if ( array() === $item ) {
+					// Each item stays a JSON object, not [].
+					$items[ $i ] = new stdClass();
+				}
+			}
 		}
 
 		$headers    = $resp instanceof WP_HTTP_Response ? $resp->get_headers() : array();
@@ -2989,20 +2996,66 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * The _fields query value for $fields. WP_REST_Posts_Controller reads
+	 * dotted names (content.raw) and prepares only that part; other
+	 * controllers, attachments among them, match top-level names exactly
+	 * and would drop the field, so they get the parent (caption for
+	 * caption.raw) and project_items() keeps just the sub-field.
+	 *
+	 * @param string[] $fields Fields from list_fields().
+	 * @param string   $pt     Post type (media and attachment are the same).
+	 * @return string
+	 */
+	private static function rest_fields_param( array $fields, $pt ) {
+		$pt         = 'media' === $pt ? 'attachment' : (string) $pt;
+		$obj        = '' !== $pt && function_exists( 'get_post_type_object' ) ? get_post_type_object( $pt ) : null;
+		$controller = $obj instanceof WP_Post_Type ? $obj->get_rest_controller() : null;
+		$nested     = $controller instanceof WP_REST_Posts_Controller && ! $controller instanceof WP_REST_Attachments_Controller;
+		if ( ! $nested ) {
+			$fields = array_values(
+				array_unique(
+					array_map(
+						static function ( $field ) {
+							return strtok( $field, '.' );
+						},
+						$fields
+					)
+				)
+			);
+		}
+		return implode( ',', $fields );
+	}
+
+	/**
 	 * Fields to keep per list item: fields=[...] wins, compact=true means
 	 * COMPACT_FIELDS, otherwise all (empty array).
 	 *
+	 * A field is a top-level REST field (lowercased, [a-z0-9_]) optionally
+	 * followed by dotted sub-keys, e.g. content.raw or meta.my_key, the
+	 * nested _fields syntax core supports since WP 5.3. Any other name is
+	 * rejected rather than silently dropped, which used to leave _fields
+	 * empty and return the whole object (R26API-01).
+	 *
 	 * @param array $args Tool arguments.
 	 * @return string[]
+	 * @throws AI_Site_Connector_MCP_Tool_Error When a field name is not valid.
 	 */
 	public static function list_fields( array $args ) {
 		if ( ! empty( $args['fields'] ) && is_array( $args['fields'] ) ) {
 			$fields = array();
+			$bad    = array();
 			foreach ( $args['fields'] as $field ) {
-				$field = strtolower( trim( (string) $field ) );
-				if ( 1 === preg_match( '/^[a-z0-9_]{1,64}$/', $field ) ) {
-					$fields[] = $field;
+				$name = self::field_name( $field );
+				if ( '' === $name ) {
+					$bad[] = is_scalar( $field ) ? substr( (string) $field, 0, 80 ) : gettype( $field );
+					continue;
 				}
+				$fields[] = $name;
+			}
+			if ( $bad ) {
+				// JSON-encoded into the MCP result, never echoed as HTML.
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				throw self::invalid_arguments( array( 'fields: invalid field name(s) ' . wp_json_encode( $bad ) . '; use top-level REST field names such as id or content, or dotted sub-fields such as content.raw' ) );
 			}
 			return array_values( array_unique( $fields ) );
 		}
@@ -3013,9 +3066,38 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
-	 * Keep only $fields of each item, in that order. With $flatten,
-	 * {rendered: ...} values (title, excerpt, guid) become plain strings
-	 * with tags stripped and entities decoded.
+	 * Normalised field name, or '' when it is not a valid one. The top-level
+	 * part is lowercased (REST field names are); sub-keys keep their case
+	 * because meta keys are case-sensitive. At most four parts.
+	 *
+	 * @param mixed $field Requested field.
+	 * @return string
+	 */
+	private static function field_name( $field ) {
+		if ( ! is_string( $field ) && ! is_int( $field ) ) {
+			return '';
+		}
+		$parts = explode( '.', trim( (string) $field ) );
+		if ( count( $parts ) > 4 ) {
+			return '';
+		}
+		$parts[0] = strtolower( $parts[0] );
+		if ( 1 !== preg_match( '/^[a-z0-9_]{1,64}$/', $parts[0] ) ) {
+			return '';
+		}
+		foreach ( array_slice( $parts, 1 ) as $part ) {
+			if ( 1 !== preg_match( '/^[A-Za-z0-9_-]{1,64}$/', $part ) ) {
+				return '';
+			}
+		}
+		return implode( '.', $parts );
+	}
+
+	/**
+	 * Keep only $fields of each item, in that order. A dotted field
+	 * (content.raw) keeps just that sub-key, nested as core's _fields does.
+	 * With $flatten, {rendered: ...} values (title, excerpt, guid) become
+	 * plain strings with tags stripped and entities decoded.
 	 *
 	 * @param array    $items   REST items.
 	 * @param string[] $fields  Fields to keep.
@@ -3030,18 +3112,59 @@ class AI_Site_Connector_MCP_Server {
 			}
 			$row = array();
 			foreach ( $fields as $field ) {
-				if ( ! array_key_exists( $field, $item ) ) {
+				$path  = explode( '.', $field );
+				$value = $item;
+				foreach ( $path as $key ) {
+					if ( is_object( $value ) ) {
+						// register_rest_field() callbacks may return objects.
+						$value = get_object_vars( $value );
+					}
+					if ( ! is_array( $value ) || ! array_key_exists( $key, $value ) ) {
+						continue 2;
+					}
+					$value = $value[ $key ];
+				}
+				if ( 1 === count( $path ) ) {
+					$row[ $field ] = $value;
 					continue;
 				}
-				$value = $item[ $field ];
-				if ( $flatten && is_array( $value ) && array_key_exists( 'rendered', $value ) ) {
-					$value = html_entity_decode( wp_strip_all_tags( (string) $value['rendered'] ), ENT_QUOTES, 'UTF-8' );
+				$row = self::set_path( $row, $path, $value );
+			}
+			if ( $flatten ) {
+				// After assembly, so title.rendered flattens like title.
+				foreach ( $row as $key => $value ) {
+					if ( is_array( $value ) && array_key_exists( 'rendered', $value ) ) {
+						$row[ $key ] = html_entity_decode( wp_strip_all_tags( (string) $value['rendered'] ), ENT_QUOTES, 'UTF-8' );
+					}
 				}
-				$row[ $field ] = $value;
 			}
 			$out[] = $row;
 		}
 		return $out;
+	}
+
+	/**
+	 * Set $row[a][b]... = $value. A parent already copied whole (fields
+	 * ["content", "content.raw"]) is left as it is.
+	 *
+	 * @param array    $row   Row being built.
+	 * @param string[] $path  Keys, outermost first.
+	 * @param mixed    $value Value.
+	 * @return array
+	 */
+	private static function set_path( array $row, array $path, $value ) {
+		$key = array_shift( $path );
+		if ( ! $path ) {
+			$row[ $key ] = $value;
+			return $row;
+		}
+		if ( ! array_key_exists( $key, $row ) ) {
+			$row[ $key ] = array();
+		} elseif ( ! is_array( $row[ $key ] ) ) {
+			return $row;
+		}
+		$row[ $key ] = self::set_path( $row[ $key ], $path, $value );
+		return $row;
 	}
 
 	/**
@@ -3050,19 +3173,20 @@ class AI_Site_Connector_MCP_Server {
 	 * round-trip them through wp_update_content. Callers who may read but
 	 * not edit the post get the view context, as before.
 	 *
-	 * With $fields only those top-level fields are prepared (_fields) and
-	 * returned; with $compact {raw, rendered} objects collapse to one
+	 * With $fields only those fields (or dotted sub-fields) are prepared
+	 * (_fields) and returned; with $compact {raw, rendered} objects collapse to one
 	 * string (R5API-14).
 	 *
 	 * @param string   $path    Item route, e.g. /wp/v2/posts/5.
-	 * @param string[] $fields  Top-level fields to keep (empty: all).
+	 * @param string[] $fields  Fields to keep (empty: all).
 	 * @param bool     $compact Collapse {raw, rendered} objects.
+	 * @param string   $pt      Post type, for the _fields syntax its controller reads.
 	 * @return mixed
 	 */
-	private static function get_post( $path, array $fields = array(), $compact = false ) {
+	private static function get_post( $path, array $fields = array(), $compact = false, $pt = '' ) {
 		$query = array( 'context' => 'edit' );
 		if ( $fields ) {
-			$query['_fields'] = implode( ',', $fields );
+			$query['_fields'] = self::rest_fields_param( $fields, $pt );
 		}
 		$req = new WP_REST_Request( 'GET', $path );
 		$req->set_query_params( $query );
@@ -3081,7 +3205,9 @@ class AI_Site_Connector_MCP_Server {
 			$rows = self::project_items( array( $data ), $fields, false );
 			$data = isset( $rows[0] ) ? $rows[0] : array();
 		}
-		return $compact ? self::compact_item( $data ) : $data;
+		$data = $compact ? self::compact_item( $data ) : $data;
+		// None of the fields exist: still a JSON object, not {items: []}.
+		return array() === $data ? new stdClass() : $data;
 	}
 
 	/**

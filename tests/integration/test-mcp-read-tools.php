@@ -352,3 +352,76 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp wp_get_post/wp_list_posts: dotted fields return only that sub-field; invalid names are rejected; an empty projection is {} (R26API-01)',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'R26API01 dotted', 'post_content' => '<!-- wp:paragraph --><p>Dotted body.</p><!-- /wp:paragraph -->' ) );
+		try {
+			asc_it_as_user(
+				asc_it_user( 'administrator' ),
+				static function () use ( $post ) {
+					$one = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post, 'fields' => array( 'id', 'content.raw' ) ) );
+					asc_assert( ! $one['is_error'], 'dotted get failed: ' . wp_json_encode( $one['data'] ) );
+					asc_assert_same( array( 'id', 'content' ), array_keys( $one['data'] ), 'dotted get keys' );
+					asc_assert_same( array( 'raw' ), array_keys( $one['data']['content'] ), 'only content.raw, no rendered' );
+					asc_assert( false !== strpos( $one['data']['content']['raw'], '<!-- wp:paragraph -->' ), 'raw keeps block markup' );
+
+					$list = asc_it_mcp_call( 'wp_list_posts', array( 'search' => 'R26API01', 'fields' => array( 'id', 'title.rendered' ) ) );
+					asc_assert( ! $list['is_error'], 'dotted list failed: ' . wp_json_encode( $list['data'] ) );
+					asc_assert_same( array( 'id', 'title' ), array_keys( $list['data'][0] ), 'dotted list keys' );
+					asc_assert_same( array( 'rendered' ), array_keys( $list['data'][0]['title'] ), 'only title.rendered' );
+
+					$bad = asc_it_mcp_call( 'wp_get_post', array( 'id' => $post, 'fields' => array( 'content', 'bad field!' ) ) );
+					asc_assert( $bad['is_error'], 'invalid field name was accepted' );
+					asc_assert_same( 'asc_invalid_arguments', $bad['data']['code'], 'invalid field error code' );
+					$bad_list = asc_it_mcp_call( 'wp_list_posts', array( 'fields' => array( 'x y' ) ) );
+					asc_assert( $bad_list['is_error'], 'invalid list field name was accepted' );
+
+					$res = asc_it_mcp(
+						'tools/call',
+						array(
+							'name'      => 'wp_get_post',
+							'arguments' => (object) array(
+								'id'     => $post,
+								'fields' => array( 'nonexistent' ),
+							),
+						)
+					);
+					asc_assert( empty( $res['result']['isError'] ), 'empty projection failed: ' . wp_json_encode( $res ) );
+					asc_assert_same( '{}', $res['result']['content'][0]['text'], 'empty projection text is {}' );
+					asc_assert_same( '{}', wp_json_encode( $res['result']['structuredContent'] ), 'empty projection is an object, not {items: []}' );
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'mcp wp_get_post: media caption.raw keeps the caption (the attachments controller matches _fields exactly) (R26API-01)',
+	function () {
+		$media = wp_insert_attachment(
+			array(
+				'post_title'     => 'R26API01 media',
+				'post_excerpt'   => 'R26API01 caption',
+				'post_mime_type' => 'text/plain',
+				'post_status'    => 'inherit',
+			)
+		);
+		try {
+			asc_it_as_user(
+				asc_it_user( 'administrator' ),
+				static function () use ( $media ) {
+					$one = asc_it_mcp_call( 'wp_get_post', array( 'id' => $media, 'post_type' => 'attachment', 'fields' => array( 'id', 'caption.raw' ) ) );
+					asc_assert( ! $one['is_error'], 'media get failed: ' . wp_json_encode( $one['data'] ) );
+					asc_assert_same( array( 'id', 'caption' ), array_keys( $one['data'] ), 'media dotted keys: ' . wp_json_encode( $one['data'] ) );
+					asc_assert_same( array( 'raw' => 'R26API01 caption' ), $one['data']['caption'], 'only caption.raw' );
+				}
+			);
+		} finally {
+			wp_delete_attachment( $media, true );
+		}
+	}
+);

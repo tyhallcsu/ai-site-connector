@@ -2028,7 +2028,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			return sprintf( __( 'No user matches “%s”.', 'ai-site-connector' ), $search );
 		}
 		if ( 0 === $listed ) {
-			return sprintf(
+			$text = sprintf(
 				/* translators: 1: user search term, 2: number of matching users. */
 				_n(
 					'“%1$s” matches %2$d user, but you may not manage that user’s Application Passwords, so it is not listed.',
@@ -2039,8 +2039,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 				$search,
 				$matched
 			);
-		}
-		if ( ! empty( $result['selected'] ) ) {
+		} elseif ( ! empty( $result['selected'] ) ) {
 			/* translators: %s: user search term. */
 			$text = sprintf( __( '“%s” matches 1 user you may manage, selected in the list below.', 'ai-site-connector' ), $search );
 		} else {
@@ -2056,7 +2055,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 				$listed
 			);
 		}
-		if ( $hidden > 0 ) {
+		if ( $hidden > 0 && $listed > 0 ) {
 			$text .= ' ' . sprintf(
 				/* translators: %d: number of matching users the admin may not manage. */
 				_n(

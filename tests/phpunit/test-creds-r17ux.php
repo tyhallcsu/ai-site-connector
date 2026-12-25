@@ -214,6 +214,7 @@ class CredsR17uxTest extends TestCase {
 
 	public function test_user_search_form_is_a_labelled_get_form(): void {
 		$this->echo_mocks();
+		$this->mock_search( array(), array() );
 		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.test/wp-admin/admin.php' ) );
 		ob_start();
 		\AI_Site_Connector_Admin_App_Passwords::render_user_search( 'credentials', 'shop', array( 'ai_user' => 900 ) );
@@ -280,6 +281,12 @@ class CredsR17uxTest extends TestCase {
 		$status = self::status_of( $this->search_form( range( 100, 150 ), range( 101, 150 ) ) );
 		$this->assertStringContainsString( '“shop” matches 49 users, added to the list below.', $status );
 		$this->assertStringContainsString( '1 more matching user is not listed because you may not manage that user’s Application Passwords.', $status );
+		$this->assertStringContainsString( 'Only the first 50 matching users are shown; refine the search to find the others.', $status );
+	}
+
+	public function test_over_limit_hint_follows_an_all_unmanageable_page(): void {
+		$status = self::status_of( $this->search_form( range( 100, 150 ), array( 150 ) ) );
+		$this->assertStringContainsString( '“shop” matches 50 users, but you may not manage their Application Passwords, so none is listed.', $status );
 		$this->assertStringContainsString( 'Only the first 50 matching users are shown; refine the search to find the others.', $status );
 	}
 

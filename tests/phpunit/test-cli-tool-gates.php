@@ -175,6 +175,19 @@ class CliToolGatesTest extends TestCase {
 		$this->assertSame( array(), Service_Calls::$calls );
 	}
 
+	/** --format=json gets the upload_files refusal as an error document too. */
+	public function test_media_upload_files_refusal_is_json_with_format_json(): void {
+		$stream                               = fopen( 'php://memory', 'w+' );
+		\AI_Site_Connector_CLI::$error_stream = $stream;
+		self::$caps                           = array( 'edit_posts' );
+		$this->assertSame( 'halt', self::run_cli( 'media_audit', array(), array( 'format' => 'json' ) ) );
+		rewind( $stream );
+		$doc = json_decode( (string) stream_get_contents( $stream ), true );
+		$this->assertSame( 'rest_forbidden', $doc['code'] );
+		$this->assertStringContainsString( 'upload_files', $doc['message'] );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
 	/** Allowed: the service runs after one gate check for the route's tool. */
 	public function test_allowed_diagnostics_reach_the_service(): void {
 		Service_Calls::$returns['Diagnostics::redirects'] = array(

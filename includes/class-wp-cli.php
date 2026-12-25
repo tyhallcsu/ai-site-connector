@@ -1340,6 +1340,10 @@ class AI_Site_Connector_CLI {
 			return;
 		}
 		self::output_items( $format, $items, array( 'source_post_id', 'source_post_type', 'url', 'link_text', 'status', 'reason', 'target_post_id' ) );
+		if ( $partial ) {
+			// On stderr, so CSV stays pure; JSON carries partial_posts.
+			WP_CLI::warning( sprintf( 'Only the first --max_links links of post(s) %s were checked; raise --max_links to check the rest.', implode( ',', array_unique( $partial ) ) ) );
+		}
 		if ( 'table' === $format ) {
 			WP_CLI::log( sprintf( 'ok=%d broken=%d invalid=%d skipped=%d next_offset=%s next_after_id=%s', $summary['ok'], $summary['broken'], $summary['invalid'], $summary['skipped'], $all || null === $result['next_offset'] ? 'none' : $result['next_offset'], $all || null === $result['next_after_id'] ? 'none' : $result['next_after_id'] ) );
 		} elseif ( ! $all ) {
@@ -2460,7 +2464,7 @@ class AI_Site_Connector_CLI {
 	 */
 	private static function require_media_read_tool( $assoc ) {
 		if ( ! current_user_can( 'upload_files' ) ) {
-			WP_CLI::error( 'The --user needs the upload_files capability.' );
+			self::fail( new WP_Error( 'rest_forbidden', 'The --user needs the upload_files capability.', array( 'status' => 403 ) ), self::requested_format( $assoc ) );
 		}
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
 	}

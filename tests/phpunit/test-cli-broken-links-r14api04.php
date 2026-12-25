@@ -138,6 +138,25 @@ class CliBrokenLinksPagingTest extends TestCase {
 		$this->assertCount( 2, $json['items'] );
 	}
 
+	/** R32API-02: --max_links reaches the scanner; posts it cut short are named on stderr. */
+	public function test_max_links_reaches_scanner_and_partial_posts_warn(): void {
+		$page                  = self::page( 0, 0, null, null );
+		$page['partial_posts'] = array( 12, 14 );
+		$page['truncated']     = true;
+		foreach ( array( 'table', 'csv' ) as $format ) {
+			Service_Calls::$returns['Link_Scanner::scan'] = array( $page );
+			Cli_Double::$warnings                         = array();
+			( new \AI_Site_Connector_CLI() )->broken_links( array(), array( 'max_links' => '1', 'all' => true, 'format' => $format ) );
+			$this->assertStringContainsString( 'post(s) 12,14 were checked', implode( "\n", Cli_Double::$warnings ), $format );
+		}
+		$this->assertSame( 1, self::scan_args()[0]['max_links'] );
+		Service_Calls::$returns['Link_Scanner::scan'] = array( self::page( 0, 0, null, null ) );
+		Cli_Double::$warnings                         = array();
+		( new \AI_Site_Connector_CLI() )->broken_links( array(), array( 'all' => true, 'format' => 'csv' ) );
+		$this->assertSame( array(), Cli_Double::$warnings );
+		$this->assertArrayNotHasKey( 'max_links', self::scan_args()[2] );
+	}
+
 	public function test_json_single_page_keeps_scanner_cursor(): void {
 		Service_Calls::$returns['Link_Scanner::scan'] = array( self::page( 0, 77, null, 140 ) );
 		( new \AI_Site_Connector_CLI() )->broken_links( array(), array( 'after_id' => '77', 'format' => 'json' ) );

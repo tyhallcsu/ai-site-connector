@@ -10,6 +10,8 @@
  *
  * R36UX-01: the Username field has core's maxlength="60", and a
  * user_login_too_long refusal is tied to the field like invalid_username.
+ * R37UX-01: a too-long email or display name is refused by the handler
+ * before wp_insert_user() and kept with a code its field shows.
  *
  * R30UX-01: the Role select and the Administrator confirmation field are
  * described by their help, DANGER notice and required-phrase paragraphs.
@@ -305,5 +307,39 @@ class AdminWizardR19UxTest extends TestCase {
 		$this->assertSame( 'username_exists', $kept['error'] );
 		$help = \AI_Site_Connector_Admin_Wizard::username_help( $kept['username'], 'ai-agent' );
 		$this->assertTrue( $help['invalid'] );
+	}
+
+	/**
+	 * R37UX-01: an email over the 100-character users column is refused
+	 * before wp_insert_user() (which does not check it) and kept with an
+	 * error code the Email field shows inline.
+	 */
+	public function test_handler_refuses_a_too_long_email_on_its_field(): void {
+		$email = str_repeat( 'a', 89 ) . '@example.test';
+		$this->submit(
+			array(
+				'ai_username' => 'ai-agent',
+				'ai_email'    => $email,
+				'ai_role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
+				'ai_display'  => 'AI Agent',
+			)
+		);
+		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
+		$this->assertSame( 'user_email_too_long', $kept['error'] );
+		$this->assertSame( $email, $kept['email'] );
+		$this->assertSame( 'The email address is too long. Use 100 characters or fewer.', \AI_Site_Connector_Admin_Wizard::email_error( $kept['error'] ) );
+	}
+
+	public function test_handler_refuses_a_too_long_display_name_on_its_field(): void {
+		$this->submit(
+			array(
+				'ai_username' => 'ai-agent',
+				'ai_email'    => 'agent@example.test',
+				'ai_role'     => AI_SITE_CONNECTOR_OPERATOR_ROLE,
+				'ai_display'  => str_repeat( 'd', 251 ),
+			)
+		);
+		$kept = \AI_Site_Connector_Admin_Wizard::take_wizard_input();
+		$this->assertSame( 'display_name_too_long', $kept['error'] );
 	}
 }

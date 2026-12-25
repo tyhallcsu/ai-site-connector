@@ -1310,14 +1310,16 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * Usage column note for sampled counts (R27UX-02).
 	 *
 	 * The rate keeps up to two decimals so a heavy sample such as 0.001
-	 * reads "0.1%" rather than rounding to "0%"; rates below 0.01% say so.
+	 * reads "0.1%" rather than rounding to "0%"; positive rates below 0.01%
+	 * say so, while a rate of exactly 0 (tracking off) reads "0%".
 	 *
 	 * @param float $rate Sample rate between 0 and 1.
 	 * @return string
 	 */
 	public static function usage_sample_label( $rate ) {
 		$percent = max( 0.0, (float) $rate ) * 100;
-		if ( $percent < 0.01 - 1e-9 ) {
+		// A rate of 0 means tracking is off: show "0%", not "under 0.01%".
+		if ( $percent > 0.0 && $percent < 0.01 - 1e-9 ) {
 			return __( '(sampled at under 0.01%)', 'ai-site-connector' );
 		}
 		$decimals = 2;

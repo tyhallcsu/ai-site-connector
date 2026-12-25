@@ -106,7 +106,7 @@ asc_it(
 );
 
 asc_it(
-	'mcp asc21: list methods answer -32602 for a cursor, never a silent first page (R21API-02)',
+	'mcp asc21: list methods answer -32602 for a cursor, never a silent first page (R21API-02, R27API-01)',
 	function () {
 		foreach ( array( 'tools/list', 'resources/list', 'resources/templates/list', 'prompts/list' ) as $method ) {
 			foreach ( array( 'stale-cursor', 5, array( 'page' => 2 ) ) as $cursor ) {
@@ -116,6 +116,9 @@ asc_it(
 			}
 			$ok = asc_it_mcp( $method, array( 'cursor' => '' ) );
 			asc_assert( isset( $ok['result'] ) && ! isset( $ok['result']['nextCursor'] ), $method . ': an empty cursor is the first page' );
+			// R27API-01: a JSON null cursor means "not provided".
+			$ok = asc_it_mcp( $method, array( 'cursor' => null ) );
+			asc_assert( isset( $ok['result'] ) && ! isset( $ok['error'] ) && ! isset( $ok['result']['nextCursor'] ), $method . ': a null cursor is the first page' );
 			$ok = asc_it_mcp( $method );
 			asc_assert( isset( $ok['result'] ), $method . ' without a cursor' );
 		}

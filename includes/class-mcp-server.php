@@ -682,14 +682,17 @@ class AI_Site_Connector_MCP_Server {
 
 	/**
 	 * Whether a list request carries a cursor this server never issued
-	 * (R21API-02): anything but an absent or empty-string cursor.
+	 * (R21API-02): anything but an absent, null or empty-string cursor.
+	 * A JSON null means "not provided", as in validate_arguments(), so a
+	 * client that sends unset optional fields as null still gets page one
+	 * (R27API-01).
 	 *
 	 * @param string $method Method name.
 	 * @param array  $params Params.
 	 * @return bool
 	 */
 	private static function rejects_cursor( $method, array $params ) {
-		return in_array( $method, self::LIST_METHODS, true ) && array_key_exists( 'cursor', $params ) && '' !== $params['cursor'];
+		return in_array( $method, self::LIST_METHODS, true ) && isset( $params['cursor'] ) && '' !== $params['cursor'];
 	}
 
 	/**

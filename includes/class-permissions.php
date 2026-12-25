@@ -110,7 +110,9 @@ class AI_Site_Connector_Permissions {
 		add_filter( 'xmlrpc_prepare_user', array( __CLASS__, 'strip_xmlrpc_user_pii' ), PHP_INT_MAX, 3 );
 		// wp.getAuthors reads user_login straight from get_users(), never
 		// through _prepare_user(), so the filter above misses it: blank the
-		// column in that one query for an AI client (R30SEC-01).
+		// column in that one query for an AI client (R30SEC-01). That
+		// query, and wp.getUsers' one, never sorts by login name or email
+		// for an AI client either (R31QA-01).
 		add_action( 'xmlrpc_call', array( __CLASS__, 'watch_xmlrpc_get_authors' ), PHP_INT_MAX, 1 );
 		add_action( 'pre_user_query', array( __CLASS__, 'hide_xmlrpc_author_logins' ), PHP_INT_MAX, 1 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
@@ -1132,57 +1134,77 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * True while an AI client's XML-RPC wp.getAuthors call is about to run
-	 * its get_users() query (R30SEC-01).
+	 * The XML-RPC user-listing method (wp.getAuthors or wp.getUsers) an AI
+	 * client is about to run its get_users() query for, or '' (R30SEC-01,
+	 * R31QA-01).
 	 *
-	 * @var bool
+	 * @var string
 	 */
-	private static $xmlrpc_get_authors_pending = false;
+	private static $xmlrpc_user_query_method = '';
 
 	/**
-	 * xmlrpc_call action (R30SEC-01): core fires it after sign-in and before
-	 * each method body runs (once per method inside system.multicall).
-	 * Note whether this one is wp.getAuthors for an AI client, so the
-	 * get_users() query it runs next has its login names blanked.
+	 * xmlrpc_call action (R30SEC-01, R31QA-01): core fires it after sign-in
+	 * and before each method body runs (once per method inside
+	 * system.multicall). Note whether this one is wp.getAuthors or
+	 * wp.getUsers for an AI client, so the get_users() query it runs next
+	 * neither returns nor sorts by another user's login name or email.
 	 *
 	 * @param mixed $method XML-RPC method name.
 	 * @return void
 	 */
 	public static function watch_xmlrpc_get_authors( $method ) {
-		self::$xmlrpc_get_authors_pending = 'wp.getAuthors' === $method && self::is_ai_request();
+		self::$xmlrpc_user_query_method = in_array( $method, array( 'wp.getAuthors', 'wp.getUsers' ), true ) && self::is_ai_request() ? (string) $method : '';
 	}
 
 	/**
-	 * pre_user_query action (R30SEC-01): wp_xmlrpc_server::wp_getAuthors()
-	 * returns every user's user_login straight from get_users(), with no
-	 * filter on the rows. For the query an AI client's wp.getAuthors runs,
-	 * select an empty user_login for every user but the caller, and order
-	 * by display name rather than login, so neither the rows nor their
-	 * order give away a login name. One query only: the flag clears here.
+	 * pre_user_query action (R30SEC-01, R31QA-01), for the get_users() query
+	 * an AI client's XML-RPC wp.getAuthors or wp.getUsers runs next.
+	 *
+	 * wp_xmlrpc_server::wp_getAuthors() returns every user's user_login
+	 * straight from get_users(), with no filter on the rows, so for that
+	 * query select an empty user_login for every user but the caller.
+	 * wp_getUsers() strips the login and email from each row
+	 * (strip_xmlrpc_user_pii()) but passes the caller's orderby to
+	 * get_users(), whose default is the login name. For both, order by
+	 * display name wherever the query would order by login name or email,
+	 * so the row order gives neither away either. One query only: the flag
+	 * clears here.
 	 *
 	 * @param mixed $query WP_User_Query (action input, so unchecked).
 	 * @return void
 	 */
 	public static function hide_xmlrpc_author_logins( $query ) {
-		if ( ! self::$xmlrpc_get_authors_pending || ! ( $query instanceof WP_User_Query ) ) {
+		$method = self::$xmlrpc_user_query_method;
+		if ( '' === $method || ! ( $query instanceof WP_User_Query ) ) {
 			return;
 		}
 		global $wpdb;
-		$users  = $wpdb->users;
-		$fields = is_string( $query->query_fields ) ? $query->query_fields : '';
-		$column = '/(?<![\\w.])' . preg_quote( $users . '.user_login', '/' ) . '(?!\\w)/';
-		if ( ! preg_match( $column, $fields ) ) {
+		$users = $wpdb->users;
+		if ( 'wp.getAuthors' === $method ) {
+			$fields = is_string( $query->query_fields ) ? $query->query_fields : '';
+			$column = '/(?<![\\w.])' . preg_quote( $users . '.user_login', '/' ) . '(?!\\w)/';
+			if ( ! preg_match( $column, $fields ) ) {
+				return;
+			}
+			$own                 = (int) get_current_user_id();
+			$query->query_fields = preg_replace(
+				$column,
+				"CASE WHEN {$users}.ID = {$own} THEN {$users}.user_login ELSE '' END AS user_login",
+				$fields
+			);
+		} elseif ( ! isset( $query->query_vars['fields'] ) || 'all_with_meta' !== $query->query_vars['fields'] ) {
+			// Not wp_getUsers()' own query (it always asks for all_with_meta).
 			return;
 		}
-		self::$xmlrpc_get_authors_pending = false;
-		$own                 = (int) get_current_user_id();
-		$query->query_fields = preg_replace(
-			$column,
-			"CASE WHEN {$users}.ID = {$own} THEN {$users}.user_login ELSE '' END AS user_login",
-			$fields
-		);
-		if ( is_string( $query->query_orderby ) && false !== stripos( $query->query_orderby, 'user_login' ) ) {
-			$query->query_orderby = "ORDER BY {$users}.display_name ASC";
+		self::$xmlrpc_user_query_method = '';
+		if ( is_string( $query->query_orderby ) ) {
+			// WP_User_Query orders by user_login / user_email, with or without
+			// the table name; keep each clause's direction.
+			$query->query_orderby = (string) preg_replace(
+				'/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?user_(?:login|email)(?!\\w)/i',
+				"{$users}.display_name",
+				$query->query_orderby
+			);
 		}
 	}
 

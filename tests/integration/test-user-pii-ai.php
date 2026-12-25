@@ -7,6 +7,8 @@
  * hash, and a search for an email (an "@" makes WP_User_Query match
  * user_email) or a login name matches nothing and counts nothing. Cookie
  * sessions and plain Application Passwords still see what core allows.
+ * wp.getUsers never sorts by login name or email for an AI credential
+ * either (R31QA-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -249,6 +251,103 @@ asc_it(
 				}
 			}
 			asc_it_delete_user( $target );
+			asc_it_delete_user( $admin );
+		}
+	}
+);
+
+asc_it(
+	'core users PII: XML-RPC wp.getUsers never sorts by login name or email for AI credentials (R31QA-01)',
+	function () {
+		if ( ! class_exists( 'IXR_Value' ) ) {
+			require_once ABSPATH . WPINC . '/class-IXR.php';
+		}
+		if ( ! class_exists( 'wp_xmlrpc_server' ) ) {
+			require_once ABSPATH . WPINC . '/class-wp-xmlrpc-server.php';
+		}
+		$admin       = asc_it_user( 'administrator' );
+		$admin_login = get_userdata( $admin )->user_login;
+		$suffix      = strtolower( wp_generate_password( 6, false, false ) );
+		// Login and email sort one way, the display name the other way.
+		$make  = static function ( $login, $email, $name ) {
+			$id = wp_insert_user(
+				array(
+					'user_login'   => $login,
+					'user_pass'    => wp_generate_password( 24 ),
+					'user_email'   => $email,
+					'display_name' => $name,
+					'role'         => 'subscriber',
+				)
+			);
+			asc_assert( is_int( $id ), 'could not create user ' . $login );
+			return $id;
+		};
+		$first = $make( 'aaaascitorder' . $suffix, 'zzz-asc-it-order-' . $suffix . '@example.test', 'ZZZ ASC IT Order ' . $suffix );
+		$last  = $make( 'zzzascitorder' . $suffix, 'aaa-asc-it-order-' . $suffix . '@example.test', 'AAA ASC IT Order ' . $suffix );
+		$minted = WP_Application_Passwords::create_new_application_password(
+			$admin,
+			array(
+				'name'   => 'asc-it-xmlrpc-users-order-minted',
+				'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+			)
+		);
+		$plain  = WP_Application_Passwords::create_new_application_password( $admin, array( 'name' => 'asc-it-xmlrpc-users-order-plain' ) );
+		// IDs of the two users, in the order wp.getUsers returned them.
+		$order = static function ( $password, array $filter ) use ( $admin_login, $first, $last ) {
+			$prev = get_current_user_id();
+			$api  = static function () {
+				return true;
+			};
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			add_filter( 'application_password_is_api_request', $api );
+			try {
+				$server = new wp_xmlrpc_server();
+				$rows   = $server->wp_getUsers( array( 1, $admin_login, $password, $filter + array( 'number' => 1000 ) ) );
+			} finally {
+				remove_filter( 'application_password_is_api_request', $api );
+				AI_Site_Connector_App_Password_Resolver::reset_cache();
+				wp_set_current_user( $prev );
+			}
+			asc_assert( is_array( $rows ), 'wp.getUsers failed: ' . wp_json_encode( $rows ) );
+			$ids = array();
+			foreach ( $rows as $row ) {
+				if ( in_array( (int) $row['user_id'], array( $first, $last ), true ) ) {
+					$ids[] = (int) $row['user_id'];
+				}
+			}
+			return $ids;
+		};
+		try {
+			asc_assert( is_array( $minted ) && is_array( $plain ), 'could not mint Application Passwords' );
+
+			// Baseline: a plain Application Password gets core's order.
+			asc_assert_same( array( $first, $last ), $order( $plain[0], array() ), 'plain password: default order is by login' );
+			asc_assert_same( array( $last, $first ), $order( $plain[0], array( 'orderby' => 'email' ) ), 'plain password: orderby=email' );
+			asc_assert_same( array( $first, $last ), $order( $plain[0], array( 'orderby' => 'login' ) ), 'plain password: orderby=login' );
+
+			// AI credential: always the display-name order, direction kept.
+			asc_assert_same( array( $last, $first ), $order( $minted[0], array() ), 'AI: no orderby sorts by display name, not login' );
+			asc_assert_same( array( $last, $first ), $order( $minted[0], array( 'orderby' => 'email' ) ), 'AI: orderby=email sorts by display name' );
+			asc_assert_same( array( $last, $first ), $order( $minted[0], array( 'orderby' => 'login' ) ), 'AI: orderby=login sorts by display name' );
+			asc_assert_same(
+				array( $first, $last ),
+				$order(
+					$minted[0],
+					array(
+						'orderby' => 'user_email',
+						'order'   => 'DESC',
+					)
+				),
+				'AI: orderby=user_email order=DESC sorts by display name, descending'
+			);
+		} finally {
+			foreach ( array( $minted, $plain ) as $pw ) {
+				if ( is_array( $pw ) && isset( $pw[1]['uuid'] ) ) {
+					WP_Application_Passwords::delete_application_password( $admin, $pw[1]['uuid'] );
+				}
+			}
+			asc_it_delete_user( $first );
+			asc_it_delete_user( $last );
 			asc_it_delete_user( $admin );
 		}
 	}

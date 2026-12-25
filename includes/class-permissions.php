@@ -108,6 +108,11 @@ class AI_Site_Connector_Permissions {
 		add_filter( 'rest_prepare_user', array( __CLASS__, 'strip_user_pii' ), PHP_INT_MAX, 3 );
 		add_filter( 'rest_user_query', array( __CLASS__, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
 		add_filter( 'xmlrpc_prepare_user', array( __CLASS__, 'strip_xmlrpc_user_pii' ), PHP_INT_MAX, 3 );
+		// wp.getAuthors reads user_login straight from get_users(), never
+		// through _prepare_user(), so the filter above misses it: blank the
+		// column in that one query for an AI client (R30SEC-01).
+		add_action( 'xmlrpc_call', array( __CLASS__, 'watch_xmlrpc_get_authors' ), PHP_INT_MAX, 1 );
+		add_action( 'pre_user_query', array( __CLASS__, 'hide_xmlrpc_author_logins' ), PHP_INT_MAX, 1 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -1124,6 +1129,61 @@ class AI_Site_Connector_Permissions {
 			unset( $user_data[ $field ] );
 		}
 		return $user_data;
+	}
+
+	/**
+	 * True while an AI client's XML-RPC wp.getAuthors call is about to run
+	 * its get_users() query (R30SEC-01).
+	 *
+	 * @var bool
+	 */
+	private static $xmlrpc_get_authors_pending = false;
+
+	/**
+	 * xmlrpc_call action (R30SEC-01): core fires it after sign-in and before
+	 * each method body runs (once per method inside system.multicall).
+	 * Note whether this one is wp.getAuthors for an AI client, so the
+	 * get_users() query it runs next has its login names blanked.
+	 *
+	 * @param mixed $method XML-RPC method name.
+	 * @return void
+	 */
+	public static function watch_xmlrpc_get_authors( $method ) {
+		self::$xmlrpc_get_authors_pending = 'wp.getAuthors' === $method && self::is_ai_request();
+	}
+
+	/**
+	 * pre_user_query action (R30SEC-01): wp_xmlrpc_server::wp_getAuthors()
+	 * returns every user's user_login straight from get_users(), with no
+	 * filter on the rows. For the query an AI client's wp.getAuthors runs,
+	 * select an empty user_login for every user but the caller, and order
+	 * by display name rather than login, so neither the rows nor their
+	 * order give away a login name. One query only: the flag clears here.
+	 *
+	 * @param mixed $query WP_User_Query (action input, so unchecked).
+	 * @return void
+	 */
+	public static function hide_xmlrpc_author_logins( $query ) {
+		if ( ! self::$xmlrpc_get_authors_pending || ! ( $query instanceof WP_User_Query ) ) {
+			return;
+		}
+		global $wpdb;
+		$users  = $wpdb->users;
+		$fields = is_string( $query->query_fields ) ? $query->query_fields : '';
+		$column = '/(?<![\\w.])' . preg_quote( $users . '.user_login', '/' ) . '(?!\\w)/';
+		if ( ! preg_match( $column, $fields ) ) {
+			return;
+		}
+		self::$xmlrpc_get_authors_pending = false;
+		$own                 = (int) get_current_user_id();
+		$query->query_fields = preg_replace(
+			$column,
+			"CASE WHEN {$users}.ID = {$own} THEN {$users}.user_login ELSE '' END AS user_login",
+			$fields
+		);
+		if ( is_string( $query->query_orderby ) && false !== stripos( $query->query_orderby, 'user_login' ) ) {
+			$query->query_orderby = "ORDER BY {$users}.display_name ASC";
+		}
 	}
 
 	/**

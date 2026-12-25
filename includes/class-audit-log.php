@@ -717,8 +717,19 @@ class AI_Site_Connector_Audit_Log {
 			$like_raw  = trim( (string) $filters['search'] );
 			if ( '' !== $like_raw ) {
 				global $wpdb;
-				$like      = '%' . $wpdb->esc_like( $like_raw ) . '%';
-				$where[]   = '(message LIKE %s OR summary LIKE %s OR tool LIKE %s OR action LIKE %s OR request_id = %s)';
+				$like = '%' . $wpdb->esc_like( $like_raw ) . '%';
+				if ( isset( $filters['search_owner'] ) ) {
+					// R31SEC-01: an AI client's free-text search reads message
+					// and summary only on rows that name no other user (actor
+					// and target are the caller or nobody), so it cannot probe
+					// another user's login through the row text.
+					$owner     = max( 0, (int) $filters['search_owner'] );
+					$where[]   = '((actor_user_id IN (0, %d) AND target_user_id IN (0, %d) AND (message LIKE %s OR summary LIKE %s)) OR tool LIKE %s OR action LIKE %s OR request_id = %s)';
+					$prepare[] = $owner;
+					$prepare[] = $owner;
+				} else {
+					$where[] = '(message LIKE %s OR summary LIKE %s OR tool LIKE %s OR action LIKE %s OR request_id = %s)';
+				}
 				$prepare[] = $like;
 				$prepare[] = $like;
 				$prepare[] = $like;
@@ -940,11 +951,15 @@ class AI_Site_Connector_Audit_Log {
 			}
 		}
 
-		$total = self::count( $filters );
-		$rows  = self::recent( $limit, $filters + array( 'offset' => $offset ) );
+		$self  = $ai ? get_current_user_id() : null;
+		$query = $filters;
+		if ( null !== $self ) {
+			$query['search_owner'] = (int) $self;
+		}
+		$total = self::count( $query );
+		$rows  = self::recent( $limit, $query + array( 'offset' => $offset ) );
 		$out   = array();
 		$users = array();
-		$self  = $ai ? get_current_user_id() : null;
 		foreach ( (array) $rows as $row ) {
 			$out[] = self::public_row( $row, $users, $self );
 		}
@@ -1186,12 +1201,29 @@ class AI_Site_Connector_Audit_Log {
 			$user            = get_userdata( $actor );
 			$users[ $actor ] = $user ? array( (string) $user->user_login, (string) $user->display_name ) : array( '', '' );
 		}
-		$login = '';
-		$name  = '';
+		$login   = '';
+		$name    = '';
+		$message = (string) $row->message;
+		$summary = (string) $row->summary;
 		if ( $actor > 0 ) {
 			list( $login, $name ) = $users[ $actor ];
-			if ( null !== $self && (int) $self !== $actor ) {
-				$login = '';
+		}
+		if ( null !== $self ) {
+			// R31SEC-01: rows the plugin writes name users by login in
+			// message and summary; mask every login or email of a user
+			// other than the caller that the row refers to.
+			$hide = array();
+			if ( $actor > 0 && (int) $self !== $actor ) {
+				$hide[] = $actor;
+				$login  = '';
+			}
+			$target = isset( $row->target_user_id ) ? (int) $row->target_user_id : 0;
+			if ( $target > 0 && (int) $self !== $target ) {
+				$hide[] = $target;
+			}
+			foreach ( array_unique( $hide ) as $uid ) {
+				$message = self::mask_user( $message, $uid );
+				$summary = self::mask_user( $summary, $uid );
 			}
 		}
 		$meta = null;
@@ -1210,11 +1242,37 @@ class AI_Site_Connector_Audit_Log {
 			'target_type'    => (string) $row->target_type,
 			'target_id'      => (int) $row->target_id,
 			'target_user_id' => (int) $row->target_user_id,
-			'summary'        => (string) $row->summary,
-			'message'        => (string) $row->message,
+			'summary'        => $summary,
+			'message'        => $message,
 			'request_id'     => isset( $row->request_id ) ? (string) $row->request_id : '',
 			'meta'           => $meta,
 		);
+	}
+
+	/**
+	 * Replace a user's login and email in audit text with a placeholder
+	 * (case-insensitive), for AI-client reads (R31SEC-01).
+	 *
+	 * @param string $text Row text.
+	 * @param int    $uid  User id.
+	 * @return string
+	 */
+	private static function mask_user( $text, $uid ) {
+		if ( '' === $text ) {
+			return $text;
+		}
+		$user = get_userdata( (int) $uid );
+		if ( ! $user ) {
+			return $text;
+		}
+		$needles = array();
+		foreach ( array( 'user_email', 'user_login' ) as $field ) {
+			$value = isset( $user->$field ) ? (string) $user->$field : '';
+			if ( '' !== $value ) {
+				$needles[] = $value;
+			}
+		}
+		return $needles ? str_ireplace( $needles, '[user]', $text ) : $text;
 	}
 
 	/**

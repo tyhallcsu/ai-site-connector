@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.38.0
+Stable tag: 0.39.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.39.0 =
+* Security: AI clients no longer receive commenters' email addresses, IPs or user agents from core /wp/v2/comments routes (even with context=edit), cannot filter comments by author_email (403), and their comment searches no longer match on email or IP.
+* Changed: MCP list methods treat a null cursor as page one; the Credentials usage column shows small sample rates such as 0.1% instead of 0%.
+* Fixed: the Audit tab no longer offers a zero-row CSV download when a filter matches nothing. Full list in CHANGELOG.md.
+
 = 0.38.0 =
 * Changed: wp_get_post and wp_list_posts fields accept dotted sub-fields such as content.raw (also for media); an invalid field name is refused with asc_invalid_arguments instead of being dropped (which returned the full object); an empty projection is {}.
 * Changed: on multisite, the Setup Wizard offers site administrators without network user rights only the AI Site Operator role; the Generate and live sign-in pickers list only users whose Application Passwords you may manage.
@@ -141,15 +146,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: OpenAPI array query parameters are comma-separated (explode=false, SPEC_REVISION 8); wp_list_posts and wp_list_pages let offset win over page; WP-CLI recent-changes CSV warns on stderr when cut off.
 * Fixed: the Diagnostics cache purge card follows the Purge cache switch, read-only mode and the kill switch, no longer warns on persistent object cache sites, and names the Cloudflare wp-config.php constants. Full list in CHANGELOG.md.
 
-= 0.34.0 =
-* Security: OAuth Bearer AI clients can no longer rotate Application Passwords through POST /credentials/rotate-password; their publishes and schedules write content_published audit rows and their audit rows are marked auth=oauth2_bearer; recent-changes cursors are signed or sealed per user.
-* Changed: dry runs of update_content, edit_block, batch_update_content and search_replace_content need the read_content permission, and every batch call now needs it; search-replace plan_tokens expire after an hour and are bound to the Application Password and site.
-* Changed: on subdirectory installs the OAuth protected resource metadata URL starts at the host root (RFC 9728); the Audit CSV export has a trailing auth column.
-* Fixed: Try it names the filled route and says why a request was refused; Connection Test lists the REST base and the MCP endpoint; uninstall removes recent-changes cursor tokens. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.39.0 =
+AI clients no longer get commenters' emails, IPs or user agents from core /wp/v2/comments; its author_email filter returns 403 for them and searches skip email and IP. MCP list methods treat a null cursor as page one. Other Application Passwords are unchanged. See CHANGELOG.md.
 = 0.38.0 =
 wp_get_post/wp_list_posts fields accept dotted names (content.raw); an invalid name now returns asc_invalid_arguments instead of being ignored, and an empty projection is {}. On multisite, site admins without network user rights can create only AI Site Operator AI users. See CHANGELOG.md.
 = 0.37.0 =

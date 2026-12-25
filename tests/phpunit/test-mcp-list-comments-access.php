@@ -276,4 +276,76 @@ class MCPListCommentsAccessTest extends TestCase {
 		$this->assertSame( 15, $result->pagination['next_offset'], 'next_offset moves a full page on' );
 		$this->assertArrayNotHasKey( 'next_page', $result->pagination, 'offset mode reports no page fields' );
 	}
+	/**
+	 * R29API-01: a huge offset or page must not read the whole comment
+	 * table. The scan stops at COMMENT_SCAN_MAX rows and offers no next page.
+	 */
+	public function test_huge_offset_or_page_stays_within_the_hard_scan_cap(): void {
+		$max   = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_MAX;
+		$chunk = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_CHUNK;
+		$this->assertSame( 0, $max % $chunk, 'The cap is whole chunks, so no query reads past it.' );
+
+		$comments = array();
+		for ( $i = 0; $i < 2 * $max; $i++ ) {
+			$comments[] = self::comment( 20, 12 ); // Unreadable: the worst case for the scan.
+		}
+		foreach ( array( array( 'offset' => 100000000 ), array( 'page' => 1000000 ), array( 'page' => 200 ), array( 'offset' => 12150 ) ) as $paging ) {
+			$queries = array();
+			$filters = array();
+			$this->mock_site( $comments, $queries, $filters );
+			$result  = self::list_comments( array( 'status' => 'all', 'per_page' => 100 ) + $paging );
+			$scanned = 0;
+			foreach ( $queries as $query ) {
+				if ( empty( $query['count'] ) ) {
+					$this->assertLessThan( $max, (int) $query['offset'], 'No query reads past the cap.' );
+					$scanned += (int) $query['number'];
+				}
+			}
+			$this->assertLessThanOrEqual( $max, $scanned, 'At most COMMENT_SCAN_MAX rows are read for ' . json_encode( $paging ) );
+			$this->assertSame( array(), $result->items );
+			$this->assertFalse( $result->pagination['has_more'], 'A capped scan offers no next page, so a client cannot loop.' );
+			$this->assertNull( $result->pagination['next_offset'] );
+			$this->assertFalse( $result->pagination['total_exact'] );
+			$this->assertTrue( $result->pagination['scan_limit_reached'] );
+			if ( isset( $paging['page'] ) ) {
+				$this->assertNull( $result->pagination['next_page'] );
+			}
+			WP_Mock::tearDown();
+			WP_Mock::setUp();
+		}
+	}
+
+	public function test_offset_and_page_have_a_schema_maximum(): void {
+		$defs = \AI_Site_Connector_MCP_Read_Tools::definitions();
+		$tool = array_values( array_filter( $defs, static function ( $d ) {
+			return 'wp_list_comments' === $d['name'];
+		} ) )[0];
+		$props = $tool['input_schema']['properties'];
+		$this->assertSame( \AI_Site_Connector_MCP_Read_Tools::COMMENT_MAX_OFFSET, $props['offset']['maximum'] );
+		$this->assertSame( \AI_Site_Connector_MCP_Read_Tools::COMMENT_MAX_OFFSET, $props['page']['maximum'] );
+		$this->assertSame( 0, $props['offset']['minimum'] );
+		$this->assertSame( 1, $props['page']['minimum'] );
+	}
+	public function test_a_full_page_near_the_cap_offers_no_next_offset_past_it(): void {
+		$max      = \AI_Site_Connector_MCP_Read_Tools::COMMENT_SCAN_MAX;
+		$queries  = array();
+		$filters  = array();
+		$comments = array();
+		for ( $i = 0; $i < 2 * $max; $i++ ) {
+			$comments[] = self::comment( 1, 11 );
+		}
+		$this->mock_site( $comments, $queries, $filters );
+
+		$result = self::list_comments( array( 'status' => 'all', 'limit' => 100, 'offset' => $max - 100 ) );
+		$this->assertCount( 100, $result->items, 'The last reachable page is still served.' );
+		$this->assertFalse( $result->pagination['has_more'], 'next_offset would exceed the schema maximum.' );
+		$this->assertNull( $result->pagination['next_offset'] );
+		$this->assertTrue( $result->pagination['scan_limit_reached'] );
+
+		$queries = array();
+		$earlier = self::list_comments( array( 'status' => 'all', 'limit' => 100, 'offset' => 5000 ) );
+		$this->assertTrue( $earlier->pagination['has_more'] );
+		$this->assertSame( 5100, $earlier->pagination['next_offset'] );
+		$this->assertArrayNotHasKey( 'scan_limit_reached', $earlier->pagination );
+	}
 }

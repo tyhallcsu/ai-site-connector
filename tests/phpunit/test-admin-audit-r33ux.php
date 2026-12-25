@@ -193,6 +193,23 @@ class AdminAuditR33UxTest extends TestCase {
 		$this->assertStringEndsNotWith( '#' . \AI_Site_Connector_Audit_Digest::CARD_ID, $this->redirect );
 	}
 
+	public function test_a_clean_save_drops_input_kept_from_an_earlier_refused_save(): void {
+		$this->save_digest(
+			array(
+				'digest_cadence'    => 'daily',
+				'digest_recipients' => 'ops@exampleorg',
+			)
+		);
+		$this->save_digest(
+			array(
+				'digest_cadence'    => 'daily',
+				'digest_recipients' => 'ops@example.org',
+			)
+		);
+		$this->assertSame( 'success', $this->transients['ai_site_connector_flash_7']['type'] );
+		$this->assertNull( \AI_Site_Connector_Audit_Digest::take_form_input(), 'stale typed list must not refill the field after a clean save' );
+	}
+
 	public function test_message_when_no_recipient_is_left(): void {
 		$msg = \AI_Site_Connector_Audit_Digest::rejected_recipients_message( array( 'bob@' ), true, array() );
 		$this->assertStringContainsString( 'the digest has no recipient', $msg );

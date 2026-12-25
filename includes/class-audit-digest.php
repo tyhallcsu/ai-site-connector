@@ -250,6 +250,8 @@ class AI_Site_Connector_Audit_Digest {
 			wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) . '#' . self::CARD_ID );
 			exit;
 		}
+		// A clean save drops input kept from an earlier refused one, so it never resurfaces.
+		AI_Site_Connector_Admin_Form_State::take( self::FORM_KEY );
 		AI_Site_Connector_Admin_Page::flash_public( __( 'Audit digest settings saved.', 'ai-site-connector' ), 'success' );
 		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;

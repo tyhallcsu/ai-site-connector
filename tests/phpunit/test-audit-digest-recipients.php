@@ -64,7 +64,7 @@ class AuditDigestRecipientsTest extends TestCase {
 		$this->assertStringContainsString( 'self::parse_recipients( $recipients_raw )', $body );
 		$this->assertSame(
 			1,
-			preg_match( "/if \( \\\$parsed\['rejected'\] \) \{.*?self::rejected_recipients_message\( \\\$parsed\['rejected'\].*?'warning'.*?exit;\s*\}\s*AI_Site_Connector_Admin_Page::flash_public\( __\( 'Audit digest settings saved\.'/s", $body ),
+			preg_match( "/if \( \\\$parsed\['rejected'\] \) \{.*?self::rejected_recipients_message\( \\\$parsed\['rejected'\].*?'warning'.*?exit;\s*\}.*?AI_Site_Connector_Admin_Page::flash_public\( __\( 'Audit digest settings saved\.'/s", $body ),
 			'a rejected recipient must produce a warning naming it, not the plain saved flash'
 		);
 	}

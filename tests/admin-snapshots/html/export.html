@@ -62,12 +62,14 @@
 		<div class="asc-card">
 			<h2>REST routes for AI agents</h2>
 						<table class="widefat striped">
-				<thead><tr><th>Method</th><th>URL</th></tr></thead>
+				<thead><tr><th>Method</th><th>URL</th><th>Who can call it</th></tr></thead>
 				<tbody>
-					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/media-manifest</code></td></tr>
-					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/recent-changes</code></td></tr>
-					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/page/{id}</code></td></tr>
-					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/site-manifest</code></td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/media-manifest</code></td><td>Users who can edit posts</td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/recent-changes</code></td><td>Users who can edit posts</td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/content-inventory</code></td><td>Users who can edit posts</td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/page/{id}</code></td><td>Users who can edit posts</td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/site-manifest</code></td><td>Administrators</td></tr>
+					<tr><td><code>GET</code></td><td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/export/bundle</code></td><td>Administrators</td></tr>
 				</tbody>
 			</table>
 		</div>

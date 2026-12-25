@@ -13,15 +13,49 @@ class AI_Site_Connector_User_Manager {
 
 	const META_KEY_AI_USER = 'ai_site_connector_managed';
 
+	/**
+	 * Roles the plugin lets the wizard, REST and WP-CLI give an AI user.
+	 *
+	 * @return array<string, string> Role slug => translated role name.
+	 */
 	public static function allowed_roles() {
 		$wp_roles = wp_roles();
 		$allowed  = array();
 		foreach ( $wp_roles->roles as $slug => $info ) {
 			if ( in_array( $slug, array( 'administrator', 'editor', AI_SITE_CONNECTOR_OPERATOR_ROLE ), true ) ) {
-				$allowed[ $slug ] = $info['name'];
+				$allowed[ $slug ] = self::role_label( $slug, isset( $info['name'] ) ? (string) $info['name'] : '' );
 			}
 		}
 		return $allowed;
+	}
+
+	/**
+	 * A role's display name in the current locale (R34UX-01).
+	 *
+	 * Core roles go through translate_user_role(), as wp_dropdown_roles()
+	 * does. The AI Site Operator name is stored by add_role() in the
+	 * locale active at activation and translate_user_role() only knows
+	 * the 'default' text domain, so it is translated from the plugin's
+	 * own domain instead.
+	 *
+	 * @param string $slug        Role slug.
+	 * @param string $stored_name Name as stored in wp_roles(); empty to look it up.
+	 * @return string Plain text (escape on output). The slug when the role is unknown.
+	 */
+	public static function role_label( $slug, $stored_name = '' ) {
+		$slug = (string) $slug;
+		if ( AI_SITE_CONNECTOR_OPERATOR_ROLE === $slug ) {
+			return __( 'AI Site Operator', 'ai-site-connector' );
+		}
+		if ( '' === $stored_name && function_exists( 'wp_roles' ) ) {
+			$wp_roles = wp_roles();
+			if ( isset( $wp_roles->role_names[ $slug ] ) ) {
+				$stored_name = (string) $wp_roles->role_names[ $slug ];
+			} elseif ( isset( $wp_roles->roles[ $slug ]['name'] ) ) {
+				$stored_name = (string) $wp_roles->roles[ $slug ]['name'];
+			}
+		}
+		return '' === $stored_name ? $slug : translate_user_role( $stored_name );
 	}
 
 	/**
@@ -190,7 +224,7 @@ class AI_Site_Connector_User_Manager {
 						/* translators: 1: role name, such as Editor, 2: AI Site Operator role name. */
 						__( 'You are not allowed to give an AI user the %1$s role on this network: the Credentials tab can only manage Application Passwords of %2$s users for site administrators. Choose %2$s, or ask a network administrator to create the user.', 'ai-site-connector' ),
 						$allowed[ $role ],
-						isset( $allowed[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] ) ? $allowed[ AI_SITE_CONNECTOR_OPERATOR_ROLE ] : __( 'AI Site Operator', 'ai-site-connector' )
+						self::role_label( AI_SITE_CONNECTOR_OPERATOR_ROLE )
 					)
 				);
 			}

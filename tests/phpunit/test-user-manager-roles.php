@@ -352,4 +352,86 @@ class UserManagerRolesR24SecTest extends TestCase {
 		$this->assertStringContainsString( 'value="editor"', $html );
 		$this->assertStringNotContainsString( 'Only AI Site Operator is offered', $html );
 	}
+
+	/* ------------------------------------- R34UX-01: translated role names */
+
+	/**
+	 * A German site: translate_user_role() (the 'default' text domain)
+	 * translates the core role names, and the plugin's own text domain
+	 * translates the operator name, which add_role() stored in English.
+	 */
+	private function german(): void {
+		$core = array(
+			'Administrator' => 'Administrator (de)',
+			'Editor'        => 'Redakteur',
+		);
+		WP_Mock::userFunction( 'translate_user_role' )->andReturnUsing(
+			static function ( $name ) use ( $core ) {
+				return isset( $core[ $name ] ) ? $core[ $name ] : $name;
+			}
+		);
+		WP_Mock::userFunction( '__' )->andReturnUsing(
+			static function ( $text, $domain = 'default' ) {
+				if ( 'ai-site-connector' === $domain && 'AI Site Operator' === $text ) {
+					return 'KI-Website-Operator';
+				}
+				// translate_user_role() is the only way core names may be translated.
+				return isset( self::ROLES[ strtolower( (string) $text ) ] ) ? 'UNTRANSLATED:' . $text : $text;
+			}
+		);
+	}
+
+	public function test_role_label_translates_core_roles_and_the_operator_role(): void {
+		$this->german();
+		$this->assertSame( 'Redakteur', \AI_Site_Connector_User_Manager::role_label( 'editor' ) );
+		$this->assertSame( 'Redakteur', \AI_Site_Connector_User_Manager::role_label( 'editor', 'Editor' ) );
+		$this->assertSame( 'KI-Website-Operator', \AI_Site_Connector_User_Manager::role_label( 'ai_site_operator' ) );
+		$this->assertSame( 'KI-Website-Operator', \AI_Site_Connector_User_Manager::role_label( 'ai_site_operator', 'AI Site Operator' ) );
+		$this->assertSame( 'removed_role', \AI_Site_Connector_User_Manager::role_label( 'removed_role' ) );
+	}
+
+	public function test_allowed_and_assignable_roles_are_translated(): void {
+		$this->german();
+		$this->can( true, array_keys( self::ROLES ) );
+		$expected = array(
+			'administrator'    => 'Administrator (de)',
+			'editor'           => 'Redakteur',
+			'ai_site_operator' => 'KI-Website-Operator',
+		);
+		$this->assertSame( $expected, \AI_Site_Connector_User_Manager::allowed_roles() );
+		$this->assertSame( $expected, \AI_Site_Connector_User_Manager::assignable_roles() );
+	}
+
+	public function test_wizard_role_dropdown_shows_translated_names(): void {
+		$this->german();
+		$this->can( true, array_keys( self::ROLES ) );
+		$html = $this->render();
+
+		$this->assertMatchesRegularExpression( '#<option value="editor"[^>]*>Redakteur</option>#', $html );
+		$this->assertMatchesRegularExpression( '#<option value="ai_site_operator"[^>]*>KI-Website-Operator</option>#', $html );
+		$this->assertMatchesRegularExpression( '#<option value="administrator"[^>]*>Administrator \(de\)</option>#', $html );
+	}
+
+	public function test_forbidden_role_refusal_names_the_translated_role(): void {
+		$this->german();
+		$this->can( true, array( 'editor', 'ai_site_operator' ) );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+
+		$result = $this->create( 'administrator' );
+		$this->assertSame( 'forbidden_role', $this->code( $result ) );
+		$this->assertStringContainsString( 'the Administrator (de) role', $result->get_error_message() );
+	}
+
+	public function test_multisite_refusal_names_the_translated_roles(): void {
+		$this->german();
+		$this->can( true, array_keys( self::ROLES ), true, false );
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+
+		$result = $this->create( 'editor' );
+		$this->assertSame( 'forbidden_role_multisite', $this->code( $result ) );
+		$message = $result->get_error_message();
+		$this->assertStringContainsString( 'the Redakteur role', $message );
+		$this->assertStringContainsString( 'KI-Website-Operator users', $message );
+		$this->assertStringNotContainsString( 'AI Site Operator', $message );
+	}
 }

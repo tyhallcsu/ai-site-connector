@@ -269,6 +269,9 @@ asc_it(
 				asc_assert( false !== strpos( $flash['msg'], 'were not saved: bad' ), 'rejected recipient named in the flash' );
 				asc_assert_same( 'weekly', get_option( AI_Site_Connector_Audit_Digest::CADENCE_OPTION ), 'cadence saved' );
 				asc_assert_same( 'ops@example.org, sec@example.com', get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION ), 'recipients sanitized' );
+				// R33UX-01: the typed list (rejected entry included) refills the field once.
+				$kept = AI_Site_Connector_Audit_Digest::take_form_input();
+				asc_assert_same( 'ops@example.org, bad, sec@example.com', is_array( $kept ) ? $kept['recipients'] : null, 'typed list kept' );
 
 				$flash = asc_it_digest_admin_post(
 					array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' ),
@@ -295,6 +298,41 @@ asc_it(
 				asc_assert_same( 1, count( $sent ), 'test digest not mailed' );
 				asc_assert_same( 0, strpos( $sent[0][1], '[TEST] ' ), 'test subject prefix' );
 				asc_assert( false !== strpos( $sent[0][2], 'All quiet' ), 'empty-window body' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: an all-invalid recipient list keeps the stored list, names who still gets the digest and keeps the typed list (R33UX-01)',
+	function () {
+		asc_it_with_digest(
+			array( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org' ),
+			function () {
+				$flash = asc_it_digest_admin_post(
+					array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' ),
+					array(
+						'digest_cadence'    => 'daily',
+						'digest_recipients' => 'ops@exampleorg, secexample.com',
+					)
+				);
+				asc_assert_same( 'warning', $flash['type'], 'all-invalid save flash' );
+				asc_assert( false !== strpos( $flash['msg'], 'still goes to ops@example.org' ), 'flash names who still gets the digest' );
+				asc_assert_same( 'ops@example.org', get_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION ), 'stored list kept' );
+				asc_assert_same( array( 'ops@example.org' ), AI_Site_Connector_Audit_Digest::recipients(), 'digest does not fall back to admin email' );
+				$kept = AI_Site_Connector_Audit_Digest::take_form_input();
+				asc_assert_same( 'ops@exampleorg, secexample.com', is_array( $kept ) ? $kept['recipients'] : null, 'typed list kept for the form' );
+
+				delete_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION );
+				$flash = asc_it_digest_admin_post(
+					array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' ),
+					array(
+						'digest_cadence'    => 'daily',
+						'digest_recipients' => 'bob@',
+					)
+				);
+				asc_assert( false !== strpos( $flash['msg'], 'still goes to admin@example.org' ), 'admin-email fallback is named' );
+				AI_Site_Connector_Audit_Digest::take_form_input();
 			}
 		);
 	}

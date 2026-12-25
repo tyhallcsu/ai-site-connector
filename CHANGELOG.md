@@ -6,6 +6,61 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-25
+
+Minor: the round 28 release after v0.39.0 (#458–#462). XML-RPC
+`wp.getComment` and `wp.getComments` no longer give AI clients the
+commenter's email address or IP, which completes the 0.39.0 comment
+fix. MCP catalog tools such as `wp_edit_block` accept a JSON integer
+for a string argument (a block path) and pass it to the REST route as a
+string, and MCP tools refuse a JSON float for a string argument instead
+of rewriting it. On multisite, Rotate and the Credentials Sites field
+say when a password will work on this site only, and the selected
+connection-format tab no longer relies on colour alone. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes or tools are removed.
+- AI clients on XML-RPC: `wp.getComment` and `wp.getComments` results
+  no longer include `author_email` or `author_ip` for AI credentials
+  and OAuth Bearer AI clients. Cookie sessions, WP-CLI and other
+  Application Passwords are unchanged (#461).
+- MCP string arguments: a JSON float for a `type: string` argument
+  (for example `path: 2.0` or `title: 1.5`) is now refused with
+  `asc_invalid_arguments` ("quote numbers with a decimal point"). It
+  used to be accepted, and `2.0` became `"2"`, a different block. Send
+  such values as strings. JSON integers for string arguments keep
+  working and now also reach catalog REST routes as strings (#460).
+
+### Added
+
+- R28API-01: `AI_Site_Connector_MCP_Server::stringify_numbers()`, which turns integers for `type: string` properties (including nested object properties and array items) into strings before catalog tools are dispatched (#460).
+- R28UX-01: `AI_Site_Connector_Admin_App_Passwords::rotation_site_lock()`, `site_lock_narrows()` and `rotated_message()` (#459).
+- R28UX-02: `AI_Site_Connector_Admin_App_Passwords::site_allowlist_field()` (#459).
+- R28QA-01 / R28SEC-01: `AI_Site_Connector_Permissions::strip_xmlrpc_comment_pii()` on `xmlrpc_prepare_comment` (#461).
+
+### Changed
+
+- R28UX-01: On multisite, when a site admin rotates the operator user's password and the new password is locked to this site, the Rotate confirmation (and its no-JS page) and the success notice say it will work on this site only (blog ID N) (#459).
+- R28UX-02: On multisite, the Credentials Sites field tells site admins that passwords they create for other users are limited to this site (blog ID N), prefills that ID for a preselected locked user, and keeps a refused submission's value. Network admins keep "Leave blank for every site." (#459).
+- R28UX-03: The selected connection-format tab shows a blue top bar, and a Highlight border in forced-colors (Windows High Contrast) mode (#458).
+- `docs/SECURITY_MODEL.md`: the commenter PII rules cover XML-RPC (#461).
+- Internal (CI): a real-WordPress integration test, `tests/integration/test-core-comments-pii.php`, checks on every compat row that AI credentials get no commenter email, IP or user agent from `/wp/v2/comments`, that email and IP searches and their cache stay restricted, and that the `author_email` filter returns 403 (R28QA-02, #462).
+- Internal: the multisite CI job checks the Rotate site-lock warning on a real network (#459).
+- Internal: the POT is regenerated for the new Rotate and Sites strings (#459).
+- Internal: unit tests cover numeric MCP string arguments, XML-RPC comment stripping, the Rotate site-lock text and the format-tab styles (#458, #459, #460, #461).
+
+### Fixed
+
+- R28API-01: The MCP validator accepted a JSON integer for a string argument, then catalog REST routes refused it (`wp_edit_block` with `path: 2` failed with "path is not of type string.") (#460).
+- R28UX-01: Rotating a multisite operator password promised the same limits while the new password was locked to this site (#459).
+- R28UX-03: The selected connection-format tab was marked only by a faint background change (#458).
+
+### Security
+
+- R28QA-01 / R28SEC-01: XML-RPC `wp.getComment` and `wp.getComments` gave AI credentials the commenter's email address and IP, bypassing the R27SEC-01 fix for `/wp/v2/comments`. These fields are now removed for AI requests (#461).
+
 ## [0.39.0] - 2026-12-24
 
 Minor: the round 27 release after v0.38.0 (#451–#455). AI clients

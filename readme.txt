@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.39.0
+Stable tag: 0.40.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.40.0 =
+* Security: XML-RPC wp.getComment and wp.getComments no longer give AI clients the commenter's email address or IP (completes the 0.39.0 comment fix).
+* Changed: MCP catalog tools such as wp_edit_block accept a JSON integer for a string argument (a block path) and send it as a string; MCP tools refuse a JSON float for a string argument (quote it) instead of rewriting it.
+* Changed: on multisite, Rotate and the Credentials Sites field say when a password will work on this site only (blog ID N). Fixed: the selected connection-format tab no longer relies on colour alone. Full list in CHANGELOG.md.
+
 = 0.39.0 =
 * Security: AI clients no longer receive commenters' email addresses, IPs or user agents from core /wp/v2/comments routes (even with context=edit), cannot filter comments by author_email (403), and their comment searches no longer match on email or IP.
 * Changed: MCP list methods treat a null cursor as page one; the Credentials usage column shows small sample rates such as 0.1% instead of 0%.
@@ -140,15 +145,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: WP-CLI redirects, media-audit, content-inventory and broken-links CSV exports warn on stderr when cut off; refreshing stale MCP preset passwords lists each password and route change and asks for confirmation.
 * Fixed: the live sign-in check keeps the tested user and search; the Updates card names Check for updates now only when shown; per-user password tables and disabled buttons have accessible descriptions. Full list in CHANGELOG.md.
 
-= 0.35.0 =
-* Security: on multisite, Application Passwords a site admin generates or rotates for the AI operator user are locked to that site (other sites are refused with invalid_site_allowlist); trash_content and update_media_metadata dry runs need the read_content permission.
-* Changed: with read_content off, tools/list, GET /tools, wp_whoami and the Abilities API hide batch_update_content, and hide the other content-editing tools when their write permission is off too; real runs check write_content before conflict or no_op answers.
-* Changed: OpenAPI array query parameters are comma-separated (explode=false, SPEC_REVISION 8); wp_list_posts and wp_list_pages let offset win over page; WP-CLI recent-changes CSV warns on stderr when cut off.
-* Fixed: the Diagnostics cache purge card follows the Purge cache switch, read-only mode and the kill switch, no longer warns on persistent object cache sites, and names the Cloudflare wp-config.php constants. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.40.0 =
+XML-RPC comments no longer give AI clients commenter emails or IPs. MCP catalog tools send a JSON integer for a string argument as a string; MCP tools now refuse a JSON float for a string argument (quote it). On multisite, Rotate says when a new password works on this site only. See CHANGELOG.md.
 = 0.39.0 =
 AI clients no longer get commenters' emails, IPs or user agents from core /wp/v2/comments; its author_email filter returns 403 for them and searches skip email and IP. MCP list methods treat a null cursor as page one. Other Application Passwords are unchanged. See CHANGELOG.md.
 = 0.38.0 =

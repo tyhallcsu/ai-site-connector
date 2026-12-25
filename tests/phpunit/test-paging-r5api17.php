@@ -285,6 +285,34 @@ class PagingR5API17Test extends TestCase {
 		$this->assertSame( 3, \AI_Site_Connector_MCP_Server::list_query( array( 'page' => 3 ) )['page'], 'page alone still pages' );
 	}
 
+	/**
+	 * R25API-01: offset mode steps by the rows core read (per_page), not by
+	 * the items it returned. Core drops rows the user cannot read (another
+	 * author's draft for a contributor) but X-WP-Total still counts them.
+	 */
+	public function test_list_offset_paging_steps_by_rows_read_r25api01(): void {
+		$query = \AI_Site_Connector_MCP_Server::list_query( array( 'status' => 'draft', 'limit' => 10, 'offset' => 20 ) );
+
+		// Rows 20-29 were all other authors' drafts: no items came back.
+		$empty = \AI_Site_Connector_MCP_Server::list_pagination( $query, 40, 4 );
+		$this->assertSame( 30, $empty['next_offset'], 'an empty page must not send the client back to offset 20' );
+		$this->assertTrue( $empty['has_more'] );
+		$this->assertSame( 20, $empty['offset'] );
+		$this->assertArrayNotHasKey( 'page', $empty, 'offset mode reports no page' );
+
+		// Last page by rows, whatever was dropped from it.
+		$last = \AI_Site_Connector_MCP_Server::list_pagination( $query, 30, 3 );
+		$this->assertFalse( $last['has_more'], 'has_more must turn false once every row was read' );
+		$this->assertNull( $last['next_offset'] );
+
+		// Page mode is unchanged.
+		$paged = \AI_Site_Connector_MCP_Server::list_pagination( \AI_Site_Connector_MCP_Server::list_query( array( 'per_page' => 10, 'page' => 2 ) ), 30, 3 );
+		$this->assertSame( 10, $paged['offset'] );
+		$this->assertSame( 20, $paged['next_offset'] );
+		$this->assertSame( 3, $paged['next_page'] );
+		$this->assertTrue( $paged['has_more'] );
+	}
+
 	public function test_read_tools_page_by_offset_too(): void {
 		$page = \AI_Site_Connector_MCP_Read_Tools::paged( array( array( 'id' => 1 ), array( 'id' => 2 ) ), 10, 2, 1, 5 );
 		$this->assertSame(

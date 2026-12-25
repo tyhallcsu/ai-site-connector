@@ -454,7 +454,7 @@
 							</td>
 						</tr>
 																	<tr>
-							<td><strong>network_sites</strong><br><span class="description">Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller&#039;s roles there, whether the connector is active there, and that site&#039;s REST base and MCP URL. The same Application Password works on each of those URLs. On a single site, returns just this site. Read-only.</span></td>
+							<td><strong>network_sites</strong><br><span class="description">Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller&#039;s roles there, whether the connector is active there, and that site&#039;s REST base and MCP URL. The same Application Password works on each of those URLs; a password limited to some sites lists only those, and site_allowlist names them. On a single site, returns just this site. Read-only.</span></td>
 							<td><code>GET</code></td>
 							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/network/sites</code></td>
 							<td><code>read_content</code></td>
@@ -463,7 +463,7 @@
 							</td>
 						</tr>
 																	<tr>
-							<td><strong>network_site</strong><br><span class="description">Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller&#039;s roles there and whether the connector is active there. Sites the caller cannot reach answer 404. Read-only.</span></td>
+							<td><strong>network_site</strong><br><span class="description">Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller&#039;s roles there and whether the connector is active there. Sites the caller cannot reach, or that the Application Password site allowlist leaves out, answer 404. Read-only.</span></td>
 							<td><code>GET</code></td>
 							<td><code>{SITE_URL}/index.php?rest_route=/ai-site-connector/v1/network/sites/&lt;id&gt;</code></td>
 							<td><code>read_content</code></td>

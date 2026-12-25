@@ -2,7 +2,9 @@
 /**
  * Network sites tools (FEAT-27): a super admin sees every site with its
  * own REST base and MCP URL; a user who belongs to one subsite sees only
- * that site, and other blog ids answer 404 as if they did not exist.
+ * that site, and other blog ids answer 404 as if they did not exist. An
+ * Application Password with a site allowlist reaches only the listed sites
+ * (R25SEC-03).
  *
  * Run by the CI "Multisite activation" job with `wp eval-file` on a
  * two-site network with the plugin network-activated. The user fixture is
@@ -86,6 +88,28 @@ try {
 	wp_set_current_user( $asc_ns_prev );
 	require_once ABSPATH . 'wp-admin/includes/ms.php';
 	wpmu_delete_user( $asc_ns_member );
+}
+
+// 3. R25SEC-03: an Application Password locked to the main site lists only
+// that site, says so in site_allowlist, and the second site answers 404,
+// even for a super admin.
+wp_set_current_user( $asc_ns_super );
+$asc_ns_pw = WP_Application_Passwords::create_new_application_password( $asc_ns_super, array( 'name' => 'asc-ns-allowlist' ) );
+$asc_ns_check( is_array( $asc_ns_pw ), 'fixture: application password created' );
+$asc_ns_uuid = $asc_ns_pw[1]['uuid'];
+try {
+	AI_Site_Connector_App_Password_Meta::set_site_allowlist( $asc_ns_super, $asc_ns_uuid, array( $asc_ns_main ) );
+	AI_Site_Connector_App_Password_Resolver::capture_uuid( wp_get_current_user(), $asc_ns_pw[1] );
+	$asc_ns_locked = rest_do_request( new WP_REST_Request( 'GET', '/' . $asc_ns_ns . '/network/sites' ) );
+	$asc_ns_check( 200 === $asc_ns_locked->get_status(), 'site-locked password: GET /network/sites is 200' );
+	$asc_ns_locked = $asc_ns_locked->get_data();
+	$asc_ns_check( array( $asc_ns_main ) === array_column( $asc_ns_locked['items'], 'blog_id' ) && 1 === $asc_ns_locked['total'], 'site-locked password: only the allowed site listed' );
+	$asc_ns_check( array( $asc_ns_main ) === $asc_ns_locked['site_allowlist'], 'site-locked password: site_allowlist reported' );
+	$asc_ns_check( 404 === rest_do_request( new WP_REST_Request( 'GET', '/' . $asc_ns_ns . '/network/sites/' . $asc_ns_second ) )->get_status(), 'site-locked password: other site is 404' );
+} finally {
+	AI_Site_Connector_App_Password_Resolver::reset_cache();
+	WP_Application_Passwords::delete_application_password( $asc_ns_super, $asc_ns_uuid );
+	wp_set_current_user( $asc_ns_prev );
 }
 
 WP_CLI::success( 'Network sites tools list reachable sites and their endpoints.' );

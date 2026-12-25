@@ -2829,21 +2829,42 @@ class AI_Site_Connector_MCP_Server {
 			$items = self::project_items( $items, $fields, ! empty( $args['compact'] ) && in_array( $args['compact'], array( true, 'true', '1', 1 ), true ) );
 		}
 
-		$per_page    = $query['per_page'];
-		$page        = $query['page'];
-		$offset      = isset( $query['offset'] ) ? $query['offset'] : null;
-		$headers     = $resp instanceof WP_HTTP_Response ? $resp->get_headers() : array();
-		$total       = isset( $headers['X-WP-Total'] ) ? (int) $headers['X-WP-Total'] : count( $items );
-		$total_pages = isset( $headers['X-WP-TotalPages'] ) ? (int) $headers['X-WP-TotalPages'] : 1;
+		$headers    = $resp instanceof WP_HTTP_Response ? $resp->get_headers() : array();
+		$pagination = self::list_pagination(
+			$query,
+			isset( $headers['X-WP-Total'] ) ? (int) $headers['X-WP-Total'] : count( $items ),
+			isset( $headers['X-WP-TotalPages'] ) ? (int) $headers['X-WP-TotalPages'] : 1
+		);
+		return new AI_Site_Connector_MCP_Paged_Result( $items, $pagination );
+	}
+
+	/**
+	 * Pagination block for one wp_list_posts page.
+	 *
+	 * Steps by the rows core read, not the items it returned (R25API-01):
+	 * WP_REST_Posts_Controller::get_items() takes per_page rows from the
+	 * database and drops any the user cannot read (another author's draft
+	 * for a contributor), while X-WP-Total still counts every row. Stepping
+	 * by count( $items ) then repeats rows, or loops on the same offset when
+	 * the whole page was dropped.
+	 *
+	 * @param array $query       Core query from list_query().
+	 * @param int   $total       X-WP-Total.
+	 * @param int   $total_pages X-WP-TotalPages.
+	 * @return array
+	 */
+	public static function list_pagination( array $query, $total, $total_pages ) {
+		$per_page = (int) $query['per_page'];
+		$page     = (int) $query['page'];
+		$offset   = isset( $query['offset'] ) ? (int) $query['offset'] : null;
 		if ( null === $offset ) {
 			$skipped  = ( $page - 1 ) * $per_page;
 			$has_more = $page < $total_pages;
-			$next     = $skipped + $per_page;
 		} else {
 			$skipped  = $offset;
-			$has_more = $offset + count( $items ) < $total;
-			$next     = $offset + count( $items );
+			$has_more = $offset + $per_page < $total;
 		}
+		$next = $skipped + $per_page;
 		// R5API-17: the shared block (limit, offset, total, has_more,
 		// next_offset) plus the per_page / page fields older clients read.
 		$pagination = AI_Site_Connector_Paging::block( $per_page, $skipped, $total, $has_more, $has_more ? $next : null ) + array(
@@ -2854,7 +2875,7 @@ class AI_Site_Connector_MCP_Server {
 			$pagination['page']      = $page;
 			$pagination['next_page'] = $has_more ? $page + 1 : null;
 		}
-		return new AI_Site_Connector_MCP_Paged_Result( $items, $pagination );
+		return $pagination;
 	}
 
 	/**

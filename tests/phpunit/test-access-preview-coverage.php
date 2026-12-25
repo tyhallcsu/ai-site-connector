@@ -21,6 +21,7 @@ class AccessPreviewCoverageTest extends TestCase {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-read-tools.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-application-passwords.php';
 	}
 
 	protected function tearDown(): void {
@@ -78,5 +79,76 @@ class AccessPreviewCoverageTest extends TestCase {
 		$this->assertContains( $read, $ops['rest:search_replace_content']['tools'], 'every use needs a dry run' );
 		$this->assertSame( array(), $ops['rest:search_replace_content']['dry_tools'] );
 		$this->assertSame( array( $read ), $ops['mcp:wp_rollback_content']['dry_tools'] );
+	}
+
+	/* ---------------------------------------------------------------- R25SEC-02 */
+
+	private static function stub_parse_args(): void {
+		WP_Mock::userFunction( 'wp_parse_args' )->andReturnUsing(
+			static function ( $args, $defaults ) {
+				return array_merge( $defaults, $args );
+			}
+		);
+	}
+
+	public function test_explain_refuses_a_user_the_admin_may_not_manage() {
+		self::stub_parse_args();
+		// A site admin on multisite: manage_options, no edit_user on user 9.
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			static function ( $cap ) {
+				return 'manage_options' === $cap;
+			}
+		);
+		WP_Mock::userFunction( 'is_multisite' )->andReturn( true );
+		WP_Mock::userFunction( 'is_super_admin' )->andReturn( true );
+		WP_Mock::userFunction( 'get_userdata' )->never();
+
+		$res = \AI_Site_Connector_Access_Preview::explain(
+			array(
+				'user_id'   => 9,
+				'uuid'      => 'TEST_FAKE_UUID',
+				'operation' => \AI_Site_Connector_Access_Preview::CUSTOM,
+				'method'    => 'GET',
+				'route'     => '/wp/v2/posts',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_forbidden_target_user', $res->get_error_code() );
+		$this->assertSame( 403, $res->get_error_data()['status'] );
+	}
+
+	public function test_explain_without_authorize_skips_the_target_check() {
+		self::stub_parse_args();
+		WP_Mock::userFunction( 'current_user_can' )->andReturn( false );
+		WP_Mock::userFunction( 'get_userdata' )->andReturn( false );
+
+		$res = \AI_Site_Connector_Access_Preview::explain(
+			array(
+				'user_id'   => 9,
+				'authorize' => false,
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_preview_user', $res->get_error_code(), 'WP-CLI reaches the user lookup' );
+	}
+
+	public function test_admin_lists_and_previews_only_manageable_users() {
+		$root  = dirname( __DIR__, 2 );
+		$admin = (string) file_get_contents( $root . '/includes/admin/class-admin-app-passwords.php' );
+		// The credentials list skips users before reading their passwords.
+		$skip = strpos( $admin, "if ( ! AI_Site_Connector_Application_Passwords::may_manage_target( (int) \$u->ID ) ) {\n\t\t\t\t\tcontinue;" );
+		$read = strpos( $admin, '$pwds = AI_Site_Connector_Application_Passwords::list_for_user( $u->ID );', (int) $skip );
+		$this->assertNotFalse( $skip );
+		$this->assertNotFalse( $read );
+		// The preview select is built from the filtered list.
+		$preview = substr( $admin, (int) strpos( $admin, 'private static function render_access_preview( array $users ) {' ) );
+		$this->assertMatchesRegularExpression( '/^[^{]*\{\s*(?:\/\/[^\n]*\n\s*)*\$users = array_values\(\s*array_filter\(/', $preview );
+		$this->assertStringContainsString( 'return AI_Site_Connector_Application_Passwords::may_manage_target( (int) $u->ID );', substr( $preview, 0, 800 ) );
+		// WP-CLI opts out; the admin call keeps the default.
+		$cli = (string) file_get_contents( $root . '/includes/class-wp-cli.php' );
+		$this->assertStringContainsString( "'authorize' => false,", $cli );
+		$this->assertStringNotContainsString( "'authorize'", substr( $preview, 0, 2000 ) );
 	}
 }

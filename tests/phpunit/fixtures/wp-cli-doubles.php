@@ -241,5 +241,11 @@ namespace AISiteConnector\Tests {
 		public static function create_for_user( $user_id, $name ) {
 			return Service_Calls::call( 'Application_Passwords::create_for_user', array( $user_id, $name ) );
 		}
+
+		/** R25QA-01: true unless a test queues a WP_Error. */
+		public static function ensure_extras_saved( $user_id, $uuid, array $requested, $site_lock = null ) {
+			$res = Service_Calls::call( 'Application_Passwords::ensure_extras_saved', array( $user_id, $uuid, $requested, $site_lock ) );
+			return array() === $res ? true : $res;
+		}
 	}
 }

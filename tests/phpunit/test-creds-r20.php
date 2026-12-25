@@ -205,6 +205,7 @@ class CredsR20Test extends TestCase {
 				'invalid_user'              => 404,
 				'password_not_found'        => 404,
 				'site_lock_failed'          => 500,
+				'limits_save_failed'        => 500,
 			),
 			\AI_Site_Connector_Application_Passwords::ERROR_STATUS
 		);

@@ -277,8 +277,8 @@ Replace, insert before/after, or remove one block of a post by its path instead 
 
 ### network_sites
 
-Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller's roles there, whether the connector is active there, and that site's REST base and MCP URL. The same Application Password works on each of those URLs. On a single site, returns just this site. Read-only.
+Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller's roles there, whether the connector is active there, and that site's REST base and MCP URL. The same Application Password works on each of those URLs; a password limited to some sites lists only those, and site_allowlist names them. On a single site, returns just this site. Read-only.
 
 ### network_site
 
-Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller's roles there and whether the connector is active there. Sites the caller cannot reach answer 404. Read-only.
+Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller's roles there and whether the connector is active there. Sites the caller cannot reach, or that the Application Password site allowlist leaves out, answer 404. Read-only.

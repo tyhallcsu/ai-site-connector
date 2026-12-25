@@ -6,7 +6,8 @@
  * filter is refused, and a search must also match the comment text or
  * author name, so counts cannot confirm an email or IP. The same fields
  * are stripped from XML-RPC wp.getComment / wp.getComments too
- * (R28QA-01, R28SEC-01).
+ * (R28QA-01, R28SEC-01), and so are the Gravatar author_avatar_urls
+ * (a hash of the email) on core REST in every context (R29SEC-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -75,13 +76,37 @@ class CoreCommentsPiiR27Sec01Test extends TestCase {
 	private function edit_context_comment(): \WP_REST_Response {
 		return new \WP_REST_Response(
 			array(
-				'id'                => 5,
-				'post'              => 12,
-				'author_name'       => 'Visitor',
-				'author_email'      => 'visitor@example.test',
-				'author_ip'         => '192.0.2.10',
-				'author_user_agent' => 'TestAgent/1.0',
-				'content'           => array( 'raw' => 'Nice post' ),
+				'id'                 => 5,
+				'post'               => 12,
+				'author_name'        => 'Visitor',
+				'author_email'       => 'visitor@example.test',
+				'author_ip'          => '192.0.2.10',
+				'author_user_agent'  => 'TestAgent/1.0',
+				'author_avatar_urls' => self::avatar_urls(),
+				'content'            => array( 'raw' => 'Nice post' ),
+			)
+		);
+	}
+
+	/** Gravatar URLs as rest_get_avatar_urls() builds them (hash of the email). */
+	private static function avatar_urls(): array {
+		$hash = md5( 'visitor@example.test' );
+		return array(
+			'24' => 'https://secure.gravatar.com/avatar/' . $hash . '?s=24&d=mm&r=g',
+			'48' => 'https://secure.gravatar.com/avatar/' . $hash . '?s=48&d=mm&r=g',
+			'96' => 'https://secure.gravatar.com/avatar/' . $hash . '?s=96&d=mm&r=g',
+		);
+	}
+
+	/** A comment as core's controller prepares it for context=view (no email, IP or agent). */
+	private function view_context_comment(): \WP_REST_Response {
+		return new \WP_REST_Response(
+			array(
+				'id'                 => 5,
+				'post'               => 12,
+				'author_name'        => 'Visitor',
+				'author_avatar_urls' => self::avatar_urls(),
+				'content'            => array( 'rendered' => '<p>Nice post</p>' ),
 			)
 		);
 	}
@@ -99,11 +124,18 @@ class CoreCommentsPiiR27Sec01Test extends TestCase {
 		$this->ai_client();
 		$res  = \AI_Site_Connector_Permissions::strip_comment_pii( $this->edit_context_comment(), null, new \WP_REST_Request( 'GET', '/wp/v2/comments' ) );
 		$data = $res->get_data();
-		foreach ( array( 'author_email', 'author_ip', 'author_user_agent' ) as $field ) {
+		foreach ( array( 'author_email', 'author_ip', 'author_user_agent', 'author_avatar_urls' ) as $field ) {
 			$this->assertArrayNotHasKey( $field, $data, $field );
 		}
 		$this->assertSame( 'Visitor', $data['author_name'] );
 		$this->assertSame( 'Nice post', $data['content']['raw'] );
+	}
+
+	public function test_ai_client_gets_no_email_hash_in_view_context_avatars(): void {
+		$this->ai_client();
+		$data = \AI_Site_Connector_Permissions::strip_comment_pii( $this->view_context_comment() )->get_data();
+		$this->assertArrayNotHasKey( 'author_avatar_urls', $data, 'R29SEC-01: Gravatar URL carries a hash of the email' );
+		$this->assertSame( 'Visitor', $data['author_name'] );
 	}
 
 	public function test_cookie_session_still_sees_what_core_allows(): void {
@@ -111,6 +143,9 @@ class CoreCommentsPiiR27Sec01Test extends TestCase {
 		$this->assertSame( 'visitor@example.test', $data['author_email'] );
 		$this->assertSame( '192.0.2.10', $data['author_ip'] );
 		$this->assertSame( 'TestAgent/1.0', $data['author_user_agent'] );
+		$this->assertSame( self::avatar_urls(), $data['author_avatar_urls'] );
+		$view = \AI_Site_Connector_Permissions::strip_comment_pii( $this->view_context_comment() )->get_data();
+		$this->assertSame( self::avatar_urls(), $view['author_avatar_urls'] );
 	}
 
 	public function test_non_response_input_passes_through(): void {

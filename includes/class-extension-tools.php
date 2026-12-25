@@ -604,7 +604,7 @@ class AI_Site_Connector_Extension_Tools {
 			'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 			'method'           => 'GET',
 			'route'            => '/network/sites',
-			'description'      => 'Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller\'s roles there, whether the connector is active there, and that site\'s REST base and MCP URL. The same Application Password works on each of those URLs. On a single site, returns just this site. Read-only.',
+			'description'      => 'Multisite: the sites of the network the caller can reach (all for super admins, otherwise the sites they are a member of) with blog_id, name, URL, the caller\'s roles there, whether the connector is active there, and that site\'s REST base and MCP URL. The same Application Password works on each of those URLs; a password limited to some sites lists only those, and site_allowlist names them. On a single site, returns just this site. Read-only.',
 			'risk_level'       => 'read',
 			'read_only'        => true,
 			'supports_dry_run' => false,
@@ -619,17 +619,18 @@ class AI_Site_Connector_Extension_Tools {
 			'output_schema'    => array(
 				'type'       => 'object',
 				'properties' => array(
-					'multisite'   => array( 'type' => 'boolean' ),
-					'total'       => array( 'type' => 'integer' ),
-					'items'       => array( 'type' => 'array' ),
-					'next_offset' => array( 'type' => array( 'integer', 'null' ) ),
-					'pagination'  => array( 'type' => 'object' ),
+					'multisite'      => array( 'type' => 'boolean' ),
+					'site_allowlist' => array( 'type' => array( 'array', 'null' ) ),
+					'total'          => array( 'type' => 'integer' ),
+					'items'          => array( 'type' => 'array' ),
+					'next_offset'    => array( 'type' => array( 'integer', 'null' ) ),
+					'pagination'     => array( 'type' => 'object' ),
 				),
 			),
 			'mcp'              => array(
 				'name'        => 'wp_network_sites',
 				'title'       => 'List network sites',
-				'description' => 'On a WordPress multisite network, list the sites you can work on: blog_id, name, url, your roles there, connector_active, rest_api_base and mcp_url. To work on another site, call its mcp_url (or rest_api_base) with the same credentials; that site applies its own permissions. Optional: limit or per_page (1-100, default 50), offset or page, search (name, domain or path). On a single site it returns multisite=false and this site only. Read-only.',
+				'description' => 'On a WordPress multisite network, list the sites you can work on: blog_id, name, url, your roles there, connector_active, rest_api_base and mcp_url. To work on another site, call its mcp_url (or rest_api_base) with the same credentials; that site applies its own permissions. A password limited to some sites lists only those (site_allowlist names them). Optional: limit or per_page (1-100, default 50), offset or page, search (name, domain or path). On a single site it returns multisite=false and this site only. Read-only.',
 			),
 		);
 	}
@@ -641,7 +642,7 @@ class AI_Site_Connector_Extension_Tools {
 			'permission'       => AI_Site_Connector_Permissions::TOOL_READ_CONTENT,
 			'method'           => 'GET',
 			'route'            => '/network/sites/<id>',
-			'description'      => 'Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller\'s roles there and whether the connector is active there. Sites the caller cannot reach answer 404. Read-only.',
+			'description'      => 'Multisite: one site by blog_id with the endpoints to target it (REST base, MCP URL), the caller\'s roles there and whether the connector is active there. Sites the caller cannot reach, or that the Application Password site allowlist leaves out, answer 404. Read-only.',
 			'risk_level'       => 'read',
 			'read_only'        => true,
 			'supports_dry_run' => false,
@@ -656,7 +657,7 @@ class AI_Site_Connector_Extension_Tools {
 			'mcp'              => array(
 				'name'         => 'wp_network_site',
 				'title'        => 'Target a network site',
-				'description'  => 'Look up one site of a multisite network by blog_id and get the endpoints to target it: rest_api_base and mcp_url (use them with the same credentials), your roles there, connector_active and status flags. Required: blog_id. Sites you cannot reach answer 404. Read-only.',
+				'description'  => 'Look up one site of a multisite network by blog_id and get the endpoints to target it: rest_api_base and mcp_url (use them with the same credentials), your roles there, connector_active and status flags. Required: blog_id. Sites you cannot reach, or that your credential site allowlist leaves out, answer 404. Read-only.',
 				'input_schema' => array(
 					'type'       => 'object',
 					'properties' => array(

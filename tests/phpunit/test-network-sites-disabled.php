@@ -1,5 +1,9 @@
 <?php
 /**
+ * R25SEC-03: a request made with an Application Password whose site
+ * allowlist (blog_ids) is set lists, and can look up, only those sites,
+ * for members and super admins alike, and the list reports the allowlist.
+ *
  * R5SEC-21: a plain member never gets endpoints for sites the network has
  * flagged deleted, spam or archived. The list drops them and the single-site
  * route answers 404 exactly as for an unknown blog_id. Super admins (and
@@ -21,12 +25,19 @@ class NetworkSitesDisabledTest extends TestCase {
 	/** @var \WP_Site[] Keyed by blog_id. */
 	private $sites = array();
 
+	/** @var int[]|null Site allowlist of the signed-in password; null = none. */
+	private $blog_ids = null;
+
 	/** @var array get_blogs_of_user() $all arguments seen. */
 	private $all_args = array();
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-network.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-resolver.php';
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		$this->blog_ids = null;
 		$this->super    = false;
 		$this->all_args = array();
 		$this->sites    = array(
@@ -91,7 +102,14 @@ class NetworkSitesDisabledTest extends TestCase {
 			)
 		);
 		WP_Mock::userFunction( 'is_user_member_of_blog', array( 'return' => true ) );
-		WP_Mock::userFunction( 'get_user_meta', array( 'return' => array( 'editor' => true ) ) );
+		WP_Mock::userFunction(
+			'get_user_meta',
+			array(
+				'return' => static function ( $user_id, $key ) use ( $self ) {
+					return \AI_Site_Connector_App_Password_Meta::META_KEY === $key ? $self->password_extras() : array( 'editor' => true );
+				},
+			)
+		);
 		WP_Mock::userFunction( 'switch_to_blog', array( 'return' => true ) );
 		WP_Mock::userFunction( 'restore_current_blog', array( 'return' => true ) );
 		WP_Mock::userFunction( 'get_option', array( 'return' => 'A site' ) );
@@ -115,8 +133,24 @@ class NetworkSitesDisabledTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		unset( $GLOBALS['wpdb'] );
 		WP_Mock::tearDown();
+	}
+
+	/** Stored per-password extras of user 9. */
+	public function password_extras(): array {
+		return null === $this->blog_ids ? array() : array( 'TEST_FAKE_UUID' => array( 'blog_ids' => $this->blog_ids ) );
+	}
+
+	/**
+	 * Sign in with an Application Password limited to $blog_ids.
+	 *
+	 * @param int[] $blog_ids Site allowlist.
+	 */
+	private function password_for_sites( array $blog_ids ): void {
+		$this->blog_ids = $blog_ids;
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID' ) );
 	}
 
 	public function is_super(): bool {
@@ -230,5 +264,61 @@ class NetworkSitesDisabledTest extends TestCase {
 		$this->assertFalse( \AI_Site_Connector_Network::is_live( $this->sites[3] ) );
 		$this->assertFalse( \AI_Site_Connector_Network::is_live( $this->sites[4] ) );
 		$this->assertFalse( \AI_Site_Connector_Network::is_live( null ) );
+	}
+
+	public function test_member_list_keeps_to_the_password_site_allowlist(): void {
+		$this->password_for_sites( array( 5 ) );
+
+		$out = \AI_Site_Connector_Network::sites( array() );
+		$this->assertSame( array( 5 ), array_column( $out['items'], 'blog_id' ) );
+		$this->assertSame( 1, $out['total'] );
+		$this->assertSame( array( 5 ), $out['site_allowlist'] );
+		foreach ( $out['items'] as $row ) {
+			$this->assertStringNotContainsString( '/s1/', $row['mcp_url'] );
+		}
+
+		$search = \AI_Site_Connector_Network::sites( array( 'search' => '/s1/' ) );
+		$this->assertSame( 0, $search['total'], 'search cannot surface a site off the list' );
+	}
+
+	public function test_super_admin_list_keeps_to_the_password_site_allowlist(): void {
+		$this->super = true;
+		$this->password_for_sites( array( 4, 1 ) );
+
+		$out = \AI_Site_Connector_Network::sites( array() );
+		$this->assertSame( 'network', $out['scope'] );
+		$this->assertSame( array( 1, 4 ), array_column( $out['items'], 'blog_id' ) );
+		$this->assertSame( 2, $out['total'] );
+		$this->assertSame( array( 1, 4 ), $out['site_allowlist'] );
+	}
+
+	public function test_single_site_route_answers_not_found_off_the_allowlist(): void {
+		$unknown = \AI_Site_Connector_Network::site( 99 );
+		foreach ( array( false, true ) as $super ) {
+			$this->super = $super;
+			$this->password_for_sites( array( 1 ) );
+
+			$off = \AI_Site_Connector_Network::site( 5 );
+			$this->assertInstanceOf( \WP_Error::class, $off, $super ? 'super admin' : 'member' );
+			$this->assertSame( 404, $off->data['status'] );
+			$this->assertSame( $unknown->code, $off->code, 'same answer as unknown' );
+			$this->assertSame( $unknown->message, $off->message );
+
+			$on = \AI_Site_Connector_Network::site( 1 );
+			$this->assertIsArray( $on );
+			$this->assertSame( 1, $on['blog_id'] );
+		}
+	}
+
+	public function test_password_without_allowlist_and_cookie_requests_see_every_reachable_site(): void {
+		$cookie = \AI_Site_Connector_Network::sites( array() );
+		$this->assertNull( $cookie['site_allowlist'] );
+		$this->assertSame( array( 1, 5 ), array_column( $cookie['items'], 'blog_id' ) );
+
+		$this->password_for_sites( array() );
+		$open = \AI_Site_Connector_Network::sites( array() );
+		$this->assertNull( $open['site_allowlist'] );
+		$this->assertSame( array( 1, 5 ), array_column( $open['items'], 'blog_id' ) );
+		$this->assertIsArray( \AI_Site_Connector_Network::site( 5 ) );
 	}
 }

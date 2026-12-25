@@ -70,6 +70,14 @@ class AI_Site_Connector_Permissions {
 	 */
 	const AI_USER_SEARCH_COLUMNS = array( 'ID', 'user_nicename', 'display_name' );
 
+	/**
+	 * The search columns for an AI client with list_users (R33SEC-02): its
+	 * search reaches users who are not public authors, whose slug
+	 * (user_nicename, sanitize_title() of the login name by default) is not
+	 * public, so it never matches the slug either.
+	 */
+	const AI_LIST_USERS_SEARCH_COLUMNS = array( 'ID', 'display_name' );
+
 	const TOOL_READ_CONTENT          = 'read_content';
 	const TOOL_WRITE_CONTENT         = 'write_content';
 	const TOOL_UPLOAD_MEDIA          = 'upload_media';
@@ -115,6 +123,17 @@ class AI_Site_Connector_Permissions {
 		// for an AI client either (R31QA-01).
 		add_action( 'xmlrpc_call', array( __CLASS__, 'watch_xmlrpc_get_authors' ), PHP_INT_MAX, 1 );
 		add_action( 'pre_user_query', array( __CLASS__, 'hide_xmlrpc_author_logins' ), PHP_INT_MAX, 1 );
+		// Core's wp.getPage / wp.getPages and metaWeblog.getPost /
+		// metaWeblog.getRecentPosts return the post author's display name
+		// (core's default is the login name): blank it for an AI client
+		// where the users routes would hide it (R33SEC-01 review).
+		add_filter( 'xmlrpc_prepare_page', array( __CLASS__, 'strip_xmlrpc_page_author_name' ), PHP_INT_MAX, 2 );
+		add_action( 'xmlrpc_call', array( __CLASS__, 'mask_xmlrpc_author_names' ), PHP_INT_MAX, 2 );
+		add_action( 'shutdown', array( __CLASS__, 'unmask_xmlrpc_author_names' ), 0, 0 );
+		// Core's templates and template-parts routes (and their autosaves)
+		// add author_text, the creator's display name, with no rest_prepare
+		// filter of their own: blank it there too (R33SEC-01 review).
+		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'strip_template_author_text' ), PHP_INT_MAX, 3 );
 		// Core's block renderer draws any user's avatar (core/avatar with a
 		// userId, core/post-author for a post's author) for any edit_posts
 		// caller, so refuse those blocks for another user's data to an AI
@@ -1102,7 +1121,7 @@ class AI_Site_Connector_Permissions {
 			return $response;
 		}
 		$data = $response->get_data();
-		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( self::REST_USER_PII_FIELDS ) ) ) {
+		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( array_merge( self::REST_USER_PII_FIELDS, array( 'name', 'slug', 'link' ) ) ) ) ) {
 			return $response;
 		}
 		$user_id = $user instanceof WP_User ? (int) $user->ID : ( isset( $data['id'] ) ? (int) $data['id'] : 0 );
@@ -1112,8 +1131,97 @@ class AI_Site_Connector_Permissions {
 		foreach ( self::REST_USER_PII_FIELDS as $field ) {
 			unset( $data[ $field ] );
 		}
+		// R33SEC-02: the name and slug (and the author link built from it)
+		// carry the login name too, for users who are not public authors.
+		$user = $user instanceof WP_User ? $user : ( $user_id > 0 ? get_userdata( $user_id ) : false );
+		if ( $user instanceof WP_User ) {
+			if ( self::hides_user_name_from_ai( $user ) ) {
+				unset( $data['name'] );
+			}
+			if ( self::hides_user_slug_from_ai( $user ) ) {
+				unset( $data['slug'], $data['link'] );
+			}
+		}
 		$response->set_data( $data );
 		return $response;
+	}
+
+	/**
+	 * Whether $name is the user's login name, as core's default display name
+	 * and nickname are (R33SEC-01, R33SEC-02). Case-insensitive, as MySQL
+	 * compares them.
+	 *
+	 * @param mixed          $user WP_User, or a row with its fields.
+	 * @param mixed          $name Name shown for the user.
+	 * @return bool
+	 */
+	public static function is_login_name( $user, $name ) {
+		$login = is_object( $user ) && isset( $user->user_login ) ? trim( (string) $user->user_login ) : '';
+		return '' !== $login && is_scalar( $name ) && 0 === strcasecmp( trim( (string) $name ), $login );
+	}
+
+	/**
+	 * Whether the user has published posts of a REST-visible type, so core
+	 * already shows their name and slug to anyone (the author archive, the
+	 * view context of /wp/v2/users) (R33SEC-01, R33SEC-02).
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	public static function is_public_author( $user_id ) {
+		$user_id = (int) $user_id;
+		$types   = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+		return $user_id > 0 && array() !== $types && (int) count_user_posts( $user_id, $types, true ) > 0;
+	}
+
+	/**
+	 * Whether an AI client must not see this user's display name (R33SEC-01,
+	 * R33SEC-02): never for its own user or a public author (core shows
+	 * those to anyone). Otherwise, without list_users the client sees no
+	 * other user's name at all, as core's /wp/v2/users; with list_users it
+	 * sees every name but one that is the user's login name (core's default
+	 * display name). The caller decides whether the request is an AI one.
+	 *
+	 * @param mixed          $user      WP_User, or a row with its fields.
+	 * @param bool|null      $is_author Whether the user is a public author, when known.
+	 * @return bool
+	 */
+	public static function hides_user_name_from_ai( $user, $is_author = null ) {
+		$user_id = is_object( $user ) && isset( $user->ID ) ? (int) $user->ID : 0;
+		if ( $user_id <= 0 || get_current_user_id() === $user_id ) {
+			return false;
+		}
+		if ( current_user_can( 'list_users' ) && ! self::is_login_name( $user, isset( $user->display_name ) ? $user->display_name : '' ) ) {
+			return false;
+		}
+		return ! ( null === $is_author ? self::is_public_author( $user_id ) : (bool) $is_author );
+	}
+
+	/**
+	 * Whether an AI client must not see this user's slug (user_nicename, by
+	 * default sanitize_title() of the login name) or the author URL built
+	 * from it (R33SEC-02): for every user but its own and public authors.
+	 *
+	 * @param mixed          $user      WP_User, or a row with its fields.
+	 * @param bool|null      $is_author Whether the user is a public author, when known.
+	 * @return bool
+	 */
+	public static function hides_user_slug_from_ai( $user, $is_author = null ) {
+		$user_id = is_object( $user ) && isset( $user->ID ) ? (int) $user->ID : 0;
+		if ( $user_id <= 0 || get_current_user_id() === $user_id ) {
+			return false;
+		}
+		return ! ( null === $is_author ? self::is_public_author( $user_id ) : (bool) $is_author );
+	}
+
+	/**
+	 * The user search columns for an AI client: AI_USER_SEARCH_COLUMNS, or
+	 * AI_LIST_USERS_SEARCH_COLUMNS when it has list_users (R33SEC-02).
+	 *
+	 * @return string[]
+	 */
+	public static function ai_user_search_columns() {
+		return current_user_can( 'list_users' ) ? self::AI_LIST_USERS_SEARCH_COLUMNS : self::AI_USER_SEARCH_COLUMNS;
 	}
 
 	/**
@@ -1131,7 +1239,7 @@ class AI_Site_Connector_Permissions {
 	 */
 	public static function strip_xmlrpc_user_pii( $user_data, $user = null, $fields = null ) {
 		unset( $fields );
-		if ( ! is_array( $user_data ) || array() === array_intersect_key( $user_data, array_flip( self::XMLRPC_USER_PII_FIELDS ) ) ) {
+		if ( ! is_array( $user_data ) || array() === array_intersect_key( $user_data, array_flip( array_merge( self::XMLRPC_USER_PII_FIELDS, array( 'display_name', 'nicename' ) ) ) ) ) {
 			return $user_data;
 		}
 		$user_id = $user instanceof WP_User ? (int) $user->ID : ( isset( $user_data['user_id'] ) ? (int) $user_data['user_id'] : 0 );
@@ -1140,6 +1248,16 @@ class AI_Site_Connector_Permissions {
 		}
 		foreach ( self::XMLRPC_USER_PII_FIELDS as $field ) {
 			unset( $user_data[ $field ] );
+		}
+		// R33SEC-02: as strip_user_pii(), the display name and nicename.
+		$user = $user instanceof WP_User ? $user : ( $user_id > 0 ? get_userdata( $user_id ) : false );
+		if ( $user instanceof WP_User ) {
+			if ( self::hides_user_name_from_ai( $user ) ) {
+				unset( $user_data['display_name'] );
+			}
+			if ( self::hides_user_slug_from_ai( $user ) ) {
+				unset( $user_data['nicename'] );
+			}
 		}
 		return $user_data;
 	}
@@ -1177,7 +1295,8 @@ class AI_Site_Connector_Permissions {
 	 * wp_getUsers() strips the login and email from each row
 	 * (strip_xmlrpc_user_pii()) but passes the caller's orderby to
 	 * get_users(), whose default is the login name. For both, order by
-	 * display name wherever the query would order by login name or email,
+	 * display name wherever the query would order by login name, email or
+	 * nicename (slug, hidden for users who are not public authors),
 	 * so the row order gives neither away either. One query only: the flag
 	 * clears here.
 	 *
@@ -1197,10 +1316,17 @@ class AI_Site_Connector_Permissions {
 			if ( ! preg_match( $column, $fields ) ) {
 				return;
 			}
-			$own                 = (int) get_current_user_id();
-			$query->query_fields = preg_replace(
+			$own    = (int) get_current_user_id();
+			$fields = (string) preg_replace(
 				$column,
 				"CASE WHEN {$users}.ID = {$own} THEN {$users}.user_login ELSE '' END AS user_login",
+				$fields
+			);
+			// R33SEC-01: core's default display name is the login name, so
+			// blank another user's display name where it still is.
+			$query->query_fields = (string) preg_replace(
+				'/(?<![\\w.])' . preg_quote( $users . '.display_name', '/' ) . '(?!\\w)/',
+				"CASE WHEN {$users}.ID <> {$own} AND LOWER( TRIM( {$users}.display_name ) ) = LOWER( TRIM( {$users}.user_login ) ) THEN '' ELSE {$users}.display_name END AS display_name",
 				$fields
 			);
 		} elseif ( ! isset( $query->query_vars['fields'] ) || 'all_with_meta' !== $query->query_vars['fields'] ) {
@@ -1209,14 +1335,332 @@ class AI_Site_Connector_Permissions {
 		}
 		self::$xmlrpc_user_query_method = '';
 		if ( is_string( $query->query_orderby ) ) {
-			// WP_User_Query orders by user_login / user_email, with or without
-			// the table name; keep each clause's direction.
+			// WP_User_Query orders by user_login / user_email / user_nicename,
+			// with or without the table name; keep each clause's direction.
+			// R33SEC-02: the nicename (slug) is hidden for users who are not
+			// public authors, so never order by it either, as on REST.
+			// R33SEC-01 (round 8): for wp.getAuthors the raw display_name
+			// column (core's default is the login name, blanked above only
+			// in the SELECT list) is hidden too, so order by ID there, as
+			// REST who=authors does.
+			$is_authors           = 'wp.getAuthors' === $method;
 			$query->query_orderby = (string) preg_replace(
-				'/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?user_(?:login|email)(?!\\w)/i',
-				"{$users}.display_name",
+				$is_authors
+					? '/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?(?:user_(?:login|email|nicename)|display_name)(?!\\w)/i'
+					: '/(?<![\\w.])(?:' . preg_quote( $users, '/' ) . '\\.)?user_(?:login|email|nicename)(?!\\w)/i',
+				$is_authors ? "{$users}.ID" : "{$users}.display_name",
 				$query->query_orderby
 			);
 		}
+	}
+
+	/**
+	 * xmlrpc_prepare_page filter (R33SEC-01 review): wp.getPage and
+	 * wp.getPages return the page author's display name as wp_author and
+	 * wp_author_display_name. Blank both for an AI client where
+	 * hides_user_name_from_ai() hides the name.
+	 *
+	 * @param mixed $page_data Prepared page array (filter input, so unchecked).
+	 * @param mixed $page      WP_Post.
+	 * @return mixed The array, without the author's name where hidden.
+	 */
+	public static function strip_xmlrpc_page_author_name( $page_data, $page = null ) {
+		if ( ! is_array( $page_data ) || ! ( isset( $page_data['wp_author'] ) || isset( $page_data['wp_author_display_name'] ) ) ) {
+			return $page_data;
+		}
+		$author_id = $page instanceof WP_Post ? (int) $page->post_author : ( isset( $page_data['wp_author_id'] ) && is_numeric( $page_data['wp_author_id'] ) ? (int) $page_data['wp_author_id'] : 0 );
+		$author    = $author_id > 0 ? get_userdata( $author_id ) : false;
+		if ( ! ( $author instanceof WP_User ) || ! self::is_ai_request() || ! self::hides_user_name_from_ai( $author ) ) {
+			return $page_data;
+		}
+		foreach ( array( 'wp_author', 'wp_author_display_name' ) as $field ) {
+			if ( isset( $page_data[ $field ] ) ) {
+				$page_data[ $field ] = '';
+			}
+		}
+		return $page_data;
+	}
+
+	/**
+	 * rest_request_after_callbacks filter (R33SEC-01 review): core's
+	 * WP_REST_Templates_Controller (GET /wp/v2/templates, /wp/v2/template-parts,
+	 * their single items and autosaves) returns author_text, the creating
+	 * user's display name (core's default is the login name), with no
+	 * rest_prepare filter. For an AI client, blank it on every item whose
+	 * author hides_user_name_from_ai() hides, where it is that user's name.
+	 * _fields can drop author (and id) from an item while keeping
+	 * author_text, so the author is resolved without them too: from the
+	 * template itself, looked up by its id or the route's, and failing that
+	 * from the name shown (R33SEC-01 review, round 7).
+	 *
+	 * @param mixed $response Response (filter input, so unchecked).
+	 * @param mixed $handler  Route handler (unused).
+	 * @param mixed $request  WP_REST_Request.
+	 * @return mixed The response, without hidden author names.
+	 */
+	public static function strip_template_author_text( $response, $handler = null, $request = null ) {
+		unset( $handler );
+		if ( ! ( $response instanceof WP_HTTP_Response ) || ! ( $request instanceof WP_REST_Request ) ) {
+			return $response;
+		}
+		if ( ! preg_match( '#^/wp/v2/(?:templates|template-parts)(?:/|$)#i', (string) $request->get_route() ) ) {
+			return $response;
+		}
+		$data = $response->get_data();
+		if ( ! is_array( $data ) || ! self::is_ai_request() ) {
+			return $response;
+		}
+		$is_list = array_key_exists( 0, $data ) && ! array_key_exists( 'author_text', $data );
+		$items   = $is_list ? $data : array( $data );
+		$changed = false;
+		$type    = preg_match( '#^/wp/v2/template-parts(?:/|$)#i', (string) $request->get_route() ) ? 'wp_template_part' : 'wp_template';
+		foreach ( $items as $key => $item ) {
+			if ( ! is_array( $item ) || ! isset( $item['author_text'] ) || '' === $item['author_text'] ) {
+				continue;
+			}
+			$shown = trim( (string) $item['author_text'] );
+			if ( array_key_exists( 'author', $item ) ) {
+				$author_id = is_numeric( $item['author'] ) ? (int) $item['author'] : 0;
+				$hidden    = $author_id > 0 && self::hides_template_author_text( get_userdata( $author_id ), $shown );
+			} else {
+				// _fields omitted author: look the template up instead.
+				$author_id = self::template_author_id( $item, $request, $type, $is_list );
+				$hidden    = ( $author_id > 0 && self::hides_template_author_text( get_userdata( $author_id ), $shown ) )
+					|| self::hides_template_author_name( $shown );
+			}
+			if ( ! $hidden ) {
+				continue;
+			}
+			$items[ $key ]['author_text'] = '';
+			$changed                      = true;
+		}
+		if ( $changed ) {
+			$response->set_data( $is_list ? $items : $items[0] );
+		}
+		return $response;
+	}
+
+	/**
+	 * Whether author_text $shown is $author's own name (not a theme's,
+	 * plugin's or the site's, core's other original_source values) and
+	 * hides_user_name_from_ai() hides it (R33SEC-01 review).
+	 *
+	 * @param mixed  $author WP_User, or false.
+	 * @param string $shown  author_text shown.
+	 * @return bool
+	 */
+	private static function hides_template_author_text( $author, $shown ) {
+		if ( ! ( $author instanceof WP_User ) || ! self::hides_user_name_from_ai( $author ) ) {
+			return false;
+		}
+		return 0 === strcasecmp( $shown, trim( (string) $author->display_name ) ) || self::is_login_name( $author, $shown );
+	}
+
+	/**
+	 * The author ID of a templates-route item whose response omits author
+	 * (_fields), from the template itself: looked up by the item's id, or
+	 * on a single-item route by the route's (R33SEC-01 review, round 7).
+	 * get_block_template() is WordPress 5.8+, as the routes are.
+	 *
+	 * @param array           $item    Response item.
+	 * @param WP_REST_Request $request Request.
+	 * @param string          $type    wp_template or wp_template_part.
+	 * @param bool            $is_list Whether the response is a list.
+	 * @return int 0 when unknown.
+	 */
+	private static function template_author_id( $item, $request, $type, $is_list ) {
+		$id = isset( $item['id'] ) && is_string( $item['id'] ) ? $item['id'] : '';
+		if ( '' === $id && ! $is_list ) {
+			// An autosave or revision is not the template the route names.
+			$route = (string) $request->get_route();
+			if ( preg_match( '#^/wp/v2/(?:templates|template-parts)/(.+)$#i', $route, $m ) && ! preg_match( '#/(?:autosaves|revisions)(?:/|$)#i', $route ) ) {
+				$id = rawurldecode( $m[1] );
+			}
+		}
+		if ( '' === $id || ! function_exists( 'get_block_template' ) ) {
+			return 0;
+		}
+		$template = get_block_template( $id, $type );
+		return null !== $template && is_numeric( $template->author ) ? (int) $template->author : 0;
+	}
+
+	/**
+	 * Whether author_text $shown, on an item whose author is not otherwise
+	 * known, is the login name or display name of a user whose name
+	 * hides_user_name_from_ai() hides: the fallback when _fields drops both
+	 * author and id, and for autosaves and revisions, whose author the
+	 * template lookup does not give (R33SEC-01 review, round 7).
+	 *
+	 * @param string $shown author_text shown.
+	 * @return bool
+	 */
+	private static function hides_template_author_name( $shown ) {
+		if ( '' === $shown ) {
+			return false;
+		}
+		$by_login = get_user_by( 'login', $shown );
+		if ( $by_login instanceof WP_User && self::hides_template_author_text( $by_login, $shown ) ) {
+			return true;
+		}
+		$named = get_users(
+			array(
+				'search'         => $shown,
+				'search_columns' => array( 'display_name' ),
+				'number'         => 20,
+				'count_total'    => false,
+			)
+		);
+		foreach ( $named as $user ) {
+			if ( self::hides_template_author_text( $user, $shown ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Users whose cached row mask_xmlrpc_author_names() replaced, by ID.
+	 *
+	 * @var array<int,true>
+	 */
+	private static $masked_xmlrpc_authors = array();
+
+	/**
+	 * xmlrpc_call action (R33SEC-01 review): core's metaWeblog.getPost and
+	 * metaWeblog.getRecentPosts read each post author's display name
+	 * (wp_author_display_name) straight from get_userdata(), with no filter
+	 * on the result. For an AI client, before the method body runs, put a
+	 * copy of each such author's user row with an empty display name in
+	 * the object cache, for every author hides_user_name_from_ai() hides;
+	 * get_userdata() reads it from there. The copy never leaves this
+	 * request: with a persistent object cache the users group turns
+	 * request-local first. It is dropped at the next XML-RPC method (inside
+	 * system.multicall) and at shutdown.
+	 *
+	 * @param mixed $method XML-RPC method name.
+	 * @param mixed $args   Method arguments (escaped by core).
+	 * @return void
+	 */
+	public static function mask_xmlrpc_author_names( $method, $args = null ) {
+		self::unmask_xmlrpc_author_names();
+		if ( ! in_array( $method, array( 'metaWeblog.getPost', 'metaWeblog.getRecentPosts' ), true ) ) {
+			return;
+		}
+		if ( is_array( $args ) ) {
+			$arg_sets = array( $args );
+		} else {
+			// WordPress < 5.7 fires xmlrpc_call with the method name alone.
+			// Read the arguments of the core method running it (its frame on
+			// the call stack), which covers a server built outside
+			// xmlrpc.php and each inner call of system.multicall; else the
+			// request core's global server is handling (inside
+			// system.multicall: every inner call of this method).
+			$stack_args = self::running_xmlrpc_method_args( $method );
+			$arg_sets   = null !== $stack_args ? array( $stack_args ) : self::current_xmlrpc_params( $method );
+		}
+		if ( array() === $arg_sets || ! self::is_ai_request() ) {
+			return;
+		}
+		$author_ids = array();
+		foreach ( $arg_sets as $set ) {
+			if ( 'metaWeblog.getPost' === $method ) {
+				$post = isset( $set[0] ) && is_scalar( $set[0] ) ? get_post( (int) $set[0] ) : null;
+				if ( $post instanceof WP_Post ) {
+					$author_ids[] = (int) $post->post_author;
+				}
+				continue;
+			}
+			// The query core's mw_getRecentPosts() runs next.
+			$query = isset( $set[3] ) && is_scalar( $set[3] ) ? array( 'numberposts' => absint( $set[3] ) ) : array();
+			foreach ( (array) wp_get_recent_posts( $query ) as $entry ) {
+				if ( isset( $entry['post_author'] ) ) {
+					$author_ids[] = (int) $entry['post_author'];
+				}
+			}
+		}
+		foreach ( array_unique( $author_ids ) as $author_id ) {
+			$author = $author_id > 0 ? get_userdata( $author_id ) : false;
+			if ( ! ( $author instanceof WP_User ) || ! self::hides_user_name_from_ai( $author ) ) {
+				continue;
+			}
+			if ( array() === self::$masked_xmlrpc_authors && wp_using_ext_object_cache() ) {
+				wp_cache_add_non_persistent_groups( array( 'users' ) );
+			}
+			$row               = clone $author->data;
+			$row->display_name = '';
+			wp_cache_set( $author_id, $row, 'users' );
+			self::$masked_xmlrpc_authors[ $author_id ] = true;
+		}
+	}
+
+	/**
+	 * The arguments of the wp_xmlrpc_server method behind $method that is
+	 * running now (R33SEC-01 review, WordPress < 5.7, where xmlrpc_call
+	 * does not pass them): read from that method's frame on the call stack.
+	 * Null when no such frame is found.
+	 *
+	 * @param string $method metaWeblog.getPost or metaWeblog.getRecentPosts.
+	 * @return array|null
+	 */
+	private static function running_xmlrpc_method_args( $method ) {
+		$functions = array(
+			'metaWeblog.getPost'        => 'mw_getPost',
+			'metaWeblog.getRecentPosts' => 'mw_getRecentPosts',
+		);
+		if ( ! isset( $functions[ $method ] ) || ! class_exists( 'wp_xmlrpc_server', false ) ) {
+			return null;
+		}
+		// Only reached on WordPress < 5.7, for these two methods.
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_PROVIDE_OBJECT ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace, PHPCompatibility.FunctionUse.ArgumentFunctionsReportCurrentValue.NeedsInspection -- reads core's method arguments, which xmlrpc_call does not pass before WordPress 5.7.
+			if ( isset( $frame['object'], $frame['args'][0] ) && $functions[ $method ] === $frame['function'] && $frame['object'] instanceof wp_xmlrpc_server && is_array( $frame['args'][0] ) ) {
+				return $frame['args'][0];
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The parameter lists of the XML-RPC calls to $method in the request
+	 * core's server is running (R33SEC-01 review, WordPress < 5.7): the
+	 * request itself when its method is $method, or each inner call to
+	 * $method when it is system.multicall. Empty when there is none.
+	 *
+	 * @param string $method XML-RPC method name.
+	 * @return array<int,array>
+	 */
+	private static function current_xmlrpc_params( $method ) {
+		$server  = isset( $GLOBALS['wp_xmlrpc_server'] ) && is_object( $GLOBALS['wp_xmlrpc_server'] ) ? $GLOBALS['wp_xmlrpc_server'] : null;
+		$message = null !== $server && isset( $server->message ) && is_object( $server->message ) ? $server->message : null;
+		if ( null === $message || ! isset( $message->methodName, $message->params ) || ! is_array( $message->params ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- core's IXR_Message property.
+			return array();
+		}
+		$outer = $message->methodName; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- core's IXR_Message property.
+		if ( $method === $outer ) {
+			return array( $message->params );
+		}
+		if ( 'system.multicall' !== $outer || ! isset( $message->params[0] ) || ! is_array( $message->params[0] ) ) {
+			return array();
+		}
+		$sets = array();
+		foreach ( $message->params[0] as $call ) {
+			if ( is_array( $call ) && isset( $call['methodName'], $call['params'] ) && $method === $call['methodName'] && is_array( $call['params'] ) ) {
+				$sets[] = $call['params'];
+			}
+		}
+		return $sets;
+	}
+
+	/**
+	 * Drop the user rows mask_xmlrpc_author_names() put in the object cache
+	 * (R33SEC-01 review), so the next read loads the real row.
+	 *
+	 * @return void
+	 */
+	public static function unmask_xmlrpc_author_names() {
+		foreach ( array_keys( self::$masked_xmlrpc_authors ) as $author_id ) {
+			wp_cache_delete( $author_id, 'users' );
+		}
+		self::$masked_xmlrpc_authors = array();
 	}
 
 	/**
@@ -1432,6 +1876,17 @@ class AI_Site_Connector_Permissions {
 	 * Keep its search on AI_USER_SEARCH_COLUMNS (the columns core allows a
 	 * user without list_users), and its ordering off email and login.
 	 *
+	 * R33SEC-02: slugs of users who are not public authors are hidden from
+	 * AI clients (hides_user_slug_from_ai()), so a slug lookup (?slug=,
+	 * nicename__in) only matches public authors, a list_users search skips
+	 * the slug and ordering by slug falls back to display name. A search
+	 * without list_users that core does not already limit to public
+	 * authors (who=authors) is limited to them too, as names and slugs of
+	 * other users are hidden from such a client. A client without
+	 * list_users whose list core does not limit (who=authors) orders by ID
+	 * instead of by slug or name, as those of authors with no published
+	 * posts are hidden.
+	 *
 	 * @param mixed $args    WP_User_Query arguments (filter input, so unchecked).
 	 * @param mixed $request WP_REST_Request (unused).
 	 * @return mixed The arguments, restricted for an AI client.
@@ -1444,16 +1899,29 @@ class AI_Site_Connector_Permissions {
 		// Any search at all, even only wildcards and spaces: WP_User_Query
 		// still matches an embedded space, so nothing is treated as empty.
 		$search  = isset( $args['search'] ) && is_scalar( $args['search'] ) && '' !== (string) $args['search'];
-		$orderby = isset( $args['orderby'] ) && is_string( $args['orderby'] )
-			&& in_array( strtolower( $args['orderby'] ), array( 'email', 'user_email', 'login', 'user_login' ), true );
-		if ( ( ! $search && ! $orderby ) || ! self::is_ai_request() ) {
+		$by      = isset( $args['orderby'] ) && is_string( $args['orderby'] ) ? strtolower( $args['orderby'] ) : '';
+		$orderby = in_array( $by, array( 'email', 'user_email', 'login', 'user_login' ), true );
+		$slugs   = ! empty( $args['nicename__in'] ) || ( isset( $args['nicename'] ) && is_scalar( $args['nicename'] ) && '' !== (string) $args['nicename'] );
+		$by_slug = in_array( $by, array( 'nicename', 'user_nicename' ), true );
+		$by_name = in_array( $by, array( 'name', 'display_name' ), true );
+		if ( ( ! $search && ! $orderby && ! $slugs && ! $by_slug && ! $by_name ) || ! self::is_ai_request() ) {
 			return $args;
 		}
+		$full = current_user_can( 'list_users' );
 		if ( $search ) {
-			$asked                  = isset( $args['search_columns'] ) ? array_values( array_intersect( (array) $args['search_columns'], self::AI_USER_SEARCH_COLUMNS ) ) : array();
-			$args['search_columns'] = array() !== $asked ? $asked : self::AI_USER_SEARCH_COLUMNS;
+			$allowed                = self::ai_user_search_columns();
+			$asked                  = isset( $args['search_columns'] ) ? array_values( array_intersect( (array) $args['search_columns'], $allowed ) ) : array();
+			$args['search_columns'] = array() !== $asked ? $asked : $allowed;
 		}
-		if ( $orderby ) {
+		if ( ( $slugs || ( $search && ! $full ) ) && empty( $args['has_published_posts'] ) ) {
+			$args['has_published_posts'] = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+		}
+		if ( ! $full && empty( $args['has_published_posts'] ) && ( $by_slug || $by_name ) ) {
+			// who=authors without list_users lists authors with no
+			// published posts too, whose slug and name are both hidden:
+			// order by ID, which the response shows anyway.
+			$args['orderby'] = 'ID';
+		} elseif ( $orderby || ( $by_slug && $full ) ) {
 			$args['orderby'] = 'display_name';
 		}
 		return $args;

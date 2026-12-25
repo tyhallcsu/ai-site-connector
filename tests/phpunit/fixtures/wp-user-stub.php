@@ -8,7 +8,7 @@
 
 if ( ! class_exists( 'WP_User', false ) ) {
 	/**
-	 * Core's WP_User, reduced to the ID, roles and caps.
+	 * Core's WP_User, reduced to the ID, roles, caps and names.
 	 */
 	class WP_User {
 		/** @var int */
@@ -17,5 +17,11 @@ if ( ! class_exists( 'WP_User', false ) ) {
 		public $roles = array();
 		/** @var array<string, bool> */
 		public $caps = array();
+		/** @var string */
+		public $user_login = '';
+		/** @var string */
+		public $display_name = '';
+		/** @var string */
+		public $user_nicename = '';
 	}
 }

@@ -149,7 +149,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_revisions',
 				'title'        => 'List post revisions',
-				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page or limit (1-50, default 10), cursor (keyset cursor: pass next_cursor from the previous page to get the next older page; stable while revisions are added or an autosave is updated), include_content (adds each revision\'s raw title, excerpt and content; large). Also returns total, has_more, next_cursor (null on the last page) and the shared pagination block. Needs permission to edit the post. Read-only; restore with wp_update_content.',
+				'description'  => 'Revisions of one post or page, newest first: id, date_gmt, author, author_name (empty for another user who is not a public author, unless you have list_users and the name is not their login name), whether it is an autosave, and changed (title/content/excerpt compared with the next older revision; null for the oldest one returned). Required: post_id. Optional: per_page or limit (1-50, default 10), cursor (keyset cursor: pass next_cursor from the previous page to get the next older page; stable while revisions are added or an autosave is updated), include_content (adds each revision\'s raw title, excerpt and content; large). Also returns total, has_more, next_cursor (null on the last page) and the shared pagination block. Needs permission to edit the post. Read-only; restore with wp_update_content.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -218,7 +218,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 			array(
 				'name'         => 'wp_list_users',
 				'title'        => 'List users and authors',
-				'description'  => 'Users for author attribution: id, name (display name), slug, url (author archive) and post_count (published items of every REST post type, as has_published_posts counts them); roles too with the list_users capability. Without list_users only authors with published posts are listed (as public author archives show them) and role is refused. Optional: search (name, slug), role, has_published_posts (default false with list_users), per_page or limit (1-100, default 20), page or offset. Never returns email addresses. The second text block gives pagination. Read-only.',
+				'description'  => 'Users for author attribution: id, name (display name), slug, url (author archive) and post_count (published items of every REST post type, as has_published_posts counts them); roles too with the list_users capability. Without list_users only authors with published posts are listed (as public author archives show them) and role is refused. With list_users, a user without published posts other than you gets an empty slug and url, and an empty name when it is the login name (login names are never returned). Optional: search (name; slug too without list_users), role, has_published_posts (default false with list_users), per_page or limit (1-100, default 20), page or offset. Never returns email addresses. The second text block gives pagination. Read-only.',
 				'input_schema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -642,7 +642,10 @@ class AI_Site_Connector_MCP_Read_Tools {
 				'id'          => (int) $rev->ID,
 				'date_gmt'    => (string) $rev->post_date_gmt,
 				'author'      => $author,
-				'author_name' => $user ? (string) $user->display_name : '',
+				// R33SEC-01: an AI client sees no name of another user who is
+				// not a public author (only one that is not the login name,
+				// with list_users), as wp_list_users and core's users route.
+				'author_name' => $user && ! AI_Site_Connector_Permissions::hides_user_name_from_ai( $user ) ? (string) $user->display_name : '',
 				'autosave'    => false !== strpos( (string) $rev->post_name, 'autosave' ),
 				'changed'     => $changed,
 			);
@@ -1081,7 +1084,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 			// sees login names or emails, so even with list_users its search
 			// (and so its total) stays off user_login and user_email, the
 			// same columns rest_user_query allows on core's users route.
-			$query['search_columns'] = AI_Site_Connector_Permissions::AI_USER_SEARCH_COLUMNS;
+			// R33SEC-02: with list_users, off user_nicename too.
+			$query['search_columns'] = AI_Site_Connector_Permissions::ai_user_search_columns();
 		}
 		$user_query = new WP_User_Query( $query );
 		$users      = (array) $user_query->get_results();
@@ -1094,12 +1098,17 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$counts = $ids && $types ? count_many_users_posts( $ids, $types, true ) : array();
 		$items  = array();
 		foreach ( $users as $user ) {
-			$row = array(
+			$posts = isset( $counts[ $user->ID ] ) ? (int) $counts[ $user->ID ] : 0;
+			// R33SEC-02: a user who is not a public author (listed only with
+			// list_users) shows no slug or author URL (both carry the login
+			// name by default), and no name that is the login name.
+			$no_slug = AI_Site_Connector_Permissions::hides_user_slug_from_ai( $user, $posts > 0 );
+			$row     = array(
 				'id'         => (int) $user->ID,
-				'name'       => (string) $user->display_name,
-				'slug'       => (string) $user->user_nicename,
-				'url'        => (string) get_author_posts_url( (int) $user->ID, (string) $user->user_nicename ),
-				'post_count' => isset( $counts[ $user->ID ] ) ? (int) $counts[ $user->ID ] : 0,
+				'name'       => AI_Site_Connector_Permissions::hides_user_name_from_ai( $user, $posts > 0 ) ? '' : (string) $user->display_name,
+				'slug'       => $no_slug ? '' : (string) $user->user_nicename,
+				'url'        => $no_slug ? '' : (string) get_author_posts_url( (int) $user->ID, (string) $user->user_nicename ),
+				'post_count' => $posts,
 			);
 			if ( $full ) {
 				$row['roles'] = array_values( (array) $user->roles );

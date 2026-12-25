@@ -1206,8 +1206,10 @@ class AI_Site_Connector_Audit_Log {
 	/**
 	 * Agent-facing shape of one row: no raw IP, IP hash or user agent, and
 	 * meta filtered through public_meta(). actor_name is the actor's
-	 * display name; actor_login is the login name, which an AI client
-	 * ($self set) gets only for its own rows (R31SEC-01).
+	 * display name, blanked for an AI client when it is another user's
+	 * login name and hides_user_name_from_ai() hides it (R33SEC-01);
+	 * actor_login is the login name, which an AI client ($self set) gets
+	 * only for its own rows (R31SEC-01).
 	 *
 	 * @param object   $row   Table row.
 	 * @param array    $users User cache, user id => array( login, name ) (by reference).
@@ -1218,7 +1220,13 @@ class AI_Site_Connector_Audit_Log {
 		$actor = (int) $row->actor_user_id;
 		if ( $actor > 0 && ! array_key_exists( $actor, $users ) ) {
 			$user            = get_userdata( $actor );
-			$users[ $actor ] = $user ? array( (string) $user->user_login, (string) $user->display_name ) : array( '', '' );
+			// R33SEC-01: core's default display name is the login name, so
+			// an AI client gets no other user's display name that is their
+			// login, unless the users routes would show it (a public author).
+			$hide_name       = $user && null !== $self && (int) $self !== $actor && class_exists( 'AI_Site_Connector_Permissions' )
+				&& AI_Site_Connector_Permissions::is_login_name( $user, $user->display_name )
+				&& AI_Site_Connector_Permissions::hides_user_name_from_ai( $user );
+			$users[ $actor ] = $user ? array( (string) $user->user_login, $hide_name ? '' : (string) $user->display_name ) : array( '', '' );
 		}
 		$login   = '';
 		$name    = '';

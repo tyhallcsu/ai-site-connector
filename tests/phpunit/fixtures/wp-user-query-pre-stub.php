@@ -18,6 +18,10 @@ if ( ! class_exists( 'WP_User_Query', false ) ) {
 		public $query_orderby = '';
 		/** @var array<string, mixed> */
 		public $query_vars = array();
+		/** @var array<string, mixed>|null Query vars of the last query built (R33SEC-02). */
+		public static $last = null;
+		/** @var object[] Rows get_results() returns (R33SEC-02). */
+		public static $results = array();
 
 		/**
 		 * @param array<string, mixed> $vars    Query vars.
@@ -28,6 +32,17 @@ if ( ! class_exists( 'WP_User_Query', false ) ) {
 			$this->query_vars    = $vars;
 			$this->query_fields  = $fields;
 			$this->query_orderby = $orderby;
+			self::$last          = $vars;
+		}
+
+		/** @return object[] */
+		public function get_results() {
+			return self::$results;
+		}
+
+		/** @return int */
+		public function get_total() {
+			return count( self::$results );
 		}
 	}
 }

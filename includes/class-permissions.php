@@ -32,6 +32,12 @@ class AI_Site_Connector_Permissions {
 	/** app_id stored on Application Passwords this plugin mints. */
 	const PLUGIN_APP_ID = 'ai-site-connector';
 
+	/**
+	 * Fields of core's comment schema (edit context) that hold a commenter's
+	 * personal data, which AI clients never see (R27SEC-01).
+	 */
+	const COMMENT_PII_FIELDS = array( 'author_email', 'author_ip', 'author_user_agent' );
+
 	const TOOL_READ_CONTENT          = 'read_content';
 	const TOOL_WRITE_CONTENT         = 'write_content';
 	const TOOL_UPLOAD_MEDIA          = 'upload_media';
@@ -55,6 +61,11 @@ class AI_Site_Connector_Permissions {
 		// response method on it and fatals. Convert first so a denied
 		// sub-request comes back as its own 4xx envelope (SEC-31).
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'error_to_rest_response' ), PHP_INT_MIN, 1 );
+		// Commenter emails, IPs and user agents stay out of AI clients'
+		// reach on core's comments routes too (R27SEC-01): stripped from
+		// every comment core prepares, and not matchable through search.
+		add_filter( 'rest_prepare_comment', array( __CLASS__, 'strip_comment_pii' ), PHP_INT_MAX, 3 );
+		add_filter( 'rest_comment_query', array( __CLASS__, 'restrict_core_comment_search' ), 10, 2 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -894,6 +905,94 @@ class AI_Site_Connector_Permissions {
 		}
 		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
 		return self::check_app_password_management( $user, $uuid, $app_id, $route, $method, $params );
+	}
+
+	/**
+	 * rest_prepare_comment filter (R27SEC-01): drop the commenter's email,
+	 * IP and user agent from every comment core's comments controller
+	 * returns to an AI client (is_ai_request()). Core adds them for
+	 * context=edit, which any moderate_comments user (the AI Site Operator
+	 * role by default) may ask for, on GET /wp/v2/comments, a single
+	 * comment and the comment a POST or PUT returns. The plugin's own
+	 * wp_list_comments tool never returns them either.
+	 *
+	 * @param mixed $response WP_REST_Response (filter input, so unchecked).
+	 * @param mixed $comment  WP_Comment (unused).
+	 * @param mixed $request  WP_REST_Request (unused).
+	 * @return mixed The response, without the commenter's personal data for an AI client.
+	 */
+	public static function strip_comment_pii( $response, $comment = null, $request = null ) {
+		unset( $comment, $request );
+		if ( ! ( $response instanceof WP_HTTP_Response ) ) {
+			return $response;
+		}
+		$data = $response->get_data();
+		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( self::COMMENT_PII_FIELDS ) ) ) {
+			return $response;
+		}
+		if ( ! self::is_ai_request() ) {
+			return $response;
+		}
+		foreach ( self::COMMENT_PII_FIELDS as $field ) {
+			unset( $data[ $field ] );
+		}
+		$response->set_data( $data );
+		return $response;
+	}
+
+	/**
+	 * Refuse an AI client (is_ai_request()) the author_email filter of
+	 * GET /wp/v2/comments (R27SEC-01): core matches it exactly, so the
+	 * result count would confirm whether an email address commented,
+	 * which strip_comment_pii() keeps out of every response.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request parameters.
+	 * @return WP_Error|null
+	 */
+	public static function require_no_comment_pii_query( $route, $method, $params = array() ) {
+		if ( ! in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD' ), true )
+			|| 1 !== preg_match( '#^/wp/v2/comments/?$#i', (string) $route )
+			|| ! isset( $params['author_email'] ) || '' === $params['author_email'] || array() === $params['author_email'] ) {
+			return null;
+		}
+		if ( ! self::is_ai_request() ) {
+			return null;
+		}
+		return new WP_Error(
+			'ai_site_connector_comment_pii_filter',
+			__( 'AI clients cannot filter comments by author email: commenter emails are not available to them.', 'ai-site-connector' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * rest_comment_query filter (R27SEC-01): core's comment search also
+	 * matches the author email, URL and IP, so for an AI client the hit
+	 * count would confirm an email or IP it never sees. Tag the query so
+	 * the wp_list_comments tool's comments_clauses restriction (R5SEC-15)
+	 * also requires a match in the content or author name.
+	 *
+	 * @param mixed $args    WP_Comment_Query arguments (filter input, so unchecked).
+	 * @param mixed $request WP_REST_Request (unused).
+	 * @return mixed The arguments, tagged for an AI client's search.
+	 */
+	public static function restrict_core_comment_search( $args, $request = null ) {
+		unset( $request );
+		if ( ! is_array( $args ) || ! isset( $args['search'] ) || '' === trim( (string) $args['search'] )
+			|| ! class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) || ! self::is_ai_request() ) {
+			return $args;
+		}
+		$args[ AI_Site_Connector_MCP_Read_Tools::COMMENT_SEARCH_VAR ] = (string) $args['search'];
+		// Keep these results apart from the cache entries of unrestricted
+		// queries: the cache key covers only core's query vars, and a cache
+		// hit skips comments_clauses. cache_domain is one of them, and no
+		// REST parameter sets it.
+		$args['cache_domain'] = 'ai_site_connector_restricted_search';
+		// Only acts on tagged queries, so it can stay hooked.
+		add_filter( 'comments_clauses', array( 'AI_Site_Connector_MCP_Read_Tools', 'restrict_comment_search' ), 10, 2 );
+		return $args;
 	}
 
 	/**

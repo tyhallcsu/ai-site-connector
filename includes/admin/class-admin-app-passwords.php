@@ -1306,6 +1306,34 @@ class AI_Site_Connector_Admin_App_Passwords {
 		<?php
 	}
 
+	/**
+	 * Usage column note for sampled counts (R27UX-02).
+	 *
+	 * The rate keeps up to two decimals so a heavy sample such as 0.001
+	 * reads "0.1%" rather than rounding to "0%"; rates below 0.01% say so.
+	 *
+	 * @param float $rate Sample rate between 0 and 1.
+	 * @return string
+	 */
+	public static function usage_sample_label( $rate ) {
+		$percent = max( 0.0, (float) $rate ) * 100;
+		if ( round( $percent, 2 ) <= 0 ) {
+			return __( '(sampled at under 0.01%)', 'ai-site-connector' );
+		}
+		$decimals = 2;
+		foreach ( array( 0, 1 ) as $candidate ) {
+			if ( abs( round( $percent, $candidate ) - round( $percent, 2 ) ) < 1e-9 ) {
+				$decimals = $candidate;
+				break;
+			}
+		}
+		return sprintf(
+			/* translators: %s: sampling rate percentage, e.g. "10" or "0.1". */
+			__( '(sampled at %s%%)', 'ai-site-connector' ),
+			number_format_i18n( $percent, $decimals )
+		);
+	}
+
 	public static function render_credentials() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only preselection and search.
 		// Set by the Setup Wizard after it creates a user (UX-16).
@@ -1507,13 +1535,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 										);
 									}
 									if ( ! empty( $usage['sampled'] ) ) {
-										echo ' <span class="description">' . esc_html(
-											sprintf(
-												/* translators: %s: sampling rate percentage, e.g. "10". */
-												__( '(sampled at %s%%)', 'ai-site-connector' ),
-												number_format_i18n( $usage['rate'] * 100, 0 )
-											)
-										) . '</span>';
+										echo ' <span class="description">' . esc_html( self::usage_sample_label( (float) $usage['rate'] ) ) . '</span>';
 									}
 									?>
 									<?php if ( ! empty( $usage['by_route'] ) ) :

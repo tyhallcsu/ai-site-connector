@@ -299,13 +299,15 @@ class MCPServerTest extends TestCase {
 	}
 
 	public function test_every_tool_has_a_title_and_annotations(): void {
-		$writes = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata', 'wp_create_redirect', 'wp_delete_redirect', 'wp_batch_update_content', 'wp_edit_block' );
+		// R35API-01: tools that contact hosts other than this site are open-world.
+		$open_world = array( 'wp_upload_media', 'wp_purge_cache' );
+		$writes     = array( 'wp_create_post', 'wp_update_post', 'wp_update_content', 'wp_rollback_content', 'wp_trash_content', 'wp_search_replace_content', 'wp_purge_cache', 'wp_upload_media', 'wp_upload_media_inline', 'wp_update_media_metadata', 'wp_create_redirect', 'wp_delete_redirect', 'wp_batch_update_content', 'wp_edit_block' );
 		foreach ( $this->tools() as $name => $tool ) {
 			$this->assertNotEmpty( $tool['title'], $name );
 			$a = $tool['annotations'];
 			$this->assertSame( $tool['title'], $a['title'], $name );
 			$this->assertSame( ! in_array( $name, $writes, true ), $a['readOnlyHint'], $name . ' readOnlyHint' );
-			$this->assertFalse( $a['openWorldHint'], $name );
+			$this->assertSame( in_array( $name, $open_world, true ), $a['openWorldHint'], $name . ' openWorldHint' );
 			if ( $a['readOnlyHint'] ) {
 				$this->assertFalse( $a['destructiveHint'], $name );
 				$this->assertTrue( $a['idempotentHint'], $name );

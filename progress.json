@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 29 done (5 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-25 02:00 MST",
-  "state": "Round 29 done: audit of main c4aab76 by 4 read-only lanes (asc29-audit-sec/api/ux/qa) found 5 findings (0 P1, 2 P2, 3 P3), all fixed. Merged one at a time, main CI green: #465 asc29-qa1 2421b9a (R29QA-01, R29SEC-01), #466 asc29-api1 61a384c (R29API-01), #467 asc29-ux1 03d740e (R29UX-01), #468 asc29-ux2 34196ce (R29UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 30 done (4 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-25 03:45 MST",
+  "state": "Round 30 done: audit of main 85665b6 by 4 read-only lanes (asc30-audit-sec/api/ux/qa) found 4 findings (0 P1, 0 P2, 4 P3), all fixed. Merged one at a time, main CI green: #473 asc30-sec1 104f58b (R30SEC-01), #472 asc30-api1 fb1bfeb (R30API-01), #474 asc30-ux1 6b50c5d (R30UX-01), #471 asc30-ux2 5347d3f (R30UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1381,6 +1381,34 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #468 merged (34196ce)"
+    },
+    {
+      "id": "asc30-sec1",
+      "what": "Round 30: R30SEC-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #473 merged (104f58b)"
+    },
+    {
+      "id": "asc30-api1",
+      "what": "Round 30: R30API-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #472 merged (fb1bfeb)"
+    },
+    {
+      "id": "asc30-ux1",
+      "what": "Round 30: R30UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #474 merged (6b50c5d)"
+    },
+    {
+      "id": "asc30-ux2",
+      "what": "Round 30: R30UX-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #471 merged (5347d3f)"
     }
   ],
   "questions": [
@@ -10157,7 +10185,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 29,
+  "round": 30,
   "roadmap": [
     {
       "id": "A1",
@@ -14743,6 +14771,63 @@
       "star_round": 29,
       "pr": 468,
       "sha": "34196ce"
+    },
+    {
+      "id": "R30-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 85665b6: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 30
+    },
+    {
+      "id": "R30API-01",
+      "area": "MCP / API",
+      "lane": "asc30-api1",
+      "title": "wp_list_block_parts page is unbounded: a deep page reads every wp_block post (R29API-01 sibling)",
+      "status": "merged",
+      "star": true,
+      "round": 30,
+      "star_round": 30,
+      "pr": 472,
+      "sha": "fb1bfeb"
+    },
+    {
+      "id": "R30SEC-01",
+      "area": "Security",
+      "lane": "asc30-sec1",
+      "title": "AI clients read every user's email and login via core /wp/v2/users and XML-RPC wp.getUsers",
+      "status": "merged",
+      "star": true,
+      "round": 30,
+      "star_round": 30,
+      "pr": 473,
+      "sha": "104f58b"
+    },
+    {
+      "id": "R30UX-01",
+      "area": "Admin UI",
+      "lane": "asc30-ux1",
+      "title": "R21UX-04 sweep incomplete: wizard Role help and Administrator DANGER/phrase text not tied to fields",
+      "status": "merged",
+      "star": true,
+      "round": 30,
+      "star_round": 30,
+      "pr": 474,
+      "sha": "6b50c5d"
+    },
+    {
+      "id": "R30UX-02",
+      "area": "Admin UI",
+      "lane": "asc30-ux2",
+      "title": "R5UX-22 incomplete: Plugins-screen 'GitHub release' link opens a new tab with no cue",
+      "status": "merged",
+      "star": true,
+      "round": 30,
+      "star_round": 30,
+      "pr": 471,
+      "sha": "5347d3f"
     }
   ],
   "version": "0.37.0"

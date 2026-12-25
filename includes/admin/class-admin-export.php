@@ -69,16 +69,65 @@ class AI_Site_Connector_Admin_Export {
 			<h2><?php esc_html_e( 'REST routes for AI agents', 'ai-site-connector' ); ?></h2>
 			<?php $base = trailingslashit( rest_url() ) . AI_SITE_CONNECTOR_REST_NAMESPACE; ?>
 			<table class="widefat striped">
-				<thead><tr><th><?php esc_html_e( 'Method', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'URL', 'ai-site-connector' ); ?></th></tr></thead>
+				<thead><tr><th><?php esc_html_e( 'Method', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'URL', 'ai-site-connector' ); ?></th><th><?php esc_html_e( 'Who can call it', 'ai-site-connector' ); ?></th></tr></thead>
 				<tbody>
-					<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/export/media-manifest' ); ?></code></td></tr>
-					<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/export/recent-changes' ); ?></code></td></tr>
-					<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/export/page/{id}' ); ?></code></td></tr>
-					<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/export/site-manifest' ); ?></code></td></tr>
+<?php foreach ( self::rest_routes() as $route ) : ?>
+					<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . $route['path'] ); ?></code></td><td><?php echo esc_html( self::route_access_label( $route['cap'] ) ); ?></td></tr>
+<?php endforeach; ?>
 				</tbody>
 			</table>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Every GET /export/* REST route, in the order the Export tab lists them
+	 * (R29UX-02). Mirrors AI_Site_Connector_REST_Export's register_*routes();
+	 * a unit test fails if the two drift apart.
+	 *
+	 * @return array<int, array{path: string, cap: string}> Path under the
+	 *         namespace and the capability its permission callback checks.
+	 */
+	public static function rest_routes() {
+		return array(
+			array(
+				'path' => '/export/media-manifest',
+				'cap'  => 'edit_posts',
+			),
+			array(
+				'path' => '/export/recent-changes',
+				'cap'  => 'edit_posts',
+			),
+			array(
+				'path' => '/export/content-inventory',
+				'cap'  => 'edit_posts',
+			),
+			array(
+				'path' => '/export/page/{id}',
+				'cap'  => 'edit_posts',
+			),
+			array(
+				'path' => '/export/site-manifest',
+				'cap'  => 'manage_options',
+			),
+			array(
+				'path' => '/export/bundle',
+				'cap'  => 'manage_options',
+			),
+		);
+	}
+
+	/**
+	 * Who may call an export route, in admin terms (R29UX-02).
+	 *
+	 * @param string $cap Capability the route's permission callback checks.
+	 * @return string
+	 */
+	public static function route_access_label( $cap ) {
+		if ( 'manage_options' === $cap ) {
+			return __( 'Administrators', 'ai-site-connector' );
+		}
+		return __( 'Users who can edit posts', 'ai-site-connector' );
 	}
 
 	/**

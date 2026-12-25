@@ -45,6 +45,10 @@ class SecurityR30SecTest extends TestCase {
 		WP_Mock::userFunction( 'get_userdata', array( 'return' => false ) );
 		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 1 ) );
 		WP_Mock::passthruFunction( 'wp_unslash' );
+		// R33SEC-02: OTHER is a public author, so its name and slug stand.
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => false ) );
+		WP_Mock::userFunction( 'get_post_types', array( 'return' => array( 'post' => 'post' ) ) );
+		WP_Mock::userFunction( 'count_user_posts', array( 'return' => 1 ) );
 		$options = &$this->options;
 		WP_Mock::userFunction(
 			'get_option',
@@ -307,7 +311,7 @@ class SecurityR30SecTest extends TestCase {
 		$GLOBALS['wpdb'] = (object) array( 'users' => 'wp_users' );
 		$query           = new \WP_User_Query( array( 'fields' => array( 'ID', 'user_login', 'display_name' ) ), 'wp_users.ID,wp_users.user_login,wp_users.display_name', 'ORDER BY user_login ASC' );
 		$p::hide_xmlrpc_author_logins( $query );
-		$this->assertSame( "wp_users.ID,CASE WHEN wp_users.ID = 7 THEN wp_users.user_login ELSE '' END AS user_login,wp_users.display_name", $query->query_fields );
+		$this->assertSame( "wp_users.ID,CASE WHEN wp_users.ID = 7 THEN wp_users.user_login ELSE '' END AS user_login,CASE WHEN wp_users.ID <> 7 AND LOWER( TRIM( wp_users.display_name ) ) = LOWER( TRIM( wp_users.user_login ) ) THEN '' ELSE wp_users.display_name END AS display_name", $query->query_fields );
 		$this->assertSame( 'ORDER BY wp_users.display_name ASC', $query->query_orderby );
 	}
 }

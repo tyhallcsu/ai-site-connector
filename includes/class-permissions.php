@@ -70,6 +70,14 @@ class AI_Site_Connector_Permissions {
 	 */
 	const AI_USER_SEARCH_COLUMNS = array( 'ID', 'user_nicename', 'display_name' );
 
+	/**
+	 * The search columns for an AI client with list_users (R33SEC-02): its
+	 * search reaches users who are not public authors, whose slug
+	 * (user_nicename, sanitize_title() of the login name by default) is not
+	 * public, so it never matches the slug either.
+	 */
+	const AI_LIST_USERS_SEARCH_COLUMNS = array( 'ID', 'display_name' );
+
 	const TOOL_READ_CONTENT          = 'read_content';
 	const TOOL_WRITE_CONTENT         = 'write_content';
 	const TOOL_UPLOAD_MEDIA          = 'upload_media';
@@ -1102,7 +1110,7 @@ class AI_Site_Connector_Permissions {
 			return $response;
 		}
 		$data = $response->get_data();
-		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( self::REST_USER_PII_FIELDS ) ) ) {
+		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( array_merge( self::REST_USER_PII_FIELDS, array( 'name', 'slug', 'link' ) ) ) ) ) {
 			return $response;
 		}
 		$user_id = $user instanceof WP_User ? (int) $user->ID : ( isset( $data['id'] ) ? (int) $data['id'] : 0 );
@@ -1112,8 +1120,97 @@ class AI_Site_Connector_Permissions {
 		foreach ( self::REST_USER_PII_FIELDS as $field ) {
 			unset( $data[ $field ] );
 		}
+		// R33SEC-02: the name and slug (and the author link built from it)
+		// carry the login name too, for users who are not public authors.
+		$user = $user instanceof WP_User ? $user : ( $user_id > 0 ? get_userdata( $user_id ) : false );
+		if ( $user instanceof WP_User ) {
+			if ( self::hides_user_name_from_ai( $user ) ) {
+				unset( $data['name'] );
+			}
+			if ( self::hides_user_slug_from_ai( $user ) ) {
+				unset( $data['slug'], $data['link'] );
+			}
+		}
 		$response->set_data( $data );
 		return $response;
+	}
+
+	/**
+	 * Whether $name is the user's login name, as core's default display name
+	 * and nickname are (R33SEC-01, R33SEC-02). Case-insensitive, as MySQL
+	 * compares them.
+	 *
+	 * @param mixed          $user WP_User, or a row with its fields.
+	 * @param mixed          $name Name shown for the user.
+	 * @return bool
+	 */
+	public static function is_login_name( $user, $name ) {
+		$login = is_object( $user ) && isset( $user->user_login ) ? trim( (string) $user->user_login ) : '';
+		return '' !== $login && is_scalar( $name ) && 0 === strcasecmp( trim( (string) $name ), $login );
+	}
+
+	/**
+	 * Whether the user has published posts of a REST-visible type, so core
+	 * already shows their name and slug to anyone (the author archive, the
+	 * view context of /wp/v2/users) (R33SEC-01, R33SEC-02).
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	public static function is_public_author( $user_id ) {
+		$user_id = (int) $user_id;
+		$types   = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+		return $user_id > 0 && array() !== $types && (int) count_user_posts( $user_id, $types, true ) > 0;
+	}
+
+	/**
+	 * Whether an AI client must not see this user's display name (R33SEC-01,
+	 * R33SEC-02): never for its own user or a public author (core shows
+	 * those to anyone). Otherwise, without list_users the client sees no
+	 * other user's name at all, as core's /wp/v2/users; with list_users it
+	 * sees every name but one that is the user's login name (core's default
+	 * display name). The caller decides whether the request is an AI one.
+	 *
+	 * @param mixed          $user      WP_User, or a row with its fields.
+	 * @param bool|null      $is_author Whether the user is a public author, when known.
+	 * @return bool
+	 */
+	public static function hides_user_name_from_ai( $user, $is_author = null ) {
+		$user_id = is_object( $user ) && isset( $user->ID ) ? (int) $user->ID : 0;
+		if ( $user_id <= 0 || get_current_user_id() === $user_id ) {
+			return false;
+		}
+		if ( current_user_can( 'list_users' ) && ! self::is_login_name( $user, isset( $user->display_name ) ? $user->display_name : '' ) ) {
+			return false;
+		}
+		return ! ( null === $is_author ? self::is_public_author( $user_id ) : (bool) $is_author );
+	}
+
+	/**
+	 * Whether an AI client must not see this user's slug (user_nicename, by
+	 * default sanitize_title() of the login name) or the author URL built
+	 * from it (R33SEC-02): for every user but its own and public authors.
+	 *
+	 * @param mixed          $user      WP_User, or a row with its fields.
+	 * @param bool|null      $is_author Whether the user is a public author, when known.
+	 * @return bool
+	 */
+	public static function hides_user_slug_from_ai( $user, $is_author = null ) {
+		$user_id = is_object( $user ) && isset( $user->ID ) ? (int) $user->ID : 0;
+		if ( $user_id <= 0 || get_current_user_id() === $user_id ) {
+			return false;
+		}
+		return ! ( null === $is_author ? self::is_public_author( $user_id ) : (bool) $is_author );
+	}
+
+	/**
+	 * The user search columns for an AI client: AI_USER_SEARCH_COLUMNS, or
+	 * AI_LIST_USERS_SEARCH_COLUMNS when it has list_users (R33SEC-02).
+	 *
+	 * @return string[]
+	 */
+	public static function ai_user_search_columns() {
+		return current_user_can( 'list_users' ) ? self::AI_LIST_USERS_SEARCH_COLUMNS : self::AI_USER_SEARCH_COLUMNS;
 	}
 
 	/**
@@ -1131,7 +1228,7 @@ class AI_Site_Connector_Permissions {
 	 */
 	public static function strip_xmlrpc_user_pii( $user_data, $user = null, $fields = null ) {
 		unset( $fields );
-		if ( ! is_array( $user_data ) || array() === array_intersect_key( $user_data, array_flip( self::XMLRPC_USER_PII_FIELDS ) ) ) {
+		if ( ! is_array( $user_data ) || array() === array_intersect_key( $user_data, array_flip( array_merge( self::XMLRPC_USER_PII_FIELDS, array( 'display_name', 'nicename' ) ) ) ) ) {
 			return $user_data;
 		}
 		$user_id = $user instanceof WP_User ? (int) $user->ID : ( isset( $user_data['user_id'] ) ? (int) $user_data['user_id'] : 0 );
@@ -1140,6 +1237,16 @@ class AI_Site_Connector_Permissions {
 		}
 		foreach ( self::XMLRPC_USER_PII_FIELDS as $field ) {
 			unset( $user_data[ $field ] );
+		}
+		// R33SEC-02: as strip_user_pii(), the display name and nicename.
+		$user = $user instanceof WP_User ? $user : ( $user_id > 0 ? get_userdata( $user_id ) : false );
+		if ( $user instanceof WP_User ) {
+			if ( self::hides_user_name_from_ai( $user ) ) {
+				unset( $user_data['display_name'] );
+			}
+			if ( self::hides_user_slug_from_ai( $user ) ) {
+				unset( $user_data['nicename'] );
+			}
 		}
 		return $user_data;
 	}
@@ -1197,10 +1304,17 @@ class AI_Site_Connector_Permissions {
 			if ( ! preg_match( $column, $fields ) ) {
 				return;
 			}
-			$own                 = (int) get_current_user_id();
-			$query->query_fields = preg_replace(
+			$own    = (int) get_current_user_id();
+			$fields = (string) preg_replace(
 				$column,
 				"CASE WHEN {$users}.ID = {$own} THEN {$users}.user_login ELSE '' END AS user_login",
+				$fields
+			);
+			// R33SEC-01: core's default display name is the login name, so
+			// blank another user's display name where it still is.
+			$query->query_fields = (string) preg_replace(
+				'/(?<![\\w.])' . preg_quote( $users . '.display_name', '/' ) . '(?!\\w)/',
+				"CASE WHEN {$users}.ID <> {$own} AND LOWER( TRIM( {$users}.display_name ) ) = LOWER( TRIM( {$users}.user_login ) ) THEN '' ELSE {$users}.display_name END AS display_name",
 				$fields
 			);
 		} elseif ( ! isset( $query->query_vars['fields'] ) || 'all_with_meta' !== $query->query_vars['fields'] ) {
@@ -1450,8 +1564,9 @@ class AI_Site_Connector_Permissions {
 			return $args;
 		}
 		if ( $search ) {
-			$asked                  = isset( $args['search_columns'] ) ? array_values( array_intersect( (array) $args['search_columns'], self::AI_USER_SEARCH_COLUMNS ) ) : array();
-			$args['search_columns'] = array() !== $asked ? $asked : self::AI_USER_SEARCH_COLUMNS;
+			$allowed                = self::ai_user_search_columns();
+			$asked                  = isset( $args['search_columns'] ) ? array_values( array_intersect( (array) $args['search_columns'], $allowed ) ) : array();
+			$args['search_columns'] = array() !== $asked ? $asked : $allowed;
 		}
 		if ( $orderby ) {
 			$args['orderby'] = 'display_name';

@@ -6,6 +6,89 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-26
+
+Minor: the round 45 lane release after v0.57.0 (#555, #556). AI
+clients and restricted Application Passwords can no longer open user
+registration, change image sizes or set any option outside the settings
+allowlist through XML-RPC `wp.setOptions`, with the connector or the
+must-use site guard. The Audit Log Action filter is a list of recorded
+action names, and a reversed date range is flagged instead of only
+showing "No events match". No routes, tools, commands, settings,
+filters or permissions are added or removed. Read **Upgrade notes**
+before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed.
+- XML-RPC `wp.setOptions`: when the caller is an AI client (AI
+  Application Password or OAuth Bearer AI client) or a restricted
+  Application Password, every option the call would write must map to
+  a name in `ai_site_connector_ai_settings_allowlist` (`blog_title` to
+  `title`, `blog_tagline` to `description`, `time_zone` to `timezone`;
+  `date_format`, `time_format`, `default_comment_status` and
+  `default_ping_status` map to themselves). `users_can_register` is
+  always refused, and image sizes or any option added through
+  `xmlrpc_blog_options` have no REST name, so they are refused too. A
+  refused call writes nothing (no partial update), returns IXR fault
+  403 and logs an `ai_credential_blocked` audit row (tool `xmlrpc`,
+  reason `site_settings`). Ordinary passwords and calls that set only
+  allowed names are unchanged (#556).
+- Site guard: `mu-plugin/site-guard.php` is now Version 8, so
+  installed copies refresh. Where the connector is not running it
+  applies the same `wp.setOptions` rule to the client it recorded as
+  AI or restricted, without an audit row (#556).
+- Audit Log: the Action filter is now a select of recorded action
+  names instead of a free-text box. Bookmarked links with a
+  `filter_action` value that is not in the log (such as the kill-switch
+  notice's `filter_action=connector_disabled`) still work and keep that
+  value selected (#555).
+
+### Security
+
+- R45SEC-01: core's `wp_setOptions()` checks only `manage_options`,
+  writes every option its `blog_options` does not mark read-only
+  (including `users_can_register` and the image sizes) and fires no
+  `xmlrpc_call` action, so the R44SEC-01 settings allowlist never saw
+  it. A new `xmlrpc_methods` filter in `includes/class-permissions.php`
+  sends `wp.setOptions` through `xmlrpc_set_options()`, which runs the
+  original callback under a `pre_update_option` watch and decides at
+  the first write, after core has signed the caller in. The site guard
+  carries a self-contained copy of the rule (#556).
+
+### Fixed
+
+- R45UX-01: the Audit Log Action filter needed the exact action name,
+  and partial text showed no events. It is now a select built from the
+  new `AI_Site_Connector_Audit_Log::distinct_actions()` (same 1000 cap
+  as `distinct_tools()`), matching the Tool filter beside it. The old
+  `e.g. cache_purged` placeholder string is removed (#555).
+- R45UX-02: a Since date later than Until silently showed "No events
+  match". Both date inputs now get `aria-invalid="true"` and an inline
+  "Since is later than Until, so no event can match. Swap the two
+  dates." message, and the empty table row says why (#555).
+
+### Changed
+
+- CI: the release ZIP size budget in `tests/package-smoke.sh` rises
+  from 640 KiB (655,360 bytes) to 768 KiB (786,432 bytes) (#557).
+
+### Internal
+
+- `docs/SECURITY_MODEL.md` adds "User registration and other settings
+  over XML-RPC". New tests: `tests/phpunit/test-security-r45sec.php`
+  (12 tests), 7 more in `tests/phpunit/test-site-guard-limits.php`,
+  and `tests/integration/test-security-r45sec.php` against core's real
+  `wp_xmlrpc_server` (#556). `tests/phpunit/test-admin-r45ux.php` and
+  two `tests/integration/test-admin-audit-tab.php` cases; the
+  `audit.html` and `audit-filtered.html` admin snapshots are
+  regenerated (#555). The .pot is regenerated for the new and removed
+  strings (#555, #556).
+- Dependencies: `shivammathur/setup-php` 2.40.0 to 2.41.0 (#500),
+  `softprops/action-gh-release` 3.0.6 to 3.1.0 (#501) and
+  `phpstan/phpstan` 2.4.0 to 2.4.1 (dev, #502).
+
 ## [0.57.0] - 2026-12-26
 
 Minor: the round 45 release after v0.56.0 (#553, #554). The MCP tools

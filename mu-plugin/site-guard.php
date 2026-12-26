@@ -4,44 +4,16 @@
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
  * Version:     6
  *
- * This file is the template AI_Site_Connector_App_Password_Meta copies to
+ * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
- * Must-use plugins load on every request of every site, including sites of
- * a network where the connector is not active, sites created while it was
- * not loaded, and any site after the connector is deactivated or deleted.
- * There it refuses an Application Password that:
- *
- * - is limited to other sites of the network (blog_ids);
- * - has expired (expires_at in the past);
- * - is limited to client IPs (ip_allowlist) and REMOTE_ADDR is not in it;
- * - has route scopes: they are REST route allowlists the connector matches
- *   per route, which cannot be checked here, so such a password only works
- *   where the connector runs (fail closed).
- *
- * A password without these extras keeps working. A password with any of
- * these extras, or an AI credential (app_id ai-site-connector, or a user
- * with the AI operator role), also cannot create, change or delete
- * Application Passwords, or set a login password, email or roles, through
- * core's REST routes (R17SEC-01, the same rule as R14SEC-01 and R15SEC-01
- * where the connector runs): a password minted or a login set that way
- * would carry none of these limits. It cannot install, activate,
- * deactivate or delete plugins through core's /wp/v2/plugins routes either
- * (R38SEC-02, the same rule as R35SEC-01): a plugin it activated on one
- * site of a network runs code that can reach the sites where the
- * connector runs. An AI credential also keeps no unfiltered_html or
- * unfiltered_upload, even on a super admin (R39SEC-01, the same rule as
- * R38SEC-01), so core's kses filters run on the posts, widgets and
- * templates it saves through REST or XML-RPC: a script it stored on one
- * site would otherwise run with a super admin's cookies when they view or
- * edit it. A field such a client leaves unchanged on update keeps its
- * stored value, so kses does not strip a human admin's markup from it.
- * An OAuth Bearer AI client is held to the same rules (R42SEC-01).
- * Where the connector runs, its own checks answer instead and this guard
- * does nothing.
- *
- * It also resolves the REST user before core reports Application Password
- * errors, so clients see its own codes (rest_forbidden_scope and the rest)
- * rather than 401 rest_not_logged_in (R18-01).
+ * Where the connector is not running it refuses an Application Password
+ * limited to other sites, expired, outside its IP allowlist or with route
+ * scopes (fail closed). Such a password, an AI credential or an OAuth
+ * Bearer AI client (R42SEC-01) also may not manage Application Passwords,
+ * logins, roles or plugins through core REST (R17SEC-01, R38SEC-02) and
+ * keeps no unfiltered_html or unfiltered_upload (R39SEC-01). It resolves
+ * the REST user early so clients see its own codes (R18-01). Where the
+ * connector runs, its own checks answer. See docs/SECURITY_MODEL.md.
  *
  * @package AI_Site_Connector
  */

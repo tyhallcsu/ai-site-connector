@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 43 done (2 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-26 05:26 MST",
-  "state": "Round 43 done: audit of main b8d6360 by 4 read-only lanes (asc43-audit-sec/api/ux/qa) found 2 findings (0 P1, 0 P2, 2 P3), all fixed. Merged one at a time, main CI green: #542 asc43-ux1 8efe029 (R43UX-01), #543 asc43-qa1 c53d4ce (R43QA-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 44 done (5 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-26 08:09 MST",
+  "state": "Round 44 done: audit of main d48d7e0 by 4 read-only lanes (asc44-audit-sec/api/ux/qa) found 5 findings (0 P1, 2 P2, 3 P3), all fixed. Merged one at a time, main CI green: #549 asc44-sec1 b59d5ad (R44SEC-01), #548 asc44-api1 522c0ae (R44API-01), #547 asc44-api2 72598d3 (R44API-02), #546 asc44-ux1 bbc61be (R44UX-01), #550 asc44-ux2 70f2e47 (R44UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1682,6 +1682,41 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #543 merged (c53d4ce)"
+    },
+    {
+      "id": "asc44-sec1",
+      "what": "Round 44: R44SEC-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #549 merged (b59d5ad)"
+    },
+    {
+      "id": "asc44-api1",
+      "what": "Round 44: R44API-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #548 merged (522c0ae)"
+    },
+    {
+      "id": "asc44-api2",
+      "what": "Round 44: R44API-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #547 merged (72598d3)"
+    },
+    {
+      "id": "asc44-ux1",
+      "what": "Round 44: R44UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #546 merged (bbc61be)"
+    },
+    {
+      "id": "asc44-ux2",
+      "what": "Round 44: R44UX-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #550 merged (70f2e47)"
     }
   ],
   "questions": [
@@ -10458,7 +10493,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 43,
+  "round": 44,
   "roadmap": [
     {
       "id": "A1",
@@ -15782,6 +15817,75 @@
       "star_round": 43,
       "pr": 543,
       "sha": "c53d4ce"
+    },
+    {
+      "id": "R44-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main d48d7e0: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 44
+    },
+    {
+      "id": "R44SEC-01",
+      "area": "Security",
+      "lane": "asc44-sec1",
+      "title": "AI client on an Administrator can repoint siteurl/admin_email via core /wp/v2/settings",
+      "status": "merged",
+      "star": true,
+      "round": 44,
+      "star_round": 44,
+      "pr": 549,
+      "sha": "b59d5ad"
+    },
+    {
+      "id": "R44API-01",
+      "area": "API/MCP",
+      "lane": "asc44-api1",
+      "title": "Media metadata items: is_numeric attachment_id and untyped REST items retarget or clear alt text",
+      "status": "merged",
+      "star": true,
+      "round": 44,
+      "star_round": 44,
+      "pr": 548,
+      "sha": "522c0ae"
+    },
+    {
+      "id": "R44API-02",
+      "area": "API/MCP",
+      "lane": "asc44-api2",
+      "title": "WP-CLI write commands cast positional ids with (int): '1e3' acts on post 1000, '12abc' on 12",
+      "status": "merged",
+      "star": true,
+      "round": 44,
+      "star_round": 44,
+      "pr": 547,
+      "sha": "72598d3"
+    },
+    {
+      "id": "R44UX-01",
+      "area": "UX",
+      "lane": "asc44-ux1",
+      "title": "Permissions 'apply everywhere' copy omits OAuth Bearer AI clients the switch also governs",
+      "status": "merged",
+      "star": true,
+      "round": 44,
+      "star_round": 44,
+      "pr": 546,
+      "sha": "bbc61be"
+    },
+    {
+      "id": "R44UX-02",
+      "area": "UX",
+      "lane": "asc44-ux2",
+      "title": "'%d characters' limits for webhook secret and explorer query skip _n() plural forms",
+      "status": "merged",
+      "star": true,
+      "round": 44,
+      "star_round": 44,
+      "pr": 550,
+      "sha": "70f2e47"
     }
   ],
   "version": "0.37.0"

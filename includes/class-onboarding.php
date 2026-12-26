@@ -250,12 +250,14 @@ class AI_Site_Connector_Onboarding {
 	 * Application Passwords unavailable, unless a security plugin is the
 	 * blocker, whose own fix is shown instead.
 	 *
-	 * Plain HTTP with AI_SITE_CONNECTOR_ALLOW_HTTP already defined but
-	 * Application Passwords still unavailable means WordPress core refuses
-	 * them because the environment type is not "local". Defining the
-	 * constant again cannot help, and the Credentials notice says HTTP is
-	 * allowed, so that case names the WP_ENVIRONMENT_TYPE / HTTPS fix and
-	 * keeps the Overview CTA instead.
+	 * Application Passwords unavailable on plain HTTP with no security
+	 * plugin blocker means WordPress core refuses them because the
+	 * environment type is not "local". AI_SITE_CONNECTOR_ALLOW_HTTP alone
+	 * cannot help, so the hint names HTTPS, or WP_ENVIRONMENT_TYPE "local"
+	 * (plus the constant when it is not yet defined) for local development.
+	 * The Credentials notice shares that wording through
+	 * plain_http_app_passwords_cause() and plain_http_app_passwords_fix(),
+	 * so step 1 links there in both cases (R39UX-02).
 	 *
 	 * @param string     $conn         connectivity_state() result.
 	 * @param bool       $is_https     Request is over HTTPS.
@@ -271,17 +273,22 @@ class AI_Site_Connector_Onboarding {
 			$hint = __( 'HTTPS, REST API, and Application Passwords all look healthy.', 'ai-site-connector' );
 		} elseif ( 'warn' === $conn ) {
 			$hint = __( 'REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site.', 'ai-site-connector' );
-		} elseif ( $rest_ok && ! $is_https && ! $apps_ok && ! is_array( $blocker ) && $http_allowed ) {
-			$hint = __( 'The REST API works and AI_SITE_CONNECTOR_ALLOW_HTTP is defined, but WordPress itself still turns off Application Passwords on a plain-HTTP site unless its environment type is "local". Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), or, for local development only, define WP_ENVIRONMENT_TYPE as \'local\' in wp-config.php, then reload this page.', 'ai-site-connector' );
-		} elseif ( $rest_ok && ! $is_https && ( $apps_ok || ! is_array( $blocker ) ) ) {
+		} elseif ( $rest_ok && ! $is_https && ! $apps_ok && ! is_array( $blocker ) ) {
 			// On a non-local plain-HTTP site WordPress core itself reports
-			// Application Passwords unavailable, so $apps_ok is false there
-			// too; with no security-plugin blocker, HTTPS is the fix.
-			$lead = $apps_ok
-				? __( 'REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' )
-				: __( 'The REST API works, but WordPress turns off Application Passwords on a site served over plain HTTP.', 'ai-site-connector' );
+			// Application Passwords unavailable; with no security-plugin
+			// blocker, HTTPS or the "local" environment type is the fix.
 			return array(
-				'hint' => $lead . ' '
+				'hint' => __( 'The REST API works.', 'ai-site-connector' ) . ' '
+					. self::plain_http_app_passwords_cause( $http_allowed ) . ' '
+					. self::plain_http_app_passwords_fix( $http_allowed ),
+				'cta'  => __( 'Open Credentials', 'ai-site-connector' ),
+				'tab'  => 'credentials',
+			);
+		} elseif ( $rest_ok && ! $is_https && $apps_ok ) {
+			// Application Passwords work over plain HTTP, so the environment
+			// type is already "local"; only the plugin's own opt-in is missing.
+			return array(
+				'hint' => __( 'REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' ) . ' '
 					. __( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ),
 				'cta'  => __( 'Open Credentials', 'ai-site-connector' ),
 				'tab'  => 'credentials',
@@ -296,6 +303,35 @@ class AI_Site_Connector_Onboarding {
 			'cta'  => $overview,
 			'tab'  => 'overview',
 		);
+	}
+
+	/**
+	 * Why Application Passwords are off when WordPress core refuses them on
+	 * plain HTTP (environment type not "local"). Shared by step 1 and the
+	 * Credentials notice so the two cannot drift apart (R39UX-02).
+	 *
+	 * @param bool $http_allowed AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true.
+	 * @return string
+	 */
+	public static function plain_http_app_passwords_cause( $http_allowed ) {
+		return $http_allowed
+			? __( 'AI_SITE_CONNECTOR_ALLOW_HTTP is defined, but WordPress itself still turns off Application Passwords on a plain-HTTP site unless its environment type is "local".', 'ai-site-connector' )
+			: __( 'WordPress turns off Application Passwords on a site served over plain HTTP unless its environment type is "local".', 'ai-site-connector' );
+	}
+
+	/**
+	 * The fix for plain_http_app_passwords_cause(): HTTPS, or for local
+	 * development the "local" environment type, plus
+	 * AI_SITE_CONNECTOR_ALLOW_HTTP when it is not defined yet. The constant
+	 * alone cannot bring Application Passwords back (R39UX-02).
+	 *
+	 * @param bool $http_allowed AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true.
+	 * @return string
+	 */
+	public static function plain_http_app_passwords_fix( $http_allowed ) {
+		return $http_allowed
+			? __( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), or, for local development only, define WP_ENVIRONMENT_TYPE as \'local\' in wp-config.php, then reload this page.', 'ai-site-connector' )
+			: __( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define both WP_ENVIRONMENT_TYPE as \'local\' and AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' );
 	}
 
 	public static function render_view() {

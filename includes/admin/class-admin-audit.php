@@ -454,8 +454,8 @@ class AI_Site_Connector_Admin_Audit {
 					<tr><th><label for="webhook_secret"><?php esc_html_e( 'Shared secret (optional)', 'ai-site-connector' ); ?></label></th>
 						<td>
 							<?php if ( ! $secret['editable'] ) : ?>
-								<input type="password" id="webhook_secret" class="regular-text" value="" placeholder="<?php esc_attr_e( 'Set in wp-config.php', 'ai-site-connector' ); ?>" disabled="disabled" autocomplete="off" />
-								<p class="description"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
+								<input type="password" id="webhook_secret" class="regular-text" value="" placeholder="<?php esc_attr_e( 'Set in wp-config.php', 'ai-site-connector' ); ?>" disabled="disabled" autocomplete="off" aria-describedby="webhook_secret_locked" />
+								<p class="description" id="webhook_secret_locked"><?php esc_html_e( 'Defined by the AI_SITE_CONNECTOR_WEBHOOK_SECRET constant in wp-config.php. Change it there; it is never shown or stored in the database.', 'ai-site-connector' ); ?></p>
 							<?php else : ?>
 								<?php if ( $form['secret_dropped'] ) : ?>
 									<div class="notice notice-error inline asc-webhook-secret-dropped" id="webhook_secret_dropped"><p><?php if ( '' !== $secret_error ) : ?><strong class="asc-field-error"><?php echo esc_html( $secret_error ); ?></strong> <?php endif; ?><?php esc_html_e( 'The secret you entered was not saved. Enter it again, or generate a new one and update your receiver.', 'ai-site-connector' ); ?></p></div>
@@ -500,11 +500,11 @@ class AI_Site_Connector_Admin_Audit {
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Signature', 'ai-site-connector' ); ?></th>
 						<td>
-							<label class="asc-webhook-option"><input type="checkbox" name="webhook_v2_only" value="1" <?php checked( $form['v2_only'] ); ?> <?php disabled( $v2_only_locked ); ?> /> <?php esc_html_e( 'Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)', 'ai-site-connector' ); ?></label>
+							<label class="asc-webhook-option"><input type="checkbox" id="webhook_v2_only" name="webhook_v2_only" value="1" aria-describedby="webhook_v2_only_desc" <?php checked( $form['v2_only'] ); ?> <?php disabled( $v2_only_locked ); ?> /> <?php esc_html_e( 'Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)', 'ai-site-connector' ); ?></label>
 							<?php if ( $v2_only_locked ) : ?>
-								<p class="description"><?php esc_html_e( 'Set by the AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY constant in wp-config.php.', 'ai-site-connector' ); ?></p>
+								<p class="description" id="webhook_v2_only_desc"><?php esc_html_e( 'Set by the AI_SITE_CONNECTOR_WEBHOOK_V2_ONLY constant in wp-config.php.', 'ai-site-connector' ); ?></p>
 							<?php else : ?>
-								<p class="description"><?php esc_html_e( 'Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release.', 'ai-site-connector' ); ?></p>
+								<p class="description" id="webhook_v2_only_desc"><?php esc_html_e( 'Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release.', 'ai-site-connector' ); ?></p>
 							<?php endif; ?>
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
@@ -1107,13 +1107,13 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
 				<label>
 					<?php esc_html_e( 'Retention window (days):', 'ai-site-connector' ); ?>
-					<input type="number" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) $retention_form['value'] ); ?>" <?php disabled( $retention_form['locked'] ); ?> />
+					<input type="number" id="retention_days" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) $retention_form['value'] ); ?>" <?php disabled( $retention_form['locked'] ); ?><?php echo $retention_form['locked'] ? ' aria-describedby="retention_days_locked"' : ''; ?> />
 				</label>
-				<button type="submit" class="button button-secondary" <?php disabled( $retention_form['locked'] ); ?>>
+				<button type="submit" class="button button-secondary" <?php disabled( $retention_form['locked'] ); ?><?php echo $retention_form['locked'] ? ' aria-describedby="retention_days_locked"' : ''; ?>>
 					<?php esc_html_e( 'Save retention', 'ai-site-connector' ); ?>
 				</button>
 				<?php if ( $retention_form['locked'] ) : ?>
-					<span class="description"><?php esc_html_e( 'Locked by ai_site_connector_log_retention_days filter in code.', 'ai-site-connector' ); ?></span>
+					<span class="description" id="retention_days_locked"><?php esc_html_e( 'Locked by ai_site_connector_log_retention_days filter in code.', 'ai-site-connector' ); ?></span>
 				<?php endif; ?>
 			</form>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-confirm="<?php esc_attr_e( 'Prune audit log entries older than the retention window now? Recent rows are preserved.', 'ai-site-connector' ); ?>">
@@ -1148,11 +1148,11 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="action" value="ai_site_connector_save_uninstall_pref" />
 				<p>
 					<label>
-						<input type="checkbox" name="ai_wipe_on_uninstall" value="1" <?php checked( $wipe_on_uninstall || $constant_force ); ?> <?php disabled( $constant_force ); ?> />
+						<input type="checkbox" id="ai_wipe_on_uninstall" name="ai_wipe_on_uninstall" value="1" aria-describedby="ai_wipe_on_uninstall_desc" <?php checked( $wipe_on_uninstall || $constant_force ); ?> <?php disabled( $constant_force ); ?> />
 						<?php esc_html_e( 'On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options.', 'ai-site-connector' ); ?>
 					</label>
 				</p>
-				<p class="description">
+				<p class="description" id="ai_wipe_on_uninstall_desc">
 					<?php
 					printf(
 						/* translators: %s: the WP-CLI command, in a code element. */

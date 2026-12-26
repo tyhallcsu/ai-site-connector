@@ -140,6 +140,59 @@ class SecurityR38SecTest extends TestCase {
 		$this->assertSame( 'Caption ', \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $changed, true )['post_excerpt'], 'a caption the client changed stays filtered' );
 	}
 
+	/**
+	 * R42QA-01: core saves a revision after an AI update through
+	 * _wp_put_post_revision(), a wp_insert_post() with no ID and post_type
+	 * 'revision', so kses runs on it as a fresh insert. A revision field
+	 * equal to the parent's stored value keeps it as it is; a changed one
+	 * (an autosave of new content) stays filtered.
+	 */
+	public function test_ai_revision_of_unchanged_fields_keeps_the_parent_markup(): void {
+		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
+		$content = '<p>Intro</p><iframe src="https://example.invalid/embed/TEST_FAKE_VIDEO"></iframe><script>TEST_FAKE_SCRIPT()</script>';
+		WP_Mock::userFunction(
+			'get_post',
+			array(
+				'args'   => array( 42 ),
+				'return' => new \WP_Post(
+					array(
+						'ID'           => 42,
+						'post_type'    => 'post',
+						'post_title'   => 'Renamed',
+						'post_content' => $content,
+						'post_excerpt' => '',
+					)
+				),
+			)
+		);
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'has_filter', array( 'return' => false ) );
+		// What core hands the filter for the revision after kses ran on it.
+		$data        = array(
+			'post_type'    => 'revision',
+			'post_parent'  => 42,
+			'post_title'   => 'Renamed',
+			'post_content' => '<p>Intro</p>TEST_FAKE_SCRIPT()',
+			'post_excerpt' => '',
+		);
+		$unsanitized = array(
+			'post_type'    => 'revision',
+			'post_parent'  => 42,
+			'post_title'   => 'Renamed',
+			'post_content' => $content,
+			'post_excerpt' => '',
+		);
+
+		$this->assertSame( $data, \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $unsanitized, false ), 'human session left alone' );
+		$this->ai_app_password();
+		$this->assertSame( $content, \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $unsanitized, false )['post_content'], 'revision keeps the parent markup' );
+		$this->assertSame( $content, \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $unsanitized )['post_content'], 'pre-6.0 three-argument call too' );
+		$changed = array_merge( $unsanitized, array( 'post_content' => $content . '<script>TEST_FAKE_NEW()</script>' ) );
+		$this->assertSame( $data['post_content'], \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $changed, false )['post_content'], 'changed revision content stays filtered' );
+		$plain = array_merge( $data, array( 'post_type' => 'post', 'post_parent' => 42 ) );
+		$this->assertSame( $plain, \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $plain, array(), array_merge( $unsanitized, array( 'post_type' => 'post' ) ), false ), 'a new non-revision child post is left to kses' );
+	}
+
 	public function test_ai_app_password_on_an_administrator_loses_unfiltered_caps(): void {
 		$this->ai_app_password();
 		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );

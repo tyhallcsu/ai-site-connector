@@ -162,6 +162,11 @@ class AI_Site_Connector_Permissions {
 		// REST request runs, after kses_init() already ran for it: refresh
 		// kses before each dispatch (R38SEC-01 review).
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'refresh_kses_for_ai' ), 0, 1 );
+		// Core re-saves every field of a post on update, so kses would
+		// strip a human admin's embeds from content the AI client did not
+		// send (a title-only update): keep the stored value of any field
+		// it left unchanged (R38SEC-01 review).
+		add_filter( 'wp_insert_post_data', array( __CLASS__, 'keep_unchanged_fields_for_ai' ), PHP_INT_MAX, 4 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -778,6 +783,50 @@ class AI_Site_Connector_Permissions {
 			}
 		}
 		return $result;
+	}
+
+	/**
+	 * Post fields core's kses filters run on when a post is saved.
+	 */
+	const AI_KSES_POST_FIELDS = array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered' );
+
+	/**
+	 * wp_insert_post_data filter (R38SEC-01 review): when an AI client
+	 * updates a post, wp_update_post() merges the stored post into the
+	 * update and re-saves every field through kses, so a title-only (or
+	 * status, or excerpt) change would strip a human admin's iframes and
+	 * scripts from content the client never sent. A field whose submitted
+	 * value equals the stored one keeps the stored value as it is; any
+	 * field the client changed is still filtered.
+	 *
+	 * @param mixed $data                Slashed, sanitized post data.
+	 * @param mixed $postarr             Slashed, sanitized post array.
+	 * @param mixed $unsanitized_postarr Slashed post array before sanitizing.
+	 * @param bool  $update              Whether this updates an existing post.
+	 * @return mixed The post data.
+	 */
+	public static function keep_unchanged_fields_for_ai( $data, $postarr = array(), $unsanitized_postarr = array(), $update = false ) {
+		unset( $postarr );
+		if ( ! $update || ! is_array( $data ) || ! is_array( $unsanitized_postarr ) || empty( $unsanitized_postarr['ID'] ) ) {
+			return $data;
+		}
+		if ( ! self::is_ai_request() ) {
+			return $data;
+		}
+		$stored = get_post( (int) $unsanitized_postarr['ID'] );
+		if ( ! $stored instanceof WP_Post ) {
+			return $data;
+		}
+		foreach ( self::AI_KSES_POST_FIELDS as $field ) {
+			if ( ! array_key_exists( $field, $data ) || ! isset( $unsanitized_postarr[ $field ] ) || ! is_string( $unsanitized_postarr[ $field ] ) ) {
+				continue;
+			}
+			$old = (string) $stored->$field;
+			if ( wp_unslash( $unsanitized_postarr[ $field ] ) === $old ) {
+				$data[ $field ] = wp_slash( $old );
+			}
+		}
+		return $data;
 	}
 
 	/**

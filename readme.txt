@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.52.0
+Stable tag: 0.53.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.53.0 =
+* Changed: batch content update items (REST, MCP, WP-CLI) refuse unknown fields such as a mistyped expected_modified_gmt instead of silently dropping them. Connection Test names the plugin or the plain HTTP cause that is really blocking Application Passwords.
+* Fixed: AI edits of classic posts holding many different inline scripts no longer slow down quadratically. A per-user App Passwords refusal marks the Credentials User field. Full list in CHANGELOG.md.
+
 = 0.52.0 =
 * Fixed: an AI title-only or alt-text-only media edit no longer strips a human admin's iframes and scripts from the attachment's unchanged caption and description; the keep-unchanged-fields rule now covers attachments too. Full list in CHANGELOG.md.
 
@@ -134,12 +138,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: wp_list_users and WP-CLI list-users break display name ties by user ID, so offset pages never repeat or skip users who share a name.
 * Fixed: the Setup Wizard Email and Display name fields stop at 100 and 250 characters; a too-long value is refused on its own field. The Permissions tab shows translated category names; notice headings no longer skip levels. Full list in CHANGELOG.md.
 
-= 0.48.0 =
-* Fixed: the Setup Wizard Username field is capped at 60 characters like core's. A too-long username refusal marks the field invalid for screen readers and explains the limit in its help text. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.53.0 =
+Batch content update items with an unknown field, such as a mistyped expected_modified_gmt, are now refused instead of the field being dropped silently. Connection Test names the real Application Passwords blocker. See CHANGELOG.md.
 = 0.52.0 =
 AI title-only or alt-text media edits no longer strip a human admin's iframes and scripts from the unchanged caption and description of an attachment. No routes, tools or settings change. See CHANGELOG.md.
 = 0.51.0 =

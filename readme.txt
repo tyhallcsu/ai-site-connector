@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.53.0
+Stable tag: 0.54.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.54.0 =
+* Security: on sites where the connector is not running, the must-use site guard holds OAuth Bearer AI clients to the AI credential rules: no unfiltered_html, no plugin management, no Application Password, login password, email or role changes.
+* Fixed: expected_modified_gmt accepts the formats wp_get_post and wp_resolve_url return, so guarded edits no longer get a false 409. The revision saved for an AI edit keeps the admin markup it left unchanged. Full list in CHANGELOG.md.
+
 = 0.53.0 =
 * Changed: batch content update items (REST, MCP, WP-CLI) refuse unknown fields such as a mistyped expected_modified_gmt instead of silently dropping them. Connection Test names the plugin or the plain HTTP cause that is really blocking Application Passwords.
 * Fixed: AI edits of classic posts holding many different inline scripts no longer slow down quadratically. A per-user App Passwords refusal marks the Credentials User field. Full list in CHANGELOG.md.
@@ -134,13 +138,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Security: AI clients lose unfiltered_html and unfiltered_upload, even on an Administrator, so kses filters scripts and event handlers they save; markup they leave unchanged is kept. The must-use site guard refuses AI plugin management where the connector is not running.
 * Fixed: WP-CLI create-user refuses a too-long email or display name. Get Started names the plain HTTP fix. Full list in CHANGELOG.md.
 
-= 0.49.0 =
-* Fixed: wp_list_users and WP-CLI list-users break display name ties by user ID, so offset pages never repeat or skip users who share a name.
-* Fixed: the Setup Wizard Email and Display name fields stop at 100 and 250 characters; a too-long value is refused on its own field. The Permissions tab shows translated category names; notice headings no longer skip levels. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.54.0 =
+Site guard: OAuth Bearer AI clients now follow the AI credential rules where the connector is not running. expected_modified_gmt accepts the wp_get_post and wp_resolve_url formats; an unparseable value returns 400. AI-edit revisions keep unchanged admin markup. See CHANGELOG.md.
 = 0.53.0 =
 Batch content update items with an unknown field, such as a mistyped expected_modified_gmt, are now refused instead of the field being dropped silently. Connection Test names the real Application Passwords blocker. See CHANGELOG.md.
 = 0.52.0 =
@@ -149,5 +151,3 @@ AI title-only or alt-text media edits no longer strip a human admin's iframes an
 On network sites without the connector, the site guard also takes unfiltered_html from AI credentials. AI edits of classic posts with large scripts no longer time out. The App Passwords notice names the real blocker and the real plain HTTP fix. See CHANGELOG.md.
 = 0.50.0 =
 AI clients lose unfiltered_html, even on an Administrator, so kses strips scripts and event handlers they save; unchanged markup is kept. Filter ai_site_connector_allow_ai_unfiltered_html restores it. WP-CLI create-user refuses too-long emails. See CHANGELOG.md.
-= 0.49.0 =
-The Setup Wizard Email and Display name fields stop at 100 and 250 characters, and a too-long value is refused on its field. The Permissions tab shows translated category names. wp_list_users pages stay stable when users share a name. See CHANGELOG.md.

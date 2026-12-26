@@ -6,6 +6,42 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-26
+
+Minor: the round 42 release after v0.53.0 (#536, #537, #538, #539).
+On sites where the connector is not running, the must-use site guard
+now holds OAuth Bearer AI clients to the AI credential rules.
+`expected_modified_gmt` accepts the `modified_gmt` formats the read
+tools return, so guarded edits no longer get a false 409. The revision
+WordPress saves for an AI edit keeps the admin markup the edit left
+unchanged. The release ZIP is recompressed with zopfli. No routes,
+tools or settings change. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed (#536, #537, #538, #539).
+- Must-use site guard (version 6, resyncs on its own): on sites where
+  the connector is not running, an OAuth Bearer AI client (a signed-in
+  user with a Bearer token, no Application Password and no cookie
+  session, and a configured authorization server or the
+  `ai_site_connector_is_bearer_ai_request` filter opting it in) is now
+  held to the AI credential rules: no `unfiltered_html` or
+  `unfiltered_upload` (kses filters what it saves), no plugin
+  management through `/wp/v2/plugins`, and no Application Password,
+  login password, email or role changes. Reads are unchanged. The
+  existing `ai_site_connector_block_app_password_management` filter
+  still applies (#537).
+- `expected_modified_gmt` (`wp_update_content`, `wp_batch_update_content`
+  items, `wp_edit_block`): the value is parsed as UTC and accepts the
+  DB format, `Y-m-d\TH:i:s` (core REST / `wp_get_post`) and RFC 3339
+  with `Z` or an offset (`wp_resolve_url`). An unparseable value now
+  returns 400 `asc_invalid_param` (`param: expected_modified_gmt`)
+  instead of 409 `asc_conflict` (#538).
+- The release ZIP is recompressed with zopfli and `readme.txt` keeps
+  only the five newest Upgrade Notice entries; the plugin's files and
+  behaviour are unchanged (#539).
+
 ### Changed
 
 - ZIP-BUDGET round 2: the release ZIP drops from 654,185 to 627,151
@@ -21,7 +57,21 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   warns and keeps the plain `zip -9` archive. `readme.txt` keeps only the five newest
   Upgrade Notice entries (it kept every one since 0.15.0); the package
   smoke test fails when its Changelog or Upgrade Notice section has
-  more than five. No PHP, asset or runtime file changes.
+  more than five. No PHP, asset or runtime file changes (#539).
+
+### Fixed
+
+- R42API-01: `Content_Update::update()` compared `expected_modified_gmt` byte for byte with the stored `post_modified_gmt`, so the value `wp_get_post` (core REST, `Y-m-d\TH:i:s`) or `wp_resolve_url` (`Y-m-d\TH:i:s\Z`) returns gave a false 409 `asc_conflict` on every guarded edit of an unchanged post. The new private `modified_conflict()` parses it with `parse_gmt()` and compares in the DB format after an exact-match check. For a new draft with a zero `post_modified_gmt`, both values core REST and `wp_resolve_url` derive are accepted (they differ across a DST change). Single updates, batch items and `wp_edit_block` share the guard; the batch plan token still binds the raw DB version (#538).
+- R42QA-01: core saves the revision for an AI edit through `wp_insert_post()` with no ID, so `keep_unchanged_fields_for_ai()` treated it as a fresh insert and kses stripped the admin's `<iframe>` / `<script>` from the revision row while the post row kept them. An AI insert with post_type `revision` and a `post_parent` is now compared with the parent's stored row: each `AI_KSES_POST_FIELDS` value equal to the stored raw value keeps it, and post_content also goes through the unchanged-block helper. Changed content is still filtered; human sessions and non-revision inserts are untouched (#536).
+
+### Security
+
+- R42SEC-01: the must-use site guard recorded a client only from `wp_authenticate_application_password_errors`, so on a site where the connector is not running an OAuth Bearer AI client on an administrator or super admin kept `unfiltered_html` and could use core's `/wp/v2/plugins` writes, Application Password routes and login password, email and role changes. `ai_site_connector_site_guard_authenticated()` now falls back to the new `ai_site_connector_site_guard_bearer_client()`, which applies the connector's `is_bearer_ai_request()` rule (R21SEC-01, R25SEC-01) and checks authorization servers with the same issuer rule as `AI_Site_Connector_Discovery`. The record is decided on every read, not cached. Guard version 5 to 6; `docs/SECURITY_MODEL.md` describes the Bearer rule (#537).
+
+### Internal
+
+- `tests/multisite/site-guard.sh` installs a test-only fake OAuth server must-use plugin (`TEST_FAKE_BEARER_*` tokens) and checks the Bearer AI rules over real HTTP on a subsite without the connector (#537).
+- CI and release workflows install advancecomp; the release `build` and `verify-published` jobs and the CI `package-smoke` job set `ASC_REQUIRE_ADVZIP=1`. `tests/ci/test_package_size.py` covers the five-entry readme rule (#539).
 
 ## [0.53.0] - 2026-12-26
 

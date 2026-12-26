@@ -54,6 +54,12 @@ if ( 'cleanup' === $asc_sg_phase ) {
 		revoke_super_admin( $asc_sg_super->ID );
 		wpmu_delete_user( $asc_sg_super->ID );
 	}
+	// R42SEC-01: the test-only OAuth server must-use plugin.
+	$asc_sg_fake_oauth = rtrim( WPMU_PLUGIN_DIR, '/\\' ) . '/asc-test-fake-oauth.php';
+	if ( file_exists( $asc_sg_fake_oauth ) ) {
+		unlink( $asc_sg_fake_oauth );
+	}
+	$asc_sg_check( ! file_exists( $asc_sg_fake_oauth ), 'fake OAuth server removed' );
 	$asc_sg_check( false === get_user_by( 'login', $asc_sg_login ), 'fixture user removed' );
 	$asc_sg_check( false === get_user_by( 'login', $asc_sg_super_login ), 'super admin fixture removed' );
 	WP_CLI::success( 'Site guard fixtures removed.' );
@@ -132,6 +138,43 @@ $asc_sg_check( is_readable( $asc_sg_file ), 'guard installed at ' . $asc_sg_file
 $asc_sg_check( is_readable( $asc_sg_source ) && md5_file( $asc_sg_file ) === md5_file( $asc_sg_source ), 'installed guard matches mu-plugin/site-guard.php' );
 $asc_sg_check( ! file_exists( $asc_sg_file . '.tmp' ), 'no half-written guard left behind' );
 
+// R42SEC-01: a test-only OAuth server must-use plugin signs the super admin
+// in for either of two random Bearer tokens (as an OAuth server plugin does,
+// through determine_current_user) and names an authorization server, so
+// the guard treats those requests as OAuth Bearer AI clients. The "human"
+// token is opted out through ai_site_connector_is_bearer_ai_request, so the
+// checks are not vacuous.
+$asc_sg_bearer     = array(
+	'ai'    => 'TEST_FAKE_BEARER_' . wp_generate_password( 32, false, false ),
+	'human' => 'TEST_FAKE_BEARER_' . wp_generate_password( 32, false, false ),
+);
+$asc_sg_fake_oauth = rtrim( WPMU_PLUGIN_DIR, '/\\' ) . '/asc-test-fake-oauth.php';
+$asc_sg_fake_code  = '<?php' . "\n"
+	. '// Test-only fake OAuth server (R42SEC-01), written and removed by tests/multisite/site-guard.php.' . "\n"
+	. '$asc_test_fake_oauth_token = static function () {' . "\n"
+	. '	$header = isset( $_SERVER[\'HTTP_AUTHORIZATION\'] ) ? (string) $_SERVER[\'HTTP_AUTHORIZATION\'] : \'\';' . "\n"
+	. '	if ( \'\' === $header && function_exists( \'getallheaders\' ) ) {' . "\n"
+	. '		foreach ( (array) getallheaders() as $name => $value ) {' . "\n"
+	. '			if ( 0 === strcasecmp( (string) $name, \'authorization\' ) ) {' . "\n"
+	. '				$header = (string) $value;' . "\n"
+	. '			}' . "\n"
+	. '		}' . "\n"
+	. '	}' . "\n"
+	. '	return 1 === preg_match( \'/^Bearer\\s+(\\S+)$/\', $header, $m ) ? $m[1] : \'\';' . "\n"
+	. '};' . "\n"
+	. '$asc_test_fake_oauth_tokens = ' . var_export( $asc_sg_bearer, true ) . ';' . "\n"
+	. 'add_filter( \'determine_current_user\', static function ( $user_id ) use ( $asc_test_fake_oauth_token, $asc_test_fake_oauth_tokens ) {' . "\n"
+	. '	$token = $asc_test_fake_oauth_token();' . "\n"
+	. '	return \'\' !== $token && in_array( $token, $asc_test_fake_oauth_tokens, true ) ? ' . (int) $asc_sg_super . ' : $user_id;' . "\n"
+	. '}, 30 );' . "\n"
+	. 'add_filter( \'ai_site_connector_oauth_authorization_servers\', static function () {' . "\n"
+	. '	return array( \'https://auth.example.invalid\' );' . "\n"
+	. '} );' . "\n"
+	. 'add_filter( \'ai_site_connector_is_bearer_ai_request\', static function ( $is_ai ) use ( $asc_test_fake_oauth_token, $asc_test_fake_oauth_tokens ) {' . "\n"
+	. '	return $asc_test_fake_oauth_tokens[\'human\'] === $asc_test_fake_oauth_token() ? false : $is_ai;' . "\n"
+	. '} );' . "\n";
+$asc_sg_check( false !== file_put_contents( $asc_sg_fake_oauth, $asc_sg_fake_code ), 'fixture: fake OAuth server installed' );
+
 $asc_sg_json = wp_json_encode(
 	array(
 		'login'     => $asc_sg_login,
@@ -142,7 +185,9 @@ $asc_sg_json = wp_json_encode(
 		'super'     => array(
 			'login'     => $asc_sg_super_login,
 			'passwords' => $asc_sg_super_passwords,
+			'bearer'    => $asc_sg_bearer,
 		),
+		'fake_oauth' => $asc_sg_fake_oauth,
 	)
 );
 $asc_sg_check( false !== file_put_contents( $asc_sg_state, (string) $asc_sg_json ), 'state written' );

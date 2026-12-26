@@ -139,7 +139,7 @@ class CliPositionalIdsR44Api02Test extends TestCase {
 
 	public function test_media_sideload_post_id_takes_digits_only(): void {
 		$base = array( 'set-featured-image' => true );
-		foreach ( array( '1e3', '12abc', '12.9', '-5', ' 12', 'abc', true ) as $bad ) {
+		foreach ( array( '1e3', '12abc', '12.9', '-5', ' 12', 'abc', true, -5, 1000.0 ) as $bad ) {
 			$message = self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), $base + array( 'post-id' => $bad ) );
 			$this->assertSame( '--post-id must be a post ID (0 or empty leaves the upload unattached).', $message, var_export( $bad, true ) );
 		}
@@ -148,6 +148,11 @@ class CliPositionalIdsR44Api02Test extends TestCase {
 		foreach ( array( '42' => 42, '0' => 0, '' => 0 ) as $raw => $expected ) {
 			$this->assertNull( self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), $base + array( 'post-id' => (string) $raw ) ), var_export( $raw, true ) );
 			$this->assertSame( $expected, self::$calls[ count( self::$calls ) - 1 ][1]['post_id'] );
+		}
+		// wp-cli.yml defaults reach the command as ints.
+		foreach ( array( 42, 0 ) as $raw ) {
+			$this->assertNull( self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), $base + array( 'post-id' => $raw ) ), var_export( $raw, true ) );
+			$this->assertSame( $raw, self::$calls[ count( self::$calls ) - 1 ][1]['post_id'] );
 		}
 		$this->assertNull( self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), array() ) );
 		$this->assertSame( 0, self::$calls[ count( self::$calls ) - 1 ][1]['post_id'] );

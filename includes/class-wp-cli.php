@@ -2301,7 +2301,12 @@ class AI_Site_Connector_CLI {
 		// Digits only: (int) would turn 1e3 into post 1000 and 12abc into 12.
 		$post_id = 0;
 		if ( isset( $assoc['post-id'] ) ) {
-			$raw = is_string( $assoc['post-id'] ) ? $assoc['post-id'] : null;
+			// A wp-cli.yml default can arrive as an int; a float or bare flag cannot pass.
+			$raw = $assoc['post-id'];
+			if ( is_int( $raw ) && $raw >= 0 ) {
+				$raw = (string) $raw;
+			}
+			$raw = is_string( $raw ) ? $raw : null;
 			if ( null === $raw || ( '' !== $raw && ! ctype_digit( $raw ) ) ) {
 				WP_CLI::error( '--post-id must be a post ID (0 or empty leaves the upload unattached).' );
 			}

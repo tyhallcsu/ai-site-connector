@@ -69,7 +69,7 @@ class AI_Site_Connector_Admin_Permissions {
 					<label>
 						<input type="checkbox" name="ai_site_connector_switches_cover_core" value="1" <?php checked( AI_Site_Connector_Permissions::switches_cover_core() ); ?> />
 						<strong><?php esc_html_e( 'Apply the disable switch and read-only mode to AI credentials everywhere', 'ai-site-connector' ); ?></strong> —
-						<?php esc_html_e( 'Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused.', 'ai-site-connector' ); ?>
+						<?php esc_html_e( 'Application Passwords minted by this plugin, and those of AI Site Operator users, are also refused on WordPress core REST routes (such as POST /wp/v2/posts) and XML-RPC while the connector is disabled. In read-only mode they can only read there, and XML-RPC sign-in is refused. When an OAuth authorization server is configured, signed-in OAuth Bearer AI clients are held to the same rules on core REST routes. Untick this and those clients can keep writing through /wp/v2/* while the connector is disabled or read-only.', 'ai-site-connector' ); ?>
 					</label>
 				</p>
 				<p class="asc-perm-bulk" data-asc-perm-bulk-bar hidden>

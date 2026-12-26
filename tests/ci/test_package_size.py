@@ -96,7 +96,7 @@ class PackageSizeTest(unittest.TestCase):
 
     def test_smoke_rejects_zip_over_budget(self):
         self.put("assets/padding.bin", os.urandom(600 * 1024))
-        self.assert_rejected("the budget is 640 KiB")
+        self.assert_rejected("the budget is 768 KiB")
 
     def test_smoke_rejects_long_readme_upgrade_notice(self):
         readme = (ROOT / "readme.txt").read_text()

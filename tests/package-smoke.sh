@@ -120,10 +120,12 @@ forbid_path 'ai-site-connector/docs/RUNTIME_TESTING_REQUIRED\.md$'
 # open round 11 PRs. A 4x blow-up still fails here.
 # ZIP-BUDGET round 2 (v0.53.0 was 653,432 bytes, 99.7%): the build
 # recompresses with zopfli (advzip) and readme.txt keeps only the five newest
-# Changelog and Upgrade Notice entries; the budget number is unchanged.
+# Changelog and Upgrade Notice entries. Round 45 (v0.55.0 was 628,127 bytes,
+# 95.8%, growing about 3 KB a round): Tyler raised the budget to 768 KiB
+# (786,432 bytes) rather than minify PHP.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
-if [ "$ZIP_BYTES" -gt 655360 ]; then
-	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 640 KiB (#125, R5-09)." >&2
+if [ "$ZIP_BYTES" -gt 786432 ]; then
+	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 768 KiB (#125, R5-09)." >&2
 	exit 1
 fi
 MARK_BYTES="$(unzip -p "$ZIP_PATH" ai-site-connector/assets/ai-site-connector-mark-128.png | wc -c | tr -d '[:space:]')"

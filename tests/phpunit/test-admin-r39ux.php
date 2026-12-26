@@ -11,6 +11,10 @@
  * plugins and filters, and does not offer AI_SITE_CONNECTOR_ALLOW_HTTP
  * alone as the fix.
  *
+ * R41UX-01: the Connection Test "Application Passwords available" row
+ * names the real blocker (Wordfence, AIOS) or WordPress core on plain
+ * HTTP, the same cause the other tabs name.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -26,6 +30,7 @@ class AdminR39UxTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-app-passwords.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-onboarding.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-connection.php';
 		WP_Mock::userFunction( 'esc_html__', array( 'return_arg' => 0 ) );
 		WP_Mock::userFunction( 'esc_url', array( 'return_arg' => 0 ) );
 		WP_Mock::userFunction( 'esc_attr', array( 'return_arg' => 0 ) );
@@ -135,5 +140,55 @@ class AdminR39UxTest extends TestCase {
 
 	public function test_unknown_cause_keeps_the_generic_text(): void {
 		$this->assertStringContainsString( 'security plugins', \AI_Site_Connector_Admin_App_Passwords::app_passwords_unavailable_text( false, true ) );
+	}
+
+	/* ---------------------------------------------------------------- R41UX-01 */
+
+	public function test_connection_row_names_wordfence_from_its_blocker(): void {
+		$label = \AI_Site_Connector_Admin_Connection::app_passwords_unavailable_label(
+			array(
+				'source'  => 'wordfence',
+				'message' => 'Wordfence is blocking Application Passwords: its "Disable WordPress application passwords" option is on.',
+			),
+			false,
+			false
+		);
+		$this->assertStringContainsString( 'Wordfence is blocking Application Passwords', $label );
+		$this->assertStringContainsString( 'See Overview for the fix.', $label );
+	}
+
+	public function test_connection_row_names_aios_not_wordfence(): void {
+		$label = \AI_Site_Connector_Admin_Connection::app_passwords_unavailable_label(
+			array(
+				'source'  => 'aios',
+				'message' => 'All-In-One Security (AIOS) is blocking Application Passwords: "Disable application password" is enabled.',
+			),
+			true,
+			false
+		);
+		$this->assertStringContainsString( 'All-In-One Security (AIOS)', $label );
+		$this->assertStringNotContainsString( 'Wordfence', $label );
+	}
+
+	public function test_connection_row_on_plain_http_blames_wordpress_core_not_security_plugins(): void {
+		$label = \AI_Site_Connector_Admin_Connection::app_passwords_unavailable_label( null, true, false );
+		$this->assertStringContainsString( \AI_Site_Connector_Onboarding::plain_http_app_passwords_cause( false ), $label );
+		$this->assertStringContainsString( 'See Credentials for the fix.', $label );
+		$this->assertStringNotContainsString( 'security plugin', $label );
+		$this->assertStringNotContainsString( 'Wordfence', $label );
+
+		$allowed = \AI_Site_Connector_Admin_Connection::app_passwords_unavailable_label( null, true, true );
+		$this->assertStringContainsString( \AI_Site_Connector_Onboarding::plain_http_app_passwords_cause( true ), $allowed );
+	}
+
+	public function test_connection_row_with_unknown_cause_keeps_the_generic_text(): void {
+		$label = \AI_Site_Connector_Admin_Connection::app_passwords_unavailable_label( null, false, false );
+		$this->assertSame( 'No (security plugin or filter disabled them)', $label );
+		$this->assertStringNotContainsString( 'Wordfence', $label );
+	}
+
+	public function test_no_hard_coded_wordfence_label_left_in_connection_test(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-connection.php' );
+		$this->assertStringNotContainsString( 'blocked by Wordfence', $src );
 	}
 }

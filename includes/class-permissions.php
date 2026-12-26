@@ -969,22 +969,33 @@ class AI_Site_Connector_Permissions {
 	private static function unfiltered_atoms( $tokens ) {
 		$atoms = array();
 		$count = count( $tokens );
+		$html  = implode( '', $tokens );
+		// Offset of each token's end, and the token that ends there.
+		$ends   = array();
+		$starts = array();
+		$at     = 0;
+		foreach ( $tokens as $k => $token ) {
+			$starts[ $k ] = $at;
+			$at          += strlen( $token );
+			$ends[ $at ]  = $k;
+		}
+		$clean = array();
 		for ( $i = 0; $i < $count; ++$i ) {
-			if ( self::kses_fragment( $tokens[ $i ] ) === $tokens[ $i ] ) {
+			// R39QA-01: one kses call per distinct token, not per token.
+			if ( ! isset( $clean[ $tokens[ $i ] ] ) ) {
+				$clean[ $tokens[ $i ] ] = self::kses_fragment( $tokens[ $i ] ) === $tokens[ $i ];
+			}
+			if ( $clean[ $tokens[ $i ] ] ) {
 				continue;
 			}
-			$end  = -1;
-			$html = '';
-			for ( $j = $i; $j < $count; ++$j ) {
-				$html .= $tokens[ $j ];
-				if ( self::html_ends_in_text( $html ) ) {
-					$end = $j;
-					break;
-				}
-			}
-			if ( $end < 0 ) {
+			// R39QA-01: one scan from the run's start to the first token
+			// boundary back in plain text, not a rescan of the growing run
+			// for every token added to it.
+			$stop = self::html_text_end( $html, $starts[ $i ], $ends );
+			if ( $stop < 0 ) {
 				break;
 			}
+			$end = $ends[ $stop ];
 			$run   = array_slice( $tokens, $i, $end - $i + 1 );
 			$found = false;
 			if ( isset( $atoms[ $tokens[ $i ] ] ) ) {
@@ -1018,22 +1029,29 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * Whether a browser that parses $html from plain text (the HTML
-	 * tokenizer's data state) is back in plain text at its end: not inside
-	 * a tag, an attribute value, a comment, or a raw-text element body.
+	 * The first token boundary in $ends, after $from, where a browser that
+	 * parses $html from plain text (the HTML tokenizer's data state) at
+	 * $from is back in plain text: not inside a tag, an attribute value, a
+	 * comment, or a raw-text element body. A single forward scan (R39QA-01):
+	 * the state at a boundary is the same as parsing only the markup up to
+	 * it, since every look-ahead below that reaches past a boundary leaves
+	 * the tokenizer outside plain text there.
 	 *
-	 * @param string $html Markup.
-	 * @return bool
+	 * @param string          $html Markup.
+	 * @param int             $from Offset to start parsing at.
+	 * @param array<int,mixed> $ends Token end offsets, as keys.
+	 * @return int Boundary offset, or -1 if the markup never gets back to plain text.
 	 */
-	private static function html_ends_in_text( $html ) {
+	private static function html_text_end( $html, $from, $ends ) {
 		$len   = strlen( $html );
 		$state = 'data';
 		$name  = '';
 		$end   = false;
 		$raw   = '';
 		$ws    = " \t\n\f\r";
-		for ( $p = 0; $p < $len; ++$p ) {
-			$c = $html[ $p ];
+		for ( $p = $from; $p < $len; ++$p ) {
+			$c    = $html[ $p ];
+			$back = false;
 			switch ( $state ) {
 				case 'data':
 					if ( '<' === $c ) {
@@ -1043,11 +1061,11 @@ class AI_Site_Connector_Permissions {
 				case 'raw':
 					$close = 'script' === $raw ? self::script_end_tag( $html, $p ) : stripos( $html, '</' . $raw, $p );
 					if ( false === $close ) {
-						return false;
+						return -1;
 					}
 					$after = $close + 2 + strlen( $raw );
 					if ( $after >= $len ) {
-						return false;
+						return -1;
 					}
 					if ( false !== strpos( $ws . '/>', $html[ $after ] ) ) {
 						$name  = $raw;
@@ -1067,17 +1085,13 @@ class AI_Site_Connector_Permissions {
 								$close = $p;
 							} elseif ( '->' === substr( $html, $p, 2 ) ) {
 								$close = $p + 1;
-							} else {
-								$a = strpos( $html, '-->', $p );
-								$b = strpos( $html, '--!>', $p );
-								if ( false !== $a && ( false === $b || $a < $b ) ) {
-									$close = $a + 2;
-								} elseif ( false !== $b ) {
-									$close = $b + 3;
-								}
+							} elseif ( preg_match( '/--!?>/', $html, $m, PREG_OFFSET_CAPTURE, $p ) ) {
+								// The first "-->" or "--!>": searching for each one to the end of
+								// the content would rescan it once per comment (R39QA-01).
+								$close = $m[0][1] + strlen( $m[0][0] ) - 1;
 							}
 							if ( false === $close ) {
-								return false;
+								return -1;
 							}
 							$p     = $close;
 							$state = 'data';
@@ -1093,7 +1107,9 @@ class AI_Site_Connector_Permissions {
 					} elseif ( '?' === $c ) {
 						$state = 'bogus';
 					} else {
+						// Reprocess $c in plain text: the '<' alone is not.
 						$state = 'data';
+						$back  = true;
 						--$p;
 					}
 					break;
@@ -1216,15 +1232,18 @@ class AI_Site_Connector_Permissions {
 			if ( 'emit' === $state ) {
 				$state = 'data';
 				if ( ! $end && 'plaintext' === $name ) {
-					return false;
+					return -1;
 				}
 				if ( ! $end && in_array( $name, explode( '|', self::RAW_TEXT_ELEMENTS ), true ) ) {
 					$raw   = $name;
 					$state = 'raw';
 				}
 			}
+			if ( ! $back && 'data' === $state && isset( $ends[ $p + 1 ] ) ) {
+				return $p + 1;
+			}
 		}
-		return 'data' === $state;
+		return -1;
 	}
 
 	/**

@@ -641,6 +641,7 @@ class SiteGuardLimitsTest extends TestCase {
 		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/mu-plugin/site-guard.php' );
 		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'wp_insert_post_data',\\s*'ai_site_connector_site_guard_keep_unchanged_fields',\\s*PHP_INT_MAX,\\s*4\\s*\\)/", $source ) );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'wp_insert_attachment_data',\\s*'ai_site_connector_site_guard_keep_unchanged_fields',\\s*PHP_INT_MAX,\\s*4\\s*\\)/", $source ), 'attachments too' );
 
 		$stored_content = '<p>Hi</p><iframe src="https://example.invalid/embed"></iframe>';
 		WP_Mock::userFunction(

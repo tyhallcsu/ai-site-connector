@@ -637,9 +637,10 @@ if ( ! function_exists( 'ai_site_connector_site_guard_refresh_kses' ) ) {
 
 if ( ! function_exists( 'ai_site_connector_site_guard_keep_unchanged_fields' ) ) {
 	/**
-	 * wp_insert_post_data callback (R39SEC-01): when an AI credential updates
-	 * a post where the connector does not run, wp_update_post() merges the
-	 * stored post into the update and re-saves every field through kses, so
+	 * wp_insert_post_data and wp_insert_attachment_data callback (R39SEC-01):
+	 * when an AI credential updates a post or attachment where the
+	 * connector does not run, wp_update_post() merges the stored post into
+	 * the update and re-saves every field through kses, so
 	 * a title-only (or status, or excerpt) change through REST or XML-RPC
 	 * would strip a human admin's iframes and scripts from content the
 	 * client never sent. A field whose submitted value equals the stored one
@@ -684,4 +685,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_keep_unchanged_fields' ) )
 	}
 
 	add_filter( 'wp_insert_post_data', 'ai_site_connector_site_guard_keep_unchanged_fields', PHP_INT_MAX, 4 );
+	// Core runs this one instead for attachments (a media title or alt text
+	// update must not strip markup from an unchanged caption or description).
+	add_filter( 'wp_insert_attachment_data', 'ai_site_connector_site_guard_keep_unchanged_fields', PHP_INT_MAX, 4 );
 }

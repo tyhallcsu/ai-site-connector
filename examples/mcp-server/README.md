@@ -12,6 +12,8 @@
 
 A small Node 18+ stdio MCP server that forwards `tools/list` and every `tools/call` to the plugin's HTTP MCP endpoint (`POST /wp-json/ai-site-connector/v1/mcp`, or the pack's `mcp_endpoint`) via Basic Auth. The tool list comes from the site itself, so every tool the plugin offers (including safe content update and rollback) is available with its real schema. Functionally equivalent to `npx -y mcp-remote <url> --header Authorization:Basic ...`, but the source is in-tree so you can clone, modify, and run it locally. `npm test` runs the bridge contract test against a mock server.
 
+If the site answers `tools/list` with something that is not a valid catalog (a maintenance or proxy HTML page, invalid JSON, or a result without a `tools` array), the bridge returns a short JSON-RPC error instead of an empty tool list, and does not echo the response body or your credentials. A genuinely empty `tools` array is still reported as an empty catalog.
+
 ## Requirements
 
 - Node 18+

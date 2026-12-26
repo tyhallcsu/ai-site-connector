@@ -1,8 +1,10 @@
 # AI Workflow Cookbook
 
-Copy-paste recipes for the most common AI-agent tasks against a self-hosted WordPress install with AI Site Connector active. Every recipe is real REST API the agent can call directly with the Application Password from the connection pack.
+Copy-paste recipes for the most common AI-agent tasks against a self-hosted WordPress install with AI Site Connector active. These examples use REST with an Application Password configured privately in the client. They are subject to the credential’s route scopes, WordPress capabilities and applicable plugin policy. Core REST writes act immediately and do not create the plugin’s safe-update snapshots; for preview and recovery use the [safe update workflow](OPERATOR_REFERENCE.md#safe-content-updates).
 
 > **Read first:** [docs/CLAUDE_CONNECTION_GUIDE.md](CLAUDE_CONNECTION_GUIDE.md) for auth setup. Every example below assumes you already have `username` and `application_password` and the site is reachable over HTTPS.
+
+Run curl examples interactively: `--user ai-agent` prompts for the Application Password without putting it into shell history. Python examples assume `APP_PASSWORD` is supplied by your private credential configuration, not a committed literal.
 
 Each recipe lists:
 - **Verb + endpoint** the AI calls.
@@ -18,10 +20,10 @@ Each recipe lists:
 |---|---|
 | **Endpoint** | `GET /wp-json/ai-site-connector/v1/me/capabilities` |
 | **Capability** | any logged-in user (returns ONLY the calling user's caps) |
-| **Why first** | Saves 5 speculative requests. Branch logic on the cap map before any write. |
+| **Why first** | Inspect roles, route scope, read-only state and tool verdicts before writing. This route must itself be in scope; MCP clients can use `wp_whoami`. |
 
 ```bash
-curl -u 'ai-agent:xxxx xxxx xxxx xxxx xxxx xxxx' \
+curl --user ai-agent \
   'https://example.com/wp-json/ai-site-connector/v1/me/capabilities' | jq .
 ```
 
@@ -34,10 +36,12 @@ r = requests.get(
 )
 caps = r.json()["capabilities"]
 if not caps.get("edit_posts"):
-    raise SystemExit("This credential can't edit posts; ask for a higher role.")
+    raise SystemExit("This account cannot edit posts; report the restriction and review effective access before changing permissions.")
 ```
 
-Expect **HTTP 200**. On 401: credentials wrong or revoked. On 404: plugin not installed.
+Expect **HTTP 200** when this route is permitted. On 401, check credentials and header forwarding. On 403, inspect role, scope and policy. A 404 may indicate an incorrect REST base or inactive plugin.
+
+The capability map alone is not an authorization verdict: also inspect `read_only_mode`, `route_scoped` and `tools` (`allowed`, `reason`, `dry_run_only`). For a particular operation use Credentials → Effective access preview; do not broaden a credential merely to run an unrelated check.
 
 ---
 
@@ -49,7 +53,7 @@ Expect **HTTP 200**. On 401: credentials wrong or revoked. On 404: plugin not in
 | **Capability** | `read` (public posts) or `edit_posts` (drafts) |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   'https://example.com/wp-json/wp/v2/posts?per_page=10&status=publish,draft' | jq '.[] | {id, title: .title.rendered, status, slug}'
 ```
 
@@ -77,7 +81,7 @@ Expect **HTTP 200** + an array.
 | **Note** | `status=draft` is safe — visible to editors only, not the public. Use `status=publish` only after human review. |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   -H 'Content-Type: application/json' \
   -X POST 'https://example.com/wp-json/wp/v2/posts' \
   -d '{
@@ -113,7 +117,7 @@ Expect **HTTP 201**. On 403: missing `edit_posts`. On 400: malformed body or inv
 | **Capability** | `edit_posts` for own posts, `edit_others_posts` for posts authored by other users (NOT in default operator role — extend via `ai_site_connector_operator_caps` filter) |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   -H 'Content-Type: application/json' \
   -X POST "https://example.com/wp-json/wp/v2/posts/${POST_ID}" \
   -d '{ "title": "Updated title", "content": "Updated body." }'
@@ -140,7 +144,7 @@ On 403: post is owned by someone else and the agent lacks `edit_others_posts`.
 | **Capability** | `publish_posts` (NOT in default operator role — explicit gate by design; extend via filter if the agent should be allowed to publish without human review) |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   -H 'Content-Type: application/json' \
   -X POST "https://example.com/wp-json/wp/v2/posts/${POST_ID}" \
   -d '{ "status": "publish" }'
@@ -158,7 +162,7 @@ If the calling user lacks `publish_posts`, WordPress returns **HTTP 401** with `
 | **Capability** | `upload_files` |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   -H 'Content-Disposition: attachment; filename="hero.jpg"' \
   -H 'Content-Type: image/jpeg' \
   --data-binary @hero.jpg \
@@ -192,7 +196,7 @@ Expect **HTTP 201**. On 403: missing `upload_files`. On 413: file > host limit (
 | **Capability** | `edit_posts` (or `edit_others_posts`) + the media must already exist |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   -H 'Content-Type: application/json' \
   -X POST "https://example.com/wp-json/wp/v2/posts/${POST_ID}" \
   -d "{\"featured_media\": ${MEDIA_ID}}"
@@ -217,7 +221,7 @@ requests.post(
 | **Capability** | same as listing posts |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   'https://example.com/wp-json/wp/v2/posts?search=upgrade&per_page=20' | jq '.[] | {id, title: .title.rendered}'
 ```
 
@@ -242,7 +246,7 @@ Search is case-insensitive and matches title + content. WordPress sorts by relev
 | **Capability** | `edit_pages` (own) or `edit_others_pages` (others') |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   -H 'Content-Type: application/json' \
   -X POST "https://example.com/wp-json/wp/v2/pages/${PAGE_ID}" \
   -d '{ "title": "About us — refreshed", "content": "<p>New copy.</p>" }'
@@ -267,7 +271,7 @@ requests.post(
 | **Capability** | `moderate_comments` |
 
 ```bash
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   -H 'Content-Type: application/json' \
   -X POST "https://example.com/wp-json/wp/v2/comments/${COMMENT_ID}" \
   -d '{ "status": "approved" }'
@@ -284,11 +288,11 @@ These are AI Site Connector's own endpoints, not WP core.
 curl 'https://example.com/wp-json/ai-site-connector/v1/health' | jq .
 
 # Authenticated rich payload (versions, theme, multisite flag, current user):
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   'https://example.com/wp-json/ai-site-connector/v1/health' | jq .
 
 # Site basics — name, URL, language, theme:
-curl -u 'ai-agent:APP_PWD' \
+curl --user ai-agent \
   'https://example.com/wp-json/ai-site-connector/v1/site-info' | jq .
 ```
 

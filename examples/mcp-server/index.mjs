@@ -68,7 +68,13 @@ async function callRemoteMcp(creds, jsonRpcMessage) {
 	});
 	const text = await res.text();
 	let body;
-	try { body = JSON.parse(text); } catch (e) { body = { raw: text }; }
+	try {
+		body = JSON.parse(text);
+	} catch (e) {
+		// A maintenance page, proxy error page or broken output is not a
+		// JSON-RPC reply (#559). Report it without echoing the remote body.
+		throw new Error(`HTTP ${res.status}: the site's MCP endpoint did not return valid JSON`);
+	}
 	if (!res.ok) {
 		throw new Error(`HTTP ${res.status}: ${typeof body === 'object' ? JSON.stringify(body) : body}`);
 	}
@@ -88,7 +94,12 @@ async function main() {
 
 	server.setRequestHandler(ListToolsRequestSchema, async () => {
 		const result = await callRemoteMcp(creds, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
-		return { tools: result && Array.isArray(result.tools) ? result.tools : [] };
+		// Only a real tools array is a catalog; anything else is an error, not
+		// an empty list (#559). A valid empty array stays a valid empty catalog.
+		if (!result || !Array.isArray(result.tools)) {
+			throw new Error("The site's MCP endpoint returned an invalid tools/list result");
+		}
+		return { tools: result.tools };
 	});
 
 	server.setRequestHandler(CallToolRequestSchema, async (request) => {

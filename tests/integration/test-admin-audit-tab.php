@@ -111,3 +111,65 @@ asc_it(
 		}
 	}
 );
+
+/**
+ * The opening tag in $html that contains $marker, or '' when absent.
+ *
+ * @param string $html   Rendered HTML.
+ * @param string $marker Unique attribute run of the control.
+ * @return string
+ */
+function asc_it_audit_tag( $html, $marker ) {
+	$pos = strpos( $html, $marker );
+	if ( false === $pos ) {
+		return '';
+	}
+	$start = strrpos( substr( $html, 0, $pos + 1 ), '<' );
+	return substr( $html, (int) $start, strpos( $html, '>', $pos ) - (int) $start + 1 );
+}
+
+asc_it(
+	'audit tab: V2-only and wipe-on-uninstall checkboxes reference their notes (R38UX-02)',
+	function () {
+		$html = asc_it_render_admin_tab( 'audit' );
+		$v2   = asc_it_audit_tag( $html, 'name="webhook_v2_only"' );
+		asc_assert( false !== strpos( $v2, 'aria-describedby="webhook_v2_only_desc"' ), 'V2-only checkbox references its note' );
+		asc_assert_same( 1, substr_count( $html, 'id="webhook_v2_only_desc"' ), 'one V2-only note renders with the id' );
+		$wipe = asc_it_audit_tag( $html, 'name="ai_wipe_on_uninstall"' );
+		asc_assert( false !== strpos( $wipe, 'aria-describedby="ai_wipe_on_uninstall_desc"' ), 'wipe checkbox references its note' );
+		$start = strpos( $html, 'id="ai_wipe_on_uninstall_desc"' );
+		asc_assert( false !== $start, 'wipe note has the id' );
+		asc_assert( false !== strpos( substr( $html, (int) $start, 600 ), 'NOT deleted automatically' ), 'the referenced note is the credentials warning' );
+		// Unlocked retention: no reason, so no dangling reference.
+		asc_assert( false === strpos( $html, 'retention_days_locked' ), 'unlocked retention has no locked reason or reference' );
+	}
+);
+
+asc_it(
+	'audit tab: filter-locked retention input and Save button reference the reason (R38UX-02)',
+	function () {
+		$lock = static function () {
+			return 7;
+		};
+		$prev = get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, null );
+		update_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, 90 );
+		add_filter( 'ai_site_connector_log_retention_days', $lock );
+		try {
+			$html = asc_it_render_admin_tab( 'audit' );
+		} finally {
+			remove_filter( 'ai_site_connector_log_retention_days', $lock );
+			if ( null === $prev ) {
+				delete_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION );
+			} else {
+				update_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, $prev );
+			}
+		}
+		$input = asc_it_audit_tag( $html, 'name="retention_days"' );
+		asc_assert( false !== strpos( $input, 'disabled' ), 'retention input is disabled' );
+		asc_assert( false !== strpos( $input, 'aria-describedby="retention_days_locked"' ), 'retention input references the reason' );
+		$form   = substr( $html, (int) strpos( $html, 'class="asc-retention-form"' ) );
+		$button = asc_it_audit_tag( $form, '<button type="submit"' );
+		asc_assert( false !== strpos( $button, 'aria-describedby="retention_days_locked"' ), 'Save retention button references the reason' );
+		asc_assert_same( 1, substr_count( $html, '<span class="description" id="retention_days_locked">' ), 'reason span carries the id' );
+	}
+);

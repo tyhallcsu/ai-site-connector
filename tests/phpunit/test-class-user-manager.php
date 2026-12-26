@@ -101,6 +101,40 @@ class UserManagerTest extends TestCase {
 		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
 	}
 
+	/**
+	 * R38QA-01: create_user() itself refuses an email over the 100-character
+	 * users.user_email column and a display name over the 250-character
+	 * display_name column, so WP-CLI is refused like the wizard (R37UX-01).
+	 */
+	public function test_too_long_email_or_display_name_is_refused_before_any_write(): void {
+		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
+		$this->no_existing_users();
+
+		// A valid address (labels under 64 characters) one over the column.
+		$long_email = 'ai@' . str_repeat( 'a', 60 ) . '.' . str_repeat( 'b', 24 ) . '.example.test';
+		$this->assertSame( 101, strlen( $long_email ) );
+		$result = \AI_Site_Connector_User_Manager::create_user( array( 'username' => 'ai-bot', 'email' => $long_email ) );
+		$this->assertSame( 'user_email_too_long', $this->code( $result ) );
+		$this->assertSame( 'The email address is too long. Use 100 characters or fewer.', $result->get_error_message() );
+
+		$result = \AI_Site_Connector_User_Manager::create_user(
+			array(
+				'username' => 'ai-bot',
+				'email'    => 'ai@example.com',
+				'display'  => str_repeat( 'é', 251 ),
+			)
+		);
+		$this->assertSame( 'display_name_too_long', $this->code( $result ) );
+		$this->assertSame( 'The display name is too long. Use 250 characters or fewer.', $result->get_error_message() );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_length_error_counts_characters_at_the_column_limits(): void {
+		$this->assertSame( '', \AI_Site_Connector_User_Manager::length_error( str_repeat( 'a', 87 ) . '@example.test', str_repeat( 'é', 250 ) ) );
+		$this->assertSame( 'user_email_too_long', \AI_Site_Connector_User_Manager::length_error( str_repeat( 'a', 88 ) . '@example.test', 'AI Agent' ) );
+		$this->assertSame( 'display_name_too_long', \AI_Site_Connector_User_Manager::length_error( 'ai@example.com', str_repeat( 'é', 251 ) ) );
+	}
+
 	public function test_existing_username_or_email_is_never_reused(): void {
 		WP_Mock::userFunction( 'wp_insert_user', array( 'times' => 0 ) );
 		WP_Mock::userFunction(

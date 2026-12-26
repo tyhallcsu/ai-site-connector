@@ -84,8 +84,8 @@ class AdminR18UxTest extends TestCase {
 		$body = self::method_body( self::source( 'includes/admin/class-admin-audit.php' ), 'render_audit_retention_card' );
 		$this->assertStringNotContainsString( 'apply_filters', $body, 'the card must not run the retention filter a second time' );
 		$this->assertStringContainsString( 'self::retention_form_state( (int) $retention_days,', $body );
-		$this->assertStringContainsString( 'value="<?php echo esc_attr( (string) $retention_form[\'value\'] ); ?>" <?php disabled( $retention_form[\'locked\'] ); ?> />', $body, 'the locked input is disabled' );
-		$this->assertStringContainsString( '<?php disabled( $retention_form[\'locked\'] ); ?>>', $body, 'the Save button is disabled too' );
+		$this->assertStringContainsString( 'value="<?php echo esc_attr( (string) $retention_form[\'value\'] ); ?>" <?php disabled( $retention_form[\'locked\'] ); ?><?php echo $retention_form[\'locked\'] ? \' aria-describedby="retention_days_locked"\' : \'\'; ?> />', $body, 'the locked input is disabled' );
+		$this->assertStringContainsString( '<button type="submit" class="button button-secondary" <?php disabled( $retention_form[\'locked\'] ); ?><?php echo', $body, 'the Save button is disabled too' );
 	}
 
 	/* ---------------------------------------------------------------- R18UX-04 */

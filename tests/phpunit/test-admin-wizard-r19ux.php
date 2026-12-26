@@ -312,9 +312,11 @@ class AdminWizardR19UxTest extends TestCase {
 	/**
 	 * R37UX-01: an email over the 100-character users column is refused
 	 * before wp_insert_user() (which does not check it) and kept with an
-	 * error code the Email field shows inline.
+	 * error code the Email field shows inline. R38QA-01: the refusal now
+	 * comes from create_user(), shared with WP-CLI.
 	 */
 	public function test_handler_refuses_a_too_long_email_on_its_field(): void {
+		WP_Mock::userFunction( 'is_email' )->andReturn( true );
 		$email = str_repeat( 'a', 89 ) . '@example.test';
 		$this->submit(
 			array(
@@ -331,6 +333,7 @@ class AdminWizardR19UxTest extends TestCase {
 	}
 
 	public function test_handler_refuses_a_too_long_display_name_on_its_field(): void {
+		WP_Mock::userFunction( 'is_email' )->andReturn( true );
 		$this->submit(
 			array(
 				'ai_username' => 'ai-agent',

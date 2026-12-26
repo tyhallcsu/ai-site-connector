@@ -118,6 +118,26 @@ class AI_Site_Connector_User_Manager {
 	}
 
 	/**
+	 * Error code for an email or display name longer than its users table
+	 * column (R37UX-01, R38QA-01): user_email is VARCHAR(100) and
+	 * display_name is VARCHAR(250). wp_insert_user() checks neither, so the
+	 * insert would fail with a database error.
+	 *
+	 * @param string $email   Sanitized email.
+	 * @param string $display Sanitized display name.
+	 * @return string 'user_email_too_long', 'display_name_too_long' or ''.
+	 */
+	public static function length_error( $email, $display ) {
+		if ( mb_strlen( (string) $email ) > 100 ) {
+			return 'user_email_too_long';
+		}
+		if ( mb_strlen( (string) $display ) > 250 ) {
+			return 'display_name_too_long';
+		}
+		return '';
+	}
+
+	/**
 	 * Whether this request runs under WP-CLI.
 	 *
 	 * @return bool
@@ -180,6 +200,16 @@ class AI_Site_Connector_User_Manager {
 		}
 		if ( empty( $email ) || ! is_email( $email ) ) {
 			return new WP_Error( 'invalid_email', __( 'A valid email address is required.', 'ai-site-connector' ) );
+		}
+		// R37UX-01 / R38QA-01: wp_insert_user() checks neither length and the
+		// users table refuses a longer value, so every caller (wizard,
+		// WP-CLI) gets a refusal tied to the field instead of a database error.
+		$too_long = self::length_error( $email, $display );
+		if ( 'user_email_too_long' === $too_long ) {
+			return new WP_Error( 'user_email_too_long', __( 'The email address is too long. Use 100 characters or fewer.', 'ai-site-connector' ) );
+		}
+		if ( 'display_name_too_long' === $too_long ) {
+			return new WP_Error( 'display_name_too_long', __( 'The display name is too long. Use 250 characters or fewer.', 'ai-site-connector' ) );
 		}
 		if ( username_exists( $username ) ) {
 			return new WP_Error(

@@ -184,12 +184,18 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 	}
 
 	public function test_longest_stored_run_wins_and_each_is_kept_once(): void {
-		// Two runs under the first token '<script>' of different lengths:
-		// the whole element wins, and a run is kept no more often than it
-		// is stored.
-		$long  = '<script>if (a < b) go();</script>';
+		// Two runs under the first token '<script>' with different token
+		// counts: the whole element wins, both are kept, and a run is kept
+		// no more often than it is stored.
+		$long  = '<script>if (a < b && c > d) go();</script>';
 		$short = '<script>x();</script>';
-		$old   = '<p>a</p>' . $long . $short . '<p>b</p>';
+		$split = new ReflectionMethod( \AI_Site_Connector_Permissions::class, 'kses_tokens' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$split->setAccessible( true );
+		}
+		$this->assertCount( 5, $split->invoke( null, $long ) );
+		$this->assertCount( 3, $split->invoke( null, $short ) );
+		$old = '<p>a</p>' . $long . $short . '<p>b</p>';
 		$this->assertSame(
 			array(
 				$long  => 1,
@@ -197,8 +203,32 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 			),
 			$this->atoms( $old )
 		);
-		$new = '<p>a</p>' . $long . $short . $short . '<p>b</p>';
+		$new = '<p>a</p>' . $short . $long . $short . '<p>b</p>';
 		$out = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
-		$this->assertSame( '<p>a</p>' . $long . $short . 'x();<p>b</p>', $out );
+		$this->assertSame( '<p>a</p>' . $short . $long . 'x();<p>b</p>', $out );
+	}
+
+	/**
+	 * About 4 MB of content: run apart so it does not add to the whole
+	 * suite's peak memory.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_long_run_that_is_used_up_does_not_slow_later_matches(): void {
+		// A stored script 30002 tokens long, then 10000 short ones before
+		// 4 MB of text. Once the long one is kept (or if the client
+		// changed it), trying its length at every later '<script>' must
+		// not copy the next 30002 tokens, text included, to build a
+		// lookup key (R41QA-01 review).
+		$long  = '<script>' . str_repeat( 'x<b>', 15000 ) . '</script>';
+		$short = '<script>x();</script>';
+		$old   = $long . str_repeat( $short, 10000 ) . str_repeat( 'a', 4000000 ) . str_repeat( $short, 1000 );
+		$new   = '<p>Changed</p>' . $old;
+		$start = microtime( true );
+		$out   = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$took  = microtime( true ) - $start;
+		$this->assertSame( $new, $out );
+		$this->assertLessThan( 1.5, $took, 'A used-up long run must not be looked up by copying its length in bytes (R41QA-01).' );
 	}
 }

@@ -175,8 +175,9 @@ if ( ! function_exists( 'ai_site_connector_site_guard_check' ) ) {
 			// password may manage credentials for the REST dispatch check.
 			ai_site_connector_site_guard_authenticated(
 				array(
-					'user_id' => (int) $user->ID,
-					'blocked' => ai_site_connector_site_guard_blocks_management( $user, $item, $entry ),
+					'user_id'         => (int) $user->ID,
+					'blocked'         => ai_site_connector_site_guard_blocks_management( $user, $item, $entry ),
+					'plugins_blocked' => ai_site_connector_site_guard_is_restricted( $user, $item, $entry ),
 				)
 			);
 			return;
@@ -222,7 +223,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_authenticated' ) ) {
 	 * guard saw it: the user ID and whether it may not manage credentials.
 	 *
 	 * @param array|null $set Pass an array to store it; null to read.
-	 * @return array{user_id?: int, blocked?: bool} Empty when none.
+	 * @return array{user_id?: int, blocked?: bool, plugins_blocked?: bool} Empty when none.
 	 */
 	function ai_site_connector_site_guard_authenticated( $set = null ) {
 		static $authenticated = array();
@@ -230,6 +231,43 @@ if ( ! function_exists( 'ai_site_connector_site_guard_authenticated' ) ) {
 			$authenticated = $set;
 		}
 		return $authenticated;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_is_restricted' ) ) {
+	/**
+	 * Whether a password is an AI credential (app_id ai-site-connector, or a
+	 * user with the AI operator role, as ai_site_connector_is_ai_credential
+	 * decides) or carries an expiry, scopes, an IP allowlist or a site
+	 * allowlist. Such a password may not manage plugins (R38SEC-02),
+	 * whatever ai_site_connector_block_app_password_management answers for
+	 * credentials.
+	 *
+	 * @param WP_User $user  User the password belongs to.
+	 * @param array   $item  Core password record.
+	 * @param mixed   $entry The password's extras (null when none).
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_is_restricted( $user, array $item, $entry ) {
+		$app_id = isset( $item['app_id'] ) ? (string) $item['app_id'] : '';
+		// The operator role also counts from the user's stored grant ($user->caps):
+		// core leaves a role whose definition was removed (wipe on uninstall)
+		// out of $user->roles.
+		$is_ai = 'ai-site-connector' === $app_id
+			|| in_array( 'ai_site_operator', (array) $user->roles, true )
+			|| ! empty( $user->caps['ai_site_operator'] );
+		/** This filter is documented in includes/class-permissions.php */
+		if ( (bool) apply_filters( 'ai_site_connector_is_ai_credential', $is_ai, $user, $app_id ) ) {
+			return true;
+		}
+		if ( is_array( $entry ) ) {
+			foreach ( array( 'expires_at', 'scopes', 'ip_allowlist', 'blog_ids' ) as $key ) {
+				if ( ! empty( $entry[ $key ] ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 }
 
@@ -248,23 +286,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_blocks_management' ) ) {
 	 */
 	function ai_site_connector_site_guard_blocks_management( $user, array $item, $entry ) {
 		$app_id = isset( $item['app_id'] ) ? (string) $item['app_id'] : '';
-		// The operator role also counts from the user's stored grant ($user->caps):
-		// core leaves a role whose definition was removed (wipe on uninstall)
-		// out of $user->roles.
-		$is_ai = 'ai-site-connector' === $app_id
-			|| in_array( 'ai_site_operator', (array) $user->roles, true )
-			|| ! empty( $user->caps['ai_site_operator'] );
-		/** This filter is documented in includes/class-permissions.php */
-		$is_ai = (bool) apply_filters( 'ai_site_connector_is_ai_credential', $is_ai, $user, $app_id );
-		$block = $is_ai;
-		if ( ! $block && is_array( $entry ) ) {
-			foreach ( array( 'expires_at', 'scopes', 'ip_allowlist', 'blog_ids' ) as $key ) {
-				if ( ! empty( $entry[ $key ] ) ) {
-					$block = true;
-					break;
-				}
-			}
-		}
+		$block  = ai_site_connector_site_guard_is_restricted( $user, $item, $entry );
 		/** This filter is documented in includes/class-permissions.php */
 		return (bool) apply_filters( 'ai_site_connector_block_app_password_management', $block, (int) $user->ID, isset( $item['uuid'] ) ? (string) $item['uuid'] : '', $app_id );
 	}
@@ -452,13 +474,13 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 		}
 		$auth    = ai_site_connector_site_guard_authenticated();
 		$user_id = (int) get_current_user_id();
-		if ( empty( $auth['blocked'] ) || 0 === $user_id || $user_id !== (int) $auth['user_id'] ) {
+		if ( ( empty( $auth['blocked'] ) && empty( $auth['plugins_blocked'] ) ) || 0 === $user_id || $user_id !== (int) $auth['user_id'] ) {
 			return $result;
 		}
 		$route  = (string) $request->get_route();
 		$method = (string) $request->get_method();
 		$params = (array) $request->get_params();
-		if ( ai_site_connector_site_guard_plugin_request( $route, $method ) ) {
+		if ( ! empty( $auth['plugins_blocked'] ) && ai_site_connector_site_guard_plugin_request( $route, $method ) ) {
 			/** This filter is documented in includes/class-permissions.php */
 			if ( ! ai_site_connector_site_guard_names_connector( $route, $params )
 				&& true === apply_filters( 'ai_site_connector_allow_ai_plugin_management', false, $route, strtoupper( $method ), $params ) ) {
@@ -472,7 +494,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 				)
 			);
 		}
-		$managed = ai_site_connector_site_guard_management_request( $route, $method, $params );
+		$managed = empty( $auth['blocked'] ) ? '' : ai_site_connector_site_guard_management_request( $route, $method, $params );
 		if ( '' === $managed ) {
 			return $result;
 		}

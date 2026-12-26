@@ -150,4 +150,40 @@ class SecurityR38SecTest extends TestCase {
 		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );
 		$this->assertSame( array( 'unfiltered_html' ), $inner, 'the nested check is not decided again' );
 	}
+
+	/**
+	 * R38SEC-01 review: a client another authentication plugin signed in
+	 * at init (before REST_REQUEST, so before it counted as an AI client)
+	 * had kses left off by core's kses_init(); the REST dispatch turns it
+	 * on once it is known as one.
+	 *
+	 * @dataProvider provide_kses_refresh_cases
+	 */
+	public function test_rest_dispatch_turns_kses_on_for_late_recognised_ai_clients( bool $ai, $kses_on, int $expected ): void {
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'rest_pre_dispatch',\\s*array\\(\\s*__CLASS__,\\s*'refresh_kses_for_ai'\\s*\\),\\s*0,/", (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-permissions.php' ) ) );
+		if ( $ai ) {
+			$this->ai_app_password();
+		}
+		WP_Mock::userFunction( 'has_filter', array( 'args' => array( 'content_save_pre', 'wp_filter_post_kses' ), 'return' => $kses_on ) );
+		WP_Mock::userFunction(
+			'current_user_can',
+			array(
+				'return' => static function ( $cap ) {
+					// What core's has_cap() answers through the map_meta_cap filter.
+					return array( 'do_not_allow' ) !== \AI_Site_Connector_Permissions::drop_unfiltered_caps_for_ai( array( $cap ), $cap, self::USER, array() );
+				},
+			)
+		);
+		WP_Mock::userFunction( 'kses_init', array( 'times' => $expected ) );
+		$this->assertSame( 'TEST_FAKE_RESULT', \AI_Site_Connector_Permissions::refresh_kses_for_ai( 'TEST_FAKE_RESULT' ) );
+		$this->assertNull( \AI_Site_Connector_Permissions::refresh_kses_for_ai( null ) );
+	}
+
+	public function provide_kses_refresh_cases(): array {
+		return array(
+			'AI client, kses off'     => array( true, false, 2 ),
+			'AI client, kses on'      => array( true, 10, 0 ),
+			'human session, kses off' => array( false, false, 0 ),
+		);
+	}
 }

@@ -512,4 +512,24 @@ class SiteGuardLimitsTest extends TestCase {
 			'themes'           => array( 'POST', '/wp/v2/themes' ),
 		);
 	}
+
+	/**
+	 * R38SEC-02 review: the plugin refusal does not follow
+	 * ai_site_connector_block_app_password_management, which only decides
+	 * credential management: returning false there still leaves AI
+	 * credentials unable to manage plugins, and returning true for an
+	 * unrestricted human password does not refuse its plugin requests.
+	 */
+	public function test_plugin_refusal_ignores_the_credential_management_filter(): void {
+		WP_Mock::onFilter( 'ai_site_connector_block_app_password_management' )->with( true, self::USER, self::UUID, 'ai-site-connector' )->reply( false );
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $this->dispatch( 'DELETE', '/wp/v2/plugins/ai-site-connector/ai-site-connector' ) );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $this->dispatch( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets' ) ) );
+		$this->assertNull( $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords', array( 'name' => 'x' ) ), 'credential filter still applies to credentials' );
+
+		WP_Mock::onFilter( 'ai_site_connector_block_app_password_management' )->with( false, self::USER, self::UUID, 'TEST_FAKE_APP' )->reply( true );
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'TEST_FAKE_APP' ) ) );
+		$this->assertNull( $this->dispatch( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets' ) ), 'unrestricted human manages plugins' );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords', array( 'name' => 'x' ) ) );
+	}
 }

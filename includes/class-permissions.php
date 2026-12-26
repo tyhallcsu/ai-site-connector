@@ -157,6 +157,11 @@ class AI_Site_Connector_Permissions {
 		// for unfiltered_html when the user is set, which the
 		// Application Password or Bearer sign-in has already resolved.
 		add_filter( 'map_meta_cap', array( __CLASS__, 'drop_unfiltered_caps_for_ai' ), PHP_INT_MAX, 4 );
+		// A client another authentication plugin signs in at init, before
+		// REST_REQUEST is defined, is only known as an AI client once the
+		// REST request runs, after kses_init() already ran for it: refresh
+		// kses before each dispatch (R38SEC-01 review).
+		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'refresh_kses_for_ai' ), 0, 1 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -749,6 +754,30 @@ class AI_Site_Connector_Permissions {
 			self::$checking_unfiltered_caps = false;
 		}
 		return ( $is_ai && ! $allow ) ? array( 'do_not_allow' ) : $caps;
+	}
+
+	/**
+	 * rest_pre_dispatch filter (R38SEC-01 review): turn kses on for an AI
+	 * client whose user was set before it could be recognised as one (an
+	 * OAuth or JWT plugin that signs it in at init, before REST_REQUEST is
+	 * defined), where core's kses_init() on set_current_user found
+	 * unfiltered_html. Runs once per request and per batch sub-request;
+	 * does nothing when kses is already on or the client is not AI.
+	 *
+	 * @param mixed $result Response to short-circuit with, or null.
+	 * @return mixed Unchanged.
+	 */
+	public static function refresh_kses_for_ai( $result ) {
+		if ( ! function_exists( 'kses_init' ) || false !== has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+			return $result;
+		}
+		if ( self::is_ai_request() && ! current_user_can( 'unfiltered_html' ) ) {
+			kses_init();
+			if ( function_exists( '_wp_footnotes_kses_init' ) ) {
+				_wp_footnotes_kses_init();
+			}
+		}
+		return $result;
 	}
 
 	/**

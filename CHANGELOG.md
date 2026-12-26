@@ -6,6 +6,47 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-26
+
+Minor: the round 43 release after v0.54.0 (#542, #543). Batch content
+update items refuse an `expected_modified_gmt` guard that is not a
+string, which was silently dropped so the item ran unguarded, and a
+`post_id` that is not a whole number. The REST route now type-checks
+item fields. The audit log's Tool filter lists every recorded tool and
+keeps an applied filter selected. No routes, tools or settings change.
+Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed (#542, #543).
+- Batch content update items (`/content/batch-update` over REST and
+  WP-CLI; MCP already type-checked them): an
+  `expected_modified_gmt` that is present, not null and not a string
+  (`false`, `true`, a number, a list or an object) now returns 400
+  instead of running the item with no concurrency check. A `post_id`
+  that is not an int, a digit-only string or a whole float (`'12.9'`,
+  `'1e3'`, `' 12'`, `'-4'`, `'+7'`, `12.9`, `true`) now returns 400
+  `asc_batch_items` (`items[N].post_id must be a positive integer.`)
+  instead of targeting post 12 or 1000. A `null` or `''` guard still
+  means no guard (#543).
+- The REST `items` arg of `/content/batch-update` now declares
+  `required: [post_id, changes]`, `changes` as an object and
+  `expected_modified_gmt` as a string or null, matching the MCP schema.
+  A missing `post_id` or `changes` and non-object `changes` were
+  already refused, but over REST that 400 and a wrong-typed guard's may
+  now come from WordPress's own argument validation
+  (`rest_invalid_param`) rather than `asc_batch_items` (#543).
+
+### Fixed
+
+- R43QA-01: `Content_Batch::normalise()` turned a non-string `expected_modified_gmt` into `''` (no guard), so the dry run and apply ran without a concurrency check over REST and WP-CLI, and `is_numeric()` plus `(int)` let `'12.9'` target post 12 and `'1e3'` post 1000. It now refuses a non-string guard, and the new private `post_id()` helper accepts only an int, a digit-only string or a whole float (JSON `12.0`). The REST `items` schema declares `required: [post_id, changes]`, `changes: object` and `expected_modified_gmt: [string, null]`; `post_id` stays untyped there so WordPress does not coerce `'1e3'` before `normalise()` checks it, and unknown keys are still refused by `normalise()` (R41API-01) (#543).
+- R43UX-01: the audit log's Tool filter dropdown capped `distinct_tools()` at 50 slugs, so tools late in the alphabet (`wp_update_post`, `wp_upload_media`, `wp_whoami` and others) were missing. The cap is now 1000. A `filter_tool` in effect that is not among the recorded tools (from a bookmark, a shared link or a pruned log) is added and sorted in by the new `audit_tool_choices()`, so it shows as selected instead of "(any)" and pressing Filter again keeps it (#542).
+
+### Internal
+
+- `tests/phpunit/test-admin-r43ux.php` (`AdminR43UxTest`) covers the Tool filter cap and choices (#542). `test_batch_items_refuse_a_wrong_typed_guard_or_post_id` and a REST integration test in `tests/integration/test-extension-tools.php` cover the batch item checks; `tests/phpunit/fixtures/rest-routes-snapshot.json` is regenerated for the new args (#543).
+
 ## [0.54.0] - 2026-12-26
 
 Minor: the round 42 release after v0.53.0 (#536, #537, #538, #539).

@@ -1,0 +1,129 @@
+<?php
+/**
+ * R39QA-01: keep_unchanged_markup_for_ai() (R38SEC-01, classic content)
+ * finds the end of each stored run kses would alter with one forward scan.
+ * It used to rescan the growing run from its start for every token added
+ * to it, so a large inline script, or a tag that never closes, took
+ * seconds to minutes and could stop an AI client saving the post at all.
+ *
+ * kses is faked here (strips script/iframe tags and on* attributes, and
+ * encodes a bare '&'): the tokenizer, not kses, is under test. The real
+ * kses runs in tests/integration/test-security-r38sec-review-r5.php and
+ * -r6.php.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use WP_Mock;
+
+class SecurityR38secKeepMarkupTest extends TestCase {
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'wp_unslash', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'wp_filter_post_kses' )->andReturnUsing(
+			static function ( $html ) {
+				$html = (string) preg_replace( '#</?(?:script|iframe)\b[^>]*>?#i', '', (string) $html );
+				$html = (string) preg_replace( '#\son[a-z]+\s*=\s*("[^"]*"?|\'[^\']*\'?|[^\s>]*)#i', '', $html );
+				return (string) preg_replace( '/&(?![a-z]+;|#[0-9]+;)/i', '&amp;', $html );
+			}
+		);
+	}
+
+	protected function tearDown(): void {
+		WP_Mock::tearDown();
+	}
+
+	/**
+	 * Stored runs kses would alter, as [ joined run => times stored ].
+	 *
+	 * @param string $old Stored content.
+	 * @return array<string,int>
+	 */
+	private function atoms( string $old ): array {
+		$split = new ReflectionMethod( \AI_Site_Connector_Permissions::class, 'kses_tokens' );
+		$atoms = new ReflectionMethod( \AI_Site_Connector_Permissions::class, 'unfiltered_atoms' );
+		$out   = array();
+		foreach ( $atoms->invoke( null, $split->invoke( null, $old ) ) as $list ) {
+			foreach ( $list as $atom ) {
+				$out[ implode( '', $atom['tokens'] ) ] = $atom['left'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * About 100 KB of JavaScript full of '<', '>' and '=>', each of which
+	 * is a kses token boundary.
+	 */
+	private function big_script_body(): string {
+		$line = "const f = (a, b) => a < b ? a : b; if (x > 1 && y < 2) { z = '<b>' + q; }\n";
+		return str_repeat( $line, (int) ceil( 100000 / strlen( $line ) ) );
+	}
+
+	public function test_large_stored_script_is_kept_quickly(): void {
+		$script = '<script>' . $this->big_script_body() . '</script>';
+		$old    = '<p>Intro &amp; more</p>' . $script . '<p>Outro</p>';
+		$new    = '<p>Intro &amp; changed</p>' . $script . '<p>Outro</p>';
+		$start  = microtime( true );
+		$out    = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$took   = microtime( true ) - $start;
+		$this->assertSame( $new, $out, 'The unchanged admin script is kept byte for byte.' );
+		$this->assertLessThan( 3.0, $took, 'A 100 KB stored script must not be rescanned per token (R39QA-01).' );
+	}
+
+	public function test_unterminated_script_tag_is_not_kept_and_is_quick(): void {
+		// '<script src=x />' opens a script body that never ends: nothing
+		// after it is plain text, so no run is kept.
+		$tail  = str_repeat( '<p class="c">a => b < c & d</p>', 4000 );
+		$old   = '<p>Intro</p><script src=x />' . $tail;
+		$new   = '<p>Changed</p><script src=x />' . $tail;
+		$start = microtime( true );
+		$this->assertSame( array(), $this->atoms( $old ) );
+		$out  = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$took = microtime( true ) - $start;
+		$this->assertStringNotContainsString( '<script', $out );
+		$this->assertLessThan( 3.0, $took, 'A run that never ends must be scanned once, not once per token (R39QA-01).' );
+	}
+
+	public function test_unclosed_quoted_attribute_is_not_kept_and_is_quick(): void {
+		$tail  = str_repeat( 'x > y < z & ', 8000 );
+		$old   = '<p>Intro</p><a onclick="go(' . $tail;
+		$start = microtime( true );
+		$this->assertSame( array(), $this->atoms( $old ) );
+		$this->assertLessThan( 3.0, microtime( true ) - $start );
+	}
+
+	public function test_r5_tag_with_gt_in_attribute_runs_to_its_real_end(): void {
+		$old = '<p>Intro</p><button onclick="if(a>b)go()">Go</button><p>Outro</p>';
+		$this->assertSame( array( '<button onclick="if(a>b)go()">' => 1 ), $this->atoms( $old ) );
+		// The AI client keeps the first kses token and writes its own attribute.
+		$evil = '<p>Intro</p><button onclick="if(a>0)" onmouseover="alert(1)" <br>Go</button><p>Outro</p>';
+		$this->assertStringNotContainsString( 'onmouseover', \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $evil ) );
+	}
+
+	public function test_r6_double_escaped_script_runs_to_the_real_end_tag(): void {
+		$script = "<script><!--\ndocument.write(\"<script src='https://example.test/TEST_FAKE.js'></script>\");\n//--></script>";
+		$old    = '<p>Intro</p>' . $script . '<p>Outro</p>';
+		$this->assertSame( array( $script => 1 ), $this->atoms( $old ) );
+		$evil = str_replace( "\");\n//--", '");alert(1);//--', $old );
+		$this->assertStringNotContainsString( '<script>', \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $evil ) );
+	}
+
+	public function test_repeated_and_separate_runs_are_counted(): void {
+		$old = '<iframe src="a"></iframe><p>x &amp; y</p><iframe src="a"></iframe><p onclick="z">t</p>';
+		$this->assertSame(
+			array(
+				'<iframe src="a"></iframe>' => 2,
+				'<p onclick="z">'           => 1,
+			),
+			$this->atoms( $old )
+		);
+	}
+}

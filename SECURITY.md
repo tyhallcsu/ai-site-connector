@@ -52,8 +52,8 @@ The following are explicitly forbidden. PRs introducing them will be rejected.
 
 ## Sensitive data handling
 
-- The plugin never persists plaintext Application Passwords. WP core stores only metadata (uuid, name, created, last_used).
-- Connection-pack JSON containing the plaintext password is shown exactly once via a 60-second flash transient and then discarded. It is **never** written to disk by this plugin.
+- WordPress core stores a hash of each Application Password with its metadata (uuid, name, created, last_used).
+- Connection-pack JSON contains the plaintext credential. Admin display uses a 60-second flash transient; the optional one-time download uses a five-minute site transient deleted on consumption. Transients may reside in the database or object cache. Both store the pack in encrypted form and delete it on consumption; expiry does not guarantee erasure from storage backups. Treat downloaded packs and encoded Authorization headers as secrets. See [the security model](docs/SECURITY_MODEL.md).
 - The audit log records actions, actor, target, IP, and user-agent — but never the password itself.
 
 ## Disclosure

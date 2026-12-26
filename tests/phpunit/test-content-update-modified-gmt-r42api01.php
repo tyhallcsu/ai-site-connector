@@ -171,13 +171,20 @@ class ContentUpdateModifiedGmtR42api01Test extends TestCase {
 		$this->assertSame( 'no_op', $res['reason'] );
 	}
 
-	public function test_zero_date_matches_the_value_read_tools_derive_from_post_modified(): void {
+	/**
+	 * A new draft stores a zero post_modified_gmt. Site in Europe/Berlin,
+	 * post_modified 2026-01-01 00:00:00 (UTC+1 then), read in summer (UTC+2):
+	 * wp_resolve_url says 2025-12-31T23:00:00Z, core REST 2025-12-31T22:00:00.
+	 */
+	public function test_zero_date_matches_what_either_read_tool_derives(): void {
 		$this->modified_gmt = '0000-00-00 00:00:00';
-		// Site at UTC+2: post_modified 2026-01-01 00:00:00 is 2025-12-31 22:00:00 UTC.
-		WP_Mock::userFunction( 'get_gmt_from_date' )->andReturn( '2025-12-31 22:00:00' );
-		$res = $this->update( '2025-12-31T22:00:00Z' );
-		$this->assertIsArray( $res, is_wp_error( $res ) ? $res->get_error_code() : '' );
-		$this->assertSame( 'no_op', $res['reason'] );
+		WP_Mock::userFunction( 'get_gmt_from_date' )->andReturn( '2025-12-31 23:00:00' );
+		WP_Mock::userFunction( 'get_option' )->with( 'gmt_offset' )->andReturn( '2' );
+		foreach ( array( '2025-12-31T23:00:00Z', '2025-12-31T22:00:00' ) as $read ) {
+			$res = $this->update( $read );
+			$this->assertIsArray( $res, $read . ': ' . ( is_wp_error( $res ) ? $res->get_error_code() : '' ) );
+			$this->assertSame( 'no_op', $res['reason'] );
+		}
 		$stale = $this->update( '2025-12-31T21:59:59Z' );
 		$this->assertInstanceOf( \WP_Error::class, $stale );
 		$this->assertSame( 'asc_conflict', $stale->get_error_code() );

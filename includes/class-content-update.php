@@ -727,9 +727,18 @@ class AI_Site_Connector_Content_Update {
 		if ( is_wp_error( $parsed ) ) {
 			return self::error( 'asc_invalid_param', 'expected_modified_gmt must be the modified_gmt you read, e.g. 2030-01-31 09:00:00 or 2030-01-31T09:00:00Z (UTC).', 400, array( 'param' => 'expected_modified_gmt' ) );
 		}
-		// Core REST and wp_resolve_url derive a zero post_modified_gmt from post_modified.
-		$effective = '0000-00-00 00:00:00' === $current ? (string) get_gmt_from_date( (string) $post->post_modified ) : $current;
-		if ( $parsed !== $effective ) {
+		$accepted = array( $current );
+		if ( '0000-00-00 00:00:00' === $current ) {
+			// A new draft stores a zero post_modified_gmt. wp_resolve_url
+			// derives it with the site timezone at that date, core REST with
+			// today's gmt_offset (they differ across a DST change): accept both.
+			$local    = (string) $post->post_modified;
+			$accepted = array(
+				(string) get_gmt_from_date( $local ),
+				gmdate( 'Y-m-d H:i:s', (int) strtotime( $local ) - (int) round( (float) get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) ),
+			);
+		}
+		if ( ! in_array( $parsed, $accepted, true ) ) {
 			return self::error( 'asc_conflict', 'The post was modified since expected_modified_gmt.', 409, array( 'current_modified_gmt' => $current ) );
 		}
 		return true;

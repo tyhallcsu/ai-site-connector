@@ -16,6 +16,7 @@ class MediaTest extends TestCase {
 		WP_Mock::setUp();
 		require_once dirname( __DIR__, 2 ) . '/includes/class-url-guard.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-media.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-content-batch.php';
 		WP_Mock::userFunction(
 			'wp_parse_args',
 			array(
@@ -146,5 +147,52 @@ class MediaTest extends TestCase {
 		$items = array_fill( 0, \AI_Site_Connector_Media::METADATA_MAX_ITEMS + 1, array( 'attachment_id' => 1, 'alt_text' => 'x' ) );
 		$res   = \AI_Site_Connector_Media::update_metadata( array( 'items' => $items ) );
 		$this->assertSame( 'rest_invalid_param', $res->get_error_code() );
+	}
+	/**
+	 * Call the private plan_metadata_item() for one item.
+	 *
+	 * @param mixed $item Raw item.
+	 * @return array
+	 */
+	private static function plan_metadata_item( $item ): array {
+		$method = new \ReflectionMethod( \AI_Site_Connector_Media::class, 'plan_metadata_item' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+		return $method->invoke( null, $item, array() );
+	}
+
+	public function test_metadata_items_refuse_a_non_whole_attachment_id_or_non_string_field_r44api01(): void {
+		// R44API-01: is_numeric() let '1e3' target attachment 1000 and
+		// '12.9' attachment 12, and any scalar field was cast, so
+		// alt_text false became '' and cleared the alt text.
+		WP_Mock::userFunction( 'get_post', array( 'times' => 0 ) );
+		foreach ( array( '1e3', '12.9', ' 12', '12abc', '-4', '+7', 12.9, 1e3 + 0.5, true, array( 12 ), null ) as $id ) {
+			$row = self::plan_metadata_item( array( 'attachment_id' => $id, 'alt_text' => 'x' ) );
+			$this->assertSame( 'error', $row['status'], var_export( $id, true ) );
+			$this->assertSame( 0, $row['attachment_id'], var_export( $id, true ) );
+			$this->assertSame( 'attachment_id must be a positive integer.', $row['error']['message'], var_export( $id, true ) );
+		}
+
+		foreach ( array( false, true, 0, 12, 1.5, null ) as $value ) {
+			foreach ( array( 'alt_text', 'title', 'caption', 'description' ) as $field ) {
+				$label = $field . '=' . var_export( $value, true );
+				$row   = self::plan_metadata_item( array( 'attachment_id' => 5, $field => $value ) );
+				$this->assertSame( 'error', $row['status'], $label );
+				$this->assertSame( 'rest_invalid_param', $row['error']['code'], $label );
+				$this->assertSame( $field . ' must be a string.', $row['error']['message'], $label );
+			}
+		}
+	}
+
+	public function test_metadata_items_accept_an_int_digit_string_or_whole_float_id_r44api01(): void {
+		// Valid ids and string fields pass the type checks and reach the
+		// attachment lookup (here: not found).
+		WP_Mock::userFunction( 'get_post', array( 'return' => null ) );
+		foreach ( array( 1000, '1000', 1000.0 ) as $id ) {
+			$row = self::plan_metadata_item( array( 'attachment_id' => $id, 'alt_text' => '' ) );
+			$this->assertSame( 1000, $row['attachment_id'], var_export( $id, true ) );
+			$this->assertSame( 'rest_not_found', $row['error']['code'], var_export( $id, true ) );
+		}
 	}
 }

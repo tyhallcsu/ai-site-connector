@@ -919,25 +919,45 @@ class AI_Site_Connector_Permissions {
 	 * @return string Rebuilt content.
 	 */
 	public static function keep_unchanged_markup_for_ai( $old, $new ) {
-		$atoms = self::unfiltered_atoms( self::kses_tokens( (string) $old ) );
+		$atoms  = self::unfiltered_atoms( self::kses_tokens( (string) $old ) );
 		$tokens = self::kses_tokens( (string) $new );
 		$count  = count( $tokens );
-		$out    = '';
-		$run    = '';
+		$html   = implode( '', $tokens );
+		// Byte offset of each token's start, and of the end of the content.
+		$offset = array();
+		$at     = 0;
+		foreach ( $tokens as $k => $token ) {
+			$offset[ $k ] = $at;
+			$at          += strlen( $token );
+		}
+		$offset[ $count ] = $at;
+		$out              = '';
+		$run              = '';
 		for ( $i = 0; $i < $count; ) {
 			$found = 0;
 			if ( isset( $atoms[ $tokens[ $i ] ] ) ) {
-				foreach ( $atoms[ $tokens[ $i ] ] as $key => $atom ) {
-					$len = count( $atom['tokens'] );
-					if ( $atom['left'] > 0 && array_slice( $tokens, $i, $len ) === $atom['tokens'] ) {
-						--$atoms[ $tokens[ $i ] ][ $key ]['left'];
+				// R41QA-01: one hash lookup per distinct stored run length
+				// under this first token (longest first), not a scan of
+				// every stored run. $runs is a reference: a copy would be
+				// separated, all of it, on every decrement.
+				$runs = &$atoms[ $tokens[ $i ] ]['runs'];
+				foreach ( $atoms[ $tokens[ $i ] ]['lens'] as $len ) {
+					if ( $i + $len > $count ) {
+						continue;
+					}
+					$key = substr( $html, $offset[ $i ], $offset[ $i + $len ] - $offset[ $i ] );
+					if ( isset( $runs[ $key ] ) && $runs[ $key ]['left'] > 0
+						&& array_slice( $tokens, $i, $len ) === $runs[ $key ]['tokens'] ) {
+						--$runs[ $key ]['left'];
 						$found = $len;
 						break;
 					}
 				}
+				unset( $runs );
 			}
 			if ( $found > 0 ) {
-				$out .= self::kses_fragment( $run ) . implode( '', array_slice( $tokens, $i, $found ) );
+				// No kses call for the empty gap between two kept runs.
+				$out .= ( '' === $run ? '' : self::kses_fragment( $run ) ) . substr( $html, $offset[ $i ], $offset[ $i + $found ] - $offset[ $i ] );
 				$run  = '';
 				$i   += $found;
 			} else {
@@ -970,7 +990,7 @@ class AI_Site_Connector_Permissions {
 	 * kept at all, since anything after it would continue it.
 	 *
 	 * @param string[] $tokens Stored content tokens.
-	 * @return array<string,array<int,array{tokens:string[],left:int}>>
+	 * @return array<string,array{lens:int[],runs:array<string,array{tokens:string[],left:int}>}> Per first token: the distinct run lengths in tokens, longest first, and the runs keyed by their bytes.
 	 */
 	private static function unfiltered_atoms( $tokens ) {
 		$atoms = array();
@@ -1001,35 +1021,30 @@ class AI_Site_Connector_Permissions {
 			if ( $stop < 0 ) {
 				break;
 			}
-			$end = $ends[ $stop ];
-			$run   = array_slice( $tokens, $i, $end - $i + 1 );
-			$found = false;
-			if ( isset( $atoms[ $tokens[ $i ] ] ) ) {
-				foreach ( $atoms[ $tokens[ $i ] ] as $key => $atom ) {
-					if ( $atom['tokens'] === $run ) {
-						++$atoms[ $tokens[ $i ] ][ $key ]['left'];
-						$found = true;
-						break;
-					}
-				}
-			}
-			if ( ! $found ) {
-				$atoms[ $tokens[ $i ] ][] = array(
-					'tokens' => $run,
+			$end   = $ends[ $stop ];
+			$first = $tokens[ $i ];
+			// R41QA-01: runs keyed by their bytes, so a repeat is one hash
+			// lookup, not a scan of every run under the same first token.
+			// Both ends sit on token boundaries, and kses splits the same
+			// bytes from a boundary the same way, so the bytes fix the
+			// tokens.
+			$key = substr( $html, $starts[ $i ], $stop - $starts[ $i ] );
+			if ( isset( $atoms[ $first ]['runs'][ $key ] ) ) {
+				++$atoms[ $first ]['runs'][ $key ]['left'];
+			} else {
+				$len                             = $end - $i + 1;
+				$atoms[ $first ]['runs'][ $key ] = array(
+					'tokens' => array_slice( $tokens, $i, $len ),
 					'left'   => 1,
 				);
+				$atoms[ $first ]['lens'][ $len ] = $len;
 			}
 			$i = $end;
 		}
 		// Longest first, so a whole element wins over a shorter run.
-		foreach ( $atoms as $first => $list ) {
-			usort(
-				$list,
-				static function ( $a, $b ) {
-					return count( $b['tokens'] ) - count( $a['tokens'] );
-				}
-			);
-			$atoms[ $first ] = $list;
+		foreach ( $atoms as $first => $group ) {
+			rsort( $group['lens'] );
+			$atoms[ $first ]['lens'] = $group['lens'];
 		}
 		return $atoms;
 	}

@@ -54,8 +54,10 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 			$atoms->setAccessible( true );
 		}
 		$out = array();
-		foreach ( $atoms->invoke( null, $split->invoke( null, $old ) ) as $list ) {
-			foreach ( $list as $atom ) {
+		foreach ( $atoms->invoke( null, $split->invoke( null, $old ) ) as $group ) {
+			foreach ( $group['runs'] as $key => $atom ) {
+				$this->assertSame( (string) $key, implode( '', $atom['tokens'] ), 'A run is keyed by its bytes (R41QA-01).' );
+				$this->assertContains( count( $atom['tokens'] ), $group['lens'] );
 				$out[ implode( '', $atom['tokens'] ) ] = $atom['left'];
 			}
 		}
@@ -154,5 +156,49 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 			),
 			$this->atoms( $old )
 		);
+	}
+
+	/**
+	 * WP_Mock records every faked kses call: run apart so 20000 of them
+	 * do not add to the whole suite's peak memory.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_many_distinct_scripts_are_matched_quickly(): void {
+		// R41QA-01: 20000 inline scripts with different bodies all share
+		// the first token '<script>' and are all 3 tokens long. Each one
+		// must be found with a hash lookup, not by scanning every stored
+		// script with the same first token (about K^2/2 comparisons).
+		$scripts = '';
+		for ( $n = 0; $n < 20000; ++$n ) {
+			$scripts .= '<script>var v' . $n . ' = ' . $n . ';</script>';
+		}
+		$old   = '<p>Intro</p>' . $scripts . '<p>Outro</p>';
+		$new   = '<p>Changed</p>' . $scripts . '<p>Outro</p>';
+		$start = microtime( true );
+		$out   = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$took  = microtime( true ) - $start;
+		$this->assertSame( $new, $out, 'Every unchanged admin script is kept byte for byte.' );
+		$this->assertLessThan( 3.0, $took, 'Distinct stored runs under one first token must not be scanned linearly (R41QA-01).' );
+	}
+
+	public function test_longest_stored_run_wins_and_each_is_kept_once(): void {
+		// Two runs under the first token '<script>' of different lengths:
+		// the whole element wins, and a run is kept no more often than it
+		// is stored.
+		$long  = '<script>if (a < b) go();</script>';
+		$short = '<script>x();</script>';
+		$old   = '<p>a</p>' . $long . $short . '<p>b</p>';
+		$this->assertSame(
+			array(
+				$long  => 1,
+				$short => 1,
+			),
+			$this->atoms( $old )
+		);
+		$new = '<p>a</p>' . $long . $short . $short . '<p>b</p>';
+		$out = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$this->assertSame( '<p>a</p>' . $long . $short . 'x();<p>b</p>', $out );
 	}
 }

@@ -253,6 +253,39 @@ class AI_Site_Connector_Admin_Connection {
 	}
 
 	/**
+	 * Failure label for the "Application Passwords available" check row.
+	 *
+	 * Names the cause the Overview notice, Get Started step 1 and the
+	 * Credentials tab name for the same state: the blocking security
+	 * plugin's own message (Wordfence, AIOS, ...), or WordPress core on a
+	 * plain-HTTP site whose environment type is not "local", through
+	 * AI_Site_Connector_Onboarding::plain_http_app_passwords_cause(). Only
+	 * an unknown cause falls back to security plugins and filters (R41UX-01).
+	 *
+	 * @param array|null $blocker       AI_Site_Connector_Plugin::app_passwords_blocker().
+	 * @param bool       $core_http_off AI_Site_Connector_Plugin::app_passwords_off_over_plain_http().
+	 * @param bool       $http_allowed  AI_Site_Connector_Plugin::require_https().
+	 * @return string
+	 */
+	public static function app_passwords_unavailable_label( $blocker, $core_http_off, $http_allowed ) {
+		if ( is_array( $blocker ) && ! empty( $blocker['message'] ) ) {
+			return sprintf(
+				/* translators: %s: why a security plugin blocks Application Passwords, e.g. "Wordfence is blocking Application Passwords: ...". */
+				__( 'No — %s See Overview for the fix.', 'ai-site-connector' ),
+				$blocker['message']
+			);
+		}
+		if ( $core_http_off ) {
+			return sprintf(
+				/* translators: %s: why WordPress turns Application Passwords off on a plain-HTTP site. */
+				__( 'No — %s See Credentials for the fix.', 'ai-site-connector' ),
+				AI_Site_Connector_Onboarding::plain_http_app_passwords_cause( $http_allowed )
+			);
+		}
+		return __( 'No (security plugin or filter disabled them)', 'ai-site-connector' );
+	}
+
+	/**
 	 * Connection Test tab — verifies every link in the MCP chain and shows
 	 * pass/fail badges plus a copyable Claude/Codex agent prompt.
 	 */
@@ -285,9 +318,7 @@ class AI_Site_Connector_Admin_Connection {
 				'label'   => __( 'Application Passwords available', 'ai-site-connector' ),
 				'ok'      => (bool) $diag['wordpress']['app_passwords_available'],
 				'ok_label'  => __( 'Yes', 'ai-site-connector' ),
-				'bad_label' => AI_Site_Connector_Plugin::app_passwords_blocker()
-					? __( 'No — blocked by Wordfence (see Overview for the fix)', 'ai-site-connector' )
-					: __( 'No (security plugin or filter disabled them)', 'ai-site-connector' ),
+				'bad_label' => self::app_passwords_unavailable_label( AI_Site_Connector_Plugin::app_passwords_blocker(), AI_Site_Connector_Plugin::app_passwords_off_over_plain_http(), AI_Site_Connector_Plugin::require_https() ),
 			),
 			array(
 				'label'   => __( 'Plugin REST routes registered', 'ai-site-connector' ),

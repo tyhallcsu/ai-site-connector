@@ -141,7 +141,7 @@ class CredsR19uxTest extends TestCase {
 			'invalid_ip_allowlist'     => 'ip_allowlist',
 			'invalid_site_allowlist'   => 'site_allowlist',
 			'asc_unknown_scope_preset' => 'scopes',
-			'app_passwords_unavailable' => '',
+			'limits_save_failed'       => '',
 			''                         => '',
 		);
 		foreach ( $map as $code => $field ) {

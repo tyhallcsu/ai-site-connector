@@ -81,6 +81,65 @@ class SecurityR38SecTest extends TestCase {
 		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'map_meta_cap',\\s*array\\(\\s*__CLASS__,\\s*'drop_unfiltered_caps_for_ai'\\s*\\),\\s*PHP_INT_MAX,\\s*4\\s*\\)/", $source ) );
 	}
 
+	/**
+	 * R40QA-01 / R40SEC-01: core's wp_insert_post() runs
+	 * wp_insert_attachment_data, not wp_insert_post_data, for attachments,
+	 * so the keep-unchanged-fields rule must be on both, or an AI
+	 * title-only media update strips an admin's iframe from the stored
+	 * caption (post_excerpt) and description (post_content).
+	 */
+	public function test_keep_unchanged_fields_also_runs_for_attachments(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-permissions.php' );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'wp_insert_post_data',\\s*array\\(\\s*__CLASS__,\\s*'keep_unchanged_fields_for_ai'\\s*\\),\\s*PHP_INT_MAX,\\s*4\\s*\\)/", $source ) );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'wp_insert_attachment_data',\\s*array\\(\\s*__CLASS__,\\s*'keep_unchanged_fields_for_ai'\\s*\\),\\s*PHP_INT_MAX,\\s*4\\s*\\)/", $source ), 'attachments too' );
+
+		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
+		$description = '<p>Desc</p><iframe src="https://example.invalid/embed/TEST_FAKE_VIDEO"></iframe>';
+		$caption     = 'Caption <iframe src="https://example.invalid/embed/TEST_FAKE_VIDEO"></iframe>';
+		WP_Mock::userFunction(
+			'get_post',
+			array(
+				'return' => new \WP_Post(
+					array(
+						'ID'           => 42,
+						'post_type'    => 'attachment',
+						'post_title'   => 'Old title',
+						'post_content' => $description,
+						'post_excerpt' => $caption,
+					)
+				),
+			)
+		);
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		// What core hands the filter after kses ran on the merged update.
+		$data        = array(
+			'post_type'    => 'attachment',
+			'post_title'   => 'New title',
+			'post_content' => '<p>Desc</p>',
+			'post_excerpt' => 'Caption ',
+		);
+		$unsanitized = array(
+			'ID'           => 42,
+			'post_type'    => 'attachment',
+			'post_title'   => 'New title',
+			'post_content' => $description,
+			'post_excerpt' => $caption,
+		);
+		$kept        = array_merge(
+			$data,
+			array(
+				'post_content' => $description,
+				'post_excerpt' => $caption,
+			)
+		);
+
+		$this->assertSame( $data, \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $unsanitized, true ), 'human session left alone' );
+		$this->ai_app_password();
+		$this->assertSame( $kept, \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $unsanitized, true ) );
+		$changed = array_merge( $unsanitized, array( 'post_excerpt' => $caption . '<script>x</script>' ) );
+		$this->assertSame( 'Caption ', \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $data, array(), $changed, true )['post_excerpt'], 'a caption the client changed stays filtered' );
+	}
+
 	public function test_ai_app_password_on_an_administrator_loses_unfiltered_caps(): void {
 		$this->ai_app_password();
 		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );

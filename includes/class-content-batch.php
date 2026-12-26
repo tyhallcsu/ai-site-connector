@@ -220,6 +220,18 @@ class AI_Site_Connector_Content_Batch {
 			if ( $post_id <= 0 ) {
 				return self::error( 'asc_batch_items', sprintf( 'items[%d].post_id must be a positive integer.', $i ), 400 );
 			}
+			// Only these keys are read: anything else (a mistyped
+			// expected_modified_gmt guard, say) is refused rather than
+			// silently dropped (R41API-01). As in MCP, null means not given.
+			$unknown = array();
+			foreach ( $item as $key => $value ) {
+				if ( null !== $value && ! in_array( $key, array( 'post_id', 'changes', 'expected_modified_gmt' ), true ) ) {
+					$unknown[] = sanitize_key( (string) $key );
+				}
+			}
+			if ( $unknown ) {
+				return self::error( 'asc_batch_items', sprintf( 'items[%1$d]: unknown field(s) %2$s; allowed: post_id, changes, expected_modified_gmt.', $i, implode( ',', $unknown ) ), 400 );
+			}
 			if ( ! isset( $item['changes'] ) || ! is_array( $item['changes'] ) || ! $item['changes'] ) {
 				return self::error( 'asc_batch_items', sprintf( 'items[%d].changes must be a non-empty object.', $i ), 400 );
 			}

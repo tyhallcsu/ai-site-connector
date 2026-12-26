@@ -73,17 +73,6 @@ class AI_Site_Connector_Admin_Wizard {
 			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
 		}
 
-		// R37UX-01: wp_insert_user() does not check these lengths, and the
-		// users table refuses a longer value, so refuse it here, tied to
-		// its field.
-		$too_long = self::length_error( $email, $display );
-		if ( '' !== $too_long ) {
-			$input['error'] = $too_long;
-			AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
-			AI_Site_Connector_Admin_Page::flash_public( 'user_email_too_long' === $too_long ? self::email_error( $too_long ) : self::display_error( $too_long ), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'wizard' );
-		}
-
 		$result = AI_Site_Connector_User_Manager::create_user(
 			array(
 				'username' => $username,
@@ -209,20 +198,16 @@ class AI_Site_Connector_Admin_Wizard {
 	/**
 	 * Error code for an email or display name longer than its users table
 	 * column (R37UX-01): user_email is VARCHAR(100) and display_name is
-	 * VARCHAR(250). wp_insert_user() checks neither, so the insert fails.
+	 * VARCHAR(250). The check lives in User_Manager::create_user() so the
+	 * WP-CLI caller is refused too (R38QA-01); create_user() returns these
+	 * codes and the handler ties them to their fields.
 	 *
 	 * @param string $email   Sanitized email.
 	 * @param string $display Sanitized display name.
 	 * @return string 'user_email_too_long', 'display_name_too_long' or ''.
 	 */
 	public static function length_error( $email, $display ) {
-		if ( mb_strlen( (string) $email ) > 100 ) {
-			return 'user_email_too_long';
-		}
-		if ( mb_strlen( (string) $display ) > 250 ) {
-			return 'display_name_too_long';
-		}
-		return '';
+		return AI_Site_Connector_User_Manager::length_error( $email, $display );
 	}
 
 	/**

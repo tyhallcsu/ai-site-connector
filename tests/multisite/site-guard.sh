@@ -63,6 +63,13 @@ $path = parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH );
 if ( '/' !== $path && file_exists( __DIR__ . $path ) && ! is_dir( __DIR__ . $path ) ) {
 	return false;
 }
+// A subdirectory network's /<site>/xmlrpc.php is the root xmlrpc.php (the
+// rewrite rule core's multisite .htaccess has); WordPress picks the site
+// from the request path (R39SEC-01).
+if ( preg_match( '#^/[^/]+/xmlrpc\.php$#', $path ) ) {
+	require __DIR__ . '/xmlrpc.php';
+	return;
+}
 require __DIR__ . '/index.php';
 PHP
 PHP_CLI_SERVER_WORKERS=2 php -d log_errors=1 -d error_log= -S "127.0.0.1:${PORT}" -t "$WP_DIR" "$ROUTER" >"$SERVER_LOG" 2>&1 &
@@ -154,6 +161,87 @@ expect_batch 'AI password sets an email in /batch/v1' ai 403
 expect_manage 'human password mints an Application Password' unrestricted POST /wp/v2/users/me/application-passwords '{"name":"ASC site guard human minted"}' 201
 expect_manage 'human password sets its own email' unrestricted POST /wp/v2/users/me "$EMAIL_BODY" 200
 expect_batch 'human password in /batch/v1' unrestricted not-guard
+
+# R39SEC-01: an AI credential on a super admin (the only role with
+# unfiltered_html on a network) keeps no unfiltered_html on the subsite, so
+# kses strips the script from a post it saves through REST or XML-RPC. The
+# same super admin's human password still saves it, so the check is not
+# vacuous.
+SUPER_LOGIN="$(jq -r '.super.login' "$STATE")"
+super_pw() {
+	jq -r --arg k "$1" '.super.passwords[$k].password' "$STATE"
+}
+SCRIPT_CONTENT='<p>ASC site guard kses</p><script>document.title="asc";</script>'
+
+# expect_script_rest <label> <password key> <kept|stripped>
+expect_script_rest() {
+	local label="$1" key="$2" want="$3" data status raw got
+	data="$(jq -cn --arg content "$SCRIPT_CONTENT" '{title: "ASC site guard kses", content: $content, status: "draft"}')"
+	status="$(request --user "$SUPER_LOGIN:$(super_pw "$key")" -X POST -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=/wp/v2/posts")"
+	raw="$(jq -r '.content.raw // empty' <"$BODY" 2>/dev/null || true)"
+	got=stripped
+	case "$raw" in *'<script'*) got=kept ;; esac
+	if [ "$status" != "201" ] || [ -z "$raw" ] || [ "$got" != "$want" ]; then
+		echo "FAIL site guard: $label: expected HTTP 201 with the script $want from POST /wp/v2/posts on the subsite, got $status, script $got" >&2
+		cat "$BODY" >&2
+		echo "--- php -S log ---" >&2
+		cat "$SERVER_LOG" >&2
+		exit 1
+	fi
+	echo "ok   $label: HTTP $status, script $got"
+}
+
+# expect_script_xmlrpc <label> <password key> <kept|stripped>: wp.newPost on
+# the subsite, read back with WP-CLI.
+expect_script_xmlrpc() {
+	local label="$1" key="$2" want="$3" escaped payload status post_id content got
+	escaped="$(printf '%s' "$SCRIPT_CONTENT" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
+	payload="<?xml version=\"1.0\"?><methodCall><methodName>wp.newPost</methodName><params><param><value><int>0</int></value></param><param><value><string>$SUPER_LOGIN</string></value></param><param><value><string>$(super_pw "$key")</string></value></param><param><value><struct><member><name>post_title</name><value><string>ASC site guard kses</string></value></member><member><name>post_content</name><value><string>$escaped</string></value></member><member><name>post_status</name><value><string>draft</string></value></member></struct></value></param></params></methodCall>"
+	status="$(request -X POST -H 'Content-Type: text/xml' --data-binary "$payload" "http://localhost${SUB_PATH}xmlrpc.php")"
+	post_id="$(sed -n 's:.*<string>\([0-9][0-9]*\)</string>.*:\1:p' "$BODY" | head -n 1)"
+	if [ "$status" != "200" ] || [ -z "$post_id" ]; then
+		echo "FAIL site guard: $label: wp.newPost on the subsite returned HTTP $status without a post ID" >&2
+		cat "$BODY" >&2
+		exit 1
+	fi
+	content="$(wpc --url="http://localhost${SUB_PATH}" post get "$post_id" --field=post_content)"
+	got=stripped
+	case "$content" in *'<script'*) got=kept ;; esac
+	if [ "$got" != "$want" ]; then
+		echo "FAIL site guard: $label: expected the script $want in post $post_id on the subsite, got $got" >&2
+		printf '%s\n' "$content" >&2
+		exit 1
+	fi
+	echo "ok   $label: post $post_id, script $got"
+}
+
+# R39SEC-01 review: an AI title-only update keeps the human's script, which
+# kses would otherwise strip when core re-saves the stored content.
+expect_title_only_update_keeps_script() {
+	local label="$1" data status raw post_id
+	data="$(jq -cn --arg content "$SCRIPT_CONTENT" '{title: "ASC site guard kses", content: $content, status: "draft"}')"
+	status="$(request --user "$SUPER_LOGIN:$(super_pw human)" -X POST -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=/wp/v2/posts")"
+	post_id="$(jq -r '.id // empty' <"$BODY" 2>/dev/null || true)"
+	[ "$status" = "201" ] && [ -n "$post_id" ] || { echo "FAIL site guard: $label: human post not created (HTTP $status)" >&2; cat "$BODY" >&2; exit 1; }
+	status="$(request --user "$SUPER_LOGIN:$(super_pw ai)" -X POST -H 'Content-Type: application/json' --data '{"title":"ASC site guard renamed"}' "http://localhost${SUB_PATH}?rest_route=/wp/v2/posts/${post_id}")"
+	raw="$(jq -r '.content.raw // empty' <"$BODY" 2>/dev/null || true)"
+	case "$status:$raw" in
+		200:*'<script'*) echo "ok   $label: HTTP $status, script kept" ;;
+		*)
+			echo "FAIL site guard: $label: expected HTTP 200 with the human's script kept, got $status" >&2
+			cat "$BODY" >&2
+			echo "--- php -S log ---" >&2
+			cat "$SERVER_LOG" >&2
+			exit 1
+			;;
+	esac
+}
+
+expect_script_rest 'AI password on a super admin saves a script through REST' ai stripped
+expect_script_rest 'human password on the same super admin' human kept
+expect_script_xmlrpc 'AI password on a super admin saves a script through XML-RPC' ai stripped
+expect_script_xmlrpc 'human password on the same super admin through XML-RPC' human kept
+expect_title_only_update_keeps_script 'AI title-only update of a human post with a script'
 
 if grep -E 'PHP (Deprecated|Warning|Notice|Fatal error|Parse error):' "$SERVER_LOG" | grep -F '/wp-content/mu-plugins/ai-site-connector-site-guard.php'; then
 	echo "FAIL site guard: PHP errors from the installed guard (above)" >&2

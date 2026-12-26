@@ -152,10 +152,13 @@ unzip -p ai-site-connector-vX.Y.Z.zip ai-site-connector/ai-site-connector.php | 
       since 0.13.0, so this check must match:
       `mkdir /tmp/asc-src && git archive vX.Y.Z | tar -x -C /tmp/asc-src && /tmp/asc-src/bin/build-release-zip.sh`,
       then `shasum -a 256` the result. It must equal the published `.sha256`.
-      The build recompresses with `advzip` (advancecomp, ZIP-BUDGET round 2):
-      install it first (`brew install advancecomp` or `apt-get install advancecomp`)
-      and set `ASC_REQUIRE_ADVZIP=1` so a missing tool fails instead of
-      building a larger, different ZIP.
+      The build recompresses with `advzip` from advancecomp 2.5 (ZIP-BUDGET
+      round 2), the version the release workflow gets from Ubuntu 24.04.
+      Other versions (Homebrew ships 2.6) write different bytes, so the build
+      never uses them: it builds a 2.5 `advzip` once from the sha256-pinned
+      upstream tarball into `~/.cache/ai-site-connector/tools` (needs curl,
+      make and a C/C++ compiler). Set `ASC_REQUIRE_ADVZIP=1` so a missing
+      tool fails instead of building a larger, different ZIP.
 - [ ] Record tag, source SHA, release URL and checksum in
       `docs/development/WORK_LOG.md` and `handoff.md`.
 - [ ] Comment on the issues shipped in the release.

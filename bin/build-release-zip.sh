@@ -195,18 +195,94 @@ find "$STAGE_DIR" -exec env TZ=UTC touch -h -t "$STAMP" {} +
 
 # ZIP-BUDGET round 2: recompress every entry with zopfli (advzip -z -4).
 # Lossless: entries stay standard deflate with the same names, order, times
-# and modes; only the compressed streams get about 4% smaller. The output is
-# deterministic, so the reproducible-build check still holds. The release
-# workflow sets ASC_REQUIRE_ADVZIP=1; a local build without advancecomp
-# warns and keeps the plain zip -9 archive.
-if command -v advzip >/dev/null 2>&1; then
-	advzip -q -z -4 "$ZIP_PATH" >&2
+# and modes; only the compressed streams get about 4% smaller.
+#
+# zopfli output is NOT stable across advancecomp releases: 2.5 (Ubuntu 24.04,
+# the release workflow) and 2.6 (Homebrew) write different streams for the
+# same input, which would break the #101 rebuild check. So the build only
+# ever recompresses with advancecomp 2.5, whatever the host has installed:
+#   1. ASC_ADVZIP=/path/to/advzip (must be 2.5), else
+#   2. advzip on PATH when it is 2.5 (Debian/Ubuntu builds print "vnone",
+#      so dpkg reports the version there), else
+#   3. a 2.5 advzip built once from the sha256-pinned upstream tarball into
+#      ASC_TOOLS_DIR (default ~/.cache/ai-site-connector/tools); needs curl,
+#      make and a C/C++ compiler.
+# advzip 2.5 gives the same bytes on x86_64 and arm64, Linux and macOS, and a
+# second pass leaves its own output unchanged. The release workflow sets
+# ASC_REQUIRE_ADVZIP=1, so a missing or wrong advzip fails the build there; a
+# local build without one warns and keeps the plain zip -9 archive.
+ADVZIP_VERSION='2.5'
+ADVZIP_TARBALL_URL="https://github.com/amadvance/advancecomp/releases/download/v${ADVZIP_VERSION}/advancecomp-${ADVZIP_VERSION}.tar.gz"
+ADVZIP_TARBALL_SHA256='90b8ecad387b4770658e85be850b22318ee9e375cbad85ad25c8519d93317c07'
+
+advzip_is_pinned() {
+	local bin="$1" ver
+	[ -n "$bin" ] && [ -x "$bin" ] || return 1
+	ver="$("$bin" --version 2>/dev/null | head -1 | sed -nE 's/^advancecomp v([^ ]+).*/\1/p')"
+	if [ "$ver" = "none" ] && command -v dpkg-query >/dev/null 2>&1 \
+		&& dpkg -S "$(readlink -f "$bin" 2>/dev/null || echo "$bin")" >/dev/null 2>&1; then
+		ver="$(dpkg-query -W -f='${Version}' advancecomp 2>/dev/null | sed -E 's/^[0-9]+://; s/-[^-]*$//')"
+	fi
+	[ "$ver" = "$ADVZIP_VERSION" ]
+}
+
+sha256_of() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | cut -d' ' -f1
+	else
+		shasum -a 256 "$1" | cut -d' ' -f1
+	fi
+}
+
+bootstrap_advzip() {
+	local tools="${ASC_TOOLS_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ai-site-connector/tools}"
+	local dest="$tools/advancecomp-${ADVZIP_VERSION}/advzip"
+	if advzip_is_pinned "$dest"; then
+		echo "$dest"
+		return 0
+	fi
+	local work="$tools/advancecomp-${ADVZIP_VERSION}.build.$$"
+	rm -rf "$work"
+	mkdir -p "$work" || return 1
+	echo "Building advancecomp ${ADVZIP_VERSION} (advzip) into $tools ..." >&2
+	if curl -fsSL --retry 3 -o "$work/src.tar.gz" "$ADVZIP_TARBALL_URL" \
+		&& [ "$(sha256_of "$work/src.tar.gz")" = "$ADVZIP_TARBALL_SHA256" ] \
+		&& tar -xzf "$work/src.tar.gz" -C "$work" \
+		&& (cd "$work/advancecomp-${ADVZIP_VERSION}" && ./configure >/dev/null 2>&1 && make advzip >/dev/null 2>&1) \
+		&& mkdir -p "$(dirname "$dest")" \
+		&& cp "$work/advancecomp-${ADVZIP_VERSION}/advzip" "$dest.tmp.$$" \
+		&& mv -f "$dest.tmp.$$" "$dest" \
+		&& advzip_is_pinned "$dest"; then
+		rm -rf "$work"
+		echo "$dest"
+		return 0
+	fi
+	rm -rf "$work"
+	return 1
+}
+
+ADVZIP_BIN=''
+if [ -n "${ASC_ADVZIP:-}" ]; then
+	if advzip_is_pinned "$ASC_ADVZIP"; then
+		ADVZIP_BIN="$ASC_ADVZIP"
+	else
+		echo "ASC_ADVZIP=$ASC_ADVZIP is not advancecomp ${ADVZIP_VERSION}; other versions write different bytes (#101)." >&2
+		exit 1
+	fi
+elif advzip_is_pinned "$(command -v advzip 2>/dev/null || true)"; then
+	ADVZIP_BIN="$(command -v advzip)"
+else
+	ADVZIP_BIN="$(bootstrap_advzip || true)"
+fi
+
+if [ -n "$ADVZIP_BIN" ]; then
+	"$ADVZIP_BIN" -q -z -4 "$ZIP_PATH" >&2
 	unzip -tqq "$ZIP_PATH" >&2
 elif [ "${ASC_REQUIRE_ADVZIP:-0}" = "1" ]; then
-	echo "advzip (advancecomp) is required to build the release ZIP: apt-get install advancecomp, or brew install advancecomp." >&2
+	echo "advancecomp ${ADVZIP_VERSION} (advzip) is required to build the release ZIP, and it could not be built from source: install curl, make and a C/C++ compiler, apt-get install advancecomp on Ubuntu 24.04, or set ASC_ADVZIP." >&2
 	exit 1
 else
-	echo "warning: advzip (advancecomp) not found; the ZIP is not recompressed and is about 4% larger than the release asset." >&2
+	echo "warning: advancecomp ${ADVZIP_VERSION} (advzip) not available; the ZIP is not recompressed and is about 4% larger than the release asset." >&2
 fi
 
 echo "$ZIP_PATH"

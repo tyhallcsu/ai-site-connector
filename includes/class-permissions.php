@@ -2113,6 +2113,142 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Core /wp/v2/settings names an AI client may set by default
+	 * (R44SEC-01): reading, writing and discussion choices that cannot move
+	 * the site or reach a human admin's login. Filter
+	 * ai_site_connector_ai_settings_allowlist to change the list.
+	 */
+	const AI_SETTINGS_ALLOWLIST = array( 'title', 'description', 'timezone', 'date_format', 'time_format', 'start_of_week', 'language', 'use_smilies', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'default_ping_status', 'default_comment_status', 'site_logo', 'site_icon' );
+
+	/**
+	 * Settings an AI client may never set through /wp/v2/settings, whatever
+	 * the allowlist filter answers: url (siteurl, where the login form and
+	 * wp-admin redirects post) and email (admin_email, which REST changes
+	 * without the confirmation email wp-admin sends).
+	 */
+	const AI_SETTINGS_DENIED = array( 'url', 'email' );
+
+	/**
+	 * Which settings does a non-read request to core's /wp/v2/settings route
+	 * set? Core reads every registered REST setting from the merged query
+	 * and body params, so $params should be WP_REST_Request::get_params().
+	 * Core matches routes case-insensitively and its $ also matches before a
+	 * trailing line break; the route is checked as given and URL-decoded.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params.
+	 * @return string[] REST setting names set; empty when none or not a settings write.
+	 */
+	public static function site_settings_fields( $route, $method, $params ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return array();
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		$match = false;
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/wp/v2/settings/?$#i', $candidate ) ) {
+				$match = true;
+			}
+		}
+		if ( ! $match ) {
+			return array();
+		}
+		$names = null;
+		if ( function_exists( 'get_registered_settings' ) ) {
+			$names = array();
+			foreach ( (array) get_registered_settings() as $option => $args ) {
+				if ( empty( $args['show_in_rest'] ) ) {
+					continue;
+				}
+				$names[] = is_array( $args['show_in_rest'] ) && ! empty( $args['show_in_rest']['name'] ) ? (string) $args['show_in_rest']['name'] : (string) $option;
+			}
+		}
+		$fields = array();
+		foreach ( array_keys( (array) $params ) as $key ) {
+			$key = (string) $key;
+			if ( in_array( $key, self::AI_SETTINGS_DENIED, true ) || ( null === $names ? ( '' !== $key && '_' !== $key[0] && ! in_array( $key, array( 'access_token', 'rest_route' ), true ) ) : in_array( $key, $names, true ) ) ) {
+				$fields[] = $key;
+			}
+		}
+		return $fields;
+	}
+
+	/**
+	 * Refuse an AI client (is_ai_request()) or a restricted Application
+	 * Password (expiry, scopes, IP or site allowlist) that sets url, email
+	 * or any setting outside the allowlist through core's /wp/v2/settings
+	 * route (R44SEC-01). Core's settings controller calls update_option()
+	 * directly, so an Administrator credential could point siteurl at
+	 * another host, where the login form then sends human admins'
+	 * passwords, or change admin_email without the confirmation email.
+	 * Batch sub-requests run rest_pre_dispatch too. Change these from
+	 * wp-admin or WP-CLI.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
+	 * @return WP_Error|null
+	 */
+	public static function require_no_site_settings_change( $route, $method, $params = array() ) {
+		$fields = self::site_settings_fields( $route, $method, $params );
+		if ( array() === $fields ) {
+			return null;
+		}
+		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+		if ( ! self::is_ai_request() && ( '' === $uuid || ! self::app_password_has_extras( get_current_user_id(), $uuid ) ) ) {
+			return null;
+		}
+		/**
+		 * Filters the core /wp/v2/settings names (REST names, such as title
+		 * or posts_per_page) an AI client or restricted Application Password
+		 * may set (R44SEC-01). url and email stay refused whatever this
+		 * returns.
+		 *
+		 * @param string[] $allowed Allowed REST setting names.
+		 */
+		$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', self::AI_SETTINGS_ALLOWLIST );
+		$allowed = array_map( 'strval', (array) $allowed );
+		$blocked = array();
+		foreach ( $fields as $field ) {
+			if ( in_array( $field, self::AI_SETTINGS_DENIED, true ) || ! in_array( $field, $allowed, true ) ) {
+				$blocked[] = $field;
+			}
+		}
+		if ( array() === $blocked ) {
+			return null;
+		}
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'ai_credential_blocked',
+				array(
+					'tool'              => 'rest',
+					'status'            => 'denied',
+					'summary'           => sprintf( 'AI client refused (site_settings): method=%s route=%s fields=%s.', strtoupper( (string) $method ), (string) $route, implode( ',', $blocked ) ),
+					'meta'              => array(
+						'reason' => 'site_settings',
+						'route'  => (string) $route,
+						'method' => strtoupper( (string) $method ),
+						'fields' => $blocked,
+						'uuid'   => $uuid,
+						'auth'   => '' === $uuid ? 'oauth2_bearer' : 'application_password',
+					),
+					'app_password_uuid' => $uuid,
+				)
+			);
+		}
+		return new WP_Error(
+			'ai_site_connector_settings_protected',
+			__( 'AI clients cannot change the site address, the admin email or this setting. Change it from wp-admin or WP-CLI.', 'ai-site-connector' ),
+			array(
+				'status' => 403,
+				'reason' => 'site_settings',
+				'fields' => $blocked,
+			)
+		);
+	}
+
+	/**
 	 * rest_comment_query filter (R27SEC-01): core's comment search also
 	 * matches the author email, URL and IP, so for an AI client the hit
 	 * count would confirm an email or IP it never sees. Tag the query so

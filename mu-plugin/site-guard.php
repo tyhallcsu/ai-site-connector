@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     6
+ * Version:     7
  *
  * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -10,7 +10,8 @@
  * limited to other sites, expired, outside its IP allowlist or with route
  * scopes (fail closed). Such a password, an AI credential or an OAuth
  * Bearer AI client (R42SEC-01) also may not manage Application Passwords,
- * logins, roles or plugins through core REST (R17SEC-01, R38SEC-02) and
+ * logins, roles, plugins or the site address and admin email through
+ * core REST (R17SEC-01, R38SEC-02, R44SEC-01) and
  * keeps no unfiltered_html or unfiltered_upload (R39SEC-01). It resolves
  * the REST user early so clients see its own codes (R18-01). Where the
  * connector runs, its own checks answer. See docs/SECURITY_MODEL.md.
@@ -529,6 +530,51 @@ if ( ! function_exists( 'ai_site_connector_site_guard_names_connector' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ai_site_connector_site_guard_settings_request' ) ) {
+	/**
+	 * The /wp/v2/settings names a non-read REST request sets that an AI or
+	 * restricted client may not: url, email, or any name outside
+	 * ai_site_connector_ai_settings_allowlist. The same rule as
+	 * AI_Site_Connector_Permissions::require_no_site_settings_change() (R44SEC-01).
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params.
+	 * @return string[] Refused names; empty when none.
+	 */
+	function ai_site_connector_site_guard_settings_request( $route, $method, array $params ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return array();
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		if ( 1 !== preg_match( '#^/wp/v2/settings/?$#i', $route ) && 1 !== preg_match( '#^/wp/v2/settings/?$#i', '/' . ltrim( rawurldecode( $route ), '/' ) ) ) {
+			return array();
+		}
+		$names = null;
+		if ( function_exists( 'get_registered_settings' ) ) {
+			$names = array();
+			foreach ( (array) get_registered_settings() as $option => $args ) {
+				if ( ! empty( $args['show_in_rest'] ) ) {
+					$names[] = is_array( $args['show_in_rest'] ) && ! empty( $args['show_in_rest']['name'] ) ? (string) $args['show_in_rest']['name'] : (string) $option;
+				}
+			}
+		}
+		/** This filter is documented in includes/class-permissions.php */
+		$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', array( 'title', 'description', 'timezone', 'date_format', 'time_format', 'start_of_week', 'language', 'use_smilies', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'default_ping_status', 'default_comment_status', 'site_logo', 'site_icon' ) );
+		$allowed = is_array( $allowed ) ? array_map( 'strval', $allowed ) : array();
+		$blocked = array();
+		foreach ( array_keys( $params ) as $key ) {
+			$key     = (string) $key;
+			$denied  = in_array( $key, array( 'url', 'email' ), true );
+			$setting = null === $names ? ( '' !== $key && '_' !== $key[0] && ! in_array( $key, array( 'access_token', 'rest_route' ), true ) ) : in_array( $key, $names, true );
+			if ( $denied || ( $setting && ! in_array( $key, $allowed, true ) ) ) {
+				$blocked[] = $key;
+			}
+		}
+		return $blocked;
+	}
+}
+
 if ( ! function_exists( 'ai_site_connector_site_guard_error_response' ) ) {
 	/**
 	 * The WP_REST_Response core's dispatch() builds from a WP_Error. Core's
@@ -588,7 +634,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 	 * an AI or restricted Application Password that tries to create, change
 	 * or delete Application Passwords, or set a login password, email or
 	 * roles, through core's REST routes (R17SEC-01), or install, activate,
-	 * deactivate or delete plugins through /wp/v2/plugins (R38SEC-02).
+	 * deactivate or delete plugins through /wp/v2/plugins (R38SEC-02), or
+	 * set url, email or an unlisted setting through /wp/v2/settings (R44SEC-01).
 	 * Batch sub-requests run rest_pre_dispatch too, so they are covered.
 	 *
 	 * @param mixed                $result  Response to short-circuit with, or null.
@@ -620,6 +667,16 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 					'ai_site_connector_plugin_protected',
 					__( 'AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' ),
 					array( 'status' => 403, 'reason' => 'plugin_management' )
+				)
+			);
+		}
+		$settings = empty( $auth['plugins_blocked'] ) ? array() : ai_site_connector_site_guard_settings_request( $route, $method, $params );
+		if ( array() !== $settings ) {
+			return ai_site_connector_site_guard_error_response(
+				new WP_Error(
+					'ai_site_connector_settings_protected',
+					__( 'AI clients cannot change the site address, the admin email or this setting. Change it from wp-admin or WP-CLI.', 'ai-site-connector' ),
+					array( 'status' => 403, 'reason' => 'site_settings', 'fields' => $settings )
 				)
 			);
 		}

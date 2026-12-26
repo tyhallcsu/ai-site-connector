@@ -533,6 +533,84 @@ class SiteGuardLimitsTest extends TestCase {
 		$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords', array( 'name' => 'x' ) ) );
 	}
 
+	/** Core's single-site REST settings, as register_initial_settings() names them. */
+	private static function mock_core_settings( array $extra = array() ): void {
+		$settings = array(
+			'blogname'       => array( 'show_in_rest' => array( 'name' => 'title' ) ),
+			'siteurl'        => array( 'show_in_rest' => array( 'name' => 'url' ) ),
+			'admin_email'    => array( 'show_in_rest' => array( 'name' => 'email' ) ),
+			'posts_per_page' => array( 'show_in_rest' => true ),
+			'default_role'   => array( 'show_in_rest' => false ),
+		);
+		WP_Mock::userFunction( 'get_registered_settings', array( 'return' => array_merge( $settings, $extra ) ) );
+	}
+
+	/**
+	 * R44SEC-01: where the connector does not run, an AI or restricted
+	 * Application Password cannot set url (siteurl), email (admin_email) or
+	 * an unlisted setting through core's /wp/v2/settings route, in any
+	 * case, URL-encoded or as a batch sub-request; allowlisted settings,
+	 * reads and unrestricted human passwords keep working.
+	 *
+	 * @dataProvider provide_settings_cases
+	 */
+	public function test_ai_or_restricted_password_cannot_repoint_the_site_without_the_connector( $entry, array $item, array $roles, string $method, string $route, array $params, ?string $expected ): void {
+		self::mock_core_settings( array( 'some_plugin_option' => array( 'show_in_rest' => true ) ) );
+		if ( is_array( $entry ) && isset( $entry['expires_at'] ) ) {
+			$entry['expires_at'] += time();
+		}
+		$this->assertSame( array(), $this->run_guard( $entry, false, $item, $roles ), 'the password itself is accepted' );
+		$this->assertSame( $expected, $this->dispatch( $method, $route, $params ) );
+	}
+
+	public function provide_settings_cases(): array {
+		$denied = 'ai_site_connector_settings_protected';
+		$ai     = array( 'app_id' => 'ai-site-connector' );
+		$human  = array( 'app_id' => 'TEST_FAKE_APP' );
+		$expiry = array( 'expires_at' => DAY_IN_SECONDS );
+		$url    = array( 'url' => 'https://attacker.example' );
+		return array(
+			'AI sets the site address'       => array( null, $ai, array(), 'POST', '/wp/v2/settings', $url, $denied ),
+			'AI sets the admin email'        => array( null, $ai, array(), 'PUT', '/wp/v2/settings', array( 'email' => 'x@attacker.example' ), $denied ),
+			'AI, mixed case'                 => array( null, $ai, array(), 'patch', '/WP/V2/Settings', $url, $denied ),
+			'AI, trailing slash'             => array( null, $ai, array(), 'POST', 'wp/v2/settings/', $url, $denied ),
+			'AI, line break'                 => array( null, $ai, array(), 'POST', "/wp/v2/settings\n", $url, $denied ),
+			'AI, encoded route'              => array( null, $ai, array(), 'POST', '/wp/v2/setting%73', $url, $denied ),
+			'AI sets an unlisted setting'    => array( null, $ai, array(), 'POST', '/wp/v2/settings', array( 'some_plugin_option' => '1' ), $denied ),
+			'operator role sets the address' => array( null, $human, array( 'ai_site_operator' ), 'POST', '/wp/v2/settings', $url, $denied ),
+			'expiring human sets the email'  => array( $expiry, $human, array(), 'POST', '/wp/v2/settings', array( 'email' => 'x@attacker.example' ), $denied ),
+			'AI sets the title'              => array( null, $ai, array(), 'POST', '/wp/v2/settings', array( 'title' => 'Hi', 'posts_per_page' => 5, 'not_a_setting' => 'x' ), null ),
+			'AI reads settings'              => array( null, $ai, array(), 'GET', '/wp/v2/settings', $url, null ),
+			'AI writes a post'               => array( null, $ai, array(), 'POST', '/wp/v2/posts', $url, null ),
+			'unrestricted human sets it'     => array( null, $human, array(), 'POST', '/wp/v2/settings', $url, null ),
+		);
+	}
+
+	/**
+	 * The settings refusal is a 403 response (batch sub-requests), names
+	 * the refused settings, and the allowlist filter opens other settings
+	 * but never url or email.
+	 */
+	public function test_settings_refusal_is_a_response_and_follows_the_allowlist(): void {
+		self::mock_core_settings( array( 'some_plugin_option' => array( 'show_in_rest' => true ) ) );
+		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/settings' );
+		$request->set_body_params( array( 'title' => 'Hi', 'url' => 'https://attacker.example', 'email' => 'x@attacker.example' ) );
+		$result = \ai_site_connector_site_guard_pre_dispatch( null, null, $request );
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+		$this->assertSame( 403, $result->get_status() );
+		$this->assertSame( 'ai_site_connector_settings_protected', $result->get_data()['code'] );
+		$this->assertSame( array( 'status' => 403, 'reason' => 'site_settings', 'fields' => array( 'url', 'email' ) ), $result->get_data()['data'] );
+
+		// The guard's default list is the connector's: the filter only
+		// answers when it is handed exactly that list.
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		WP_Mock::onFilter( 'ai_site_connector_ai_settings_allowlist' )->with( \AI_Site_Connector_Permissions::AI_SETTINGS_ALLOWLIST )->reply( array( 'title', 'some_plugin_option', 'url', 'email' ) );
+		$this->assertSame( array(), \ai_site_connector_site_guard_settings_request( '/wp/v2/settings', 'POST', array( 'some_plugin_option' => '1' ) ) );
+		$this->assertSame( array( 'url', 'email' ), \ai_site_connector_site_guard_settings_request( '/wp/v2/settings', 'POST', array( 'url' => 'x', 'email' => 'y' ) ) );
+	}
+
 	/**
 	 * Sign the guard's authenticated user in as core does ($current_user).
 	 *

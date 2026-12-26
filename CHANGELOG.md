@@ -6,6 +6,23 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- ZIP-BUDGET round 2: the release ZIP drops from 654,185 to 627,151
+  bytes (99.8% to 95.7% of the unchanged 640 KiB budget) and the
+  WordPress.org ZIP from 621,157 to 595,302 bytes. The build now
+  recompresses every entry with zopfli (`advzip -z -4`, advancecomp):
+  still standard deflate with the same files, names, times and modes,
+  and still byte-reproducible. zopfli output differs between advancecomp
+  releases (2.5 on Ubuntu 24.04, 2.6 on Homebrew), so the build only uses
+  advancecomp 2.5: the one on PATH when it is 2.5, else one it builds once
+  from the sha256-pinned upstream tarball (or `ASC_ADVZIP`). Release
+  builds require it (`ASC_REQUIRE_ADVZIP=1`); a local build without it
+  warns and keeps the plain `zip -9` archive. `readme.txt` keeps only the five newest
+  Upgrade Notice entries (it kept every one since 0.15.0); the package
+  smoke test fails when its Changelog or Upgrade Notice section has
+  more than five. No PHP, asset or runtime file changes.
+
 ## [0.53.0] - 2026-12-26
 
 Minor: the round 41 release after v0.52.0 (#530, #531, #532, #533).

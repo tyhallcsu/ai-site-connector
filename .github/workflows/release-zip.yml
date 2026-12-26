@@ -30,6 +30,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    env:
+      # ZIP-BUDGET round 2: the published ZIPs are zopfli-recompressed.
+      ASC_REQUIRE_ADVZIP: '1'
     permissions:
       contents: write
       actions: read
@@ -45,7 +48,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rsync zip unzip
+          sudo apt-get install -y --no-install-recommends rsync zip unzip advancecomp
 
       - name: Resolve version
         id: ver
@@ -249,6 +252,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # ZIP-BUDGET round 2: the published ZIPs are zopfli-recompressed.
+      ASC_REQUIRE_ADVZIP: '1'
     permissions:
       contents: read
       attestations: read
@@ -271,7 +277,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rsync zip unzip
+          sudo apt-get install -y --no-install-recommends rsync zip unzip advancecomp
 
       - name: Verify public metadata, checksums and rebuilt assets
         run: python3 bin/verify-published-release.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$GITHUB_SHA"

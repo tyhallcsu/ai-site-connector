@@ -1472,13 +1472,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
 			<?php $app_passwords_available = AI_Site_Connector_Plugin::app_passwords_available(); ?>
-			<?php $core_http_off = AI_Site_Connector_Plugin::app_passwords_off_over_plain_http(); ?>
 			<?php if ( ! $app_passwords_available ) : ?>
-				<div id="<?php echo esc_attr( self::APP_PASSWORDS_BLOCKER_ID ); ?>"><?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( self::app_passwords_unavailable_text( $core_http_off, AI_Site_Connector_Plugin::require_https() ) ); ?></div>
+				<div id="<?php echo esc_attr( self::APP_PASSWORDS_BLOCKER_ID ); ?>"><?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( self::app_passwords_unavailable_text( AI_Site_Connector_Plugin::app_passwords_off_over_plain_http(), AI_Site_Connector_Plugin::require_https() ) ); ?></div>
 			<?php endif; ?>
 			<?php
 			// R15UX-01: create_for_user() refuses plain HTTP without the opt-in, so say so and disable Generate.
-			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https(), $core_http_off );
+			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https(), AI_Site_Connector_Plugin::app_passwords_off_over_plain_http() );
 			$generate_off  = $https_blocked || ! $app_passwords_available;
 			$generate_why  = self::generate_blocked_describedby( $https_blocked, $app_passwords_available );
 			?>

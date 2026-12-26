@@ -1,33 +1,37 @@
 # AI Site Connector
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/main/assets/brand/readme-hero.png" alt="AI Site Connector — an illustrated bridge connecting AI tools to your WordPress site" width="900">
+  <img src="assets/brand/readme-hero.png" alt="AI Site Connector — an illustrated bridge connecting AI tools to your WordPress site" width="900">
 </p>
 
 <p align="center">
-  <strong>Your WordPress. Connected. Your permissions. In control.</strong><br>
-  Connect Claude, Codex, and other AI tools to a self-hosted WordPress site using Application Passwords.
+  <strong>Connect an AI assistant to self-hosted WordPress.</strong><br>
+  Give each tool its own login, inspect its permissions, and revoke access when the work is done.
+</p>
+
+<p align="center">
+  <a href="https://github.com/tyhallcsu/ai-site-connector/releases/latest"><strong>Download the plugin ZIP</strong></a> ·
+  <a href="#your-first-successful-connection">First connection</a> ·
+  <a href="#choose-your-connection">Client setup</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/tyhallcsu/ai-site-connector/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/tyhallcsu/ai-site-connector/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/tyhallcsu/ai-site-connector/actions/workflows/release-zip.yml"><img alt="Build release ZIP" src="https://github.com/tyhallcsu/ai-site-connector/actions/workflows/release-zip.yml/badge.svg"></a>
-  <a href=".github/workflows/ci.yml"><img alt="PHP syntax matrix" src="https://img.shields.io/badge/PHP-7.4%20%7C%208.0%20%7C%208.1%20%7C%208.2%20%7C%208.3%20%7C%208.4-777BB4?logo=php&logoColor=white"></a>
+  <a href=".github/workflows/ci.yml"><img alt="PHP syntax matrix" src="https://img.shields.io/badge/PHP-7.4%20%7C%208.0%20%7C%208.1%20%7C%208.2%20%7C%208.3%20%7C%208.4%20%7C%208.5-777BB4?logo=php&logoColor=white"></a>
   <a href="ai-site-connector.php"><img alt="WordPress" src="https://img.shields.io/badge/WordPress-5.6%2B-21759B?logo=wordpress&logoColor=white"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
 </p>
 
-A WordPress plugin that lets Claude, Codex, and other AI coding agents authenticate to a self-hosted WordPress site over the REST API using **Application Passwords** — with **no WordPress.com account, no Jetpack, and no third-party cloud service** required.
-
-> Built for site operators who manage many WordPress installs and want a clean, repeatable, least-privilege way to connect AI tooling for maintenance and content work.
-
----
+AI Site Connector uses WordPress Application Passwords to connect Claude, Codex, Cursor and scripts over REST or MCP. You can inventory a site, review broken links, export content or prepare a draft. WordPress roles, credential scopes and plugin permissions determine what each client can do. No WordPress.com account, Jetpack or hosted relay is required.
 
 ## Start here
 
-**Give an AI tool its own connection to your website.** Install the plugin, create a dedicated WordPress user, and generate a connection pack. You decide the user's role, share the credential with your chosen tool, and revoke it when the work is done.
+**First time?** [Install the release ZIP](#installation), then open **Tools → AI Site Connector → Get Started**. For a first task, ask your client to identify the connected account and report its permissions without changing the site.
 
-[**Download the plugin**](https://github.com/tyhallcsu/ai-site-connector/releases/latest) · [Connect your site](#installation) · [Choose a connection](#choose-your-connection) · [Permissions](#understand-access-before-enabling-writes) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation-library)
+> [!IMPORTANT]
+> A connection pack contains a working password. Configure authentication privately in the client. Keep the pack and its authorization header out of prompts, screenshots, commits and issue reports.
 
 | I want to… | Start with… |
 | --- | --- |
@@ -38,6 +42,8 @@ A WordPress plugin that lets Claude, Codex, and other AI coding agents authentic
 | Export content or inspect a site | [Endpoint reference](#rest-endpoints-added-by-this-plugin) and [task cookbook](docs/COOKBOOK.md) |
 | Disconnect an agent | [Revoke its Application Password](#how-to-revoke-access) |
 
+**Reference** · [REST routes](#rest-endpoints-added-by-this-plugin) · [MCP and WP-CLI equivalents](docs/FEATURES.md) · [Safe edits](#safe-content-updates) · [Full library](#documentation-library)
+
 ### Before you begin
 
 | You need | Why |
@@ -46,7 +52,7 @@ A WordPress plugin that lets Claude, Codex, and other AI coding agents authentic
 | Administrator access for setup | Installation, user creation, and credential management happen in WordPress admin. Your AI user can have a narrower role. |
 | HTTPS and an accessible REST API | Your AI tool must reach the site and send its authentication header. |
 | An AI client or automation tool | This plugin connects the site; it does not include an AI subscription or model. |
-| Node.js **18+** for the documented local MCP bridges | Only needed on the computer running that bridge, not for ordinary REST requests. |
+| A supported Node.js release for local MCP bridges | Only needed on the computer running that bridge, not for ordinary REST requests. |
 
 **Terminology:** a *connection pack* is a set of connection instructions containing a secret; an *Application Password* is a revocable credential for one WordPress user; *MCP* lets compatible AI clients discover and call tools; *REST* lets scripts make HTTP requests directly.
 
@@ -88,7 +94,7 @@ WordPress core has supported [Application Passwords](https://make.wordpress.org/
 
 ---
 
-![Connect your site — an illustrated cable linking to a website](https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/main/assets/brand/readme-connect.png)
+![Connect your site — an illustrated cable linking to a website](assets/brand/readme-connect.png)
 
 ## Installation
 
@@ -118,12 +124,42 @@ wp plugin activate ai-site-connector
 
 See [Create an AI user](#create-an-ai-user), [Generate a connection pack](#generate-a-connection-pack), and the [connection guide](docs/CLAUDE_CONNECTION_GUIDE.md) for detailed steps.
 
+<details>
+<summary>Preview the five-step Get Started checklist</summary>
+
+![Get Started example with the operator role, user and password set up, and connectivity and the first request outstanding](assets/brand/setup-checklist.png)
+
+Rendered from the [admin test fixture](tests/admin-snapshots/html/onboarding.html) with synthetic data. The example shows why creating a password alone does not confirm a working connection.
+
+</details>
+
+### Verify access before the first edit
+
+| Check | What success looks like |
+| --- | --- |
+| Reach the plugin | A public `GET /health` under the plugin namespace returns JSON with `plugin: "ai-site-connector"` and `enabled: true`. A public response is anonymous. |
+| Identify the user | For REST, request the pack’s `test_endpoint` if allowed by its scope. Confirm the expected account. For MCP, call `wp_whoami`. |
+| Check the task | Read `GET /me/capabilities` under the plugin namespace or inspect the `wp_whoami` result. Review `read_only_mode`, `route_scoped` and the tool’s `allowed`, `reason` and `dry_run_only` fields. |
+
+For a REST credential that allows this route, run the following in an interactive terminal. Replace the example address and login. curl prompts for the Application Password. Use the REST base from your pack for subdirectory installs or plain permalinks.
+
+```bash
+curl --silent --show-error --fail --user ai-agent \
+  'https://example.com/wp-json/ai-site-connector/v1/me/capabilities'
+```
+
+**Try this prompt after configuring your client**
+
+> Identify the connected site and account. Check whether this connection can read posts and create drafts. Report any restrictions or unavailable checks. Stop before making changes.
+
+If you see an unexpected user, stop and check the selected pack. For a denied action, check [role and scope](#understand-access-before-enabling-writes) before changing permissions. For a connection failure, start with [troubleshooting](#troubleshooting).
+
 ### Choose your connection
 
 | Your tool | Connection path |
 | --- | --- |
 | Claude Code (CLI) | Run the connection pack's `claude mcp add --transport http …` command. No Node.js needed. [Guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-code-cli) |
-| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The documented `mcp-remote` bridge needs Node.js 18+ and package access on first use. Windows notes are in the [guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config). [MCP setup](#mcp--claude-desktop--cursor) |
+| Claude Desktop, Cursor, or an MCP-compatible editor | Copy the corresponding MCP configuration from the connection pack. The `mcp-remote` bridge needs a compatible Node.js runtime and package access on first use. Windows notes are in the [guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config). [MCP setup](#mcp--claude-desktop--cursor) |
 | ChatGPT connectors, claude.ai custom connectors | Not supported yet: they need OAuth. [Why, and what to use instead](docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors) |
 | Codex, curl, Python, or JavaScript | Use the site URL, dedicated username, and Application Password with HTTP Basic Auth. [Examples](#how-claude--codex-should-authenticate) |
 | n8n, Make.com, or Zapier | Use the connection pack's platform-specific Basic Auth instructions with the platform's HTTP request action. |
@@ -167,6 +203,8 @@ Or via WP-CLI:
 ```bash
 wp ai-connector create-user --username=ai-agent --role=ai_site_operator
 ```
+
+For a second service user, supply a unique `--email` address. The CLI defaults to `ai-agent@<host>` even when you change the username.
 
 ## Generate a connection pack
 
@@ -260,14 +298,13 @@ console.log(r.status, await r.json());
 
 ### Claude Code instructions
 
-Paste this into your Claude Code session or system prompt:
+Configure the client privately, then adapt this brief for your Claude Code session:
 
 ```
 You can authenticate to this WordPress site using HTTP Basic Auth.
 - REST base: https://example.com/wp-json/
 - Username: ai-agent
-- Password: (Application Password from the connection pack)
-Add header: Authorization: Basic base64(username:application_password)
+Use the configured credential. Never print the password or Authorization header.
 Plugin health endpoint: https://example.com/wp-json/ai-site-connector/v1/health
 Do not commit this password to git.
 ```
@@ -278,15 +315,15 @@ Do not commit this password to git.
 
 ### Bootstrap prompt for AI agents
 
-[**examples/agent-bootstrap-prompt.md**](examples/agent-bootstrap-prompt.md) is a paste-into-Claude/Codex/Cursor system-prompt template that hands the AI agent everything it needs: connection details (with placeholders for the four values the plugin gave you), the recommended first three calls, the capability map, what NOT to try, error reference, and operating-posture rules. Use this when onboarding a new agent to a freshly-installed site.
+The [agent bootstrap prompt](examples/agent-bootstrap-prompt.md) gives a configured client the first three checks, a capability map and guidance on handling errors. Fill in only the site URL, REST base and username. Keep the credential in the client.
 
 ### MCP — Claude Desktop / Cursor
 
-The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`. The Authorization value sits in the server's `env` block so Windows clients do not split it. Requires Node 18+ on the machine running Claude Desktop / Cursor. Windows `npx` notes: [connection guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config).
+The simplest path: open **Tools → AI Site Connector → Credentials**, generate an Application Password, then copy the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. The snippet uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to proxy the plugin's HTTP MCP endpoint — **paste, restart, done**. No path placeholder, no `npm install`. The Authorization value sits in the server's `env` block so Windows clients do not split it. Use a supported Node.js LTS on the client machine. Check the package requirements when updating. Windows `npx` notes: [connection guide](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config).
 
 Claude Code users can skip Node entirely with the **Claude Code (CLI)** tab: `claude mcp add --transport http <name> <mcp-url> --header "Authorization: Basic …"`.
 
-For air-gapped / debugging / hand-modified workflows this repository includes a Node 18+ stdio MCP bridge at [**examples/mcp-server/**](examples/mcp-server/) — the same job as `mcp-remote` but with the source in-tree so you can clone, modify, and run it locally. It is not in the plugin ZIP; clone the repository to use it. See [examples/mcp-server/README.md](examples/mcp-server/README.md).
+For debugging or custom workflows this repository includes a Node 18+ stdio MCP bridge at [**examples/mcp-server/**](examples/mcp-server/) — the same job as `mcp-remote` but with the source in-tree so you can clone, modify, and run it locally. It is not in the plugin ZIP; clone the repository to use it. See [examples/mcp-server/README.md](examples/mcp-server/README.md).
 
 ### Discovery — `/.well-known/ai-site-connector.json`
 
@@ -322,7 +359,7 @@ All endpoints under `/wp-json/ai-site-connector/v1/`. Permission-gated tools suc
 
 | Endpoint                       | Auth                                       | Returns |
 | ------------------------------ | ------------------------------------------ | ------- |
-| `GET /health`                  | Public (minimal payload; richer if authenticated) | Plugin version, site URL, REST URL, HTTPS, timestamp. Authenticated callers also see WP/PHP versions, theme, plugin count, multisite flag, and current user. Authenticated polls write a `health_accessed_authenticated` audit row at most once per user and credential per hour (filter `ai_site_connector_health_audit_interval`; `0` records every poll). |
+| `GET /health`                  | Public (minimal payload; richer if authenticated) | Plugin version, site URL, REST URL, HTTPS, timestamp. Signed-in callers also see their user and Application Password availability. Stack details require `edit_posts`. Authenticated polls write a `health_accessed_authenticated` audit row at most once per user and credential per hour (filter `ai_site_connector_health_audit_interval`; `0` records every poll). |
 | `GET /me/capabilities`         | Any authenticated user                     | Calling user's `user_id`, `login`, `roles`, `capabilities` map, `operator_role_active`, `connector_enabled`, `read_only_mode`, `tool_permissions`. MCP: `wp_whoami`. Never reveals another user's permissions. Extend the cap list via the `ai_site_connector_introspection_caps` filter. |
 | `GET /site-info`               | Authenticated, `edit_posts`                | Site name, URL, language, theme, multisite flag |
 | `GET /plugins`                 | Authenticated, `manage_options`            | List of installed plugins (read-only) |
@@ -518,7 +555,7 @@ Used by `/content/update` (the `seo` field), the content inventory and the diagn
 
 ---
 
-![Stay in control — an illustrated shield, key, and permission controls](https://raw.githubusercontent.com/tyhallcsu/ai-site-connector/main/assets/brand/readme-control.png)
+![Stay in control — an illustrated shield, key, and permission controls](assets/brand/readme-control.png)
 
 ## Safe content updates
 
@@ -660,8 +697,9 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
 | --- | --- |
 | [Connection guide](docs/CLAUDE_CONNECTION_GUIDE.md) | Authentication, identity checks, capabilities, and operating boundaries |
 | [Task cookbook](docs/COOKBOOK.md) | curl and Python examples for everyday content work |
-| [Agent bootstrap prompt](examples/agent-bootstrap-prompt.md) | A reusable onboarding template with placeholder credentials |
+| [Agent bootstrap prompt](examples/agent-bootstrap-prompt.md) | A first-session brief for a configured client |
 | [Feature reference](docs/FEATURES.md) | REST, MCP and WP-CLI parity matrix, tool permissions and tool descriptions, generated from the code |
+| [Webhooks](docs/WEBHOOKS.md) | Select audit events and handle deliveries and retries |
 | [Discovery](docs/DISCOVERY.md) | Machine-readable site discovery and schema |
 | [Security model](docs/SECURITY_MODEL.md) · [Security policy](SECURITY.md) | Trust boundaries and private vulnerability reporting |
 | [Changelog](CHANGELOG.md) · [Releases](https://github.com/tyhallcsu/ai-site-connector/releases) | Version history and installable ZIPs |

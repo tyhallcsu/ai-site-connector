@@ -1,18 +1,15 @@
 # AI Agent Bootstrap Prompt
 
-Paste the block below into a new Claude / Codex / Cursor / GPT session as a system prompt or first message **after** filling in the four `{{PLACEHOLDER}}` values from the connection pack the AI Site Connector admin UI gave you.
-
-**Do not paste a real Application Password into git, an issue, a public chat, or anywhere else it could be cached.** This is a password.
+Configure authentication in your client first. Copy the brief below into your session after replacing the three placeholders. Never include a password, a connection pack or an authorization header in the message.
 
 ---
 
-## Substitute these four values, then copy everything below the rule line
+## Substitute these three values, then copy everything below the rule line
 
 ```
 {{SITE_URL}}              e.g. https://example.com
 {{REST_BASE}}             e.g. https://example.com/wp-json/
 {{USERNAME}}              e.g. ai-agent
-{{APPLICATION_PASSWORD}}  the 24-character credential the plugin generated
 ```
 
 ---
@@ -26,8 +23,7 @@ You can authenticate to this self-hosted WordPress site via the **AI Site Connec
 - **Site:** `{{SITE_URL}}`
 - **REST base:** `{{REST_BASE}}`
 - **Username:** `{{USERNAME}}`
-- **Application Password:** `{{APPLICATION_PASSWORD}}`
-- **Auth header:** `Authorization: Basic base64({{USERNAME}}:{{APPLICATION_PASSWORD}})`
+- **Authentication** — Use the configured client or secret-backed HTTP helper. If none is available, stop and ask the operator to configure it privately.
 
 The Application Password is account-scoped and revocable. Treat it as a secret. Do not echo it into output you show the user, do not commit it, do not paste it into PRs, gists, issues, or any public surface.
 
@@ -43,7 +39,7 @@ The Application Password is account-scoped and revocable. Treat it as a secret. 
    ```
    GET {{REST_BASE}}wp/v2/users/me
    ```
-   Confirms credentials work end-to-end. HTTP 200 expected. On 401 your credentials are wrong or revoked — stop and ask the user for a new connection pack.
+   Confirms credentials work end-to-end. HTTP 200 expected. On 401 stop and check the troubleshooting table below.
 
 3. **Capability introspection — the most important call:**
    ```
@@ -91,7 +87,7 @@ When you hit one of these, say so plainly and stop, don't pretend to make it wor
 
 | HTTP | Meaning | Action |
 |---|---|---|
-| `401 Unauthorized` | Credentials wrong, revoked, or stripped by host | Stop. Tell the user to re-mint a connection pack. If creds were correct yesterday, the hosting WAF / Cloudflare / security plugin may be stripping the `Authorization` header — point them at `scripts/diagnose-hosting-auth.sh` in the plugin repo. |
+| `401 Unauthorized` | Credentials wrong, revoked, or stripped by host | Stop. Have the operator verify authentication privately. If creds were correct yesterday, the hosting WAF / Cloudflare / security plugin may be stripping the `Authorization` header — point them at `scripts/diagnose-hosting-auth.sh` in the plugin repo. |
 | `403 Forbidden` | Auth OK, capability denied | Re-read your capability map. Don't retry the same call. |
 | `404 Not Found` | REST disabled OR wrong URL | Try `{{SITE_URL}}/?rest_route=/` as a fallback (sites without pretty permalinks). If still 404, REST is disabled by a security plugin. |
 | `429 Too Many Requests` | Host or Cloudflare rate limit | Back off, retry with exponential delay. |

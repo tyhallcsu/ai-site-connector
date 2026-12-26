@@ -4,7 +4,7 @@ This guide is for **AI agents** (Claude Code, Claude Desktop, Codex, Cursor, cus
 
 ## What you receive
 
-A "connection pack" JSON — usually pasted into your system prompt or saved next to your project credentials.
+The connection pack is JSON containing a password. Store it privately and configure authentication in the client. Keep the pack out of prompts and source control.
 
 ```json
 {
@@ -40,7 +40,7 @@ WordPress accepts the password with or without the spaces — both `xxxx xxxx xx
    curl 'https://example.com/wp-json/ai-site-connector/v1/health'
    ```
 
-   You should get JSON back. If `app_passwords` is `false`, stop and ask the user to fix it.
+   You should get JSON back. Check that `enabled` is true. The public response omits `app_passwords`.
 
 2. **Authenticated identity check** — confirms your credentials actually work:
 
@@ -49,7 +49,7 @@ WordPress accepts the password with or without the spaces — both `xxxx xxxx xx
      'https://example.com/wp-json/wp/v2/users/me'
    ```
 
-   You should get an HTTP 200 and a JSON object describing the AI user. If you get 401, your credentials are wrong. If you get 403, your role lacks the capability for that endpoint.
+   You should get an HTTP 200 and a JSON object describing the AI user. For 401, check the credential and header forwarding. For 403, check the account role, route scope and site policies.
 
 3. **Capability introspection** — the recommended next call after auth. Tells you exactly what the credential can do, so you can stop guessing or speculatively probing endpoints.
 
@@ -92,7 +92,7 @@ claude mcp add --transport http --scope user "example.com" \
 ### Claude Desktop and Cursor (JSON config)
 
 These clients start a local stdio process, so the snippet runs
-[`mcp-remote`](https://www.npmjs.com/package/mcp-remote) (Node.js 18+) to proxy
+[`mcp-remote`](https://www.npmjs.com/package/mcp-remote) (use a supported Node.js LTS compatible with the resolved dependencies) to proxy
 the HTTP endpoint. The Authorization value lives in `env`, and `mcp-remote`
 substitutes `${AUTH_HEADER}` into the header argument:
 

@@ -23,3 +23,7 @@ Create a wide 4:1 editorial chapter banner for the AI Site Connector documentati
 ### Control chapter
 
 Create a wide 4:1 editorial chapter banner for AI Site Connector documentation. Midnight navy, mint and cyan palette, premium sculptural glass and brushed silver with subtle architectural grid matching a luxury technical product. On left clear large typography exactly 'Stay in control'. On right an elegant translucent shield, a small physical key and three restrained illuminated slider-like rods as conceptual objects, not a product screenshot. No logos, no extra text, lots of negative space, phone readability, opaque finished flat banner.
+
+## Get Started preview
+
+`assets/brand/setup-checklist.png` shows the first card of [the onboarding snapshot](../tests/admin-snapshots/html/onboarding.html) rendered in Chrome at 790 CSS pixels wide and 1.5× scale. It uses [the plugin styles](../assets/admin.css) and a local approximation of WordPress typography and buttons. The checklist text and completion states come from the fixture. No live site, customer content or credentials were used. The release builder excludes the brand directory.

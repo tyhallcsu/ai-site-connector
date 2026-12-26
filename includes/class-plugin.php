@@ -542,9 +542,14 @@ class AI_Site_Connector_Plugin {
 	 * @return bool
 	 */
 	public static function app_passwords_off_over_plain_http() {
-		return ! self::app_passwords_available()
-			&& function_exists( 'wp_is_application_passwords_supported' )
-			&& ! wp_is_application_passwords_supported();
+		if ( self::app_passwords_available() ) {
+			return false;
+		}
+		if ( function_exists( 'wp_is_application_passwords_supported' ) ) {
+			return ! wp_is_application_passwords_supported();
+		}
+		// WordPress 5.6-5.8 ran the same check inline in wp_is_application_passwords_available().
+		return ! is_ssl() && function_exists( 'wp_get_environment_type' ) && 'local' !== wp_get_environment_type();
 	}
 
 	public static function rest_reachable() {

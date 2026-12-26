@@ -120,6 +120,19 @@ class AdminR39UxTest extends TestCase {
 		$this->assertSame( '', $html );
 	}
 
+	/**
+	 * wp_is_application_passwords_supported() arrived in WordPress 5.9; the
+	 * plugin supports 5.6, where core ran the same check inline. The
+	 * bootstrap stubs AI_Site_Connector_Plugin, so this reads the source.
+	 */
+	public function test_core_http_detection_falls_back_before_wordpress_5_9(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-plugin.php' );
+		$ok  = preg_match( '/function app_passwords_off_over_plain_http\(\)\s*\{(.*?)\n\t\}/s', $src, $m );
+		$this->assertSame( 1, $ok );
+		$this->assertStringContainsString( "function_exists( 'wp_is_application_passwords_supported' )", $m[1] );
+		$this->assertStringContainsString( "! is_ssl() && function_exists( 'wp_get_environment_type' ) && 'local' !== wp_get_environment_type()", $m[1] );
+	}
+
 	public function test_unknown_cause_keeps_the_generic_text(): void {
 		$this->assertStringContainsString( 'security plugins', \AI_Site_Connector_Admin_App_Passwords::app_passwords_unavailable_text( false, true ) );
 	}

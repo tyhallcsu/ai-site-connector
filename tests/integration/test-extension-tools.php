@@ -228,6 +228,41 @@ asc_it(
 );
 
 asc_it(
+	'batch update: REST refuses a wrong-typed guard or post_id instead of running unguarded (R43QA-01)',
+	function () {
+		$a = asc_it_post( array( 'post_excerpt' => 'Typed A' ) );
+		try {
+			$before = asc_it_db_fingerprint();
+			$cases  = array(
+				'false guard'  => array( 'post_id' => $a, 'changes' => array( 'excerpt' => 'x' ), 'expected_modified_gmt' => false ),
+				'list guard'   => array( 'post_id' => $a, 'changes' => array( 'excerpt' => 'x' ), 'expected_modified_gmt' => array( '2030-01-01 00:00:00' ) ),
+				'object guard' => array( 'post_id' => $a, 'changes' => array( 'excerpt' => 'x' ), 'expected_modified_gmt' => array( 'gmt' => '2030-01-01 00:00:00' ) ),
+				'fraction id'  => array( 'post_id' => $a . '.9', 'changes' => array( 'excerpt' => 'x' ) ),
+				'exponent id'  => array( 'post_id' => '1e3', 'changes' => array( 'excerpt' => 'x' ) ),
+				'list changes' => array( 'post_id' => $a, 'changes' => 'x' ),
+			);
+			foreach ( $cases as $label => $item ) {
+				$res = asc_it_rest( 'POST', '/content/batch-update', array( 'items' => array( $item ) ) );
+				asc_assert_same( 400, $res->get_status(), $label . ': ' . wp_json_encode( $res->get_data() ) );
+				$code = $res->get_data()['code'];
+				asc_assert( in_array( $code, array( 'rest_invalid_param', 'asc_batch_items' ), true ), $label . ' code ' . $code );
+			}
+			asc_assert_same( $before, asc_it_db_fingerprint(), 'a refused batch touched the DB' );
+
+			$ok = asc_it_rest(
+				'POST',
+				'/content/batch-update',
+				array( 'items' => array( array( 'post_id' => (string) $a, 'changes' => array( 'excerpt' => 'y' ), 'expected_modified_gmt' => null ) ) )
+			);
+			asc_assert_same( 200, $ok->get_status(), 'digit-string id, null guard: ' . wp_json_encode( $ok->get_data() ) );
+			asc_assert_same( 'dry_run', $ok->get_data()['reason'], 'dry run' );
+		} finally {
+			wp_delete_post( $a, true );
+		}
+	}
+);
+
+asc_it(
 	'batch update: a failed write rolls back the items already applied in the call (FEAT-25)',
 	function () {
 		$a = asc_it_post( array( 'post_excerpt' => 'Keep A' ) );

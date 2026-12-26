@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T23:58:09+00:00\n"
+"POT-Creation-Date: 2026-12-26T00:50:09+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2879,19 +2879,25 @@ msgstr ""
 msgid "Skip — I know what I'm doing"
 msgstr ""
 
+msgid "Review on Overview"
+msgstr ""
+
 msgid "HTTPS, REST API, and Application Passwords all look healthy."
 msgstr ""
 
 msgid "REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site."
 msgstr ""
 
+msgid "REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP."
+msgstr ""
+
+msgid "Open Credentials"
+msgstr ""
+
 msgid "One or more connectivity checks failed. Open the Overview tab to investigate."
 msgstr ""
 
 msgid "1. Connectivity"
-msgstr ""
-
-msgid "Review on Overview"
 msgstr ""
 
 msgid "2. AI Site Operator role"
@@ -2922,9 +2928,6 @@ msgid "At least one Application Password exists for the AI user. You can generat
 msgstr ""
 
 msgid "On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works, and the tabbed picker gives ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python and Node."
-msgstr ""
-
-msgid "Open Credentials"
 msgstr ""
 
 msgid "5. Connect your AI tool"

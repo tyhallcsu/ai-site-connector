@@ -240,6 +240,45 @@ class AI_Site_Connector_Onboarding {
 		return $http_allowed ? 'warn' : 'todo';
 	}
 
+	/**
+	 * Hint and call to action for step 1 (Connectivity).
+	 *
+	 * Plain HTTP without AI_SITE_CONNECTOR_ALLOW_HTTP gets its own hint that
+	 * names the fix and links to Credentials, where the HTTPS notice repeats
+	 * it, instead of the generic "checks failed" text (R38UX-01).
+	 *
+	 * @param string     $conn     connectivity_state() result.
+	 * @param bool       $is_https Request is over HTTPS.
+	 * @param bool       $rest_ok  REST API reachable.
+	 * @param bool       $apps_ok  Application Passwords available.
+	 * @param array|null $blocker  AI_Site_Connector_Plugin::app_passwords_blocker().
+	 * @return array{hint:string, cta:string, tab:string}
+	 */
+	public static function connectivity_step( $conn, $is_https, $rest_ok, $apps_ok, $blocker ) {
+		$overview = __( 'Review on Overview', 'ai-site-connector' );
+		if ( 'done' === $conn ) {
+			$hint = __( 'HTTPS, REST API, and Application Passwords all look healthy.', 'ai-site-connector' );
+		} elseif ( 'warn' === $conn ) {
+			$hint = __( 'REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site.', 'ai-site-connector' );
+		} elseif ( $rest_ok && $apps_ok && ! $is_https ) {
+			return array(
+				'hint' => __( 'REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' ) . ' '
+					. __( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ),
+				'cta'  => __( 'Open Credentials', 'ai-site-connector' ),
+				'tab'  => 'credentials',
+			);
+		} elseif ( ! $apps_ok && is_array( $blocker ) ) {
+			$hint = $blocker['message'] . ' ' . $blocker['fix'];
+		} else {
+			$hint = __( 'One or more connectivity checks failed. Open the Overview tab to investigate.', 'ai-site-connector' );
+		}
+		return array(
+			'hint' => $hint,
+			'cta'  => $overview,
+			'tab'  => 'overview',
+		);
+	}
+
 	public static function render_view() {
 		$progress = self::detect_progress();
 		$is_https = AI_Site_Connector_Plugin::is_https();
@@ -247,24 +286,16 @@ class AI_Site_Connector_Onboarding {
 		$apps_ok  = AI_Site_Connector_Plugin::app_passwords_available();
 		$conn     = self::connectivity_state( $is_https, AI_Site_Connector_Plugin::require_https(), $rest_ok, $apps_ok );
 
-		if ( 'done' === $conn ) {
-			$conn_hint = __( 'HTTPS, REST API, and Application Passwords all look healthy.', 'ai-site-connector' );
-		} elseif ( 'warn' === $conn ) {
-			$conn_hint = __( 'REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site.', 'ai-site-connector' );
-		} elseif ( ! $apps_ok && AI_Site_Connector_Plugin::app_passwords_blocker() ) {
-			$conn_hint = AI_Site_Connector_Plugin::app_passwords_blocker()['message'] . ' ' . AI_Site_Connector_Plugin::app_passwords_blocker()['fix'];
-		} else {
-			$conn_hint = __( 'One or more connectivity checks failed. Open the Overview tab to investigate.', 'ai-site-connector' );
-		}
+		$conn_step = self::connectivity_step( $conn, $is_https, $rest_ok, $apps_ok, $apps_ok ? null : AI_Site_Connector_Plugin::app_passwords_blocker() );
 
 		$steps = array(
 			array(
 				'label' => __( '1. Connectivity', 'ai-site-connector' ),
 				'done'  => 'todo' !== $conn,
 				'warn'  => 'warn' === $conn,
-				'hint'  => $conn_hint,
-				'cta'   => __( 'Review on Overview', 'ai-site-connector' ),
-				'tab'   => 'overview',
+				'hint'  => $conn_step['hint'],
+				'cta'   => $conn_step['cta'],
+				'tab'   => $conn_step['tab'],
 			),
 			array(
 				'label' => __( '2. AI Site Operator role', 'ai-site-connector' ),

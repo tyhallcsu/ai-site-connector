@@ -47,6 +47,38 @@ class OnboardingTest extends TestCase {
 	}
 
 	/**
+	 * R38UX-01: plain HTTP without the opt-in was the generic "checks
+	 * failed" hint with a CTA to Overview, which names no fix.
+	 */
+	public function test_blocked_plain_http_hint_names_the_fix_and_links_to_credentials(): void {
+		$step = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, true, null );
+		$this->assertSame( 'credentials', $step['tab'] );
+		$this->assertSame( 'Open Credentials', $step['cta'] );
+		$this->assertStringContainsString( 'cannot be generated over plain HTTP', $step['hint'] );
+		$this->assertStringContainsString( 'Settings → General', $step['hint'] );
+		$this->assertStringContainsString( 'AI_SITE_CONNECTOR_ALLOW_HTTP', $step['hint'] );
+		$this->assertStringNotContainsString( 'One or more connectivity checks failed', $step['hint'] );
+	}
+
+	public function test_other_connectivity_states_keep_the_overview_cta(): void {
+		$done = \AI_Site_Connector_Onboarding::connectivity_step( 'done', true, true, true, null );
+		$this->assertSame( 'overview', $done['tab'] );
+		$this->assertStringContainsString( 'all look healthy', $done['hint'] );
+
+		$warn = \AI_Site_Connector_Onboarding::connectivity_step( 'warn', false, true, true, null );
+		$this->assertSame( 'overview', $warn['tab'] );
+		$this->assertStringContainsString( 'allowed by AI_SITE_CONNECTOR_ALLOW_HTTP', $warn['hint'] );
+
+		$blocked = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, false, array( 'message' => 'Wordfence is blocking.', 'fix' => 'Uncheck it.' ) );
+		$this->assertSame( 'overview', $blocked['tab'] );
+		$this->assertSame( 'Wordfence is blocking. Uncheck it.', $blocked['hint'] );
+
+		$rest_down = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, false, true, null );
+		$this->assertSame( 'overview', $rest_down['tab'] );
+		$this->assertStringContainsString( 'One or more connectivity checks failed', $rest_down['hint'] );
+	}
+
+	/**
 	 * UX-15: the ✓/○/! marker is decorative (aria-hidden) and each step
 	 * states its status in screen-reader text, so status is not conveyed
 	 * by glyph and colour alone.

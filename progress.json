@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 42 done (3 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-26 04:11 MST",
-  "state": "Round 42 done: audit of main 84d5ea0 by 4 read-only lanes (asc42-audit-sec/api/ux/qa) found 3 findings (0 P1, 2 P2, 1 P3), all fixed. Merged one at a time, main CI green: #537 asc42-sec1 097bd89 (R42SEC-01), #538 asc42-api1 acd91f0 (R42API-01), #536 asc42-qa1 322cfa3 (R42QA-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 43 done (2 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-26 05:26 MST",
+  "state": "Round 43 done: audit of main b8d6360 by 4 read-only lanes (asc43-audit-sec/api/ux/qa) found 2 findings (0 P1, 0 P2, 2 P3), all fixed. Merged one at a time, main CI green: #542 asc43-ux1 8efe029 (R43UX-01), #543 asc43-qa1 c53d4ce (R43QA-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1668,6 +1668,20 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #536 merged (322cfa3)"
+    },
+    {
+      "id": "asc43-ux1",
+      "what": "Round 43: R43UX-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #542 merged (8efe029)"
+    },
+    {
+      "id": "asc43-qa1",
+      "what": "Round 43: R43QA-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #543 merged (c53d4ce)"
     }
   ],
   "questions": [
@@ -10444,7 +10458,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 42,
+  "round": 43,
   "roadmap": [
     {
       "id": "A1",
@@ -15735,6 +15749,39 @@
       "star_round": 42,
       "pr": 536,
       "sha": "322cfa3"
+    },
+    {
+      "id": "R43-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main b8d6360: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 43
+    },
+    {
+      "id": "R43UX-01",
+      "area": "UX",
+      "lane": "asc43-ux1",
+      "title": "Audit Tool filter caps at 50 names, hiding late tools and showing an applied filter as (any)",
+      "status": "merged",
+      "star": true,
+      "round": 43,
+      "star_round": 43,
+      "pr": 542,
+      "sha": "8efe029"
+    },
+    {
+      "id": "R43QA-01",
+      "area": "QA",
+      "lane": "asc43-qa1",
+      "title": "R41API-01 incomplete: non-string expected_modified_gmt in batch items silently drops the guard",
+      "status": "merged",
+      "star": true,
+      "round": 43,
+      "star_round": 43,
+      "pr": 543,
+      "sha": "c53d4ce"
     }
   ],
   "version": "0.37.0"

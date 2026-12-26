@@ -76,7 +76,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$site_lock = AI_Site_Connector_Application_Passwords::required_site_lock( $user_id );
 		$limited   = null !== $site_lock || ! empty( $scopes_parsed ) || ! empty( $ip_parsed ) || null !== $expires_parsed || ! empty( $sites_parsed );
 		if ( $limited && ! class_exists( 'AI_Site_Connector_App_Password_Meta' ) ) {
-			self::refuse( new WP_Error( 'app_passwords_unavailable', __( 'The limits of this Application Password (scopes, IP allowlist, sites or expiry) cannot be saved, so it was not created.', 'ai-site-connector' ) ), $input );
+			// R41UX-02: its own code, so this refusal does not mark the User
+			// field the way a per-user app_passwords_unavailable does.
+			self::refuse( new WP_Error( 'limits_save_failed', __( 'The limits of this Application Password (scopes, IP allowlist, sites or expiry) cannot be saved, so it was not created.', 'ai-site-connector' ) ), $input );
 		}
 
 		// R20UX-02: an untouched default name, with or without a counter,
@@ -227,8 +229,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 	public static function generate_error_field( $error_code ) {
 		switch ( (string) $error_code ) {
 			// R20QA-03, R20UX-02: user and name refusals, core's duplicate name included.
+			// R41UX-02: create_for_user() refuses a user whose Application
+			// Passwords are off (a Solid Security user group or a core
+			// filter). The Generate button is disabled when they are off
+			// site-wide, so this code here is about the chosen user.
 			case 'rest_forbidden_target_user':
 			case 'invalid_user':
+			case 'app_passwords_unavailable':
 				return 'user_id';
 			case 'invalid_name':
 			case 'application_password_duplicate_name':

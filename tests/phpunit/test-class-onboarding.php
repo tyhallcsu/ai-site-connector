@@ -60,6 +60,20 @@ class OnboardingTest extends TestCase {
 		$this->assertStringNotContainsString( 'One or more connectivity checks failed', $step['hint'] );
 	}
 
+	/**
+	 * R38UX-01 review: on a real plain-HTTP site (environment type not
+	 * "local") WordPress core's wp_is_application_passwords_supported()
+	 * returns false, so app_passwords_available() is false, no security
+	 * plugin blocker is found, and step 1 must still name the HTTPS fix
+	 * instead of falling back to the generic "checks failed" hint.
+	 */
+	public function test_plain_http_on_non_local_site_still_names_the_https_fix(): void {
+		$step = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, false, null );
+		$this->assertSame( 'credentials', $step['tab'] );
+		$this->assertStringContainsString( 'Settings → General', $step['hint'] );
+		$this->assertStringNotContainsString( 'One or more connectivity checks failed', $step['hint'] );
+	}
+
 	public function test_other_connectivity_states_keep_the_overview_cta(): void {
 		$done = \AI_Site_Connector_Onboarding::connectivity_step( 'done', true, true, true, null );
 		$this->assertSame( 'overview', $done['tab'] );

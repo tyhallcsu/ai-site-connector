@@ -1041,7 +1041,7 @@ class AI_Site_Connector_Permissions {
 					}
 					break;
 				case 'raw':
-					$close = stripos( $html, '</' . $raw, $p );
+					$close = 'script' === $raw ? self::script_end_tag( $html, $p ) : stripos( $html, '</' . $raw, $p );
 					if ( false === $close ) {
 						return false;
 					}
@@ -1225,6 +1225,151 @@ class AI_Site_Connector_Permissions {
 			}
 		}
 		return 'data' === $state;
+	}
+
+	/**
+	 * Offset of the "</script" that a browser reads as the end of a script
+	 * body starting at $from, or false if the body does not end in $html.
+	 * Follows the HTML tokenizer's script data states, so a "</script>"
+	 * inside "<!-- ... <script ... -->" (the double-escaped state of the
+	 * legacy document.write embed) does not end the script (R38SEC-01
+	 * review r6 D1).
+	 *
+	 * @param string $html Markup.
+	 * @param int    $from Offset just after the script start tag.
+	 * @return int|false
+	 */
+	private static function script_end_tag( $html, $from ) {
+		$len   = strlen( $html );
+		$state = 'data';
+		$buf   = '';
+		$lt    = 0;
+		$stop  = " \t\n\f\r/>";
+		for ( $p = $from; $p < $len; ++$p ) {
+			$c     = $html[ $p ];
+			$alpha = ctype_alpha( $c );
+			switch ( $state ) {
+				case 'data':
+					if ( '<' === $c ) {
+						$lt    = $p;
+						$state = 'lt';
+					}
+					break;
+				case 'lt':
+					if ( '/' === $c ) {
+						$buf   = '';
+						$state = 'end_open';
+					} elseif ( '!' === $c ) {
+						$state = 'escape_start';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'end_open':
+				case 'esc_end_open':
+					if ( $alpha ) {
+						$buf   = '';
+						$state = 'end_open' === $state ? 'end_name' : 'esc_end_name';
+						--$p;
+					} else {
+						$state = 'end_open' === $state ? 'data' : 'escaped';
+						--$p;
+					}
+					break;
+				case 'end_name':
+				case 'esc_end_name':
+					if ( $alpha ) {
+						$buf .= strtolower( $c );
+					} elseif ( false !== strpos( $stop, $c ) && 'script' === $buf ) {
+						return $lt;
+					} else {
+						$state = 'end_name' === $state ? 'data' : 'escaped';
+						--$p;
+					}
+					break;
+				case 'escape_start':
+					if ( '-' === $c ) {
+						$state = 'escape_start_dash';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'escape_start_dash':
+					if ( '-' === $c ) {
+						$state = 'escaped_dash_dash';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'escaped':
+				case 'escaped_dash':
+				case 'escaped_dash_dash':
+					if ( '-' === $c ) {
+						$state = 'escaped' === $state ? 'escaped_dash' : 'escaped_dash_dash';
+					} elseif ( '<' === $c ) {
+						$lt    = $p;
+						$state = 'escaped_lt';
+					} elseif ( '>' === $c && 'escaped_dash_dash' === $state ) {
+						$state = 'data';
+					} else {
+						$state = 'escaped';
+					}
+					break;
+				case 'escaped_lt':
+					if ( '/' === $c ) {
+						$state = 'esc_end_open';
+					} elseif ( $alpha ) {
+						$buf   = '';
+						$state = 'double_start';
+						--$p;
+					} else {
+						$state = 'escaped';
+						--$p;
+					}
+					break;
+				case 'double_start':
+				case 'double_end':
+					if ( $alpha ) {
+						$buf .= strtolower( $c );
+					} elseif ( false !== strpos( $stop, $c ) ) {
+						if ( 'double_start' === $state ) {
+							$state = 'script' === $buf ? 'double' : 'escaped';
+						} else {
+							$state = 'script' === $buf ? 'escaped' : 'double';
+						}
+					} else {
+						$state = 'double_start' === $state ? 'escaped' : 'double';
+						--$p;
+					}
+					break;
+				case 'double':
+				case 'double_dash':
+				case 'double_dash_dash':
+					if ( '-' === $c ) {
+						$state = 'double' === $state ? 'double_dash' : 'double_dash_dash';
+					} elseif ( '<' === $c ) {
+						$state = 'double_lt';
+					} elseif ( '>' === $c && 'double_dash_dash' === $state ) {
+						$state = 'data';
+					} else {
+						$state = 'double';
+					}
+					break;
+				case 'double_lt':
+					if ( '/' === $c ) {
+						$buf   = '';
+						$state = 'double_end';
+					} else {
+						$state = 'double';
+						--$p;
+					}
+					break;
+			}
+		}
+		return false;
 	}
 
 	/**

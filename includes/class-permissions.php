@@ -1085,14 +1085,10 @@ class AI_Site_Connector_Permissions {
 								$close = $p;
 							} elseif ( '->' === substr( $html, $p, 2 ) ) {
 								$close = $p + 1;
-							} else {
-								$a = strpos( $html, '-->', $p );
-								$b = strpos( $html, '--!>', $p );
-								if ( false !== $a && ( false === $b || $a < $b ) ) {
-									$close = $a + 2;
-								} elseif ( false !== $b ) {
-									$close = $b + 3;
-								}
+							} elseif ( preg_match( '/--!?>/', $html, $m, PREG_OFFSET_CAPTURE, $p ) ) {
+								// The first "-->" or "--!>": searching for each one to the end of
+								// the content would rescan it once per comment (R39QA-01).
+								$close = $m[0][1] + strlen( $m[0][0] ) - 1;
 							}
 							if ( false === $close ) {
 								return -1;

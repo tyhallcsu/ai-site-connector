@@ -49,7 +49,11 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 	private function atoms( string $old ): array {
 		$split = new ReflectionMethod( \AI_Site_Connector_Permissions::class, 'kses_tokens' );
 		$atoms = new ReflectionMethod( \AI_Site_Connector_Permissions::class, 'unfiltered_atoms' );
-		$out   = array();
+		if ( PHP_VERSION_ID < 80100 ) {
+			$split->setAccessible( true );
+			$atoms->setAccessible( true );
+		}
+		$out = array();
 		foreach ( $atoms->invoke( null, $split->invoke( null, $old ) ) as $list ) {
 			foreach ( $list as $atom ) {
 				$out[ implode( '', $atom['tokens'] ) ] = $atom['left'];
@@ -98,6 +102,31 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 		$start = microtime( true );
 		$this->assertSame( array(), $this->atoms( $old ) );
 		$this->assertLessThan( 3.0, microtime( true ) - $start );
+	}
+
+	public function test_many_comments_are_scanned_once_each(): void {
+		// Comments kses alters (real kses rewrites "--" inside one; the
+		// fake here strips on*=) and no "--!>" anywhere: each comment must
+		// not search to the end of the content.
+		$old   = str_repeat( '<!-- a onx=1 -->', 40000 ) . '<p onclick="z">t</p>';
+		$start = microtime( true );
+		$this->assertSame(
+			array(
+				'<!-- a onx=1 -->' => 40000,
+				'<p onclick="z">'  => 1,
+			),
+			$this->atoms( $old )
+		);
+		$this->assertLessThan( 3.0, microtime( true ) - $start, 'Comment ends must not be searched to the end of the content (R39QA-01).' );
+	}
+
+	public function test_comment_ends_at_the_first_terminator(): void {
+		// kses reads this as one comment token; a browser ends the comment
+		// at "--!>" and is back in text at the token's end, so it is kept.
+		$html = '<!-- x --!> <p onclick="z">t</p> -->';
+		$this->assertSame( array( $html => 1 ), $this->atoms( $html ) );
+		// A comment that never ends keeps nothing from it on.
+		$this->assertSame( array( '<p onclick="y">' => 1 ), $this->atoms( '<p onclick="y">s</p><!-- x <p onclick="z">t</p>' ) );
 	}
 
 	public function test_r5_tag_with_gt_in_attribute_runs_to_its_real_end(): void {

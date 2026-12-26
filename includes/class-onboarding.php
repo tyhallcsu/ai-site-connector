@@ -245,7 +245,10 @@ class AI_Site_Connector_Onboarding {
 	 *
 	 * Plain HTTP without AI_SITE_CONNECTOR_ALLOW_HTTP gets its own hint that
 	 * names the fix and links to Credentials, where the HTTPS notice repeats
-	 * it, instead of the generic "checks failed" text (R38UX-01).
+	 * it, instead of the generic "checks failed" text (R38UX-01). That
+	 * includes a non-local HTTP site, where WordPress core itself reports
+	 * Application Passwords unavailable, unless a security plugin is the
+	 * blocker, whose own fix is shown instead.
 	 *
 	 * @param string     $conn     connectivity_state() result.
 	 * @param bool       $is_https Request is over HTTPS.
@@ -260,9 +263,15 @@ class AI_Site_Connector_Onboarding {
 			$hint = __( 'HTTPS, REST API, and Application Passwords all look healthy.', 'ai-site-connector' );
 		} elseif ( 'warn' === $conn ) {
 			$hint = __( 'REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site.', 'ai-site-connector' );
-		} elseif ( $rest_ok && $apps_ok && ! $is_https ) {
+		} elseif ( $rest_ok && ! $is_https && ( $apps_ok || ! is_array( $blocker ) ) ) {
+			// On a non-local plain-HTTP site WordPress core itself reports
+			// Application Passwords unavailable, so $apps_ok is false there
+			// too; with no security-plugin blocker, HTTPS is the fix.
+			$lead = $apps_ok
+				? __( 'REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' )
+				: __( 'The REST API works, but WordPress turns off Application Passwords on a site served over plain HTTP.', 'ai-site-connector' );
 			return array(
-				'hint' => __( 'REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' ) . ' '
+				'hint' => $lead . ' '
 					. __( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ),
 				'cta'  => __( 'Open Credentials', 'ai-site-connector' ),
 				'tab'  => 'credentials',

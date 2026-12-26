@@ -1215,15 +1215,25 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * that names the fix when plain HTTP blocks generation, and a warning
 	 * when plain HTTP is allowed only by the local-development constant.
 	 *
+	 * When WordPress core itself turns Application Passwords off over plain
+	 * HTTP (environment type not "local"), the constant alone cannot help:
+	 * the error names WP_ENVIRONMENT_TYPE too, and the "allowed" warning is
+	 * left out, because app_passwords_unavailable_text() above the form
+	 * already says why generation still fails (R39UX-02).
+	 *
 	 * @param bool $is_https        AI_Site_Connector_Plugin::is_https().
 	 * @param bool $minting_allowed AI_Site_Connector_Plugin::require_https().
+	 * @param bool $core_http_off   AI_Site_Connector_Plugin::app_passwords_off_over_plain_http().
 	 * @return bool True when generation is blocked.
 	 */
-	public static function render_https_notice( $is_https, $minting_allowed ) {
+	public static function render_https_notice( $is_https, $minting_allowed, $core_http_off = false ) {
 		if ( $is_https ) {
 			return false;
 		}
 		if ( $minting_allowed ) {
+			if ( $core_http_off ) {
+				return false;
+			}
 			?>
 			<p class="notice notice-warning"><?php esc_html_e( 'HTTPS is recommended. Plain HTTP is allowed here only because AI_SITE_CONNECTOR_ALLOW_HTTP is defined as true (local development only).', 'ai-site-connector' ); ?></p>
 			<?php
@@ -1232,10 +1242,30 @@ class AI_Site_Connector_Admin_App_Passwords {
 		?>
 		<div class="notice notice-error inline asc-https-blocker" id="<?php echo esc_attr( self::HTTPS_BLOCKER_ID ); ?>">
 			<p><strong><?php esc_html_e( 'Application Passwords cannot be generated over plain HTTP.', 'ai-site-connector' ); ?></strong></p>
-			<p><?php esc_html_e( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ); ?></p>
+			<p><?php echo esc_html( $core_http_off ? AI_Site_Connector_Onboarding::plain_http_app_passwords_fix( false ) : __( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' ) ); ?></p>
 		</div>
 		<?php
 		return true;
+	}
+
+	/**
+	 * Fallback text above the Generate form when Application Passwords are
+	 * unavailable and no security plugin is the confirmed cause. When
+	 * WordPress core refuses them over plain HTTP it names that cause, and
+	 * the fix when render_https_notice() does not print it, instead of
+	 * pointing at security plugins and filters (R39UX-02).
+	 *
+	 * @param bool $core_http_off AI_Site_Connector_Plugin::app_passwords_off_over_plain_http().
+	 * @param bool $http_allowed  AI_Site_Connector_Plugin::require_https().
+	 * @return string
+	 */
+	public static function app_passwords_unavailable_text( $core_http_off, $http_allowed ) {
+		if ( ! $core_http_off ) {
+			return __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' );
+		}
+		$cause = AI_Site_Connector_Onboarding::plain_http_app_passwords_cause( $http_allowed );
+		// Without the opt-in the HTTPS error below the blocker prints the fix.
+		return $http_allowed ? $cause . ' ' . AI_Site_Connector_Onboarding::plain_http_app_passwords_fix( true ) : $cause;
 	}
 
 	/**
@@ -1443,11 +1473,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 			<h2><?php esc_html_e( 'Generate Application Password', 'ai-site-connector' ); ?></h2>
 			<?php $app_passwords_available = AI_Site_Connector_Plugin::app_passwords_available(); ?>
 			<?php if ( ! $app_passwords_available ) : ?>
-				<div id="<?php echo esc_attr( self::APP_PASSWORDS_BLOCKER_ID ); ?>"><?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( __( 'Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature.', 'ai-site-connector' ) ); ?></div>
+				<div id="<?php echo esc_attr( self::APP_PASSWORDS_BLOCKER_ID ); ?>"><?php AI_Site_Connector_Admin_Page::render_app_passwords_blocker( self::app_passwords_unavailable_text( AI_Site_Connector_Plugin::app_passwords_off_over_plain_http(), AI_Site_Connector_Plugin::require_https() ) ); ?></div>
 			<?php endif; ?>
 			<?php
 			// R15UX-01: create_for_user() refuses plain HTTP without the opt-in, so say so and disable Generate.
-			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https() );
+			$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https(), AI_Site_Connector_Plugin::app_passwords_off_over_plain_http() );
 			$generate_off  = $https_blocked || ! $app_passwords_available;
 			$generate_why  = self::generate_blocked_describedby( $https_blocked, $app_passwords_available );
 			?>

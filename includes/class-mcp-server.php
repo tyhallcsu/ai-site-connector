@@ -1287,15 +1287,23 @@ class AI_Site_Connector_MCP_Server {
 				'enum' => array( 'asc', 'desc' ),
 			),
 		);
+		// R45API-01: term ids are positive. Without a minimum, -5 passed
+		// validation and absint() turned it into term 5.
 		$terms  = array(
 			'categories' => array(
 				'type'     => 'array',
-				'items'    => array( 'type' => 'integer' ),
+				'items'    => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
 				'maxItems' => 100,
 			),
 			'tags'       => array(
 				'type'     => 'array',
-				'items'    => array( 'type' => 'integer' ),
+				'items'    => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
 				'maxItems' => 100,
 			),
 		);
@@ -2435,7 +2443,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 		foreach ( array( 'categories', 'tags' ) as $key ) {
 			if ( isset( $args[ $key ] ) && is_array( $args[ $key ] ) ) {
-				$body[ $key ] = array_values( array_unique( array_map( 'absint', $args[ $key ] ) ) );
+				$body[ $key ] = array_values( array_unique( array_map( 'intval', $args[ $key ] ) ) );
 			}
 		}
 		if ( isset( $args['featured_media'] ) ) {
@@ -2971,7 +2979,7 @@ class AI_Site_Connector_MCP_Server {
 		}
 		foreach ( array( 'categories', 'tags' ) as $key ) {
 			if ( ! empty( $args[ $key ] ) && is_array( $args[ $key ] ) ) {
-				$query[ $key ] = array_values( array_unique( array_map( 'absint', $args[ $key ] ) ) );
+				$query[ $key ] = array_values( array_unique( array_map( 'intval', $args[ $key ] ) ) );
 			}
 		}
 		if ( isset( $args['author'] ) ) {

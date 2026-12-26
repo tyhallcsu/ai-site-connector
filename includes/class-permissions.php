@@ -802,12 +802,16 @@ class AI_Site_Connector_Permissions {
 	 * @param mixed $data                Slashed, sanitized post data.
 	 * @param mixed $postarr             Slashed, sanitized post array.
 	 * @param mixed $unsanitized_postarr Slashed post array before sanitizing.
-	 * @param bool  $update              Whether this updates an existing post.
+	 * @param bool  $update              Whether this updates an existing post
+	 *                                   (passed by core since 6.0 only).
 	 * @return mixed The post data.
 	 */
 	public static function keep_unchanged_fields_for_ai( $data, $postarr = array(), $unsanitized_postarr = array(), $update = false ) {
 		unset( $postarr );
-		if ( ! $update || ! is_array( $data ) || ! is_array( $unsanitized_postarr ) || empty( $unsanitized_postarr['ID'] ) ) {
+		// Core passes $update only since WordPress 6.0; on 5.6-5.9 the filter
+		// gets three arguments, so an update is told by the post ID instead.
+		$is_update = func_num_args() >= 4 ? (bool) $update : ( is_array( $unsanitized_postarr ) && ! empty( $unsanitized_postarr['ID'] ) );
+		if ( ! $is_update || ! is_array( $data ) || ! is_array( $unsanitized_postarr ) || empty( $unsanitized_postarr['ID'] ) ) {
 			return $data;
 		}
 		if ( ! self::is_ai_request() ) {

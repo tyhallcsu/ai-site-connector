@@ -201,6 +201,28 @@ class ExtensionToolsTest extends TestCase {
 		}
 	}
 
+	public function test_batch_items_refuse_unknown_keys_instead_of_dropping_them(): void {
+		// R41API-01: a mistyped guard used to be dropped, so the item ran unguarded.
+		$res = \AI_Site_Connector_Content_Batch::normalise(
+			array(
+				array( 'post_id' => 4, 'changes' => array( 'excerpt' => 'b' ) ),
+				array( 'post_id' => 5, 'changes' => array( 'excerpt' => 'b' ), 'expected_modified' => '2001-01-01 00:00:00', 'note' => 'x' ),
+			)
+		);
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_batch_items', $res->get_error_code() );
+		$this->assertStringStartsWith( 'items[1]: unknown field(s) expected_modified,note;', $res->get_error_message() );
+
+		$ok = \AI_Site_Connector_Content_Batch::normalise(
+			array(
+				array( 'post_id' => 4, 'changes' => array( 'excerpt' => 'b' ), 'expected_modified_gmt' => '2001-01-01 00:00:00' ),
+				array( 'post_id' => 5, 'changes' => array( 'excerpt' => 'b' ), 'expected_modified' => null ),
+			)
+		);
+		$this->assertIsArray( $ok, 'declared keys pass; null means not given, as in MCP' );
+		$this->assertSame( '2001-01-01 00:00:00', $ok[0]['expected_modified_gmt'] );
+	}
+
 	public function test_batch_dry_run_returns_a_token_only_when_every_item_is_valid(): void {
 		$this->fake_updates();
 		$ok = \AI_Site_Connector_Content_Batch::run( array( 'items' => self::items( array( 4, 5 ) ) ) );

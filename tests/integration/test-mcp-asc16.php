@@ -4,7 +4,7 @@
  * refused and nothing is written (R16API-01), an integer enum accepts the
  * digit string its type check accepts (R16API-02), and resources/list
  * clients get notifications/resources/list_changed after an access change
- * (R16API-04).
+ * (R16API-04). Batch items refuse unknown keys too (R41API-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -27,6 +27,40 @@ asc_it(
 					$res = asc_it_mcp_call( 'wp_update_content', array( 'post_id' => $post, 'changes' => array( 'title' => 'X' ), 'expected_modified' => '2001-01-01 00:00:00' ) );
 					asc_assert( $res['is_error'], 'mistyped guard key accepted' );
 					asc_assert_same( 'asc_invalid_arguments', $res['data']['code'], 'guard typo code' );
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'mcp asc16: a batch item with a mistyped guard key is refused on REST and MCP, nothing written (R41API-01)',
+	function () {
+		$post = asc_it_post( array( 'post_excerpt' => 'ASC41 old' ) );
+		try {
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post ) {
+					$items = array(
+						array(
+							'post_id'           => $post,
+							'changes'           => array( 'excerpt' => 'ASC41 new' ),
+							'expected_modified' => '2001-01-01 00:00:00',
+						),
+					);
+					$rest  = asc_it_rest( 'POST', '/content/batch-update', array( 'items' => $items ) );
+					asc_assert_same( 400, $rest->get_status(), 'REST status: ' . wp_json_encode( $rest->get_data() ) );
+					$data = $rest->get_data();
+					asc_assert_same( 'asc_batch_items', $data['code'], 'REST code' );
+					asc_assert( false !== strpos( $data['message'], 'items[0]: unknown field(s) expected_modified' ), 'REST names the key: ' . $data['message'] );
+
+					$mcp = asc_it_mcp_call( 'wp_batch_update_content', array( 'items' => $items ) );
+					asc_assert( $mcp['is_error'], 'MCP accepted the unknown item key' );
+					asc_assert_same( 'asc_invalid_arguments', $mcp['data']['code'], 'MCP code' );
+					asc_assert( false !== strpos( (string) wp_json_encode( $mcp['data'] ), 'items[0].expected_modified is not a known argument' ), 'MCP names the key' );
+					asc_assert_same( 'ASC41 old', get_post_field( 'post_excerpt', $post, 'raw' ), 'excerpt changed' );
 				}
 			);
 		} finally {

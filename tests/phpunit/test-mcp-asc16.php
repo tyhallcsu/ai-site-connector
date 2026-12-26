@@ -90,6 +90,8 @@ class MCPAsc16Test extends TestCase {
 		}
 		$this->assertSame( array( 'expected_modified is not a known argument' ), $this->errors( 'wp_update_content', array( 'post_id' => 5, 'changes' => array( 'title' => 'T' ), 'expected_modified' => '2030-01-01 00:00:00' ) ), 'a typo no longer turns the concurrency guard off' );
 		$this->assertSame( array( 'expected_modified is not a known argument' ), $this->errors( 'wp_edit_block', array( 'post_id' => 5, 'path' => '0', 'expected_modified' => 'x' ) ) );
+		$this->assertSame( array( 'items[0].expected_modified is not a known argument' ), $this->errors( 'wp_batch_update_content', array( 'items' => array( array( 'post_id' => 5, 'changes' => array( 'title' => 'T' ), 'expected_modified' => 'x' ) ) ) ), 'batch items are closed too (R41API-01)' );
+		$this->assertSame( array(), $this->errors( 'wp_batch_update_content', array( 'items' => array( array( 'post_id' => 5, 'changes' => array( 'title' => 'T' ), 'expected_modified_gmt' => 'x' ) ) ) ) );
 		$this->assertSame( array( 'code is not a known argument' ), $this->errors( 'wp_create_redirect', array( 'source' => '/a', 'target' => '/b', 'code' => 302 ) ) );
 	}
 

@@ -149,6 +149,14 @@ class AI_Site_Connector_Permissions {
 		// client's own draft, a pattern, a template part) or in a post's
 		// rendered content render empty for that client (R32SEC-01 review).
 		add_filter( 'render_block', array( __CLASS__, 'hide_nested_user_blocks' ), PHP_INT_MAX, 3 );
+		// An AI client keeps no unfiltered_html or unfiltered_upload, even
+		// on an Administrator (R38SEC-01): kses then strips scripts and
+		// event handlers from whatever it saves through core's routes,
+		// XML-RPC and this plugin's own tools, so a draft it writes cannot
+		// run script in a human admin's browser. core's kses_init() asks
+		// for unfiltered_html when the user is set, which the
+		// Application Password or Bearer sign-in has already resolved.
+		add_filter( 'map_meta_cap', array( __CLASS__, 'drop_unfiltered_caps_for_ai' ), PHP_INT_MAX, 4 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -679,6 +687,68 @@ class AI_Site_Connector_Permissions {
 		}
 		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
 		return self::check_core_switches( $user, $uuid, $app_id, $route, $method, 'rest' );
+	}
+
+	/**
+	 * Capabilities an AI client never holds (R38SEC-01) unless the
+	 * ai_site_connector_allow_ai_unfiltered_html filter allows them.
+	 */
+	const AI_FILTERED_CAPS = array( 'unfiltered_html', 'unfiltered_upload' );
+
+	/**
+	 * Re-entry guard for drop_unfiltered_caps_for_ai(): deciding whether
+	 * this is an AI client runs filters that may check capabilities too.
+	 *
+	 * @var bool
+	 */
+	private static $checking_unfiltered_caps = false;
+
+	/**
+	 * map_meta_cap filter (R38SEC-01): an AI client (is_ai_request(): an AI
+	 * credential or an OAuth Bearer AI client) does not get unfiltered_html
+	 * or unfiltered_upload for its own user, even on an Administrator or a
+	 * super admin. Without unfiltered_html core's kses filters run on
+	 * every post, block, widget and comment it saves (REST, XML-RPC and
+	 * this plugin's tools alike), so it cannot store a script that runs
+	 * with a human admin's cookies and nonces when they preview or edit
+	 * the content, and from there switch the connector off or mint
+	 * credentials. Only the signed-in user's own checks are changed, and
+	 * only once that user is resolved, so asking never resolves it early.
+	 *
+	 * @param mixed    $caps    Primitive capabilities core requires (string[]).
+	 * @param string   $cap     Capability being checked.
+	 * @param int      $user_id User being checked.
+	 * @param array    $args    Extra arguments.
+	 * @return mixed The capabilities, or array( 'do_not_allow' ).
+	 */
+	public static function drop_unfiltered_caps_for_ai( $caps, $cap = '', $user_id = 0, $args = array() ) {
+		unset( $args );
+		if ( self::$checking_unfiltered_caps || ! is_array( $caps ) || ! in_array( (string) $cap, self::AI_FILTERED_CAPS, true ) ) {
+			return $caps;
+		}
+		$current = isset( $GLOBALS['current_user'] ) && $GLOBALS['current_user'] instanceof WP_User ? (int) $GLOBALS['current_user']->ID : 0;
+		if ( 0 === $current || (int) $user_id !== $current ) {
+			return $caps;
+		}
+		self::$checking_unfiltered_caps = true;
+		try {
+			$is_ai = self::is_ai_request();
+			/**
+			 * Filters whether an AI client (an AI credential or an OAuth
+			 * Bearer AI client) keeps unfiltered_html or unfiltered_upload
+			 * when its user has it (R38SEC-01). Default false: kses runs
+			 * on what AI clients save, so they cannot store scripts that
+			 * run in a human admin's browser.
+			 *
+			 * @param bool   $allow   Whether to keep the capability.
+			 * @param string $cap     unfiltered_html or unfiltered_upload.
+			 * @param int    $user_id Signed-in user.
+			 */
+			$allow = $is_ai && true === apply_filters( 'ai_site_connector_allow_ai_unfiltered_html', false, (string) $cap, (int) $user_id );
+		} finally {
+			self::$checking_unfiltered_caps = false;
+		}
+		return ( $is_ai && ! $allow ) ? array( 'do_not_allow' ) : $caps;
 	}
 
 	/**

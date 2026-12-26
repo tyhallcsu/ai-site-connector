@@ -217,15 +217,28 @@ class AI_Site_Connector_Admin_Page {
 			}
 			return;
 		}
+		self::render_app_passwords_blocker_notice( $blocker );
+	}
+
+	/**
+	 * The notice for a confirmed blocker. The button and documentation link
+	 * name the plugin that blocks (R39UX-01): an AIOS site was told to open
+	 * Wordfence options while both links led to AIOS pages.
+	 *
+	 * @param array $blocker AI_Site_Connector_Plugin::app_passwords_blocker() result.
+	 */
+	public static function render_app_passwords_blocker_notice( array $blocker ) {
+		$settings_label = isset( $blocker['settings_label'] ) ? $blocker['settings_label'] : __( 'Open the blocking plugin\'s settings', 'ai-site-connector' );
+		$doc_label      = isset( $blocker['doc_label'] ) ? $blocker['doc_label'] : __( 'Documentation for this setting', 'ai-site-connector' );
 		?>
 		<div class="notice notice-error inline asc-app-passwords-blocker">
 			<p><strong><?php echo esc_html( $blocker['message'] ); ?></strong></p>
 			<p><?php echo esc_html( $blocker['fix'] ); ?></p>
 			<p>
 				<?php if ( current_user_can( 'manage_options' ) ) : ?>
-					<a class="button button-secondary" href="<?php echo esc_url( $blocker['settings_url'] ); ?>"><?php esc_html_e( 'Open Wordfence options', 'ai-site-connector' ); ?></a>
+					<a class="button button-secondary" href="<?php echo esc_url( $blocker['settings_url'] ); ?>"><?php echo esc_html( $settings_label ); ?></a>
 				<?php endif; ?>
-				<a href="<?php echo esc_url( $blocker['doc_url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Wordfence documentation for this option', 'ai-site-connector' ); ?><?php self::render_new_tab_cue(); ?></a>
+				<a href="<?php echo esc_url( $blocker['doc_url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $doc_label ); ?><?php self::render_new_tab_cue(); ?></a>
 			</p>
 		</div>
 		<?php

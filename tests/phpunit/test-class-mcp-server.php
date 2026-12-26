@@ -460,6 +460,50 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( array( 'per_page' => 10, 'status' => 'publish', 'page' => 1 ), $plain, 'no filters, no extra params' );
 	}
 
+	public function test_negative_or_zero_term_ids_are_refused_not_remapped(): void {
+		// R45API-01: categories [-5] passed validation and absint() made it
+		// term 5, which was then assigned to the new post or used as a filter.
+		foreach ( array( 'wp_create_post', 'wp_list_posts' ) as $tool ) {
+			$base = 'wp_create_post' === $tool ? array( 'title' => 'T', 'content' => 'C' ) : array();
+			foreach ( array( 'categories', 'tags' ) as $key ) {
+				foreach ( array( -5, '-5', 0, '0', -5.0 ) as $bad ) {
+					$this->assertSame(
+						array( $key . '[1] must be >= 1' ),
+						$this->errors( $tool, array_merge( $base, array( $key => array( 3, $bad ) ) ) ),
+						$tool . ' ' . $key . ' ' . var_export( $bad, true )
+					);
+				}
+				$this->assertSame( array(), $this->errors( $tool, array_merge( $base, array( $key => array( 1, '5', 9.0 ) ) ) ), $tool . ' ' . $key );
+			}
+		}
+
+		WP_Mock::userFunction( 'get_option' )->andReturn( false );
+		$res = $this->request(
+			'tools/call',
+			array(
+				'name'      => 'wp_create_post',
+				'arguments' => array( 'title' => 'T', 'content' => 'C', 'categories' => array( -5 ) ),
+			)
+		)->get_data();
+		$this->assertTrue( $res['result']['isError'] );
+		$this->assertSame( 'asc_invalid_arguments', $res['result']['structuredContent']['code'] );
+		$this->assertStringContainsString( 'categories[0] must be >= 1', $res['result']['structuredContent']['message'] );
+	}
+
+	public function test_term_id_mapping_never_flips_a_sign(): void {
+		// R45API-01: a value that reaches the mapper unvalidated must not
+		// become a different, real term id.
+		$this->mock_formatting();
+		WP_Mock::userFunction( 'is_object_in_taxonomy' )->andReturn( true );
+		$query = \AI_Site_Connector_MCP_Server::list_query( array( 'categories' => array( -5, '7' ), 'tags' => array( '-9' ) ) );
+		$this->assertSame( array( -5, 7 ), $query['categories'] );
+		$this->assertSame( array( -9 ), $query['tags'] );
+
+		$body = \AI_Site_Connector_MCP_Server::create_post_body( array( 'title' => 'T', 'content' => 'C', 'categories' => array( -5, '3' ), 'tags' => array( '-9' ) ), 'post' );
+		$this->assertSame( array( -5, 3 ), $body['categories'] );
+		$this->assertSame( array( -9 ), $body['tags'] );
+	}
+
 	public function test_compact_mode_keeps_five_fields_and_flattens_rendered_title(): void {
 		$this->mock_formatting();
 		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::list_fields( array() ) );

@@ -35,11 +35,7 @@
  * site would otherwise run with a super admin's cookies when they view or
  * edit it. A field such a client leaves unchanged on update keeps its
  * stored value, so kses does not strip a human admin's markup from it.
- * An OAuth Bearer AI client (a signed-in request with no Application
- * Password or nonce-checked cookie that carries a Bearer token, where an
- * authorization server is configured or ai_site_connector_is_bearer_ai_request
- * opts it in) is held to the same rules as an AI credential (R42SEC-01,
- * the same rule as R21SEC-01).
+ * An OAuth Bearer AI client is held to the same rules (R42SEC-01).
  * Where the connector runs, its own checks answer instead and this guard
  * does nothing.
  *
@@ -247,10 +243,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_authenticated' ) ) {
 			$authenticated = $set;
 		}
 		if ( array() === $authenticated ) {
-			// No Application Password accepted: an OAuth Bearer AI client
-			// gets the same record as an AI credential (R42SEC-01). Decided
-			// on each read, since the signed-in user and the cookie check
-			// settle during the request.
+			// Decided on each read: the user and cookie check settle late.
 			return ai_site_connector_site_guard_bearer_client();
 		}
 		return $authenticated;
@@ -259,14 +252,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_authenticated' ) ) {
 
 if ( ! function_exists( 'ai_site_connector_site_guard_bearer_client' ) ) {
 	/**
-	 * The record for an OAuth Bearer AI client (R42SEC-01): a signed-in
-	 * request with no Application Password and no nonce-checked cookie
-	 * session that carries a Bearer access token, on a site where an OAuth
-	 * authorization server is configured, or that
-	 * ai_site_connector_is_bearer_ai_request opts in. The same rule as
-	 * AI_Site_Connector_Permissions::is_bearer_ai_request() (R21SEC-01),
-	 * so such a client is refused credential and plugin management and
-	 * keeps no unfiltered_html where the connector does not run either.
+	 * The record for an OAuth Bearer AI client (R42SEC-01), as
+	 * AI_Site_Connector_Permissions::is_bearer_ai_request() decides it.
 	 * Never resolves the current user itself.
 	 *
 	 * @return array{user_id?: int, blocked?: bool, plugins_blocked?: bool, ai?: bool} Empty when not a Bearer AI client.
@@ -281,8 +268,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_bearer_client' ) ) {
 		if ( ! empty( $GLOBALS['wp_rest_application_password_uuid'] ) ) {
 			return array();
 		}
-		// A cookie session that survived rest_cookie_check_errors() carried
-		// a valid REST nonce: a browser in wp-admin, not an AI client.
+		// A nonce-checked cookie session is a browser, not an AI client.
 		if ( isset( $GLOBALS['wp_rest_auth_cookie'] ) && true === $GLOBALS['wp_rest_auth_cookie'] ) {
 			return array();
 		}
@@ -315,12 +301,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_bearer_client' ) ) {
 
 if ( ! function_exists( 'ai_site_connector_site_guard_has_bearer_token' ) ) {
 	/**
-	 * Whether the HTTP request carries an OAuth Bearer access token in any
-	 * form RFC 6750 defines: an Authorization: Bearer header, or a
-	 * non-empty access_token form-body or query parameter. Read from the
-	 * server environment, so /batch/v1 sub-requests are covered too. A
-	 * self-contained copy of
-	 * AI_Site_Connector_Permissions::request_has_bearer_token().
+	 * Whether the request carries a Bearer token in any RFC 6750 form. A
+	 * copy of AI_Site_Connector_Permissions::request_has_bearer_token().
 	 *
 	 * @return bool
 	 */
@@ -365,11 +347,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_has_bearer_token' ) ) {
 
 if ( ! function_exists( 'ai_site_connector_site_guard_oauth_servers' ) ) {
 	/**
-	 * OAuth authorization server issuers configured for this site: the
-	 * network-wide AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS constant
-	 * and the ai_site_connector_oauth_authorization_servers filter, as
-	 * AI_Site_Connector_Discovery::oauth_authorization_servers() reads them
-	 * (https issuers, http for a loopback host only).
+	 * OAuth issuers configured for this site, as
+	 * AI_Site_Connector_Discovery::oauth_authorization_servers() reads them.
 	 *
 	 * @return string[]
 	 */

@@ -31,7 +31,7 @@ cleanup() {
 		kill "$SERVER_PID" 2>/dev/null || true
 		wait "$SERVER_PID" 2>/dev/null || true
 	fi
-	rm -f "$STATE" "$BODY" "${ROUTER:-}"
+	rm -f "$STATE" "$BODY" "${ROUTER:-}" "${FAKE_OAUTH:-}"
 }
 trap cleanup EXIT
 
@@ -40,6 +40,7 @@ wpc config set WP_ENVIRONMENT_TYPE local --type=constant --quiet
 
 wpc eval-file "$PLUGIN_DIR/tests/multisite/site-guard.php" setup "$STATE" --user=admin
 
+FAKE_OAUTH="$(jq -r '.fake_oauth' "$STATE")"
 LOGIN="$(jq -r '.login' "$STATE")"
 USER_ID="$(jq -r '.user_id' "$STATE")"
 EMAIL="$(jq -r '.email' "$STATE")"
@@ -171,13 +172,23 @@ SUPER_LOGIN="$(jq -r '.super.login' "$STATE")"
 super_pw() {
 	jq -r --arg k "$1" '.super.passwords[$k].password' "$STATE"
 }
+# super_auth <key>: curl credentials for the super admin in SUPER_AUTH: an
+# Application Password (ai, human) or, for bearer_ai and bearer_human, a
+# Bearer token the fake OAuth server signs in (R42SEC-01).
+super_auth() {
+	case "$1" in
+		bearer_*) SUPER_AUTH=(-H "Authorization: Bearer $(jq -r --arg k "${1#bearer_}" '.super.bearer[$k]' "$STATE")") ;;
+		*) SUPER_AUTH=(--user "$SUPER_LOGIN:$(super_pw "$1")") ;;
+	esac
+}
 SCRIPT_CONTENT='<p>ASC site guard kses</p><script>document.title="asc";</script>'
 
 # expect_script_rest <label> <password key> <kept|stripped>
 expect_script_rest() {
 	local label="$1" key="$2" want="$3" data status raw got
 	data="$(jq -cn --arg content "$SCRIPT_CONTENT" '{title: "ASC site guard kses", content: $content, status: "draft"}')"
-	status="$(request --user "$SUPER_LOGIN:$(super_pw "$key")" -X POST -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=/wp/v2/posts")"
+	super_auth "$key"
+	status="$(request "${SUPER_AUTH[@]}" -X POST -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=/wp/v2/posts")"
 	raw="$(jq -r '.content.raw // empty' <"$BODY" 2>/dev/null || true)"
 	got=stripped
 	case "$raw" in *'<script'*) got=kept ;; esac
@@ -242,6 +253,33 @@ expect_script_rest 'human password on the same super admin' human kept
 expect_script_xmlrpc 'AI password on a super admin saves a script through XML-RPC' ai stripped
 expect_script_xmlrpc 'human password on the same super admin through XML-RPC' human kept
 expect_title_only_update_keeps_script 'AI title-only update of a human post with a script'
+
+# R42SEC-01: an OAuth Bearer AI client on the same super admin is held to
+# the same rules on the subsite: kses strips its script, and it may not
+# install plugins or manage credentials. The opted-out Bearer token keeps
+# core's behaviour, so the checks are not vacuous.
+# expect_bearer <label> <key> <method> <route> <json body> <http status> [error code]
+expect_bearer() {
+	local label="$1" key="$2" method="$3" route="$4" data="$5" want_status="$6" want_code="${7:-}" status code
+	super_auth "$key"
+	status="$(request "${SUPER_AUTH[@]}" -X "$method" -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=${route}")"
+	code="$(jq -r '.code // empty' <"$BODY" 2>/dev/null || true)"
+	if [ "$status" != "$want_status" ] || { [ -n "$want_code" ] && [ "$code" != "$want_code" ]; }; then
+		echo "FAIL site guard: $label: expected HTTP $want_status ${want_code:-} from $method $route on the subsite, got $status ${code:-}" >&2
+		cat "$BODY" >&2
+		echo "--- php -S log ---" >&2
+		cat "$SERVER_LOG" >&2
+		exit 1
+	fi
+	echo "ok   $label: HTTP $status ${code:-}"
+}
+
+expect_bearer 'Bearer client is signed in on the subsite' bearer_ai GET /wp/v2/users/me '{}' 200
+expect_script_rest 'Bearer AI client on a super admin saves a script through REST' bearer_ai stripped
+expect_script_rest 'opted-out Bearer client on the same super admin' bearer_human kept
+expect_bearer 'Bearer AI client installs a plugin' bearer_ai POST /wp/v2/plugins '{"slug":"hello-dolly","status":"active"}' 403 ai_site_connector_plugin_protected
+expect_bearer 'Bearer AI client mints an Application Password' bearer_ai POST "/wp/v2/users/me/application-passwords" '{"name":"ASC site guard bearer minted"}' 403 rest_forbidden_app_password_auth
+expect_bearer 'opted-out Bearer client mints an Application Password' bearer_human POST "/wp/v2/users/me/application-passwords" '{"name":"ASC site guard bearer human minted"}' 201
 
 if grep -E 'PHP (Deprecated|Warning|Notice|Fatal error|Parse error):' "$SERVER_LOG" | grep -F '/wp-content/mu-plugins/ai-site-connector-site-guard.php'; then
 	echo "FAIL site guard: PHP errors from the installed guard (above)" >&2

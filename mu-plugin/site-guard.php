@@ -2,45 +2,18 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     5
+ * Version:     6
  *
- * This file is the template AI_Site_Connector_App_Password_Meta copies to
+ * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
- * Must-use plugins load on every request of every site, including sites of
- * a network where the connector is not active, sites created while it was
- * not loaded, and any site after the connector is deactivated or deleted.
- * There it refuses an Application Password that:
- *
- * - is limited to other sites of the network (blog_ids);
- * - has expired (expires_at in the past);
- * - is limited to client IPs (ip_allowlist) and REMOTE_ADDR is not in it;
- * - has route scopes: they are REST route allowlists the connector matches
- *   per route, which cannot be checked here, so such a password only works
- *   where the connector runs (fail closed).
- *
- * A password without these extras keeps working. A password with any of
- * these extras, or an AI credential (app_id ai-site-connector, or a user
- * with the AI operator role), also cannot create, change or delete
- * Application Passwords, or set a login password, email or roles, through
- * core's REST routes (R17SEC-01, the same rule as R14SEC-01 and R15SEC-01
- * where the connector runs): a password minted or a login set that way
- * would carry none of these limits. It cannot install, activate,
- * deactivate or delete plugins through core's /wp/v2/plugins routes either
- * (R38SEC-02, the same rule as R35SEC-01): a plugin it activated on one
- * site of a network runs code that can reach the sites where the
- * connector runs. An AI credential also keeps no unfiltered_html or
- * unfiltered_upload, even on a super admin (R39SEC-01, the same rule as
- * R38SEC-01), so core's kses filters run on the posts, widgets and
- * templates it saves through REST or XML-RPC: a script it stored on one
- * site would otherwise run with a super admin's cookies when they view or
- * edit it. A field such a client leaves unchanged on update keeps its
- * stored value, so kses does not strip a human admin's markup from it.
- * Where the connector runs, its own checks answer instead and this guard
- * does nothing.
- *
- * It also resolves the REST user before core reports Application Password
- * errors, so clients see its own codes (rest_forbidden_scope and the rest)
- * rather than 401 rest_not_logged_in (R18-01).
+ * Where the connector is not running it refuses an Application Password
+ * limited to other sites, expired, outside its IP allowlist or with route
+ * scopes (fail closed). Such a password, an AI credential or an OAuth
+ * Bearer AI client (R42SEC-01) also may not manage Application Passwords,
+ * logins, roles or plugins through core REST (R17SEC-01, R38SEC-02) and
+ * keeps no unfiltered_html or unfiltered_upload (R39SEC-01). It resolves
+ * the REST user early so clients see its own codes (R18-01). Where the
+ * connector runs, its own checks answer. See docs/SECURITY_MODEL.md.
  *
  * @package AI_Site_Connector
  */
@@ -231,6 +204,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_authenticated' ) ) {
 	/**
 	 * The Application Password this request authenticated with, as the
 	 * guard saw it: the user ID and whether it may not manage credentials.
+	 * With none, an OAuth Bearer AI client's record (R42SEC-01).
 	 *
 	 * @param array|null $set Pass an array to store it; null to read.
 	 * @return array{user_id?: int, blocked?: bool, plugins_blocked?: bool, ai?: bool} Empty when none.
@@ -240,7 +214,137 @@ if ( ! function_exists( 'ai_site_connector_site_guard_authenticated' ) ) {
 		if ( is_array( $set ) ) {
 			$authenticated = $set;
 		}
+		if ( array() === $authenticated ) {
+			// Decided on each read: the user and cookie check settle late.
+			return ai_site_connector_site_guard_bearer_client();
+		}
 		return $authenticated;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_bearer_client' ) ) {
+	/**
+	 * The record for an OAuth Bearer AI client (R42SEC-01), as
+	 * AI_Site_Connector_Permissions::is_bearer_ai_request() decides it.
+	 * Never resolves the current user itself.
+	 *
+	 * @return array{user_id?: int, blocked?: bool, plugins_blocked?: bool, ai?: bool} Empty when not a Bearer AI client.
+	 */
+	function ai_site_connector_site_guard_bearer_client() {
+		static $deciding = false;
+		$user_id         = isset( $GLOBALS['current_user'] ) && $GLOBALS['current_user'] instanceof WP_User ? (int) $GLOBALS['current_user']->ID : 0;
+		if ( $deciding || 0 === $user_id || class_exists( 'AI_Site_Connector_App_Password_Meta', false ) ) {
+			return array();
+		}
+		// Core records the Application Password it signed the request in with.
+		if ( ! empty( $GLOBALS['wp_rest_application_password_uuid'] ) ) {
+			return array();
+		}
+		// A nonce-checked cookie session is a browser, not an AI client.
+		if ( isset( $GLOBALS['wp_rest_auth_cookie'] ) && true === $GLOBALS['wp_rest_auth_cookie'] ) {
+			return array();
+		}
+		$has_token = ai_site_connector_site_guard_has_bearer_token();
+		// Without a token only a REST request can be an AI client.
+		if ( ! $has_token && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return array();
+		}
+		$deciding = true;
+		try {
+			$is_ai = $has_token && array() !== ai_site_connector_site_guard_oauth_servers();
+			/** This filter is documented in includes/class-permissions.php */
+			$is_ai = (bool) apply_filters( 'ai_site_connector_is_bearer_ai_request', $is_ai, $user_id, $has_token );
+			if ( ! $is_ai ) {
+				return array();
+			}
+			/** This filter is documented in includes/class-permissions.php */
+			$blocked = (bool) apply_filters( 'ai_site_connector_block_app_password_management', true, $user_id, '', '' );
+		} finally {
+			$deciding = false;
+		}
+		return array(
+			'user_id'         => $user_id,
+			'blocked'         => $blocked,
+			'plugins_blocked' => true,
+			'ai'              => true,
+		);
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_has_bearer_token' ) ) {
+	/**
+	 * Whether the request carries a Bearer token in any RFC 6750 form. A
+	 * copy of AI_Site_Connector_Permissions::request_has_bearer_token().
+	 *
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_has_bearer_token() {
+		$values = array();
+		foreach ( array( 'HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION' ) as $key ) {
+			if ( isset( $_SERVER[ $key ] ) && is_string( $_SERVER[ $key ] ) ) {
+				$values[] = wp_unslash( $_SERVER[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Matched against a pattern, never stored or output.
+			}
+		}
+		if ( function_exists( 'getallheaders' ) ) {
+			foreach ( (array) getallheaders() as $name => $value ) {
+				if ( is_string( $name ) && is_string( $value ) && 0 === strcasecmp( $name, 'authorization' ) ) {
+					$values[] = $value;
+				}
+			}
+		}
+		foreach ( $values as $value ) {
+			if ( 1 === preg_match( '/^\s*Bearer\s+\S/i', (string) $value ) ) {
+				return true;
+			}
+		}
+		$body = array();
+		// PHP fills $_POST for POST only; REST and RFC 6750 2.2 accept a
+		// form-encoded body on any method.
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) && is_string( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
+		$type   = isset( $_SERVER['CONTENT_TYPE'] ) && is_string( $_SERVER['CONTENT_TYPE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['CONTENT_TYPE'] ) ) : '';
+		if ( ! in_array( $method, array( '', 'GET', 'HEAD', 'OPTIONS', 'POST' ), true ) && 1 === preg_match( '#^\s*application/x-www-form-urlencoded\b#i', $type ) ) {
+			$raw = class_exists( 'WP_REST_Server' ) ? WP_REST_Server::get_raw_data() : file_get_contents( 'php://input' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads the request body, not a file.
+			parse_str( is_string( $raw ) ? $raw : '', $body );
+		}
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- Presence check only, never stored or output.
+		foreach ( array( $_POST, $_GET, $body ) as $params ) {
+			if ( isset( $params['access_token'] ) && is_string( $params['access_token'] ) && '' !== trim( $params['access_token'] ) ) {
+				return true;
+			}
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing
+		return false;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_oauth_servers' ) ) {
+	/**
+	 * OAuth issuers configured for this site, as
+	 * AI_Site_Connector_Discovery::oauth_authorization_servers() reads them.
+	 *
+	 * @return string[]
+	 */
+	function ai_site_connector_site_guard_oauth_servers() {
+		$servers    = array();
+		$configured = defined( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS' ) ? constant( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS' ) : null;
+		if ( is_string( $configured ) && '' !== $configured ) {
+			$servers = explode( ',', $configured );
+		}
+		/** This filter is documented in includes/class-discovery.php */
+		$servers = apply_filters( 'ai_site_connector_oauth_authorization_servers', $servers );
+		$out     = array();
+		foreach ( (array) $servers as $server ) {
+			$server = is_string( $server ) ? trim( $server ) : '';
+			$parts  = '' === $server ? false : wp_parse_url( $server );
+			if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) || isset( $parts['query'] ) || isset( $parts['fragment'] ) ) {
+				continue;
+			}
+			$scheme = strtolower( (string) $parts['scheme'] );
+			if ( 'https' === $scheme || ( 'http' === $scheme && in_array( strtolower( (string) $parts['host'] ), array( 'localhost', '127.0.0.1', '[::1]' ), true ) ) ) {
+				$out[] = $server;
+			}
+		}
+		return $out;
 	}
 }
 

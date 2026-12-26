@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T13:53:17+00:00\n"
+"POT-Creation-Date: 2026-12-26T14:22:51+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -737,13 +737,17 @@ msgstr ""
 
 #. translators: %d: minimum length in bytes.
 #, php-format
-msgid "At least %d characters. \"Generate secret\" fills in a random 64-character secret: copy it to your receiver before saving."
-msgstr ""
+msgid "At least %d character. \"Generate secret\" fills in a random 64-character secret: copy it to your receiver before saving."
+msgid_plural "At least %d characters. \"Generate secret\" fills in a random 64-character secret: copy it to your receiver before saving."
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: %d: minimum length in bytes.
 #, php-format
-msgid "The current webhook secret is shorter than %d characters, so its signatures can be forged by brute force. Deliveries are still signed with it; replace it with a longer secret."
-msgstr ""
+msgid "The current webhook secret is shorter than %d character, so its signatures can be forged by brute force. Deliveries are still signed with it; replace it with a longer secret."
+msgid_plural "The current webhook secret is shorter than %d characters, so its signatures can be forged by brute force. Deliveries are still signed with it; replace it with a longer secret."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "Format"
 msgstr ""
@@ -2354,8 +2358,10 @@ msgstr ""
 
 #. translators: %d: maximum length in characters.
 #, php-format
-msgid "Query arguments must be at most %d characters."
-msgstr ""
+msgid "Query arguments must be at most %d character."
+msgid_plural "Query arguments must be at most %d characters."
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: 1: site name.
 #, php-format
@@ -3096,9 +3102,6 @@ msgid "AI clients cannot deactivate, update or delete AI Site Connector. Manage 
 msgstr ""
 
 msgid "AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI."
-msgstr ""
-
-msgid "AI clients cannot change the site address, the admin email or this setting. Change it from wp-admin or WP-CLI."
 msgstr ""
 
 msgid "AI clients cannot render another user's avatar or author block without the list_users capability."

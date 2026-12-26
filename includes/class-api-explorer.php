@@ -389,7 +389,7 @@ class AI_Site_Connector_API_Explorer {
 			return new WP_Error(
 				'asc_explorer_query_too_long',
 				/* translators: %d: maximum length in characters. */
-				sprintf( __( 'Query arguments must be at most %d characters.', 'ai-site-connector' ), self::MAX_QUERY_LENGTH )
+				sprintf( _n( 'Query arguments must be at most %d character.', 'Query arguments must be at most %d characters.', self::MAX_QUERY_LENGTH, 'ai-site-connector' ), self::MAX_QUERY_LENGTH )
 			);
 		}
 		$parsed = array();

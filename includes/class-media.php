@@ -557,7 +557,9 @@ class AI_Site_Connector_Media {
 	 * @return array { attachment_id, status: would_update|no_op|error, diff, error?, plan }.
 	 */
 	private static function plan_metadata_item( $item, array $seen ) {
-		$id  = is_array( $item ) && isset( $item['attachment_id'] ) && is_numeric( $item['attachment_id'] ) ? (int) $item['attachment_id'] : 0;
+		// R44API-01: is_numeric() let '1e3' target attachment 1000 and
+		// '12.9' attachment 12; parse as batch post_ids are (R43QA-01).
+		$id  = is_array( $item ) && isset( $item['attachment_id'] ) ? AI_Site_Connector_Content_Batch::post_id( $item['attachment_id'] ) : 0;
 		$row = array(
 			'attachment_id' => $id,
 			'status'        => 'error',
@@ -578,7 +580,9 @@ class AI_Site_Connector_Media {
 			return $row + array( 'error' => self::item_error( 'rest_invalid_param', 'Give at least one of alt_text, title, caption, description.' ) );
 		}
 		foreach ( $fields as $key => $value ) {
-			if ( ! is_scalar( $value ) ) {
+			// R44API-01: only strings; alt_text false became '' and
+			// cleared the alt text. null stays an error too.
+			if ( ! is_string( $value ) ) {
 				return $row + array( 'error' => self::item_error( 'rest_invalid_param', $key . ' must be a string.' ) );
 			}
 		}

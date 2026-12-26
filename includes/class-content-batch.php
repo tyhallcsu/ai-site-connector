@@ -258,12 +258,13 @@ class AI_Site_Connector_Content_Batch {
 	 * A batch item's post_id as an int, or 0 when it is not a whole number
 	 * (R43QA-01): is_numeric() let '12.9' target post 12 and '1e3' post
 	 * 1000. Accepts an int, a digit-only string, or a whole float (JSON
-	 * 12.0), as MCP's integer check does.
+	 * 12.0), as MCP's integer check does. Media metadata items parse
+	 * attachment_id with it too (R44API-01).
 	 *
 	 * @param mixed $value Raw post_id.
 	 * @return int
 	 */
-	private static function post_id( $value ) {
+	public static function post_id( $value ) {
 		if ( is_int( $value ) ) {
 			return $value;
 		}

@@ -123,18 +123,38 @@ class AI_Site_Connector_User_Manager {
 	 * display_name is VARCHAR(250). wp_insert_user() checks neither, so the
 	 * insert would fail with a database error.
 	 *
+	 * R39QA-02: measures the value wp_insert_user() will store, not the
+	 * value passed in. It runs pre_user_email and pre_user_display_name,
+	 * whose kses and _wp_specialchars callbacks turn '&' into '&amp;', and
+	 * then unslashes the result, so a value under the limit that core
+	 * lengthens past it is refused here too.
+	 *
 	 * @param string $email   Sanitized email.
 	 * @param string $display Sanitized display name.
 	 * @return string 'user_email_too_long', 'display_name_too_long' or ''.
 	 */
 	public static function length_error( $email, $display ) {
-		if ( mb_strlen( (string) $email ) > 100 ) {
+		if ( mb_strlen( self::stored_value( 'pre_user_email', $email ) ) > 100 ) {
 			return 'user_email_too_long';
 		}
-		if ( mb_strlen( (string) $display ) > 250 ) {
+		if ( mb_strlen( self::stored_value( 'pre_user_display_name', $display ) ) > 250 ) {
 			return 'display_name_too_long';
 		}
 		return '';
+	}
+
+	/**
+	 * The value wp_insert_user() stores for a users table field: it runs
+	 * the field's pre_user_* filter, then wp_unslash() on the result
+	 * (stripslashes() for a string).
+	 *
+	 * @param string $hook  Core filter, such as pre_user_email.
+	 * @param string $value Value passed to wp_insert_user().
+	 * @return string
+	 */
+	private static function stored_value( $hook, $value ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- core's own filter, applied to measure what core stores.
+		return stripslashes( (string) apply_filters( $hook, (string) $value ) );
 	}
 
 	/**

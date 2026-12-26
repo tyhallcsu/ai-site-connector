@@ -223,6 +223,46 @@ class ExtensionToolsTest extends TestCase {
 		$this->assertSame( '2001-01-01 00:00:00', $ok[0]['expected_modified_gmt'] );
 	}
 
+	public function test_batch_items_refuse_a_wrong_typed_guard_or_post_id(): void {
+		// R43QA-01: a non-string guard became '' (no guard), and is_numeric()
+		// let '12.9' target post 12 and '1e3' post 1000.
+		$guards = array(
+			'false'  => false,
+			'true'   => true,
+			'int'    => 20300101,
+			'list'   => array( '2030-01-01 00:00:00' ),
+			'object' => array( 'gmt' => '2030-01-01 00:00:00' ),
+		);
+		foreach ( $guards as $label => $guard ) {
+			$res = \AI_Site_Connector_Content_Batch::normalise(
+				array(
+					array( 'post_id' => 4, 'changes' => array( 'excerpt' => 'b' ) ),
+					array( 'post_id' => 5, 'changes' => array( 'excerpt' => 'b' ), 'expected_modified_gmt' => $guard ),
+				)
+			);
+			$this->assertInstanceOf( \WP_Error::class, $res, $label );
+			$this->assertSame( 'asc_batch_items', $res->get_error_code(), $label );
+			$this->assertSame( 'items[1].expected_modified_gmt must be a string.', $res->get_error_message(), $label );
+		}
+
+		foreach ( array( '12.9', '1e3', ' 12', '12abc', '-4', '+7', 12.9, true, array( 12 ) ) as $id ) {
+			$res = \AI_Site_Connector_Content_Batch::normalise( array( array( 'post_id' => $id, 'changes' => array( 'excerpt' => 'b' ) ) ) );
+			$this->assertInstanceOf( \WP_Error::class, $res, var_export( $id, true ) );
+			$this->assertSame( 'items[0].post_id must be a positive integer.', $res->get_error_message(), var_export( $id, true ) );
+		}
+
+		$ok = \AI_Site_Connector_Content_Batch::normalise(
+			array(
+				array( 'post_id' => 4, 'changes' => array( 'excerpt' => 'b' ) ),
+				array( 'post_id' => '5', 'changes' => array( 'excerpt' => 'b' ), 'expected_modified_gmt' => null ),
+				array( 'post_id' => 6.0, 'changes' => array( 'excerpt' => 'b' ), 'expected_modified_gmt' => '' ),
+			)
+		);
+		$this->assertIsArray( $ok, 'an int, a digit string or a whole float id; a null or string guard' );
+		$this->assertSame( array( 4, 5, 6 ), array_column( $ok, 'post_id' ) );
+		$this->assertSame( array( '', '', '' ), array_column( $ok, 'expected_modified_gmt' ) );
+	}
+
 	public function test_batch_dry_run_returns_a_token_only_when_every_item_is_valid(): void {
 		$this->fake_updates();
 		$ok = \AI_Site_Connector_Content_Batch::run( array( 'items' => self::items( array( 4, 5 ) ) ) );

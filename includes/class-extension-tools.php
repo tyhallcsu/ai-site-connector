@@ -65,7 +65,19 @@ class AI_Site_Connector_Extension_Tools {
 						'required' => true,
 						'minItems' => 1,
 						'maxItems' => AI_Site_Connector_Content_Batch::MAX_ITEMS,
-						'items'    => array( 'type' => 'object' ),
+						// Typed as in the MCP schema so WordPress checks the
+						// inner fields (R43QA-01). post_id is left untyped:
+						// the REST integer type would turn '1e3' into 1000,
+						// so Content_Batch::normalise() checks it, and names
+						// unknown keys, more strictly.
+						'items'    => array(
+							'type'       => 'object',
+							'required'   => array( 'post_id', 'changes' ),
+							'properties' => array(
+								'changes'               => array( 'type' => 'object' ),
+								'expected_modified_gmt' => array( 'type' => array( 'string', 'null' ) ),
+							),
+						),
 					),
 					'dry_run'    => array(
 						'type'    => 'boolean',

@@ -216,7 +216,7 @@ class AI_Site_Connector_Content_Batch {
 		$out  = array();
 		$seen = array();
 		foreach ( $items as $i => $item ) {
-			$post_id = is_array( $item ) && isset( $item['post_id'] ) && is_numeric( $item['post_id'] ) ? (int) $item['post_id'] : 0;
+			$post_id = is_array( $item ) && isset( $item['post_id'] ) ? self::post_id( $item['post_id'] ) : 0;
 			if ( $post_id <= 0 ) {
 				return self::error( 'asc_batch_items', sprintf( 'items[%d].post_id must be a positive integer.', $i ), 400 );
 			}
@@ -235,6 +235,12 @@ class AI_Site_Connector_Content_Batch {
 			if ( ! isset( $item['changes'] ) || ! is_array( $item['changes'] ) || ! $item['changes'] ) {
 				return self::error( 'asc_batch_items', sprintf( 'items[%d].changes must be a non-empty object.', $i ), 400 );
 			}
+			// A guard of the wrong type (false, a list, an object) used to
+			// become '' and so no guard at all; refuse it as the single
+			// update and MCP do (R43QA-01).
+			if ( isset( $item['expected_modified_gmt'] ) && ! is_string( $item['expected_modified_gmt'] ) ) {
+				return self::error( 'asc_batch_items', sprintf( 'items[%d].expected_modified_gmt must be a string.', $i ), 400 );
+			}
 			if ( isset( $seen[ $post_id ] ) ) {
 				return self::error( 'asc_batch_items', sprintf( 'items[%1$d]: post %2$d appears more than once; merge its changes into one item.', $i, $post_id ), 400 );
 			}
@@ -242,10 +248,32 @@ class AI_Site_Connector_Content_Batch {
 			$out[]            = array(
 				'post_id'               => $post_id,
 				'changes'               => $item['changes'],
-				'expected_modified_gmt' => isset( $item['expected_modified_gmt'] ) && is_scalar( $item['expected_modified_gmt'] ) ? (string) $item['expected_modified_gmt'] : '',
+				'expected_modified_gmt' => isset( $item['expected_modified_gmt'] ) ? $item['expected_modified_gmt'] : '',
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * A batch item's post_id as an int, or 0 when it is not a whole number
+	 * (R43QA-01): is_numeric() let '12.9' target post 12 and '1e3' post
+	 * 1000. Accepts an int, a digit-only string, or a whole float (JSON
+	 * 12.0), as MCP's integer check does.
+	 *
+	 * @param mixed $value Raw post_id.
+	 * @return int
+	 */
+	private static function post_id( $value ) {
+		if ( is_int( $value ) ) {
+			return $value;
+		}
+		if ( is_string( $value ) && 1 === preg_match( '/^[0-9]{1,18}$/', $value ) ) {
+			return (int) $value;
+		}
+		if ( is_float( $value ) && floor( $value ) === $value && $value < PHP_INT_MAX ) {
+			return (int) $value;
+		}
+		return 0;
 	}
 
 	/**

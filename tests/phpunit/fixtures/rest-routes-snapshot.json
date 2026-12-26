@@ -1292,7 +1292,22 @@
                     "minItems": 1,
                     "maxItems": 50,
                     "items": {
-                        "type": "object"
+                        "type": "object",
+                        "required": [
+                            "post_id",
+                            "changes"
+                        ],
+                        "properties": {
+                            "changes": {
+                                "type": "object"
+                            },
+                            "expected_modified_gmt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        }
                     }
                 },
                 "dry_run": {

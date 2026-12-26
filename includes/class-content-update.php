@@ -457,7 +457,19 @@ class AI_Site_Connector_Content_Update {
 	 * exactly as wp_insert_post() runs them.
 	 */
 	private static function stored_value( $col, $value, $post_id ) {
-		return (string) wp_unslash( sanitize_post_field( $col, wp_slash( (string) $value ), $post_id, 'db' ) );
+		$stored = (string) wp_unslash( sanitize_post_field( $col, wp_slash( (string) $value ), $post_id, 'db' ) );
+		// R38SEC-01 review D3: an AI client's partial edit keeps the blocks
+		// it did not change exactly as stored (kses still runs on the rest).
+		if ( 'post_content' === $col && $stored !== (string) $value && AI_Site_Connector_Permissions::is_ai_request() ) {
+			$post = get_post( (int) $post_id );
+			if ( $post instanceof WP_Post ) {
+				$kept = AI_Site_Connector_Permissions::keep_unchanged_blocks_for_ai( (string) $post->post_content, (string) $value );
+				if ( null !== $kept ) {
+					$stored = $kept;
+				}
+			}
+		}
+		return $stored;
 	}
 
 	/**

@@ -826,11 +826,127 @@ class AI_Site_Connector_Permissions {
 				continue;
 			}
 			$old = (string) $stored->$field;
-			if ( wp_unslash( $unsanitized_postarr[ $field ] ) === $old ) {
+			$new = wp_unslash( $unsanitized_postarr[ $field ] );
+			if ( $new === $old ) {
 				$data[ $field ] = wp_slash( $old );
+			} elseif ( 'post_content' === $field ) {
+				$kept = self::keep_unchanged_blocks_for_ai( $old, $new );
+				if ( null !== $kept ) {
+					$data[ $field ] = wp_slash( $kept );
+				}
 			}
 		}
 		return $data;
+	}
+
+	/**
+	 * Partial content edits (R38SEC-01 review D3): an AI client that changes
+	 * one block (wp_edit_block and the other partial content tools) sends
+	 * the whole post_content back, so kses would strip a human admin's
+	 * iframes and scripts from every block the client never touched. A
+	 * block whose serialized form is identical to a block already stored
+	 * in the post keeps its stored markup as it is; every other block, and
+	 * any markup around inner blocks of a changed block, still runs
+	 * through kses. Also used by AI_Site_Connector_Content_Update, which
+	 * computes the stored value before it calls wp_update_post().
+	 *
+	 * Returns null (leave core's kses result alone) when kses is off, when
+	 * either version has no blocks, or when the stored content holds
+	 * nothing kses would strip.
+	 *
+	 * @param string $old Stored post_content (raw).
+	 * @param string $new Submitted post_content (unslashed).
+	 * @return string|null Rebuilt content, or null.
+	 */
+	public static function keep_unchanged_blocks_for_ai( $old, $new ) {
+		if ( false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) || ! function_exists( 'parse_blocks' ) || ! function_exists( 'serialize_block' ) ) {
+			return null;
+		}
+		if ( ! has_blocks( $old ) || ! has_blocks( $new ) ) {
+			return null;
+		}
+		if ( wp_unslash( wp_filter_post_kses( wp_slash( $old ) ) ) === $old ) {
+			return null;
+		}
+		$known = array();
+		self::collect_serialized_blocks( parse_blocks( $old ), $known );
+		$out = '';
+		foreach ( parse_blocks( $new ) as $block ) {
+			$out .= self::filter_block_for_ai( $block, $known );
+		}
+		return $out;
+	}
+
+	/**
+	 * Index every block (at any depth) by its serialized form.
+	 *
+	 * @param array<int,mixed>   $blocks Parsed blocks.
+	 * @param array<string,bool> $known  Serialized blocks, by reference.
+	 * @return void
+	 */
+	private static function collect_serialized_blocks( $blocks, &$known ) {
+		foreach ( $blocks as $block ) {
+			if ( ! is_array( $block ) ) {
+				continue;
+			}
+			$known[ serialize_block( $block ) ] = true;
+			if ( ! empty( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ) {
+				self::collect_serialized_blocks( $block['innerBlocks'], $known );
+			}
+		}
+	}
+
+	/**
+	 * Serialize one submitted block: stored markup for a block that is
+	 * already in the post, kses-filtered markup otherwise. A changed block
+	 * with inner blocks is rebuilt piece by piece so unchanged inner blocks
+	 * are kept too.
+	 *
+	 * @param mixed              $block Parsed block.
+	 * @param array<string,bool> $known Serialized stored blocks.
+	 * @return string
+	 */
+	private static function filter_block_for_ai( $block, $known ) {
+		if ( ! is_array( $block ) ) {
+			return '';
+		}
+		$serialized = serialize_block( $block );
+		if ( isset( $known[ $serialized ] ) ) {
+			return $serialized;
+		}
+		if ( empty( $block['innerBlocks'] ) || empty( $block['blockName'] ) || ! is_array( $block['innerContent'] ) ) {
+			return self::kses_fragment( $serialized );
+		}
+		$inner = '';
+		$index = 0;
+		foreach ( $block['innerContent'] as $chunk ) {
+			if ( is_string( $chunk ) ) {
+				$inner .= self::kses_fragment( $chunk );
+			} elseif ( isset( $block['innerBlocks'][ $index ] ) ) {
+				$inner .= self::filter_block_for_ai( $block['innerBlocks'][ $index ], $known );
+				++$index;
+			}
+		}
+		$attrs = is_array( $block['attrs'] ) ? $block['attrs'] : array();
+		$name  = strip_core_block_namespace( (string) $block['blockName'] );
+		// Run the delimiters through kses too, by wrapping an empty body.
+		$marker  = 'ascinner' . wp_generate_password( 24, false, false );
+		$wrapped = self::kses_fragment( get_comment_delimited_block_content( $name, $attrs, $marker ) );
+		$parts   = explode( $marker, $wrapped, 2 );
+		if ( 2 !== count( $parts ) ) {
+			return self::kses_fragment( $serialized );
+		}
+		return $parts[0] . $inner . $parts[1];
+	}
+
+	/**
+	 * Run a piece of post content through kses as core does on save.
+	 *
+	 * @param string $html Unslashed markup.
+	 * @return string Unslashed, filtered markup.
+	 */
+	private static function kses_fragment( $html ) {
+		return (string) wp_unslash( wp_filter_post_kses( wp_slash( (string) $html ) ) );
 	}
 
 	/**

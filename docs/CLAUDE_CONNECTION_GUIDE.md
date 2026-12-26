@@ -42,19 +42,21 @@ WordPress accepts the password with or without the spaces — both `xxxx xxxx xx
 
    You should get JSON back. Check that `enabled` is true. The public response omits `app_passwords`.
 
-2. **Authenticated identity check** — confirms your credentials actually work:
+2. **Authenticated identity check** — confirms your credentials actually work when this route is permitted by their scope. The MCP all-tools preset excludes core `users/me`; MCP clients should call `wp_whoami`. Do not widen a credential only to run this example:
 
    ```bash
-   curl -u 'ai-agent:xxxx xxxx xxxx xxxx xxxx xxxx' \
+   curl --user ai-agent \
      'https://example.com/wp-json/wp/v2/users/me'
    ```
 
    You should get an HTTP 200 and a JSON object describing the AI user. For 401, check the credential and header forwarding. For 403, check the account role, route scope and site policies.
 
-3. **Capability introspection** — the recommended next call after auth. Tells you exactly what the credential can do, so you can stop guessing or speculatively probing endpoints.
+curl prompts for the Application Password in an interactive terminal. Use the pack’s exact REST base.
+
+3. **Capability introspection** — the recommended next call after auth, if the route is in scope. Tells you exactly what the credential can do, so you can stop guessing or speculatively probing endpoints.
 
    ```bash
-   curl -u 'ai-agent:xxxx ...' \
+   curl --user ai-agent \
      'https://example.com/wp-json/ai-site-connector/v1/me/capabilities'
    ```
 
@@ -63,7 +65,7 @@ WordPress accepts the password with or without the spaces — both `xxxx xxxx xx
 4. **Site summary**:
 
    ```bash
-   curl -u 'ai-agent:xxxx ...' \
+   curl --user ai-agent \
      'https://example.com/wp-json/ai-site-connector/v1/site-info'
    ```
 
@@ -134,25 +136,19 @@ substitutes `${AUTH_HEADER}` into the header argument:
 
 ### ChatGPT and claude.ai web connectors
 
-**Not supported yet.** ChatGPT connectors and claude.ai custom connectors (the
-"add a remote MCP server" option in the web apps) connect from the vendor's cloud,
-not from your computer. They authenticate with OAuth or with no authentication.
-They have no field for a custom `Authorization: Basic …` header, so the connection
-pack cannot be pasted into them. This plugin has no OAuth authorization server
-today, and an unauthenticated public MCP endpoint is not an option.
+The plugin does **not** supply an OAuth authorization server, and a Basic-auth connection pack does not configure OAuth sign-in. Use Claude Code, the documented desktop bridge, or REST for the standard setup.
 
-What to use instead:
+An operator with a separately configured OAuth issuer can advertise it using `AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS`; see [discovery and protected-resource metadata](DISCOVERY.md#mcp-sign-in-challenge-and-oauth-metadata-rfc-9728). This is optional external infrastructure, not a turnkey or live-tested web-connector integration. Never remove endpoint authentication to satisfy a client.
 
-- **Claude**: Claude Desktop or Claude Code, configured as above. Both run on your
-  machine and send the Basic-auth header themselves.
-- **ChatGPT / Codex**: call the REST API directly with Basic auth (curl, Python or
-  Node.js snippets in the connection pack), or put the plugin behind your own MCP
-  gateway that handles OAuth. Custom GPT Actions with Basic API-key auth against
-  `/wp-json/ai-site-connector/v1/openapi.json` are untested, and the spec has no
-  `operationId` values yet.
+Check the client's current authentication options before choosing this advanced path. Custom GPT Actions are untested; the OpenAPI generator now includes `operationId` values, which alone do not establish client compatibility.
 
-OAuth support would make the web connectors work. Until it ships, do not expose
-the MCP endpoint without authentication to make a web connector accept it.
+### Client documentation
+
+The repository supplies configuration examples; these links explain current vendor settings. No live client interoperability was exercised in the documentation review.
+
+- [Claude Code HTTP MCP and custom headers](https://code.claude.com/docs/en/mcp).
+- [Cursor MCP configuration](https://cursor.com/docs/context/mcp).
+- [OpenAI MCP authorization](https://developers.openai.com/apps-sdk/build/auth/).
 
 ## What you can do
 
@@ -178,12 +174,14 @@ Plugin-provided helpers under `/wp-json/ai-site-connector/v1/`:
 - `GET /site-info` — site basics
 - `GET /plugins` — installed plugins (admin only)
 - `GET /themes` — installed themes (admin only)
-- `GET /pages` — first 200 pages
-- `GET /posts` — recent 50 posts
+- `GET /pages` — paginated pages, default/max 200 per page
+- `GET /posts` — paginated posts, default 50, max 200 per page
+
+Use `page` and `per_page`; inspect `X-WP-Total` and `X-WP-TotalPages`. Tool permissions and credential scopes apply in addition to the listed WordPress capabilities.
 
 ## What you must not do
 
-- **Do not** use the credentials to log in via `/wp-login.php`. Application Passwords are REST-only.
+- **Do not** use the credentials to log in via `/wp-login.php`. They are not browser login passwords. WordPress can also accept them over XML-RPC; the plugin applies additional AI restrictions there.
 - **Do not** persist the Application Password to a code file, git repo, public gist, or shared doc.
 - **Do not** attempt to escalate privileges by calling endpoints outside your role.
 - **Do not** create new users, install plugins, or edit theme files unless the user explicitly asks AND the role has the capability.
@@ -194,17 +192,17 @@ Plugin-provided helpers under `/wp-json/ai-site-connector/v1/`:
 | Status                | Meaning                                                    | What to do                                                   |
 | --------------------- | ---------------------------------------------------------- | ------------------------------------------------------------ |
 | `401 unauthorized`    | Credentials are wrong / missing / Application Password revoked | Stop. Ask the user for a new connection pack.                |
-| `403 forbidden`       | Auth OK, but role lacks capability                         | Report to the user. Ask whether to escalate the role or skip the task. |
+| `403 forbidden`       | Auth OK, but role lacks capability                         | Inspect role, route scopes, tool permissions, expiry/IP restrictions and read-only policy. Report the denial before changing access. |
 | `404 not found`       | Endpoint missing — likely WP REST disabled or wrong URL    | Hit `/wp-json/` to confirm REST is reachable.                |
 | `429 too many`        | Hosting rate limit                                         | Back off, retry with exponential delay.                      |
 | `5xx`                 | Site error                                                 | Stop and surface the error verbatim.                         |
-| Cloudflare 1020 / 403 | WAF block                                                  | Ask the user to allowlist your traffic or temporarily put CF into Dev Mode. |
+| Cloudflare 1020 / 403 | WAF block                                                  | Inspect the matching firewall event; allow only the needed source and route when appropriate. Keep authentication enforced. |
 
 ## Recommended workflow
 
-1. Health check.
-2. `users/me` check.
-3. Discover what you need (`site-info`, `plugins`, `pages`, etc.).
-4. Make changes through `wp/v2/*` endpoints.
-5. Read back what you wrote to confirm.
-6. Report a concise summary to the human user.
+1. Check public health for reachability.
+2. Confirm identity using a permitted REST route or MCP `wp_whoami`. Inspect effective access.
+3. Read the relevant content using the permitted tools.
+4. Preview supported edits with `wp_update_content` / `POST /content/update`; show the diff and obtain approval before applying. Core REST writes and legacy MCP updates write immediately without these snapshots.
+5. Read back the result. Use the supported snapshot workflow if recovery is needed; not all side effects can be undone.
+6. Report the outcome without secrets.

@@ -1613,7 +1613,11 @@ class AI_Site_Connector_CLI {
 			$changes['content'] = $body;
 		}
 		if ( isset( $assoc['featured-image'] ) ) {
-			$changes['featured_image'] = (int) $assoc['featured-image'];
+			$featured = (string) $assoc['featured-image'];
+			if ( '' === $featured || ! ctype_digit( $featured ) ) {
+				WP_CLI::error( '--featured-image must be an attachment ID (0 removes it).' );
+			}
+			$changes['featured_image'] = (int) $featured;
 		}
 		foreach ( array( 'terms', 'seo', 'meta' ) as $field ) {
 			if ( isset( $assoc[ $field ] ) ) {
@@ -1629,7 +1633,7 @@ class AI_Site_Connector_CLI {
 		}
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Update::update(
-			isset( $args[0] ) ? (int) $args[0] : 0,
+			self::positional_id( $args, 0, 'post_id' ),
 			$changes,
 			array(
 				'dry_run'               => ! self::flag_true( $assoc, 'apply' ),
@@ -1715,7 +1719,7 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Redirects::delete(
 			array(
-				'id'      => isset( $args[0] ) ? (int) $args[0] : 0,
+				'id'      => self::positional_id( $args, 0, 'id' ),
 				'plugin'  => isset( $assoc['plugin'] ) ? (string) $assoc['plugin'] : '',
 				'dry_run' => ! self::flag_true( $assoc, 'apply' ),
 			)
@@ -1774,7 +1778,7 @@ class AI_Site_Connector_CLI {
 				WP_CLI::error( sprintf( 'Cannot read a JSON array from --items-file %s.', $path ) );
 			}
 		} else {
-			$params = array( 'attachment_id' => isset( $args[0] ) ? (int) $args[0] : 0 );
+			$params = array( 'attachment_id' => self::positional_id( $args, 0, 'attachment_id' ) );
 			$map    = array(
 				'alt'         => 'alt_text',
 				'title'       => 'title',
@@ -1824,7 +1828,7 @@ class AI_Site_Connector_CLI {
 	public function rollback_content( $args, $assoc ) {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
-		$result = AI_Site_Connector_Content_Update::rollback( (int) $args[0], (string) $args[1], ! self::flag_true( $assoc, 'apply' ) );
+		$result = AI_Site_Connector_Content_Update::rollback( self::positional_id( $args, 0, 'post_id' ), (string) $args[1], ! self::flag_true( $assoc, 'apply' ) );
 		self::print_content_result( $result, $format, $assoc );
 	}
 
@@ -1859,7 +1863,7 @@ class AI_Site_Connector_CLI {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'json', 'yaml' ) );
 		$result = AI_Site_Connector_Content_Trash::run(
-			isset( $args[0] ) ? (int) $args[0] : 0,
+			self::positional_id( $args, 0, 'post_id' ),
 			self::flag_true( $assoc, 'restore' ) ? 'restore' : 'trash',
 			! self::flag_true( $assoc, 'apply' )
 		);
@@ -1963,7 +1967,7 @@ class AI_Site_Connector_CLI {
 		self::require_user_context();
 		$format = self::format( $assoc, array( 'table', 'csv', 'json', 'yaml' ) );
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_READ_CONTENT, $assoc );
-		$result = AI_Site_Connector_Content_Update::snapshots( isset( $args[0] ) ? (int) $args[0] : 0 );
+		$result = AI_Site_Connector_Content_Update::snapshots( self::positional_id( $args, 0, 'post_id' ) );
 		if ( in_array( $format, array( 'json', 'yaml' ), true ) ) {
 			self::print_content_result( $result, $format, $assoc );
 			return;

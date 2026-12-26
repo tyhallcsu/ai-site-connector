@@ -77,7 +77,7 @@ class AdminHttpsCopyR15uxTest extends TestCase {
 
 	public function test_generate_button_is_disabled_when_generation_is_blocked(): void {
 		$src = self::source( 'includes/admin/class-admin-app-passwords.php' );
-		$this->assertStringContainsString( '$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https() );', $src );
+		$this->assertStringContainsString( '$https_blocked = self::render_https_notice( AI_Site_Connector_Plugin::is_https(), AI_Site_Connector_Plugin::require_https(), $core_http_off );', $src );
 		$this->assertMatchesRegularExpression( '/<button type="submit" class="button button-primary" <\?php disabled\( \$generate_off \); \?><\?php echo \'\' !== \$generate_why [^>]*\?>><\?php esc_html_e\( \'Generate Connection Pack\'/', $src );
 		$this->assertStringContainsString( '$generate_off  = $https_blocked || ! $app_passwords_available;', $src );
 	}

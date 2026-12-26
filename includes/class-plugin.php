@@ -398,8 +398,11 @@ class AI_Site_Connector_Plugin {
 	 * plugin is attributed; plugin presence alone is not a diagnosis.
 	 * Returns null when passwords are available or the cause is unknown.
 	 *
+	 * The settings_label and doc_label keys name the blocking plugin on the
+	 * notice's button and documentation link (R39UX-01).
+	 *
 	 * @param WP_User|null $user Optional target for per-user restrictions.
-	 * @return array{source:string, message:string, fix:string, settings_url:string, doc_url:string}|null
+	 * @return array{source:string, message:string, fix:string, settings_url:string, settings_label:string, doc_url:string, doc_label:string}|null
 	 */
 	public static function app_passwords_blocker( $user = null ) {
 		if ( self::app_passwords_available() ) {
@@ -413,8 +416,10 @@ class AI_Site_Connector_Plugin {
 				'source'       => 'wordfence',
 				'message'      => __( 'Wordfence is blocking Application Passwords: its "Disable WordPress application passwords" option is on.', 'ai-site-connector' ),
 				'fix'          => __( 'In Wordfence → All Options → Brute Force Protection, uncheck "Disable WordPress application passwords", save, then reload this page. Only that one option needs to change.', 'ai-site-connector' ),
-				'settings_url' => admin_url( 'admin.php?page=WordfenceWAF&subpage=waf_options#wf-option-loginSec-disableApplicationPasswords-label' ),
-				'doc_url'      => 'https://www.wordfence.com/help/firewall/brute-force/#disable-wordpress-application-passwords',
+				'settings_url'   => admin_url( 'admin.php?page=WordfenceWAF&subpage=waf_options#wf-option-loginSec-disableApplicationPasswords-label' ),
+				'settings_label' => __( 'Open Wordfence options', 'ai-site-connector' ),
+				'doc_url'        => 'https://www.wordfence.com/help/firewall/brute-force/#disable-wordpress-application-passwords',
+				'doc_label'      => __( 'Wordfence documentation for this option', 'ai-site-connector' ),
 			);
 		}
 		if ( '1' === (string) self::aios_setting( 'aiowps_disable_application_password' ) ) {
@@ -422,8 +427,10 @@ class AI_Site_Connector_Plugin {
 				'source'       => 'aios',
 				'message'      => __( 'All-In-One Security (AIOS) is blocking Application Passwords: "Disable application password" is enabled.', 'ai-site-connector' ),
 				'fix'          => __( 'In AIOS → User Security → Additional settings, turn off "Disable application password", save, then reload this page.', 'ai-site-connector' ),
-				'settings_url' => admin_url( 'admin.php?page=aiowpsec_usersec&tab=additional' ),
-				'doc_url'      => 'https://wordpress.org/plugins/all-in-one-wp-security-and-firewall/',
+				'settings_url'   => admin_url( 'admin.php?page=aiowpsec_usersec&tab=additional' ),
+				'settings_label' => __( 'Open AIOS user security settings', 'ai-site-connector' ),
+				'doc_url'        => 'https://wordpress.org/plugins/all-in-one-wp-security-and-firewall/',
+				'doc_label'      => __( 'AIOS plugin page on WordPress.org', 'ai-site-connector' ),
 			);
 		}
 		return null;
@@ -449,8 +456,10 @@ class AI_Site_Connector_Plugin {
 			'source'       => 'solid_security',
 			'message'      => __( 'Solid Security is blocking Application Passwords for this user: the user is outside the allowed Application Passwords group.', 'ai-site-connector' ),
 			'fix'          => __( 'In Security → Settings → User Groups, enable "Application Passwords" for a group containing the connector user, then retry.', 'ai-site-connector' ),
-			'settings_url' => admin_url( 'admin.php?page=itsec' ),
-			'doc_url'      => 'https://wordpress.org/plugins/better-wp-security/',
+			'settings_url'   => admin_url( 'admin.php?page=itsec' ),
+			'settings_label' => __( 'Open Solid Security settings', 'ai-site-connector' ),
+			'doc_url'        => 'https://wordpress.org/plugins/better-wp-security/',
+			'doc_label'      => __( 'Solid Security plugin page on WordPress.org', 'ai-site-connector' ),
 		);
 	}
 
@@ -521,6 +530,21 @@ class AI_Site_Connector_Plugin {
 		return class_exists( 'WP_Application_Passwords' )
 			&& function_exists( 'wp_is_application_passwords_available' )
 			&& wp_is_application_passwords_available();
+	}
+
+	/**
+	 * Whether WordPress core itself turns Application Passwords off because
+	 * the request is plain HTTP and the environment type is not "local"
+	 * (wp_is_application_passwords_supported()). AI_SITE_CONNECTOR_ALLOW_HTTP
+	 * cannot change that, so notices name HTTPS or WP_ENVIRONMENT_TYPE
+	 * instead (R39UX-02).
+	 *
+	 * @return bool
+	 */
+	public static function app_passwords_off_over_plain_http() {
+		return ! self::app_passwords_available()
+			&& function_exists( 'wp_is_application_passwords_supported' )
+			&& ! wp_is_application_passwords_supported();
 	}
 
 	public static function rest_reachable() {

@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T02:19:27+00:00\n"
+"POT-Creation-Date: 2026-12-26T03:55:41+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -257,6 +257,9 @@ msgstr ""
 msgid "Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php."
 msgstr ""
 
+msgid "Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature."
+msgstr ""
+
 msgid "Rotate is unavailable: it generates a new Application Password, and Application Passwords cannot be generated over plain HTTP. Serve this site over HTTPS to rotate. Revoke still works."
 msgstr ""
 
@@ -277,9 +280,6 @@ msgid "(sampled at %s%%)"
 msgstr ""
 
 msgid "Generate Application Password"
-msgstr ""
-
-msgid "Application Passwords are not available on this site. Check WP version, security plugins, or filters disabling the feature."
 msgstr ""
 
 msgid "User"
@@ -2158,10 +2158,10 @@ msgstr ""
 msgid "%1$s %2$s — the server returned HTTP %3$s instead of a response"
 msgstr ""
 
-msgid "Open Wordfence options"
+msgid "Open the blocking plugin's settings"
 msgstr ""
 
-msgid "Wordfence documentation for this option"
+msgid "Documentation for this setting"
 msgstr ""
 
 #. translators: 1: admin tab name, e.g. "Audit Log". 2: the rest of the browser title, e.g. "AI Site Connector ‹ My Site — WordPress".
@@ -2888,19 +2888,28 @@ msgstr ""
 msgid "REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site."
 msgstr ""
 
-msgid "The REST API works and AI_SITE_CONNECTOR_ALLOW_HTTP is defined, but WordPress itself still turns off Application Passwords on a plain-HTTP site unless its environment type is \"local\". Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), or, for local development only, define WP_ENVIRONMENT_TYPE as 'local' in wp-config.php, then reload this page."
-msgstr ""
-
-msgid "REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP."
-msgstr ""
-
-msgid "The REST API works, but WordPress turns off Application Passwords on a site served over plain HTTP."
+msgid "The REST API works."
 msgstr ""
 
 msgid "Open Credentials"
 msgstr ""
 
+msgid "REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP."
+msgstr ""
+
 msgid "One or more connectivity checks failed. Open the Overview tab to investigate."
+msgstr ""
+
+msgid "AI_SITE_CONNECTOR_ALLOW_HTTP is defined, but WordPress itself still turns off Application Passwords on a plain-HTTP site unless its environment type is \"local\"."
+msgstr ""
+
+msgid "WordPress turns off Application Passwords on a site served over plain HTTP unless its environment type is \"local\"."
+msgstr ""
+
+msgid "Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), or, for local development only, define WP_ENVIRONMENT_TYPE as 'local' in wp-config.php, then reload this page."
+msgstr ""
+
+msgid "Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define both WP_ENVIRONMENT_TYPE as 'local' and AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php."
 msgstr ""
 
 msgid "1. Connectivity"
@@ -3115,16 +3124,34 @@ msgstr ""
 msgid "In Wordfence → All Options → Brute Force Protection, uncheck \"Disable WordPress application passwords\", save, then reload this page. Only that one option needs to change."
 msgstr ""
 
+msgid "Open Wordfence options"
+msgstr ""
+
+msgid "Wordfence documentation for this option"
+msgstr ""
+
 msgid "All-In-One Security (AIOS) is blocking Application Passwords: \"Disable application password\" is enabled."
 msgstr ""
 
 msgid "In AIOS → User Security → Additional settings, turn off \"Disable application password\", save, then reload this page."
 msgstr ""
 
+msgid "Open AIOS user security settings"
+msgstr ""
+
+msgid "AIOS plugin page on WordPress.org"
+msgstr ""
+
 msgid "Solid Security is blocking Application Passwords for this user: the user is outside the allowed Application Passwords group."
 msgstr ""
 
 msgid "In Security → Settings → User Groups, enable \"Application Passwords\" for a group containing the connector user, then retry."
+msgstr ""
+
+msgid "Open Solid Security settings"
+msgstr ""
+
+msgid "Solid Security plugin page on WordPress.org"
 msgstr ""
 
 msgid "SiteGround Security Optimizer has \"User Enumeration Protection\" enabled. It restricts unauthenticated /wp/v2/users and numeric user routes; authenticated requests and /wp/v2/users/me are exempt."

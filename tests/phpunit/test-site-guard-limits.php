@@ -676,4 +676,200 @@ class SiteGuardLimitsTest extends TestCase {
 			self::set_current_user( 0 );
 		}
 	}
+
+	/**
+	 * Sign a request in the way an OAuth server plugin does: $current_user
+	 * set, no Application Password, a Bearer token in the request.
+	 *
+	 * @param string $where header, query, post or body.
+	 */
+	private static function bearer_request( string $where = 'header' ): void {
+		self::set_current_user( self::USER );
+		WP_Mock::userFunction( 'wp_unslash', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'sanitize_text_field', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction(
+			'wp_parse_url',
+			array(
+				'return' => static function ( $url ) {
+					return parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Test double for wp_parse_url().
+				},
+			)
+		);
+		if ( 'header' === $where ) {
+			$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_KEY';
+		} elseif ( 'redirect' === $where ) {
+			$_SERVER['REDIRECT_HTTP_AUTHORIZATION'] = 'bearer TEST_FAKE_KEY';
+		} elseif ( 'query' === $where ) {
+			$_GET['access_token'] = 'TEST_FAKE_KEY';
+		} elseif ( 'post' === $where ) {
+			$_POST['access_token'] = 'TEST_FAKE_KEY';
+		} elseif ( 'body' === $where ) {
+			require_once __DIR__ . '/fixtures/wp-rest-server-raw-stub.php';
+			$_SERVER['REQUEST_METHOD']  = 'PUT';
+			$_SERVER['CONTENT_TYPE']    = 'application/x-www-form-urlencoded; charset=UTF-8';
+			$GLOBALS['asc_ut_raw_body'] = 'title=x&access_token=TEST_FAKE_KEY';
+		}
+	}
+
+	private static function end_bearer_request(): void {
+		self::set_current_user( 0 );
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_TYPE'], $_GET['access_token'], $_POST['access_token'], $GLOBALS['asc_ut_raw_body'], $GLOBALS['wp_rest_auth_cookie'], $GLOBALS['wp_rest_application_password_uuid'] );
+	}
+
+	/**
+	 * R42SEC-01: where the connector does not run, an OAuth Bearer AI
+	 * client (a Bearer token on a site whose network-wide constant names
+	 * an authorization server) gets the AI credential record, so it is
+	 * refused plugin and credential management and keeps no
+	 * unfiltered_html, as is_bearer_ai_request() decides where the
+	 * connector runs. Every token form RFC 6750 allows counts.
+	 *
+	 * @dataProvider provide_bearer_token_forms
+	 */
+	public function test_bearer_ai_client_is_held_to_ai_rules_without_the_connector( string $where ): void {
+		define( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS', 'https://auth.example.invalid' );
+		$kses = 0;
+		WP_Mock::userFunction(
+			'kses_init',
+			array(
+				'return' => static function () use ( &$kses ) {
+					++$kses;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'has_filter', array( 'return' => false ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => false ) );
+		$super = array( 'unfiltered_html' );
+		try {
+			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ), 'no user signed in yet' );
+			self::bearer_request( $where );
+			$this->assertSame(
+				array( 'user_id' => self::USER, 'blocked' => true, 'plugins_blocked' => true, 'ai' => true ),
+				\ai_site_connector_site_guard_authenticated()
+			);
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ) );
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_upload' ), 'unfiltered_upload', self::USER ) );
+			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER + 1 ), 'another user' );
+			$this->assertSame( 'ai_site_connector_plugin_protected', $this->dispatch( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets', 'status' => 'active' ) ) );
+			$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords', array( 'name' => 'x' ) ) );
+			$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wp/v2/users/me', array( 'password' => 'TEST_FAKE_KEY' ) ) );
+			$this->assertNull( $this->dispatch( 'GET', '/wp/v2/plugins' ), 'reads stay allowed' );
+			$this->assertNull( \ai_site_connector_site_guard_refresh_kses( null ) );
+			$this->assertSame( 1, $kses, 'kses turned on before dispatch' );
+		} finally {
+			self::end_bearer_request();
+		}
+	}
+
+	public function provide_bearer_token_forms(): array {
+		return array(
+			'Authorization header'          => array( 'header' ),
+			'header after a rewrite'        => array( 'redirect' ),
+			'access_token query parameter'  => array( 'query' ),
+			'access_token POST body'        => array( 'post' ),
+			'access_token form body on PUT' => array( 'body' ),
+		);
+	}
+
+	/**
+	 * R42SEC-01: a Bearer token alone is not an AI client: the site must
+	 * name an authorization server (constant or filter) or opt the request
+	 * in through ai_site_connector_is_bearer_ai_request. An Application
+	 * Password, a nonce-checked cookie session or no signed-in user is
+	 * never a Bearer AI client.
+	 */
+	public function test_bearer_client_needs_a_configured_server_or_the_filter(): void {
+		try {
+			self::bearer_request();
+			$this->assertSame( array(), \ai_site_connector_site_guard_authenticated(), 'no authorization server configured' );
+			$this->assertSame( array( 'unfiltered_html' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_html' ), 'unfiltered_html', self::USER ) );
+			$this->assertNull( $this->dispatch( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets' ) ) );
+
+			WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( 'http://auth.example.invalid', 'https://auth.example.invalid/?x=1' ) );
+			$this->assertSame( array(), \ai_site_connector_site_guard_authenticated(), 'only invalid issuers' );
+
+			WP_Mock::onFilter( 'ai_site_connector_is_bearer_ai_request' )->with( false, self::USER, true )->reply( true );
+			$this->assertTrue( \ai_site_connector_site_guard_authenticated()['ai'] ?? false, 'opted in by the filter' );
+
+			$GLOBALS['wp_rest_auth_cookie'] = true;
+			$this->assertSame( array(), \ai_site_connector_site_guard_authenticated(), 'nonce-checked cookie session' );
+			unset( $GLOBALS['wp_rest_auth_cookie'] );
+
+			$GLOBALS['wp_rest_application_password_uuid'] = self::UUID;
+			$this->assertSame( array(), \ai_site_connector_site_guard_authenticated(), 'signed in with an Application Password' );
+			unset( $GLOBALS['wp_rest_application_password_uuid'] );
+
+			self::set_current_user( 0 );
+			$this->assertSame( array(), \ai_site_connector_site_guard_authenticated(), 'not signed in' );
+		} finally {
+			self::end_bearer_request();
+		}
+	}
+
+	/**
+	 * Without a token only a REST request can be an AI client, and only
+	 * when ai_site_connector_is_bearer_ai_request opts it in (an OAuth or
+	 * JWT plugin that reads its own header), as in the connector.
+	 */
+	public function test_tokenless_rest_request_counts_only_when_the_filter_opts_in(): void {
+		WP_Mock::onFilter( 'ai_site_connector_is_bearer_ai_request' )->with( false, self::USER, false )->reply( true );
+		WP_Mock::userFunction( 'wp_unslash', array( 'return_arg' => 0 ) );
+		try {
+			self::set_current_user( self::USER );
+			$this->assertSame( array(), \ai_site_connector_site_guard_authenticated(), 'not a REST request' );
+			define( 'REST_REQUEST', true );
+			$this->assertSame( self::USER, \ai_site_connector_site_guard_authenticated()['user_id'] ?? 0 );
+		} finally {
+			self::end_bearer_request();
+		}
+	}
+
+	/**
+	 * An accepted Application Password keeps its own record: a human
+	 * password that also sends a Bearer-looking access_token is not turned
+	 * into an AI client.
+	 */
+	public function test_application_password_record_wins_over_bearer_signals(): void {
+		define( 'AI_SITE_CONNECTOR_OAUTH_AUTHORIZATION_SERVERS', 'https://auth.example.invalid' );
+		try {
+			self::bearer_request( 'query' );
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'TEST_FAKE_APP' ) ) );
+			$this->assertFalse( \ai_site_connector_site_guard_authenticated()['ai'] );
+			$this->assertNull( $this->dispatch( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets' ) ) );
+		} finally {
+			self::end_bearer_request();
+		}
+	}
+
+	/**
+	 * The guard reads the configured authorization servers as the
+	 * connector's discovery does.
+	 *
+	 * @dataProvider provide_issuer_cases
+	 */
+	public function test_oauth_servers_match_the_connector( array $servers ): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( $servers );
+		WP_Mock::userFunction(
+			'wp_parse_url',
+			array(
+				'return' => static function ( $url ) {
+					return parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Test double for wp_parse_url().
+				},
+			)
+		);
+		$this->assertSame( \AI_Site_Connector_Discovery::oauth_authorization_servers(), \ai_site_connector_site_guard_oauth_servers() );
+	}
+
+	public function provide_issuer_cases(): array {
+		return array(
+			'https'          => array( array( 'https://auth.example.invalid' ) ),
+			'http localhost' => array( array( 'http://localhost:8080', 'http://127.0.0.1' ) ),
+			'http remote'    => array( array( 'http://auth.example.invalid' ) ),
+			'query'          => array( array( 'https://auth.example.invalid/?a=1' ) ),
+			'fragment'       => array( array( 'https://auth.example.invalid/#x' ) ),
+			'no host'        => array( array( 'https:///x', '' ) ),
+			'padded, mixed'  => array( array( ' https://a.example.invalid ', 42, 'HTTPS://b.example.invalid' ) ),
+		);
+	}
 }

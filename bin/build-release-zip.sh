@@ -193,4 +193,20 @@ find "$STAGE_DIR" -exec env TZ=UTC touch -h -t "$STAMP" {} +
 	find ai-site-connector -print | LC_ALL=C sort | TZ=UTC zip -q -X -9 -@ "$(basename "$ZIP_PATH")"
 )
 
+# ZIP-BUDGET round 2: recompress every entry with zopfli (advzip -z -4).
+# Lossless: entries stay standard deflate with the same names, order, times
+# and modes; only the compressed streams get about 4% smaller. The output is
+# deterministic, so the reproducible-build check still holds. The release
+# workflow sets ASC_REQUIRE_ADVZIP=1; a local build without advancecomp
+# warns and keeps the plain zip -9 archive.
+if command -v advzip >/dev/null 2>&1; then
+	advzip -q -z -4 "$ZIP_PATH" >&2
+	unzip -tqq "$ZIP_PATH" >&2
+elif [ "${ASC_REQUIRE_ADVZIP:-0}" = "1" ]; then
+	echo "advzip (advancecomp) is required to build the release ZIP: apt-get install advancecomp, or brew install advancecomp." >&2
+	exit 1
+else
+	echo "warning: advzip (advancecomp) not found; the ZIP is not recompressed and is about 4% larger than the release asset." >&2
+fi
+
 echo "$ZIP_PATH"

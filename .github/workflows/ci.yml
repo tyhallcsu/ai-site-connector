@@ -385,6 +385,9 @@ jobs:
     name: Release ZIP smoke test
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      # ZIP-BUDGET round 2: the published ZIPs are zopfli-recompressed.
+      ASC_REQUIRE_ADVZIP: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -392,7 +395,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rsync zip unzip
+          sudo apt-get install -y --no-install-recommends rsync zip unzip advancecomp
 
       - name: Build and inspect release ZIP
         run: |
@@ -457,7 +460,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends default-mysql-client rsync zip unzip
+          sudo apt-get install -y --no-install-recommends default-mysql-client rsync zip unzip advancecomp
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
           chmod +x /tmp/wp
           sudo mv /tmp/wp /usr/local/bin/wp
@@ -540,7 +543,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends default-mysql-client curl jq rsync zip unzip
+          sudo apt-get install -y --no-install-recommends default-mysql-client curl jq rsync zip unzip advancecomp
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar -o /tmp/wp
           chmod +x /tmp/wp
           sudo mv /tmp/wp /usr/local/bin/wp

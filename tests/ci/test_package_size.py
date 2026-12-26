@@ -95,6 +95,23 @@ class PackageSizeTest(unittest.TestCase):
         self.put("assets/padding.bin", os.urandom(600 * 1024))
         self.assert_rejected("the budget is 640 KiB")
 
+    def test_smoke_rejects_long_readme_upgrade_notice(self):
+        readme = (ROOT / "readme.txt").read_text()
+        extra = "".join(f"= 0.0.{n} =\nOlder notice.\n" for n in range(1, 3))
+        self.put("readme.txt", readme.rstrip("\n") + "\n" + extra)
+        self.assert_rejected("Upgrade Notice entries; keep the five newest (ZIP-BUDGET)")
+
+    def test_smoke_rejects_long_readme_changelog(self):
+        readme = (ROOT / "readme.txt").read_text()
+        readme = readme.replace("== Changelog ==\n", "== Changelog ==\n= 9.9.9 =\n* Fake.\n\n", 1)
+        self.put("readme.txt", readme)
+        self.assert_rejected("Changelog entries; keep the five newest (ZIP-BUDGET)")
+
+    def test_build_keeps_readme_sections_short(self):
+        readme = (ROOT / "readme.txt").read_text()
+        notices = readme.split("== Upgrade Notice ==", 1)[1]
+        self.assertLessEqual(notices.count("\n= "), 5)
+
 
 if __name__ == "__main__":
     unittest.main()

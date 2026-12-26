@@ -118,6 +118,9 @@ forbid_path 'ai-site-connector/docs/RUNTIME_TESTING_REQUIRED\.md$'
 # was 576 KiB. Round 11 runtime code took main to 587,979 bytes, so the budget
 # is now 640 KiB (655,360 bytes): about 11% headroom over main plus room for the
 # open round 11 PRs. A 4x blow-up still fails here.
+# ZIP-BUDGET round 2 (v0.53.0 was 653,432 bytes, 99.7%): the build
+# recompresses with zopfli (advzip) and readme.txt keeps only the five newest
+# Changelog and Upgrade Notice entries; the budget number is unchanged.
 ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
 if [ "$ZIP_BYTES" -gt 655360 ]; then
 	echo "Release ZIP is $ZIP_BYTES bytes; the budget is 640 KiB (#125, R5-09)." >&2
@@ -128,6 +131,16 @@ if [ "$MARK_BYTES" -gt 20480 ]; then
 	echo "Admin header mark is $MARK_BYTES bytes; the budget is 20 KiB (#125)." >&2
 	exit 1
 fi
+
+# ZIP-BUDGET round 2: readme.txt keeps the five newest Changelog and Upgrade
+# Notice entries (CHANGELOG.md on GitHub has the rest), so it stops growing.
+for section in 'Changelog' 'Upgrade Notice'; do
+	entries="$(awk -v want="== ${section} ==" '/^== .* ==$/ { on = ($0 == want); next } on && /^= .* =$/ { n++ } END { print n + 0 }' <<< "$(unzip -p "$ZIP_PATH" ai-site-connector/readme.txt)")"
+	if [ "$entries" -gt 5 ]; then
+		echo "Release ZIP readme.txt has $entries ${section} entries; keep the five newest (ZIP-BUDGET)." >&2
+		exit 1
+	fi
+done
 
 # QA-35: assert on what ships. Every version field is read from the ZIP,
 # then compared with the version this tree (or the caller) asked for.

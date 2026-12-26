@@ -233,10 +233,12 @@ class AI_Site_Connector_Link_Scanner {
 	/**
 	 * Pull <a href> links (and link text) out of HTML.
 	 *
-	 * Linear-time: opening tags are matched with `<a\b[^>]*>` (no
-	 * backtracking across content); link text runs to the next `</a` or the
-	 * next `<a`, so an unclosed anchor cannot swallow the following link.
-	 * Behaves the same on every supported WordPress version.
+	 * Opening tags come from anchor_tags(), a forward-only tokenizer that
+	 * skips HTML comments and ends a tag at the first `>` outside a quoted
+	 * attribute value, so it stays linear on hostile markup. Link text runs
+	 * to the next `</a` or the next anchor, so an unclosed anchor cannot
+	 * swallow the following link. Needs no DOM/libxml and behaves the same
+	 * on every supported WordPress version.
 	 *
 	 * @return array<int,array{href:string,text:string}>|null Null when PCRE fails.
 	 */
@@ -245,18 +247,18 @@ class AI_Site_Connector_Link_Scanner {
 		if ( '' === $html || false === stripos( $html, '<a' ) ) {
 			return array();
 		}
-		if ( false === preg_match_all( '/<a\b[^>]*>/i', $html, $m, PREG_OFFSET_CAPTURE ) ) {
-			return null;
-		}
-		$tags = $m[0];
+		$tags = self::anchor_tags( $html );
 		$out  = array();
 		$len  = strlen( $html );
 		foreach ( $tags as $i => $tag ) {
 			list( $tag_html, $start ) = $tag;
-			if ( ! preg_match( '/(?<![\w-])href\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', $tag_html, $h ) ) {
+			$href                     = self::href_attribute( $tag_html );
+			if ( false === $href ) {
+				return null;
+			}
+			if ( null === $href ) {
 				continue;
 			}
-			$href = isset( $h[3] ) && '' !== $h[3] ? $h[3] : ( isset( $h[2] ) && '' !== $h[2] ? $h[2] : $h[1] );
 
 			$text_start = $start + strlen( $tag_html );
 			$close      = stripos( $html, '</a', $text_start );
@@ -271,6 +273,138 @@ class AI_Site_Connector_Link_Scanner {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * Opening `<a>` tags outside HTML comments, as [tag_html, offset] pairs.
+	 *
+	 * Every tag (not only anchors) is stepped over as a unit, so anchor
+	 * markup inside another tag's quoted attribute is not an anchor. All
+	 * searches move forward and a quote character known to be absent from
+	 * the rest of the document is never searched for again, so the work is
+	 * linear in the length of the markup.
+	 *
+	 * @return array<int,array{0:string,1:int}>
+	 */
+	private static function anchor_tags( $html ) {
+		$tags  = array();
+		$len   = strlen( $html );
+		$pos   = 0;
+		$alpha = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+		// Offset from which each quote character no longer occurs.
+		$no_quote = array(
+			'"'  => $len + 1,
+			"'"  => $len + 1,
+		);
+		while ( $pos < $len ) {
+			$lt = strpos( $html, '<', $pos );
+			if ( false === $lt ) {
+				break;
+			}
+			if ( '<!--' === substr( $html, $lt, 4 ) ) {
+				$body = $lt + 4;
+				if ( '>' === substr( $html, $body, 1 ) ) {
+					$pos = $body + 1; // "<!-->" is an empty comment.
+					continue;
+				}
+				if ( '->' === substr( $html, $body, 2 ) ) {
+					$pos = $body + 2; // "<!--->" is an empty comment.
+					continue;
+				}
+				$end = strpos( $html, '-->', $body );
+				if ( false === $end ) {
+					break; // An unterminated comment runs to the end.
+				}
+				$pos = $end + 3;
+				continue;
+			}
+			$name = $lt + 1;
+			if ( '/' === substr( $html, $name, 1 ) ) {
+				++$name;
+			}
+			if ( $name >= $len || 1 !== strspn( $html, $alpha, $name, 1 ) ) {
+				$pos = $lt + 1; // A literal "<", not a tag.
+				continue;
+			}
+			$end = self::tag_end( $html, $name + 1, $len, $no_quote );
+			if ( false === $end ) {
+				break; // No closing ">" remains, so no later tag can close.
+			}
+			if ( $name === $lt + 1 && 'a' === strtolower( $html[ $name ] )
+				&& 0 === strspn( $html, $alpha . '0123456789_', $name + 1, 1 ) ) {
+				$tags[] = array( substr( $html, $lt, $end - $lt + 1 ), $lt );
+			}
+			$pos = $end + 1;
+		}
+		return $tags;
+	}
+
+	/**
+	 * Offset of the `>` that ends the tag whose attributes start at $from.
+	 *
+	 * A `>` inside a quoted attribute value (one opened right after `=`)
+	 * does not end the tag. An attribute quote that never closes falls back
+	 * to the next `>`, as the previous `[^>]*>` matcher did.
+	 *
+	 * @param string           $html     Markup.
+	 * @param int              $from     Offset to start at.
+	 * @param int              $len      strlen( $html ).
+	 * @param array<string,int> $no_quote Offsets past which each quote is absent (updated).
+	 * @return int|false False when no `>` closes the tag.
+	 */
+	private static function tag_end( $html, $from, $len, &$no_quote ) {
+		$i = $from;
+		while ( $i < $len ) {
+			$i += strcspn( $html, '>=', $i );
+			if ( $i >= $len ) {
+				return false;
+			}
+			if ( '>' === $html[ $i ] ) {
+				return $i;
+			}
+			++$i;
+			$i += strspn( $html, " \t\n\r\f", $i );
+			if ( $i >= $len ) {
+				return false;
+			}
+			$quote = $html[ $i ];
+			if ( '"' !== $quote && "'" !== $quote ) {
+				continue;
+			}
+			$close = $i + 1 < $no_quote[ $quote ] ? strpos( $html, $quote, $i + 1 ) : false;
+			if ( false === $close ) {
+				$no_quote[ $quote ] = min( $no_quote[ $quote ], $i + 1 );
+				return strpos( $html, '>', $i + 1 );
+			}
+			$i = $close + 1;
+		}
+		return false;
+	}
+
+	/**
+	 * Value of the first `href=` attribute of an opening tag.
+	 *
+	 * @param string $tag_html Whole tag, from `<a` to `>`.
+	 * @return string|null|false Null when there is none; false when PCRE fails.
+	 */
+	private static function href_attribute( $tag_html ) {
+		$attrs = (string) substr( $tag_html, 2, -1 );
+		if ( false === stripos( $attrs, 'href' ) ) {
+			return null;
+		}
+		if ( false === preg_match_all( '/([^\s"\'>\/=]++)(?:\s*+=\s*+(?:"([^"]*+)"|\'([^\']*+)\'|([^\s>]++)))?/', $attrs, $m, PREG_SET_ORDER ) ) {
+			return false;
+		}
+		foreach ( $m as $attr ) {
+			if ( 'href' !== strtolower( $attr[1] ) || ! isset( $attr[2] ) ) {
+				continue;
+			}
+			if ( isset( $attr[4] ) && '' !== $attr[4] ) {
+				return $attr[4];
+			}
+			return isset( $attr[3] ) && '' !== $attr[3] ? $attr[3] : $attr[2];
+		}
+		return null;
 	}
 
 	/**

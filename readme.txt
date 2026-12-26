@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.48.0
+Stable tag: 0.49.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.49.0 =
+* Fixed: wp_list_users and WP-CLI list-users break display name ties by user ID, so offset pages never repeat or skip users who share a name.
+* Fixed: the Setup Wizard Email and Display name fields stop at 100 and 250 characters; a too-long value is refused on its own field. The Permissions tab shows translated category names; notice headings no longer skip levels. Full list in CHANGELOG.md.
+
 = 0.48.0 =
 * Fixed: the Setup Wizard Username field is capped at 60 characters like core's. A too-long username refusal marks the field invalid for screen readers and explains the limit in its help text. Full list in CHANGELOG.md.
 
@@ -136,14 +140,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: WP-CLI update-media needs upload_files, as REST /media/metadata does. Overview and Connection Test show translated role names.
 * Fixed: an audit digest save with only invalid recipients keeps the existing list instead of switching to the admin email. Full list in CHANGELOG.md.
 
-= 0.44.0 =
-* Security: AI clients without list_users can no longer render another user's avatar or author block through core's block renderer, and every avatar shown to an AI client, except its own, uses Gravatar's default image with no email hash.
-* Changed: WP-CLI read and diagnostic commands apply the same tool permissions, kill switch and filter as REST and MCP; routes, page-builder, redirects, audit-log and mcp-self-test need an administrator. broken-links, media-audit, media-duplicates and content-inventory accept the REST arguments.
-* Fixed: resolve-url --format=json prints under --quiet; Generate secret clears the stale invalid flag on the webhook secret. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.49.0 =
+The Setup Wizard Email and Display name fields stop at 100 and 250 characters, and a too-long value is refused on its field. The Permissions tab shows translated category names. wp_list_users pages stay stable when users share a name. See CHANGELOG.md.
 = 0.48.0 =
 The Setup Wizard Username field now has a 60-character limit, as in core, and a too-long username refusal is shown on the field with the limit in its help text. No routes, tools, settings or permissions change. See CHANGELOG.md.
 = 0.47.0 =

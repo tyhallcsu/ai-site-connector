@@ -6,6 +6,79 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-25
+
+Minor: the round 39 release after v0.50.0 (#521, #522, #523, #524).
+On network sites where the connector is not running, the must-use site
+guard now also takes `unfiltered_html` and `unfiltered_upload` from AI
+credentials, so kses filters what they save there too. AI edits of
+classic posts with a large inline script, many comments or an
+unterminated tag no longer spend seconds to minutes deciding which
+stored markup to keep. The Application Passwords blocker notice names
+the plugin that blocks, and a plain-HTTP site where WordPress refuses
+Application Passwords is told the real fix. User creation measures
+the email and display name as core stores them. No routes, tools or
+settings change. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed (#521, #522, #523, #524).
+- Must-use site guard (version 5, resyncs on its own): on sites where
+  the connector is not running (for example another site of a
+  network), an AI credential no longer holds `unfiltered_html` or
+  `unfiltered_upload`, super admins included. Core's kses filters run
+  on what it saves through REST and XML-RPC: `<script>` and `on*`
+  handlers it writes are stripped. Post and attachment fields it
+  submits unchanged keep their stored markup. Human Application
+  Passwords and cookie sessions are unchanged. The existing filter
+  `ai_site_connector_allow_ai_unfiltered_html` opts back in (#524).
+- Creating an AI user (Setup Wizard or `wp ai-connector create-user`)
+  refuses an email or display name that core's save filters would
+  lengthen past its column, such as a 250-character display name
+  containing `&`, with the existing `user_email_too_long` /
+  `display_name_too_long` codes instead of a database error (#521).
+- The Application Passwords blocker notice (Overview and Credentials)
+  names AIOS or Solid Security on its button and documentation link
+  when they are the blocker (it said Wordfence for all of them) (#523).
+- On a plain-HTTP site where WordPress turns Application Passwords off,
+  Credentials and Get Started step 1 name HTTPS, or for local
+  development `WP_ENVIRONMENT_TYPE` `'local'` plus
+  `AI_SITE_CONNECTOR_ALLOW_HTTP`, instead of the constant alone or the
+  generic "check security plugins or filters" text. Step 1 now links
+  to Credentials in that case even when `AI_SITE_CONNECTOR_ALLOW_HTTP`
+  is defined (was Overview). The "Plain HTTP is allowed here" warning
+  is no longer shown while core still refuses (#523).
+- Translations: the blocker labels and the plain HTTP cause and fix
+  strings are new or reworded; update translations from the
+  regenerated `.pot` (#523).
+
+### Added
+
+- R39UX-01: blocker arrays from `AI_Site_Connector_Plugin::app_passwords_blocker()` carry `settings_label` and `doc_label`; `AI_Site_Connector_Admin_Page::render_app_passwords_blocker_notice()` prints them, with neutral wording when a blocker has none (#523).
+- R39UX-02: `AI_Site_Connector_Plugin::app_passwords_off_over_plain_http()` (uses `wp_is_application_passwords_supported()`, with a fallback before WordPress 5.9) and the shared wording helpers `AI_Site_Connector_Onboarding::plain_http_app_passwords_cause()` and `plain_http_app_passwords_fix()` (#523).
+- R39SEC-01: site guard function `ai_site_connector_site_guard_is_ai_credential()`, split out of the restricted check; the guard's authenticated-password record also stores whether it is an AI credential (#524).
+
+### Changed
+
+- R39SEC-01: `mu-plugin/site-guard.php` `Version` header is 5 (was 4) (#524).
+- R39UX-02: `render_https_notice()` takes a third `$core_http_off` argument; the HTTPS error names `WP_ENVIRONMENT_TYPE` with the constant (#523).
+- R39QA-01: `AI_Site_Connector_Permissions::unfiltered_atoms()` joins the stored content once and finds each run's end with one forward scan (`html_text_end()`); `kses_fragment()` runs once per distinct stored token; comment ends use one leftmost match. Results are unchanged (#522).
+- R39QA-02: `AI_Site_Connector_User_Manager::length_error()` measures the value through the same core filter and unslash as `wp_insert_user()` (private `stored_value()`); error codes and messages are unchanged (#521).
+- Internal: the multisite site guard job saves scripts as a super admin's AI and human Application Passwords through REST and XML-RPC, and its `php -S` router maps `/<site>/xmlrpc.php` to the root `xmlrpc.php` (#524).
+- Internal: unit tests `tests/phpunit/test-security-r38sec-keep-markup.php`, `tests/phpunit/test-admin-r39ux.php`, new cases in `tests/phpunit/test-site-guard-limits.php`, `tests/phpunit/test-class-user-manager.php`, `tests/phpunit/test-class-onboarding.php` and `tests/phpunit/test-admin-https-copy-r15ux.php`; integration tests `tests/integration/test-user-manager-lengths.php` and new cases in `tests/integration/test-wordfence-blocker.php` (#521, #522, #523, #524).
+
+### Fixed
+
+- R39QA-01: an AI edit of a classic post with a large inline script, many comments or an unterminated tag rescanned the content quadratically while finding which stored markup to keep, taking seconds to minutes and timing out (#522).
+- R39QA-02: a Setup Wizard or CLI email or display name at the length limit that contained `&` passed the check, grew to `&amp;` in core's save filters and failed with `db_insert_error` (#521).
+- R39UX-01: the Application Passwords blocker notice said "Wordfence" on its button and link when the blocker was AIOS or Solid Security (#523).
+- R39UX-02: on a plain-HTTP non-local site, Credentials and Get Started step 1 suggested `AI_SITE_CONNECTOR_ALLOW_HTTP` alone, or security plugins and filters, although core ignores the constant there (#523).
+
+### Security
+
+- R39SEC-01: R38SEC-01 applied only where the connector loads. On a network site without the connector, an AI credential on a super admin kept `unfiltered_html` / `unfiltered_upload`, so kses did not run on what it saved through REST or XML-RPC. The site guard now answers `do_not_allow` for those capabilities (`map_meta_cap`, last priority), turns kses on at `rest_pre_dispatch`, and keeps unchanged fields' stored markup through `wp_insert_post_data` and `wp_insert_attachment_data`. It does nothing where the connector is loaded (#524).
+
 ## [0.50.0] - 2026-12-25
 
 Minor: the round 38 release after v0.49.0 (#515, #516, #517, #518).

@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.50.0
+Stable tag: 0.51.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.51.0 =
+* Security: on network sites without the connector, the must-use site guard removes unfiltered_html and unfiltered_upload from AI credentials, super admins included, so kses filters what they save; fields they leave unchanged keep their markup.
+* Fixed: AI edits of classic posts with a large inline script no longer time out. The Application Passwords notice names the blocking plugin and the real plain HTTP fix. Full list in CHANGELOG.md.
+
 = 0.50.0 =
 * Security: AI clients lose unfiltered_html and unfiltered_upload, even on an Administrator, so kses filters scripts and event handlers they save; markup they leave unchanged is kept. The must-use site guard refuses AI plugin management where the connector is not running.
 * Fixed: WP-CLI create-user refuses a too-long email or display name. Get Started names the plain HTTP fix. Full list in CHANGELOG.md.
@@ -134,14 +138,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Security: AI clients can no longer install plugins or activate, deactivate or delete any plugin through core /wp/v2/plugins; the request gets 403 and an audit row. The ai_site_connector_allow_ai_plugin_management filter opts other plugins back in; the connector stays protected.
 * Changed: MCP tools/list marks wp_upload_media and wp_purge_cache as open-world (openWorldHint true), since they reach other hosts. Full list in CHANGELOG.md.
 
-= 0.46.0 =
-* Security: AI clients can no longer deactivate, update or delete AI Site Connector through core /wp/v2/plugins; the request gets 403 and an audit row.
-* Changed: the 0.45.0 name and slug hiding applies to AI clients only, so WP-CLI list-users and list-revisions show names, slugs and author URLs again. User and revision listings make one author lookup per user.
-* Fixed: the Setup Wizard role list and role messages show translated role names; the Site Health rollback snapshot summary uses plural forms. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.51.0 =
+On network sites without the connector, the site guard also takes unfiltered_html from AI credentials. AI edits of classic posts with large scripts no longer time out. The App Passwords notice names the real blocker and the real plain HTTP fix. See CHANGELOG.md.
 = 0.50.0 =
 AI clients lose unfiltered_html, even on an Administrator, so kses strips scripts and event handlers they save; unchanged markup is kept. Filter ai_site_connector_allow_ai_unfiltered_html restores it. WP-CLI create-user refuses too-long emails. See CHANGELOG.md.
 = 0.49.0 =

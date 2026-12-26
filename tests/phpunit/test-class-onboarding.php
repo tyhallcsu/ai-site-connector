@@ -253,4 +253,23 @@ class OnboardingTest extends TestCase {
 		\AI_Site_Connector_Onboarding::maybe_show_welcome();
 		$this->assertSame( '', ob_get_clean() );
 	}
+	/**
+	 * #562: the step 5 hint keeps the credentials in the AI tool's private
+	 * configuration, suggests a signed-in check (GET /me/capabilities or
+	 * the wp_whoami MCP tool) and no longer offers the public /health
+	 * route, which answers anonymous callers and never completes the step.
+	 */
+	public function test_step_five_hint_guides_a_signed_in_check(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-onboarding.php' );
+		$pos = strpos( $src, "'5. Connect your AI tool'" );
+		$this->assertNotFalse( $pos );
+		$step = substr( $src, $pos, strpos( $src, "'cta'", $pos ) - $pos );
+		$this->assertStringContainsString( 'private', $step );
+		$this->assertStringContainsString( 'not into the chat', $step );
+		$this->assertStringContainsString( 'GET /me/capabilities', $step );
+		$this->assertStringContainsString( 'wp_whoami', $step );
+		$this->assertStringContainsString( 'login', $step );
+		$this->assertStringNotContainsString( '/health', $step );
+		$this->assertStringContainsString( 'signed-in', $step );
+	}
 }

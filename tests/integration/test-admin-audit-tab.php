@@ -173,3 +173,46 @@ asc_it(
 		asc_assert_same( 1, substr_count( $html, '<span class="description" id="retention_days_locked">' ), 'reason span carries the id' );
 	}
 );
+
+asc_it(
+	'audit tab: Action filter is a select of recorded action names (R45UX-01)',
+	function () {
+		$action = 'asc_it_r45ux01_' . strtolower( wp_generate_password( 6, false ) );
+		AI_Site_Connector_Audit_Log::record( $action, array( 'message' => 'R45UX-01 fixture' ) );
+		$html = asc_it_render_admin_tab( 'audit' );
+		asc_assert( false === strpos( $html, '<input type="text" name="filter_action"' ), 'Action filter is still a free-text box' );
+		asc_assert( false !== strpos( $html, '<select name="filter_action">' ), 'Action filter select missing' );
+		asc_assert( false !== strpos( $html, '<option value="' . $action . '" >' . $action . '</option>' ), 'recorded action is not offered as a choice' );
+
+		// An applied action that was never logged stays selected (kill-switch link).
+		$missing = 'asc_it_r45ux01_never_logged';
+		$html    = asc_it_render_audit_for_action( $missing );
+		asc_assert( 1 === preg_match( '#<option value="' . $missing . '"\s+selected=\'selected\'>#', $html ), 'applied action missing from the log is not kept selected' );
+	}
+);
+
+asc_it(
+	'audit tab: Since later than Until is flagged on both date fields (R45UX-02)',
+	function () {
+		$_GET['filter_since'] = '2026-12-20';
+		$_GET['filter_until'] = '2026-12-10';
+		try {
+			$html = asc_it_render_admin_tab( 'audit' );
+		} finally {
+			unset( $_GET['filter_since'], $_GET['filter_until'] );
+		}
+		asc_assert( false !== strpos( $html, 'name="filter_since" value="2026-12-20" aria-invalid="true" aria-describedby="asc-audit-range-error"' ), 'Since field not flagged' );
+		asc_assert( false !== strpos( $html, 'name="filter_until" value="2026-12-10" aria-invalid="true" aria-describedby="asc-audit-range-error"' ), 'Until field not flagged' );
+		asc_assert( false !== strpos( $html, 'id="asc-audit-range-error"' ), 'reversed-range notice missing' );
+		asc_assert( false !== strpos( $html, 'No events match: Since is later than Until.' ), 'empty table does not name the reversed range' );
+
+		$_GET['filter_since'] = '2026-12-10';
+		$_GET['filter_until'] = '2026-12-10';
+		try {
+			$html = asc_it_render_admin_tab( 'audit' );
+		} finally {
+			unset( $_GET['filter_since'], $_GET['filter_until'] );
+		}
+		asc_assert( false === strpos( $html, 'asc-audit-range-error' ), 'a one-day range is flagged as reversed' );
+	}
+);

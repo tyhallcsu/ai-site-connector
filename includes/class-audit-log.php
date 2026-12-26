@@ -762,13 +762,18 @@ class AI_Site_Connector_Audit_Log {
 	/**
 	 * Distinct tool slugs ever recorded — drives the audit-tab filter dropdown.
 	 *
+	 * The cap sits far above the MCP tool catalog plus the REST tool and
+	 * permission slugs, so no recorded tool is cut off (R43UX-01: the old
+	 * cap of 50 hid tools late in the alphabet); it only bounds a table
+	 * filled with junk slugs.
+	 *
 	 * @return string[]
 	 */
 	public static function distinct_tools() {
 		global $wpdb;
 		$table = self::table_name();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- UI dropdown, no caching.
-		$rows = $wpdb->get_col( "SELECT DISTINCT tool FROM {$table} WHERE tool <> '' ORDER BY tool ASC LIMIT 50" );
+		$rows = $wpdb->get_col( "SELECT DISTINCT tool FROM {$table} WHERE tool <> '' ORDER BY tool ASC LIMIT 1000" );
 		return is_array( $rows ) ? array_values( array_filter( array_map( 'strval', $rows ) ) ) : array();
 	}
 

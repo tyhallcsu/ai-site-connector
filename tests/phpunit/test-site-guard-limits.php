@@ -629,4 +629,50 @@ class SiteGuardLimitsTest extends TestCase {
 			self::set_current_user( 0 );
 		}
 	}
+
+	/**
+	 * R39SEC-01 review: with kses on, wp_update_post() re-saves every field
+	 * of the stored post, so an AI credential's title-only update would
+	 * strip a human admin's iframe from content it never sent. A field
+	 * submitted unchanged keeps its stored value; a changed field keeps
+	 * core's filtered value; human passwords and new posts are left alone.
+	 */
+	public function test_unchanged_fields_keep_stored_markup_for_ai_credentials(): void {
+		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/mu-plugin/site-guard.php' );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'wp_insert_post_data',\\s*'ai_site_connector_site_guard_keep_unchanged_fields',\\s*PHP_INT_MAX,\\s*4\\s*\\)/", $source ) );
+
+		$stored_content = '<p>Hi</p><iframe src="https://example.invalid/embed"></iframe>';
+		WP_Mock::userFunction(
+			'get_post',
+			array(
+				'return' => new \WP_Post(
+					array(
+						'ID'           => 42,
+						'post_title'   => 'Old title',
+						'post_content' => $stored_content,
+					)
+				),
+			)
+		);
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		$data        = array( 'post_title' => 'New title', 'post_content' => '<p>Hi</p>' );
+		$unsanitized = array( 'ID' => 42, 'post_title' => 'New title', 'post_content' => $stored_content );
+		$kept        = array( 'post_title' => 'New title', 'post_content' => $stored_content );
+		try {
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+			self::set_current_user( self::USER );
+			$this->assertSame( $kept, \ai_site_connector_site_guard_keep_unchanged_fields( $data, array(), $unsanitized, true ) );
+			$this->assertSame( $kept, \ai_site_connector_site_guard_keep_unchanged_fields( $data, array(), $unsanitized ), 'WordPress 5.6-5.9 passes three arguments' );
+			$this->assertSame( $data, \ai_site_connector_site_guard_keep_unchanged_fields( $data, array(), $unsanitized, false ), 'new post' );
+			$changed = array_merge( $unsanitized, array( 'post_content' => $stored_content . '<script>x</script>' ) );
+			$this->assertSame( $data, \ai_site_connector_site_guard_keep_unchanged_fields( $data, array(), $changed, true ), 'changed content stays filtered' );
+
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'TEST_FAKE_APP' ) ) );
+			$this->assertSame( $data, \ai_site_connector_site_guard_keep_unchanged_fields( $data, array(), $unsanitized, true ), 'human password' );
+		} finally {
+			self::set_current_user( 0 );
+		}
+	}
 }

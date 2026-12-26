@@ -33,8 +33,10 @@
  * R38SEC-01), so core's kses filters run on the posts, widgets and
  * templates it saves through REST or XML-RPC: a script it stored on one
  * site would otherwise run with a super admin's cookies when they view or
- * edit it. Where the connector runs, its own checks answer instead and
- * this guard does nothing.
+ * edit it. A field such a client leaves unchanged on update keeps its
+ * stored value, so kses does not strip a human admin's markup from it.
+ * Where the connector runs, its own checks answer instead and this guard
+ * does nothing.
  *
  * It also resolves the REST user before core reports Application Password
  * errors, so clients see its own codes (rest_forbidden_scope and the rest)
@@ -631,4 +633,55 @@ if ( ! function_exists( 'ai_site_connector_site_guard_refresh_kses' ) ) {
 	}
 
 	add_filter( 'rest_pre_dispatch', 'ai_site_connector_site_guard_refresh_kses', 0, 1 );
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_keep_unchanged_fields' ) ) {
+	/**
+	 * wp_insert_post_data callback (R39SEC-01): when an AI credential updates
+	 * a post where the connector does not run, wp_update_post() merges the
+	 * stored post into the update and re-saves every field through kses, so
+	 * a title-only (or status, or excerpt) change through REST or XML-RPC
+	 * would strip a human admin's iframes and scripts from content the
+	 * client never sent. A field whose submitted value equals the stored one
+	 * keeps the stored value as it is; any field the client changed is still
+	 * filtered. The whole-field rule of
+	 * AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai() (R38SEC-01
+	 * review); its per-block rule serves the connector's partial content
+	 * tools, which do not exist here.
+	 *
+	 * @param mixed $data                Slashed, sanitized post data.
+	 * @param mixed $postarr             Slashed, sanitized post array.
+	 * @param mixed $unsanitized_postarr Slashed post array before sanitizing.
+	 * @param bool  $update              Whether this updates an existing post
+	 *                                   (passed by core since 6.0 only).
+	 * @return mixed The post data.
+	 */
+	function ai_site_connector_site_guard_keep_unchanged_fields( $data, $postarr = array(), $unsanitized_postarr = array(), $update = false ) {
+		unset( $postarr );
+		// Core passes $update only since WordPress 6.0; on 5.6-5.9 an update
+		// is told by the post ID instead.
+		$is_update = func_num_args() >= 4 ? (bool) $update : ( is_array( $unsanitized_postarr ) && ! empty( $unsanitized_postarr['ID'] ) );
+		if ( ! $is_update || ! is_array( $data ) || ! is_array( $unsanitized_postarr ) || empty( $unsanitized_postarr['ID'] ) ) {
+			return $data;
+		}
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) || ! ai_site_connector_site_guard_is_ai_user( (int) get_current_user_id() ) ) {
+			return $data;
+		}
+		$stored = get_post( (int) $unsanitized_postarr['ID'] );
+		if ( ! $stored instanceof WP_Post ) {
+			return $data;
+		}
+		foreach ( array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered' ) as $field ) {
+			if ( ! array_key_exists( $field, $data ) || ! isset( $unsanitized_postarr[ $field ] ) || ! is_string( $unsanitized_postarr[ $field ] ) ) {
+				continue;
+			}
+			$old = (string) $stored->$field;
+			if ( wp_unslash( $unsanitized_postarr[ $field ] ) === $old ) {
+				$data[ $field ] = wp_slash( $old );
+			}
+		}
+		return $data;
+	}
+
+	add_filter( 'wp_insert_post_data', 'ai_site_connector_site_guard_keep_unchanged_fields', PHP_INT_MAX, 4 );
 }

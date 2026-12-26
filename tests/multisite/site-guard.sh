@@ -215,10 +215,33 @@ expect_script_xmlrpc() {
 	echo "ok   $label: post $post_id, script $got"
 }
 
+# R39SEC-01 review: an AI title-only update keeps the human's script, which
+# kses would otherwise strip when core re-saves the stored content.
+expect_title_only_update_keeps_script() {
+	local label="$1" data status raw post_id
+	data="$(jq -cn --arg content "$SCRIPT_CONTENT" '{title: "ASC site guard kses", content: $content, status: "draft"}')"
+	status="$(request --user "$SUPER_LOGIN:$(super_pw human)" -X POST -H 'Content-Type: application/json' --data "$data" "http://localhost${SUB_PATH}?rest_route=/wp/v2/posts")"
+	post_id="$(jq -r '.id // empty' <"$BODY" 2>/dev/null || true)"
+	[ "$status" = "201" ] && [ -n "$post_id" ] || { echo "FAIL site guard: $label: human post not created (HTTP $status)" >&2; cat "$BODY" >&2; exit 1; }
+	status="$(request --user "$SUPER_LOGIN:$(super_pw ai)" -X POST -H 'Content-Type: application/json' --data '{"title":"ASC site guard renamed"}' "http://localhost${SUB_PATH}?rest_route=/wp/v2/posts/${post_id}")"
+	raw="$(jq -r '.content.raw // empty' <"$BODY" 2>/dev/null || true)"
+	case "$status:$raw" in
+		200:*'<script'*) echo "ok   $label: HTTP $status, script kept" ;;
+		*)
+			echo "FAIL site guard: $label: expected HTTP 200 with the human's script kept, got $status" >&2
+			cat "$BODY" >&2
+			echo "--- php -S log ---" >&2
+			cat "$SERVER_LOG" >&2
+			exit 1
+			;;
+	esac
+}
+
 expect_script_rest 'AI password on a super admin saves a script through REST' ai stripped
 expect_script_rest 'human password on the same super admin' human kept
 expect_script_xmlrpc 'AI password on a super admin saves a script through XML-RPC' ai stripped
 expect_script_xmlrpc 'human password on the same super admin through XML-RPC' human kept
+expect_title_only_update_keeps_script 'AI title-only update of a human post with a script'
 
 if grep -E 'PHP (Deprecated|Warning|Notice|Fatal error|Parse error):' "$SERVER_LOG" | grep -F '/wp-content/mu-plugins/ai-site-connector-site-guard.php'; then
 	echo "FAIL site guard: PHP errors from the installed guard (above)" >&2

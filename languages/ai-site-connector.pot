@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T03:55:41+00:00\n"
+"POT-Creation-Date: 2026-12-26T06:59:26+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1071,6 +1071,19 @@ msgstr ""
 msgid "DISABLED with WP-CLI — plugin routes and MCP return 503 and every tool is denied"
 msgstr ""
 
+#. translators: %s: why a security plugin blocks Application Passwords, e.g. "Wordfence is blocking Application Passwords: ...".
+#, php-format
+msgid "No — %s See Overview for the fix."
+msgstr ""
+
+#. translators: %s: why WordPress turns Application Passwords off on a plain-HTTP site.
+#, php-format
+msgid "No — %s See Credentials for the fix."
+msgstr ""
+
+msgid "No (security plugin or filter disabled them)"
+msgstr ""
+
 msgid "HTTPS"
 msgstr ""
 
@@ -1090,12 +1103,6 @@ msgid "Application Passwords available"
 msgstr ""
 
 msgid "Yes"
-msgstr ""
-
-msgid "No — blocked by Wordfence (see Overview for the fix)"
-msgstr ""
-
-msgid "No (security plugin or filter disabled them)"
 msgstr ""
 
 msgid "Plugin REST routes registered"

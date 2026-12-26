@@ -230,8 +230,17 @@ class AdminAsc24AdminTest extends TestCase {
 		return trim( $s[1] );
 	}
 
+	/** Mock the two inputs of update_block_cause() (R46UX-01). */
+	private static function mock_block_cause( bool $file_mods, bool $multisite ): void {
+		WP_Mock::userFunction( 'wp_is_file_mod_allowed', array( 'return' => $file_mods ) );
+		WP_Mock::userFunction( 'is_multisite', array( 'return' => $multisite ) );
+		WP_Mock::userFunction( '__', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'esc_html', array( 'return_arg' => 0 ) );
+	}
+
 	/** Render the Updates card with nothing cached and a check queued. */
-	private static function render_updates( bool $can_update ): string {
+	private static function render_updates( bool $can_update, bool $file_mods = true, bool $multisite = false ): string {
+		self::mock_block_cause( $file_mods, $multisite );
 		WP_Mock::userFunction( 'esc_html__', array( 'return_arg' => 0 ) );
 		WP_Mock::userFunction( 'esc_attr', array( 'return_arg' => 0 ) );
 		WP_Mock::userFunction( 'esc_url', array( 'return_arg' => 0 ) );
@@ -342,6 +351,7 @@ class AdminAsc24AdminTest extends TestCase {
 	/* ---------------------------------------------------------------- R26UX-03 */
 
 	public function test_withdrawn_advice_names_only_the_controls_shown(): void {
+		self::mock_block_cause( true, false );
 		$advice = array( \AI_Site_Connector_Admin_Overview::class, 'withdrawn_advice' );
 		$this->assertSame( 'Use Update now below, or roll back to a backup below.', $advice( false, true, true, true ) );
 		$this->assertSame( 'Use Update now below to install the newer release.', $advice( false, true, true, false ) );
@@ -375,5 +385,45 @@ class AdminAsc24AdminTest extends TestCase {
 		$this->assertStringNotContainsString( 'backup below', $row[1] );
 		$this->assertStringContainsString( 'No newer release or backup is available yet.', $row[1] );
 		$this->assertStringNotContainsString( 'asc-rollback', $html );
+	}
+
+	/* ---------------------------------------------------------------- R46UX-01 */
+
+	public function test_block_cause_prefers_disallowed_file_mods_over_multisite(): void {
+		self::mock_block_cause( false, true );
+		$this->assertSame( 'file_mods', \AI_Site_Connector_Admin_Overview::update_block_cause() );
+	}
+
+	public function test_updates_card_names_disallow_file_mods_not_missing_admins(): void {
+		$html = self::render_updates( false, false, false );
+		$this->assertStringContainsString( 'File changes are disabled on this site (DISALLOW_FILE_MODS), so plugins are updated by your deployment process', $html );
+		$this->assertStringNotContainsString( 'only super admins / admins', $html );
+		$this->assertStringNotContainsString( 'ask an administrator', $html );
+	}
+
+	public function test_updates_card_on_a_multisite_sub_site_names_the_network_admin(): void {
+		$html = self::render_updates( false, true, true );
+		$this->assertStringContainsString( 'On a multisite network only a network (super) administrator can update plugins.', $html );
+		$this->assertStringNotContainsString( 'only super admins / admins', $html );
+	}
+
+	public function test_updates_card_on_a_single_site_names_the_capability(): void {
+		$html = self::render_updates( false, true, false );
+		$this->assertStringContainsString( 'Your account does not have the update_plugins capability; ask an administrator who has it to update plugins.', $html );
+	}
+
+	public function test_withdrawn_advice_names_the_cause_when_the_admin_cannot_update(): void {
+		$advice = array( \AI_Site_Connector_Admin_Overview::class, 'withdrawn_advice' );
+		self::mock_block_cause( false, false );
+		$text = $advice( false, false, true, true );
+		$this->assertStringContainsString( 'DISALLOW_FILE_MODS', $text );
+		$this->assertStringContainsString( 'deployment process', $text );
+		$this->assertStringNotContainsString( 'Ask an administrator', $text );
+	}
+
+	public function test_withdrawn_advice_on_a_multisite_sub_site_asks_the_network_admin(): void {
+		$advice = array( \AI_Site_Connector_Admin_Overview::class, 'withdrawn_advice' );
+		self::mock_block_cause( true, true );
+		$this->assertSame( 'Ask a network (super) administrator to update this plugin or roll it back.', $advice( false, false, false, false ) );
 	}
 }

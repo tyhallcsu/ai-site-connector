@@ -138,6 +138,40 @@ class AI_Site_Connector_Admin_Overview {
 	}
 
 	/**
+	 * Why the current admin lacks update_plugins (R46UX-01): file changes are
+	 * disabled site-wide (DISALLOW_FILE_MODS turns update_plugins into
+	 * do_not_allow for every user), the site is part of a multisite network
+	 * (only super admins update plugins), or the account's role lacks it.
+	 *
+	 * @return string 'file_mods', 'network' or 'capability'.
+	 */
+	public static function update_block_cause() {
+		if ( function_exists( 'wp_is_file_mod_allowed' ) && ! wp_is_file_mod_allowed( 'capability_update_core' ) ) {
+			return 'file_mods';
+		}
+		if ( is_multisite() ) {
+			return 'network';
+		}
+		return 'capability';
+	}
+
+	/**
+	 * The Updates card line shown when the admin cannot update plugins,
+	 * naming the cause rather than implying they are not an admin (R46UX-01).
+	 *
+	 * @return string
+	 */
+	public static function no_update_message() {
+		switch ( self::update_block_cause() ) {
+			case 'file_mods':
+				return __( 'File changes are disabled on this site (DISALLOW_FILE_MODS), so plugins are updated by your deployment process, not from WordPress.', 'ai-site-connector' );
+			case 'network':
+				return __( 'On a multisite network only a network (super) administrator can update plugins.', 'ai-site-connector' );
+		}
+		return __( 'Your account does not have the update_plugins capability; ask an administrator who has it to update plugins.', 'ai-site-connector' );
+	}
+
+	/**
 	 * What to do about a withdrawn installed release, naming only the
 	 * controls the Updates card actually shows (R26UX-03).
 	 *
@@ -152,6 +186,12 @@ class AI_Site_Connector_Admin_Overview {
 			return __( 'Self-update is disabled by AI_SITE_CONNECTOR_UPDATE_DISABLE, so install a newer release or a known-good one by hand; docs/RECOVERY.md explains how.', 'ai-site-connector' );
 		}
 		if ( ! $can_update ) {
+			switch ( self::update_block_cause() ) {
+				case 'file_mods':
+					return __( 'File changes are disabled on this site (DISALLOW_FILE_MODS), so update this plugin or roll it back through your deployment process.', 'ai-site-connector' );
+				case 'network':
+					return __( 'Ask a network (super) administrator to update this plugin or roll it back.', 'ai-site-connector' );
+			}
 			return __( 'Ask an administrator with the update_plugins capability to update this plugin or roll it back.', 'ai-site-connector' );
 		}
 		if ( $has_update && $has_backups ) {
@@ -354,7 +394,7 @@ class AI_Site_Connector_Admin_Overview {
 					);
 				?></p>
 			<?php else : ?>
-				<p class="description"><?php esc_html_e( 'You do not have the update_plugins capability — only super admins / admins can update plugins.', 'ai-site-connector' ); ?></p>
+				<p class="description"><?php echo esc_html( self::no_update_message() ); ?></p>
 			<?php endif; ?>
 		</div>
 		<?php

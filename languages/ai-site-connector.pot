@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T17:09:55+00:00\n"
+"POT-Creation-Date: 2026-12-26T23:20:42+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1484,7 +1484,22 @@ msgstr ""
 msgid "Revoke the password on the %s tab when access is no longer needed."
 msgstr ""
 
+msgid "File changes are disabled on this site (DISALLOW_FILE_MODS), so plugins are updated by your deployment process, not from WordPress."
+msgstr ""
+
+msgid "On a multisite network only a network (super) administrator can update plugins."
+msgstr ""
+
+msgid "Your account does not have the update_plugins capability; ask an administrator who has it to update plugins."
+msgstr ""
+
 msgid "Self-update is disabled by AI_SITE_CONNECTOR_UPDATE_DISABLE, so install a newer release or a known-good one by hand; docs/RECOVERY.md explains how."
+msgstr ""
+
+msgid "File changes are disabled on this site (DISALLOW_FILE_MODS), so update this plugin or roll it back through your deployment process."
+msgstr ""
+
+msgid "Ask a network (super) administrator to update this plugin or roll it back."
 msgstr ""
 
 msgid "Ask an administrator with the update_plugins capability to update this plugin or roll it back."
@@ -1601,9 +1616,6 @@ msgstr ""
 #. translators: %s: constant name.
 #, php-format
 msgid "Self-update is disabled by the %s constant in wp-config.php."
-msgstr ""
-
-msgid "You do not have the update_plugins capability — only super admins / admins can update plugins."
 msgstr ""
 
 msgid "Tool whitelist"

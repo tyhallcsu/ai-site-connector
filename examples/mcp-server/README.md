@@ -1,6 +1,6 @@
 # ai-site-connector-mcp (optional local stdio bridge)
 
-> **Most users should skip this folder.** Go to **Tools → AI Site Connector → Credentials** in WP-Admin, generate an Application Password, and paste the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. As of v0.9.1 those tabs emit a config that uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to call this plugin's HTTP MCP endpoint directly — no path to fill in, no `npm install`, no env vars. Paste, restart, done. Requires Node 18+ on the machine running Claude Desktop / Cursor.
+> **Most users should skip this folder.** Go to **Tools → AI Site Connector → Credentials** in WP-Admin, generate an Application Password, and paste the **Claude Desktop (MCP)** or **Cursor / VS Code (MCP)** tab into your tool's MCP config. As of v0.9.1 those tabs emit a config that uses the community [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package to call this plugin's HTTP MCP endpoint directly — no path to fill in, no `npm install`, no env vars. Paste, restart, done. Requires Node.js 22 LTS or later on the machine running Claude Desktop / Cursor: current `mcp-remote` depends on `undici` 7.30+, which needs Node.js 20.18.1 or newer, so it does not run on Node 18 (and Node 18 and 20 are end-of-life). Claude Code needs no Node at all: use the **Claude Code (CLI)** tab, which connects over HTTP directly.
 >
 > This folder is the **advanced fallback** for cases where `mcp-remote` doesn't fit:
 >
@@ -10,12 +10,14 @@
 
 ## What this bridge does
 
-A small Node 18+ stdio MCP server that forwards `tools/list` and every `tools/call` to the plugin's HTTP MCP endpoint (`POST /wp-json/ai-site-connector/v1/mcp`, or the pack's `mcp_endpoint`) via Basic Auth. The tool list comes from the site itself, so every tool the plugin offers (including safe content update and rollback) is available with its real schema. Functionally equivalent to `npx -y mcp-remote <url> --header Authorization:Basic ...`, but the source is in-tree so you can clone, modify, and run it locally. `npm test` runs the bridge contract test against a mock server.
+A small Node.js stdio MCP server that forwards `tools/list` and every `tools/call` to the plugin's HTTP MCP endpoint (`POST /wp-json/ai-site-connector/v1/mcp`, or the pack's `mcp_endpoint`) via Basic Auth. The tool list comes from the site itself, so every tool the plugin offers (including safe content update and rollback) is available with its real schema. Functionally equivalent to `npx -y mcp-remote <url> --header Authorization:Basic ...`, but the source is in-tree so you can clone, modify, and run it locally. `npm test` runs the bridge contract test against a mock server.
 
 ## Requirements
 
-- Node 18+
+- Node.js 22 LTS or later recommended. This bridge has its own dependency range, separate from `mcp-remote`: `package.json` declares `engines.node` `>=18` because that is what `@modelcontextprotocol/sdk` declares, and the contract test passes on Node 18, 20, 22 and 24. Node 18 and 20 are end-of-life, so use a supported LTS.
 - `@modelcontextprotocol/sdk` (installed via `npm install` in this directory)
+
+`python3 bin/check-node-runtime.py --network` compares these requirements with the npm registry (for both `mcp-remote` and this bridge's SDK); CI runs only its offline fixture tests.
 
 ## Install
 

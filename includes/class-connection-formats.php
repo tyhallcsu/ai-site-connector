@@ -85,7 +85,7 @@ class AI_Site_Connector_Connection_Formats {
 			'label'    => __( 'Claude Desktop (MCP)', 'ai-site-connector' ),
 			'language' => 'json',
 			'hint'     => __(
-				'Paste into Claude Desktop\'s MCP config and restart the app — no other setup. The snippet uses npm\'s mcp-remote package to proxy this site\'s HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there\'s no path to fill in and no npm install step. Requires Node 18+ on the machine running Claude Desktop. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json.',
+				'Paste into Claude Desktop\'s MCP config and restart the app — no other setup. The snippet uses npm\'s mcp-remote package to proxy this site\'s HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there\'s no path to fill in and no npm install step. Requires Node.js 22 LTS or later on the machine running Claude Desktop; mcp-remote does not run on Node 18. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json.',
 				'ai-site-connector'
 			) . ' ' . self::windows_mcp_hint(),
 			'code'     => $code,
@@ -101,7 +101,7 @@ class AI_Site_Connector_Connection_Formats {
 			'label'    => __( 'Cursor / VS Code (MCP)', 'ai-site-connector' ),
 			'language' => 'json',
 			'hint'     => __(
-				'Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm\'s mcp-remote package to proxy this site\'s HTTP MCP endpoint — no path placeholder, no npm install. Requires Node 18+.',
+				'Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm\'s mcp-remote package to proxy this site\'s HTTP MCP endpoint — no path placeholder, no npm install. Requires Node.js 22 LTS or later; mcp-remote does not run on Node 18.',
 				'ai-site-connector'
 			) . ' ' . self::windows_mcp_hint(),
 			'code'     => $code,

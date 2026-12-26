@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T17:09:55+00:00\n"
+"POT-Creation-Date: 2026-12-26T22:34:09+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1266,7 +1266,7 @@ msgstr ""
 msgid "Copy the \"Claude Desktop (MCP)\" snippet into claude_desktop_config.json (Settings → Developer → Edit Config)."
 msgstr ""
 
-msgid "Install Node 18 or later, then fully quit and reopen Claude Desktop."
+msgid "Install Node.js 22 LTS or later (mcp-remote does not run on Node 18), then fully quit and reopen Claude Desktop."
 msgstr ""
 
 msgid "Claude Code"
@@ -2671,13 +2671,13 @@ msgstr ""
 msgid "Claude Desktop (MCP)"
 msgstr ""
 
-msgid "Paste into Claude Desktop's MCP config and restart the app — no other setup. The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there's no path to fill in and no npm install step. Requires Node 18+ on the machine running Claude Desktop. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json."
+msgid "Paste into Claude Desktop's MCP config and restart the app — no other setup. The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there's no path to fill in and no npm install step. Requires Node.js 22 LTS or later on the machine running Claude Desktop; mcp-remote does not run on Node 18. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json."
 msgstr ""
 
 msgid "Cursor / VS Code (MCP)"
 msgstr ""
 
-msgid "Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint — no path placeholder, no npm install. Requires Node 18+."
+msgid "Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint — no path placeholder, no npm install. Requires Node.js 22 LTS or later; mcp-remote does not run on Node 18."
 msgstr ""
 
 msgid "Claude Code (CLI)"

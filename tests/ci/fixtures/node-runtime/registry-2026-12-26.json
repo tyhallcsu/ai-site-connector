@@ -1,0 +1,6 @@
+{
+  "_comment": "Synthetic snapshot of npm registry metadata recorded for #560 on 2026-12-26 (npm view). Used offline by tests/ci/test_check_node_runtime.py.",
+  "mcp_remote": {"version": "0.19.1", "undici_range": "^7.30.1"},
+  "undici_engines": [">=20.18.1", ">=20.18.1", ">=20.18.1", ">=20.18.1", ">=20.18.1"],
+  "sdk": {"range": "^1.0.0", "version": "1.32.3", "engines": ">=18"}
+}

@@ -57,3 +57,68 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'unfiltered_html review: an AI credential wp_edit_block on one paragraph keeps the admin Custom HTML block elsewhere (R38SEC-01)',
+	function () {
+		$admin   = asc_it_user( 'administrator' );
+		$uuid    = wp_generate_uuid4();
+		$embed   = "<!-- wp:html -->\n<iframe src=\"https://www.youtube.com/embed/TEST_FAKE_VIDEO\" width=\"560\" height=\"315\"></iframe>\n<!-- /wp:html -->";
+		$para    = "<!-- wp:paragraph -->\n<p>Old text</p>\n<!-- /wp:paragraph -->";
+		$content = $embed . "\n\n" . $para;
+		$post    = 0;
+		try {
+			// A human admin (cookie session, unfiltered_html) stores the page.
+			$post = asc_it_r38_as(
+				$admin,
+				null,
+				static function () use ( $content ) {
+					return wp_insert_post(
+						wp_slash(
+							array(
+								'post_title'   => 'ASC IT R38 block review',
+								'post_content' => $content,
+								'post_status'  => 'draft',
+							)
+						)
+					);
+				}
+			);
+			asc_assert( false !== strpos( get_post_field( 'post_content', $post, 'raw' ), '<iframe' ), 'admin embed stored' );
+
+			// The AI client replaces only the paragraph block (path "1").
+			$res = asc_it_with_permissions(
+				array(
+					'read_content'  => true,
+					'write_content' => true,
+				),
+				static function () use ( $admin, $uuid, $post ) {
+					return asc_it_r38_as(
+						$admin,
+						$uuid,
+						static function () use ( $post ) {
+							return asc_it_mcp_call(
+								'wp_edit_block',
+								array(
+									'post_id' => $post,
+									'path'    => '1',
+									'block'   => "<!-- wp:paragraph -->\n<p>New text</p>\n<!-- /wp:paragraph -->",
+									'dry_run' => false,
+								)
+							);
+						}
+					);
+				}
+			);
+			$stored = get_post_field( 'post_content', $post, 'raw' );
+			asc_assert_same( false, $res['is_error'], 'wp_edit_block isError: ' . wp_json_encode( $res['data'] ) );
+			asc_assert( false !== strpos( $stored, 'New text' ), 'paragraph replaced: ' . wp_json_encode( $res['data'] ) . ' stored=' . $stored );
+			asc_assert( false !== strpos( $stored, '<iframe src="https://www.youtube.com/embed/TEST_FAKE_VIDEO"' ), 'admin Custom HTML block the AI client did not touch is kept: ' . $stored );
+		} finally {
+			if ( $post ) {
+				wp_delete_post( $post, true );
+			}
+			asc_it_delete_user( $admin );
+		}
+	}
+);

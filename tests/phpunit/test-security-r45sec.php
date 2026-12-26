@@ -153,4 +153,27 @@ class SecurityR45SecTest extends TestCase {
 		$this->assertInstanceOf( \IXR_Error::class, $res );
 		$this->assertSame( 0, $this->server->calls );
 	}
+
+	public function test_allowlist_filter_runs_after_sign_in(): void {
+		// A per-credential allowlist answers only once core signed the AI
+		// credential in: before that it would see an anonymous caller.
+		$this->server->sign_in = static function () {
+			\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+			WP_Mock::onFilter( 'ai_site_connector_ai_settings_allowlist' )->with( \AI_Site_Connector_Permissions::AI_SETTINGS_ALLOWLIST )->reply( array() );
+		};
+		$this->assert_refused( $this->call( array( 'blog_title' => 'Hi' ) ) );
+		$this->assertArrayNotHasKey( 'blogname', $this->server->written );
+	}
+
+	public function test_each_call_decides_afresh(): void {
+		// As in system.multicall: one refused call leaves no state behind.
+		$this->sign_in_with( \AI_Site_Connector_Permissions::PLUGIN_APP_ID );
+		$this->assert_refused( $this->call( array( 'users_can_register' => '1' ) ) );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		$this->server->sign_in = static function () {
+			\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
+		};
+		$this->assertSame( array( 'core-result' => array( 'users_can_register' ) ), $this->call( array( 'users_can_register' => '1' ) ) );
+		$this->assertSame( '1', $this->server->written['users_can_register'] );
+	}
 }

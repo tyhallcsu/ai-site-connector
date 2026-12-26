@@ -997,6 +997,28 @@ class SiteGuardLimitsTest extends TestCase {
 		$this->assertArrayNotHasKey( 'thumbnail_size_w', $server->written );
 	}
 
+	public function test_guard_reads_the_allowlist_after_sign_in(): void {
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		require_once __DIR__ . '/fixtures/xmlrpc-set-options-stub.php';
+		$auth                                = array( 'user_id' => self::USER, 'blocked' => true, 'plugins_blocked' => true, 'ai' => true );
+		WP_Mock::userFunction( 'remove_filter', array( 'return' => true ) );
+		$server                              = new \wp_xmlrpc_server();
+		$GLOBALS['wp_xmlrpc_server']         = $server;
+		$GLOBALS['asc_ut_pre_update_option'] = 'ai_site_connector_site_guard_hold_option_write';
+		$server->sign_in                     = static function () use ( $auth ) {
+			\ai_site_connector_site_guard_authenticated( $auth );
+			WP_Mock::onFilter( 'ai_site_connector_ai_settings_allowlist' )->with( array( 'title', 'description', 'timezone', 'date_format', 'time_format', 'start_of_week', 'language', 'use_smilies', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'default_ping_status', 'default_comment_status', 'site_logo', 'site_icon' ) )->reply( array() );
+		};
+		\ai_site_connector_site_guard_wrap_xmlrpc_set_options( array( 'wp.setOptions' => 'this:wp_setOptions' ) );
+		try {
+			$res = \ai_site_connector_site_guard_xmlrpc_set_options( array( 1, 'aiop', 'TEST_FAKE_KEY', array( 'blog_title' => 'Hi' ) ) );
+		} finally {
+			unset( $GLOBALS['wp_xmlrpc_server'], $GLOBALS['asc_ut_pre_update_option'] );
+		}
+		$this->assertInstanceOf( \IXR_Error::class, $res );
+		$this->assertArrayNotHasKey( 'blogname', $server->written );
+	}
+
 	public function test_guard_lets_ai_set_allowed_names_over_xmlrpc(): void {
 		list( $res, $server ) = $this->guard_set_options(
 			array( 'blog_title' => 'Hi', 'software_version' => 'x' ),

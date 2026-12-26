@@ -2286,18 +2286,19 @@ class AI_Site_Connector_Permissions {
 	private static $xmlrpc_set_options_callback = null;
 
 	/**
-	 * Option names (wp_options) the running wp.setOptions call writes,
-	 * while xmlrpc_set_options() watches it; null otherwise.
+	 * The running wp.setOptions call while xmlrpc_set_options() watches it
+	 * (null otherwise): its options struct, the server's blog_options and
+	 * the option names (wp_options) it writes.
 	 *
-	 * @var string[]|null
+	 * @var array{options: array, blog_options: array, targets: string[]}|null
 	 */
-	private static $xmlrpc_set_options_targets = null;
+	private static $xmlrpc_set_options_call = null;
 
 	/**
-	 * Whether the running wp.setOptions call is refused: null until its
-	 * first write decides it.
+	 * The names the running wp.setOptions call is refused for: null until
+	 * its first write decides, empty when allowed.
 	 *
-	 * @var bool|null
+	 * @var string[]|null
 	 */
 	private static $xmlrpc_set_options_refused = null;
 
@@ -2353,11 +2354,12 @@ class AI_Site_Connector_Permissions {
 	 * does not mark read-only, users_can_register included, which
 	 * /wp/v2/settings does not even offer: an Administrator's AI credential
 	 * could open public registration, and accounts made then outlive the
-	 * credential. When the call sets a name xmlrpc_settings_refused()
-	 * refuses, core's method runs with every write it makes held back for
-	 * an AI client or restricted Application Password (decided at the
-	 * first write, after core signed the caller in), and such a caller gets
-	 * IXR 403 and an ai_credential_blocked audit row. Others are unchanged.
+	 * credential. Core's method runs as usual; at its first write (after
+	 * core signed the caller in, so the allowlist filter sees the real
+	 * caller) an AI client or restricted Application Password that sets a
+	 * name xmlrpc_settings_refused() refuses has every write held back and
+	 * gets IXR 403 and an ai_credential_blocked audit row. Others are
+	 * unchanged.
 	 *
 	 * @param mixed $args Method arguments: blog ID, username, password, options.
 	 * @return mixed Core's result, or an IXR_Error.
@@ -2370,26 +2372,29 @@ class AI_Site_Connector_Permissions {
 		}
 		$options      = is_array( $args ) && isset( $args[3] ) && is_array( $args[3] ) ? $args[3] : array();
 		$blog_options = (array) $server->blog_options;
-		$refused      = self::xmlrpc_settings_refused( $options, $blog_options );
-		if ( array() === $refused ) {
-			return self::call_xmlrpc_callback( $server, $callback, $args );
-		}
-		$targets = array();
+		$targets      = array();
 		foreach ( array_keys( $options ) as $name ) {
 			if ( isset( $blog_options[ $name ]['option'] ) && empty( $blog_options[ $name ]['readonly'] ) ) {
 				$targets[] = (string) $blog_options[ $name ]['option'];
 			}
 		}
-		self::$xmlrpc_set_options_targets = $targets;
+		if ( array() === $targets ) {
+			return self::call_xmlrpc_callback( $server, $callback, $args );
+		}
+		self::$xmlrpc_set_options_call    = array(
+			'options'      => $options,
+			'blog_options' => $blog_options,
+			'targets'      => $targets,
+		);
 		self::$xmlrpc_set_options_refused = null;
 		add_filter( 'pre_update_option', array( __CLASS__, 'hold_xmlrpc_option_write' ), PHP_INT_MAX, 3 );
 		try {
 			$result = self::call_xmlrpc_callback( $server, $callback, $args );
 		} finally {
 			remove_filter( 'pre_update_option', array( __CLASS__, 'hold_xmlrpc_option_write' ), PHP_INT_MAX );
-			$blocked = self::end_xmlrpc_set_options_watch();
+			$refused = self::end_xmlrpc_set_options_watch();
 		}
-		if ( ! $blocked ) {
+		if ( array() === $refused ) {
 			return $result;
 		}
 		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
@@ -2418,11 +2423,11 @@ class AI_Site_Connector_Permissions {
 	/**
 	 * Stop watching the wp.setOptions call xmlrpc_set_options() runs.
 	 *
-	 * @return bool Whether the call was refused.
+	 * @return string[] The names the call was refused for; empty when allowed.
 	 */
 	private static function end_xmlrpc_set_options_watch() {
-		$refused                          = true === self::$xmlrpc_set_options_refused;
-		self::$xmlrpc_set_options_targets = null;
+		$refused                          = (array) self::$xmlrpc_set_options_refused;
+		self::$xmlrpc_set_options_call    = null;
 		self::$xmlrpc_set_options_refused = null;
 		return $refused;
 	}
@@ -2445,12 +2450,13 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * pre_update_option filter while xmlrpc_set_options() runs a call that
-	 * sets a refused name (R45SEC-01): at the first write of an option the
-	 * call names, decide whether the caller (signed in by core by then) is
-	 * an AI client or restricted Application Password; for one, keep every
-	 * option the call names unchanged. Writes of other options (made while
-	 * signing in, for example) pass and decide nothing.
+	 * pre_update_option filter while xmlrpc_set_options() runs a call
+	 * (R45SEC-01): at the first write of an option the call names, decide
+	 * whether the caller (signed in by core by then) is an AI client or
+	 * restricted Application Password that sets a name
+	 * xmlrpc_settings_refused() refuses; for one, keep every option the call
+	 * names unchanged. Writes of other options (made while signing in, for
+	 * example) pass and decide nothing.
 	 *
 	 * @param mixed  $value     New value.
 	 * @param string $option    Option name.
@@ -2458,14 +2464,18 @@ class AI_Site_Connector_Permissions {
 	 * @return mixed $old_value to keep the option, else $value.
 	 */
 	public static function hold_xmlrpc_option_write( $value, $option = '', $old_value = null ) {
-		if ( ! is_array( self::$xmlrpc_set_options_targets ) || ! in_array( (string) $option, self::$xmlrpc_set_options_targets, true ) ) {
+		$call = self::$xmlrpc_set_options_call;
+		if ( null === $call || ! in_array( (string) $option, $call['targets'], true ) ) {
 			return $value;
 		}
 		if ( null === self::$xmlrpc_set_options_refused ) {
-			$uuid                             = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
-			self::$xmlrpc_set_options_refused = self::is_ai_request() || ( '' !== $uuid && self::app_password_has_extras( get_current_user_id(), $uuid ) );
+			$uuid       = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+			$restricted = self::is_ai_request() || ( '' !== $uuid && self::app_password_has_extras( get_current_user_id(), $uuid ) );
+			// The allowlist filter runs now, after sign-in, so a filter that
+			// answers per user or credential sees the real caller.
+			self::$xmlrpc_set_options_refused = $restricted ? self::xmlrpc_settings_refused( $call['options'], $call['blog_options'] ) : array();
 		}
-		return self::$xmlrpc_set_options_refused ? $old_value : $value;
+		return array() === self::$xmlrpc_set_options_refused ? $value : $old_value;
 	}
 
 	/**

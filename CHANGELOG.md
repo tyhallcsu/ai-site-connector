@@ -6,6 +6,60 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-25
+
+Minor: the round 37 release after v0.48.0 (#509, #510, #511, #512).
+The Setup Wizard's Email and Display name fields get the users-table
+length limits and refuse a too-long value on the field, the Permissions
+tab shows translated category names, the connection pack and cache
+report notices stop skipping heading levels, and `wp_list_users` pages
+stay stable when users share a display name. No routes, tools, settings
+or permissions change. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings or permissions are added,
+  removed or changed.
+- `wp_list_users` (MCP) and `wp ai-site-connector list-users` now sort
+  by `display_name` then user ID. Users who share a display name come
+  back in ID order, and offset pages no longer repeat or skip them
+  (#509).
+- Setup Wizard: the Email input has `maxlength="100"` and the Display
+  name input `maxlength="250"`, the `users` table column sizes. A longer
+  value is refused before the user is created: the field is marked
+  `aria-invalid="true"` with inline text ("The email address is too
+  long. Use 100 characters or fewer." or "The display name is too long.
+  Use 250 characters or fewer."), as well as the page-top notice (#511).
+- Permissions tab: the Category column shows translated names (Read,
+  Write, Admin, Destructive) instead of the raw slugs; Destructive is a
+  warning badge. The slug stays in a `data-asc-category` attribute on
+  the cell. Anything that scraped the slug text from the cell should
+  read that attribute (#512).
+- The connection pack notice title and the cache purge report title are
+  `<h2>` (were `<h3>` and `<h4>`), and the per-format panel titles are
+  `<h3>` (were `<h4>`). Custom CSS that targets `.asc-pack h4` needs
+  updating (#510).
+- Translations: three wizard strings and four category names are new;
+  update translations from the regenerated `.pot` (#511, #512).
+
+### Added
+
+- R37UX-03: `AI_Site_Connector_Permissions::category_labels()` and `category_label()` map each permission category slug to a translated name; an unknown slug is returned unchanged (#512).
+- R37UX-01: `AI_Site_Connector_Admin_Wizard::length_error()` and `display_error()` for the Setup Wizard's email and display name length refusals (#511).
+
+### Changed
+
+- R37UX-02: the connection pack and cache purge report notices use `<h2>` titles and `<h3>` format panel titles; `assets/admin.css` styles `.asc-pack h2, .asc-pack h3` (#510).
+- R37UX-03: the Permissions tab Category column shows the translated category name, with Destructive as an `asc-badge asc-bad` badge, and keeps the slug in `data-asc-category` (#512).
+- Internal: unit tests `tests/phpunit/test-mcp-read-tools-totals.php` (`test_user_list_order_has_an_id_tiebreak`), `tests/phpunit/test-admin-notice-headings-r37ux.php`, `tests/phpunit/test-permissions-category-r37ux.php`, new cases in `tests/phpunit/test-admin-wizard-r18.php` and `tests/phpunit/test-admin-wizard-r19ux.php`, and an integration paging-contract test for users who share a display name; the `notice-pack.html`, `notice-cache-report.html`, `wizard.html` and `permissions.html` admin snapshots are updated (#509, #510, #511, #512).
+
+### Fixed
+
+- R37API-01: `wp_list_users` (and WP-CLI `list-users`) sorted by `display_name` only, which is not unique, so offset pages could repeat or skip users who share a name. The order now breaks ties by user ID (#509).
+- R37UX-01: the Setup Wizard Email and Display name fields had no length limit. `wp_insert_user()` checks neither length, so a too-long value failed in the database insert and was only reported in a page-top notice. The handler now refuses it before creating the user and ties the refusal to its field (#511).
+- R37UX-02: the connection pack and cache purge report notices, shown under the page `<h1>`, jumped to `<h3>`/`<h4>`, so screen-reader heading navigation skipped levels (continues R5UX-13) (#510).
+- R37UX-03: the Permissions tab Category column printed the raw English slugs while the rest of the row was translated (#512).
+
 ## [0.48.0] - 2026-12-25
 
 Minor: the round 36 release after v0.47.0 (#506). The Setup Wizard's

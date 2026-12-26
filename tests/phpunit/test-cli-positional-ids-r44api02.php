@@ -8,6 +8,11 @@
  * service runs; update-content --featured-image takes digits only (0
  * still removes the image).
  *
+ * R45QA-01: media-sideload --post-id was still (int)-cast, so 1e3
+ * attached the upload to (and with --set-featured-image replaced the
+ * featured image of) post 1000. It now takes digits only; 0 or empty
+ * leaves the upload unattached.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -50,7 +55,7 @@ class CliPositionalIdsR44Api02Test extends TestCase {
 				return array( 'ok' => true );
 			};
 		};
-		foreach ( array( 'AI_Site_Connector_Content_Update::update', 'AI_Site_Connector_Content_Update::rollback', 'AI_Site_Connector_Content_Update::snapshots', 'AI_Site_Connector_Content_Trash::run', 'AI_Site_Connector_Redirects::delete', 'AI_Site_Connector_Media::update_metadata', 'AI_Site_Connector_REST_Controller::media_metadata_items' ) as $method ) {
+		foreach ( array( 'AI_Site_Connector_Content_Update::update', 'AI_Site_Connector_Content_Update::rollback', 'AI_Site_Connector_Content_Update::snapshots', 'AI_Site_Connector_Content_Trash::run', 'AI_Site_Connector_Redirects::delete', 'AI_Site_Connector_Media::update_metadata', 'AI_Site_Connector_REST_Controller::media_metadata_items', 'AI_Site_Connector_Media::sideload' ) as $method ) {
 			\Patchwork\redefine( $method, $record( $method ) );
 		}
 	}
@@ -130,5 +135,26 @@ class CliPositionalIdsR44Api02Test extends TestCase {
 		$this->assertCount( 2, self::$calls );
 		$this->assertSame( 0, self::$calls[0][2]['featured_image'] );
 		$this->assertSame( 7, self::$calls[1][2]['featured_image'] );
+	}
+
+	public function test_media_sideload_post_id_takes_digits_only(): void {
+		$base = array( 'set-featured-image' => true );
+		foreach ( array( '1e3', '12abc', '12.9', '-5', ' 12', 'abc', true, -5, 1000.0 ) as $bad ) {
+			$message = self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), $base + array( 'post-id' => $bad ) );
+			$this->assertSame( '--post-id must be a post ID (0 or empty leaves the upload unattached).', $message, var_export( $bad, true ) );
+		}
+		$this->assertSame( array(), self::$calls );
+
+		foreach ( array( '42' => 42, '0' => 0, '' => 0 ) as $raw => $expected ) {
+			$this->assertNull( self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), $base + array( 'post-id' => (string) $raw ) ), var_export( $raw, true ) );
+			$this->assertSame( $expected, self::$calls[ count( self::$calls ) - 1 ][1]['post_id'] );
+		}
+		// wp-cli.yml defaults reach the command as ints.
+		foreach ( array( 42, 0 ) as $raw ) {
+			$this->assertNull( self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), $base + array( 'post-id' => $raw ) ), var_export( $raw, true ) );
+			$this->assertSame( $raw, self::$calls[ count( self::$calls ) - 1 ][1]['post_id'] );
+		}
+		$this->assertNull( self::run_cli( 'media_sideload', array( 'https://example.com/a.jpg' ), array() ) );
+		$this->assertSame( 0, self::$calls[ count( self::$calls ) - 1 ][1]['post_id'] );
 	}
 }

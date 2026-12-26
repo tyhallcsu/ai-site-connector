@@ -6,6 +6,60 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-26
+
+Minor: the round 45 release after v0.56.0 (#553, #554). The MCP tools
+`wp_create_post` and `wp_list_posts` refuse a negative or zero category
+or tag id instead of turning `-5` into term 5, and WP-CLI
+`media-sideload --post-id` takes digits only instead of attaching the
+upload to post 1000 for `1e3`. No routes, tools, commands, settings,
+filters or permissions are added or removed. Read **Upgrade notes**
+before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed.
+- MCP `wp_create_post` and `wp_list_posts`: every `categories` and
+  `tags` item must be at least 1. A negative or zero id (`-5`, `"-5"`,
+  `0`, `"0"`, `-5.0`) now fails with `asc_invalid_arguments` (for
+  example `categories[0] must be >= 1`) instead of being turned into
+  term 5 and assigned to the new post or used as the list filter
+  (#553).
+- WP-CLI `media-sideload --post-id`: `0` or an empty value still
+  leaves the upload unattached, digits and non-negative ints (such as
+  a `wp-cli.yml` default) pass through, and anything else (`1e3`,
+  `12abc`, `12.9`, `-5`, `' 12'`, a bare `--post-id`) now stops with
+  `--post-id must be a post ID (0 or empty leaves the upload
+  unattached).` before the sideload runs, instead of attaching the
+  upload to post 1000 or 12 and, with `--set-featured-image` or
+  `--seo-social-image`, replacing that post's image (#554).
+
+### Fixed
+
+- R45API-01: the shared `$terms` items schema in
+  `includes/class-mcp-server.php` had no minimum, and
+  `create_post_body()` and `list_query()` ran `absint()` over the ids,
+  so `-5` became term 5. The schema now sets `'minimum' => 1` and both
+  mappers use `intval`, so a value that skips validation keeps its sign
+  and never maps to a different term. `featured_media` and `author`
+  already had a minimum and are unchanged (#553).
+- R45QA-01: `media_sideload()` in `includes/class-wp-cli.php`
+  `(int)`-cast `--post-id`. It now uses the same `ctype_digit` check as
+  `update-content --featured-image` from #547, finishing R44API-02
+  (#554).
+
+### Internal
+
+- `tests/phpunit/test-class-mcp-server.php` adds
+  `test_negative_or_zero_term_ids_are_refused_not_remapped` and
+  `test_term_id_mapping_never_flips_a_sign` (#553).
+  `tests/phpunit/test-cli-positional-ids-r44api02.php` adds
+  `test_media_sideload_post_id_takes_digits_only` (#554). No tool
+  descriptions, translatable strings or admin HTML changed, so
+  `docs/FEATURES.md`, the .pot strings and the admin snapshots are
+  unchanged.
+
 ## [0.56.0] - 2026-12-26
 
 Minor: the round 44 release after v0.55.0 (#546, #547, #548, #549,

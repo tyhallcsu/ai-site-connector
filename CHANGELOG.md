@@ -6,6 +6,51 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-26
+
+Minor: the round 41 release after v0.52.0 (#530, #531, #532, #533).
+Batch content update items refuse unknown fields instead of dropping
+them, the Connection Test names the real Application Passwords
+blocker, a per-user Application Passwords refusal marks the
+Credentials User field, and AI edits of classic posts with many
+different inline scripts are no longer quadratic. No routes, tools or
+settings change. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed (#530, #531, #532, #533).
+- `wp_batch_update_content` (REST, MCP and WP-CLI): an item key other
+  than `post_id`, `changes` and `expected_modified_gmt` is now refused
+  with `asc_batch_items` (`items[N]: unknown field(s) ...`) instead of
+  being silently dropped; a `null` value still counts as not given.
+  Over MCP the item schema declares `additionalProperties: false`, so
+  the call is refused up front with `asc_invalid_arguments`. A client
+  that sent extra item keys must remove them (#531).
+- Translatable strings: the Connection Test labels "No — %s See
+  Overview for the fix." and "No — %s See Credentials for the fix."
+  are added and "No — blocked by Wordfence (see Overview for the
+  fix)" is removed; `languages/ai-site-connector.pot` is regenerated
+  (#532).
+
+### Added
+
+- R41UX-01: `AI_Site_Connector_Admin_Connection::app_passwords_unavailable_label()` builds the Connection Test "Application Passwords available" failure label: a blocker's own message first, then the plain-HTTP core cause from `AI_Site_Connector_Onboarding::plain_http_app_passwords_cause()`, then the generic text (#532).
+
+### Changed
+
+- R41API-01: `Content_Batch::normalise()` refuses unknown item keys (key names passed through `sanitize_key` in the message, as for media metadata items), and the `wp_batch_update_content` MCP item schema declares `additionalProperties: false`, extending the R16API-01 closed-schema approach to the nested item schema (#531).
+- R41UX-02: the Credentials handler's own "limits of this Application Password cannot be saved" refusal uses the code `limits_save_failed` (as `create_for_user()` already does) instead of `app_passwords_unavailable`, and maps to no field. The text is unchanged (#530).
+- R41QA-01: `AI_Site_Connector_Permissions::unfiltered_atoms()` keys stored runs by their bytes per first token, with distinct run lengths (longest first) and a per-size count of runs left; `keep_unchanged_markup_for_ai()` does one hash lookup per distinct length and skips kses for an empty gap between two kept runs. Same rule as before: the longest run wins and a run is kept no more often than it is stored (#533).
+- Internal: unit tests in `tests/phpunit/test-creds-r41ux.php` (new), `test-creds-r19ux.php`, `test-class-extension-tools.php`, `test-mcp-asc16.php`, `test-admin-r39ux.php` and `test-security-r38sec-keep-markup.php` (two timing tests run in a separate process); integration cases in `tests/integration/test-creds-r41ux.php` (new) and `test-mcp-asc16.php` (#530, #531, #532, #533).
+
+### Fixed
+
+- R41API-01: a batch content update item with a mistyped key such as `expected_modified` lost its concurrency guard without a word, because unknown item keys were dropped (#531).
+- R41UX-01: the Connection Test "Application Passwords available" row said "blocked by Wordfence" for every security-plugin blocker, AIOS included, and blamed a security plugin on plain-HTTP non-local sites where WordPress core turns Application Passwords off. It now matches Overview, Get Started and Credentials (#532).
+- R41UX-02: Generate refused because Application Passwords are off for the chosen user (a Solid Security user-group rule or a core filter) only showed the page flash; the User select now gets `aria-invalid="true"` and the reason first in its description (#530).
+- R41QA-01: saving a classic post holding many different inline scripts or styles through an AI credential was quadratic in the stored runs sharing a first token (20000 distinct `<script>` elements: 13.2 s before, 0.06 s after) (#533).
+
 ## [0.52.0] - 2026-12-25
 
 Minor: the round 40 release after v0.51.0 (#527). An AI

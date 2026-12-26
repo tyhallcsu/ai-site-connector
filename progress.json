@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 39 done (5 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-25 22:21 MST",
-  "state": "Round 39 done: audit of main 42fc302 by 4 read-only lanes (asc39-audit-sec/api/ux/qa) found 5 findings (0 P1, 4 P2, 1 P3), all fixed. Merged one at a time, main CI green: #524 asc39-sec1 e9104a1 (R39SEC-01), #522 asc39-qa1 90e3bd6 (R39QA-01), #523 asc39-ux1 2b4a77a (R39UX-01, R39UX-02), #521 asc39-qa2 89dc534 (R39QA-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 40 done (2 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-25 23:20 MST",
+  "state": "Round 40 done: audit of main abdcb5f by 4 read-only lanes (asc40-audit-sec/api/ux/qa) found 2 findings (0 P1, 1 P2, 1 P3), all fixed. Merged, main CI green: #527 asc40-qa1 f4c139c (R40QA-01, R40SEC-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1612,6 +1612,13 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #521 merged (89dc534)"
+    },
+    {
+      "id": "asc40-qa1",
+      "what": "Round 40: R40QA-01, R40SEC-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #527 merged (f4c139c)"
     }
   ],
   "questions": [
@@ -10388,7 +10395,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 39,
+  "round": 40,
   "roadmap": [
     {
       "id": "A1",
@@ -15544,6 +15551,39 @@
       "star_round": 39,
       "pr": 521,
       "sha": "89dc534"
+    },
+    {
+      "id": "R40-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main abdcb5f: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 40
+    },
+    {
+      "id": "R40SEC-01",
+      "area": "Security",
+      "lane": "asc40-qa1",
+      "title": "Connector keep-unchanged-fields rule skips attachments; AI title edit strips admin caption markup",
+      "status": "merged",
+      "star": true,
+      "round": 40,
+      "star_round": 40,
+      "pr": 527,
+      "sha": "f4c139c"
+    },
+    {
+      "id": "R40QA-01",
+      "area": "QA",
+      "lane": "asc40-qa1",
+      "title": "Connector's keep-unchanged-fields filter misses wp_insert_attachment_data (R38SEC-01 gap)",
+      "status": "merged",
+      "star": true,
+      "round": 40,
+      "star_round": 40,
+      "pr": 527,
+      "sha": "f4c139c"
     }
   ],
   "version": "0.37.0"

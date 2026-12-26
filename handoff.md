@@ -1,6 +1,16 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 40 done, no release cut (2026-12-25 23:20 MST)
+
+- **Audit:** main abdcb5f, 4 read-only lanes (asc40-audit-sec, asc40-audit-api, asc40-audit-ux, asc40-audit-qa). 2 findings: 0 P1, 1 P2, 1 P3. All fixed.
+- **Round 40 fixes (merged, main CI green):**
+  - #527 R40QA-01, R40SEC-01 asc40-qa1 (f4c139c).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Round 39 done, no release cut (2026-12-25 22:21 MST)
 
 - **Audit:** main 42fc302, 4 read-only lanes (asc39-audit-sec, asc39-audit-api, asc39-audit-ux, asc39-audit-qa). 5 findings: 0 P1, 4 P2, 1 P3. All fixed.

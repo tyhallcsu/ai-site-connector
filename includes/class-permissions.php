@@ -888,11 +888,12 @@ class AI_Site_Connector_Permissions {
 	const KSES_TOKEN_PATTERN = '%(<!--.*?(?:-->|$)|<[^>]*(?:>|$)|>)%';
 
 	/**
-	 * Elements whose body a browser reads as raw text (code, not markup):
-	 * a stored one is kept or filtered as a whole, so an AI client cannot
-	 * keep an admin's <script> tags and put its own code between them.
+	 * Elements whose body a browser reads as text (code, not markup) up to
+	 * the matching end tag: a stored one is kept or filtered as a whole, so
+	 * an AI client cannot keep an admin's <script> tags and put its own
+	 * code between them. A <plaintext> body never ends.
 	 */
-	const RAW_TEXT_ELEMENTS = 'script|style|iframe|noscript|noembed|noframes|xmp|textarea|title|template|plaintext';
+	const RAW_TEXT_ELEMENTS = 'script|style|iframe|noscript|noembed|noframes|xmp|textarea|title|plaintext';
 
 	/**
 	 * Classic content (R38SEC-01 review D4): an AI client that changes a
@@ -954,10 +955,13 @@ class AI_Site_Connector_Permissions {
 
 	/**
 	 * Token runs of stored content that kses would alter, grouped by their
-	 * first token: one altered token, or a whole raw-text element whose
-	 * opening tag kses alters (up to its closing tag). A raw-text element
-	 * with no closing tag is not kept at all, since anything after it
-	 * would become its body.
+	 * first token. A run starts at a token kses alters and ends at the
+	 * first token boundary where a browser, parsing the run from plain
+	 * text, is back in plain text: kses splits a tag at its first '>', so
+	 * a tag whose quoted attribute holds a '>' spans several tokens
+	 * (R38SEC-01 review r5 D1), and a raw-text element such as <script>
+	 * runs to its end tag. A run that never gets back to plain text is not
+	 * kept at all, since anything after it would continue it.
 	 *
 	 * @param string[] $tokens Stored content tokens.
 	 * @return array<string,array<int,array{tokens:string[],left:int}>>
@@ -969,18 +973,17 @@ class AI_Site_Connector_Permissions {
 			if ( self::kses_fragment( $tokens[ $i ] ) === $tokens[ $i ] ) {
 				continue;
 			}
-			$end = $i;
-			if ( preg_match( '%^<\s*(' . self::RAW_TEXT_ELEMENTS . ')(?![a-z0-9-])%i', $tokens[ $i ], $m ) ) {
-				$end = -1;
-				for ( $j = $i + 1; $j < $count; ++$j ) {
-					if ( preg_match( '%^<\s*/\s*' . preg_quote( $m[1], '%' ) . '(?![a-z0-9-])%i', $tokens[ $j ] ) ) {
-						$end = $j;
-						break;
-					}
-				}
-				if ( $end < 0 ) {
+			$end  = -1;
+			$html = '';
+			for ( $j = $i; $j < $count; ++$j ) {
+				$html .= $tokens[ $j ];
+				if ( self::html_ends_in_text( $html ) ) {
+					$end = $j;
 					break;
 				}
+			}
+			if ( $end < 0 ) {
+				break;
 			}
 			$run   = array_slice( $tokens, $i, $end - $i + 1 );
 			$found = false;
@@ -1012,6 +1015,216 @@ class AI_Site_Connector_Permissions {
 			$atoms[ $first ] = $list;
 		}
 		return $atoms;
+	}
+
+	/**
+	 * Whether a browser that parses $html from plain text (the HTML
+	 * tokenizer's data state) is back in plain text at its end: not inside
+	 * a tag, an attribute value, a comment, or a raw-text element body.
+	 *
+	 * @param string $html Markup.
+	 * @return bool
+	 */
+	private static function html_ends_in_text( $html ) {
+		$len   = strlen( $html );
+		$state = 'data';
+		$name  = '';
+		$end   = false;
+		$raw   = '';
+		$ws    = " \t\n\f\r";
+		for ( $p = 0; $p < $len; ++$p ) {
+			$c = $html[ $p ];
+			switch ( $state ) {
+				case 'data':
+					if ( '<' === $c ) {
+						$state = 'tag_open';
+					}
+					break;
+				case 'raw':
+					$close = stripos( $html, '</' . $raw, $p );
+					if ( false === $close ) {
+						return false;
+					}
+					$after = $close + 2 + strlen( $raw );
+					if ( $after >= $len ) {
+						return false;
+					}
+					if ( false !== strpos( $ws . '/>', $html[ $after ] ) ) {
+						$name  = $raw;
+						$end   = true;
+						$state = 'tag_name';
+						$p     = $after - 1;
+					} else {
+						$p = $close + 1;
+					}
+					break;
+				case 'tag_open':
+					if ( '!' === $c ) {
+						if ( '--' === substr( $html, $p + 1, 2 ) ) {
+							$p    += 3;
+							$close = false;
+							if ( $p < $len && '>' === $html[ $p ] ) {
+								$close = $p;
+							} elseif ( '->' === substr( $html, $p, 2 ) ) {
+								$close = $p + 1;
+							} else {
+								$a = strpos( $html, '-->', $p );
+								$b = strpos( $html, '--!>', $p );
+								if ( false !== $a && ( false === $b || $a < $b ) ) {
+									$close = $a + 2;
+								} elseif ( false !== $b ) {
+									$close = $b + 3;
+								}
+							}
+							if ( false === $close ) {
+								return false;
+							}
+							$p     = $close;
+							$state = 'data';
+						} else {
+							$state = 'bogus';
+						}
+					} elseif ( '/' === $c ) {
+						$state = 'end_tag_open';
+					} elseif ( ctype_alpha( $c ) ) {
+						$name  = strtolower( $c );
+						$end   = false;
+						$state = 'tag_name';
+					} elseif ( '?' === $c ) {
+						$state = 'bogus';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'end_tag_open':
+					if ( ctype_alpha( $c ) ) {
+						$name  = strtolower( $c );
+						$end   = true;
+						$state = 'tag_name';
+					} elseif ( '>' === $c ) {
+						$state = 'data';
+					} else {
+						$state = 'bogus';
+					}
+					break;
+				case 'bogus':
+					if ( '>' === $c ) {
+						$state = 'data';
+					}
+					break;
+				case 'tag_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'before_attr_name';
+					} elseif ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$name .= strtolower( $c );
+					}
+					break;
+				case 'before_attr_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						break;
+					}
+					if ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'attr_name';
+					}
+					break;
+				case 'attr_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'after_attr_name';
+					} elseif ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} elseif ( '=' === $c ) {
+						$state = 'before_attr_value';
+					}
+					break;
+				case 'after_attr_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						break;
+					}
+					if ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '=' === $c ) {
+						$state = 'before_attr_value';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'attr_name';
+					}
+					break;
+				case 'before_attr_value':
+					if ( false !== strpos( $ws, $c ) ) {
+						break;
+					}
+					if ( '"' === $c ) {
+						$state = 'attr_dq';
+					} elseif ( "'" === $c ) {
+						$state = 'attr_sq';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'attr_unquoted';
+					}
+					break;
+				case 'attr_dq':
+					if ( '"' === $c ) {
+						$state = 'after_attr_quoted';
+					}
+					break;
+				case 'attr_sq':
+					if ( "'" === $c ) {
+						$state = 'after_attr_quoted';
+					}
+					break;
+				case 'attr_unquoted':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'before_attr_name';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					}
+					break;
+				case 'after_attr_quoted':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'before_attr_name';
+					} elseif ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'before_attr_name';
+						--$p;
+					}
+					break;
+				case 'self_closing':
+					if ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'before_attr_name';
+						--$p;
+					}
+					break;
+			}
+			if ( 'emit' === $state ) {
+				$state = 'data';
+				if ( ! $end && 'plaintext' === $name ) {
+					return false;
+				}
+				if ( ! $end && in_array( $name, explode( '|', self::RAW_TEXT_ELEMENTS ), true ) ) {
+					$raw   = $name;
+					$state = 'raw';
+				}
+			}
+		}
+		return 'data' === $state;
 	}
 
 	/**

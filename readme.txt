@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.51.0
+Stable tag: 0.52.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,9 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.52.0 =
+* Fixed: an AI title-only or alt-text-only media edit no longer strips a human admin's iframes and scripts from the attachment's unchanged caption and description; the keep-unchanged-fields rule now covers attachments too. Full list in CHANGELOG.md.
+
 = 0.51.0 =
 * Security: on network sites without the connector, the must-use site guard removes unfiltered_html and unfiltered_upload from AI credentials, super admins included, so kses filters what they save; fields they leave unchanged keep their markup.
 * Fixed: AI edits of classic posts with a large inline script no longer time out. The Application Passwords notice names the blocking plugin and the real plain HTTP fix. Full list in CHANGELOG.md.
@@ -134,13 +137,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 = 0.48.0 =
 * Fixed: the Setup Wizard Username field is capped at 60 characters like core's. A too-long username refusal marks the field invalid for screen readers and explains the limit in its help text. Full list in CHANGELOG.md.
 
-= 0.47.0 =
-* Security: AI clients can no longer install plugins or activate, deactivate or delete any plugin through core /wp/v2/plugins; the request gets 403 and an audit row. The ai_site_connector_allow_ai_plugin_management filter opts other plugins back in; the connector stays protected.
-* Changed: MCP tools/list marks wp_upload_media and wp_purge_cache as open-world (openWorldHint true), since they reach other hosts. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.52.0 =
+AI title-only or alt-text media edits no longer strip a human admin's iframes and scripts from the unchanged caption and description of an attachment. No routes, tools or settings change. See CHANGELOG.md.
 = 0.51.0 =
 On network sites without the connector, the site guard also takes unfiltered_html from AI credentials. AI edits of classic posts with large scripts no longer time out. The App Passwords notice names the real blocker and the real plain HTTP fix. See CHANGELOG.md.
 = 0.50.0 =

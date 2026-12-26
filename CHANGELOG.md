@@ -6,6 +6,38 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-25
+
+Minor: the round 40 release after v0.51.0 (#527). An AI
+edit of a media item's title or alt text no longer re-saves the
+attachment's unchanged caption and description through kses, so a
+human admin's iframes and scripts there are kept. No routes, tools or
+settings change. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters, permissions or
+  translatable strings are added or removed (#527).
+- Media edits by an AI credential (`wp_update_media_metadata` or core
+  `POST /wp/v2/media/<id>`): a caption (`post_excerpt`) or description
+  (`post_content`) the client leaves unchanged keeps its stored markup.
+  A caption or description the client changes is still filtered by
+  kses. Human Application Passwords and cookie sessions are unchanged
+  (#527).
+
+### Changed
+
+- R40QA-01 / R40SEC-01: `AI_Site_Connector_Permissions` also registers `keep_unchanged_fields_for_ai()` on `wp_insert_attachment_data` (`PHP_INT_MAX`, 4 arguments), as the site guard has since R39SEC-01; the docblock names both filters. The callback is unchanged (#527).
+- Internal: unit test `SecurityR38SecTest::test_keep_unchanged_fields_also_runs_for_attachments` in `tests/phpunit/test-security-r38sec.php`; integration case in `tests/integration/test-security-r38sec-review.php` renaming an attachment through `wp_update_media_metadata` and `POST /wp/v2/media/<id>` (#527).
+
+### Fixed
+
+- R40QA-01: an AI title-only or alt-text-only media update re-saved the stored caption and description through kses, silently stripping a human admin's iframes and scripts, because core runs `wp_insert_attachment_data` instead of `wp_insert_post_data` for attachments and the R38SEC-01 keep-unchanged-fields rule never ran for media (#527).
+
+### Security
+
+- R40SEC-01: same defect as R40QA-01. R38SEC-01 turns kses on for AI credentials but kept unchanged stored markup only for posts, not attachments; the connector now applies the rule to attachments too (#527).
+
 ## [0.51.0] - 2026-12-25
 
 Minor: the round 39 release after v0.50.0 (#521, #522, #523, #524).

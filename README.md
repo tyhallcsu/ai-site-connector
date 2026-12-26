@@ -191,7 +191,7 @@ The regular GitHub build checks for releases and verifies the packaged ZIP again
 <details>
 <summary>Compact route index — expand for HTTP methods and paths</summary>
 
-All paths below follow `/wp-json/ai-site-connector/v1/`. Access requirements, arguments and effects are in the [operator reference](docs/OPERATOR_REFERENCE.md#rest-endpoints-added-by-this-plugin), [feature matrix](docs/FEATURES.md) and live `GET /openapi.json`. This index retains the repository’s tested route-documentation contract. `GET` and `DELETE /mcp` return 405.
+All paths below follow `/wp-json/ai-site-connector/v1/`. Access requirements, arguments and effects are in the [operator reference](docs/OPERATOR_REFERENCE.md#rest-endpoints-added-by-this-plugin), [feature matrix](docs/FEATURES.md) and live `GET /openapi.json`. The ACF and WooCommerce routes register only while their respective integrations are active. This index retains the repository’s tested route-documentation contract. `GET` and `DELETE /mcp` return 405.
 
 | Operation | Reference |
 | --- | --- |
@@ -232,6 +232,8 @@ All paths below follow `/wp-json/ai-site-connector/v1/`. Access requirements, ar
 | `POST /content/batch-update` | [Details](docs/FEATURES.md) |
 | `GET /content/blocks/<id>` | [Details](docs/FEATURES.md) |
 | `POST /content/block-edit` | [Details](docs/FEATURES.md) |
+| `GET /integrations/acf/<id>` | [Details](docs/FEATURES.md) |
+| `GET /integrations/woocommerce/products` | [Details](docs/FEATURES.md) |
 | `GET /network/sites` | [Details](docs/FEATURES.md) |
 | `GET /network/sites/<id>` | [Details](docs/FEATURES.md) |
 | `POST /mcp` | [Details](docs/FEATURES.md) |

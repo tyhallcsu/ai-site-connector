@@ -1,0 +1,183 @@
+<?php
+/**
+ * R44SEC-01: AI clients and restricted Application Passwords cannot set
+ * url (siteurl), email (admin_email) or any setting outside the
+ * allowlist through core's /wp/v2/settings route.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class SecurityR44SecTest extends TestCase {
+
+	const USER   = 7;
+	const ISSUER = 'https://auth.example.test';
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		if ( ! defined( 'AI_SITE_CONNECTOR_BASENAME' ) ) {
+			define( 'AI_SITE_CONNECTOR_BASENAME', 'ai-site-connector/ai-site-connector.php' );
+		}
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
+		foreach ( array( 'idempotency', 'permissions', 'app-password-meta', 'app-password-resolver', 'discovery', 'content-inventory', 'media-audit', 'media', 'link-scanner', 'export-bundle', 'diagnostics', 'taxonomies', 'content-trash', 'content-search-replace', 'redirects', 'block-edit', 'rest-controller', 'mcp-server' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+
+		$me               = new \WP_User();
+		$me->ID           = self::USER;
+		$me->user_login   = 'aiop';
+		$me->display_name = 'aiop';
+		WP_Mock::userFunction( 'wp_get_current_user', array( 'return' => $me ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'get_userdata', array( 'return' => $me ) );
+		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => false ) );
+		WP_Mock::passthruFunction( 'wp_unslash' );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+	}
+
+	protected function tearDown(): void {
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		WP_Mock::tearDown();
+	}
+
+	/** Core's single-site REST settings, as register_initial_settings() names them. */
+	private function core_settings( array $extra = array() ): void {
+		$settings = array(
+			'blogname'           => array( 'show_in_rest' => array( 'name' => 'title' ) ),
+			'blogdescription'    => array( 'show_in_rest' => array( 'name' => 'description' ) ),
+			'siteurl'            => array( 'show_in_rest' => array( 'name' => 'url' ) ),
+			'admin_email'        => array( 'show_in_rest' => array( 'name' => 'email' ) ),
+			'posts_per_page'     => array( 'show_in_rest' => true ),
+			'default_role'       => array( 'show_in_rest' => false ),
+			'users_can_register' => array(),
+		);
+		WP_Mock::userFunction( 'get_registered_settings', array( 'return' => array_merge( $settings, $extra ) ) );
+	}
+
+	/** Sign this PHP request in as an OAuth Bearer AI client. */
+	private function ai_client(): void {
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( self::ISSUER ) );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_TOKEN';
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	/** Sign this PHP request in with an Application Password the plugin minted. */
+	private function ai_app_password(): void {
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	private function assert_refused( $res, array $fields, string $label = '' ): void {
+		$this->assertInstanceOf( \WP_Error::class, $res, $label );
+		$this->assertSame( 'ai_site_connector_settings_protected', $res->get_error_code(), $label );
+		$this->assertSame( 403, $res->get_error_data()['status'], $label );
+		$this->assertSame( 'site_settings', $res->get_error_data()['reason'], $label );
+		$this->assertSame( $fields, $res->get_error_data()['fields'], $label );
+	}
+
+	public function test_ai_client_cannot_set_site_address_or_admin_email(): void {
+		$this->core_settings();
+		$this->ai_client();
+		$p     = \AI_Site_Connector_Permissions::class;
+		$cases = array(
+			array( 'POST', '/wp/v2/settings', array( 'url' => 'https://attacker.example' ), array( 'url' ) ),
+			array( 'PUT', '/wp/v2/settings', array( 'email' => 'x@attacker.example' ), array( 'email' ) ),
+			array( 'PATCH', '/WP/V2/Settings', array( 'url' => 'https://attacker.example' ), array( 'url' ) ),
+			array( 'post', 'wp/v2/settings/', array( 'url' => 'https://attacker.example' ), array( 'url' ) ),
+			array( 'POST', "/wp/v2/settings\n", array( 'url' => 'https://attacker.example' ), array( 'url' ) ),
+			array( 'POST', '/wp/v2/setting%73', array( 'url' => 'https://attacker.example' ), array( 'url' ) ),
+			// Allowed names alongside do not carry a refused one through.
+			array( 'POST', '/wp/v2/settings', array( 'title' => 'Hi', 'url' => 'https://attacker.example', 'email' => 'x@attacker.example' ), array( 'url', 'email' ) ),
+			// Null is still "set" as core's offsetExists() sees it.
+			array( 'POST', '/wp/v2/settings', array( 'email' => null ), array( 'email' ) ),
+		);
+		foreach ( $cases as $case ) {
+			$this->assert_refused( $p::require_no_site_settings_change( $case[1], $case[0], $case[2] ), $case[3], $case[0] . ' ' . $case[1] );
+		}
+	}
+
+	public function test_ai_app_password_cannot_set_site_address(): void {
+		$this->core_settings();
+		$this->ai_app_password();
+		$this->assert_refused( \AI_Site_Connector_Permissions::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'url' => 'https://attacker.example' ) ), array( 'url' ) );
+	}
+
+	public function test_restricted_app_password_cannot_set_site_address(): void {
+		$this->core_settings();
+		WP_Mock::userFunction( 'get_user_meta', array( 'return' => array( 'test-fake-uuid' => array( 'scopes' => array( 'GET /wp/v2/*' ) ) ) ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+		$this->assert_refused( \AI_Site_Connector_Permissions::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'url' => 'https://attacker.example' ) ), array( 'url' ) );
+	}
+
+	public function test_unlisted_setting_is_refused_until_the_filter_allows_it(): void {
+		$this->core_settings( array( 'some_plugin_option' => array( 'show_in_rest' => true ) ) );
+		$this->ai_client();
+		$p = \AI_Site_Connector_Permissions::class;
+		$this->assert_refused( $p::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'some_plugin_option' => '1' ) ), array( 'some_plugin_option' ) );
+
+		WP_Mock::onFilter( 'ai_site_connector_ai_settings_allowlist' )
+			->with( \AI_Site_Connector_Permissions::AI_SETTINGS_ALLOWLIST )
+			->reply( array_merge( \AI_Site_Connector_Permissions::AI_SETTINGS_ALLOWLIST, array( 'some_plugin_option', 'url', 'email' ) ) );
+		$this->assertNull( $p::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'some_plugin_option' => '1' ) ) );
+		// url and email stay refused whatever the filter returns.
+		$this->assert_refused( $p::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'url' => 'https://attacker.example', 'email' => 'x@attacker.example' ) ), array( 'url', 'email' ) );
+	}
+
+	public function test_allowed_settings_reads_and_other_routes_pass(): void {
+		$this->core_settings();
+		$this->ai_client();
+		$p = \AI_Site_Connector_Permissions::class;
+		// Allowlisted names, and params that are not registered settings.
+		$this->assertNull( $p::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'title' => 'Hi', 'posts_per_page' => 5, '_fields' => 'title', 'access_token' => 'TEST_FAKE_TOKEN', 'not_a_setting' => 'x', 'default_role' => 'administrator' ) ) );
+		foreach ( array( 'GET', 'HEAD', 'OPTIONS' ) as $method ) {
+			$this->assertNull( $p::require_no_site_settings_change( '/wp/v2/settings', $method, array( 'url' => 'https://attacker.example' ) ), $method );
+		}
+		foreach ( array( '/wp/v2/settingsx', '/wp/v2/settings/url', '/wp/v2/posts', '/ai-site-connector/v1/settings' ) as $route ) {
+			$this->assertNull( $p::require_no_site_settings_change( $route, 'POST', array( 'url' => 'https://attacker.example' ) ), $route );
+		}
+	}
+
+	public function test_other_sign_ins_may_change_settings(): void {
+		$this->core_settings();
+		$this->assertNull( \AI_Site_Connector_Permissions::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'url' => 'https://example.test', 'email' => 'admin@example.test' ) ) );
+		// An ordinary Application Password without extras.
+		WP_Mock::userFunction( 'get_user_meta', array( 'return' => array() ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
+		$this->assertNull( \AI_Site_Connector_Permissions::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'url' => 'https://example.test' ) ) );
+	}
+
+	public function test_without_the_settings_registry_unknown_names_fail_closed(): void {
+		$this->ai_client();
+		$p = \AI_Site_Connector_Permissions::class;
+		$this->assertFalse( function_exists( 'get_registered_settings' ) );
+		$this->assert_refused( $p::require_no_site_settings_change( '/wp/v2/settings', 'POST', array( 'url' => 'https://attacker.example', 'whatever' => '1', '_fields' => 'x', 'access_token' => 'TEST_FAKE_TOKEN', 'title' => 'Hi' ) ), array( 'url', 'whatever' ) );
+	}
+
+	public function test_rest_gate_refuses_repointing_the_site(): void {
+		$this->core_settings();
+		$this->ai_client();
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/settings' );
+		$request->set_body_params( array( 'url' => 'https://attacker.example' ) );
+		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'ai_site_connector_settings_protected', $res->get_error_code() );
+
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/settings' );
+		$request->set_body_params( array( 'title' => 'Hi' ) );
+		$this->assertNull( \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request ) );
+		$this->assertNull( \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, new \WP_REST_Request( 'GET', '/wp/v2/settings' ) ) );
+	}
+}

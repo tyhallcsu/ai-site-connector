@@ -186,6 +186,17 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
+		// No repointing the site address or admin email (or any setting
+		// outside the allowlist) through core's /wp/v2/settings route for
+		// AI clients and restricted credentials (R44SEC-01).
+		$check = AI_Site_Connector_Permissions::require_no_site_settings_change(
+			(string) $request->get_route(),
+			(string) $request->get_method(),
+			(array) $request->get_params()
+		);
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		return $result;
 	}
 

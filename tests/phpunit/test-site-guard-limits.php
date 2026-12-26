@@ -950,4 +950,92 @@ class SiteGuardLimitsTest extends TestCase {
 			'padded, mixed'  => array( array( ' https://a.example.invalid ', 42, 'HTTPS://b.example.invalid' ) ),
 		);
 	}
+
+	/**
+	 * Run wp.setOptions through the guard's wrapper (R45SEC-01), with core
+	 * signing in a client the guard recorded as $auth.
+	 *
+	 * @return array{0: mixed, 1: \wp_xmlrpc_server}
+	 */
+	private function guard_set_options( array $options, array $auth ): array {
+		require_once __DIR__ . '/fixtures/xmlrpc-set-options-stub.php';
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'remove_filter', array( 'return' => true ) );
+		$server                              = new \wp_xmlrpc_server();
+		$GLOBALS['wp_xmlrpc_server']         = $server;
+		$GLOBALS['asc_ut_pre_update_option'] = 'ai_site_connector_site_guard_hold_option_write';
+		$server->sign_in                     = static function () use ( $auth ) {
+			\ai_site_connector_site_guard_authenticated( $auth );
+		};
+		$methods = \ai_site_connector_site_guard_wrap_xmlrpc_set_options( array( 'wp.setOptions' => 'this:wp_setOptions' ) );
+		$this->assertSame( 'ai_site_connector_site_guard_xmlrpc_set_options', $methods['wp.setOptions'] );
+		try {
+			$res = \ai_site_connector_site_guard_xmlrpc_set_options( array( 1, 'aiop', 'TEST_FAKE_KEY', $options ) );
+		} finally {
+			unset( $GLOBALS['wp_xmlrpc_server'], $GLOBALS['asc_ut_pre_update_option'] );
+		}
+		return array( $res, $server );
+	}
+
+	public function test_guard_refuses_ai_registration_over_xmlrpc(): void {
+		list( $res, $server ) = $this->guard_set_options(
+			array( 'blog_title' => 'Hi', 'users_can_register' => '1' ),
+			array( 'user_id' => self::USER, 'blocked' => true, 'plugins_blocked' => true, 'ai' => true )
+		);
+		$this->assertInstanceOf( \IXR_Error::class, $res );
+		$this->assertSame( 403, $res->code );
+		// Nothing the call names was written; the sign-in's own write was.
+		$this->assertSame( array( '_transient_asc_ut_signin' => 1 ), $server->written );
+	}
+
+	public function test_guard_refuses_image_sizes_for_a_restricted_password(): void {
+		list( $res, $server ) = $this->guard_set_options(
+			array( 'thumbnail_size_w' => 9999 ),
+			array( 'user_id' => self::USER, 'blocked' => true, 'plugins_blocked' => true, 'ai' => false )
+		);
+		$this->assertInstanceOf( \IXR_Error::class, $res );
+		$this->assertArrayNotHasKey( 'thumbnail_size_w', $server->written );
+	}
+
+	public function test_guard_lets_ai_set_allowed_names_over_xmlrpc(): void {
+		list( $res, $server ) = $this->guard_set_options(
+			array( 'blog_title' => 'Hi', 'software_version' => 'x' ),
+			array( 'user_id' => self::USER, 'blocked' => true, 'plugins_blocked' => true, 'ai' => true )
+		);
+		$this->assertSame( array( 'core-result' => array( 'blog_title', 'software_version' ) ), $res );
+		$this->assertSame( 'Hi', $server->written['blogname'] );
+	}
+
+	public function test_guard_leaves_ordinary_passwords_alone_over_xmlrpc(): void {
+		list( $res, $server ) = $this->guard_set_options(
+			array( 'users_can_register' => '1' ),
+			array( 'user_id' => self::USER, 'blocked' => false, 'plugins_blocked' => false, 'ai' => false )
+		);
+		$this->assertSame( array( 'core-result' => array( 'users_can_register' ) ), $res );
+		$this->assertSame( '1', $server->written['users_can_register'] );
+	}
+
+	public function test_guard_xmlrpc_rule_matches_the_connector(): void {
+		require_once __DIR__ . '/fixtures/xmlrpc-set-options-stub.php';
+		$server = new \wp_xmlrpc_server();
+		$cases  = array(
+			array( 'blog_title' => 'a', 'blog_tagline' => 'b', 'time_zone' => '1', 'date_format' => 'Y', 'time_format' => 'H', 'default_comment_status' => 'open', 'default_ping_status' => 'open' ),
+			array( 'users_can_register' => '1', 'thumbnail_size_w' => 1, 'medium_size_h' => 2, 'no_such' => 3, 'software_version' => 'x' ),
+		);
+		$this->assertSame( array(), \ai_site_connector_site_guard_xmlrpc_settings_refused( $cases[0] ) );
+		$this->assertSame( array( 'users_can_register', 'thumbnail_size_w' ), \ai_site_connector_site_guard_xmlrpc_settings_refused( $cases[1], $server->blog_options ) );
+		$this->assertSame( array( 'users_can_register', 'thumbnail_size_w', 'medium_size_h', 'no_such', 'software_version' ), \ai_site_connector_site_guard_xmlrpc_settings_refused( $cases[1] ) );
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		foreach ( $cases as $case ) {
+			foreach ( array( null, $server->blog_options ) as $blog_options ) {
+				$this->assertSame( \AI_Site_Connector_Permissions::xmlrpc_settings_refused( $case, $blog_options ), \ai_site_connector_site_guard_xmlrpc_settings_refused( $case, $blog_options ) );
+			}
+		}
+	}
+
+	public function test_guard_does_not_wrap_where_the_connector_runs(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-app-password-meta.php';
+		$methods = array( 'wp.setOptions' => 'this:wp_setOptions' );
+		$this->assertSame( $methods, \ai_site_connector_site_guard_wrap_xmlrpc_set_options( $methods ) );
+	}
 }

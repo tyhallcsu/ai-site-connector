@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     7
+ * Version:     8
  *
  * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -11,7 +11,8 @@
  * scopes (fail closed). Such a password, an AI credential or an OAuth
  * Bearer AI client (R42SEC-01) also may not manage Application Passwords,
  * logins, roles, plugins or the site address and admin email through
- * core REST (R17SEC-01, R38SEC-02, R44SEC-01) and
+ * core REST (R17SEC-01, R38SEC-02, R44SEC-01), or user registration and
+ * unlisted settings through XML-RPC wp.setOptions (R45SEC-01), and
  * keeps no unfiltered_html or unfiltered_upload (R39SEC-01). It resolves
  * the REST user early so clients see its own codes (R18-01). Where the
  * connector runs, its own checks answer. See docs/SECURITY_MODEL.md.
@@ -573,6 +574,183 @@ if ( ! function_exists( 'ai_site_connector_site_guard_settings_request' ) ) {
 		}
 		return $blocked;
 	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_xmlrpc_settings_refused' ) ) {
+	/**
+	 * The XML-RPC wp.setOptions names an AI or restricted client may not
+	 * set (R45SEC-01): users_can_register always, and any name core would
+	 * write that does not map to an ai_site_connector_ai_settings_allowlist
+	 * entry. The same rule as
+	 * AI_Site_Connector_Permissions::xmlrpc_settings_refused().
+	 *
+	 * @param mixed      $options      The method's options struct (name => value).
+	 * @param array|null $blog_options The server's blog_options, or null when unknown.
+	 * @return string[] Refused names; empty when none.
+	 */
+	function ai_site_connector_site_guard_xmlrpc_settings_refused( $options, $blog_options = null ) {
+		if ( ! is_array( $options ) ) {
+			return array();
+		}
+		$map = array(
+			'blog_title'             => 'title',
+			'blog_tagline'           => 'description',
+			'time_zone'              => 'timezone',
+			'date_format'            => 'date_format',
+			'time_format'            => 'time_format',
+			'default_comment_status' => 'default_comment_status',
+			'default_ping_status'    => 'default_ping_status',
+		);
+		/** This filter is documented in includes/class-permissions.php */
+		$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', array( 'title', 'description', 'timezone', 'date_format', 'time_format', 'start_of_week', 'language', 'use_smilies', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'default_ping_status', 'default_comment_status', 'site_logo', 'site_icon' ) );
+		$allowed = is_array( $allowed ) ? array_map( 'strval', $allowed ) : array();
+		$refused = array();
+		foreach ( array_keys( $options ) as $name ) {
+			$name = (string) $name;
+			if ( is_array( $blog_options ) && ( ! isset( $blog_options[ $name ] ) || ! is_array( $blog_options[ $name ] ) || ! empty( $blog_options[ $name ]['readonly'] ) || ! isset( $blog_options[ $name ]['option'] ) ) ) {
+				continue;
+			}
+			if ( 'users_can_register' === $name || ! isset( $map[ $name ] ) || ! in_array( $map[ $name ], $allowed, true ) ) {
+				$refused[] = $name;
+			}
+		}
+		return $refused;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_xmlrpc_state' ) ) {
+	/**
+	 * State shared by the guard's wp.setOptions wrapper (R45SEC-01): the
+	 * callback it replaced, the options the running call writes and whether
+	 * the call is refused.
+	 *
+	 * @param array|null $set Keys to store; null to read.
+	 * @return array{callback?: mixed, targets?: string[]|null, refused?: bool|null}
+	 */
+	function ai_site_connector_site_guard_xmlrpc_state( $set = null ) {
+		static $state = array(
+			'callback' => null,
+			'targets'  => null,
+			'refused'  => null,
+		);
+		if ( is_array( $set ) ) {
+			$state = array_merge( $state, $set );
+		}
+		return $state;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_hold_option_write' ) ) {
+	/**
+	 * pre_update_option callback while the guard's wp.setOptions wrapper
+	 * runs a call that sets a refused name (R45SEC-01): at the first write
+	 * of an option the call names, decide whether the client core signed in
+	 * is an AI or restricted Application Password (or an OAuth Bearer AI
+	 * client); for one, keep every option the call names unchanged.
+	 *
+	 * @param mixed  $value     New value.
+	 * @param string $option    Option name.
+	 * @param mixed  $old_value Current value.
+	 * @return mixed $old_value to keep the option, else $value.
+	 */
+	function ai_site_connector_site_guard_hold_option_write( $value, $option = '', $old_value = null ) {
+		$state = ai_site_connector_site_guard_xmlrpc_state();
+		if ( ! is_array( $state['targets'] ) || ! in_array( (string) $option, $state['targets'], true ) ) {
+			return $value;
+		}
+		if ( null === $state['refused'] ) {
+			$auth    = ai_site_connector_site_guard_authenticated();
+			$user_id = (int) get_current_user_id();
+			$refused = ! empty( $auth['plugins_blocked'] ) && 0 !== $user_id && $user_id === (int) $auth['user_id'];
+			$state   = ai_site_connector_site_guard_xmlrpc_state( array( 'refused' => $refused ) );
+		}
+		return $state['refused'] ? $old_value : $value;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_xmlrpc_set_options' ) ) {
+	/**
+	 * XML-RPC wp.setOptions where the connector does not run (R45SEC-01):
+	 * the same rule as AI_Site_Connector_Permissions::xmlrpc_set_options().
+	 * An AI or restricted client that sets users_can_register, an image
+	 * size or any name outside the settings allowlist gets IXR 403 and no
+	 * option changes. Others are unchanged.
+	 *
+	 * @param mixed $args Method arguments: blog ID, username, password, options.
+	 * @return mixed Core's result, or an IXR_Error.
+	 */
+	function ai_site_connector_site_guard_xmlrpc_set_options( $args ) {
+		$state    = ai_site_connector_site_guard_xmlrpc_state();
+		$server   = isset( $GLOBALS['wp_xmlrpc_server'] ) && $GLOBALS['wp_xmlrpc_server'] instanceof wp_xmlrpc_server ? $GLOBALS['wp_xmlrpc_server'] : null;
+		$callback = $state['callback'];
+		if ( null === $server || null === $callback ) {
+			return new IXR_Error( 500, __( 'XML-RPC wp.setOptions is not available.', 'ai-site-connector' ) );
+		}
+		$run          = static function () use ( $server, $callback, $args ) {
+			if ( is_string( $callback ) && 0 === strpos( $callback, 'this:' ) ) {
+				$method = substr( $callback, 5 );
+				return method_exists( $server, $method ) ? $server->$method( $args ) : new IXR_Error( -32601, 'server error. requested class method "' . $method . '" does not exist.' );
+			}
+			return is_callable( $callback ) ? call_user_func( $callback, $args ) : new IXR_Error( -32601, 'server error. requested method wp.setOptions does not exist.' );
+		};
+		$options      = is_array( $args ) && isset( $args[3] ) && is_array( $args[3] ) ? $args[3] : array();
+		$blog_options = (array) $server->blog_options;
+		if ( array() === ai_site_connector_site_guard_xmlrpc_settings_refused( $options, $blog_options ) ) {
+			return $run();
+		}
+		$targets = array();
+		foreach ( array_keys( $options ) as $name ) {
+			if ( isset( $blog_options[ $name ]['option'] ) && empty( $blog_options[ $name ]['readonly'] ) ) {
+				$targets[] = (string) $blog_options[ $name ]['option'];
+			}
+		}
+		ai_site_connector_site_guard_xmlrpc_state(
+			array(
+				'targets' => $targets,
+				'refused' => null,
+			)
+		);
+		add_filter( 'pre_update_option', 'ai_site_connector_site_guard_hold_option_write', PHP_INT_MAX, 3 );
+		try {
+			$result = $run();
+		} finally {
+			remove_filter( 'pre_update_option', 'ai_site_connector_site_guard_hold_option_write', PHP_INT_MAX );
+			$after   = ai_site_connector_site_guard_xmlrpc_state();
+			$blocked = true === $after['refused'];
+			ai_site_connector_site_guard_xmlrpc_state(
+				array(
+					'targets' => null,
+					'refused' => null,
+				)
+			);
+		}
+		if ( ! $blocked ) {
+			return $result;
+		}
+		return new IXR_Error( 403, __( 'AI clients cannot change user registration or this setting over XML-RPC. Change it from wp-admin or WP-CLI.', 'ai-site-connector' ) );
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_wrap_xmlrpc_set_options' ) ) {
+	/**
+	 * xmlrpc_methods callback (R45SEC-01): where the connector does not
+	 * run, route wp.setOptions through
+	 * ai_site_connector_site_guard_xmlrpc_set_options().
+	 *
+	 * @param mixed $methods XML-RPC methods, keyed by method name.
+	 * @return mixed The methods.
+	 */
+	function ai_site_connector_site_guard_wrap_xmlrpc_set_options( $methods ) {
+		$own = 'ai_site_connector_site_guard_xmlrpc_set_options';
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) || ! is_array( $methods ) || ! isset( $methods['wp.setOptions'] ) || $own === $methods['wp.setOptions'] ) {
+			return $methods;
+		}
+		ai_site_connector_site_guard_xmlrpc_state( array( 'callback' => $methods['wp.setOptions'] ) );
+		$methods['wp.setOptions'] = $own;
+		return $methods;
+	}
+
+	add_filter( 'xmlrpc_methods', 'ai_site_connector_site_guard_wrap_xmlrpc_set_options', PHP_INT_MAX, 1 );
 }
 
 if ( ! function_exists( 'ai_site_connector_site_guard_error_response' ) ) {

@@ -134,6 +134,11 @@ class AI_Site_Connector_Permissions {
 		add_filter( 'xmlrpc_prepare_page', array( __CLASS__, 'strip_xmlrpc_page_author_name' ), PHP_INT_MAX, 2 );
 		add_action( 'xmlrpc_call', array( __CLASS__, 'mask_xmlrpc_author_names' ), PHP_INT_MAX, 2 );
 		add_action( 'shutdown', array( __CLASS__, 'unmask_xmlrpc_author_names' ), 0, 0 );
+		// XML-RPC wp.setOptions writes users_can_register, image sizes and
+		// the site title with nothing but manage_options: an AI client or
+		// restricted Application Password may set only what the REST
+		// settings allowlist allows (R45SEC-01).
+		add_filter( 'xmlrpc_methods', array( __CLASS__, 'wrap_xmlrpc_set_options' ), PHP_INT_MAX, 1 );
 		// Core's templates and template-parts routes (and their autosaves)
 		// add author_text, the creator's display name, with no rest_prepare
 		// filter of their own: blank it there too (R33SEC-01 review).
@@ -2246,6 +2251,221 @@ class AI_Site_Connector_Permissions {
 				'fields' => $blocked,
 			)
 		);
+	}
+
+	/**
+	 * XML-RPC wp.setOptions names (core's initialise_blog_option_info())
+	 * that match a /wp/v2/settings name of ai_site_connector_ai_settings_allowlist
+	 * (R45SEC-01). time_zone (gmt_offset) counts as timezone. Names not
+	 * listed (users_can_register, the image sizes, any a plugin adds through
+	 * xmlrpc_blog_options) have no REST setting, so an AI client cannot set
+	 * them.
+	 */
+	const XMLRPC_OPTION_REST_NAMES = array(
+		'blog_title'             => 'title',
+		'blog_tagline'           => 'description',
+		'time_zone'              => 'timezone',
+		'date_format'            => 'date_format',
+		'time_format'            => 'time_format',
+		'default_comment_status' => 'default_comment_status',
+		'default_ping_status'    => 'default_ping_status',
+	);
+
+	/**
+	 * wp.setOptions names an AI client may never set, whatever the
+	 * allowlist filter answers: users_can_register opens public sign-up,
+	 * so accounts outlive the credential (R45SEC-01).
+	 */
+	const XMLRPC_OPTIONS_DENIED = array( 'users_can_register' );
+
+	/**
+	 * The wp.setOptions callback wrap_xmlrpc_set_options() replaced.
+	 *
+	 * @var mixed
+	 */
+	private static $xmlrpc_set_options_callback = null;
+
+	/**
+	 * Option names (wp_options) the running wp.setOptions call writes,
+	 * while xmlrpc_set_options() watches it; null otherwise.
+	 *
+	 * @var string[]|null
+	 */
+	private static $xmlrpc_set_options_targets = null;
+
+	/**
+	 * Whether the running wp.setOptions call is refused: null until its
+	 * first write decides it.
+	 *
+	 * @var bool|null
+	 */
+	private static $xmlrpc_set_options_refused = null;
+
+	/**
+	 * Which wp.setOptions names may an AI client not set (R45SEC-01)? Names
+	 * core would skip (unknown or read-only in $blog_options) write nothing
+	 * and are left out; the rest must map to an allowed REST setting name
+	 * (XMLRPC_OPTION_REST_NAMES), and users_can_register never does.
+	 *
+	 * @param mixed      $options      The method's options struct (name => value).
+	 * @param array|null $blog_options The server's blog_options, or null when unknown.
+	 * @return string[] Refused names; empty when none.
+	 */
+	public static function xmlrpc_settings_refused( $options, $blog_options = null ) {
+		if ( ! is_array( $options ) ) {
+			return array();
+		}
+		/** This filter is documented in includes/class-permissions.php */
+		$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', self::AI_SETTINGS_ALLOWLIST );
+		$allowed = array_map( 'strval', (array) $allowed );
+		$refused = array();
+		foreach ( array_keys( $options ) as $name ) {
+			$name = (string) $name;
+			if ( is_array( $blog_options ) && ( ! isset( $blog_options[ $name ] ) || ! is_array( $blog_options[ $name ] ) || ! empty( $blog_options[ $name ]['readonly'] ) || ! isset( $blog_options[ $name ]['option'] ) ) ) {
+				continue;
+			}
+			if ( in_array( $name, self::XMLRPC_OPTIONS_DENIED, true ) || ! isset( self::XMLRPC_OPTION_REST_NAMES[ $name ] ) || ! in_array( self::XMLRPC_OPTION_REST_NAMES[ $name ], $allowed, true ) ) {
+				$refused[] = $name;
+			}
+		}
+		return $refused;
+	}
+
+	/**
+	 * xmlrpc_methods filter (R45SEC-01): route wp.setOptions through
+	 * xmlrpc_set_options(), which checks the settings an AI client sets.
+	 *
+	 * @param mixed $methods XML-RPC methods, keyed by method name.
+	 * @return mixed The methods.
+	 */
+	public static function wrap_xmlrpc_set_options( $methods ) {
+		$own = array( __CLASS__, 'xmlrpc_set_options' );
+		if ( is_array( $methods ) && isset( $methods['wp.setOptions'] ) && $own !== $methods['wp.setOptions'] ) {
+			self::$xmlrpc_set_options_callback = $methods['wp.setOptions'];
+			$methods['wp.setOptions']          = $own;
+		}
+		return $methods;
+	}
+
+	/**
+	 * XML-RPC wp.setOptions for every caller (R45SEC-01). Core's method
+	 * needs only manage_options and writes every option its blog_options
+	 * does not mark read-only, users_can_register included, which
+	 * /wp/v2/settings does not even offer: an Administrator's AI credential
+	 * could open public registration, and accounts made then outlive the
+	 * credential. When the call sets a name xmlrpc_settings_refused()
+	 * refuses, core's method runs with every write it makes held back for
+	 * an AI client or restricted Application Password (decided at the
+	 * first write, after core signed the caller in), and such a caller gets
+	 * IXR 403 and an ai_credential_blocked audit row. Others are unchanged.
+	 *
+	 * @param mixed $args Method arguments: blog ID, username, password, options.
+	 * @return mixed Core's result, or an IXR_Error.
+	 */
+	public static function xmlrpc_set_options( $args ) {
+		$server   = isset( $GLOBALS['wp_xmlrpc_server'] ) && $GLOBALS['wp_xmlrpc_server'] instanceof wp_xmlrpc_server ? $GLOBALS['wp_xmlrpc_server'] : null;
+		$callback = self::$xmlrpc_set_options_callback;
+		if ( null === $server || null === $callback ) {
+			return new IXR_Error( 500, __( 'XML-RPC wp.setOptions is not available.', 'ai-site-connector' ) );
+		}
+		$options      = is_array( $args ) && isset( $args[3] ) && is_array( $args[3] ) ? $args[3] : array();
+		$blog_options = (array) $server->blog_options;
+		$refused      = self::xmlrpc_settings_refused( $options, $blog_options );
+		if ( array() === $refused ) {
+			return self::call_xmlrpc_callback( $server, $callback, $args );
+		}
+		$targets = array();
+		foreach ( array_keys( $options ) as $name ) {
+			if ( isset( $blog_options[ $name ]['option'] ) && empty( $blog_options[ $name ]['readonly'] ) ) {
+				$targets[] = (string) $blog_options[ $name ]['option'];
+			}
+		}
+		self::$xmlrpc_set_options_targets = $targets;
+		self::$xmlrpc_set_options_refused = null;
+		add_filter( 'pre_update_option', array( __CLASS__, 'hold_xmlrpc_option_write' ), PHP_INT_MAX, 3 );
+		try {
+			$result = self::call_xmlrpc_callback( $server, $callback, $args );
+		} finally {
+			remove_filter( 'pre_update_option', array( __CLASS__, 'hold_xmlrpc_option_write' ), PHP_INT_MAX );
+			$blocked = self::end_xmlrpc_set_options_watch();
+		}
+		if ( ! $blocked ) {
+			return $result;
+		}
+		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'ai_credential_blocked',
+				array(
+					'tool'              => 'xmlrpc',
+					'status'            => 'denied',
+					'summary'           => sprintf( 'AI client refused (site_settings): method=wp.setOptions route=/xmlrpc.php fields=%s.', implode( ',', $refused ) ),
+					'meta'              => array(
+						'reason' => 'site_settings',
+						'route'  => '/xmlrpc.php',
+						'method' => 'wp.setOptions',
+						'fields' => $refused,
+						'uuid'   => $uuid,
+						'auth'   => '' === $uuid ? 'oauth2_bearer' : 'application_password',
+					),
+					'app_password_uuid' => $uuid,
+				)
+			);
+		}
+		return new IXR_Error( 403, __( 'AI clients cannot change user registration or this setting over XML-RPC. Change it from wp-admin or WP-CLI.', 'ai-site-connector' ) );
+	}
+
+	/**
+	 * Stop watching the wp.setOptions call xmlrpc_set_options() runs.
+	 *
+	 * @return bool Whether the call was refused.
+	 */
+	private static function end_xmlrpc_set_options_watch() {
+		$refused                          = true === self::$xmlrpc_set_options_refused;
+		self::$xmlrpc_set_options_targets = null;
+		self::$xmlrpc_set_options_refused = null;
+		return $refused;
+	}
+
+	/**
+	 * Run the wp.setOptions callback wrap_xmlrpc_set_options() replaced, as
+	 * IXR_Server::call() would.
+	 *
+	 * @param wp_xmlrpc_server $server   The XML-RPC server.
+	 * @param mixed            $callback Core's 'this:wp_setOptions', or a plugin's callable.
+	 * @param mixed            $args     Method arguments.
+	 * @return mixed
+	 */
+	private static function call_xmlrpc_callback( $server, $callback, $args ) {
+		if ( is_string( $callback ) && 0 === strpos( $callback, 'this:' ) ) {
+			$method = substr( $callback, 5 );
+			return method_exists( $server, $method ) ? $server->$method( $args ) : new IXR_Error( -32601, 'server error. requested class method "' . $method . '" does not exist.' );
+		}
+		return is_callable( $callback ) ? call_user_func( $callback, $args ) : new IXR_Error( -32601, 'server error. requested method wp.setOptions does not exist.' );
+	}
+
+	/**
+	 * pre_update_option filter while xmlrpc_set_options() runs a call that
+	 * sets a refused name (R45SEC-01): at the first write of an option the
+	 * call names, decide whether the caller (signed in by core by then) is
+	 * an AI client or restricted Application Password; for one, keep every
+	 * option the call names unchanged. Writes of other options (made while
+	 * signing in, for example) pass and decide nothing.
+	 *
+	 * @param mixed  $value     New value.
+	 * @param string $option    Option name.
+	 * @param mixed  $old_value Current value.
+	 * @return mixed $old_value to keep the option, else $value.
+	 */
+	public static function hold_xmlrpc_option_write( $value, $option = '', $old_value = null ) {
+		if ( ! is_array( self::$xmlrpc_set_options_targets ) || ! in_array( (string) $option, self::$xmlrpc_set_options_targets, true ) ) {
+			return $value;
+		}
+		if ( null === self::$xmlrpc_set_options_refused ) {
+			$uuid                             = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+			self::$xmlrpc_set_options_refused = self::is_ai_request() || ( '' !== $uuid && self::app_password_has_extras( get_current_user_id(), $uuid ) );
+		}
+		return self::$xmlrpc_set_options_refused ? $old_value : $value;
 	}
 
 	/**

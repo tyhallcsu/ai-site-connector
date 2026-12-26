@@ -167,6 +167,11 @@ class AI_Site_Connector_Permissions {
 		// send (a title-only update): keep the stored value of any field
 		// it left unchanged (R38SEC-01 review).
 		add_filter( 'wp_insert_post_data', array( __CLASS__, 'keep_unchanged_fields_for_ai' ), PHP_INT_MAX, 4 );
+		// Core runs this one instead of wp_insert_post_data for attachments,
+		// so a media title or alt-text update (wp_update_media_metadata,
+		// POST /wp/v2/media/<id>) must not strip markup from the unchanged
+		// caption or description either (R40QA-01, R40SEC-01).
+		add_filter( 'wp_insert_attachment_data', array( __CLASS__, 'keep_unchanged_fields_for_ai' ), PHP_INT_MAX, 4 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -791,11 +796,12 @@ class AI_Site_Connector_Permissions {
 	const AI_KSES_POST_FIELDS = array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered' );
 
 	/**
-	 * wp_insert_post_data filter (R38SEC-01 review): when an AI client
-	 * updates a post, wp_update_post() merges the stored post into the
-	 * update and re-saves every field through kses, so a title-only (or
-	 * status, or excerpt) change would strip a human admin's iframes and
-	 * scripts from content the client never sent. A field whose submitted
+	 * wp_insert_post_data and wp_insert_attachment_data filter (R38SEC-01
+	 * review, R40QA-01): when an AI client updates a post or attachment,
+	 * wp_update_post() merges the stored post into the update and re-saves
+	 * every field through kses, so a title-only (or status, or excerpt)
+	 * change would strip a human admin's iframes and scripts from content
+	 * (or a media caption or description) the client never sent. A field whose submitted
 	 * value equals the stored one keeps the stored value as it is; any
 	 * field the client changed is still filtered.
 	 *

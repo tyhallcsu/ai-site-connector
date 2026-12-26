@@ -122,3 +122,88 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'unfiltered_html review: an AI credential title-only media update keeps the admin caption and description markup (R40QA-01, R40SEC-01)',
+	function () {
+		$admin       = asc_it_user( 'administrator' );
+		$uuid        = wp_generate_uuid4();
+		$description = '<p>Desc</p><iframe src="https://www.youtube.com/embed/TEST_FAKE_VIDEO" width="560" height="315"></iframe>';
+		$caption     = 'Caption <iframe src="https://www.youtube.com/embed/TEST_FAKE_VIDEO"></iframe>';
+		$att         = 0;
+		try {
+			// A human admin (cookie session, unfiltered_html) stores the
+			// attachment. Core runs wp_insert_attachment_data, not
+			// wp_insert_post_data, for it.
+			$att = asc_it_r38_as(
+				$admin,
+				null,
+				static function () use ( $description, $caption ) {
+					return wp_insert_attachment(
+						wp_slash(
+							array(
+								'post_title'     => 'ASC IT R40 media',
+								'post_content'   => $description,
+								'post_excerpt'   => $caption,
+								'post_mime_type' => 'image/jpeg',
+								'post_status'    => 'inherit',
+							)
+						),
+						'asc-it-r40-media.jpg'
+					);
+				}
+			);
+			asc_assert( is_int( $att ) && $att > 0, 'attachment stored' );
+			asc_assert_same( $description, get_post_field( 'post_content', $att, 'raw' ), 'admin description stored' );
+			asc_assert_same( $caption, get_post_field( 'post_excerpt', $att, 'raw' ), 'admin caption stored' );
+
+			// The AI client renames it through the connector's media tool.
+			$res = asc_it_with_permissions(
+				array(
+					'read_content' => true,
+					'upload_media' => true,
+				),
+				static function () use ( $admin, $uuid, $att ) {
+					return asc_it_r38_as(
+						$admin,
+						$uuid,
+						static function () use ( $att ) {
+							return asc_it_mcp_call(
+								'wp_update_media_metadata',
+								array(
+									'attachment_id' => $att,
+									'title'         => 'ASC IT R40 media renamed',
+									'dry_run'       => false,
+								)
+							);
+						}
+					);
+				}
+			);
+			asc_assert_same( false, $res['is_error'], 'wp_update_media_metadata isError: ' . wp_json_encode( $res['data'] ) );
+			asc_assert_same( 'ASC IT R40 media renamed', get_post_field( 'post_title', $att, 'raw' ), 'title changed: ' . wp_json_encode( $res['data'] ) );
+			asc_assert_same( $description, get_post_field( 'post_content', $att, 'raw' ), 'description the AI client did not send is unchanged' );
+			asc_assert_same( $caption, get_post_field( 'post_excerpt', $att, 'raw' ), 'caption the AI client did not send is unchanged' );
+
+			// Core's media route takes the same wp_update_post() path.
+			$rest = asc_it_r38_as(
+				$admin,
+				$uuid,
+				static function () use ( $att ) {
+					$req = new WP_REST_Request( 'POST', '/wp/v2/media/' . $att );
+					$req->set_body_params( array( 'title' => 'ASC IT R40 media REST' ) );
+					return asc_it_response( rest_do_request( $req ) );
+				}
+			);
+			asc_assert_same( 200, $rest->get_status(), 'AI REST media title update status' );
+			asc_assert_same( 'ASC IT R40 media REST', get_post_field( 'post_title', $att, 'raw' ), 'REST title changed' );
+			asc_assert_same( $description, get_post_field( 'post_content', $att, 'raw' ), 'REST: description unchanged' );
+			asc_assert_same( $caption, get_post_field( 'post_excerpt', $att, 'raw' ), 'REST: caption unchanged' );
+		} finally {
+			if ( $att ) {
+				wp_delete_attachment( $att, true );
+			}
+			asc_it_delete_user( $admin );
+		}
+	}
+);

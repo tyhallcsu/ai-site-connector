@@ -471,7 +471,7 @@ class AI_Site_Connector_Admin_Audit {
 									<?php
 									printf(
 										/* translators: %d: minimum length in bytes. */
-										esc_html__( 'At least %d characters. "Generate secret" fills in a random 64-character secret: copy it to your receiver before saving.', 'ai-site-connector' ),
+										esc_html( _n( 'At least %d character. "Generate secret" fills in a random 64-character secret: copy it to your receiver before saving.', 'At least %d characters. "Generate secret" fills in a random 64-character secret: copy it to your receiver before saving.', (int) AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH, 'ai-site-connector' ) ),
 										(int) AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH
 									);
 									?>
@@ -482,7 +482,7 @@ class AI_Site_Connector_Admin_Audit {
 									<?php
 									printf(
 										/* translators: %d: minimum length in bytes. */
-										esc_html__( 'The current webhook secret is shorter than %d characters, so its signatures can be forged by brute force. Deliveries are still signed with it; replace it with a longer secret.', 'ai-site-connector' ),
+										esc_html( _n( 'The current webhook secret is shorter than %d character, so its signatures can be forged by brute force. Deliveries are still signed with it; replace it with a longer secret.', 'The current webhook secret is shorter than %d characters, so its signatures can be forged by brute force. Deliveries are still signed with it; replace it with a longer secret.', (int) AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH, 'ai-site-connector' ) ),
 										(int) AI_Site_Connector_Audit_Webhook::SECRET_MIN_LENGTH
 									);
 									?>

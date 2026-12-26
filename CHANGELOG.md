@@ -6,6 +6,82 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-25
+
+Minor: the round 38 release after v0.49.0 (#515, #516, #517, #518).
+AI clients on an Administrator lose `unfiltered_html` and
+`unfiltered_upload`, so core's kses filters what they save, while
+markup they leave untouched is kept. The must-use site guard refuses AI
+plugin management on sites where the connector is not running. WP-CLI
+`create-user` gets the wizard's email and display name length limits,
+Get Started names the plain HTTP fix, and the Audit tab ties its locked
+and consequence notes to their controls. No routes, tools or settings
+change. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings or permissions are added or
+  removed. One filter is new:
+  `ai_site_connector_allow_ai_unfiltered_html` (#517).
+- AI clients (AI credentials and OAuth Bearer AI clients) no longer
+  hold `unfiltered_html` or `unfiltered_upload`, even on an
+  Administrator or super admin. Core's kses filters now run on what
+  they save through core REST (posts, pages, widgets, blocks), XML-RPC
+  and the connector's content tools, as for an Author: `<script>`,
+  `<iframe>` and `on*` handlers they write are stripped, and file types
+  that need `unfiltered_upload` are refused. Fields, blocks and stored
+  classic-content fragments the AI client leaves unchanged keep their
+  stored markup, so a human admin's embeds survive an AI edit that
+  never touched them. Cookie sessions, WP-CLI and other Application
+  Passwords are unchanged. Return true from
+  `ai_site_connector_allow_ai_unfiltered_html` (receives the capability
+  and user ID) to restore the old behaviour (#517).
+- Must-use site guard (version 4, resyncs on its own): on sites where
+  the connector is not running (for example another site of a
+  network), AI and restricted Application Passwords get 403
+  `ai_site_connector_plugin_protected` for any non-read request to
+  core's `/wp/v2/plugins` routes, batch sub-requests included.
+  `ai_site_connector_allow_ai_plugin_management` opts other plugins
+  back in, never the connector itself (#517).
+- `wp ai-connector create-user`, and any other caller of the shared
+  user creation, refuses an email over 100 characters or a display name
+  over 250 with `user_email_too_long` / `display_name_too_long` instead
+  of a database error (#515).
+- Get Started step 1 on plain HTTP without `AI_SITE_CONNECTOR_ALLOW_HTTP`
+  shows its own hint and an **Open Credentials** button (was Overview)
+  (#518).
+- Audit tab: new `id` and `aria-describedby` attributes on the V2-only
+  checkbox, the constant-locked webhook secret, the retention input and
+  Save button when a filter locks them, and the wipe-on-uninstall
+  checkbox (#516).
+- Translations: one Get Started string is new; update translations
+  from the regenerated `.pot` (#518).
+
+### Added
+
+- R38SEC-01: filter `ai_site_connector_allow_ai_unfiltered_html` (bool, capability, user ID; default false) gives AI clients back `unfiltered_html` and `unfiltered_upload` (#517).
+- R38UX-01: `AI_Site_Connector_Onboarding::connectivity_step()` builds the Get Started step 1 hint and CTA (#518).
+- R38QA-01: `AI_Site_Connector_User_Manager::length_error()` holds the shared email and display name length check; `AI_Site_Connector_Admin_Wizard::length_error()` wraps it (#515).
+
+### Changed
+
+- R38SEC-02: `mu-plugin/site-guard.php` `Version` header is 4 (was 3) (#517).
+- R38UX-01: Get Started step 1 on plain HTTP links to Credentials, where the HTTPS notice repeats the fix (#518).
+- R38QA-01: the Setup Wizard no longer runs its own length pre-check; `create_user()` returns the codes and the wizard ties them to their fields as before (#515).
+- Internal: `tests/integration/bootstrap.php` resets the Application Password resolver and re-runs `kses_init()` after each case (#517).
+- Internal: unit tests `tests/phpunit/test-security-r38sec.php`, `tests/phpunit/test-admin-r38ux.php`, `tests/phpunit/test-cli-create-user-length-r38qa01.php`, new cases in `tests/phpunit/test-site-guard-limits.php`, `tests/phpunit/test-class-user-manager.php`, `tests/phpunit/test-class-onboarding.php`, `tests/phpunit/test-admin-r18ux.php` and `tests/phpunit/test-admin-wizard-r19ux.php`; integration tests `tests/integration/test-security-r38sec*.php` and new cases in `tests/integration/test-admin-audit-tab.php`; the `audit.html` and `audit-filtered.html` admin snapshots are updated (#515, #516, #517, #518).
+
+### Fixed
+
+- R38QA-01: `wp ai-connector create-user` skipped the wizard's email and display name length guard, so a too-long value failed in the database insert with a generic error (#515).
+- R38UX-01: Get Started step 1 on plain HTTP showed the generic "connectivity checks failed" hint and linked to Overview, which shows the symptom but not the fix (#518).
+- R38UX-02: Audit tab notes for the V2-only checkbox, the constant-locked webhook secret, the filter-locked retention controls and the wipe-on-uninstall checkbox were not announced with their controls (continues R21UX-04 / R24UX-04) (#516).
+
+### Security
+
+- R38SEC-01: an AI client on an Administrator kept `unfiltered_html`, so it could save `<script>` and `on*` handlers through core REST, XML-RPC or the connector's tools that would run in a human admin's browser. A `map_meta_cap` filter (last priority) now refuses the signed-in AI client's own `unfiltered_html` and `unfiltered_upload` checks, and kses is also turned on at `rest_pre_dispatch` for an AI client another auth plugin signed in early. Unchanged post fields, identical blocks and stored classic-content fragments (kept only as whole browser tags or elements) keep their stored markup (#517).
+- R38SEC-02: on sites without the connector running, the must-use site guard did not refuse AI or restricted Application Passwords that install, activate, deactivate or delete plugins through `/wp/v2/plugins`. It now does, matched case-insensitively, URL-decoded and for batch sub-requests, independent of `ai_site_connector_block_app_password_management` (#517).
+
 ## [0.49.0] - 2026-12-25
 
 Minor: the round 37 release after v0.48.0 (#509, #510, #511, #512).

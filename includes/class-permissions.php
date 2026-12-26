@@ -805,6 +805,14 @@ class AI_Site_Connector_Permissions {
 	 * value equals the stored one keeps the stored value as it is; any
 	 * field the client changed is still filtered.
 	 *
+	 * Core then saves a revision of that post (R42QA-01):
+	 * _wp_put_post_revision() inserts a new 'revision' post with no ID, so
+	 * kses filters it as a fresh insert and the revision row would lose the
+	 * markup the post row just kept. For an AI insert of a revision, a
+	 * field equal to the parent's stored value keeps that value as it is
+	 * (and post_content keeps the parent's unchanged blocks); anything else,
+	 * such as an autosave of new content, is still filtered.
+	 *
 	 * @param mixed $data                Slashed, sanitized post data.
 	 * @param mixed $postarr             Slashed, sanitized post array.
 	 * @param mixed $unsanitized_postarr Slashed post array before sanitizing.
@@ -817,13 +825,19 @@ class AI_Site_Connector_Permissions {
 		// Core passes $update only since WordPress 6.0; on 5.6-5.9 the filter
 		// gets three arguments, so an update is told by the post ID instead.
 		$is_update = func_num_args() >= 4 ? (bool) $update : ( is_array( $unsanitized_postarr ) && ! empty( $unsanitized_postarr['ID'] ) );
-		if ( ! $is_update || ! is_array( $data ) || ! is_array( $unsanitized_postarr ) || empty( $unsanitized_postarr['ID'] ) ) {
+		if ( ! is_array( $data ) || ! is_array( $unsanitized_postarr ) ) {
+			return $data;
+		}
+		$is_revision = ! $is_update && empty( $unsanitized_postarr['ID'] )
+			&& isset( $data['post_type'] ) && 'revision' === $data['post_type']
+			&& ! empty( $data['post_parent'] );
+		if ( ! $is_revision && ( ! $is_update || empty( $unsanitized_postarr['ID'] ) ) ) {
 			return $data;
 		}
 		if ( ! self::is_ai_request() ) {
 			return $data;
 		}
-		$stored = get_post( (int) $unsanitized_postarr['ID'] );
+		$stored = get_post( $is_revision ? (int) $data['post_parent'] : (int) $unsanitized_postarr['ID'] );
 		if ( ! $stored instanceof WP_Post ) {
 			return $data;
 		}

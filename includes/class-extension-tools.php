@@ -400,7 +400,7 @@ class AI_Site_Connector_Extension_Tools {
 						'minItems' => 1,
 						'maxItems' => AI_Site_Connector_Content_Batch::MAX_ITEMS,
 						'items'    => array(
-							'type'       => 'object',
+							'type'                 => 'object',
 							'required'             => array( 'post_id', 'changes' ),
 							'properties'           => array(
 								'post_id'               => array( 'type' => 'integer', 'minimum' => 1 ),

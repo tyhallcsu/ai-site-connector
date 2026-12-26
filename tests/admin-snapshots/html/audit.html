@@ -359,8 +359,8 @@
 						</td></tr>
 					<tr><th>Signature</th>
 						<td>
-							<label class="asc-webhook-option"><input type="checkbox" name="webhook_v2_only" value="1"   /> Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)</label>
-															<p class="description">Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release.</p>
+							<label class="asc-webhook-option"><input type="checkbox" id="webhook_v2_only" name="webhook_v2_only" value="1" aria-describedby="webhook_v2_only_desc"   /> Send only X-AISC-Signature-V2 (stop sending the replayable legacy X-AISC-Signature header)</label>
+															<p class="description" id="webhook_v2_only_desc">Tick this once your receiver verifies V2. The legacy header is deprecated and will stop being sent by default in a future release.</p>
 													</td></tr>
 					<tr><th>Events to forward</th>
 						<td>
@@ -471,7 +471,7 @@
 						<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" class="asc-retention-form">
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" />				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
 				<label>
-					Retention window (days):					<input type="number" name="retention_days" min="1" max="3650" step="1" value="90"  />
+					Retention window (days):					<input type="number" id="retention_days" name="retention_days" min="1" max="3650" step="1" value="90"  />
 				</label>
 				<button type="submit" class="button button-secondary" >
 					Save retention				</button>
@@ -492,10 +492,10 @@
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" />				<input type="hidden" name="action" value="ai_site_connector_save_uninstall_pref" />
 				<p>
 					<label>
-						<input type="checkbox" name="ai_wipe_on_uninstall" value="1"   />
+						<input type="checkbox" id="ai_wipe_on_uninstall" name="ai_wipe_on_uninstall" value="1" aria-describedby="ai_wipe_on_uninstall_desc"   />
 						On uninstall, drop the audit log table, remove the AI Site Operator role, and delete plugin options.					</label>
 				</p>
-				<p class="description">
+				<p class="description" id="ai_wipe_on_uninstall_desc">
 					Even when ticked, the AI user and any Application Passwords are NOT deleted automatically. Remove those separately via the Users screen or <code>wp user delete</code> if you want them gone.									</p>
 									<p><button type="submit" class="button button-secondary">Save uninstall preference</button></p>
 							</form>

@@ -532,4 +532,101 @@ class SiteGuardLimitsTest extends TestCase {
 		$this->assertNull( $this->dispatch( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets' ) ), 'unrestricted human manages plugins' );
 		$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wp/v2/users/me/application-passwords', array( 'name' => 'x' ) ) );
 	}
+
+	/**
+	 * Sign the guard's authenticated user in as core does ($current_user).
+	 *
+	 * @param int $user_id User ID, 0 for none.
+	 */
+	private static function set_current_user( int $user_id ): void {
+		if ( 0 === $user_id ) {
+			unset( $GLOBALS['current_user'] );
+			return;
+		}
+		$user                    = new \WP_User();
+		$user->ID                = $user_id;
+		$GLOBALS['current_user'] = $user;
+	}
+
+	/**
+	 * R39SEC-01: where the connector does not run, an AI credential keeps
+	 * no unfiltered_html or unfiltered_upload for its own user (a super
+	 * admin is the only role holding them on a network), so core's
+	 * kses_init() turns kses on for what it saves. Other capabilities,
+	 * other users, human passwords and requests before the user is set are
+	 * left alone.
+	 */
+	public function test_ai_credential_loses_unfiltered_caps_without_the_connector(): void {
+		$super = array( 'unfiltered_html' );
+		try {
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ), 'user not set yet' );
+			self::set_current_user( self::USER );
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ) );
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_upload' ), 'unfiltered_upload', self::USER ) );
+			$this->assertSame( array( 'edit_posts' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'edit_posts' ), 'edit_posts', self::USER ), 'other capability' );
+			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER + 1 ), 'another user' );
+
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'TEST_FAKE_APP' ), array( 'ai_site_operator' ) ) );
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ), 'operator role' );
+
+			$this->assertSame( array(), $this->run_guard( array( 'expires_at' => time() + DAY_IN_SECONDS ), true, array( 'app_id' => 'TEST_FAKE_APP' ) ) );
+			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ), 'restricted human password is not an AI credential' );
+		} finally {
+			self::set_current_user( 0 );
+		}
+	}
+
+	/**
+	 * ai_site_connector_allow_ai_unfiltered_html opts an AI credential back
+	 * in, as where the connector runs (R38SEC-01).
+	 */
+	public function test_unfiltered_html_filter_opts_ai_credentials_back_in(): void {
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_unfiltered_html' )->with( false, 'unfiltered_html', self::USER )->reply( true );
+		try {
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+			self::set_current_user( self::USER );
+			$this->assertSame( array( 'unfiltered_html' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_html' ), 'unfiltered_html', self::USER ) );
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_upload' ), 'unfiltered_upload', self::USER ), 'not opted in' );
+		} finally {
+			self::set_current_user( 0 );
+		}
+	}
+
+	/**
+	 * R39SEC-01: the guard hooks map_meta_cap last, and rest_pre_dispatch
+	 * turns kses on for an AI credential when it is off (a user core set
+	 * before the guard recorded the password); a human password is left
+	 * alone.
+	 */
+	public function test_rest_dispatch_turns_kses_on_for_ai_credentials(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/mu-plugin/site-guard.php' );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'map_meta_cap',\\s*'ai_site_connector_site_guard_drop_unfiltered_caps',\\s*PHP_INT_MAX,\\s*3\\s*\\)/", $source ) );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'rest_pre_dispatch',\\s*'ai_site_connector_site_guard_refresh_kses',\\s*0,\\s*1\\s*\\)/", $source ) );
+
+		$kses = 0;
+		WP_Mock::userFunction(
+			'kses_init',
+			array(
+				'return' => static function () use ( &$kses ) {
+					++$kses;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'has_filter', array( 'return' => false ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => false ) );
+		try {
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'TEST_FAKE_APP' ) ) );
+			self::set_current_user( self::USER );
+			$this->assertNull( \ai_site_connector_site_guard_refresh_kses( null ) );
+			$this->assertSame( 0, $kses, 'human password' );
+
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+			$this->assertNull( \ai_site_connector_site_guard_refresh_kses( null ) );
+			$this->assertSame( 1, $kses, 'AI credential' );
+		} finally {
+			self::set_current_user( 0 );
+		}
+	}
 }

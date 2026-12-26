@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.55.0
+Stable tag: 0.56.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.56.0 =
+* Security: AI clients and restricted Application Passwords can no longer set the site address, admin email or a setting outside an allowlist through core's /wp/v2/settings, with the connector or the must-use site guard.
+* Fixed: media metadata items and WP-CLI write commands refuse an id that is not a whole number, such as '1e3' or '12.9'. Full list in CHANGELOG.md.
+
 = 0.55.0 =
 * Fixed: batch content update items (REST and WP-CLI) refuse an expected_modified_gmt that is not a string, which was dropped so the item ran unguarded, and a post_id that is not a whole number such as '12.9' or '1e3'.
 * Fixed: the audit log Tool filter lists every recorded tool, not the first 50, and keeps an applied filter selected. Full list in CHANGELOG.md.
@@ -134,13 +138,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 = 0.52.0 =
 * Fixed: an AI title-only or alt-text-only media edit no longer strips a human admin's iframes and scripts from the attachment's unchanged caption and description; the keep-unchanged-fields rule now covers attachments too. Full list in CHANGELOG.md.
 
-= 0.51.0 =
-* Security: on network sites without the connector, the must-use site guard removes unfiltered_html and unfiltered_upload from AI credentials, super admins included, so kses filters what they save; fields they leave unchanged keep their markup.
-* Fixed: AI edits of classic posts with a large inline script no longer time out. The Application Passwords notice names the blocking plugin and the real plain HTTP fix. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.56.0 =
+AI clients and restricted Application Passwords can no longer set the site address, admin email or unlisted settings through /wp/v2/settings. Media metadata items and WP-CLI ids must be whole numbers. See CHANGELOG.md.
 = 0.55.0 =
 Batch content update items now refuse an expected_modified_gmt that is not a string (it was dropped, so the item ran unguarded) and a post_id that is not a whole number, such as '12.9' or '1e3'. The audit log Tool filter lists every tool. See CHANGELOG.md.
 = 0.54.0 =
@@ -149,5 +151,3 @@ Site guard: OAuth Bearer AI clients now follow the AI credential rules where the
 Batch content update items with an unknown field, such as a mistyped expected_modified_gmt, are now refused instead of the field being dropped silently. Connection Test names the real Application Passwords blocker. See CHANGELOG.md.
 = 0.52.0 =
 AI title-only or alt-text media edits no longer strip a human admin's iframes and scripts from the unchanged caption and description of an attachment. No routes, tools or settings change. See CHANGELOG.md.
-= 0.51.0 =
-On network sites without the connector, the site guard also takes unfiltered_html from AI credentials. AI edits of classic posts with large scripts no longer time out. The App Passwords notice names the real blocker and the real plain HTTP fix. See CHANGELOG.md.

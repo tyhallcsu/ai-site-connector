@@ -6,6 +6,94 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-26
+
+Minor: the round 44 release after v0.55.0 (#546, #547, #548, #549,
+#550). AI clients and restricted Application Passwords can no longer
+point the site address or admin email elsewhere, or set a setting
+outside an allowlist, through core's `/wp/v2/settings`, with the
+connector or the must-use site guard. Media metadata items and six
+WP-CLI write commands refuse an id that is not a whole number instead
+of acting on a different object, and a non-string media field value
+instead of clearing it. One filter is added; no routes, tools or
+settings change. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings or permissions are added or
+  removed. One filter is added:
+  `ai_site_connector_ai_settings_allowlist` (#549).
+- Core settings (`/wp/v2/settings`, also as a `/batch/v1`
+  sub-request): for an AI client (AI credential or OAuth Bearer AI
+  client) or an Application Password with an expiry, route scopes, an
+  IP allowlist or a site allowlist, a non-read request that sets `url`
+  (`siteurl`), `email` (`admin_email`) or any registered REST setting
+  outside the allowlist (`title`, `description`, `timezone`,
+  `date_format`, `time_format`, `start_of_week`, `language`,
+  `use_smilies`, `default_category`, `default_post_format`,
+  `posts_per_page`, `show_on_front`, `page_on_front`,
+  `page_for_posts`, `default_ping_status`, `default_comment_status`,
+  `site_logo`, `site_icon`) now returns 403
+  `ai_site_connector_settings_protected` (reason `site_settings`,
+  refused names in `fields`) with an `ai_credential_blocked` audit
+  row. Reading settings is unchanged. Use the new filter to change the
+  allowlist; `url` and `email` stay refused whatever it returns, so
+  change them from wp-admin or WP-CLI. Cookie sessions, WP-CLI and
+  unrestricted human Application Passwords are unaffected (#549).
+- Must-use site guard (version 7, resyncs on its own): applies the same
+  settings rule where the connector is not running, without an audit
+  row (#549).
+- Media metadata items (`/media/metadata` over REST, `update-media
+  --items-file` over WP-CLI): an `attachment_id` that is not an int, a
+  digit-only string or a whole float (`'1e3'`, `'12.9'`, `12.9`) now
+  gets a per-item `attachment_id must be a positive integer.` error
+  instead of updating attachment 1000 or 12. `alt_text`, `title`,
+  `caption` and `description` must be strings: `false`, `null` or a
+  number now gets a per-item error (`alt_text must be a string.`)
+  instead of clearing or rewriting the field. Over REST the `items`
+  arg now declares `required: [attachment_id]` and string fields, so a
+  missing id or a wrong-typed field returns 400 from WordPress's
+  argument validation (`rest_invalid_param`) (#548).
+- WP-CLI `update-content`, `redirect-delete`, `update-media`,
+  `rollback-content`, `trash-content` and `list-snapshots` refuse a
+  positional id that is not a positive integer (`1e3`, `12abc`,
+  `12.9`, `-5`, `0`) with `<label> must be a positive integer.`
+  instead of acting on object 1000 or 12. `update-content
+  --featured-image` takes digits only (`0` still removes the image)
+  (#547).
+
+### Added
+
+- Filter `ai_site_connector_ai_settings_allowlist` (array of REST
+  setting names) for the core settings an AI client may change (#549).
+
+### Changed
+
+- R44UX-01: the Permissions tab's "apply everywhere" switch
+  (`ai_site_connector_switches_cover_core`) description says that, with
+  an OAuth authorization server configured, signed-in OAuth Bearer AI
+  clients are held to the same rules on core REST routes, and that
+  unticking it lets them keep writing through `/wp/v2/*` while the
+  connector is disabled or read-only. XML-RPC stays tied to Application
+  Passwords. No behaviour change (#546).
+- R44UX-02: the webhook secret length hints and the API Explorer
+  query-length error use `_n()` plural forms; English output is
+  unchanged (#550).
+
+### Fixed
+
+- R44API-01: `plan_metadata_item()` parsed `attachment_id` with `is_numeric()` plus `(int)`, so `'1e3'` targeted attachment 1000 and `'12.9'` attachment 12, and `is_scalar()` let `alt_text: false` clear the alt text. It now uses `AI_Site_Connector_Content_Batch::post_id()` (made public; only its visibility changed) and requires string field values. The REST `/media/metadata` `items` schema declares `required: [attachment_id]` and string fields; `attachment_id` stays untyped there so WordPress does not coerce `'1e3'` first (#548).
+- R44API-02: six WP-CLI write commands cast their positional id with `(int)`, so `1e3` acted on object 1000 and `12abc` or `12.9` on object 12. They now use the trait's `positional_id()`, which refuses anything but a positive integer before the service runs (#547).
+
+### Security
+
+- R44SEC-01: core's settings controller calls `update_option()` directly, so an AI client on an Administrator could set `url` to another host (the login form and wp-admin redirects would then send human admins' passwords there) or change `admin_email` without the confirmation email. The new `site_settings_fields()` and `require_no_site_settings_change()` in `AI_Site_Connector_Permissions`, run from `maybe_enforce_app_password_extras()`, refuse such writes for AI clients and restricted Application Passwords (route matched in any case, URL-decoded, with a trailing slash or line break, and in `/batch/v1` sub-requests). Setting names come from `get_registered_settings()`; without it every non-`_` param counts (fail closed). The must-use site guard's new `ai_site_connector_site_guard_settings_request()` applies the same rule where the connector does not run; guard version 6 to 7. `docs/SECURITY_MODEL.md` has a new "Site address and admin email" paragraph (#549).
+
+### Internal
+
+- `tests/phpunit/test-security-r44sec.php` (`SecurityR44SecTest`) and two `SiteGuardLimitsTest` cases cover the settings rule (#549). `tests/phpunit/test-cli-positional-ids-r44api02.php` covers the WP-CLI ids (#547). `tests/phpunit/test-class-media.php` and a new `tests/integration/test-media-tools.php` case cover media metadata items; `tests/phpunit/fixtures/rest-routes-snapshot.json` is regenerated (#548). `tests/phpunit/test-permissions-core-switch-copy-r44ux.php` and `tests/phpunit/test-admin-plurals-r44ux02.php` cover the copy and plural forms; `languages/ai-site-connector.pot` and the Permissions admin snapshot are regenerated (#546, #549, #550).
+- `tests/ci/test_package_size.py` and `tests/ci/test_package_versions.py` update one fixture ZIP entry with Info-ZIP `zip` instead of rewriting the archive with Python zlib, which undid the zopfli pass and tripped the size budget before the check under test (#548).
+
 ## [0.55.0] - 2026-12-26
 
 Minor: the round 43 release after v0.54.0 (#542, #543). Batch content

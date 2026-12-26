@@ -12,6 +12,8 @@ On a branch from current `main`:
   1. `ai-site-connector.php` header `Version:`
   2. `ai-site-connector.php` `define( 'AI_SITE_CONNECTOR_VERSION', 'X.Y.Z' )`
   3. `readme.txt` `Stable tag:` and a `= X.Y.Z =` entry under `== Changelog ==`
+     and `== Upgrade Notice ==`. Keep only the five newest entries in each
+     section (ZIP-BUDGET round 2): delete the oldest, never edit CHANGELOG.md.
   4. `examples/mcp-server/package.json` `"version"`
 - [ ] `CHANGELOG.md`: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`
       (no `v` prefix — the workflow matches this exact form) and start a new
@@ -150,6 +152,13 @@ unzip -p ai-site-connector-vX.Y.Z.zip ai-site-connector/ai-site-connector.php | 
       since 0.13.0, so this check must match:
       `mkdir /tmp/asc-src && git archive vX.Y.Z | tar -x -C /tmp/asc-src && /tmp/asc-src/bin/build-release-zip.sh`,
       then `shasum -a 256` the result. It must equal the published `.sha256`.
+      The build recompresses with `advzip` from advancecomp 2.5 (ZIP-BUDGET
+      round 2), the version the release workflow gets from Ubuntu 24.04.
+      Other versions (Homebrew ships 2.6) write different bytes, so the build
+      never uses them: it builds a 2.5 `advzip` once from the sha256-pinned
+      upstream tarball into `~/.cache/ai-site-connector/tools` (needs curl,
+      make and a C/C++ compiler). Set `ASC_REQUIRE_ADVZIP=1` so a missing
+      tool fails instead of building a larger, different ZIP.
 - [ ] Record tag, source SHA, release URL and checksum in
       `docs/development/WORK_LOG.md` and `handoff.md`.
 - [ ] Comment on the issues shipped in the release.

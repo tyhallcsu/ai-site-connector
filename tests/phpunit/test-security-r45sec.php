@@ -169,7 +169,7 @@ class SecurityR45SecTest extends TestCase {
 		// As in system.multicall: one refused call leaves no state behind.
 		$this->sign_in_with( \AI_Site_Connector_Permissions::PLUGIN_APP_ID );
 		$this->assert_refused( $this->call( array( 'users_can_register' => '1' ) ) );
-		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		// The next call's sign-in records its own Application Password.
 		$this->server->sign_in = static function () {
 			\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
 		};

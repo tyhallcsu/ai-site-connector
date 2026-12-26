@@ -118,11 +118,6 @@ class AI_Site_Connector_User_Manager {
 	}
 
 	/**
-	 * Whether this request runs under WP-CLI.
-	 *
-	 * @return bool
-	 */
-	/**
 	 * Error code for an email or display name longer than its users table
 	 * column (R37UX-01, R38QA-01): user_email is VARCHAR(100) and
 	 * display_name is VARCHAR(250). wp_insert_user() checks neither, so the
@@ -142,6 +137,11 @@ class AI_Site_Connector_User_Manager {
 		return '';
 	}
 
+	/**
+	 * Whether this request runs under WP-CLI.
+	 *
+	 * @return bool
+	 */
 	private static function is_cli() {
 		return defined( 'WP_CLI' ) && WP_CLI;
 	}

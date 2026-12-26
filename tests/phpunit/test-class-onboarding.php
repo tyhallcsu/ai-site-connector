@@ -83,7 +83,8 @@ class OnboardingTest extends TestCase {
 	 */
 	public function test_plain_http_with_allow_http_defined_names_the_environment_fix(): void {
 		$step = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, false, null, true );
-		$this->assertSame( 'overview', $step['tab'] );
+		// R39UX-02: Credentials now names the same fix, so step 1 links there.
+		$this->assertSame( 'credentials', $step['tab'] );
 		$this->assertStringNotContainsString( 'define AI_SITE_CONNECTOR_ALLOW_HTTP as true', $step['hint'] );
 		$this->assertStringContainsString( 'WP_ENVIRONMENT_TYPE', $step['hint'] );
 		$this->assertStringContainsString( 'Settings → General', $step['hint'] );
@@ -91,6 +92,46 @@ class OnboardingTest extends TestCase {
 
 		$blocked = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, false, array( 'message' => 'Wordfence is blocking.', 'fix' => 'Uncheck it.' ), true );
 		$this->assertSame( 'Wordfence is blocking. Uncheck it.', $blocked['hint'] );
+	}
+
+	/**
+	 * R39UX-02: on a non-local plain-HTTP site with no plugin blocker,
+	 * AI_SITE_CONNECTOR_ALLOW_HTTP alone cannot bring Application Passwords
+	 * back, so the hint must name WP_ENVIRONMENT_TYPE alongside it, not the
+	 * constant on its own.
+	 */
+	public function test_plain_http_without_opt_in_names_environment_type_with_the_constant(): void {
+		$step = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, false, null, false );
+		$this->assertSame( 'credentials', $step['tab'] );
+		$this->assertStringContainsString( "WP_ENVIRONMENT_TYPE as 'local' and AI_SITE_CONNECTOR_ALLOW_HTTP as true", $step['hint'] );
+		$this->assertStringContainsString( 'Settings → General', $step['hint'] );
+		$this->assertStringContainsString( \AI_Site_Connector_Onboarding::plain_http_app_passwords_fix( false ), $step['hint'] );
+		$this->assertStringContainsString( \AI_Site_Connector_Onboarding::plain_http_app_passwords_cause( false ), $step['hint'] );
+	}
+
+	/**
+	 * R39UX-02: Application Passwords working over plain HTTP means the
+	 * environment is already "local", so only the constant is named.
+	 */
+	public function test_plain_http_with_working_passwords_names_only_the_constant(): void {
+		$step = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, true, null, false );
+		$this->assertStringContainsString( 'define AI_SITE_CONNECTOR_ALLOW_HTTP as true', $step['hint'] );
+		$this->assertStringNotContainsString( 'WP_ENVIRONMENT_TYPE', $step['hint'] );
+	}
+
+	public function test_plain_http_helpers_name_the_real_fix(): void {
+		$without = \AI_Site_Connector_Onboarding::plain_http_app_passwords_fix( false );
+		$this->assertStringContainsString( 'HTTPS', $without );
+		$this->assertStringContainsString( 'WP_ENVIRONMENT_TYPE', $without );
+		$this->assertStringContainsString( 'AI_SITE_CONNECTOR_ALLOW_HTTP', $without );
+
+		$with = \AI_Site_Connector_Onboarding::plain_http_app_passwords_fix( true );
+		$this->assertStringContainsString( 'HTTPS', $with );
+		$this->assertStringContainsString( 'WP_ENVIRONMENT_TYPE', $with );
+		$this->assertStringNotContainsString( 'AI_SITE_CONNECTOR_ALLOW_HTTP', $with );
+
+		$this->assertStringContainsString( 'environment type is "local"', \AI_Site_Connector_Onboarding::plain_http_app_passwords_cause( false ) );
+		$this->assertStringContainsString( 'AI_SITE_CONNECTOR_ALLOW_HTTP is defined', \AI_Site_Connector_Onboarding::plain_http_app_passwords_cause( true ) );
 	}
 
 	public function test_other_connectivity_states_keep_the_overview_cta(): void {

@@ -458,15 +458,26 @@ class AI_Site_Connector_Content_Update {
 	 */
 	private static function stored_value( $col, $value, $post_id ) {
 		$stored = (string) wp_unslash( sanitize_post_field( $col, wp_slash( (string) $value ), $post_id, 'db' ) );
-		// R38SEC-01 review D3: an AI client's partial edit keeps the blocks
-		// it did not change exactly as stored (kses still runs on the rest).
-		if ( 'post_content' === $col && $stored !== (string) $value && AI_Site_Connector_Permissions::is_ai_request() ) {
-			$post = get_post( (int) $post_id );
-			if ( $post instanceof WP_Post ) {
-				$kept = AI_Site_Connector_Permissions::keep_unchanged_blocks_for_ai( (string) $post->post_content, (string) $value );
-				if ( null !== $kept ) {
-					$stored = $kept;
-				}
+		if ( $stored === (string) $value || ! in_array( $col, AI_Site_Connector_Permissions::AI_KSES_POST_FIELDS, true ) || ! AI_Site_Connector_Permissions::is_ai_request() ) {
+			return $stored;
+		}
+		$post = get_post( (int) $post_id );
+		if ( ! $post instanceof WP_Post ) {
+			return $stored;
+		}
+		// R38SEC-01 review D5: for an AI client, a value equal to the stored
+		// one is saved as it is (keep_unchanged_fields_for_ai), so fields it
+		// does not change are not compared after kses.
+		if ( (string) $value === (string) $post->$col ) {
+			return (string) $value;
+		}
+		// R38SEC-01 review D3, D4: an AI client's partial edit keeps the
+		// stored markup it did not change exactly as stored (blocks, or
+		// unfiltered fragments of classic content); kses runs on the rest.
+		if ( 'post_content' === $col ) {
+			$kept = AI_Site_Connector_Permissions::keep_unchanged_blocks_for_ai( (string) $post->post_content, (string) $value );
+			if ( null !== $kept ) {
+				$stored = $kept;
 			}
 		}
 		return $stored;

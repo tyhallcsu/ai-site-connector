@@ -850,23 +850,27 @@ class AI_Site_Connector_Permissions {
 	 * through kses. Also used by AI_Site_Connector_Content_Update, which
 	 * computes the stored value before it calls wp_update_post().
 	 *
-	 * Returns null (leave core's kses result alone) when kses is off, when
-	 * either version has no blocks, or when the stored content holds
-	 * nothing kses would strip.
+	 * Classic (non-block) content (R38SEC-01 review D4) is handled by
+	 * keep_unchanged_markup_for_ai() instead.
+	 *
+	 * Returns null (leave core's kses result alone) when kses is off or
+	 * when the stored content holds nothing kses would strip.
 	 *
 	 * @param string $old Stored post_content (raw).
 	 * @param string $new Submitted post_content (unslashed).
 	 * @return string|null Rebuilt content, or null.
 	 */
 	public static function keep_unchanged_blocks_for_ai( $old, $new ) {
-		if ( false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) || ! function_exists( 'parse_blocks' ) || ! function_exists( 'serialize_block' ) ) {
+		if ( false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
 			return null;
 		}
-		if ( ! has_blocks( $old ) || ! has_blocks( $new ) ) {
+		$old = (string) $old;
+		$new = (string) $new;
+		if ( self::kses_fragment( $old ) === $old ) {
 			return null;
 		}
-		if ( wp_unslash( wp_filter_post_kses( wp_slash( $old ) ) ) === $old ) {
-			return null;
+		if ( ! function_exists( 'parse_blocks' ) || ! function_exists( 'serialize_block' ) || ! has_blocks( $old ) || ! has_blocks( $new ) ) {
+			return self::keep_unchanged_markup_for_ai( $old, $new );
 		}
 		$known = array();
 		self::collect_serialized_blocks( parse_blocks( $old ), $known );
@@ -875,6 +879,139 @@ class AI_Site_Connector_Permissions {
 			$out .= self::filter_block_for_ai( $block, $known );
 		}
 		return $out;
+	}
+
+	/**
+	 * Same split as core's wp_kses_split(): comments, tags and stray '>'
+	 * are delimiters, text between them is left alone by kses.
+	 */
+	const KSES_TOKEN_PATTERN = '%(<!--.*?(?:-->|$)|<[^>]*(?:>|$)|>)%';
+
+	/**
+	 * Elements whose body a browser reads as raw text (code, not markup):
+	 * a stored one is kept or filtered as a whole, so an AI client cannot
+	 * keep an admin's <script> tags and put its own code between them.
+	 */
+	const RAW_TEXT_ELEMENTS = 'script|style|iframe|noscript|noembed|noframes|xmp|textarea|title|template|plaintext';
+
+	/**
+	 * Classic content (R38SEC-01 review D4): an AI client that changes a
+	 * word in a classic (non-block) post sends the whole post_content back,
+	 * so kses would strip a human admin's iframes and scripts it never
+	 * touched. The submitted content is split the way kses splits it; a
+	 * run of tokens that kses would alter in the stored content (a whole
+	 * <script>...</script> or <iframe>...</iframe> element, or one tag
+	 * such as <p onclick="...">) is kept as stored when the submission
+	 * holds it byte for byte at a token boundary, at most as many times as
+	 * it is stored. Everything else, including any tag the client added or
+	 * changed and the body of an element whose tags it kept, runs through
+	 * kses.
+	 *
+	 * @param string $old Stored post_content (raw).
+	 * @param string $new Submitted post_content (unslashed).
+	 * @return string Rebuilt content.
+	 */
+	public static function keep_unchanged_markup_for_ai( $old, $new ) {
+		$atoms = self::unfiltered_atoms( self::kses_tokens( (string) $old ) );
+		$tokens = self::kses_tokens( (string) $new );
+		$count  = count( $tokens );
+		$out    = '';
+		$run    = '';
+		for ( $i = 0; $i < $count; ) {
+			$found = 0;
+			if ( isset( $atoms[ $tokens[ $i ] ] ) ) {
+				foreach ( $atoms[ $tokens[ $i ] ] as $key => $atom ) {
+					$len = count( $atom['tokens'] );
+					if ( $atom['left'] > 0 && array_slice( $tokens, $i, $len ) === $atom['tokens'] ) {
+						--$atoms[ $tokens[ $i ] ][ $key ]['left'];
+						$found = $len;
+						break;
+					}
+				}
+			}
+			if ( $found > 0 ) {
+				$out .= self::kses_fragment( $run ) . implode( '', array_slice( $tokens, $i, $found ) );
+				$run  = '';
+				$i   += $found;
+			} else {
+				$run .= $tokens[ $i ];
+				++$i;
+			}
+		}
+		return $out . self::kses_fragment( $run );
+	}
+
+	/**
+	 * Split content into kses tokens (delimiters and the text between).
+	 *
+	 * @param string $html Unslashed markup.
+	 * @return string[]
+	 */
+	private static function kses_tokens( $html ) {
+		$parts = preg_split( self::KSES_TOKEN_PATTERN, $html, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY );
+		return is_array( $parts ) ? array_map( 'strval', $parts ) : array( $html );
+	}
+
+	/**
+	 * Token runs of stored content that kses would alter, grouped by their
+	 * first token: one altered token, or a whole raw-text element whose
+	 * opening tag kses alters (up to its closing tag). A raw-text element
+	 * with no closing tag is not kept at all, since anything after it
+	 * would become its body.
+	 *
+	 * @param string[] $tokens Stored content tokens.
+	 * @return array<string,array<int,array{tokens:string[],left:int}>>
+	 */
+	private static function unfiltered_atoms( $tokens ) {
+		$atoms = array();
+		$count = count( $tokens );
+		for ( $i = 0; $i < $count; ++$i ) {
+			if ( self::kses_fragment( $tokens[ $i ] ) === $tokens[ $i ] ) {
+				continue;
+			}
+			$end = $i;
+			if ( preg_match( '%^<\s*(' . self::RAW_TEXT_ELEMENTS . ')(?![a-z0-9-])%i', $tokens[ $i ], $m ) ) {
+				$end = -1;
+				for ( $j = $i + 1; $j < $count; ++$j ) {
+					if ( preg_match( '%^<\s*/\s*' . preg_quote( $m[1], '%' ) . '(?![a-z0-9-])%i', $tokens[ $j ] ) ) {
+						$end = $j;
+						break;
+					}
+				}
+				if ( $end < 0 ) {
+					break;
+				}
+			}
+			$run   = array_slice( $tokens, $i, $end - $i + 1 );
+			$found = false;
+			if ( isset( $atoms[ $tokens[ $i ] ] ) ) {
+				foreach ( $atoms[ $tokens[ $i ] ] as $key => $atom ) {
+					if ( $atom['tokens'] === $run ) {
+						++$atoms[ $tokens[ $i ] ][ $key ]['left'];
+						$found = true;
+						break;
+					}
+				}
+			}
+			if ( ! $found ) {
+				$atoms[ $tokens[ $i ] ][] = array(
+					'tokens' => $run,
+					'left'   => 1,
+				);
+			}
+			$i = $end;
+		}
+		// Longest first, so a whole element wins over a shorter run.
+		foreach ( $atoms as $first => $list ) {
+			usort(
+				$list,
+				static function ( $a, $b ) {
+					return count( $b['tokens'] ) - count( $a['tokens'] );
+				}
+			);
+			$atoms[ $first ] = $list;
+		}
+		return $atoms;
 	}
 
 	/**

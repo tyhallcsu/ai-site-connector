@@ -153,7 +153,7 @@ class AI_Site_Connector_User_Manager {
 	 * @return string
 	 */
 	private static function stored_value( $hook, $value ) {
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, applied to measure what core stores.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- core's own filter, applied to measure what core stores.
 		return stripslashes( (string) apply_filters( $hook, (string) $value ) );
 	}
 

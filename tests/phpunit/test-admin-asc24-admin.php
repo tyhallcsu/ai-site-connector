@@ -396,7 +396,7 @@ class AdminAsc24AdminTest extends TestCase {
 
 	public function test_updates_card_names_disallow_file_mods_not_missing_admins(): void {
 		$html = self::render_updates( false, false, false );
-		$this->assertStringContainsString( 'File changes are disabled on this site (DISALLOW_FILE_MODS), so plugins are updated by your deployment process', $html );
+		$this->assertStringContainsString( 'File changes are disabled on this site (by DISALLOW_FILE_MODS or a file_mod_allowed filter), so plugins are updated by your deployment process', $html );
 		$this->assertStringNotContainsString( 'only super admins / admins', $html );
 		$this->assertStringNotContainsString( 'ask an administrator', $html );
 	}

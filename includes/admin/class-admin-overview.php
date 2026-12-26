@@ -139,8 +139,9 @@ class AI_Site_Connector_Admin_Overview {
 
 	/**
 	 * Why the current admin lacks update_plugins (R46UX-01): file changes are
-	 * disabled site-wide (DISALLOW_FILE_MODS turns update_plugins into
-	 * do_not_allow for every user), the site is part of a multisite network
+	 * disabled site-wide (DISALLOW_FILE_MODS or a file_mod_allowed filter
+	 * turns update_plugins into do_not_allow for every user), the site is
+	 * part of a multisite network
 	 * (only super admins update plugins), or the account's role lacks it.
 	 *
 	 * @return string 'file_mods', 'network' or 'capability'.
@@ -164,7 +165,7 @@ class AI_Site_Connector_Admin_Overview {
 	public static function no_update_message() {
 		switch ( self::update_block_cause() ) {
 			case 'file_mods':
-				return __( 'File changes are disabled on this site (DISALLOW_FILE_MODS), so plugins are updated by your deployment process, not from WordPress.', 'ai-site-connector' );
+				return __( 'File changes are disabled on this site (by DISALLOW_FILE_MODS or a file_mod_allowed filter), so plugins are updated by your deployment process, not from WordPress.', 'ai-site-connector' );
 			case 'network':
 				return __( 'On a multisite network only a network (super) administrator can update plugins.', 'ai-site-connector' );
 		}
@@ -188,7 +189,7 @@ class AI_Site_Connector_Admin_Overview {
 		if ( ! $can_update ) {
 			switch ( self::update_block_cause() ) {
 				case 'file_mods':
-					return __( 'File changes are disabled on this site (DISALLOW_FILE_MODS), so update this plugin or roll it back through your deployment process.', 'ai-site-connector' );
+					return __( 'File changes are disabled on this site (by DISALLOW_FILE_MODS or a file_mod_allowed filter), so update this plugin or roll it back through your deployment process.', 'ai-site-connector' );
 				case 'network':
 					return __( 'Ask a network (super) administrator to update this plugin or roll it back.', 'ai-site-connector' );
 			}

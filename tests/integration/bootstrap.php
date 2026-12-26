@@ -297,6 +297,15 @@ function asc_it_run_case( $fn ) {
 		}
 	} finally {
 		restore_error_handler();
+		// A case that signed in as an AI client must not leave it behind:
+		// the next case runs as the runner's own user, and since R38SEC-01
+		// an AI client loses unfiltered_html, so kses is re-initialised too.
+		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+		}
+		if ( function_exists( 'kses_init' ) ) {
+			kses_init();
+		}
 	}
 	if ( null === $failure && $recorded ) {
 		$failure = 'raised ' . implode( "\n       raised ", $recorded );

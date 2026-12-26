@@ -1,0 +1,189 @@
+<?php
+/**
+ * R38SEC-01: an AI client (an AI credential's Application Password or an
+ * OAuth Bearer AI client) does not hold unfiltered_html or
+ * unfiltered_upload for its own user, even on an Administrator, so core's
+ * kses_init() (which asks current_user_can( 'unfiltered_html' ) when the
+ * user is set) turns kses on for whatever it saves. Cookie sessions and
+ * ordinary Application Passwords keep them; the
+ * ai_site_connector_allow_ai_unfiltered_html filter opts AI clients in.
+ *
+ * @package AI_Site_Connector_Tests
+ */
+
+namespace AISiteConnector\Tests;
+
+use PHPUnit\Framework\TestCase;
+use WP_Mock;
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class SecurityR38SecTest extends TestCase {
+
+	const USER   = 7;
+	const ISSUER = 'https://auth.example.test';
+
+	protected function setUp(): void {
+		WP_Mock::setUp();
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
+		foreach ( array( 'permissions', 'app-password-resolver', 'discovery' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'] );
+
+		$me               = new \WP_User();
+		$me->ID           = self::USER;
+		$me->roles        = array( 'administrator' );
+		$me->user_login   = 'aiop';
+		$GLOBALS['current_user'] = $me;
+		WP_Mock::userFunction( 'wp_get_current_user', array( 'return' => $me ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'get_userdata', array( 'return' => $me ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => false ) );
+		WP_Mock::passthruFunction( 'wp_unslash' );
+	}
+
+	protected function tearDown(): void {
+		unset( $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wp_rest_auth_cookie'], $GLOBALS['current_user'] );
+		\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		WP_Mock::tearDown();
+	}
+
+	/** Sign this PHP request in with an Application Password the plugin minted. */
+	private function ai_app_password(): void {
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	/** Sign this PHP request in as an OAuth Bearer AI client. */
+	private function ai_bearer(): void {
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( self::ISSUER ) );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer TEST_FAKE_TOKEN';
+		$this->assertTrue( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	/**
+	 * What core's map_meta_cap() would have required, after the filter.
+	 *
+	 * @param string $cap     Capability.
+	 * @param int    $user_id User being checked.
+	 * @return string[]
+	 */
+	private static function caps( string $cap, int $user_id = self::USER ): array {
+		return \AI_Site_Connector_Permissions::drop_unfiltered_caps_for_ai( array( $cap ), $cap, $user_id, array() );
+	}
+
+	public function test_hook_is_registered_last_on_map_meta_cap(): void {
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-permissions.php' );
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'map_meta_cap',\\s*array\\(\\s*__CLASS__,\\s*'drop_unfiltered_caps_for_ai'\\s*\\),\\s*PHP_INT_MAX,\\s*4\\s*\\)/", $source ) );
+	}
+
+	public function test_ai_app_password_on_an_administrator_loses_unfiltered_caps(): void {
+		$this->ai_app_password();
+		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );
+		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_upload' ) );
+		$this->assertSame( array( 'edit_posts' ), self::caps( 'edit_posts' ), 'other capabilities are untouched' );
+		$this->assertSame( array( 'edit_css' ), self::caps( 'edit_css' ) );
+	}
+
+	public function test_bearer_ai_client_loses_unfiltered_caps(): void {
+		$this->ai_bearer();
+		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );
+		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_upload' ) );
+	}
+
+	public function test_operator_role_credential_loses_unfiltered_html(): void {
+		$GLOBALS['current_user']->roles = array( 'ai_site_operator' );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'TEST_FAKE_APP' ) );
+		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );
+	}
+
+	public function test_human_sign_ins_keep_unfiltered_caps(): void {
+		// Cookie session (no Application Password, no token).
+		$this->assertSame( array( 'unfiltered_html' ), self::caps( 'unfiltered_html' ) );
+		// An ordinary Application Password on a human user.
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'TEST_FAKE_APP' ) );
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+		$this->assertSame( array( 'unfiltered_html' ), self::caps( 'unfiltered_html' ) );
+		$this->assertSame( array( 'unfiltered_upload' ), self::caps( 'unfiltered_upload' ) );
+	}
+
+	public function test_only_the_signed_in_users_own_checks_change(): void {
+		$this->ai_app_password();
+		$this->assertSame( array( 'unfiltered_html' ), self::caps( 'unfiltered_html', self::USER + 1 ), 'another user' );
+		// Before the user is resolved there is nothing to decide, and asking
+		// must not resolve it.
+		unset( $GLOBALS['current_user'] );
+		$this->assertSame( array( 'unfiltered_html' ), self::caps( 'unfiltered_html' ) );
+	}
+
+	public function test_filter_gives_ai_clients_the_capability_back(): void {
+		$this->ai_app_password();
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_unfiltered_html' )->with( false, 'unfiltered_html', self::USER )->reply( true );
+		$this->assertSame( array( 'unfiltered_html' ), self::caps( 'unfiltered_html' ) );
+		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_upload' ), 'decided per capability' );
+	}
+
+	public function test_already_denied_stays_denied(): void {
+		// Core already answered do_not_allow (DISALLOW_UNFILTERED_HTML, or a
+		// site admin who is not a super admin): a human keeps that.
+		$this->assertSame(
+			array( 'do_not_allow' ),
+			\AI_Site_Connector_Permissions::drop_unfiltered_caps_for_ai( array( 'do_not_allow' ), 'unfiltered_html', self::USER, array() )
+		);
+	}
+
+	public function test_re_entry_while_deciding_leaves_caps_alone(): void {
+		$inner = null;
+		WP_Mock::onFilter( 'ai_site_connector_is_ai_credential' )->with( true, $GLOBALS['current_user'], \AI_Site_Connector_Permissions::PLUGIN_APP_ID )->reply(
+			new \WP_Mock\InvokedFilterValue(
+				static function () use ( &$inner ) {
+					$inner = \AI_Site_Connector_Permissions::drop_unfiltered_caps_for_ai( array( 'unfiltered_html' ), 'unfiltered_html', self::USER, array() );
+					return true;
+				}
+			)
+		);
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );
+		$this->assertSame( array( 'unfiltered_html' ), $inner, 'the nested check is not decided again' );
+	}
+
+	/**
+	 * R38SEC-01 review: a client another authentication plugin signed in
+	 * at init (before REST_REQUEST, so before it counted as an AI client)
+	 * had kses left off by core's kses_init(); the REST dispatch turns it
+	 * on once it is known as one.
+	 *
+	 * @dataProvider provide_kses_refresh_cases
+	 */
+	public function test_rest_dispatch_turns_kses_on_for_late_recognised_ai_clients( bool $ai, $kses_on, int $expected ): void {
+		$this->assertSame( 1, preg_match( "/add_filter\\(\\s*'rest_pre_dispatch',\\s*array\\(\\s*__CLASS__,\\s*'refresh_kses_for_ai'\\s*\\),\\s*0,/", (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-permissions.php' ) ) );
+		if ( $ai ) {
+			$this->ai_app_password();
+		}
+		WP_Mock::userFunction( 'has_filter', array( 'args' => array( 'content_save_pre', 'wp_filter_post_kses' ), 'return' => $kses_on ) );
+		WP_Mock::userFunction(
+			'current_user_can',
+			array(
+				'return' => static function ( $cap ) {
+					// What core's has_cap() answers through the map_meta_cap filter.
+					return array( 'do_not_allow' ) !== \AI_Site_Connector_Permissions::drop_unfiltered_caps_for_ai( array( $cap ), $cap, self::USER, array() );
+				},
+			)
+		);
+		WP_Mock::userFunction( 'kses_init', array( 'times' => $expected ) );
+		$this->assertSame( 'TEST_FAKE_RESULT', \AI_Site_Connector_Permissions::refresh_kses_for_ai( 'TEST_FAKE_RESULT' ) );
+		$this->assertNull( \AI_Site_Connector_Permissions::refresh_kses_for_ai( null ) );
+	}
+
+	public function provide_kses_refresh_cases(): array {
+		return array(
+			'AI client, kses off'     => array( true, false, 2 ),
+			'AI client, kses on'      => array( true, 10, 0 ),
+			'human session, kses off' => array( false, false, 0 ),
+		);
+	}
+}

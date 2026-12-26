@@ -149,6 +149,24 @@ class AI_Site_Connector_Permissions {
 		// client's own draft, a pattern, a template part) or in a post's
 		// rendered content render empty for that client (R32SEC-01 review).
 		add_filter( 'render_block', array( __CLASS__, 'hide_nested_user_blocks' ), PHP_INT_MAX, 3 );
+		// An AI client keeps no unfiltered_html or unfiltered_upload, even
+		// on an Administrator (R38SEC-01): kses then strips scripts and
+		// event handlers from whatever it saves through core's routes,
+		// XML-RPC and this plugin's own tools, so a draft it writes cannot
+		// run script in a human admin's browser. core's kses_init() asks
+		// for unfiltered_html when the user is set, which the
+		// Application Password or Bearer sign-in has already resolved.
+		add_filter( 'map_meta_cap', array( __CLASS__, 'drop_unfiltered_caps_for_ai' ), PHP_INT_MAX, 4 );
+		// A client another authentication plugin signs in at init, before
+		// REST_REQUEST is defined, is only known as an AI client once the
+		// REST request runs, after kses_init() already ran for it: refresh
+		// kses before each dispatch (R38SEC-01 review).
+		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'refresh_kses_for_ai' ), 0, 1 );
+		// Core re-saves every field of a post on update, so kses would
+		// strip a human admin's embeds from content the AI client did not
+		// send (a title-only update): keep the stored value of any field
+		// it left unchanged (R38SEC-01 review).
+		add_filter( 'wp_insert_post_data', array( __CLASS__, 'keep_unchanged_fields_for_ai' ), PHP_INT_MAX, 4 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -679,6 +697,751 @@ class AI_Site_Connector_Permissions {
 		}
 		$app_id = AI_Site_Connector_App_Password_Resolver::current_app_id();
 		return self::check_core_switches( $user, $uuid, $app_id, $route, $method, 'rest' );
+	}
+
+	/**
+	 * Capabilities an AI client never holds (R38SEC-01) unless the
+	 * ai_site_connector_allow_ai_unfiltered_html filter allows them.
+	 */
+	const AI_FILTERED_CAPS = array( 'unfiltered_html', 'unfiltered_upload' );
+
+	/**
+	 * Re-entry guard for drop_unfiltered_caps_for_ai(): deciding whether
+	 * this is an AI client runs filters that may check capabilities too.
+	 *
+	 * @var bool
+	 */
+	private static $checking_unfiltered_caps = false;
+
+	/**
+	 * map_meta_cap filter (R38SEC-01): an AI client (is_ai_request(): an AI
+	 * credential or an OAuth Bearer AI client) does not get unfiltered_html
+	 * or unfiltered_upload for its own user, even on an Administrator or a
+	 * super admin. Without unfiltered_html core's kses filters run on
+	 * every post, block, widget and comment it saves (REST, XML-RPC and
+	 * this plugin's tools alike), so it cannot store a script that runs
+	 * with a human admin's cookies and nonces when they preview or edit
+	 * the content, and from there switch the connector off or mint
+	 * credentials. Only the signed-in user's own checks are changed, and
+	 * only once that user is resolved, so asking never resolves it early.
+	 *
+	 * @param mixed    $caps    Primitive capabilities core requires (string[]).
+	 * @param string   $cap     Capability being checked.
+	 * @param int      $user_id User being checked.
+	 * @param array    $args    Extra arguments.
+	 * @return mixed The capabilities, or array( 'do_not_allow' ).
+	 */
+	public static function drop_unfiltered_caps_for_ai( $caps, $cap = '', $user_id = 0, $args = array() ) {
+		unset( $args );
+		if ( self::$checking_unfiltered_caps || ! is_array( $caps ) || ! in_array( (string) $cap, self::AI_FILTERED_CAPS, true ) ) {
+			return $caps;
+		}
+		$current = isset( $GLOBALS['current_user'] ) && $GLOBALS['current_user'] instanceof WP_User ? (int) $GLOBALS['current_user']->ID : 0;
+		if ( 0 === $current || (int) $user_id !== $current ) {
+			return $caps;
+		}
+		self::$checking_unfiltered_caps = true;
+		try {
+			$is_ai = self::is_ai_request();
+			/**
+			 * Filters whether an AI client (an AI credential or an OAuth
+			 * Bearer AI client) keeps unfiltered_html or unfiltered_upload
+			 * when its user has it (R38SEC-01). Default false: kses runs
+			 * on what AI clients save, so they cannot store scripts that
+			 * run in a human admin's browser.
+			 *
+			 * @param bool   $allow   Whether to keep the capability.
+			 * @param string $cap     unfiltered_html or unfiltered_upload.
+			 * @param int    $user_id Signed-in user.
+			 */
+			$allow = $is_ai && true === apply_filters( 'ai_site_connector_allow_ai_unfiltered_html', false, (string) $cap, (int) $user_id );
+		} finally {
+			self::$checking_unfiltered_caps = false;
+		}
+		return ( $is_ai && ! $allow ) ? array( 'do_not_allow' ) : $caps;
+	}
+
+	/**
+	 * rest_pre_dispatch filter (R38SEC-01 review): turn kses on for an AI
+	 * client whose user was set before it could be recognised as one (an
+	 * OAuth or JWT plugin that signs it in at init, before REST_REQUEST is
+	 * defined), where core's kses_init() on set_current_user found
+	 * unfiltered_html. Runs once per request and per batch sub-request;
+	 * does nothing when kses is already on or the client is not AI.
+	 *
+	 * @param mixed $result Response to short-circuit with, or null.
+	 * @return mixed Unchanged.
+	 */
+	public static function refresh_kses_for_ai( $result ) {
+		if ( ! function_exists( 'kses_init' ) || false !== has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+			return $result;
+		}
+		if ( self::is_ai_request() && ! current_user_can( 'unfiltered_html' ) ) {
+			kses_init();
+			if ( function_exists( '_wp_footnotes_kses_init' ) ) {
+				_wp_footnotes_kses_init();
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Post fields core's kses filters run on when a post is saved.
+	 */
+	const AI_KSES_POST_FIELDS = array( 'post_title', 'post_content', 'post_excerpt', 'post_content_filtered' );
+
+	/**
+	 * wp_insert_post_data filter (R38SEC-01 review): when an AI client
+	 * updates a post, wp_update_post() merges the stored post into the
+	 * update and re-saves every field through kses, so a title-only (or
+	 * status, or excerpt) change would strip a human admin's iframes and
+	 * scripts from content the client never sent. A field whose submitted
+	 * value equals the stored one keeps the stored value as it is; any
+	 * field the client changed is still filtered.
+	 *
+	 * @param mixed $data                Slashed, sanitized post data.
+	 * @param mixed $postarr             Slashed, sanitized post array.
+	 * @param mixed $unsanitized_postarr Slashed post array before sanitizing.
+	 * @param bool  $update              Whether this updates an existing post
+	 *                                   (passed by core since 6.0 only).
+	 * @return mixed The post data.
+	 */
+	public static function keep_unchanged_fields_for_ai( $data, $postarr = array(), $unsanitized_postarr = array(), $update = false ) {
+		unset( $postarr );
+		// Core passes $update only since WordPress 6.0; on 5.6-5.9 the filter
+		// gets three arguments, so an update is told by the post ID instead.
+		$is_update = func_num_args() >= 4 ? (bool) $update : ( is_array( $unsanitized_postarr ) && ! empty( $unsanitized_postarr['ID'] ) );
+		if ( ! $is_update || ! is_array( $data ) || ! is_array( $unsanitized_postarr ) || empty( $unsanitized_postarr['ID'] ) ) {
+			return $data;
+		}
+		if ( ! self::is_ai_request() ) {
+			return $data;
+		}
+		$stored = get_post( (int) $unsanitized_postarr['ID'] );
+		if ( ! $stored instanceof WP_Post ) {
+			return $data;
+		}
+		foreach ( self::AI_KSES_POST_FIELDS as $field ) {
+			if ( ! array_key_exists( $field, $data ) || ! isset( $unsanitized_postarr[ $field ] ) || ! is_string( $unsanitized_postarr[ $field ] ) ) {
+				continue;
+			}
+			$old = (string) $stored->$field;
+			$new = wp_unslash( $unsanitized_postarr[ $field ] );
+			if ( $new === $old ) {
+				$data[ $field ] = wp_slash( $old );
+			} elseif ( 'post_content' === $field ) {
+				$kept = self::keep_unchanged_blocks_for_ai( $old, $new );
+				if ( null !== $kept ) {
+					$data[ $field ] = wp_slash( $kept );
+				}
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * Partial content edits (R38SEC-01 review D3): an AI client that changes
+	 * one block (wp_edit_block and the other partial content tools) sends
+	 * the whole post_content back, so kses would strip a human admin's
+	 * iframes and scripts from every block the client never touched. A
+	 * block whose serialized form is identical to a block already stored
+	 * in the post keeps its stored markup as it is; every other block, and
+	 * any markup around inner blocks of a changed block, still runs
+	 * through kses. Also used by AI_Site_Connector_Content_Update, which
+	 * computes the stored value before it calls wp_update_post().
+	 *
+	 * Classic (non-block) content (R38SEC-01 review D4) is handled by
+	 * keep_unchanged_markup_for_ai() instead.
+	 *
+	 * Returns null (leave core's kses result alone) when kses is off or
+	 * when the stored content holds nothing kses would strip.
+	 *
+	 * @param string $old Stored post_content (raw).
+	 * @param string $new Submitted post_content (unslashed).
+	 * @return string|null Rebuilt content, or null.
+	 */
+	public static function keep_unchanged_blocks_for_ai( $old, $new ) {
+		if ( false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+			return null;
+		}
+		$old = (string) $old;
+		$new = (string) $new;
+		if ( self::kses_fragment( $old ) === $old ) {
+			return null;
+		}
+		if ( ! function_exists( 'parse_blocks' ) || ! function_exists( 'serialize_block' ) || ! has_blocks( $old ) || ! has_blocks( $new ) ) {
+			return self::keep_unchanged_markup_for_ai( $old, $new );
+		}
+		$known = array();
+		self::collect_serialized_blocks( parse_blocks( $old ), $known );
+		$out = '';
+		foreach ( parse_blocks( $new ) as $block ) {
+			$out .= self::filter_block_for_ai( $block, $known );
+		}
+		return $out;
+	}
+
+	/**
+	 * Same split as core's wp_kses_split(): comments, tags and stray '>'
+	 * are delimiters, text between them is left alone by kses.
+	 */
+	const KSES_TOKEN_PATTERN = '%(<!--.*?(?:-->|$)|<[^>]*(?:>|$)|>)%';
+
+	/**
+	 * Elements whose body a browser reads as text (code, not markup) up to
+	 * the matching end tag: a stored one is kept or filtered as a whole, so
+	 * an AI client cannot keep an admin's <script> tags and put its own
+	 * code between them. A <plaintext> body never ends.
+	 */
+	const RAW_TEXT_ELEMENTS = 'script|style|iframe|noscript|noembed|noframes|xmp|textarea|title|plaintext';
+
+	/**
+	 * Classic content (R38SEC-01 review D4): an AI client that changes a
+	 * word in a classic (non-block) post sends the whole post_content back,
+	 * so kses would strip a human admin's iframes and scripts it never
+	 * touched. The submitted content is split the way kses splits it; a
+	 * run of tokens that kses would alter in the stored content (a whole
+	 * <script>...</script> or <iframe>...</iframe> element, or one tag
+	 * such as <p onclick="...">) is kept as stored when the submission
+	 * holds it byte for byte at a token boundary, at most as many times as
+	 * it is stored. Everything else, including any tag the client added or
+	 * changed and the body of an element whose tags it kept, runs through
+	 * kses.
+	 *
+	 * @param string $old Stored post_content (raw).
+	 * @param string $new Submitted post_content (unslashed).
+	 * @return string Rebuilt content.
+	 */
+	public static function keep_unchanged_markup_for_ai( $old, $new ) {
+		$atoms = self::unfiltered_atoms( self::kses_tokens( (string) $old ) );
+		$tokens = self::kses_tokens( (string) $new );
+		$count  = count( $tokens );
+		$out    = '';
+		$run    = '';
+		for ( $i = 0; $i < $count; ) {
+			$found = 0;
+			if ( isset( $atoms[ $tokens[ $i ] ] ) ) {
+				foreach ( $atoms[ $tokens[ $i ] ] as $key => $atom ) {
+					$len = count( $atom['tokens'] );
+					if ( $atom['left'] > 0 && array_slice( $tokens, $i, $len ) === $atom['tokens'] ) {
+						--$atoms[ $tokens[ $i ] ][ $key ]['left'];
+						$found = $len;
+						break;
+					}
+				}
+			}
+			if ( $found > 0 ) {
+				$out .= self::kses_fragment( $run ) . implode( '', array_slice( $tokens, $i, $found ) );
+				$run  = '';
+				$i   += $found;
+			} else {
+				$run .= $tokens[ $i ];
+				++$i;
+			}
+		}
+		return $out . self::kses_fragment( $run );
+	}
+
+	/**
+	 * Split content into kses tokens (delimiters and the text between).
+	 *
+	 * @param string $html Unslashed markup.
+	 * @return string[]
+	 */
+	private static function kses_tokens( $html ) {
+		$parts = preg_split( self::KSES_TOKEN_PATTERN, $html, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY );
+		return is_array( $parts ) ? array_map( 'strval', $parts ) : array( $html );
+	}
+
+	/**
+	 * Token runs of stored content that kses would alter, grouped by their
+	 * first token. A run starts at a token kses alters and ends at the
+	 * first token boundary where a browser, parsing the run from plain
+	 * text, is back in plain text: kses splits a tag at its first '>', so
+	 * a tag whose quoted attribute holds a '>' spans several tokens
+	 * (R38SEC-01 review r5 D1), and a raw-text element such as <script>
+	 * runs to its end tag. A run that never gets back to plain text is not
+	 * kept at all, since anything after it would continue it.
+	 *
+	 * @param string[] $tokens Stored content tokens.
+	 * @return array<string,array<int,array{tokens:string[],left:int}>>
+	 */
+	private static function unfiltered_atoms( $tokens ) {
+		$atoms = array();
+		$count = count( $tokens );
+		for ( $i = 0; $i < $count; ++$i ) {
+			if ( self::kses_fragment( $tokens[ $i ] ) === $tokens[ $i ] ) {
+				continue;
+			}
+			$end  = -1;
+			$html = '';
+			for ( $j = $i; $j < $count; ++$j ) {
+				$html .= $tokens[ $j ];
+				if ( self::html_ends_in_text( $html ) ) {
+					$end = $j;
+					break;
+				}
+			}
+			if ( $end < 0 ) {
+				break;
+			}
+			$run   = array_slice( $tokens, $i, $end - $i + 1 );
+			$found = false;
+			if ( isset( $atoms[ $tokens[ $i ] ] ) ) {
+				foreach ( $atoms[ $tokens[ $i ] ] as $key => $atom ) {
+					if ( $atom['tokens'] === $run ) {
+						++$atoms[ $tokens[ $i ] ][ $key ]['left'];
+						$found = true;
+						break;
+					}
+				}
+			}
+			if ( ! $found ) {
+				$atoms[ $tokens[ $i ] ][] = array(
+					'tokens' => $run,
+					'left'   => 1,
+				);
+			}
+			$i = $end;
+		}
+		// Longest first, so a whole element wins over a shorter run.
+		foreach ( $atoms as $first => $list ) {
+			usort(
+				$list,
+				static function ( $a, $b ) {
+					return count( $b['tokens'] ) - count( $a['tokens'] );
+				}
+			);
+			$atoms[ $first ] = $list;
+		}
+		return $atoms;
+	}
+
+	/**
+	 * Whether a browser that parses $html from plain text (the HTML
+	 * tokenizer's data state) is back in plain text at its end: not inside
+	 * a tag, an attribute value, a comment, or a raw-text element body.
+	 *
+	 * @param string $html Markup.
+	 * @return bool
+	 */
+	private static function html_ends_in_text( $html ) {
+		$len   = strlen( $html );
+		$state = 'data';
+		$name  = '';
+		$end   = false;
+		$raw   = '';
+		$ws    = " \t\n\f\r";
+		for ( $p = 0; $p < $len; ++$p ) {
+			$c = $html[ $p ];
+			switch ( $state ) {
+				case 'data':
+					if ( '<' === $c ) {
+						$state = 'tag_open';
+					}
+					break;
+				case 'raw':
+					$close = 'script' === $raw ? self::script_end_tag( $html, $p ) : stripos( $html, '</' . $raw, $p );
+					if ( false === $close ) {
+						return false;
+					}
+					$after = $close + 2 + strlen( $raw );
+					if ( $after >= $len ) {
+						return false;
+					}
+					if ( false !== strpos( $ws . '/>', $html[ $after ] ) ) {
+						$name  = $raw;
+						$end   = true;
+						$state = 'tag_name';
+						$p     = $after - 1;
+					} else {
+						$p = $close + 1;
+					}
+					break;
+				case 'tag_open':
+					if ( '!' === $c ) {
+						if ( '--' === substr( $html, $p + 1, 2 ) ) {
+							$p    += 3;
+							$close = false;
+							if ( $p < $len && '>' === $html[ $p ] ) {
+								$close = $p;
+							} elseif ( '->' === substr( $html, $p, 2 ) ) {
+								$close = $p + 1;
+							} else {
+								$a = strpos( $html, '-->', $p );
+								$b = strpos( $html, '--!>', $p );
+								if ( false !== $a && ( false === $b || $a < $b ) ) {
+									$close = $a + 2;
+								} elseif ( false !== $b ) {
+									$close = $b + 3;
+								}
+							}
+							if ( false === $close ) {
+								return false;
+							}
+							$p     = $close;
+							$state = 'data';
+						} else {
+							$state = 'bogus';
+						}
+					} elseif ( '/' === $c ) {
+						$state = 'end_tag_open';
+					} elseif ( ctype_alpha( $c ) ) {
+						$name  = strtolower( $c );
+						$end   = false;
+						$state = 'tag_name';
+					} elseif ( '?' === $c ) {
+						$state = 'bogus';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'end_tag_open':
+					if ( ctype_alpha( $c ) ) {
+						$name  = strtolower( $c );
+						$end   = true;
+						$state = 'tag_name';
+					} elseif ( '>' === $c ) {
+						$state = 'data';
+					} else {
+						$state = 'bogus';
+					}
+					break;
+				case 'bogus':
+					if ( '>' === $c ) {
+						$state = 'data';
+					}
+					break;
+				case 'tag_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'before_attr_name';
+					} elseif ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$name .= strtolower( $c );
+					}
+					break;
+				case 'before_attr_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						break;
+					}
+					if ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'attr_name';
+					}
+					break;
+				case 'attr_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'after_attr_name';
+					} elseif ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} elseif ( '=' === $c ) {
+						$state = 'before_attr_value';
+					}
+					break;
+				case 'after_attr_name':
+					if ( false !== strpos( $ws, $c ) ) {
+						break;
+					}
+					if ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '=' === $c ) {
+						$state = 'before_attr_value';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'attr_name';
+					}
+					break;
+				case 'before_attr_value':
+					if ( false !== strpos( $ws, $c ) ) {
+						break;
+					}
+					if ( '"' === $c ) {
+						$state = 'attr_dq';
+					} elseif ( "'" === $c ) {
+						$state = 'attr_sq';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'attr_unquoted';
+					}
+					break;
+				case 'attr_dq':
+					if ( '"' === $c ) {
+						$state = 'after_attr_quoted';
+					}
+					break;
+				case 'attr_sq':
+					if ( "'" === $c ) {
+						$state = 'after_attr_quoted';
+					}
+					break;
+				case 'attr_unquoted':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'before_attr_name';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					}
+					break;
+				case 'after_attr_quoted':
+					if ( false !== strpos( $ws, $c ) ) {
+						$state = 'before_attr_name';
+					} elseif ( '/' === $c ) {
+						$state = 'self_closing';
+					} elseif ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'before_attr_name';
+						--$p;
+					}
+					break;
+				case 'self_closing':
+					if ( '>' === $c ) {
+						$state = 'emit';
+					} else {
+						$state = 'before_attr_name';
+						--$p;
+					}
+					break;
+			}
+			if ( 'emit' === $state ) {
+				$state = 'data';
+				if ( ! $end && 'plaintext' === $name ) {
+					return false;
+				}
+				if ( ! $end && in_array( $name, explode( '|', self::RAW_TEXT_ELEMENTS ), true ) ) {
+					$raw   = $name;
+					$state = 'raw';
+				}
+			}
+		}
+		return 'data' === $state;
+	}
+
+	/**
+	 * Offset of the "</script" that a browser reads as the end of a script
+	 * body starting at $from, or false if the body does not end in $html.
+	 * Follows the HTML tokenizer's script data states, so a "</script>"
+	 * inside "<!-- ... <script ... -->" (the double-escaped state of the
+	 * legacy document.write embed) does not end the script (R38SEC-01
+	 * review r6 D1).
+	 *
+	 * @param string $html Markup.
+	 * @param int    $from Offset just after the script start tag.
+	 * @return int|false
+	 */
+	private static function script_end_tag( $html, $from ) {
+		$len   = strlen( $html );
+		$state = 'data';
+		$buf   = '';
+		$lt    = 0;
+		$stop  = " \t\n\f\r/>";
+		for ( $p = $from; $p < $len; ++$p ) {
+			$c     = $html[ $p ];
+			$alpha = ctype_alpha( $c );
+			switch ( $state ) {
+				case 'data':
+					if ( '<' === $c ) {
+						$lt    = $p;
+						$state = 'lt';
+					}
+					break;
+				case 'lt':
+					if ( '/' === $c ) {
+						$buf   = '';
+						$state = 'end_open';
+					} elseif ( '!' === $c ) {
+						$state = 'escape_start';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'end_open':
+				case 'esc_end_open':
+					if ( $alpha ) {
+						$buf   = '';
+						$state = 'end_open' === $state ? 'end_name' : 'esc_end_name';
+						--$p;
+					} else {
+						$state = 'end_open' === $state ? 'data' : 'escaped';
+						--$p;
+					}
+					break;
+				case 'end_name':
+				case 'esc_end_name':
+					if ( $alpha ) {
+						$buf .= strtolower( $c );
+					} elseif ( false !== strpos( $stop, $c ) && 'script' === $buf ) {
+						return $lt;
+					} else {
+						$state = 'end_name' === $state ? 'data' : 'escaped';
+						--$p;
+					}
+					break;
+				case 'escape_start':
+					if ( '-' === $c ) {
+						$state = 'escape_start_dash';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'escape_start_dash':
+					if ( '-' === $c ) {
+						$state = 'escaped_dash_dash';
+					} else {
+						$state = 'data';
+						--$p;
+					}
+					break;
+				case 'escaped':
+				case 'escaped_dash':
+				case 'escaped_dash_dash':
+					if ( '-' === $c ) {
+						$state = 'escaped' === $state ? 'escaped_dash' : 'escaped_dash_dash';
+					} elseif ( '<' === $c ) {
+						$lt    = $p;
+						$state = 'escaped_lt';
+					} elseif ( '>' === $c && 'escaped_dash_dash' === $state ) {
+						$state = 'data';
+					} else {
+						$state = 'escaped';
+					}
+					break;
+				case 'escaped_lt':
+					if ( '/' === $c ) {
+						$state = 'esc_end_open';
+					} elseif ( $alpha ) {
+						$buf   = '';
+						$state = 'double_start';
+						--$p;
+					} else {
+						$state = 'escaped';
+						--$p;
+					}
+					break;
+				case 'double_start':
+				case 'double_end':
+					if ( $alpha ) {
+						$buf .= strtolower( $c );
+					} elseif ( false !== strpos( $stop, $c ) ) {
+						if ( 'double_start' === $state ) {
+							$state = 'script' === $buf ? 'double' : 'escaped';
+						} else {
+							$state = 'script' === $buf ? 'escaped' : 'double';
+						}
+					} else {
+						$state = 'double_start' === $state ? 'escaped' : 'double';
+						--$p;
+					}
+					break;
+				case 'double':
+				case 'double_dash':
+				case 'double_dash_dash':
+					if ( '-' === $c ) {
+						$state = 'double' === $state ? 'double_dash' : 'double_dash_dash';
+					} elseif ( '<' === $c ) {
+						$state = 'double_lt';
+					} elseif ( '>' === $c && 'double_dash_dash' === $state ) {
+						$state = 'data';
+					} else {
+						$state = 'double';
+					}
+					break;
+				case 'double_lt':
+					if ( '/' === $c ) {
+						$buf   = '';
+						$state = 'double_end';
+					} else {
+						$state = 'double';
+						--$p;
+					}
+					break;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Index every block (at any depth) by its serialized form.
+	 *
+	 * @param array<int,mixed>   $blocks Parsed blocks.
+	 * @param array<string,bool> $known  Serialized blocks, by reference.
+	 * @return void
+	 */
+	private static function collect_serialized_blocks( $blocks, &$known ) {
+		foreach ( $blocks as $block ) {
+			if ( ! is_array( $block ) ) {
+				continue;
+			}
+			$known[ serialize_block( $block ) ] = true;
+			if ( ! empty( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ) {
+				self::collect_serialized_blocks( $block['innerBlocks'], $known );
+			}
+		}
+	}
+
+	/**
+	 * Serialize one submitted block: stored markup for a block that is
+	 * already in the post, kses-filtered markup otherwise. A changed block
+	 * with inner blocks is rebuilt piece by piece so unchanged inner blocks
+	 * are kept too.
+	 *
+	 * @param mixed              $block Parsed block.
+	 * @param array<string,bool> $known Serialized stored blocks.
+	 * @return string
+	 */
+	private static function filter_block_for_ai( $block, $known ) {
+		if ( ! is_array( $block ) ) {
+			return '';
+		}
+		$serialized = serialize_block( $block );
+		if ( isset( $known[ $serialized ] ) ) {
+			return $serialized;
+		}
+		if ( empty( $block['innerBlocks'] ) || empty( $block['blockName'] ) || ! is_array( $block['innerContent'] ) ) {
+			return self::kses_fragment( $serialized );
+		}
+		$inner = '';
+		$index = 0;
+		foreach ( $block['innerContent'] as $chunk ) {
+			if ( is_string( $chunk ) ) {
+				$inner .= self::kses_fragment( $chunk );
+			} elseif ( isset( $block['innerBlocks'][ $index ] ) ) {
+				$inner .= self::filter_block_for_ai( $block['innerBlocks'][ $index ], $known );
+				++$index;
+			}
+		}
+		$attrs = is_array( $block['attrs'] ) ? $block['attrs'] : array();
+		$name  = strip_core_block_namespace( (string) $block['blockName'] );
+		// Run the delimiters through kses too, by wrapping an empty body.
+		$marker  = 'ascinner' . wp_generate_password( 24, false, false );
+		$wrapped = self::kses_fragment( get_comment_delimited_block_content( $name, $attrs, $marker ) );
+		$parts   = explode( $marker, $wrapped, 2 );
+		if ( 2 !== count( $parts ) ) {
+			return self::kses_fragment( $serialized );
+		}
+		return $parts[0] . $inner . $parts[1];
+	}
+
+	/**
+	 * Run a piece of post content through kses as core does on save.
+	 *
+	 * @param string $html Unslashed markup.
+	 * @return string Unslashed, filtered markup.
+	 */
+	private static function kses_fragment( $html ) {
+		return (string) wp_unslash( wp_filter_post_kses( wp_slash( (string) $html ) ) );
 	}
 
 	/**

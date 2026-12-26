@@ -805,3 +805,71 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'content-update: R42API-01 expected_modified_gmt accepts the wp_get_post and wp_resolve_url formats',
+	function () {
+		$post = asc_it_post(
+			array(
+				'post_title'   => 'ASC IT r42api01',
+				'post_status'  => 'draft',
+				'post_content' => "<!-- wp:paragraph -->\n<p>One</p>\n<!-- /wp:paragraph -->",
+			)
+		);
+		try {
+			$db = (string) get_post_field( 'post_modified_gmt', $post, 'raw' );
+			// What core /wp/v2 (wp_get_post) and wp_resolve_url hand the agent.
+			$formats = array(
+				'core_rest'   => mysql_to_rfc3339( $db ),
+				'resolve_url' => mysql2date( 'Y-m-d\TH:i:s\Z', $db, false ),
+				'rfc3339'     => mysql_to_rfc3339( $db ) . '+00:00',
+			);
+			asc_assert( $formats['core_rest'] !== $db, 'core REST format equals the DB format; test would prove nothing' );
+			foreach ( $formats as $label => $expected ) {
+				$single = asc_it_cu( $post, array( 'title' => 'ASC IT r42api01 b' ), array( 'expected_modified_gmt' => $expected ) );
+				asc_assert( ! is_wp_error( $single ) && 'dry_run' === $single['reason'], $label . ' single update: ' . ( is_wp_error( $single ) ? $single->get_error_code() : wp_json_encode( $single ) ) );
+
+				$batch = AI_Site_Connector_Content_Batch::run(
+					array(
+						'items' => array(
+							array(
+								'post_id'               => $post,
+								'changes'               => array( 'excerpt' => 'r42' ),
+								'expected_modified_gmt' => $expected,
+							),
+						),
+					)
+				);
+				asc_assert( ! is_wp_error( $batch ) && 'dry_run' === $batch['reason'], $label . ' batch item: ' . wp_json_encode( is_wp_error( $batch ) ? $batch->get_error_code() : $batch ) );
+
+				$block = AI_Site_Connector_Block_Edit::edit(
+					array(
+						'post_id'               => $post,
+						'path'                  => '0',
+						'block'                 => "<!-- wp:paragraph -->\n<p>Two</p>\n<!-- /wp:paragraph -->",
+						'expected_modified_gmt' => $expected,
+					)
+				);
+				asc_assert( ! is_wp_error( $block ) && 'dry_run' === $block['reason'], $label . ' block edit: ' . ( is_wp_error( $block ) ? $block->get_error_code() : wp_json_encode( $block ) ) );
+			}
+
+			// The documented flow: apply with the value wp_get_post returned.
+			$applied = asc_it_with_write(
+				function () use ( $post, $formats ) {
+					return asc_it_cu( $post, array( 'title' => 'ASC IT r42api01 c' ), array( 'dry_run' => false, 'expected_modified_gmt' => $formats['core_rest'] ) );
+				}
+			);
+			asc_assert( ! is_wp_error( $applied ) && true === $applied['applied'], 'apply with core REST modified_gmt: ' . ( is_wp_error( $applied ) ? $applied->get_error_code() : wp_json_encode( $applied ) ) );
+
+			// A stale value in the new formats is still a conflict.
+			$stale = asc_it_cu( $post, array( 'title' => 'x' ), array( 'expected_modified_gmt' => '2001-01-01T00:00:00Z' ) );
+			asc_assert( is_wp_error( $stale ) && 'asc_conflict' === $stale->get_error_code() && 409 === $stale->get_error_data()['status'], 'stale Z value not a conflict' );
+
+			// Unparseable: 400, not a false 409.
+			$bad = asc_it_cu( $post, array( 'title' => 'x' ), array( 'expected_modified_gmt' => 'yesterday' ) );
+			asc_assert( is_wp_error( $bad ) && 'asc_invalid_param' === $bad->get_error_code() && 400 === $bad->get_error_data()['status'], 'unparseable value: ' . ( is_wp_error( $bad ) ? $bad->get_error_code() : 'success' ) );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);

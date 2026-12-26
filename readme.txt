@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.56.0
+Stable tag: 0.57.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.57.0 =
+* Fixed: wp_create_post and wp_list_posts refuse a negative or zero category or tag id instead of turning -5 into term 5.
+* Fixed: WP-CLI media-sideload --post-id takes digits only, so 1e3 or 12abc no longer attach the upload to post 1000 or 12 or replace that post's image. Full list in CHANGELOG.md.
+
 = 0.56.0 =
 * Security: AI clients and restricted Application Passwords can no longer set the site address, admin email or a setting outside an allowlist through core's /wp/v2/settings, with the connector or the must-use site guard.
 * Fixed: media metadata items and WP-CLI write commands refuse an id that is not a whole number, such as '1e3' or '12.9'. Full list in CHANGELOG.md.
@@ -135,12 +139,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: batch content update items (REST, MCP, WP-CLI) refuse unknown fields such as a mistyped expected_modified_gmt instead of silently dropping them. Connection Test names the plugin or the plain HTTP cause that is really blocking Application Passwords.
 * Fixed: AI edits of classic posts holding many different inline scripts no longer slow down quadratically. A per-user App Passwords refusal marks the Credentials User field. Full list in CHANGELOG.md.
 
-= 0.52.0 =
-* Fixed: an AI title-only or alt-text-only media edit no longer strips a human admin's iframes and scripts from the attachment's unchanged caption and description; the keep-unchanged-fields rule now covers attachments too. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.57.0 =
+AI tools refuse negative or zero category and tag ids instead of using a different term. WP-CLI media-sideload --post-id takes digits only, so 1e3 no longer attaches to post 1000. No routes, tools or settings change. See CHANGELOG.md.
 = 0.56.0 =
 AI clients and restricted Application Passwords can no longer set the site address, admin email or unlisted settings through /wp/v2/settings. Media metadata items and WP-CLI ids must be whole numbers. See CHANGELOG.md.
 = 0.55.0 =
@@ -149,5 +152,3 @@ Batch content update items now refuse an expected_modified_gmt that is not a str
 Site guard: OAuth Bearer AI clients now follow the AI credential rules where the connector is not running. expected_modified_gmt accepts the wp_get_post and wp_resolve_url formats; an unparseable value returns 400. AI-edit revisions keep unchanged admin markup. See CHANGELOG.md.
 = 0.53.0 =
 Batch content update items with an unknown field, such as a mistyped expected_modified_gmt, are now refused instead of the field being dropped silently. Connection Test names the real Application Passwords blocker. See CHANGELOG.md.
-= 0.52.0 =
-AI title-only or alt-text media edits no longer strip a human admin's iframes and scripts from the unchanged caption and description of an attachment. No routes, tools or settings change. See CHANGELOG.md.

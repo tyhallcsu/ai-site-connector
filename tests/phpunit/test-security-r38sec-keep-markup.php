@@ -54,8 +54,10 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 			$atoms->setAccessible( true );
 		}
 		$out = array();
-		foreach ( $atoms->invoke( null, $split->invoke( null, $old ) ) as $list ) {
-			foreach ( $list as $atom ) {
+		foreach ( $atoms->invoke( null, $split->invoke( null, $old ) ) as $group ) {
+			foreach ( $group['runs'] as $key => $atom ) {
+				$this->assertSame( (string) $key, implode( '', $atom['tokens'] ), 'A run is keyed by its bytes (R41QA-01).' );
+				$this->assertContains( count( $atom['tokens'] ), $group['lens'] );
 				$out[ implode( '', $atom['tokens'] ) ] = $atom['left'];
 			}
 		}
@@ -154,5 +156,79 @@ class SecurityR38secKeepMarkupTest extends TestCase {
 			),
 			$this->atoms( $old )
 		);
+	}
+
+	/**
+	 * WP_Mock records every faked kses call: run apart so 20000 of them
+	 * do not add to the whole suite's peak memory.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_many_distinct_scripts_are_matched_quickly(): void {
+		// R41QA-01: 20000 inline scripts with different bodies all share
+		// the first token '<script>' and are all 3 tokens long. Each one
+		// must be found with a hash lookup, not by scanning every stored
+		// script with the same first token (about K^2/2 comparisons).
+		$scripts = '';
+		for ( $n = 0; $n < 20000; ++$n ) {
+			$scripts .= '<script>var v' . $n . ' = ' . $n . ';</script>';
+		}
+		$old   = '<p>Intro</p>' . $scripts . '<p>Outro</p>';
+		$new   = '<p>Changed</p>' . $scripts . '<p>Outro</p>';
+		$start = microtime( true );
+		$out   = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$took  = microtime( true ) - $start;
+		$this->assertSame( $new, $out, 'Every unchanged admin script is kept byte for byte.' );
+		$this->assertLessThan( 3.0, $took, 'Distinct stored runs under one first token must not be scanned linearly (R41QA-01).' );
+	}
+
+	public function test_longest_stored_run_wins_and_each_is_kept_once(): void {
+		// Two runs under the first token '<script>' with different token
+		// counts: the whole element wins, both are kept, and a run is kept
+		// no more often than it is stored.
+		$long  = '<script>if (a < b && c > d) go();</script>';
+		$short = '<script>x();</script>';
+		$split = new ReflectionMethod( \AI_Site_Connector_Permissions::class, 'kses_tokens' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$split->setAccessible( true );
+		}
+		$this->assertCount( 5, $split->invoke( null, $long ) );
+		$this->assertCount( 3, $split->invoke( null, $short ) );
+		$old = '<p>a</p>' . $long . $short . '<p>b</p>';
+		$this->assertSame(
+			array(
+				$long  => 1,
+				$short => 1,
+			),
+			$this->atoms( $old )
+		);
+		$new = '<p>a</p>' . $short . $long . $short . '<p>b</p>';
+		$out = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$this->assertSame( '<p>a</p>' . $short . $long . 'x();<p>b</p>', $out );
+	}
+
+	/**
+	 * About 4 MB of content: run apart so it does not add to the whole
+	 * suite's peak memory.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_long_run_that_is_used_up_does_not_slow_later_matches(): void {
+		// A stored script 30002 tokens long, then 10000 short ones before
+		// 4 MB of text. Once the long one is kept (or if the client
+		// changed it), trying its length at every later '<script>' must
+		// not copy the next 30002 tokens, text included, to build a
+		// lookup key (R41QA-01 review).
+		$long  = '<script>' . str_repeat( 'x<b>', 15000 ) . '</script>';
+		$short = '<script>x();</script>';
+		$old   = $long . str_repeat( $short, 10000 ) . str_repeat( 'a', 4000000 ) . str_repeat( $short, 1000 );
+		$new   = '<p>Changed</p>' . $old;
+		$start = microtime( true );
+		$out   = \AI_Site_Connector_Permissions::keep_unchanged_markup_for_ai( $old, $new );
+		$took  = microtime( true ) - $start;
+		$this->assertSame( $new, $out );
+		$this->assertLessThan( 1.5, $took, 'A used-up long run must not be looked up by copying its length in bytes (R41QA-01).' );
 	}
 }

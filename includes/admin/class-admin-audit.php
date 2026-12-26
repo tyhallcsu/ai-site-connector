@@ -832,6 +832,27 @@ class AI_Site_Connector_Admin_Audit {
 		);
 	}
 
+	/**
+	 * Tool filter dropdown choices: every recorded tool, plus the filter in
+	 * effect when it is not among them (a bookmark, a shared link or a
+	 * pruned log), so the form always shows the filter the table, the
+	 * pagination and the CSV export apply, and pressing Filter again keeps
+	 * it (R43UX-01).
+	 *
+	 * @param string[] $tools   Recorded tool slugs.
+	 * @param string   $current Sanitized filter_tool value ('' = any).
+	 * @return string[]
+	 */
+	public static function audit_tool_choices( $tools, $current ) {
+		$choices = array_values( array_map( 'strval', (array) $tools ) );
+		$current = (string) $current;
+		if ( '' !== $current && ! in_array( $current, $choices, true ) ) {
+			$choices[] = $current;
+			sort( $choices, SORT_STRING );
+		}
+		return $choices;
+	}
+
 	public static function render_audit() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only filters, no state change.
 		$filters = array(
@@ -887,7 +908,7 @@ class AI_Site_Connector_Admin_Audit {
 					<?php esc_html_e( 'Tool', 'ai-site-connector' ); ?>
 					<select name="filter_tool">
 						<option value=""><?php esc_html_e( '(any)', 'ai-site-connector' ); ?></option>
-						<?php foreach ( $tools as $tool_slug ) : ?>
+						<?php foreach ( self::audit_tool_choices( $tools, $filters['tool'] ) as $tool_slug ) : ?>
 							<option value="<?php echo esc_attr( $tool_slug ); ?>" <?php selected( $filters['tool'], $tool_slug ); ?>><?php echo esc_html( $tool_slug ); ?></option>
 						<?php endforeach; ?>
 					</select>

@@ -2298,13 +2298,22 @@ class AI_Site_Connector_CLI {
 			WP_CLI::error( 'The --user needs the upload_files capability.' );
 		}
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_UPLOAD_MEDIA, $assoc );
+		// Digits only: (int) would turn 1e3 into post 1000 and 12abc into 12.
+		$post_id = 0;
+		if ( isset( $assoc['post-id'] ) ) {
+			$raw = is_string( $assoc['post-id'] ) ? $assoc['post-id'] : null;
+			if ( null === $raw || ( '' !== $raw && ! ctype_digit( $raw ) ) ) {
+				WP_CLI::error( '--post-id must be a post ID (0 or empty leaves the upload unattached).' );
+			}
+			$post_id = (int) $raw;
+		}
 		$params = array(
 			'url'                => isset( $args[0] ) ? (string) $args[0] : '',
 			'title'              => isset( $assoc['title'] ) ? (string) $assoc['title'] : '',
 			'alt_text'           => isset( $assoc['alt'] ) ? (string) $assoc['alt'] : '',
 			'caption'            => isset( $assoc['caption'] ) ? (string) $assoc['caption'] : '',
 			'description'        => isset( $assoc['description'] ) ? (string) $assoc['description'] : '',
-			'post_id'            => isset( $assoc['post-id'] ) ? (int) $assoc['post-id'] : 0,
+			'post_id'            => $post_id,
 			'set_featured_image' => self::flag_true( $assoc, 'set-featured-image' ),
 			'seo_social_image'   => self::flag_true( $assoc, 'seo-social-image' ),
 			'filename_override'  => isset( $assoc['filename'] ) ? (string) $assoc['filename'] : '',

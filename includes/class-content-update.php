@@ -127,8 +127,9 @@ class AI_Site_Connector_Content_Update {
 		if ( is_wp_error( $access ) ) {
 			return $access;
 		}
-		if ( '' !== (string) $args['expected_modified_gmt'] && (string) $args['expected_modified_gmt'] !== (string) $post->post_modified_gmt ) {
-			return self::error( 'asc_conflict', 'The post was modified since expected_modified_gmt.', 409, array( 'current_modified_gmt' => $post->post_modified_gmt ) );
+		$conflict = self::modified_conflict( $post, $args['expected_modified_gmt'] );
+		if ( is_wp_error( $conflict ) ) {
+			return $conflict;
 		}
 
 		$plan = self::plan( $post, $changes );
@@ -701,6 +702,44 @@ class AI_Site_Connector_Content_Update {
 		$type = get_post_type_object( $post->post_type );
 		if ( in_array( $status, array( 'publish', 'private', 'future' ), true ) && $status !== $post->post_status && ! current_user_can( $type->cap->publish_posts ) ) {
 			return self::error( 'asc_forbidden_transition', sprintf( 'You cannot set status to %s.', $status ), 403 );
+		}
+		return true;
+	}
+
+	/**
+	 * The expected_modified_gmt guard. R42API-01: agents read modified_gmt
+	 * from wp_get_post (core REST, "Y-m-d\TH:i:s"), wp_resolve_url
+	 * ("Y-m-d\TH:i:s\Z") or wp_list_blocks ("Y-m-d H:i:s"), so the value is
+	 * parsed as UTC and compared in the DB format instead of byte for byte.
+	 *
+	 * @param WP_Post $post     Target post.
+	 * @param mixed   $expected Caller value ('' = no guard).
+	 * @return true|WP_Error asc_invalid_param (400) or asc_conflict (409).
+	 */
+	private static function modified_conflict( $post, $expected ) {
+		$expected = is_scalar( $expected ) || null === $expected ? trim( (string) $expected ) : $expected;
+		$current  = (string) $post->post_modified_gmt;
+		// An exact match also keeps the zero date a raw read can return.
+		if ( '' === $expected || $expected === $current ) {
+			return true;
+		}
+		$parsed = self::parse_gmt( $expected );
+		if ( is_wp_error( $parsed ) ) {
+			return self::error( 'asc_invalid_param', 'expected_modified_gmt must be the modified_gmt you read, e.g. 2030-01-31 09:00:00 or 2030-01-31T09:00:00Z (UTC).', 400, array( 'param' => 'expected_modified_gmt' ) );
+		}
+		$accepted = array( $current );
+		if ( '0000-00-00 00:00:00' === $current ) {
+			// A new draft stores a zero post_modified_gmt. wp_resolve_url
+			// derives it with the site timezone at that date, core REST with
+			// today's gmt_offset (they differ across a DST change): accept both.
+			$local    = (string) $post->post_modified;
+			$accepted = array(
+				(string) get_gmt_from_date( $local ),
+				gmdate( 'Y-m-d H:i:s', (int) strtotime( $local ) - (int) round( (float) get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) ),
+			);
+		}
+		if ( ! in_array( $parsed, $accepted, true ) ) {
+			return self::error( 'asc_conflict', 'The post was modified since expected_modified_gmt.', 409, array( 'current_modified_gmt' => $current ) );
 		}
 		return true;
 	}

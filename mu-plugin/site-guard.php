@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     3
+ * Version:     4
  *
  * This file is the template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -24,7 +24,11 @@
  * Application Passwords, or set a login password, email or roles, through
  * core's REST routes (R17SEC-01, the same rule as R14SEC-01 and R15SEC-01
  * where the connector runs): a password minted or a login set that way
- * would carry none of these limits. Where the connector runs, its own
+ * would carry none of these limits. It cannot install, activate,
+ * deactivate or delete plugins through core's /wp/v2/plugins routes either
+ * (R38SEC-02, the same rule as R35SEC-01): a plugin it activated on one
+ * site of a network runs code that can reach the sites where the
+ * connector runs. Where the connector runs, its own
  * checks answer instead and this guard does nothing.
  *
  * It also resolves the REST user before core reports Application Password
@@ -304,6 +308,76 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ai_site_connector_site_guard_plugin_request' ) ) {
+	/**
+	 * Whether a REST request writes to core's /wp/v2/plugins routes
+	 * (install, activate, deactivate, delete). The same rule as
+	 * AI_Site_Connector_Permissions::is_plugin_management_request()
+	 * (R38SEC-02): reads are not; any case; the route as given and
+	 * URL-decoded; a trailing line break counts as the end of the route.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_plugin_request( $route, $method ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/wp/v2/plugins(?:/|$)#i', $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_names_connector' ) ) {
+	/**
+	 * Whether a /wp/v2/plugins write names AI Site Connector itself: its
+	 * main file is ai-site-connector.php in any plugin folder, matched as
+	 * written (any case, ".php" and surrounding slashes ignored), URL-decoded
+	 * and as core turns the parameter into a plugin file, as in
+	 * AI_Site_Connector_Permissions::is_connector_plugin_change_request().
+	 * The ai_site_connector_allow_ai_plugin_management filter never opens
+	 * these: deleting the plugin from one site of a network deletes its
+	 * files for every site (R38SEC-02).
+	 *
+	 * @param string $route  REST route.
+	 * @param array  $params Request params.
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_names_connector( $route, array $params ) {
+		$route  = '/' . ltrim( (string) $route, '/' );
+		$prefix = '/wp/v2/plugins/';
+		$values = array();
+		if ( 0 === stripos( $route, $prefix ) ) {
+			$segment  = (string) substr( $route, strlen( $prefix ) );
+			$values[] = $segment;
+			$values[] = rawurldecode( $segment );
+		}
+		if ( isset( $params['plugin'] ) && is_scalar( $params['plugin'] ) ) {
+			$values[] = (string) $params['plugin'];
+		}
+		foreach ( $values as $value ) {
+			$forms = array( $value );
+			if ( function_exists( 'sanitize_text_field' ) && function_exists( 'plugin_basename' ) ) {
+				$forms[] = (string) plugin_basename( sanitize_text_field( $value . '.php' ) );
+			}
+			foreach ( $forms as $form ) {
+				$form  = (string) preg_replace( '/\.php$/i', '', trim( str_replace( '\\', '/', (string) $form ), " \t\n\r\0\x0B/" ) );
+				$parts = explode( '/', $form );
+				if ( 0 === strcasecmp( (string) end( $parts ), 'ai-site-connector' ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+}
+
 if ( ! function_exists( 'ai_site_connector_site_guard_error_response' ) ) {
 	/**
 	 * The WP_REST_Response core's dispatch() builds from a WP_Error. Core's
@@ -362,7 +436,9 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 	 * rest_pre_dispatch callback: where the connector does not run, refuse
 	 * an AI or restricted Application Password that tries to create, change
 	 * or delete Application Passwords, or set a login password, email or
-	 * roles, through core's REST routes (R17SEC-01).
+	 * roles, through core's REST routes (R17SEC-01), or install, activate,
+	 * deactivate or delete plugins through /wp/v2/plugins (R38SEC-02).
+	 * Batch sub-requests run rest_pre_dispatch too, so they are covered.
 	 *
 	 * @param mixed                $result  Response to short-circuit with, or null.
 	 * @param WP_REST_Server|mixed $server  Server instance.
@@ -379,7 +455,24 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 		if ( empty( $auth['blocked'] ) || 0 === $user_id || $user_id !== (int) $auth['user_id'] ) {
 			return $result;
 		}
-		$managed = ai_site_connector_site_guard_management_request( (string) $request->get_route(), (string) $request->get_method(), (array) $request->get_params() );
+		$route  = (string) $request->get_route();
+		$method = (string) $request->get_method();
+		$params = (array) $request->get_params();
+		if ( ai_site_connector_site_guard_plugin_request( $route, $method ) ) {
+			/** This filter is documented in includes/class-permissions.php */
+			if ( ! ai_site_connector_site_guard_names_connector( $route, $params )
+				&& true === apply_filters( 'ai_site_connector_allow_ai_plugin_management', false, $route, strtoupper( $method ), $params ) ) {
+				return $result;
+			}
+			return ai_site_connector_site_guard_error_response(
+				new WP_Error(
+					'ai_site_connector_plugin_protected',
+					__( 'AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' ),
+					array( 'status' => 403, 'reason' => 'plugin_management' )
+				)
+			);
+		}
+		$managed = ai_site_connector_site_guard_management_request( $route, $method, $params );
 		if ( '' === $managed ) {
 			return $result;
 		}

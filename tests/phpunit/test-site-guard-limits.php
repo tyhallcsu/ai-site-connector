@@ -398,4 +398,118 @@ class SiteGuardLimitsTest extends TestCase {
 			'other route'        => array( 'POST', '/wp/v2/users/me/sessions', array( 'password' => 'x' ) ),
 		);
 	}
+
+	/**
+	 * R38SEC-02: where the connector does not run (a sibling site of a
+	 * network), an AI or restricted Application Password cannot install,
+	 * activate, deactivate or delete plugins through core's /wp/v2/plugins
+	 * routes, in any case, URL-encoded, or as a batch sub-request (which
+	 * runs rest_pre_dispatch the same way); reads and unrestricted human
+	 * passwords keep working.
+	 *
+	 * @dataProvider provide_plugin_cases
+	 */
+	public function test_ai_or_restricted_password_cannot_manage_plugins_without_the_connector( $entry, array $item, array $roles, string $method, string $route, array $params, ?string $expected ): void {
+		if ( is_array( $entry ) && isset( $entry['expires_at'] ) ) {
+			$entry['expires_at'] += time();
+		}
+		$this->assertSame( array(), $this->run_guard( $entry, true, $item, $roles ), 'the password itself is accepted' );
+		$this->assertSame( $expected, $this->dispatch( $method, $route, $params ) );
+	}
+
+	public function provide_plugin_cases(): array {
+		$denied  = 'ai_site_connector_plugin_protected';
+		$ai      = array( 'app_id' => 'ai-site-connector' );
+		$human   = array( 'app_id' => 'TEST_FAKE_APP' );
+		$expiry  = array( 'expires_at' => DAY_IN_SECONDS );
+		$install = array( 'slug' => 'code-snippets', 'status' => 'active' );
+		return array(
+			'AI installs and activates'       => array( null, $ai, array(), 'POST', '/wp/v2/plugins', $install, $denied ),
+			'AI installs, trailing slash'     => array( null, $ai, array(), 'POST', '/wp/v2/plugins/', $install, $denied ),
+			'AI installs, mixed case'         => array( null, $ai, array(), 'post', '/WP/V2/Plugins', $install, $denied ),
+			'AI installs, no leading slash'   => array( null, $ai, array(), 'POST', 'wp/v2/plugins', $install, $denied ),
+			'AI installs, line break'         => array( null, $ai, array(), 'POST', "/wp/v2/plugins\n", $install, $denied ),
+			'AI installs, encoded route'      => array( null, $ai, array(), 'POST', '/wp/v2/plugin%73', $install, $denied ),
+			'AI activates another plugin'     => array( null, $ai, array(), 'PUT', '/wp/v2/plugins/code-snippets/code-snippets', array( 'status' => 'active' ), $denied ),
+			'operator role deletes a plugin'  => array( null, $human, array( 'ai_site_operator' ), 'DELETE', '/wp/v2/plugins/hello', array(), $denied ),
+			'expiring human activates'        => array( $expiry, $human, array(), 'PATCH', '/wp/v2/plugins/akismet/akismet', array( 'status' => 'active' ), $denied ),
+			'AI lists plugins'                => array( null, $ai, array(), 'GET', '/wp/v2/plugins', array(), null ),
+			'AI reads one plugin'             => array( null, $ai, array(), 'GET', '/wp/v2/plugins/hello', array(), null ),
+			'AI writes a post'                => array( null, $ai, array(), 'POST', '/wp/v2/posts', array( 'title' => 'x' ), null ),
+			'unrestricted human installs'     => array( null, $human, array(), 'POST', '/wp/v2/plugins', $install, null ),
+		);
+	}
+
+	/**
+	 * A /batch/v1 sub-request goes through the same rest_pre_dispatch
+	 * callback and gets a 403 response, not a bare WP_Error.
+	 */
+	public function test_plugin_refusal_is_a_response_for_batch_sub_requests(): void {
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/plugins' );
+		$request->set_body_params( array( 'slug' => 'code-snippets', 'status' => 'active' ) );
+		$result = \ai_site_connector_site_guard_pre_dispatch( null, null, $request );
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+		$this->assertSame( 403, $result->get_status() );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $result->get_data()['code'] );
+		$this->assertSame( array( 'status' => 403, 'reason' => 'plugin_management' ), $result->get_data()['data'] );
+	}
+
+	/**
+	 * ai_site_connector_allow_ai_plugin_management opts other plugins back
+	 * in, as where the connector runs (R35SEC-01); the connector itself
+	 * stays protected, since deleting it on one site deletes its files for
+	 * the whole network.
+	 */
+	public function test_filter_opts_other_plugins_in_but_never_the_connector(): void {
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+		WP_Mock::userFunction( 'sanitize_text_field', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction(
+			'plugin_basename',
+			array(
+				'return' => static function ( $file ) {
+					return ltrim( (string) $file, '/' );
+				},
+			)
+		);
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_plugin_management' )->with( false, '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) )->reply( true );
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_plugin_management' )->with( false, '/wp/v2/plugins/hello', 'DELETE', array() )->reply( true );
+		$this->assertNull( $this->dispatch( 'POST', '/wp/v2/plugins', array( 'slug' => 'code-snippets' ) ) );
+		$this->assertNull( $this->dispatch( 'DELETE', '/wp/v2/plugins/hello' ) );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $this->dispatch( 'PUT', '/wp/v2/plugins/akismet/akismet', array( 'status' => 'active' ) ), 'not opted in' );
+		foreach ( array( '/wp/v2/plugins/ai-site-connector/ai-site-connector', '/wp/v2/plugins/AI-Site-Connector/AI-Site-Connector.php', '/wp/v2/plugins/ai-site-connector%2Fai-site-connector', '/wp/v2/plugins/renamed/ai-site-connector' ) as $route ) {
+			$this->assertTrue( \ai_site_connector_site_guard_names_connector( $route, array() ), $route );
+			$this->assertSame( 'ai_site_connector_plugin_protected', $this->dispatch( 'DELETE', $route ), $route );
+		}
+		$this->assertFalse( \ai_site_connector_site_guard_names_connector( '/wp/v2/plugins/hello', array() ) );
+		$this->assertFalse( \ai_site_connector_site_guard_names_connector( '/wp/v2/plugins/ai-site-connector-extra/main', array() ) );
+	}
+
+	/**
+	 * The guard's plugin route rule answers like the connector's.
+	 *
+	 * @dataProvider provide_plugin_route_cases
+	 */
+	public function test_plugin_routes_match_the_connector( string $method, string $route ): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		$this->assertSame(
+			\AI_Site_Connector_Permissions::is_plugin_management_request( $route, $method ),
+			\ai_site_connector_site_guard_plugin_request( $route, $method )
+		);
+	}
+
+	public function provide_plugin_route_cases(): array {
+		return array(
+			'install'          => array( 'POST', '/wp/v2/plugins' ),
+			'install, encoded' => array( 'POST', '/wp/v2/plugin%73' ),
+			'line break'       => array( 'POST', "/wp/v2/plugins\n" ),
+			'activate'         => array( 'PUT', '/wp/v2/plugins/hello' ),
+			'delete'           => array( 'DELETE', '/WP/V2/PLUGINS/a/b' ),
+			'list'             => array( 'GET', '/wp/v2/plugins' ),
+			'head'             => array( 'HEAD', '/wp/v2/plugins/hello' ),
+			'prefix only'      => array( 'POST', '/wp/v2/pluginsx' ),
+			'themes'           => array( 'POST', '/wp/v2/themes' ),
+		);
+	}
 }

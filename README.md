@@ -138,7 +138,7 @@ For a supported content edit, ask the client to read the post, use **`wp_update_
 
 Use `wp_list_content_snapshots` for available recovery summaries and `wp_rollback_content` to preview a specific snapshot's recovery before applying it. Snapshots have quotas and retention limits, and rollback can refuse conflicts with later edits. Hooks and external side effects cannot be undone.
 
-For an agency inventory, `wp_content_inventory` or `wp ai-connector content-inventory` returns paginated content metadata under the `export_manifest` permission. Follow the response's paging fields; large-site budgets are documented in [Hosting limits](docs/HOSTING_LIMITS.md). See the [cookbook](docs/COOKBOOK.md), [safe update reference](docs/OPERATOR_REFERENCE.md#safe-content-updates) and [tool schemas](docs/FEATURES.md) before composing a write request.
+For an agency inventory, `wp_content_inventory` or `wp ai-connector content-inventory --user=ai-agent --format=json` returns paginated content metadata under the `export_manifest` permission. Replace `ai-agent` with the authorized WordPress login. Follow the response's paging fields; large-site budgets are documented in [Hosting limits](docs/HOSTING_LIMITS.md). See the [cookbook](docs/COOKBOOK.md), [safe update reference](docs/OPERATOR_REFERENCE.md#safe-content-updates) and [tool schemas](docs/FEATURES.md) before composing a write request.
 
 ## Understand access before enabling writes
 

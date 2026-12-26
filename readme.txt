@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.49.0
+Stable tag: 0.50.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.50.0 =
+* Security: AI clients lose unfiltered_html and unfiltered_upload, even on an Administrator, so kses filters scripts and event handlers they save; markup they leave unchanged is kept. The must-use site guard refuses AI plugin management where the connector is not running.
+* Fixed: WP-CLI create-user refuses a too-long email or display name. Get Started names the plain HTTP fix. Full list in CHANGELOG.md.
+
 = 0.49.0 =
 * Fixed: wp_list_users and WP-CLI list-users break display name ties by user ID, so offset pages never repeat or skip users who share a name.
 * Fixed: the Setup Wizard Email and Display name fields stop at 100 and 250 characters; a too-long value is refused on its own field. The Permissions tab shows translated category names; notice headings no longer skip levels. Full list in CHANGELOG.md.
@@ -135,14 +139,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: the 0.45.0 name and slug hiding applies to AI clients only, so WP-CLI list-users and list-revisions show names, slugs and author URLs again. User and revision listings make one author lookup per user.
 * Fixed: the Setup Wizard role list and role messages show translated role names; the Site Health rollback snapshot summary uses plural forms. Full list in CHANGELOG.md.
 
-= 0.45.0 =
-* Security: for users with no published posts, AI clients no longer get the slug, author link or a display name that is the login (without list_users, any name) from core /wp/v2/users, XML-RPC, wp_list_users, wp_list_revisions, templates or the audit log, and slug lookups match public authors only.
-* Changed: WP-CLI update-media needs upload_files, as REST /media/metadata does. Overview and Connection Test show translated role names.
-* Fixed: an audit digest save with only invalid recipients keeps the existing list instead of switching to the admin email. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.50.0 =
+AI clients lose unfiltered_html, even on an Administrator, so kses strips scripts and event handlers they save; unchanged markup is kept. Filter ai_site_connector_allow_ai_unfiltered_html restores it. WP-CLI create-user refuses too-long emails. See CHANGELOG.md.
 = 0.49.0 =
 The Setup Wizard Email and Display name fields stop at 100 and 250 characters, and a too-long value is refused on its field. The Permissions tab shows translated category names. wp_list_users pages stay stable when users share a name. See CHANGELOG.md.
 = 0.48.0 =

@@ -37,6 +37,8 @@ if ( '' === $asc_sg_state || ! in_array( $asc_sg_phase, array( 'setup', 'cleanup
 }
 
 $asc_sg_login = 'asc_ms_site_guard';
+// R39SEC-01: a super admin (the only role with unfiltered_html on a network).
+$asc_sg_super_login = 'asc_ms_site_guard_super';
 
 if ( 'cleanup' === $asc_sg_phase ) {
 	$asc_sg_user = get_user_by( 'login', $asc_sg_login );
@@ -45,7 +47,15 @@ if ( 'cleanup' === $asc_sg_phase ) {
 		require_once ABSPATH . 'wp-admin/includes/ms.php';
 		wpmu_delete_user( $asc_sg_user->ID );
 	}
+	$asc_sg_super = get_user_by( 'login', $asc_sg_super_login );
+	if ( $asc_sg_super ) {
+		WP_Application_Passwords::delete_all_application_passwords( $asc_sg_super->ID );
+		require_once ABSPATH . 'wp-admin/includes/ms.php';
+		revoke_super_admin( $asc_sg_super->ID );
+		wpmu_delete_user( $asc_sg_super->ID );
+	}
 	$asc_sg_check( false === get_user_by( 'login', $asc_sg_login ), 'fixture user removed' );
+	$asc_sg_check( false === get_user_by( 'login', $asc_sg_super_login ), 'super admin fixture removed' );
 	WP_CLI::success( 'Site guard fixtures removed.' );
 	return;
 }
@@ -81,6 +91,26 @@ foreach ( array( 'unrestricted', 'expired', 'scoped', 'ip', 'site', 'ai' ) as $a
 	);
 }
 
+$asc_sg_super = wpmu_create_user( $asc_sg_super_login, wp_generate_password( 24 ), 'asc-ms-site-guard-super@example.invalid' );
+$asc_sg_check( is_int( $asc_sg_super ) && $asc_sg_super > 0, 'fixture: super admin created' );
+add_user_to_blog( $asc_sg_main, $asc_sg_super, 'administrator' );
+add_user_to_blog( $asc_sg_sub, $asc_sg_super, 'administrator' );
+grant_super_admin( $asc_sg_super );
+$asc_sg_check( is_super_admin( $asc_sg_super ), 'fixture: super admin granted' );
+$asc_sg_super_passwords = array();
+foreach ( array( 'ai', 'human' ) as $asc_sg_kind ) {
+	$asc_sg_args = array( 'name' => 'ASC site guard super ' . $asc_sg_kind );
+	if ( 'ai' === $asc_sg_kind ) {
+		$asc_sg_args['app_id'] = 'ai-site-connector';
+	}
+	$asc_sg_created = WP_Application_Passwords::create_new_application_password( $asc_sg_super, $asc_sg_args );
+	$asc_sg_check( ! is_wp_error( $asc_sg_created ), 'fixture: super admin ' . $asc_sg_kind . ' password minted' );
+	$asc_sg_super_passwords[ $asc_sg_kind ] = array(
+		'password' => (string) $asc_sg_created[0],
+		'uuid'     => (string) $asc_sg_created[1]['uuid'],
+	);
+}
+
 AI_Site_Connector_App_Password_Meta::set_expires_at( $asc_sg_user, $asc_sg_passwords['expired']['uuid'], time() - 60 );
 AI_Site_Connector_App_Password_Meta::set_scopes(
 	$asc_sg_user,
@@ -109,6 +139,10 @@ $asc_sg_json = wp_json_encode(
 		'email'     => 'asc-ms-site-guard@example.invalid',
 		'sub_path'  => (string) $asc_sg_sites[1]->path,
 		'passwords' => $asc_sg_passwords,
+		'super'     => array(
+			'login'     => $asc_sg_super_login,
+			'passwords' => $asc_sg_super_passwords,
+		),
 	)
 );
 $asc_sg_check( false !== file_put_contents( $asc_sg_state, (string) $asc_sg_json ), 'state written' );

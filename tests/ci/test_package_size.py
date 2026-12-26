@@ -39,14 +39,17 @@ class PackageSizeTest(unittest.TestCase):
             return set(archive.namelist())
 
     def put(self, member, data):
-        name = PREFIX + member
-        with zipfile.ZipFile(self.zip_path) as source:
-            entries = [(info, source.read(info.filename)) for info in source.infolist()
-                       if info.filename != name]
-        with zipfile.ZipFile(self.zip_path, "w", zipfile.ZIP_DEFLATED) as target:
-            for info, payload in entries:
-                target.writestr(info, payload)
-            target.writestr(name, data)
+        # Update one entry with Info-ZIP zip, which copies every other entry's
+        # compressed bytes unchanged. Rewriting the whole archive with Python's
+        # zlib would undo the build's zopfli pass (about 25 KB) and trip the
+        # size budget before the check under test runs.
+        stage = Path(tempfile.mkdtemp(dir=self.root))
+        target = stage / (PREFIX + member)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data if isinstance(data, bytes) else data.encode())
+        subprocess.run(["zip", "-q", "-X", "-9", str(self.zip_path), PREFIX + member],
+                       cwd=stage, check=True)
+        shutil.rmtree(stage)
 
     def assert_rejected(self, diagnostic):
         env = dict(os.environ, ASC_FIXTURE_ZIP=str(self.zip_path))

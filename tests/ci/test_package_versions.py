@@ -38,16 +38,18 @@ class PackageVersionsTest(unittest.TestCase):
     def rewrite(self, member, pattern, replacement):
         name = f"ai-site-connector/{member}"
         with zipfile.ZipFile(self.zip_path) as source:
-            entries = [(info, source.read(info.filename)) for info in source.infolist()]
-        # Match bin/build-release-zip.sh (zip -9) so the fixture keeps the real
-        # size and the budget check does not fire before the version checks.
-        with zipfile.ZipFile(self.zip_path, "w", zipfile.ZIP_DEFLATED) as target:
-            for info, data in entries:
-                if info.filename == name:
-                    text, count = re.subn(pattern, replacement, data.decode(), count=1, flags=re.M)
-                    self.assertEqual(1, count, pattern)
-                    data = text.encode()
-                target.writestr(info, data, compresslevel=9)
+            data = source.read(name)
+        text, count = re.subn(pattern, replacement, data.decode(), count=1, flags=re.M)
+        self.assertEqual(1, count, pattern)
+        # Update only this entry with Info-ZIP zip, which copies the other
+        # entries' compressed bytes unchanged, so the fixture keeps the real
+        # (zopfli) size and the budget check does not fire first.
+        stage = Path(tempfile.mkdtemp(dir=self.root))
+        target = stage / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        subprocess.run(["zip", "-q", "-X", "-9", str(self.zip_path), name], cwd=stage, check=True)
+        shutil.rmtree(stage)
 
     def smoke(self, *args):
         env = dict(os.environ, ASC_FIXTURE_ZIP=str(self.zip_path))

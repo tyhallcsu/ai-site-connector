@@ -115,6 +115,69 @@ asc_it(
 );
 
 asc_it(
+	'media metadata (R44API-01): a non-whole attachment_id or a non-string field is an error, not a retarget or a cleared alt text',
+	function () {
+		$a = asc_it_attachment( 'meta-strict.jpg', 'meta-strict', array( 'alt' => 'Keep me' ) );
+		try {
+			$check = function ( $items ) {
+				return asc_it_with_permissions(
+					array( 'upload_media' => true ),
+					function () use ( $items ) {
+						return asc_it_rest( 'POST', '/media/metadata', array( 'items' => $items, 'dry_run' => false ) );
+					}
+				);
+			};
+
+			// is_numeric() turned '<id>e0' and '<id>.9' into <id>.
+			foreach ( array( $a . 'e0', $a . '.9', $a + 0.9 ) as $id ) {
+				$res  = $check( array( array( 'attachment_id' => $id, 'alt_text' => 'Retargeted' ) ) );
+				$data = $res->get_data();
+				asc_assert_same( 200, $res->get_status(), 'id ' . var_export( $id, true ) . ': ' . wp_json_encode( $data ) );
+				asc_assert_same( 'error', $data['items'][0]['status'], 'id ' . var_export( $id, true ) . ' not an item error' );
+				asc_assert_same( 0, $data['items'][0]['attachment_id'], 'id ' . var_export( $id, true ) . ' parsed' );
+				asc_assert_same( 'Keep me', get_post_meta( $a, '_wp_attachment_image_alt', true ), 'id ' . var_export( $id, true ) . ' wrote alt text' );
+			}
+
+			// REST now types the item fields: alt_text false is refused.
+			foreach ( array( false, 0, null ) as $value ) {
+				$res = $check( array( array( 'attachment_id' => $a, 'alt_text' => $value ) ) );
+				asc_assert_same( 400, $res->get_status(), 'REST alt_text ' . var_export( $value, true ) . ': ' . wp_json_encode( $res->get_data() ) );
+				asc_assert_same( 'Keep me', get_post_meta( $a, '_wp_attachment_image_alt', true ), 'REST alt_text ' . var_export( $value, true ) . ' changed alt text' );
+			}
+			$res = $check( array( array( 'alt_text' => 'No id' ) ) );
+			asc_assert_same( 400, $res->get_status(), 'REST item without attachment_id' );
+
+			// The service (WP-CLI --items-file passes decoded JSON as is)
+			// reports a non-string field per item.
+			$res = asc_it_with_permissions(
+				array( 'upload_media' => true ),
+				function () use ( $a ) {
+					return AI_Site_Connector_Media::update_metadata(
+						array(
+							'items'   => array( array( 'attachment_id' => $a, 'alt_text' => false ) ),
+							'dry_run' => false,
+						)
+					);
+				}
+			);
+			asc_assert( is_array( $res ), 'service call failed: ' . wp_json_encode( $res ) );
+			asc_assert_same( 'error', $res['items'][0]['status'], 'service alt_text false not an item error' );
+			asc_assert_same( 'alt_text must be a string.', $res['items'][0]['error']['message'], 'service error message' );
+			asc_assert_same( 'Keep me', get_post_meta( $a, '_wp_attachment_image_alt', true ), 'service alt_text false cleared alt text' );
+
+			// A digit string and a whole float still work.
+			$res = $check( array( array( 'attachment_id' => (string) $a, 'alt_text' => 'Digit string' ) ) );
+			asc_assert_same( 'updated', $res->get_data()['items'][0]['status'], 'digit-string id: ' . wp_json_encode( $res->get_data() ) );
+			$res = $check( array( array( 'attachment_id' => (float) $a, 'alt_text' => 'Whole float' ) ) );
+			asc_assert_same( 'updated', $res->get_data()['items'][0]['status'], 'whole-float id: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert_same( 'Whole float', get_post_meta( $a, '_wp_attachment_image_alt', true ), 'whole-float id write' );
+		} finally {
+			asc_it_cleanup_attachments( array( $a ) );
+		}
+	}
+);
+
+asc_it(
 	'media audit (FEAT-05): include_context gives image URLs, parent and surrounding text for missing_alt items; issue filter',
 	function () {
 		$post = asc_it_post( array( 'post_title' => 'Bike repair guide' ) );

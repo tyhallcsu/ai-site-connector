@@ -86,7 +86,21 @@ class AI_Site_Connector_REST_Media {
 					'items'         => array(
 						'type'        => 'array',
 						'maxItems'    => AI_Site_Connector_Media::METADATA_MAX_ITEMS,
-						'items'       => array( 'type' => 'object' ),
+						// Typed as in the MCP schema so WordPress checks the
+						// field types (R44API-01). attachment_id is left
+						// untyped: the REST integer type would turn '1e3'
+						// into 1000, so Media::update_metadata() checks it
+						// strictly and reports it per item.
+						'items'       => array(
+							'type'       => 'object',
+							'required'   => array( 'attachment_id' ),
+							'properties' => array(
+								'alt_text'    => array( 'type' => 'string' ),
+								'title'       => array( 'type' => 'string' ),
+								'caption'     => array( 'type' => 'string' ),
+								'description' => array( 'type' => 'string' ),
+							),
+						),
 						'description' => 'Attachments to update: [{attachment_id, alt_text?, title?, caption?, description?}].',
 					),
 					'attachment_id' => array( 'type' => 'integer', 'minimum' => 1 ),

@@ -43,7 +43,7 @@ class ContentDryRunReadGateR22sec04Test extends TestCase {
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
-		foreach ( array( 'permissions', 'redirects', 'content-inventory', 'content-update', 'block-edit', 'content-search-replace', 'content-trash', 'media' ) as $file ) {
+		foreach ( array( 'permissions', 'redirects', 'content-inventory', 'content-update', 'block-edit', 'content-search-replace', 'content-trash', 'content-batch', 'media' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		$self = $this;

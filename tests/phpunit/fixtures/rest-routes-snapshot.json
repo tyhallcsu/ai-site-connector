@@ -300,7 +300,24 @@
                     "type": "array",
                     "maxItems": 100,
                     "items": {
-                        "type": "object"
+                        "type": "object",
+                        "required": [
+                            "attachment_id"
+                        ],
+                        "properties": {
+                            "alt_text": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "caption": {
+                                "type": "string"
+                            },
+                            "description": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "description": "Attachments to update: [{attachment_id, alt_text?, title?, caption?, description?}]."
                 },

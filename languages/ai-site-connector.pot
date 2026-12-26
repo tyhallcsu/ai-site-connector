@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T17:09:55+00:00\n"
+"POT-Creation-Date: 2026-12-26T22:27:48+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -3581,6 +3581,11 @@ msgstr ""
 #. translators: 1: role name, such as Editor, 2: AI Site Operator role name.
 #, php-format
 msgid "You are not allowed to give an AI user the %1$s role on this network: the Credentials tab can only manage Application Passwords of %2$s users for site administrators. Choose %2$s, or ask a network administrator to create the user."
+msgstr ""
+
+#. translators: %s: email address that already belongs to a user.
+#, php-format
+msgid "A user with the email address %s already exists. Choose a different address with --email=<address>."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

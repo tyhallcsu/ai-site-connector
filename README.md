@@ -204,7 +204,7 @@ Or via WP-CLI:
 wp ai-connector create-user --username=ai-agent --role=ai_site_operator
 ```
 
-For a second service user, supply a unique `--email` address. The CLI defaults to `ai-agent@<host>` even when you change the username.
+Without `--email`, the `ai-agent` login gets `ai-agent@<host>` and any other login gets `ai-agent+<login>@<host>`, so a second service user (`--username=agent-two`) needs no extra flag. An email that already belongs to a user is refused with a hint to pass `--email=<address>`; the existing account is never reused.
 
 ## Generate a connection pack
 

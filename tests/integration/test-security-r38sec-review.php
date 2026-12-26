@@ -207,3 +207,62 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'unfiltered_html review: the revision core saves for an AI credential title-only update keeps the admin markup (R42QA-01)',
+	function () {
+		$admin   = asc_it_user( 'administrator' );
+		$uuid    = wp_generate_uuid4();
+		$content = '<p>Intro</p><iframe src="https://www.youtube.com/embed/TEST_FAKE_VIDEO" width="560" height="315"></iframe><script>window.ascItR42 = 1;</script>';
+		$post    = 0;
+		try {
+			// A human admin (cookie session, unfiltered_html) stores the markup.
+			$post = asc_it_r38_as(
+				$admin,
+				null,
+				static function () use ( $content ) {
+					return wp_insert_post(
+						wp_slash(
+							array(
+								'post_title'   => 'ASC IT R42 revision',
+								'post_content' => $content,
+								'post_status'  => 'draft',
+							)
+						)
+					);
+				}
+			);
+			asc_assert_same( $content, get_post_field( 'post_content', $post, 'raw' ), 'admin markup stored' );
+
+			// The AI client renames the post; core then saves a revision.
+			$res = asc_it_r38_as(
+				$admin,
+				$uuid,
+				static function () use ( $post ) {
+					$req = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $post );
+					$req->set_body_params( array( 'title' => 'ASC IT R42 revision renamed' ) );
+					return asc_it_response( rest_do_request( $req ) );
+				}
+			);
+			asc_assert_same( 200, $res->get_status(), 'AI REST title update status' );
+			asc_assert_same( $content, get_post_field( 'post_content', $post, 'raw' ), 'post content unchanged' );
+
+			$revisions = wp_get_post_revisions(
+				$post,
+				array(
+					'orderby' => 'ID',
+					'order'   => 'DESC',
+				)
+			);
+			asc_assert( ! empty( $revisions ), 'core saved a revision for the AI update' );
+			$latest = reset( $revisions );
+			asc_assert_same( 'ASC IT R42 revision renamed', $latest->post_title, 'revision has the new title' );
+			asc_assert_same( $content, $latest->post_content, 'revision keeps the admin iframe and script the AI client did not send' );
+		} finally {
+			if ( $post ) {
+				wp_delete_post( $post, true );
+			}
+			asc_it_delete_user( $admin );
+		}
+	}
+);

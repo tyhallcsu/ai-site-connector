@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T02:14:46+00:00\n"
+"POT-Creation-Date: 2026-12-26T02:19:27+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2886,6 +2886,9 @@ msgid "HTTPS, REST API, and Application Passwords all look healthy."
 msgstr ""
 
 msgid "REST API and Application Passwords work. The site uses plain HTTP, allowed by AI_SITE_CONNECTOR_ALLOW_HTTP: fine for local development, but use HTTPS on a live site."
+msgstr ""
+
+msgid "The REST API works and AI_SITE_CONNECTOR_ALLOW_HTTP is defined, but WordPress itself still turns off Application Passwords on a plain-HTTP site unless its environment type is \"local\". Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), or, for local development only, define WP_ENVIRONMENT_TYPE as 'local' in wp-config.php, then reload this page."
 msgstr ""
 
 msgid "REST API and Application Passwords work, but Application Passwords cannot be generated over plain HTTP."

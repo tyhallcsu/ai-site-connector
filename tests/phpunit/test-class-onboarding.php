@@ -74,6 +74,25 @@ class OnboardingTest extends TestCase {
 		$this->assertStringNotContainsString( 'One or more connectivity checks failed', $step['hint'] );
 	}
 
+	/**
+	 * R38UX-01 review (D1): plain HTTP with AI_SITE_CONNECTOR_ALLOW_HTTP
+	 * already defined on a non-local site. WordPress core still turns off
+	 * Application Passwords, so the hint must not tell the admin to define
+	 * the constant again, and must not send them to Credentials, whose
+	 * notice says HTTP is allowed.
+	 */
+	public function test_plain_http_with_allow_http_defined_names_the_environment_fix(): void {
+		$step = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, false, null, true );
+		$this->assertSame( 'overview', $step['tab'] );
+		$this->assertStringNotContainsString( 'define AI_SITE_CONNECTOR_ALLOW_HTTP as true', $step['hint'] );
+		$this->assertStringContainsString( 'WP_ENVIRONMENT_TYPE', $step['hint'] );
+		$this->assertStringContainsString( 'Settings → General', $step['hint'] );
+		$this->assertStringNotContainsString( 'One or more connectivity checks failed', $step['hint'] );
+
+		$blocked = \AI_Site_Connector_Onboarding::connectivity_step( 'todo', false, true, false, array( 'message' => 'Wordfence is blocking.', 'fix' => 'Uncheck it.' ), true );
+		$this->assertSame( 'Wordfence is blocking. Uncheck it.', $blocked['hint'] );
+	}
+
 	public function test_other_connectivity_states_keep_the_overview_cta(): void {
 		$done = \AI_Site_Connector_Onboarding::connectivity_step( 'done', true, true, true, null );
 		$this->assertSame( 'overview', $done['tab'] );

@@ -43,7 +43,13 @@
 				<input type="hidden" name="page" value="ai-site-connector" />
 				<input type="hidden" name="tab" value="audit" />
 				<label>
-					Action					<input type="text" name="filter_action" value="ai_user_created" placeholder="e.g. cache_purged" />
+					Action					<select name="filter_action">
+						<option value="">(any)</option>
+													<option value="ai_user_created"  selected='selected'>ai_user_created</option>
+													<option value="application_password_created" >application_password_created</option>
+													<option value="connection_pack_generated" >connection_pack_generated</option>
+													<option value="plugin_activated" >plugin_activated</option>
+											</select>
 				</label>
 				<label>
 					Tool					<select name="filter_tool">

@@ -778,6 +778,22 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
+	 * Distinct action names ever recorded — drives the audit-tab Action
+	 * filter dropdown. The filter matches the exact action name, so the
+	 * admin picks one instead of typing part of it and getting an empty
+	 * log (R45UX-01). Same cap as distinct_tools().
+	 *
+	 * @return string[]
+	 */
+	public static function distinct_actions() {
+		global $wpdb;
+		$table = self::table_name();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.NoCaching -- UI dropdown, no caching.
+		$rows = $wpdb->get_col( "SELECT DISTINCT action FROM {$table} WHERE action <> '' ORDER BY action ASC LIMIT 1000" );
+		return is_array( $rows ) ? array_values( array_filter( array_map( 'strval', $rows ) ) ) : array();
+	}
+
+	/**
 	 * CSV export of every audit row matching $filters, as a string. Built
 	 * through stream_csv() on a php://temp buffer (spills to disk past
 	 * 2 MB). The admin download streams straight to the client instead.

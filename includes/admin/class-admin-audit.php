@@ -833,14 +833,15 @@ class AI_Site_Connector_Admin_Audit {
 	}
 
 	/**
-	 * Tool filter dropdown choices: every recorded tool, plus the filter in
-	 * effect when it is not among them (a bookmark, a shared link or a
-	 * pruned log), so the form always shows the filter the table, the
+	 * Tool and Action filter dropdown choices: every recorded value, plus
+	 * the filter in effect when it is not among them (a bookmark, a shared
+	 * link or a pruned log), so the form always shows the filter the table, the
 	 * pagination and the CSV export apply, and pressing Filter again keeps
-	 * it (R43UX-01).
+	 * it (R43UX-01). The Action filter uses it too, since that filter
+	 * matches the exact action name (R45UX-01).
 	 *
-	 * @param string[] $tools   Recorded tool slugs.
-	 * @param string   $current Sanitized filter_tool value ('' = any).
+	 * @param string[] $tools   Recorded tool slugs or action names.
+	 * @param string   $current Sanitized filter value ('' = any).
 	 * @return string[]
 	 */
 	public static function audit_tool_choices( $tools, $current ) {
@@ -851,6 +852,27 @@ class AI_Site_Connector_Admin_Audit {
 			sort( $choices, SORT_STRING );
 		}
 		return $choices;
+	}
+
+	/**
+	 * Whether the Since and Until query bounds form a reversed range
+	 * (Since after Until), which no row can match. Both bounds are the
+	 * UTC 'Y-m-d H:i:s' strings audit_query_filters() produces, so a
+	 * string compare orders them; anything else is not compared
+	 * (R45UX-02).
+	 *
+	 * @param string $since Since query bound.
+	 * @param string $until Until query bound.
+	 * @return bool
+	 */
+	public static function audit_range_reversed( $since, $until ) {
+		$pattern = '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/';
+		$since   = (string) $since;
+		$until   = (string) $until;
+		if ( ! preg_match( $pattern, $since ) || ! preg_match( $pattern, $until ) ) {
+			return false;
+		}
+		return strcmp( $since, $until ) > 0;
 	}
 
 	public static function render_audit() {
@@ -878,6 +900,9 @@ class AI_Site_Connector_Admin_Audit {
 		$retention_days = AI_Site_Connector_Audit_Log::retention_days();
 		$next_run       = wp_next_scheduled( AI_Site_Connector_Audit_Log::CRON_HOOK );
 		$tools          = AI_Site_Connector_Audit_Log::distinct_tools();
+		$actions        = AI_Site_Connector_Audit_Log::distinct_actions();
+		$range_reversed = self::audit_range_reversed( $query['since'], $query['until'] );
+		$range_attrs    = $range_reversed ? ' aria-invalid="true" aria-describedby="asc-audit-range-error"' : '';
 		$status_labels  = self::audit_status_labels();
 		$csv_label      = self::audit_csv_export_label( $total_rows );
 		?>
@@ -902,7 +927,12 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="tab" value="audit" />
 				<label>
 					<?php esc_html_e( 'Action', 'ai-site-connector' ); ?>
-					<input type="text" name="filter_action" value="<?php echo esc_attr( $filters['action'] ); ?>" placeholder="<?php esc_attr_e( 'e.g. cache_purged', 'ai-site-connector' ); ?>" />
+					<select name="filter_action">
+						<option value=""><?php esc_html_e( '(any)', 'ai-site-connector' ); ?></option>
+						<?php foreach ( self::audit_tool_choices( $actions, $filters['action'] ) as $action_name ) : ?>
+							<option value="<?php echo esc_attr( $action_name ); ?>" <?php selected( $filters['action'], $action_name ); ?>><?php echo esc_html( $action_name ); ?></option>
+						<?php endforeach; ?>
+					</select>
 				</label>
 				<label>
 					<?php esc_html_e( 'Tool', 'ai-site-connector' ); ?>
@@ -924,12 +954,15 @@ class AI_Site_Connector_Admin_Audit {
 				</label>
 				<label>
 					<?php esc_html_e( 'Since', 'ai-site-connector' ); ?>
-					<input type="date" name="filter_since" value="<?php echo esc_attr( substr( $filters['since'], 0, 10 ) ); ?>" />
+					<input type="date" name="filter_since" value="<?php echo esc_attr( substr( $filters['since'], 0, 10 ) ); ?>"<?php echo $range_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute literal. ?> />
 				</label>
 				<label>
 					<?php esc_html_e( 'Until', 'ai-site-connector' ); ?>
-					<input type="date" name="filter_until" value="<?php echo esc_attr( substr( $filters['until'], 0, 10 ) ); ?>" />
+					<input type="date" name="filter_until" value="<?php echo esc_attr( substr( $filters['until'], 0, 10 ) ); ?>"<?php echo $range_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute literal. ?> />
 				</label>
+<?php if ( $range_reversed ) : ?>
+				<p class="description" id="asc-audit-range-error"><strong class="asc-field-error"><?php esc_html_e( 'Since is later than Until, so no event can match. Swap the two dates.', 'ai-site-connector' ); ?></strong></p>
+<?php endif; ?>
 				<label>
 					<?php esc_html_e( 'Search', 'ai-site-connector' ); ?>
 					<input type="text" name="filter_search" value="<?php echo esc_attr( $filters['search'] ); ?>" placeholder="<?php esc_attr_e( 'free-text in message / summary / tool / action, or a request ID', 'ai-site-connector' ); ?>" />
@@ -971,7 +1004,7 @@ class AI_Site_Connector_Admin_Audit {
 				</thead>
 				<tbody>
 				<?php if ( empty( $rows ) ) : ?>
-					<tr><td colspan="9"><?php esc_html_e( 'No events match the current filter.', 'ai-site-connector' ); ?></td></tr>
+					<tr><td colspan="9"><?php echo esc_html( $range_reversed ? __( 'No events match: Since is later than Until.', 'ai-site-connector' ) : __( 'No events match the current filter.', 'ai-site-connector' ) ); ?></td></tr>
 				<?php else : ?>
 					<?php foreach ( $rows as $r ) : ?>
 						<?php

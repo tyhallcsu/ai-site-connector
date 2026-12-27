@@ -1,3 +1,5 @@
+> **Device update:** authenticated local SSH, existing root and screenshot/button control are verified. See [current device handoff](device-access.md); older pending device instructions below are superseded. Backup coverage and low-space limits are recorded there.
+
 # Final follow-up handoff — 2026-12-27
 
 PR #606 and PR #607 are merged; issues #603, #604 and #605 are closed. No merge work remains for these findings.

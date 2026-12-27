@@ -4,6 +4,9 @@
  * through core's /wp/v2/plugins route, which would switch off the kill
  * switch and every other connector control with it.
  *
+ * R48SEC-01: so can't a restricted (expiring, scoped, IP- or site-pinned)
+ * Application Password whose app_id is not this plugin's.
+ *
  * R34QA-01: the R33SEC name and slug hiding in wp_list_users and
  * wp_list_revisions applies to AI clients only; WP-CLI (--user) and other
  * non-AI callers of the shared read tools see names and slugs.
@@ -218,6 +221,31 @@ class SecurityR34SecTest extends TestCase {
 		$this->ai_app_password();
 		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT' );
 		$this->assert_connector_refused( $res, 'app password' );
+	}
+
+	/** R48SEC-01: a restricted Application Password with another app_id cannot deactivate, update or delete the connector either. */
+	public function test_restricted_app_password_cannot_change_the_connector_plugin(): void {
+		WP_Mock::userFunction( 'get_user_meta', array( 'return' => array( 'test-fake-uuid' => array( 'expires_at' => time() + 3600 ) ) ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+		$p = \AI_Site_Connector_Permissions::class;
+		foreach ( self::connector_changes() as $case ) {
+			$res = $p::require_no_connector_plugin_change( $case[1], $case[0] );
+			$this->assert_connector_refused( $res, implode( ' ', $case ) );
+			$this->assertStringContainsString( 'restricted Application Passwords', $res->get_error_message() );
+		}
+		foreach ( array( 'GET', 'HEAD', 'OPTIONS' ) as $method ) {
+			$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', $method ), $method );
+		}
+	}
+
+	/** R48SEC-01: an Application Password with no restrictions and another app_id may still manage the connector. */
+	public function test_unrestricted_app_password_may_manage_the_connector_plugin(): void {
+		WP_Mock::userFunction( 'get_user_meta', array( 'return' => array() ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
+		foreach ( self::connector_changes() as $case ) {
+			$this->assertNull( \AI_Site_Connector_Permissions::require_no_connector_plugin_change( $case[1], $case[0] ), implode( ' ', $case ) );
+		}
 	}
 
 	public function test_reads_stay_allowed_and_other_plugins_are_not_the_connector(): void {

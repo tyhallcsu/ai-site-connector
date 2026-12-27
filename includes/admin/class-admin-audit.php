@@ -123,8 +123,11 @@ class AI_Site_Connector_Admin_Audit {
 			)
 		);
 
-		$deleted = AI_Site_Connector_Audit_Log::prune();
-		if ( false === $deleted ) {
+		$deleted = AI_Site_Connector_Audit_Log::prune_skipped() ? null : AI_Site_Connector_Audit_Log::prune();
+		if ( null === $deleted ) {
+			// R49UX-01: prune() returns 0 when the filter turns it off; say why.
+			AI_Site_Connector_Admin_Page::flash_public( __( 'Nothing was pruned: pruning is disabled by the ai_site_connector_log_skip_prune filter in code, so the audit log keeps every row.', 'ai-site-connector' ), 'info' );
+		} elseif ( false === $deleted ) {
 			AI_Site_Connector_Admin_Page::flash_public( self::prune_failure_message( AI_Site_Connector_Audit_Log::last_prune_error() ), 'error' );
 		} else {
 			AI_Site_Connector_Admin_Page::flash_public(
@@ -1094,9 +1097,16 @@ class AI_Site_Connector_Admin_Audit {
 	 * Retention form state (R18UX-03). The stored option is validated the way
 	 * AI_Site_Connector_Audit_Log::retention_days() does before its filter
 	 * (0 or less means the default, clamped to 1-3650) and compared with the
-	 * effective, already filtered window. The filter is not run again, so a
-	 * filter that transforms its input is not applied twice and a stored 0
-	 * does not count as a lock. The input always shows the effective window.
+	 * effective, already filtered window. The filter is not re-run on the
+	 * effective value, so a filter that transforms its input is not applied
+	 * twice and a stored 0 does not count as a lock. The input always shows
+	 * the effective window.
+	 *
+	 * R49UX-02: when the two match and a retention filter is hooked, the
+	 * filter may still pin the window to a constant that happens to equal
+	 * the option. It is probed with a neighbouring value; if the result does
+	 * not follow that input, saving a new value would have no effect, so the
+	 * form is locked.
 	 *
 	 * @param int   $retention_days Effective retention window (filtered).
 	 * @param mixed $stored         Raw retention option value.
@@ -1109,8 +1119,14 @@ class AI_Site_Connector_Admin_Audit {
 			$stored = AI_Site_Connector_Audit_Log::DEFAULT_RETENTION;
 		}
 		$stored = max( 1, min( 3650, $stored ) );
+		$locked = $stored !== $effective;
+		if ( ! $locked && has_filter( 'ai_site_connector_log_retention_days' ) ) {
+			$probe = $stored < 3650 ? $stored + 1 : $stored - 1;
+			/** This filter is documented in includes/class-audit-log.php */
+			$locked = max( 1, min( 3650, (int) apply_filters( 'ai_site_connector_log_retention_days', $probe ) ) ) !== $probe;
+		}
 		return array(
-			'locked' => $stored !== $effective,
+			'locked' => $locked,
 			'value'  => $effective,
 		);
 	}
@@ -1122,13 +1138,18 @@ class AI_Site_Connector_Admin_Audit {
 	 * @param int|bool $next_run       Next scheduled prune, false when none.
 	 */
 	private static function render_audit_retention_card( $retention_days, $next_run ) {
+		// R49UX-01: with pruning off in code, say so instead of promising
+		// daily deletes and a next run that will not delete anything.
+		$prune_skipped = AI_Site_Connector_Audit_Log::prune_skipped();
 		?>
 		<div class="asc-card">
 			<h2><?php esc_html_e( 'Retention', 'ai-site-connector' ); ?></h2>
-			<p>
+			<p<?php echo $prune_skipped ? ' id="audit_prune_skipped"' : ''; ?>>
 				<?php
 				echo esc_html(
-					sprintf(
+					$prune_skipped
+					? __( 'Pruning is disabled by the ai_site_connector_log_skip_prune filter in code: no audit log entries are deleted, automatically or with Prune now, whatever the retention window.', 'ai-site-connector' )
+					: sprintf(
 						/* translators: %d: retention window in days. */
 						_n( 'Audit log entries older than %d day are auto-pruned daily.', 'Audit log entries older than %d days are auto-pruned daily.', (int) $retention_days, 'ai-site-connector' ),
 						(int) $retention_days
@@ -1142,7 +1163,7 @@ class AI_Site_Connector_Admin_Audit {
 			</p>
 			<p class="description">
 				<?php esc_html_e( 'Override programmatically with the ai_site_connector_log_retention_days filter, or disable pruning with ai_site_connector_log_skip_prune.', 'ai-site-connector' ); ?>
-				<?php if ( $next_run ) : ?>
+				<?php if ( $next_run && ! $prune_skipped ) : ?>
 					<br>
 					<?php
 					echo esc_html(
@@ -1174,7 +1195,7 @@ class AI_Site_Connector_Admin_Audit {
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_prune_log' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_prune_log" />
 				<p>
-					<button type="submit" class="button button-secondary">
+					<button type="submit" class="button button-secondary"<?php echo $prune_skipped ? ' disabled="disabled" aria-describedby="audit_prune_skipped"' : ''; ?>>
 						<?php esc_html_e( 'Prune now', 'ai-site-connector' ); ?>
 					</button>
 				</p>
@@ -1236,6 +1257,8 @@ class AI_Site_Connector_Admin_Audit {
 		$new_days = isset( $_POST['retention_days'] ) ? (int) $_POST['retention_days'] : $old_days;
 		$new_days = max( 1, min( 3650, $new_days ) );
 		update_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, $new_days );
+		// R49UX-02: a retention filter can keep a different window in force.
+		$effective_days = AI_Site_Connector_Audit_Log::retention_days();
 
 		AI_Site_Connector_Audit_Log::record(
 			'audit_retention_updated',
@@ -1245,14 +1268,26 @@ class AI_Site_Connector_Admin_Audit {
 			)
 		);
 
-		AI_Site_Connector_Admin_Page::flash_public(
-			sprintf(
-				/* translators: %d: new retention days. */
-				_n( 'Audit retention saved: %d day.', 'Audit retention saved: %d days.', $new_days, 'ai-site-connector' ),
-				$new_days
-			),
-			'success'
-		);
+		if ( $effective_days !== $new_days ) {
+			AI_Site_Connector_Admin_Page::flash_public(
+				sprintf(
+					/* translators: 1: retention window in force, in days; 2: value the admin saved, in days. */
+					_n( 'Audit retention not applied: the ai_site_connector_log_retention_days filter in code keeps the window at %1$d day, so the saved value of %2$d is ignored.', 'Audit retention not applied: the ai_site_connector_log_retention_days filter in code keeps the window at %1$d days, so the saved value of %2$d is ignored.', $effective_days, 'ai-site-connector' ),
+					$effective_days,
+					$new_days
+				),
+				'warning'
+			);
+		} else {
+			AI_Site_Connector_Admin_Page::flash_public(
+				sprintf(
+					/* translators: %d: new retention days. */
+					_n( 'Audit retention saved: %d day.', 'Audit retention saved: %d days.', $new_days, 'ai-site-connector' ),
+					$new_days
+				),
+				'success'
+			);
+		}
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'audit' );
 	}
 

@@ -118,6 +118,22 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
+	 * Whether pruning is turned off in code (R49UX-01). prune() returns 0
+	 * without touching the table when this is true, so the admin screen
+	 * uses it to say why instead of claiming rows are being deleted.
+	 *
+	 * @return bool
+	 */
+	public static function prune_skipped() {
+		/**
+		 * Filter to disable the pruner entirely. Returning true keeps every row.
+		 *
+		 * @param bool $skip Default false.
+		 */
+		return (bool) apply_filters( 'ai_site_connector_log_skip_prune', false );
+	}
+
+	/**
 	 * Delete audit-log rows older than the retention window, while ALWAYS
 	 * preserving the most recent MIN_KEEP_ROWS rows so debugging is possible
 	 * even on misconfigured retention.
@@ -128,12 +144,7 @@ class AI_Site_Connector_Audit_Log {
 	 */
 	public static function prune() {
 		self::$last_prune_error = '';
-		/**
-		 * Filter to disable the pruner entirely. Returning true keeps every row.
-		 *
-		 * @param bool $skip Default false.
-		 */
-		if ( apply_filters( 'ai_site_connector_log_skip_prune', false ) ) {
+		if ( self::prune_skipped() ) {
 			return 0;
 		}
 

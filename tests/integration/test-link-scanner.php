@@ -264,3 +264,69 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'links #564: quoted attribute boundaries and HTML comments',
+	function () {
+		$hrefs = static function ( $html ) {
+			$l = AI_Site_Connector_Link_Scanner::extract_links( $html );
+			asc_assert( is_array( $l ), 'extraction failed for ' . $html );
+			return array_column( $l, 'href' );
+		};
+		asc_assert_same( array( '/missing/' ), $hrefs( '<a title="2 > 1" href="/missing/">Link</a>' ), '> inside a double-quoted attribute' );
+		asc_assert_same( array( '/missing/' ), $hrefs( "<a title='2 > 1' href='/missing/'>Link</a>" ), '> inside a single-quoted attribute' );
+		asc_assert_same( array( '/a>b/' ), $hrefs( '<a href="/a>b/" title="x">Link</a>' ), '> inside the href itself (href first)' );
+		asc_assert_same( array( '/real' ), $hrefs( '<a title="x href=/fake" href="/real">t</a>' ), 'href text inside another attribute value' );
+		asc_assert_same( array(), $hrefs( '<!-- <a href="/removed/">Old</a> -->' ), 'anchor inside a comment' );
+		asc_assert_same( array( '/live/' ), $hrefs( '<!-- <a href="/removed/">Old</a> --><a href="/live/">Live</a>' ), 'anchor after a comment' );
+		asc_assert_same( array( '/live/' ), $hrefs( '<a href="/live/">Live</a><!-- unterminated <a href="/gone/">' ), 'unterminated comment runs to the end' );
+		asc_assert_same( array( '/x', '/y' ), $hrefs( '<a href="/x">x</a><!--><a href="/y">y</a>' ), 'abrupt empty comment' );
+		asc_assert_same( array(), $hrefs( '<img alt="<a href=\'/nope\'>">' ), 'anchor markup inside another tag\'s quoted attribute' );
+		$l = AI_Site_Connector_Link_Scanner::extract_links( '<a title="2 > 1" href="/a?x=1&amp;y=2">Fish &amp; chips</a>' );
+		asc_assert_same( 'Fish & chips', $l[0]['text'], 'text after a quoted > is the link text' );
+		asc_assert_same( '/a?x=1&y=2', $l[0]['href'], 'entity decoding preserved' );
+	}
+);
+
+asc_it(
+	'links #564: long malformed markup stays bounded',
+	function () {
+		$inputs = array(
+			'unclosed quotes' => str_repeat( '<a title="x href=/q ', 20000 ) . '<a href="/end">e</a>',
+			'unclosed tags'   => str_repeat( '<a href="/u" ', 20000 ),
+			'comment openers' => str_repeat( '<!-- <a href="/c">', 20000 ),
+			'equals soup'     => '<a ' . str_repeat( '= "', 50000 ) . '>' . str_repeat( 'x', 100000 ),
+		);
+		foreach ( $inputs as $name => $html ) {
+			$t = microtime( true );
+			$l = AI_Site_Connector_Link_Scanner::extract_links( $html );
+			$s = microtime( true ) - $t;
+			asc_assert( is_array( $l ), $name . ': extraction failed' );
+			asc_assert( $s < 2.0, $name . ': took ' . round( $s, 2 ) . 's' );
+		}
+	}
+);
+
+asc_it(
+	'links #564: scan reports a quoted-boundary target and ignores commented links',
+	function () {
+		$source = asc_it_post(
+			array(
+				'post_title'   => 'Link boundary source',
+				'post_content' => '<a title="2 > 1" href="/asc-it-564-missing/">Quoted boundary</a>' . "\n" . '<!-- <a href="/asc-it-564-commented/">Commented</a> -->',
+			)
+		);
+		try {
+			$res  = AI_Site_Connector_Link_Scanner::scan( array( 'post_type' => 'post', 'limit' => 200, 'only_broken' => false ) );
+			$urls = array();
+			foreach ( $res['items'] as $row ) {
+				if ( $row['source_post_id'] === $source ) {
+					$urls[ $row['url'] ] = $row['status'];
+				}
+			}
+			asc_assert_same( array( '/asc-it-564-missing/' => 'broken' ), $urls, 'scan rows for the source post' );
+		} finally {
+			wp_delete_post( $source, true );
+		}
+	}
+);

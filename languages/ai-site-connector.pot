@@ -2,14 +2,14 @@
 # This file is distributed under the MIT.
 msgid ""
 msgstr ""
-"Project-Id-Version: AI Site Connector 0.57.0\n"
+"Project-Id-Version: AI Site Connector 0.58.0\n"
 "Report-Msgid-Bugs-To: https://github.com/tyhallcsu/ai-site-connector/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T22:27:48+00:00\n"
+"POT-Creation-Date: 2026-12-26T23:29:57+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1266,7 +1266,7 @@ msgstr ""
 msgid "Copy the \"Claude Desktop (MCP)\" snippet into claude_desktop_config.json (Settings → Developer → Edit Config)."
 msgstr ""
 
-msgid "Install Node 18 or later, then fully quit and reopen Claude Desktop."
+msgid "Install Node.js 22 LTS or later (mcp-remote does not run on Node 18), then fully quit and reopen Claude Desktop."
 msgstr ""
 
 msgid "Claude Code"
@@ -2671,13 +2671,13 @@ msgstr ""
 msgid "Claude Desktop (MCP)"
 msgstr ""
 
-msgid "Paste into Claude Desktop's MCP config and restart the app — no other setup. The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there's no path to fill in and no npm install step. Requires Node 18+ on the machine running Claude Desktop. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json."
+msgid "Paste into Claude Desktop's MCP config and restart the app — no other setup. The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there's no path to fill in and no npm install step. Requires Node.js 22 LTS or later on the machine running Claude Desktop; mcp-remote does not run on Node 18. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json."
 msgstr ""
 
 msgid "Cursor / VS Code (MCP)"
 msgstr ""
 
-msgid "Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint — no path placeholder, no npm install. Requires Node 18+."
+msgid "Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint — no path placeholder, no npm install. Requires Node.js 22 LTS or later; mcp-remote does not run on Node 18."
 msgstr ""
 
 msgid "Claude Code (CLI)"
@@ -3581,11 +3581,6 @@ msgstr ""
 #. translators: 1: role name, such as Editor, 2: AI Site Operator role name.
 #, php-format
 msgid "You are not allowed to give an AI user the %1$s role on this network: the Credentials tab can only manage Application Passwords of %2$s users for site administrators. Choose %2$s, or ask a network administrator to create the user."
-msgstr ""
-
-#. translators: %s: email address that already belongs to a user.
-#, php-format
-msgid "A user with the email address %s already exists. Choose a different address with --email=<address>."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

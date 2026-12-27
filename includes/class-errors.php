@@ -56,6 +56,7 @@ class AI_Site_Connector_Errors {
 		'asc_scan_expired' => 'ai_site_connector_scan_expired',
 		'asc_scan_forbidden' => 'ai_site_connector_scan_forbidden',
 		'asc_scan_not_found' => 'ai_site_connector_scan_not_found',
+		'asc_scan_query_failed' => 'ai_site_connector_scan_query_failed',
 		'asc_scan_state_failed' => 'ai_site_connector_scan_state_failed',
 		'asc_slug_conflict' => 'ai_site_connector_slug_conflict',
 		'asc_snapshot_busy' => 'ai_site_connector_snapshot_busy',

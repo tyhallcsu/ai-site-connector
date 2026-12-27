@@ -194,6 +194,14 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			}
 		}
 		public static function hash_ip( $ip ) { return ''; }
+		/** @var array Rows since() returns (digest tests). */
+		public static $since_rows = array();
+		public static function since( $cutoff, $limit = 1000 ) {
+			return array_slice( self::$since_rows, 0, (int) $limit );
+		}
+		public static function count( $filters = array() ) {
+			return count( self::$since_rows );
+		}
 		public static function get_row( $id ) {
 			return isset( self::$rows[ $id ] ) ? self::$rows[ $id ] : null;
 		}

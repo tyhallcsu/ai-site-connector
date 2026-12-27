@@ -71,7 +71,8 @@ class AI_Site_Connector_CLI {
 	 * [--email=<email>]
 	 * : Email; defaults to ai-agent@<host> for the ai-agent login and to
 	 * ai-agent+<login>@<host> for any other login. An email that already
-	 * belongs to a user is refused.
+	 * belongs to a user is refused. Pass --email when the site host has no
+	 * dot (such as localhost) or the default would exceed 100 characters.
 	 *
 	 * [--role=<role>]
 	 * : One of: administrator, editor, ai_site_operator (default).
@@ -106,6 +107,30 @@ class AI_Site_Connector_CLI {
 					$email
 				)
 			);
+		}
+		if ( ! isset( $assoc['email'] ) && is_wp_error( $res ) ) {
+			// R47QA-01: the derived default can be refused on its own, on a
+			// dotless host such as localhost (invalid_email) or a long one
+			// (user_email_too_long); name the default and --email.
+			if ( 'invalid_email' === $res->get_error_code() ) {
+				$res = new WP_Error(
+					'invalid_email',
+					sprintf(
+						/* translators: %s: default email address derived from the site host. */
+						__( 'The default email address %s is not a valid address on this site. Choose a different address with --email=<address>.', 'ai-site-connector' ),
+						$email
+					)
+				);
+			} elseif ( 'user_email_too_long' === $res->get_error_code() ) {
+				$res = new WP_Error(
+					'user_email_too_long',
+					sprintf(
+						/* translators: %s: default email address derived from the site host. */
+						__( 'The default email address %s is longer than 100 characters. Choose a different address with --email=<address>.', 'ai-site-connector' ),
+						$email
+					)
+				);
+			}
 		}
 		if ( is_wp_error( $res ) ) {
 			self::fail( $res, self::requested_format( $assoc ) );

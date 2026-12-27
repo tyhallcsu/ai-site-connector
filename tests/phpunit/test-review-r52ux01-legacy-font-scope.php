@@ -60,7 +60,8 @@ class ReviewR52UX01LegacyFontScopeTest extends TestCase {
 		// The 0.64.0 expansion: today's list plus the dead regex-fragment scope.
 		$stored   = $current;
 		$stored[] = array( 'method' => 'GET', 'route' => '/wp/v2/font-families/(?P/*' );
-		$this->assertNotNull(
+		$this->assertSame(
+			'0.65.0',
 			\AI_Site_Connector_Admin_App_Passwords::stale_mcp_preset_release( $stored, $current ),
 			'a password saved with the 0.64.0 MCP preset is no longer recognised as a preset expansion'
 		);

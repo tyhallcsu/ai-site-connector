@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 47 done (5 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-26 20:00 MST",
-  "state": "Round 47 done: audit of main 70f162e by 4 read-only lanes (asc47-audit-sec/api/ux/qa) found 5 findings (0 P1, 1 P2, 4 P3), all fixed. Merged one at a time, main CI green: #578 asc47-ux1 1692a3b (R47UX-01, R47UX-02, R47UX-03), #577 asc47-qa1 cb66dfc (R47QA-01), #579 asc47-qa2 b0d107c (R47QA-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 48 done (6 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-26 22:42 MST",
+  "state": "Round 48 done: audit of main d2f0998 by 4 read-only lanes (asc48-audit-sec/api/ux/qa) found 6 findings (0 P1, 1 P2, 5 P3), all fixed. Merged one at a time, main CI green: #583 asc48-sec1 46d2653 (R48SEC-01), #584 asc48-sec2 f9a3536 (R48SEC-02), #585 asc48-qa1 e1e48ea (R48QA-02), #582 asc48-qa2 fe86ab7 (R48QA-01, R48UX-01, R48UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1773,6 +1773,34 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #579 merged (b0d107c)"
+    },
+    {
+      "id": "asc48-sec1",
+      "what": "Round 48: R48SEC-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #583 merged (46d2653)"
+    },
+    {
+      "id": "asc48-sec2",
+      "what": "Round 48: R48SEC-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #584 merged (f9a3536)"
+    },
+    {
+      "id": "asc48-qa1",
+      "what": "Round 48: R48QA-02. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #585 merged (e1e48ea)"
+    },
+    {
+      "id": "asc48-qa2",
+      "what": "Round 48: R48UX-01, R48UX-02, R48QA-01. Model: opus.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #582 merged (fe86ab7)"
     }
   ],
   "questions": [
@@ -10554,7 +10582,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 47,
+  "round": 48,
   "roadmap": [
     {
       "id": "A1",
@@ -16166,6 +16194,87 @@
       "star_round": 47,
       "pr": 579,
       "sha": "b0d107c"
+    },
+    {
+      "id": "R48-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main d2f0998: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 48
+    },
+    {
+      "id": "R48SEC-01",
+      "area": "Security",
+      "lane": "asc48-sec1",
+      "title": "Connector lets restricted non-AI passwords install/activate plugins; site guard refuses them",
+      "status": "merged",
+      "star": true,
+      "round": 48,
+      "star_round": 48,
+      "pr": 583,
+      "sha": "46d2653"
+    },
+    {
+      "id": "R48SEC-02",
+      "area": "Security",
+      "lane": "asc48-sec2",
+      "title": "Redirect tool can send core's /login, /admin and /dashboard shortcuts to an off-site URL",
+      "status": "merged",
+      "star": true,
+      "round": 48,
+      "star_round": 48,
+      "pr": 584,
+      "sha": "f9a3536"
+    },
+    {
+      "id": "R48UX-01",
+      "area": "UX",
+      "lane": "asc48-qa2",
+      "title": "Digest subject date is still UTC while the body now uses the site timezone (R47UX-03)",
+      "status": "merged",
+      "star": true,
+      "round": 48,
+      "star_round": 48,
+      "pr": 582,
+      "sha": "fe86ab7"
+    },
+    {
+      "id": "R48UX-02",
+      "area": "UX",
+      "lane": "asc48-qa2",
+      "title": "Digest 'older events are not listed' notice has no plural form and skips number_format_i18n",
+      "status": "merged",
+      "star": true,
+      "round": 48,
+      "star_round": 48,
+      "pr": 582,
+      "sha": "fe86ab7"
+    },
+    {
+      "id": "R48QA-01",
+      "area": "QA",
+      "lane": "asc48-qa2",
+      "title": "Digest subject date is UTC while the R47UX-03 body uses the site timezone",
+      "status": "merged",
+      "star": true,
+      "round": 48,
+      "star_round": 48,
+      "pr": 582,
+      "sha": "fe86ab7"
+    },
+    {
+      "id": "R48QA-02",
+      "area": "QA",
+      "lane": "asc48-qa1",
+      "title": "Node runtime drift check reads only undici's engines and skips README.md",
+      "status": "merged",
+      "star": true,
+      "round": 48,
+      "star_round": 48,
+      "pr": 585,
+      "sha": "e1e48ea"
     }
   ],
   "version": "0.37.0"

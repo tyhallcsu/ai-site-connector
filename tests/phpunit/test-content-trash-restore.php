@@ -77,21 +77,34 @@ class ContentTrashRestoreTest extends TestCase {
 		return $method->invoke( null, $this->post, $dry );
 	}
 
-	/** @dataProvider restore_modes */
-	public function test_expired_schedule_is_refused_in_preview_and_apply( $dry ): void {
+	public function test_expired_schedule_restores_as_draft_in_preview_and_apply(): void {
 		$this->meta['_wp_trash_meta_status'] = 'future';
-		$result = $this->restore( $dry );
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'asc_schedule_date', $result->get_error_code() );
+		$this->mode = 'success';
+		$dry = $this->restore( true );
+		$this->assertIsArray( $dry );
+		$this->assertSame( 'dry_run', $dry['reason'] );
+		$this->assertSame( 'draft', $dry['status_after'] );
+		$this->assertCount( 1, $dry['warnings'] );
+		$this->assertStringContainsString( '2001-01-01 00:00:00 UTC', $dry['warnings'][0] );
 		$this->assertSame( 0, $this->writes );
 		$this->assertSame( 'future', $this->meta['_wp_trash_meta_status'] );
+
+		$done = $this->restore();
+		$this->assertTrue( $done['applied'] );
+		$this->assertSame( 'draft', $done['status'] );
+		$this->assertSame( 'draft', $this->post->post_status );
+		$this->assertSame( $dry['warnings'], $done['warnings'] );
+		$this->assertSame( 1, $this->writes );
+		$this->assertCount( 0, $this->filters );
 	}
 
 	public function test_future_schedule_preview_and_apply_agree(): void {
 		$this->meta['_wp_trash_meta_status'] = 'future';
 		$this->post->post_date_gmt = gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS );
 		$this->mode = 'success';
-		$this->assertSame( 'future', $this->restore( true )['status_after'] );
+		$dry = $this->restore( true );
+		$this->assertSame( 'future', $dry['status_after'] );
+		$this->assertSame( array(), $dry['warnings'] );
 		$this->assertSame( 0, $this->writes );
 		$this->assertTrue( $this->restore()['applied'] );
 		$this->assertSame( 'future', $this->post->post_status );

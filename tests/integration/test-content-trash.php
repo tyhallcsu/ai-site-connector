@@ -102,7 +102,7 @@ asc_it(
 );
 
 asc_it(
-	'content-trash: restore schedule validation agrees in preview and apply',
+	'content-trash: restore of a schedule agrees in preview and apply; expired schedules come back as drafts',
 	function () {
 		foreach ( array( '2001-01-01 00:00:00', gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) ) as $when ) {
 			$post = asc_it_post( array( 'post_status' => 'trash', 'post_date_gmt' => $when, 'post_date' => get_date_from_gmt( $when ) ) );
@@ -117,11 +117,14 @@ asc_it(
 				} );
 				if ( '2001-01-01 00:00:00' === $when ) {
 					foreach ( array( $dry, $done ) as $result ) {
-						asc_assert( is_wp_error( $result ) && 'asc_schedule_date' === $result->get_error_code(), 'expired restore accepted' );
+						asc_assert( is_array( $result ), 'expired restore refused' );
+						asc_assert_same( 'draft', $result['status_after'], 'expired restore target' );
+						asc_assert( 1 === count( $result['warnings'] ) && false !== strpos( $result['warnings'][0], $when . ' UTC' ), 'expired restore warning names the old date' );
 					}
-					asc_assert_same( 'trash', get_post_status( $post ), 'expired schedule published' );
-					asc_assert_same( $before, asc_it_db_fingerprint(), 'expired restore mutated DB' );
+					asc_assert_same( true, $done['applied'], 'expired apply' );
+					asc_assert_same( 'draft', get_post_status( $post ), 'expired schedule not restored as draft' );
 				} else {
+					asc_assert_same( array(), $dry['warnings'], 'future preview warnings' );
 					asc_assert_same( 'future', $dry['status_after'], 'future preview' );
 					asc_assert_same( true, $done['applied'], 'future apply' );
 					asc_assert_same( 'future', get_post_status( $post ), 'future status' );

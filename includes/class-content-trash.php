@@ -132,13 +132,15 @@ class AI_Site_Connector_Content_Trash {
 			// Restore it as a draft rather than publish on behalf of a user who cannot.
 			$previous = 'draft';
 		}
-		if ( 'future' === $previous ) {
-			$check = AI_Site_Connector_Content_Update::check_schedule( $previous, $post->post_date_gmt, true, MINUTE_IN_SECONDS );
-			if ( is_wp_error( $check ) ) {
-				return $check;
-			}
+		$warnings = array();
+		if ( 'future' === $previous && is_wp_error( AI_Site_Connector_Content_Update::check_schedule( $previous, $post->post_date_gmt, true, MINUTE_IN_SECONDS ) ) ) {
+			// The schedule has passed: core would publish it at once. Restore it as a
+			// draft (with its date kept) so wp_update_content can reschedule or publish it.
+			$previous   = 'draft';
+			$warnings[] = sprintf( 'The post was scheduled for %s UTC, which has passed: it is restored as a draft instead. Use wp_update_content with status future and a new date_gmt to schedule it again, or status publish to publish it.', $post->post_date_gmt );
 		}
-		$result = self::result( $post, 'restore', $dry_run, $dry_run ? 'dry_run' : '', $previous );
+		$result             = self::result( $post, 'restore', $dry_run, $dry_run ? 'dry_run' : '', $previous );
+		$result['warnings'] = $warnings;
 		if ( $dry_run ) {
 			return $result;
 		}

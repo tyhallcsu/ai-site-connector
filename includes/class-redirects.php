@@ -12,8 +12,9 @@
  *  - Real writes also need the `manage_redirects` tool permission (default
  *    OFF) and are refused in read-only mode.
  *  - Exact-match sources only (no regex), relative to this site; the site
- *    root and wp-admin / wp-login.php / REST paths are refused so a
- *    redirect cannot lock anyone out. A source that already has a
+ *    root (and /index.php), wp-admin / wp-login.php and REST paths
+ *    (/wp-json and any ?rest_route= query) are refused so a redirect
+ *    cannot lock anyone out or hijack the REST / MCP endpoint. A source that already has a
  *    redirect in any writable plugin is refused (409) instead of
  *    shadowing it.
  *  - Uses the plugin's own API when it is loaded, so its caches and hooks
@@ -328,8 +329,29 @@ class AI_Site_Connector_Redirects {
 		if ( '' !== $rest ) {
 			$prefixes[] = '/' . $rest;
 		}
+		// PATH_INFO permalinks (/index.php/%postname%/) serve REST under
+		// /index.php/<rest prefix>, which is what rest_url() returns there.
+		foreach ( array_unique( array( 'wp-json', $rest ) ) as $rest_prefix ) {
+			if ( '' !== $rest_prefix ) {
+				$prefixes[] = '/index.php/' . $rest_prefix;
+			}
+		}
+		// rest_route in the query string reaches the REST API (and the MCP
+		// endpoint) on any path, and is what rest_url() returns on plain
+		// permalinks, so it is protected like the /wp-json prefix.
+		if ( isset( $parts['query'] ) && '' !== $parts['query'] ) {
+			$query = array();
+			parse_str( (string) $parts['query'], $query );
+			foreach ( array_keys( $query ) as $key ) {
+				if ( 'rest_route' === strtolower( (string) $key ) ) {
+					return self::error( 'asc_redirect_protected_source', 'REST API URLs (?rest_route=) cannot be redirected.', 400 );
+				}
+			}
+		}
 		foreach ( self::base_paths() as $base ) {
-			if ( self::compare_key( $lower ) === self::compare_key( $base . '/' ) ) {
+			// index.php is the front controller: it serves the site root
+			// (and REST on plain permalinks), so it is guarded like the root.
+			if ( in_array( self::compare_key( $lower ), array( self::compare_key( $base . '/' ), self::compare_key( $base . '/index.php' ) ), true ) ) {
 				return self::error( 'asc_redirect_protected_source', 'The site root cannot be redirected.', 400 );
 			}
 			foreach ( self::PROTECTED_PATHS as $shortcut ) {

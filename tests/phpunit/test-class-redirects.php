@@ -1,6 +1,6 @@
 <?php
 /**
- * Redirect source guard regression tests (R48SEC-02).
+ * Redirect source guard regression tests (R48SEC-02, R50SEC-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -96,6 +96,49 @@ class RedirectsSourceGuardTest extends TestCase {
 			$res = $this->normalize( $source );
 			$this->assertInstanceOf( \WP_Error::class, $res, $source . ' was accepted' );
 			$this->assertSame( 'asc_redirect_protected_source', $res->get_error_code(), $source );
+		}
+	}
+
+	public static function rest_route_sources(): array {
+		return array(
+			'index.php mcp'      => array( '/index.php?rest_route=/ai-site-connector/v1/mcp' ),
+			'index.php core'     => array( '/index.php?rest_route=/wp/v2/posts' ),
+			'page rest_route'    => array( '/some-page?rest_route=/ai-site-connector/v1/mcp' ),
+			'second param'       => array( '/some-page?a=1&rest_route=/wp/v2/users' ),
+			'encoded key'        => array( '/some-page?rest%5Froute=/wp/v2/posts' ),
+			'upper key'          => array( '/some-page?REST_ROUTE=/wp/v2/posts' ),
+			'empty value'        => array( '/some-page?rest_route=' ),
+			'same-host absolute' => array( 'https://example.com/index.php?rest_route=/ai-site-connector/v1/mcp' ),
+			'path_info rest'     => array( '/index.php/wp-json/ai-site-connector/v1/mcp' ),
+		);
+	}
+
+	/**
+	 * R50SEC-01: on plain permalinks rest_url() is home/index.php?rest_route=...,
+	 * so a rest_route query must be refused on any path.
+	 *
+	 * @dataProvider rest_route_sources
+	 */
+	public function test_rest_route_sources_are_refused( $source ): void {
+		$this->urls( 'https://example.com', 'https://example.com' );
+		$res = $this->normalize( $source );
+		$this->assertInstanceOf( \WP_Error::class, $res, $source . ' was accepted' );
+		$this->assertSame( 'asc_redirect_protected_source', $res->get_error_code(), $source );
+	}
+
+	public function test_index_php_is_guarded_like_the_site_root(): void {
+		$this->urls( 'https://example.com/blog', 'https://example.com/wp' );
+		foreach ( array( '/index.php', '/INDEX.PHP', '/index.php?x=1', '/blog/index.php', '/wp/index.php/' ) as $source ) {
+			$res = $this->normalize( $source );
+			$this->assertInstanceOf( \WP_Error::class, $res, $source . ' was accepted' );
+			$this->assertSame( 'asc_redirect_protected_source', $res->get_error_code(), $source );
+		}
+	}
+
+	public function test_similar_queries_and_index_paths_stay_allowed(): void {
+		$this->urls( 'https://example.com', 'https://example.com' );
+		foreach ( array( '/index.php/old-page', '/old/index.php', '/some-page?route=/x', '/some-page?my_rest_route=1' ) as $source ) {
+			$this->assertSame( $source, $this->normalize( $source ), $source );
 		}
 	}
 }

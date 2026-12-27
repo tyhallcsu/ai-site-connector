@@ -390,7 +390,7 @@ class AI_Site_Connector_Onboarding {
 						self::local_time( $progress['last_request'] ),
 						AI_Site_Connector_Admin_Page::site_timezone_label()
 					)
-					: __( 'Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives.', 'ai-site-connector' ),
+					: __( "Put the connection pack into your AI tool's private configuration (its MCP or connector settings), not into the chat. Then ask the assistant to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user's login. If this password's route scopes exclude that check, ask for a route it may use instead. The step completes on the first successful signed-in request; anonymous calls do not count.", 'ai-site-connector' ),
 				'cta'   => __( 'Open Connection Test', 'ai-site-connector' ),
 				'tab'   => 'connection',
 			),

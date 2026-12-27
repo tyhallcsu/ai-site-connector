@@ -77,7 +77,7 @@
 						<span class="screen-reader-text">Not done yet</span>
 						<div>
 							<strong>5. Connect your AI tool</strong>
-							<p class="description">Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives.</p>
+							<p class="description">Put the connection pack into your AI tool&#039;s private configuration (its MCP or connector settings), not into the chat. Then ask the assistant to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user&#039;s login. If this password&#039;s route scopes exclude that check, ask for a route it may use instead. The step completes on the first successful signed-in request; anonymous calls do not count.</p>
 															<a href="{SITE_URL}/wp-admin/tools.php?page=ai-site-connector&#038;tab=connection" class="button button-secondary">Open Connection Test</a>
 													</div>
 					</li>

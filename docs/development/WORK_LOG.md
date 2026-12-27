@@ -2,6 +2,32 @@
 
 Concise, dated, evidence-backed. Newest first.
 
+## 2026-12-26 — Codex queue done (#559 #560 #561 #562 #564); no release cut
+
+Scope: five findings from the independent Codex review, each fixed in its own PR. Merged serially through the shared land.sh queue; each had a regression test that failed before the fix, an independent review gate pass on the merged head, and green PR and push CI gates. Main at `a060194` after the last merge.
+
+| Issue | PR | Merge SHA | Main CI gate run |
+|---|---|---|---|
+| #559 | #567 | `840db5d` | [52023916799](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52023916799/job/160857771393) |
+| #564 | #568 | `5f08b12` | [52026139057](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52026139057/job/160864623609) |
+| #560 | #571 | `ff342f1` | [52028507308](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52028507308/job/160871129269) |
+| #562 | #572 | `cb6aabe` | [52030057128](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52030057128/job/160876109029) |
+| #561 | #570 | `a060194` | [52031331379](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52031331379/job/160881687705) |
+
+Test commands and results per PR:
+
+- #567 (closes #559): `bash tests/bridge/run.sh`: 4 failing before, 8/8 after.
+- #568 (closes #564): integration test: 0/3 before; full suite 500/500 after.
+- #571 (closes #560): PHPUnit `NodeRuntime560Test`: 3 failures before, OK after; check-node-runtime unit tests: 13 OK.
+- #572 (closes #562): copy test failing before, OK after; onboarding integration: 3 passed.
+- #570 (closes #561): PHPUnit `CliCreateUserDefaultEmail561Test`: 3 failures before, OK after; real WP-CLI runtime-smoke block passes.
+
+Notes:
+
+- #571 and #570 needed main merged in after #565's README overhaul; the README edits were re-applied to the new README / `docs/OPERATOR_REFERENCE.md` and the POT regenerated.
+- Not verified: real Claude Desktop / Cursor GUI for #560 (no GUI available). The exact mcp-remote command ran in Docker: Node 22 and 24 pass, Node 18 fails.
+- No release cut; Tyler tags only when he asks.
+
 ## 2026-10-09 — #170 fixed; v0.14.0 released
 
 - **PR #172 → `5900481` (closes #170).**
@@ -658,29 +684,3 @@ Local evidence (macOS, PHP 8.5, MySQL 8.0 in Docker on 127.0.0.1:33306):
 
 - `composer test` → `OK (40 tests, 109 assertions)`
 - `tests/runtime-smoke.sh` → passed; integration: 3 passed, 0 failed
-
-## 2026-12-26 — Codex queue done (#559 #560 #561 #562 #564); no release cut
-
-Scope: five findings from the independent Codex review, each fixed in its own PR. Merged serially through the shared land.sh queue; each had a regression test that failed before the fix, an independent review gate pass on the merged head, and green PR and push CI gates. Main at `a060194` after the last merge.
-
-| Issue | PR | Merge SHA | Main CI gate run |
-|---|---|---|---|
-| #559 | #567 | `840db5d` | [52023916799](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52023916799/job/160857771393) |
-| #564 | #568 | `5f08b12` | [52026139057](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52026139057/job/160864623609) |
-| #560 | #571 | `ff342f1` | [52028507308](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52028507308/job/160871129269) |
-| #562 | #572 | `cb6aabe` | [52030057128](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52030057128/job/160876109029) |
-| #561 | #570 | `a060194` | [52031331379](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52031331379/job/160881687705) |
-
-Test commands and results per PR:
-
-- #567 (closes #559): `bash tests/bridge/run.sh`: 4 failing before, 8/8 after.
-- #568 (closes #564): integration test: 0/3 before; full suite 500/500 after.
-- #571 (closes #560): PHPUnit `NodeRuntime560Test`: 3 failures before, OK after; check-node-runtime unit tests: 13 OK.
-- #572 (closes #562): copy test failing before, OK after; onboarding integration: 3 passed.
-- #570 (closes #561): PHPUnit `CliCreateUserDefaultEmail561Test`: 3 failures before, OK after; real WP-CLI runtime-smoke block passes.
-
-Notes:
-
-- #571 and #570 needed main merged in after #565's README overhaul; the README edits were re-applied to the new README / `docs/OPERATOR_REFERENCE.md` and the POT regenerated.
-- Not verified: real Claude Desktop / Cursor GUI for #560 (no GUI available). The exact mcp-remote command ran in Docker: Node 22 and 24 pass, Node 18 fails.
-- No release cut; Tyler tags only when he asks.

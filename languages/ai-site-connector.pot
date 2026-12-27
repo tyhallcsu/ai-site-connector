@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-27T03:43:29+00:00\n"
+"POT-Creation-Date: 2026-12-27T03:42:22+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2537,8 +2537,10 @@ msgstr ""
 
 #. translators: 1: events listed, 2: events in the window, 3: older events not listed.
 #, php-format
-msgid "Showing the most recent %1$d of %2$d events; %3$d older events are not listed. See the full audit log."
-msgstr ""
+msgid "Showing the most recent %1$s of %2$s events; %3$s older event is not listed. See the full audit log."
+msgid_plural "Showing the most recent %1$s of %2$s events; %3$s older events are not listed. See the full audit log."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid "No audit events in this window. All quiet."
 msgstr ""
@@ -3151,10 +3153,10 @@ msgstr ""
 msgid "AI clients cannot filter comments by author email: commenter emails are not available to them."
 msgstr ""
 
-msgid "AI clients and restricted Application Passwords cannot deactivate, update or delete AI Site Connector. Manage this plugin from wp-admin or WP-CLI."
+msgid "AI clients cannot deactivate, update or delete AI Site Connector. Manage this plugin from wp-admin or WP-CLI."
 msgstr ""
 
-msgid "AI clients and restricted Application Passwords cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI."
+msgid "AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI."
 msgstr ""
 
 msgid "AI clients cannot change the site address, the admin email or this setting. Change it from wp-admin or WP-CLI."
@@ -3649,7 +3651,4 @@ msgid "The default email address %s is longer than 100 characters. Choose a diff
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."
-msgstr ""
-
-msgid "AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI."
 msgstr ""

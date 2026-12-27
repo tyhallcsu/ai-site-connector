@@ -6,6 +6,96 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-26
+
+Minor: the round 48 release after v0.60.0 (#582, #583, #584, #585),
+plus one MCP bridge follow-up (#586). Restricted Application Passwords
+can no longer change plugins through `/wp/v2/plugins`, matching the
+site guard. The redirect tools refuse core's `/login`, `/login.php`,
+`/wp-login`, `/admin` and `/dashboard` shortcuts as sources. The audit
+digest subject date uses the site timezone, and its omitted-events
+notice has plural forms. The example stdio MCP bridge no longer copies
+remote error bodies into protocol errors. No routes, tools, commands,
+settings, filters or permissions are added or removed. Read **Upgrade
+notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed.
+- Application Passwords that carry restrictions (`expires_at`,
+  `scopes`, `ip_allowlist` or `blog_ids`) are now refused when they
+  install, activate, deactivate or delete plugins through
+  `/wp/v2/plugins`, whatever their app id, not only AI clients.
+  Unrestricted Application Passwords are not affected. The
+  `ai_site_connector_allow_ai_plugin_management` filter still opts
+  other plugins in; the connector itself stays protected either way.
+  The refusal message now says "AI clients and restricted Application
+  Passwords ..." (#583).
+- Redirects: `/login`, `/login.php`, `/wp-login`, `/admin` and
+  `/dashboard` are refused as redirect sources (error code
+  `asc_redirect_protected_source`) under the domain root, the home path
+  and the site path, ignoring case, a trailing slash and any query
+  string. This applies to REST `/redirects`, MCP `wp_create_redirect`
+  and Abilities. Longer paths such as `/admin/old-page` or
+  `/login-help` are still allowed. Existing stored redirects are not
+  changed (#584).
+- Audit digest email: the subject date now uses the site timezone
+  instead of UTC, matching the times in the body. Mail filters keyed on
+  the subject date may see a different day for sites far from UTC
+  (#582).
+
+### Security
+
+- R48SEC-01: restricted non-AI Application Passwords could install,
+  activate, deactivate and delete plugins through `/wp/v2/plugins`.
+  `require_no_connector_plugin_change()` now also refuses when the
+  current Application Password has restrictions, matching the site
+  guard mu-plugin, the settings guard and Application Password
+  management (#583).
+- R48SEC-02: an AI client with `manage_redirects` could store a rule
+  for core's `/login`, `/admin` or `/dashboard` shortcuts that fired
+  before WordPress's own redirect and sent people who type site/login
+  to another host. These exact paths are now refused as sources
+  (#584).
+- Example stdio MCP bridge: non-2xx HTTP responses no longer copy the
+  remote JSON body into the MCP protocol error. The status code is
+  kept with a fixed message. The bridge is not part of the plugin ZIP
+  (#586, refs #559).
+
+### Fixed
+
+- R48QA-01 / R48UX-01: the audit digest subject date was built in UTC
+  while the body used the site timezone, so it could be a day off. It
+  now uses `wp_date()` (#582).
+- R48UX-02: the digest's "older events are not listed" notice now uses
+  plural forms ("1 older event is not listed") and localised numbers
+  (#582).
+
+### Changed
+
+- CI: R48QA-02: the weekly Node.js runtime drift check
+  (`bin/check-node-runtime.py`) also checks mcp-remote's own
+  `engines.node`, tests the documented Node.js against the full engines
+  range (disjoint and exclusive ranges now fail), reads `README.md`,
+  and names the files to update in each drift message (#585).
+
+### Internal
+
+- New tests: subject-date and plural-notice cases in
+  `tests/phpunit/test-audit-digest-compose.php` (#582); restricted
+  Application Password plugin cases in
+  `tests/phpunit/test-security-r34sec.php`,
+  `tests/phpunit/test-security-r35sec.php` and
+  `tests/integration/test-security-r35sec.php` (#583); new
+  `tests/phpunit/test-class-redirects.php` and two refusal cases in
+  `tests/integration/test-redirects.php` (#584); new cases and a
+  fixture in `tests/ci/test_check_node_runtime.py` (#585); 503, 429
+  and 401 error-body cases in
+  `examples/mcp-server/tests/bridge.test.mjs` (#586).
+- The .pot is regenerated for the new and changed strings (#582,
+  #583).
+
 ## [0.60.0] - 2026-12-26
 
 Minor: the round 47 release after v0.59.0 (#577, #578, #579). The

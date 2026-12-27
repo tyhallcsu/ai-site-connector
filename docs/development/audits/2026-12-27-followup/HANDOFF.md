@@ -1,3 +1,22 @@
+# Final follow-up handoff — 2026-12-27
+
+PR #606 and PR #607 are merged; issues #603, #604 and #605 are closed. No merge work remains for these findings.
+
+| PR | Final head | Merge commit | Final-head / exact post-merge checks |
+| --- | --- | --- | --- |
+| [#606](https://github.com/tyhallcsu/ai-site-connector/pull/606) | `48ef29ae2c052e5e41113e5be102347842ccb69d` | `eaaa7cc338ff6a215cfab24356bf2a276c146813` | 37/37 / 37/37 |
+| [#607](https://github.com/tyhallcsu/ai-site-connector/pull/607) | `787ac52b394414a82b7381bfea42e31af6b7e7ac` | `4fb3897411822d55009d62b7cd46a05dd9930ce4` | 37/37 / 37/37 |
+
+The [saved CI snapshot](ci-final-evidence.json) supplies job conclusions and run links for both heads and exact merge commits. The [combined local result](tests/combined-final-full.txt) is **2,202 tests / 16,049 assertions**, run on PHP 8.4. The PHP 8.5 reflection deprecation was corrected with guards below PHP 8.1, and final hosted CI passed. Local PHP 8.5 execution is not claimed.
+
+Termux is installed and open, but no authenticated ADB, root, GUI or SSH access exists; SSH port 8022 remains closed. The current user step is File Manager: select `g` → Share → Termux → keep filename `g` → Open Directory → type only `sh g`. The receiver copies into private Termux storage without automatic execution. Verify user information and host fingerprint, then key-authenticated SSH, then `su` and `id` before claiming root. See the [device runbook](device-access.md) for observed failures and limits.
+
+The internal shared-storage FTP backup contains 18 files / 488,789,016 bytes. SD source contents were excluded; this is not an app-private backup or system image. The official ARMv7 APK was copied to the Mac-mounted SD card and safe ejection was requested and confirmed. Private backups, keys, personal helper, raw screenshots and raw CLI logs remain local; no key data or private host paths belong in this package.
+
+This final pass changes documentation and evidence only. No full tests, commits, GitHub actions, device actions or network mutations were performed. Historical reports and the checkpoint below retain their original observations; their pending-CI and installation instructions are superseded by this final status. Do not repeat completed merges or the old long manual device commands.
+
+## Historical checkpoint — superseded
+
 <context>
 Bounded AI Site Connector audit at maina8c4fa8 found three reproduced functional defects. PR606 addresses duplicate-scan query false success (#603); PR607 addresses expired scheduled restores and failed-restore recovery (#604/#605). CLI implementations and independent reviews completed; full local suites pass. This checkpoint is saved with PR607 before hosted integration is complete. User-owned Android device access is a parallel task and remains partially blocked on local Android installation.
 </context>

@@ -42,7 +42,7 @@
 													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
 													<li>Copy the &quot;Claude Desktop (MCP)&quot; snippet into claude_desktop_config.json (Settings → Developer → Edit Config).</li>
 													<li>Install Node.js 22 LTS or later (mcp-remote does not run on Node 18), then fully quit and reopen Claude Desktop.</li>
-													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+													<li>Ask the agent to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user&#039;s login. Connection Test then shows the last signed-in request; anonymous calls such as health do not count.</li>
 											</ol>
 				</details>
 							<details class="asc-quick-start" id="asc-quick-start-claude_code">
@@ -52,7 +52,7 @@
 													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
 													<li>Run the &quot;Claude Code (CLI)&quot; command once in a terminal.</li>
 													<li>Check the server with &quot;claude mcp list&quot;, or /mcp inside Claude Code.</li>
-													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+													<li>Ask the agent to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user&#039;s login. Connection Test then shows the last signed-in request; anonymous calls such as health do not count.</li>
 											</ol>
 				</details>
 							<details class="asc-quick-start" id="asc-quick-start-cursor">
@@ -62,7 +62,7 @@
 													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
 													<li>Save the &quot;Cursor / VS Code (MCP)&quot; snippet as .cursor/mcp.json (project) or ~/.cursor/mcp.json (global).</li>
 													<li>Enable the server under Settings → MCP and reload the window.</li>
-													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+													<li>Ask the agent to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user&#039;s login. Connection Test then shows the last signed-in request; anonymous calls such as health do not count.</li>
 											</ol>
 				</details>
 							<details class="asc-quick-start" id="asc-quick-start-other">
@@ -72,7 +72,7 @@
 													<li>Credentials: generate an Application Password and check that the pre-flight shows verified.</li>
 													<li>Use the curl, Python, Node.js or n8n / Make.com / Zapier tab, or give the agent the plain-text instructions tab.</li>
 													<li>Every request uses HTTP Basic auth: the username plus the Application Password, over HTTPS.</li>
-													<li>Ask the agent to call the health tool; Connection Test then shows the last successful request.</li>
+													<li>Ask the agent to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user&#039;s login. Connection Test then shows the last signed-in request; anonymous calls such as health do not count.</li>
 											</ol>
 				</details>
 					</div>

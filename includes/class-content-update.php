@@ -777,7 +777,7 @@ class AI_Site_Connector_Content_Update {
 	 * @param int    $ahead   Seconds a future date must be ahead.
 	 * @return true|WP_Error
 	 */
-	private static function check_schedule( $status, $gmt, $changed, $ahead ) {
+	public static function check_schedule( $status, $gmt, $changed, $ahead ) {
 		if ( ! $changed ) {
 			return true;
 		}

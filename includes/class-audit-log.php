@@ -50,9 +50,10 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
-	 * Effective retention window in days. Filterable. Hard floor of 1 day, hard
-	 * ceiling of 3650 days (~10 years) so a hostile filter can't disable the
-	 * pruner by returning a negative or absurd value.
+	 * Effective retention window in days. Filterable. A filter return of 0 or
+	 * less falls back to the 90-day default; otherwise hard floor of 1 day,
+	 * hard ceiling of 3650 days (~10 years) so a hostile filter can't disable
+	 * the pruner by returning an absurd value.
 	 */
 	public static function retention_days() {
 		$days = (int) get_option( self::RETENTION_OPTION, self::DEFAULT_RETENTION );
@@ -67,7 +68,25 @@ class AI_Site_Connector_Audit_Log {
 		 *
 		 * @param int $days Retention in days.
 		 */
-		$days = (int) apply_filters( 'ai_site_connector_log_retention_days', $days );
+		return self::clamp_retention( apply_filters( 'ai_site_connector_log_retention_days', $days ) );
+	}
+
+	/**
+	 * Validate a value returned by the ai_site_connector_log_retention_days
+	 * filter (R50QA-01). Anything that casts to 0 or less (0, a negative
+	 * number, null, false, a non-numeric string) means the default window,
+	 * as the filter docblock promises, not the 1-day floor: a callback that
+	 * returns nothing on some path must not cut the audit trail to a day.
+	 * The result is clamped to [1, 3650].
+	 *
+	 * @param mixed $days Filtered retention in days.
+	 * @return int
+	 */
+	public static function clamp_retention( $days ) {
+		$days = is_scalar( $days ) ? (int) $days : 0;
+		if ( $days <= 0 ) {
+			$days = self::DEFAULT_RETENTION;
+		}
 		return max( 1, min( 3650, $days ) );
 	}
 

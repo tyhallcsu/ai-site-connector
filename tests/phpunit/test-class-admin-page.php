@@ -307,6 +307,21 @@ class AdminPageTest extends TestCase {
 	}
 
 	/**
+	 * R50UX-02: every quick start ends with a signed-in check (wp_whoami or
+	 * GET /me/capabilities), not the public health tool, which proves no
+	 * sign-in and never stamps the Connection Test row.
+	 */
+	public function test_docs_quick_starts_verify_with_a_signed_in_call(): void {
+		foreach ( \AI_Site_Connector_Admin_Page::quick_starts() as $key => $guide ) {
+			$last = (string) end( $guide['steps'] );
+			$this->assertStringContainsString( 'wp_whoami', $last, $key );
+			$this->assertStringContainsString( 'GET /me/capabilities', $last, $key );
+			$this->assertStringContainsString( 'anonymous calls', $last, $key );
+			$this->assertStringNotContainsString( 'call the health tool', $last, $key );
+		}
+	}
+
+	/**
 	 * R5UX-15: the Docs tab links every operator guide, and each repo link
 	 * points at a file that exists in docs/.
 	 */

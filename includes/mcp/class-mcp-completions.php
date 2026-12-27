@@ -307,22 +307,27 @@ class AI_Site_Connector_MCP_Completions {
 	/**
 	 * Inclusive id ranges whose decimal form starts with a digit prefix:
 	 * for a k-digit prefix p, [p * 10^j, (p + 1) * 10^j - 1] for
-	 * j = 0 .. 18 - k (ids up to 18 digits, inside PHP_INT_MAX). Empty for
-	 * a non-digit, leading-zero or longer-than-18-digit prefix.
+	 * j = 0 .. D - k, where D is the most digits every PHP int can hold
+	 * (18 on 64-bit PHP, 9 on 32-bit), so no bound ever overflows. Empty
+	 * for a non-digit, leading-zero or longer-than-D-digit prefix.
 	 *
-	 * @param string $prefix Digits.
+	 * @param string $prefix     Digits.
+	 * @param int    $max_digits Longest id in digits; 0 for the platform
+	 *                           limit (tests pass 9 to model 32-bit PHP).
 	 * @return array<int, int[]> List of array( low, high ), smallest first.
 	 */
-	public static function prefix_ranges( $prefix ) {
+	public static function prefix_ranges( $prefix, $max_digits = 0 ) {
+		$limit  = strlen( (string) PHP_INT_MAX ) - 1;
+		$max    = (int) $max_digits > 0 ? min( (int) $max_digits, $limit ) : $limit;
 		$prefix = (string) $prefix;
 		$len    = strlen( $prefix );
-		if ( 0 === $len || $len > 18 || ! ctype_digit( $prefix ) || '0' === $prefix[0] ) {
+		if ( 0 === $len || $len > $max || ! ctype_digit( $prefix ) || '0' === $prefix[0] ) {
 			return array();
 		}
 		$low    = (int) $prefix;
 		$high   = $low + 1;
 		$ranges = array();
-		for ( $j = 0; $j <= 18 - $len; $j++ ) {
+		for ( $j = 0; $j <= $max - $len; $j++ ) {
 			$ranges[] = array( $low, $high - 1 );
 			$low     *= 10;
 			$high    *= 10;

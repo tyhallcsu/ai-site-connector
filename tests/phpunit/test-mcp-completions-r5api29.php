@@ -243,6 +243,16 @@ class MCPCompletionsR5API29Test extends TestCase {
 			$this->assertSame( array(), \AI_Site_Connector_MCP_Completions::prefix_ranges( $bad ), 'rejects ' . $bad );
 		}
 
+		// 32-bit PHP (9-digit ints): bounds stop below 10^9, never overflow.
+		$ranges = \AI_Site_Connector_MCP_Completions::prefix_ranges( '9', 9 );
+		$this->assertCount( 9, $ranges );
+		$this->assertSame( array( 900000000, 999999999 ), $ranges[8] );
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Completions::prefix_ranges( str_repeat( '1', 10 ), 9 ) );
+		foreach ( \AI_Site_Connector_MCP_Completions::prefix_ranges( '1' ) as $r ) {
+			$this->assertIsInt( $r[1] );
+			$this->assertLessThanOrEqual( PHP_INT_MAX, $r[1] );
+		}
+
 		// Brute-force check against string prefixes for small ids.
 		foreach ( array( '1', '7', '10', '99', '305' ) as $prefix ) {
 			$ranges = \AI_Site_Connector_MCP_Completions::prefix_ranges( $prefix );

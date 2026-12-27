@@ -246,7 +246,7 @@ class AI_Site_Connector_Export_Bundle {
 					},
 					AI_Site_Connector_Media_Audit::MAX_LIMIT,
 					$max_items,
-					array( 'summary', 'clean', 'scanned', 'omitted_forbidden' )
+					array( 'summary', 'clean', 'scanned', 'omitted_forbidden', 'offloaded' )
 				);
 			case 'broken-links.json':
 				return self::collect(

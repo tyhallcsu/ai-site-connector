@@ -16,6 +16,7 @@ class AI_Site_Connector_Performance_Fixture {
 	public $posts = array();
 	public $attachments = array();
 	private $marker;
+	private $files = array();
 
 	public function __construct() {
 		$this->marker = 'ai-site-connector-perf-' . wp_generate_uuid4();
@@ -67,6 +68,25 @@ class AI_Site_Connector_Performance_Fixture {
 		wp_cache_flush();
 	}
 
+	/**
+	 * Write identical real files for the first $count attachments so the
+	 * duplicate scan stats, queues and hashes them (R51QA-02).
+	 *
+	 * @return int[] Attachment IDs with a real file.
+	 */
+	public function write_files( $count, $bytes ) {
+		$uploads = wp_upload_dir();
+		$dir     = trailingslashit( $uploads['basedir'] ) . $this->marker;
+		asc_assert( wp_mkdir_p( $dir ), 'fixture uploads directory' );
+		$ids = array_slice( $this->attachments, 0, $count );
+		foreach ( $ids as $id ) {
+			$path = $dir . '/image-' . $id . '.jpg';
+			asc_assert_same( strlen( $bytes ), file_put_contents( $path, $bytes ), 'fixture file' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			$this->files[] = $path;
+		}
+		return $ids;
+	}
+
 	private function ids( $type ) {
 		global $wpdb;
 		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_name LIKE %s ORDER BY ID", $type, $wpdb->esc_like( $this->marker . '-' ) . '%' ) ) );
@@ -75,6 +95,13 @@ class AI_Site_Connector_Performance_Fixture {
 	/** Also finds partial seed batches if setup failed before IDs were saved. */
 	public function cleanup() {
 		global $wpdb;
+		foreach ( $this->files as $path ) {
+			wp_delete_file( $path );
+		}
+		if ( $this->files ) {
+			rmdir( dirname( $this->files[0] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+			$this->files = array();
+		}
 		foreach ( array_chunk( array_merge( $this->ids( self::POST_TYPE ), $this->ids( 'attachment' ) ), 250 ) as $ids ) {
 			$list = implode( ',', $ids ); // IDs were cast to integers by ids().
 			asc_assert( false !== $wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$list})" ), 'cleanup fixture metadata' );
@@ -210,6 +237,60 @@ asc_it(
 						asc_assert_same( 200, $response->get_status(), 'request burst status' );
 						ai_site_connector_performance_assert_budget( $counts, 'timestamp burst request=' . $i, 0 === $i ? 1 : 0 );
 						asc_assert( get_option( $key ) !== $stale, 'stale success stamp refreshed' );
+					}
+
+					// R51QA-02: wp_media_duplicates (and the export bundle) stat up
+					// to DUP_MAX_SCAN attachments and hash up to DUP_FILES_PER_CALL
+					// files per call. Attachment meta must load in batches, never
+					// one cold-cache postmeta query per attachment or file. The
+					// service is called directly so rate-limiter bookkeeping does
+					// not blur the count; scan state writes are bounded chunks.
+					$media   = AI_Site_Connector_Media_Audit::class;
+					$copies  = $fixture->write_files( 300, 'TEST_FAKE_DUPLICATE_BYTES' );
+					$scan_id = '';
+					try {
+						list( $stat, $counts ) = ai_site_connector_performance_measure( static function () use ( $media ) {
+							return $media::duplicates( array( 'max_scan' => $media::DUP_MAX_SCAN ) );
+						} );
+						asc_assert( is_array( $stat ), 'duplicates stat call: ' . wp_json_encode( $stat ) );
+						$scan_id = $stat['scan_id'];
+						asc_assert_same( 'hash', $stat['phase'], 'one stat call covers the library' );
+						asc_assert( $stat['scanned'] >= 10000, 'stat call scanned the fixture' );
+						$batches = (int) ceil( $stat['scanned'] / $media::DUP_META_BATCH );
+						asc_assert( $counts['meta_reads'] <= 2 + $batches, 'duplicates stat metadata N+1: ' . wp_json_encode( $counts ) );
+						asc_assert( $counts['queries'] <= 50 + 4 * (int) ceil( $stat['scanned'] / $media::DUP_CHUNK_SIZE ), 'duplicates stat query budget: ' . wp_json_encode( $counts ) );
+						asc_assert_same( 0, $counts['schema'], 'duplicates stat schema probe' );
+						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI test diagnostics.
+						fwrite( STDOUT, '    duplicates stat: ' . wp_json_encode( $counts ) . "\n" );
+
+						list( $hash, $counts ) = ai_site_connector_performance_measure( static function () use ( $media, $scan_id ) {
+							return $media::duplicates( array( 'scan_id' => $scan_id ) );
+						} );
+						asc_assert( is_array( $hash ), 'duplicates hash call: ' . wp_json_encode( $hash ) );
+						asc_assert( $hash['hashed_files'] >= count( $copies ), 'hash call hashed the fixture files: ' . wp_json_encode( $hash['hashed_files'] ) );
+						$chunks = (int) ceil( $hash['hashed_files'] / $media::DUP_CHUNK_SIZE );
+						asc_assert( $counts['meta_reads'] <= 2 + $chunks, 'duplicates hash metadata N+1: ' . wp_json_encode( $counts ) );
+						// The completing call also reads and deletes every state chunk.
+						asc_assert( $counts['queries'] <= 50 + 6 * (int) ceil( $stat['scanned'] / $media::DUP_CHUNK_SIZE ), 'duplicates hash query budget: ' . wp_json_encode( $counts ) );
+						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI test diagnostics.
+						fwrite( STDOUT, '    duplicates hash: ' . wp_json_encode( $counts ) . "\n" );
+
+						$done = $hash;
+						for ( $i = 0; $i < 10 && ! $done['complete']; ++$i ) {
+							$done = $media::duplicates( array( 'scan_id' => $done['scan_id'] ) );
+							asc_assert( is_array( $done ), 'duplicates resume call' );
+						}
+						asc_assert_same( true, $done['complete'], 'duplicate scan completes' );
+						$group = array();
+						foreach ( $done['by_hash'] as $g ) {
+							if ( hash( 'sha256', 'TEST_FAKE_DUPLICATE_BYTES' ) === $g['sha256'] ) {
+								$group = $g['attachment_ids'];
+							}
+						}
+						asc_assert_same( $copies, $group, 'fixture copies grouped by content hash' );
+					} finally {
+						// A failed assertion must not leave scan rows for the next run.
+						AI_Site_Connector_Media_Audit::abandon_scan( $scan_id );
 					}
 				}
 			);

@@ -32,7 +32,7 @@ All four fixes are merged; all exact-merge runs passed 37/37 jobs.
 
 ## Evidence and limitations
 
-[Structured exact-commit evidence](ci-evidence.json), [handoff](HANDOFF.md), [CLI final reports](reports/), [combined PHPUnit result](tests/final-main-phpunit.log), and [combined bridge result](tests/final-main-bridge.log) are included. Final reports are worker deliverables; private CLI transcripts and reasoning, dependency directories, caches and incidental scratch files are excluded.
+[Structured exact-commit evidence](ci-evidence.json), [handoff](HANDOFF.md), [CLI final reports](reports/), [combined PHPUnit result](tests/final-main-phpunit.txt), and [combined bridge result](tests/final-main-bridge.txt) are included. Final reports are worker deliverables; private CLI transcripts and reasoning, dependency directories, caches and incidental scratch files are excluded.
 
 Read-only worker sandboxes blocked listeners or temporary fixture writes. Separate orchestrator runs passed actual runtime tests; no test was weakened. Full PHPUnit suites must run serially because fixture directories are shared. Local PHP runtime was 8.4; hosted matrices supply minimum-version and real WordPress integration coverage. No customer site or live desktop-client test was used. The checksums support the cron attribution, with the trace limitation retained above. This bounded review does not certify every possible defect.
 

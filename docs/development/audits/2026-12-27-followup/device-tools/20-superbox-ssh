@@ -1,0 +1,41 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Termux:Boot entry point. Runs as the normal Termux app user, never root.
+set -eu
+umask 077
+APP_UID=$(stat -c %u /data/data/com.termux/files)
+if [ "$(id -u)" = 0 ] || [ "$(id -u)" != "$APP_UID" ]; then
+    echo 'Run this as the normal Termux user, not root.' >&2
+    exit 1
+fi
+STATE="$HOME/.local/state/superbox"
+mkdir -p "$STATE"
+chmod 700 "$STATE"
+# Serialize startup attempts; the kernel releases the lock if the script dies.
+for file in startup.lock boot.log boot.previous.log; do
+    if [ -L "$STATE/$file" ]; then echo "Refusing symlink: $file" >&2; exit 1; fi
+done
+exec 9> "$STATE/startup.lock"
+flock -n 9 || exit 0
+# Retain only this invocation and the preceding private log.
+if [ -f "$STATE/boot.log" ]; then
+    mv -f "$STATE/boot.log" "$STATE/boot.previous.log"
+fi
+: >> "$STATE/boot.log"
+chmod 600 "$STATE/boot.log"
+exec >> "$STATE/boot.log" 2>&1
+printf 'started_utc=%s\n' "$(date -u +%FT%TZ)"
+printf 'boot_id='; cat /proc/sys/kernel/random/boot_id
+termux-wake-lock || printf 'Wake lock request failed; continuing.\n'
+attempt=0
+while [ "$attempt" -lt 60 ]; do
+    attempt=$((attempt + 1))
+    printf 'attempt=%s\n' "$attempt"
+    if timeout 10 sh "$HOME/start-local-access"; then
+        printf 'SSH startup completed.\n'
+        exit 0
+    fi
+    sleep 5
+done
+termux-wake-unlock || true
+printf 'SSH did not start within the retry window. Check the configured LAN address.\n' >&2
+exit 1

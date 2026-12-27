@@ -10519,6 +10519,11 @@
       "when": "2026-12-08",
       "what": "v0.17.0 tagged on 42b4369 and published (Tyler approved); releases/latest = v0.17.0; GitHub + WP.org ZIPs with .sha256 verified; ZIP embeds 0.17.0, no progress.json/.review.",
       "evidence": "gh api releases/latest; shasum -c"
+    },
+    {
+      "when": "2026-12-26",
+      "what": "Codex queue done, no release cut: fixed #559 (PR #567, 840db5d), #564 (PR #568, 5f08b12), #560 (PR #571, ff342f1), #562 (PR #572, cb6aabe), #561 (PR #570, a060194); merged serially, main CI green, all five issues closed with evidence.",
+      "evidence": "gh pr view / gh api check-runs"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -16010,7 +16015,65 @@
       "round": 46,
       "star_round": 46,
       "pr": 573,
-      "sha": "b8fdcbd"
+      "sha": "b8fdcbd",
+      "id": "CODEX-559",
+      "area": "MCP",
+      "lane": "codex-559",
+      "title": "MCP bridge silently reports zero tools for a maintenance page",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 567,
+      "sha": "840db5d",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-564",
+      "area": "Content",
+      "lane": "codex-564",
+      "title": "Broken-link scanner misses quoted attribute boundaries and scans HTML comments",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 568,
+      "sha": "5f08b12",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-560",
+      "area": "MCP",
+      "lane": "codex-560",
+      "title": "Desktop MCP setup advertises Node 18 despite newer dependency requirements",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 571,
+      "sha": "ff342f1",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-562",
+      "area": "Admin",
+      "lane": "codex-562",
+      "title": "Get Started step 5 should guide operators to a signed-in connection test",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 572,
+      "sha": "cb6aabe",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-561",
+      "area": "WP-CLI",
+      "lane": "codex-561",
+      "title": "WP-CLI create-user reuses one default email across different usernames",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 570,
+      "sha": "a060194",
+      "source": "codex-review"
     }
   ],
   "version": "0.37.0"

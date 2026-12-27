@@ -11,6 +11,21 @@
 - **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
 - **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
 
+## Codex queue done, no release cut (2026-12-26 17:38 MST)
+
+- **Scope:** issues #559-#562 and #564 from the independent Codex review. All five closed with evidence comments.
+- **Fixes (merged serially through the shared land.sh queue, main CI gate green on each):**
+  - #559 MCP bridge silently reports zero tools for a maintenance page: PR #567 (840db5d).
+  - #564 Broken-link scanner misses quoted attribute boundaries and scans HTML comments: PR #568 (5f08b12).
+  - #560 Desktop MCP setup advertises Node 18 despite newer dependency requirements: PR #571 (ff342f1).
+  - #562 Get Started step 5 should guide operators to a signed-in connection test: PR #572 (cb6aabe).
+  - #561 WP-CLI create-user reuses one default email across different usernames: PR #570 (a060194).
+- **Evidence per PR:** regression test failing before the fix and passing after, independent review gate passed on the merged head, PR CI gate and push CI gate green.
+- **Merge note:** #571 and #570 needed main merged in after #565's README overhaul; their README edits were re-applied to the new README / docs/OPERATOR_REFERENCE.md and the POT regenerated.
+- **Not verified:** real Claude Desktop / Cursor GUI for #560 (no GUI available). The exact mcp-remote command was run in Docker: Node 22 and 24 pass, Node 18 fails.
+- **Release:** none cut; Tyler tags releases only when he asks. Main at a060194 after the last merge.
+- **State:** no lanes running.
+
 ## Round 45 done, no release cut (2026-12-26 15:08 MST)
 
 - **Audit:** main 0553f1c, 4 read-only lanes (asc45-audit-sec, asc45-audit-api, asc45-audit-ux, asc45-audit-qa). 5 findings: 0 P1, 2 P2, 3 P3. All fixed.

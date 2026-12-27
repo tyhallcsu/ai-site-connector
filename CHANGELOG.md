@@ -6,6 +6,57 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-27
+
+Minor: the round 52 release after v0.64.0 (#623). The "MCP (all tools)"
+scope preset cut each route at the first `<` only, so core's
+`wp_font_face` route became the dead scope
+`GET /wp/v2/font-families/(?P/*`, listed on the Credentials tab and
+stored on every preset password. The preset now cuts at regex groups
+too, and passwords saved with the old expansion are offered a refresh.
+No routes, tools, commands, settings, filters, error codes or
+permissions are added or removed. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters, error codes or
+  permissions are added or removed.
+- On sites that register font faces (WordPress 6.5 or later), the
+  "MCP (all tools)" preset stores one route scope fewer: the dead
+  scope `GET /wp/v2/font-families/(?P/*` is gone, and font-face
+  reads stay allowed through `GET /wp/v2/font-families/*`. Access does
+  not change, because the dead scope never matched a route (#623).
+- Application Passwords saved with the 0.64.0-or-earlier preset on
+  those sites are now listed as stale, "saved before 0.65.0", on the
+  Credentials tab and by `wp ai-connector refresh-mcp-preset`.
+  Refreshing them removes the dead scope and adds nothing (#623).
+
+### Fixed
+
+- R52UX-01: the "MCP (all tools)" preset turned the `wp_font_face`
+  rest_base `font-families/(?P<font_family_id>[\d]+)/font-faces` into
+  the scope `GET /wp/v2/font-families/(?P/*`, and
+  `withheld_write_scopes()` reported a raw `(?P<…>[\d]+)` key. A new
+  `scope_route()` helper cuts a route at the first `<` placeholder or
+  `(` regex group, and the withheld list drops duplicates. Passwords
+  holding the old expansion are recognised through a new 0.65.0 entry
+  in `mcp_preset_removals()`, built by
+  `AI_Site_Connector_MCP_Server::legacy_fragment_scopes()` (#623).
+
+### Internal
+
+- New and updated tests:
+  `MCPScopePresetTest::test_preset_scopes_hold_no_regex_fragment` with
+  core's real `wp_font_face` rest_base in the fixture, and
+  `tests/phpunit/test-review-r52ux01-legacy-font-scope.php` (#623).
+- Admin snapshots `app-passwords.html`, `app-passwords-user.html` and
+  `app-passwords-preview.html` drop the garbled scope and say "Stores
+  56 route scopes" (#623).
+- The legacy-scope removal entry merged as `0.64.1` is keyed `0.65.0`,
+  the release that ships it, so stale passwords read "saved before
+  0.65.0" (this release PR).
+
 ## [0.64.0] - 2026-12-27
 
 Minor: the round 51 release after v0.63.0 (#619, #620). Restoring a

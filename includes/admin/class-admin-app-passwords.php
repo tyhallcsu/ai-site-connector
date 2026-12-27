@@ -407,7 +407,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * not change (templates, global styles, fonts, navigation, reusable
 	 * blocks, attachments), as this site registers them now.
 	 *
-	 * 0.64.1 (R52UX-01): regex-fragment scopes such as
+	 * 0.65.0 (R52UX-01): regex-fragment scopes such as
 	 * "GET /wp/v2/font-families/(?P/*", which the preset stored while it
 	 * cut routes only at "<".
 	 *
@@ -417,7 +417,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$mcp = class_exists( 'AI_Site_Connector_MCP_Server' );
 		return array(
 			'0.17.1' => $mcp ? AI_Site_Connector_MCP_Server::withheld_write_scopes() : array(),
-			'0.64.1' => $mcp ? AI_Site_Connector_MCP_Server::legacy_fragment_scopes() : array(),
+			'0.65.0' => $mcp ? AI_Site_Connector_MCP_Server::legacy_fragment_scopes() : array(),
 		);
 	}
 

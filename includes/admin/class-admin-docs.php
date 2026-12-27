@@ -40,7 +40,9 @@ class AI_Site_Connector_Admin_Docs {
 	public static function quick_starts() {
 		$create = __( 'Setup Wizard: create a dedicated AI user (role: AI Site Operator).', 'ai-site-connector' );
 		$pack   = __( 'Credentials: generate an Application Password and check that the pre-flight shows verified.', 'ai-site-connector' );
-		$test   = __( 'Ask the agent to call the health tool; Connection Test then shows the last successful request.', 'ai-site-connector' );
+		// R50UX-02: health is public, so it proves nothing about the credential
+		// and never stamps Connection Test. Match Get Started step 5 instead.
+		$test   = __( "Ask the agent to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user's login. Connection Test then shows the last signed-in request; anonymous calls such as health do not count.", 'ai-site-connector' );
 		return array(
 			'claude_desktop' => array(
 				'label' => __( 'Claude Desktop', 'ai-site-connector' ),

@@ -23,6 +23,8 @@ class AdminR18UxTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-secret-box.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/admin/class-admin-audit.php';
+		// R49UX-02 probes the retention filter only when one is hooked.
+		WP_Mock::userFunction( 'has_filter' )->andReturn( false );
 	}
 
 	protected function tearDown(): void {

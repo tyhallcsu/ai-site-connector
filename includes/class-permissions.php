@@ -2038,8 +2038,8 @@ class AI_Site_Connector_Permissions {
 
 	/**
 	 * Refuse an AI client (is_ai_request(): an AI credential or an OAuth
-	 * Bearer AI client) that tries to change plugins through core's
-	 * /wp/v2/plugins routes.
+	 * Bearer AI client), or a restricted Application Password, that tries
+	 * to change plugins through core's /wp/v2/plugins routes.
 	 *
 	 * R34SEC-01: deactivating, updating or deleting this plugin is always
 	 * refused. An AI client on an Administrator has activate_plugins, and
@@ -2055,6 +2055,13 @@ class AI_Site_Connector_Permissions {
 	 * ai_site_connector_allow_ai_plugin_management (return true) to let AI
 	 * clients manage other plugins under core's own capability checks.
 	 *
+	 * R48SEC-01: an Application Password with restrictions (expiry, route
+	 * scopes, IP allowlist or site allowlist, see app_password_has_extras())
+	 * is refused the same way, whatever its app_id, as the site guard
+	 * mu-plugin and require_no_site_settings_change() do. Otherwise a leaked
+	 * time-boxed or IP-pinned admin password could install a code-running
+	 * plugin and mint a credential with no limits.
+	 *
 	 * Batch sub-requests run rest_pre_dispatch too, and is_ai_request()
 	 * reads the server environment, so they are covered. Manage plugins
 	 * from wp-admin or WP-CLI.
@@ -2065,16 +2072,20 @@ class AI_Site_Connector_Permissions {
 	 * @return WP_Error|null
 	 */
 	public static function require_no_connector_plugin_change( $route, $method, $params = array() ) {
-		if ( ! self::is_plugin_management_request( $route, $method ) || ! self::is_ai_request() ) {
+		if ( ! self::is_plugin_management_request( $route, $method ) ) {
+			return null;
+		}
+		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+		if ( ! self::is_ai_request() && ( '' === $uuid || ! self::app_password_has_extras( get_current_user_id(), $uuid ) ) ) {
 			return null;
 		}
 		if ( self::is_connector_plugin_change_request( $route, $method, $params ) ) {
 			$reason  = 'connector_plugin_change';
-			$message = __( 'AI clients cannot deactivate, update or delete AI Site Connector. Manage this plugin from wp-admin or WP-CLI.', 'ai-site-connector' );
+			$message = __( 'AI clients and restricted Application Passwords cannot deactivate, update or delete AI Site Connector. Manage this plugin from wp-admin or WP-CLI.', 'ai-site-connector' );
 		} else {
 			/**
-			 * Filters whether an AI client may install, activate, deactivate
-			 * or delete plugins other than AI Site Connector through core's
+			 * Filters whether an AI client or restricted Application Password may install,
+			 * activate, deactivate or delete plugins other than AI Site Connector through core's
 			 * /wp/v2/plugins routes (R35SEC-01). Default false: an
 			 * installed plugin can run code that switches the connector's
 			 * controls off. AI Site Connector itself stays protected either
@@ -2089,9 +2100,8 @@ class AI_Site_Connector_Permissions {
 				return null;
 			}
 			$reason  = 'plugin_management';
-			$message = __( 'AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' );
+			$message = __( 'AI clients and restricted Application Passwords cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' );
 		}
-		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
 		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			AI_Site_Connector_Audit_Log::record(
 				'ai_credential_blocked',

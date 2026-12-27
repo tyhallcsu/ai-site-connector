@@ -6,6 +6,10 @@
  * ai_site_connector_allow_ai_plugin_management filter opts other plugins
  * back in; the connector itself stays protected (R34SEC-01).
  *
+ * R48SEC-01: Application Passwords with restrictions (expiry, scopes, IP
+ * or site allowlist) are refused the same way, whatever their app_id, as
+ * the site guard mu-plugin refuses them.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -102,6 +106,92 @@ class SecurityR35SecTest extends TestCase {
 		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) );
 		$this->assertInstanceOf( \WP_Error::class, $res );
 		$this->assertSame( 'plugin_management', $res->get_error_data()['reason'] );
+	}
+
+	/**
+	 * Sign this PHP request in with an Application Password that is not the
+	 * plugin's own (app_id) but carries the given restrictions.
+	 *
+	 * @param array<string, mixed> $extras Stored restrictions (expires_at, scopes, ip_allowlist, blog_ids).
+	 */
+	private function other_app_password( array $extras ): void {
+		WP_Mock::userFunction( 'get_user_meta', array( 'return' => array( 'test-fake-uuid' => $extras ) ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+	}
+
+	/** @return array<string, array<string, mixed>> One restriction of each kind the site guard counts. */
+	private static function restrictions(): array {
+		return array(
+			'expires_at'   => array( 'expires_at' => time() + 3600 ),
+			'scopes'       => array( 'scopes' => array( 'GET /wp/v2/*' ) ),
+			'ip_allowlist' => array( 'ip_allowlist' => array( '203.0.113.7' ) ),
+			'blog_ids'     => array( 'blog_ids' => array( 1 ) ),
+		);
+	}
+
+	/** R48SEC-01: a restricted non-AI Application Password is refused like the site guard refuses it. */
+	public function test_restricted_app_password_cannot_install_or_activate_plugins(): void {
+		$this->other_app_password( array( 'scopes' => array( 'GET /wp/v2/*' ) ) );
+		foreach ( self::plugin_writes() as $case ) {
+			$res   = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( $case[1], $case[0], $case[2] );
+			$label = $case[0] . ' ' . $case[1];
+			$this->assertInstanceOf( \WP_Error::class, $res, $label );
+			$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code(), $label );
+			$this->assertSame( 'plugin_management', $res->get_error_data()['reason'], $label );
+			$this->assertStringContainsString( 'restricted Application Passwords', $res->get_error_message(), $label );
+		}
+		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT', array( 'status' => 'inactive' ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'connector_plugin_change', $res->get_error_data()['reason'] );
+	}
+
+	/** R48SEC-01: each kind of restriction is enough on its own. */
+	public function test_each_restriction_kind_refuses_plugin_install(): void {
+		$meta = array();
+		foreach ( self::restrictions() as $kind => $extras ) {
+			$meta[ 'test-fake-' . $kind ] = $extras;
+		}
+		WP_Mock::userFunction( 'get_user_meta', array( 'return' => $meta ) );
+		foreach ( array_keys( self::restrictions() ) as $kind ) {
+			\AI_Site_Connector_App_Password_Resolver::reset_cache();
+			\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-' . $kind, 'app_id' => 'some-other-app' ) );
+			$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request(), $kind );
+			$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets', 'status' => 'active' ) );
+			$this->assertInstanceOf( \WP_Error::class, $res, $kind );
+			$this->assertSame( 'plugin_management', $res->get_error_data()['reason'], $kind );
+		}
+	}
+
+	/** R48SEC-01: the REST gate refuses the restricted password before core runs the install. */
+	public function test_rest_gate_refuses_restricted_app_password_install(): void {
+		$this->other_app_password( array( 'expires_at' => time() + 3600 ) );
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/plugins' );
+		$request->set_body_params( array( 'slug' => 'code-snippets', 'status' => 'active' ) );
+		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'ai_site_connector_plugin_protected', $res->get_error_code() );
+	}
+
+	/** R48SEC-01: the allow filter opts a restricted password in for other plugins, never for the connector. */
+	public function test_filter_opts_restricted_password_in_but_never_the_connector(): void {
+		$this->other_app_password( array( 'scopes' => array( 'GET /wp/v2/*' ) ) );
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_plugin_management' )
+			->with( false, '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) )
+			->reply( true );
+		$p = \AI_Site_Connector_Permissions::class;
+		$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) ) );
+		$res = $p::require_no_connector_plugin_change( '/wp/v2/plugins/ai-site-connector/ai-site-connector', 'PUT', array( 'status' => 'inactive' ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'connector_plugin_change', $res->get_error_data()['reason'] );
+	}
+
+	/** R48SEC-01: an Application Password with no restrictions and another app_id may still manage plugins. */
+	public function test_unrestricted_other_app_password_may_manage_plugins(): void {
+		$this->other_app_password( array() );
+		foreach ( self::plugin_writes() as $case ) {
+			$this->assertNull( \AI_Site_Connector_Permissions::require_no_connector_plugin_change( $case[1], $case[0], $case[2] ), $case[0] . ' ' . $case[1] );
+		}
 	}
 
 	public function test_rest_gate_refuses_installing_a_plugin(): void {

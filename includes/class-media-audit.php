@@ -515,6 +515,7 @@ class AI_Site_Connector_Media_Audit {
 	const DUP_MAX_LIBRARY  = 200000;
 	const DUP_FILES_PER_CALL = 5000;
 	const DUP_CHUNK_SIZE     = 250;
+	const DUP_META_BATCH     = 1000;
 	const DUP_CHUNK_FIELDS   = array( 'names', 'sizes', 'unread', 'queue', 'hashes', 'large' );
 
 	/**
@@ -669,6 +670,9 @@ class AI_Site_Connector_Media_Audit {
 				if ( ! is_array( $queue ) || ! isset( $queue[ $state['qoffset'] ] ) ) {
 					return self::scan_storage_error( $scan_id );
 				}
+				// safe_path() reads _wp_attached_file: one query per chunk,
+				// not one per queued file (R51QA-02).
+				self::prime_attachment_meta( array_column( array_slice( $queue, $state['qoffset'] ), 0 ) );
 			}
 			list( $id, $size ) = $queue[ $state['qoffset'] ];
 			if ( $call_files > 0 && ( $call_bytes + $size > $hash_cap || $call_files >= self::DUP_FILES_PER_CALL ) ) {
@@ -750,6 +754,21 @@ class AI_Site_Connector_Media_Audit {
 	}
 
 	/**
+	 * Load attachment postmeta in bounded batches before per-attachment reads
+	 * (R51QA-02). Without this, get_attached_file() and is_offloaded() run one
+	 * cold-cache postmeta query per attachment: up to DUP_MAX_SCAN per stat
+	 * call and DUP_FILES_PER_CALL per hash call. update_meta_cache() skips IDs
+	 * that are already cached.
+	 *
+	 * @param int[] $ids Attachment IDs.
+	 */
+	private static function prime_attachment_meta( array $ids ) {
+		foreach ( array_chunk( array_values( array_unique( $ids ) ), self::DUP_META_BATCH ) as $batch ) {
+			update_meta_cache( 'post', $batch );
+		}
+	}
+
+	/**
 	 * Stat the next window of attachments into the scan state.
 	 *
 	 * @return bool|WP_Error True when more attachments remain.
@@ -791,6 +810,8 @@ class AI_Site_Connector_Media_Audit {
 		if ( $prime ) {
 			_prime_post_caches( array_values( array_unique( $prime ) ), false, false );
 		}
+		// safe_path() and is_offloaded() read attachment meta; parents need none.
+		self::prime_attachment_meta( array_map( 'intval', array_column( $rows, 'ID' ) ) );
 		foreach ( $rows as $row ) {
 			$id               = (int) $row['ID'];
 			$state['last_id'] = $id;

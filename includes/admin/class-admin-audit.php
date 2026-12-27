@@ -1104,9 +1104,11 @@ class AI_Site_Connector_Admin_Audit {
 	 *
 	 * R49UX-02: when the two match and a retention filter is hooked, the
 	 * filter may still pin the window to a constant that happens to equal
-	 * the option. It is probed with a neighbouring value; if the result does
-	 * not follow that input, saving a new value would have no effect, so the
-	 * form is locked.
+	 * the option. It is probed with the neighbouring values on each side;
+	 * when it follows neither, saving a new value would have no effect, so
+	 * the form is locked. A filter that only caps or floors the window
+	 * follows one side and leaves the form editable; Save then warns when
+	 * the saved value is not the one in force.
 	 *
 	 * @param int   $retention_days Effective retention window (filtered).
 	 * @param mixed $stored         Raw retention option value.
@@ -1121,9 +1123,17 @@ class AI_Site_Connector_Admin_Audit {
 		$stored = max( 1, min( 3650, $stored ) );
 		$locked = $stored !== $effective;
 		if ( ! $locked && has_filter( 'ai_site_connector_log_retention_days' ) ) {
-			$probe = $stored < 3650 ? $stored + 1 : $stored - 1;
-			/** This filter is documented in includes/class-audit-log.php */
-			$locked = max( 1, min( 3650, (int) apply_filters( 'ai_site_connector_log_retention_days', $probe ) ) ) !== $probe;
+			$locked = true;
+			foreach ( array( $stored - 1, $stored + 1 ) as $probe ) {
+				if ( $probe < 1 || $probe > 3650 ) {
+					continue;
+				}
+				/** This filter is documented in includes/class-audit-log.php */
+				if ( max( 1, min( 3650, (int) apply_filters( 'ai_site_connector_log_retention_days', $probe ) ) ) === $probe ) {
+					$locked = false;
+					break;
+				}
+			}
 		}
 		return array(
 			'locked' => $locked,

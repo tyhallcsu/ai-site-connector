@@ -224,6 +224,7 @@ class AdminR49UxTest extends TestCase {
 	public function test_retention_pinned_to_the_stored_value_is_locked(): void {
 		// The filter pins the window to 90, which is also the stored value.
 		$this->retention_hooked = true;
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 89 )->reply( 90 );
 		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 91 )->reply( 90 );
 		$state = \AI_Site_Connector_Admin_Audit::retention_form_state( 90, 90 );
 		$this->assertTrue( $state['locked'], 'a filter that ignores its input locks the form even when it equals the option' );
@@ -235,10 +236,26 @@ class AdminR49UxTest extends TestCase {
 		$this->assertFalse( \AI_Site_Connector_Admin_Audit::retention_form_state( 30, 30 )['locked'], 'a filter that follows its input does not lock' );
 	}
 
+	public function test_retention_capped_filter_is_not_a_lock(): void {
+		// min( $days, 90 ) with 90 stored: shorter windows still take effect.
+		$this->retention_hooked = true;
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 91 )->reply( 90 );
+		$this->assertFalse( \AI_Site_Connector_Admin_Audit::retention_form_state( 90, 90 )['locked'], 'a cap still lets the admin lower the window' );
+	}
+
+	public function test_retention_floored_filter_is_not_a_lock(): void {
+		// max( $days, 30 ) with 30 stored: longer windows still take effect.
+		$this->retention_hooked = true;
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 29 )->reply( 30 );
+		$this->assertFalse( \AI_Site_Connector_Admin_Audit::retention_form_state( 30, 30 )['locked'] );
+	}
+
 	public function test_retention_probe_stays_in_range_at_the_maximum(): void {
 		$this->retention_hooked = true;
 		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 3649 )->reply( 3650 );
 		$this->assertTrue( \AI_Site_Connector_Admin_Audit::retention_form_state( 3650, 3650 )['locked'] );
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 2 )->reply( 1 );
+		$this->assertTrue( \AI_Site_Connector_Admin_Audit::retention_form_state( 1, 1 )['locked'], 'and at the minimum' );
 	}
 
 	public function test_save_warns_when_the_filter_keeps_another_window(): void {

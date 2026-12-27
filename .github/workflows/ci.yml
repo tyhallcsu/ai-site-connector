@@ -10,11 +10,15 @@ on:
 permissions:
   contents: read
 
-# QA-33: a newer push to the same PR supersedes the running one. Pushes to
-# main (and manual runs) are never cancelled, so every main commit keeps a
-# complete CI record for the release gate.
+# QA-33: a newer push to the same PR supersedes the running one.
+# R49QA-01: pushes to main and manual runs are keyed by commit SHA, so no two
+# main commits share a group. GitHub keeps one pending run per group and
+# cancels it when a newer one queues, whatever cancel-in-progress says; a
+# shared ref-keyed group let a later merge cancel a release commit's run and
+# fail the tag publish gate (bin/wait-for-release-ci.py). Keyed by SHA, every
+# main commit keeps a complete CI record.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

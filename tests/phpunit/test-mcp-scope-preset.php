@@ -34,6 +34,7 @@ class MCPScopePresetTest extends TestCase {
 			'wp_global_styles' => $type( 'wp_global_styles', 'global-styles', false ),
 			'wp_navigation'    => $type( 'wp_navigation', 'navigation', false ),
 			'wp_font_family'   => $type( 'wp_font_family', 'font-families', false ),
+			'wp_font_face'     => $type( 'wp_font_face', 'font-families/(?P<font_family_id>[\d]+)/font-faces', false ),
 		);
 		WP_Mock::userFunction( 'get_post_types' )->andReturnUsing(
 			static function ( $args = array() ) use ( $types ) {
@@ -153,6 +154,29 @@ class MCPScopePresetTest extends TestCase {
 			$this->assertContains( $key, $withheld, "{$key} not reported as withheld" );
 			$this->assertArrayNotHasKey( $key, $stored, "{$key} is both withheld and stored" );
 		}
+	}
+
+	/**
+	 * R52UX-01: core registers wp_font_face with the rest_base
+	 * "font-families/(?P<font_family_id>[\d]+)/font-faces". The preset
+	 * used to cut that route at the first "<" and store the dead scope
+	 * "GET /wp/v2/font-families/(?P/*". A regex group now collapses to
+	 * the font family prefix scope, and no stored or withheld scope
+	 * holds a pattern fragment.
+	 */
+	public function test_preset_scopes_hold_no_regex_fragment(): void {
+		$stored = array();
+		foreach ( \AI_Site_Connector_MCP_Server::dispatched_scopes() as $scope ) {
+			$stored[] = $scope['method'] . ' ' . $scope['route'];
+		}
+		foreach ( array_merge( $stored, \AI_Site_Connector_MCP_Server::withheld_write_scopes() ) as $key ) {
+			$this->assertDoesNotMatchRegularExpression( '/[()<>\[\]]|\?P/', $key, "pattern fragment in scope {$key}" );
+		}
+		$this->assertContains( 'GET /wp/v2/font-families/*', $stored );
+		$this->assertSame( 1, count( preg_grep( '#^GET /wp/v2/font-families#', $stored ) ), 'font faces collapse into the font family scope' );
+		$this->assertTrue( $this->allows( 'GET', '/wp/v2/font-families/7/font-faces' ), 'font faces stay readable' );
+		$this->assertTrue( $this->allows( 'GET', '/wp/v2/font-families/7/font-faces/9' ), 'single font face stays readable' );
+		$this->assertFalse( $this->allows( 'POST', '/wp/v2/font-families/7/font-faces' ), 'font face writes stay withheld' );
 	}
 
 	private static function write_route( $pt ) {

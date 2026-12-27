@@ -1468,10 +1468,7 @@ class AI_Site_Connector_MCP_Server {
 		$scopes = array( 'POST ' . $ns . '/mcp' => array( 'method' => 'POST', 'route' => $ns . '/mcp' ) );
 		$add    = static function ( $method, $route ) use ( &$scopes ) {
 			$method = strtoupper( (string) $method );
-			$cut    = strpos( $route, '<' );
-			if ( false !== $cut ) {
-				$route = rtrim( substr( $route, 0, $cut ), '/' ) . '/*';
-			}
+			$route  = self::scope_route( $route );
 			$scopes[ $method . ' ' . $route ] = array( 'method' => $method, 'route' => $route );
 		};
 		$catalogs = array();
@@ -1505,6 +1502,25 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * A route as a scope: a route with a placeholder ("<id>") or a regex
+	 * group ("(?P<id>[\d]+)", as in the wp_font_face rest_base
+	 * "font-families/(?P<font_family_id>[\d]+)/font-faces") is cut before
+	 * it and becomes a prefix scope, so no stored scope holds a pattern
+	 * fragment such as "/wp/v2/font-families/(?P/*" (R52UX-01).
+	 *
+	 * @param string $route Route.
+	 * @return string
+	 */
+	private static function scope_route( $route ) {
+		$route = (string) $route;
+		$cut   = strcspn( $route, '<(' );
+		if ( $cut < strlen( $route ) ) {
+			$route = rtrim( substr( $route, 0, $cut ), '/' ) . '/*';
+		}
+		return $route;
+	}
+
+	/**
 	 * Write scopes on REST-enabled post types that the "MCP (all tools)"
 	 * preset no longer grants (R5SEC-01): templates, global styles, fonts,
 	 * navigation, reusable blocks, attachments and other non-public types.
@@ -1517,10 +1533,10 @@ class AI_Site_Connector_MCP_Server {
 		$keys = array();
 		foreach ( self::core_type_scopes() as $scope ) {
 			if ( ! $scope['granted'] ) {
-				$keys[] = $scope['method'] . ' ' . $scope['route'];
+				$keys[] = $scope['method'] . ' ' . self::scope_route( $scope['route'] );
 			}
 		}
-		return $keys;
+		return array_values( array_unique( $keys ) );
 	}
 
 	/**

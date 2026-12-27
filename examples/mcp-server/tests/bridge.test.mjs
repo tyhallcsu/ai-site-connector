@@ -132,11 +132,14 @@ const BAD_CATALOGS = [
 	{ label: 'invalid JSON', body: `{"jsonrpc":"2.0","id":1,"result":{"tools":[ ${MARKER}` },
 	{ label: 'a result without tools', body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { note: MARKER } }) },
 	{ label: 'tools that is not an array', body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: { name: MARKER } } }) },
+	{ label: 'HTTP 503 with a result without tools', status: 503, body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { note: MARKER } }) },
+	{ label: 'HTTP 429 with wrong-type tools', status: 429, body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: MARKER } }) },
+	{ label: 'HTTP 401 with a sensitive JSON error', status: 401, body: JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: `${MARKER} ${SECRET} Basic ${Buffer.from(`agent:${SECRET}`).toString('base64')}` } }) },
 ];
 
 for (const bad of BAD_CATALOGS) {
 	test(`tools/list returns a protocol error, not an empty catalog, for ${bad.label}`, async (t) => {
-		const site = await mockSite(t, (msg) => (msg.method === 'tools/list' ? { contentType: bad.contentType, body: bad.body } : null));
+		const site = await mockSite(t, (msg) => (msg.method === 'tools/list' ? { status: bad.status, contentType: bad.contentType, body: bad.body } : null));
 		const io = startBridge(t, { WORDPRESS_SITE_URL: site.origin, WORDPRESS_USERNAME: 'agent', WORDPRESS_APPLICATION_PASSWORD: SECRET });
 		await handshake(io);
 		io.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
@@ -144,6 +147,7 @@ for (const bad of BAD_CATALOGS) {
 		assert.equal(list.result, undefined, `expected a JSON-RPC error, got result ${JSON.stringify(list.result)}`);
 		assert.ok(list.error, 'expected a JSON-RPC error');
 		assert.equal(typeof list.error.code, 'number');
+		if (bad.status) assert.ok(list.error.message.includes(`HTTP ${bad.status}`), 'HTTP status should remain diagnostic');
 		assert.ok(list.error.message.length < 200, `error message is not concise: ${list.error.message}`);
 		const emitted = JSON.stringify(list) + io.stderr();
 		const basic = Buffer.from(`agent:${SECRET}`).toString('base64');

@@ -122,6 +122,12 @@ class MediaAuditTest extends TestCase {
 			fwrite( $file, 'TEST_FAKE_CHUNK_BYTES' );
 			$path    = stream_get_meta_data( $file )['uri'];
 			$visited = array();
+			$primed  = array();
+			WP_Mock::userFunction( 'update_meta_cache', array( 'return' => static function ( $type, $ids ) use ( &$primed, &$visited ) {
+				self::assertSame( 'post', $type );
+				$primed[] = array( count( $visited ), $ids );
+				return array();
+			} ) );
 			WP_Mock::userFunction( 'get_attached_file', array( 'return' => static function ( $id ) use ( $path, &$visited ) {
 				$visited[] = $id;
 				return $path;
@@ -148,10 +154,93 @@ class MediaAuditTest extends TestCase {
 			$this->assertSame( 251, $done['hashed_files'] );
 			$this->assertSame( 0, $done['unhashed_count'] );
 			$this->assertSame( range( 1, 251 ), $visited, 'Queue boundary skipped or repeated an attachment.' );
+			// R51QA-02: one postmeta load per queue chunk a call reads, before
+			// its files are resolved, never one cold-cache query per hashed
+			// file. The first call loads chunk 1 before its budget check stops
+			// it, so each call primes that chunk once.
+			$this->assertSame(
+				array( array( 0, range( 1, 250 ) ), array( 250, array( 251 ) ), array( 250, array( 251 ) ) ),
+				$primed
+			);
 			$this->assertCount( 1, $done['by_hash'] );
 			$this->assertSame( range( 1, 251 ), $done['by_hash'][0]['attachment_ids'] );
 			$this->assertSame( hash( 'sha256', 'TEST_FAKE_CHUNK_BYTES' ), $done['by_hash'][0]['sha256'] );
 			$this->assertSame( array(), $options, 'Completed scan left chunk rows behind.' );
+		} finally {
+			fclose( $file );
+		}
+	}
+
+	/**
+	 * R51QA-02: the stat window loads attachment meta in bounded batches
+	 * before resolving any path, so get_attached_file() never runs a
+	 * cold-cache postmeta query per attachment.
+	 */
+	public function test_stat_window_primes_attachment_meta_in_batches_before_resolving_paths(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-export.php';
+		$class = \AI_Site_Connector_Media_Audit::class;
+		$count = $class::DUP_META_BATCH + 1;
+		$rows  = array();
+		for ( $id = 1; $id <= $count; ++$id ) {
+			$rows[] = array( 'ID' => (string) $id, 'post_parent' => 1 === $id ? '9999' : '0', 'file' => 'fake/image-' . $id . '.jpg' );
+		}
+		$wpdb             = \Mockery::mock();
+		$wpdb->posts      = 'wp_posts';
+		$wpdb->postmeta   = 'wp_postmeta';
+		$wpdb->last_error = '';
+		$wpdb->shouldReceive( 'prepare' )->andReturn( 'TEST_FAKE_SQL' );
+		$wpdb->shouldReceive( 'get_results' )->once()->andReturn( $rows );
+		$GLOBALS['wpdb'] = $wpdb;
+		$this->mock_scan_caller();
+		$prime_posts = array();
+		WP_Mock::userFunction( '_prime_post_caches', array( 'return' => static function ( $ids ) use ( &$prime_posts ) {
+			$prime_posts = $ids;
+		} ) );
+		WP_Mock::userFunction( 'get_post', array( 'return' => static function ( $id ) {
+			return (object) array( 'ID' => $id, 'post_type' => 'attachment', 'post_parent' => 0 );
+		} ) );
+		WP_Mock::userFunction( 'wp_basename', array( 'return' => static function ( $path ) {
+			return basename( $path );
+		} ) );
+		$file = tmpfile();
+		try {
+			fwrite( $file, 'TEST_FAKE_STAT_BYTES' );
+			$path     = stream_get_meta_data( $file )['uri'];
+			$resolved = 0;
+			$primed   = array();
+			WP_Mock::userFunction( 'update_meta_cache', array( 'return' => static function ( $type, $ids ) use ( &$primed, &$resolved ) {
+				self::assertSame( 'post', $type );
+				$primed[] = array( $resolved, $ids );
+				return array();
+			} ) );
+			WP_Mock::userFunction( 'get_attached_file', array( 'return' => static function () use ( $path, &$resolved ) {
+				++$resolved;
+				return $path;
+			} ) );
+			WP_Mock::userFunction( 'wp_upload_dir', array( 'return' => array( 'basedir' => dirname( $path ) ) ) );
+			WP_Mock::userFunction( 'wp_normalize_path', array( 'return' => static function ( $value ) {
+				return str_replace( '\\', '/', $value );
+			} ) );
+			WP_Mock::userFunction( 'trailingslashit', array( 'return' => static function ( $value ) {
+				return rtrim( $value, '/\\' ) . '/';
+			} ) );
+			$state = array( 'last_id' => 0, 'scanned' => 0, 'omitted' => 0, 'names' => array(), 'sizes' => array(), 'unread' => array() );
+			$stat  = new \ReflectionMethod( $class, 'scan_stat_window' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$stat->setAccessible( true );
+			}
+			$this->assertFalse( $stat->invokeArgs( null, array( &$state, $count ) ) );
+			$this->assertSame( $count, $resolved );
+			$this->assertCount( $count, $state['sizes'] );
+			$this->assertContains( 9999, $prime_posts, 'Parents are still primed for the read check.' );
+			$this->assertSame(
+				array(
+					array( 0, range( 1, $class::DUP_META_BATCH ) ),
+					array( 0, array( $count ) ),
+				),
+				$primed,
+				'Attachment meta (never parent meta) must be loaded in batches before the first path lookup.'
+			);
 		} finally {
 			fclose( $file );
 		}

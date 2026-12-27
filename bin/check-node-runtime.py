@@ -3,7 +3,8 @@
 
 The Claude Desktop and Cursor / VS Code connection snippets run
 `npx -y mcp-remote`, so the Node.js version the plugin documents for them has
-to satisfy the engines field of mcp-remote's undici dependency. The in-tree
+to satisfy mcp-remote's own engines field (when it declares one) and the
+engines field of its undici dependency. The in-tree
 stdio bridge (examples/mcp-server) is checked separately: its engines field
 must not be lower than the MCP SDK's. Claude Code uses the HTTP transport
 directly and needs no Node at all, so it is not checked here.
@@ -30,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Files whose desktop setup copy names the minimum Node.js runtime.
 DOCUMENTS = (
+    "README.md",
     "includes/class-connection-formats.php",
     "includes/admin/class-admin-docs.php",
     "examples/mcp-server/README.md",
@@ -102,6 +104,16 @@ def evaluate(facts, documented, bridge_range):
     """Return a list of drift messages; empty when the documentation holds."""
     errors = []
     remote = facts["mcp_remote"]
+    files = "; update " + ", ".join(DOCUMENTS)
+    if "engines" not in remote:
+        raise ValueError("facts have no mcp_remote.engines (record null when mcp-remote declares none)")
+    if remote["engines"]:
+        own = lower_bound(remote["engines"])
+        if (documented, 0, 0) < own:
+            errors.append(
+                f"desktop setup copy says Node.js {documented} LTS or later, but mcp-remote {remote['version']} "
+                f"declares engines.node {remote['engines']!r}, which needs Node.js {fmt(own)} or later" + files
+            )
     engines = facts.get("undici_engines") or []
     if not engines:
         errors.append(f"no undici engines found for mcp-remote {remote['version']} (undici {remote['undici_range']})")
@@ -110,7 +122,7 @@ def evaluate(facts, documented, bridge_range):
         if (documented, 0, 0) < required:
             errors.append(
                 f"desktop setup copy says Node.js {documented} LTS or later, but mcp-remote {remote['version']} "
-                f"depends on undici {remote['undici_range']}, which needs Node.js {fmt(required)} or later"
+                f"depends on undici {remote['undici_range']}, which needs Node.js {fmt(required)} or later" + files
             )
     sdk = facts["sdk"]
     sdk_low = lower_bound(sdk["engines"])
@@ -137,6 +149,7 @@ def registry_facts(root):
     """Network: the current npm registry metadata the documentation depends on."""
     remote_version = _npm_view("mcp-remote", "version")
     undici_range = _npm_view(f"mcp-remote@{remote_version}", "dependencies.undici")
+    remote_engines = _npm_view(f"mcp-remote@{remote_version}", "engines.node")
     engines = []
     for row in _as_list(_npm_view(f"undici@{undici_range}", "engines.node")):
         engines.append(row["engines.node"] if isinstance(row, dict) else row)
@@ -146,7 +159,7 @@ def registry_facts(root):
     sdk_version = rows[-1]
     sdk_engines = _npm_view(f"@modelcontextprotocol/sdk@{sdk_version}", "engines.node")
     return {
-        "mcp_remote": {"version": remote_version, "undici_range": undici_range},
+        "mcp_remote": {"version": remote_version, "undici_range": undici_range, "engines": remote_engines},
         "undici_engines": [e for e in engines if e],
         "sdk": {"range": sdk_range, "version": sdk_version, "engines": sdk_engines},
     }
@@ -178,7 +191,7 @@ def main(argv=None):
         for message in errors:
             print("DRIFT: " + message)
         return 1
-    print("OK: documented Node.js runtime satisfies mcp-remote's undici engines; bridge engines match the MCP SDK")
+    print("OK: documented Node.js runtime satisfies mcp-remote's and its undici dependency's engines; bridge engines match the MCP SDK")
     return 0
 
 

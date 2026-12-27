@@ -1,0 +1,6 @@
+{
+  "_comment": "Synthetic: a future mcp-remote that declares its own engines.node >=24 while its undici range still needs only Node 20.18.1. The documented Node 22 minimum must fail.",
+  "mcp_remote": {"version": "9.9.9", "undici_range": "^7.30.1", "engines": ">=24.1.0"},
+  "undici_engines": [">=20.18.1"],
+  "sdk": {"range": "^1.0.0", "version": "1.32.3", "engines": ">=18"}
+}

@@ -52,6 +52,15 @@ class DocumentedRuntimeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.documented_major({"a": "Requires Node 18+."})
 
+    def test_readme_is_checked(self):
+        # R48QA-02: README.md names the desktop runtime too.
+        self.assertIn("README.md", check.DOCUMENTS)
+        docs = check.read_documents(ROOT)
+        self.assertRegex(docs["README.md"], check.RUNTIME_RE)
+        docs["README.md"] = docs["README.md"].replace("Node.js 22 LTS or later", "Node.js 18 LTS or later")
+        with self.assertRaisesRegex(ValueError, "README.md"):
+            check.documented_major(docs)
+
     def test_bridge_engines_in_repository(self):
         self.assertEqual(">=18", check.bridge_engines(ROOT))
 
@@ -70,6 +79,31 @@ class EvaluateTest(unittest.TestCase):
         errors = check.evaluate(load("registry-undici-needs-24.json"), 22, ">=18")
         self.assertEqual(1, len(errors))
         self.assertIn("24.3.0", errors[0])
+
+    def test_mcp_remote_own_engines_fails(self):
+        # R48QA-02: mcp-remote raising its own engines floor is drift even
+        # when its undici range still passes.
+        errors = check.evaluate(load("registry-mcp-remote-needs-24.json"), 22, ">=18")
+        self.assertEqual(1, len(errors))
+        self.assertIn("24.1.0", errors[0])
+        self.assertIn("engines.node", errors[0])
+
+    def test_mcp_remote_own_engines_below_documented_passes(self):
+        facts = load("registry-2026-12-26.json")
+        facts["mcp_remote"]["engines"] = ">=18"
+        self.assertEqual([], check.evaluate(facts, 22, ">=18"))
+
+    def test_missing_mcp_remote_engines_key_is_an_error(self):
+        facts = load("registry-2026-12-26.json")
+        del facts["mcp_remote"]["engines"]
+        with self.assertRaises(ValueError):
+            check.evaluate(facts, 22, ">=18")
+
+    def test_desktop_drift_names_the_documents(self):
+        for fixture in ("registry-undici-needs-24.json", "registry-mcp-remote-needs-24.json"):
+            errors = check.evaluate(load(fixture), 22, ">=18")
+            for name in check.DOCUMENTS:
+                self.assertIn(name, errors[0], fixture)
 
     def test_bridge_engines_below_the_sdk_fails(self):
         errors = check.evaluate(load("registry-sdk-needs-20.json"), 22, ">=18")
@@ -95,6 +129,13 @@ class CommandLineTest(unittest.TestCase):
     def test_drifted_snapshot_exits_non_zero(self):
         result = self.run_script("--registry-json", str(FIXTURES / "registry-undici-needs-24.json"))
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("DRIFT:", result.stdout)
+        self.assertIn("README.md", result.stdout)
+
+    def test_mcp_remote_engines_snapshot_exits_non_zero(self):
+        result = self.run_script("--registry-json", str(FIXTURES / "registry-mcp-remote-needs-24.json"))
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("includes/class-connection-formats.php", result.stdout)
 
     def test_no_source_refuses_instead_of_calling_the_network(self):
         result = self.run_script()

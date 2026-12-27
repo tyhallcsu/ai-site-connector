@@ -258,6 +258,32 @@ class AdminR49UxTest extends TestCase {
 		$this->assertTrue( \AI_Site_Connector_Admin_Audit::retention_form_state( 1, 1 )['locked'], 'and at the minimum' );
 	}
 
+	public function test_retention_probe_treats_a_zero_filter_return_as_the_default(): void {
+		// R50QA-01: a filter that returns 0 for every input keeps the 90-day
+		// default in force, so with 90 stored the form is pinned and locked.
+		$this->retention_hooked = true;
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 89 )->reply( 0 );
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 91 )->reply( null );
+		$this->assertTrue( \AI_Site_Connector_Admin_Audit::retention_form_state( 90, 90 )['locked'], 'a 0 or null return is the default, not a 1-day window' );
+	}
+
+	public function test_retention_probe_counts_a_zero_return_as_the_default_window(): void {
+		// R50QA-01: stored 89 and the filter maps 88 and 90 to 0. A 0 return
+		// is the 90-day default, so saving 90 still takes effect and the form
+		// must stay editable. The old (int) cast read 0 as a 1-day window and
+		// locked the form.
+		$this->retention_hooked = true;
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 88 )->reply( 0 );
+		WP_Mock::onFilter( 'ai_site_connector_log_retention_days' )->with( 90 )->reply( 0 );
+		$this->assertFalse( \AI_Site_Connector_Admin_Audit::retention_form_state( 89, 89 )['locked'] );
+	}
+
+	public function test_retention_probe_uses_the_shared_clamp(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-audit.php' );
+		$this->assertStringContainsString( 'AI_Site_Connector_Audit_Log::clamp_retention( apply_filters( \'ai_site_connector_log_retention_days\', $probe ) )', $src, 'the probe validates filter returns the way retention_days() does' );
+		$this->assertStringNotContainsString( '(int) apply_filters( \'ai_site_connector_log_retention_days\'', $src );
+	}
+
 	public function test_save_warns_when_the_filter_keeps_another_window(): void {
 		WP_Mock::userFunction( 'get_option' )->andReturn( 90 );
 		WP_Mock::userFunction( 'update_option' )->andReturn( true );

@@ -1,6 +1,18 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 49 done, no release cut (2026-12-27 00:57 MST)
+
+- **Audit:** main 9c400cf, 4 read-only lanes (asc49-audit-sec, asc49-audit-api, asc49-audit-ux, asc49-audit-qa). 4 findings: 0 P1, 2 P2, 2 P3. All fixed.
+- **Round 49 fixes (merged one at a time, main CI green):**
+  - #598 R49SEC-01 asc49-sec1 (1dcdbc3).
+  - #597 R49QA-01 asc49-qa1 (40c9d8c).
+  - #599 R49UX-01, R49UX-02 asc49-ux1 (6216351).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Codex bounded audit — fixes merged, CI follow-up (2026-12-27 UTC)
 
 - **Merged:** #592 / issue #591 (`9c400cf`) validates upstream JSON-RPC envelopes; #593 / #589 (`71d2a59`) aggregates offloaded export counts; #594 / #590 (`8535ab4`) marks depth-truncated outlines while preserving siblings. Each final PR head passed all 37 checks before guarded squash merge. Independent CLI correction reviews found no blockers.

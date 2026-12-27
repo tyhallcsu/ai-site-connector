@@ -1,6 +1,19 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 48 done, no release cut (2026-12-26 22:42 MST)
+
+- **Audit:** main d2f0998, 4 read-only lanes (asc48-audit-sec, asc48-audit-api, asc48-audit-ux, asc48-audit-qa). 6 findings: 0 P1, 1 P2, 5 P3. All fixed.
+- **Round 48 fixes (merged one at a time, main CI green):**
+  - #583 R48SEC-01 asc48-sec1 (46d2653).
+  - #584 R48SEC-02 asc48-sec2 (f9a3536).
+  - #585 R48QA-02 asc48-qa1 (e1e48ea).
+  - #582 R48QA-01, R48UX-01, R48UX-02 asc48-qa2 (fe86ab7).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Codex review of PRs #583–#585 — checkpoint (2026-12-27T05:24:39.925091+00:00)
 
 - **Scope/authority:** independently review existing PRs #583, #584 and #585, address findings, merge with normal protections after checks, verify exact post-merge CI; no release/deployment. Preserve other contributors' work.

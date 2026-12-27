@@ -1720,14 +1720,18 @@ class AI_Site_Connector_Permissions {
 	 * AI credential on an Administrator could delete every human admin.
 	 * Any case, with or without slashes, URL-decoded, and a trailing line
 	 * break (core's route regex ends with $) all count; the caller's own
-	 * account (/wp/v2/users/me or its own ID) does not.
+	 * account (/wp/v2/users/me or its own ID) does not. Core deletes
+	 * $request['id'], where a JSON, body or query "id" outranks the ID in
+	 * the route, so /wp/v2/users/<own id> with id=<other> counts too
+	 * (/wp/v2/users/me always deletes the current user).
 	 *
 	 * @param string $route   REST route.
 	 * @param string $method  HTTP method.
 	 * @param int    $user_id The caller's user ID.
+	 * @param array  $params  Request params (WP_REST_Request::get_params()).
 	 * @return bool
 	 */
-	public static function is_foreign_user_delete_request( $route, $method, $user_id ) {
+	public static function is_foreign_user_delete_request( $route, $method, $user_id, $params = array() ) {
 		if ( 'DELETE' !== strtoupper( trim( (string) $method ) ) ) {
 			return false;
 		}
@@ -1737,9 +1741,17 @@ class AI_Site_Connector_Permissions {
 				continue;
 			}
 			$target = trim( $m[1] );
-			$own    = 0 === strcasecmp( $target, 'me' ) || ( 1 === preg_match( '/^\d+$/D', $target ) && (int) $user_id > 0 && (int) $target === (int) $user_id );
-			if ( ! $own ) {
-				return true;
+			if ( 0 === strcasecmp( $target, 'me' ) ) {
+				continue;
+			}
+			$targets = array( $target );
+			if ( array_key_exists( 'id', (array) $params ) ) {
+				$targets[] = $params['id'];
+			}
+			foreach ( $targets as $id ) {
+				if ( ! is_scalar( $id ) || 1 !== preg_match( '/^\d+$/D', trim( (string) $id ) ) || (int) $user_id <= 0 || (int) trim( (string) $id ) !== (int) $user_id ) {
+					return true;
+				}
 			}
 		}
 		return false;
@@ -1793,7 +1805,7 @@ class AI_Site_Connector_Permissions {
 	public static function check_app_password_management( $user, $uuid, $app_id, $route, $method, $params = array(), $is_ai = null ) {
 		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
 		$fields  = self::account_credential_fields( $route, $method, $params );
-		$delete  = self::is_foreign_user_delete_request( $route, $method, $user_id );
+		$delete  = self::is_foreign_user_delete_request( $route, $method, $user_id, $params );
 		if ( array() === $fields && ! $delete && ! self::is_app_password_management_request( $route, $method ) ) {
 			return true;
 		}

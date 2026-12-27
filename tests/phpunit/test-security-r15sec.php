@@ -138,6 +138,12 @@ class SecurityR15SecTest extends TestCase {
 		foreach ( array( '/wp/v2/users/me', '/WP/V2/Users/ME', '/wp/v2/users/7', '/wp/v2/users/007', "/wp/v2/users/7\n", '/wp/v2/users/me/' ) as $route ) {
 			$this->assertFalse( $p::is_foreign_user_delete_request( $route, 'DELETE', self::USER ), $route );
 		}
+		// Core deletes $request['id'], and a body or query id outranks the route's (Codex review).
+		$this->assertTrue( $p::is_foreign_user_delete_request( '/wp/v2/users/7', 'DELETE', self::USER, array( 'id' => 1 ) ) );
+		$this->assertTrue( $p::is_foreign_user_delete_request( '/wp/v2/users/7', 'DELETE', self::USER, array( 'id' => '1' ) ) );
+		$this->assertTrue( $p::is_foreign_user_delete_request( '/wp/v2/users/7', 'DELETE', self::USER, array( 'id' => array( 1 ) ) ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users/7', 'DELETE', self::USER, array( 'id' => '7' ) ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users/me', 'DELETE', self::USER, array( 'id' => 1 ) ), 'core deletes the current user for /me' );
 		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users/1', 'POST', self::USER ) );
 		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users/1', 'GET', self::USER ) );
 		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users', 'DELETE', self::USER ) );
@@ -160,9 +166,10 @@ class SecurityR15SecTest extends TestCase {
 		// Own account, and an unrestricted ordinary password, are left alone.
 		$this->assertTrue( $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wp/v2/users/me', 'DELETE', $params ) );
 		$this->assertTrue( $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wp/v2/users/' . self::USER, 'DELETE', $params ) );
+		$this->assertInstanceOf( \WP_Error::class, $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wp/v2/users/' . self::USER, 'DELETE', $params + array( 'id' => 1 ) ) );
 		$this->extras( array( 'usage_counters' => array() ) );
 		$this->assertTrue( $this->check( 'some-other-app', '/wp/v2/users/1', 'DELETE', $params ) );
-		$this->assertCount( 2, \AI_Site_Connector_Audit_Log::$recorded );
+		$this->assertCount( 3, \AI_Site_Connector_Audit_Log::$recorded );
 	}
 
 	public function test_rest_gate_refuses_a_user_delete(): void {

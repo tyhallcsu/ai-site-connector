@@ -451,8 +451,15 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 					continue;
 				}
 				$target = trim( $m[1] );
-				if ( 0 !== strcasecmp( $target, 'me' ) && ! ( 1 === preg_match( '/^\d+$/D', $target ) && (int) $user_id > 0 && (int) $target === (int) $user_id ) ) {
-					return 'delete_user';
+				if ( 0 === strcasecmp( $target, 'me' ) ) {
+					continue;
+				}
+				// Core deletes $request['id']: a JSON, body or query id outranks the route's.
+				$targets = array_key_exists( 'id', $params ) ? array( $target, $params['id'] ) : array( $target );
+				foreach ( $targets as $id ) {
+					if ( ! is_scalar( $id ) || 1 !== preg_match( '/^\d+$/D', trim( (string) $id ) ) || (int) $user_id <= 0 || (int) trim( (string) $id ) !== (int) $user_id ) {
+						return 'delete_user';
+					}
 				}
 			}
 		}

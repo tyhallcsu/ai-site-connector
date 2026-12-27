@@ -120,6 +120,9 @@ asc_it(
 			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'AI credential deletes a human admin: code' );
 			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'DELETE', '/WP/V2/Users/' . $human, $reassign );
 			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'mixed-case route code' );
+			// Core deletes $request['id']: a body id outranks the own ID in the route.
+			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'DELETE', '/wp/v2/users/' . $admin, array( 'id' => $human ) + $reassign );
+			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'own route with another id param code' );
 			$res = asc_it_core_rest_as_password( $admin, $timed, 'asc-it-other-app', 'DELETE', '/wp/v2/users/' . $human, $reassign );
 			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'time-boxed credential code' );
 

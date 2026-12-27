@@ -1,3 +1,7 @@
+## SuperBOX automatic access verified (2026-12-27 UTC)
+
+Official matching Termux:Boot0.8.1 installed, initialized once and exempted from Doze with Termux. Private app-user boot script starts existing key-only SSH using bounded retries and a startup lock. Actual reboot increased boot_count13→14; SSH returned with the pinned host key and root still verified, without opening Termux. Foreground stayed the SuperBOX launcher. Existing 1Password key unchanged. See [boot handoff and rollback](docs/development/audits/2026-12-27-followup/device-access.md#automatic-startup--installed-and-reboot-verified). No firmware, system boot files or ADB changes.
+
 ## Local device control verified (2026-12-27 UTC)
 
 Key-only SSH, existing uid0 root, screenshots and Android button input verified. Reusable Mac CLI installed. Dedicated SSH key and recovery notes saved and read back in the owner’s private 1Password vault. Shared-storage backup preserved; new live app-data archive is readable but marked incomplete due four Unix-socket warnings. Further local transfer refused after Mac free space fell to about1.1GiB. A second129.7MB live app-data archive completed on-device with explicit socket exclusions and successful decompression/archive checks; it still needs off-device transfer when space permits. See [device handoff](docs/development/audits/2026-12-27-followup/device-access.md) for exact coverage, private paths, restart steps and reviewed utilities. No TV typing needed while Termux remains open.

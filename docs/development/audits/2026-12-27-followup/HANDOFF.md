@@ -1,3 +1,5 @@
+> **Automatic startup verified:** the official Termux:Boot add-on now starts key-only SSH after reboot without opening Termux. A real reboot, new boot log, pinned SSH login and existing root were verified. See [boot configuration and rollback](device-access.md#automatic-startup--installed-and-reboot-verified).
+
 > **Device update:** authenticated local SSH, existing root and screenshot/button control are verified. See [current device handoff](device-access.md); older pending device instructions below are superseded. Backup coverage and low-space limits are recorded there.
 
 # Final follow-up handoff — 2026-12-27

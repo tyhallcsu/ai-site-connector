@@ -429,20 +429,33 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 	 * request to core's /wp/v2/users/<id>/application-passwords routes, the
 	 * list of account credential fields (password, email, roles) a non-read
 	 * request to /wp/v2/users, /wp/v2/users/me or /wp/v2/users/<id> sets,
-	 * else ''. The same route and field rules as
-	 * AI_Site_Connector_Permissions::is_app_password_management_request()
-	 * and ::account_credential_fields().
+	 * 'delete_user' for a DELETE of another user's /wp/v2/users/<id>
+	 * (R49SEC-01), else ''. The same route and field rules as
+	 * AI_Site_Connector_Permissions::is_app_password_management_request(),
+	 * ::is_foreign_user_delete_request() and ::account_credential_fields().
 	 *
-	 * @param string $route  REST route.
-	 * @param string $method HTTP method.
-	 * @param array  $params Request params (WP_REST_Request::get_params()).
+	 * @param string $route   REST route.
+	 * @param string $method  HTTP method.
+	 * @param array  $params  Request params (WP_REST_Request::get_params()).
+	 * @param int    $user_id The caller's user ID (its own account may be deleted).
 	 * @return string|string[]
 	 */
-	function ai_site_connector_site_guard_management_request( $route, $method, array $params ) {
+	function ai_site_connector_site_guard_management_request( $route, $method, array $params, $user_id = 0 ) {
 		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
 			return '';
 		}
 		$route = '/' . ltrim( (string) $route, '/' );
+		if ( 'DELETE' === strtoupper( trim( (string) $method ) ) ) {
+			foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+				if ( 1 !== preg_match( '#^/wp/v2/users/([^/]+)/?$#i', $candidate, $m ) ) {
+					continue;
+				}
+				$target = trim( $m[1] );
+				if ( 0 !== strcasecmp( $target, 'me' ) && ! ( 1 === preg_match( '/^\d+$/D', $target ) && (int) $user_id > 0 && (int) $target === (int) $user_id ) ) {
+					return 'delete_user';
+				}
+			}
+		}
 		// Core matches routes case-insensitively, so do the same here.
 		if ( preg_match( '#^/wp/v2/users/[^/]+/application-passwords(?:/|$)#i', $route ) ) {
 			return 'application_passwords';
@@ -819,7 +832,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 	 * rest_pre_dispatch callback: where the connector does not run, refuse
 	 * an AI or restricted Application Password that tries to create, change
 	 * or delete Application Passwords, or set a login password, email or
-	 * roles, through core's REST routes (R17SEC-01), or install, activate,
+	 * roles, or delete another user, through core's REST routes (R17SEC-01,
+	 * R49SEC-01), or install, activate,
 	 * deactivate or delete plugins through /wp/v2/plugins (R38SEC-02), or
 	 * set url, email or an unlisted setting through /wp/v2/settings (R44SEC-01).
 	 * Batch sub-requests run rest_pre_dispatch too, so they are covered.
@@ -866,7 +880,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 				)
 			);
 		}
-		$managed = empty( $auth['blocked'] ) ? '' : ai_site_connector_site_guard_management_request( $route, $method, $params );
+		$managed = empty( $auth['blocked'] ) ? '' : ai_site_connector_site_guard_management_request( $route, $method, $params, $user_id );
 		if ( '' === $managed ) {
 			return $result;
 		}
@@ -879,6 +893,12 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 					'reason' => 'app_password_auth',
 					'fields' => $managed,
 				)
+			);
+		} elseif ( 'delete_user' === $managed ) {
+			$error = new WP_Error(
+				'rest_forbidden_app_password_auth',
+				__( 'Application Passwords cannot delete another user. Delete users from wp-admin or WP-CLI.', 'ai-site-connector' ),
+				array( 'status' => 403, 'reason' => 'app_password_auth' )
 			);
 		} else {
 			$error = new WP_Error(

@@ -123,6 +123,64 @@ class SecurityR15SecTest extends TestCase {
 		$this->assertTrue( $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wp/v2/users/me', 'POST', array( 'email' => 'someone@example.test' ) ) );
 	}
 
+	/**
+	 * R49SEC-01: DELETE /wp/v2/users/<id> of another user is refused (any
+	 * case, slashes, URL-encoded, trailing line break); the caller's own
+	 * account, reads and other methods are not.
+	 */
+	public function test_foreign_user_delete_is_detected(): void {
+		$p = \AI_Site_Connector_Permissions::class;
+		foreach ( array( '/wp/v2/users/1', 'wp/v2/users/1', '/wp/v2/users/1/', '/WP/V2/Users/1', "/wp/v2/users/1\n", '/wp/v2/users/%31', '/wp/v2/users/abc' ) as $route ) {
+			$this->assertTrue( $p::is_foreign_user_delete_request( $route, 'DELETE', self::USER ), $route );
+		}
+		$this->assertTrue( $p::is_foreign_user_delete_request( '/wp/v2/users/1', 'delete', self::USER ) );
+		$this->assertTrue( $p::is_foreign_user_delete_request( '/wp/v2/users/7', 'DELETE', 0 ), 'no caller means no own account' );
+		foreach ( array( '/wp/v2/users/me', '/WP/V2/Users/ME', '/wp/v2/users/7', '/wp/v2/users/007', "/wp/v2/users/7\n", '/wp/v2/users/me/' ) as $route ) {
+			$this->assertFalse( $p::is_foreign_user_delete_request( $route, 'DELETE', self::USER ), $route );
+		}
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users/1', 'POST', self::USER ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users/1', 'GET', self::USER ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users', 'DELETE', self::USER ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/users/1/application-passwords', 'DELETE', self::USER ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wp/v2/posts/1', 'DELETE', self::USER ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/ai-site-connector/v1/wp/v2/users/1', 'DELETE', self::USER ) );
+	}
+
+	public function test_ai_or_restricted_credential_cannot_delete_another_user(): void {
+		$params = array( 'force' => true, 'reassign' => self::USER );
+		$res    = $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wp/v2/users/1', 'DELETE', $params );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $res->get_error_code() );
+		$this->assertSame( 403, $res->get_error_data()['status'] );
+		$this->assertSame( 'application_password_management_refused', \AI_Site_Connector_Audit_Log::$recorded[0][0] );
+		$this->assertSame( 'delete_user', \AI_Site_Connector_Audit_Log::$recorded[0][1]['meta']['action'] );
+		$this->assertSame( 'DELETE', \AI_Site_Connector_Audit_Log::$recorded[0][1]['meta']['method'] );
+		$this->extras( array( 'expires_at' => time() + 3600 ) );
+		$this->assertInstanceOf( \WP_Error::class, $this->check( 'some-other-app', "/WP/V2/USERS/2\n", 'DELETE', $params ) );
+		// Own account, and an unrestricted ordinary password, are left alone.
+		$this->assertTrue( $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wp/v2/users/me', 'DELETE', $params ) );
+		$this->assertTrue( $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wp/v2/users/' . self::USER, 'DELETE', $params ) );
+		$this->extras( array( 'usage_counters' => array() ) );
+		$this->assertTrue( $this->check( 'some-other-app', '/wp/v2/users/1', 'DELETE', $params ) );
+		$this->assertCount( 2, \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_rest_gate_refuses_a_user_delete(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-rest-controller.php';
+		$user     = new \WP_User();
+		$user->ID = self::USER;
+		WP_Mock::userFunction( 'wp_get_current_user', array( 'return' => $user ) );
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'get_current_blog_id', array( 'return' => 1 ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => 0 ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => self::UUID, 'app_id' => \AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+		$request = new \WP_REST_Request( 'DELETE', '/wp/v2/users/1' );
+		$request->set_query_params( array( 'force' => 'true', 'reassign' => (string) self::USER ) );
+		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $res->get_error_code() );
+	}
+
 	public function test_rest_gate_reads_the_request_params(): void {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-rest-controller.php';
 		$user     = new \WP_User();

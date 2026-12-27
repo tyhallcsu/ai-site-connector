@@ -6,6 +6,122 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-27
+
+Minor: the round 50 release after v0.62.0 (#608, #609, #610, #611,
+#612, #613), plus fixes for issues #603, #604 and #605 (#606, #607).
+Redirect tools refuse sources that reach the REST API or MCP endpoint
+through `?rest_route=` or `/index.php`. An audit retention filter that
+returns 0 or less keeps the documented 90-day window instead of
+pruning the log to one day. Restoring a trashed scheduled post whose
+date has passed is refused instead of publishing it, and a failed
+restore keeps its recovery state. Duplicate media scans report a failed
+attachment query instead of a clean result. The Connection Test prompt
+no longer asks admins to paste the Application Password into the chat.
+No routes, tools, commands, settings, filters or permissions are added
+or removed. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed. One error code is added (`asc_scan_query_failed`,
+  see Added).
+- `wp_create_redirect` (and WP-CLI) refuses a redirect source
+  whose query string has a `rest_route` key (any case, encoded, empty
+  or not the first parameter), `<base>/index.php` (treated like the
+  site root) and `/index.php/wp-json/...`, with
+  `asc_redirect_protected_source`. Existing redirects are not changed
+  (#613).
+- An `ai_site_connector_log_retention_days` filter that returns 0, a
+  negative number, `null`, `false` or a non-scalar value now means the
+  default 90 days, as its docblock says, instead of a 1-day window
+  that pruned every audit row older than 24 hours. Sites relying on the
+  old behaviour should return 1 (#609).
+- `wp_trash_content` with `action: restore` (and the WP-CLI command)
+  now refuses, dry run included, to restore a post that was scheduled
+  when trashed and whose date has passed, with `400 asc_schedule_date`.
+  Change its date first. A still-future
+  scheduled post restores as before (#607, closes #604).
+- `wp_media_duplicates` and export bundles return
+  `500 asc_scan_query_failed` ("start a new scan") when the attachment
+  query fails, instead of reporting a complete, clean scan (#606,
+  closes #603).
+- The Connection Test copy-paste prompt no longer contains an
+  `Authorization: Basic ...` line or a password placeholder. It shows a
+  `Username:` line and tells the agent to use its configured client
+  (#611).
+
+### Security
+
+- R50SEC-01: a redirect source of `/index.php?rest_route=/...`,
+  `/<page>?rest_route=/...`, `/index.php` or `/index.php/wp-json/...`
+  could take over the REST API or MCP endpoint on plain or PATH_INFO
+  permalink sites. `normalize_source()` now refuses these, comparing
+  query keys case-insensitively after decoding, for relative and
+  same-host absolute sources and every base path (#613).
+
+### Added
+
+- Error code `asc_scan_query_failed` (canonical
+  `ai_site_connector_scan_query_failed`), registered in the error
+  catalogue and `docs/ERROR_CODES.md` (#606).
+
+### Fixed
+
+- R50QA-01: an `ai_site_connector_log_retention_days` filter return of
+  0 or less clamped to a 1-day window. The new
+  `AI_Site_Connector_Audit_Log::clamp_retention()` maps it to the
+  90-day default, and the audit Retention form probe uses the same
+  helper (#609).
+- Restoring a trashed scheduled post after its date passed could
+  publish it although the dry run previewed a future state; the
+  schedule is now checked before preview and apply (#607, closes
+  #604).
+- A failed core untrash update discarded the trash recovery metadata,
+  so a retry restored the wrong status. Missing keys are restored while
+  the post stays trashed, newer keys are kept, and the temporary status
+  filter is always removed (#607, closes #605).
+- A failed attachment query in a duplicate media scan looked like an
+  empty library, so scans and export bundles could report complete,
+  clean results; it now returns a sanitized error (#606, closes #603).
+- R50UX-01: the Connection Test agent prompt told admins to paste the
+  Application Password into the AI chat. It now points them to the AI
+  tool's private configuration, like Get Started (#611).
+- R50UX-02: the Docs tab quick starts ended with the public `health`
+  tool, which needs no credential and never updates Connection Test.
+  They now end with `wp_whoami` or `GET /me/capabilities` (#608).
+- R50API-02: the `/health` and MCP `wp_health` descriptions (GET
+  /tools, tools/list, OpenAPI, the Connection tool table and
+  FEATURES.md) promised WordPress/PHP versions, theme, plugin count and
+  multisite flag to every authenticated caller; they now say these
+  need `edit_posts` (#610).
+
+### Changed
+
+- R50API-01: MCP `completion/complete` matches an all-digit post id
+  prefix with indexed `ID BETWEEN` ranges instead of a full-table
+  `CAST(ID AS CHAR) LIKE` scan. Results, filters, order and limit are
+  unchanged (#612).
+
+### Internal
+
+- New tests: `tests/phpunit/test-class-redirects.php` rest_route and
+  index.php cases (#613); new `tests/phpunit/test-audit-log-retention.php`
+  and retention probe cases in `tests/phpunit/test-admin-r49ux.php`
+  (#609); new `tests/phpunit/test-content-trash-restore.php` and
+  restore cases in `tests/integration/test-content-trash.php` (#607);
+  duplicate scan failure cases in
+  `tests/phpunit/test-class-media-audit.php` (#606);
+  `tests/phpunit/test-class-admin-connection-prompt.php` and
+  `tests/integration/test-admin-ux.php` (#611);
+  `test_docs_quick_starts_verify_with_a_signed_in_call` (#608); new
+  `tests/phpunit/test-rest-health-description-r50api02.php` (#610);
+  prefix range cases in `tests/phpunit/test-mcp-completions-r5api29.php`
+  (#612).
+- Admin snapshots `docs.html` (#608), `connection.html` and
+  `connection-disabled.html` (#610, #611) are updated; the .pot is
+  regenerated (#608, #611) and `docs/FEATURES.md` regenerated (#610).
+
 ## [0.62.0] - 2026-12-27
 
 Minor: the round 49 release after v0.61.0 (#597, #598, #599), plus

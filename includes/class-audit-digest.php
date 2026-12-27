@@ -320,7 +320,8 @@ class AI_Site_Connector_Audit_Digest {
 			/* translators: 1: site name, 2: date. */
 			__( 'AI Site Connector audit digest — %1$s (%2$s)', 'ai-site-connector' ),
 			wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ),
-			gmdate( 'Y-m-d', time() )
+			// Site timezone, like the times in the body (R48QA-01, R48UX-01).
+			wp_date( 'Y-m-d' )
 		);
 		if ( $is_test ) {
 			$subject = sprintf(
@@ -416,12 +417,18 @@ class AI_Site_Connector_Audit_Digest {
 		$html .= '</p>';
 		$notice = '';
 		if ( $omitted > 0 ) {
+			// Plural keyed on the omitted count; counts localised (R48UX-02).
 			$notice = sprintf(
 				/* translators: 1: events listed, 2: events in the window, 3: older events not listed. */
-				__( 'Showing the most recent %1$d of %2$d events; %3$d older events are not listed. See the full audit log.', 'ai-site-connector' ),
-				count( $events ),
-				$total,
-				$omitted
+				_n(
+					'Showing the most recent %1$s of %2$s events; %3$s older event is not listed. See the full audit log.',
+					'Showing the most recent %1$s of %2$s events; %3$s older events are not listed. See the full audit log.',
+					$omitted,
+					'ai-site-connector'
+				),
+				number_format_i18n( count( $events ) ),
+				number_format_i18n( $total ),
+				number_format_i18n( $omitted )
 			);
 			$html .= '<p style="background: #fcf0f1; padding: 8px 12px; border-radius: 4px; margin: 0 0 16px; font-size: 13px;">' . esc_html( $notice ) . '</p>';
 		}

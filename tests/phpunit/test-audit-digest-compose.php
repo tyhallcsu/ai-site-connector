@@ -2,6 +2,8 @@
 /**
  * R47UX-01/02/03: the digest email body falls back to the summary,
  * translates every visible string and shows times in the site timezone.
+ * R48QA-01/R48UX-01: the subject date uses the site timezone too.
+ * R48UX-02: the 'older events' notice pluralises on the omitted count.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -36,6 +38,7 @@ class AuditDigestComposeTest extends TestCase {
 					$opts = array(
 						'date_format' => 'Y-m-d',
 						'time_format' => 'H:i',
+						'admin_email' => 'ops@example.test',
 					);
 					return $opts[ $name ] ?? $default;
 				},
@@ -44,7 +47,12 @@ class AuditDigestComposeTest extends TestCase {
 		WP_Mock::userFunction(
 			'wp_date',
 			array(
-				'return' => static function ( $format, $ts ) {
+				'return' => static function ( $format, $ts = null ) {
+					// No timestamp means "now": return a fixed local date that
+					// gmdate() can never produce, so a UTC subject date fails.
+					if ( null === $ts ) {
+						return 'LOCAL-' . $format;
+					}
 					return ( new \DateTimeImmutable( '@' . (int) $ts ) )->setTimezone( new \DateTimeZone( 'America/Denver' ) )->format( $format );
 				},
 			)
@@ -52,15 +60,17 @@ class AuditDigestComposeTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		\AI_Site_Connector_Audit_Log::$since_rows = array();
+		\AI_Site_Connector_Audit_Log::$recorded   = array();
 		WP_Mock::tearDown();
 	}
 
-	private function compose( array $events, $is_test = false ) {
+	private function compose( array $events, $is_test = false, $total = null ) {
 		$m = new \ReflectionMethod( \AI_Site_Connector_Audit_Digest::class, 'compose_email' );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$m->setAccessible( true );
 		}
-		return $m->invoke( null, $events, 7 * DAY_IN_SECONDS, $is_test, count( $events ) );
+		return $m->invoke( null, $events, 7 * DAY_IN_SECONDS, $is_test, null === $total ? count( $events ) : $total );
 	}
 
 	private function row( array $fields ) {
@@ -125,5 +135,45 @@ class AuditDigestComposeTest extends TestCase {
 		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-audit-digest.php' );
 		$this->assertStringContainsString( "__( '[TEST] %s', 'ai-site-connector' )", $src );
 		$this->assertStringNotContainsString( "'[TEST] ' .", $src );
+	}
+
+	public function test_subject_date_uses_the_site_timezone(): void {
+		\AI_Site_Connector_Audit_Log::$since_rows = array( $this->row( array( 'summary' => 'x' ) ) );
+		$subjects = array();
+		WP_Mock::userFunction(
+			'wp_mail',
+			array(
+				'return' => static function ( $to, $subject ) use ( &$subjects ) {
+					$subjects[] = $subject;
+					return true;
+				},
+			)
+		);
+
+		$m = new \ReflectionMethod( \AI_Site_Connector_Audit_Digest::class, 'send_digest' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		$result = $m->invoke( null, DAY_IN_SECONDS, false );
+
+		$this->assertTrue( $result['sent'], (string) json_encode( $result ) );
+		$this->assertSame( array( 'T:AI Site Connector audit digest — Demo Site (LOCAL-Y-m-d)' ), $subjects, 'subject date must come from wp_date() in the site timezone, not gmdate()' );
+		$this->assertStringNotContainsString( gmdate( 'Y-m-d' ), $subjects[0] );
+	}
+
+	public function test_omitted_notice_is_singular_for_one_and_plural_otherwise(): void {
+		$events = array( $this->row( array( 'summary' => 'x' ) ), $this->row( array( 'summary' => 'y' ) ) );
+
+		list( $html, $plain ) = $this->compose( $events, false, 3 );
+		$this->assertStringContainsString( 'Showing the most recent 2 of 3 events; 1 older event is not listed. See the full audit log.', $html );
+		$this->assertStringNotContainsString( '1 older events', $html );
+		$this->assertStringContainsString( '1 older event is not listed.', $plain );
+
+		list( $html ) = $this->compose( $events, false, 1502 );
+		$this->assertStringContainsString( 'Showing the most recent 2 of 1502 events; 1500 older events are not listed.', $html );
+
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-audit-digest.php' );
+		$this->assertStringContainsString( 'number_format_i18n( $omitted )', $src, 'counts must be localised' );
+		$this->assertStringContainsString( '$omitted,' . "\n\t\t\t\t\t'ai-site-connector'", $src, '_n() must be keyed on the omitted count' );
 	}
 }

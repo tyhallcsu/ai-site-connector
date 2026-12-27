@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.58.0
+Stable tag: 0.59.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.59.0 =
+* Fixed: broken-link scans read an href that follows a quoted attribute holding a greater-than sign, and skip anchors inside HTML comments. WP-CLI create-user gives each login its own default email (ai-agent+LOGIN@host) instead of failing on a second login.
+* Fixed: desktop MCP setup names Node.js 22 LTS, Get Started asks for a signed-in check, and the Updates card says why an admin cannot update plugins. Full list in CHANGELOG.md.
+
 = 0.58.0 =
 * Security: AI clients and restricted Application Passwords can no longer open user registration, change image sizes or set an option outside the settings allowlist through XML-RPC wp.setOptions, with the connector or the must-use site guard (v8).
 * Fixed: the Audit Log Action filter is a list of recorded action names instead of a text box that needed the exact name, and a Since date later than Until is flagged on both date fields. Full list in CHANGELOG.md.
@@ -135,13 +139,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: batch content update items (REST and WP-CLI) refuse an expected_modified_gmt that is not a string, which was dropped so the item ran unguarded, and a post_id that is not a whole number such as '12.9' or '1e3'.
 * Fixed: the audit log Tool filter lists every recorded tool, not the first 50, and keeps an applied filter selected. Full list in CHANGELOG.md.
 
-= 0.54.0 =
-* Security: on sites where the connector is not running, the must-use site guard holds OAuth Bearer AI clients to the AI credential rules: no unfiltered_html, no plugin management, no Application Password, login password, email or role changes.
-* Fixed: expected_modified_gmt accepts the formats wp_get_post and wp_resolve_url return, so guarded edits no longer get a false 409. The revision saved for an AI edit keeps the admin markup it left unchanged. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.59.0 =
+WP-CLI create-user now defaults each login other than ai-agent to ai-agent+LOGIN@host; pass --email to choose. Link scans read hrefs past a quoted greater-than sign and skip HTML comments. Desktop MCP setup needs Node.js 22 LTS or later. No routes, tools or settings change. See CHANGELOG.md.
 = 0.58.0 =
 AI clients and restricted Application Passwords can no longer open user registration, change image sizes or set unlisted options through XML-RPC wp.setOptions. The Audit Log Action filter is now a list. No routes, tools or settings change. See CHANGELOG.md.
 = 0.57.0 =
@@ -150,5 +152,3 @@ AI tools refuse negative or zero category and tag ids instead of using a differe
 AI clients and restricted Application Passwords can no longer set the site address, admin email or unlisted settings through /wp/v2/settings. Media metadata items and WP-CLI ids must be whole numbers. See CHANGELOG.md.
 = 0.55.0 =
 Batch content update items now refuse an expected_modified_gmt that is not a string (it was dropped, so the item ran unguarded) and a post_id that is not a whole number, such as '12.9' or '1e3'. The audit log Tool filter lists every tool. See CHANGELOG.md.
-= 0.54.0 =
-Site guard: OAuth Bearer AI clients now follow the AI credential rules where the connector is not running. expected_modified_gmt accepts the wp_get_post and wp_resolve_url formats; an unparseable value returns 400. AI-edit revisions keep unchanged admin markup. See CHANGELOG.md.

@@ -172,8 +172,11 @@ upstream release can no longer break every open PR. `config.platform.php` is
   dispatch): PHPStan and PHPCS after `composer update` (latest allowed
   versions, lock ignored), Plugin Check at its latest version on the
   latest WordPress, and the bridge contract test against the newest SDK the
-  shipped range allows (`bash tests/bridge/run.sh --latest`). On failure it opens, or comments on, the issue titled
+  shipped range allows (`bash tests/bridge/run.sh --latest`), and
+  `python3 bin/check-node-runtime.py --network`, which checks the documented
+  Node.js runtime against the latest `mcp-remote` and MCP SDK on the npm
+  registry (#560). On failure it opens, or comments on, the issue titled
   "CI drift: latest dev dependencies or WordPress fail checks"; the next
   passing run closes it. Fix drift on a branch by bumping the lock, the
-  Plugin Check pin, `tests/ci/plugin-check-baseline.json` or the bridge
-  lock in `tests/bridge/`.
+  Plugin Check pin, `tests/ci/plugin-check-baseline.json`, the bridge
+  lock in `tests/bridge/` or the documented Node.js version.

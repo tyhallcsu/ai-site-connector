@@ -6,9 +6,11 @@ name: Dependency drift
 # dependencies (composer update, lock ignored), the latest Plugin Check and
 # the latest WordPress once a week, and opens or updates one tracking issue
 # when they fail. It also runs the stdio MCP bridge contract test against
-# the newest SDK (R15QA-03). Fix the drift on a branch (bump composer.lock,
-# the Plugin Check pin, the baseline or tests/bridge/package-lock.json),
-# then this run closes the issue.
+# the newest SDK (R15QA-03) and checks the documented Node.js runtime against
+# the live npm registry (R47QA-02, #560). Fix the drift on a branch (bump
+# composer.lock, the Plugin Check pin, the baseline,
+# tests/bridge/package-lock.json or the documented Node.js version), then
+# this run closes the issue.
 
 on:
   schedule:
@@ -134,9 +136,29 @@ jobs:
       - name: Bridge contract test against the latest allowed SDK
         run: bash tests/bridge/run.sh --latest
 
+  # R47QA-02 (#560): the connection snippets run unpinned `npx -y mcp-remote`,
+  # so a new mcp-remote whose undici raises engines.node above the documented
+  # "Node.js 22 LTS or later" breaks users without any code change here. PR CI
+  # only checks recorded fixtures (tests/ci/test_check_node_runtime.py); this
+  # job asks the npm registry.
+  node-runtime-latest:
+    name: Node.js runtime vs latest mcp-remote and MCP SDK (npm registry)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Documented Node.js runtime against the npm registry
+        run: python3 bin/check-node-runtime.py --network
+
   report:
     name: Open, update or close the drift issue
-    needs: [phpstan-latest, plugin-check-latest, bridge-latest]
+    needs: [phpstan-latest, plugin-check-latest, bridge-latest, node-runtime-latest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -151,6 +173,7 @@ jobs:
           PHPSTAN_RESULT: ${{ needs.phpstan-latest.result }}
           PLUGIN_CHECK_RESULT: ${{ needs.plugin-check-latest.result }}
           BRIDGE_RESULT: ${{ needs.bridge-latest.result }}
+          NODE_RUNTIME_RESULT: ${{ needs.node-runtime-latest.result }}
         run: |
           set -euo pipefail
           existing="$(gh issue list --state open --limit 100 --json number,title \
@@ -160,9 +183,10 @@ jobs:
           - PHPStan + PHPCS with latest dev dependencies: $PHPSTAN_RESULT
           - Plugin Check (latest) on latest WordPress: $PLUGIN_CHECK_RESULT
           - Stdio MCP bridge contract test with the latest SDK: $BRIDGE_RESULT
+          - Documented Node.js runtime vs latest mcp-remote and MCP SDK: $NODE_RUNTIME_RESULT
 
-          PR and main CI use the committed composer.lock and the pinned Plugin Check, so they keep passing. Fix on a branch: update composer.lock (composer update <package>), the Plugin Check pin in ci.yml, tests/ci/plugin-check-baseline.json or the bridge lock in tests/bridge/, then re-run this workflow. See CONTRIBUTING.md (Dependency drift)."
-          if [ "$PHPSTAN_RESULT" = "success" ] && [ "$PLUGIN_CHECK_RESULT" = "success" ] && [ "$BRIDGE_RESULT" = "success" ]; then
+          PR and main CI use the committed composer.lock and the pinned Plugin Check, so they keep passing. Fix on a branch: update composer.lock (composer update <package>), the Plugin Check pin in ci.yml, tests/ci/plugin-check-baseline.json, the bridge lock in tests/bridge/ or the documented Node.js version (python3 bin/check-node-runtime.py --network names the files), then re-run this workflow. See CONTRIBUTING.md (Dependency drift)."
+          if [ "$PHPSTAN_RESULT" = "success" ] && [ "$PLUGIN_CHECK_RESULT" = "success" ] && [ "$BRIDGE_RESULT" = "success" ] && [ "$NODE_RUNTIME_RESULT" = "success" ]; then
             if [ -n "$existing" ]; then
               gh issue close "$existing" --comment "Drift check passes again: $RUN_URL"
             fi

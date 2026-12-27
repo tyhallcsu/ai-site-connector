@@ -115,6 +115,29 @@ class DriftWorkflowTest(unittest.TestCase):
         runs = step_runs(self.jobs["bridge-latest"])
         self.assertRegex(runs, r"(?m)^bash tests/bridge/run\.sh --latest$")
 
+    def test_node_runtime_check_runs_against_the_npm_registry(self):
+        # R47QA-02: the #560 drift check must query live npm metadata, not
+        # only the recorded fixtures the PR tests use.
+        job = self.jobs["node-runtime-latest"]
+        uses = [str(step.get("uses", "")) for step in job["steps"]]
+        self.assertTrue(any(use.startswith("actions/setup-node@") for use in uses), uses)
+        self.assertTrue(any(use.startswith("actions/checkout@") for use in uses), uses)
+        self.assertRegex(step_runs(job), r"(?m)^python3 bin/check-node-runtime\.py --network$")
+
+    def test_report_covers_every_drift_job(self):
+        # R47QA-02: a job in needs but missing from the issue body or the
+        # all-green condition would close the issue while it still fails.
+        report = self.jobs["report"]
+        env = report["steps"][0]["env"]
+        runs = step_runs(report)
+        condition = next(line for line in runs.splitlines() if line.strip().startswith("if [ \"$"))
+        for job in report["needs"]:
+            with self.subTest(job=job):
+                names = [name for name, value in env.items() if value == "${{ needs.%s.result }}" % job]
+                self.assertEqual(1, len(names), "report env must map needs.%s.result once" % job)
+                self.assertIn('[ "$%s" = "success" ]' % names[0], condition)
+                self.assertRegex(runs, r"(?m)^\s*- .+: \$%s$" % names[0])
+
     def test_failures_open_or_update_an_issue(self):
         self.assertEqual({"contents": "read"}, self.workflow["permissions"])
         report = self.jobs["report"]

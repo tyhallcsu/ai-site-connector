@@ -1,6 +1,15 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Codex bounded audit — fixes merged, CI follow-up (2026-12-27 UTC)
+
+- **Merged:** #592 / issue #591 (`9c400cf`) validates upstream JSON-RPC envelopes; #593 / #589 (`71d2a59`) aggregates offloaded export counts; #594 / #590 (`8535ab4`) marks depth-truncated outlines while preserving siblings. Each final PR head passed all 37 checks before guarded squash merge. Independent CLI correction reviews found no blockers.
+- **Combined main tests:** at `8535ab4`, PHPUnit **2,160 tests / 15,873 assertions** and bridge stdio **22/22** pass. Export and block branch full suites, PHPStan configurations, scoped style/compatibility and focused regressions also passed. Declared Node dependency was installed before the final bridge pass; no dependency change.
+- **Post-merge CI:** #592 exact merge run 52068190437 passed **37/37**. #593 original pending run was replaced by GitHub concurrency; same-commit run 52068893116 attempt 2 is being verified. #594 run 52069106357 attempt 1 had one WP5.6/PHP7.4 resolver DB-fingerprint failure; remaining integration assertions (501) and coverage passed. One unchanged failed-job retry is pending. Reconcile actual live results; do not call pending checks passed.
+- **Verified harness follow-up #595:** CLI diagnostics reconstructed the exact postmeta checksum change from `_pingme` and `_encloseme` publication markers. WordPress `do_pings` deletes these; an HTTP cron request overlapped the test. This strongly supports automatic-cron interference, without row-level SQL tracing. Define `DISABLE_WP_CRON` in disposable site config before install/HTTP startup. Explicit cron scheduling/callback tests and full immutability assertions remain intact. No production change.
+- **Verification:** Bash syntax, generated PHP configuration lint/evaluation and Python CI helpers (136 tests, 3 environment skips) passed. Independent CLI review and hosted CI required for the follow-up. Final outcomes are saved in session `outputs/audit-current-main-handoff.md` and `outputs/audit49-ci-evidence.json`.
+- **Scope:** preserve other contributors' release work and all branches/worktrees; no release/tag/deploy, force push, protection bypass or settings change. Maximum two CLI workers. Continue normal guarded merge of #595 fix after checks, then verify exact post-merge CI for every audit fix. No speculative corrections.
+
 ## Codex bounded audit — in progress (2026-12-27T06:10:46.545778+00:00)
 
 - **Base:** main `56cf8b3a1571ef0397dc7e9491df45fd6d95d634`; clean standalone checkout reconciled; prior PRs #583–#586 and post-merge CI verified. No existing open fix PRs; #588 is a separate release-preparation workstream and is preserved.

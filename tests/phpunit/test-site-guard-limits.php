@@ -336,6 +336,7 @@ class SiteGuardLimitsTest extends TestCase {
 		$human   = array( 'app_id' => 'TEST_FAKE_APP' );
 		$ai      = array( 'app_id' => 'ai-site-connector' );
 		$mint    = array( 'POST', '/wp/v2/users/me/application-passwords', array( 'name' => 'x' ) );
+		$reassign = array( 'force' => true, 'reassign' => self::USER );
 		return array(
 			'expiring mints a password'          => array_merge( array( $expiry, false, $human, array() ), $mint, array( $denied ) ),
 			'ip-limited sets the login password' => array( $ip, false, $human, array(), 'POST', '/wp/v2/users/me', array( 'password' => 'TEST_FAKE_KEY' ), $denied ),
@@ -350,6 +351,16 @@ class SiteGuardLimitsTest extends TestCase {
 			'expiring writes a post'             => array( $expiry, false, $human, array(), 'POST', '/wp/v2/posts', array( 'password' => 'x' ), null ),
 			'unrestricted human mints'           => array_merge( array( null, false, $human, array() ), $mint, array( null ) ),
 			'unrestricted extras, human, email'  => array( array( 'created_by' => 1 ), false, $human, array(), 'POST', '/wp/v2/users/me', array( 'email' => 'x@example.com' ), null ),
+			// R49SEC-01: deleting another user (force + reassign to the AI account).
+			'AI deletes another user'            => array( null, false, $ai, array(), 'DELETE', '/wp/v2/users/1', $reassign, $denied ),
+			'AI deletes, mixed case, line break' => array( null, false, $ai, array(), 'delete', "/WP/V2/Users/1\n", $reassign, $denied ),
+			'AI deletes, encoded id'             => array( null, false, $ai, array(), 'DELETE', '/wp/v2/users/%31', $reassign, $denied ),
+			'operator role deletes a user'       => array( null, false, $human, array( 'ai_site_operator' ), 'DELETE', 'wp/v2/users/1/', array(), $denied ),
+			'expiring deletes another user'      => array( $expiry, false, $human, array(), 'DELETE', '/wp/v2/users/1', $reassign, $denied ),
+			'AI deletes its own account'         => array( null, false, $ai, array(), 'DELETE', '/wp/v2/users/' . self::USER, $reassign, null ),
+			'AI deletes another via id param'    => array( null, false, $ai, array(), 'DELETE', '/wp/v2/users/' . self::USER, array( 'id' => 1 ) + $reassign, $denied ),
+			'AI deletes /users/me'               => array( null, false, $ai, array(), 'DELETE', '/wp/v2/users/me', $reassign, null ),
+			'unrestricted human deletes a user'  => array( null, false, $human, array(), 'DELETE', '/wp/v2/users/1', $reassign, null ),
 		);
 	}
 
@@ -380,7 +391,10 @@ class SiteGuardLimitsTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
 		$fields   = \AI_Site_Connector_Permissions::account_credential_fields( $route, $method, $params );
 		$expected = \AI_Site_Connector_Permissions::is_app_password_management_request( $route, $method ) ? 'application_passwords' : ( array() === $fields ? '' : $fields );
-		$this->assertSame( $expected, \ai_site_connector_site_guard_management_request( $route, $method, $params ) );
+		if ( \AI_Site_Connector_Permissions::is_foreign_user_delete_request( $route, $method, self::USER, $params ) ) {
+			$expected = 'delete_user';
+		}
+		$this->assertSame( $expected, \ai_site_connector_site_guard_management_request( $route, $method, $params, self::USER ) );
 	}
 
 	public function provide_route_cases(): array {
@@ -396,6 +410,14 @@ class SiteGuardLimitsTest extends TestCase {
 			'name only'          => array( 'POST', '/wp/v2/users/me', array( 'name' => 'x' ) ),
 			'read with password' => array( 'GET', '/wp/v2/users/me', array( 'password' => 'x' ) ),
 			'other route'        => array( 'POST', '/wp/v2/users/me/sessions', array( 'password' => 'x' ) ),
+			'delete other user'  => array( 'DELETE', '/wp/v2/users/1', array( 'force' => true, 'reassign' => 7 ) ),
+			'delete, line break' => array( 'DELETE', "/WP/V2/users/1\n", array() ),
+			'delete, encoded'    => array( 'DELETE', '/wp/v2/users/%31', array() ),
+			'delete own account' => array( 'DELETE', '/wp/v2/users/7', array() ),
+			'delete me'          => array( 'DELETE', '/wp/v2/users/me', array() ),
+			'delete own, id=1'   => array( 'DELETE', '/wp/v2/users/7', array( 'id' => 1 ) ),
+			'delete own, id=7'   => array( 'DELETE', '/wp/v2/users/7', array( 'id' => '7' ) ),
+			'delete collection'  => array( 'DELETE', '/wp/v2/users', array() ),
 		);
 	}
 

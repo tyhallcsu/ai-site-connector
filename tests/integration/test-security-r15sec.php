@@ -86,3 +86,114 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'user deletion: AI and restricted credentials cannot delete another user through /wp/v2/users, directly or in a batch (R49SEC-01)',
+	function () {
+		$admin  = asc_it_user( 'administrator' );
+		$human  = asc_it_user( 'administrator' );
+		$victim = asc_it_user( 'editor' );
+		$code   = static function ( $res ) {
+			$data = $res->get_data();
+			return is_array( $data ) && isset( $data['code'] ) ? $data['code'] : '';
+		};
+		$exists = static function ( $user_id ) {
+			clean_user_cache( $user_id );
+			return false !== get_userdata( $user_id );
+		};
+		try {
+			$minted = WP_Application_Passwords::create_new_application_password( $admin, array( 'name' => 'asc-it-r49-minted', 'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID ) );
+			$timed  = WP_Application_Passwords::create_new_application_password( $admin, array( 'name' => 'asc-it-r49-timed', 'app_id' => 'asc-it-other-app' ) );
+			$plain  = WP_Application_Passwords::create_new_application_password( $admin, array( 'name' => 'asc-it-r49-plain', 'app_id' => 'asc-it-other-app' ) );
+			$minted = $minted[1]['uuid'];
+			$timed  = $timed[1]['uuid'];
+			$plain  = $plain[1]['uuid'];
+			AI_Site_Connector_App_Password_Meta::set_expires_at( $admin, $timed, time() + HOUR_IN_SECONDS );
+			$ai       = AI_Site_Connector_Permissions::PLUGIN_APP_ID;
+			$reassign = array(
+				'force'    => true,
+				'reassign' => $admin,
+			);
+
+			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'DELETE', '/wp/v2/users/' . $human, $reassign );
+			asc_assert_same( 403, $res->get_status(), 'AI credential deletes a human admin: status' );
+			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'AI credential deletes a human admin: code' );
+			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'DELETE', '/WP/V2/Users/' . $human, $reassign );
+			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'mixed-case route code' );
+			// Core deletes $request['id']: a body id outranks the own ID in the route.
+			$res = asc_it_core_rest_as_password( $admin, $minted, $ai, 'DELETE', '/wp/v2/users/' . $admin, array( 'id' => $human ) + $reassign );
+			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'own route with another id param code' );
+			$res = asc_it_core_rest_as_password( $admin, $timed, 'asc-it-other-app', 'DELETE', '/wp/v2/users/' . $human, $reassign );
+			asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), 'time-boxed credential code' );
+
+			// The same delete as a /batch/v1 sub-request (core allows the users route in a batch).
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Resolver::capture_uuid(
+				get_userdata( $admin ),
+				array(
+					'uuid'   => $minted,
+					'app_id' => $ai,
+				)
+			);
+			try {
+				$batch = asc_it_as_user(
+					$admin,
+					static function () use ( $human, $admin ) {
+						$req = new WP_REST_Request( 'POST', '/batch/v1' );
+						$req->set_body_params(
+							array(
+								'requests' => array(
+									array(
+										'method' => 'DELETE',
+										'path'   => '/wp/v2/users/' . $human . '?force=true&reassign=' . $admin,
+									),
+								),
+							)
+						);
+						return asc_it_response( rest_do_request( $req ) );
+					}
+				);
+			} finally {
+				AI_Site_Connector_App_Password_Resolver::reset_cache();
+			}
+			$body = $batch->get_data();
+			asc_assert( isset( $body['responses'][0] ) && is_array( $body['responses'][0] ), 'batch envelope: ' . wp_json_encode( $body ) );
+			$sub = $body['responses'][0];
+			asc_assert_same( 403, isset( $sub['status'] ) ? (int) $sub['status'] : 0, 'batch sub-request status: ' . wp_json_encode( $sub ) );
+			asc_assert_same( 'rest_forbidden_app_password_auth', isset( $sub['body']['code'] ) ? $sub['body']['code'] : null, 'batch sub-request code: ' . wp_json_encode( $sub ) );
+
+			asc_assert( $exists( $human ), 'a refused request deleted the human admin' );
+
+			// The AI credential's own account is not this guard's business.
+			$own = asc_it_as_user(
+				$admin,
+				static function () use ( $admin, $minted, $ai ) {
+					AI_Site_Connector_App_Password_Resolver::reset_cache();
+					AI_Site_Connector_App_Password_Resolver::capture_uuid( get_userdata( $admin ), array( 'uuid' => $minted, 'app_id' => $ai ) );
+					try {
+						return AI_Site_Connector_Permissions::require_no_app_password_management( '/wp/v2/users/' . $admin, 'DELETE', array( 'force' => true ) );
+					} finally {
+						AI_Site_Connector_App_Password_Resolver::reset_cache();
+					}
+				}
+			);
+			asc_assert_same( true, $own, 'own account delete not refused' );
+
+			// An unrestricted ordinary password still deletes users (core
+			// answers 501 for REST user deletion on multisite).
+			if ( ! is_multisite() ) {
+				$res = asc_it_core_rest_as_password( $admin, $plain, 'asc-it-other-app', 'DELETE', '/wp/v2/users/' . $victim, $reassign );
+				asc_assert_same( 200, $res->get_status(), 'ordinary password delete status: ' . wp_json_encode( $res->get_data() ) );
+				asc_assert( ! $exists( $victim ), 'ordinary password did not delete the user' );
+			}
+		} finally {
+			AI_Site_Connector_App_Password_Meta::delete_extras( $admin, isset( $timed ) && is_string( $timed ) ? $timed : '' );
+			WP_Application_Passwords::delete_all_application_passwords( $admin );
+			if ( get_userdata( $victim ) ) {
+				asc_it_delete_user( $victim );
+			}
+			asc_it_delete_user( $human );
+			asc_it_delete_user( $admin );
+		}
+	}
+);

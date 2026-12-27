@@ -1249,7 +1249,12 @@ class AI_Site_Connector_MCP_Server {
 				'maximum'     => self::LIST_MAX_PER_PAGE,
 				'description' => AI_Site_Connector_Paging::PER_PAGE_LIMIT_ALIAS,
 			),
-			'page'     => array( 'type' => 'integer', 'minimum' => 1 ),
+			// R53API-01: (page - 1) * per_page must stay an integer.
+			'page'     => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'maximum' => AI_Site_Connector_Paging::max_page( self::LIST_MAX_PER_PAGE ),
+			),
 			'offset'   => array(
 				'type'        => 'integer',
 				'minimum'     => 0,

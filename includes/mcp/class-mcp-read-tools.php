@@ -226,7 +226,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 						'role'                => array( 'type' => 'string' ),
 						'has_published_posts' => array( 'type' => 'boolean' ),
 						'per_page'            => $per_page,
-						'page'                => $page,
+						// R53API-01: (page - 1) * per_page must stay an integer.
+						'page'                => array( 'maximum' => AI_Site_Connector_Paging::max_page( 100 ) ) + $page,
 						'limit'               => $limit,
 						'offset'              => $offset,
 					),

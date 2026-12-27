@@ -1,0 +1,34 @@
+
+> ai-site-connector-mcp@0.61.0 test
+> node --test tests/bridge.test.mjs
+
+✔ tools/list is the site catalog, including tools the bridge never declared (241.700542ms)
+✔ a connection pack mcp_endpoint is used as-is (plain permalinks, subdirectories) (132.73325ms)
+✔ tools/list returns a protocol error, not an empty catalog, for a response without a JSON-RPC version (156.182083ms)
+✔ tools/list returns a protocol error, not an empty catalog, for a response with the wrong JSON-RPC version (130.789417ms)
+✔ tools/list returns a protocol error, not an empty catalog, for a response without an id (131.046041ms)
+✔ tools/list returns a protocol error, not an empty catalog, for a response for a different request id (130.402459ms)
+✔ tools/list returns a protocol error, not an empty catalog, for a response with both result and error (130.765625ms)
+✔ tools/list returns a protocol error, not an empty catalog, for an error with a non-integer code (156.16525ms)
+✔ tools/list returns a protocol error, not an empty catalog, for an error with a non-string message (131.609833ms)
+✔ tools/list returns a protocol error, not an empty catalog, for an HTML maintenance page (129.002041ms)
+✔ tools/list returns a protocol error, not an empty catalog, for invalid JSON (131.104667ms)
+✔ tools/list returns a protocol error, not an empty catalog, for a result without tools (130.769709ms)
+✔ tools/list returns a protocol error, not an empty catalog, for tools that is not an array (103.962ms)
+✔ tools/list returns a protocol error, not an empty catalog, for HTTP 503 with a result without tools (131.760833ms)
+✔ tools/list returns a protocol error, not an empty catalog, for HTTP 429 with wrong-type tools (130.857792ms)
+✔ tools/list returns a protocol error, not an empty catalog, for HTTP 401 with a sensitive JSON error (131.475708ms)
+✔ a valid empty tools array is still a successful, empty catalog (131.412875ms)
+✔ normal discovery after the #559 checks still returns the full site catalog (131.387208ms)
+✔ a valid upstream error with id 1 remains an error without extra data (129.215917ms)
+✔ a valid upstream error with id null remains an error without extra data (131.123791ms)
+✔ an empty upstream error message does not echo its data (131.484708ms)
+✔ a tool call cannot receive the result for a different request id (130.7065ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3074.214875

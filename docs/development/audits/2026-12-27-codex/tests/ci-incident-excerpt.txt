@@ -1,0 +1,12 @@
+Sanitized excerpt of the original WP5.6/PHP7.4 failed job, attempt 1.
+Run: https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/attempts/1
+Job: https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161000816026
+Commit: 8535ab429edef7d0b02bcb922cb98195956fbecc
+Only the assertion, suite result and overlapping cron request context are included.
+Line numbers refer to the downloaded original job log. No row-level SQL trace was captured.
+
+828: 2026-12-27T06:35:40.1419840Z   FAIL mcp wp_resolve_url: permalinks, paths, slugs, ?p= drafts and ids resolve; other sites and unreadable drafts do not (FEAT-09): wp_resolve_url changed the database — expected '7:2026-12-27 06:35:40:10632853843#4:7613640961#3:5190440886#127:279148281236', got '7:2026-12-27 06:35:40:10632853843#2:2404293529#3:5190440886#127:279148281236'
+1022: 2026-12-27T06:35:54.9535959Z integration: 501 passed, 1 failed
+1086: 2026-12-27T06:35:54.9988417Z [4055] [Sun Dec 27 06:35:39 2026] 127.0.0.1:50768 Accepted
+1087: 2026-12-27T06:35:54.9989015Z [4055] [Sun Dec 27 06:35:40 2026] 127.0.0.1:50768 [200]: POST /wp-cron.php?doing_wp_cron=1798353338.1096670627593994140625
+1088: 2026-12-27T06:35:54.9990154Z [4055] [Sun Dec 27 06:35:40 2026] 127.0.0.1:50768 Closing

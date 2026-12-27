@@ -6,6 +6,104 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-26
+
+Minor: the round 46 release after v0.58.0 (#567, #568, #570, #571,
+#572, #573). The link scanner reads an `href` past a `>` inside a
+quoted attribute and ignores anchors inside HTML comments. WP-CLI
+`create-user` gives each login its own default email, so a second
+login no longer fails without `--email`. The desktop MCP setup names
+Node.js 22 LTS, the Get Started checklist asks for a signed-in check,
+the Updates card says why an administrator cannot update plugins, and
+the example stdio bridge reports a malformed tool catalog as an error.
+No routes, tools, commands, settings, filters or permissions are added
+or removed. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed.
+- WP-CLI `wp ai-connector create-user` without `--email`: the
+  `ai-agent` login (or no login) still defaults to `ai-agent@<host>`.
+  Any other login now defaults to the plus address
+  `ai-agent+<login>@<host>` (characters outside `a-z0-9._-` become
+  `-`), in the same `ai-agent` mailbox, instead of `ai-agent@<host>`
+  for every login. Scripts that relied on the old shared address
+  should pass `--email`. An address that is already in use is still
+  refused (error code `email_exists`), now with a hint to choose
+  another address with `--email=<address>` (#570).
+- Broken-link scans (REST, MCP and WP-CLI share the parser) can report
+  links they missed before, where a quoted attribute such as
+  `title="2 > 1"` came before the `href`, and no longer report anchors
+  inside HTML comments (#568).
+- Desktop MCP setup (Claude Desktop, Cursor / VS Code hints and the
+  Docs tab) now asks for Node.js 22 LTS or later instead of "Node
+  18+": the unpinned `npx -y mcp-remote` the generated configs run
+  crashes at load on Node 18. Machines still on Node 18 need a newer
+  Node for those configs. The direct Claude Code HTTP transport needs
+  no Node, and the in-tree stdio bridge still declares `>=18` (#571).
+
+### Fixed
+
+- Link scanner: `AI_Site_Connector_Link_Scanner::extract_links()`
+  matched anchors with `/<a\b[^>]*>/i`, which stopped at the first `>`
+  even inside a quoted attribute (hiding the `href`) and ran over HTML
+  comments. A forward-only tokenizer now skips comments (including
+  `<!-->`, `<!--->` and an unterminated comment), steps over every tag
+  as a unit, ends a tag at the first `>` outside a quoted value and
+  reads the first real `href` attribute (not `data-href`). Scanning
+  stays linear and needs no DOM or libxml (#568).
+- WP-CLI `create-user`: a second login without `--email` failed with
+  "A user with that email address already exists." and no hint. Each
+  login now gets its own default address, and the refusal names the
+  address and the `--email` option (#570).
+- R46UX-01: the Overview Updates card told an administrator who could
+  not update plugins that only administrators can. It now names the
+  cause: file changes disabled by `DISALLOW_FILE_MODS` or a
+  `file_mod_allowed` filter (update through deployment), a multisite
+  sub-site (ask a network administrator), or a role without
+  `update_plugins`. The withdrawn-release advice follows the same
+  causes (#573).
+- Get Started step 5 suggested calling `/tools` or `/health`, but
+  `/health` answers anonymous requests, so the step kept waiting. The
+  hint now says to put the connection pack in the AI tool's private
+  configuration, not the chat, then ask the assistant to call
+  `wp_whoami` or `GET /me/capabilities` and confirm the AI user's
+  login. The completion rule is unchanged (#572).
+- Connection hints and the Docs tab said "Node 18+" for the desktop
+  `mcp-remote` configs; they now say Node.js 22 LTS or later (#571).
+- Example stdio bridge (`examples/mcp-server`, not in the plugin ZIP):
+  a maintenance or proxy HTML page was reported as a successful, empty
+  tool catalog. A non-JSON reply or a `tools/list` result without a
+  `tools` array now returns JSON-RPC error `-32603` without echoing
+  the remote body or credentials. A valid empty `tools` array is still
+  a successful empty catalog (#567).
+
+### Changed
+
+- CI: `bin/check-node-runtime.py` checks the Node.js requirement of
+  `mcp-remote` and the bridge SDK against fixtures, and against the npm
+  registry with `--network` (#571).
+
+### Internal
+
+- New tests: `tests/phpunit/test-cli-create-user-default-email-561.php`
+  and a WP-CLI block in `tests/runtime-smoke.sh` (#570);
+  `tests/phpunit/test-node-runtime-560.php` and
+  `tests/ci/test_check_node_runtime.py` with fixtures (#571);
+  extraction, timing and scan-level cases in
+  `tests/integration/test-link-scanner.php` (#568);
+  `tests/integration/test-onboarding-signed-in.php` and a copy test in
+  `tests/phpunit/test-class-onboarding.php` (#572); six cases in
+  `tests/phpunit/test-admin-asc24-admin.php` (#573); six bridge cases in
+  `examples/mcp-server/tests/bridge.test.mjs` (#567).
+- The `docs.html`, `notice-pack.html` and `onboarding.html` admin
+  snapshots are updated (#571, #572), and the README checklist preview
+  `assets/brand/setup-checklist.png` is re-rendered (#572).
+  `docs/OPERATOR_REFERENCE.md` and `examples/mcp-server/README.md` are
+  updated (#567, #570, #571). The .pot is regenerated for the new and
+  changed strings (#570, #571, #572, #573).
+
 ## [0.58.0] - 2026-12-26
 
 Minor: the round 45 lane release after v0.57.0 (#555, #556). AI

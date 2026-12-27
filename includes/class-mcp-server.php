@@ -1605,7 +1605,10 @@ class AI_Site_Connector_MCP_Server {
 		$out      = array();
 		foreach ( $types as $pt ) {
 			try {
-				$route = self::post_type_route( (string) $pt );
+				// The registered route, nested ones included: their regex
+				// group collapses into a prefix scope (R52UX-01), and the
+				// stored scopes of older presets still hold them.
+				$route = self::post_type_rest_path( (string) $pt );
 			} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 				continue;
 			}
@@ -3382,11 +3385,41 @@ class AI_Site_Connector_MCP_Server {
 	 * show_in_rest, using their own namespace and base. Anything else is
 	 * refused instead of silently becoming a blog post (#118).
 	 *
+	 * A rest_base with a regex group, such as the wp_font_face
+	 * "font-families/(?P<font_family_id>[\d]+)/font-faces", names no
+	 * route the proxies can call, so that type is refused too (R53QA-02).
+	 *
 	 * @param string $pt Post type slug; "media" is accepted for attachment.
 	 * @return string Route such as /wp/v2/posts.
-	 * @throws AI_Site_Connector_MCP_Tool_Error When the type is unknown or not REST-enabled.
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the type is unknown, not REST-enabled or nested.
 	 */
 	private static function post_type_route( $pt ) {
+		$route = self::post_type_rest_path( $pt );
+		if ( strlen( $route ) !== strcspn( $route, '(<' ) ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new AI_Site_Connector_MCP_Tool_Error(
+				array(
+					'status'  => 400,
+					'code'    => 'asc_unsupported_post_type',
+					'message' => sprintf( 'Unsupported post_type "%1$s": its REST route %2$s is nested under another object, so the post proxies cannot call it. Use a post type with its own collection route, e.g. post, page or attachment.', 'media' === $pt ? 'attachment' : (string) $pt, $route ),
+				)
+			);
+			// phpcs:enable
+		}
+		return $route;
+	}
+
+	/**
+	 * REST collection route of a REST-enabled post type exactly as it is
+	 * registered, regex groups included (scope building cuts them, see
+	 * scope_route()).
+	 *
+	 * @param string $pt Post type slug; "media" is accepted for attachment.
+	 * @return string
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the type is unknown or not REST-enabled.
+	 */
+	private static function post_type_rest_path( $pt ) {
 		$pt  = 'media' === $pt ? 'attachment' : (string) $pt;
 		$obj = get_post_type_object( $pt );
 		if ( ! $obj || empty( $obj->show_in_rest ) ) {

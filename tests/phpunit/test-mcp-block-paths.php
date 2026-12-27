@@ -73,6 +73,80 @@ class McpBlockPathsTest extends TestCase {
 		return $out;
 	}
 
+	private function outline_for_tree( array $tree ) {
+		WP_Mock::userFunction( 'get_post', array( 'return' => (object) array(
+			'ID' => 7,
+			'post_type' => 'post',
+			'post_status' => 'draft',
+			'post_content' => '<!-- wp:group /-->',
+			'post_modified_gmt' => '2026-01-01 00:00:00',
+		) ) );
+		WP_Mock::userFunction( 'get_post_type_object', array( 'return' => (object) array( 'name' => 'post', 'show_in_rest' => true, 'rest_base' => 'posts' ) ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'has_blocks', array( 'return' => true ) );
+		WP_Mock::userFunction( 'parse_blocks', array( 'return' => $tree ) );
+		return \AI_Site_Connector_Block_Edit::outline( 7 );
+	}
+
+	public static function outline_depth_cases() {
+		return array(
+			'exact depth, no omissions' => array( 10, false, false ),
+			'deeper tree' => array( 11, false, true ),
+			'deeper tree with later siblings' => array( 12, true, true ),
+		);
+	}
+
+	/** @dataProvider outline_depth_cases */
+	public function test_outline_depth_truncation_matches_mcp_tree( $levels, $siblings, $truncated ): void {
+		$block = self::block( 'core/paragraph', '<p>Leaf</p>' );
+		for ( $level = 1; $level < $levels; ++$level ) {
+			$block = self::block( 'core/group', '', array( $block ) );
+		}
+		$tree = array( $block );
+		$paths = array();
+		for ( $level = 1; $level <= 10; ++$level ) {
+			$paths[] = implode( '.', array_fill( 0, $level, '0' ) );
+		}
+		if ( $siblings ) {
+			$tree[] = self::block( null, "\n\n" );
+			$tree[] = self::block( 'core/paragraph', '<p>Later</p>' );
+			$tree[] = self::block( 'core/paragraph', '<p>Last</p>' );
+			$paths[] = '1';
+			$paths[] = '2';
+		}
+		$outline = $this->outline_for_tree( $tree );
+		$mcp = \AI_Site_Connector_MCP_Read_Tools::block_tree( $tree, 10, false );
+		$nodes = self::flatten( $mcp['blocks'] );
+		$this->assertSame( $paths, array_column( $outline['blocks'], 'path' ) );
+		$this->assertSame( $paths, array_column( $nodes, 'path' ) );
+		$this->assertSame( count( $paths ), $outline['count'] );
+		$this->assertSame( $mcp['total'], $outline['count'] );
+		foreach ( $outline['blocks'] as $index => $row ) {
+			foreach ( array( 'path', 'name', 'depth', 'inner_blocks', 'text' ) as $key ) {
+				$this->assertSame( $nodes[ $index ][ $key ], $row[ $key ] );
+			}
+		}
+		$this->assertSame( $truncated, $mcp['truncated'] );
+		$this->assertSame( $truncated, $outline['truncated'] );
+	}
+
+	public static function outline_row_limit_cases() {
+		return array( 'exact limit' => array( false ), 'over limit' => array( true ) );
+	}
+
+	/** @dataProvider outline_row_limit_cases */
+	public function test_outline_row_limit_still_stops_traversal( $extra ): void {
+		$tree = array_fill( 0, \AI_Site_Connector_Block_Edit::MAX_OUTLINE, self::block( 'core/paragraph', '<p>Row</p>' ) );
+		if ( $extra ) {
+			$tree[] = self::block( 'core/group', '', array( self::block( 'core/paragraph', '<p>Omitted</p>' ) ) );
+		}
+		$outline = $this->outline_for_tree( $tree );
+		$this->assertSame( $extra, $outline['truncated'] );
+		$this->assertCount( 500, $outline['blocks'] );
+		$this->assertSame( 500, $outline['count'] );
+		$this->assertSame( '499', $outline['blocks'][499]['path'] );
+	}
+
 	public function test_every_wp_get_blocks_path_addresses_the_same_block_in_wp_edit_block(): void {
 		$tree  = self::tree();
 		$nodes = self::flatten( \AI_Site_Connector_MCP_Read_Tools::block_tree( $tree, 10, false )['blocks'] );

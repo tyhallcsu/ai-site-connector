@@ -48,7 +48,7 @@ class AI_Site_Connector_Block_Edit {
 		if ( $has_blocks ) {
 			$blocks = parse_blocks( $content );
 			foreach ( self::addressable( $blocks ) as $index => $raw ) {
-				if ( ! self::walk( $blocks[ $raw ], (string) $index, 0, $rows ) ) {
+				if ( ! self::walk( $blocks[ $raw ], (string) $index, 0, $rows, $truncated ) ) {
 					$truncated = true;
 					break;
 				}
@@ -367,13 +367,14 @@ class AI_Site_Connector_Block_Edit {
 	/**
 	 * Outline rows for a block and its inner blocks.
 	 *
-	 * @param array  $block Parsed block.
-	 * @param string $path  Its path.
-	 * @param int    $depth Nesting depth.
-	 * @param array  $rows  Rows collected so far (by reference).
+	 * @param array  $block     Parsed block.
+	 * @param string $path      Its path.
+	 * @param int    $depth     Nesting depth.
+	 * @param array  $rows      Rows collected so far (by reference).
+	 * @param bool   $truncated Whether descendants were omitted (by reference).
 	 * @return bool False when the outline is full.
 	 */
-	private static function walk( array $block, $path, $depth, array &$rows ) {
+	private static function walk( array $block, $path, $depth, array &$rows, &$truncated ) {
 		if ( count( $rows ) >= self::MAX_OUTLINE ) {
 			return false;
 		}
@@ -394,10 +395,13 @@ class AI_Site_Connector_Block_Edit {
 		}
 		$rows[] = $row;
 		if ( $depth + 1 >= self::MAX_DEPTH ) {
+			if ( $inner ) {
+				$truncated = true;
+			}
 			return true;
 		}
 		foreach ( array_values( $inner ) as $i => $child ) {
-			if ( ! self::walk( (array) $child, $path . '.' . $i, $depth + 1, $rows ) ) {
+			if ( ! self::walk( (array) $child, $path . '.' . $i, $depth + 1, $rows, $truncated ) ) {
 				return false;
 			}
 		}

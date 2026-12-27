@@ -1464,14 +1464,47 @@ class AI_Site_Connector_MCP_Server {
 	 * @return array<int, array{method:string, route:string}>
 	 */
 	public static function dispatched_scopes() {
+		return self::collect_dispatched_scopes( false );
+	}
+
+	/**
+	 * Scopes the "MCP (all tools)" preset stored up to 0.64.0 that it no
+	 * longer stores (R52UX-01): routes then cut only at the first "<", so
+	 * a regex group such as the wp_font_face rest_base
+	 * "font-families/(?P<font_family_id>[\d]+)/font-faces" became the
+	 * dead scope "GET /wp/v2/font-families/(?P/*". Stale-preset detection
+	 * (R4-06) adds them back when it rebuilds an older expansion.
+	 *
+	 * @return string[] "METHOD /route" keys.
+	 */
+	public static function legacy_fragment_scopes() {
+		$current = array();
+		foreach ( self::collect_dispatched_scopes( false ) as $scope ) {
+			$current[ $scope['method'] . ' ' . $scope['route'] ] = true;
+		}
+		$keys = array();
+		foreach ( self::collect_dispatched_scopes( true ) as $scope ) {
+			$key = $scope['method'] . ' ' . $scope['route'];
+			if ( ! isset( $current[ $key ] ) ) {
+				$keys[] = $key;
+			}
+		}
+		return $keys;
+	}
+
+	/**
+	 * The dispatched scope list, with routes cut as now or, when $legacy,
+	 * as up to 0.64.0 (at the first "<" only).
+	 *
+	 * @param bool $legacy Use the 0.64.0 cut.
+	 * @return array<int, array{method:string, route:string}>
+	 */
+	private static function collect_dispatched_scopes( $legacy ) {
 		$ns     = '/' . trim( AI_SITE_CONNECTOR_REST_NAMESPACE, '/' );
 		$scopes = array( 'POST ' . $ns . '/mcp' => array( 'method' => 'POST', 'route' => $ns . '/mcp' ) );
-		$add    = static function ( $method, $route ) use ( &$scopes ) {
+		$add    = static function ( $method, $route ) use ( &$scopes, $legacy ) {
 			$method = strtoupper( (string) $method );
-			$cut    = strpos( $route, '<' );
-			if ( false !== $cut ) {
-				$route = rtrim( substr( $route, 0, $cut ), '/' ) . '/*';
-			}
+			$route  = self::scope_route( $route, $legacy ? '<' : '<(' );
 			$scopes[ $method . ' ' . $route ] = array( 'method' => $method, 'route' => $route );
 		};
 		$catalogs = array();
@@ -1505,6 +1538,26 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * A route as a scope: a route with a placeholder ("<id>") or a regex
+	 * group ("(?P<id>[\d]+)", as in the wp_font_face rest_base
+	 * "font-families/(?P<font_family_id>[\d]+)/font-faces") is cut before
+	 * it and becomes a prefix scope, so no stored scope holds a pattern
+	 * fragment such as "/wp/v2/font-families/(?P/*" (R52UX-01).
+	 *
+	 * @param string $route Route.
+	 * @param string $stops Characters to cut at; "<" alone is the 0.64.0 cut.
+	 * @return string
+	 */
+	private static function scope_route( $route, $stops = '<(' ) {
+		$route = (string) $route;
+		$cut   = strcspn( $route, $stops );
+		if ( $cut < strlen( $route ) ) {
+			$route = rtrim( substr( $route, 0, $cut ), '/' ) . '/*';
+		}
+		return $route;
+	}
+
+	/**
 	 * Write scopes on REST-enabled post types that the "MCP (all tools)"
 	 * preset no longer grants (R5SEC-01): templates, global styles, fonts,
 	 * navigation, reusable blocks, attachments and other non-public types.
@@ -1517,10 +1570,10 @@ class AI_Site_Connector_MCP_Server {
 		$keys = array();
 		foreach ( self::core_type_scopes() as $scope ) {
 			if ( ! $scope['granted'] ) {
-				$keys[] = $scope['method'] . ' ' . $scope['route'];
+				$keys[] = $scope['method'] . ' ' . self::scope_route( $scope['route'] );
 			}
 		}
-		return $keys;
+		return array_values( array_unique( $keys ) );
 	}
 
 	/**

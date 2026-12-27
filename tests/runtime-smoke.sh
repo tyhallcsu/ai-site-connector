@@ -267,6 +267,44 @@ if wp_cli ai-connector create-user --username="$AI_USER" --role=ai_site_operator
 	exit 1
 fi
 
+log "Checking create-user default emails (issue #561)."
+# Runs one create-user case, prints its exit status and output, and leaves
+# the status in ASC_561_STATUS.
+asc_561_case() {
+	local label="$1"
+	shift
+	ASC_561_STATUS=0
+	wp_cli ai-connector create-user "$@" --path="$WP_DIR" >"$SMOKE_TMP/asc-561.out" 2>&1 || ASC_561_STATUS=$?
+	printf '#561 %s: exit=%s %s\n' "$label" "$ASC_561_STATUS" "$(tr '\n' ' ' <"$SMOKE_TMP/asc-561.out")"
+}
+AI_USER_EMAIL="$(wp_cli user get "$AI_USER" --field=user_email --path="$WP_DIR")"
+AI_EMAIL_HOST="${AI_USER_EMAIL#*@}"
+echo "#561 ai-agent (created above without --email): user_email=$AI_USER_EMAIL"
+[ "$AI_USER_EMAIL" = "ai-agent@$AI_EMAIL_HOST" ] \
+	|| { echo "ai-agent default email changed: $AI_USER_EMAIL" >&2; exit 1; }
+# A second login without --email gets its own ai-agent+<login> address.
+asc_561_case 'second login, no --email' --username=asc-smoke-561-two
+ASC_561_EMAIL="$(wp_cli user get asc-smoke-561-two --field=user_email --path="$WP_DIR")"
+echo "#561 asc-smoke-561-two user_email=$ASC_561_EMAIL"
+[ "$ASC_561_STATUS" -eq 0 ] && [ "$ASC_561_EMAIL" = "ai-agent+asc-smoke-561-two@$AI_EMAIL_HOST" ] \
+	|| { echo "create-user without --email did not derive ai-agent+asc-smoke-561-two@$AI_EMAIL_HOST" >&2; exit 1; }
+# A taken email is refused, names --email, and creates nothing.
+asc_561_case 'taken --email' --username=asc-smoke-561-dup --email="$AI_USER_EMAIL"
+[ "$ASC_561_STATUS" -ne 0 ] || { echo "create-user with a taken email unexpectedly succeeded." >&2; exit 1; }
+grep -q -- 'already exists. Choose a different address with --email=<address>.' "$SMOKE_TMP/asc-561.out" \
+	|| { echo "taken-email refusal did not name --email." >&2; exit 1; }
+if wp_cli user get asc-smoke-561-dup --field=ID --path="$WP_DIR" >/dev/null 2>&1; then
+	echo "create-user with a taken email created a user anyway." >&2
+	exit 1
+fi
+# An explicit --email is used as given.
+asc_561_case 'explicit --email' --username=asc-smoke-561-own --email=asc-smoke-561-own@example.test
+ASC_561_EMAIL="$(wp_cli user get asc-smoke-561-own --field=user_email --path="$WP_DIR")"
+echo "#561 asc-smoke-561-own user_email=$ASC_561_EMAIL"
+[ "$ASC_561_STATUS" -eq 0 ] && [ "$ASC_561_EMAIL" = "asc-smoke-561-own@example.test" ] \
+	|| { echo "create-user --email was not used as given" >&2; exit 1; }
+wp_cli user delete asc-smoke-561-two asc-smoke-561-own --yes --path="$WP_DIR" >/dev/null
+
 log "Generating Application Password connection pack."
 PACK="$(
 	wp_cli ai-connector generate-password \

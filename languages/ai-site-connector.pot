@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T23:48:57+00:00\n"
+"POT-Creation-Date: 2026-12-27T00:20:19+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1266,7 +1266,7 @@ msgstr ""
 msgid "Copy the \"Claude Desktop (MCP)\" snippet into claude_desktop_config.json (Settings → Developer → Edit Config)."
 msgstr ""
 
-msgid "Install Node 18 or later, then fully quit and reopen Claude Desktop."
+msgid "Install Node.js 22 LTS or later (mcp-remote does not run on Node 18), then fully quit and reopen Claude Desktop."
 msgstr ""
 
 msgid "Claude Code"
@@ -1484,22 +1484,7 @@ msgstr ""
 msgid "Revoke the password on the %s tab when access is no longer needed."
 msgstr ""
 
-msgid "File changes are disabled on this site (by DISALLOW_FILE_MODS or a file_mod_allowed filter), so plugins are updated by your deployment process, not from WordPress."
-msgstr ""
-
-msgid "On a multisite network only a network (super) administrator can update plugins."
-msgstr ""
-
-msgid "Your account does not have the update_plugins capability; ask an administrator who has it to update plugins."
-msgstr ""
-
 msgid "Self-update is disabled by AI_SITE_CONNECTOR_UPDATE_DISABLE, so install a newer release or a known-good one by hand; docs/RECOVERY.md explains how."
-msgstr ""
-
-msgid "File changes are disabled on this site (by DISALLOW_FILE_MODS or a file_mod_allowed filter), so update this plugin or roll it back through your deployment process."
-msgstr ""
-
-msgid "Ask a network (super) administrator to update this plugin or roll it back."
 msgstr ""
 
 msgid "Ask an administrator with the update_plugins capability to update this plugin or roll it back."
@@ -1616,6 +1601,9 @@ msgstr ""
 #. translators: %s: constant name.
 #, php-format
 msgid "Self-update is disabled by the %s constant in wp-config.php."
+msgstr ""
+
+msgid "You do not have the update_plugins capability — only super admins / admins can update plugins."
 msgstr ""
 
 msgid "Tool whitelist"
@@ -2683,13 +2671,13 @@ msgstr ""
 msgid "Claude Desktop (MCP)"
 msgstr ""
 
-msgid "Paste into Claude Desktop's MCP config and restart the app — no other setup. The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there's no path to fill in and no npm install step. Requires Node 18+ on the machine running Claude Desktop. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json."
+msgid "Paste into Claude Desktop's MCP config and restart the app — no other setup. The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint (/wp-json/ai-site-connector/v1/mcp), so there's no path to fill in and no npm install step. Requires Node.js 22 LTS or later on the machine running Claude Desktop; mcp-remote does not run on Node 18. Config path: macOS = ~/Library/Application Support/Claude/claude_desktop_config.json, Windows = %APPDATA%\\Claude\\claude_desktop_config.json."
 msgstr ""
 
 msgid "Cursor / VS Code (MCP)"
 msgstr ""
 
-msgid "Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint — no path placeholder, no npm install. Requires Node 18+."
+msgid "Save to .cursor/mcp.json in your project root, or to ~/.cursor/mcp.json for a global Cursor config (VS Code with Continue or MCP extensions accepts the same shape). The snippet uses npm's mcp-remote package to proxy this site's HTTP MCP endpoint — no path placeholder, no npm install. Requires Node.js 22 LTS or later; mcp-remote does not run on Node 18."
 msgstr ""
 
 msgid "Claude Code (CLI)"
@@ -2981,7 +2969,7 @@ msgstr ""
 msgid "Your AI tool is connected: the last successful signed-in plugin API request arrived at %1$s (%2$s)."
 msgstr ""
 
-msgid "Paste the connection pack into your AI tool and ask it to call the plugin API (for example the /tools or /health route). This step completes when the first successful signed-in request arrives."
+msgid "Put the connection pack into your AI tool's private configuration (its MCP or connector settings), not into the chat. Then ask the assistant to call the wp_whoami tool or GET /me/capabilities and confirm it reports the AI user's login. If this password's route scopes exclude that check, ask for a route it may use instead. The step completes on the first successful signed-in request; anonymous calls do not count."
 msgstr ""
 
 msgid "Open Connection Test"
@@ -3593,6 +3581,11 @@ msgstr ""
 #. translators: 1: role name, such as Editor, 2: AI Site Operator role name.
 #, php-format
 msgid "You are not allowed to give an AI user the %1$s role on this network: the Credentials tab can only manage Application Passwords of %2$s users for site administrators. Choose %2$s, or ask a network administrator to create the user."
+msgstr ""
+
+#. translators: %s: email address that already belongs to a user.
+#, php-format
+msgid "A user with the email address %s already exists. Choose a different address with --email=<address>."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

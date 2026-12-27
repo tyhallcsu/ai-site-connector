@@ -48,7 +48,7 @@ class AI_Site_Connector_Admin_Docs {
 					$create,
 					$pack,
 					__( 'Copy the "Claude Desktop (MCP)" snippet into claude_desktop_config.json (Settings → Developer → Edit Config).', 'ai-site-connector' ),
-					__( 'Install Node 18 or later, then fully quit and reopen Claude Desktop.', 'ai-site-connector' ),
+					__( 'Install Node.js 22 LTS or later (mcp-remote does not run on Node 18), then fully quit and reopen Claude Desktop.', 'ai-site-connector' ),
 					$test,
 				),
 			),

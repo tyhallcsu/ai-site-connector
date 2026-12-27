@@ -1,0 +1,1 @@
+Final independent CLI handoff review found no misleading completion claims or exposed credentials. It requested the tool README also mention the successful second on-device archive; that omission is corrected. The later 1Password save was verified through native item creation and saved public-key/fingerprint readback.

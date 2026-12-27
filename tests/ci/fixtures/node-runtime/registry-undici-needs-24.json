@@ -1,0 +1,6 @@
+{
+  "_comment": "Synthetic: a future mcp-remote whose undici range needs Node 24. The documented Node 22 minimum must fail.",
+  "mcp_remote": {"version": "9.9.9", "undici_range": "^99.0.0"},
+  "undici_engines": [">=24.0.0", ">=24.3.0"],
+  "sdk": {"range": "^1.0.0", "version": "1.32.3", "engines": ">=18"}
+}

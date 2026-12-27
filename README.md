@@ -98,12 +98,12 @@ Rendered from the [admin test fixture](tests/admin-snapshots/html/onboarding.htm
 | Client or workflow | Setup and prerequisites |
 | --- | --- |
 | Claude Code | Use the pack's HTTP MCP command; no Node bridge required. [CLI instructions](docs/CLAUDE_CONNECTION_GUIDE.md#claude-code-cli) |
-| Claude Desktop | Use the generated JSON configuration with `mcp-remote`. Requires a compatible supported Node.js LTS and package access on first use. [Desktop setup](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config) |
+| Claude Desktop | Use the generated JSON configuration with `mcp-remote`. Requires Node.js 22 LTS or later (current `mcp-remote` needs Node.js 20.18.1+ and does not run on Node 18) and package access on first use. [Desktop setup](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config) |
 | Cursor or compatible MCP editor | The pack supplies a Cursor / VS Code configuration; use the client's MCP settings. The documented bridge requires Node.js. Protocol compatibility alone is not a tested integration guarantee. [Configuration](docs/CLAUDE_CONNECTION_GUIDE.md#claude-desktop-and-cursor-json-config) |
 | Codex | Use REST with privately configured Basic Auth, or evaluate the client's MCP configuration against this server. No dedicated native Codex connector is bundled. [Connection guide](docs/CLAUDE_CONNECTION_GUIDE.md) |
 | curl, Python, JavaScript / Node.js | Send HTTPS Basic Auth. Python examples use `requests`; Node examples use `fetch`. [Authentication examples](docs/OPERATOR_REFERENCE.md#how-claude--codex-should-authenticate) |
 | n8n, Make, Zapier | Configure Basic Auth in the platform's HTTP request action using the pack's instructions. These are generic HTTP recipes, not native marketplace integrations. |
-| Custom local MCP bridge | Clone the repository and follow the [bundled stdio adapter guide](examples/mcp-server/README.md). Requires Node.js and npm dependencies; it is not in the plugin ZIP. |
+| Custom local MCP bridge | Clone the repository and follow the [bundled stdio adapter guide](examples/mcp-server/README.md). Requires Node.js and npm dependencies (its own range, separate from `mcp-remote`; use a supported LTS such as Node.js 22); it is not in the plugin ZIP. |
 | Remote web connectors | The plugin does not provide an OAuth authorization server. Basic-auth connection packs are not interchangeable with OAuth setup. See [web connector limitations](docs/CLAUDE_CONNECTION_GUIDE.md#chatgpt-and-claudeai-web-connectors). |
 
 Client interfaces change. The repository documents these configuration paths; it does not establish live compatibility with every client release. The connection guide links current vendor instructions and distinguishes optional external OAuth infrastructure.
@@ -172,7 +172,7 @@ Deactivation or uninstall **does not revoke Application Passwords**. Deletion pr
 | 401 | Check the username, revocation/expiry and whether the host forwards `Authorization`. Use the live sign-in test to distinguish transport trouble. |
 | 403 or missing tools | Inspect credential scopes, role, tool permissions, read-only mode and Effective access preview. Read the returned reason. |
 | MCP loads but tools fail | Check underlying route scopes, not just `POST /mcp`; verify the chosen client configuration and restart if required. |
-| `npx` not found / bridge fails | Check Node.js compatibility and the desktop client's executable path. See the guide's Windows notes and [issue #560](https://github.com/tyhallcsu/ai-site-connector/issues/560). |
+| `npx` not found / bridge fails | Use Node.js 22 LTS or later (`mcp-remote` does not run on Node 18) and check the desktop client's executable path. See the guide's Windows notes; `python3 bin/check-node-runtime.py --network` rechecks the requirement against the npm registry. |
 | 429 / large scan timeout | Honor retry guidance, reduce batch size and follow paging fields; see [Hosting limits](docs/HOSTING_LIMITS.md). |
 | Update fails or WordPress cannot load | Preserve the error and use the [recovery guide](docs/RECOVERY.md) to restore a backup or previous release. |
 

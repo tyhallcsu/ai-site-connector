@@ -19,7 +19,9 @@ const SERVER_TOOLS = [
 	{ name: 'wp_tool_added_later', description: 'A tool the bridge has never heard of.', inputSchema: { type: 'object', properties: {} } },
 ];
 
-async function mockSite(t) {
+// respond(msg) may return { status, contentType, body } to override the
+// default well-formed reply for a request (#559 malformed-catalog cases).
+async function mockSite(t, respond) {
 	const seen = [];
 	const srv = http.createServer((req, res) => {
 		let body = '';
@@ -27,6 +29,13 @@ async function mockSite(t) {
 		req.on('end', () => {
 			const msg = JSON.parse(body);
 			seen.push({ path: req.url, auth: req.headers.authorization, method: msg.method, params: msg.params });
+			const custom = respond && respond(msg);
+			if (custom) {
+				res.statusCode = custom.status || 200;
+				res.setHeader('content-type', custom.contentType || 'application/json');
+				res.end(custom.body);
+				return;
+			}
 			const result = msg.method === 'tools/list'
 				? { tools: SERVER_TOOLS }
 				: { content: [{ type: 'text', text: JSON.stringify({ called: msg.params.name }) }], isError: false };
@@ -40,8 +49,10 @@ async function mockSite(t) {
 }
 
 function startBridge(t, env) {
-	const child = spawn(process.execPath, [bridge], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
+	const child = spawn(process.execPath, [bridge], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
 	t.after(() => child.kill());
+	const stderr = [];
+	child.stderr.on('data', (chunk) => { stderr.push(chunk.toString()); process.stderr.write(chunk); });
 	let buffer = '';
 	const messages = [];
 	child.stdout.on('data', (chunk) => {
@@ -62,7 +73,7 @@ function startBridge(t, env) {
 		}
 		throw new Error(`no reply for request ${id}`);
 	};
-	return { send, reply };
+	return { send, reply, stderr: () => stderr.join('') };
 }
 
 async function handshake(io) {
@@ -109,4 +120,57 @@ test('a connection pack mcp_endpoint is used as-is (plain permalinks, subdirecto
 	io.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
 	await io.reply(2);
 	assert.equal(site.seen.at(-1).path, '/blog/?rest_route=/ai-site-connector/v1/mcp');
+});
+
+// #559: a maintenance page, proxy error page or broken plugin output must not
+// be reported as a legitimate empty catalog. The client gets a concise
+// JSON-RPC error that never echoes the remote body or the credentials.
+const SECRET = 'TEST_FAKE_KEY';
+const MARKER = 'remote-body-marker-559';
+const BAD_CATALOGS = [
+	{ label: 'an HTML maintenance page', contentType: 'text/html', body: `<html><body>Maintenance ${MARKER}</body></html>` },
+	{ label: 'invalid JSON', body: `{"jsonrpc":"2.0","id":1,"result":{"tools":[ ${MARKER}` },
+	{ label: 'a result without tools', body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { note: MARKER } }) },
+	{ label: 'tools that is not an array', body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: { name: MARKER } } }) },
+];
+
+for (const bad of BAD_CATALOGS) {
+	test(`tools/list returns a protocol error, not an empty catalog, for ${bad.label}`, async (t) => {
+		const site = await mockSite(t, (msg) => (msg.method === 'tools/list' ? { contentType: bad.contentType, body: bad.body } : null));
+		const io = startBridge(t, { WORDPRESS_SITE_URL: site.origin, WORDPRESS_USERNAME: 'agent', WORDPRESS_APPLICATION_PASSWORD: SECRET });
+		await handshake(io);
+		io.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+		const list = await io.reply(2);
+		assert.equal(list.result, undefined, `expected a JSON-RPC error, got result ${JSON.stringify(list.result)}`);
+		assert.ok(list.error, 'expected a JSON-RPC error');
+		assert.equal(typeof list.error.code, 'number');
+		assert.ok(list.error.message.length < 200, `error message is not concise: ${list.error.message}`);
+		const emitted = JSON.stringify(list) + io.stderr();
+		const basic = Buffer.from(`agent:${SECRET}`).toString('base64');
+		for (const leak of [MARKER, '<html', SECRET, basic, 'Basic ']) {
+			assert.ok(!emitted.includes(leak), `bridge output leaked ${leak}`);
+		}
+	});
+}
+
+test('a valid empty tools array is still a successful, empty catalog', async (t) => {
+	const site = await mockSite(t, (msg) => (msg.method === 'tools/list'
+		? { body: JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { tools: [] } }) }
+		: null));
+	const io = startBridge(t, { WORDPRESS_SITE_URL: site.origin, WORDPRESS_USERNAME: 'agent', WORDPRESS_APPLICATION_PASSWORD: SECRET });
+	await handshake(io);
+	io.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+	const list = await io.reply(2);
+	assert.equal(list.error, undefined);
+	assert.deepEqual(list.result.tools, []);
+});
+
+test('normal discovery after the #559 checks still returns the full site catalog', async (t) => {
+	const site = await mockSite(t);
+	const io = startBridge(t, { WORDPRESS_SITE_URL: site.origin, WORDPRESS_USERNAME: 'agent', WORDPRESS_APPLICATION_PASSWORD: SECRET });
+	await handshake(io);
+	io.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+	const list = await io.reply(2);
+	assert.equal(list.error, undefined);
+	assert.deepEqual(list.result.tools, SERVER_TOOLS);
 });

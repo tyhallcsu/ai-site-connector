@@ -472,11 +472,12 @@
 
 		<div class="asc-card">
 			<h2 id="asc-agent-prompt-heading">Copy-paste Claude/Codex prompt</h2>
-			<p class="description">Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet.</p>
+			<p class="description">First put the connection pack into your AI tool&#039;s private configuration (its MCP or connector settings), as in Get Started step 5. Then paste this prompt into the chat. It contains no secret: never paste the Application Password, the connection pack or an Authorization header into the chat.</p>
 			<pre class="asc-codeblock" data-copy tabindex="0" role="group" aria-labelledby="asc-agent-prompt-heading">You can manage this WordPress site via its AI Site Connector REST API.
 
 Base URL: {SITE_URL}/index.php?rest_route=/ai-site-connector/v1
-Auth: HTTP Basic — header "Authorization: Basic base64(ai-snapshot:APPLICATION_PASSWORD)"
+Username: ai-snapshot
+Auth: HTTP Basic with a WordPress Application Password, already set up in your client's private configuration. Use that configured client or a secret-backed HTTP helper. If none is available, stop and ask the operator to configure it privately. Never ask for the password in this chat.
 
 Available tools (gated by per-tool whitelist in wp-admin → Tools → AI Site Connector → Permissions):
   - health  (GET /health)
@@ -521,7 +522,7 @@ Available tools (gated by per-tool whitelist in wp-admin → Tools → AI Site C
 
 Probe the connection first by calling: GET {SITE_URL}/index.php?rest_route=/ai-site-connector/v1/tools
 
-Do not commit the Application Password to git.</pre>
+Never echo, log or commit the Application Password.</pre>
 			<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden>Copy prompt</button><span class="asc-copy-status" role="status" aria-live="polite"></span>		</div>
 				</div>
 		

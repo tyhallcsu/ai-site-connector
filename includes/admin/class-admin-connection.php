@@ -468,12 +468,14 @@ class AI_Site_Connector_Admin_Connection {
 
 		<div class="asc-card">
 			<h2 id="asc-agent-prompt-heading"><?php esc_html_e( 'Copy-paste Claude/Codex prompt', 'ai-site-connector' ); ?></h2>
-			<p class="description"><?php esc_html_e( 'Generate an Application Password in the Credentials tab, then paste this prompt into your AI agent (replacing the password placeholder). No secret is included in this snippet.', 'ai-site-connector' ); ?></p>
+			<p class="description"><?php esc_html_e( "First put the connection pack into your AI tool's private configuration (its MCP or connector settings), as in Get Started step 5. Then paste this prompt into the chat. It contains no secret: never paste the Application Password, the connection pack or an Authorization header into the chat.", 'ai-site-connector' ); ?></p>
 			<pre class="asc-codeblock" data-copy tabindex="0" role="group" aria-labelledby="asc-agent-prompt-heading">You can manage this WordPress site via its AI Site Connector REST API.
 
 Base URL: <?php echo esc_html( $base ); ?>
 
-Auth: HTTP Basic — header "Authorization: Basic base64(<?php echo esc_html( $ai_login ); ?>:APPLICATION_PASSWORD)"
+Username: <?php echo esc_html( $ai_login ); ?>
+
+Auth: HTTP Basic with a WordPress Application Password, already set up in your client's private configuration. Use that configured client or a secret-backed HTTP helper. If none is available, stop and ask the operator to configure it privately. Never ask for the password in this chat.
 <?php if ( self::PROMPT_USERNAME_PLACEHOLDER === $ai_login ) : ?>
 Replace <?php echo esc_html( self::PROMPT_USERNAME_PLACEHOLDER ); ?> with the login of the WordPress user the Application Password belongs to (the AI user, not an administrator).
 <?php endif; ?>
@@ -485,7 +487,7 @@ endforeach; ?>
 
 Probe the connection first by calling: GET <?php echo esc_html( $base ); ?>/tools
 
-Do not commit the Application Password to git.</pre>
+Never echo, log or commit the Application Password.</pre>
 			<button type="button" class="button" data-asc-copy="prev" data-asc-js-only hidden><?php esc_html_e( 'Copy prompt', 'ai-site-connector' ); ?></button><?php AI_Site_Connector_Admin_Page::render_copy_status(); ?>
 		</div>
 		<?php

@@ -67,9 +67,27 @@ class AdminConnectionPromptTest extends TestCase {
 		$this->assertStringNotContainsString( 'wp_get_current_user', $body );
 	}
 
-	public function test_basic_auth_line_uses_the_ai_login(): void {
+	public function test_username_line_uses_the_ai_login(): void {
 		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-connection.php' );
-		$this->assertSame( 1, preg_match( '/Authorization: Basic base64\(<\?php echo esc_html\( (\$[a-z_]+(?:->[a-z_]+)?) \); \?>:APPLICATION_PASSWORD\)/', $src, $m ) );
-		$this->assertSame( '$ai_login', $m[1], 'the Basic auth snippet must not use the signed-in admin login' );
+		$this->assertSame( 1, preg_match( '/^Username: <\?php echo esc_html\( (\$[a-z_]+(?:->[a-z_]+)?) \); \?>$/m', $src, $m ) );
+		$this->assertSame( '$ai_login', $m[1], 'the prompt must not name the signed-in admin login' );
+	}
+
+	/**
+	 * R50UX-01: the prompt is pasted into chat, so it must not ask the
+	 * operator to put the Application Password into it.
+	 */
+	public function test_prompt_never_asks_for_the_password_in_chat(): void {
+		$src  = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/admin/class-admin-connection.php' );
+		$from = strpos( $src, 'id="asc-agent-prompt-heading"' );
+		$to   = strpos( $src, '</pre>', (int) $from );
+		$this->assertNotFalse( $from );
+		$this->assertNotFalse( $to );
+		$card = substr( $src, $from, $to - $from );
+		$this->assertStringNotContainsString( 'APPLICATION_PASSWORD', $card );
+		$this->assertStringNotContainsString( 'base64(', $card );
+		$this->assertStringNotContainsString( 'replacing the password', $card );
+		$this->assertStringContainsString( 'private configuration', $card );
+		$this->assertStringContainsString( 'into the chat', $card );
 	}
 }

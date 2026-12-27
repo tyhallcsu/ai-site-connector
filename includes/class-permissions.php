@@ -1714,6 +1714,50 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Is this a DELETE of another user's account through core's
+	 * /wp/v2/users/<id> route (R49SEC-01)? Core deletes the user and, with
+	 * reassign, moves their content to any account the caller names, so an
+	 * AI credential on an Administrator could delete every human admin.
+	 * Any case, with or without slashes, URL-decoded, and a trailing line
+	 * break (core's route regex ends with $) all count; the caller's own
+	 * account (/wp/v2/users/me or its own ID) does not. Core deletes
+	 * $request['id'], where a JSON, body or query "id" outranks the ID in
+	 * the route, so /wp/v2/users/<own id> with id=<other> counts too
+	 * (/wp/v2/users/me always deletes the current user).
+	 *
+	 * @param string $route   REST route.
+	 * @param string $method  HTTP method.
+	 * @param int    $user_id The caller's user ID.
+	 * @param array  $params  Request params (WP_REST_Request::get_params()).
+	 * @return bool
+	 */
+	public static function is_foreign_user_delete_request( $route, $method, $user_id, $params = array() ) {
+		if ( 'DELETE' !== strtoupper( trim( (string) $method ) ) ) {
+			return false;
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 !== preg_match( '#^/wp/v2/users/([^/]+)/?$#i', $candidate, $m ) ) {
+				continue;
+			}
+			$target = trim( $m[1] );
+			if ( 0 === strcasecmp( $target, 'me' ) ) {
+				continue;
+			}
+			$targets = array( $target );
+			if ( array_key_exists( 'id', (array) $params ) ) {
+				$targets[] = $params['id'];
+			}
+			foreach ( $targets as $id ) {
+				if ( ! is_scalar( $id ) || 1 !== preg_match( '/^\d+$/D', trim( (string) $id ) ) || (int) $user_id <= 0 || (int) trim( (string) $id ) !== (int) $user_id ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Does this Application Password carry any restriction (expiry, route
 	 * scopes, IP allowlist or site allowlist)?
 	 *
@@ -1744,7 +1788,10 @@ class AI_Site_Connector_Permissions {
 	 * The same credentials also cannot set a login password, email or roles
 	 * through core's /wp/v2/users routes (R15SEC-01): a new login password
 	 * or email (then a reset link) is a sign-in that no expiry, allowlist or
-	 * revocation of the Application Password undoes.
+	 * revocation of the Application Password undoes. Nor can they delete
+	 * another user through DELETE /wp/v2/users/<id> (R49SEC-01): with
+	 * force and reassign that removes every human administrator and hands
+	 * their content to the AI account.
 	 *
 	 * @param WP_User|int $user    User the password belongs to.
 	 * @param string      $uuid    Password UUID.
@@ -1756,15 +1803,16 @@ class AI_Site_Connector_Permissions {
 	 * @return true|WP_Error
 	 */
 	public static function check_app_password_management( $user, $uuid, $app_id, $route, $method, $params = array(), $is_ai = null ) {
-		$fields = self::account_credential_fields( $route, $method, $params );
-		if ( array() === $fields && ! self::is_app_password_management_request( $route, $method ) ) {
+		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
+		$fields  = self::account_credential_fields( $route, $method, $params );
+		$delete  = self::is_foreign_user_delete_request( $route, $method, $user_id, $params );
+		if ( array() === $fields && ! $delete && ! self::is_app_password_management_request( $route, $method ) ) {
 			return true;
 		}
-		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
 		$block   = ( null === $is_ai ? self::is_ai_credential( $user, $app_id ) : $is_ai ) || self::app_password_has_extras( $user_id, (string) $uuid );
 		/**
 		 * Filter whether an Application Password may not manage Application
-		 * Passwords, or set a login password, email or roles, through core's
+		 * Passwords, set a login password, email or roles, or delete another user, through core's
 		 * REST routes. Return true to refuse every Application Password, not
 		 * only AI credentials and restricted ones; false to allow.
 		 *
@@ -1775,6 +1823,33 @@ class AI_Site_Connector_Permissions {
 		 */
 		if ( ! apply_filters( 'ai_site_connector_block_app_password_management', $block, $user_id, (string) $uuid, (string) $app_id ) ) {
 			return true;
+		}
+		if ( $delete ) {
+			if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+				AI_Site_Connector_Audit_Log::record(
+					'application_password_management_refused',
+					array(
+						'tool'              => 'rest',
+						'status'            => 'denied',
+						'message'           => sprintf( 'Core user deletion refused for an Application Password: method=%s route=%s uuid=%s.', strtoupper( (string) $method ), (string) $route, (string) $uuid ),
+						'meta'              => array(
+							'route'  => (string) $route,
+							'method' => strtoupper( (string) $method ),
+							'uuid'   => (string) $uuid,
+							'action' => 'delete_user',
+						),
+						'app_password_uuid' => (string) $uuid,
+					)
+				);
+			}
+			return new WP_Error(
+				'rest_forbidden_app_password_auth',
+				__( 'Application Passwords cannot delete another user. Delete users from wp-admin or WP-CLI.', 'ai-site-connector' ),
+				array(
+					'status' => 403,
+					'reason' => 'app_password_auth',
+				)
+			);
 		}
 		if ( array() !== $fields ) {
 			if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {

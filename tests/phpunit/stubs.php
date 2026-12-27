@@ -205,6 +205,20 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 		public static function get_row( $id ) {
 			return isset( self::$rows[ $id ] ) ? self::$rows[ $id ] : null;
 		}
+		// Retention card and handlers (R49UX-01, R49UX-02); tests redefine these.
+		const MIN_KEEP_ROWS = 100;
+		public static function prune_skipped() {
+			return (bool) apply_filters( 'ai_site_connector_log_skip_prune', false );
+		}
+		public static function prune() {
+			return 0;
+		}
+		public static function last_prune_error() {
+			return '';
+		}
+		public static function retention_days() {
+			return self::DEFAULT_RETENTION;
+		}
 	}
 }
 if ( ! class_exists( 'WP_Site' ) ) {

@@ -167,12 +167,28 @@ $asc_screens = array(
 		'tab'       => 'connection',
 		'_disabled' => true,
 	),
+	// R49UX-01 / R49UX-02: pruning turned off and the retention window
+	// pinned in code to the stored default, so the card says so, Prune now
+	// is disabled and the retention form is locked.
+	'audit-pruning-off'   => array(
+		'tab'          => 'audit',
+		'_pruning_off' => true,
+	),
 );
 foreach ( array_keys( $asc_flashes ) as $asc_key ) {
 	$asc_screens[ 'notice-' . $asc_key ] = array(
 		'tab'    => 'overview',
 		'_flash' => $asc_key,
 	);
+}
+
+/**
+ * Retention filter that pins the window to the default (R49UX-02).
+ *
+ * @return int
+ */
+function asc_snapshot_pin_retention() {
+	return AI_Site_Connector_Audit_Log::DEFAULT_RETENTION;
 }
 
 /**
@@ -272,6 +288,8 @@ foreach ( $asc_screens as $asc_name => $asc_get ) {
 	unset( $asc_get['_flash'] );
 	$asc_disabled = ! empty( $asc_get['_disabled'] );
 	unset( $asc_get['_disabled'] );
+	$asc_pruning_off = ! empty( $asc_get['_pruning_off'] );
+	unset( $asc_get['_pruning_off'] );
 	$_GET                   = array_merge( array( 'page' => AI_Site_Connector_Admin_Page::PAGE_SLUG ), $asc_get );
 	$_REQUEST               = $_GET;
 	$_SERVER['REQUEST_URI'] = '/wp-admin/tools.php?' . http_build_query( $_GET );
@@ -284,12 +302,18 @@ foreach ( $asc_screens as $asc_name => $asc_get ) {
 	if ( $asc_disabled ) {
 		update_option( AI_Site_Connector_Permissions::DISABLED_OPTION, 1, false );
 	}
+	if ( $asc_pruning_off ) {
+		add_filter( 'ai_site_connector_log_skip_prune', '__return_true' );
+		add_filter( 'ai_site_connector_log_retention_days', 'asc_snapshot_pin_retention' );
+	}
 	ob_start();
 	try {
 		AI_Site_Connector_Admin_Page::render_page();
 	} finally {
 		$asc_html = (string) ob_get_clean();
 		delete_option( AI_Site_Connector_Permissions::DISABLED_OPTION );
+		remove_filter( 'ai_site_connector_log_skip_prune', '__return_true' );
+		remove_filter( 'ai_site_connector_log_retention_days', 'asc_snapshot_pin_retention' );
 	}
 	file_put_contents( $asc_snap_out . '/' . $asc_name . '.html', asc_snapshot_normalise( $asc_html, $asc_known ) );
 	++$asc_written;

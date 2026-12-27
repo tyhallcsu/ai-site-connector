@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.61.0
+Stable tag: 0.62.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.62.0 =
+* Security: AI clients, OAuth Bearer AI clients and restricted Application Passwords can no longer delete another user through /wp/v2/users, directly or in /batch/v1, with the connector or the must-use site guard.
+* Fixed: the audit Retention card says when pruning is disabled by a filter and disables Prune now, and saving a retention a filter overrides warns. Media audit exports count offloaded files on every page. Full list in CHANGELOG.md.
+
 = 0.61.0 =
 * Security: restricted Application Passwords (expiring, scoped, IP- or site-pinned) can no longer install, activate, deactivate or delete plugins through /wp/v2/plugins, and the redirect tools refuse /login, /admin and /dashboard as sources.
 * Fixed: the audit digest subject date uses the site timezone, and the omitted-events notice is singular for one event. Full list in CHANGELOG.md.
@@ -135,13 +139,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Security: AI clients and restricted Application Passwords can no longer open user registration, change image sizes or set an option outside the settings allowlist through XML-RPC wp.setOptions, with the connector or the must-use site guard (v8).
 * Fixed: the Audit Log Action filter is a list of recorded action names instead of a text box that needed the exact name, and a Since date later than Until is flagged on both date fields. Full list in CHANGELOG.md.
 
-= 0.57.0 =
-* Fixed: wp_create_post and wp_list_posts refuse a negative or zero category or tag id instead of turning -5 into term 5.
-* Fixed: WP-CLI media-sideload --post-id takes digits only, so 1e3 or 12abc no longer attach the upload to post 1000 or 12 or replace that post's image. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.62.0 =
+AI clients and restricted Application Passwords can no longer delete other users through /wp/v2/users. The audit Retention card says when a filter disables pruning or pins retention. Block outlines cut at the depth limit are flagged truncated. No routes, tools or settings change. See CHANGELOG.md.
 = 0.61.0 =
 Restricted Application Passwords (expiring, scoped, IP- or site-pinned) can no longer change plugins. Redirect tools refuse /login, /login.php, /wp-login, /admin and /dashboard as sources. The digest subject date uses the site timezone. No routes, tools or settings change. See CHANGELOG.md.
 = 0.60.0 =
@@ -150,5 +152,3 @@ Audit digest emails now show times in the site timezone, named in the header, in
 WP-CLI create-user now defaults each login other than ai-agent to ai-agent+LOGIN@host; pass --email to choose. Link scans read hrefs past a quoted greater-than sign and skip HTML comments. Desktop MCP setup needs Node.js 22 LTS or later. No routes, tools or settings change. See CHANGELOG.md.
 = 0.58.0 =
 AI clients and restricted Application Passwords can no longer open user registration, change image sizes or set unlisted options through XML-RPC wp.setOptions. The Audit Log Action filter is now a list. No routes, tools or settings change. See CHANGELOG.md.
-= 0.57.0 =
-AI tools refuse negative or zero category and tag ids instead of using a different term. WP-CLI media-sideload --post-id takes digits only, so 1e3 no longer attaches to post 1000. No routes, tools or settings change. See CHANGELOG.md.

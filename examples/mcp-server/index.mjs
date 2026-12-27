@@ -76,7 +76,8 @@ async function callRemoteMcp(creds, jsonRpcMessage) {
 		throw new Error(`HTTP ${res.status}: the site's MCP endpoint did not return valid JSON`);
 	}
 	if (!res.ok) {
-		throw new Error(`HTTP ${res.status}: ${typeof body === 'object' ? JSON.stringify(body) : body}`);
+		// Error responses can contain private diagnostics or reflected credentials.
+		throw new Error(`HTTP ${res.status}: the site's MCP endpoint returned an unsuccessful response`);
 	}
 	if (body && body.error) {
 		throw new Error(`MCP error: ${body.error.message || JSON.stringify(body.error)}`);

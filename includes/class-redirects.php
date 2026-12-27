@@ -45,6 +45,14 @@ class AI_Site_Connector_Redirects {
 	const PROTECTED_PREFIXES = array( '/wp-admin', '/wp-login.php', '/wp-json', '/xmlrpc.php', '/wp-cron.php' );
 
 	/**
+	 * Exact source paths that must never be redirected: core's admin-location
+	 * shortcuts (wp_redirect_admin_locations() sends them to wp-login.php or
+	 * wp-admin on a 404, but a redirect rule would fire first and could send
+	 * people typing site/login or site/admin to another host).
+	 */
+	const PROTECTED_PATHS = array( '/login', '/login.php', '/wp-login', '/admin', '/dashboard' );
+
+	/**
 	 * Active redirect plugins whose data store this service can write.
 	 *
 	 * @return string[]
@@ -323,6 +331,12 @@ class AI_Site_Connector_Redirects {
 		foreach ( self::base_paths() as $base ) {
 			if ( self::compare_key( $lower ) === self::compare_key( $base . '/' ) ) {
 				return self::error( 'asc_redirect_protected_source', 'The site root cannot be redirected.', 400 );
+			}
+			foreach ( self::PROTECTED_PATHS as $shortcut ) {
+				$full = $base . $shortcut;
+				if ( rtrim( $lower, '/' ) === $full ) {
+					return self::error( 'asc_redirect_protected_source', sprintf( '%s cannot be redirected: WordPress sends it to the login screen or dashboard.', $full ), 400 );
+				}
 			}
 			foreach ( $prefixes as $prefix ) {
 				$full = $base . $prefix;

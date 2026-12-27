@@ -379,6 +379,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 1844674407370955,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "include_sha256": {
@@ -465,6 +466,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 18446744073709551,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "mime": {
@@ -586,6 +588,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 46116860184273879,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "post_type": {
@@ -657,6 +660,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 18446744073709551,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "taxonomy": {
@@ -941,6 +945,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 18446744073709551,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "post_type": {
@@ -1177,6 +1182,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 46116860184273879,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 }
             }
@@ -1284,6 +1290,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 9223372036854775,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 },
                 "after_id": {
@@ -1443,6 +1450,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 92233720368547758,
                     "description": "Alias of offset: 1-based page number, offset = (page - 1) * limit. offset wins when both are given."
                 }
             }

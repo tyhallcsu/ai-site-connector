@@ -334,6 +334,72 @@ class PagingR5API17Test extends TestCase {
 		$this->assertSame( 'asc_invalid_param', $bad->get_error_code() );
 	}
 
+	// --- R53API-01: page has a maximum, so (page - 1) * limit never overflows
+
+	/**
+	 * R53API-01: page=500000000000000001 at 20 per page made
+	 * (page - 1) * limit a float that wrapped to a negative offset
+	 * (a negative LIMIT in WP_User_Query). normalize() refuses it.
+	 */
+	public function test_normalize_refuses_a_page_whose_offset_overflows_r53api01(): void {
+		$p   = '\AI_Site_Connector_Paging';
+		$max = $p::max_page( 20 );
+		$this->assertSame( intdiv( PHP_INT_MAX, 20 ), $max );
+		$ok = $p::normalize( array( 'per_page' => 20, 'page' => $max ), 20, 100, 'per_page' );
+		$this->assertSame( ( $max - 1 ) * 20, $ok['offset'] );
+		$this->assertIsInt( $ok['offset'] );
+		try {
+			$p::normalize( array( 'per_page' => 20, 'page' => '500000000000000001' ), 20, 100, 'per_page' );
+			$this->fail( 'an overflowing page must be refused' );
+		} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+			$this->assertSame( 400, $e->payload['status'] );
+			$this->assertSame( 'rest_invalid_param', $e->payload['code'] );
+		}
+	}
+
+	/**
+	 * R53API-01: WordPress sanitizes a 20-digit page to PHP_INT_MAX; at
+	 * limit 1000 the offset wrapped to -2000. The REST hook refuses it.
+	 */
+	public function test_rest_hook_refuses_a_page_whose_offset_overflows_r53api01(): void {
+		$args    = \AI_Site_Connector_REST_Controller::paging_args( 1000, 1000 );
+		$request = self::request( '/ai-site-connector/v1/export/media-manifest', array( 'per_page' => 1000, 'page' => PHP_INT_MAX ), array( 'limit' => 1000, 'offset' => 0 ) );
+		$out     = \AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $args ), $request );
+		$this->assertInstanceOf( \WP_Error::class, $out );
+		$this->assertSame( 'rest_invalid_param', $out->get_error_code() );
+		$this->assertSame( 400, $out->get_error_data()['status'] );
+		$this->assertSame( 0, $request->get_param( 'offset' ), 'no wrapped offset is set' );
+
+		$last    = \AI_Site_Connector_Paging::max_page( 1000 );
+		$request = self::request( '/ai-site-connector/v1/export/media-manifest', array( 'per_page' => 1000, 'page' => $last ), array( 'limit' => 1000, 'offset' => 0 ) );
+		$this->assertNull( \AI_Site_Connector_Paging::apply_aliases( null, array( 'args' => $args ), $request ) );
+		$this->assertSame( ( $last - 1 ) * 1000, $request->get_param( 'offset' ) );
+	}
+
+	/**
+	 * R53API-01: the page alias, wp_list_posts page and wp_list_users page
+	 * declare a maximum at which page * the largest limit is still an
+	 * integer, and the MCP validator refuses anything past it.
+	 */
+	public function test_page_schemas_declare_a_maximum_r53api01(): void {
+		$alias = \AI_Site_Connector_REST_Controller::paging_args( 100, 1000 );
+		$this->assertSame( intdiv( PHP_INT_MAX, 1000 ), $alias['page']['maximum'] );
+		$tools = array(
+			'wp_list_posts' => self::core_tool( 'wp_list_posts' ),
+			'wp_list_pages' => self::core_tool( 'wp_list_pages' ),
+			'wp_list_users' => self::read_tool( 'wp_list_users' ),
+		);
+		foreach ( $tools as $name => $def ) {
+			$page = $def['input_schema']['properties']['page'];
+			$this->assertSame( 1, $page['minimum'], $name );
+			$this->assertSame( intdiv( PHP_INT_MAX, 100 ), $page['maximum'], $name );
+			$this->assertIsInt( $page['maximum'] * 100, $name . ': page * per_page stays an integer' );
+			$errors = \AI_Site_Connector_MCP_Server::validate_arguments( $def['input_schema'], array( 'page' => '500000000000000001' ) );
+			$this->assertNotEmpty( $errors, $name . ' accepts an overflowing page' );
+			$this->assertSame( array(), \AI_Site_Connector_MCP_Server::validate_arguments( $def['input_schema'], array( 'page' => 2 ) ), $name );
+		}
+	}
+
 	// --- R5API-15: core-proxy schemas declare what the code enforces -------
 
 	public function test_core_proxy_per_page_declares_the_clamp(): void {

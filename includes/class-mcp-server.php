@@ -1249,7 +1249,12 @@ class AI_Site_Connector_MCP_Server {
 				'maximum'     => self::LIST_MAX_PER_PAGE,
 				'description' => AI_Site_Connector_Paging::PER_PAGE_LIMIT_ALIAS,
 			),
-			'page'     => array( 'type' => 'integer', 'minimum' => 1 ),
+			// R53API-01: (page - 1) * per_page must stay an integer.
+			'page'     => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'maximum' => AI_Site_Connector_Paging::max_page( self::LIST_MAX_PER_PAGE ),
+			),
 			'offset'   => array(
 				'type'        => 'integer',
 				'minimum'     => 0,
@@ -1564,13 +1569,23 @@ class AI_Site_Connector_MCP_Server {
 	 * Before R5SEC-01 the preset granted them, so stale-preset detection
 	 * (R4-06) adds them back when it rebuilds an older expansion.
 	 *
+	 * With $as_stored, each route is also cut the way the preset cut it
+	 * up to 0.64.0 (at the first "<" only), because that is what a
+	 * pre-0.17.1 password holds: on a site with wp_font_face it stored
+	 * "POST /wp/v2/font-families/(?P/*" next to the font family scope
+	 * (R53UX-01).
+	 *
+	 * @param bool $as_stored Add the 0.64.0 cut of each route as well.
 	 * @return string[] "METHOD /route" keys.
 	 */
-	public static function withheld_write_scopes() {
+	public static function withheld_write_scopes( $as_stored = false ) {
 		$keys = array();
 		foreach ( self::core_type_scopes() as $scope ) {
 			if ( ! $scope['granted'] ) {
 				$keys[] = $scope['method'] . ' ' . self::scope_route( $scope['route'] );
+				if ( $as_stored ) {
+					$keys[] = $scope['method'] . ' ' . self::scope_route( $scope['route'], '<' );
+				}
 			}
 		}
 		return array_values( array_unique( $keys ) );
@@ -1600,7 +1615,10 @@ class AI_Site_Connector_MCP_Server {
 		$out      = array();
 		foreach ( $types as $pt ) {
 			try {
-				$route = self::post_type_route( (string) $pt );
+				// The registered route, nested ones included: their regex
+				// group collapses into a prefix scope (R52UX-01), and the
+				// stored scopes of older presets still hold them.
+				$route = self::post_type_rest_path( (string) $pt );
 			} catch ( AI_Site_Connector_MCP_Tool_Error $e ) {
 				continue;
 			}
@@ -3377,11 +3395,41 @@ class AI_Site_Connector_MCP_Server {
 	 * show_in_rest, using their own namespace and base. Anything else is
 	 * refused instead of silently becoming a blog post (#118).
 	 *
+	 * A rest_base with a regex group, such as the wp_font_face
+	 * "font-families/(?P<font_family_id>[\d]+)/font-faces", names no
+	 * route the proxies can call, so that type is refused too (R53QA-02).
+	 *
 	 * @param string $pt Post type slug; "media" is accepted for attachment.
 	 * @return string Route such as /wp/v2/posts.
-	 * @throws AI_Site_Connector_MCP_Tool_Error When the type is unknown or not REST-enabled.
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the type is unknown, not REST-enabled or nested.
 	 */
 	private static function post_type_route( $pt ) {
+		$route = self::post_type_rest_path( $pt );
+		if ( strlen( $route ) !== strcspn( $route, '(<' ) ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new AI_Site_Connector_MCP_Tool_Error(
+				array(
+					'status'  => 400,
+					'code'    => 'asc_unsupported_post_type',
+					'message' => sprintf( 'Unsupported post_type "%1$s": its REST route %2$s is nested under another object, so the post proxies cannot call it. Use a post type with its own collection route, e.g. post, page or attachment.', 'media' === $pt ? 'attachment' : (string) $pt, $route ),
+				)
+			);
+			// phpcs:enable
+		}
+		return $route;
+	}
+
+	/**
+	 * REST collection route of a REST-enabled post type exactly as it is
+	 * registered, regex groups included (scope building cuts them, see
+	 * scope_route()).
+	 *
+	 * @param string $pt Post type slug; "media" is accepted for attachment.
+	 * @return string
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the type is unknown or not REST-enabled.
+	 */
+	private static function post_type_rest_path( $pt ) {
 		$pt  = 'media' === $pt ? 'attachment' : (string) $pt;
 		$obj = get_post_type_object( $pt );
 		if ( ! $obj || empty( $obj->show_in_rest ) ) {

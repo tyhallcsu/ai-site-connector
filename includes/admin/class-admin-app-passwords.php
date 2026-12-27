@@ -405,7 +405,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 *
 	 * 0.17.1 (R5SEC-01): write scopes on post types the guarded tools may
 	 * not change (templates, global styles, fonts, navigation, reusable
-	 * blocks, attachments), as this site registers them now.
+	 * blocks, attachments), as this site registers them now. A password
+	 * saved then holds each route cut the 0.64.0 way (at "<" only), so on
+	 * a site with wp_font_face that includes
+	 * "POST /wp/v2/font-families/(?P/*" (R53UX-01).
 	 *
 	 * 0.65.0 (R52UX-01): regex-fragment scopes such as
 	 * "GET /wp/v2/font-families/(?P/*", which the preset stored while it
@@ -416,8 +419,24 @@ class AI_Site_Connector_Admin_App_Passwords {
 	public static function mcp_preset_removals() {
 		$mcp = class_exists( 'AI_Site_Connector_MCP_Server' );
 		return array(
-			'0.17.1' => $mcp ? AI_Site_Connector_MCP_Server::withheld_write_scopes() : array(),
+			'0.17.1' => $mcp ? AI_Site_Connector_MCP_Server::withheld_write_scopes( true ) : array(),
 			'0.65.0' => $mcp ? AI_Site_Connector_MCP_Server::legacy_fragment_scopes() : array(),
+		);
+	}
+
+	/**
+	 * mcp_preset_additions() and mcp_preset_removals() together. Building
+	 * the removals rebuilds the MCP tool catalog several times and does
+	 * not depend on the password, so callers that check many passwords
+	 * build this once and pass it to stale_mcp_preset_release()
+	 * (R53QA-01).
+	 *
+	 * @return array{added: array<string, string[]>, removed: array<string, string[]>}
+	 */
+	public static function mcp_preset_changes() {
+		return array(
+			'added'   => self::mcp_preset_additions(),
+			'removed' => self::mcp_preset_removals(),
 		);
 	}
 
@@ -454,11 +473,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 *
 	 * @param array      $stored  Stored scopes of one password.
 	 * @param array|null $current Current preset scopes; null reads them.
+	 * @param array|null $changes mcp_preset_changes(); null builds them.
 	 * @return string|null The release whose routes the password lacks (the
 	 *                     oldest missing one), or null when the scopes are
 	 *                     current, empty or not a preset expansion.
 	 */
-	public static function stale_mcp_preset_release( array $stored, $current = null ) {
+	public static function stale_mcp_preset_release( array $stored, $current = null, $changes = null ) {
 		if ( null === $current ) {
 			$current = self::preset_scopes( AI_Site_Connector_Admin_Page::MCP_PRESET_ID );
 		}
@@ -470,9 +490,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( $stored_keys === $expansion ) {
 			return null;
 		}
+		if ( ! is_array( $changes ) ) {
+			$changes = self::mcp_preset_changes();
+		}
 		$ns       = trim( AI_SITE_CONNECTOR_REST_NAMESPACE, '/' );
-		$added    = self::mcp_preset_additions();
-		$removed  = self::mcp_preset_removals();
+		$added    = $changes['added'];
+		$removed  = $changes['removed'];
 		$releases = array_unique( array_merge( array_keys( $added ), array_keys( $removed ) ) );
 		usort( $releases, 'version_compare' );
 		$later_added   = array();
@@ -518,6 +541,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( empty( $current ) ) {
 			return $out;
 		}
+		$expansion = self::scope_keys( $current );
+		$changes   = null; // Built once, for the first password that needs it (R53QA-01).
 		foreach ( array_unique( AI_Site_Connector_App_Password_Meta::all_users_with_extras() ) as $user_id ) {
 			$all = get_user_meta( (int) $user_id, AI_Site_Connector_App_Password_Meta::META_KEY, true );
 			if ( ! is_array( $all ) ) {
@@ -527,10 +552,17 @@ class AI_Site_Connector_Admin_App_Passwords {
 				if ( ! is_array( $extras ) || empty( $extras['scopes'] ) || ! is_array( $extras['scopes'] ) ) {
 					continue;
 				}
-				$release = self::stale_mcp_preset_release( $extras['scopes'], $current );
+				$stored_keys = self::scope_keys( $extras['scopes'] );
+				if ( $stored_keys === $expansion ) {
+					continue;
+				}
+				if ( null === $changes ) {
+					$changes = self::mcp_preset_changes();
+				}
+				$release = self::stale_mcp_preset_release( $extras['scopes'], $current, $changes );
 				if ( null !== $release ) {
-					$added   = array_values( array_diff( self::scope_keys( $current ), self::scope_keys( $extras['scopes'] ) ) );
-					$dropped = array_values( array_diff( self::scope_keys( $extras['scopes'] ), self::scope_keys( $current ) ) );
+					$added   = array_values( array_diff( $expansion, $stored_keys ) );
+					$dropped = array_values( array_diff( $stored_keys, $expansion ) );
 					$out[]   = array(
 						'user_id'        => (int) $user_id,
 						'uuid'           => (string) $uuid,
@@ -581,10 +613,11 @@ class AI_Site_Connector_Admin_App_Passwords {
 			return $stale;
 		}
 		$current = self::preset_scopes( AI_Site_Connector_Admin_Page::MCP_PRESET_ID );
+		$changes = self::mcp_preset_changes();
 		$done    = array();
 		foreach ( $stale as $row ) {
 			$stored = AI_Site_Connector_App_Password_Meta::get_scopes( $row['user_id'], $row['uuid'] );
-			if ( null === self::stale_mcp_preset_release( $stored, $current ) ) {
+			if ( null === self::stale_mcp_preset_release( $stored, $current, $changes ) ) {
 				continue;
 			}
 			AI_Site_Connector_App_Password_Meta::set_scopes( $row['user_id'], $row['uuid'], (array) $current );
@@ -711,6 +744,46 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
+	 * First sentence of the stale-preset notice (R53UX-02): it names the
+	 * missing tool routes only when a refresh adds routes, and write
+	 * access only when it drops a write scope. Otherwise the update only
+	 * drops scopes that never matched a route, such as the 0.65.0
+	 * "GET /wp/v2/font-families/(?P/*", and the notice says so.
+	 *
+	 * @param array $rows stale_mcp_preset_passwords() rows.
+	 * @return string
+	 */
+	private static function stale_mcp_preset_summary( array $rows ) {
+		$lacks  = false;
+		$writes = false;
+		foreach ( $rows as $row ) {
+			if ( ! empty( $row['routes_added'] ) ) {
+				$lacks = true;
+			}
+			foreach ( isset( $row['routes_removed'] ) ? (array) $row['routes_removed'] : array() as $key ) {
+				if ( self::is_write_scope_key( $key ) ) {
+					$writes = true;
+				}
+			}
+		}
+		$count = count( $rows );
+		if ( $lacks && $writes ) {
+			/* translators: %d: number of Application Passwords. */
+			$text = _n( '%d Application Password was saved with an older "MCP (all tools)" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.', '%d Application Passwords were saved with an older "MCP (all tools)" preset and lack the current MCP tool routes or still hold write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.', $count, 'ai-site-connector' );
+		} elseif ( $lacks ) {
+			/* translators: %d: number of Application Passwords. */
+			$text = _n( '%d Application Password was saved with an older "MCP (all tools)" preset and lacks the current MCP tool routes. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.', '%d Application Passwords were saved with an older "MCP (all tools)" preset and lack the current MCP tool routes. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.', $count, 'ai-site-connector' );
+		} elseif ( $writes ) {
+			/* translators: %d: number of Application Passwords. */
+			$text = _n( '%d Application Password was saved with an older "MCP (all tools)" preset and still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.', '%d Application Passwords were saved with an older "MCP (all tools)" preset and still hold write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.', $count, 'ai-site-connector' );
+		} else {
+			/* translators: %d: number of Application Passwords. */
+			$text = _n( '%d Application Password was saved with an older "MCP (all tools)" preset and holds scopes the preset no longer stores because they never matched a route. Updating only removes those scopes and does not change what the password can reach; passwords whose scopes were edited by hand are not changed.', '%d Application Passwords were saved with an older "MCP (all tools)" preset and hold scopes the preset no longer stores because they never matched a route. Updating only removes those scopes and does not change what the passwords can reach; passwords whose scopes were edited by hand are not changed.', $count, 'ai-site-connector' );
+		}
+		return sprintf( $text, $count );
+	}
+
+	/**
 	 * Notice + reviewed refresh on the Credentials tab when passwords hold
 	 * an older "MCP (all tools)" expansion (R4-06). Each password is listed
 	 * with the routes the refresh adds and removes (R24UX-01).
@@ -731,20 +804,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 		?>
 		<div class="notice notice-warning inline asc-stale-preset-notice">
 			<p>
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: %d: number of Application Passwords. */
-						_n(
-							'%d Application Password was saved with an older "MCP (all tools)" preset and lacks the current MCP tool routes or still holds write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
-							'%d Application Passwords were saved with an older "MCP (all tools)" preset and lack the current MCP tool routes or still hold write access the preset no longer grants. Updating applies only those preset changes; passwords whose scopes were edited by hand are not changed.',
-							count( $stale ),
-							'ai-site-connector'
-						),
-						count( $stale )
-					)
-				);
-				?>
+				<?php echo esc_html( self::stale_mcp_preset_summary( $stale ) ); ?>
 			</p>
 			<ul class="asc-stale-preset-list">
 				<?php

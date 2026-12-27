@@ -62,10 +62,24 @@ class AI_Site_Connector_Paging {
 			$args['page'] = array(
 				'type'        => 'integer',
 				'minimum'     => 1,
+				'maximum'     => self::max_page( $maximum ),
 				'description' => self::PAGE_ALIAS,
 			);
 		}
 		return $args;
+	}
+
+	/**
+	 * Largest page number whose items still have an integer offset at the
+	 * given page size (R53API-01): page * limit stays within PHP_INT_MAX,
+	 * so (page - 1) * limit, and the next page's offset, never overflow to
+	 * a float that casts back to a wrong or negative offset.
+	 *
+	 * @param int $limit Page size (the largest one a schema accepts).
+	 * @return int
+	 */
+	public static function max_page( $limit ) {
+		return intdiv( PHP_INT_MAX, max( 1, (int) $limit ) );
 	}
 
 	/**
@@ -79,6 +93,8 @@ class AI_Site_Connector_Paging {
 	 * @return array{limit: int, offset: int, page: int|null}
 	 *               page is the 1-based page when paging by page number
 	 *               (no offset given), null when an offset was given.
+	 * @throws AI_Site_Connector_MCP_Tool_Error 400 rest_invalid_param when page
+	 *                                          is past max_page() (R53API-01).
 	 */
 	public static function normalize( array $args, $default, $maximum, $size_key = 'limit' ) {
 		$alias = 'limit' === $size_key ? 'per_page' : 'limit';
@@ -97,6 +113,18 @@ class AI_Site_Connector_Paging {
 			);
 		}
 		$page = isset( $args['page'] ) && '' !== $args['page'] ? max( 1, (int) $args['page'] ) : 1;
+		if ( $page > self::max_page( $limit ) ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new AI_Site_Connector_MCP_Tool_Error(
+				array(
+					'status'  => 400,
+					'code'    => 'rest_invalid_param',
+					'message' => sprintf( 'page must be <= %d at %d items per page.', self::max_page( $limit ), $limit ),
+				)
+			);
+			// phpcs:enable
+		}
 		return array(
 			'limit'  => $limit,
 			'offset' => ( $page - 1 ) * $limit,
@@ -178,7 +206,9 @@ class AI_Site_Connector_Paging {
 	 * @param mixed           $response Response so far (WP_Error on a validation failure).
 	 * @param array           $handler  Route handler.
 	 * @param mixed           $request  Request (a WP_REST_Request from core).
-	 * @return mixed Unchanged $response.
+	 * @return mixed Unchanged $response, or a 400 rest_invalid_param
+	 *               WP_Error when page * limit would pass PHP_INT_MAX
+	 *               (R53API-01).
 	 */
 	public static function apply_aliases( $response, $handler, $request ) {
 		if ( is_wp_error( $response ) || ! $request instanceof WP_REST_Request || ! self::ours( $request ) ) {
@@ -192,7 +222,23 @@ class AI_Site_Connector_Paging {
 		if ( isset( $args['offset'] ) && self::is_alias( $args, 'page', self::PAGE_ALIAS )
 			&& ! self::provided( $request, 'offset' ) && self::provided( $request, 'page' ) ) {
 			$limit = max( 1, (int) $request->get_param( 'limit' ) );
-			$request->set_param( 'offset', ( max( 1, (int) $request->get_param( 'page' ) ) - 1 ) * $limit );
+			$page  = max( 1, (int) $request->get_param( 'page' ) );
+			if ( $page > self::max_page( $limit ) ) {
+				return new WP_Error(
+					'rest_invalid_param',
+					sprintf(
+						/* translators: 1: largest page number, 2: items per page. */
+						__( 'page must be <= %1$d at %2$d items per page.', 'ai-site-connector' ),
+						self::max_page( $limit ),
+						$limit
+					),
+					array(
+						'status' => 400,
+						'params' => array( 'page' => __( 'page is too large.', 'ai-site-connector' ) ),
+					)
+				);
+			}
+			$request->set_param( 'offset', ( $page - 1 ) * $limit );
 		}
 		return $response;
 	}

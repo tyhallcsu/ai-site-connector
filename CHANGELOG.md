@@ -6,6 +6,102 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-27
+
+Minor: the round 49 release after v0.61.0 (#597, #598, #599), plus
+fixes for issues #589, #590 and #591 and a test-harness change
+(#592, #593, #594, #596). AI clients and restricted Application
+Passwords can no longer delete other users through core's
+`DELETE /wp/v2/users/<id>`. The audit Retention card says when a filter
+disables pruning or pins the retention window. Block outlines cut at
+the depth limit report `truncated`, export bundles count offloaded
+media on every page, and the example stdio MCP bridge checks JSON-RPC
+response envelopes. No routes, tools, commands, settings, filters or
+permissions are added or removed. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed.
+- AI credentials, OAuth Bearer AI clients and Application Passwords
+  that carry restrictions can no longer delete another user through
+  `DELETE /wp/v2/users/<id>`, directly or inside `/batch/v1`. The
+  request is refused with `403 rest_forbidden_app_password_auth` and
+  audited as `application_password_management_refused` (meta
+  `action: delete_user`). Deleting the caller's own account and user
+  deletion with an unrestricted Application Password still work. The
+  must-use site guard applies the same rule (#598).
+- Audit Log: when the `ai_site_connector_log_skip_prune` filter skips
+  pruning, the Retention card says so, hides the next scheduled prune
+  and disables **Prune now**; Prune now shows an info notice instead of
+  "Pruned 0 audit log rows." When an
+  `ai_site_connector_log_retention_days` filter pins the window to the
+  stored value, the retention form is locked, and saving a retention a
+  filter overrides shows a warning instead of a success message (#599).
+- `wp_list_blocks` and `wp_get_blocks` now return `truncated: true`
+  when the depth limit omitted inner blocks. Clients that treated
+  `truncated` as "row limit reached" may see it on deeply nested
+  posts (#594).
+
+### Security
+
+- R49SEC-01: an AI credential, an OAuth Bearer AI client or a
+  restricted Application Password on an Administrator could send
+  `DELETE /wp/v2/users/<id>?force=true&reassign=<ai id>`, directly or
+  in `/batch/v1`, to delete human admins and move their content to the
+  AI account. `check_app_password_management()` now refuses a delete
+  of any user other than the caller (every route, body and query `id`
+  is checked, in any case, encoded or with a trailing line break),
+  through the same `ai_site_connector_block_app_password_management`
+  filter path as R14/R15/R21. The must-use site guard returns the same
+  403 (#598).
+
+### Fixed
+
+- R49UX-01: the audit Retention card and **Prune now** no longer
+  claim pruning runs when the `ai_site_connector_log_skip_prune`
+  filter skips it (#599).
+- R49UX-02: the retention lock missed a filter that returns the stored
+  value, and saving a retention a filter overrides reported success. A
+  pass-through, capping or flooring filter still leaves the form
+  editable (#599).
+- Block outlines (`wp_list_blocks`, `wp_get_blocks`) that stopped at
+  the depth limit reported `truncated: false`; they now report
+  `truncated: true` and still list later siblings (#594, closes #590).
+- Export bundle `media-seo-audit.json` kept only the first page's
+  `offloaded` count; it now sums every page (#593, closes #589).
+- Example stdio MCP bridge: responses are checked against the JSON-RPC
+  2.0 envelope (version, matching id, exactly one of result or error,
+  error object types) before they are forwarded, so a malformed or
+  mismatched reply is no longer reported as a successful catalog or
+  tool result. The bridge is not part of the plugin ZIP (#592, closes
+  #591).
+
+### Changed
+
+- CI: R49QA-01: CI runs for pushes to `main` are keyed by commit SHA,
+  so a later merge can no longer cancel a tagged release commit's
+  pending CI run and block the publish. PR runs still share one group
+  per PR (#597).
+
+### Internal
+
+- The runtime smoke harness sets `DISABLE_WP_CRON` in its disposable
+  site, so an overlapping cron request can no longer change rows during
+  read-only database fingerprint checks (#596, closes #595).
+- New tests: delete-user cases in `tests/phpunit/test-security-r15sec.php`,
+  `tests/phpunit/test-site-guard-limits.php` and
+  `tests/integration/test-security-r15sec.php` (#598); new
+  `tests/phpunit/test-admin-r49ux.php` and the `audit-pruning-off`
+  admin snapshot (#599); depth-truncation cases in
+  `tests/phpunit/test-mcp-block-paths.php` (#594); new
+  `tests/phpunit/test-export-bundle-offloaded.php` (#593); envelope
+  cases in `examples/mcp-server/tests/bridge.test.mjs` (#592);
+  `test_main_push_runs_never_share_a_concurrency_group` in
+  `tests/ci/test_ci_workflow.py` (#597).
+- The .pot is regenerated for the new strings (#598, #599).
+
 ## [0.61.0] - 2026-12-26
 
 Minor: the round 48 release after v0.60.0 (#582, #583, #584, #585),

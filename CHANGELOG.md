@@ -6,6 +6,82 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-26
+
+Minor: the round 47 release after v0.59.0 (#577, #578, #579). The
+audit digest email shows each event's summary, shows times in the site
+timezone and names it, and has all its text translatable. WP-CLI
+`create-user` without `--email` names the default address and the
+`--email` option when that default is refused on a dotless or long
+host. The weekly dependency-drift workflow now checks the documented
+Node.js runtime against the npm registry. No routes, tools, commands,
+settings, filters or permissions are added or removed. Read **Upgrade
+notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed.
+- Audit digest email: event times are now shown in the site timezone,
+  and the header names that zone ("Times are in the site timezone
+  (...)"), instead of unlabelled UTC. Anyone who reads or parses digest
+  times as UTC should expect local times. Rows that record only a
+  summary now show that summary instead of an empty description, and
+  the plain-text body no longer says `day(s)` (#578).
+- Audit digest email: the heading, group headings, `View full log:`,
+  the `[TEST]` subject prefix and the other visible strings are now
+  translatable, so on a translated site the digest and a test digest's
+  subject can appear in the site language. Mail filters that match the
+  English `[TEST]` prefix may need updating on translated sites (#578).
+- WP-CLI `wp ai-connector create-user` without `--email`: when the
+  derived default address is refused because the host has no dot (such
+  as `localhost`) or the address is over 100 characters, the error now
+  names the default address and says to choose another with
+  `--email=<address>`. Error codes and the default address are
+  unchanged; an explicit invalid `--email` keeps the original message
+  (#577).
+
+### Fixed
+
+- R47UX-01: audit digest rows that record only a `summary` (refused AI
+  credential requests, permission changes and others) showed an empty
+  description (`action — `). Each row now uses `summary` when set and
+  otherwise `message`, the same fallback the Audit tab and the webhook
+  use (#578).
+- R47UX-02: the audit digest email mixed translated and hard-coded
+  English. The heading, test-send banner, empty-window line, group
+  headings, `… +N more`, `View full log:` and the `[TEST]` subject
+  prefix now go through the translation functions, and the plain-text
+  body reuses the same strings (#578).
+- R47UX-03: audit digest times were shown in UTC with no label. They
+  now use the site timezone, and the header names it, matching the
+  Audit tab (#578).
+- R47QA-01: WP-CLI `create-user` without `--email` on a dotless host
+  (wp-env, Docker `localhost`) or a long host gave a generic invalid or
+  too-long email refusal that never mentioned `--email`. The refusal
+  now names the default address and the option. The `--email` synopsis
+  mentions both cases (#577).
+
+### Changed
+
+- CI: R47QA-02: the weekly dependency-drift workflow has a new
+  `node-runtime-latest` job that runs `bin/check-node-runtime.py
+  --network` on Node 22, so the documented Node.js runtime is checked
+  against the latest `mcp-remote` and MCP SDK on the npm registry. The
+  drift issue lists the result and stays open until it passes. The
+  check is documented in `CONTRIBUTING.md` (#579).
+
+### Internal
+
+- New tests: four cases in
+  `tests/phpunit/test-cli-create-user-default-email-561.php` (#577);
+  summary, translation, subject-prefix and timezone cases in
+  `tests/phpunit/test-audit-digest-compose.php` (#578);
+  `DriftWorkflowTest` cases in `tests/ci/test_dependency_lock.py`
+  (#579).
+- The .pot is regenerated for the new and changed strings (#577,
+  #578).
+
 ## [0.59.0] - 2026-12-26
 
 Minor: the round 46 release after v0.58.0 (#567, #568, #570, #571,

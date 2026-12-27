@@ -1,3 +1,5 @@
+> **Device update:** authenticated local SSH, existing root and screenshot/button control are verified. See [current device handoff](device-access.md); older pending device instructions below are superseded. Backup coverage and low-space limits are recorded there.
+
 # Bounded functional audit and local-device handoff — 2026-12-27
 
 Baseline: `a8c4fa8ef1efe6bb7e2c5dd662679dce9abea97b`, previously verified with 37 successful post-merge jobs. Prior audit fixes and evidence PR #601 remain complete. Two bounded read-only Codex CLI lanes inspected content operations and export/media read contracts. Three findings met the reproduction threshold; no additional speculative fixes are included.

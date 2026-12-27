@@ -1,3 +1,7 @@
+## Local device control verified (2026-12-27 UTC)
+
+Key-only SSH, existing uid0 root, screenshots and Android button input verified. Reusable Mac CLI installed. Shared-storage backup preserved; new live app-data archive is readable but marked incomplete due four Unix-socket warnings. Further backup refused after Mac free space fell to about1.1GiB. See [device handoff](docs/development/audits/2026-12-27-followup/device-access.md) for exact coverage, private paths, restart steps and reviewed utilities. No TV typing needed while Termux remains open.
+
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->

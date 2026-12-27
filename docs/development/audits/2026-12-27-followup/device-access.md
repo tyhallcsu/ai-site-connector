@@ -1,41 +1,57 @@
-# Local Android access — final handoff
+# Local Android control — verified handoff
 
-Observed profile from user screenshots: SuperBOX S7MAX, Android12, ARMv7 userspace, root reported by AppManager. Actual terminal su access has not been checked. Initial ADB/SSH/VNC probes and ADB mDNS found no endpoint; FTP provides shared-storage file access. Later probes found TCP6466/6467 listeners; a native AndroidTV pairing attempt using androidtvremote2 timed out before a code prompt; it has not authenticated.
+<context>
+The owner authorized local control and backups of their SuperBOX S7MAX, Android12, ARMv7 userspace. Termux installation and normal storage permission are complete. The bootstrap executed successfully after a full package upgrade. SSH authentication, existing root access, screenshots and Android button input now work from the Mac. No further TV typing is required while Termux remains running. Repository audit PRs606,607 and614 were already merged with37/37 exact post-merge checks; this device follow-up does not reopen those audits.
+</context>
 
-## Completed
+<environment>
+- Authenticated key-only SSH runs as the normal Termux app user on the device LAN address, port8022. Password, keyboard-interactive and direct root login are disabled.
+- The dedicated Mac key and pinned known_hosts live in the private backup access directory. The host fingerprint was compared with owner-provided IMG_4526 before login.
+- Existing vendor su uses `su 0 id`, not `su -c id`. Actual output verified uid0; no rooting exploit or firmware change was used.
+- Native ADB is stopped and reports authentication disabled in its stock configuration. It was not enabled. Use the authenticated SSH channel for control.
+</environment>
 
-- Pre-setup backup of all FTP-accessible internal shared-storage files:18 files,488,789,016 bytes; manifest/hash evidence stored privately on the Mac. SD source contents not backed up.
-- Official Termux v0.118.3 ARMv7 APK downloaded, upstream checksum matched, FTP upload readback matched.
-- Same verified APK copied to the user's Mac-mounted SD card, then that card was safely ejected on the user's request. The user subsequently confirmed installation and launch of Termux.
-- Separate Mac SSH key created locally. A reviewed bootstrap containing only its public key was staged in internal download. No private key or device payload is committed here.
+<files>
+1. This file is the current device checkpoint; it supersedes older pending-access instructions.
+2. [superbox.py](device-tools/superbox.py): reusable standard-library Mac CLI; connection secrets and host settings come from a separate private JSON config.
+3. [backup.py](device-tools/backup.py): bounded live app-data backup, socket exclusions, strict SSH verification, archive readback and manifest. Refuses insufficient free space; nonzero tar exits remain explicitly incomplete and return failure.
+4. Local private root: `Documents/Codex/device-backups/superbox-192.168.1.137/2026-12-27/` under the owner's home. Read access/access.json for exact connection paths; never commit it.
+</files>
 
-## Current user action
+<skills_used>
+- conversation-handoff skill for portable checkpoint structure.
+- Codex CLI subprocess workers reviewed bootstrap compatibility, authentication, root verification and the control/backup utilities. Raw worker transcripts stay private.
+</skills_used>
 
-In File Manager, select `g` → Share → Termux → keep filename `g` → Open Directory. Type only:
+<decisions_made>
+- A local `~/.local/bin/superbox` wrapper uses private copies of the tool and configuration. Supported commands: status, screenshot OUTPUT, key CODE, tap X Y, text TEXT, shell COMMAND, shell --root COMMAND. Paths and text are shell-quoted. Text is printable ASCII; literal `%s` is rejected because Android interprets it as spaces.
+- Status and root identity succeeded. Screenshot files passed PNG chunk integrity and bounded scanline decoding checks; an intentionally truncated PNG was rejected. A remote Escape button event returned success, followed by another valid screenshot.
+- Device HOME contains private `g` (corrected full-upgrade bootstrap) and `start-local-access` (key-only restart without package installation). The restart helper correctly reports an already-running server. Termux wake lock was requested. This is not boot persistence or a guarantee against Android killing the app.
+- If Termux is stopped, open it and run `sh ~/start-local-access`. After address changes, reconcile the pinned connection and listener configuration rather than guessing a new host.
+</decisions_made>
 
-```sh
-sh g
-```
+<known_pitfalls>
+- File Manager sharing of g/g.txt fails because its FileProvider does not grant Termux URI access. Do not repeat Share/Open-with instructions. Normal storage permission followed by direct script execution worked.
+- `pkg update` only refreshed package metadata; installing OpenSSH before a full upgrade caused missing libcrypto.so.4. Full `pkg upgrade -y` resolved it. Never create library symlinks or disable package/TLS verification.
+- The verified shared-storage baseline is18files/488,789,016bytes, retained privately with hashes. SD source data was excluded by owner instruction.
+- The new live app-data archive is132,512,206bytes,14,738entries,259,025,811file-payload bytes. Full gzip CRC, tar payload readback and archive SHA256 completed. Remote tar exited1 with exactly four Unix-socket warnings. It is labeled `root-backup/app-state-live.incomplete.tar.gz`; do not claim complete coverage or a tested restore. Manifest/stderr remain private.
+- Scopes: data/user/0, user_de/0, system, misc, vendor and adb. Installed APKs, firmware partitions and shared media are not in this new archive. This was live data, not an atomic database snapshot, and does not preserve all Android restore metadata.
+- Revised backup code excludes enumerated sockets, bounds stdout/stderr, monitors free space while either stream is idle, retains64MiB flush headroom above a2GiB reserve, and never overwrites existing output. A clean rerun was refused before transfer: Mac free space had fallen from about4.2GiB to1.1GiB during the session. No unrelated files were deleted to reclaim space.
+</known_pitfalls>
 
-Termux's receiver copies the file into its private downloads directory and opens a shell there. Sharing does not execute it automatically. No broad storage permission is needed. The personal helper remains local and must not be published.
+<task>
+1. Preserve working SSH and the private backups. No owner interaction is currently needed for local commands/screenshots/button input.
+2. Before additional backup work, recheck free space; the revised app-data backup requires at least3GiB free. Use a new private destination after sufficient space or another approved volume is available.
+3. Review exact archive stderr and coverage privately before any restore. Do not restore app data or alter firmware without a concrete, separately reviewed plan.
+4. Keep public status synchronized with verified outcomes; do not confuse a readable live archive with a complete device image.
+</task>
 
-## Verification after execution
+<output>
+This runbook and the generic utilities are saved in the repository. Keys, access.json, authorized-key bootstrap, backup contents/manifests, screenshots and raw CLI transcripts remain private on the Mac. The owner needs only a short completion update identifying working root control and the backup limitation.
+</output>
 
-1. Read the helper's private user/fingerprint information, written before SSH startup. Confirm the app username and compare the host-key fingerprint with the Mac connection before accepting it.
-2. Verify SSH on port 8022 authenticates with the separate local key as the normal Termux user. Port 8022 is still closed at this checkpoint; no successful execution or SSH login is claimed.
-3. Only after that authenticated session works, run `su` and `id`, approving the existing root manager's prompt locally if needed. Only `uid=0` establishes root for that session.
-4. Treat GUI access as separate work requiring an authenticated supported connection; FTP or SSH alone does not establish ADB or scrcpy control.
+<constraints>
+Use Codex CLI subprocess subagents, at most two concurrently. Preserve existing branches/worktrees. No password/root SSH, host-check bypass, unauthenticated ADB, firmware changes, destructive cleanup, or public device data. Keep the owner's TV instructions short. Do not restart completed repository audits.
+</constraints>
 
-Keep Termux open during initial verification. If the helper reports a startup failure, inspect whether a listener started before rerunning. A manually started Termux SSH server can be stopped with `pkill -x sshd`; avoid stopping an unrelated server. FTP was restarted for staging, but no later service state is established here.
-
-Sources: [official Termux release](https://github.com/termux/termux-app/releases/tag/v0.118.3), [Termux execution/storage environment](https://github.com/termux/termux-packages/wiki/Termux-execution-environment), [ADB connection documentation](https://developer.android.com/tools/adb), [scrcpy connection documentation](https://github.com/Genymobile/scrcpy/blob/master/doc/connection.md).
-
-## Latest observed device state
-
-The user confirmed Termux installed and its black terminal opened. They have no keyboard and prefer not to type long commands with the TV remote. A screenshot showed a typing error (`cd` instead of `cp`, plus a space in the filename), so the original bootstrap did not execute. FTP stopped accepting connections while Termux was open; its short `go.sh` alias was never copied. Do not repeat those long path instructions.
-
-A later normal native-TV pairing attempt through androidtvremote2 timed out before a code prompt; no pairing or input control succeeded. The user could not find Developer options. These attempts did not modify firmware or bypass authorization.
-
-The supported short-input route is now staged: the user restarted FTP, and a small file named `g` was uploaded into internal `download` and readback verified. In the file manager, select `g` → Share → Termux → keep filename `g` → Open directory. Termux's receiver saves the file in its private downloads directory and opens a shell there. It does not run the file automatically. The only typed command is `sh g` (four characters).
-
-This helper uses the same key-only SSH setup, writes user/fingerprint information into a private `local-access-info.txt` file before starting the listener, and needs no broad Termux storage permission. It preserves existing authorized keys even if their last line lacks a newline. Source and shell syntax were reviewed; actual execution, SSH authentication, root and GUI control remain unverified at this checkpoint. Do not publish the personally configured helper or any private key.
+1Password follow-up: the owner requested saving the dedicated SSH credential and connection notes in 1Password. CLI authorization is pending at this checkpoint; do not claim vault storage until item creation and a redacted readback succeed. Never put the private key into this repository.

@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-27T00:35:56+00:00\n"
+"POT-Creation-Date: 2026-12-27T02:00:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -3598,6 +3598,16 @@ msgstr ""
 #. translators: %s: email address that already belongs to a user.
 #, php-format
 msgid "A user with the email address %s already exists. Choose a different address with --email=<address>."
+msgstr ""
+
+#. translators: %s: default email address derived from the site host.
+#, php-format
+msgid "The default email address %s is not a valid address on this site. Choose a different address with --email=<address>."
+msgstr ""
+
+#. translators: %s: default email address derived from the site host.
+#, php-format
+msgid "The default email address %s is longer than 100 characters. Choose a different address with --email=<address>."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

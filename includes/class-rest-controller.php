@@ -330,7 +330,7 @@ class AI_Site_Connector_REST_Controller {
 				'permission'       => '',
 				'method'           => 'GET',
 				'route'            => '/health',
-				'description'      => 'Plugin health check: plugin version, HTTPS, REST and Application Password status; WordPress/PHP versions and the calling user when authenticated.',
+				'description'      => 'Plugin health check: plugin version, HTTPS, REST and Application Password status; the calling user when authenticated, and WordPress/PHP versions, theme, plugin count and multisite flag only for callers with edit_posts.',
 				'risk_level'       => 'read',
 				'read_only'        => true,
 				'supports_dry_run' => false,
@@ -339,7 +339,7 @@ class AI_Site_Connector_REST_Controller {
 				'mcp'              => array(
 					'name'        => 'wp_health',
 					'title'       => 'Plugin health check',
-					'description' => 'Plugin health check: plugin version, site and REST URLs, HTTPS, whether the connector is enabled and the call was authenticated. Authenticated callers also get WordPress and PHP versions, multisite flag, Application Passwords availability, active theme, active plugin count and their own user id, login and roles. No arguments. Read-only.',
+					'description' => 'Plugin health check: plugin version, site and REST URLs, HTTPS, whether the connector is enabled and the call was authenticated. Any authenticated caller also gets Application Passwords availability and their own user id, login and roles; WordPress and PHP versions, multisite flag, active theme and active plugin count are added only for callers with edit_posts. No arguments. Read-only.',
 				),
 				'cli'              => 'health',
 			),

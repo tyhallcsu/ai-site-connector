@@ -129,7 +129,7 @@ These run in-process (no plugin REST route) and check the WordPress capability o
 
 ### health
 
-Plugin health check: plugin version, HTTPS, REST and Application Password status; WordPress/PHP versions and the calling user when authenticated.
+Plugin health check: plugin version, HTTPS, REST and Application Password status; the calling user when authenticated, and WordPress/PHP versions, theme, plugin count and multisite flag only for callers with edit_posts.
 
 ### whoami
 

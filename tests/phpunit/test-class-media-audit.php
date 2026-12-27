@@ -222,6 +222,76 @@ class MediaAuditTest extends TestCase {
 		);
 	}
 
+	/** @dataProvider stat_query_failures */
+	public function test_stat_query_failure_abandons_scan_without_exposing_database_details( $resumed ): void {
+		$options = array( 'other_scan' => 'TEST_FAKE_UNRELATED' );
+		$scan_id = '20990101000000-abcdefgh-u1';
+		$key     = \AI_Site_Connector_Media_Audit::DUP_STATE_PREFIX . $scan_id;
+		if ( $resumed ) {
+			$state = $this->scan_metadata();
+			$state['phase'] = 'stat';
+			$state['chunks']['names'] = 1;
+			$state['counts']['names'] = 1;
+			$options[ $key ] = $state;
+			$options[ $key . '_names_0' ] = array( 251 => 'previous.jpg' );
+			$options[ $key . '_unread_9' ] = array( 999 => 'orphan' );
+		}
+		$this->mock_stat_query( $options, true, $resumed ? 251 : 0 );
+		$result = \AI_Site_Connector_Media_Audit::duplicates( $resumed ? array( 'scan_id' => $scan_id ) : array() );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'asc_scan_query_failed', $result->get_error_code() );
+		$this->assertSame( 'Could not read attachments for the duplicate scan; start a new scan.', $result->get_error_message() );
+		$this->assertSame( array( 'status' => 500 ), $result->get_error_data() );
+		$this->assertSame( array( 'other_scan' => 'TEST_FAKE_UNRELATED' ), $options );
+	}
+
+	public static function stat_query_failures(): array {
+		return array( 'initial window' => array( false ), 'resumed window' => array( true ) );
+	}
+
+	public function test_empty_library_completes_after_successful_stat_query(): void {
+		$options = array();
+		$this->mock_stat_query( $options, false );
+		$first = \AI_Site_Connector_Media_Audit::duplicates();
+		$this->assertFalse( $first['complete'] );
+		$done = \AI_Site_Connector_Media_Audit::duplicates( array( 'scan_id' => $first['scan_id'] ) );
+		$this->assertTrue( $done['complete'] );
+		$this->assertFalse( $done['truncated'] );
+		$this->assertSame( 0, $done['scanned'] );
+		$this->assertSame( array(), $done['by_hash'] );
+		$this->assertSame( array(), $done['by_filename'] );
+		$this->assertSame( array(), $options );
+	}
+
+	public function test_export_bundle_propagates_stat_query_failure(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-export-bundle.php';
+		$options = array();
+		$this->mock_stat_query( $options, true );
+		WP_Mock::userFunction( 'home_url', array( 'return' => 'https://example.org' ) );
+		WP_Mock::userFunction( 'wp_strip_all_tags', array( 'return' => static function ( $value ) {
+			return strip_tags( $value );
+		} ) );
+		$bundle = \AI_Site_Connector_Export_Bundle::build( array( 'sections' => array( 'duplicate-media.json' ) ) );
+		$this->assertFalse( $bundle['index']['duplicate-media.json']['ok'] );
+		$this->assertArrayNotHasKey( 'duplicate-media.json', $bundle['files'] );
+		$this->assertStringNotContainsString( 'TEST_FAKE_PRIVATE_DB', json_encode( $bundle ) );
+		$this->assertSame( array(), $options );
+	}
+
+	private function mock_stat_query( array &$options, $failed, $after_id = 0 ): void {
+		$this->mock_scan_options( $options );
+		$this->mock_scan_caller();
+		WP_Mock::userFunction( 'wp_generate_password', array( 'return' => 'abcdefgh' ) );
+		$wpdb = $GLOBALS['wpdb'];
+		$wpdb->posts = 'wp_posts';
+		$wpdb->postmeta = 'wp_postmeta';
+		$wpdb->last_error = '';
+		$wpdb->shouldReceive( 'get_results' )->once()->with( $after_id, ARRAY_A )->andReturnUsing( static function () use ( $wpdb, $failed ) {
+			$wpdb->last_error = $failed ? 'TEST_FAKE_PRIVATE_DB SELECT wp_posts /private/database' : '';
+			return array();
+		} );
+	}
+
 	/** Compact persisted metadata for a scan entering the hash phase. */
 	private function scan_metadata(): array {
 		$class = \AI_Site_Connector_Media_Audit::class;
@@ -283,7 +353,9 @@ class MediaAuditTest extends TestCase {
 		$wpdb->shouldReceive( 'prepare' )->andReturnUsing( static function ( $sql, $like ) {
 			return $like;
 		} );
-		$wpdb->shouldReceive( 'get_col' )->andReturnUsing( static function ( $like ) use ( &$options ) {
+		$wpdb->shouldReceive( 'get_col' )->andReturnUsing( static function ( $like ) use ( &$options, $wpdb ) {
+			// Cleanup must not erase a query error before the service checks it.
+			$wpdb->last_error = '';
 			$prefix = substr( $like, 0, -1 );
 			return array_values( array_filter( array_keys( $options ), static function ( $key ) use ( $prefix ) {
 				return 0 === strpos( $key, $prefix );

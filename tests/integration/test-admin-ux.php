@@ -376,8 +376,11 @@ asc_it(
 			asc_assert( $admin_login !== $expected, 'prompt names the signed-in admin' );
 
 			$html = asc_it_render_admin_tab( 'connection' );
-			asc_assert( false !== strpos( $html, 'base64(' . esc_html( $expected ) . ':APPLICATION_PASSWORD)' ), 'Basic auth snippet does not use the AI login' );
-			asc_assert( false === strpos( $html, 'base64(' . esc_html( $admin_login ) . ':APPLICATION_PASSWORD)' ), 'Basic auth snippet uses the admin login' );
+			asc_assert( false !== strpos( $html, "\nUsername: " . esc_html( $expected ) . "\n" ), 'prompt does not use the AI login' );
+			asc_assert( false === strpos( $html, "\nUsername: " . esc_html( $admin_login ) . "\n" ), 'prompt uses the admin login' );
+			// R50UX-01: the prompt goes into chat, so it never asks for the password there.
+			asc_assert( false === strpos( $html, 'APPLICATION_PASSWORD' ), 'prompt asks for the Application Password' );
+			asc_assert( false === strpos( $html, 'replacing the password placeholder' ), 'card tells the admin to paste the password into chat' );
 		} finally {
 			asc_it_delete_user( $ai_user );
 		}

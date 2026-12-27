@@ -210,9 +210,67 @@ class MCPCompletionsR5API29Test extends TestCase {
 		$this->assertSame( array( '5', '50' ), $res['result']['completion']['values'] );
 		$this->assertSame( 2, $res['result']['completion']['total'] );
 		$this->assertFalse( $res['result']['completion']['hasMore'] );
-		$this->assertStringContainsString( 'CAST(ID AS CHAR) LIKE %s', $wpdb->prepared[0] );
-		$this->assertSame( '5%', $wpdb->prepared[1][0] );
-		$this->assertSame( array( 'page', 'post', 'product' ), array_slice( $wpdb->prepared[1], 1, 3 ) );
+		// R50API-01: indexed primary-key ranges, never a CAST LIKE scan.
+		$this->assertStringNotContainsString( 'CAST(', $wpdb->prepared[0] );
+		$this->assertStringNotContainsString( 'LIKE', $wpdb->prepared[0] );
+		$this->assertSame( 18, substr_count( $wpdb->prepared[0], '(ID BETWEEN %d AND %d)' ) );
+		$this->assertSame( array( 5, 5, 50, 59, 500, 599 ), array_slice( $wpdb->prepared[1], 0, 6 ) );
+		$this->assertSame( array( 'page', 'post', 'product' ), array_slice( $wpdb->prepared[1], 36, 3 ) );
+		$this->assertSame( 300, $wpdb->prepared[1][39] );
+		$this->assertCount( 40, $wpdb->prepared[1] );
+	}
+
+	/**
+	 * R50API-01: a digit prefix maps to primary-key ranges that cover
+	 * exactly the ids (up to 18 digits) whose decimal form starts with it.
+	 */
+	public function test_prefix_ranges_cover_exactly_the_prefixed_ids(): void {
+		$ranges = \AI_Site_Connector_MCP_Completions::prefix_ranges( '12' );
+		$this->assertCount( 17, $ranges );
+		$this->assertSame( array( 12, 12 ), $ranges[0] );
+		$this->assertSame( array( 120, 129 ), $ranges[1] );
+		$this->assertSame( array( 1200, 1299 ), $ranges[2] );
+		$this->assertSame( array( 120000000000000000, 129999999999999999 ), $ranges[16] );
+
+		$ranges = \AI_Site_Connector_MCP_Completions::prefix_ranges( '9' );
+		$this->assertCount( 18, $ranges );
+		$this->assertSame( array( 900000000000000000, 999999999999999999 ), $ranges[17] );
+
+		$max = str_repeat( '9', 18 );
+		$this->assertSame( array( array( (int) $max, (int) $max ) ), \AI_Site_Connector_MCP_Completions::prefix_ranges( $max ) );
+
+		foreach ( array( '', '0', '012', 'a1', '1a', '-1', str_repeat( '1', 19 ) ) as $bad ) {
+			$this->assertSame( array(), \AI_Site_Connector_MCP_Completions::prefix_ranges( $bad ), 'rejects ' . $bad );
+		}
+
+		// 32-bit PHP (9-digit ints): bounds stop below 10^9, never overflow.
+		$ranges = \AI_Site_Connector_MCP_Completions::prefix_ranges( '9', 9 );
+		$this->assertCount( 9, $ranges );
+		$this->assertSame( array( 900000000, 999999999 ), $ranges[8] );
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Completions::prefix_ranges( str_repeat( '1', 10 ), 9 ) );
+		foreach ( \AI_Site_Connector_MCP_Completions::prefix_ranges( '1' ) as $r ) {
+			$this->assertIsInt( $r[1] );
+			$this->assertLessThanOrEqual( PHP_INT_MAX, $r[1] );
+		}
+
+		// Brute-force check against string prefixes for small ids.
+		foreach ( array( '1', '7', '10', '99', '305' ) as $prefix ) {
+			$ranges = \AI_Site_Connector_MCP_Completions::prefix_ranges( $prefix );
+			$wrong  = array();
+			for ( $id = 1; $id <= 20000; $id++ ) {
+				$in = false;
+				foreach ( $ranges as $r ) {
+					if ( $id >= $r[0] && $id <= $r[1] ) {
+						$in = true;
+						break;
+					}
+				}
+				if ( ( 0 === strpos( (string) $id, $prefix ) ) !== $in ) {
+					$wrong[] = $id;
+				}
+			}
+			$this->assertSame( array(), $wrong, 'prefix ' . $prefix );
+		}
 	}
 
 	public function test_prompt_target_adds_readable_published_posts_but_never_unedited_drafts(): void {

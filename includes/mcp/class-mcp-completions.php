@@ -271,23 +271,68 @@ class AI_Site_Connector_MCP_Completions {
 	/**
 	 * Ids starting with a digit prefix, smallest first.
 	 *
+	 * R50API-01: matched with primary-key ranges, not CAST(ID AS CHAR) LIKE,
+	 * so MySQL reads only the matching id ranges instead of walking every
+	 * wp_posts row on each keystroke.
+	 *
 	 * @param string   $prefix Digits.
 	 * @param string[] $types  Post types.
 	 * @return int[]
 	 */
 	private static function prefix_ids( $prefix, array $types ) {
 		global $wpdb;
-		$in   = implode( ',', array_fill( 0, count( $types ), '%s' ) );
-		$args = array_merge( array( $wpdb->esc_like( $prefix ) . '%' ), $types, array( self::SCAN_LIMIT ) );
+		$ranges = self::prefix_ranges( $prefix );
+		if ( ! $ranges ) {
+			return array();
+		}
+		$where = implode( ' OR ', array_fill( 0, count( $ranges ), '(ID BETWEEN %d AND %d)' ) );
+		$in    = implode( ',', array_fill( 0, count( $types ), '%s' ) );
+		$args  = array();
+		foreach ( $ranges as $range ) {
+			$args[] = $range[0];
+			$args[] = $range[1];
+		}
+		$args = array_merge( $args, $types, array( self::SCAN_LIMIT ) );
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts} WHERE CAST(ID AS CHAR) LIKE %s AND post_type IN ({$in}) AND post_status NOT IN ('trash', 'auto-draft', 'inherit') ORDER BY ID ASC LIMIT %d",
+				"SELECT ID FROM {$wpdb->posts} WHERE ({$where}) AND post_type IN ({$in}) AND post_status NOT IN ('trash', 'auto-draft', 'inherit') ORDER BY ID ASC LIMIT %d",
 				$args
 			)
 		);
 		// phpcs:enable
 		return array_map( 'intval', (array) $ids );
+	}
+
+	/**
+	 * Inclusive id ranges whose decimal form starts with a digit prefix:
+	 * for a k-digit prefix p, [p * 10^j, (p + 1) * 10^j - 1] for
+	 * j = 0 .. D - k, where D is the most digits every PHP int can hold
+	 * (18 on 64-bit PHP, 9 on 32-bit), so no bound ever overflows. Empty
+	 * for a non-digit, leading-zero or longer-than-D-digit prefix.
+	 *
+	 * @param string $prefix     Digits.
+	 * @param int    $max_digits Longest id in digits; 0 for the platform
+	 *                           limit (tests pass 9 to model 32-bit PHP).
+	 * @return array<int, int[]> List of array( low, high ), smallest first.
+	 */
+	public static function prefix_ranges( $prefix, $max_digits = 0 ) {
+		$limit  = strlen( (string) PHP_INT_MAX ) - 1;
+		$max    = (int) $max_digits > 0 ? min( (int) $max_digits, $limit ) : $limit;
+		$prefix = (string) $prefix;
+		$len    = strlen( $prefix );
+		if ( 0 === $len || $len > $max || ! ctype_digit( $prefix ) || '0' === $prefix[0] ) {
+			return array();
+		}
+		$low    = (int) $prefix;
+		$high   = $low + 1;
+		$ranges = array();
+		for ( $j = 0; $j <= $max - $len; $j++ ) {
+			$ranges[] = array( $low, $high - 1 );
+			$low     *= 10;
+			$high    *= 10;
+		}
+		return $ranges;
 	}
 
 	/**

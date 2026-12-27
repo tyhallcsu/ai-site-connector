@@ -6,6 +6,80 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-27
+
+Minor: the round 53 release after v0.65.0 (#626). Passwords saved with
+the 0.17.0-or-earlier "MCP (all tools)" preset on WordPress 6.5 or
+later sites were never flagged as stale, because the 0.17.1 removal
+entry rebuilt the old expansion with today's route cut. They are now
+offered the preset refresh. An out-of-range `page` on listing routes
+and tools is refused with a 400 instead of returning a wrong page or a
+SQL error, post types with a nested REST route are refused by
+`wp_list_posts` / `wp_get_post` before any dispatch, the stale-preset
+check builds the tool catalog once per request, and the stale-preset
+notice names only what the refresh changes. No routes, tools, commands,
+settings, filters or permissions are added or removed. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed. No new error codes: the refusals below reuse
+  `rest_invalid_param` and `asc_unsupported_post_type`.
+- A `page` where `page * limit` would overflow an integer now gets a
+  400 `rest_invalid_param` on every REST listing route that takes the
+  page alias, the MCP catalog tools, `wp_list_posts`, `wp_list_pages`
+  and `wp_list_users`. Their schemas declare the largest page as
+  `maximum`. Before, such a page returned a wrong page, a wrapped
+  offset or a SQL error (#626).
+- On WordPress 6.5 or later sites, Application Passwords saved with the
+  0.17.0-or-earlier "MCP (all tools)" preset are now listed as stale,
+  "saved before 0.17.1", on the Credentials tab and by
+  `wp ai-connector refresh-mcp-preset`. Refreshing them drops the font
+  write scopes such as `POST /wp/v2/font-families/(?P/*` that 0.17.1
+  withdrew (#626).
+- `wp_list_posts` and `wp_get_post` with a post type whose REST route
+  is nested (such as `wp_font_face`) now return a 400
+  `asc_unsupported_post_type` naming the route instead of a 404
+  `rest_no_route`. Such types are also skipped in post-type route
+  lists and completions (#626).
+
+### Changed
+
+- R53UX-02: the stale-preset notice on the Credentials tab says what
+  the refresh changes. It names missing routes only when a password is
+  missing routes and write access only when a removed scope is a write
+  scope; when the refresh only removes scopes that never matched a
+  route, it says access does not change (#626).
+- R53QA-01: the Credentials tab and `wp ai-connector
+  refresh-mcp-preset` build the MCP preset changes once per request
+  through the new `mcp_preset_changes()`, instead of rebuilding the
+  tool catalog about five times per scoped password (#626).
+
+### Fixed
+
+- R53UX-01: `withheld_write_scopes( $as_stored = true )` also adds the
+  0.64.0 cut (at `<` only) of each withheld route, and the `0.17.1`
+  entry in `mcp_preset_removals()` uses it, so pre-0.17.1 preset
+  passwords on sites with `wp_font_face` are recognised as preset
+  expansions. The default call is unchanged (#626).
+- R53API-01: new `AI_Site_Connector_Paging::max_page( $limit )`;
+  `apply_aliases()` and `Paging::normalize()` refuse a page past it at
+  the actual limit (#626).
+- R53QA-02: `post_type_route()` refuses a rest_base holding `(` or `<`,
+  and `core_type_scopes()` reads the registered route through the new
+  `post_type_rest_path()`. Preset scopes are unchanged (#626).
+
+### Internal
+
+- New and updated tests: `tests/phpunit/test-mcp-nested-rest-base-r53qa02.php`,
+  `tests/phpunit/test-paging-r5api17.php`,
+  `tests/phpunit/test-mcp-preset-refresh.php` and
+  `tests/phpunit/test-review-r52ux01-legacy-font-scope.php` (#626).
+- The REST route snapshot `tests/phpunit/fixtures/rest-routes-snapshot.json`
+  is regenerated: 8 routes gain a page `maximum`. The POT file holds
+  the new notice and REST error strings (#626).
+
 ## [0.65.0] - 2026-12-27
 
 Minor: the round 52 release after v0.64.0 (#623). The "MCP (all tools)"

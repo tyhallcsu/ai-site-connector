@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.65.0
+Stable tag: 0.66.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.66.0 =
+* Fixed: an out-of-range page (where page times limit would overflow) on REST listing routes, wp_list_posts, wp_list_pages and wp_list_users gets a 400 rest_invalid_param instead of a wrong page or a SQL error.
+* Fixed: passwords saved with the 0.17.0-or-earlier MCP (all tools) preset on WordPress 6.5+ sites are offered the preset refresh, and the stale-preset notice says what the refresh changes. Full list in CHANGELOG.md.
+
 = 0.65.0 =
 * Fixed: the MCP (all tools) scope preset no longer lists or stores the dead route scope GET /wp/v2/font-families/(?P/*; font faces are covered by GET /wp/v2/font-families/*. Passwords saved with the old preset are offered a refresh on the Credentials tab. Full list in CHANGELOG.md.
 
@@ -134,13 +138,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Security: AI clients, OAuth Bearer AI clients and restricted Application Passwords can no longer delete another user through /wp/v2/users, directly or in /batch/v1, with the connector or the must-use site guard.
 * Fixed: the audit Retention card says when pruning is disabled by a filter and disables Prune now, and saving a retention a filter overrides warns. Media audit exports count offloaded files on every page. Full list in CHANGELOG.md.
 
-= 0.61.0 =
-* Security: restricted Application Passwords (expiring, scoped, IP- or site-pinned) can no longer install, activate, deactivate or delete plugins through /wp/v2/plugins, and the redirect tools refuse /login, /admin and /dashboard as sources.
-* Fixed: the audit digest subject date uses the site timezone, and the omitted-events notice is singular for one event. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.66.0 =
+An out-of-range page on REST listings, wp_list_posts, wp_list_pages and wp_list_users now gets a 400 rest_invalid_param. Preset passwords saved by 0.17.0 or earlier on WordPress 6.5+ are offered a refresh. No routes, tools or settings change. See CHANGELOG.md.
 = 0.65.0 =
 MCP (all tools) preset passwords saved by 0.64.0 or earlier on a site with font faces hold a dead scope, GET /wp/v2/font-families/(?P/*; the Credentials tab now offers to refresh them, which removes it. No routes, tools or settings change. See CHANGELOG.md.
 = 0.64.0 =
@@ -149,5 +151,3 @@ Restoring a trashed scheduled post whose date has passed now brings it back as a
 Redirect tools refuse ?rest_route= and /index.php sources. A retention filter returning 0 or less keeps the 90-day default. Restoring an expired scheduled post is refused. The Connection Test prompt no longer asks for the password. No routes, tools or settings change. See CHANGELOG.md.
 = 0.62.0 =
 AI clients and restricted Application Passwords can no longer delete other users through /wp/v2/users. The audit Retention card says when a filter disables pruning or pins retention. Block outlines cut at the depth limit are flagged truncated. No routes, tools or settings change. See CHANGELOG.md.
-= 0.61.0 =
-Restricted Application Passwords (expiring, scoped, IP- or site-pinned) can no longer change plugins. Redirect tools refuse /login, /login.php, /wp-login, /admin and /dashboard as sources. The digest subject date uses the site timezone. No routes, tools or settings change. See CHANGELOG.md.

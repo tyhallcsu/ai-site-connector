@@ -69,7 +69,9 @@ class AI_Site_Connector_CLI {
 	 * : Login for the new user.
 	 *
 	 * [--email=<email>]
-	 * : Email; defaults to ai-agent@<host>.
+	 * : Email; defaults to ai-agent@<host> for the ai-agent login and to
+	 * ai-agent+<login>@<host> for any other login. An email that already
+	 * belongs to a user is refused.
 	 *
 	 * [--role=<role>]
 	 * : One of: administrator, editor, ai_site_operator (default).
@@ -77,12 +79,13 @@ class AI_Site_Connector_CLI {
 	 * ## EXAMPLES
 	 *
 	 *   wp ai-connector create-user --username=ai-agent --role=ai_site_operator
+	 *   wp ai-connector create-user --username=agent-two --email=agent-two@example.com
 	 */
 	public function create_user( $args, $assoc ) {
 		$username = isset( $assoc['username'] ) ? $assoc['username'] : '';
 		$role     = isset( $assoc['role'] ) ? $assoc['role'] : AI_SITE_CONNECTOR_OPERATOR_ROLE;
 		$host     = wp_parse_url( home_url(), PHP_URL_HOST );
-		$email    = isset( $assoc['email'] ) ? $assoc['email'] : ( 'ai-agent@' . $host );
+		$email    = isset( $assoc['email'] ) ? $assoc['email'] : self::default_email( $username, $host );
 
 		$res = AI_Site_Connector_User_Manager::create_user(
 			array(
@@ -92,10 +95,41 @@ class AI_Site_Connector_CLI {
 				'display'  => 'AI Agent',
 			)
 		);
+		if ( is_wp_error( $res ) && 'email_exists' === $res->get_error_code() ) {
+			// Issue #561: the existing account is never reused; say how to
+			// pick another address instead.
+			$res = new WP_Error(
+				'email_exists',
+				sprintf(
+					/* translators: %s: email address that already belongs to a user. */
+					__( 'A user with the email address %s already exists. Choose a different address with --email=<address>.', 'ai-site-connector' ),
+					$email
+				)
+			);
+		}
 		if ( is_wp_error( $res ) ) {
 			self::fail( $res, self::requested_format( $assoc ) );
 		}
 		WP_CLI::success( sprintf( 'Created user %s with id %d.', $username, $res ) );
+	}
+
+	/**
+	 * Default create-user email (issue #561). The ai-agent login keeps
+	 * ai-agent@<host>; any other login gets the plus address
+	 * ai-agent+<login>@<host>, so two logins never share a default and the
+	 * address stays in the ai-agent mailbox instead of naming one such as
+	 * admin@<host>. Characters an email local part cannot hold become "-".
+	 *
+	 * @param string $username Requested login.
+	 * @param string $host     Site host.
+	 * @return string
+	 */
+	private static function default_email( $username, $host ) {
+		$tag = trim( (string) preg_replace( '/[^a-z0-9._-]+/', '-', strtolower( (string) $username ) ), '.-' );
+		if ( '' === $tag || 'ai-agent' === $tag ) {
+			return 'ai-agent@' . $host;
+		}
+		return 'ai-agent+' . $tag . '@' . $host;
 	}
 
 	/**

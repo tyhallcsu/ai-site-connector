@@ -46,7 +46,9 @@ class ContentTrashRestoreTest extends TestCase {
 			++$this->writes;
 			$hook = WP_Mock::onFilterAdded( 'wp_untrash_post_status' );
 			$property = new \ReflectionProperty( $hook, 'callback' );
-			$property->setAccessible( true );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$property->setAccessible( true );
+			}
 			$this->filters['wp_untrash_post_status'] = $property->getValue( $hook );
 			$status = call_user_func( $this->filters['wp_untrash_post_status'] );
 			$this->meta = array(); // Core deletes recovery metadata before wp_update_post.
@@ -69,7 +71,9 @@ class ContentTrashRestoreTest extends TestCase {
 
 	private function restore( $dry = false ) {
 		$method = new \ReflectionMethod( \AI_Site_Connector_Content_Trash::class, 'restore' );
-		$method->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
 		return $method->invoke( null, $this->post, $dry );
 	}
 

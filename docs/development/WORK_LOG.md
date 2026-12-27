@@ -2,6 +2,16 @@
 
 Concise, dated, evidence-backed. Newest first.
 
+## Codex functional follow-up — checkpoint (2026-12-27 UTC)
+
+- **Baseline:** main `a8c4fa8`; prior PR601 exact post-merge CI37/37 passed. Existing contributors' work and all worktrees/branches preserved.
+- **Findings:** #603 duplicate query failures falsely report clean/complete; #604 expired scheduled restores unexpectedly publish; #605 failed restores lose recovery metadata. Two bounded Codex CLI audits reproduced these, implementations and independent correction reviews completed without blocking findings.
+- **PR606:** sanitized duplicate query failure/abandonment plus canonical error alias/docs. Full2196 tests/16013 assertions; focused media/errors22/828; both PHPStan configs pass. Initial full run found the missing alias, corrected before final pass. Hosted CI pending at this checkpoint.
+- **PR607:** shared schedule check before preview/apply; preserve missing trash recovery metadata without replacing newer keys, clean temporary filter in finally. Full2198/16024; focused6/36; combined restore/rollback11/56; both PHPStan configs pass. Real WordPress regressions added; final-head and exact post-merge CI required.
+- **Evidence:** `docs/development/audits/2026-12-27-followup/` contains portable handoff, reports, test logs and redacted device-access runbook. PR606/607 checks/validation sections hold final integration outcomes; do not infer pending results passed from this checkpoint.
+- **Device:** user authorized their local SuperBOX FTP access and backup. Internal shared storage backed up18files/488789016bytes, excluding SD source contents. Official Termux0.118.3 ARMv7 APK checksum/readback verified, staged internally and copied to user's Mac-mounted card on explicit request. Android install/launch, key-only SSH and actual su/root/GUI verification still pending. Private backup and credentials remain local; only reusable/redacted status saved here.
+- **Authority/resume:** normal guarded merges after all final-head checks, exact merge-SHA CI verification, announce merges and save final handoff. No release/tag/deploy, force push, settings changes, protection bypass or branch/worktree deletion. Reconcile live main/PR status first; do not repeat completed merges.
+
 ## Codex bounded audit — fixes merged, CI follow-up (2026-12-27 UTC)
 
 - **Merged:** #592 / issue #591 (`9c400cf`) validates upstream JSON-RPC envelopes; #593 / #589 (`71d2a59`) aggregates offloaded export counts; #594 / #590 (`8535ab4`) marks depth-truncated outlines while preserving siblings. Each final PR head passed all 37 checks before guarded squash merge. Independent CLI correction reviews found no blockers.

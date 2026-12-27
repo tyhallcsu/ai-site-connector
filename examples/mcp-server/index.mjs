@@ -79,10 +79,22 @@ async function callRemoteMcp(creds, jsonRpcMessage) {
 		// Error responses can contain private diagnostics or reflected credentials.
 		throw new Error(`HTTP ${res.status}: the site's MCP endpoint returned an unsuccessful response`);
 	}
-	if (body && body.error) {
-		throw new Error(`MCP error: ${body.error.message || JSON.stringify(body.error)}`);
+	const object = body !== null && typeof body === 'object' && !Array.isArray(body);
+	const hasResult = object && Object.hasOwn(body, 'result');
+	const hasError = object && Object.hasOwn(body, 'error');
+	const validError = hasError && body.error !== null && typeof body.error === 'object'
+		&& !Array.isArray(body.error) && Number.isInteger(body.error.code) && typeof body.error.message === 'string';
+	// A result must belong to this request. Protocol-level errors may have
+	// a null id when the upstream server could not determine the request id.
+	if (!object || body.jsonrpc !== '2.0' || hasResult === hasError
+		|| (body.id !== jsonRpcMessage.id && !(validError && body.id === null))
+		|| (hasError && !validError)) {
+		throw new Error("The site's MCP endpoint returned an invalid JSON-RPC response");
 	}
-	return body && body.result;
+	if (hasError) {
+		throw new Error(`MCP error: ${body.error.message}`);
+	}
+	return body.result;
 }
 
 async function main() {

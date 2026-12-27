@@ -323,7 +323,11 @@ class AI_Site_Connector_Audit_Digest {
 			gmdate( 'Y-m-d', time() )
 		);
 		if ( $is_test ) {
-			$subject = '[TEST] ' . $subject;
+			$subject = sprintf(
+				/* translators: %s: the digest email subject. Prefix marking a test send. */
+				__( '[TEST] %s', 'ai-site-connector' ),
+				$subject
+			);
 		}
 
 		list( $html, $plain ) = self::compose_email( $events, $window_seconds, $is_test, $total );
@@ -384,18 +388,31 @@ class AI_Site_Connector_Audit_Digest {
 		$days    = max( 1, (int) round( $window / DAY_IN_SECONDS ) );
 		$site    = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 
-		$html  = '<div style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif; max-width: 640px; color: #1d2327;">';
-		$html .= '<h2 style="margin: 0 0 12px;">' . esc_html( $site ) . ' — AI Site Connector digest</h2>';
-		if ( $is_test ) {
-			$html .= '<p style="background: #fef7e0; padding: 8px 12px; border-radius: 4px; margin: 0 0 16px; font-size: 13px;">Test send — content reflects the last 7 days of audit events. The scheduled digest will use your configured cadence window.</p>';
-		}
-		$html .= '<p style="color: #50575e; font-size: 13px; margin: 0 0 16px;">';
-		$html .= esc_html( sprintf(
+		$heading = sprintf(
+			/* translators: %s: site name. */
+			__( '%s — AI Site Connector digest', 'ai-site-connector' ),
+			$site
+		);
+		$count_line = sprintf(
 			/* translators: 1: event count, 2: window in days. */
 			_n( '%1$d event in the last %2$d day.', '%1$d events in the last %2$d days.', $total, 'ai-site-connector' ),
 			$total,
 			$days
-		) );
+		);
+		// Rows are stored in UTC; show them in the site timezone like the Audit tab (R47UX-03).
+		$tz_line = sprintf(
+			/* translators: %s: site timezone, e.g. America/Denver. */
+			__( 'Times are in the site timezone (%s).', 'ai-site-connector' ),
+			AI_Site_Connector_Admin_Page::site_timezone_label()
+		);
+
+		$html  = '<div style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif; max-width: 640px; color: #1d2327;">';
+		$html .= '<h2 style="margin: 0 0 12px;">' . esc_html( $heading ) . '</h2>';
+		if ( $is_test ) {
+			$html .= '<p style="background: #fef7e0; padding: 8px 12px; border-radius: 4px; margin: 0 0 16px; font-size: 13px;">' . esc_html__( 'Test send — content reflects the last 7 days of audit events. The scheduled digest will use your configured cadence window.', 'ai-site-connector' ) . '</p>';
+		}
+		$html .= '<p style="color: #50575e; font-size: 13px; margin: 0 0 16px;">';
+		$html .= esc_html( $count_line . ' ' . $tz_line );
 		$html .= '</p>';
 		$notice = '';
 		if ( $omitted > 0 ) {
@@ -409,63 +426,93 @@ class AI_Site_Connector_Audit_Digest {
 			$html .= '<p style="background: #fcf0f1; padding: 8px 12px; border-radius: 4px; margin: 0 0 16px; font-size: 13px;">' . esc_html( $notice ) . '</p>';
 		}
 
-		$plain  = $site . " — AI Site Connector digest\n";
+		$plain  = $heading . "\n";
 		$plain .= str_repeat( '=', 60 ) . "\n\n";
-		$plain .= sprintf( "%d events in the last %d day(s)\n\n", $total, $days );
+		$plain .= $count_line . ' ' . $tz_line . "\n\n";
 		if ( '' !== $notice ) {
 			$plain .= $notice . "\n\n";
 		}
 
 		if ( empty( $events ) ) {
-			$html  .= '<p>No audit events in this window. All quiet.</p>';
-			$plain .= "No audit events in this window. All quiet.\n";
+			$quiet  = __( 'No audit events in this window. All quiet.', 'ai-site-connector' );
+			$html  .= '<p>' . esc_html( $quiet ) . '</p>';
+			$plain .= $quiet . "\n";
 		} else {
-			foreach ( $grouped as $group_label => $group ) {
-				$html  .= '<h3 style="border-top: 1px solid #ddd; padding-top: 12px; margin: 16px 0 8px;">' . esc_html( $group_label ) . ' (' . count( $group ) . ')</h3>';
-				$plain .= "\n## " . $group_label . ' (' . count( $group ) . ")\n";
+			foreach ( $grouped as $group_key => $group ) {
+				$group_label = self::group_label( $group_key );
+				$html       .= '<h3 style="border-top: 1px solid #ddd; padding-top: 12px; margin: 16px 0 8px;">' . esc_html( $group_label ) . ' (' . count( $group ) . ')</h3>';
+				$plain      .= "\n## " . $group_label . ' (' . count( $group ) . ")\n";
 				foreach ( array_slice( $group, 0, 20 ) as $row ) {
-					$row    = (array) $row;
-					$when   = isset( $row['created_at'] ) ? (string) $row['created_at'] : '';
-					$action = isset( $row['action'] ) ? (string) $row['action'] : '';
-					$msg    = isset( $row['message'] ) ? wp_strip_all_tags( (string) $row['message'] ) : '';
+					$row     = (array) $row;
+					$when    = isset( $row['created_at'] ) ? AI_Site_Connector_Admin_Page::format_local_mysql( (string) $row['created_at'] ) : '';
+					$action  = isset( $row['action'] ) ? (string) $row['action'] : '';
+					$summary = isset( $row['summary'] ) ? trim( (string) $row['summary'] ) : '';
+					// Many rows record only a summary; fall back like the Audit tab and webhook (R47UX-01).
+					$msg    = wp_strip_all_tags( '' !== $summary ? $summary : ( isset( $row['message'] ) ? (string) $row['message'] : '' ) );
 					$html  .= '<div style="font-size: 13px; margin: 6px 0; color: #1d2327;"><code style="color: #50575e;">' . esc_html( $when ) . '</code> <strong>' . esc_html( $action ) . '</strong> — ' . esc_html( $msg ) . '</div>';
 					$plain .= sprintf( "- [%s] %s — %s\n", $when, $action, $msg );
 				}
 				if ( count( $group ) > 20 ) {
-					$extra  = count( $group ) - 20;
-					$html  .= '<p style="font-size: 12px; color: #757575;">… +' . (int) $extra . ' more</p>';
-					$plain .= sprintf( "  ... +%d more\n", $extra );
+					$extra = count( $group ) - 20;
+					$more  = sprintf(
+						/* translators: %s: number of further events in this group that are not listed. */
+						_n( '… +%s more', '… +%s more', $extra, 'ai-site-connector' ),
+						number_format_i18n( $extra )
+					);
+					$html  .= '<p style="font-size: 12px; color: #757575;">' . esc_html( $more ) . '</p>';
+					$plain .= '  ' . $more . "\n";
 				}
 			}
 		}
 
-		$html .= '<p style="font-size: 12px; color: #757575; margin-top: 24px;">View full log: ' . esc_url( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) ) . '</p>';
+		$html .= '<p style="font-size: 12px; color: #757575; margin-top: 24px;">' . esc_html__( 'View full log:', 'ai-site-connector' ) . ' ' . esc_url( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) ) . '</p>';
 		$html .= '</div>';
 
 		return array( $html, $plain );
 	}
 
 	private static function group_events( $events ) {
+		// Internal keys; group_label() turns them into translated headings.
 		$buckets = array(
-			'Credentials' => array(),
-			'Updates'     => array(),
-			'REST'        => array(),
-			'Other'       => array(),
+			'credentials' => array(),
+			'updates'     => array(),
+			'rest'        => array(),
+			'other'       => array(),
 		);
 		foreach ( $events as $row ) {
 			$row    = (array) $row;
 			$action = isset( $row['action'] ) ? (string) $row['action'] : '';
 			if ( false !== strpos( $action, 'password' ) || false !== strpos( $action, 'connection_pack' ) || false !== strpos( $action, 'pre_flight' ) ) {
-				$buckets['Credentials'][] = $row;
+				$buckets['credentials'][] = $row;
 			} elseif ( 0 === strpos( $action, 'update_' ) ) {
-				$buckets['Updates'][] = $row;
+				$buckets['updates'][] = $row;
 			} elseif ( false !== strpos( $action, 'rest' ) || false !== strpos( $action, 'scope' ) ) {
-				$buckets['REST'][] = $row;
+				$buckets['rest'][] = $row;
 			} else {
-				$buckets['Other'][] = $row;
+				$buckets['other'][] = $row;
 			}
 		}
 		// Drop empty groups.
 		return array_filter( $buckets, static function ( $g ) { return ! empty( $g ); } );
+	}
+
+	/**
+	 * Translated heading for a group_events() bucket key.
+	 *
+	 * @param string $key Bucket key.
+	 * @return string
+	 */
+	private static function group_label( $key ) {
+		switch ( $key ) {
+			case 'credentials':
+				return __( 'Credentials', 'ai-site-connector' );
+			case 'updates':
+				return __( 'Updates', 'ai-site-connector' );
+			case 'rest':
+				/* translators: Digest group heading for REST API and scope events. */
+				return __( 'REST', 'ai-site-connector' );
+			default:
+				return __( 'Other', 'ai-site-connector' );
+		}
 	}
 }

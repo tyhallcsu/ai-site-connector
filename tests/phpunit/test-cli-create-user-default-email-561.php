@@ -30,6 +30,9 @@ class CliCreateUserDefaultEmail561Test extends TestCase {
 	/** Emails that already belong to a user. */
 	private static $taken = array();
 
+	/** Site home URL the home_url() double returns. */
+	private static $home = 'https://example.com';
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		class_alias( Cli_Double::class, 'WP_CLI' );
@@ -40,7 +43,12 @@ class CliCreateUserDefaultEmail561Test extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-wp-cli.php';
 		self::$checked = array();
 		self::$taken   = array();
-		WP_Mock::userFunction( 'home_url' )->andReturn( 'https://example.com' );
+		self::$home    = 'https://example.com';
+		WP_Mock::userFunction( 'home_url' )->andReturnUsing(
+			static function () {
+				return self::$home;
+			}
+		);
 		WP_Mock::userFunction( 'wp_parse_url' )->andReturnUsing(
 			static function ( $url, $component = -1 ) {
 				return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Test double for wp_parse_url().
@@ -140,5 +148,66 @@ class CliCreateUserDefaultEmail561Test extends TestCase {
 			$message
 		);
 		$this->assertSame( array(), Cli_Double::$success );
+	}
+
+	/**
+	 * R47QA-01: on a dotless host (wp-env http://localhost:8888) the
+	 * default fails the email check; the refusal names the default and
+	 * --email instead of the generic invalid-email message.
+	 */
+	public function test_dotless_host_default_is_refused_with_an_email_hint(): void {
+		self::$home = 'http://localhost:8888';
+		$message    = $this->run_create_user( array( 'username' => 'ai-agent' ) );
+		$this->assertSame(
+			'The default email address ai-agent@localhost is not a valid address on this site. Choose a different address with --email=<address>.',
+			$message
+		);
+		$this->assertSame( array(), self::$checked );
+		$this->assertSame( array(), Cli_Double::$success );
+	}
+
+	/**
+	 * R47QA-01: on a long host the plus address passes 100 characters;
+	 * the refusal names the default and --email.
+	 */
+	public function test_long_host_default_is_refused_with_an_email_hint(): void {
+		$host       = str_repeat( 'a', 40 ) . '.' . str_repeat( 'b', 40 ) . '.example.com';
+		self::$home = 'https://' . $host;
+		$message    = $this->run_create_user( array( 'username' => 'agent-two' ) );
+		$this->assertSame(
+			'The default email address ai-agent+agent-two@' . $host . ' is longer than 100 characters. Choose a different address with --email=<address>.',
+			$message
+		);
+		$this->assertSame( array(), self::$checked );
+		$this->assertSame( array(), Cli_Double::$success );
+	}
+
+	/**
+	 * R47QA-01: an explicit --email that fails the check keeps the core
+	 * message; only the derived default gets the --email hint.
+	 */
+	public function test_explicit_invalid_email_keeps_the_generic_refusal(): void {
+		self::$home = 'http://localhost:8888';
+		$message    = $this->run_create_user(
+			array(
+				'username' => 'ai-agent',
+				'email'    => 'ops@localhost',
+			)
+		);
+		$this->assertSame( 'A valid email address is required.', $message );
+	}
+
+	/**
+	 * R47QA-01: --email fixes the localhost case.
+	 */
+	public function test_explicit_email_on_a_dotless_host_reaches_the_email_check(): void {
+		self::$home = 'http://localhost:8888';
+		$this->run_create_user(
+			array(
+				'username' => 'ai-agent',
+				'email'    => 'ops@example.test',
+			)
+		);
+		$this->assertSame( array( 'ops@example.test' ), self::$checked );
 	}
 }

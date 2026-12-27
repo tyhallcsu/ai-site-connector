@@ -132,6 +132,12 @@ class AI_Site_Connector_Content_Trash {
 			// Restore it as a draft rather than publish on behalf of a user who cannot.
 			$previous = 'draft';
 		}
+		if ( 'future' === $previous ) {
+			$check = AI_Site_Connector_Content_Update::check_schedule( $previous, $post->post_date_gmt, true, MINUTE_IN_SECONDS );
+			if ( is_wp_error( $check ) ) {
+				return $check;
+			}
+		}
 		$result = self::result( $post, 'restore', $dry_run, $dry_run ? 'dry_run' : '', $previous );
 		if ( $dry_run ) {
 			return $result;
@@ -144,9 +150,26 @@ class AI_Site_Connector_Content_Trash {
 		$keep = static function () use ( $previous ) {
 			return $previous;
 		};
-		add_filter( 'wp_untrash_post_status', $keep, PHP_INT_MAX );
-		$done = wp_untrash_post( $post->ID );
-		remove_filter( 'wp_untrash_post_status', $keep, PHP_INT_MAX );
+		$recovery = array();
+		foreach ( array( '_wp_trash_meta_status', '_wp_trash_meta_time' ) as $key ) {
+			$recovery[ $key ] = get_post_meta( $post->ID, $key, true );
+		}
+		try {
+			add_filter( 'wp_untrash_post_status', $keep, PHP_INT_MAX );
+			$done = wp_untrash_post( $post->ID );
+		} finally {
+			remove_filter( 'wp_untrash_post_status', $keep, PHP_INT_MAX );
+			clean_post_cache( $post->ID );
+			// Core deletes these before attempting the update. Repair only missing
+			// keys while still trashed; unique inserts preserve newer recovery data.
+			if ( 'trash' === get_post_status( $post->ID ) ) {
+				foreach ( $recovery as $key => $value ) {
+					if ( '' !== $value ) {
+						add_post_meta( $post->ID, $key, $value, true );
+					}
+				}
+			}
+		}
 		clean_post_cache( $post->ID );
 		$now = get_post_status( $post->ID );
 		if ( ! $done || 'trash' === $now ) {

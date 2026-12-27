@@ -100,3 +100,76 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'content-trash: restore schedule validation agrees in preview and apply',
+	function () {
+		foreach ( array( '2001-01-01 00:00:00', gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) ) as $when ) {
+			$post = asc_it_post( array( 'post_status' => 'trash', 'post_date_gmt' => $when, 'post_date' => get_date_from_gmt( $when ) ) );
+			update_post_meta( $post, '_wp_trash_meta_status', 'future' );
+			update_post_meta( $post, '_wp_trash_meta_time', time() );
+			try {
+				$before = asc_it_db_fingerprint();
+				$dry = AI_Site_Connector_Content_Trash::run( $post, 'restore', true );
+				asc_assert_same( $before, asc_it_db_fingerprint(), 'restore preview mutated DB' );
+				$done = asc_it_with_permissions( array( 'write_content' => true ), function () use ( $post ) {
+					return AI_Site_Connector_Content_Trash::run( $post, 'restore', false );
+				} );
+				if ( '2001-01-01 00:00:00' === $when ) {
+					foreach ( array( $dry, $done ) as $result ) {
+						asc_assert( is_wp_error( $result ) && 'asc_schedule_date' === $result->get_error_code(), 'expired restore accepted' );
+					}
+					asc_assert_same( 'trash', get_post_status( $post ), 'expired schedule published' );
+					asc_assert_same( $before, asc_it_db_fingerprint(), 'expired restore mutated DB' );
+				} else {
+					asc_assert_same( 'future', $dry['status_after'], 'future preview' );
+					asc_assert_same( true, $done['applied'], 'future apply' );
+					asc_assert_same( 'future', get_post_status( $post ), 'future status' );
+					asc_assert_same( $when, get_post_field( 'post_date_gmt', $post ), 'retained scheduled date' );
+				}
+			} finally {
+				wp_delete_post( $post, true );
+			}
+		}
+	}
+);
+
+asc_it(
+	'content-trash: failed core update preserves recovery metadata and retry restores publish',
+	function () {
+		$post = asc_it_post();
+		wp_trash_post( $post );
+		$status = get_post_meta( $post, '_wp_trash_meta_status', true );
+		$time = get_post_meta( $post, '_wp_trash_meta_time', true );
+		$fail = static function ( $empty, $data ) use ( $post ) {
+			return isset( $data['ID'] ) && (int) $data['ID'] === $post ? true : $empty;
+		};
+		$filters_before = isset( $GLOBALS['wp_filter']['wp_untrash_post_status'] ) ? $GLOBALS['wp_filter']['wp_untrash_post_status']->callbacks : array();
+		try {
+			add_filter( 'wp_insert_post_empty_content', $fail, 10, 2 );
+			try {
+				$done = asc_it_with_permissions( array( 'write_content' => true ), function () use ( $post ) {
+					return AI_Site_Connector_Content_Trash::run( $post, 'restore', false );
+				} );
+			} finally {
+				remove_filter( 'wp_insert_post_empty_content', $fail, 10 );
+			}
+			asc_assert_same( 'write_failed', $done['reason'], 'injected update failure' );
+			asc_assert_same( false, $done['applied'], 'failed apply' );
+			asc_assert_same( 'trash', get_post_status( $post ), 'failed post stays trashed' );
+			asc_assert_same( $status, get_post_meta( $post, '_wp_trash_meta_status', true ), 'status recovery retained' );
+			asc_assert_same( $time, get_post_meta( $post, '_wp_trash_meta_time', true ), 'time recovery retained' );
+			$filters_after = isset( $GLOBALS['wp_filter']['wp_untrash_post_status'] ) && ! empty( $GLOBALS['wp_filter']['wp_untrash_post_status']->callbacks ) ? $GLOBALS['wp_filter']['wp_untrash_post_status']->callbacks : array();
+			asc_assert_same( $filters_before, $filters_after, 'temporary restore filter leaked' );
+			asc_assert_same( 'publish', AI_Site_Connector_Content_Trash::run( $post, 'restore' )['status_after'], 'retry preview' );
+			$retry = asc_it_with_permissions( array( 'write_content' => true ), function () use ( $post ) {
+				return AI_Site_Connector_Content_Trash::run( $post, 'restore', false );
+			} );
+			asc_assert_same( true, $retry['applied'], 'retry apply' );
+			asc_assert_same( 'publish', get_post_status( $post ), 'retry retained original status' );
+		} finally {
+			remove_filter( 'wp_insert_post_empty_content', $fail, 10 );
+			wp_delete_post( $post, true );
+		}
+	}
+);

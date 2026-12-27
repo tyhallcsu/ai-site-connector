@@ -771,6 +771,9 @@ class AI_Site_Connector_Media_Audit {
 			),
 			ARRAY_A
 		);
+		if ( '' !== $wpdb->last_error ) {
+			return new WP_Error( 'asc_scan_query_failed', 'Could not read attachments for the duplicate scan; start a new scan.', array( 'status' => 500 ) );
+		}
 		$more = count( $rows ) > $max_scan;
 		if ( $more ) {
 			array_pop( $rows );

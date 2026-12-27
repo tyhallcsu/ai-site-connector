@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.63.0
+Stable tag: 0.64.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.64.0 =
+* Fixed: restoring a trashed scheduled post whose date has passed brings it back as a draft, with a warning naming the old date, instead of failing with asc_schedule_date. Reschedule or publish it with wp_update_content.
+* Fixed: duplicate media scans and export bundles load attachment metadata in batches instead of one database query per attachment. Full list in CHANGELOG.md.
+
 = 0.63.0 =
 * Security: redirect tools refuse sources that reach the REST API or MCP endpoint through ?rest_route=, /index.php or /index.php/wp-json/.
 * Fixed: an audit retention filter returning 0 or less keeps the 90-day default instead of one day, restoring an expired scheduled post is refused instead of publishing it, and failed duplicate scan queries are reported. Full list in CHANGELOG.md.
@@ -135,13 +139,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: the audit digest email shows each event's summary, so refused AI credential requests and permission changes no longer arrive with an empty description, shows times in the site timezone and names it, and can be fully translated.
 * Fixed: WP-CLI create-user without --email on localhost or a long host name now names the default address and the --email option when it is refused. Full list in CHANGELOG.md.
 
-= 0.59.0 =
-* Fixed: broken-link scans read an href that follows a quoted attribute holding a greater-than sign, and skip anchors inside HTML comments. WP-CLI create-user gives each login its own default email (ai-agent+LOGIN@host) instead of failing on a second login.
-* Fixed: desktop MCP setup names Node.js 22 LTS, Get Started asks for a signed-in check, and the Updates card says why an admin cannot update plugins. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.64.0 =
+Restoring a trashed scheduled post whose date has passed now brings it back as a draft with a warning, instead of failing with asc_schedule_date. Duplicate media scans run far fewer database queries. No routes, tools or settings change. See CHANGELOG.md.
 = 0.63.0 =
 Redirect tools refuse ?rest_route= and /index.php sources. A retention filter returning 0 or less keeps the 90-day default. Restoring an expired scheduled post is refused. The Connection Test prompt no longer asks for the password. No routes, tools or settings change. See CHANGELOG.md.
 = 0.62.0 =
@@ -150,5 +152,3 @@ AI clients and restricted Application Passwords can no longer delete other users
 Restricted Application Passwords (expiring, scoped, IP- or site-pinned) can no longer change plugins. Redirect tools refuse /login, /login.php, /wp-login, /admin and /dashboard as sources. The digest subject date uses the site timezone. No routes, tools or settings change. See CHANGELOG.md.
 = 0.60.0 =
 Audit digest emails now show times in the site timezone, named in the header, instead of unlabelled UTC, and show each event's summary. WP-CLI create-user names --email when its default address is refused. No routes, tools or settings change. See CHANGELOG.md.
-= 0.59.0 =
-WP-CLI create-user now defaults each login other than ai-agent to ai-agent+LOGIN@host; pass --email to choose. Link scans read hrefs past a quoted greater-than sign and skip HTML comments. Desktop MCP setup needs Node.js 22 LTS or later. No routes, tools or settings change. See CHANGELOG.md.

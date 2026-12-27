@@ -6,6 +6,62 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-27
+
+Minor: the round 51 release after v0.63.0 (#619, #620). Restoring a
+trashed scheduled post whose date has passed now brings it back as a
+draft, with a warning naming the old date, instead of refusing with
+`asc_schedule_date`; this replaces the 0.63.0 behaviour, which left no
+plugin tool able to recover the post. Duplicate media scans load
+attachment metadata in batches instead of running one database query
+per attachment. No routes, tools, commands, settings, filters, error
+codes or permissions are added or removed. Read **Upgrade notes**
+before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters, error codes or
+  permissions are added or removed.
+- `wp_trash_content` with `action: restore` (and the WP-CLI command),
+  dry run included, no longer returns `400 asc_schedule_date` for a
+  post that was scheduled when trashed and whose date has passed. The
+  post is restored as a **draft** with its date kept, and the result
+  carries one warning naming the old schedule in UTC. Reschedule it
+  with `wp_update_content` (status `future` and a new `date_gmt`) or
+  publish it. This replaces the 0.63.0 upgrade note "Change its date
+  first", which no plugin tool allowed. A still-future scheduled post
+  restores as before (#620).
+
+### Fixed
+
+- R51QA-01: restoring a trashed scheduled post past its date failed
+  with `asc_schedule_date` in dry run and apply, and neither restore
+  nor `wp_update_content` (which refuses trashed posts) could change
+  the date. It now restores as a draft with a warning, the same way as
+  the existing fallback for users without `publish_posts`; dry run and
+  apply return the same `status_after` and warning (#620).
+
+### Changed
+
+- R51QA-02: duplicate media scans (`wp_media_duplicates`,
+  `media-duplicates` and the export bundle's `duplicate-media.json`)
+  prime attachment postmeta in batches of 1000 before resolving file
+  paths, and once per 250-entry hash queue chunk. On a 10k-attachment
+  library a stat call dropped from about 10,000 postmeta reads to 11,
+  and a 300-file hash call from 300 to 2. Results are unchanged (#619).
+
+### Internal
+
+- New and updated tests: `tests/phpunit/test-content-trash-restore.php`
+  expired-schedule draft restore and no-warning cases, and the
+  expired-schedule case in `tests/integration/test-content-trash.php`
+  (#620); batched meta priming cases in
+  `tests/phpunit/test-class-media-audit.php` and duplicate scan query
+  budgets in `tests/integration/test-large-library-performance.php`
+  (#619).
+- `docs/OPERATOR_REFERENCE.md` trash and restore paragraph describes
+  both draft fallbacks (#620).
+
 ## [0.63.0] - 2026-12-27
 
 Minor: the round 50 release after v0.62.0 (#608, #609, #610, #611,

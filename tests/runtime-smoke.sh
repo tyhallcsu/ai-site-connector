@@ -160,6 +160,11 @@ wp_cli config create \
 define( 'WP_DEBUG', true );
 define( 'WP_ENVIRONMENT_TYPE', 'local' );
 define( 'AI_SITE_CONNECTOR_ALLOW_HTTP', true );
+// Disable request-spawned cron before any HTTP worker starts: do_pings can
+// delete a published fixture's _pingme/_encloseme markers between the
+// immutability baseline and assertion. Explicit cron scheduling and callback
+// tests still run with automatic spawning disabled.
+define( 'DISABLE_WP_CRON', true );
 // Pin the core version under test: a background core update spawned
 // through wp-cron by the php -S requests can overwrite core files
 // mid-run and leave a mixed tree (WP 6.5 + 7.x fatals on a redeclared

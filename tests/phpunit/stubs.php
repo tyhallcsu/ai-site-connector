@@ -219,6 +219,10 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 		public static function retention_days() {
 			return self::DEFAULT_RETENTION;
 		}
+		public static function clamp_retention( $days ) {
+			$days = is_scalar( $days ) ? (int) $days : 0;
+			return max( 1, min( 3650, $days <= 0 ? self::DEFAULT_RETENTION : $days ) );
+		}
 	}
 }
 if ( ! class_exists( 'WP_Site' ) ) {

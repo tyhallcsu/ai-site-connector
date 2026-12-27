@@ -1,5 +1,6 @@
 <context>
 AI Site Connector bounded audit of main began at56cf8b3. Three verified production defects were fixed in PRs592–594. A post-merge WordPress cron race led to harness-only follow-up596. All changes used CLI subprocess workers and independent CLI review; every PR was guarded-squash-merged after 37 successful current-head checks. All four exact post-merge runs are green; the authorized audit is complete.
+Evidence integration is tracked in PR601; independent CLI review corrected historical commit links and added a durable failed-job excerpt. Consult that PR’s checks for its exact merge/post-merge result.
 </context>
 <files>
 1. README.md — audit findings, validation, CI incident and portable reproduction commands.

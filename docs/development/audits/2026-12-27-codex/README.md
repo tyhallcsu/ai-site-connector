@@ -43,3 +43,7 @@ The two supplied SuperBOX/App Manager photos were inspected as reference data, n
 Run in a disposable checkout with declared dependencies installed. Example package has no committed lockfile: `npm install --ignore-scripts --no-package-lock --prefix examples/mcp-server`, then `npm test --prefix examples/mcp-server`. Run `composer test -- --filter ExportBundleOffloadedTest` or `composer test -- --filter 'McpBlockPathsTest|BlockOutlineR5'` for focused PHP regressions and `composer test` for the full suite. Run `bash -n tests/runtime-smoke.sh` and `python3 -m unittest discover -s tests/ci` for the harness helpers.
 
 For real runtime reproduction, follow `.github/workflows/ci.yml` and `tests/runtime-smoke.sh` using a disposable database/site. Compare the WP5.6/PHP7.4 job at 8535ab4 against #596; an intermittent race is not guaranteed to fail on demand. Preserve all original assertions. The audit package itself changes documentation only and is excluded from release ZIPs by the existing docs/development rule.
+
+## Evidence integration
+
+[PR #601](https://github.com/tyhallcsu/ai-site-connector/pull/601) integrates this package into main. Its checks record the final-head and exact post-merge CI. Independent CLI review corrected historical source permalinks and added a [durable failed-job excerpt](tests/ci-incident-excerpt.txt) with original job and attempt provenance. See the [integration review](reports/evidence-merge-review.md).

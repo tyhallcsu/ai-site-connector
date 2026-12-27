@@ -383,4 +383,61 @@ class MCPPresetRefreshTest extends TestCase {
 		$this->assertMatchesRegularExpression( '/<form [^>]*data-asc-confirm="Update 1 Application Password to the current .{1,6}MCP \(all tools\).{1,6} scopes\? ai-legacy, .{1,6}Legacy agent.{1,6}: routes added: 9 \(with write access: 2\), routes removed: 0\./', $html );
 		$this->assertStringNotContainsString( 'Added: ', $html, 'the dialog gets the summary; the list is on the page' );
 	}
+
+	/**
+	 * Tool-catalog builds one stale_mcp_preset_passwords() call makes with
+	 * $count hand-edited (never stale) scoped passwords plus the legacy one.
+	 *
+	 * @param int $count Hand-edited passwords.
+	 * @return int
+	 */
+	private static function builds_for( $count ) {
+		$legacy = self::scopes( self::V0161_EXPANSION );
+		$edited = $legacy;
+		array_pop( $edited );
+		$all = array( self::LEGACY => array( 'scopes' => $legacy ) );
+		for ( $i = 0; $i < $count; $i++ ) {
+			$all[ sprintf( '00000000-0000-4000-8000-%012d', 100 + $i ) ] = array( 'scopes' => $edited );
+		}
+		$GLOBALS['asc_ut_user_meta'] = array( self::USER_ID => array( \AI_Site_Connector_App_Password_Meta::META_KEY => $all ) );
+		$before = \AI_Site_Connector_MCP_Server::definitions_builds();
+		$stale  = \AI_Site_Connector_Admin_App_Passwords::stale_mcp_preset_passwords();
+		self::assertCount( 1, $stale, 'only the legacy expansion is stale' );
+		return \AI_Site_Connector_MCP_Server::definitions_builds() - $before;
+	}
+
+	/**
+	 * R53QA-01: the preset changes (whose removals rebuild the tool
+	 * catalog about five times) do not depend on the password, so they are
+	 * built once per check, not once per stored scoped password.
+	 */
+	public function test_stale_check_builds_the_catalog_a_fixed_number_of_times_r53qa01(): void {
+		$one  = self::builds_for( 1 );
+		$many = self::builds_for( 12 );
+		$this->assertSame( $one, $many, 'tool catalog builds grow with the number of passwords' );
+		$this->assertLessThanOrEqual( 8, $many );
+	}
+
+	/**
+	 * R53UX-02: the v0.16.1 expansion only lacks routes, so the notice
+	 * does not claim it holds write access the preset withdrew.
+	 */
+	public function test_credentials_notice_names_missing_routes_only_r53ux02(): void {
+		self::seed();
+		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
+		WP_Mock::userFunction( 'current_user_can' )->with( 'edit_user', self::USER_ID )->andReturn( true );
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/admin-post.php' );
+		WP_Mock::userFunction( 'wp_create_nonce' )->andReturn( 'TEST_FAKE_NONCE' );
+		WP_Mock::userFunction( 'wp_referer_field' )->andReturn( '' );
+		$m = new \ReflectionMethod( 'AI_Site_Connector_Admin_App_Passwords', 'render_stale_mcp_preset_notice' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		ob_start();
+		$m->invoke( null );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( "<p>\n\t\t\t\t1 Application Password was saved with an older", $html, 'markup indentation unchanged' );
+		$this->assertStringContainsString( 'lacks the current MCP tool routes. Updating', $html );
+		$this->assertStringNotContainsString( 'write access the preset no longer grants', $html );
+	}
 }

@@ -1569,13 +1569,23 @@ class AI_Site_Connector_MCP_Server {
 	 * Before R5SEC-01 the preset granted them, so stale-preset detection
 	 * (R4-06) adds them back when it rebuilds an older expansion.
 	 *
+	 * With $as_stored, each route is also cut the way the preset cut it
+	 * up to 0.64.0 (at the first "<" only), because that is what a
+	 * pre-0.17.1 password holds: on a site with wp_font_face it stored
+	 * "POST /wp/v2/font-families/(?P/*" next to the font family scope
+	 * (R53UX-01).
+	 *
+	 * @param bool $as_stored Add the 0.64.0 cut of each route as well.
 	 * @return string[] "METHOD /route" keys.
 	 */
-	public static function withheld_write_scopes() {
+	public static function withheld_write_scopes( $as_stored = false ) {
 		$keys = array();
 		foreach ( self::core_type_scopes() as $scope ) {
 			if ( ! $scope['granted'] ) {
 				$keys[] = $scope['method'] . ' ' . self::scope_route( $scope['route'] );
+				if ( $as_stored ) {
+					$keys[] = $scope['method'] . ' ' . self::scope_route( $scope['route'], '<' );
+				}
 			}
 		}
 		return array_values( array_unique( $keys ) );

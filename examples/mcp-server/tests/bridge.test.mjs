@@ -128,6 +128,13 @@ test('a connection pack mcp_endpoint is used as-is (plain permalinks, subdirecto
 const SECRET = 'TEST_FAKE_KEY';
 const MARKER = 'remote-body-marker-559';
 const BAD_CATALOGS = [
+	{ label: 'a response without a JSON-RPC version', body: JSON.stringify({ id: 1, result: { tools: [] } }) },
+	{ label: 'a response with the wrong JSON-RPC version', body: JSON.stringify({ jsonrpc: '1.0', id: 1, result: { tools: [] } }) },
+	{ label: 'a response without an id', body: JSON.stringify({ jsonrpc: '2.0', result: { tools: [] } }) },
+	{ label: 'a response for a different request id', body: JSON.stringify({ jsonrpc: '2.0', id: 999, result: { tools: [] } }) },
+	{ label: 'a response with both result and error', body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: [] }, error: { code: -32000, message: MARKER } }) },
+	{ label: 'an error with a non-integer code', body: JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: 'bad', message: MARKER } }) },
+	{ label: 'an error with a non-string message', body: JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: { note: MARKER } } }) },
 	{ label: 'an HTML maintenance page', contentType: 'text/html', body: `<html><body>Maintenance ${MARKER}</body></html>` },
 	{ label: 'invalid JSON', body: `{"jsonrpc":"2.0","id":1,"result":{"tools":[ ${MARKER}` },
 	{ label: 'a result without tools', body: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { note: MARKER } }) },
@@ -177,4 +184,41 @@ test('normal discovery after the #559 checks still returns the full site catalog
 	const list = await io.reply(2);
 	assert.equal(list.error, undefined);
 	assert.deepEqual(list.result.tools, SERVER_TOOLS);
+});
+
+for (const remoteId of [1, null]) {
+	test(`a valid upstream error with id ${remoteId} remains an error without extra data`, async (t) => {
+		const site = await mockSite(t, () => ({ body: JSON.stringify({ jsonrpc: '2.0', id: remoteId, error: { code: -32000, message: 'Upstream rejected request', data: MARKER } }) }));
+		const io = startBridge(t, { WORDPRESS_SITE_URL: site.origin, WORDPRESS_USERNAME: 'agent', WORDPRESS_APPLICATION_PASSWORD: SECRET });
+		await handshake(io);
+		io.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+		const reply = await io.reply(2);
+		assert.equal(reply.result, undefined);
+		assert.ok(reply.error.message.includes('Upstream rejected request'));
+		assert.ok(!(JSON.stringify(reply) + io.stderr()).includes(MARKER));
+	});
+}
+
+test('an empty upstream error message does not echo its data', async (t) => {
+	const site = await mockSite(t, () => ({ body: JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: '', data: MARKER } }) }));
+	const io = startBridge(t, { WORDPRESS_SITE_URL: site.origin, WORDPRESS_USERNAME: 'agent', WORDPRESS_APPLICATION_PASSWORD: SECRET });
+	await handshake(io);
+	io.send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+	const reply = await io.reply(2);
+	assert.equal(reply.result, undefined);
+	assert.ok(reply.error);
+	assert.ok(!(JSON.stringify(reply) + io.stderr()).includes(MARKER));
+});
+
+test('a tool call cannot receive the result for a different request id', async (t) => {
+	const site = await mockSite(t, (msg) => msg.method === 'tools/call'
+		? { body: JSON.stringify({ jsonrpc: '2.0', id: 999, result: { content: [{ type: 'text', text: MARKER }], isError: false } }) }
+		: null);
+	const io = startBridge(t, { WORDPRESS_SITE_URL: site.origin, WORDPRESS_USERNAME: 'agent', WORDPRESS_APPLICATION_PASSWORD: SECRET });
+	await handshake(io);
+	io.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'wp_health', arguments: {} } });
+	const reply = await io.reply(2);
+	assert.equal(reply.result, undefined);
+	assert.ok(reply.error);
+	assert.ok(!(JSON.stringify(reply) + io.stderr()).includes(MARKER));
 });

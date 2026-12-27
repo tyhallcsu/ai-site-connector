@@ -2,6 +2,16 @@
 
 Concise, dated, evidence-backed. Newest first.
 
+## Codex bounded audit — in progress (2026-12-27T06:10:46.545778+00:00)
+
+- **Base:** main `56cf8b3a1571ef0397dc7e9491df45fd6d95d634`; clean standalone checkout reconciled; prior PRs #583–#586 and post-merge CI verified. No existing open fix PRs; #588 is a separate release-preparation workstream and is preserved.
+- **Findings:** #589 offloaded media export counts omit later pages; #590 block outlines omit depth-limited descendants without setting truncated; #591 bridge accepts malformed/mismatched JSON-RPC response envelopes. Three bounded review lanes; no customer-site operations or cryptanalysis.
+- **Worktrees:** primary guide checkout, branch `fix/codex-bridge-response-envelope`; isolated `work/audit49-export-fix` / branch `fix/codex-export-offloaded-total`; isolated `work/audit49-block-fix` / branch `fix/codex-block-outline-truncation`. PHP workers make local changes only; orchestrator owns GitHub writes and merges. Maximum two concurrent CLI workers.
+- **Bridge proof:** original code plus new regressions: 14 passed / 8 failed. Correction: 22 passed / 0 failed / 0 skipped with locked SDK 1.32.3; source/test syntax and whitespace checks pass. Validate 2.0 response shape, matching ids and exclusive result/error; preserve valid null-id errors and omit extra error data.
+- **Pending:** independent correction review, latest SDK test, fresh bridge PR CI. PHP implementations/final verification pending. Stage intentional files only; vendor symlinks in task worktrees are local dependencies, never stage them.
+- **Authority:** normal guarded merges after current-head checks, exact post-merge CI verification, save actual outcomes. No release, tag, deployment, force push, settings change, branch/worktree deletion or unrelated work.
+- **Resume:** `git fetch origin`, reconcile live main/PRs/worktrees, finish bounded regressions and reviews, merge each ready fix with a matching-head guard, then verify exact main CI before the next merge. Final evidence also saved to session `outputs/audit-current-main-handoff.md`.
+
 ## Codex review of PRs #583–#585 — checkpoint (2026-12-27T05:24:39.926106+00:00)
 
 - **Scope/authority:** independently review existing PRs #583, #584 and #585, address findings, merge with normal protections after checks, verify exact post-merge CI; no release/deployment. Preserve other contributors' work.

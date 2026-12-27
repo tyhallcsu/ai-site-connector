@@ -1106,7 +1106,9 @@ class AI_Site_Connector_Admin_Audit {
 	 * filter may still pin the window to a constant that happens to equal
 	 * the option. It is probed with the neighbouring values on each side;
 	 * when it follows neither, saving a new value would have no effect, so
-	 * the form is locked. A filter that only caps or floors the window
+	 * the form is locked. Each probe result is validated with
+	 * AI_Site_Connector_Audit_Log::clamp_retention() (R50QA-01: 0 or less
+	 * means the 90-day default). A filter that only caps or floors the window
 	 * follows one side and leaves the form editable; Save then warns when
 	 * the saved value is not the one in force.
 	 *
@@ -1129,7 +1131,7 @@ class AI_Site_Connector_Admin_Audit {
 					continue;
 				}
 				/** This filter is documented in includes/class-audit-log.php */
-				if ( max( 1, min( 3650, (int) apply_filters( 'ai_site_connector_log_retention_days', $probe ) ) ) === $probe ) {
+				if ( AI_Site_Connector_Audit_Log::clamp_retention( apply_filters( 'ai_site_connector_log_retention_days', $probe ) ) === $probe ) {
 					$locked = false;
 					break;
 				}

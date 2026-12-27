@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.60.0
+Stable tag: 0.61.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.61.0 =
+* Security: restricted Application Passwords (expiring, scoped, IP- or site-pinned) can no longer install, activate, deactivate or delete plugins through /wp/v2/plugins, and the redirect tools refuse /login, /admin and /dashboard as sources.
+* Fixed: the audit digest subject date uses the site timezone, and the omitted-events notice is singular for one event. Full list in CHANGELOG.md.
+
 = 0.60.0 =
 * Fixed: the audit digest email shows each event's summary, so refused AI credential requests and permission changes no longer arrive with an empty description, shows times in the site timezone and names it, and can be fully translated.
 * Fixed: WP-CLI create-user without --email on localhost or a long host name now names the default address and the --email option when it is refused. Full list in CHANGELOG.md.
@@ -135,13 +139,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: wp_create_post and wp_list_posts refuse a negative or zero category or tag id instead of turning -5 into term 5.
 * Fixed: WP-CLI media-sideload --post-id takes digits only, so 1e3 or 12abc no longer attach the upload to post 1000 or 12 or replace that post's image. Full list in CHANGELOG.md.
 
-= 0.56.0 =
-* Security: AI clients and restricted Application Passwords can no longer set the site address, admin email or a setting outside an allowlist through core's /wp/v2/settings, with the connector or the must-use site guard.
-* Fixed: media metadata items and WP-CLI write commands refuse an id that is not a whole number, such as '1e3' or '12.9'. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.61.0 =
+Restricted Application Passwords (expiring, scoped, IP- or site-pinned) can no longer change plugins. Redirect tools refuse /login, /login.php, /wp-login, /admin and /dashboard as sources. The digest subject date uses the site timezone. No routes, tools or settings change. See CHANGELOG.md.
 = 0.60.0 =
 Audit digest emails now show times in the site timezone, named in the header, instead of unlabelled UTC, and show each event's summary. WP-CLI create-user names --email when its default address is refused. No routes, tools or settings change. See CHANGELOG.md.
 = 0.59.0 =
@@ -150,5 +152,3 @@ WP-CLI create-user now defaults each login other than ai-agent to ai-agent+LOGIN
 AI clients and restricted Application Passwords can no longer open user registration, change image sizes or set unlisted options through XML-RPC wp.setOptions. The Audit Log Action filter is now a list. No routes, tools or settings change. See CHANGELOG.md.
 = 0.57.0 =
 AI tools refuse negative or zero category and tag ids instead of using a different term. WP-CLI media-sideload --post-id takes digits only, so 1e3 no longer attaches to post 1000. No routes, tools or settings change. See CHANGELOG.md.
-= 0.56.0 =
-AI clients and restricted Application Passwords can no longer set the site address, admin email or unlisted settings through /wp/v2/settings. Media metadata items and WP-CLI ids must be whole numbers. See CHANGELOG.md.

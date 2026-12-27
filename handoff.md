@@ -5,6 +5,21 @@ Key-only SSH, existing uid0 root, screenshots and Android button input verified.
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 50 done, no release cut (2026-12-27 04:45 MST)
+
+- **Audit:** main a8c4fa8, 4 read-only lanes (asc50-audit-sec, asc50-audit-api, asc50-audit-ux, asc50-audit-qa). 6 findings: 0 P1, 2 P2, 4 P3. All fixed.
+- **Round 50 fixes (merged one at a time, main CI green):**
+  - #611 R50UX-01 asc50-ux1 (a1f4295).
+  - #609 R50QA-01 asc50-qa1 (7c367bc).
+  - #613 R50SEC-01 asc50-sec1 (f581353).
+  - #612 R50API-01 asc50-api1 (3b8272f).
+  - #610 R50API-02 asc50-api2 (bdf69b3).
+  - #608 R50UX-02 asc50-ux2 (9d80651).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Codex functional follow-up — final handoff (2026-12-27 UTC)
 
 PR #606 merged as `eaaa7cc338ff6a215cfab24356bf2a276c146813`; PR #607 merged as `4fb3897411822d55009d62b7cd46a05dd9930ce4`. Each final PR head and each exact merge commit passed **37/37 checks**. Issues #603, #604 and #605 are closed. These merges are complete; do not repeat them.

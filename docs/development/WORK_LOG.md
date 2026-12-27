@@ -2,6 +2,16 @@
 
 Concise, dated, evidence-backed. Newest first.
 
+## Codex #559 HTTP error follow-up — in review (2026-12-27T04:48:03.354904+00:00)
+
+- **Scope:** reuse merged #567 / issue #559, then correct the remaining non-2xx JSON-body echo in the stdio MCP bridge. No WordPress PHP, dependencies or release change.
+- **Base / checkout:** `fe86ab7355524cabfb46b889a736605b41366ef2`; `/Users/bradbanks/Documents/GitHub-ESS/ai-site-connector-guide`; branch `fix/codex-559-http-error-bodies`.
+- **Existing evidence:** #567 merged as `840db5d`; exact merge CI [52023916799](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52023916799) and base-main CI [52057471322](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52057471322) each passed all 37 jobs. Original five-issue queue remains complete; preserve its record below.
+- **New correction:** keep the HTTP status in errors, omit the remote JSON body. Add synthetic HTTP 503 missing-tools, 429 wrong-type-tools and 401 JSON-error regressions, including body/credential markers.
+- **Tests:** new tests before fix: 8 passed / 3 failed (body markers echoed). After fix: locked bridge suite 11 passed / 0 failed / 0 skipped (SDK 1.32.3). `node --check` on source/test and `git diff --check` pass.
+- **Review / CI:** read-only Codex CLI found the gap; focused independent correction review and new PR CI pending. No live client/site test claimed. No release or deployment.
+- **Resume:** fetch origin, reconcile PR head/main and worktree changes, read the matching PR checks, resolve findings, normal guarded merge only after all current-head checks pass, then verify exact post-merge CI and save outcome. No force push or branch deletion.
+
 ## 2026-12-26 — Codex queue done (#559 #560 #561 #562 #564); no release cut
 
 Scope: five findings from the independent Codex review, each fixed in its own PR. Merged serially through the shared land.sh queue; each had a regression test that failed before the fix, an independent review gate pass on the merged head, and green PR and push CI gates. Main at `a060194` after the last merge.

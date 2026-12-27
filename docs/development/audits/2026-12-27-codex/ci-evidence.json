@@ -1,0 +1,2462 @@
+[
+  {
+    "pr": 592,
+    "headRefOid": "2c46092f23de4f98881fc0325f2aae427e4ff59f",
+    "isDraft": false,
+    "mergeCommit": {
+      "oid": "9c400cf61b77dafddf8a25b8e50e342fd50badf0"
+    },
+    "mergeStateStatus": "UNKNOWN",
+    "state": "MERGED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:13:37Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972889",
+        "name": "PHP 7.4 syntax",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:59Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972945",
+        "name": "PHP 8.0 syntax",
+        "startedAt": "2026-12-27T06:15:36Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:13:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972860",
+        "name": "PHP 8.1 syntax",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:13:35Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972911",
+        "name": "PHP 8.2 syntax",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:13:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972702",
+        "name": "PHP 8.3 syntax",
+        "startedAt": "2026-12-27T06:13:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:14:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973087",
+        "name": "PHP 8.4 syntax",
+        "startedAt": "2026-12-27T06:14:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:44Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973005",
+        "name": "PHP 8.5 syntax",
+        "startedAt": "2026-12-27T06:15:14Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:14:10Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972809",
+        "name": "Composer and PHPCS",
+        "startedAt": "2026-12-27T06:13:35Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:13:35Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972445",
+        "name": "PHPStan (level 5)",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:41Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972704",
+        "name": "PHPUnit (PHP 7.4)",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:17:58Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972732",
+        "name": "PHPUnit (PHP 8.1)",
+        "startedAt": "2026-12-27T06:13:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972716",
+        "name": "PHPUnit (PHP 8.4)",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:21Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972775",
+        "name": "PHPUnit (PHP 8.5)",
+        "startedAt": "2026-12-27T06:16:31Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:26Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972654",
+        "name": "PHPUnit coverage floors",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:14:06Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972793",
+        "name": "Plugin structure",
+        "startedAt": "2026-12-27T06:13:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:13:34Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972609",
+        "name": "JS and SVG assets",
+        "startedAt": "2026-12-27T06:13:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:42Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973171",
+        "name": "Dangerous-pattern grep",
+        "startedAt": "2026-12-27T06:16:35Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:14:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972926",
+        "name": "Release ZIP smoke test",
+        "startedAt": "2026-12-27T06:13:34Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:19Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972724",
+        "name": "Official Plugin Check",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:55Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973053",
+        "name": "Release ZIP install + upgrade",
+        "startedAt": "2026-12-27T06:14:07Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:37Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972948",
+        "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+        "startedAt": "2026-12-27T06:13:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:10Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972822",
+        "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+        "startedAt": "2026-12-27T06:13:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:33Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973026",
+        "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+        "startedAt": "2026-12-27T06:13:38Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:25Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972967",
+        "name": "Admin accessibility (axe)",
+        "startedAt": "2026-12-27T06:13:38Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:30Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973008",
+        "name": "Admin HTML snapshots",
+        "startedAt": "2026-12-27T06:15:39Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:35Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972723",
+        "name": "WP 5.6 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:16Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972957",
+        "name": "WP 6.5 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:13:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:18:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973010",
+        "name": "WP 6.8 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:16:12Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:56Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972765",
+        "name": "WP 6.9 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:18:31Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973076",
+        "name": "WP 7.0 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:15:46Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:18:44Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973166",
+        "name": "WP 7.1 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:16:26Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:15:53Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973028",
+        "name": "WP 7.2 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:18:51Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993973210",
+        "name": "WP 5.6 / PHP 7.4 compat",
+        "startedAt": "2026-12-27T06:16:39Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:02Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972996",
+        "name": "WP 7.1 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:16:38Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972772",
+        "name": "WP 7.2 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:13:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:14:28Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160993972955",
+        "name": "Multisite activation",
+        "startedAt": "2026-12-27T06:13:37Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067357722/job/160996369340",
+        "name": "CI gate",
+        "startedAt": "2026-12-27T06:20:29Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      }
+    ],
+    "url": "https://github.com/tyhallcsu/ai-site-connector/pull/592",
+    "run": {
+      "conclusion": "success",
+      "headSha": "9c400cf61b77dafddf8a25b8e50e342fd50badf0",
+      "jobs": [
+        {
+          "name": "PHP 8.2 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932321"
+        },
+        {
+          "name": "PHP 8.5 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932483"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932521"
+        },
+        {
+          "name": "PHPStan (level 5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932542"
+        },
+        {
+          "name": "Admin HTML snapshots",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932558"
+        },
+        {
+          "name": "PHPUnit coverage floors",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932561"
+        },
+        {
+          "name": "Multisite activation",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932563"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932573"
+        },
+        {
+          "name": "WP 6.8 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932574"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932597"
+        },
+        {
+          "name": "PHP 8.0 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932601"
+        },
+        {
+          "name": "PHPUnit (PHP 7.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932622"
+        },
+        {
+          "name": "Dangerous-pattern grep",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932630"
+        },
+        {
+          "name": "JS and SVG assets",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932635"
+        },
+        {
+          "name": "Plugin structure",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932637"
+        },
+        {
+          "name": "PHP 8.3 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932655"
+        },
+        {
+          "name": "PHPUnit (PHP 8.5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932658"
+        },
+        {
+          "name": "WP 5.6 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932667"
+        },
+        {
+          "name": "PHPUnit (PHP 8.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932669"
+        },
+        {
+          "name": "Admin accessibility (axe)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932670"
+        },
+        {
+          "name": "PHP 8.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932679"
+        },
+        {
+          "name": "WP 6.9 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932680"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932682"
+        },
+        {
+          "name": "Release ZIP smoke test",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932697"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932699"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932725"
+        },
+        {
+          "name": "WP 6.5 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932743"
+        },
+        {
+          "name": "PHP 7.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932753"
+        },
+        {
+          "name": "PHP 8.1 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932766"
+        },
+        {
+          "name": "PHPUnit (PHP 8.1)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932803"
+        },
+        {
+          "name": "WP 7.0 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932822"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932830"
+        },
+        {
+          "name": "WP 5.6 / PHP 7.4 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932836"
+        },
+        {
+          "name": "Composer and PHPCS",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932861"
+        },
+        {
+          "name": "Release ZIP install + upgrade",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997932867"
+        },
+        {
+          "name": "Official Plugin Check",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/160997933098"
+        },
+        {
+          "name": "CI gate",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437/job/161000786458"
+        }
+      ],
+      "status": "completed",
+      "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068190437",
+      "attempt": 1,
+      "snapshotAt": "2026-12-27T07:03:56.435681+00:00"
+    }
+  },
+  {
+    "pr": 593,
+    "headRefOid": "844151b58dee03eb3ff81f105729869f5bb126aa",
+    "isDraft": false,
+    "mergeCommit": {
+      "oid": "71d2a59799dfaa3c7f1a2deb0dd6d1e291398e78"
+    },
+    "mergeStateStatus": "UNKNOWN",
+    "state": "MERGED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:17:55Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215198",
+        "name": "PHP 7.4 syntax",
+        "startedAt": "2026-12-27T06:17:30Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:18:44Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215257",
+        "name": "PHP 8.0 syntax",
+        "startedAt": "2026-12-27T06:18:22Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:29Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215339",
+        "name": "PHP 8.1 syntax",
+        "startedAt": "2026-12-27T06:20:09Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:46Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215381",
+        "name": "PHP 8.2 syntax",
+        "startedAt": "2026-12-27T06:21:20Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:19:57Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215311",
+        "name": "PHP 8.3 syntax",
+        "startedAt": "2026-12-27T06:19:32Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:34Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215316",
+        "name": "PHP 8.4 syntax",
+        "startedAt": "2026-12-27T06:20:08Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:02Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215298",
+        "name": "PHP 8.5 syntax",
+        "startedAt": "2026-12-27T06:19:35Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:24:17Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215438",
+        "name": "Composer and PHPCS",
+        "startedAt": "2026-12-27T06:23:35Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:17:47Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215007",
+        "name": "PHPStan (level 5)",
+        "startedAt": "2026-12-27T06:17:13Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:44Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215411",
+        "name": "PHPUnit (PHP 7.4)",
+        "startedAt": "2026-12-27T06:23:38Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:27Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215230",
+        "name": "PHPUnit (PHP 8.1)",
+        "startedAt": "2026-12-27T06:17:49Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:17Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215396",
+        "name": "PHPUnit (PHP 8.4)",
+        "startedAt": "2026-12-27T06:23:53Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:35Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215407",
+        "name": "PHPUnit (PHP 8.5)",
+        "startedAt": "2026-12-27T06:24:18Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:03Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215358",
+        "name": "PHPUnit coverage floors",
+        "startedAt": "2026-12-27T06:20:19Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:19Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215322",
+        "name": "Plugin structure",
+        "startedAt": "2026-12-27T06:20:28Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:19:13Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215239",
+        "name": "JS and SVG assets",
+        "startedAt": "2026-12-27T06:18:53Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:18:23Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215204",
+        "name": "Dangerous-pattern grep",
+        "startedAt": "2026-12-27T06:18:19Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:15Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215376",
+        "name": "Release ZIP smoke test",
+        "startedAt": "2026-12-27T06:20:33Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215282",
+        "name": "Official Plugin Check",
+        "startedAt": "2026-12-27T06:18:53Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:23Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215379",
+        "name": "Release ZIP install + upgrade",
+        "startedAt": "2026-12-27T06:20:28Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215330",
+        "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+        "startedAt": "2026-12-27T06:19:04Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:41Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215275",
+        "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+        "startedAt": "2026-12-27T06:19:16Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:25Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215231",
+        "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+        "startedAt": "2026-12-27T06:19:08Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:24:23Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215299",
+        "name": "Admin accessibility (axe)",
+        "startedAt": "2026-12-27T06:20:37Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:17Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215338",
+        "name": "Admin HTML snapshots",
+        "startedAt": "2026-12-27T06:19:24Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:24:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215406",
+        "name": "WP 5.6 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:22:32Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:51Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215469",
+        "name": "WP 6.5 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:24:28Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:47Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215526",
+        "name": "WP 6.8 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:24:24Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:05Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215400",
+        "name": "WP 6.9 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:22:52Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:25:45Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215535",
+        "name": "WP 7.0 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:23:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:25:02Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215375",
+        "name": "WP 7.1 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:22:55Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:55Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215455",
+        "name": "WP 7.2 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:24:36Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:32Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215383",
+        "name": "WP 5.6 / PHP 7.4 compat",
+        "startedAt": "2026-12-27T06:19:31Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:24:34Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215442",
+        "name": "WP 7.1 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:21:29Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:35Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215265",
+        "name": "WP 7.2 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:17:56Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:23:52Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160995215467",
+        "name": "Multisite activation",
+        "startedAt": "2026-12-27T06:23:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:27:46Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067746439/job/160998539885",
+        "name": "CI gate",
+        "startedAt": "2026-12-27T06:27:41Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      }
+    ],
+    "url": "https://github.com/tyhallcsu/ai-site-connector/pull/593",
+    "run": {
+      "conclusion": "success",
+      "headSha": "71d2a59799dfaa3c7f1a2deb0dd6d1e291398e78",
+      "jobs": [
+        {
+          "name": "PHP 8.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030609"
+        },
+        {
+          "name": "WP 6.9 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030816"
+        },
+        {
+          "name": "Release ZIP smoke test",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030825"
+        },
+        {
+          "name": "PHPUnit (PHP 7.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030844"
+        },
+        {
+          "name": "PHP 8.1 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030847"
+        },
+        {
+          "name": "PHP 8.5 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030849"
+        },
+        {
+          "name": "PHP 8.0 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030851"
+        },
+        {
+          "name": "Multisite activation",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030871"
+        },
+        {
+          "name": "Plugin structure",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030881"
+        },
+        {
+          "name": "PHPUnit coverage floors",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030893"
+        },
+        {
+          "name": "PHPUnit (PHP 8.1)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030896"
+        },
+        {
+          "name": "PHPStan (level 5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030902"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030905"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030939"
+        },
+        {
+          "name": "JS and SVG assets",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030955"
+        },
+        {
+          "name": "WP 7.0 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030965"
+        },
+        {
+          "name": "Composer and PHPCS",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030992"
+        },
+        {
+          "name": "WP 6.5 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004030996"
+        },
+        {
+          "name": "Admin accessibility (axe)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031026"
+        },
+        {
+          "name": "WP 6.8 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031044"
+        },
+        {
+          "name": "Admin HTML snapshots",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031045"
+        },
+        {
+          "name": "WP 5.6 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031049"
+        },
+        {
+          "name": "Release ZIP install + upgrade",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031056"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031062"
+        },
+        {
+          "name": "PHP 8.2 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031080"
+        },
+        {
+          "name": "Official Plugin Check",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031083"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031089"
+        },
+        {
+          "name": "Dangerous-pattern grep",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031092"
+        },
+        {
+          "name": "WP 5.6 / PHP 7.4 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031125"
+        },
+        {
+          "name": "PHP 8.3 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031137"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031152"
+        },
+        {
+          "name": "PHPUnit (PHP 8.5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031164"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031195"
+        },
+        {
+          "name": "PHP 7.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031201"
+        },
+        {
+          "name": "PHPUnit (PHP 8.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031205"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161004031274"
+        },
+        {
+          "name": "CI gate",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116/job/161007123559"
+        }
+      ],
+      "status": "completed",
+      "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52068893116",
+      "attempt": 2,
+      "snapshotAt": "2026-12-27T07:03:56.168168+00:00"
+    }
+  },
+  {
+    "pr": 594,
+    "headRefOid": "d0c6a63aa56486cd67f5a9f8df76c08108b86bc1",
+    "isDraft": false,
+    "mergeCommit": {
+      "oid": "8535ab429edef7d0b02bcb922cb98195956fbecc"
+    },
+    "mergeStateStatus": "UNKNOWN",
+    "state": "MERGED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:54Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670813",
+        "name": "PHP 7.4 syntax",
+        "startedAt": "2026-12-27T06:22:36Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:58Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670905",
+        "name": "PHP 8.0 syntax",
+        "startedAt": "2026-12-27T06:22:32Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:50Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670691",
+        "name": "PHP 8.1 syntax",
+        "startedAt": "2026-12-27T06:22:26Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:58Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670783",
+        "name": "PHP 8.2 syntax",
+        "startedAt": "2026-12-27T06:22:33Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:19:14Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670567",
+        "name": "PHP 8.3 syntax",
+        "startedAt": "2026-12-27T06:18:45Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:19Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670717",
+        "name": "PHP 8.4 syntax",
+        "startedAt": "2026-12-27T06:25:55Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:45Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670658",
+        "name": "PHP 8.5 syntax",
+        "startedAt": "2026-12-27T06:22:25Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:19:16Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670333",
+        "name": "Composer and PHPCS",
+        "startedAt": "2026-12-27T06:18:38Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:23:06Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670721",
+        "name": "PHPStan (level 5)",
+        "startedAt": "2026-12-27T06:22:42Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:27Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670715",
+        "name": "PHPUnit (PHP 7.4)",
+        "startedAt": "2026-12-27T06:23:21Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:29:18Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670843",
+        "name": "PHPUnit (PHP 8.1)",
+        "startedAt": "2026-12-27T06:26:05Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:42Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670770",
+        "name": "PHPUnit (PHP 8.4)",
+        "startedAt": "2026-12-27T06:19:17Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:47Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670678",
+        "name": "PHPUnit (PHP 8.5)",
+        "startedAt": "2026-12-27T06:23:44Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:04Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670624",
+        "name": "PHPUnit coverage floors",
+        "startedAt": "2026-12-27T06:20:22Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:20:06Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670674",
+        "name": "Plugin structure",
+        "startedAt": "2026-12-27T06:19:15Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:27:13Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670849",
+        "name": "JS and SVG assets",
+        "startedAt": "2026-12-27T06:26:40Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:38Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670871",
+        "name": "Dangerous-pattern grep",
+        "startedAt": "2026-12-27T06:26:32Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:22:30Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670588",
+        "name": "Release ZIP smoke test",
+        "startedAt": "2026-12-27T06:21:44Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:25:06Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670723",
+        "name": "Official Plugin Check",
+        "startedAt": "2026-12-27T06:23:07Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:24:14Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670741",
+        "name": "Release ZIP install + upgrade",
+        "startedAt": "2026-12-27T06:21:48Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:25:07Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670668",
+        "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+        "startedAt": "2026-12-27T06:22:46Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:01Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670743",
+        "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+        "startedAt": "2026-12-27T06:22:59Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:28:23Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670847",
+        "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+        "startedAt": "2026-12-27T06:25:09Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:25:01Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670745",
+        "name": "Admin accessibility (axe)",
+        "startedAt": "2026-12-27T06:21:19Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:18Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670605",
+        "name": "Admin HTML snapshots",
+        "startedAt": "2026-12-27T06:20:23Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:25:53Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670759",
+        "name": "WP 5.6 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:23:50Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:27:21Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670894",
+        "name": "WP 6.5 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:25:07Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:27:00Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670729",
+        "name": "WP 6.8 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:25:03Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:28:45Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670945",
+        "name": "WP 6.9 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:26:07Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:28:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670848",
+        "name": "WP 7.0 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:26:20Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:26:54Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670789",
+        "name": "WP 7.1 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:24:38Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:43Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670592",
+        "name": "WP 7.2 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:19:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:28:38Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995671001",
+        "name": "WP 5.6 / PHP 7.4 compat",
+        "startedAt": "2026-12-27T06:26:29Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:27:39Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670775",
+        "name": "WP 7.1 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:24:16Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:28:41Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670773",
+        "name": "WP 7.2 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:25:05Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:21:27Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160995670637",
+        "name": "Multisite activation",
+        "startedAt": "2026-12-27T06:20:36Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:29:25Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52067806220/job/160999313597",
+        "name": "CI gate",
+        "startedAt": "2026-12-27T06:29:20Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      }
+    ],
+    "url": "https://github.com/tyhallcsu/ai-site-connector/pull/594",
+    "run": {
+      "conclusion": "success",
+      "headSha": "8535ab429edef7d0b02bcb922cb98195956fbecc",
+      "jobs": [
+        {
+          "name": "Plugin structure",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007153566"
+        },
+        {
+          "name": "WP 5.6 / PHP 7.4 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007153629"
+        },
+        {
+          "name": "Multisite activation",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007153744"
+        },
+        {
+          "name": "PHPUnit (PHP 8.1)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154066"
+        },
+        {
+          "name": "PHPStan (level 5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154083"
+        },
+        {
+          "name": "PHPUnit (PHP 8.5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154170"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154215"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154311"
+        },
+        {
+          "name": "PHP 8.0 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154373"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154431"
+        },
+        {
+          "name": "PHPUnit (PHP 8.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154475"
+        },
+        {
+          "name": "WP 6.9 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154495"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154506"
+        },
+        {
+          "name": "PHP 8.1 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154555"
+        },
+        {
+          "name": "WP 7.0 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154599"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154697"
+        },
+        {
+          "name": "PHP 8.5 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007154709"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007155032"
+        },
+        {
+          "name": "PHP 8.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007155230"
+        },
+        {
+          "name": "PHP 8.3 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007155260"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007155426"
+        },
+        {
+          "name": "JS and SVG assets",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007181614"
+        },
+        {
+          "name": "Release ZIP install + upgrade",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007184121"
+        },
+        {
+          "name": "PHPUnit coverage floors",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007186208"
+        },
+        {
+          "name": "Dangerous-pattern grep",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007188983"
+        },
+        {
+          "name": "WP 6.5 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007189560"
+        },
+        {
+          "name": "PHP 8.2 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007192381"
+        },
+        {
+          "name": "PHPUnit (PHP 7.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007196218"
+        },
+        {
+          "name": "Composer and PHPCS",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007197257"
+        },
+        {
+          "name": "PHP 7.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007197424"
+        },
+        {
+          "name": "Release ZIP smoke test",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007198054"
+        },
+        {
+          "name": "Admin accessibility (axe)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007202288"
+        },
+        {
+          "name": "WP 6.8 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007202696"
+        },
+        {
+          "name": "Admin HTML snapshots",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007203870"
+        },
+        {
+          "name": "Official Plugin Check",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007204989"
+        },
+        {
+          "name": "WP 5.6 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007205688"
+        },
+        {
+          "name": "CI gate",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357/job/161007887600"
+        }
+      ],
+      "status": "completed",
+      "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52069106357",
+      "attempt": 2,
+      "snapshotAt": "2026-12-27T07:04:00.815075+00:00"
+    }
+  },
+  {
+    "pr": 596,
+    "headRefOid": "af7d080be8cf93b3b3339837fd9c221773c0b092",
+    "isDraft": false,
+    "mergeCommit": {
+      "oid": "b3fd47ac7f9023ea1b48e25e9877186d8d594983"
+    },
+    "mergeStateStatus": "UNKNOWN",
+    "state": "MERGED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:42Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816396",
+        "name": "PHP 7.4 syntax",
+        "startedAt": "2026-12-27T06:49:24Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:56Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816451",
+        "name": "PHP 8.0 syntax",
+        "startedAt": "2026-12-27T06:49:29Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:45Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816480",
+        "name": "PHP 8.1 syntax",
+        "startedAt": "2026-12-27T06:49:23Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:22Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816320",
+        "name": "PHP 8.2 syntax",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:29Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816364",
+        "name": "PHP 8.3 syntax",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:22Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816287",
+        "name": "PHP 8.4 syntax",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:35Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816347",
+        "name": "PHP 8.5 syntax",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:36Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816263",
+        "name": "Composer and PHPCS",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:34Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816365",
+        "name": "PHPStan (level 5)",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:33Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816273",
+        "name": "PHPUnit (PHP 7.4)",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:51:28Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816309",
+        "name": "PHPUnit (PHP 8.1)",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:10Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816433",
+        "name": "PHPUnit (PHP 8.4)",
+        "startedAt": "2026-12-27T06:49:36Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:16Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816572",
+        "name": "PHPUnit (PHP 8.5)",
+        "startedAt": "2026-12-27T06:49:37Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:56:03Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816247",
+        "name": "PHPUnit coverage floors",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:43Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816319",
+        "name": "Plugin structure",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:27Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816372",
+        "name": "JS and SVG assets",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:06Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816316",
+        "name": "Dangerous-pattern grep",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:57Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816210",
+        "name": "Release ZIP smoke test",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:50:48Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816063",
+        "name": "Official Plugin Check",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:51:41Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816244",
+        "name": "Release ZIP install + upgrade",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:03Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816459",
+        "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+        "startedAt": "2026-12-27T06:49:37Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:51:55Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816260",
+        "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:06Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816377",
+        "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+        "startedAt": "2026-12-27T06:49:00Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:53:07Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816431",
+        "name": "Admin accessibility (axe)",
+        "startedAt": "2026-12-27T06:49:07Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:50:01Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816275",
+        "name": "Admin HTML snapshots",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:51:55Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816617",
+        "name": "WP 5.6 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:49:44Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:20Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816613",
+        "name": "WP 6.5 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:49:58Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:42Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816768",
+        "name": "WP 6.8 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:50:33Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:56Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816662",
+        "name": "WP 6.9 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:50:37Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:30Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816597",
+        "name": "WP 7.0 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:49:47Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:53:58Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816701",
+        "name": "WP 7.1 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:51:43Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:02Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816602",
+        "name": "WP 7.2 / PHP 8.0 compat",
+        "startedAt": "2026-12-27T06:49:44Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:54:17Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816791",
+        "name": "WP 5.6 / PHP 7.4 compat",
+        "startedAt": "2026-12-27T06:52:11Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:52:33Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816595",
+        "name": "WP 7.1 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:49:31Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:53:59Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816601",
+        "name": "WP 7.2 / PHP 8.5 compat",
+        "startedAt": "2026-12-27T06:51:13Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:49:50Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161005816404",
+        "name": "Multisite activation",
+        "startedAt": "2026-12-27T06:49:01Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      },
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-27T06:56:08Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071073943/job/161008039637",
+        "name": "CI gate",
+        "startedAt": "2026-12-27T06:56:06Z",
+        "status": "COMPLETED",
+        "workflowName": "CI"
+      }
+    ],
+    "url": "https://github.com/tyhallcsu/ai-site-connector/pull/596",
+    "run": {
+      "conclusion": "success",
+      "headSha": "b3fd47ac7f9023ea1b48e25e9877186d8d594983",
+      "jobs": [
+        {
+          "name": "PHPUnit coverage floors",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400304"
+        },
+        {
+          "name": "Release ZIP smoke test",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400409"
+        },
+        {
+          "name": "WP 6.5 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400457"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400467"
+        },
+        {
+          "name": "PHPUnit (PHP 8.1)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400481"
+        },
+        {
+          "name": "WP 6.8 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400493"
+        },
+        {
+          "name": "WP 5.6 / PHP 7.4 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400496"
+        },
+        {
+          "name": "WP 7.0 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400507"
+        },
+        {
+          "name": "WP 7.1 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400535"
+        },
+        {
+          "name": "Composer and PHPCS",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400548"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.5 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400549"
+        },
+        {
+          "name": "Admin accessibility (axe)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400553"
+        },
+        {
+          "name": "Multisite activation",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400570"
+        },
+        {
+          "name": "PHPUnit (PHP 7.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400580"
+        },
+        {
+          "name": "PHPUnit (PHP 8.5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400590"
+        },
+        {
+          "name": "PHPUnit (PHP 8.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400595"
+        },
+        {
+          "name": "Release ZIP install + upgrade",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400604"
+        },
+        {
+          "name": "Plugin structure",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400622"
+        },
+        {
+          "name": "PHPStan (level 5)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400627"
+        },
+        {
+          "name": "JS and SVG assets",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400634"
+        },
+        {
+          "name": "PHP 8.1 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400640"
+        },
+        {
+          "name": "PHP 8.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400666"
+        },
+        {
+          "name": "Official Plugin Check",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400670"
+        },
+        {
+          "name": "PHP 8.0 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400673"
+        },
+        {
+          "name": "WP 7.2 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400675"
+        },
+        {
+          "name": "Admin HTML snapshots",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400713"
+        },
+        {
+          "name": "PHP 8.5 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400727"
+        },
+        {
+          "name": "Dangerous-pattern grep",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400736"
+        },
+        {
+          "name": "PHP 7.4 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400739"
+        },
+        {
+          "name": "PHP 8.3 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400759"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.3, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400767"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.4, mysql:8.0)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400777"
+        },
+        {
+          "name": "WordPress runtime smoke (PHP 8.5, mariadb:11.4)",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400790"
+        },
+        {
+          "name": "PHP 8.2 syntax",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400807"
+        },
+        {
+          "name": "WP 6.9 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400859"
+        },
+        {
+          "name": "WP 5.6 / PHP 8.0 compat",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161008400983"
+        },
+        {
+          "name": "CI gate",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465/job/161010267214"
+        }
+      ],
+      "status": "completed",
+      "url": "https://github.com/tyhallcsu/ai-site-connector/actions/runs/52071888465",
+      "attempt": 1,
+      "snapshotAt": "2026-12-27T07:03:59.726508+00:00"
+    }
+  }
+]

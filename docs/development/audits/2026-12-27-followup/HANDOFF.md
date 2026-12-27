@@ -10,6 +10,7 @@ Bounded AI Site Connector audit at maina8c4fa8 found three reproduced functional
 </files>
 <decisions_made>
 - Preserve existing contributors' work. Normal guarded squash merge after final-head checks, followed by exact post-merge CI.
+- Combined branch after merging606 and fixing PHP8.5 reflection guards:2202/16049 PASS onPHP8.4.
 - Full media suite2196/16013; content2198/16024. Both PHPStan configs pass for each. Scope functional correctness; no broad security/cryptography research.
 - FTP backup includes internal shared storage only. SD source data excluded. User later explicitly authorized copying verified Termux installer onto their Mac-mounted SD card.
 - No Android install or root/GUI connection is claimed complete. App must be launched locally; key-only SSH and existing su can then be verified.

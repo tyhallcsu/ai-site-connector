@@ -7,7 +7,7 @@ Found **two verified functional defects** at pre-fix SHA `a8c4fa8ef1efe6bb7e2c5d
    **Public trigger:** `POST /ai-site-connector/v1/content/trash` or MCP `wp_trash_content`, with `action=restore`, for a post trashed while scheduled whose publication date has since passed.
 
    **Reproduction:** An in-memory trashed post had `_wp_trash_meta_status=future` and `post_date_gmt=2001-01-01 00:00:00`. Calling the production REST adapter first with `dry_run=true`, then `false`, returned:
-   
+
    - Preview: `status_after=future`; no mutation.
    - Apply: `applied=true`, `reason=ok`, actual `status=publish`, but `status_after=future`.
 
@@ -24,7 +24,7 @@ Found **two verified functional defects** at pre-fix SHA `a8c4fa8ef1efe6bb7e2c5d
    **Public trigger:** The same restore endpoint/tool when the underlying post update fails.
 
    **Reproduction:** Start with a trashed formerly published post and its two trash metadata keys. Inject one `wp_update_post()` failure, then retry:
-   
+
    - First call: `write_failed`, `applied=false`; post remains trashed.
    - Both `_wp_trash_meta_status` and `_wp_trash_meta_time` are gone.
    - Retry preview and apply restore it as `draft`, losing its original `publish` state.

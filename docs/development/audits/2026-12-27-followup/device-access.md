@@ -1,6 +1,6 @@
 # Local Android access — checkpoint
 
-Observed profile from user screenshots: SuperBOX S7MAX, Android12, ARMv7 userspace, root reported by AppManager. Actual terminal su access has not been checked. Initial ADB/SSH/VNC probes and ADB mDNS found no endpoint; FTP provides shared-storage file access. Later probes found TCP6466/6467 listeners; native AndroidTV remote pairing is being investigated and has not authenticated.
+Observed profile from user screenshots: SuperBOX S7MAX, Android12, ARMv7 userspace, root reported by AppManager. Actual terminal su access has not been checked. Initial ADB/SSH/VNC probes and ADB mDNS found no endpoint; FTP provides shared-storage file access. Later probes found TCP6466/6467 listeners; a native AndroidTV pairing attempt using androidtvremote2 timed out before a code prompt; it has not authenticated.
 
 ## Completed
 

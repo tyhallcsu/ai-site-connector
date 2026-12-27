@@ -35,8 +35,29 @@ class LowerBoundTest(unittest.TestCase):
         self.assertEqual((18, 17, 0), check.lower_bound("^18.17.0 || >=20.5.0"))
         self.assertEqual((20, 9, 0), check.lower_bound(">=20 <21 >=20.9.0"))
 
+    def test_exclusive_lower_bounds(self):
+        self.assertEqual((23, 0, 0), check.lower_bound(">22"))
+        self.assertEqual((22, 1, 0), check.lower_bound(">22.0"))
+        self.assertEqual((22, 0, 1), check.lower_bound(">22.0.0"))
+
+    def test_satisfies_full_range(self):
+        # Codex review of R48QA-02: comparing only the lowest admitted version
+        # let disjoint ranges and exclusive bounds pass.
+        node22 = (22, 0, 0)
+        self.assertFalse(check.satisfies("^20.0.0 || >=24.0.0", node22))
+        self.assertFalse(check.satisfies(">22", node22))
+        self.assertFalse(check.satisfies(">=22.0.1", node22))
+        self.assertFalse(check.satisfies("^20", node22))
+        self.assertFalse(check.satisfies(">=18 <22", node22))
+        self.assertTrue(check.satisfies(">=22", node22))
+        self.assertTrue(check.satisfies(">=20.18.1", node22))
+        self.assertTrue(check.satisfies("^20 || ^22", node22))
+        self.assertTrue(check.satisfies(">=18 <=22", node22))
+        self.assertTrue(check.satisfies("22.x", node22))
+        self.assertFalse(check.satisfies("~22.1", node22))
+
     def test_unparseable_engine_is_an_error_not_a_pass(self):
-        for spec in ("", "*", "latest", "<20"):
+        for spec in ("", "*", "latest", "<20", ">=24 <22"):
             with self.assertRaises(ValueError, msg=spec):
                 check.lower_bound(spec)
 
@@ -87,6 +108,17 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(1, len(errors))
         self.assertIn("24.1.0", errors[0])
         self.assertIn("engines.node", errors[0])
+
+    def test_mcp_remote_disjoint_or_exclusive_engines_fail(self):
+        facts = load("registry-2026-12-26.json")
+        for engines in ("^20.0.0 || >=24.0.0", ">22"):
+            facts["mcp_remote"]["engines"] = engines
+            self.assertEqual(1, len(check.evaluate(facts, 22, ">=18")), engines)
+
+    def test_undici_disjoint_engines_fail(self):
+        facts = load("registry-2026-12-26.json")
+        facts["undici_engines"] = [">=20.18.1", "^20.18.1 || >=24"]
+        self.assertEqual(1, len(check.evaluate(facts, 22, ">=18")))
 
     def test_mcp_remote_own_engines_below_documented_passes(self):
         facts = load("registry-2026-12-26.json")

@@ -1,6 +1,6 @@
 {
-  "headline": "AI Site Connector: round 45 done (5 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-26 15:08 MST",
+  "headline": "AI Site Connector: Codex queue done (5 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-26 17:38 MST",
   "state": "Round 45 done: audit of main 0553f1c by 4 read-only lanes (asc45-audit-sec/api/ux/qa) found 5 findings (0 P1, 2 P2, 3 P3), all fixed. Merged one at a time, main CI green: #556 asc45-sec1 fbe4a9f (R45SEC-01), #554 asc45-qa1 56f4bc6 (R45QA-01), #553 asc45-api1 7a10e82 (R45API-01), #555 asc45-ux1 334271d (R45UX-01, R45UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
@@ -10512,6 +10512,11 @@
       "when": "2026-12-08",
       "what": "v0.17.0 tagged on 42b4369 and published (Tyler approved); releases/latest = v0.17.0; GitHub + WP.org ZIPs with .sha256 verified; ZIP embeds 0.17.0, no progress.json/.review.",
       "evidence": "gh api releases/latest; shasum -c"
+    },
+    {
+      "when": "2026-12-26",
+      "what": "Codex queue done, no release cut: fixed #559 (PR #567, 840db5d), #564 (PR #568, 5f08b12), #560 (PR #571, ff342f1), #562 (PR #572, cb6aabe), #561 (PR #570, a060194); merged serially, main CI green, all five issues closed with evidence.",
+      "evidence": "gh pr view / gh api check-runs"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -15983,6 +15988,66 @@
       "star_round": 45,
       "pr": 554,
       "sha": "56f4bc6"
+    },
+    {
+      "id": "CODEX-559",
+      "area": "MCP",
+      "lane": "codex-559",
+      "title": "MCP bridge silently reports zero tools for a maintenance page",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 567,
+      "sha": "840db5d",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-564",
+      "area": "Content",
+      "lane": "codex-564",
+      "title": "Broken-link scanner misses quoted attribute boundaries and scans HTML comments",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 568,
+      "sha": "5f08b12",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-560",
+      "area": "MCP",
+      "lane": "codex-560",
+      "title": "Desktop MCP setup advertises Node 18 despite newer dependency requirements",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 571,
+      "sha": "ff342f1",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-562",
+      "area": "Admin",
+      "lane": "codex-562",
+      "title": "Get Started step 5 should guide operators to a signed-in connection test",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 572,
+      "sha": "cb6aabe",
+      "source": "codex-review"
+    },
+    {
+      "id": "CODEX-561",
+      "area": "WP-CLI",
+      "lane": "codex-561",
+      "title": "WP-CLI create-user reuses one default email across different usernames",
+      "status": "merged",
+      "star": true,
+      "round": 46,
+      "pr": 570,
+      "sha": "a060194",
+      "source": "codex-review"
     }
   ],
   "version": "0.37.0"

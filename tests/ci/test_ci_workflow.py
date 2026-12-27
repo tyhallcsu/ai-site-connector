@@ -1,7 +1,8 @@
 """CI workflow policy: concurrency, dependency audits, coverage gate.
 
-Covers QA-33 (cancel superseded PR runs), QA-29 (composer + bridge npm
-audits), QA-30 (coverage floors job gated by ci-gate), R4-02 (axe job
+Covers QA-33 (cancel superseded PR runs), R49QA-01 (main runs keyed by
+commit SHA so a later merge cannot cancel a release commit's pending run),
+QA-29 (composer + bridge npm audits), QA-30 (coverage floors job gated by ci-gate), R4-02 (axe job
 fails on serious/critical), R4-03 (admin HTML snapshots in CI) and
 R5UX-06 (axe job installs locked dependencies and is time-bounded),
 R15QA-01 (PHPUnit surfaces deprecations), R15QA-03 (bridge contract test
@@ -38,9 +39,21 @@ class CiWorkflowTest(unittest.TestCase):
     def test_superseded_pull_request_runs_are_cancelled_but_main_is_not(self):
         concurrency = self.workflow.get("concurrency")
         self.assertIsInstance(concurrency, dict, "workflow-level concurrency block")
-        self.assertIn("github.event.pull_request.number", concurrency["group"])
-        self.assertIn("github.ref", concurrency["group"])
+        group = concurrency["group"]
+        self.assertIn("github.event.pull_request.number", group)
         self.assertEqual("${{ github.event_name == 'pull_request' }}", concurrency["cancel-in-progress"])
+
+    def test_main_push_runs_never_share_a_concurrency_group(self):
+        # R49QA-01: GitHub cancels a pending run when a newer one joins the
+        # same group, even with cancel-in-progress false. Non-PR runs must be
+        # keyed by commit SHA, never by the shared refs/heads/main ref.
+        group = self.workflow["concurrency"]["group"]
+        self.assertEqual(
+            "ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
+            group,
+        )
+        self.assertNotRegex(group, r"github\.ref\b")
+        self.assertNotIn("github.head_ref", group)
 
     def test_composer_dependencies_are_audited(self):
         self.assertRegex(step_runs(self.jobs["coding-standards"]), r"(?m)^composer audit\b")

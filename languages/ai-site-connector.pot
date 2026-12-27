@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-27T02:01:05+00:00\n"
+"POT-Creation-Date: 2026-12-27T02:00:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -2510,16 +2510,6 @@ msgstr ""
 msgid "AI Site Connector audit digest — %1$s (%2$s)"
 msgstr ""
 
-#. translators: %s: the digest email subject. Prefix marking a test send.
-#, php-format
-msgid "[TEST] %s"
-msgstr ""
-
-#. translators: %s: site name.
-#, php-format
-msgid "%s — AI Site Connector digest"
-msgstr ""
-
 #. translators: 1: event count, 2: window in days.
 #, php-format
 msgid "%1$d event in the last %2$d day."
@@ -2527,37 +2517,9 @@ msgid_plural "%1$d events in the last %2$d days."
 msgstr[0] ""
 msgstr[1] ""
 
-#. translators: %s: site timezone, e.g. America/Denver.
-#, php-format
-msgid "Times are in the site timezone (%s)."
-msgstr ""
-
-msgid "Test send — content reflects the last 7 days of audit events. The scheduled digest will use your configured cadence window."
-msgstr ""
-
 #. translators: 1: events listed, 2: events in the window, 3: older events not listed.
 #, php-format
 msgid "Showing the most recent %1$d of %2$d events; %3$d older events are not listed. See the full audit log."
-msgstr ""
-
-msgid "No audit events in this window. All quiet."
-msgstr ""
-
-#. translators: %s: number of further events in this group that are not listed.
-#, php-format
-msgid "… +%s more"
-msgid_plural "… +%s more"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "View full log:"
-msgstr ""
-
-#. translators: Digest group heading for REST API and scope events.
-msgid "REST"
-msgstr ""
-
-msgid "Other"
 msgstr ""
 
 msgid "Webhook settings not saved: the secret contains control characters (tabs, line breaks or similar). Paste the secret on a single line."
@@ -3636,6 +3598,16 @@ msgstr ""
 #. translators: %s: email address that already belongs to a user.
 #, php-format
 msgid "A user with the email address %s already exists. Choose a different address with --email=<address>."
+msgstr ""
+
+#. translators: %s: default email address derived from the site host.
+#, php-format
+msgid "The default email address %s is not a valid address on this site. Choose a different address with --email=<address>."
+msgstr ""
+
+#. translators: %s: default email address derived from the site host.
+#, php-format
+msgid "The default email address %s is longer than 100 characters. Choose a different address with --email=<address>."
 msgstr ""
 
 msgid "Application Passwords cannot rotate credentials. Rotate from wp-admin or WP-CLI."

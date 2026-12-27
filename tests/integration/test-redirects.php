@@ -178,6 +178,8 @@ asc_it(
 						'wp-admin'      => array( array( 'source' => '/wp-admin/', 'target' => '/x' ), 'asc_redirect_protected_source' ),
 						'login'         => array( array( 'source' => '/WP-LOGIN.php', 'target' => '/x' ), 'asc_redirect_protected_source' ),
 						'rest'          => array( array( 'source' => '/wp-json/wp/v2/posts', 'target' => '/x' ), 'asc_redirect_protected_source' ),
+						'core login'    => array( array( 'source' => '/login', 'target' => 'https://elsewhere.example.org/wp-login.php' ), 'asc_redirect_protected_source' ),
+						'core admin'    => array( array( 'source' => '/Dashboard/', 'target' => '/x' ), 'asc_redirect_protected_source' ),
 						'other host'    => array( array( 'source' => 'https://elsewhere.example.org/a', 'target' => '/x' ), 'asc_redirect_invalid_source' ),
 						'relative'      => array( array( 'source' => 'old', 'target' => '/x' ), 'asc_redirect_invalid_source' ),
 						'whitespace'    => array( array( 'source' => '/a b', 'target' => '/x' ), 'asc_redirect_invalid_source' ),

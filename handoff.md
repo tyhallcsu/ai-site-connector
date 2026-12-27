@@ -1,6 +1,17 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Codex review of PRs #583–#585 — checkpoint (2026-12-27T05:14:08.113101+00:00)
+
+- **Scope/authority:** independently review existing PRs #583, #584 and #585, address findings, merge with normal protections after checks, verify exact post-merge CI; no release/deployment. Preserve other contributors' work.
+- **Reviews:** bounded read-only Codex CLI reviews found no blocking findings in all three PRs. The orchestrator also inspected the source/test diffs. No production correction was needed in this review pass.
+- **Local verification:** #583 focused R34/R35 tests 26 passed / 294 assertions; both PHPStan configurations pass. #584 redirect source guard tests 13 passed / 45 assertions. #585 full Python CI suite 136 passed; independent targeted suite 23 passed; live npm runtime check passes.
+- **#585 merged:** [PR](https://github.com/tyhallcsu/ai-site-connector/pull/585), `e1e48ea16476614589fc6d3277bede3602212269`, after 37 green checks on head `31fef7c`. Exact post-merge CI [52061346850](https://github.com/tyhallcsu/ai-site-connector/actions/runs/52061346850) pending at this checkpoint.
+- **#584:** reviewed head `3834f758`; all 37 PR checks passed; waiting for previous main CI before normal guarded merge.
+- **#583:** reviewed source head `b1ae70e0`; latest main including #585 was merged in without rewriting shared history. This handoff/work-log checkpoint is saved on its existing PR branch. Recheck all checks on the new PR head before merge.
+- **Checkout:** `/Users/bradbanks/Documents/GitHub-ESS/ai-site-connector-guide`; local branch `codex/review-round48-handoff` pushes to existing `fix/asc48-sec1`. No branch deletion or force push.
+- **Resume:** `git fetch origin`, reconcile live PR heads/main/worktrees, finish #585 post-merge CI, then merge and verify #584 and #583 serially as their gates pass. Final merge/CI evidence is also saved in the session's `outputs/pr583-585-handoff.md`; do not infer a pending run passed from this checkpoint.
+
 ## Codex #559 HTTP error follow-up — in review (2026-12-27T04:48:03.354904+00:00)
 
 - **Scope:** reuse merged #567 / issue #559, then correct the remaining non-2xx JSON-body echo in the stdio MCP bridge. No WordPress PHP, dependencies or release change.

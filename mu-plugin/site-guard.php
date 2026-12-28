@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     8
+ * Version:     9
  *
  * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -423,6 +423,89 @@ if ( ! function_exists( 'ai_site_connector_site_guard_blocks_management' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ai_site_connector_site_guard_other_user_id' ) ) {
+	/**
+	 * Whether a user ID sent with a delete request is anything but the
+	 * caller's own ID.
+	 *
+	 * @param mixed $id      ID as sent.
+	 * @param int   $user_id The caller's user ID.
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_other_user_id( $id, $user_id ) {
+		return ! is_scalar( $id ) || 1 !== preg_match( '/^\d+$/D', trim( (string) $id ) ) || (int) $user_id <= 0 || (int) trim( (string) $id ) !== (int) $user_id;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_wc_customer_request' ) ) {
+	/**
+	 * What a non-read request to WooCommerce's /wc/v<n>/customers routes,
+	 * the batch route's items included, does to user accounts:
+	 * 'delete_user' when it deletes another user, else the credential fields
+	 * (password, email, meta_data) it sets, else ''. The same rules as
+	 * AI_Site_Connector_Permissions::wc_customer_changes() (R57SEC-01).
+	 *
+	 * @param string $route   REST route.
+	 * @param string $method  HTTP method.
+	 * @param array  $params  Request params (WP_REST_Request::get_params()).
+	 * @param int    $user_id The caller's user ID (its own account may be deleted).
+	 * @return string|string[]
+	 */
+	function ai_site_connector_site_guard_wc_customer_request( $route, $method, array $params, $user_id ) {
+		$method = strtoupper( trim( (string) $method ) );
+		if ( in_array( $method, array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return '';
+		}
+		$route  = '/' . ltrim( (string) $route, '/' );
+		$target = null;
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/wc/v\d+/customers(?:/([^/]+))?/?$#i', $candidate, $m ) ) {
+				$target = isset( $m[1] ) ? trim( $m[1] ) : '';
+			}
+		}
+		if ( null === $target ) {
+			return '';
+		}
+		$writes  = array();
+		$deletes = array();
+		if ( 0 === strcasecmp( $target, 'batch' ) ) {
+			foreach ( array( 'create', 'update' ) as $action ) {
+				foreach ( isset( $params[ $action ] ) && is_array( $params[ $action ] ) ? $params[ $action ] : array() as $item ) {
+					// WooCommerce adds the batch request's query params to each created item.
+					$writes[] = 'create' === $action ? (array) $item + $params : (array) $item;
+				}
+			}
+			foreach ( isset( $params['delete'] ) && is_array( $params['delete'] ) ? $params['delete'] : array() as $item ) {
+				// Kept as sent: an object is never a self-delete, because WooCommerce
+				// before 10.x casts each item with (int), and (int) of a non-empty array is user 1.
+				$deletes[] = $item;
+			}
+		} elseif ( 'DELETE' === $method ) {
+			if ( '' !== $target ) {
+				// WooCommerce deletes $request['id']: a JSON, body or query id outranks the route's.
+				$deletes = array_key_exists( 'id', $params ) ? array( $target, $params['id'] ) : array( $target );
+			}
+		} else {
+			$writes[] = $params;
+		}
+		foreach ( $deletes as $id ) {
+			if ( ai_site_connector_site_guard_other_user_id( $id, $user_id ) ) {
+				return 'delete_user';
+			}
+		}
+		$fields = array();
+		foreach ( array( 'password', 'email', 'meta_data' ) as $field ) {
+			foreach ( $writes as $write ) {
+				if ( array_key_exists( $field, $write ) ) {
+					$fields[] = $field;
+					break;
+				}
+			}
+		}
+		return array() === $fields ? '' : $fields;
+	}
+}
+
 if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 	/**
 	 * What a REST request manages: 'application_passwords' for a non-read
@@ -430,7 +513,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 	 * list of account credential fields (password, email, roles) a non-read
 	 * request to /wp/v2/users, /wp/v2/users/me or /wp/v2/users/<id> sets,
 	 * 'delete_user' for a DELETE of another user's /wp/v2/users/<id>
-	 * (R49SEC-01), else ''. The same route and field rules as
+	 * (R49SEC-01), the same for WooCommerce's customers routes
+	 * (R57SEC-01), else ''. The same route and field rules as
 	 * AI_Site_Connector_Permissions::is_app_password_management_request(),
 	 * ::is_foreign_user_delete_request() and ::account_credential_fields().
 	 *
@@ -457,7 +541,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 				// Core deletes $request['id']: a JSON, body or query id outranks the route's.
 				$targets = array_key_exists( 'id', $params ) ? array( $target, $params['id'] ) : array( $target );
 				foreach ( $targets as $id ) {
-					if ( ! is_scalar( $id ) || 1 !== preg_match( '/^\d+$/D', trim( (string) $id ) ) || (int) $user_id <= 0 || (int) trim( (string) $id ) !== (int) $user_id ) {
+					if ( ai_site_connector_site_guard_other_user_id( $id, $user_id ) ) {
 						return 'delete_user';
 					}
 				}
@@ -468,7 +552,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 			return 'application_passwords';
 		}
 		if ( ! preg_match( '#^/wp/v2/users(?:/[^/]+)?/?$#i', $route ) ) {
-			return '';
+			return ai_site_connector_site_guard_wc_customer_request( $route, $method, $params, $user_id );
 		}
 		$fields = array();
 		foreach ( array( 'password', 'email', 'roles' ) as $field ) {
@@ -840,7 +924,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 	 * an AI or restricted Application Password that tries to create, change
 	 * or delete Application Passwords, or set a login password, email or
 	 * roles, or delete another user, through core's REST routes (R17SEC-01,
-	 * R49SEC-01), or install, activate,
+	 * R49SEC-01; WooCommerce's customers routes too, R57SEC-01), or install, activate,
 	 * deactivate or delete plugins through /wp/v2/plugins (R38SEC-02), or
 	 * set url, email or an unlisted setting through /wp/v2/settings (R44SEC-01).
 	 * Batch sub-requests run rest_pre_dispatch too, so they are covered.

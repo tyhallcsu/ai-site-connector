@@ -81,6 +81,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 			self::refuse( new WP_Error( 'limits_save_failed', __( 'The limits of this Application Password (scopes, IP allowlist, sites or expiry) cannot be saved, so it was not created.', 'ai-site-connector' ) ), $input );
 		}
 
+		// R57UX-06: one form mints one password, however often it is sent.
+		self::claim_generate_form( $input );
+
 		// R20UX-02: an untouched default name, with or without a counter,
 		// gets a free counter when the chosen user already has it.
 		$app_name = AI_Site_Connector_Application_Passwords::default_name_for( $user_id, $app_name );
@@ -132,11 +135,28 @@ class AI_Site_Connector_Admin_App_Passwords {
 			)
 		);
 
+		self::$generate_claim = ''; // Minted: the form token stays used.
+		self::release_generate_lock();
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
 	}
 
 	/** Form_State key of the Generate form. */
 	const FORM_KEY = 'generate';
+
+	/** Hidden field holding the one-time token of a rendered Generate form (R57UX-06). */
+	const FORM_TOKEN_FIELD = 'ai_form_token';
+
+	/** Transient prefix of a used Generate form token; the user id and a hash follow. */
+	const FORM_TOKEN_PREFIX = 'ai_site_connector_gen_used_';
+
+	/** Seconds a repeat submission waits for the first one (its pre-flight takes up to 10). */
+	const GENERATE_LOCK_WAIT = 20;
+
+	/** @var string Name of the Generate lock this request holds, or ''. */
+	private static $generate_lock = '';
+
+	/** @var string Transient key of the form token this request claimed, or ''. */
+	private static $generate_claim = '';
 
 	/** Id of the HTTPS blocker that explains a disabled Generate button (R24UX-04). */
 	const HTTPS_BLOCKER_ID = 'asc-https-blocker';
@@ -167,13 +187,96 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * @param array<string, mixed> $input Sanitized, non-secret form input.
 	 */
 	private static function refuse( WP_Error $error, array $input ) {
+		// R57UX-06: no usable password came out of this form, so it may be sent again.
+		if ( '' !== self::$generate_claim ) {
+			delete_transient( self::$generate_claim );
+			self::$generate_claim = '';
+		}
 		// R19UX-02: the error code and text let the form mark the field
 		// that was rejected, not only flash the message at the top.
 		$input['error']         = sanitize_key( (string) $error->get_error_code() );
 		$input['error_message'] = sanitize_text_field( $error->get_error_message() );
 		AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
 		AI_Site_Connector_Admin_Page::flash_public( $error->get_error_message(), 'error' );
+		self::release_generate_lock();
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/**
+	 * Let each rendered Generate form mint only one password (R57UX-06).
+	 *
+	 * A second click while the first request runs its pre-flight check used
+	 * to mint another password and overwrite the notice holding the first
+	 * secret. Submissions of one admin run one at a time; a repeat of a form
+	 * that already minted goes back to the tab and keeps the notice the
+	 * first submission left, or says why nothing was created when that
+	 * notice was already shown. Returns only when this request may mint.
+	 *
+	 * A form without a token (rendered before an update) is serialized but
+	 * not recognised as a repeat.
+	 *
+	 * @param array<string, mixed> $input Sanitized, non-secret form input.
+	 */
+	private static function claim_generate_form( array $input ) {
+		$locked = self::take_generate_lock();
+		// Read only after the wait, so the first submission's writes are seen.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- handle_generate_password() verified the nonce.
+		$token  = isset( $_POST[ self::FORM_TOKEN_FIELD ] ) ? sanitize_text_field( wp_unslash( $_POST[ self::FORM_TOKEN_FIELD ] ) ) : '';
+		$key    = '' === $token ? '' : self::FORM_TOKEN_PREFIX . get_current_user_id() . '_' . md5( $token );
+		$repeat = '' !== $key && get_transient( $key );
+		$notice = $repeat ? AI_Site_Connector_Admin_Page::consume_flash_public() : null;
+		if ( $notice ) {
+			// Still unread: put it back for the page this redirect opens.
+			AI_Site_Connector_Admin_Page::flash_public( $notice['msg'], $notice['type'], $notice['extra'] );
+			self::release_generate_lock();
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+		}
+		if ( ! $locked ) {
+			self::refuse( new WP_Error( 'generate_in_progress', __( 'Another Application Password is still being generated, so this request created nothing. Wait a few seconds, then reload this page to see the result.', 'ai-site-connector' ) ), $input );
+		}
+		if ( $repeat ) {
+			self::refuse( new WP_Error( 'generate_repeated', __( 'This form was already submitted, so no second Application Password was created. The first one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there.', 'ai-site-connector' ) ), $input );
+		}
+		if ( '' !== $key ) {
+			// As long as the form's nonce can be valid.
+			set_transient( $key, 1, DAY_IN_SECONDS );
+			self::$generate_claim = $key;
+		}
+	}
+
+	/**
+	 * Take the current admin's Generate lock, waiting for a running
+	 * submission. The lock ends with the database connection, so a request
+	 * that dies cannot keep it.
+	 *
+	 * @return bool False only when another submission still holds it. True
+	 *              also where the database has no named locks (NULL, or the
+	 *              dummy value of the SQLite integration).
+	 */
+	private static function take_generate_lock() {
+		global $wpdb;
+		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
+			return true;
+		}
+		// Named locks are server-wide: scope the name to this database and table prefix (max 64 chars).
+		$name = 'asc_generate_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->prefix . '|' . get_current_user_id() );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$got = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, self::GENERATE_LOCK_WAIT ) );
+		if ( '1' === $got ) {
+			self::$generate_lock = $name;
+		}
+		return '0' !== $got;
+	}
+
+	/** Release the Generate lock, if this request holds it. */
+	private static function release_generate_lock() {
+		global $wpdb;
+		if ( '' === self::$generate_lock ) {
+			return;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::$generate_lock ) );
+		self::$generate_lock = '';
 	}
 
 	/**
@@ -1555,9 +1658,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$generate_why  = self::generate_blocked_describedby( $https_blocked, $app_passwords_available );
 			?>
 			<?php self::render_user_search( 'credentials', $user_search, $url_pick ? array( 'ai_user' => $url_pick ) : array(), $search_result ); ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Generating…', 'ai-site-connector' ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_generate_password' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_generate_password" />
+				<input type="hidden" name="<?php echo esc_attr( self::FORM_TOKEN_FIELD ); ?>" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>" />
 				<table class="form-table">
 					<tr><th><label for="ai_user_id"><?php esc_html_e( 'User', 'ai-site-connector' ); ?></label></th>
 						<td>
@@ -1633,7 +1737,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 							<p class="description" id="ai_scopes_help"><?php self::render_field_error( $scopes_error ); ?><?php esc_html_e( 'Leave all unchecked = no scope restriction (password works on any route the user can access). Check one or more to limit this password to only those routes.', 'ai-site-connector' ); ?></p>
 						</td></tr>
 				</table>
-				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?><?php echo '' !== $generate_why ? ' aria-describedby="' . esc_attr( $generate_why ) . '"' : ''; ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary" <?php disabled( $generate_off ); ?><?php echo '' !== $generate_why ? ' aria-describedby="' . esc_attr( $generate_why ) . '"' : ''; ?>><?php esc_html_e( 'Generate Connection Pack', 'ai-site-connector' ); ?></button><span class="asc-copy-status" role="status" aria-live="polite"></span></p>
 			</form>
 		</div>
 
@@ -1804,7 +1908,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			endforeach;
 			if ( ! $any ) :
 				?>
-				<p><?php esc_html_e( 'No Application Passwords found for any visible user yet.', 'ai-site-connector' ); ?></p>
+				<p><?php echo esc_html( $app_passwords_available ? __( 'No Application Passwords found for any visible user yet.', 'ai-site-connector' ) : AI_Site_Connector_Onboarding::app_passwords_blocked_text() ); ?></p>
 			<?php endif; ?>
 		</div>
 		<?php

@@ -334,6 +334,33 @@ class AI_Site_Connector_Onboarding {
 			: __( 'Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define both WP_ENVIRONMENT_TYPE as \'local\' and AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php.', 'ai-site-connector' );
 	}
 
+	/**
+	 * Why no stored password is listed while Application Passwords are
+	 * unavailable: list_for_user() returns nothing then, which does not mean
+	 * none exist. Shared by step 4 and the Credentials table (R57UX-04).
+	 *
+	 * @return string
+	 */
+	public static function app_passwords_blocked_text() {
+		return __( 'Application Passwords are blocked; stored passwords cannot be listed and will work again if the feature is re-enabled.', 'ai-site-connector' );
+	}
+
+	/**
+	 * Hint for step 4 (Generate a connection pack).
+	 *
+	 * @param bool $has_password An AI user has a listed Application Password.
+	 * @param bool $apps_ok      Application Passwords available.
+	 * @return string
+	 */
+	public static function password_step_hint( $has_password, $apps_ok ) {
+		if ( ! $apps_ok ) {
+			return self::app_passwords_blocked_text();
+		}
+		return $has_password
+			? __( 'At least one Application Password exists for the AI user. You can generate more on the Credentials tab.', 'ai-site-connector' )
+			: __( 'On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works, and the tabbed picker gives ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python and Node.', 'ai-site-connector' );
+	}
+
 	public static function render_view() {
 		$progress = self::detect_progress();
 		$is_https = AI_Site_Connector_Plugin::is_https();
@@ -374,9 +401,7 @@ class AI_Site_Connector_Onboarding {
 			array(
 				'label' => __( '4. Generate a connection pack', 'ai-site-connector' ),
 				'done'  => $progress['has_password'],
-				'hint'  => $progress['has_password']
-					? __( 'At least one Application Password exists for the AI user. You can generate more on the Credentials tab.', 'ai-site-connector' )
-					: __( 'On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works, and the tabbed picker gives ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python and Node.', 'ai-site-connector' ),
+				'hint'  => self::password_step_hint( $progress['has_password'], $apps_ok ),
 				'cta'   => __( 'Open Credentials', 'ai-site-connector' ),
 				'tab'   => 'credentials',
 			),

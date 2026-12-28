@@ -58,12 +58,20 @@ class AI_Site_Connector_Admin_Connection {
 	 * @return string
 	 */
 	public static function live_signin_message( $user_login, array $result ) {
+		// Say what became of the temporary password only when it is known (R57UX-03).
+		$revocation = isset( $result['revocation'] ) ? $result['revocation'] : '';
+		$suffix     = '';
+		if ( 'revoked' === $revocation ) {
+			$suffix = ' ' . __( 'The temporary password was revoked.', 'ai-site-connector' );
+		} elseif ( 'failed' === $revocation ) {
+			$suffix = ' ' . __( 'The temporary password could not be revoked and may still work: revoke "AI Site Connector live check" for this user on the Credentials tab.', 'ai-site-connector' );
+		}
 		if ( 'pass' === $result['status'] ) {
 			return sprintf(
 				/* translators: %s: user login. */
-				__( 'Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked.', 'ai-site-connector' ),
+				__( 'Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200).', 'ai-site-connector' ),
 				$user_login
-			);
+			) . $suffix;
 		}
 		if ( 'skipped' === $result['status'] ) {
 			return sprintf(
@@ -74,11 +82,11 @@ class AI_Site_Connector_Admin_Connection {
 		}
 		return sprintf(
 			/* translators: 1: user login, 2: HTTP status or error code, 3: hint. */
-			__( 'Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked.', 'ai-site-connector' ),
+			__( 'Live sign-in check failed for %1$s (%2$s). %3$s', 'ai-site-connector' ),
 			$user_login,
 			(string) $result['code'],
 			$result['hint']
-		);
+		) . $suffix;
 	}
 
 	/**
@@ -134,7 +142,11 @@ class AI_Site_Connector_Admin_Connection {
 			'pass'    => 'success',
 			'skipped' => 'warning',
 		);
-		AI_Site_Connector_Admin_Page::flash_public( $message, isset( $types[ $result['status'] ] ) ? $types[ $result['status'] ] : 'error' );
+		$type = isset( $types[ $result['status'] ] ) ? $types[ $result['status'] ] : 'error';
+		if ( 'success' === $type && isset( $result['revocation'] ) && 'failed' === $result['revocation'] ) {
+			$type = 'warning'; // A credential may still be live.
+		}
+		AI_Site_Connector_Admin_Page::flash_public( $message, $type );
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'connection', $back );
 	}
 

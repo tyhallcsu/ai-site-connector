@@ -1298,7 +1298,10 @@ class AI_Site_Connector_Diagnostics {
 	 *
 	 * @param WP_User $user              User to sign in as.
 	 * @param bool    $honor_skip_filter Consult ai_site_connector_skip_preflight.
-	 * @return array{status:string, code:int|string, hint:string}
+	 * `revocation` says what became of the temporary password (R57UX-03):
+	 * 'not_created', 'revoked', or 'failed' when it may still be valid.
+	 *
+	 * @return array{status:string, code:int|string, hint:string, revocation:string}
 	 */
 	public static function credential_round_trip( WP_User $user, $honor_skip_filter = true ) {
 		$context = array(
@@ -1307,24 +1310,27 @@ class AI_Site_Connector_Diagnostics {
 		);
 		if ( $honor_skip_filter && apply_filters( 'ai_site_connector_skip_preflight', false, $context ) ) {
 			return array(
-				'status' => 'skipped',
-				'code'   => 'filter',
-				'hint'   => __( 'Pre-flight check skipped by ai_site_connector_skip_preflight filter.', 'ai-site-connector' ),
+				'status'     => 'skipped',
+				'code'       => 'filter',
+				'hint'       => __( 'Pre-flight check skipped by ai_site_connector_skip_preflight filter.', 'ai-site-connector' ),
+				'revocation' => 'not_created',
 			);
 		}
 		if ( ! AI_Site_Connector_Plugin::app_passwords_available() || ( function_exists( 'wp_is_application_passwords_available_for_user' ) && ! wp_is_application_passwords_available_for_user( $user ) ) ) {
 			return array(
-				'status' => 'fail',
-				'code'   => 'app_passwords_unavailable',
-				'hint'   => self::app_passwords_unavailable_hint( $user ),
+				'status'     => 'fail',
+				'code'       => 'app_passwords_unavailable',
+				'hint'       => self::app_passwords_unavailable_hint( $user ),
+				'revocation' => 'not_created',
 			);
 		}
 		$created = AI_Site_Connector_Application_Passwords::create_for_user( $user->ID, 'AI Site Connector live check - ' . gmdate( 'Y-m-d H:i:s' ) );
 		if ( is_wp_error( $created ) ) {
 			return array(
-				'status' => 'fail',
-				'code'   => 'mint_failed',
-				'hint'   => $created->get_error_message(),
+				'status'     => 'fail',
+				'code'       => 'mint_failed',
+				'hint'       => $created->get_error_message(),
+				'revocation' => 'not_created',
 			);
 		}
 		$user_id = (int) $user->ID;
@@ -1340,9 +1346,8 @@ class AI_Site_Connector_Diagnostics {
 		unset( $created );
 		$result = self::auth_probe( $user->user_login, $password, null );
 		unset( $password );
-		if ( '' !== $uuid ) {
-			AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid );
-		}
+		$revoked              = '' !== $uuid ? AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid ) : false;
+		$result['revocation'] = true === $revoked ? 'revoked' : 'failed';
 		AI_Site_Connector_Audit_Log::record(
 			'live_signin_check',
 			array(

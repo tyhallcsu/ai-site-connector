@@ -1,8 +1,9 @@
 <?php
 /**
- * R56QA-01: the media manifest and the media audit load every attachment's
- * parent post with one _prime_post_caches() call before the per-attachment
- * permission check, instead of one get_post() SELECT per uncached parent.
+ * R56QA-01: the media manifest, the media audit and the completed duplicate
+ * scan load every attachment's parent post with one _prime_post_caches()
+ * call before the per-attachment permission check, instead of one
+ * get_post() SELECT per uncached parent.
  *
  * The query budget on a real database is covered by
  * tests/integration/test-large-library-performance.php.
@@ -64,6 +65,11 @@ class MediaParentPrimeR56qa01Test extends TestCase {
 		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
 			static function ( $id ) use ( &$events ) {
 				$events[] = array( 'get_post', array( (int) $id ) );
+				foreach ( \WP_Query::$rows as $row ) {
+					if ( (int) $id === $row->ID ) {
+						return $row;
+					}
+				}
 				return (object) array( 'ID' => (int) $id, 'post_type' => 'post' );
 			}
 		);
@@ -92,6 +98,58 @@ class MediaParentPrimeR56qa01Test extends TestCase {
 		$this->assertIsArray( $result );
 		$this->assertSame( 5, $result['omitted_forbidden'] );
 		$this->assert_parents_primed_first();
+	}
+
+	public function test_completed_duplicate_scan_primes_parents_once_before_permission_checks(): void {
+		$class  = \AI_Site_Connector_Media_Audit::class;
+		$fields = $class::DUP_CHUNK_FIELDS;
+		$state  = array(
+			'chunks'   => array_fill_keys( $fields, 0 ),
+			'counts'   => array_fill_keys( $fields, 0 ),
+			'qpos'     => 0,
+			'phase'    => 'hash',
+			'calls'    => 2,
+			'scanned'  => 5,
+			'omitted'  => 0,
+			'hashed_b' => 0,
+		);
+		foreach ( $fields as $field ) {
+			$state[ $field ] = array();
+		}
+		foreach ( \WP_Query::$rows as $row ) {
+			$state['names'][ $row->ID ] = 'image-' . $row->ID . '.jpg';
+		}
+		$respond = new \ReflectionMethod( $class, 'scan_response' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$respond->setAccessible( true );
+		}
+		$result = $respond->invoke( null, '20990101000000-abcdefgh-u1', $state, true );
+		$this->assertIsArray( $result );
+		$this->assertSame( 5, $result['omitted_forbidden'] );
+		$primes = array_values(
+			array_filter(
+				$this->events,
+				static function ( $event ) {
+					return '_prime_post_caches' === $event[0];
+				}
+			)
+		);
+		$this->assertCount( 2, $primes, 'One call for the attachments, one for their parents.' );
+		$this->assertSame( array( array( 10, 11 ), false, false ), $primes[1][1] );
+		$parent_reads = array_filter(
+			array_slice( $this->events, (int) array_search( $primes[1], $this->events, true ) ),
+			static function ( $event ) {
+				return 'get_post' === $event[0] && $event[1][0] >= 10;
+			}
+		);
+		$before = array_filter(
+			array_slice( $this->events, 0, (int) array_search( $primes[1], $this->events, true ) ),
+			static function ( $event ) {
+				return 'get_post' === $event[0] && $event[1][0] >= 10;
+			}
+		);
+		$this->assertSame( array(), array_values( $before ), 'No parent may be read before the parents are primed.' );
+		$this->assertNotEmpty( $parent_reads );
 	}
 
 	public function test_page_without_attached_media_primes_nothing(): void {

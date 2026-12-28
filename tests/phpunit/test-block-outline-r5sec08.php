@@ -17,7 +17,7 @@ class BlockOutlineR5sec08Test extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
-		foreach ( array( 'permissions', 'content-update', 'block-edit' ) as $file ) {
+		foreach ( array( 'permissions', 'content-update', 'block-edit', 'mcp-server' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
 		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ) {

@@ -22,6 +22,7 @@ class ResolverFrontPageReviewTest extends TestCase {
 		WP_Mock::setUp();
 		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-url-resolver.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
 
 		// An old "Home" page, once the static front page (ID 11).
 		$page = new \WP_Post(

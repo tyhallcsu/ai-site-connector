@@ -1527,7 +1527,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 		if ( null === $route ) {
 			// JSON-encoded into the MCP result, never echoed as HTML.
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-			throw self::error( 400, 'asc_unsupported_post_type', sprintf( 'Post %d is a %s, which is not registered with show_in_rest.', (int) $post->ID, (string) $post->post_type ) );
+			throw self::error( 400, 'asc_unsupported_post_type', sprintf( 'Post %d is a %s, which has no REST route of its own (not registered with show_in_rest, or nested under another object).', (int) $post->ID, (string) $post->post_type ) );
 		}
 		self::require_scope( $route . '/' . (int) $post->ID . $suffix );
 		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
@@ -1537,7 +1537,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 	}
 
 	/**
-	 * REST collection route of a post type, or null when it has none.
+	 * REST collection route of a post type, or null when it has none of
+	 * its own (not REST-enabled, or a nested rest_base, R54QA-01).
 	 *
 	 * @param string $post_type Post type slug.
 	 * @return string|null Route such as /wp/v2/posts.

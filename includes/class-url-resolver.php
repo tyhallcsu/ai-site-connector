@@ -130,19 +130,16 @@ class AI_Site_Connector_URL_Resolver {
 
 	/**
 	 * Core REST item collection route of a post type, e.g. /wp/v2/pages,
-	 * or '' when the type is not exposed over REST.
+	 * or '' when the type is not exposed over REST or its rest_base is
+	 * nested under another object, such as wp_font_face (R54QA-01): the
+	 * MCP server's post_rest_route() rule, so the hint never names a
+	 * regex path that 404s.
 	 *
 	 * @param string $post_type Post type.
 	 * @return string
 	 */
 	public static function rest_route_for( $post_type ) {
-		$obj = get_post_type_object( (string) $post_type );
-		if ( ! $obj || empty( $obj->show_in_rest ) ) {
-			return '';
-		}
-		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
-		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
-		return '/' . trim( $namespace, '/' ) . '/' . trim( $base, '/' );
+		return (string) AI_Site_Connector_MCP_Server::post_rest_route( (string) $post_type );
 	}
 
 	/**

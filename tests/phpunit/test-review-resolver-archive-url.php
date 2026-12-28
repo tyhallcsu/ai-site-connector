@@ -21,6 +21,7 @@ class ResolverArchiveUrlReviewTest extends TestCase {
 		WP_Mock::setUp();
 		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-url-resolver.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
 
 		// A published "Roofing" service page at /roofing/ (ID 7).
 		$page = new \WP_Post(

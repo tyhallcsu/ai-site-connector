@@ -663,4 +663,64 @@ class CliCommandsTest extends TestCase {
 			'integer'         => array( 42, '42' ),
 		);
 	}
+
+	/**
+	 * R57API-03: self-test checks the anonymous /health payload, so it
+	 * dispatches as user 0 even with --user, and restores the user after.
+	 */
+	public function test_self_test_checks_health_as_an_anonymous_caller_r57api03(): void {
+		$this->mock_self_test_environment();
+		WP_Mock::userFunction( 'rest_do_request' )->andReturnUsing(
+			static function () {
+				$payload = array( 'plugin' => 'ai-site-connector' );
+				if ( CliCommandsTest::$user_id > 0 ) {
+					$payload['user']       = array( 'id' => CliCommandsTest::$user_id );
+					$payload['wp_version'] = '6.9';
+				}
+				return new \WP_REST_Response( $payload );
+			}
+		);
+
+		self::run_cli( 'self_test', array(), array( 'format' => 'json' ) );
+		$checks = array_column( Cli_Double::last_json()['checks'], null, 'name' );
+		$this->assertTrue( $checks['health_endpoint']['ok'], $checks['health_endpoint']['detail'] );
+		$this->assertSame( 1, self::$user_id, 'the --user context is restored' );
+	}
+
+	public function test_self_test_restores_the_user_when_the_health_dispatch_throws_r57api03(): void {
+		$this->mock_self_test_environment();
+		$seen = null;
+		WP_Mock::userFunction( 'rest_do_request' )->andReturnUsing(
+			static function () use ( &$seen ) {
+				$seen = CliCommandsTest::$user_id;
+				throw new \LogicException( 'dispatch failed' );
+			}
+		);
+		try {
+			self::cli()->self_test( array(), array( 'format' => 'json' ) );
+			$this->fail( 'the dispatch error was swallowed' );
+		} catch ( \LogicException $e ) {
+			$this->assertSame( 'dispatch failed', $e->getMessage() );
+		}
+		$this->assertSame( 0, $seen );
+		$this->assertSame( 1, self::$user_id );
+	}
+
+	private function mock_self_test_environment(): void {
+		self::$user_id = 1;
+		WP_Mock::userFunction( 'get_role' )->andReturn( null );
+		WP_Mock::userFunction( 'wp_set_current_user' )->andReturnUsing(
+			static function ( $id ) {
+				CliCommandsTest::$user_id = (int) $id;
+			}
+		);
+		$GLOBALS['wpdb'] = new class() {
+			public function prepare( $sql ) {
+				return $sql;
+			}
+			public function get_var( $sql ) {
+				return 'wp_ai_site_connector_log';
+			}
+		};
+	}
 }

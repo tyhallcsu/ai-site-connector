@@ -20,6 +20,10 @@ class FakeLockDb {
 	public $prefix = 'wp_';
 	/** @var string[] */
 	public $log = array();
+	/** @var string|null What GET_LOCK answers: '1' held, '0' busy, null unsupported. */
+	public $lock = '1';
+	/** @var callable|null Runs while GET_LOCK waits, as the lock's previous holder would. */
+	public $while_waiting = null;
 
 	public function prepare( $query, ...$args ) {
 		return vsprintf( str_replace( array( '%s', '%d' ), array( "'%s'", '%d' ), $query ), $args );
@@ -27,6 +31,12 @@ class FakeLockDb {
 
 	public function get_var( $sql ) {
 		$this->log[] = $sql . ' @writes=' . ( isset( $GLOBALS['asc_ut_user_meta_writes'] ) ? $GLOBALS['asc_ut_user_meta_writes'] : 0 );
+		if ( 0 === strpos( $sql, 'SELECT GET_LOCK' ) ) {
+			if ( null !== $this->while_waiting ) {
+				( $this->while_waiting )();
+			}
+			return $this->lock;
+		}
 		return '1';
 	}
 }
@@ -46,7 +56,7 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'], $GLOBALS['wpdb'] );
+		unset( $GLOBALS['asc_ut_user_meta'], $GLOBALS['asc_ut_user_meta_writes'], $GLOBALS['asc_ut_user_meta_race'], $GLOBALS['wpdb'] );
 		$this->set_buffer( array() );
 		\AI_Site_Connector_App_Password_Resolver::reset_cache();
 		WP_Mock::tearDown();
@@ -406,6 +416,132 @@ class UsageTrackerTest extends TestCase {
 		$this->assertStringStartsWith( "SELECT RELEASE_LOCK('asc_usage_", $db->log[1] );
 		$this->assertStringEndsWith( '@writes=1', $db->log[1] );
 		$this->assertLessThanOrEqual( 64, strlen( explode( "'", $db->log[0] )[1] ), 'MySQL lock names are at most 64 characters' );
+	}
+
+	// --- R57SEC-02: limits and usage counters share one row ----------------
+
+	private function stored( ?array $all = null ): array {
+		$key = \AI_Site_Connector_App_Password_Meta::META_KEY;
+		if ( null !== $all ) {
+			$GLOBALS['asc_ut_user_meta'][7][ $key ] = $all;
+		}
+		return $GLOBALS['asc_ut_user_meta'][7][ $key ] ?? array();
+	}
+
+	/** Every writer of the limits, by name. */
+	public function provide_limit_writers(): array {
+		$m = \AI_Site_Connector_App_Password_Meta::class;
+		return array(
+			'set_extras'         => array( static function () use ( $m ) { return $m::set_extras( 7, self::UUID, array( 'expires_at' => 200 ) ); } ),
+			'set_scopes'         => array( static function () use ( $m ) { return $m::set_scopes( 7, self::UUID, array( array( 'method' => 'GET', 'route' => '/wp/v2/pages' ) ) ); } ),
+			'set_ip_allowlist'   => array( static function () use ( $m ) { return $m::set_ip_allowlist( 7, self::UUID, array( '192.0.2.0/24' ) ); } ),
+			'set_site_allowlist' => array( static function () use ( $m ) { return $m::set_site_allowlist( 7, self::UUID, array( 3 ) ); } ),
+			'set_expires_at'     => array( static function () use ( $m ) { return $m::set_expires_at( 7, self::UUID, 200 ); } ),
+			'mark_reminder_sent' => array( static function () use ( $m ) { return $m::mark_reminder_sent( 7, self::UUID ); } ),
+			'copy_extras'        => array( static function () use ( $m ) { $m::copy_extras( 7, self::UUID, 'uuid-copy' ); } ),
+			'delete_extras'      => array( static function () use ( $m ) { $m::delete_extras( 7, self::UUID ); } ),
+		);
+	}
+
+	/**
+	 * Each writer takes the lock once and builds on what the lock's previous
+	 * holder stored, not on a read from before it.
+	 *
+	 * @dataProvider provide_limit_writers
+	 */
+	public function test_limit_writers_read_under_the_lock( callable $write ): void {
+		// uuid-copy is limited already, so copying does not install the site guard here.
+		$before = array(
+			self::UUID  => array( 'expires_at' => 100 ),
+			'uuid-copy' => array( 'expires_at' => 100 ),
+		);
+		$minted = array( 'expires_at' => 300 );
+		$this->stored( $before );
+		$db                = new FakeLockDb();
+		$GLOBALS['wpdb']   = $db;
+		$db->while_waiting = function () use ( $before, $minted ) {
+			$this->stored( $before + array( 'uuid-minted' => $minted ) );
+		};
+		$write();
+		$this->assertSame( $minted, $this->stored()['uuid-minted'], 'the entry another process added survives' );
+		$this->assertCount( 2, $db->log, 'one GET_LOCK, one RELEASE_LOCK: nested writers do not lock again' );
+		$this->assertStringStartsWith( "SELECT GET_LOCK('asc_usage_", $db->log[0] );
+		$this->assertStringEndsWith( '@writes=0', $db->log[0] );
+		$this->assertStringStartsWith( "SELECT RELEASE_LOCK('asc_usage_", $db->log[1] );
+		$this->assertStringEndsWith( '@writes=1', $db->log[1] );
+	}
+
+	/**
+	 * @dataProvider provide_limit_writers
+	 */
+	public function test_limit_writers_change_nothing_when_the_lock_is_busy( callable $write ): void {
+		$before          = array( self::UUID => array( 'expires_at' => 100 ) );
+		$db              = new FakeLockDb();
+		$db->lock        = '0';
+		$GLOBALS['wpdb'] = $db;
+		$this->stored( $before );
+		$this->assertNotTrue( $write() );
+		$this->assertSame( $before, $this->stored() );
+		$this->assertSame( 0, $GLOBALS['asc_ut_user_meta_writes'] );
+		// The next writer asks for the lock again.
+		$db->lock = '1';
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::set_expires_at( 7, self::UUID, 200 ) );
+	}
+
+	public function test_limits_are_still_saved_on_a_database_without_named_locks(): void {
+		$db              = new FakeLockDb();
+		$db->lock        = null;
+		$GLOBALS['wpdb'] = $db;
+		$this->stored( array( self::UUID => array( 'expires_at' => 100 ) ) );
+		$this->assertTrue( \AI_Site_Connector_App_Password_Meta::set_expires_at( 7, self::UUID, 200 ) );
+		$this->assertSame( 200, \AI_Site_Connector_App_Password_Meta::get_expires_at( 7, self::UUID ) );
+	}
+
+	/** A flush that lost the race drops its counts, never the new limits. */
+	public function test_a_flush_never_overwrites_limits_written_since_its_read(): void {
+		$after = array(
+			self::UUID    => array( 'expires_at' => 50 ),
+			'uuid-minted' => array( 'expires_at' => 300 ),
+		);
+		foreach ( array( '1', '0', null ) as $lock ) {
+			$db              = new FakeLockDb();
+			$db->lock        = $lock;
+			$GLOBALS['wpdb'] = $db;
+			$this->stored( array( self::UUID => array( 'expires_at' => 100 ) ) );
+			$GLOBALS['asc_ut_user_meta_race'] = function () use ( $after ) {
+				$this->stored( $after );
+			};
+			\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 1, 0, array() );
+			$this->assertSame( $after, $this->stored(), 'lock answer ' . var_export( $lock, true ) );
+		}
+		// Without a race the counts land next to the limits.
+		\AI_Site_Connector_App_Password_Meta::add_usage( 7, self::UUID, 1, 0, array() );
+		$this->assertSame( 50, $this->stored()[ self::UUID ]['expires_at'] );
+		$this->assertSame( 1, $this->today()['requests'] );
+	}
+
+	public function test_prune_reads_under_the_lock_and_skips_a_busy_user(): void {
+		$old = array( 'usage_counters' => array( '2001-01-01' => array( 'requests' => 1 ) ) );
+		$db  = new class() extends FakeLockDb {
+			/** @var string */
+			public $usermeta = 'wp_usermeta';
+			public function get_col( $sql ) {
+				unset( $sql );
+				return array( '7' );
+			}
+		};
+		$GLOBALS['wpdb'] = $db;
+		$db->lock        = '0';
+		$this->stored( array( self::UUID => $old ) );
+		$this->assertSame( 0, \AI_Site_Connector_App_Password_Meta::prune_old_usage_counters( 90 ) );
+		$this->assertSame( array( self::UUID => $old ), $this->stored() );
+		$db->lock          = '1';
+		$db->while_waiting = function () use ( $old ) {
+			$this->stored( array( self::UUID => array( 'expires_at' => 300 ) + $old ) );
+		};
+		$this->assertSame( 1, \AI_Site_Connector_App_Password_Meta::prune_old_usage_counters( 90 ) );
+		$this->assertSame( 300, $this->stored()[ self::UUID ]['expires_at'] );
+		$this->assertSame( array(), $this->stored()[ self::UUID ]['usage_counters'] );
 	}
 
 	// --- FEAT-20: latency and status per call -----------------------------

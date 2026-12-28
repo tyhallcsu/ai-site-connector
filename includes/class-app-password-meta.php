@@ -38,6 +38,8 @@ class AI_Site_Connector_App_Password_Meta {
 	const META_KEY       = 'ai_site_connector_app_password_extras';
 	/** Seconds to wait for the usage-counter lock before writing anyway. */
 	const USAGE_LOCK_WAIT = 2;
+	/** Seconds a write of password limits waits for the same lock before it fails (R57SEC-02). */
+	const LIMITS_LOCK_WAIT = 5;
 
 	/**
 	 * Most distinct routes kept per day in by_route and latency_by_route;
@@ -599,12 +601,14 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Replace the full extras blob for one password.
+	 * Replace the full extras blob for one password. Runs under the per-user
+	 * lock (R57SEC-02); when another process holds it for too long nothing is
+	 * written, so the limits already stored stay in force.
 	 *
 	 * @param int    $user_id
 	 * @param string $uuid
 	 * @param array  $extras
-	 * @return bool True on update, false on no-op.
+	 * @return bool True on update, false on no-op or when the lock was busy.
 	 */
 	public static function set_extras( $user_id, $uuid, array $extras ) {
 		$user_id = (int) $user_id;
@@ -612,11 +616,18 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( ! $user_id || '' === $uuid ) {
 			return false;
 		}
-		$all          = self::all_for_user( $user_id );
-		$before       = isset( $all[ $uuid ] ) && self::is_restricted( $all[ $uuid ] );
-		$all[ $uuid ] = self::normalize_extras( $extras );
-		$updated      = (bool) update_user_meta( $user_id, self::META_KEY, $all );
-		$after        = self::is_restricted( $all[ $uuid ] );
+		$before  = false;
+		$after   = false;
+		$updated = (bool) self::with_extras_lock(
+			$user_id,
+			static function () use ( $user_id, $uuid, $extras, &$before, &$after ) {
+				$all          = self::all_for_user( $user_id );
+				$before       = isset( $all[ $uuid ] ) && self::is_restricted( $all[ $uuid ] );
+				$all[ $uuid ] = self::normalize_extras( $extras );
+				$after        = self::is_restricted( $all[ $uuid ] );
+				return update_user_meta( $user_id, self::META_KEY, $all );
+			}
+		);
 		// The site guard and the hash wrapping cover restricted passwords
 		// where the connector does not run (D3, R16SEC-01).
 		if ( $before !== $after ) {
@@ -628,15 +639,31 @@ class AI_Site_Connector_App_Password_Meta {
 		return $updated;
 	}
 
+	/**
+	 * Change some keys of one password's extras, reading and writing them
+	 * under one hold of the per-user lock (R57SEC-02).
+	 *
+	 * @param int    $user_id User.
+	 * @param string $uuid    Password UUID.
+	 * @param array  $changes Extras keys to replace.
+	 * @return bool As set_extras().
+	 */
+	private static function change_extras( $user_id, $uuid, array $changes ) {
+		return (bool) self::with_extras_lock(
+			(int) $user_id,
+			static function () use ( $user_id, $uuid, $changes ) {
+				return self::set_extras( $user_id, $uuid, array_merge( self::get_extras( $user_id, $uuid ), $changes ) );
+			}
+		);
+	}
+
 	public static function get_scopes( $user_id, $uuid ) {
 		$extras = self::get_extras( $user_id, $uuid );
 		return isset( $extras['scopes'] ) && is_array( $extras['scopes'] ) ? $extras['scopes'] : array();
 	}
 
 	public static function set_scopes( $user_id, $uuid, array $scopes ) {
-		$extras           = self::get_extras( $user_id, $uuid );
-		$extras['scopes'] = self::normalize_scopes( $scopes );
-		return self::set_extras( $user_id, $uuid, $extras );
+		return self::change_extras( $user_id, $uuid, array( 'scopes' => self::normalize_scopes( $scopes ) ) );
 	}
 
 	public static function get_ip_allowlist( $user_id, $uuid ) {
@@ -645,9 +672,7 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	public static function set_ip_allowlist( $user_id, $uuid, array $cidrs ) {
-		$extras                = self::get_extras( $user_id, $uuid );
-		$extras['ip_allowlist'] = self::normalize_cidrs( $cidrs );
-		return self::set_extras( $user_id, $uuid, $extras );
+		return self::change_extras( $user_id, $uuid, array( 'ip_allowlist' => self::normalize_cidrs( $cidrs ) ) );
 	}
 
 	/**
@@ -666,9 +691,7 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	public static function set_site_allowlist( $user_id, $uuid, array $blog_ids ) {
-		$extras             = self::get_extras( $user_id, $uuid );
-		$extras['blog_ids'] = self::normalize_blog_ids( $blog_ids );
-		return self::set_extras( $user_id, $uuid, $extras );
+		return self::change_extras( $user_id, $uuid, array( 'blog_ids' => self::normalize_blog_ids( $blog_ids ) ) );
 	}
 
 	/**
@@ -726,10 +749,14 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	public static function set_expires_at( $user_id, $uuid, $expires_at ) {
-		$extras                  = self::get_extras( $user_id, $uuid );
-		$extras['expires_at']    = $expires_at ? (int) $expires_at : null;
-		$extras['reminder_sent'] = false; // Reset reminder so the new expiry gets its own warning email.
-		return self::set_extras( $user_id, $uuid, $extras );
+		return self::change_extras(
+			$user_id,
+			$uuid,
+			array(
+				'expires_at'    => $expires_at ? (int) $expires_at : null,
+				'reminder_sent' => false, // Reset reminder so the new expiry gets its own warning email.
+			)
+		);
 	}
 
 	public static function is_expired( $user_id, $uuid ) {
@@ -738,42 +765,62 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	public static function mark_reminder_sent( $user_id, $uuid ) {
-		$extras                  = self::get_extras( $user_id, $uuid );
-		$extras['reminder_sent'] = true;
-		return self::set_extras( $user_id, $uuid, $extras );
+		return self::change_extras( $user_id, $uuid, array( 'reminder_sent' => true ) );
 	}
 
 	/**
 	 * Copy a password's extras to another UUID (used by atomic rotation).
 	 */
 	public static function copy_extras( $user_id, $from_uuid, $to_uuid ) {
-		$extras = self::get_extras( $user_id, $from_uuid );
-		if ( empty( $extras ) ) {
-			return;
-		}
-		// Reset reminder flag on the new password so the user gets a fresh warning if the expiry stays the same.
-		$extras['reminder_sent'] = false;
-		self::set_extras( $user_id, $to_uuid, $extras );
+		self::with_extras_lock(
+			(int) $user_id,
+			static function () use ( $user_id, $from_uuid, $to_uuid ) {
+				$extras = self::get_extras( $user_id, $from_uuid );
+				if ( empty( $extras ) ) {
+					return false;
+				}
+				// Reset reminder flag on the new password so the user gets a fresh warning if the expiry stays the same.
+				$extras['reminder_sent'] = false;
+				return self::set_extras( $user_id, $to_uuid, $extras );
+			}
+		);
 	}
 
+	/**
+	 * Drop one password's extras, under the per-user lock (R57SEC-02). When
+	 * the lock is busy they stay: the password they belonged to is already
+	 * revoked, and rewriting the other passwords' limits from a stale read
+	 * would be worse than a leftover entry.
+	 *
+	 * @param int    $user_id User.
+	 * @param string $uuid    Password UUID.
+	 * @return void
+	 */
 	public static function delete_extras( $user_id, $uuid ) {
 		$user_id = (int) $user_id;
 		$uuid    = (string) $uuid;
 		if ( ! $user_id || '' === $uuid ) {
 			return;
 		}
-		$all = self::all_for_user( $user_id );
-		if ( isset( $all[ $uuid ] ) ) {
-			$had_sites = ! empty( $all[ $uuid ]['blog_ids'] );
-			unset( $all[ $uuid ] );
-			if ( empty( $all ) ) {
-				delete_user_meta( $user_id, self::META_KEY );
-			} else {
-				update_user_meta( $user_id, self::META_KEY, $all );
+		$had_sites = self::with_extras_lock(
+			$user_id,
+			static function () use ( $user_id, $uuid ) {
+				$all = self::all_for_user( $user_id );
+				if ( ! isset( $all[ $uuid ] ) ) {
+					return false;
+				}
+				$had_sites = ! empty( $all[ $uuid ]['blog_ids'] );
+				unset( $all[ $uuid ] );
+				if ( empty( $all ) ) {
+					delete_user_meta( $user_id, self::META_KEY );
+				} else {
+					update_user_meta( $user_id, self::META_KEY, $all );
+				}
+				return $had_sites;
 			}
-			if ( $had_sites ) {
-				self::sync_core_password_wrapping( $user_id );
-			}
+		);
+		if ( $had_sites ) {
+			self::sync_core_password_wrapping( $user_id );
 		}
 	}
 
@@ -796,7 +843,10 @@ class AI_Site_Connector_App_Password_Meta {
 	 * lock on a fresh (uncached) read, so concurrent requests flushing their
 	 * counts at the same time no longer overwrite each other's increments.
 	 * Without the lock (timeout, or a database without GET_LOCK) it still
-	 * writes once, best effort.
+	 * tries one write, best effort. The write only goes through while the
+	 * stored blob is the one that was read, so it can never undo a change to
+	 * a password's scopes, expiry or allowlists; the counts are dropped
+	 * instead (R57SEC-02).
 	 *
 	 * @param int            $user_id
 	 * @param string         $uuid
@@ -817,13 +867,12 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( ! $user_id || '' === $uuid || 0 === $requests ) {
 			return;
 		}
-		$lock = self::usage_lock( $user_id );
+		$held = isset( self::$extras_locks[ $user_id ] );
+		$lock = $held ? '' : (string) self::usage_lock( $user_id, self::USAGE_LOCK_WAIT );
 		try {
-			// Another process may have written since this request cached the blob.
-			if ( function_exists( 'wp_cache_delete' ) ) {
-				wp_cache_delete( $user_id, 'user_meta' );
-			}
-			$extras = self::get_extras( $user_id, $uuid );
+			self::forget_cached_extras( $user_id );
+			$stored = self::all_for_user( $user_id );
+			$extras = isset( $stored[ $uuid ] ) && is_array( $stored[ $uuid ] ) ? $stored[ $uuid ] : array();
 			$day    = gmdate( 'Y-m-d' );
 			if ( ! isset( $extras['usage_counters'] ) || ! is_array( $extras['usage_counters'] ) ) {
 				$extras['usage_counters'] = array();
@@ -858,7 +907,14 @@ class AI_Site_Connector_App_Password_Meta {
 				$extras['usage_counters'][ $day ]['by_tool'][ $tool ] += (int) $hits;
 			}
 			$extras['usage_counters'][ $day ] = self::merge_timing( $extras['usage_counters'][ $day ], $timing );
-			self::set_extras( $user_id, $uuid, $extras );
+			$all          = $stored;
+			$all[ $uuid ] = self::normalize_extras( $extras );
+			// Compare-and-swap on the blob read above (R57SEC-02).
+			if ( array() === $stored ) {
+				add_user_meta( $user_id, self::META_KEY, $all, true );
+			} else {
+				update_user_meta( $user_id, self::META_KEY, $all, $stored );
+			}
 		} finally {
 			self::usage_unlock( $lock );
 		}
@@ -944,12 +1000,67 @@ class AI_Site_Connector_App_Password_Meta {
 	}
 
 	/**
-	 * Take the per-user usage-counter lock.
+	 * Users whose extras lock this request holds (or runs without, on a
+	 * database that has no GET_LOCK), so nested writers do not take it again.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static $extras_locks = array();
+
+	/**
+	 * Run one read-modify-write of a user's extras under the per-user lock
+	 * the usage counters use, on a fresh read (R57SEC-02). Re-entrant within
+	 * a request. When another process keeps the lock past LIMITS_LOCK_WAIT
+	 * the callback does not run: a limit is never written from a read that
+	 * may be stale. A database without GET_LOCK (SQLite, some clusters) runs
+	 * it unlocked, as no limited password could be created there otherwise;
+	 * add_usage() still cannot overwrite the result.
+	 *
+	 * @param int      $user_id  User.
+	 * @param callable $callback Reads and writes the extras.
+	 * @return mixed The callback's result, or false when the lock was busy.
+	 */
+	private static function with_extras_lock( $user_id, callable $callback ) {
+		$user_id = (int) $user_id;
+		if ( isset( self::$extras_locks[ $user_id ] ) ) {
+			return $callback();
+		}
+		$lock = self::usage_lock( $user_id, self::LIMITS_LOCK_WAIT );
+		if ( false === $lock ) {
+			return false;
+		}
+		self::$extras_locks[ $user_id ] = true;
+		try {
+			self::forget_cached_extras( $user_id );
+			return $callback();
+		} finally {
+			unset( self::$extras_locks[ $user_id ] );
+			self::usage_unlock( $lock );
+		}
+	}
+
+	/**
+	 * Drop the cached user meta: another process may have written since
+	 * this request read it.
 	 *
 	 * @param int $user_id User.
-	 * @return string Lock name when held, '' otherwise.
+	 * @return void
 	 */
-	private static function usage_lock( $user_id ) {
+	private static function forget_cached_extras( $user_id ) {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $user_id, 'user_meta' );
+		}
+	}
+
+	/**
+	 * Take the per-user lock on the extras blob.
+	 *
+	 * @param int $user_id User.
+	 * @param int $wait    Seconds to wait for it.
+	 * @return string|false Lock name when held, false when another process
+	 *                      kept it, '' when the database has no such locks.
+	 */
+	private static function usage_lock( $user_id, $wait ) {
 		global $wpdb;
 		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
 			return '';
@@ -957,7 +1068,10 @@ class AI_Site_Connector_App_Password_Meta {
 		// Named locks are server-wide: scope the name to this database and table prefix (max 64 chars).
 		$name = 'asc_usage_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->prefix . '|' . (int) $user_id );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
-		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, self::USAGE_LOCK_WAIT ) );
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, $wait ) );
+		if ( '0' === (string) $got ) {
+			return false;
+		}
 		return '1' === (string) $got ? $name : '';
 	}
 
@@ -980,27 +1094,41 @@ class AI_Site_Connector_App_Password_Meta {
 		$cutoff_day     = gmdate( 'Y-m-d', time() - ( $retention_days * DAY_IN_SECONDS ) );
 		$pruned         = 0;
 		foreach ( self::all_users_with_extras() as $user_id ) {
-			$all     = self::all_for_user( $user_id );
-			$changed = false;
-			foreach ( $all as $uuid => $extras ) {
-				if ( empty( $extras['usage_counters'] ) || ! is_array( $extras['usage_counters'] ) ) {
-					continue;
+			// A user whose lock is busy is left for the next daily run (R57SEC-02).
+			$pruned += (int) self::with_extras_lock(
+				$user_id,
+				static function () use ( $user_id, $cutoff_day ) {
+					return self::prune_user_counters( $user_id, $cutoff_day );
 				}
-				foreach ( array_keys( $extras['usage_counters'] ) as $day ) {
-					if ( $day < $cutoff_day ) {
-						unset( $all[ $uuid ]['usage_counters'][ $day ] );
-						$pruned++;
-						$changed = true;
-					}
+			);
+		}
+		return $pruned;
+	}
+
+	/**
+	 * Drop one user's usage counters from before a day. Call it under
+	 * with_extras_lock().
+	 *
+	 * @param int    $user_id    User.
+	 * @param string $cutoff_day First day to keep (Y-m-d).
+	 * @return int (user, day) entries dropped.
+	 */
+	private static function prune_user_counters( $user_id, $cutoff_day ) {
+		$all    = self::all_for_user( $user_id );
+		$pruned = 0;
+		foreach ( $all as $uuid => $extras ) {
+			if ( empty( $extras['usage_counters'] ) || ! is_array( $extras['usage_counters'] ) ) {
+				continue;
+			}
+			foreach ( array_keys( $extras['usage_counters'] ) as $day ) {
+				if ( $day < $cutoff_day ) {
+					unset( $all[ $uuid ]['usage_counters'][ $day ] );
+					$pruned++;
 				}
 			}
-			if ( $changed ) {
-				if ( empty( $all ) ) {
-					delete_user_meta( $user_id, self::META_KEY );
-				} else {
-					update_user_meta( $user_id, self::META_KEY, $all );
-				}
-			}
+		}
+		if ( $pruned > 0 ) {
+			update_user_meta( $user_id, self::META_KEY, $all );
 		}
 		return $pruned;
 	}

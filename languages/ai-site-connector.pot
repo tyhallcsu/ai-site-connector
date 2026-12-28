@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-28T09:44:46+00:00\n"
+"POT-Creation-Date: 2026-12-28T10:28:34+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -108,12 +108,6 @@ msgid "The limits of this Application Password (scopes, IP allowlist, sites or e
 msgstr ""
 
 msgid "Application Password generated. Copy it now — it will not be shown again."
-msgstr ""
-
-msgid "Another Application Password is still being generated, so this request created nothing. Wait a few seconds, then reload this page to see the result."
-msgstr ""
-
-msgid "This form was already submitted, so no second Application Password was created. The first one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there."
 msgstr ""
 
 msgid "Read posts"
@@ -307,9 +301,6 @@ msgid "(sampled at %s%%)"
 msgstr ""
 
 msgid "Generate Application Password"
-msgstr ""
-
-msgid "Generating…"
 msgstr ""
 
 msgid "User"
@@ -1099,9 +1090,15 @@ msgstr ""
 msgid "REST test (internal dispatch) responded with HTTP %d."
 msgstr ""
 
+msgid "The temporary password was revoked."
+msgstr ""
+
+msgid "The temporary password could not be revoked and may still work: revoke \"AI Site Connector live check\" for this user on the Credentials tab."
+msgstr ""
+
 #. translators: %s: user login.
 #, php-format
-msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked."
+msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200)."
 msgstr ""
 
 #. translators: %s: why the check was skipped and what to do.
@@ -1111,7 +1108,7 @@ msgstr ""
 
 #. translators: 1: user login, 2: HTTP status or error code, 3: hint.
 #, php-format
-msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
+msgid "Live sign-in check failed for %1$s (%2$s). %3$s"
 msgstr ""
 
 #. translators: %s: user login.
@@ -3035,15 +3032,6 @@ msgstr ""
 msgid "Serve this site over HTTPS (set the WordPress Address and Site Address under Settings → General to https://), then reload this page. For local development only, define both WP_ENVIRONMENT_TYPE as 'local' and AI_SITE_CONNECTOR_ALLOW_HTTP as true in wp-config.php."
 msgstr ""
 
-msgid "Application Passwords are blocked; stored passwords cannot be listed and will work again if the feature is re-enabled."
-msgstr ""
-
-msgid "At least one Application Password exists for the AI user. You can generate more on the Credentials tab."
-msgstr ""
-
-msgid "On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works, and the tabbed picker gives ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python and Node."
-msgstr ""
-
 msgid "1. Connectivity"
 msgstr ""
 
@@ -3069,6 +3057,12 @@ msgid "Open Setup Wizard"
 msgstr ""
 
 msgid "4. Generate a connection pack"
+msgstr ""
+
+msgid "At least one Application Password exists for the AI user. You can generate more on the Credentials tab."
+msgstr ""
+
+msgid "On the Credentials tab, click Generate Connection Pack. The pre-flight check verifies the password works, and the tabbed picker gives ready-to-paste snippets for Claude Desktop, Cursor, n8n / Make / Zapier, curl, Python and Node."
 msgstr ""
 
 msgid "5. Connect your AI tool"

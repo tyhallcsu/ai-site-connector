@@ -301,14 +301,13 @@ class AI_Site_Connector_REST_Read {
 			// on every other richer read route. A subscriber with an
 			// Application Password must not fingerprint the site (R14SEC-03).
 			if ( current_user_can( 'edit_posts' ) ) {
-				$active_thm  = wp_get_theme();
-				$plugins_act = get_option( 'active_plugins', array() );
+				$active_thm = wp_get_theme();
 
 				$payload['wp_version']          = get_bloginfo( 'version' );
 				$payload['php_version']         = PHP_VERSION;
 				$payload['is_multisite']        = is_multisite();
 				$payload['active_theme']        = $active_thm ? $active_thm->get( 'Name' ) : '';
-				$payload['active_plugin_count'] = is_array( $plugins_act ) ? count( $plugins_act ) : 0;
+				$payload['active_plugin_count'] = count( AI_Site_Connector_Diagnostics::active_plugin_files() );
 			}
 
 			self::audit_authenticated_health( $user );
@@ -507,7 +506,7 @@ class AI_Site_Connector_REST_Read {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
 		$all    = get_plugins();
-		$active = array_flip( (array) get_option( 'active_plugins', array() ) );
+		$active = array_flip( AI_Site_Connector_Diagnostics::active_plugin_files() );
 
 		$out = array();
 		foreach ( $all as $file => $data ) {

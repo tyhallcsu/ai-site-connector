@@ -203,7 +203,8 @@ class AI_Site_Connector_REST_Controller {
 	/**
 	 * Stamp LAST_REQUEST_OPTION after a successful plugin-namespace request.
 	 * Failures (WP_Error, HTTP >= 400) never count, and neither do MCP
-	 * JSON-RPC errors or tool results with isError, which travel as HTTP 200.
+	 * JSON-RPC errors or tool results with isError, which travel as HTTP 200
+	 * (a batch counts when at least one of its messages succeeded).
 	 * The stamp is rewritten at most once per LAST_REQUEST_THROTTLE seconds.
 	 * Only requests that signed in with an Application Password or an OAuth
 	 * Bearer token count (R20UX-01): the admin's own API Explorer Try it, cookie-auth REST calls
@@ -236,8 +237,7 @@ class AI_Site_Connector_REST_Controller {
 			$data = $response;
 		}
 		if ( 0 === strcasecmp( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp', $route )
-			// ping answers with result {} (a stdClass): only index arrays.
-			&& ( ! is_array( $data ) || isset( $data['error'] ) || ( isset( $data['result'] ) && is_array( $data['result'] ) && ! empty( $data['result']['isError'] ) ) ) ) {
+			&& ! self::mcp_reply_succeeded( $data ) ) {
 			return $response;
 		}
 		$previous = strtotime( (string) get_option( self::LAST_REQUEST_OPTION, '' ) );
@@ -247,6 +247,33 @@ class AI_Site_Connector_REST_Controller {
 		}
 		update_option( self::LAST_REQUEST_OPTION, gmdate( 'c', $now ), false );
 		return $response;
+	}
+
+	/**
+	 * Whether an MCP reply body holds a success: a JSON-RPC response with
+	 * neither error nor a tool result flagged isError or, for a batch (a
+	 * list of responses), at least one such response (R57API-04).
+	 *
+	 * @param mixed $data Reply body; null for an accepted notification.
+	 * @return bool
+	 */
+	private static function mcp_reply_succeeded( $data ) {
+		if ( ! is_array( $data ) ) {
+			return false;
+		}
+		// A single response has string keys only, so index 0 means a batch.
+		$replies = isset( $data[0] ) ? $data : array( $data );
+		foreach ( $replies as $reply ) {
+			if ( ! is_array( $reply ) || isset( $reply['error'] ) ) {
+				continue;
+			}
+			// ping answers with result {} (a stdClass): only index arrays.
+			if ( isset( $reply['result'] ) && is_array( $reply['result'] ) && ! empty( $reply['result']['isError'] ) ) {
+				continue;
+			}
+			return true;
+		}
+		return false;
 	}
 
 	/**

@@ -263,6 +263,10 @@ log "Running self-test (no credential round-trip yet)."
 SELF_TEST_OUT="$(wp_cli ai-connector self-test --format=json --path="$WP_DIR")"
 printf '%s' "$SELF_TEST_OUT" | jq -e '.ok == true and (.checks | length) >= 5' >/dev/null \
 	|| { echo "self-test (no username) did not report ok=true"; printf '%s\n' "$SELF_TEST_OUT" >&2; exit 1; }
+# R57API-03: /health is checked as an anonymous caller even with --user.
+SELF_TEST_OUT="$(wp_cli ai-connector self-test --user=admin --format=json --path="$WP_DIR" || true)"
+printf '%s' "$SELF_TEST_OUT" | jq -e '.ok == true and (.checks | map(select(.name == "health_endpoint")) | .[0].ok == true)' >/dev/null \
+	|| { echo "self-test --user=admin did not report ok=true"; printf '%s\n' "$SELF_TEST_OUT" >&2; exit 1; }
 
 log "Creating managed AI user."
 AI_USER="ai-agent"

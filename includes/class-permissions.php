@@ -2861,7 +2861,12 @@ class AI_Site_Connector_Permissions {
 			$parts = array();
 			foreach ( isset( $mask['columns'] ) ? (array) $mask['columns'] : array() as $column ) {
 				if ( 'ID' === $column ) {
-					$parts[] = "{$wpdb->users}.ID" . $wpdb->prepare( ' = %s', $search );
+					// Digits only: MySQL casts a string such as '1abc' to
+					// the integer 1, so "ID = '1abc'" would match user 1
+					// on a term that is no ID at all.
+					if ( '' !== $search && ctype_digit( $search ) ) {
+						$parts[] = "{$wpdb->users}.ID" . $wpdb->prepare( ' = %s', $search );
+					}
 				} elseif ( 'display_name' === $column ) {
 					$parts[] = self::masked_display_name_sql() . $wpdb->prepare( ' LIKE %s', $like );
 				}

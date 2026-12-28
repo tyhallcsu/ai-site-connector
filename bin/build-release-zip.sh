@@ -120,6 +120,7 @@ rsync -a \
 	--exclude='/docs/RELEASE_CHECKLIST.md' \
 	--exclude='/handoff.md' \
 	--exclude='/progress.json' \
+	--exclude='/changes/' \
 	--exclude='/.review/' \
 	--exclude='/docs/development/' \
 	--exclude='/docs/RELEASE_NOTES_*.md' \

@@ -391,7 +391,7 @@ class SecurityR33SecTest extends TestCase {
 		$this->assertFalse( $args['cache_results'], 'the masked SQL reads posts: no user-query cache' );
 		$query = new \WP_User_Query( $args, 'wp_users.*', 'ORDER BY display_name ASC' );
 		$p::mask_login_name_query( $query );
-		$this->assertSame( "WHERE 1=1 AND (wp_users.ID = 'ad_' OR " . self::MASKED . " LIKE '%ad\\\\_%')", $query->query_where, 'esc_like()d, then quoted' );
+		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE '%ad\\\\_%')", $query->query_where, 'esc_like()d, then quoted; no ID clause for a non-numeric term' );
 		$this->assertSame( 'ORDER BY ' . self::MASKED . ' ASC', $query->query_orderby );
 
 		// A slug or login sort falls back to the masked name too.
@@ -417,6 +417,10 @@ class SecurityR33SecTest extends TestCase {
 		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE 'Jane Doe')", $where( 'Jane Doe', array( 'display_name' ) ), 'no wildcard: exact match' );
 		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE '%doe')", $where( '*doe', array( 'display_name' ) ) );
 		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE 'jane%')", $where( 'jane*', array( 'display_name' ) ) );
+		// MySQL casts '1abc' to 1: a term that is not all digits never
+		// reaches the ID column, or it would match user 1 (asc-flake56).
+		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE '%1abc%')", $where( '*1abc*', array( 'ID', 'display_name' ) ) );
+		$this->assertSame( "WHERE 1=1 AND (wp_users.ID = '12' OR " . self::MASKED . " LIKE '%12%')", $where( '*12*', array( 'ID', 'display_name' ) ) );
 		// An ID-only search never touches a name: core runs it as it is.
 		$args = $p::restrict_core_user_search(
 			array(

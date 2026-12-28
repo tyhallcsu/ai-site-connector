@@ -522,7 +522,7 @@ class AI_Site_Connector_Block_Edit {
 		}
 		$route = self::rest_route_of( (string) $post->post_type );
 		if ( null === $route ) {
-			return self::error( 'asc_unsupported_post_type', sprintf( 'Post %1$d is a %2$s, which is not registered with show_in_rest.', (int) $post->ID, (string) $post->post_type ), 400 );
+			return self::error( 'asc_unsupported_post_type', sprintf( 'Post %1$d is a %2$s, which has no REST route of its own (not registered with show_in_rest, or nested under another object).', (int) $post->ID, (string) $post->post_type ), 400 );
 		}
 		$scope = AI_Site_Connector_Permissions::require_route_scope( $route . '/' . (int) $post->ID, 'GET' );
 		if ( is_wp_error( $scope ) ) {
@@ -536,19 +536,16 @@ class AI_Site_Connector_Block_Edit {
 
 	/**
 	 * Core REST collection route of a post type, or null when the type is
-	 * not registered with show_in_rest. Shared with wp_get_blocks.
+	 * not registered with show_in_rest or its rest_base is nested under
+	 * another object (wp_font_face, R54QA-01). Shared with wp_get_blocks and
+	 * wp_list_revisions; the rule is the MCP server's post_type_own_route(), so
+	 * every tool answers the same for the same post (R53QA-02).
 	 *
 	 * @param string $post_type Post type slug.
 	 * @return string|null Route such as /wp/v2/posts.
 	 */
 	public static function rest_route_of( $post_type ) {
-		$obj = get_post_type_object( (string) $post_type );
-		if ( ! $obj || empty( $obj->show_in_rest ) ) {
-			return null;
-		}
-		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
-		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
-		return '/' . trim( (string) $namespace, '/' ) . '/' . trim( (string) $base, '/' );
+		return AI_Site_Connector_MCP_Server::post_type_own_route( (string) $post_type );
 	}
 
 	private static function not_found( array $path, $count ) {

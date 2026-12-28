@@ -25,6 +25,7 @@ class UrlResolverReviewTest extends TestCase {
 		WP_Mock::setUp();
 		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-url-resolver.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
 
 		$draft              = new \WP_Post();
 		$draft->ID          = 50;

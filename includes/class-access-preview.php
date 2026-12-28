@@ -745,6 +745,9 @@ class AI_Site_Connector_Access_Preview {
 				continue;
 			}
 			$base = self::post_type_base( $type->name );
+			if ( '' === $base ) {
+				continue;
+			}
 			if ( $route === $base ) {
 				return array(
 					'type' => $type,
@@ -765,19 +768,16 @@ class AI_Site_Connector_Access_Preview {
 	}
 
 	/**
-	 * Core REST collection route of a post type, as the MCP server builds it.
+	 * Core REST collection route of a post type, as the MCP server builds it
+	 * (post_type_own_route()): '' when the type is not available over REST or
+	 * its rest_base is nested under another object, such as wp_font_face,
+	 * which the post tools refuse (R54QA-01).
 	 *
 	 * @param string $post_type Post type.
-	 * @return string Route, or '' when the type is not available over REST.
+	 * @return string Route, or '' when the type has no REST route of its own.
 	 */
 	private static function post_type_base( $post_type ) {
-		$obj = get_post_type_object( $post_type );
-		if ( ! $obj || empty( $obj->show_in_rest ) ) {
-			return '';
-		}
-		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
-		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
-		return '/' . trim( $namespace, '/' ) . '/' . trim( $base, '/' );
+		return (string) AI_Site_Connector_MCP_Server::post_type_own_route( (string) $post_type );
 	}
 
 	/**

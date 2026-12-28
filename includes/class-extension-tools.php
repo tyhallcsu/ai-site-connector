@@ -309,6 +309,10 @@ class AI_Site_Connector_Extension_Tools {
 		if ( 0 !== $offset % $limit ) {
 			return AI_Site_Connector_Params::invalid( 'offset', sprintf( 'offset must be a multiple of limit (%d) for this tool, which pages by page number.', $limit ) );
 		}
+		if ( intdiv( $offset, $limit ) >= AI_Site_Connector_Paging::max_page( $limit ) ) {
+			// R55API-01: the page this offset starts would overflow.
+			return AI_Site_Connector_Params::invalid( 'offset', sprintf( 'offset must be < %d at limit %d.', AI_Site_Connector_Paging::max_page( $limit ) * $limit, $limit ) );
+		}
 		$args['page'] = intdiv( $offset, $limit ) + 1;
 		return $args;
 	}
@@ -353,9 +357,11 @@ class AI_Site_Connector_Extension_Tools {
 				'maximum' => AI_Site_Connector_Integrations::PRODUCT_MAX_LIMIT,
 				'default' => AI_Site_Connector_Integrations::PRODUCT_DEFAULT_LIMIT,
 			),
+			// R55API-01: past this page, (page - 1) * limit overflows.
 			'page'                => array(
 				'type'    => 'integer',
 				'minimum' => 1,
+				'maximum' => AI_Site_Connector_Paging::max_page( AI_Site_Connector_Integrations::PRODUCT_MAX_LIMIT ),
 				'default' => 1,
 			),
 			// R5API-17: the shared paging vocabulary (per_page = limit;

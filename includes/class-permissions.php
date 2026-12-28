@@ -78,6 +78,16 @@ class AI_Site_Connector_Permissions {
 	 */
 	const AI_LIST_USERS_SEARCH_COLUMNS = array( 'ID', 'display_name' );
 
+	/**
+	 * WP_User_Query var (R56SEC-01) that has mask_login_name_query() match
+	 * and order an AI client's list_users query by the display name it may
+	 * see: empty where hides_user_name_from_ai() hides it (core's default,
+	 * the login name, of a user who is not a public author). Its value is
+	 * the search moved out of core's 'search' var (array with 'search' and
+	 * 'columns'), or an empty array for ordering only.
+	 */
+	const AI_MASKED_NAME_QUERY_VAR = 'ai_site_connector_mask_login_names';
+
 	const TOOL_READ_CONTENT          = 'read_content';
 	const TOOL_WRITE_CONTENT         = 'write_content';
 	const TOOL_UPLOAD_MEDIA          = 'upload_media';
@@ -127,6 +137,9 @@ class AI_Site_Connector_Permissions {
 		// for an AI client either (R31QA-01).
 		add_action( 'xmlrpc_call', array( __CLASS__, 'watch_xmlrpc_get_authors' ), PHP_INT_MAX, 1 );
 		add_action( 'pre_user_query', array( __CLASS__, 'hide_xmlrpc_author_logins' ), PHP_INT_MAX, 1 );
+		// A list_users search or display-name sort cannot confirm a login
+		// through a name the AI client sees blanked (R56SEC-01).
+		add_action( 'pre_user_query', array( __CLASS__, 'mask_login_name_query' ), PHP_INT_MAX, 1 );
 		// Core's wp.getPage / wp.getPages and metaWeblog.getPost /
 		// metaWeblog.getRecentPosts return the post author's display name
 		// (core's default is the login name): blank it for an AI client
@@ -2743,6 +2756,118 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * WP_User_Query arguments of an AI client with list_users (R56SEC-01),
+	 * for core's GET /wp/v2/users and wp_list_users: a display-name search
+	 * moves out of core's 'search' var into AI_MASKED_NAME_QUERY_VAR, so
+	 * mask_login_name_query() runs it on masked_display_name_sql() (and on
+	 * the ID, when searched) instead of the raw column, and any display-name
+	 * ordering uses that expression too. Without it a wildcard search (or
+	 * the row order) would match a hidden name, which is the login name,
+	 * and so rebuild the login of every user who kept core's default.
+	 * search_columns stays as given.
+	 *
+	 * @param array<string, mixed> $args WP_User_Query arguments.
+	 * @return array<string, mixed>
+	 */
+	public static function mask_login_name_query_args( array $args ) {
+		$mask    = array();
+		$columns = isset( $args['search_columns'] ) ? array_values( (array) $args['search_columns'] ) : array();
+		if ( isset( $args['search'] ) && is_scalar( $args['search'] ) && '' !== (string) $args['search'] && in_array( 'display_name', $columns, true ) ) {
+			$mask = array(
+				'search'  => (string) $args['search'],
+				'columns' => array_values( array_intersect( $columns, self::AI_LIST_USERS_SEARCH_COLUMNS ) ),
+			);
+			unset( $args['search'] );
+		}
+		$args[ self::AI_MASKED_NAME_QUERY_VAR ] = $mask;
+		return $args;
+	}
+
+	/**
+	 * SQL for the display name an AI client with list_users sees in a
+	 * WP_User_Query row (R56SEC-01), as hides_user_name_from_ai(): empty
+	 * where it is the login name (case-insensitive, trimmed, as
+	 * is_login_name()) of a user who is neither the caller nor a public
+	 * author (published posts of a REST-visible type, as
+	 * is_public_author()); the display_name column otherwise. Built from
+	 * table names, the caller's ID and core's posts-by-author SQL only.
+	 *
+	 * @return string
+	 */
+	public static function masked_display_name_sql() {
+		global $wpdb;
+		$users  = $wpdb->users;
+		$own    = (int) get_current_user_id();
+		$types  = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
+		$author = array() === $types ? '' : " AND NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} " . get_posts_by_author_sql( $types, true, null, true ) . " AND {$wpdb->posts}.post_author = {$users}.ID )";
+		return "( CASE WHEN {$users}.ID <> {$own} AND LOWER( TRIM( {$users}.display_name ) ) = LOWER( TRIM( {$users}.user_login ) ){$author} THEN '' ELSE {$users}.display_name END )";
+	}
+
+	/**
+	 * Replace every display_name column in an ORDER BY clause with
+	 * masked_display_name_sql() (R56SEC-01), keeping each direction.
+	 *
+	 * @param string $orderby ORDER BY clause.
+	 * @return string
+	 */
+	public static function mask_display_name_order( $orderby ) {
+		global $wpdb;
+		$orderby = (string) $orderby;
+		$column  = '/(?<![\\w.])(?:' . preg_quote( $wpdb->users, '/' ) . '\\.)?display_name(?!\\w)/i';
+		if ( ! preg_match( $column, $orderby ) ) {
+			return $orderby;
+		}
+		$name = self::masked_display_name_sql();
+		return (string) preg_replace_callback(
+			$column,
+			static function () use ( $name ) {
+				return $name;
+			},
+			$orderby
+		);
+	}
+
+	/**
+	 * pre_user_query action (R56SEC-01) for a query mask_login_name_query_args()
+	 * prepared: add its search, run on the ID and masked_display_name_sql()
+	 * with core's wildcard rules (a leading or trailing "*"; neither means
+	 * an exact match), and order by the masked name wherever the query
+	 * orders by display_name.
+	 *
+	 * @param mixed $query WP_User_Query (action input, so unchecked).
+	 * @return void
+	 */
+	public static function mask_login_name_query( $query ) {
+		if ( ! ( $query instanceof WP_User_Query ) || ! isset( $query->query_vars[ self::AI_MASKED_NAME_QUERY_VAR ] ) || ! is_array( $query->query_vars[ self::AI_MASKED_NAME_QUERY_VAR ] ) ) {
+			return;
+		}
+		global $wpdb;
+		$mask = $query->query_vars[ self::AI_MASKED_NAME_QUERY_VAR ];
+		if ( isset( $mask['search'] ) && is_scalar( $mask['search'] ) ) {
+			$search   = trim( (string) $mask['search'] );
+			$leading  = ltrim( $search, '*' ) !== $search;
+			$trailing = rtrim( $search, '*' ) !== $search;
+			if ( $leading || $trailing ) {
+				$search = trim( $search, '*' );
+			}
+			$like  = ( $leading ? '%' : '' ) . $wpdb->esc_like( $search ) . ( $trailing ? '%' : '' );
+			$parts = array();
+			foreach ( isset( $mask['columns'] ) ? (array) $mask['columns'] : array() as $column ) {
+				if ( 'ID' === $column ) {
+					$parts[] = "{$wpdb->users}.ID" . $wpdb->prepare( ' = %s', $search );
+				} elseif ( 'display_name' === $column ) {
+					$parts[] = self::masked_display_name_sql() . $wpdb->prepare( ' LIKE %s', $like );
+				}
+			}
+			// No column left: match nothing rather than everything.
+			$query->query_where = ( is_string( $query->query_where ) ? $query->query_where : '' ) . ( array() === $parts ? ' AND 1 = 0' : ' AND (' . implode( ' OR ', $parts ) . ')' );
+		}
+		if ( is_string( $query->query_orderby ) && '' !== $query->query_orderby ) {
+			$query->query_orderby = self::mask_display_name_order( $query->query_orderby );
+		}
+	}
+
+	/**
 	 * xmlrpc_prepare_user filter (R30SEC-01): the XML-RPC side of
 	 * strip_user_pii(). Core's wp.getUsers and wp.getUser (list_users /
 	 * edit_user) return each user's email and login name through
@@ -2870,6 +2995,12 @@ class AI_Site_Connector_Permissions {
 				$is_authors ? "{$users}.ID" : "{$users}.display_name",
 				$query->query_orderby
 			);
+			if ( ! $is_authors && current_user_can( 'list_users' ) ) {
+				// R56SEC-01: a display name wp.getUsers blanks (the login
+				// of a user who is not a public author) must not place the
+				// row either. Core refuses wp.getUsers without list_users.
+				$query->query_orderby = self::mask_display_name_order( $query->query_orderby );
+			}
 		}
 	}
 
@@ -3406,6 +3537,10 @@ class AI_Site_Connector_Permissions {
 	 * instead of by slug or name, as those of authors with no published
 	 * posts are hidden.
 	 *
+	 * R56SEC-01: with list_users the search and any display-name order run
+	 * on the masked name (mask_login_name_query_args()), so neither matches
+	 * nor places a hidden display name, which is the user's login name.
+	 *
 	 * @param mixed $args    WP_User_Query arguments (filter input, so unchecked).
 	 * @param mixed $request WP_REST_Request (unused).
 	 * @return mixed The arguments, restricted for an AI client.
@@ -3443,7 +3578,9 @@ class AI_Site_Connector_Permissions {
 		} elseif ( $orderby || ( $by_slug && $full ) ) {
 			$args['orderby'] = 'display_name';
 		}
-		return $args;
+		// R56SEC-01: with list_users the search and the display-name order
+		// reach users whose name is hidden (it is their login name).
+		return $full ? self::mask_login_name_query_args( $args ) : $args;
 	}
 
 	/**

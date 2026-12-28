@@ -151,11 +151,17 @@ class AI_Site_Connector_Taxonomies {
 		if ( '' !== $search ) {
 			$query['search'] = $search;
 		}
-		$slugs = AI_Site_Connector_Params::list_arg( $args['slug'], 'sanitize_title' );
+		$slugs = AI_Site_Connector_Params::slug_filter( 'slug', $args['slug'] );
+		if ( is_wp_error( $slugs ) ) {
+			return $slugs;
+		}
 		if ( $slugs ) {
 			$query['slug'] = $slugs;
 		}
-		$ids = array_values( array_filter( array_map( 'absint', AI_Site_Connector_Params::list_arg( $args['include'], 'trim' ) ) ) );
+		$ids = AI_Site_Connector_Params::id_filter( 'include', $args['include'] );
+		if ( is_wp_error( $ids ) ) {
+			return $ids;
+		}
 		if ( $ids ) {
 			$query['include'] = $ids;
 		}

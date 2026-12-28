@@ -212,6 +212,7 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			}
 		}
 		public static function hash_ip( $ip ) { return ''; }
+		public static function table_name() { return 'wp_ai_site_connector_log'; }
 		/** @var array Rows since() returns (digest tests). */
 		public static $since_rows = array();
 		public static function since( $cutoff, $limit = 1000 ) {

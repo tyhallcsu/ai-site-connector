@@ -46,6 +46,37 @@ asc_it(
 			delete_option( $key );
 			asc_it_mcp( 'initialize', array( 'protocolVersion' => '2024-11-05', 'capabilities' => new stdClass(), 'clientInfo' => array( 'name' => 'asc-it', 'version' => '1' ) ) );
 			asc_assert( '' !== $stamp(), 'successful MCP initialize was not stamped' );
+
+			// Batches (R57API-04): the reply is a list of JSON-RPC responses.
+			$batch = static function ( array $messages ) {
+				$req = new WP_REST_Request( 'POST', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/mcp' );
+				$req->set_header( 'content-type', 'application/json' );
+				$req->set_body( wp_json_encode( $messages ) );
+				return (array) asc_it_response( rest_do_request( $req ) )->get_data();
+			};
+			$bad_method = array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'no/such-method' );
+			$bad_tool   = array(
+				'jsonrpc' => '2.0',
+				'id'      => 2,
+				'method'  => 'tools/call',
+				'params'  => array(
+					'name'      => 'wp_update_content',
+					'arguments' => array( 'post_id' => 0, 'changes' => array( 'title' => 'x' ) ),
+				),
+			);
+			$ping       = array( 'jsonrpc' => '2.0', 'id' => 3, 'method' => 'ping' );
+
+			delete_option( $key );
+			$failed = $batch( array( $bad_method, $bad_tool ) );
+			asc_assert_same( 2, count( $failed ), 'failed batch reply count' );
+			asc_assert( isset( $failed[0]['error'] ), 'batched unknown method did not error' );
+			asc_assert( ! empty( $failed[1]['result']['isError'] ), 'batched invalid content update did not fail' );
+			asc_assert_same( '', $stamp(), 'MCP batch where every message failed stamped' );
+
+			$mixed = $batch( array( $bad_method, $bad_tool, $ping ) );
+			asc_assert_same( 3, count( $mixed ), 'mixed batch reply count' );
+			asc_assert( isset( $mixed[2]['result'] ), 'batched ping did not succeed' );
+			asc_assert( '' !== $stamp(), 'MCP batch with one success was not stamped' );
 		} finally {
 			unset( $GLOBALS['wp_rest_application_password_status'] );
 			asc_it_delete_user( $subscriber );

@@ -46,6 +46,20 @@ $asc_ms_copy = static function ( $src, $dest, $version ) {
 
 $asc_ms_check( is_plugin_active_for_network( AI_SITE_CONNECTOR_BASENAME ), 'network-activated at start' );
 
+// R57API-01: a network-activated plugin is active on every report surface.
+rest_get_server();
+$asc_ms_plugins = rest_do_request( new WP_REST_Request( 'GET', '/ai-site-connector/v1/plugins' ) )->get_data();
+$asc_ms_active  = array_column( (array) $asc_ms_plugins, 'active', 'file' );
+$asc_ms_check( ! empty( $asc_ms_active[ AI_SITE_CONNECTOR_BASENAME ] ), '/plugins reports the network-activated connector active' );
+$asc_ms_health = rest_do_request( new WP_REST_Request( 'GET', '/ai-site-connector/v1/health' ) )->get_data();
+$asc_ms_check( isset( $asc_ms_health['active_plugin_count'] ) && count( array_filter( $asc_ms_active ) ) === $asc_ms_health['active_plugin_count'], '/health counts network-activated plugins' );
+$asc_ms_network = get_site_option( 'active_sitewide_plugins' );
+update_site_option( 'active_sitewide_plugins', $asc_ms_network + array( 'wordpress-seo/wp-seo.php' => time() ) );
+$asc_ms_report = AI_Site_Connector_Diagnostics::generate();
+update_site_option( 'active_sitewide_plugins', $asc_ms_network );
+$asc_ms_check( in_array( AI_SITE_CONNECTOR_BASENAME, array_column( $asc_ms_report['active_plugins'], 'file' ), true ), 'site report lists the network-activated connector' );
+$asc_ms_check( true === $asc_ms_report['detected']['seo']['yoast'], 'site report detects a network-activated SEO plugin' );
+
 // 1. Updater path: the recorded scope is restored network-wide.
 $asc_ms_state = AI_Site_Connector_Plugin::activation_state();
 $asc_ms_check( $asc_ms_state['active'] && $asc_ms_state['network'], 'activation_state() reports a network activation' );

@@ -471,3 +471,107 @@ asc_it(
 		asc_assert( false === strpos( (string) $rows[0]->message, 'asc-r5ux24' ), 'audit row records a query value' );
 	}
 );
+
+asc_it(
+	'admin ux: blocked Application Passwords are not reported as missing (R57UX-04)',
+	function () {
+		$user = asc_it_user( AI_SITE_CONNECTOR_OPERATOR_ROLE );
+		try {
+			WP_Application_Passwords::create_new_application_password( $user, array( 'name' => 'asc-it-r57ux04' ) );
+			list( $creds, $steps ) = asc_it_with_filter(
+				'wp_is_application_passwords_available',
+				'__return_false',
+				static function () {
+					return array( asc_it_render_admin_tab( 'credentials' ), asc_it_render_admin_tab( 'onboarding' ) );
+				}
+			);
+			$after = asc_it_render_admin_tab( 'credentials' );
+		} finally {
+			asc_it_delete_user( $user );
+		}
+		$text = esc_html( AI_Site_Connector_Onboarding::app_passwords_blocked_text() );
+		asc_assert( false === strpos( $creds, 'No Application Passwords found' ), 'blocked passwords reported as missing' );
+		asc_assert( false !== strpos( $creds, '<p>' . $text . '</p>' ), 'Credentials does not say passwords are blocked' );
+		asc_assert( 1 === preg_match( '#4\. Generate a connection pack</strong>\s*<p class="description">' . preg_quote( $text, '#' ) . '</p>#', $steps ), 'step 4 does not say passwords are blocked' );
+		asc_assert( false !== strpos( $after, 'asc-it-r57ux04' ), 'stored password not listed once unblocked' );
+		asc_assert( false === strpos( $after, $text ), 'blocked text shown while available' );
+	}
+);
+
+/**
+ * Post the Generate form the way admin-post.php does and stop at the redirect.
+ *
+ * @param array<string, string> $fields Form fields.
+ */
+function asc_it_r57ux06_generate( array $fields ) {
+	// phpcs:ignore WordPress.Security.NonceVerification -- Test fixture; the handler verifies the supplied nonce.
+	$saved_post    = $_POST;
+	$saved_request = $_REQUEST; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Test fixture.
+	$redirect      = static function () {
+		throw new RuntimeException( 'asc_r57ux06_redirect' );
+	};
+	add_filter( 'ai_site_connector_skip_preflight', '__return_true' );
+	add_filter( 'wp_redirect', $redirect, PHP_INT_MIN );
+	try {
+		$_POST    = $fields + array( AI_Site_Connector_Admin_Page::NONCE_FIELD => wp_create_nonce( 'ai_site_connector_generate_password' ) );
+		$_REQUEST = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
+		AI_Site_Connector_Admin_App_Passwords::handle_generate_password();
+	} catch ( RuntimeException $e ) {
+		if ( 'asc_r57ux06_redirect' !== $e->getMessage() ) {
+			throw $e;
+		}
+	} finally {
+		remove_filter( 'ai_site_connector_skip_preflight', '__return_true' );
+		remove_filter( 'wp_redirect', $redirect, PHP_INT_MIN );
+		$_POST    = $saved_post;
+		$_REQUEST = $saved_request;
+	}
+}
+
+asc_it(
+	'admin ux: sending one Generate form twice creates one password and keeps its pack (R57UX-06)',
+	function () {
+		$user  = asc_it_user( 'editor' );
+		$flash = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+		$token = AI_Site_Connector_Admin_App_Passwords::FORM_TOKEN_FIELD;
+		try {
+			delete_transient( $flash );
+			$html = asc_it_render_admin_tab( 'credentials' );
+			asc_assert( 1 === preg_match( '#name="' . $token . '" value="([0-9a-f-]{36})"#', $html, $m ), 'form carries no one-time token' );
+			$post = array(
+				'ai_user_id'  => (string) $user,
+				'ai_app_name' => AI_Site_Connector_Application_Passwords::suggested_name(),
+				$token        => $m[1],
+			);
+
+			asc_it_r57ux06_generate( $post );
+			$first = get_transient( $flash );
+			asc_assert( is_array( $first ) && 'success' === $first['type'], 'first submission did not generate' );
+			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'first submission' );
+
+			// The second click: no new password, and the unread pack survives.
+			asc_it_r57ux06_generate( $post );
+			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'repeat submission minted again' );
+			$kept   = AI_Site_Connector_Admin_Page::consume_flash_public();
+			$stored = WP_Application_Passwords::get_user_application_passwords( $user );
+			asc_assert( is_array( $kept ) && 'success' === $kept['type'] && ! empty( $kept['extra']['connection_pack']['application_password'] ), 'repeat submission lost the connection pack' );
+			asc_assert( wp_check_password( str_replace( ' ', '', $kept['extra']['connection_pack']['application_password'] ), $stored[0]['password'] ) || ( function_exists( 'wp_verify_fast_hash' ) && wp_verify_fast_hash( str_replace( ' ', '', $kept['extra']['connection_pack']['application_password'] ), $stored[0]['password'] ) ), 'the kept pack is not the first password' );
+
+			// The pack was just read (as a page load does); resent with the
+			// Back button, the form is refused with a reason.
+			asc_it_r57ux06_generate( $post );
+			$late = get_transient( $flash );
+			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'late repeat minted again' );
+			asc_assert( is_array( $late ) && 'error' === $late['type'] && false !== strpos( $late['msg'], 'already submitted' ), 'late repeat not explained' );
+
+			// A freshly rendered form may create another one.
+			$post[ $token ] = wp_generate_uuid4();
+			asc_it_r57ux06_generate( $post );
+			asc_assert_same( 2, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'new form did not generate' );
+		} finally {
+			delete_transient( $flash );
+			AI_Site_Connector_Admin_Form_State::take( 'generate' );
+			asc_it_delete_user( $user );
+		}
+	}
+);

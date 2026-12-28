@@ -275,6 +275,54 @@
 	});
 
 	/*
+	 * Forms that must be sent once (R57UX-06): data-asc-submit-once holds
+	 * the translated progress text. aria-disabled keeps focus on the button;
+	 * the server refuses a repeat too, so without scripts nothing is lost.
+	 */
+	var SUBMIT_ONCE_RESET_MS = 60000;
+
+	function setSubmitting(form, running) {
+		var btn = form.querySelector('button[type="submit"]');
+		var status = form.querySelector('[role="status"]');
+		if (running) {
+			form.setAttribute('data-asc-submitting', '1');
+		} else {
+			form.removeAttribute('data-asc-submitting');
+		}
+		if (btn) {
+			btn.classList.toggle('disabled', running);
+			if (running) {
+				btn.setAttribute('aria-disabled', 'true');
+			} else {
+				btn.removeAttribute('aria-disabled');
+			}
+		}
+		if (status) status.textContent = running ? form.getAttribute('data-asc-submit-once') : '';
+	}
+
+	document.addEventListener('submit', function (e) {
+		var form = e.target;
+		if (!form || !form.getAttribute || !form.getAttribute('data-asc-submit-once') || e.defaultPrevented) return;
+		if (form.getAttribute('data-asc-submitting')) {
+			e.preventDefault();
+			return;
+		}
+		setSubmitting(form, true);
+		// The page is replaced on success; free the form if that never happens.
+		setTimeout(function () { setSubmitting(form, false); }, SUBMIT_ONCE_RESET_MS);
+	});
+
+	// Back button: a page restored from the back/forward cache is usable again.
+	if (window.addEventListener) {
+		window.addEventListener('pageshow', function (e) {
+			if (!e.persisted) return;
+			document.querySelectorAll('form[data-asc-submitting]').forEach(function (form) {
+				setSubmitting(form, false);
+			});
+		});
+	}
+
+	/*
 	 * API Explorer "Try it" (UX-04, UX-05). Endpoint, action and nonce come
 	 * from wp_localize_script (UX-24) rather than an inline script.
 	 */

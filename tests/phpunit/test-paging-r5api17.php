@@ -660,4 +660,51 @@ class PagingR5API17Test extends TestCase {
 		\AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $ok, array(), $request );
 		$this->assertSame( array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ), $stamped, 'an OAuth Bearer AI client request was not stamped' );
 	}
+
+	/**
+	 * R57API-04: a JSON-RPC batch reply is a list of responses. It stamps
+	 * the last request only when at least one of them succeeded.
+	 *
+	 * @dataProvider batch_replies_r57api04
+	 *
+	 * @param array $replies  Batch reply body.
+	 * @param bool  $expected Whether it is stamped.
+	 */
+	public function test_mcp_batch_stamps_only_with_a_success_r57api04( array $replies, bool $expected ): void {
+		$stamped = array();
+		WP_Mock::userFunction( 'is_user_logged_in', array( 'return' => true ) );
+		WP_Mock::userFunction( 'get_option', array( 'return' => '' ) );
+		WP_Mock::userFunction(
+			'update_option',
+			array(
+				'return' => static function ( $key ) use ( &$stamped ) {
+					$stamped[] = $key;
+					return true;
+				},
+			)
+		);
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'TEST_FAKE_UUID' ) );
+		$response = new \WP_REST_Response( $replies );
+		$out      = \AI_Site_Connector_REST_Controller::maybe_stamp_last_request( $response, array(), new Paging_Fake_Request( 'POST', '/ai-site-connector/v1/mcp' ) );
+		$this->assertSame( $response, $out, 'response is returned unchanged' );
+		$this->assertSame( $expected ? array( \AI_Site_Connector_REST_Controller::LAST_REQUEST_OPTION ) : array(), $stamped );
+	}
+
+	/**
+	 * @return array<string, array{0: array, 1: bool}>
+	 */
+	public static function batch_replies_r57api04(): array {
+		$error  = array( 'jsonrpc' => '2.0', 'id' => 1, 'error' => array( 'code' => -32601, 'message' => 'Method not found' ) );
+		$failed = array( 'jsonrpc' => '2.0', 'id' => 2, 'result' => array( 'content' => array(), 'isError' => true ) );
+		$tool   = array( 'jsonrpc' => '2.0', 'id' => 3, 'result' => array( 'content' => array(), 'isError' => false ) );
+		$ping   = array( 'jsonrpc' => '2.0', 'id' => 4, 'result' => new \stdClass() );
+		return array(
+			'one error'                 => array( array( $error ), false ),
+			'one failed tool'           => array( array( $failed ), false ),
+			'errors and failed tools'   => array( array( $error, $failed, $error ), false ),
+			'failures then a tool'      => array( array( $error, $failed, $tool ), true ),
+			'a ping then failures'      => array( array( $ping, $error, $failed ), true ),
+			'every message successful'  => array( array( $tool, $ping ), true ),
+		);
+	}
 }

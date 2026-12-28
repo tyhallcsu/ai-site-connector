@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 55 done (3 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-27 19:47 MST",
-  "state": "Round 55 done: audit of main cd6f9ad by 4 read-only lanes (asc55-audit-sec/api/ux/qa) found 3 findings (0 P1, 2 P2, 1 P3), all fixed. Merged, main CI green: #633 asc55-ux1 4dcdffa (R55UX-01); #632 asc55-qa1 37317e7 (R55QA-01, R55API-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 56 done (4 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-27 21:45 MST",
+  "state": "Round 56 done: audit of main 00e13b3 by 4 read-only lanes (asc56-audit-sec/api/ux/qa) found 4 findings (0 P1, 3 P2, 1 P3), all fixed. Merged, main CI green: #639 asc56-sec1 f60ef33 (R56SEC-01); #637 asc56-api1 1783f81 (R56API-01); #638 asc56-qa1 17b4c41 (R56QA-01); #636 asc56-ux1 1c650a8 (R56UX-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1913,6 +1913,34 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #632 merged (37317e7)"
+    },
+    {
+      "id": "asc56-sec1",
+      "what": "Round 56: R56SEC-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #639 merged (f60ef33)"
+    },
+    {
+      "id": "asc56-api1",
+      "what": "Round 56: R56API-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #637 merged (1783f81)"
+    },
+    {
+      "id": "asc56-qa1",
+      "what": "Round 56: R56QA-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #638 merged (17b4c41)"
+    },
+    {
+      "id": "asc56-ux1",
+      "what": "Round 56: R56UX-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #636 merged (1c650a8)"
     }
   ],
   "questions": [
@@ -10694,7 +10722,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 55,
+  "round": 56,
   "roadmap": [
     {
       "id": "A1",
@@ -16714,6 +16742,63 @@
       "star_round": 55,
       "pr": 633,
       "sha": "4dcdffa"
+    },
+    {
+      "id": "R56-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 00e13b3: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 56
+    },
+    {
+      "id": "R56API-01",
+      "area": "API / MCP",
+      "lane": "asc56-api1",
+      "title": "tools/call accepts a null argument as omitted, then forwards it to the catalog REST route (400)",
+      "status": "merged",
+      "star": true,
+      "round": 56,
+      "star_round": 56,
+      "pr": 637,
+      "sha": "1783f81"
+    },
+    {
+      "id": "R56QA-01",
+      "area": "QA",
+      "lane": "asc56-qa1",
+      "title": "Media manifest and media audit load each attachment's parent post one query at a time",
+      "status": "merged",
+      "star": true,
+      "round": 56,
+      "star_round": 56,
+      "pr": 638,
+      "sha": "17b4c41"
+    },
+    {
+      "id": "R56SEC-01",
+      "area": "Security",
+      "lane": "asc56-sec1",
+      "title": "R33SEC-02 incomplete: list_users search on display_name reveals hidden login names",
+      "status": "merged",
+      "star": true,
+      "round": 56,
+      "star_round": 56,
+      "pr": 639,
+      "sha": "f60ef33"
+    },
+    {
+      "id": "R56UX-01",
+      "area": "UX",
+      "lane": "asc56-ux1",
+      "title": "Digest email count line pluralises only the event count: '5 events in the last 1 days'",
+      "status": "merged",
+      "star": true,
+      "round": 56,
+      "star_round": 56,
+      "pr": 636,
+      "sha": "1c650a8"
     }
   ],
   "version": "0.37.0"

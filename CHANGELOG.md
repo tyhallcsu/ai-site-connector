@@ -6,6 +6,83 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-28
+
+Minor: the round 56 release after v0.68.0 (#636, #637, #638, #639). An
+AI credential with `list_users` could search or sort users on a display
+name that the responses blank because it is the user's login, and so
+rebuild hidden login names letter by letter; search and sort now run on
+the masked name. MCP catalog tools no longer fail with a 400 when an
+optional argument is sent as JSON null. The media manifest, media audit
+and duplicate scan load attachment parents in one query per page, and
+the audit digest email pluralises its day count. No routes, tools,
+commands, settings, filters or permissions are added or removed. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters, error codes or
+  permissions are added or removed.
+- For AI credentials with `list_users`, a display-name search on core
+  `GET /wp/v2/users` and MCP `wp_list_users` matches the masked name:
+  a user whose display name is their login and who has no published
+  posts of a REST-visible type is no longer found by a substring of
+  that name. Name sorts (including the login, email and slug sorts that
+  map to the display name, and XML-RPC `wp.getUsers`) order such users
+  as an empty name. These masked user queries bypass core's user-query
+  cache. Sign-ins without `list_users` are unchanged (#639).
+- MCP catalog tools drop a JSON `null` value of a declared argument
+  (also inside nested objects and list items) before the REST call, so
+  it counts as not provided instead of failing with 400
+  `rest_invalid_param`. Nulls inside free-form objects such as
+  `wp_update_content` `changes` are kept, so `changes.meta` `{key:
+  null}` still deletes a meta key (#637).
+- The audit digest email's summary line is now built from two plural
+  strings and a new `%1$s in the last %2$s.` template; translations
+  need the new strings (#636).
+
+### Security
+
+- R56SEC-01: new `AI_Site_Connector_Permissions::masked_display_name_sql()`
+  (a `CASE` that is empty exactly where `hides_user_name_from_ai()`
+  hides the name), `mask_login_name_query_args()` and a
+  `pre_user_query` action `mask_login_name_query()` move a
+  display-name search for `list_users` AI clients (core
+  `/wp/v2/users` and `wp_list_users`) onto the masked name and rewrite
+  every `display_name` ORDER BY to it. XML-RPC `wp.getUsers` also
+  orders by the masked name. The name/login comparison is
+  byte-wise after `LOWER()`, so accent-insensitive collations do not
+  mask a visible accented name. Completes R33SEC-02 (#639).
+
+### Fixed
+
+- R56API-01: `stringify_numbers()` in `AI_Site_Connector_MCP_Server`
+  removes null values of declared object properties, recursing into
+  nested objects and list items (such as `items[].expected_modified_gmt`
+  of `wp_batch_update_content`), so `dispatch_tool()` no longer
+  forwards a null that `object_errors()` already treated as absent
+  (#637).
+- R56QA-01: new `AI_Site_Connector_Export::prime_attachment_parents()`
+  loads the distinct parents of a page of attachments with one
+  `_prime_post_caches()` call. `media_manifest()`,
+  `Media_Audit::audit()` and the completing duplicate-scan call
+  `Media_Audit::scan_response()` call it before their permission
+  checks, instead of one query per parent (#638).
+- R56UX-01: the audit digest count line pluralises the event count and
+  the day count separately, so it reads "5 events in the last 1 day."
+  and "1 event in the last 7 days." (#636).
+
+### Internal
+
+- New tests `test-mcp-asc56.php` (#637),
+  `test-media-parent-prime-r56qa01.php` with its WP_Query double
+  (#638), and integration `test-security-r56sec.php` (#639); new cases
+  in `test-security-r33sec.php`, `test-review-491-r5.php` (#639) and
+  `test-audit-digest-compose.php` (#636). The large-library
+  integration fixture attaches media to posts and budgets
+  `/export/media-manifest` (#638). The POT gains the digest strings
+  (#636).
+
 ## [0.68.0] - 2026-12-27
 
 Minor: the round 55 release after v0.67.0 (#632, #633). 0.66.0 capped

@@ -203,10 +203,10 @@ asc_it(
 );
 
 asc_it(
-	'webhook: delivery failures are never forwarded, even with an empty event filter (PERF-05)',
+	'webhook: delivery failures are never forwarded, even when the filter names them (PERF-05)',
 	function () {
 		asc_it_with_webhook(
-			array( AI_Site_Connector_Audit_Webhook::FILTER_OPTION => array() ),
+			array( AI_Site_Connector_Audit_Webhook::FILTER_OPTION => array( 'webhook_delivery_failed' ) ),
 			function () {
 				asc_it_webhook_row( 'webhook_delivery_failed' );
 				asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), 'failure row queued' );
@@ -438,6 +438,64 @@ asc_it(
 				asc_assert( 1 === preg_match( '/<input type="password" id="webhook_secret" name="webhook_secret"[^>]* aria-describedby="webhook_secret_dropped webhook_secret_desc webhook_secret_rule" aria-invalid="true"/', $html ), 'refused secret input not tied to its notice' );
 				asc_assert( 1 === preg_match( '/id="webhook_secret_dropped"><p><strong class="asc-field-error">Webhook settings not saved: the secret must be at least/', $html ), 'no inline secret error' );
 				asc_assert( false === strpos( $html, 'aria-describedby="webhook_url_error"' ), 'URL marked invalid on a secret refusal' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: unticking every event forwards nothing and says so (R57UX-01)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				asc_assert( false === strpos( asc_it_render_admin_tab( 'audit' ), 'asc-webhook-no-events' ), 'warning shown although an event is selected' );
+				$flash = asc_it_webhook_admin_post(
+					array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' ),
+					array(
+						'webhook_url'    => 'https://webhook.example.org/hook',
+						'webhook_format' => 'generic',
+					)
+				);
+				asc_assert_same( 'success', $flash['type'], 'save flash' );
+				asc_assert( false !== strpos( $flash['msg'], 'No events are selected' ), 'flash does not say nothing is forwarded: ' . $flash['msg'] );
+				asc_assert_same( array(), get_option( AI_Site_Connector_Audit_Webhook::FILTER_OPTION ), 'stored filter' );
+
+				asc_it_webhook_row();
+				asc_it_webhook_row( 'update_failed' );
+				asc_it_webhook_row( 'content_published' );
+				asc_assert_same( array(), AI_Site_Connector_Audit_Webhook::get_queue(), 'an empty selection forwarded events' );
+				asc_assert( false !== strpos( asc_it_render_admin_tab( 'audit' ), 'asc-webhook-no-events' ), 'no warning on the card' );
+
+				$test = asc_it_webhook_row( 'webhook_test_event' );
+				asc_assert_same( array( $test ), array_column( AI_Site_Connector_Audit_Webhook::get_queue(), 'id' ), 'test event not queued' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'webhook: a mistyped URL scheme is refused and the stored URL kept (R57UX-02)',
+	function () {
+		asc_it_with_webhook(
+			array(),
+			function () {
+				$save = array( 'AI_Site_Connector_Audit_Webhook', 'handle_save' );
+				$form = array(
+					'webhook_format' => 'generic',
+					'webhook_events' => array( 'webhook_it_event' ),
+				);
+
+				$flash = asc_it_webhook_admin_post( $save, $form + array( 'webhook_url' => 'htps://webhook.example.org/new' ) );
+				asc_assert_same( 'error', $flash['type'], 'mistyped scheme reported as saved' );
+				asc_assert_same( 'https://webhook.example.org/hook', get_option( AI_Site_Connector_Audit_Webhook::URL_OPTION ), 'stored URL changed' );
+				$html = asc_it_render_admin_tab( 'audit' );
+				asc_assert( 1 === preg_match( '#<input type="url" id="webhook_url"[^>]* value="htps://webhook\.example\.org/new"[^>]* aria-invalid="true"#', $html ), 'typed URL not shown again as invalid' );
+
+				// A blank field still turns the webhook off.
+				$flash = asc_it_webhook_admin_post( $save, $form + array( 'webhook_url' => '  ' ) );
+				asc_assert_same( 'success', $flash['type'], 'blank URL refused' );
+				asc_assert_same( '', get_option( AI_Site_Connector_Audit_Webhook::URL_OPTION ), 'blank URL not saved' );
 			}
 		);
 	}

@@ -78,7 +78,12 @@ class AdminAuditR16UxTest extends TestCase {
 		WP_Mock::userFunction( 'current_user_can' )->with( 'manage_options' )->andReturn( true );
 		WP_Mock::userFunction( 'check_admin_referer' )->once()->with( 'ai_site_connector_save_webhook', \AI_Site_Connector_Admin_Page::NONCE_FIELD )->andReturn( 1 );
 		WP_Mock::userFunction( 'wp_unslash' )->andReturnArg( 0 );
-		WP_Mock::userFunction( 'esc_url_raw' )->andReturnArg( 0 );
+		// Like core: a scheme outside the allowed list gives ''.
+		WP_Mock::userFunction( 'esc_url_raw' )->andReturnUsing(
+			static function ( $url ) {
+				return preg_match( '#^(https?|ftp)://#i', $url ) ? $url : '';
+			}
+		);
 		WP_Mock::userFunction( 'wp_parse_url' )->andReturnUsing(
 			static function ( $url ) {
 				return parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Test double.
@@ -327,6 +332,36 @@ class AdminAuditR16UxTest extends TestCase {
 		$this->assertStringContainsString( 'asc-webhook-secret-dropped" id="webhook_secret_dropped"', $src );
 		$this->assertStringContainsString( "'webhook_secret_dropped webhook_secret_desc webhook_secret_rule'", $src, 'the secret input points at the dropped notice' );
 		$this->assertStringContainsString( "' aria-invalid=\"true\"' : ''; ?> placeholder=", $src );
+	}
+
+	// --- R57UX-02 ---------------------------------------------------------
+
+	public function test_mistyped_scheme_is_refused_not_saved_as_blank(): void {
+		$typed = 'htps://hooks.example.org/a%20b';
+		$this->save_webhook( $this->form( array( 'webhook_url' => ' ' . $typed . ' ' ) ) );
+
+		$this->assertSame( array(), $this->updated, 'the stored URL and its health must survive a typo' );
+		$this->assertStringEndsWith( '#asc-audit-webhook', $this->redirect );
+		$flash = $this->transients['ai_site_connector_flash_7'];
+		$this->assertSame( 'error', $flash['type'] );
+		$this->assertSame( 'Webhook settings not saved: the URL was rejected: URL scheme must be http or https.', $flash['msg'] );
+		$kept = \AI_Site_Connector_Audit_Webhook::take_form_input();
+		$this->assertSame( 'url', $kept['error_field'] );
+		$this->assertSame( $typed, $kept['url'], 'the typed URL is shown again for correction' );
+	}
+
+	public function test_secret_refusal_keeps_a_mistyped_url_instead_of_blanking_it(): void {
+		$this->save_webhook(
+			$this->form(
+				array(
+					'webhook_url'    => 'htps://hooks.example.org/new',
+					'webhook_secret' => 'TEST_FAKE_SHORT',
+				)
+			)
+		);
+		$kept = \AI_Site_Connector_Audit_Webhook::take_form_input();
+		$this->assertSame( 'secret', $kept['error_field'] );
+		$this->assertSame( 'htps://hooks.example.org/new', $kept['url'], 'a blank field would wipe the URL on the next save' );
 	}
 
 	// --- R16UX-06 ---------------------------------------------------------

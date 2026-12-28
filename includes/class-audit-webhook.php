@@ -283,6 +283,13 @@ class AI_Site_Connector_Audit_Webhook {
 		$stored = (string) get_option( self::SECRET_OPTION, '' );
 		return '' === $stored ? 'none' : 'option';
 	}
+	/**
+	 * Audit actions forwarded to the webhook. Never saved: the default
+	 * list. A saved empty list means "forward nothing" (R57UX-01), which is
+	 * what the Audit tab shows when every box is unticked.
+	 *
+	 * @return string[]
+	 */
 	public static function configured_filter() {
 		$raw = get_option( self::FILTER_OPTION, null );
 		if ( null === $raw ) {
@@ -422,15 +429,15 @@ class AI_Site_Connector_Audit_Webhook {
 		if ( $row_id <= 0 || '' === self::configured_url() ) {
 			return;
 		}
-		// Never forward our own delivery failures: with an empty filter
-		// ("all events") a dead receiver would feed itself forever.
+		// Never forward our own delivery failures, even when a saved filter
+		// names them: a dead receiver would feed itself forever.
 		if ( 'webhook_delivery_failed' === $action ) {
 			return;
 		}
 		// The admin's "Send test webhook" button must always deliver, or a
 		// filtered-out test reads as a broken (or working) receiver.
-		$filter = self::configured_filter();
-		if ( self::TEST_ACTION !== $action && ! empty( $filter ) && ! in_array( $action, $filter, true ) ) {
+		// An empty filter forwards nothing else (R57UX-01).
+		if ( self::TEST_ACTION !== $action && ! in_array( $action, self::configured_filter(), true ) ) {
 			return;
 		}
 		// Queue the row id and make sure exactly one drain event exists.
@@ -1306,7 +1313,7 @@ class AI_Site_Connector_Audit_Webhook {
 	 * the form (R16UX-01). The secret itself is never stored here: only a
 	 * flag that the admin typed one which was not saved.
 	 *
-	 * @param string   $url            Sanitized URL as submitted.
+	 * @param string   $url            URL as typed, without control characters.
 	 * @param string   $format         Sanitized format key.
 	 * @param string[] $events         Sanitized event keys.
 	 * @param bool     $v2only         Whether "V2 only" was ticked.
@@ -1378,7 +1385,12 @@ class AI_Site_Connector_Audit_Webhook {
 		}
 		check_admin_referer( 'ai_site_connector_save_webhook', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
-		$url    = isset( $_POST['webhook_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['webhook_url'] ) ) : '';
+		// Kept as typed so a refused save can show it again: esc_url_raw()
+		// returns '' for a scheme it does not allow (R57UX-02). Only the
+		// esc_url_raw() result is ever saved.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Control characters removed here; the saved value goes through esc_url_raw() below.
+		$typed_url = isset( $_POST['webhook_url'] ) ? trim( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', wp_unslash( (string) $_POST['webhook_url'] ) ) ) : '';
+		$url       = esc_url_raw( $typed_url );
 		// Not sanitize_text_field(): it strips %XX octets, <...> runs and
 		// inner whitespace, silently changing random secrets so receiver
 		// signatures never match. Only control characters are refused.
@@ -1393,7 +1405,7 @@ class AI_Site_Connector_Audit_Webhook {
 
 		if ( is_wp_error( $secret ) ) {
 			// R16UX-01: nothing is saved, so keep the rest of the form.
-			self::remember_refused_input( $url, $format, $events, $v2only, $clear, true, 'secret', $secret->get_error_message() );
+			self::remember_refused_input( $typed_url, $format, $events, $v2only, $clear, true, 'secret', $secret->get_error_message() );
 			AI_Site_Connector_Admin_Page::flash_public( $secret->get_error_message(), 'error' );
 			wp_safe_redirect( self::refused_save_url() );
 			exit;
@@ -1405,7 +1417,7 @@ class AI_Site_Connector_Audit_Webhook {
 		// Refuse instead, and re-show the form with Remove unticked.
 		if ( $clear && '' !== $secret && '' === self::constant_secret() ) {
 			$message = __( 'Webhook settings not saved: you entered a new secret and also ticked "Remove the stored secret". Enter the secret again to save it, or leave the field empty and tick Remove to delete the stored one.', 'ai-site-connector' );
-			self::remember_refused_input( $url, $format, $events, $v2only, false, true, 'secret', $message );
+			self::remember_refused_input( $typed_url, $format, $events, $v2only, false, true, 'secret', $message );
 			AI_Site_Connector_Admin_Page::flash_public( $message, 'error' );
 			wp_safe_redirect( self::refused_save_url() );
 			exit;
@@ -1413,9 +1425,13 @@ class AI_Site_Connector_Audit_Webhook {
 
 		// SSRF guard at save time gives operators a clear inline error instead
 		// of a silent delivery failure later. Empty URL is fine (disables the
-		// webhook) — only check when there's something to validate.
-		if ( '' !== $url ) {
-			$guard = AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_save' );
+		// webhook) — only check when there's something to validate. A typed URL
+		// that sanitizes to '' (such as htps://) is refused, not saved as
+		// blank, so a typo never wipes a working webhook (R57UX-02).
+		if ( '' !== $typed_url ) {
+			$guard = '' === $url
+				? new WP_Error( 'asc_url_bad_scheme', __( 'URL scheme must be http or https.', 'ai-site-connector' ) )
+				: AI_Site_Connector_Url_Guard::check_outbound_safe( $url, 'webhook_save' );
 			if ( is_wp_error( $guard ) ) {
 				$secret_dropped = '' !== $secret && ! $clear;
 				$message        = sprintf(
@@ -1423,7 +1439,7 @@ class AI_Site_Connector_Audit_Webhook {
 					__( 'Webhook settings not saved: the URL was rejected: %s', 'ai-site-connector' ),
 					$guard->get_error_message()
 				);
-				self::remember_refused_input( $url, $format, $events, $v2only, $clear, $secret_dropped, 'url', $message );
+				self::remember_refused_input( $typed_url, $format, $events, $v2only, $clear, $secret_dropped, 'url', $message );
 				if ( $secret_dropped ) {
 					$message .= ' ' . __( 'The secret you entered was not saved either; enter it again.', 'ai-site-connector' );
 				}
@@ -1454,7 +1470,11 @@ class AI_Site_Connector_Audit_Webhook {
 			)
 		);
 
-		AI_Site_Connector_Admin_Page::flash_public( __( 'Webhook settings saved.', 'ai-site-connector' ), 'success' );
+		$message = __( 'Webhook settings saved.', 'ai-site-connector' );
+		if ( '' !== $url && empty( $events ) ) {
+			$message .= ' ' . __( 'No events are selected, so only test events are forwarded.', 'ai-site-connector' );
+		}
+		AI_Site_Connector_Admin_Page::flash_public( $message, 'success' );
 		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}

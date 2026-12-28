@@ -154,7 +154,9 @@ class AI_Site_Connector_SEO {
 	 * Read SEO metadata for a post in plugin-neutral form. Callers are
 	 * responsible for authorising access to the post.
 	 *
-	 * @param int $post_id Post / page / CPT ID.
+	 * @param int        $post_id     Post / page / CPT ID.
+	 * @param array|null $aioseo_rows Rows from aioseo_rows() when reading a page of
+	 *                                posts that includes $post_id; null reads the row now.
 	 * @return array {
 	 *   @type string $plugin           Detected plugin name (see detect_seo_plugin()).
 	 *   @type int    $post_id          Echoed back.
@@ -163,7 +165,7 @@ class AI_Site_Connector_SEO {
 	 *   @type array  $source_meta_keys Canonical field => where the value came from.
 	 * }
 	 */
-	public static function get_seo_meta( $post_id ) {
+	public static function get_seo_meta( $post_id, $aioseo_rows = null ) {
 		$post_id = (int) $post_id;
 		$post    = get_post( $post_id );
 
@@ -182,7 +184,11 @@ class AI_Site_Connector_SEO {
 		}
 
 		if ( 'aioseo' === $plugin ) {
-			$row = self::aioseo_row( $post_id );
+			if ( is_array( $aioseo_rows ) ) {
+				$row = isset( $aioseo_rows[ $post_id ] ) ? $aioseo_rows[ $post_id ] : null;
+			} else {
+				$row = self::aioseo_row( $post_id );
+			}
 			if ( null !== $row ) {
 				$columns = array(
 					'title'          => 'title',
@@ -856,6 +862,35 @@ class AI_Site_Connector_SEO {
 		$value = wp_check_invalid_utf8( $value );
 		$value = wp_strip_all_tags( $value, true );
 		return trim( preg_replace( '/\s+/u', ' ', $value ) );
+	}
+
+	/**
+	 * Fetch the AIOSEO 4 rows of several posts with one table check and one
+	 * query, for get_seo_meta() (R57QA-01). The caller holds the rows, so
+	 * nothing is cached here and read_value() always reads the table.
+	 *
+	 * @param int[] $post_ids Post IDs.
+	 * @return array<int,array> Post ID => row. Posts without a row are absent.
+	 */
+	public static function aioseo_rows( array $post_ids ) {
+		global $wpdb;
+		$post_ids = array_values( array_unique( array_filter( array_map( 'intval', $post_ids ) ) ) );
+		if ( empty( $post_ids ) || ! self::aioseo_table_exists() ) {
+			return array();
+		}
+		$table = esc_sql( $wpdb->prefix . 'aioseo_posts' );
+		$in    = implode( ',', array_fill( 0, count( $post_ids ), '%d' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$found = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE post_id IN ({$in})", $post_ids ), ARRAY_A );
+		$rows  = array();
+		foreach ( (array) $found as $row ) {
+			$id = (int) $row['post_id'];
+			// Like aioseo_row(), the first row wins if a post has several.
+			if ( ! isset( $rows[ $id ] ) ) {
+				$rows[ $id ] = $row;
+			}
+		}
+		return $rows;
 	}
 
 	/**

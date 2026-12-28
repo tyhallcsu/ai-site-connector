@@ -100,6 +100,50 @@ class IntegrationsProductScopeTest extends TestCase {
 		$this->assertSame( 1, $calls );
 	}
 
+	/**
+	 * R57API-02: an invalid include or category is refused before querying;
+	 * an emptied list would reach wc_get_products() as "no filter".
+	 */
+	public function test_products_refuse_invalid_include_and_category_r57api02(): void {
+		WP_Mock::userFunction( 'sanitize_title' )->andReturnUsing(
+			static function ( $slug ) {
+				return trim( $slug, '!' );
+			}
+		);
+		WP_Mock::userFunction( 'absint' )->andReturnUsing(
+			static function ( $n ) {
+				return abs( (int) $n );
+			}
+		);
+		WP_Mock::userFunction( 'wc_get_products', array( 'return' => array() ) );
+		$cases = array(
+			array( 'include', 'abc' ),
+			array( 'include', '0' ),
+			array( 'include', '-5' ),
+			array( 'include', '5,abc' ),
+			array( 'category', '!!!' ),
+			array( 'category', 'shirts,!!!' ),
+		);
+		foreach ( $cases as list( $param, $value ) ) {
+			$res = \AI_Site_Connector_Integrations::products( array( $param => $value ) );
+			$this->assertInstanceOf( \WP_Error::class, $res, "$param=$value" );
+			$this->assertSame( array( 'status' => 400, 'param' => $param ), $res->get_error_data(), "$param=$value" );
+		}
+	}
+
+	public function test_products_pass_valid_include_and_category_r57api02(): void {
+		WP_Mock::userFunction( 'sanitize_title', array( 'return_arg' => 0 ) );
+		$query = self::product_query_for( array(), array( 'include' => '5, 7', 'category' => 'shirts,0' ) );
+		$this->assertSame( array( 5, 7 ), $query['include'] );
+		$this->assertSame( array( 'shirts', '0' ), $query['category'] );
+	}
+
+	public function test_products_without_include_or_category_stay_unfiltered_r57api02(): void {
+		$query = self::product_query_for( array(), array( 'include' => null, 'category' => '' ) );
+		$this->assertArrayNotHasKey( 'include', $query );
+		$this->assertArrayNotHasKey( 'category', $query );
+	}
+
 	public function test_products_scope_unreadable_rows_in_the_query_so_totals_match(): void {
 		WP_Mock::expectFilterAdded( 'posts_where', array( \AI_Site_Connector_Integrations::class, 'scope_product_where' ), 10, 2 );
 		$query = self::product_query_for( array( 'edit_products' ), array( 'status' => 'any' ) );

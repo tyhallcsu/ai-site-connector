@@ -43,6 +43,14 @@ For site owners, agencies and developers: inspect a site, prepare content change
 | Disconnect or recover | [Revoke access](#how-to-revoke-access) · [Recovery](docs/RECOVERY.md) |
 | Explore advanced configuration | [Operator and API reference](docs/OPERATOR_REFERENCE.md) |
 
+## Test a connection on staging
+
+1. Start with a staging site and read-only access. Use [discovery](docs/DISCOVERY.md) to check which tools the site actually exposes.
+2. Ask the client to read one known public page. Compare the returned title and URL with WordPress. If it fails, use the [error catalogue](docs/ERROR_CODES.md) before expanding access.
+3. [Revoke the test connection](#how-to-revoke-access) and repeat the same authenticated request. Confirm the old credentials no longer work. A public URL may still load normally.
+
+For a support report, include the plugin version, client and error code. Keep connection packs, authorization headers and private content out of the report.
+
 ## What this plugin does
 
 WordPress already provides a REST API and Application Password authentication. This plugin adds onboarding, credential restrictions, a permission-aware MCP surface and maintenance services around those foundations. Application Passwords authenticate as a WordPress user; the user's capabilities still matter.

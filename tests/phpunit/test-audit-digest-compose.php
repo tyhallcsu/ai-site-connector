@@ -65,12 +65,12 @@ class AuditDigestComposeTest extends TestCase {
 		WP_Mock::tearDown();
 	}
 
-	private function compose( array $events, $is_test = false, $total = null ) {
+	private function compose( array $events, $is_test = false, $total = null, $window = null ) {
 		$m = new \ReflectionMethod( \AI_Site_Connector_Audit_Digest::class, 'compose_email' );
 		if ( PHP_VERSION_ID < 80100 ) {
 			$m->setAccessible( true );
 		}
-		return $m->invoke( null, $events, 7 * DAY_IN_SECONDS, $is_test, null === $total ? count( $events ) : $total );
+		return $m->invoke( null, $events, null === $window ? 7 * DAY_IN_SECONDS : $window, $is_test, null === $total ? count( $events ) : $total );
 	}
 
 	private function row( array $fields ) {
@@ -175,5 +175,27 @@ class AuditDigestComposeTest extends TestCase {
 		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-audit-digest.php' );
 		$this->assertStringContainsString( 'number_format_i18n( $omitted )', $src, 'counts must be localised' );
 		$this->assertStringContainsString( '$omitted,' . "\n\t\t\t\t\t'ai-site-connector'", $src, '_n() must be keyed on the omitted count' );
+	}
+
+	public function test_count_line_pluralises_events_and_days_separately(): void {
+		$rows = array();
+		for ( $i = 0; $i < 5; $i++ ) {
+			$rows[] = $this->row( array( 'summary' => 's' . $i ) );
+		}
+
+		// Daily digest, several events (R56UX-01).
+		list( $html, $plain ) = $this->compose( $rows, false, null, DAY_IN_SECONDS );
+		$this->assertStringContainsString( 'T:5 events in the last 1 day.', $html );
+		$this->assertStringContainsString( 'T:5 events in the last 1 day.', $plain );
+		$this->assertStringNotContainsString( '1 days', $html );
+
+		// Weekly or test digest, one event.
+		list( $html ) = $this->compose( array( $rows[0] ), true, null, 7 * DAY_IN_SECONDS );
+		$this->assertStringContainsString( 'T:1 event in the last 7 days.', $html );
+		$this->assertStringNotContainsString( '7 day.', $html );
+
+		// Both plural.
+		list( $html ) = $this->compose( $rows, false, null, 7 * DAY_IN_SECONDS );
+		$this->assertStringContainsString( 'T:5 events in the last 7 days.', $html );
 	}
 }

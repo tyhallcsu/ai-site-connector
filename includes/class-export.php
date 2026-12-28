@@ -77,6 +77,7 @@ class AI_Site_Connector_Export {
 		$omitted = 0;
 		$scanned = 0;
 		$time_exhausted = false;
+		self::prime_attachment_parents( $query->posts );
 		foreach ( $query->posts as $att ) {
 			if ( $args['include_sha256'] && microtime( true ) >= $deadline ) {
 				$time_exhausted = true;
@@ -245,6 +246,26 @@ class AI_Site_Connector_Export {
 			'sha256'        => $sha256,
 			'modified_gmt'  => self::gmt_date( $att->post_modified_gmt, $att->post_modified ),
 		);
+	}
+
+	/**
+	 * Load every distinct parent post of a page of attachments in one query,
+	 * so can_read_attachment() does not run one SELECT per parent (R56QA-01).
+	 * WP_Query caches only the attachment rows themselves.
+	 *
+	 * @param array $attachments Attachment posts.
+	 */
+	public static function prime_attachment_parents( $attachments ) {
+		$parents = array();
+		foreach ( (array) $attachments as $att ) {
+			$parent = is_object( $att ) ? (int) $att->post_parent : 0;
+			if ( $parent > 0 ) {
+				$parents[ $parent ] = $parent;
+			}
+		}
+		if ( $parents ) {
+			_prime_post_caches( array_values( $parents ), false, false );
+		}
 	}
 
 	/**

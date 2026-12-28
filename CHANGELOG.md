@@ -6,6 +6,58 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-27
+
+Minor: the round 54 release after v0.66.0 (#629). 0.66.0 made the post
+proxies refuse a post type whose REST route is nested under another
+object (such as `wp_font_face`), but three other route builders still
+returned its raw regex path. `wp_get_blocks`, `wp_list_revisions` and
+the block outline now refuse such a post the same way `wp_get_post`
+does, `wp_resolve_url` no longer returns a `rest_route` that 404s, and
+the access preview leaves the route unresolved. Every route builder now
+shares one rule. No routes, tools, commands, settings, filters or
+permissions are added or removed. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed. No new error codes: the refusals below reuse
+  `asc_unsupported_post_type`.
+- `wp_get_blocks`, `wp_list_revisions` and the block outline with a
+  post whose type has a nested REST route (such as `wp_font_face`) now
+  return a 400 `asc_unsupported_post_type` before any scope check,
+  like `wp_get_post`. Before, they checked scopes against a regex path
+  no real scope matches, so a broad `font-families/*` scope got in. The
+  message now reads "has no REST route of its own (not registered with
+  show_in_rest, or nested under another object)" (#629).
+- `wp_resolve_url` returns an empty `rest_route` for such a post
+  instead of a regex path that 404s (#629).
+
+### Fixed
+
+- R54QA-01: `AI_Site_Connector_Block_Edit::rest_route_of()`,
+  `URL_Resolver::rest_route_for()` and `Access_Preview::post_type_base()`
+  call the new `AI_Site_Connector_MCP_Server::post_type_own_route()`,
+  which applies the `post_type_route()` rule (not REST-enabled or a
+  nested rest_base gives no route) to the literal slug, so a custom
+  post type registered as `media` is not aliased to `attachment`. It
+  shares `registered_rest_path()` and `is_nested_route()` with
+  `post_type_route()`. The access preview leaves `{base}` unresolved
+  for such a type (reported as `asc_unsupported_post_type`), and
+  `core_post_route()` skips an empty base instead of matching every
+  route (#629).
+
+### Internal
+
+- New test `tests/phpunit/test-nested-rest-base-in-process-r54qa01.php`
+  (`NestedRestBaseInProcessR54QA01Test`), including a CPT named
+  `media`. `test-block-outline-r5sec08.php`,
+  `test-class-url-resolver-review.php`,
+  `test-review-resolver-archive-url.php` and
+  `test-review-resolver-front-page.php` now also load
+  `class-mcp-server.php`, which the route builders depend on (#629).
+
 ## [0.66.0] - 2026-12-27
 
 Minor: the round 53 release after v0.65.0 (#626). Passwords saved with

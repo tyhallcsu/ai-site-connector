@@ -1194,7 +1194,7 @@ class AI_Site_Connector_Admin_Audit {
 				<input type="hidden" name="action" value="ai_site_connector_save_retention" />
 				<label>
 					<?php esc_html_e( 'Retention window (days):', 'ai-site-connector' ); ?>
-					<input type="number" id="retention_days" name="retention_days" min="1" max="3650" step="1" value="<?php echo esc_attr( (string) $retention_form['value'] ); ?>" <?php disabled( $retention_form['locked'] ); ?><?php echo $retention_form['locked'] ? ' aria-describedby="retention_days_locked"' : ''; ?> />
+					<input type="number" id="retention_days" name="retention_days" min="1" max="3650" step="1" required value="<?php echo esc_attr( (string) $retention_form['value'] ); ?>" <?php disabled( $retention_form['locked'] ); ?><?php echo $retention_form['locked'] ? ' aria-describedby="retention_days_locked"' : ''; ?> />
 				</label>
 				<button type="submit" class="button button-secondary" <?php disabled( $retention_form['locked'] ); ?><?php echo $retention_form['locked'] ? ' aria-describedby="retention_days_locked"' : ''; ?>>
 					<?php esc_html_e( 'Save retention', 'ai-site-connector' ); ?>
@@ -1266,8 +1266,24 @@ class AI_Site_Connector_Admin_Audit {
 		check_admin_referer( 'ai_site_connector_save_retention', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$old_days = (int) get_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, AI_Site_Connector_Audit_Log::DEFAULT_RETENTION );
-		$new_days = isset( $_POST['retention_days'] ) ? (int) $_POST['retention_days'] : $old_days;
-		$new_days = max( 1, min( 3650, $new_days ) );
+		// R55UX-01: an empty, non-numeric or sub-1 value is refused, not
+		// clamped to a 1-day window that would let the daily prune drop the
+		// audit trail. The stored window stays unchanged.
+		$raw_days = isset( $_POST['retention_days'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['retention_days'] ) ) ) : '';
+		if ( ! preg_match( '/^[0-9]+$/', $raw_days ) || (int) $raw_days < 1 ) {
+			$kept_days = AI_Site_Connector_Audit_Log::retention_days();
+			AI_Site_Connector_Admin_Page::flash_public(
+				sprintf(
+					/* translators: %d: retention window still in force, in days. */
+					_n( 'Audit retention not saved: enter a whole number of days from 1 to 3650. The window stays at %d day.', 'Audit retention not saved: enter a whole number of days from 1 to 3650. The window stays at %d days.', $kept_days, 'ai-site-connector' ),
+					$kept_days
+				),
+				'error'
+			);
+			AI_Site_Connector_Admin_Page::redirect_back_public( 'audit' );
+			return;
+		}
+		$new_days = max( 1, min( 3650, (int) $raw_days ) );
 		update_option( AI_Site_Connector_Audit_Log::RETENTION_OPTION, $new_days );
 		// R49UX-02: a retention filter can keep a different window in force.
 		$effective_days = AI_Site_Connector_Audit_Log::retention_days();

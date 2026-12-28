@@ -2780,6 +2780,9 @@ class AI_Site_Connector_Permissions {
 			unset( $args['search'] );
 		}
 		$args[ self::AI_MASKED_NAME_QUERY_VAR ] = $mask;
+		// The masked SQL reads posts, which core's user-query cache does
+		// not watch for such a query: never serve it from that cache.
+		$args['cache_results'] = false;
 		return $args;
 	}
 
@@ -2800,7 +2803,10 @@ class AI_Site_Connector_Permissions {
 		$own    = (int) get_current_user_id();
 		$types  = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );
 		$author = array() === $types ? '' : " AND NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} " . get_posts_by_author_sql( $types, true, null, true ) . " AND {$wpdb->posts}.post_author = {$users}.ID )";
-		return "( CASE WHEN {$users}.ID <> {$own} AND LOWER( TRIM( {$users}.display_name ) ) = LOWER( TRIM( {$users}.user_login ) ){$author} THEN '' ELSE {$users}.display_name END )";
+		// Compared as bytes (after LOWER), as strcasecmp() does: an
+		// accent-insensitive collation would call "José" the login "jose"
+		// and mask a name the response shows.
+		return "( CASE WHEN {$users}.ID <> {$own} AND CAST( LOWER( TRIM( {$users}.display_name ) ) AS BINARY ) = CAST( LOWER( TRIM( {$users}.user_login ) ) AS BINARY ){$author} THEN '' ELSE {$users}.display_name END )";
 	}
 
 	/**
@@ -2842,7 +2848,8 @@ class AI_Site_Connector_Permissions {
 			return;
 		}
 		global $wpdb;
-		$mask = $query->query_vars[ self::AI_MASKED_NAME_QUERY_VAR ];
+		$mask                               = $query->query_vars[ self::AI_MASKED_NAME_QUERY_VAR ];
+		$query->query_vars['cache_results'] = false;
 		if ( isset( $mask['search'] ) && is_scalar( $mask['search'] ) ) {
 			$search   = trim( (string) $mask['search'] );
 			$leading  = ltrim( $search, '*' ) !== $search;
@@ -2999,7 +3006,12 @@ class AI_Site_Connector_Permissions {
 				// R56SEC-01: a display name wp.getUsers blanks (the login
 				// of a user who is not a public author) must not place the
 				// row either. Core refuses wp.getUsers without list_users.
-				$query->query_orderby = self::mask_display_name_order( $query->query_orderby );
+				$masked = self::mask_display_name_order( $query->query_orderby );
+				if ( $masked !== $query->query_orderby ) {
+					// The masked order reads posts: no user-query cache.
+					$query->query_vars['cache_results'] = false;
+					$query->query_orderby               = $masked;
+				}
 			}
 		}
 	}

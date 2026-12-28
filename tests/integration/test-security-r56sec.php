@@ -46,6 +46,9 @@ asc_it(
 		$public = $make( 'ascitr56pub' . $suffix );
 		// A display name of its own, no posts: shown with list_users.
 		$named = $make( 'ascitr56nam' . $suffix, 'ASC IT R56 Named ' . $suffix );
+		// The login with an accent: a name of its own, though an
+		// accent-insensitive collation calls it equal to the login.
+		$accent = $make( 'ascitr56jose' . $suffix, "ascitr56jos\u{e9}" . $suffix );
 		$post  = asc_it_post(
 			array(
 				'post_title'  => 'ASC IT R56SEC author',
@@ -102,7 +105,7 @@ asc_it(
 			asc_assert_same( 200, $res->get_status(), 'AI suffix search: ' . wp_json_encode( $res->get_data() ) );
 			$found = $ids( $res );
 			sort( $found );
-			$want = array( $public, $named );
+			$want = array( $public, $named, $accent );
 			sort( $want );
 			asc_assert_same( $want, $found, 'AI search matches public authors and visible names only' );
 
@@ -185,12 +188,28 @@ asc_it(
 			asc_assert( is_array( $rows ), 'wp.getUsers failed: ' . wp_json_encode( $rows ) );
 			$order = array_values( array_intersect( array_map( 'intval', wp_list_pluck( $rows, 'user_id' ) ), array( $hidden, $named, $public ) ) );
 			asc_assert_same( array( $hidden, $named, $public ), $order, 'wp.getUsers placed a hidden name by its login' );
+
+			// 6. A visible accented name stays searchable (Codex review).
+			$res = asc_it_users_get( $admin, $uuid, '/wp/v2/users', array( 'search' => "jos\u{e9}" . $suffix ) );
+			asc_assert_same( array( $accent ), $ids( $res ), 'AI search missed a visible accented name' );
+
+			// 7. Once the hidden user publishes, its name is public: the
+			// same search must not come from a stale user-query cache.
+			$late  = asc_it_post(
+				array(
+					'post_title'  => 'ASC IT R56SEC late author',
+					'post_author' => $hidden,
+				)
+			);
+			$again = asc_it_users_get( $admin, $uuid, '/wp/v2/users', array( 'search' => $needle ) );
+			wp_delete_post( $late, true );
+			asc_assert_same( array( $hidden ), $ids( $again ), 'AI search kept a stale result after the user published' );
 		} finally {
 			if ( isset( $uuid ) ) {
 				WP_Application_Passwords::delete_application_password( $admin, $uuid );
 			}
 			wp_delete_post( $post, true );
-			foreach ( array( $hidden, $public, $named, $admin ) as $id ) {
+			foreach ( array( $hidden, $public, $named, $accent, $admin ) as $id ) {
 				asc_it_delete_user( $id );
 			}
 		}

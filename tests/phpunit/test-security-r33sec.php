@@ -365,7 +365,7 @@ class SecurityR33SecTest extends TestCase {
 	}
 
 	/** The masked display name the R56SEC-01 queries match and sort on. */
-	const MASKED = "( CASE WHEN wp_users.ID <> 7 AND LOWER( TRIM( wp_users.display_name ) ) = LOWER( TRIM( wp_users.user_login ) ) AND NOT EXISTS ( SELECT 1 FROM wp_posts WHERE ( ( post_type = 'post' AND ( post_status = 'publish' ) ) ) AND wp_posts.post_author = wp_users.ID ) THEN '' ELSE wp_users.display_name END )";
+	const MASKED = "( CASE WHEN wp_users.ID <> 7 AND CAST( LOWER( TRIM( wp_users.display_name ) ) AS BINARY ) = CAST( LOWER( TRIM( wp_users.user_login ) ) AS BINARY ) AND NOT EXISTS ( SELECT 1 FROM wp_posts WHERE ( ( post_type = 'post' AND ( post_status = 'publish' ) ) ) AND wp_posts.post_author = wp_users.ID ) THEN '' ELSE wp_users.display_name END )";
 
 	public function test_core_list_users_search_and_order_run_on_the_masked_name(): void {
 		$this->ai_client();
@@ -388,6 +388,7 @@ class SecurityR33SecTest extends TestCase {
 			),
 			$args[ $p::AI_MASKED_NAME_QUERY_VAR ]
 		);
+		$this->assertFalse( $args['cache_results'], 'the masked SQL reads posts: no user-query cache' );
 		$query = new \WP_User_Query( $args, 'wp_users.*', 'ORDER BY display_name ASC' );
 		$p::mask_login_name_query( $query );
 		$this->assertSame( "WHERE 1=1 AND (wp_users.ID = 'ad_' OR " . self::MASKED . " LIKE '%ad\\\\_%')", $query->query_where, 'esc_like()d, then quoted' );
@@ -458,5 +459,6 @@ class SecurityR33SecTest extends TestCase {
 		$query = new \WP_User_Query( array( 'fields' => 'all_with_meta' ), 'wp_users.*', 'ORDER BY user_login ASC' );
 		$p::hide_xmlrpc_author_logins( $query );
 		$this->assertSame( 'ORDER BY ' . self::MASKED . ' ASC', $query->query_orderby );
+		$this->assertFalse( $query->query_vars['cache_results'] );
 	}
 }

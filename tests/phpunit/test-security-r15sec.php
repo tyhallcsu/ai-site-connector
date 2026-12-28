@@ -239,8 +239,20 @@ class SecurityR15SecTest extends TestCase {
 		$this->assertTrue( $p::is_foreign_user_delete_request( $batch, 'POST', self::USER, array( 'delete' => array( 7, 1 ) ) ) );
 		$this->assertTrue( $p::is_foreign_user_delete_request( $batch, 'PATCH', self::USER, array( 'delete' => array( array( 'id' => '1', 'reassign' => 7 ) ) ) ) );
 		$this->assertTrue( $p::is_foreign_user_delete_request( $batch, 'POST', self::USER, array( 'delete' => array( array( 'reassign' => 7 ) ) ) ) );
-		$this->assertFalse( $p::is_foreign_user_delete_request( $batch, 'POST', self::USER, array( 'delete' => array( 7, array( 'id' => '7' ) ) ) ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( $batch, 'POST', self::USER, array( 'delete' => array( 7, '7' ) ) ) );
 		$this->assertFalse( $p::is_foreign_user_delete_request( '/wc/v3/products/batch', 'POST', self::USER, array( 'delete' => array( 1 ) ) ) );
+	}
+
+	/**
+	 * WooCommerce before 10.x casts each batch delete item with (int), and
+	 * (int) of a non-empty array is 1: {"delete":[{"id":7}]} sent by user 7
+	 * deletes user 1, not user 7.
+	 */
+	public function test_wc_batch_delete_object_with_own_id_is_a_foreign_delete(): void {
+		$params = array( 'delete' => array( array( 'id' => self::USER ) ) );
+		$this->extras( array() );
+		$res = $this->check( \AI_Site_Connector_Permissions::PLUGIN_APP_ID, '/wc/v3/customers/batch', 'POST', $params );
+		$this->assertInstanceOf( \WP_Error::class, $res, 'WooCommerce 8.0 and 9.4 delete user 1 for this request' );
 	}
 
 	public function test_ai_or_restricted_credential_is_refused_on_wc_customers(): void {

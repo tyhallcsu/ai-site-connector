@@ -436,6 +436,12 @@ class SiteGuardLimitsTest extends TestCase {
 		);
 	}
 
+	/** WooCommerce before 10.x reads the object as (int) array = user 1. */
+	public function test_wc_batch_delete_object_with_own_id_is_refused_without_the_connector(): void {
+		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wc/v3/customers/batch', array( 'delete' => array( array( 'id' => self::USER ) ) ) ) );
+	}
+
 	/** R57SEC-01: the guard refuses account changes through WooCommerce's customers routes. */
 	public function test_wc_customer_changes_are_refused_without_the_connector(): void {
 		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );

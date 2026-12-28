@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 53 done (5 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-27 16:24 MST",
-  "state": "Round 53 done: audit of main c577cc7 by 4 read-only lanes (asc53-audit-sec/api/ux/qa) found 5 findings (0 P1, 1 P2, 4 P3), all fixed. Merged, main CI green: #626 asc53-ux1 d5bf739 (R53UX-01, R53API-01, R53QA-01, R53QA-02, R53UX-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 54 done (1 finding fixed), no release cut; no lanes running",
+  "updated": "2026-12-27 17:39 MST",
+  "state": "Round 54 done: audit of main bafc60f by 4 read-only lanes (asc54-audit-sec/api/ux/qa) found 1 finding (0 P1, 0 P2, 1 P3), fixed. Merged, main CI green: #629 asc54-qa1 407d518 (R54QA-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1892,6 +1892,13 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #626 merged (d5bf739)"
+    },
+    {
+      "id": "asc54-qa1",
+      "what": "Round 54: R54QA-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #629 merged (407d518)"
     }
   ],
   "questions": [
@@ -10673,7 +10680,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 53,
+  "round": 54,
   "roadmap": [
     {
       "id": "A1",
@@ -16627,6 +16634,27 @@
       "star_round": 53,
       "pr": 626,
       "sha": "d5bf739"
+    },
+    {
+      "id": "R54-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main bafc60f: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 54
+    },
+    {
+      "id": "R54QA-01",
+      "area": "QA",
+      "lane": "asc54-qa1",
+      "title": "R53QA-02 gap: in-process tools scope-check wp_font_face against its regex rest_base literally",
+      "status": "merged",
+      "star": true,
+      "round": 54,
+      "star_round": 54,
+      "pr": 629,
+      "sha": "407d518"
     }
   ],
   "version": "0.37.0"

@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.67.0
+Stable tag: 0.68.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.68.0 =
+* Fixed: an out-of-range page (where page times per_page would overflow) on the legacy GET /posts and /pages routes and the WooCommerce product list gets a 400 rest_invalid_param instead of earlier rows or a database error.
+* Fixed: clearing or mistyping the audit Retention window no longer shrinks retention to 1 day; the value is refused with an error and the window stays unchanged. Full list in CHANGELOG.md.
+
 = 0.67.0 =
 * Fixed: wp_get_blocks, wp_list_revisions and the block outline refuse post types with a nested REST route (such as wp_font_face) with asc_unsupported_post_type, like wp_get_post, and wp_resolve_url no longer returns a rest_route that 404s for them. Full list in CHANGELOG.md.
 
@@ -133,13 +137,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: restoring a trashed scheduled post whose date has passed brings it back as a draft, with a warning naming the old date, instead of failing with asc_schedule_date. Reschedule or publish it with wp_update_content.
 * Fixed: duplicate media scans and export bundles load attachment metadata in batches instead of one database query per attachment. Full list in CHANGELOG.md.
 
-= 0.63.0 =
-* Security: redirect tools refuse sources that reach the REST API or MCP endpoint through ?rest_route=, /index.php or /index.php/wp-json/.
-* Fixed: an audit retention filter returning 0 or less keeps the 90-day default instead of one day, restoring an expired scheduled post is refused instead of publishing it, and failed duplicate scan queries are reported. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.68.0 =
+An out-of-range page on the legacy GET /posts and /pages routes and the WooCommerce product list now gets a 400 rest_invalid_param. An empty or invalid audit retention window is refused instead of saved as 1 day. No routes, tools or settings change. See CHANGELOG.md.
 = 0.67.0 =
 wp_get_blocks, wp_list_revisions and the block outline now refuse post types with a nested REST route (such as wp_font_face) with a 400 asc_unsupported_post_type; wp_resolve_url leaves rest_route empty for them. No routes, tools or settings change. See CHANGELOG.md.
 = 0.66.0 =
@@ -148,5 +150,3 @@ An out-of-range page on REST listings, wp_list_posts, wp_list_pages and wp_list_
 MCP (all tools) preset passwords saved by 0.64.0 or earlier on a site with font faces hold a dead scope, GET /wp/v2/font-families/(?P/*; the Credentials tab now offers to refresh them, which removes it. No routes, tools or settings change. See CHANGELOG.md.
 = 0.64.0 =
 Restoring a trashed scheduled post whose date has passed now brings it back as a draft with a warning, instead of failing with asc_schedule_date. Duplicate media scans run far fewer database queries. No routes, tools or settings change. See CHANGELOG.md.
-= 0.63.0 =
-Redirect tools refuse ?rest_route= and /index.php sources. A retention filter returning 0 or less keeps the 90-day default. Restoring an expired scheduled post is refused. The Connection Test prompt no longer asks for the password. No routes, tools or settings change. See CHANGELOG.md.

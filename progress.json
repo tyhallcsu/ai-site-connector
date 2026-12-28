@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 56 done (4 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-27 21:45 MST",
-  "state": "Round 56 done: audit of main 00e13b3 by 4 read-only lanes (asc56-audit-sec/api/ux/qa) found 4 findings (0 P1, 3 P2, 1 P3), all fixed. Merged, main CI green: #639 asc56-sec1 f60ef33 (R56SEC-01); #637 asc56-api1 1783f81 (R56API-01); #638 asc56-qa1 17b4c41 (R56QA-01); #636 asc56-ux1 1c650a8 (R56UX-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 57 done (13 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-28 14:16 MST",
+  "state": "Round 57 done: audit of main 23b098a by 4 read-only lanes (asc57-audit-sec/api/ux/qa) found 13 findings (0 P1, 8 P2, 5 P3), all fixed. Merged, main CI green: #645 asc57-sec1 968645d (R57SEC-01, R57SEC-02); #646 asc57-api1 eae48de (R57API-02, R57API-03); #647 asc57-api2 a61dbfe (R57API-01, R57UX-03, R57QA-01); #648 asc57-api3 ec512b4 (R57API-04, R57UX-05); #643 asc57-ux1 4ace2b0 (R57UX-01, R57UX-02); #644 asc57-ux2 cecdfd6 (R57UX-04, R57UX-06). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1941,6 +1941,48 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #636 merged (1c650a8)"
+    },
+    {
+      "id": "asc57-sec1",
+      "what": "Round 57: R57SEC-01, R57SEC-02.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #645 merged (968645d)"
+    },
+    {
+      "id": "asc57-api1",
+      "what": "Round 57: R57API-02, R57API-03.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #646 merged (eae48de)"
+    },
+    {
+      "id": "asc57-api2",
+      "what": "Round 57: R57API-01, R57UX-03, R57QA-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #647 merged (a61dbfe)"
+    },
+    {
+      "id": "asc57-api3",
+      "what": "Round 57: R57API-04, R57UX-05.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #648 merged (ec512b4)"
+    },
+    {
+      "id": "asc57-ux1",
+      "what": "Round 57: R57UX-01, R57UX-02.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #643 merged (4ace2b0)"
+    },
+    {
+      "id": "asc57-ux2",
+      "what": "Round 57: R57UX-04, R57UX-06.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #644 merged (cecdfd6)"
     }
   ],
   "questions": [
@@ -10722,7 +10764,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 56,
+  "round": 57,
   "roadmap": [
     {
       "id": "A1",
@@ -16799,6 +16841,171 @@
       "star_round": 56,
       "pr": 636,
       "sha": "1c650a8"
+    },
+    {
+      "id": "R57-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 23b098a: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 57
+    },
+    {
+      "id": "R57API-01",
+      "area": "API / MCP",
+      "lane": "asc57-api2",
+      "title": "Network-activated plugins reported inactive or missing in /plugins, /health and site report",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 647,
+      "sha": "a61dbfe"
+    },
+    {
+      "id": "R57API-02",
+      "area": "API / MCP",
+      "lane": "asc57-api1",
+      "title": "Invalid include/slug/category filters are dropped, so terms and products return everything",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 646,
+      "sha": "eae48de"
+    },
+    {
+      "id": "R57API-03",
+      "area": "API / MCP",
+      "lane": "asc57-api1",
+      "title": "WP-CLI self-test fails health_endpoint with false leaks when run with --user",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 646,
+      "sha": "eae48de"
+    },
+    {
+      "id": "R57API-04",
+      "area": "API / MCP",
+      "lane": "asc57-api3",
+      "title": "MCP batch where every message fails still stamps the last successful request",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 648,
+      "sha": "ec512b4"
+    },
+    {
+      "id": "R57QA-01",
+      "area": "QA",
+      "lane": "asc57-api2",
+      "title": "Content inventory runs 2 uncached queries per post on AIOSEO sites (SHOW TABLES + row SELECT)",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 647,
+      "sha": "a61dbfe"
+    },
+    {
+      "id": "R57SEC-01",
+      "area": "Security",
+      "lane": "asc57-sec1",
+      "title": "Account-takeover, user-delete and PII guards miss WooCommerce /wc/v*/customers routes",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 645,
+      "sha": "968645d"
+    },
+    {
+      "id": "R57SEC-02",
+      "area": "Security",
+      "lane": "asc57-sec1",
+      "title": "Usage flush can overwrite a concurrent change to password scopes, expiry or allowlists",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 645,
+      "sha": "968645d"
+    },
+    {
+      "id": "R57UX-01",
+      "area": "UX",
+      "lane": "asc57-ux1",
+      "title": "Unticking every webhook event forwards ALL audit events instead of none",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 643,
+      "sha": "4ace2b0"
+    },
+    {
+      "id": "R57UX-02",
+      "area": "UX",
+      "lane": "asc57-ux1",
+      "title": "Webhook URL with a mistyped scheme is saved as blank and reported as a success",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 643,
+      "sha": "4ace2b0"
+    },
+    {
+      "id": "R57UX-03",
+      "area": "UX",
+      "lane": "asc57-api2",
+      "title": "Live sign-in check claims the temporary password was revoked without knowing it was",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 647,
+      "sha": "a61dbfe"
+    },
+    {
+      "id": "R57UX-04",
+      "area": "UX",
+      "lane": "asc57-ux2",
+      "title": "Credentials tab says no passwords exist when Application Passwords are only blocked",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 644,
+      "sha": "cecdfd6"
+    },
+    {
+      "id": "R57UX-05",
+      "area": "UX",
+      "lane": "asc57-api3",
+      "title": "Page tab groups cannot wrap, forcing sideways scroll on phones and at high zoom",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 648,
+      "sha": "ec512b4"
+    },
+    {
+      "id": "R57UX-06",
+      "area": "UX",
+      "lane": "asc57-ux2",
+      "title": "Double-clicking Generate can create a second live password whose secret is never shown",
+      "status": "merged",
+      "star": true,
+      "round": 57,
+      "star_round": 57,
+      "pr": 644,
+      "sha": "cecdfd6"
     }
   ],
   "version": "0.37.0"

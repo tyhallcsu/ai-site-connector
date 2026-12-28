@@ -394,11 +394,21 @@ class AI_Site_Connector_Audit_Digest {
 			__( '%s — AI Site Connector digest', 'ai-site-connector' ),
 			$site
 		);
+		// Each count gets its own plural form (R56UX-01): '5 events in the
+		// last 1 day.', not '5 events in the last 1 days.'.
 		$count_line = sprintf(
-			/* translators: 1: event count, 2: window in days. */
-			_n( '%1$d event in the last %2$d day.', '%1$d events in the last %2$d days.', $total, 'ai-site-connector' ),
-			$total,
-			$days
+			/* translators: 1: number of events (e.g. "5 events"), 2: window length (e.g. "1 day"). */
+			__( '%1$s in the last %2$s.', 'ai-site-connector' ),
+			sprintf(
+				/* translators: %d: number of events. */
+				_n( '%d event', '%d events', $total, 'ai-site-connector' ),
+				$total
+			),
+			sprintf(
+				/* translators: %d: number of days. */
+				_n( '%d day', '%d days', $days, 'ai-site-connector' ),
+				$days
+			)
 		);
 		// Rows are stored in UTC; show them in the site timezone like the Audit tab (R47UX-03).
 		$tz_line = sprintf(

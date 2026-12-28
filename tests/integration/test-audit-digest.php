@@ -367,7 +367,7 @@ asc_it(
 				}
 				asc_assert_same( 1, count( $sent ), 'digest not mailed' );
 				$body = $sent[0][2];
-				asc_assert( 1 === preg_match( '/(\d+) events in the last 1 day/', $body, $m ), 'event count line missing' );
+				asc_assert( 1 === preg_match( '/(\d+) events in the last 1 day\./', $body, $m ), 'event count line missing' );
 				$total = (int) $m[1];
 				asc_assert( $total >= 5, 'event count under-reports the window: ' . $total );
 				asc_assert( false !== strpos( $body, 'Showing the most recent 3 of ' . $total . ' events' ), 'no truncation notice' );
@@ -392,6 +392,8 @@ asc_it(
 				}
 				asc_assert_same( 1, count( $sent ), 'test digest not mailed' );
 				asc_assert( false === strpos( $sent[0][2], 'older events are not listed' ), 'notice shown without truncation' );
+				// One event over the 7-day test window: each count pluralised on its own (R56UX-01).
+				asc_assert( false !== strpos( $sent[0][2], '1 event in the last 7 days.' ), 'single-event 7-day count line wrong' );
 			}
 		);
 	}

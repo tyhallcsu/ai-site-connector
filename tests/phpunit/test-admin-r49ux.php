@@ -9,6 +9,7 @@
  * R49UX-02: a retention filter that pins the window to the stored value
  * still locks the form, and Save warns when the filter keeps a different
  * window in force.
+ * R55UX-01: an empty or invalid retention value is refused, not clamped to 1.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -316,5 +317,63 @@ class AdminR49UxTest extends TestCase {
 		$this->run_handler( array( 'AI_Site_Connector_Admin_Audit', 'handle_save_retention' ) );
 		$this->assertSame( 'success', $this->flashes[0]['type'] );
 		$this->assertStringContainsString( 'Audit retention saved: 30', $this->flashes[0]['msg'] );
+	}
+
+	/* ---------------------------------------------------------------- R55UX-01 */
+
+	/**
+	 * Values that must not change the stored retention window.
+	 *
+	 * @return array<string, array{0: string|null}>
+	 */
+	public static function invalid_retention_values(): array {
+		return array(
+			'empty'        => array( '' ),
+			'whitespace'   => array( '   ' ),
+			'zero'         => array( '0' ),
+			'negative'     => array( '-5' ),
+			'non-numeric'  => array( 'abc' ),
+			'decimal'      => array( '7.5' ),
+			'field absent' => array( null ),
+		);
+	}
+
+	/**
+	 * @dataProvider invalid_retention_values
+	 *
+	 * @param string|null $value Posted retention_days, or null for no field.
+	 */
+	public function test_save_refuses_an_invalid_value_and_keeps_the_window( $value ): void {
+		WP_Mock::userFunction( 'get_option' )->andReturn( 90 );
+		$updates = 0;
+		WP_Mock::userFunction( 'update_option' )->andReturnUsing(
+			static function () use ( &$updates ) {
+				++$updates;
+				return true;
+			}
+		);
+		\Patchwork\redefine(
+			'AI_Site_Connector_Audit_Log::retention_days',
+			static function () {
+				return 90;
+			}
+		);
+		if ( null !== $value ) {
+			$_POST['retention_days'] = $value;
+		}
+		$this->run_handler( array( 'AI_Site_Connector_Admin_Audit', 'handle_save_retention' ) );
+
+		$this->assertSame( 0, $updates, 'stored retention window left unchanged' );
+		$this->assertCount( 1, $this->flashes );
+		$this->assertSame( 'error', $this->flashes[0]['type'] );
+		$this->assertStringContainsString( 'Audit retention not saved', $this->flashes[0]['msg'] );
+		$this->assertStringContainsString( 'stays at 90 days', $this->flashes[0]['msg'] );
+	}
+
+	public function test_retention_input_is_required(): void {
+		WP_Mock::userFunction( 'get_option' )->andReturn( 90 );
+		$html = $this->render_card( 90, false );
+		$this->assertSame( 1, preg_match( '/<input type="number" id="retention_days"[^>]*>/', $html, $m ), 'retention input rendered' );
+		$this->assertStringContainsString( ' required ', $m[0] );
 	}
 }

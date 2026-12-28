@@ -24,6 +24,7 @@ asc_it(
 			asc_assert_same( 'pass', $ok['status'], 'live check: ' . wp_json_encode( $ok ) );
 			asc_assert_same( 200, $ok['code'], 'live check HTTP status' );
 			asc_assert_same( $before, $count(), 'temporary password left behind after a pass' );
+			asc_assert_same( 'revoked', $ok['revocation'], 'revocation state after a pass (R57UX-03)' );
 
 			// A host or proxy that strips the Authorization header.
 			$stripped = asc_it_with_filter(
@@ -52,6 +53,7 @@ asc_it(
 			$skipped = asc_it_with_filter( 'ai_site_connector_skip_preflight', '__return_true', $check );
 			asc_assert_same( 'skipped', $skipped['status'], 'skip filter honoured' );
 			asc_assert_same( $before, $count(), 'a skipped check minted a password' );
+			asc_assert_same( 'not_created', $skipped['revocation'], 'revocation state of a skipped check (R57UX-03)' );
 
 			// Admin hooks only register inside wp-admin (is_admin()); check the handler exists.
 			asc_assert( is_callable( array( 'AI_Site_Connector_Admin_Page', 'handle_live_signin_check' ) ), 'Connection Test handler missing' );

@@ -314,14 +314,16 @@ class AI_Site_Connector_Content_Inventory {
 		update_post_thumbnail_cache( $query );
 
 		$seo_plugin = $include_seo ? AI_Site_Connector_SEO::detect_seo_plugin() : '';
-		$items      = array();
-		$omitted    = 0;
+		// R57QA-01: one AIOSEO table check and one row query for the whole page.
+		$aioseo_rows = 'aioseo' === $seo_plugin ? AI_Site_Connector_SEO::aioseo_rows( wp_list_pluck( $query->posts, 'ID' ) ) : null;
+		$items       = array();
+		$omitted     = 0;
 		foreach ( $query->posts as $post ) {
 			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
 				++$omitted;
 				continue;
 			}
-			$items[] = self::item( $post, $include_terms, $include_seo );
+			$items[] = self::item( $post, $include_terms, $include_seo, $aioseo_rows );
 		}
 
 		$scanned = count( $query->posts );
@@ -353,8 +355,14 @@ class AI_Site_Connector_Content_Inventory {
 
 	/**
 	 * One inventory row.
+	 *
+	 * @param WP_Post    $post          Post.
+	 * @param bool       $include_terms Add terms.
+	 * @param bool       $include_seo   Add SEO fields.
+	 * @param array|null $aioseo_rows   AIOSEO rows preloaded for the page, or null.
+	 * @return array
 	 */
-	private static function item( WP_Post $post, $include_terms, $include_seo ) {
+	private static function item( WP_Post $post, $include_terms, $include_seo, $aioseo_rows = null ) {
 		$thumb_id = (int) get_post_thumbnail_id( $post->ID );
 		$row      = array(
 			'id'             => (int) $post->ID,
@@ -407,7 +415,7 @@ class AI_Site_Connector_Content_Inventory {
 		}
 
 		if ( $include_seo ) {
-			$seo        = AI_Site_Connector_SEO::get_seo_meta( $post->ID );
+			$seo        = AI_Site_Connector_SEO::get_seo_meta( $post->ID, $aioseo_rows );
 			$row['seo'] = array(
 				'title'       => $seo['fields']['title'],
 				'description' => $seo['fields']['description'],

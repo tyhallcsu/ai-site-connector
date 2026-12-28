@@ -1096,6 +1096,11 @@ class AI_Site_Connector_MCP_Read_Tools {
 			// client only (R34QA-01): WP-CLI and other callers see slugs.
 			$query['search_columns'] = $is_ai ? AI_Site_Connector_Permissions::ai_user_search_columns() : AI_Site_Connector_Permissions::AI_USER_SEARCH_COLUMNS;
 		}
+		if ( $is_ai && $full ) {
+			// R56SEC-01: the search and the display-name order run on the
+			// name this client sees, never on one blanked below (a login).
+			$query = AI_Site_Connector_Permissions::mask_login_name_query_args( $query );
+		}
 		$user_query = new WP_User_Query( $query );
 		$users      = (array) $user_query->get_results();
 		$ids        = array();

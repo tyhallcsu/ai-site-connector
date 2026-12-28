@@ -44,7 +44,12 @@ class ReviewPr491R5Test extends TestCase {
 		// wp.getUsers needs list_users.
 		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
 		WP_Mock::userFunction( 'get_post_types', array( 'return' => array( 'post' => 'post' ) ) );
-		$GLOBALS['wpdb'] = (object) array( 'users' => 'wp_users' );
+		$GLOBALS['wpdb'] = (object) array(
+			'users' => 'wp_users',
+			'posts' => 'wp_posts',
+		);
+		// R56SEC-01: with list_users the order runs on the masked display name.
+		WP_Mock::userFunction( 'get_posts_by_author_sql', array( 'return' => "WHERE ( ( post_type = 'post' AND ( post_status = 'publish' ) ) )" ) );
 	}
 
 	protected function tearDown(): void {
@@ -63,5 +68,6 @@ class ReviewPr491R5Test extends TestCase {
 		$query = new \WP_User_Query( array( 'fields' => 'all_with_meta', 'orderby' => 'nicename' ), 'wp_users.ID', 'ORDER BY user_nicename ASC' );
 		$p::hide_xmlrpc_author_logins( $query );
 		$this->assertDoesNotMatchRegularExpression( '/user_nicename/i', $query->query_orderby, 'wp.getUsers still orders by the slug it hides (R33SEC-02) for an AI credential: ' . $query->query_orderby );
+		$this->assertStringStartsWith( 'ORDER BY ( CASE WHEN wp_users.ID <> 7 AND CAST( LOWER( TRIM( wp_users.display_name ) ) AS BINARY ) = CAST( LOWER( TRIM( wp_users.user_login ) ) AS BINARY )', $query->query_orderby, 'and never by a display name it blanks (R56SEC-01)' );
 	}
 }

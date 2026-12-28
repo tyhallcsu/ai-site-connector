@@ -214,6 +214,10 @@ class AI_Site_Connector_Integrations {
 		$limit  = isset( $args['limit'] ) ? (int) $args['limit'] : self::PRODUCT_DEFAULT_LIMIT;
 		$limit  = max( 1, min( self::PRODUCT_MAX_LIMIT, $limit ? $limit : self::PRODUCT_DEFAULT_LIMIT ) );
 		$page   = max( 1, isset( $args['page'] ) ? (int) $args['page'] : 1 );
+		if ( $page > AI_Site_Connector_Paging::max_page( $limit ) ) {
+			// R55API-01: (page - 1) * limit would overflow into a wrapped offset.
+			return self::error( 'rest_invalid_param', sprintf( 'page must be <= %d at %d items per page.', AI_Site_Connector_Paging::max_page( $limit ), $limit ), 400 );
+		}
 		$status = isset( $args['status'] ) && '' !== (string) $args['status'] ? (string) $args['status'] : 'publish';
 		if ( ! in_array( $status, self::PRODUCT_STATUSES, true ) ) {
 			return self::error( 'rest_invalid_param', sprintf( 'status must be one of: %s.', implode( ', ', self::PRODUCT_STATUSES ) ), 400 );

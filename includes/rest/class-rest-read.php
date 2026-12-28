@@ -552,9 +552,12 @@ class AI_Site_Connector_REST_Read {
 	 */
 	private static function legacy_list_args( $post_type, $per_page ) {
 		return array(
+			// R55QA-01 / R55API-01: past this page, (page - 1) * per_page
+			// overflows in WP_Query's LIMIT at the largest per_page.
 			'page'      => array(
 				'type'    => 'integer',
 				'minimum' => 1,
+				'maximum' => AI_Site_Connector_Paging::max_page( AI_Site_Connector_REST_Controller::LEGACY_LIST_MAX ),
 				'default' => 1,
 			),
 			'per_page'  => array(
@@ -652,6 +655,23 @@ class AI_Site_Connector_REST_Read {
 		}
 		$per_page = max( 1, min( AI_Site_Connector_REST_Controller::LEGACY_LIST_MAX, (int) $request->get_param( 'per_page' ) ) );
 		$page     = max( 1, (int) $request->get_param( 'page' ) );
+		if ( $page > AI_Site_Connector_Paging::max_page( $per_page ) ) {
+			// R55QA-01 / R55API-01: WP_Query would wrap (page - 1) * per_page
+			// into earlier rows or a broken LIMIT; refuse it instead.
+			return new WP_Error(
+				'rest_invalid_param',
+				sprintf(
+					/* translators: 1: largest page number, 2: items per page. */
+					__( 'page must be <= %1$d at %2$d items per page.', 'ai-site-connector' ),
+					AI_Site_Connector_Paging::max_page( $per_page ),
+					$per_page
+				),
+				array(
+					'status' => 400,
+					'params' => array( 'page' => __( 'page is too large.', 'ai-site-connector' ) ),
+				)
+			);
+		}
 
 		$unpublished = array_values( array_diff( $statuses, array( 'publish' ) ) );
 		$where       = null;

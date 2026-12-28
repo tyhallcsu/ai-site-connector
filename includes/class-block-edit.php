@@ -538,14 +538,14 @@ class AI_Site_Connector_Block_Edit {
 	 * Core REST collection route of a post type, or null when the type is
 	 * not registered with show_in_rest or its rest_base is nested under
 	 * another object (wp_font_face, R54QA-01). Shared with wp_get_blocks and
-	 * wp_list_revisions; the rule is the MCP server's post_rest_route(), so
+	 * wp_list_revisions; the rule is the MCP server's post_type_own_route(), so
 	 * every tool answers the same for the same post (R53QA-02).
 	 *
 	 * @param string $post_type Post type slug.
 	 * @return string|null Route such as /wp/v2/posts.
 	 */
 	public static function rest_route_of( $post_type ) {
-		return AI_Site_Connector_MCP_Server::post_rest_route( (string) $post_type );
+		return AI_Site_Connector_MCP_Server::post_type_own_route( (string) $post_type );
 	}
 
 	private static function not_found( array $path, $count ) {

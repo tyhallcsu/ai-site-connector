@@ -769,7 +769,7 @@ class AI_Site_Connector_Access_Preview {
 
 	/**
 	 * Core REST collection route of a post type, as the MCP server builds it
-	 * (post_rest_route()): '' when the type is not available over REST or
+	 * (post_type_own_route()): '' when the type is not available over REST or
 	 * its rest_base is nested under another object, such as wp_font_face,
 	 * which the post tools refuse (R54QA-01).
 	 *
@@ -777,7 +777,7 @@ class AI_Site_Connector_Access_Preview {
 	 * @return string Route, or '' when the type has no REST route of its own.
 	 */
 	private static function post_type_base( $post_type ) {
-		return (string) AI_Site_Connector_MCP_Server::post_rest_route( (string) $post_type );
+		return (string) AI_Site_Connector_MCP_Server::post_type_own_route( (string) $post_type );
 	}
 
 	/**

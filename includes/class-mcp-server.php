@@ -3405,7 +3405,7 @@ class AI_Site_Connector_MCP_Server {
 	 */
 	private static function post_type_route( $pt ) {
 		$route = self::post_type_rest_path( $pt );
-		if ( strlen( $route ) !== strcspn( $route, '(<' ) ) {
+		if ( self::is_nested_route( $route ) ) {
 			// JSON-encoded into the MCP result, never echoed as HTML.
 			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 			throw new AI_Site_Connector_MCP_Tool_Error(
@@ -3444,9 +3444,51 @@ class AI_Site_Connector_MCP_Server {
 			);
 			// phpcs:enable
 		}
+		return self::registered_rest_path( $obj );
+	}
+
+	/**
+	 * REST collection route of a registered post type object, regex groups
+	 * included.
+	 *
+	 * @param object $obj Post type object.
+	 * @return string
+	 */
+	private static function registered_rest_path( $obj ) {
 		$base      = ! empty( $obj->rest_base ) ? $obj->rest_base : $obj->name;
 		$namespace = ! empty( $obj->rest_namespace ) ? $obj->rest_namespace : 'wp/v2';
-		return '/' . trim( $namespace, '/' ) . '/' . trim( $base, '/' );
+		return '/' . trim( (string) $namespace, '/' ) . '/' . trim( (string) $base, '/' );
+	}
+
+	/**
+	 * Whether a post type route holds a regex group, i.e. it is nested under
+	 * another object (R53QA-02).
+	 *
+	 * @param string $route Route.
+	 * @return bool
+	 */
+	private static function is_nested_route( $route ) {
+		return strlen( $route ) !== strcspn( $route, '(<' );
+	}
+
+	/**
+	 * REST collection route of a post type slug taken literally (no "media"
+	 * alias), or null when the type is not REST-enabled or its rest_base is
+	 * nested: the post_type_route() rule for callers outside the MCP
+	 * arguments, so wp_get_blocks, wp_list_revisions, the block outline,
+	 * wp_resolve_url and the access preview treat a type as the post
+	 * proxies do (R54QA-01).
+	 *
+	 * @param string $post_type Registered post type slug.
+	 * @return string|null Route such as /wp/v2/posts.
+	 */
+	public static function post_type_own_route( $post_type ) {
+		$obj = get_post_type_object( (string) $post_type );
+		if ( ! $obj || empty( $obj->show_in_rest ) ) {
+			return null;
+		}
+		$route = self::registered_rest_path( $obj );
+		return self::is_nested_route( $route ) ? null : $route;
 	}
 
 	/**

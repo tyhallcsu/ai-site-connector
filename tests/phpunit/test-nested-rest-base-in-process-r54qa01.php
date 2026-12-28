@@ -49,6 +49,8 @@ class NestedRestBaseInProcessR54QA01Test extends TestCase {
 			'post'           => $type( 'post', 'posts', true ),
 			'wp_font_family' => $type( 'wp_font_family', 'font-families', false ),
 			'wp_font_face'   => $type( 'wp_font_face', 'font-families/(?P<font_family_id>[\d]+)/font-faces', false ),
+			'attachment'     => $type( 'attachment', 'media', true ),
+			'media'          => $type( 'media', 'media-items', true ),
 		);
 		WP_Mock::userFunction( 'get_post_types' )->andReturnUsing(
 			static function ( $args = array(), $output = 'names' ) use ( $types ) {
@@ -184,12 +186,16 @@ class NestedRestBaseInProcessR54QA01Test extends TestCase {
 	}
 
 	public function test_every_route_builder_agrees_with_the_mcp_server(): void {
-		foreach ( array( 'post' => '/wp/v2/posts', 'wp_font_family' => '/wp/v2/font-families', 'wp_font_face' => null, 'missing' => null ) as $pt => $want ) {
-			$this->assertSame( $want, \AI_Site_Connector_MCP_Server::post_rest_route( $pt ), $pt );
+		foreach ( array( 'post' => '/wp/v2/posts', 'wp_font_family' => '/wp/v2/font-families', 'wp_font_face' => null, 'missing' => null, 'media' => '/wp/v2/media-items' ) as $pt => $want ) {
+			$this->assertSame( $want, \AI_Site_Connector_MCP_Server::post_type_own_route( $pt ), $pt );
 			$this->assertSame( $want, \AI_Site_Connector_Block_Edit::rest_route_of( $pt ), "Block_Edit {$pt}" );
 			$this->assertSame( (string) $want, \AI_Site_Connector_URL_Resolver::rest_route_for( $pt ), "URL_Resolver {$pt}" );
 			$this->assertSame( (string) $want, self::call( 'AI_Site_Connector_Access_Preview', 'post_type_base', $pt ), "Access_Preview {$pt}" );
+			if ( 'media' !== $pt ) {
+				$this->assertSame( $want, \AI_Site_Connector_MCP_Server::post_rest_route( $pt ), "post_rest_route {$pt}" );
+			}
 		}
+		$this->assertSame( '/wp/v2/media', \AI_Site_Connector_MCP_Server::post_rest_route( 'media' ), 'the MCP argument alias stays' );
 	}
 
 	public function test_resolve_url_gives_a_font_face_no_regex_rest_route(): void {

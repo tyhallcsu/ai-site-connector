@@ -119,6 +119,7 @@ class AI_Site_Connector_Media_Audit {
 		$omitted   = 0;
 		$clean     = 0;
 		$offloaded = 0;
+		AI_Site_Connector_Export::prime_attachment_parents( $query->posts );
 		foreach ( $query->posts as $att ) {
 			if ( ! AI_Site_Connector_Export::can_read_attachment( $att ) ) {
 				++$omitted;
@@ -869,8 +870,14 @@ class AI_Site_Connector_Media_Audit {
 			if ( $ids ) {
 				_prime_post_caches( array_map( 'intval', $ids ), false, false );
 			}
+			$atts = array();
 			foreach ( $ids as $id ) {
-				$att = get_post( (int) $id );
+				$atts[ $id ] = get_post( (int) $id );
+			}
+			// One query for the parents can_read_attachment() reads (R56QA-01).
+			AI_Site_Connector_Export::prime_attachment_parents( array_filter( $atts ) );
+			foreach ( $ids as $id ) {
+				$att = $atts[ $id ];
 				if ( ! $att || 'attachment' !== $att->post_type ) {
 					unset( $state['names'][ $id ], $state['hashes'][ $id ] );
 					$state['unread'][ $id ] = 'deleted';

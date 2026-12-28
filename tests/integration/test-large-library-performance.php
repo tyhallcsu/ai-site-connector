@@ -51,6 +51,19 @@ class AI_Site_Connector_Performance_Fixture {
 		asc_assert_same( self::COUNT, count( $this->posts ), '10k post fixture' );
 		asc_assert_same( self::COUNT, count( $this->attachments ), '10k attachment fixture' );
 
+		// R56QA-01: attach every even attachment to its own fixture post, so a
+		// page carries hundreds of distinct parents the permission check reads.
+		for ( $start = 0; $start < self::COUNT; $start += 250 ) {
+			$cases = array();
+			$ids   = array();
+			for ( $i = $start; $i < $start + 250; $i += 2 ) {
+				$cases[] = $wpdb->prepare( 'WHEN %d THEN %d', $this->attachments[ $i ], $this->posts[ $i ] );
+				$ids[]   = (int) $this->attachments[ $i ];
+			}
+			$list = implode( ',', $ids ); // Integers from ids().
+			asc_assert_same( 125, $wpdb->query( "UPDATE {$wpdb->posts} SET post_parent = CASE ID " . implode( ' ', $cases ) . " END WHERE ID IN ({$list})" ), 'seed attachment parents' );
+		}
+
 		for ( $start = 0; $start < self::COUNT; $start += 250 ) {
 			$rows = array();
 			for ( $i = $start; $i < $start + 250; ++$i ) {
@@ -85,6 +98,11 @@ class AI_Site_Connector_Performance_Fixture {
 			$this->files[] = $path;
 		}
 		return $ids;
+	}
+
+	/** Parent post ID the fixture gave attachment $i (R56QA-01). */
+	public function parent_of( $i ) {
+		return 0 === $i % 2 ? $this->posts[ $i ] : 0;
 	}
 
 	private function ids( $type ) {
@@ -178,7 +196,8 @@ asc_it(
 				array( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST => true ),
 				function () use ( $fixture, $key ) {
 					$small = array();
-					foreach ( array( 'inventory', 'media' ) as $tool ) {
+					// R56QA-01: the manifest checks every attachment's parent too.
+					foreach ( array( 'inventory', 'media', 'manifest' ) as $tool ) {
 						// First page at two sizes, a deep page, and the final full page.
 						foreach ( array( array( 0, 10 ), array( 0, 500 ), array( 9000, 500 ), array( 9500, 500 ) ) as $page ) {
 							list( $start, $limit ) = $page;
@@ -189,6 +208,8 @@ asc_it(
 							if ( 'inventory' === $tool ) {
 								$route = '/export/content-inventory';
 								$args += array( 'post_type' => AI_Site_Connector_Performance_Fixture::POST_TYPE, 'include_terms' => false, 'include_seo' => false );
+							} elseif ( 'manifest' === $tool ) {
+								$route = '/export/media-manifest';
 							} else {
 								$args['only_issues'] = false;
 							}
@@ -217,6 +238,9 @@ asc_it(
 								if ( 'inventory' === $tool ) {
 									asc_assert_same( $image, $item['featured_image']['id'], $label . ' unique thumbnail' );
 									asc_assert( false !== strpos( $item['featured_image']['url'], '/image-' . $image . '.jpg' ), $label . ' thumbnail URL' );
+								} elseif ( 'manifest' === $tool ) {
+									asc_assert_same( $fixture->parent_of( $start + $i ), $item['attached_to'], $label . ' attachment parent' );
+									asc_assert_same( 'Synthetic image', $item['alt'], $label . ' attachment alt' );
 								} else {
 									asc_assert_same( 640, $item['width'], $label . ' attachment metadata' );
 									asc_assert_same( true, $item['has_alt'], $label . ' attachment alt' );

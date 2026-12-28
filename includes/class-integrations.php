@@ -240,11 +240,21 @@ class AI_Site_Connector_Integrations {
 		if ( ! empty( $args['sku'] ) ) {
 			$query['sku'] = (string) $args['sku'];
 		}
-		if ( ! empty( $args['category'] ) ) {
-			$query['category'] = array_values( array_filter( array_map( 'sanitize_title', explode( ',', (string) $args['category'] ) ) ) );
+		// R57API-02: an invalid filter is refused, never dropped. An empty
+		// list would reach wc_get_products() as "no filter".
+		$categories = AI_Site_Connector_Params::slug_filter( 'category', isset( $args['category'] ) ? $args['category'] : '' );
+		if ( is_wp_error( $categories ) ) {
+			return $categories;
 		}
-		if ( ! empty( $args['include'] ) ) {
-			$query['include'] = array_values( array_filter( array_map( 'absint', explode( ',', (string) $args['include'] ) ) ) );
+		if ( $categories ) {
+			$query['category'] = $categories;
+		}
+		$ids = AI_Site_Connector_Params::id_filter( 'include', isset( $args['include'] ) ? $args['include'] : '' );
+		if ( is_wp_error( $ids ) ) {
+			return $ids;
+		}
+		if ( $ids ) {
+			$query['include'] = $ids;
 		}
 		$scope = self::product_read_scope( (array) $query['status'] );
 		if ( $scope ) {

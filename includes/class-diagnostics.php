@@ -42,7 +42,7 @@ class AI_Site_Connector_Diagnostics {
 		$parent = $theme && $theme->parent() ? $theme->parent() : null;
 
 		$user            = wp_get_current_user();
-		$active_plugins  = (array) get_option( 'active_plugins', array() );
+		$active_plugins  = self::active_plugin_files();
 		$all_plugins     = get_plugins();
 		$active_normalized = self::normalize_active_plugins( $all_plugins, $active_plugins );
 
@@ -758,11 +758,12 @@ class AI_Site_Connector_Diagnostics {
 	const PAGE_BUILDER_MAX_POSTS = 100;
 
 	/**
-	 * Active plugin basenames, including network-activated plugins.
+	 * Active plugin basenames, including network-activated plugins. Shared by
+	 * every surface that reports active plugins (R57API-01).
 	 *
 	 * @return string[]
 	 */
-	private static function active_plugin_files() {
+	public static function active_plugin_files() {
 		$files = (array) get_option( 'active_plugins', array() );
 		if ( is_multisite() ) {
 			$files = array_merge( $files, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );

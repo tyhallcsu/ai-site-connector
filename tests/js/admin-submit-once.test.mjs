@@ -1,0 +1,83 @@
+// R57UX-06: a form with data-asc-submit-once is sent once, run against a
+// minimal fake DOM (no deps), like admin-perm-bulk.test.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const SRC = readFileSync(new URL('../../assets/admin.js', import.meta.url), 'utf8');
+
+function element(initial = {}) {
+	const map = { ...initial };
+	const classes = new Set();
+	return {
+		classes,
+		textContent: '',
+		getAttribute: (k) => (k in map ? map[k] : null),
+		setAttribute: (k, v) => { map[k] = String(v); },
+		removeAttribute: (k) => { delete map[k]; },
+		classList: { toggle(c, on) { if (on) classes.add(c); else classes.delete(c); } },
+	};
+}
+
+function fixture(attrs = { 'data-asc-submit-once': 'Generating…' }) {
+	const listeners = {};
+	const windowListeners = {};
+	const timers = [];
+	const btn = element();
+	const status = element();
+	const form = element(attrs);
+	form.querySelector = (sel) => ({ 'button[type="submit"]': btn, '[role="status"]': status }[sel] || null);
+	const document = {
+		addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+		querySelectorAll(sel) {
+			return sel === 'form[data-asc-submitting]' && form.getAttribute('data-asc-submitting') ? [form] : [];
+		},
+		querySelector() { return null; },
+		getElementById() { return null; },
+	};
+	const window = {
+		aiSiteConnectorAdmin: {},
+		addEventListener(type, fn) { (windowListeners[type] = windowListeners[type] || []).push(fn); },
+	};
+	vm.runInNewContext(SRC, {
+		window, document, navigator: {}, console, clearTimeout() {},
+		setTimeout(fn) { timers.push(fn); return timers.length; },
+	});
+	function submit() {
+		const e = { target: form, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
+		(listeners.submit || []).forEach((fn) => fn(e));
+		return !e.defaultPrevented;
+	}
+	const pageshow = (persisted) => (windowListeners.pageshow || []).forEach((fn) => fn({ persisted }));
+	return { btn, status, form, timers, submit, pageshow };
+}
+
+test('the first submit goes through and shows progress, the second is blocked', () => {
+	const f = fixture();
+	assert.equal(f.submit(), true);
+	assert.equal(f.btn.getAttribute('aria-disabled'), 'true');
+	assert.ok(f.btn.classes.has('disabled'));
+	assert.equal(f.status.textContent, 'Generating…');
+	assert.equal(f.submit(), false);
+});
+
+test('a page restored by the Back button, or one never replaced, can submit again', () => {
+	const f = fixture();
+	f.submit();
+	f.pageshow(false);
+	assert.equal(f.submit(), false);
+	f.pageshow(true);
+	assert.equal(f.btn.getAttribute('aria-disabled'), null);
+	assert.equal(f.status.textContent, '');
+	assert.equal(f.submit(), true);
+	f.timers.forEach((fn) => fn());
+	assert.equal(f.submit(), true);
+});
+
+test('other forms are left alone', () => {
+	const f = fixture({});
+	assert.equal(f.submit(), true);
+	assert.equal(f.submit(), true);
+	assert.equal(f.btn.getAttribute('aria-disabled'), null);
+});

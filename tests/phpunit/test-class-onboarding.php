@@ -272,4 +272,16 @@ class OnboardingTest extends TestCase {
 		$this->assertStringNotContainsString( '/health', $step );
 		$this->assertStringContainsString( 'signed-in', $step );
 	}
+
+	/**
+	 * R57UX-04: with Application Passwords blocked nothing can be listed,
+	 * so step 4 must say that instead of asking for a new password.
+	 */
+	public function test_step_four_hint_says_when_passwords_are_blocked(): void {
+		$blocked = \AI_Site_Connector_Onboarding::password_step_hint( false, false );
+		$this->assertSame( \AI_Site_Connector_Onboarding::app_passwords_blocked_text(), $blocked );
+		$this->assertStringContainsString( 'Application Passwords are blocked; stored passwords cannot be listed', $blocked );
+		$this->assertStringContainsString( 'click Generate Connection Pack', \AI_Site_Connector_Onboarding::password_step_hint( false, true ) );
+		$this->assertStringContainsString( 'At least one Application Password exists', \AI_Site_Connector_Onboarding::password_step_hint( true, true ) );
+	}
 }

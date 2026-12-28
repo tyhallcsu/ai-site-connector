@@ -146,9 +146,19 @@ if ( ! function_exists( 'get_user_meta' ) ) {
 	}
 }
 if ( ! function_exists( 'update_user_meta' ) ) {
-	function update_user_meta( $user_id, $key, $value ) {
+	function update_user_meta( $user_id, $key, $value, $prev_value = '' ) {
 		// A test sets $GLOBALS['asc_ut_user_meta_fail'] to make every write fail.
 		if ( ! empty( $GLOBALS['asc_ut_user_meta_fail'] ) ) {
+			return false;
+		}
+		// Runs just before the write, as another process would.
+		if ( isset( $GLOBALS['asc_ut_user_meta_race'] ) ) {
+			$race = $GLOBALS['asc_ut_user_meta_race'];
+			unset( $GLOBALS['asc_ut_user_meta_race'] );
+			$race();
+		}
+		// Core only updates a row that still holds $prev_value.
+		if ( ! empty( $prev_value ) && get_user_meta( $user_id, $key, true ) !== $prev_value ) {
 			return false;
 		}
 		if ( isset( $GLOBALS['asc_ut_user_meta'] ) && is_array( $GLOBALS['asc_ut_user_meta'] ) ) {
@@ -156,6 +166,14 @@ if ( ! function_exists( 'update_user_meta' ) ) {
 			$GLOBALS['asc_ut_user_meta_writes']              = ( isset( $GLOBALS['asc_ut_user_meta_writes'] ) ? $GLOBALS['asc_ut_user_meta_writes'] : 0 ) + 1;
 		}
 		return true;
+	}
+}
+if ( ! function_exists( 'add_user_meta' ) ) {
+	function add_user_meta( $user_id, $key, $value, $unique = false ) {
+		if ( $unique && isset( $GLOBALS['asc_ut_user_meta'][ $user_id ][ $key ] ) ) {
+			return false;
+		}
+		return update_user_meta( $user_id, $key, $value );
 	}
 }
 if ( ! function_exists( 'delete_user_meta' ) ) {

@@ -180,3 +180,74 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'usage counters: a flush never undoes a limit written after its read (R57SEC-02)',
+	function () {
+		global $wpdb;
+		$user = asc_it_user( 'editor' );
+		$uuid = 'asc-it-race-' . wp_generate_password( 8, false );
+		$key   = AI_Site_Connector_App_Password_Meta::META_KEY;
+		$raced = false;
+		try {
+			AI_Site_Connector_App_Password_Meta::set_expires_at( $user, $uuid, time() + DAY_IN_SECONDS );
+			$blob                        = get_user_meta( $user, $key, true );
+			$blob[ $uuid ]['expires_at'] = time() + HOUR_IN_SECONDS;
+			$blob['asc-it-minted']       = array( 'expires_at' => time() + HOUR_IN_SECONDS );
+			// Another process stores its change between this flush's read and its write.
+			asc_it_with_filter(
+				'update_user_metadata',
+				static function ( $check, $object_id, $meta_key ) use ( $wpdb, $user, $key, $blob, &$raced ) {
+					if ( ! $raced && (int) $object_id === $user && $meta_key === $key ) {
+						$raced = true;
+						// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+						$wpdb->update( $wpdb->usermeta, array( 'meta_value' => maybe_serialize( $blob ) ), array( 'user_id' => $user, 'meta_key' => $key ) );
+					}
+					return $check;
+				},
+				static function () use ( $user, $uuid ) {
+					AI_Site_Connector_App_Password_Meta::add_usage( $user, $uuid, 1, 0, array( '/wp/v2/posts' => 1 ) );
+				},
+				10,
+				3
+			);
+			asc_assert( $raced, 'fixture: the concurrent write ran' );
+			wp_cache_delete( $user, 'user_meta' );
+			asc_assert_same( $blob, get_user_meta( $user, $key, true ), 'the flush overwrote the new limits' );
+
+			AI_Site_Connector_App_Password_Meta::add_usage( $user, $uuid, 1, 0 );
+			$extras = AI_Site_Connector_App_Password_Meta::get_extras( $user, $uuid );
+			asc_assert_same( $blob[ $uuid ]['expires_at'], $extras['expires_at'], 'expiry after a normal flush' );
+			asc_assert_same( 1, count( $extras['usage_counters'] ), 'a normal flush is stored' );
+		} finally {
+			delete_user_meta( $user, $key );
+			asc_it_delete_user( $user );
+		}
+	}
+);
+
+asc_it(
+	'usage counters: a limit change waits for the per-user lock and saves nothing when it stays busy (R57SEC-02)',
+	function () {
+		global $wpdb;
+		$user  = asc_it_user( 'editor' );
+		$uuid  = 'asc-it-lock-' . wp_generate_password( 8, false );
+		$name  = 'asc_usage_' . md5( DB_NAME . '|' . $wpdb->usermeta . '|' . $user );
+		$scope = array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) );
+		$other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST ); // A second connection, as another process has.
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			asc_assert_same( '1', (string) $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', $name ) ), 'fixture: lock taken' );
+			asc_assert_same( false, AI_Site_Connector_App_Password_Meta::set_scopes( $user, $uuid, $scope ), 'saved while the lock was busy' );
+			asc_assert_same( array(), AI_Site_Connector_App_Password_Meta::get_extras( $user, $uuid ), 'nothing stored' );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$other->get_var( $other->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
+			asc_assert_same( true, AI_Site_Connector_App_Password_Meta::set_scopes( $user, $uuid, $scope ), 'saved once the lock is free' );
+			asc_assert_same( 1, count( AI_Site_Connector_App_Password_Meta::get_scopes( $user, $uuid ) ), 'scope stored' );
+		} finally {
+			$other->close();
+			AI_Site_Connector_App_Password_Meta::delete_extras( $user, $uuid );
+			asc_it_delete_user( $user );
+		}
+	}
+);

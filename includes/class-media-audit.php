@@ -119,6 +119,7 @@ class AI_Site_Connector_Media_Audit {
 		$omitted   = 0;
 		$clean     = 0;
 		$offloaded = 0;
+		AI_Site_Connector_Export::prime_attachment_parents( $query->posts );
 		foreach ( $query->posts as $att ) {
 			if ( ! AI_Site_Connector_Export::can_read_attachment( $att ) ) {
 				++$omitted;

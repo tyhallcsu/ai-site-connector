@@ -57,6 +57,14 @@ class AI_Site_Connector_Permissions {
 	const REST_USER_PII_FIELDS = array( 'username', 'email', 'first_name', 'last_name', 'nickname', 'registered_date', 'avatar_urls' );
 
 	/**
+	 * Fields of WooCommerce's customer schema (/wc/v1 to v3 customers)
+	 * stripped for AI clients from every customer but their own user
+	 * (R57SEC-01): the same data as REST_USER_PII_FIELDS, the billing and
+	 * shipping name, address, email and phone, and the raw user meta.
+	 */
+	const WC_CUSTOMER_PII_FIELDS = array( 'username', 'email', 'first_name', 'last_name', 'avatar_url', 'date_created', 'date_created_gmt', 'billing', 'shipping', 'meta_data' );
+
+	/**
 	 * The same fields as XML-RPC's wp_xmlrpc_server::_prepare_user() names
 	 * them (wp.getUsers, wp.getUser), stripped for AI clients (R30SEC-01).
 	 */
@@ -126,6 +134,10 @@ class AI_Site_Connector_Permissions {
 		add_filter( 'rest_prepare_user', array( __CLASS__, 'strip_user_pii' ), PHP_INT_MAX, 3 );
 		add_filter( 'rest_user_query', array( __CLASS__, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
 		add_filter( 'xmlrpc_prepare_user', array( __CLASS__, 'strip_xmlrpc_user_pii' ), PHP_INT_MAX, 3 );
+		// WooCommerce's customers routes list any user (role=all) with the
+		// same data, and search and filter by email (R57SEC-01).
+		add_filter( 'woocommerce_rest_prepare_customer', array( __CLASS__, 'strip_wc_customer_pii' ), PHP_INT_MAX, 2 );
+		add_filter( 'woocommerce_rest_customer_query', array( __CLASS__, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
 		// Whether a user is a public author is memoized per request
 		// (R34QA-02); a post written, published or deleted in the same
 		// request (an MCP or /batch/v1 batch) may change it.
@@ -1698,15 +1710,103 @@ class AI_Site_Connector_Permissions {
 	const ACCOUNT_CREDENTIAL_FIELDS = array( 'password', 'email', 'roles' );
 
 	/**
+	 * The same for WooCommerce's customers routes (R57SEC-01). meta_data
+	 * writes raw user meta, which in WooCommerce releases before it filtered
+	 * the keys includes the roles, the Application Passwords and this
+	 * plugin's limits on them.
+	 */
+	const WC_CUSTOMER_CREDENTIAL_FIELDS = array( 'password', 'email', 'meta_data' );
+
+	/**
+	 * What a non-read request to WooCommerce's /wc/v<n>/customers routes
+	 * does to user accounts (R57SEC-01). These routes update and delete any
+	 * user the caller may edit, not only shop customers. The batch route
+	 * runs its create, update and delete items without another
+	 * rest_pre_dispatch, so its items are read here. Any case, and the route
+	 * as given and URL-decoded.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
+	 * @return array{fields:string[], delete_ids:array} Credential fields set
+	 *               (WC_CUSTOMER_CREDENTIAL_FIELDS order) and the user IDs to delete, as sent.
+	 */
+	public static function wc_customer_changes( $route, $method, $params ) {
+		$out    = array(
+			'fields'     => array(),
+			'delete_ids' => array(),
+		);
+		$method = strtoupper( trim( (string) $method ) );
+		$params = (array) $params;
+		if ( in_array( $method, array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return $out;
+		}
+		$route  = '/' . ltrim( (string) $route, '/' );
+		$target = null;
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/wc/v\d+/customers(?:/([^/]+))?/?$#i', $candidate, $m ) ) {
+				$target = isset( $m[1] ) ? trim( $m[1] ) : '';
+			}
+		}
+		if ( null === $target ) {
+			return $out;
+		}
+		$writes = array();
+		if ( 0 === strcasecmp( $target, 'batch' ) ) {
+			foreach ( array( 'create', 'update' ) as $action ) {
+				foreach ( isset( $params[ $action ] ) && is_array( $params[ $action ] ) ? $params[ $action ] : array() as $item ) {
+					// WooCommerce adds the batch request's query params to each created item.
+					$writes[] = 'create' === $action ? (array) $item + $params : (array) $item;
+				}
+			}
+			foreach ( isset( $params['delete'] ) && is_array( $params['delete'] ) ? $params['delete'] : array() as $item ) {
+				$out['delete_ids'][] = is_array( $item ) ? ( isset( $item['id'] ) ? $item['id'] : null ) : $item;
+			}
+		} elseif ( 'DELETE' === $method ) {
+			if ( '' !== $target ) {
+				$out['delete_ids'][] = $target;
+				// WooCommerce deletes $request['id']: a JSON, body or query id outranks the route's.
+				if ( array_key_exists( 'id', $params ) ) {
+					$out['delete_ids'][] = $params['id'];
+				}
+			}
+		} else {
+			$writes[] = $params;
+		}
+		foreach ( self::WC_CUSTOMER_CREDENTIAL_FIELDS as $field ) {
+			foreach ( $writes as $write ) {
+				if ( array_key_exists( $field, $write ) ) {
+					$out['fields'][] = $field;
+					break;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a user ID sent with a delete request is anything but the
+	 * caller's own ID.
+	 *
+	 * @param mixed $id      ID as sent.
+	 * @param int   $user_id The caller's user ID.
+	 * @return bool
+	 */
+	private static function is_other_user_id( $id, $user_id ) {
+		return ! is_scalar( $id ) || 1 !== preg_match( '/^\d+$/D', trim( (string) $id ) ) || (int) $user_id <= 0 || (int) trim( (string) $id ) !== (int) $user_id;
+	}
+
+	/**
 	 * Which account credential fields (login password, email, roles) does a
 	 * non-read request to core's /wp/v2/users, /wp/v2/users/me or
 	 * /wp/v2/users/<id> route set? Core reads these from the merged query
 	 * and body params, so $params should be WP_REST_Request::get_params().
+	 * WooCommerce's customers routes count too (wc_customer_changes()).
 	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
 	 * @param array  $params Request params.
-	 * @return string[] Field names set, in ACCOUNT_CREDENTIAL_FIELDS order; empty when none.
+	 * @return string[] Field names set, in ACCOUNT_CREDENTIAL_FIELDS (or WC_CUSTOMER_CREDENTIAL_FIELDS) order; empty when none.
 	 */
 	public static function account_credential_fields( $route, $method, $params ) {
 		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
@@ -1714,7 +1814,7 @@ class AI_Site_Connector_Permissions {
 		}
 		// Core matches routes case-insensitively, so do the same here.
 		if ( ! preg_match( '#^/wp/v2/users(?:/[^/]+)?/?$#i', '/' . ltrim( (string) $route, '/' ) ) ) {
-			return array();
+			return self::wc_customer_changes( $route, $method, $params )['fields'];
 		}
 		$fields = array();
 		foreach ( self::ACCOUNT_CREDENTIAL_FIELDS as $field ) {
@@ -1736,7 +1836,9 @@ class AI_Site_Connector_Permissions {
 	 * account (/wp/v2/users/me or its own ID) does not. Core deletes
 	 * $request['id'], where a JSON, body or query "id" outranks the ID in
 	 * the route, so /wp/v2/users/<own id> with id=<other> counts too
-	 * (/wp/v2/users/me always deletes the current user).
+	 * (/wp/v2/users/me always deletes the current user). So does deleting
+	 * another user through WooCommerce's customers routes, the batch route's
+	 * delete list included (wc_customer_changes(), R57SEC-01).
 	 *
 	 * @param string $route   REST route.
 	 * @param string $method  HTTP method.
@@ -1745,6 +1847,11 @@ class AI_Site_Connector_Permissions {
 	 * @return bool
 	 */
 	public static function is_foreign_user_delete_request( $route, $method, $user_id, $params = array() ) {
+		foreach ( self::wc_customer_changes( $route, $method, $params )['delete_ids'] as $id ) {
+			if ( self::is_other_user_id( $id, $user_id ) ) {
+				return true;
+			}
+		}
 		if ( 'DELETE' !== strtoupper( trim( (string) $method ) ) ) {
 			return false;
 		}
@@ -1762,7 +1869,7 @@ class AI_Site_Connector_Permissions {
 				$targets[] = $params['id'];
 			}
 			foreach ( $targets as $id ) {
-				if ( ! is_scalar( $id ) || 1 !== preg_match( '/^\d+$/D', trim( (string) $id ) ) || (int) $user_id <= 0 || (int) trim( (string) $id ) !== (int) $user_id ) {
+				if ( self::is_other_user_id( $id, $user_id ) ) {
 					return true;
 				}
 			}
@@ -1804,7 +1911,8 @@ class AI_Site_Connector_Permissions {
 	 * revocation of the Application Password undoes. Nor can they delete
 	 * another user through DELETE /wp/v2/users/<id> (R49SEC-01): with
 	 * force and reassign that removes every human administrator and hands
-	 * their content to the AI account.
+	 * their content to the AI account. WooCommerce's /wc/v<n>/customers
+	 * routes do the same to any user, so both refusals cover them (R57SEC-01).
 	 *
 	 * @param WP_User|int $user    User the password belongs to.
 	 * @param string      $uuid    Password UUID.
@@ -2646,6 +2754,32 @@ class AI_Site_Connector_Permissions {
 			}
 		}
 		$response->set_data( $data );
+		return $response;
+	}
+
+	/**
+	 * woocommerce_rest_prepare_customer filter (R57SEC-01): the WooCommerce
+	 * side of strip_user_pii(). GET /wc/v3/customers?role=all lists every
+	 * user to a client with list_users, so drop the WC_CUSTOMER_PII_FIELDS
+	 * from every customer an AI client gets but its own user.
+	 *
+	 * @param mixed $response WP_REST_Response (filter input, so unchecked).
+	 * @param mixed $user     WP_User the response describes.
+	 * @return mixed The response, without the customer's personal data for an AI client.
+	 */
+	public static function strip_wc_customer_pii( $response, $user = null ) {
+		if ( ! ( $response instanceof WP_HTTP_Response ) ) {
+			return $response;
+		}
+		$data = $response->get_data();
+		if ( ! is_array( $data ) ) {
+			return $response;
+		}
+		$user_id = $user instanceof WP_User ? (int) $user->ID : ( isset( $data['id'] ) ? (int) $data['id'] : 0 );
+		if ( ( $user_id > 0 && get_current_user_id() === $user_id ) || ! self::is_ai_request() ) {
+			return $response;
+		}
+		$response->set_data( array_diff_key( $data, array_flip( self::WC_CUSTOMER_PII_FIELDS ) ) );
 		return $response;
 	}
 
@@ -3557,6 +3691,9 @@ class AI_Site_Connector_Permissions {
 	 * R56SEC-01: with list_users the search and any display-name order run
 	 * on the masked name (mask_login_name_query_args()), so neither matches
 	 * nor places a hidden display name, which is the user's login name.
+	 *
+	 * Also hooked to woocommerce_rest_customer_query, whose email filter is a
+	 * search on user_email (R57SEC-01).
 	 *
 	 * @param mixed $args    WP_User_Query arguments (filter input, so unchecked).
 	 * @param mixed $request WP_REST_Request (unused).

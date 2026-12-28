@@ -203,4 +203,63 @@ class SecurityR15SecTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $res );
 		$this->assertSame( 'rest_forbidden_app_password_auth', $res->get_error_code() );
 	}
+
+	/** R57SEC-01: WooCommerce's customers routes set the same fields on any user. */
+	public function test_wc_customer_writes_count_as_credential_changes(): void {
+		$p   = \AI_Site_Connector_Permissions::class;
+		$pwd = array( 'password' => 'TEST_FAKE_PASSWORD' );
+		foreach ( array( '/wc/v1/customers/1', '/wc/v2/customers/1', '/wc/v3/customers/1', 'wc/v3/customers/1/', '/WC/V3/Customers/1', "/wc/v3/customers/1\n", '/wc/v3/customer%73/1', '/wc/v3/customers' ) as $route ) {
+			$this->assertSame( array( 'password' ), $p::account_credential_fields( $route, 'POST', $pwd ), $route );
+		}
+		$this->assertSame( array( 'email' ), $p::account_credential_fields( '/wc/v3/customers/1', 'PUT', array( 'email' => null ) ) );
+		// Raw user meta: capabilities, Application Passwords, the limits themselves.
+		$this->assertSame( array( 'meta_data' ), $p::account_credential_fields( '/wc/v3/customers/7', 'PATCH', array( 'meta_data' => array( array( 'key' => 'wp_capabilities', 'value' => 'x' ) ) ) ) );
+		// Batch items never reach rest_pre_dispatch on their own.
+		$batch = '/wc/v3/customers/batch';
+		$this->assertSame( array( 'password' ), $p::account_credential_fields( $batch, 'POST', array( 'update' => array( array( 'id' => 2, 'first_name' => 'x' ), array( 'id' => 1 ) + $pwd ) ) ) );
+		$this->assertSame( array( 'password', 'email' ), $p::account_credential_fields( $batch, 'PUT', array( 'create' => array( array( 'email' => 'someone@example.test' ) ), 'update' => array( array( 'id' => 1 ) + $pwd ) ) ) );
+		$this->assertSame( array( 'email' ), $p::account_credential_fields( $batch, 'POST', array( 'email' => 'someone@example.test', 'create' => array( array( 'username' => 'x' ) ) ) ), 'query params reach created items' );
+		// Left alone: reads, other fields, other routes.
+		$this->assertSame( array(), $p::account_credential_fields( '/wc/v3/customers', 'GET', array( 'email' => 'someone@example.test' ) ) );
+		$this->assertSame( array(), $p::account_credential_fields( '/wc/v3/customers/1', 'PUT', array( 'billing' => array( 'email' => 'someone@example.test' ) ) ) );
+		$this->assertSame( array(), $p::account_credential_fields( $batch, 'POST', array( 'update' => array( array( 'id' => 1, 'first_name' => 'x' ) ), 'create' => 'junk', 'delete' => 'junk' ) ) );
+		$this->assertSame( array(), $p::account_credential_fields( '/wc/v3/orders/1', 'PUT', array( 'meta_data' => array() ) ) );
+		$this->assertSame( array(), $p::account_credential_fields( '/wc/v3/customersx/1', 'PUT', $pwd ) );
+	}
+
+	public function test_wc_customer_delete_of_another_user_is_detected(): void {
+		$p     = \AI_Site_Connector_Permissions::class;
+		$batch = '/wc/v3/customers/batch';
+		foreach ( array( '/wc/v1/customers/1', '/wc/v3/customers/1/', '/WC/v3/Customers/1', "/wc/v3/customers/1\n", '/wc/v3/customers/%31' ) as $route ) {
+			$this->assertTrue( $p::is_foreign_user_delete_request( $route, 'DELETE', self::USER ), $route );
+		}
+		$this->assertTrue( $p::is_foreign_user_delete_request( '/wc/v3/customers/7', 'DELETE', self::USER, array( 'id' => 1 ) ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wc/v3/customers/7', 'DELETE', self::USER ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wc/v3/customers/1', 'PUT', self::USER ) );
+		$this->assertTrue( $p::is_foreign_user_delete_request( $batch, 'POST', self::USER, array( 'delete' => array( 7, 1 ) ) ) );
+		$this->assertTrue( $p::is_foreign_user_delete_request( $batch, 'PATCH', self::USER, array( 'delete' => array( array( 'id' => '1', 'reassign' => 7 ) ) ) ) );
+		$this->assertTrue( $p::is_foreign_user_delete_request( $batch, 'POST', self::USER, array( 'delete' => array( array( 'reassign' => 7 ) ) ) ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( $batch, 'POST', self::USER, array( 'delete' => array( 7, array( 'id' => '7' ) ) ) ) );
+		$this->assertFalse( $p::is_foreign_user_delete_request( '/wc/v3/products/batch', 'POST', self::USER, array( 'delete' => array( 1 ) ) ) );
+	}
+
+	public function test_ai_or_restricted_credential_is_refused_on_wc_customers(): void {
+		$ai    = \AI_Site_Connector_Permissions::PLUGIN_APP_ID;
+		$cases = array(
+			array( '/wc/v3/customers/1', 'PUT', array( 'password' => 'TEST_FAKE_PASSWORD' ) ),
+			array( '/wc/v3/customers/batch', 'POST', array( 'update' => array( array( 'id' => 1, 'email' => 'someone@example.test' ) ) ) ),
+			array( '/wc/v3/customers/1', 'DELETE', array( 'force' => true, 'reassign' => self::USER ) ),
+			array( '/wc/v3/customers/batch', 'POST', array( 'delete' => array( 1 ) ) ),
+		);
+		foreach ( $cases as $case ) {
+			$this->extras( array() );
+			$res = $this->check( $ai, $case[0], $case[1], $case[2] );
+			$this->assertInstanceOf( \WP_Error::class, $res, $case[1] . ' ' . $case[0] );
+			$this->assertSame( 'rest_forbidden_app_password_auth', $res->get_error_code() );
+			$this->assertTrue( $this->check( 'some-other-app', $case[0], $case[1], $case[2] ), 'unrestricted ordinary password' );
+			$this->extras( array( 'expires_at' => time() + 3600 ) );
+			$this->assertInstanceOf( \WP_Error::class, $this->check( 'some-other-app', $case[0], $case[1], $case[2] ), 'time-boxed password' );
+		}
+		$this->assertTrue( $this->check( $ai, '/wc/v3/customers/1', 'PUT', array( 'first_name' => 'x' ) ) );
+	}
 }

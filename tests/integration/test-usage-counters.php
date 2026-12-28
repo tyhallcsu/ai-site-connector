@@ -232,7 +232,7 @@ asc_it(
 		global $wpdb;
 		$user  = asc_it_user( 'editor' );
 		$uuid  = 'asc-it-lock-' . wp_generate_password( 8, false );
-		$name  = 'asc_usage_' . md5( DB_NAME . '|' . $wpdb->prefix . '|' . $user );
+		$name  = 'asc_usage_' . md5( DB_NAME . '|' . $wpdb->usermeta . '|' . $user );
 		$scope = array( array( 'method' => 'GET', 'route' => '/wp/v2/posts' ) );
 		$other = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST ); // A second connection, as another process has.
 		try {

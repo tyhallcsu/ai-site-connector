@@ -1065,8 +1065,11 @@ class AI_Site_Connector_App_Password_Meta {
 		if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
 			return '';
 		}
-		// Named locks are server-wide: scope the name to this database and table prefix (max 64 chars).
-		$name = 'asc_usage_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $wpdb->prefix . '|' . (int) $user_id );
+		// Named locks are server-wide: scope the name to this database and
+		// user-meta table (max 64 chars). Every site of a network shares that
+		// table, so the name must not depend on the current site's prefix.
+		$table = isset( $wpdb->usermeta ) ? (string) $wpdb->usermeta : $wpdb->prefix . 'usermeta';
+		$name  = 'asc_usage_' . md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . $table . '|' . (int) $user_id );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Advisory lock, not data.
 		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, $wait ) );
 		if ( '0' === (string) $got ) {

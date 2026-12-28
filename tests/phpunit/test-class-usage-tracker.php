@@ -18,6 +18,8 @@ use WP_Mock;
 class FakeLockDb {
 	/** @var string */
 	public $prefix = 'wp_';
+	/** @var string */
+	public $usermeta = 'wp_usermeta';
 	/** @var string[] */
 	public $log = array();
 	/** @var string|null What GET_LOCK answers: '1' held, '0' busy, null unsupported. */
@@ -497,6 +499,19 @@ class UsageTrackerTest extends TestCase {
 		$this->assertSame( 200, \AI_Site_Connector_App_Password_Meta::get_expires_at( 7, self::UUID ) );
 	}
 
+	/** User meta is network-wide, so every site of a network must take the same lock. */
+	public function test_all_sites_of_a_network_share_the_lock(): void {
+		$names = array();
+		foreach ( array( 'wp_', 'wp_2_' ) as $prefix ) {
+			$db              = new FakeLockDb();
+			$db->prefix      = $prefix;
+			$GLOBALS['wpdb'] = $db;
+			\AI_Site_Connector_App_Password_Meta::set_extras( 7, self::UUID, array() );
+			$names[] = explode( "'", $db->log[0] )[1];
+		}
+		$this->assertSame( $names[0], $names[1] );
+	}
+
 	/** A flush that lost the race drops its counts, never the new limits. */
 	public function test_a_flush_never_overwrites_limits_written_since_its_read(): void {
 		$after = array(
@@ -523,8 +538,6 @@ class UsageTrackerTest extends TestCase {
 	public function test_prune_reads_under_the_lock_and_skips_a_busy_user(): void {
 		$old = array( 'usage_counters' => array( '2001-01-01' => array( 'requests' => 1 ) ) );
 		$db  = new class() extends FakeLockDb {
-			/** @var string */
-			public $usermeta = 'wp_usermeta';
 			public function get_col( $sql ) {
 				unset( $sql );
 				return array( '7' );

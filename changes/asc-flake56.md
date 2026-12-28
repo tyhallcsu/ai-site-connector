@@ -1,0 +1,1 @@
+- asc-flake56: the flaky R56SEC-01 check was a plugin bug, not test ordering: MySQL cast a masked `list_users` search such as `1abc...` to user ID 1, so a random suffix starting with a digit also matched user 1 or 2; the ID clause now runs only for an all-digit term, with a fixed regression case in the integration and unit tests.

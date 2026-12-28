@@ -109,6 +109,21 @@ asc_it(
 			sort( $want );
 			asc_assert_same( $want, $found, 'AI search matches public authors and visible names only' );
 
+			// 2b. A term that starts with a user's ID is no ID: MySQL casts
+			// "<id>zq..." to <id>, which once matched that user whenever the
+			// random suffix began with a digit (asc-flake56).
+			$res = asc_it_users_get(
+				$admin,
+				$uuid,
+				'/wp/v2/users',
+				array(
+					'search'   => $public . 'zq' . $suffix,
+					'per_page' => 100,
+				)
+			);
+			asc_assert_same( 200, $res->get_status(), 'AI id-prefixed search: ' . wp_json_encode( $res->get_data() ) );
+			asc_assert_same( array(), $ids( $res ), 'AI search matched a user by an ID-prefixed term' );
+
 			// 3. Sorting by name places the hidden name as an empty one:
 			// first, before "ASC IT R56 Named ..." and "ascitr56pub...".
 			$res = asc_it_users_get(

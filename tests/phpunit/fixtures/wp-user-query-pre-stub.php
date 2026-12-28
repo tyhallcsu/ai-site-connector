@@ -16,6 +16,8 @@ if ( ! class_exists( 'WP_User_Query', false ) ) {
 		public $query_fields = '';
 		/** @var string */
 		public $query_orderby = '';
+		/** @var string WHERE clause (R56SEC-01). */
+		public $query_where = 'WHERE 1=1';
 		/** @var array<string, mixed> */
 		public $query_vars = array();
 		/** @var array<string, mixed>|null Query vars of the last query built (R33SEC-02). */

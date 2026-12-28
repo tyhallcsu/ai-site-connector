@@ -321,6 +321,15 @@ class SecurityR33SecTest extends TestCase {
 		}
 		$out = $m->invoke( null, array( 'search' => 'boss' ) );
 		$this->assertSame( array( 'ID', 'display_name' ), \WP_User_Query::$last['search_columns'], 'list_users search stays off the slug' );
+		// R56SEC-01: the search runs on the masked display name, not core's column.
+		$this->assertArrayNotHasKey( 'search', \WP_User_Query::$last );
+		$this->assertSame(
+			array(
+				'search'  => '*boss*',
+				'columns' => array( 'ID', 'display_name' ),
+			),
+			\WP_User_Query::$last[ \AI_Site_Connector_Permissions::AI_MASKED_NAME_QUERY_VAR ]
+		);
 		$by = array();
 		foreach ( $out->items as $row ) {
 			$by[ $row['id'] ] = $row;
@@ -330,5 +339,124 @@ class SecurityR33SecTest extends TestCase {
 		$this->assertSame( array( 'writer', 'writer', 'https://example.test/author/writer/' ), array( $by[ self::AUTHOR ]['name'], $by[ self::AUTHOR ]['slug'], $by[ self::AUTHOR ]['url'] ) );
 		$this->assertSame( array( 'aiop', 'aiop' ), array( $by[ self::USER ]['name'], $by[ self::USER ]['slug'] ), 'own user' );
 		$this->assertStringNotContainsStringIgnoringCase( 'siteboss', (string) json_encode( $out->items ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
+	}
+
+	/** A $wpdb double: prepare() quotes like core, esc_like() escapes like core. */
+	private static function wpdb(): void {
+		$GLOBALS['wpdb'] = new class() {
+			public $users = 'wp_users';
+			public $posts = 'wp_posts';
+			public function prepare( $query, ...$args ) {
+				return vsprintf(
+					str_replace( '%s', "'%s'", $query ),
+					array_map( 'addslashes', $args )
+				);
+			}
+			public function esc_like( $text ) {
+				return addcslashes( $text, '_%\\' );
+			}
+		};
+		WP_Mock::userFunction(
+			'get_posts_by_author_sql',
+			array(
+				'return' => "WHERE ( ( post_type = 'post' AND ( post_status = 'publish' ) ) )",
+			)
+		);
+	}
+
+	/** The masked display name the R56SEC-01 queries match and sort on. */
+	const MASKED = "( CASE WHEN wp_users.ID <> 7 AND LOWER( TRIM( wp_users.display_name ) ) = LOWER( TRIM( wp_users.user_login ) ) AND NOT EXISTS ( SELECT 1 FROM wp_posts WHERE ( ( post_type = 'post' AND ( post_status = 'publish' ) ) ) AND wp_posts.post_author = wp_users.ID ) THEN '' ELSE wp_users.display_name END )";
+
+	public function test_core_list_users_search_and_order_run_on_the_masked_name(): void {
+		$this->ai_client();
+		$this->list_users = true;
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		self::wpdb();
+		$p    = \AI_Site_Connector_Permissions::class;
+		$args = $p::restrict_core_user_search(
+			array(
+				'search'  => '*ad_*',
+				'orderby' => 'display_name',
+			)
+		);
+		// Core never sees the search, so it never matches the raw display_name.
+		$this->assertArrayNotHasKey( 'search', $args );
+		$this->assertSame(
+			array(
+				'search'  => '*ad_*',
+				'columns' => array( 'ID', 'display_name' ),
+			),
+			$args[ $p::AI_MASKED_NAME_QUERY_VAR ]
+		);
+		$query = new \WP_User_Query( $args, 'wp_users.*', 'ORDER BY display_name ASC' );
+		$p::mask_login_name_query( $query );
+		$this->assertSame( "WHERE 1=1 AND (wp_users.ID = 'ad_' OR " . self::MASKED . " LIKE '%ad\\\\_%')", $query->query_where, 'esc_like()d, then quoted' );
+		$this->assertSame( 'ORDER BY ' . self::MASKED . ' ASC', $query->query_orderby );
+
+		// A slug or login sort falls back to the masked name too.
+		$args  = $p::restrict_core_user_search( array( 'orderby' => 'user_login' ) );
+		$query = new \WP_User_Query( $args, 'wp_users.*', 'ORDER BY display_name DESC' );
+		$p::mask_login_name_query( $query );
+		$this->assertSame( array(), $args[ $p::AI_MASKED_NAME_QUERY_VAR ] );
+		$this->assertSame( 'WHERE 1=1', $query->query_where, 'no search: no condition' );
+		$this->assertSame( 'ORDER BY ' . self::MASKED . ' DESC', $query->query_orderby );
+	}
+
+	public function test_masked_search_keeps_core_wildcard_rules(): void {
+		$this->ai_client();
+		$this->list_users = true;
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		self::wpdb();
+		$p     = \AI_Site_Connector_Permissions::class;
+		$where = static function ( string $search, array $columns ) use ( $p ): string {
+			$query = new \WP_User_Query( $p::restrict_core_user_search( array( 'search' => $search, 'search_columns' => $columns ) ) );
+			$p::mask_login_name_query( $query );
+			return $query->query_where;
+		};
+		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE 'Jane Doe')", $where( 'Jane Doe', array( 'display_name' ) ), 'no wildcard: exact match' );
+		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE '%doe')", $where( '*doe', array( 'display_name' ) ) );
+		$this->assertSame( 'WHERE 1=1 AND (' . self::MASKED . " LIKE 'jane%')", $where( 'jane*', array( 'display_name' ) ) );
+		// An ID-only search never touches a name: core runs it as it is.
+		$args = $p::restrict_core_user_search(
+			array(
+				'search'         => '1',
+				'search_columns' => array( 'ID' ),
+			)
+		);
+		$this->assertSame( '1', $args['search'] );
+		$this->assertSame( array(), $args[ $p::AI_MASKED_NAME_QUERY_VAR ] );
+	}
+
+	public function test_masked_query_untouched_without_list_users_or_for_other_sign_ins(): void {
+		$p    = \AI_Site_Connector_Permissions::class;
+		$args = array(
+			'search'  => '*ad*',
+			'orderby' => 'display_name',
+		);
+		$this->list_users = true;
+		$this->assertSame( $args, $p::restrict_core_user_search( $args ), 'cookie session: core as it is' );
+		$this->ai_client();
+		$this->list_users = false;
+		$out              = $p::restrict_core_user_search( $args );
+		$this->assertSame( '*ad*', $out['search'], 'without list_users only public authors are searched' );
+		$this->assertArrayNotHasKey( $p::AI_MASKED_NAME_QUERY_VAR, $out );
+		// A query without the var keeps core's SQL.
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		$query = new \WP_User_Query( array(), 'wp_users.*', 'ORDER BY display_name ASC' );
+		$p::mask_login_name_query( $query );
+		$this->assertSame( 'ORDER BY display_name ASC', $query->query_orderby );
+		$this->assertSame( 'WHERE 1=1', $query->query_where );
+	}
+
+	public function test_xmlrpc_get_users_orders_by_the_masked_name(): void {
+		$this->ai_app_password();
+		$this->list_users = true;
+		require_once __DIR__ . '/fixtures/wp-user-query-pre-stub.php';
+		self::wpdb();
+		$p = \AI_Site_Connector_Permissions::class;
+		$p::watch_xmlrpc_get_authors( 'wp.getUsers' );
+		$query = new \WP_User_Query( array( 'fields' => 'all_with_meta' ), 'wp_users.*', 'ORDER BY user_login ASC' );
+		$p::hide_xmlrpc_author_logins( $query );
+		$this->assertSame( 'ORDER BY ' . self::MASKED . ' ASC', $query->query_orderby );
 	}
 }

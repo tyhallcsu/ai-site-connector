@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.68.0
+Stable tag: 0.69.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,10 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.69.0 =
+* Security: an AI credential with list_users can no longer work out hidden login names by searching or sorting users on a display name it sees blanked (core /wp/v2/users, wp_list_users, XML-RPC wp.getUsers).
+* Fixed: MCP catalog tools treat an optional argument sent as JSON null as not provided instead of failing with 400; media listings and the duplicate scan load attachment parents in one query per page. Full list in CHANGELOG.md.
+
 = 0.68.0 =
 * Fixed: an out-of-range page (where page times per_page would overflow) on the legacy GET /posts and /pages routes and the WooCommerce product list gets a 400 rest_invalid_param instead of earlier rows or a database error.
 * Fixed: clearing or mistyping the audit Retention window no longer shrinks retention to 1 day; the value is refused with an error and the window stays unchanged. Full list in CHANGELOG.md.
@@ -133,13 +137,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 = 0.65.0 =
 * Fixed: the MCP (all tools) scope preset no longer lists or stores the dead route scope GET /wp/v2/font-families/(?P/*; font faces are covered by GET /wp/v2/font-families/*. Passwords saved with the old preset are offered a refresh on the Credentials tab. Full list in CHANGELOG.md.
 
-= 0.64.0 =
-* Fixed: restoring a trashed scheduled post whose date has passed brings it back as a draft, with a warning naming the old date, instead of failing with asc_schedule_date. Reschedule or publish it with wp_update_content.
-* Fixed: duplicate media scans and export bundles load attachment metadata in batches instead of one database query per attachment. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.69.0 =
+AI credentials with list_users can no longer search or sort users on a display name hidden because it is the login. MCP catalog tools treat a null argument as not provided instead of a 400. No routes, tools or settings change. See CHANGELOG.md.
 = 0.68.0 =
 An out-of-range page on the legacy GET /posts and /pages routes and the WooCommerce product list now gets a 400 rest_invalid_param. An empty or invalid audit retention window is refused instead of saved as 1 day. No routes, tools or settings change. See CHANGELOG.md.
 = 0.67.0 =
@@ -148,5 +150,3 @@ wp_get_blocks, wp_list_revisions and the block outline now refuse post types wit
 An out-of-range page on REST listings, wp_list_posts, wp_list_pages and wp_list_users now gets a 400 rest_invalid_param. Preset passwords saved by 0.17.0 or earlier on WordPress 6.5+ are offered a refresh. No routes, tools or settings change. See CHANGELOG.md.
 = 0.65.0 =
 MCP (all tools) preset passwords saved by 0.64.0 or earlier on a site with font faces hold a dead scope, GET /wp/v2/font-families/(?P/*; the Credentials tab now offers to refresh them, which removes it. No routes, tools or settings change. See CHANGELOG.md.
-= 0.64.0 =
-Restoring a trashed scheduled post whose date has passed now brings it back as a draft with a warning, instead of failing with asc_schedule_date. Duplicate media scans run far fewer database queries. No routes, tools or settings change. See CHANGELOG.md.

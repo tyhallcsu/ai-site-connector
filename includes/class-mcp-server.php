@@ -2411,6 +2411,7 @@ class AI_Site_Connector_MCP_Server {
 		// R28API-01: validate_value() accepts a JSON integer for a string
 		// argument, but core REST validation of the catalog route would
 		// refuse it, so it is sent as the string the validator checked.
+		// R56API-01: null (not provided) arguments are dropped there too.
 		$args = self::stringify_numbers( $def['input_schema'], $args );
 		return self::dispatch_checked( (string) $def['catalog']['method'], $route, self::pick( $args, $props ) );
 	}
@@ -2419,7 +2420,10 @@ class AI_Site_Connector_MCP_Server {
 	 * Integer values of string-typed properties, cast to strings the way
 	 * validate_value() checks them, recursing into object properties and
 	 * array items (R28API-01). validate_value() refuses floats for strings.
-	 * Everything else is returned unchanged.
+	 * Declared object properties that are null are removed (R56API-01):
+	 * the validator treats them as not provided, and core REST would run
+	 * its type check on a present null and answer 400. Everything else is
+	 * returned unchanged.
 	 *
 	 * @param array $schema Schema of the value.
 	 * @param mixed $value  Value.
@@ -2435,7 +2439,11 @@ class AI_Site_Connector_MCP_Server {
 		}
 		if ( 'object' === $type && isset( $schema['properties'] ) && is_array( $schema['properties'] ) ) {
 			foreach ( $schema['properties'] as $key => $prop ) {
-				if ( array_key_exists( $key, $value ) && is_array( $prop ) ) {
+				if ( array_key_exists( $key, $value ) && null === $value[ $key ] ) {
+					// R56API-01: object_errors() counts null as not provided,
+					// so it is not sent either; core REST would refuse it.
+					unset( $value[ $key ] );
+				} elseif ( array_key_exists( $key, $value ) && is_array( $prop ) ) {
 					$value[ $key ] = self::stringify_numbers( $prop, $value[ $key ] );
 				}
 			}

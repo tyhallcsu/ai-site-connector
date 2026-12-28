@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 54 done (1 finding fixed), no release cut; no lanes running",
-  "updated": "2026-12-27 17:39 MST",
-  "state": "Round 54 done: audit of main bafc60f by 4 read-only lanes (asc54-audit-sec/api/ux/qa) found 1 finding (0 P1, 0 P2, 1 P3), fixed. Merged, main CI green: #629 asc54-qa1 407d518 (R54QA-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 55 done (3 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-27 19:47 MST",
+  "state": "Round 55 done: audit of main cd6f9ad by 4 read-only lanes (asc55-audit-sec/api/ux/qa) found 3 findings (0 P1, 2 P2, 1 P3), all fixed. Merged, main CI green: #633 asc55-ux1 4dcdffa (R55UX-01); #632 asc55-qa1 37317e7 (R55QA-01, R55API-01). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -1899,6 +1899,20 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #629 merged (407d518)"
+    },
+    {
+      "id": "asc55-ux1",
+      "what": "Round 55: R55UX-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #633 merged (4dcdffa)"
+    },
+    {
+      "id": "asc55-qa1",
+      "what": "Round 55: R55QA-01, R55API-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #632 merged (37317e7)"
     }
   ],
   "questions": [
@@ -10680,7 +10694,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 54,
+  "round": 55,
   "roadmap": [
     {
       "id": "A1",
@@ -16655,6 +16669,51 @@
       "star_round": 54,
       "pr": 629,
       "sha": "407d518"
+    },
+    {
+      "id": "R55-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main cd6f9ad: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 55
+    },
+    {
+      "id": "R55API-01",
+      "area": "API",
+      "lane": "asc55-qa1",
+      "title": "R53API-01 incomplete: native page args on woocommerce-products and legacy /posts,/pages uncapped",
+      "status": "merged",
+      "star": true,
+      "round": 55,
+      "star_round": 55,
+      "pr": 632,
+      "sha": "37317e7"
+    },
+    {
+      "id": "R55QA-01",
+      "area": "QA",
+      "lane": "asc55-qa1",
+      "title": "R53API-01 incomplete: legacy GET /posts and /pages page has no maximum, offset overflows",
+      "status": "merged",
+      "star": true,
+      "round": 55,
+      "star_round": 55,
+      "pr": 632,
+      "sha": "37317e7"
+    },
+    {
+      "id": "R55UX-01",
+      "area": "UX",
+      "lane": "asc55-ux1",
+      "title": "Clearing the Retention window field and saving sets audit retention to 1 day",
+      "status": "merged",
+      "star": true,
+      "round": 55,
+      "star_round": 55,
+      "pr": 633,
+      "sha": "4dcdffa"
     }
   ],
   "version": "0.37.0"

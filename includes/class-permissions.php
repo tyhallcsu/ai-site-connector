@@ -1760,7 +1760,9 @@ class AI_Site_Connector_Permissions {
 				}
 			}
 			foreach ( isset( $params['delete'] ) && is_array( $params['delete'] ) ? $params['delete'] : array() as $item ) {
-				$out['delete_ids'][] = is_array( $item ) ? ( isset( $item['id'] ) ? $item['id'] : null ) : $item;
+				// Kept as sent: an object is never a self-delete, because WooCommerce
+				// before 10.x casts each item with (int), and (int) of a non-empty array is user 1.
+				$out['delete_ids'][] = $item;
 			}
 		} elseif ( 'DELETE' === $method ) {
 			if ( '' !== $target ) {

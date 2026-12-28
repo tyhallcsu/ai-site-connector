@@ -2,7 +2,7 @@
 .ai-site-connector-wrap .asc-page-logo { display: block; width: 64px; height: 64px; flex: 0 0 64px; border-radius: 14px; box-shadow: 0 6px 14px rgba(15,23,42,0.16); }
 .ai-site-connector-wrap .asc-page-header h1 { margin: 0 0 4px; padding: 0; }
 .ai-site-connector-wrap .asc-page-header .description { margin: 0; max-width: 780px; }
-.ai-site-connector-wrap .asc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
+.ai-site-connector-wrap .asc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; margin-top: 16px; }
 .ai-site-connector-wrap .asc-card { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 16px 20px; box-shadow: 0 1px 1px rgba(0,0,0,0.04); overflow-x: auto; }
 .ai-site-connector-wrap .asc-card h2, .ai-site-connector-wrap .asc-card h3 { margin-top: 0; }
 .ai-site-connector-wrap .asc-kv { width: 100%; border-collapse: collapse; }
@@ -69,9 +69,9 @@
 	.ai-site-connector-wrap .asc-card input:not([type="checkbox"]):not([type="radio"]), .ai-site-connector-wrap .asc-card select, .ai-site-connector-wrap .asc-card textarea { max-width: 100%; }
 }
 
-/* Grouped page tabs (UX-26). */
+/* Grouped page tabs (UX-26). Tabs also wrap inside a group, so a phone or 400% zoom never scrolls sideways (R57UX-05). */
 .ai-site-connector-wrap .asc-nav { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 6px; }
-.ai-site-connector-wrap .asc-nav-group { display: inline-flex; align-items: flex-end; margin-right: 12px; }
+.ai-site-connector-wrap .asc-nav-group { display: inline-flex; flex-wrap: wrap; align-items: flex-end; row-gap: 6px; margin-right: 12px; }
 .ai-site-connector-wrap .asc-nav-group-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #646970; padding: 0 6px 8px 0; }
 .ai-site-connector-wrap .asc-nav .nav-tab { float: none; }
 

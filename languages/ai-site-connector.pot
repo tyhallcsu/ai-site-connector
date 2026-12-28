@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-28T03:32:29+00:00\n"
+"POT-Creation-Date: 2026-12-28T10:28:34+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1090,9 +1090,15 @@ msgstr ""
 msgid "REST test (internal dispatch) responded with HTTP %d."
 msgstr ""
 
+msgid "The temporary password was revoked."
+msgstr ""
+
+msgid "The temporary password could not be revoked and may still work: revoke \"AI Site Connector live check\" for this user on the Credentials tab."
+msgstr ""
+
 #. translators: %s: user login.
 #, php-format
-msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200). The temporary password was revoked."
+msgid "Live sign-in check passed for %s: the REST API accepted an Application Password over HTTP (HTTP 200)."
 msgstr ""
 
 #. translators: %s: why the check was skipped and what to do.
@@ -1102,7 +1108,7 @@ msgstr ""
 
 #. translators: 1: user login, 2: HTTP status or error code, 3: hint.
 #, php-format
-msgid "Live sign-in check failed for %1$s (%2$s). %3$s The temporary password was revoked."
+msgid "Live sign-in check failed for %1$s (%2$s). %3$s"
 msgstr ""
 
 #. translators: %s: user login.

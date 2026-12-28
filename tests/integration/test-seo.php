@@ -156,6 +156,72 @@ asc_it(
 );
 
 asc_it(
+	'seo: content inventory reads AIOSEO rows in one batch, whatever the page size (R57QA-01)',
+	function () {
+		global $wpdb;
+		$table = asc_it_aioseo_table();
+		$posts = array();
+		try {
+			for ( $i = 0; $i < 6; ++$i ) {
+				$posts[] = asc_it_post( array( 'post_title' => 'AIO batch ' . $i ) );
+			}
+			// The last post has no AIOSEO row and falls back to legacy meta.
+			foreach ( array_slice( $posts, 0, 5 ) as $i => $id ) {
+				$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+					$table,
+					array(
+						'post_id'        => $id,
+						'title'          => 'AIO batch title ' . $i,
+						'robots_noindex' => $i % 2,
+						'created'        => '2026-01-01 00:00:00',
+						'updated'        => '2026-01-01 00:00:00',
+					)
+				);
+			}
+			update_post_meta( $posts[5], '_aioseop_title', 'Legacy title' );
+			asc_it_as_seo_plugin(
+				'aioseo',
+				function () use ( $posts, $table ) {
+					foreach ( array( 1, 6 ) as $limit ) {
+						$sql   = array();
+						$watch = static function ( $query ) use ( &$sql ) {
+							if ( false !== strpos( str_replace( '\\', '', $query ), 'aioseo_posts' ) ) {
+								$sql[] = $query;
+							}
+							return $query;
+						};
+						wp_cache_flush();
+						$data = asc_it_with_filter(
+							'query',
+							$watch,
+							static function () use ( $posts, $limit ) {
+								return AI_Site_Connector_Content_Inventory::query( array( 'post_type' => get_post_type( $posts[0] ), 'after_id' => $posts[0] - 1, 'limit' => $limit ) );
+							}
+						);
+						asc_assert( ! is_wp_error( $data ), 'inventory query' );
+						asc_assert_same( array_slice( $posts, 0, $limit ), array_column( $data['items'], 'id' ), 'inventory rows' );
+						asc_assert_same( 2, count( $sql ), 'AIOSEO queries at limit ' . $limit . ': ' . wp_json_encode( $sql ) );
+						foreach ( $data['items'] as $item ) {
+							$single = AI_Site_Connector_SEO::get_seo_meta( $item['id'] );
+							asc_assert_same( $single['fields']['title'], $item['seo']['title'], 'batched title matches a single read' );
+							asc_assert_same( '1' === $single['fields']['noindex'], $item['seo']['noindex'], 'batched noindex matches a single read' );
+						}
+						asc_assert_same( 'AIO batch title 0', $data['items'][0]['seo']['title'], 'title from the AIOSEO table' );
+					}
+					asc_assert_same( 'Legacy title', $data['items'][5]['seo']['title'], 'post without a row uses legacy meta' );
+					asc_assert_same( true, $data['items'][1]['seo']['noindex'], 'noindex from the AIOSEO table' );
+				}
+			);
+		} finally {
+			asc_it_drop_aioseo_table();
+			foreach ( $posts as $id ) {
+				wp_delete_post( $id, true );
+			}
+		}
+	}
+);
+
+asc_it(
 	'seo: aioseo 4 writes go to the aioseo_posts table, keep other keyphrase data, roll back (FEAT-15)',
 	function () {
 		global $wpdb;

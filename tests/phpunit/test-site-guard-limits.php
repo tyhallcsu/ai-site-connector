@@ -418,7 +418,39 @@ class SiteGuardLimitsTest extends TestCase {
 			'delete own, id=1'   => array( 'DELETE', '/wp/v2/users/7', array( 'id' => 1 ) ),
 			'delete own, id=7'   => array( 'DELETE', '/wp/v2/users/7', array( 'id' => '7' ) ),
 			'delete collection'  => array( 'DELETE', '/wp/v2/users', array() ),
+			'wc password'        => array( 'PUT', '/wc/v3/customers/1', array( 'password' => 'x' ) ),
+			'wc all fields'      => array( 'POST', "/WC/V2/Customers/1\n", array( 'meta_data' => array(), 'email' => null, 'password' => 'x' ) ),
+			'wc encoded'         => array( 'POST', '/wc/v1/customer%73/1', array( 'email' => 'x@example.com' ) ),
+			'wc create'          => array( 'POST', '/wc/v3/customers', array( 'email' => 'x@example.com' ) ),
+			'wc name only'       => array( 'PUT', '/wc/v3/customers/1', array( 'first_name' => 'x' ) ),
+			'wc read by email'   => array( 'GET', '/wc/v3/customers', array( 'email' => 'x@example.com' ) ),
+			'wc delete other'    => array( 'DELETE', '/wc/v3/customers/1', array( 'force' => true ) ),
+			'wc delete own'      => array( 'DELETE', '/wc/v3/customers/7', array() ),
+			'wc delete, id=1'    => array( 'DELETE', '/wc/v3/customers/7', array( 'id' => 1 ) ),
+			'wc batch update'    => array( 'POST', '/wc/v3/customers/batch', array( 'update' => array( array( 'id' => 1, 'password' => 'x' ) ) ) ),
+			'wc batch create'    => array( 'POST', '/wc/v3/customers/batch', array( 'email' => 'x@example.com', 'create' => array( array( 'username' => 'x' ) ) ) ),
+			'wc batch delete'    => array( 'POST', '/wc/v3/customers/batch', array( 'delete' => array( 7, array( 'id' => 1 ) ) ) ),
+			'wc batch own'       => array( 'POST', '/wc/v3/customers/batch', array( 'delete' => array( 7 ) ) ),
+			'wc batch junk'      => array( 'POST', '/wc/v3/customers/batch', array( 'update' => 'x', 'create' => array( 'x' ), 'delete' => 1 ) ),
+			'wc other route'     => array( 'PUT', '/wc/v3/orders/1', array( 'meta_data' => array() ) ),
 		);
+	}
+
+	/** WooCommerce before 10.x reads the object as (int) array = user 1. */
+	public function test_wc_batch_delete_object_with_own_id_is_refused_without_the_connector(): void {
+		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertSame( 'rest_forbidden_app_password_auth', $this->dispatch( 'POST', '/wc/v3/customers/batch', array( 'delete' => array( array( 'id' => self::USER ) ) ) ) );
+	}
+
+	/** R57SEC-01: the guard refuses account changes through WooCommerce's customers routes. */
+	public function test_wc_customer_changes_are_refused_without_the_connector(): void {
+		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );
+		$denied = 'rest_forbidden_app_password_auth';
+		$this->assertSame( $denied, $this->dispatch( 'PUT', '/wc/v3/customers/1', array( 'password' => 'TEST_FAKE_PASSWORD' ) ) );
+		$this->assertSame( $denied, $this->dispatch( 'DELETE', '/wc/v3/customers/1', array( 'force' => true ) ) );
+		$this->assertSame( $denied, $this->dispatch( 'POST', '/wc/v3/customers/batch', array( 'update' => array( array( 'id' => 1, 'email' => 'x@example.com' ) ) ) ) );
+		$this->assertSame( $denied, $this->dispatch( 'POST', '/wc/v3/customers/batch', array( 'delete' => array( 1 ) ) ) );
+		$this->assertNull( $this->dispatch( 'PUT', '/wc/v3/customers/1', array( 'first_name' => 'x' ) ) );
 	}
 
 	/**

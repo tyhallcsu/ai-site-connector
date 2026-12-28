@@ -68,4 +68,58 @@ class TaxonomiesTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $res );
 		$this->assertSame( 'asc_forbidden_taxonomy', $res->get_error_code() );
 	}
+
+	/**
+	 * R57API-02: a filter with an invalid entry is refused before any query,
+	 * instead of being dropped and listing every term.
+	 *
+	 * @dataProvider invalid_filters
+	 */
+	public function test_invalid_include_or_slug_is_refused_not_dropped( $param, $value ): void {
+		WP_Mock::userFunction( 'wp_validate_boolean', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'sanitize_title' )->andReturnUsing(
+			static function ( $slug ) {
+				return trim( $slug, '!' );
+			}
+		);
+		WP_Mock::userFunction( 'absint' )->andReturnUsing(
+			static function ( $n ) {
+				return abs( (int) $n );
+			}
+		);
+		WP_Mock::userFunction( 'get_terms', array( 'return' => array() ) );
+		$res = \AI_Site_Connector_Taxonomies::list_terms( array( 'taxonomy' => 'category', $param => $value ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_invalid_param', $res->get_error_code() );
+		$this->assertSame( array( 'status' => 400, 'param' => $param ), $res->get_error_data() );
+	}
+
+	public static function invalid_filters(): array {
+		return array(
+			'include word'     => array( 'include', 'abc' ),
+			'include zero'     => array( 'include', '0' ),
+			'include negative' => array( 'include', '-5' ),
+			'include mixed'    => array( 'include', '5,abc' ),
+			'slug punctuation' => array( 'slug', '!!!' ),
+		);
+	}
+
+	public function test_valid_include_and_slug_reach_the_term_query(): void {
+		WP_Mock::userFunction( 'wp_validate_boolean', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'sanitize_title', array( 'return_arg' => 0 ) );
+		$queries = array();
+		WP_Mock::userFunction( 'get_terms' )->andReturnUsing(
+			static function ( $query ) use ( &$queries ) {
+				$queries[] = $query;
+				return isset( $query['fields'] ) ? '0' : array();
+			}
+		);
+		$res = \AI_Site_Connector_Taxonomies::list_terms( array( 'taxonomy' => 'category', 'include' => '5, 7', 'slug' => 'news' ) );
+		$this->assertIsArray( $res );
+		$this->assertCount( 2, $queries );
+		foreach ( $queries as $query ) {
+			$this->assertSame( array( 5, 7 ), $query['include'] );
+			$this->assertSame( array( 'news' ), $query['slug'] );
+		}
+	}
 }

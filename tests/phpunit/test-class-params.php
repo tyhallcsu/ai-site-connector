@@ -44,6 +44,62 @@ class ParamsTest extends TestCase {
 		);
 	}
 
+	/** @dataProvider id_filters */
+	public function test_id_filter_refuses_any_entry_that_is_not_a_positive_integer_r57api02( $value, $expected ): void {
+		$this->assert_filter( $expected, 'include', \AI_Site_Connector_Params::id_filter( 'include', $value ) );
+	}
+
+	public static function id_filters(): array {
+		return array(
+			'no filter'       => array( '', array() ),
+			'null'            => array( null, array() ),
+			'empty list'      => array( array(), array() ),
+			'ids'             => array( ' 5, 7,5,', array( 5, 7 ) ),
+			'list'            => array( array( 5, '7' ), array( 5, 7 ) ),
+			'word'            => array( 'abc', null ),
+			'zero'            => array( '0', null ),
+			'negative'        => array( '-5', null ),
+			'decimal'         => array( '5.5', null ),
+			'numeric prefix'  => array( '5abc', null ),
+			'one bad entry'   => array( '5,abc', null ),
+			'only separators' => array( ' , ', null ),
+			'nested list'     => array( array( array( 5 ) ), null ),
+			'boolean'         => array( array( true ), null ),
+		);
+	}
+
+	/** @dataProvider slug_filters */
+	public function test_slug_filter_refuses_any_entry_that_is_not_a_slug_r57api02( $value, $expected ): void {
+		WP_Mock::userFunction( 'sanitize_title' )->andReturnUsing(
+			static function ( $slug ) {
+				return trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( $slug ) ), '-' );
+			}
+		);
+		$this->assert_filter( $expected, 'slug', \AI_Site_Connector_Params::slug_filter( 'slug', $value ) );
+	}
+
+	public static function slug_filters(): array {
+		return array(
+			'no filter'       => array( '', array() ),
+			'slugs'           => array( 'News, sale,news,,', array( 'news', 'sale' ) ),
+			'zero slug'       => array( '0', array( '0' ) ),
+			'punctuation'     => array( '!!!', null ),
+			'one bad entry'   => array( 'news,!!!', null ),
+			'only separators' => array( ',', null ),
+		);
+	}
+
+	private function assert_filter( $expected, $param, $actual ): void {
+		if ( null !== $expected ) {
+			$this->assertSame( $expected, $actual );
+			return;
+		}
+		$this->assertInstanceOf( \WP_Error::class, $actual );
+		$this->assertSame( 'asc_invalid_param', $actual->get_error_code() );
+		$this->assertSame( array( 'status' => 400, 'param' => $param ), $actual->get_error_data() );
+		$this->assertStringContainsString( $param, $actual->get_error_message() );
+	}
+
 	public function test_invalid_parameter_retains_the_service_error_contract(): void {
 		$error = \AI_Site_Connector_Params::invalid( 'limit', 'limit must be positive.' );
 		$this->assertSame( 'asc_invalid_param', $error->get_error_code() );

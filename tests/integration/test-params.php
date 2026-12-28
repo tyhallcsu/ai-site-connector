@@ -53,3 +53,35 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'params: an invalid term include or slug is a 400 over REST and MCP, never an unfiltered list (R57API-02)',
+	function () {
+		$created = wp_insert_term( 'ASC IT strict filter', 'category', array( 'slug' => 'asc-it-strict-filter' ) );
+		asc_assert( ! is_wp_error( $created ), 'term fixture failed' );
+		$id = (int) $created['term_id'];
+		try {
+			$cases = array(
+				array( 'include', 'asc-it-strict-filter' ),
+				array( 'include', '0' ),
+				array( 'include', '-' . $id ),
+				array( 'include', $id . ',abc' ),
+				array( 'slug', '!!!' ),
+			);
+			foreach ( $cases as $case ) {
+				list( $param, $value ) = $case;
+				$args = array( 'taxonomy' => 'category', $param => $value );
+				$rest = asc_it_rest( 'GET', '/terms', $args );
+				asc_assert_same( 400, $rest->get_status(), "REST {$param}={$value}" );
+				$body = $rest->get_data();
+				asc_assert_same( $param, $body['data']['param'], "REST {$param}={$value} names the parameter" );
+				$mcp = asc_it_mcp_call( 'wp_list_terms', $args );
+				asc_assert( $mcp['is_error'] && 400 === $mcp['data']['status'], "MCP accepted {$param}={$value}" );
+			}
+			$found = asc_it_rest( 'GET', '/terms', array( 'taxonomy' => 'category', 'include' => $id . ',' ) )->get_data();
+			asc_assert_same( array( $id ), array_column( $found['items'], 'id' ), 'valid include' );
+		} finally {
+			wp_delete_term( $id, 'category' );
+		}
+	}
+);

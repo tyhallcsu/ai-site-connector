@@ -315,6 +315,61 @@ class SecurityR30SecTest extends TestCase {
 		$this->assertSame( "wp_users.ID,CASE WHEN wp_users.ID = 7 THEN wp_users.user_login ELSE '' END AS user_login,CASE WHEN wp_users.ID <> 7 AND LOWER( TRIM( wp_users.display_name ) ) = LOWER( TRIM( wp_users.user_login ) ) THEN '' ELSE wp_users.display_name END AS display_name", $query->query_fields );
 		$this->assertSame( 'ORDER BY wp_users.ID ASC', $query->query_orderby );
 	}
+
+	/** R57SEC-01: a customer as WooCommerce's /wc/v3/customers prepares it. */
+	private function wc_customer( int $id = self::OTHER ): \WP_REST_Response {
+		return new \WP_REST_Response(
+			array(
+				'id'                 => $id,
+				'date_created'       => '2020-01-02T03:04:05',
+				'date_created_gmt'   => '2020-01-02T03:04:05',
+				'email'              => 'jane@example.test',
+				'first_name'         => 'Jane',
+				'last_name'          => 'Doe',
+				'role'               => 'administrator',
+				'username'           => 'jdoe',
+				'billing'            => array( 'email' => 'jane@example.test', 'phone' => '555-0100' ),
+				'shipping'           => array( 'first_name' => 'Jane' ),
+				'is_paying_customer' => false,
+				'avatar_url'         => 'https://secure.gravatar.com/avatar/' . md5( 'jane@example.test' ),
+				'meta_data'          => array( array( 'key' => 'nickname', 'value' => 'jdoe' ) ),
+			)
+		);
+	}
+
+	public function test_wc_customer_hooks_are_registered(): void {
+		$p = \AI_Site_Connector_Permissions::class;
+		WP_Mock::expectFilterAdded( 'woocommerce_rest_prepare_customer', array( $p, 'strip_wc_customer_pii' ), PHP_INT_MAX, 2 );
+		WP_Mock::expectFilterAdded( 'woocommerce_rest_customer_query', array( $p, 'restrict_core_user_search' ), PHP_INT_MAX, 2 );
+		$p::register_hooks();
+		WP_Mock::assertHooksAdded();
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_ai_client_gets_no_wc_customer_personal_data(): void {
+		$p    = \AI_Site_Connector_Permissions::class;
+		$full = $this->wc_customer()->get_data();
+		$this->assertSame( $full, $p::strip_wc_customer_pii( $this->wc_customer(), self::wp_user( self::OTHER ) )->get_data(), 'cookie session' );
+		foreach ( array( 'ai_client', 'ai_app_password' ) as $sign_in ) {
+			$this->$sign_in();
+			$left = array( 'id' => self::OTHER, 'role' => 'administrator', 'is_paying_customer' => false );
+			$this->assertSame( $left, $p::strip_wc_customer_pii( $this->wc_customer(), self::wp_user( self::OTHER ) )->get_data(), $sign_in );
+			$this->assertSame( $left, $p::strip_wc_customer_pii( $this->wc_customer() )->get_data(), 'id from the data when no WP_User' );
+			$this->assertSame( $this->wc_customer( self::USER )->get_data(), $p::strip_wc_customer_pii( $this->wc_customer( self::USER ), self::wp_user( self::USER ) )->get_data(), 'own record' );
+			unset( $_SERVER['HTTP_AUTHORIZATION'] );
+			\AI_Site_Connector_App_Password_Resolver::reset_cache();
+		}
+		$error = new \WP_Error( 'x', 'y' );
+		$this->assertSame( $error, $p::strip_wc_customer_pii( $error ) );
+	}
+
+	/** WooCommerce turns ?email= into a search on user_email. */
+	public function test_wc_customer_email_filter_never_matches_an_email(): void {
+		$this->ai_client();
+		$args = \AI_Site_Connector_Permissions::restrict_core_user_search( array( 'search' => 'jane@example.test', 'search_columns' => array( 'user_email' ), 'orderby' => 'display_name' ) );
+		$this->assertNotContains( 'user_email', $args['search_columns'] );
+		$this->assertNotSame( array(), $args['search_columns'] );
+	}
 }
 
 /**

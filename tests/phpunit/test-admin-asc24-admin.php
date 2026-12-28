@@ -31,6 +31,9 @@ class AdminAsc24AdminTest extends TestCase {
 	/** @var string[] Messages flashed by the last live_check(). */
 	private $flashes = array();
 
+	/** @var string[] Notice types of those messages. */
+	private $flash_types = array();
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		require_once __DIR__ . '/fixtures/wp-user-stub.php';
@@ -62,8 +65,10 @@ class AdminAsc24AdminTest extends TestCase {
 	 * @param array  $post   Submitted fields.
 	 * @param bool   $known  Whether the user can be picked.
 	 * @param string $status Result of the round trip.
+	 * @param bool   $manageable Whether the admin may manage the user.
+	 * @param string $revocation What became of the temporary password.
 	 */
-	private function live_check( array $post, bool $known = true, string $status = 'fail', bool $manageable = true ): array {
+	private function live_check( array $post, bool $known = true, string $status = 'fail', bool $manageable = true, string $revocation = 'revoked' ): array {
 		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
 		WP_Mock::userFunction( 'check_admin_referer', array( 'return' => 1 ) );
 		WP_Mock::userFunction( 'wp_unslash', array( 'return_arg' => 0 ) );
@@ -88,20 +93,24 @@ class AdminAsc24AdminTest extends TestCase {
 		);
 		\Patchwork\redefine(
 			'AI_Site_Connector_Diagnostics::credential_round_trip',
-			static function () use ( $status ) {
+			static function () use ( $status, $revocation ) {
 				return array(
-					'status' => $status,
-					'code'   => 401,
-					'hint'   => 'TEST hint.',
+					'status'     => $status,
+					'code'       => 401,
+					'hint'       => 'TEST hint.',
+					'revocation' => $revocation,
 				);
 			}
 		);
 		$this->flashes = array();
 		$flashes       = &$this->flashes;
+		$this->flash_types = array();
+		$types             = &$this->flash_types;
 		\Patchwork\redefine(
 			'AI_Site_Connector_Admin_Page::flash_public',
-			static function ( $message ) use ( &$flashes ) {
+			static function ( $message, $type = 'success' ) use ( &$flashes, &$types ) {
 				$flashes[] = $message;
+				$types[]   = $type;
 			}
 		);
 		\Patchwork\redefine(
@@ -139,6 +148,15 @@ class AdminAsc24AdminTest extends TestCase {
 
 	public function test_live_check_redirect_keeps_the_user_after_a_pass_without_search(): void {
 		$this->assertSame( array( 'ai_user' => 42 ), $this->live_check( array( 'ai_user_id' => '42' ), true, 'pass' ) );
+	}
+
+	/** R57UX-03: a pass whose temporary password may still work is a warning. */
+	public function test_live_check_pass_warns_when_the_password_was_not_revoked(): void {
+		$this->live_check( array( 'ai_user_id' => '42' ), true, 'pass' );
+		$this->assertSame( array( 'success' ), $this->flash_types );
+		$this->live_check( array( 'ai_user_id' => '42' ), true, 'pass', true, 'failed' );
+		$this->assertSame( array( 'warning' ), $this->flash_types );
+		$this->assertStringContainsString( 'could not be revoked', $this->flashes[0] );
 	}
 
 	public function test_live_check_refusal_keeps_the_search_only(): void {

@@ -14,6 +14,7 @@ class DiagnosticsAuthTest extends TestCase {
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
+		require_once __DIR__ . '/fixtures/wp-user-stub.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-diagnostics.php';
 		WP_Mock::userFunction( 'rest_url', array( 'return' => 'https://example.com/wp-json/wp/v2/users/me' ) );
 	}

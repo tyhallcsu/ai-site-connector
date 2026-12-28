@@ -143,7 +143,7 @@ class AI_Site_Connector_Admin_Connection {
 			'skipped' => 'warning',
 		);
 		$type = isset( $types[ $result['status'] ] ) ? $types[ $result['status'] ] : 'error';
-		if ( 'success' === $type && isset( $result['revocation'] ) && 'failed' === $result['revocation'] ) {
+		if ( 'success' === $type && 'failed' === $result['revocation'] ) {
 			$type = 'warning'; // A credential may still be live.
 		}
 		AI_Site_Connector_Admin_Page::flash_public( $message, $type );

@@ -60,6 +60,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 46116860184273879,
                     "default": 1
                 },
                 "per_page": {
@@ -88,6 +89,7 @@
                 "page": {
                     "type": "integer",
                     "minimum": 1,
+                    "maximum": 46116860184273879,
                     "default": 1
                 },
                 "per_page": {

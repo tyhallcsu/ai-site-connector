@@ -400,6 +400,91 @@ class PagingR5API17Test extends TestCase {
 		}
 	}
 
+	/**
+	 * R55QA-01 / R55API-01: the native page argument of the legacy GET
+	 * /posts and /pages routes and of the WooCommerce product list is
+	 * capped too, at the page where page * the largest page size is still
+	 * an integer, so REST refuses a 20-digit page before WP_Query sees it.
+	 */
+	public function test_native_page_args_declare_a_maximum_r55qa01(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/rest/class-rest-read.php';
+		$legacy = new \ReflectionMethod( \AI_Site_Connector_REST_Read::class, 'legacy_list_args' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$legacy->setAccessible( true );
+		}
+		$max = \AI_Site_Connector_REST_Controller::LEGACY_LIST_MAX;
+		foreach ( array( 'post' => 50, 'page' => 200 ) as $type => $size ) {
+			$page = $legacy->invoke( null, $type, $size )['page'];
+			$this->assertSame( 1, $page['minimum'], $type );
+			$this->assertSame( intdiv( PHP_INT_MAX, $max ), $page['maximum'], '/' . $type . 's page has a maximum' );
+			$this->assertIsInt( $page['maximum'] * $max, $type . ': page * per_page stays an integer' );
+		}
+		// Same args as the REST route and the MCP inputSchema.
+		$args = new \ReflectionMethod( \AI_Site_Connector_Extension_Tools::class, 'product_args' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$args->setAccessible( true );
+		}
+		$product = array(
+			'type'       => 'object',
+			'properties' => $args->invoke( null ),
+		);
+		$page    = $product['properties']['page'];
+		$this->assertSame( intdiv( PHP_INT_MAX, \AI_Site_Connector_Integrations::PRODUCT_MAX_LIMIT ), $page['maximum'] );
+		$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $product, array( 'page' => '500000000000000001' ) ), 'an overflowing product page is refused' );
+		$this->assertSame( array(), \AI_Site_Connector_MCP_Server::validate_arguments( $product, array( 'page' => 2 ) ) );
+	}
+
+	/**
+	 * R55QA-01 / R55API-01: at per_page 3, page=PHP_INT_MAX made WP_Query's
+	 * LIMIT a float (a database error); at an even per_page it wrapped to
+	 * earlier rows. legacy_list() refuses the page before querying.
+	 */
+	public function test_legacy_list_refuses_a_page_whose_offset_overflows_r55qa01(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/rest/class-rest-read.php';
+		WP_Mock::userFunction( 'get_post_type_object' )->andReturn(
+			(object) array(
+				'public' => true,
+				'cap'    => (object) array(
+					'edit_posts'        => 'edit_posts',
+					'edit_others_posts' => 'edit_others_posts',
+				),
+			)
+		);
+		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+		$list = new \ReflectionMethod( \AI_Site_Connector_REST_Read::class, 'legacy_list' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$list->setAccessible( true );
+		}
+		foreach ( array( 3, 100 ) as $per_page ) {
+			$request = self::request( '/ai-site-connector/v1/posts', array( 'per_page' => $per_page, 'page' => PHP_INT_MAX ) );
+			$out     = $list->invoke(
+				null,
+				$request,
+				'post',
+				array( 'publish' ),
+				array( 'ID' => 'DESC' ),
+				static function () {
+					return array();
+				}
+			);
+			$this->assertInstanceOf( \WP_Error::class, $out, 'per_page ' . $per_page );
+			$this->assertSame( 'rest_invalid_param', $out->get_error_code() );
+			$this->assertSame( 400, $out->get_error_data()['status'] );
+		}
+	}
+
+	/**
+	 * R55API-01: an offset whose page would overflow is refused rather than
+	 * turned into a float page.
+	 */
+	public function test_product_offset_past_the_last_page_is_refused_r55api01(): void {
+		$out = \AI_Site_Connector_Extension_Tools::product_offset_to_page( array( 'limit' => 1, 'offset' => PHP_INT_MAX ), true );
+		$this->assertInstanceOf( \WP_Error::class, $out );
+		$this->assertSame( 400, $out->get_error_data()['status'] );
+		$last = ( \AI_Site_Connector_Paging::max_page( 20 ) - 1 ) * 20;
+		$this->assertSame( \AI_Site_Connector_Paging::max_page( 20 ), \AI_Site_Connector_Extension_Tools::product_offset_to_page( array( 'limit' => 20, 'offset' => $last ), true )['page'] );
+	}
+
 	// --- R5API-15: core-proxy schemas declare what the code enforces -------
 
 	public function test_core_proxy_per_page_declares_the_clamp(): void {

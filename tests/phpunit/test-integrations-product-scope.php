@@ -69,6 +69,37 @@ class IntegrationsProductScopeTest extends TestCase {
 		return $seen;
 	}
 
+	/**
+	 * R55API-01: page=PHP_INT_MAX (what REST makes of a 20-digit page)
+	 * would make (page - 1) * limit wrap into a bogus offset. products()
+	 * refuses it before querying; the last valid page still runs.
+	 */
+	public function test_products_refuse_a_page_whose_offset_overflows_r55api01(): void {
+		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+		$calls = 0;
+		WP_Mock::userFunction( 'wc_get_products' )->andReturnUsing(
+			function () use ( &$calls ) {
+				++$calls;
+				return (object) array(
+					'products'      => array(),
+					'total'         => 0,
+					'max_num_pages' => 0,
+				);
+			}
+		);
+		$res = \AI_Site_Connector_Integrations::products( array( 'limit' => 3, 'page' => PHP_INT_MAX ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_invalid_param', $res->get_error_code() );
+		$this->assertSame( 400, $res->get_error_data()['status'] );
+		$this->assertSame( 0, $calls, 'no query runs for an overflowing page' );
+
+		$last = \AI_Site_Connector_Paging::max_page( 3 );
+		$res  = \AI_Site_Connector_Integrations::products( array( 'limit' => 3, 'page' => $last ) );
+		$this->assertIsArray( $res );
+		$this->assertSame( $last, $res['page'] );
+		$this->assertSame( 1, $calls );
+	}
+
 	public function test_products_scope_unreadable_rows_in_the_query_so_totals_match(): void {
 		WP_Mock::expectFilterAdded( 'posts_where', array( \AI_Site_Connector_Integrations::class, 'scope_product_where' ), 10, 2 );
 		$query = self::product_query_for( array( 'edit_products' ), array( 'status' => 'any' ) );

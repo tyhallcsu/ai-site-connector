@@ -10,6 +10,8 @@ The Audit tab can POST selected audit events to an HTTPS endpoint (Slack, Discor
   - `content_updated`, `content_rolled_back`: `update_content` / `rollback_content` applied.
   - `content_trashed`, `content_restored`, `content_search_replace`.
 
+Only ticked events are forwarded. If you untick every event and save, nothing is sent except the **Send test event** button's event, and the Audit tab shows a warning. Versions up to 0.69.0 treated an empty selection as "all events"; a site that saved one stops forwarding after the update until events are ticked.
+
 Generic and Datadog payloads for post events include a `post` object (`id`, `type`, `status`, `title`, `url`) and `row.target_type` / `row.target_id`. Slack payloads add a `Post` field with the URL.
 
 ## Verifying signatures

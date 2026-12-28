@@ -511,8 +511,16 @@ class AI_Site_Connector_CLI {
 		$add_check( 'app_passwords_available', $app_pwds_ok, $app_pwds_ok ? 'available' : 'WP core reports unavailable (HTTPS / environment / filter)' );
 
 		// 5. /v1/health unauth payload contains only the minimal keys.
+		// R57API-03: signed-in callers get a richer payload by design, so
+		// dispatch as user 0 even when the command runs with --user.
 		$health_req  = new WP_REST_Request( 'GET', '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/health' );
-		$health_res  = rest_do_request( $health_req );
+		$previous_id = get_current_user_id();
+		wp_set_current_user( 0 );
+		try {
+			$health_res = rest_do_request( $health_req );
+		} finally {
+			wp_set_current_user( $previous_id );
+		}
 		$health_data = is_object( $health_res ) ? (array) $health_res->get_data() : array();
 		$leaks       = array();
 		foreach ( array( 'wp_version', 'php_version', 'active_theme', 'active_plugin_count', 'is_multisite', 'user' ) as $forbidden ) {

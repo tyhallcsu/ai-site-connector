@@ -6,6 +6,69 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-27
+
+Minor: the round 55 release after v0.67.0 (#632, #633). 0.66.0 capped
+the page number on the REST listing routes, `wp_list_posts`,
+`wp_list_pages` and `wp_list_users`; the legacy `GET /posts` and
+`/pages` routes and the WooCommerce product list still let a huge page
+overflow into earlier rows or a database error. They now refuse it the
+same way. Clearing the audit Retention window field and saving no
+longer shrinks retention to 1 day. No routes, tools, commands,
+settings, filters or permissions are added or removed. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- No routes, tools, commands, settings, filters or permissions are
+  added or removed. No new error codes: the refusals below reuse
+  `rest_invalid_param`.
+- The legacy `GET /posts` and `/pages` routes refuse a page whose
+  offset would overflow with a 400 `rest_invalid_param` ("page must be
+  <= N at M items per page."). Their `page` arg now declares a schema
+  `maximum`, so a far larger page gets the REST schema 400 first.
+  Before, such a page returned earlier rows or a database error (#632).
+- The WooCommerce product list (`woocommerce_products` /
+  `wp_woocommerce_products`, its REST route and CLI) declares a `page`
+  `maximum`, refuses a page above the limit for the chosen `limit` with
+  a 400 `rest_invalid_param` before any product query runs, and refuses
+  an `offset` whose page would overflow (#632).
+- The audit Retention window field is now `required`. An empty, absent,
+  non-numeric, decimal or sub-1 value is refused with an error notice
+  naming the window still in force, and the stored window and audit log
+  are left unchanged. Before, it was clamped to 1 day. Values above
+  3650 still clamp to 3650 (#633).
+
+### Fixed
+
+- R55QA-01 / R55API-01: `AI_Site_Connector_REST_Read::legacy_list_args()`
+  declares `'maximum' => Paging::max_page( LEGACY_LIST_MAX )` on `page`,
+  and `legacy_list()` refuses a page above `max_page( $per_page )` with
+  the translated message and `params` shape of `Paging::apply_aliases()`
+  before building the WP_Query. This completes R53API-01 (#632).
+- R55API-01: the WooCommerce product `product_args()` (REST schema, MCP
+  inputSchema and CLI) declare a `page` maximum,
+  `product_offset_to_page()` refuses an offset whose page would
+  overflow instead of returning a float page, and
+  `AI_Site_Connector_Integrations::products()` refuses a page above
+  `max_page( $limit )` before calling `wc_get_products()` (#632).
+- R55UX-01: `AI_Site_Connector_Admin_Audit::handle_save_retention()`
+  reads the raw `retention_days` value and refuses anything that is not
+  a whole number of at least 1 with an error flash, without calling
+  `update_option` or recording an audit event. The input carries
+  `required` (#633).
+
+### Internal
+
+- REST route snapshot (`tests/phpunit/fixtures/rest-routes-snapshot.json`)
+  regenerated for the new `page` maximum on `/posts` and `/pages`.
+  New tests in `test-paging-r5api17.php` and
+  `test-integrations-product-scope.php` (#632).
+- New tests in `test-admin-r49ux.php`; admin snapshots `audit.html`,
+  `audit-filtered.html` and `audit-pruning-off.html` updated for the
+  `required` attribute; the POT gains the new retention error
+  string (#633).
+
 ## [0.67.0] - 2026-12-27
 
 Minor: the round 54 release after v0.66.0 (#629). 0.66.0 made the post

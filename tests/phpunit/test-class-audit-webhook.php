@@ -289,7 +289,7 @@ class AuditWebhookTest extends TestCase {
 	public function test_filtered_and_self_failure_events_are_not_queued(): void {
 		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 7, 'webhook_delivery_failed' );
 		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 8, 'post_viewed' );
-		$this->options['ai_site_connector_webhook_event_filter'] = array();
+		$this->options['ai_site_connector_webhook_event_filter'] = array( 'webhook_delivery_failed' );
 		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 9, 'webhook_delivery_failed' );
 		$this->assertSame( array(), $this->queue() );
 		$this->assertSame( array(), $this->cron( 'ai_site_connector_webhook_drain' ) );
@@ -481,6 +481,18 @@ class AuditWebhookTest extends TestCase {
 	}
 
 	// --- SEC2-07: the test button always delivers -------------------------
+
+	// --- R57UX-01: unticking every event forwards nothing -----------------
+
+	public function test_empty_saved_filter_forwards_only_the_test_event(): void {
+		$this->options['ai_site_connector_webhook_event_filter'] = array();
+		foreach ( array( 'update_failed', 'content_published', 'mcp_tool_called' ) as $i => $action ) {
+			\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 10 + $i, $action );
+		}
+		$this->assertSame( array(), $this->queue(), 'an empty selection must not mean all events' );
+		\AI_Site_Connector_Audit_Webhook::maybe_enqueue( 20, 'webhook_test_event' );
+		$this->assertSame( array( 20 ), array_column( $this->queue(), 'id' ) );
+	}
 
 	public function test_test_event_bypasses_the_event_filter(): void {
 		// No filter option stored: the default "critical events" list applies.
@@ -1136,7 +1148,7 @@ class AuditWebhookTest extends TestCase {
 			$queue[] = array( 'id' => $id, 'attempts' => 0, 'next' => 0, 'p' => $id <= $alerts ? 1 : 0 );
 		}
 		$this->options['ai_site_connector_webhook_queue']        = $queue;
-		$this->options['ai_site_connector_webhook_event_filter'] = array(); // Forward every event.
+		$this->options['ai_site_connector_webhook_event_filter'] = array( 'content_published', 'content_updated', 'mcp_tool_called', 'application_password_revoked', 'route_scope_denied', 'webhook_queue_overflow' );
 	}
 
 	private function overflow_rows() {

@@ -512,7 +512,7 @@ class AI_Site_Connector_Admin_Audit {
 						</td></tr>
 					<tr><th><?php esc_html_e( 'Events to forward', 'ai-site-connector' ); ?></th>
 						<td>
-							<fieldset>
+							<?php if ( '' !== $url && empty( $events ) ) : ?><div class="notice notice-warning inline asc-webhook-no-events"><p><?php esc_html_e( 'The saved settings have no events selected, so only test events are forwarded. Tick the events to send and save.', 'ai-site-connector' ); ?></p></div><?php endif; ?><fieldset>
 								<legend class="screen-reader-text"><?php esc_html_e( 'Security events to forward', 'ai-site-connector' ); ?></legend>
 								<?php foreach ( $defaults as $evt ) : ?>
 									<label class="asc-webhook-option">

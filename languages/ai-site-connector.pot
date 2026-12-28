@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-28T03:32:29+00:00\n"
+"POT-Creation-Date: 2026-12-28T09:20:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -792,6 +792,9 @@ msgid "Tick this once your receiver verifies V2. The legacy header is deprecated
 msgstr ""
 
 msgid "Events to forward"
+msgstr ""
+
+msgid "The saved settings have no events selected, so only test events are forwarded. Tick the events to send and save."
 msgstr ""
 
 msgid "Security events to forward"
@@ -2629,6 +2632,9 @@ msgstr ""
 msgid "Webhook settings not saved: you entered a new secret and also ticked \"Remove the stored secret\". Enter the secret again to save it, or leave the field empty and tick Remove to delete the stored one."
 msgstr ""
 
+msgid "URL scheme must be http or https."
+msgstr ""
+
 #. translators: %s: guard error message.
 #, php-format
 msgid "Webhook settings not saved: the URL was rejected: %s"
@@ -2638,6 +2644,9 @@ msgid "The secret you entered was not saved either; enter it again."
 msgstr ""
 
 msgid "Webhook settings saved."
+msgstr ""
+
+msgid "No events are selected, so only test events are forwarded."
 msgstr ""
 
 msgid "Test event recorded. The webhook is delivered asynchronously by WP-Cron — check your receiver in 30–60 seconds."
@@ -3627,9 +3636,6 @@ msgid "AI Site Connector:"
 msgstr ""
 
 msgid "URL is malformed."
-msgstr ""
-
-msgid "URL scheme must be http or https."
 msgstr ""
 
 #. translators: %d: TCP port number from the URL.

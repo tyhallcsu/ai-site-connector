@@ -197,3 +197,55 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'WooCommerce customers: AI and restricted credentials cannot change or delete accounts there, nor read or match emails (R57SEC-01)',
+	function () {
+		$admin = asc_it_user( 'administrator' );
+		$human = asc_it_user( 'administrator' );
+		$email = get_userdata( $human )->user_email;
+		$code  = static function ( $res ) {
+			$data = $res->get_data();
+			return is_array( $data ) && isset( $data['code'] ) ? $data['code'] : '';
+		};
+		$ai    = AI_Site_Connector_Permissions::PLUGIN_APP_ID;
+		$uuid  = 'asc-it-r57-' . wp_generate_password( 8, false );
+		try {
+			// WooCommerce is not installed here: the refusal comes before
+			// routing, and an allowed request ends in rest_no_route.
+			$cases = array(
+				array( 'PUT', '/wc/v3/customers/' . $human, array( 'password' => 'TEST_FAKE_PASSWORD' ) ),
+				array( 'DELETE', '/wc/v2/customers/' . $human, array( 'force' => true, 'reassign' => $admin ) ),
+				array( 'POST', '/wc/v3/customers/batch', array( 'update' => array( array( 'id' => $human, 'email' => 'someone@example.test' ) ) ) ),
+				array( 'POST', '/wc/v1/customers/batch', array( 'delete' => array( $human ) ) ),
+			);
+			foreach ( $cases as $case ) {
+				$label = $case[0] . ' ' . $case[1];
+				$res   = asc_it_core_rest_as_password( $admin, $uuid, $ai, $case[0], $case[1], $case[2] );
+				asc_assert_same( 403, $res->get_status(), $label . ': status' );
+				asc_assert_same( 'rest_forbidden_app_password_auth', $code( $res ), $label . ': code' );
+				$res = asc_it_core_rest_as_password( $admin, $uuid, 'asc-it-other-app', $case[0], $case[1], $case[2] );
+				asc_assert( 'rest_forbidden_app_password_auth' !== $code( $res ), $label . ': an ordinary password is refused' );
+			}
+
+			// The filters WooCommerce runs on its customer query and response.
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Resolver::capture_uuid( get_userdata( $admin ), array( 'uuid' => $uuid, 'app_id' => $ai ) );
+			asc_it_as_user(
+				$admin,
+				static function () use ( $human, $email ) {
+					$args  = apply_filters( 'woocommerce_rest_customer_query', array( 'search' => $email, 'search_columns' => array( 'user_email' ) ), new WP_REST_Request( 'GET', '/wc/v3/customers' ) );
+					$query = new WP_User_Query( $args );
+					asc_assert_same( 0, $query->get_total(), 'the email filter confirmed an address' );
+					$res = apply_filters( 'woocommerce_rest_prepare_customer', new WP_REST_Response( array( 'id' => $human, 'email' => $email, 'role' => 'administrator' ) ), get_userdata( $human ), new WP_REST_Request( 'GET', '/wc/v3/customers' ) );
+					asc_assert_same( array( 'id' => $human, 'role' => 'administrator' ), $res->get_data(), 'customer response' );
+				}
+			);
+		} finally {
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			AI_Site_Connector_App_Password_Meta::delete_extras( $admin, $uuid );
+			asc_it_delete_user( $human );
+			asc_it_delete_user( $admin );
+		}
+	}
+);

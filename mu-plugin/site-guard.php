@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     9
+ * Version:     10
  *
  * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -13,7 +13,8 @@
  * logins, roles, plugins or the site address and admin email through
  * core REST (R17SEC-01, R38SEC-02, R44SEC-01), or user registration and
  * unlisted settings through XML-RPC wp.setOptions (R45SEC-01), and
- * keeps no unfiltered_html or unfiltered_upload (R39SEC-01). It resolves
+ * keeps no unfiltered_html, unfiltered_upload or edit_css (R39SEC-01,
+ * R58SEC-02). It resolves
  * the REST user early so clients see its own codes (R18-01). Where the
  * connector runs, its own checks answer. See docs/SECURITY_MODEL.md.
  *
@@ -1029,8 +1030,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_is_ai_user' ) ) {
 if ( ! function_exists( 'ai_site_connector_site_guard_drop_unfiltered_caps' ) ) {
 	/**
 	 * map_meta_cap callback (R39SEC-01): where the connector does not run, an
-	 * AI credential keeps no unfiltered_html or unfiltered_upload for its own
-	 * user, even a super admin's, unless ai_site_connector_allow_ai_unfiltered_html
+	 * AI credential keeps no unfiltered_html, unfiltered_upload or edit_css
+	 * (custom CSS, R58SEC-02; core maps it to unfiltered_html) for its own user, even a super admin's, unless ai_site_connector_allow_ai_unfiltered_html
 	 * allows it. core's kses_init() on set_current_user then turns kses on,
 	 * so scripts and event handlers are stripped from what it saves through
 	 * REST or XML-RPC. The same rule as
@@ -1043,7 +1044,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_drop_unfiltered_caps' ) ) 
 	 */
 	function ai_site_connector_site_guard_drop_unfiltered_caps( $caps, $cap = '', $user_id = 0 ) {
 		static $checking = false;
-		if ( $checking || ! is_array( $caps ) || ! in_array( (string) $cap, array( 'unfiltered_html', 'unfiltered_upload' ), true ) ) {
+		if ( $checking || ! is_array( $caps ) || ! in_array( (string) $cap, array( 'unfiltered_html', 'unfiltered_upload', 'edit_css' ), true ) ) {
 			return $caps;
 		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) || ! ai_site_connector_site_guard_is_ai_user( (int) $user_id ) ) {

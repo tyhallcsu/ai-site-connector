@@ -275,3 +275,91 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'unfiltered_html: an Administrator AI credential has no edit_css, so it cannot store custom CSS in global styles (R58SEC-02)',
+	function () {
+		$admin = asc_it_user( 'administrator' );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+		$uuid = wp_generate_uuid4();
+		$post = 0;
+		$can  = static function () {
+			return current_user_can( 'edit_css' );
+		};
+		try {
+			$human = ! ( defined( 'DISALLOW_UNFILTERED_HTML' ) && DISALLOW_UNFILTERED_HTML );
+			asc_assert_same( $human, asc_it_r38_as( $admin, null, $can ), 'cookie session edit_css' );
+			asc_assert_same( false, asc_it_r38_as( $admin, $uuid, $can ), 'AI credential edit_css' );
+			$opted_in = asc_it_with_filter(
+				'ai_site_connector_allow_ai_unfiltered_html',
+				'__return_true',
+				static function () use ( $admin, $uuid, $can ) {
+					return asc_it_r38_as( $admin, $uuid, $can );
+				}
+			);
+			asc_assert_same( $human, $opted_in, 'filter restores edit_css' );
+
+			// Custom CSS in global styles came with WordPress 6.2.
+			if ( ! $human || version_compare( get_bloginfo( 'version' ), '6.2', '<' ) ) {
+				return;
+			}
+			$post = wp_insert_post(
+				array(
+					'post_type'    => 'wp_global_styles',
+					'post_status'  => 'publish',
+					'post_title'   => 'ASC IT R58 styles',
+					'post_name'    => 'asc-it-r58-styles',
+					'post_content' => '{"version":2,"isGlobalStylesUserThemeJSON":true}',
+				)
+			);
+			asc_assert( is_int( $post ) && $post > 0, 'global styles fixture' );
+			$save = static function ( $as, array $params ) use ( $admin, $post ) {
+				$res = asc_it_r38_as(
+					$admin,
+					$as,
+					static function () use ( $post, $params ) {
+						$req = new WP_REST_Request( 'POST', '/wp/v2/global-styles/' . $post );
+						$req->set_body_params( $params );
+						return asc_it_response( rest_do_request( $req ) );
+					}
+				);
+				asc_assert_same( 200, $res->get_status(), 'global styles save status: ' . wp_json_encode( $res->get_data() ) );
+				$config = json_decode( get_post_field( 'post_content', $post, 'raw' ), true );
+				asc_assert( is_array( $config ), 'stored global styles are JSON' );
+				return isset( $config['styles'] ) ? $config['styles'] : array();
+			};
+			$color = static function ( $text ) {
+				return array( 'color' => array( 'text' => $text ) );
+			};
+			$css   = 'nav > a{color:red}';
+			$evil  = 'body{display:none}';
+
+			$styles = $save( $uuid, array( 'styles' => $color( '#111111' ) + array( 'css' => $evil ) ) );
+			asc_assert( ! isset( $styles['css'] ), 'AI css dropped' );
+			asc_assert_same( '#111111', $styles['color']['text'], 'AI color saved' );
+
+			$styles = $save( null, array( 'styles' => $color( '#222222' ) + array( 'css' => $css ) ) );
+			asc_assert_same( $css, $styles['css'], 'cookie session css saved' );
+
+			$styles = $save( $uuid, array( 'styles' => $color( '#333333' ) + array( 'css' => $css ) ) );
+			asc_assert_same( $css, isset( $styles['css'] ) ? $styles['css'] : null, 'stored css survives an AI color change' );
+			asc_assert_same( '#333333', $styles['color']['text'], 'AI color change saved' );
+
+			$styles = $save( $uuid, array( 'settings' => array( 'color' => array( 'custom' => false ) ) ) );
+			asc_assert_same( $css, isset( $styles['css'] ) ? $styles['css'] : null, 'stored css survives an AI settings change' );
+
+			$styles = $save( $uuid, array( 'styles' => $color( '#444444' ) + array( 'css' => $evil ) ) );
+			asc_assert( ! isset( $styles['css'] ), 'AI replacement css dropped' );
+		} finally {
+			if ( $post ) {
+				wp_delete_post( $post, true );
+			}
+			if ( is_multisite() ) {
+				revoke_super_admin( $admin );
+			}
+			asc_it_delete_user( $admin );
+		}
+	}
+);

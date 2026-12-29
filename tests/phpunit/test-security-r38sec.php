@@ -198,7 +198,95 @@ class SecurityR38SecTest extends TestCase {
 		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_html' ) );
 		$this->assertSame( array( 'do_not_allow' ), self::caps( 'unfiltered_upload' ) );
 		$this->assertSame( array( 'edit_posts' ), self::caps( 'edit_posts' ), 'other capabilities are untouched' );
-		$this->assertSame( array( 'edit_css' ), self::caps( 'edit_css' ) );
+	}
+
+	/**
+	 * What core's map_meta_cap() requires for edit_css (the primitive
+	 * unfiltered_html), after the filter.
+	 */
+	private static function edit_css_caps(): array {
+		return \AI_Site_Connector_Permissions::drop_unfiltered_caps_for_ai( array( 'unfiltered_html' ), 'edit_css', self::USER, array() );
+	}
+
+	/**
+	 * R58SEC-02: core maps edit_css to unfiltered_html but passes the
+	 * filter 'edit_css', so an AI client on an Administrator kept it and
+	 * could store site-wide custom CSS.
+	 */
+	public function test_ai_app_password_loses_edit_css(): void {
+		$this->assertSame( array( 'unfiltered_html' ), self::edit_css_caps(), 'cookie session' );
+		$this->ai_app_password();
+		$this->assertSame( array( 'do_not_allow' ), self::edit_css_caps() );
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_unfiltered_html' )->with( false, 'edit_css', self::USER )->reply( true );
+		$this->assertSame( array( 'unfiltered_html' ), self::edit_css_caps(), 'opted in' );
+	}
+
+	public function test_bearer_ai_client_loses_edit_css(): void {
+		$this->ai_bearer();
+		$this->assertSame( array( 'do_not_allow' ), self::edit_css_caps() );
+	}
+
+	/**
+	 * R58SEC-02: without edit_css core drops every css string from the
+	 * global styles an AI client saves. One it left as stored is put back;
+	 * one it added or changed is not, also when the stored CSS holds a '>'
+	 * that kses would alter.
+	 */
+	public function test_global_styles_keep_only_unchanged_css(): void {
+		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
+		$doc    = static function ( array $styles ): string {
+			return (string) json_encode( array( 'styles' => $styles, 'isGlobalStylesUserThemeJSON' => true, 'version' => 3 ), JSON_UNESCAPED_SLASHES );
+		};
+		$stored = $doc(
+			array(
+				'css'    => 'nav > a{color:red}',
+				'blocks' => array( 'core/quote' => array( 'css' => 'margin:0' ) ),
+			)
+		);
+		WP_Mock::userFunction( 'get_post', array( 'return' => new \WP_Post( array( 'ID' => 42, 'post_type' => 'wp_global_styles', 'post_content' => $stored ) ) ) );
+		WP_Mock::userFunction( 'wp_slash', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'has_filter', array( 'return' => 10 ) );
+		WP_Mock::userFunction(
+			'wp_filter_post_kses',
+			array(
+				'return' => static function ( $html ) {
+					return str_replace( '>', '&gt;', $html );
+				},
+			)
+		);
+		WP_Mock::userFunction(
+			'wp_json_encode',
+			array(
+				'return' => static function ( $value, $flags = 0 ) {
+					return json_encode( $value, $flags );
+				},
+			)
+		);
+		$color    = array( 'color' => array( 'text' => '#123456' ) );
+		$filtered = array( 'post_type' => 'wp_global_styles', 'post_content' => $doc( $color ) );
+		$save     = static function ( array $styles ) use ( $doc, $filtered ): array {
+			$data = \AI_Site_Connector_Permissions::keep_unchanged_fields_for_ai( $filtered, array(), array( 'ID' => 42, 'post_type' => 'wp_global_styles', 'post_content' => $doc( $styles ) ), true );
+			return json_decode( $data['post_content'], true )['styles'];
+		};
+		$quote    = array( 'core/quote' => array( 'css' => 'margin:0' ) );
+
+		$this->ai_app_password();
+		$this->assertSame(
+			$color + array( 'css' => 'nav > a{color:red}', 'blocks' => $quote ),
+			$save( $color + array( 'css' => 'nav > a{color:red}', 'blocks' => $quote ) ),
+			'unchanged css survives a color change'
+		);
+		$this->assertSame(
+			$color + array( 'blocks' => $quote ),
+			$save( $color + array( 'css' => 'body{display:none}', 'blocks' => $quote ) ),
+			'changed css stays removed'
+		);
+		$this->assertSame(
+			$color,
+			$save( $color + array( 'blocks' => array( 'core/quote' => array( 'css' => 'nav > a{color:red}' ), 'core/code' => array( 'css' => 'margin:0' ) ) ) ),
+			'stored css moved elsewhere stays removed'
+		);
+		$this->assertSame( $color, $save( $color ), 'css the client left out is not brought back' );
 	}
 
 	public function test_bearer_ai_client_loses_unfiltered_caps(): void {

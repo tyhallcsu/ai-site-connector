@@ -736,9 +736,12 @@ class AI_Site_Connector_Permissions {
 
 	/**
 	 * Capabilities an AI client never holds (R38SEC-01) unless the
-	 * ai_site_connector_allow_ai_unfiltered_html filter allows them.
+	 * ai_site_connector_allow_ai_unfiltered_html filter allows them. Core
+	 * maps edit_css (custom CSS in global styles and the custom_css post
+	 * type) to unfiltered_html, but this filter sees the name that was
+	 * asked for, so it is listed too (R58SEC-02).
 	 */
-	const AI_FILTERED_CAPS = array( 'unfiltered_html', 'unfiltered_upload' );
+	const AI_FILTERED_CAPS = array( 'unfiltered_html', 'unfiltered_upload', 'edit_css' );
 
 	/**
 	 * Re-entry guard for drop_unfiltered_caps_for_ai(): deciding whether
@@ -750,14 +753,15 @@ class AI_Site_Connector_Permissions {
 
 	/**
 	 * map_meta_cap filter (R38SEC-01): an AI client (is_ai_request(): an AI
-	 * credential or an OAuth Bearer AI client) does not get unfiltered_html
-	 * or unfiltered_upload for its own user, even on an Administrator or a
-	 * super admin. Without unfiltered_html core's kses filters run on
+	 * credential or an OAuth Bearer AI client) does not get unfiltered_html,
+	 * unfiltered_upload or edit_css for its own user, even on an
+	 * Administrator or a super admin. Without unfiltered_html core's kses filters run on
 	 * every post, block, widget and comment it saves (REST, XML-RPC and
 	 * this plugin's tools alike), so it cannot store a script that runs
 	 * with a human admin's cookies and nonces when they preview or edit
 	 * the content, and from there switch the connector off or mint
-	 * credentials. Only the signed-in user's own checks are changed, and
+	 * credentials. Without edit_css it cannot store site-wide custom CSS
+	 * that restyles, hides or overlays content (R58SEC-02). Only the signed-in user's own checks are changed, and
 	 * only once that user is resolved, so asking never resolves it early.
 	 *
 	 * @param mixed    $caps    Primitive capabilities core requires (string[]).
@@ -780,13 +784,13 @@ class AI_Site_Connector_Permissions {
 			$is_ai = self::is_ai_request();
 			/**
 			 * Filters whether an AI client (an AI credential or an OAuth
-			 * Bearer AI client) keeps unfiltered_html or unfiltered_upload
-			 * when its user has it (R38SEC-01). Default false: kses runs
+			 * Bearer AI client) keeps unfiltered_html, unfiltered_upload or
+			 * edit_css when its user has it (R38SEC-01, R58SEC-02). Default false: kses runs
 			 * on what AI clients save, so they cannot store scripts that
 			 * run in a human admin's browser.
 			 *
 			 * @param bool   $allow   Whether to keep the capability.
-			 * @param string $cap     unfiltered_html or unfiltered_upload.
+			 * @param string $cap     unfiltered_html, unfiltered_upload or edit_css.
 			 * @param int    $user_id Signed-in user.
 			 */
 			$allow = $is_ai && true === apply_filters( 'ai_site_connector_allow_ai_unfiltered_html', false, (string) $cap, (int) $user_id );
@@ -880,13 +884,75 @@ class AI_Site_Connector_Permissions {
 			if ( $new === $old ) {
 				$data[ $field ] = wp_slash( $old );
 			} elseif ( 'post_content' === $field ) {
-				$kept = self::keep_unchanged_blocks_for_ai( $old, $new );
+				// Global styles are JSON that core sanitizes by key; the
+				// markup rules would rebuild it from the unsanitized
+				// submission (R58SEC-02).
+				$kept = 'wp_global_styles' === $stored->post_type
+					? self::keep_unchanged_css_for_ai( $old, $new, (string) wp_unslash( $data[ $field ] ) )
+					: self::keep_unchanged_blocks_for_ai( $old, $new );
 				if ( null !== $kept ) {
 					$data[ $field ] = wp_slash( $kept );
 				}
 			}
 		}
 		return $data;
+	}
+
+	/**
+	 * Global styles edits (R58SEC-02): core's global-styles route saves
+	 * settings and styles as one JSON document, and without edit_css core
+	 * drops every custom CSS string from it, so an AI client that changes a
+	 * color would delete a human admin's CSS. A css value equal to the one
+	 * stored at the same place is put back; one the client added or changed
+	 * stays removed.
+	 *
+	 * @param string $old      Stored post_content (raw JSON).
+	 * @param string $new      Submitted post_content (unslashed JSON).
+	 * @param string $filtered What core's filters left of it (unslashed JSON).
+	 * @return string|null Rebuilt JSON, or null to leave core's result alone.
+	 */
+	private static function keep_unchanged_css_for_ai( $old, $new, $filtered ) {
+		$old = json_decode( $old, true );
+		$new = json_decode( $new, true );
+		$out = json_decode( $filtered, true );
+		if ( ! is_array( $out ) || ! isset( $old['styles'], $new['styles'] ) || ! is_array( $old['styles'] ) || ! is_array( $new['styles'] ) ) {
+			return null;
+		}
+		$before = isset( $out['styles'] ) && is_array( $out['styles'] ) ? $out['styles'] : array();
+		$styles = self::restore_unchanged_css( $old['styles'], $new['styles'], $before );
+		if ( $styles === $before ) {
+			return null;
+		}
+		$out['styles'] = $styles;
+		// Core's own flags for this document: no raw <, > or &.
+		$json = wp_json_encode( $out, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP );
+		return is_string( $json ) ? $json : null;
+	}
+
+	/**
+	 * Copy into $out each css string that $old and $new hold at the same
+	 * place and $out lost.
+	 *
+	 * @param array $old Stored styles node.
+	 * @param array $new Submitted styles node.
+	 * @param array $out Filtered styles node.
+	 * @return array The filtered node with unchanged css put back.
+	 */
+	private static function restore_unchanged_css( array $old, array $new, array $out ) {
+		foreach ( $new as $key => $value ) {
+			if ( ! isset( $old[ $key ] ) ) {
+				continue;
+			}
+			if ( 'css' === $key && is_string( $value ) && $value === $old[ $key ] ) {
+				$out[ $key ] = $value;
+			} elseif ( is_array( $value ) && is_array( $old[ $key ] ) ) {
+				$child = self::restore_unchanged_css( $old[ $key ], $value, isset( $out[ $key ] ) && is_array( $out[ $key ] ) ? $out[ $key ] : array() );
+				if ( array() !== $child ) {
+					$out[ $key ] = $child;
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**

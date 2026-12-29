@@ -697,6 +697,8 @@ class SiteGuardLimitsTest extends TestCase {
 			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ) );
 			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_upload' ), 'unfiltered_upload', self::USER ) );
 			$this->assertSame( array( 'edit_posts' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'edit_posts' ), 'edit_posts', self::USER ), 'other capability' );
+			// R58SEC-02: core maps edit_css to the unfiltered_html primitive.
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'edit_css', self::USER ), 'custom CSS' );
 			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER + 1 ), 'another user' );
 
 			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'TEST_FAKE_APP' ), array( 'ai_site_operator' ) ) );
@@ -704,6 +706,7 @@ class SiteGuardLimitsTest extends TestCase {
 
 			$this->assertSame( array(), $this->run_guard( array( 'expires_at' => time() + DAY_IN_SECONDS ), true, array( 'app_id' => 'TEST_FAKE_APP' ) ) );
 			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'unfiltered_html', self::USER ), 'restricted human password is not an AI credential' );
+			$this->assertSame( $super, \ai_site_connector_site_guard_drop_unfiltered_caps( $super, 'edit_css', self::USER ), 'human password keeps edit_css' );
 		} finally {
 			self::set_current_user( 0 );
 		}
@@ -720,6 +723,9 @@ class SiteGuardLimitsTest extends TestCase {
 			self::set_current_user( self::USER );
 			$this->assertSame( array( 'unfiltered_html' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_html' ), 'unfiltered_html', self::USER ) );
 			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_upload' ), 'unfiltered_upload', self::USER ), 'not opted in' );
+			$this->assertSame( array( 'do_not_allow' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_html' ), 'edit_css', self::USER ), 'edit_css is decided on its own' );
+			WP_Mock::onFilter( 'ai_site_connector_allow_ai_unfiltered_html' )->with( false, 'edit_css', self::USER )->reply( true );
+			$this->assertSame( array( 'unfiltered_html' ), \ai_site_connector_site_guard_drop_unfiltered_caps( array( 'unfiltered_html' ), 'edit_css', self::USER ), 'edit_css opted in' );
 		} finally {
 			self::set_current_user( 0 );
 		}

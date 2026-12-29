@@ -23,6 +23,10 @@
  * then resolve to an internal address at connect time (DNS rebinding).
  * A hostname fetch that cannot be pinned (no cURL, an HTTP proxy, or the
  * hook never firing) is refused rather than sent unpinned (SEC2-04).
+ * So is a host WordPress or cURL would rewrite before connecting (Unicode,
+ * percent-encoded, short or numeric IPv4 forms): the pin is matched by name,
+ * so it would not cover the rewritten one (R58SEC-01). A port that is not
+ * plain digits, and a host starting with "-", are refused for the same reason.
  *
  * Only ports 80, 443, 8080 and 8443 are allowed (R5SEC-11); extend the list
  * with the `ai_site_connector_allowed_ports` filter.
@@ -153,6 +157,33 @@ class AI_Site_Connector_Url_Guard {
 			return $result;
 		}
 
+		// R58SEC-01: the DNS check and the pin below are only worth something
+		// for the exact host name cURL ends up connecting to.
+		if ( ! self::is_canonical_host( $host, $url ) ) {
+			return new WP_Error(
+				'asc_url_invalid',
+				__( 'URL host must be a plain ASCII host name or a standard IP address. Write an international domain name in its xn-- (Punycode) form.', 'ai-site-connector' ),
+				array(
+					'status'  => 400,
+					'context' => $context,
+					'host'    => $host,
+					'reason'  => 'host_not_canonical',
+				)
+			);
+		}
+		if ( ! self::is_canonical_port( $url ) ) {
+			return new WP_Error(
+				'asc_url_invalid',
+				__( 'URL is malformed.', 'ai-site-connector' ),
+				array(
+					'status'  => 400,
+					'context' => $context,
+					'host'    => $host,
+					'reason'  => 'port_not_canonical',
+				)
+			);
+		}
+
 		// R5SEC-11: refuse non-web ports (25, 6379, 9200, ...) on public
 		// hosts so sideload and webhook fetches cannot probe other services.
 		// Hosts the operator allowed above skip this too (intranet receivers
@@ -207,6 +238,72 @@ class AI_Site_Connector_Url_Guard {
 		}
 		$result['ips'] = $ips;
 		return $result;
+	}
+
+	/**
+	 * Will cURL connect to exactly this host spelling (R58SEC-01)?
+	 *
+	 * Core's Requests library converts a Unicode host to xn-- and decodes %XX
+	 * before cURL sees the URL, and cURL turns forms such as 127.1 or 0x7f.1
+	 * into an IPv4 address. The guard would then have checked and pinned
+	 * another name than the one cURL looks up. Only a dotted-quad IPv4
+	 * address, a bracketed IPv6 address, or a name made of letters, digits,
+	 * hyphens and underscores passes through both unchanged. The name may not
+	 * start with a hyphen: "-host:port:ip" in CURLOPT_RESOLVE removes an entry
+	 * instead of adding one, so nothing would be pinned.
+	 *
+	 * @param string $host Host as returned by wp_parse_url().
+	 * @param string $url  The URL it came from.
+	 * @return bool
+	 */
+	private static function is_canonical_host( $host, $url ) {
+		// parse_url() replaces control characters with "_", which would hide
+		// them from the checks below, so look at the raw authority as well.
+		if ( ! preg_match( '#^[^:/?\#]+://([^/?\#]*)#', $url, $m ) || preg_match( '/[\x00-\x20\x7f\\\\]/', $m[1] ) ) {
+			return false;
+		}
+		if ( filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+			return true;
+		}
+		if ( '[' === $host[0] ) {
+			return ']' === substr( $host, -1 ) && false !== filter_var( substr( $host, 1, -1 ), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 );
+		}
+		// No empty labels, so no trailing dot either: cURL versions differ on
+		// whether it is kept when the pin is looked up.
+		if ( ! preg_match( '/^(?!-)[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/iD', $host ) ) {
+			return false;
+		}
+		// A numeric last label makes cURL read the host as an IPv4 address.
+		return ! preg_match( '/(?:^|\.)(?:[0-9]+|0x[0-9a-f]*)$/iD', $host );
+	}
+
+	/**
+	 * Will cURL connect to the port wp_parse_url() reports (R58SEC-01)?
+	 *
+	 * parse_url() reads ":8080x" as 8080, but core's Requests library drops a
+	 * port that is not all digits and connects to the scheme default. Older
+	 * PHP versions report ":0" as no port, while Requests keeps it. An empty
+	 * port (":") is the scheme default for both.
+	 *
+	 * Port 443 on http and port 80 on https are refused too: Requests drops a
+	 * port that is the scheme default and caches the result per "host:port"
+	 * without the scheme, so after https://host:443 a request (or redirect) to
+	 * http://host:443 would connect to port 80.
+	 *
+	 * @param string $url URL about to be fetched.
+	 * @return bool
+	 */
+	private static function is_canonical_port( $url ) {
+		// Same split as Requests: user info ends at the last "@", and the port
+		// starts at the first ":" after the host.
+		if ( ! preg_match( '#^([^:/?\#]+)://(?:[^/?\#]*@)?(?:\[[^\]/?\#@]*\]|[^:/?\#@\[\]]*)(?::([^/?\#@]*))?(?:[/?\#]|$)#D', $url, $m ) ) {
+			return false;
+		}
+		if ( ! isset( $m[2] ) || '' === $m[2] ) {
+			return true;
+		}
+		$other_default = 'https' === strtolower( $m[1] ) ? 80 : 443;
+		return ctype_digit( $m[2] ) && (int) $m[2] > 0 && (int) $m[2] !== $other_default;
 	}
 
 	/**
@@ -507,6 +604,10 @@ class AI_Site_Connector_Url_Guard {
 	/**
 	 * Is $check an inspect() result for the scheme, host and port of $url?
 	 *
+	 * A URL inspect() would refuse for its spelling never matches a pinnable
+	 * result, even when parse_url() reads the same host and port from it
+	 * (R58SEC-01).
+	 *
 	 * @param mixed  $check Candidate inspect() result.
 	 * @param string $url   URL about to be fetched.
 	 * @return bool
@@ -517,6 +618,9 @@ class AI_Site_Connector_Url_Guard {
 		}
 		$parsed = wp_parse_url( (string) $url );
 		if ( ! is_array( $parsed ) || empty( $parsed['scheme'] ) || empty( $parsed['host'] ) ) {
+			return false;
+		}
+		if ( ! empty( $check['ips'] ) && ( ! self::is_canonical_host( (string) $parsed['host'], (string) $url ) || ! self::is_canonical_port( (string) $url ) ) ) {
 			return false;
 		}
 		$scheme = strtolower( (string) $parsed['scheme'] );

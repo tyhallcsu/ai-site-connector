@@ -5,6 +5,11 @@ includes:
 parameters:
 	level: 6
 	phpVersion: 70400
+	# On a busy machine, starved workers can pass the default 600 s limit and
+	# leave the result incomplete. Run fewer workers and give them more time.
+	parallel:
+		maximumNumberOfProcesses: 4
+		processTimeout: 1800.0
 	# The full level-5 pass still rejects stale baseline entries. This pass
 	# checks only the listed paths, so unrelated baseline entries cannot match.
 	reportUnmatchedIgnoredErrors: false

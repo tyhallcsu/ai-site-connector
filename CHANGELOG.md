@@ -6,6 +6,127 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-29
+
+Minor: the round 57 release after v0.69.0 (#642, #643, #644, #645,
+#646, #647, #648). AI and restricted credentials can no longer change a
+login password, email or user meta, or delete another user, through
+WooCommerce's customers routes, and recording credential usage can no
+longer undo a change to a password's limits made at the same moment. An
+audit webhook with every event unticked now forwards nothing instead of
+everything, invalid list filters get a 400 instead of an unfiltered
+list, and sending the Generate form twice creates one password. No
+routes, tools, commands, settings or filters are added or removed. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- **Audit webhook:** a site that saved the webhook with every event
+  unticked received all events until now. After the update it forwards
+  only test events until events are ticked; the Audit tab shows a
+  warning. A webhook whose event list was never saved keeps the default
+  list (#643).
+- **WooCommerce customers:** AI credentials, OAuth Bearer AI clients and
+  passwords with an expiry, scopes, an IP allowlist or a site allowlist
+  get 403 `rest_forbidden_app_password_auth` when they set `password`,
+  `email` or `meta_data`, or delete another user, on
+  `/wc/v*/customers`, `/customers/<id>` or in a `/customers/batch` item.
+  Creating a customer needs an email, so these credentials can no longer
+  create customers, and one refused item refuses the whole batch. The
+  existing `ai_site_connector_block_app_password_management` filter
+  lifts these refusals. AI clients also no longer get other customers'
+  names, email, username, avatar, creation dates, billing, shipping or
+  `meta_data`, and cannot find them by email; that masking has no
+  opt-out (#645).
+- **List filters:** `include` and `slug` on term lists (`GET /terms`,
+  `wp_list_terms`, WP-CLI) and `include` and `category` on the
+  WooCommerce product list (REST, `wp_woocommerce_products`, WP-CLI)
+  return 400 `asc_invalid_param` when any entry is invalid, including
+  `include=0`. Before, bad entries were dropped, which could return the
+  unfiltered list. A trailing comma is still accepted (#646).
+- **Password limits:** a change to a password's limits is not saved if
+  another process holds that user's lock for 5 seconds. A password being
+  generated or rotated is then revoked with an error; an existing one
+  keeps its old limits. If a preset refresh on the Credentials tab meets
+  a busy lock, it can still report success while the old scopes stay
+  (#645).
+- **Multisite:** network-activated plugins now count as active in
+  `GET /plugins`, the `/health` `active_plugin_count`, the site report
+  and the site manifest, so those values can change (#647).
+- The must-use site guard goes from version 8 to 9 (#645).
+
+### Security
+
+- R57SEC-01: new `AI_Site_Connector_Permissions::wc_customer_changes()`
+  feeds the existing `account_credential_fields()` and
+  `is_foreign_user_delete_request()` checks, batch items included. The
+  site guard refuses the same requests where the connector is not
+  running; it does not mask reads. `strip_wc_customer_pii()` on
+  `woocommerce_rest_prepare_customer` removes other customers' personal
+  data for AI clients, and `restrict_core_user_search()` now also runs
+  on `woocommerce_rest_customer_query`. WooCommerce orders and
+  `/wc-analytics` reports are not filtered; use route scopes for them.
+  Checked against WooCommerce source and unit tests, not on a live
+  WooCommerce site (#645).
+- R57SEC-02: every writer of the per-password extras row in
+  `AI_Site_Connector_App_Password_Meta` reads and writes under one
+  per-user database lock, shared by all sites of a network.
+  `add_usage()` writes only while the row is still the one it read;
+  otherwise it drops those counts, never the scopes, expiry or
+  allowlists. A database without `GET_LOCK` saves limits unlocked
+  (#645).
+
+### Changed
+
+- R57QA-01: the content inventory loads AIOSEO data with one table check
+  and one row query per page (`AI_Site_Connector_SEO::aioseo_rows()`)
+  instead of two queries per post (#647).
+
+### Fixed
+
+- R57UX-01: an empty saved webhook event selection forwards nothing
+  except the test event; the save notice and the Audit tab say so
+  (#643).
+- R57UX-02: a webhook URL with a mistyped scheme (such as `htps://`) is
+  refused with an inline error and shown as typed, instead of being
+  saved as blank. An empty field still turns the webhook off (#643).
+- R57UX-04: while Application Passwords are blocked, the Credentials
+  table and Get Started step 4 say that stored passwords cannot be
+  listed, instead of reporting that none exist (#644).
+- R57UX-06: each rendered Generate form creates one password. A repeat
+  returns to the tab with the first connection pack still in the notice,
+  or explains why nothing was created. The button is also disabled while
+  the form is being sent (#644).
+- R57API-02: new strict parsers `id_filter()` and `slug_filter()` in
+  `AI_Site_Connector_Params` refuse a list filter with an invalid entry
+  before any query runs (#646).
+- R57API-03: `wp ai-connector self-test --user=<admin>` checks `/health`
+  as an anonymous caller, so `health_endpoint` no longer fails with a
+  false information-leak warning (#646).
+- R57API-01: network-activated plugins are reported as active in the
+  plugin list, health count, site report and site manifest (#647).
+- R57UX-03: the live sign-in check says the temporary password was
+  revoked only when it was. If the revocation failed it says to revoke
+  the password on the Credentials tab, and a passed check is shown as a
+  warning (#647).
+- R57API-04: an MCP batch in which every message failed no longer
+  updates the last successful AI request; one success is enough (#648).
+- R57UX-05: admin page tabs wrap inside their group and Overview cards
+  shrink to fit, so a 320px viewport no longer scrolls sideways (#648).
+- A masked user search by an AI credential with `list_users` matches the
+  user ID only when the term is all digits. MySQL cast a term such as
+  `1abc` to 1, so it also returned user 1 (#642).
+
+### Internal
+
+- The R56SEC-01 integration check is deterministic, and the release ZIP
+  leaves out `changes/` (#642).
+- New tests `test-admin-reflow-r57ux.php` (#648),
+  `test-creds-r57ux.php` and `admin-submit-once.test.mjs` (#644), and
+  `test-r57-network-plugins-aioseo.php` (#647), plus new unit and
+  integration cases for the other items. The POT gains the new admin
+  strings (#643, #644, #647).
+
 ## [0.69.0] - 2026-12-28
 
 Minor: the round 56 release after v0.68.0 (#636, #637, #638, #639). An

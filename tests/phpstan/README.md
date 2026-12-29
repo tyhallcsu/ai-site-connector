@@ -11,6 +11,9 @@ array shapes so field-level regressions can be checked.
 The WordPress extension supplies core declarations and dynamic return types;
 WP-CLI declarations are loaded separately. The bootstrap only defines path
 constants normally calculated by WordPress, so analysis never boots a site.
+Both configs cap PHPStan at 4 worker processes with a 1800 s process timeout,
+so a pass on a heavily loaded machine has time to finish. This does not change
+what is checked.
 
 `baseline.neon` records the findings accepted when the gate was adopted or
 when code landed while it was in review. To count them:

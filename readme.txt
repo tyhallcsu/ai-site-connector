@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.69.0
+Stable tag: 0.70.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.70.0 =
+* Security: AI and restricted credentials can no longer change logins or user meta, or delete other users, through WooCommerce's customers routes, and usage counting can no longer undo a change to a password's limits.
+* Changed: an audit webhook saved with no events ticked forwards only test events instead of everything; tick events on the Audit tab.
+* Fixed: invalid include, slug or category list filters get a 400 instead of an unfiltered list; sending the Generate form twice creates one password. Full list in CHANGELOG.md.
+
 = 0.69.0 =
 * Security: an AI credential with list_users can no longer work out hidden login names by searching or sorting users on a display name it sees blanked (core /wp/v2/users, wp_list_users, XML-RPC wp.getUsers).
 * Fixed: MCP catalog tools treat an optional argument sent as JSON null as not provided instead of failing with 400; media listings and the duplicate scan load attachment parents in one query per page. Full list in CHANGELOG.md.
@@ -134,12 +139,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: an out-of-range page (where page times limit would overflow) on REST listing routes, wp_list_posts, wp_list_pages and wp_list_users gets a 400 rest_invalid_param instead of a wrong page or a SQL error.
 * Fixed: passwords saved with the 0.17.0-or-earlier MCP (all tools) preset on WordPress 6.5+ sites are offered the preset refresh, and the stale-preset notice says what the refresh changes. Full list in CHANGELOG.md.
 
-= 0.65.0 =
-* Fixed: the MCP (all tools) scope preset no longer lists or stores the dead route scope GET /wp/v2/font-families/(?P/*; font faces are covered by GET /wp/v2/font-families/*. Passwords saved with the old preset are offered a refresh on the Credentials tab. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.70.0 =
+An audit webhook saved with no events ticked now sends only test events: tick events on the Audit tab. AI and restricted credentials can no longer create WooCommerce customers or change their logins. Invalid list filters get a 400. See CHANGELOG.md.
 = 0.69.0 =
 AI credentials with list_users can no longer search or sort users on a display name hidden because it is the login. MCP catalog tools treat a null argument as not provided instead of a 400. No routes, tools or settings change. See CHANGELOG.md.
 = 0.68.0 =
@@ -148,5 +152,3 @@ An out-of-range page on the legacy GET /posts and /pages routes and the WooComme
 wp_get_blocks, wp_list_revisions and the block outline now refuse post types with a nested REST route (such as wp_font_face) with a 400 asc_unsupported_post_type; wp_resolve_url leaves rest_route empty for them. No routes, tools or settings change. See CHANGELOG.md.
 = 0.66.0 =
 An out-of-range page on REST listings, wp_list_posts, wp_list_pages and wp_list_users now gets a 400 rest_invalid_param. Preset passwords saved by 0.17.0 or earlier on WordPress 6.5+ are offered a refresh. No routes, tools or settings change. See CHANGELOG.md.
-= 0.65.0 =
-MCP (all tools) preset passwords saved by 0.64.0 or earlier on a site with font faces hold a dead scope, GET /wp/v2/font-families/(?P/*; the Credentials tab now offers to refresh them, which removes it. No routes, tools or settings change. See CHANGELOG.md.

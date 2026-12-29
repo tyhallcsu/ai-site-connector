@@ -5,6 +5,11 @@ includes:
 parameters:
 	level: 5
 	phpVersion: 70400
+	# On a busy machine, starved workers can pass the default 600 s limit and
+	# leave the result incomplete. Run fewer workers and give them more time.
+	parallel:
+		maximumNumberOfProcesses: 4
+		processTimeout: 1800.0
 	reportUnmatchedIgnoredErrors: true
 	paths:
 		- ../../ai-site-connector.php

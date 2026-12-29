@@ -1074,11 +1074,17 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'count_total' => true,
 			'fields'      => 'all',
 		);
-		if ( isset( $args['role'] ) && '' !== trim( (string) $args['role'] ) ) {
+		if ( isset( $args['role'] ) && '' !== (string) $args['role'] ) {
 			if ( ! $full ) {
 				throw self::error( 403, 'rest_user_cannot_view', 'Filtering users by role needs the list_users capability.' );
 			}
-			$query['role'] = sanitize_key( (string) $args['role'] );
+			$role = sanitize_key( (string) $args['role'] );
+			if ( empty( $role ) ) {
+				// R58API-04: WP_User_Query skips an empty() role, "0" too,
+				// and would list every user.
+				throw self::error( 400, 'asc_invalid_arguments', 'Invalid arguments: role must be a valid role slug.' );
+			}
+			$query['role'] = $role;
 		}
 		$published = isset( $args['has_published_posts'] ) && in_array( $args['has_published_posts'], array( true, 'true', '1', 1 ), true );
 		$types     = array_values( (array) get_post_types( array( 'show_in_rest' => true ), 'names' ) );

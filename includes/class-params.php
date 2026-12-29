@@ -12,28 +12,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 class AI_Site_Connector_Params {
 
 	/**
-	 * Normalize a comma-separated string or list, preserving first-seen order.
-	 *
-	 * Keys use sanitize_key by default. Slugs must use sanitize_title instead
-	 * so non-ASCII and percent-encoded term slugs remain valid.
-	 *
-	 * @param mixed                   $value    Comma-separated string or list.
-	 * @param callable(string):string $sanitize Sanitizer for each list entry.
-	 * @return string[]
-	 */
-	public static function list_arg( $value, $sanitize = 'sanitize_key' ) {
-		$parts = is_array( $value ) ? $value : explode( ',', (string) $value );
-		$parts = array_map( $sanitize, array_map( 'strval', $parts ) );
-		$parts = array_filter(
-			$parts,
-			static function ( $part ) {
-				return '' !== $part;
-			}
-		);
-		return array_values( array_unique( $parts ) );
-	}
-
-	/**
 	 * Strict ID filter: every entry must be a positive integer (R57API-02).
 	 *
 	 * Dropping a bad entry would widen the result, up to every row when none
@@ -70,6 +48,28 @@ class AI_Site_Connector_Params {
 			}
 		);
 		return null === $slugs ? self::invalid( $param, sprintf( '%s must be a comma-separated list of valid slugs.', $param ) ) : $slugs;
+	}
+
+	/**
+	 * Strict key filter for post types and statuses: every entry must already
+	 * be a key, ignoring case (R58API-05, R58QA-02).
+	 *
+	 * An entry sanitize_key() has to alter is refused, not repaired: "any!"
+	 * would otherwise become the wider "any".
+	 *
+	 * @param string $param Parameter name for the error.
+	 * @param mixed  $value Comma-separated string or list; null, '' and array() mean no filter.
+	 * @return string[]|WP_Error
+	 */
+	public static function key_filter( $param, $value ) {
+		$keys = self::strict_filter(
+			$value,
+			static function ( $entry ) {
+				$key = (string) sanitize_key( $entry );
+				return '' !== $key && strtolower( $entry ) === $key ? $key : null;
+			}
+		);
+		return null === $keys ? self::invalid( $param, sprintf( '%s must be a comma-separated list of valid keys (letters, digits, _ and -).', $param ) ) : $keys;
 	}
 
 	/**

@@ -226,6 +226,26 @@ asc_it(
 );
 
 asc_it(
+	'page-builder: a negative or malformed post ID is a 400, never another post (R58API-05)',
+	function () {
+		$post = asc_it_post();
+		try {
+			foreach ( array( array( -$post ), array( $post, 0 ), '-' . $post, $post . ',abc' ) as $ids ) {
+				$res = AI_Site_Connector_Diagnostics::page_builder( array( 'post_ids' => $ids ) );
+				asc_assert( is_wp_error( $res ), 'accepted ' . wp_json_encode( $ids ) );
+				asc_assert_same( array( 'status' => 400, 'param' => 'post_ids' ), $res->get_error_data(), 'error data for ' . wp_json_encode( $ids ) );
+			}
+			$rest = asc_it_rest( 'GET', '/diagnostics/page-builder', array( 'post_ids' => array( -$post ) ) );
+			asc_assert_same( 400, $rest->get_status(), 'REST status for a negative ID' );
+			$ok = AI_Site_Connector_Diagnostics::page_builder( array( 'post_ids' => $post . ', ' . $post ) );
+			asc_assert_same( array( $post ), array_keys( $ok['per_post'] ), 'comma-separated IDs' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
 	'page-builder: author gets forbidden for a private post (service level)',
 	function () {
 		$author = asc_it_user( 'author' );

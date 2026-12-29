@@ -330,7 +330,11 @@ class AI_Site_Connector_Export {
 			}
 		}
 		$limit = max( 1, min( 500, (int) $args['limit'] ) );
-		$types = array_values( array_unique( array_filter( array_map( 'sanitize_key', array_map( 'strval', (array) $args['post_types'] ) ) ) ) );
+		$types = AI_Site_Connector_Params::key_filter( 'post_types', $args['post_types'] );
+		if ( is_wp_error( $types ) ) {
+			// Keep this listing's error code for every bad argument.
+			return new WP_Error( 'rest_invalid_param', $types->get_error_message(), $types->get_error_data() );
+		}
 		if ( empty( $types ) ) {
 			$types = array( 'post', 'page' );
 		}

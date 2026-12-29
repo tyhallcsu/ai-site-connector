@@ -20,13 +20,14 @@ function element(initial = {}) {
 	};
 }
 
-function fixture(attrs = { 'data-asc-submit-once': 'Generating…' }) {
+function fixture(attrs = { 'data-asc-submit-once': 'Generating…' }, confirms = []) {
 	const listeners = {};
 	const windowListeners = {};
 	const timers = [];
 	const btn = element();
 	const status = element();
 	const form = element(attrs);
+	form.appendChild = () => {};
 	form.querySelector = (sel) => ({ 'button[type="submit"]': btn, '[role="status"]': status }[sel] || null);
 	const document = {
 		addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
@@ -35,9 +36,11 @@ function fixture(attrs = { 'data-asc-submit-once': 'Generating…' }) {
 		},
 		querySelector() { return null; },
 		getElementById() { return null; },
+		createElement: () => element(),
 	};
 	const window = {
 		aiSiteConnectorAdmin: {},
+		confirm: () => confirms.shift(),
 		addEventListener(type, fn) { (windowListeners[type] = windowListeners[type] || []).push(fn); },
 	};
 	vm.runInNewContext(SRC, {
@@ -80,4 +83,19 @@ test('other forms are left alone', () => {
 	assert.equal(f.submit(), true);
 	assert.equal(f.submit(), true);
 	assert.equal(f.btn.getAttribute('aria-disabled'), null);
+});
+
+// R58UX-01: Rotate has both attributes.
+test('a cancelled confirmation does not lock the form, an accepted one is sent once', () => {
+	const f = fixture({ 'data-asc-confirm': 'Rotate?', 'data-asc-submit-once': 'Rotating…' }, [false, true, true]);
+	assert.equal(f.submit(), false);
+	assert.equal(f.btn.getAttribute('aria-disabled'), null);
+	assert.equal(f.submit(), true);
+	assert.equal(f.status.textContent, 'Rotating…');
+	assert.equal(f.submit(), false);
+});
+
+test('the Rotate form is marked to be sent once', () => {
+	const php = readFileSync(new URL('../../includes/admin/class-admin-app-passwords.php', import.meta.url), 'utf8');
+	assert.match(php, /data-asc-confirm="[^\n]*rotate_confirm[^\n]*data-asc-submit-once="[^\n]*Rotating…/);
 });

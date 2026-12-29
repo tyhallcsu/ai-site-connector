@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-28T20:00:32+00:00\n"
+"POT-Creation-Date: 2026-12-29T08:20:57+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -116,6 +116,12 @@ msgstr ""
 msgid "This form was already submitted, so no second Application Password was created. The first one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there."
 msgstr ""
 
+msgid "Another Application Password is still being generated or rotated, so this request changed nothing. Wait a few seconds, then reload this page to see the result."
+msgstr ""
+
+msgid "This Application Password was already rotated, so it was not rotated again. The new one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there."
+msgstr ""
+
 msgid "Read posts"
 msgstr ""
 
@@ -153,6 +159,13 @@ msgstr ""
 #, php-format
 msgid "Updated %d Application Password to the current \"MCP (all tools)\" scopes."
 msgid_plural "Updated %d Application Passwords to the current \"MCP (all tools)\" scopes."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of Application Passwords not updated.
+#, php-format
+msgid "%d Application Password was not updated because its new scopes could not be saved; its old scopes still apply. Another request may be changing its limits: wait a few seconds, then try again."
+msgid_plural "%d Application Passwords were not updated because their new scopes could not be saved; their old scopes still apply. Another request may be changing their limits: wait a few seconds, then try again."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -443,6 +456,9 @@ msgid "Expires soon"
 msgstr ""
 
 msgid "Expired"
+msgstr ""
+
+msgid "Rotating…"
 msgstr ""
 
 msgid "No Application Passwords found for any visible user yet."
@@ -2539,6 +2555,12 @@ msgstr ""
 msgid "Audit digest settings saved."
 msgstr ""
 
+msgid "No recipients configured."
+msgstr ""
+
+msgid "Test digest could not be sent. Check the server mail config."
+msgstr ""
+
 #. translators: 1: number of recipients (e.g. "2 recipients"), 2: number of events (e.g. "5 events").
 #, php-format
 msgid "Test digest sent to %1$s covering %2$s."
@@ -2558,10 +2580,9 @@ msgid_plural "%d events"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "No recipients configured."
-msgstr ""
-
-msgid "Test digest could not be sent. Check the server mail config."
+#. translators: 1: number of recipients whose email failed, 2: number of all recipients, 3: comma-separated email addresses.
+#, php-format
+msgid "Sending failed for %1$d of %2$d: %3$s. Check these addresses and the server mail config."
 msgstr ""
 
 #. translators: 1: site name, 2: date.

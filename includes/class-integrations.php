@@ -234,11 +234,14 @@ class AI_Site_Connector_Integrations {
 			'paginate' => true,
 			'return'   => 'objects',
 		);
-		if ( ! empty( $args['search'] ) ) {
+		// R58API-05: "0" is a valid search and SKU, so no empty() here.
+		if ( isset( $args['search'] ) && '' !== (string) $args['search'] ) {
 			$query['s'] = (string) $args['search'];
 		}
-		if ( ! empty( $args['sku'] ) ) {
-			$query['sku'] = (string) $args['sku'];
+		if ( isset( $args['sku'] ) && '' !== (string) $args['sku'] ) {
+			// WooCommerce drops a falsy SKU itself. The trailing space gets "0"
+			// past that check, and WP_Meta_Query trims it before matching.
+			$query['sku'] = '0' === (string) $args['sku'] ? '0 ' : (string) $args['sku'];
 		}
 		// R57API-02: an invalid filter is refused, never dropped. An empty
 		// list would reach wc_get_products() as "no filter".

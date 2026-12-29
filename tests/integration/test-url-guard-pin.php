@@ -150,6 +150,12 @@ asc_it(
 				asc_assert_same( 'asc_url_invalid', $res->get_error_code(), $host . ' error code' );
 				asc_assert_same( 'host_not_canonical', $res->get_error_data()['reason'], $host . ' reason' );
 			}
+			foreach ( array( '-x.asc-pin-test.invalid:9' => 'host_not_canonical', 'asc-pin-test.invalid:9x' => 'port_not_canonical' ) as $authority => $reason ) {
+				$res = AI_Site_Connector_Url_Guard::request( 'GET', 'http://' . $authority . '/', array( 'timeout' => 1 ), 'test' );
+				asc_assert( is_wp_error( $res ), $authority . ' was fetched' );
+				asc_assert_same( 'asc_url_invalid', $res->get_error_code(), $authority . ' error code' );
+				asc_assert_same( $reason, $res->get_error_data()['reason'], $authority . ' reason' );
+			}
 			asc_assert_same( array(), $seen, 'a rewritten host reached cURL' );
 
 			if ( $pinnable ) {

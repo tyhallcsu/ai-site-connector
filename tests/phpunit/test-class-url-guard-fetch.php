@@ -363,6 +363,7 @@ class UrlGuardFetchTest extends TestCase {
 			'decimal IPv4'          => array( 'http://2130706433/a.png' ),
 			'hex IPv4'              => array( 'http://0x7f.0.0.0x1/a.png' ),
 			'octal IPv4'            => array( 'http://0177.0.0.1/a.png' ),
+			'leading hyphen'        => array( 'http://-x.example.com/a.png' ),
 		);
 	}
 
@@ -431,5 +432,186 @@ class UrlGuardFetchTest extends TestCase {
 			->with( false, "\u{fc}.intranet.example", $url, '' )
 			->reply( true );
 		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( $url ) );
+	}
+
+	/**
+	 * R58SEC-01: in a CURLOPT_RESOLVE entry a leading "-" means "remove this
+	 * entry", so "-x.example.com:8080:IP" pins nothing and cURL resolves the
+	 * name again. Such a host must be refused or really pinned.
+	 */
+	public function test_host_with_leading_hyphen_is_refused_or_really_pinned(): void {
+		$host = '-x.asc-pin-test.invalid';
+		$url  = 'http://' . $host . ':8080/a.png';
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, $host )
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array( array( 200, array(), '' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', $url, array(), 'test' );
+		if ( $res instanceof \WP_Error ) {
+			$this->assertCount( 0, $this->calls );
+			return;
+		}
+		// Same entry, loopback address: cURL may fail to connect, but it must
+		// not go back to DNS for the name.
+		$pin = $this->calls[0]['pin'];
+		// phpcs:disable WordPress.WP.AlternativeFunctions
+		$ch = curl_init( $url );
+		curl_setopt( $ch, CURLOPT_RETURNTRANSFER, true );
+		curl_setopt( $ch, CURLOPT_TIMEOUT, 5 );
+		curl_setopt( $ch, CURLOPT_PROXY, '' );
+		curl_setopt( $ch, CURLOPT_RESOLVE, array( \AI_Site_Connector_Url_Guard::curl_resolve_entry( $pin['host'], $pin['port'], '127.0.0.1' ) ) );
+		curl_exec( $ch );
+		$this->assertNotSame( CURLE_COULDNT_RESOLVE_HOST, curl_errno( $ch ), 'cURL ignored the pin and looked the host up again' );
+		// phpcs:enable
+	}
+
+	/**
+	 * R58SEC-01: parse_url() reads ":8080x" as port 8080, but core's Requests
+	 * library drops the bad port and connects to port 80, which the
+	 * "host:8080:IP" pin does not cover.
+	 */
+	public function test_port_with_trailing_junk_is_refused_or_sent_as_the_pinned_port(): void {
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array( array( 200, array(), '' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', 'http://cdn.example.com:8080x/a.png', array(), 'test' );
+		if ( $res instanceof \WP_Error ) {
+			$this->assertCount( 0, $this->calls );
+			return;
+		}
+		$this->assertSame( 8080, $this->calls[0]['pin']['port'] );
+		$this->assertMatchesRegularExpression( '#^http://cdn\.example\.com:8080/#', $this->calls[0]['url'], 'URL sent does not name the pinned port' );
+	}
+
+	/**
+	 * Ports parse_url() and core's Requests library read differently.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function rewritten_ports(): array {
+		return array(
+			'trailing junk'               => array( 'http://cdn.example.com:8080x/a.png' ),
+			'trailing junk, no path'      => array( 'https://cdn.example.com:8443x' ),
+			'trailing junk, query'        => array( 'http://cdn.example.com:8080x?a=1' ),
+			'trailing junk and user info' => array( 'http://user:pass@cdn.example.com:8080x/a.png' ),
+			'percent-encoded digit'       => array( 'http://cdn.example.com:80%38/a.png' ),
+			'decimal'                     => array( 'http://cdn.example.com:80.5/a.png' ),
+			'plus sign'                   => array( 'http://cdn.example.com:+80/a.png' ),
+			'zero'                        => array( 'http://cdn.example.com:0/a.png' ),
+			'https default on http'       => array( 'http://cdn.example.com:443/a.png' ),
+			'http default on https'       => array( 'HTTPS://cdn.example.com:080/a.png' ),
+			'IPv4 literal'                => array( 'http://93.184.216.34:8080x/a.png' ),
+			'IPv6 literal'                => array( 'http://[2606:4700:4700::1111]:8080x/a.png' ),
+		);
+	}
+
+	/**
+	 * R58SEC-01: whatever the port looks like, cURL must get the checked one.
+	 *
+	 * @dataProvider rewritten_ports
+	 * @param string $url URL to refuse.
+	 */
+	public function test_port_that_curl_would_see_differently_is_refused( string $url ): void {
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array( array( 200, array(), 'SECRET' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', $url, array(), 'test' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_url_invalid', $res->get_error_code() );
+		$this->assertCount( 0, $this->calls );
+	}
+
+	public function test_redirect_to_port_with_trailing_junk_is_refused_before_second_request(): void {
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script(
+			array(
+				array( 302, array( 'location' => '//cdn.example.com:8080x/a.png' ), '' ),
+				array( 200, array(), 'SECRET' ),
+			)
+		);
+		$res = \AI_Site_Connector_Url_Guard::download( 'http://93.184.216.34/a.png', 'test', 1000 );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'port_not_canonical', $res->get_error_data()['reason'] );
+		$this->assertCount( 1, $this->calls );
+	}
+
+	/**
+	 * R58SEC-01: Requests caches "host:443" from the https hop without its
+	 * port, so the http hop would connect to port 80 instead of the pinned 443.
+	 */
+	public function test_redirect_from_https_443_to_http_443_is_refused(): void {
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script(
+			array(
+				array( 302, array( 'location' => 'http://cdn.example.com:443/b.png' ), '' ),
+				array( 200, array(), 'SECRET' ),
+			)
+		);
+		$res = \AI_Site_Connector_Url_Guard::download( 'https://cdn.example.com:443/a.png', 'test', 1000 );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'port_not_canonical', $res->get_error_data()['reason'] );
+		$this->assertCount( 1, $this->calls );
+	}
+
+	/**
+	 * URLs parse_url() reads as the host and port of an approved URL.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public static function lookalike_urls(): array {
+		return array(
+			'port with trailing junk' => array( 'http://cdn.example.com:8080/a', 'cdn.example.com', 'http://cdn.example.com:8080x/a' ),
+			'control character'       => array( 'http://a_b.example.com/a', 'a_b.example.com', "http://a\x01b.example.com/a" ),
+		);
+	}
+
+	/**
+	 * R58SEC-01: a check made for a clean URL must not approve a URL that only
+	 * looks the same to parse_url().
+	 *
+	 * @dataProvider lookalike_urls
+	 * @param string $clean URL that was inspected.
+	 * @param string $host  Its host.
+	 * @param string $url   URL to refuse.
+	 */
+	public function test_reused_check_does_not_approve_a_lookalike_url( string $clean, string $host, string $url ): void {
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, $host )
+			->reply( array( '93.184.216.34' ) );
+		$check = \AI_Site_Connector_Url_Guard::inspect( $clean, 'test' );
+		$this->assertIsArray( $check );
+		$this->script( array( array( 200, array(), 'SECRET' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request_checked( 'POST', $url, $check, array(), 'test' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_url_invalid', $res->get_error_code() );
+		$this->assertCount( 0, $this->calls );
+	}
+
+	public function test_plain_ports_are_still_pinned(): void {
+		$urls = array(
+			'http://cdn.example.com:8080/a'         => 8080,
+			'https://cdn.example.com:8443?a=b:9x'   => 8443,
+			'http://cdn.example.com:/a'             => 80,
+			'http://cdn.example.com:080/a'          => 80,
+			'https://us@er:p:w@cdn.example.com:443' => 443,
+			'https://cdn.example.com/a:8080x@b'     => 443,
+		);
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, 'cdn.example.com' )
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array_fill( 0, count( $urls ), array( 200, array(), '' ) ) );
+		foreach ( $urls as $url => $port ) {
+			$res = \AI_Site_Connector_Url_Guard::request( 'GET', $url, array(), 'test' );
+			$this->assertIsArray( $res, $url );
+			$call = $this->calls[ count( $this->calls ) - 1 ];
+			$this->assertSame( $port, $call['pin']['port'], $url );
+			$this->assertTrue( $call['applied'], $url );
+		}
 	}
 }

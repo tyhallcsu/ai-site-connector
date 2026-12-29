@@ -344,4 +344,92 @@ class UrlGuardFetchTest extends TestCase {
 		$this->assertSame( $err, \AI_Site_Connector_Url_Guard::request_checked( 'POST', 'https://93.184.216.34/hook', $err ) );
 		$this->assertSame( array(), $this->calls );
 	}
+
+	/**
+	 * Hosts WordPress or cURL would rewrite before connecting.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function rewritten_hosts(): array {
+		return array(
+			'unicode label'         => array( "http://\u{fc}.example.com/a.png" ),
+			'unicode dot'           => array( "http://cdn\u{3002}example.com/a.png" ),
+			'percent-encoded label' => array( 'http://%61.example.com/a.png' ),
+			'percent-encoded utf-8' => array( 'http://%C3%BC.example.com/a.png' ),
+			'control character'     => array( "http://a\x01b.example.com/a.png" ),
+			'backslash'             => array( 'http://a.example.com\\@b.example.com/a.png' ),
+			'trailing dot'          => array( 'http://cdn.example.com./a.png' ),
+			'short IPv4'            => array( 'http://127.1/a.png' ),
+			'decimal IPv4'          => array( 'http://2130706433/a.png' ),
+			'hex IPv4'              => array( 'http://0x7f.0.0.0x1/a.png' ),
+			'octal IPv4'            => array( 'http://0177.0.0.1/a.png' ),
+		);
+	}
+
+	/**
+	 * R58SEC-01: the pin is matched by name, so a host that reaches cURL under
+	 * another spelling would be resolved again, unchecked.
+	 *
+	 * @dataProvider rewritten_hosts
+	 * @param string $url URL to refuse.
+	 */
+	public function test_host_that_curl_would_see_differently_is_refused( string $url ): void {
+		// Even when the raw spelling resolves to a public address.
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, (string) parse_url( $url, PHP_URL_HOST ) ) // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+			->reply( array( '93.184.216.34' ) );
+		$this->script( array( array( 200, array(), 'SECRET' ) ) );
+		$res = \AI_Site_Connector_Url_Guard::request( 'GET', $url, array(), 'test' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_url_invalid', $res->get_error_code() );
+		$this->assertSame( 'host_not_canonical', $res->get_error_data()['reason'] );
+		$this->assertSame( 400, $res->get_error_data()['status'] );
+		$this->assertCount( 0, $this->calls );
+	}
+
+	public function test_redirect_to_unicode_host_is_refused_before_second_request(): void {
+		$url = "http://\u{fc}.example.com/a.png";
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+			->with( null, "\u{fc}.example.com" )
+			->reply( array( '93.184.216.34' ) );
+		$this->script(
+			array(
+				array( 302, array( 'location' => $url ), '' ),
+				array( 200, array(), 'SECRET' ),
+			)
+		);
+		$res = \AI_Site_Connector_Url_Guard::download( 'http://93.184.216.34/a.png', 'test', 1000 );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_url_invalid', $res->get_error_code() );
+		$this->assertSame( 'host_not_canonical', $res->get_error_data()['reason'] );
+		$this->assertCount( 1, $this->calls );
+	}
+
+	public function test_plain_ascii_hosts_are_still_pinned(): void {
+		$hosts = array( 'xn--tda.example.com', 'CDN-1.Example.com', 'my_bucket.example.com', '1.2.3.example.com' );
+		$this->script( array_fill( 0, count( $hosts ), array( 200, array(), '' ) ) );
+		foreach ( $hosts as $i => $host ) {
+			WP_Mock::onFilter( 'ai_site_connector_url_guard_pre_resolve' )
+				->with( null, $host )
+				->reply( array( '93.184.216.34' ) );
+			$res = \AI_Site_Connector_Url_Guard::request( 'GET', 'https://' . $host . '/a.png', array(), 'test' );
+			$this->assertIsArray( $res, $host );
+			$this->assertSame( $host, $this->calls[ $i ]['pin']['host'] );
+			$this->assertTrue( $this->calls[ $i ]['applied'], $host );
+		}
+	}
+
+	public function test_bracketed_ipv6_literal_is_accepted(): void {
+		$res = \AI_Site_Connector_Url_Guard::inspect( 'https://[2606:4700:4700::1111]/a.png' );
+		$this->assertIsArray( $res );
+		$this->assertSame( '2606:4700:4700::1111', $res['host'] );
+	}
+
+	public function test_operator_allowed_host_skips_the_spelling_check(): void {
+		$url = "http://\u{fc}.intranet.example/hook";
+		WP_Mock::onFilter( 'ai_site_connector_url_guard_allow_host' )
+			->with( false, "\u{fc}.intranet.example", $url, '' )
+			->reply( true );
+		$this->assertTrue( \AI_Site_Connector_Url_Guard::check_outbound_safe( $url ) );
+	}
 }

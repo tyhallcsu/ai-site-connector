@@ -54,7 +54,7 @@ Core accepts Application Passwords over XML-RPC. At sign-in the plugin enforces 
 
 ## Outbound requests and redirects
 
-The URL guard covers the two places where a user-influenced URL is fetched: media sideload and the audit-log webhook. It refuses non-HTTP(S) schemes and private, loopback, link-local and reserved addresses, checks every redirect hop of a download (webhook delivery does not follow redirects), and pins the connection to the checked IP.
+The URL guard covers the two places where a user-influenced URL is fetched: media sideload and the audit-log webhook. It refuses non-HTTP(S) schemes and private, loopback, link-local and reserved addresses, checks every redirect hop of a download (webhook delivery does not follow redirects), and pins the connection to the checked IP. A host that WordPress or cURL would rewrite before connecting (Unicode or percent-encoded names, a trailing dot, IPv4 forms such as `127.1`) is refused with `asc_url_invalid` (reason `host_not_canonical`), because the pin would not cover the rewritten name; write international domain names in their `xn--` form.
 
 It does **not**:
 

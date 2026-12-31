@@ -119,6 +119,10 @@ asc_it(
 				array( array( 'search' => 'abc', 'replace' => 'x', 'fields' => 'title,meta' ), 'asc_invalid_fields' ),
 				array( array( 'search' => 'abc', 'replace' => 'x', 'post_types' => 'nav_menu_item' ), 'asc_invalid_post_types' ),
 				array( array( 'search' => 'abc', 'replace' => 'x', 'statuses' => 'trash' ), 'asc_invalid_statuses' ),
+				// R59QA-01: a list of blanks is not "no filter".
+				array( array( 'search' => 'abc', 'replace' => 'x', 'fields' => ',' ), 'asc_invalid_fields' ),
+				array( array( 'search' => 'abc', 'replace' => 'x', 'post_types' => ' , ' ), 'asc_invalid_post_types' ),
+				array( array( 'search' => 'abc', 'replace' => 'x', 'statuses' => ',' ), 'asc_invalid_statuses' ),
 			);
 			foreach ( $cases as $case ) {
 				$res = asc_it_sr( $case[0] );
@@ -154,6 +158,11 @@ asc_it(
 			asc_assert_same( 'dry_run', $rest->get_data()['reason'], 'REST default dry run' );
 			$short = asc_it_rest( 'POST', '/content/search-replace', array( 'search' => 'ab', 'replace' => 'x' ) );
 			asc_assert_same( 400, $short->get_status(), 'REST rejects short search' );
+			foreach ( array( 'fields', 'post_types', 'statuses' ) as $arg ) {
+				$blank = asc_it_rest( 'POST', '/content/search-replace', array( 'search' => 'asc-sr-page-token', 'replace' => 'x', $arg => ',' ) );
+				asc_assert_same( 400, $blank->get_status(), "REST rejects a blank-only {$arg}" );
+				asc_assert_same( 'asc_invalid_' . $arg, $blank->get_data()['code'], "REST error code for {$arg}" );
+			}
 
 			$mcp = asc_it_mcp_call( 'wp_search_replace_content', array( 'search' => 'asc-sr-page-token', 'replace' => 'x' ) );
 			asc_assert_same( false, $mcp['is_error'], 'MCP isError' );

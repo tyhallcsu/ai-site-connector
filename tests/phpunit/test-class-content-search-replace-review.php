@@ -81,4 +81,57 @@ class ContentSearchReplaceReviewTest extends TestCase {
 			'Other users\' posts that contain the search string are disclosed (IDs listed under skipped): a contributor can probe the content of drafts/private posts they cannot read.'
 		);
 	}
+
+	/** @return array<string, array{0: string, 1: mixed}> */
+	public static function blank_filters(): array {
+		$cases = array();
+		foreach ( array( 'fields', 'post_types', 'statuses' ) as $arg ) {
+			$cases[ $arg . ' comma' ]         = array( $arg, ',' );
+			$cases[ $arg . ' spaced commas' ] = array( $arg, ' , , ' );
+			$cases[ $arg . ' space' ]         = array( $arg, ' ' );
+			$cases[ $arg . ' blank entry' ]   = array( $arg, array( '' ) );
+		}
+		return $cases;
+	}
+
+	/**
+	 * R59QA-01: a non-empty filter holding only blanks must not widen the plan.
+	 *
+	 * @dataProvider blank_filters
+	 * @param mixed $value
+	 */
+	public function test_blank_only_filter_is_refused( string $arg, $value ): void {
+		$res = $this->run_with( array( $arg => $value ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_invalid_' . $arg, $res->get_error_code() );
+		$this->assertSame( 400, $res->get_error_data()['status'] );
+	}
+
+	public function test_empty_filters_still_mean_all_and_trailing_commas_are_skipped(): void {
+		foreach ( array( '', array() ) as $all ) {
+			$res = $this->run_with(
+				array(
+					'fields'     => $all,
+					'post_types' => $all,
+					'statuses'   => $all,
+				)
+			);
+			$this->assertIsArray( $res );
+			$this->assertSame( array( 'title', 'excerpt', 'content' ), $res['fields'] );
+		}
+		$this->assertSame( array( 'title' ), $this->run_with( array( 'fields' => 'title,' ) )['fields'] );
+	}
+
+	/** @return array|\WP_Error */
+	private function run_with( array $args ) {
+		return \AI_Site_Connector_Content_Search_Replace::run(
+			array_merge(
+				array(
+					'search'  => 'secret-codeword',
+					'replace' => 'x',
+				),
+				$args
+			)
+		);
+	}
 }

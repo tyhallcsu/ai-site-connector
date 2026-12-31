@@ -6,6 +6,113 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-31
+
+Minor: the round 58 release after v0.70.0 (#652, #654, #655, #656,
+#657, #658, #659). AI clients can no longer store custom CSS, site-wide
+or on single blocks, and media sideload and webhook URLs whose host or
+port WordPress or cURL would read differently are refused. More list
+filters get a 400 instead of a wider list, WP-CLI refuses empty limit
+flags and numbers that are not whole, and submitting Rotate twice no
+longer hides the new password. No routes, tools, commands, settings or
+filters are added or removed. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- **Webhook and sideload URLs:** a webhook already saved with a Unicode
+  domain stops delivering until it is saved again in its `xn--` form.
+  Numeric IPv4 forms such as `127.1`, a trailing dot, percent-encoded
+  hosts, port 443 on `http://` and port 80 on `https://` are refused
+  too, with `asc_url_invalid`. Hosts allowed through
+  `ai_site_connector_url_guard_allow_host` are not checked (#654).
+- **Custom CSS:** AI credentials and OAuth Bearer AI clients on an
+  Administrator lose `edit_css`, so custom CSS they add or change in
+  global styles, blocks (WordPress 7.0+) or block widgets is removed on
+  save. CSS an admin stored is kept when the client leaves it unchanged.
+  The existing `ai_site_connector_allow_ai_unfiltered_html` filter gives
+  the capability back. Where only the must-use site guard runs, any
+  global styles edit by an AI client drops the custom CSS there, and a
+  changed field loses all its block CSS (#655).
+- **List filters:** an invalid entry in `post_type` or `status` (content
+  inventory, link scan), `post_types` (recent changes) or `post_ids`
+  (page builder) now returns a 400, including `post_ids=0` and
+  `post_ids=-5`. In WP-CLI, IDs separated only by spaces and an empty
+  `recent-changes --post_types=` are refused (#659). Over MCP, an
+  invalid `slug` (`wp_list_posts`, `wp_list_pages`) or `role`
+  (`wp_list_users`) is an `asc_invalid_arguments` error (#658). The
+  audit log refuses a `tool`, `action` or `status` filter with no valid
+  slug characters, and `actor=0` now returns only events with no
+  signed-in user (#656).
+- **WP-CLI scripts:** numeric flags accept digits only, and
+  `generate-password` refuses an empty `--scopes`, `--ip-allowlist`,
+  `--sites` or `--expires`; both exit 1. `refresh-mcp-preset` exits 1
+  when some passwords were not updated (#657).
+- **Audit log:** a pre-flight check turned off by filter is recorded as
+  `pre_flight_skipped`, no longer as `pre_flight_failed` (#657).
+- The must-use site guard goes from version 9 to 10 (#655).
+
+### Security
+
+- R58SEC-01: `AI_Site_Connector_Url_Guard` refuses, before any DNS
+  lookup, a host that WordPress or cURL would rewrite before connecting
+  (reason `host_not_canonical`), or a port they could read differently
+  (reason `port_not_canonical`). The connection was not pinned to the
+  checked IP address for such URLs. Redirect hops and webhook deliveries
+  use the same check (#654).
+- R58SEC-02: AI clients no longer keep `edit_css`, in the connector and
+  in the site guard. One rule on the final content of every AI save lets
+  a block keep custom CSS only when a stored block of the same type
+  holds exactly that CSS, on at most as many blocks as hold it now. An
+  AI client can still remove CSS by leaving it out (#655).
+
+### Changed
+
+- `slug` on `wp_list_posts` and `wp_list_pages` accepts a
+  comma-separated list, refused as a whole when one entry is invalid
+  (#658).
+
+### Fixed
+
+- R58API-01: WP-CLI `generate-password` and `rotate-password` refuse an
+  unknown `--format` before a password is created or revoked (#657).
+- R58API-02: WP-CLI `generate-password` refuses an empty limit flag
+  instead of creating a password without that limit (#657).
+- R58API-03: the audit log filters by actor 0 (signed-out, cron and
+  WP-CLI events) instead of returning every user's rows; a `search` of
+  `0` filters too (#656).
+- R58API-04: `wp_list_posts`, `wp_list_pages` and `wp_list_users` refuse
+  a slug or role that sanitizes to nothing instead of listing everything
+  (#658).
+- R58API-05, R58QA-02: new strict parser `key_filter()` in
+  `AI_Site_Connector_Params` replaces `list_arg()` for post type and
+  status filters. The page-builder check no longer reads `-5` as post 5,
+  and the WooCommerce product list accepts `0` as `search` and `sku`.
+  The zero-SKU case was checked against WooCommerce source, not a live
+  store (#659).
+- R58API-06: WP-CLI numeric flags refuse values that are not whole
+  numbers instead of reading `abc` as 0 (#657).
+- R58QA-01: refreshing older MCP preset scopes counts and audits only
+  the passwords that were really updated; the admin notice and
+  `refresh-mcp-preset` report the rest (#657).
+- R58UX-01: submitting Rotate twice returns to the first connection
+  pack, or says the password was already rotated, instead of hiding the
+  new password behind an error (#657).
+- R58UX-02: saving digest settings with the same cadence keeps the next
+  send time (#657).
+- R58UX-03: a test digest that could not be sent to every recipient
+  shows a warning naming the ones that failed (#657).
+- R58UX-04: a skipped pre-flight check is no longer audited as failed
+  (#657).
+
+### Internal
+
+- Both PHPStan configs use at most 4 worker processes and a 1800 s
+  process timeout, to make incomplete results less likely on a busy
+  machine. The checks are unchanged (#652).
+- New test file `test-strict-list-filters-r58.php` (#659), plus new unit
+  and integration cases for the other items. The POT gains the new
+  strings (#654, #657).
+
 ## [0.70.0] - 2026-12-29
 
 Minor: the round 57 release after v0.69.0 (#642, #643, #644, #645,

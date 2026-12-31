@@ -212,6 +212,17 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			}
 		}
 		public static function hash_ip( $ip ) { return ''; }
+		/** @var array[] Arguments of every tool_query() call. */
+		public static $tool_queries = array();
+		/** @var array|WP_Error|null What tool_query() returns; null means an empty page. */
+		public static $tool_result = null;
+		public static function tool_query( $args = array() ) {
+			self::$tool_queries[] = $args;
+			if ( null !== self::$tool_result ) {
+				return self::$tool_result;
+			}
+			return array( 'total' => 0, 'count' => 0, 'next_offset' => null, 'rows' => array() );
+		}
 		public static function table_name() { return 'wp_ai_site_connector_log'; }
 		/** @var array Rows since() returns (digest tests). */
 		public static $since_rows = array();

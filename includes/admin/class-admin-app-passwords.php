@@ -233,6 +233,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( $repeat ) {
 			self::refuse( new WP_Error( 'generate_repeated', __( 'This form was already submitted, so no second Application Password was created. The first one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there.', 'ai-site-connector' ) ), $input );
 		}
+		// R59UX-01: another form's or a rotation's new password was not shown yet.
+		if ( AI_Site_Connector_Admin_Page::keep_secret_flash() ) {
+			self::refuse( new WP_Error( 'generate_unread_password', __( 'No new Application Password was created by your last request, because the previous one had not been shown yet. Copy the password shown on this page first, then generate again.', 'ai-site-connector' ) ), $input );
+		}
 		if ( '' !== $key ) {
 			// As long as the form's nonce can be valid.
 			set_transient( $key, 1, DAY_IN_SECONDS );
@@ -274,6 +278,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( $repeat ) {
 			self::refuse_rotation( __( 'This Application Password was already rotated, so it was not rotated again. The new one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there.', 'ai-site-connector' ) );
 		}
+		// R59UX-01: the new secret of another password was not shown yet.
+		if ( AI_Site_Connector_Admin_Page::keep_secret_flash() ) {
+			self::refuse_rotation( __( 'Your last request did not rotate its Application Password, because another new password had not been shown yet. The old password still works. Copy the password shown on this page first, then rotate again.', 'ai-site-connector' ) );
+		}
 		set_transient( $key, 1, self::ROTATE_CLAIM_TTL );
 		self::$generate_claim = $key;
 	}
@@ -296,12 +304,9 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * it is still unread; otherwise return.
 	 */
 	private static function return_to_unread_notice() {
-		$notice = AI_Site_Connector_Admin_Page::consume_flash_public();
-		if ( ! $notice ) {
+		if ( ! AI_Site_Connector_Admin_Page::keep_secret_flash() ) {
 			return;
 		}
-		// Put it back for the page this redirect opens.
-		AI_Site_Connector_Admin_Page::flash_public( $notice['msg'], $notice['type'], $notice['extra'] );
 		self::release_generate_lock();
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
 	}

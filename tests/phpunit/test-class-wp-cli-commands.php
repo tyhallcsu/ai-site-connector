@@ -732,6 +732,7 @@ class CliCommandsTest extends TestCase {
 	public function test_integer_flags_refuse_anything_but_digits( $method, array $args, $flag, $value ): void {
 		$this->assertSame( '--' . $flag . ' must be a whole number.', self::run_cli( $method, $args, array( $flag => $value ) ) );
 		$this->assertSame( array(), array_diff( array_column( Service_Calls::$calls, 0 ), array( 'Permissions::require_permission' ) ) );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$tool_queries );
 	}
 
 	public static function bad_integer_flags(): array {
@@ -745,6 +746,10 @@ class CliCommandsTest extends TestCase {
 			'search-replace after-id' => array( 'search_replace', array( 'aaa', 'bbb' ), 'after-id', '12abc' ),
 			'recent-changes limit'    => array( 'recent_changes', array(), 'limit', '5.5' ),
 			'redirect status-code'    => array( 'redirect_create', array( '/a', '/b' ), 'status-code', '301x' ),
+			'audit-log limit'         => array( 'audit_log', array(), 'limit', 'abc' ),
+			'audit-log limit empty'   => array( 'audit_log', array(), 'limit', '' ),
+			'audit-log offset'        => array( 'audit_log', array(), 'offset', 'abc' ),
+			'audit-log offset below'  => array( 'audit_log', array(), 'offset', '-1' ),
 			'bare flag'               => array( 'redirects', array(), 'after_id', true ),
 		);
 	}
@@ -758,6 +763,28 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( array( 7, -1, -1 ), array_column( $calls, 'parent' ) );
 		$this->assertSame( array( 20, 0, 0 ), array_column( $calls, 'offset' ) );
 		$this->assertSame( array( 100, 100, 100 ), array_column( $calls, 'limit' ) );
+	}
+
+	/** R59API-03: a --limit outside the documented 1-200 exits instead of being clamped. */
+	public function test_audit_log_refuses_a_limit_out_of_range_r59api03(): void {
+		foreach ( array( '0', '201', '1000' ) as $limit ) {
+			$this->assertSame( 'limit must be between 1 and 200.', self::run_cli( 'audit_log', array(), array( 'limit' => $limit ) ), $limit );
+		}
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$tool_queries );
+	}
+
+	public function test_audit_log_passes_whole_numbers_and_keeps_its_defaults_r59api03(): void {
+		$this->assertNull( self::run_cli( 'audit_log', array(), array( 'tool' => 'content_update', 'limit' => '200', 'offset' => '50' ) ) );
+		$this->assertNull( self::run_cli( 'audit_log', array(), array( 'limit' => '1' ) ) );
+		$this->assertNull( self::run_cli( 'audit_log' ) );
+		$this->assertSame(
+			array(
+				array( 'tool' => 'content_update', 'limit' => 200, 'offset' => 50 ),
+				array( 'limit' => 1, 'offset' => 0 ),
+				array( 'limit' => 50, 'offset' => 0 ),
+			),
+			\AI_Site_Connector_Audit_Log::$tool_queries
+		);
 	}
 
 	/** Commands whose services have no double here go through the same helper. */

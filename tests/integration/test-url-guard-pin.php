@@ -116,3 +116,62 @@ asc_it(
 		asc_assert_same( 0, $sent, 'a request was sent without a pin' );
 	}
 );
+
+asc_it(
+	'url guard: the host cURL connects to is the pinned host, and rewritten hosts are never sent (R58SEC-01)',
+	function () {
+		$ports = static function ( $allowed ) {
+			$allowed[] = 9;
+			return $allowed;
+		};
+		// Every spelling "resolves" to a public address, as an attacker's DNS
+		// server could answer for the raw label.
+		$resolve = static function () {
+			return array( '1.1.1.1' );
+		};
+		$pinnable = '' === AI_Site_Connector_Url_Guard::pinning_unavailable_reason( 'http://asc-pin-test.invalid:9/' );
+		$seen     = array();
+		$observe  = static function ( $handle ) use ( &$seen ) {
+			$pin    = AI_Site_Connector_Url_Guard::current_pin();
+			$seen[] = array(
+				// The URL core gave cURL, after Requests normalised it.
+				'curl_host' => wp_parse_url( (string) curl_getinfo( $handle, CURLINFO_EFFECTIVE_URL ), PHP_URL_HOST ), // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_getinfo
+				'pin_host'  => null === $pin ? null : strtolower( $pin['host'] ),
+				'applied'   => AI_Site_Connector_Url_Guard::pin_applied(),
+			);
+		};
+		add_action( 'http_api_curl', $observe, 11 );
+		add_filter( 'ai_site_connector_url_guard_pre_resolve', $resolve );
+		add_filter( 'ai_site_connector_allowed_ports', $ports );
+		try {
+			foreach ( array( "\u{fc}.asc-pin-test.invalid", '%61.asc-pin-test.invalid', '%C3%BC.asc-pin-test.invalid', '127.1' ) as $host ) {
+				$res = AI_Site_Connector_Url_Guard::request( 'GET', 'http://' . $host . ':9/', array( 'timeout' => 1 ), 'test' );
+				asc_assert( is_wp_error( $res ), $host . ' was fetched' );
+				asc_assert_same( 'asc_url_invalid', $res->get_error_code(), $host . ' error code' );
+				asc_assert_same( 'host_not_canonical', $res->get_error_data()['reason'], $host . ' reason' );
+			}
+			foreach ( array( '-x.asc-pin-test.invalid:9' => 'host_not_canonical', 'asc-pin-test.invalid:9x' => 'port_not_canonical' ) as $authority => $reason ) {
+				$res = AI_Site_Connector_Url_Guard::request( 'GET', 'http://' . $authority . '/', array( 'timeout' => 1 ), 'test' );
+				asc_assert( is_wp_error( $res ), $authority . ' was fetched' );
+				asc_assert_same( 'asc_url_invalid', $res->get_error_code(), $authority . ' error code' );
+				asc_assert_same( $reason, $res->get_error_data()['reason'], $authority . ' reason' );
+			}
+			asc_assert_same( array(), $seen, 'a rewritten host reached cURL' );
+
+			if ( $pinnable ) {
+				foreach ( array( 'xn--tda.asc-pin-test.invalid', 'ASC-Pin_Test.invalid' ) as $host ) {
+					$seen = array();
+					AI_Site_Connector_Url_Guard::request( 'GET', 'http://' . $host . ':9/', array( 'timeout' => 1 ), 'test' );
+					asc_assert_same( 1, count( $seen ), $host . ' did not reach cURL once' );
+					asc_assert_same( strtolower( $host ), strtolower( (string) $seen[0]['curl_host'] ), $host . ' effective host' );
+					asc_assert_same( $seen[0]['pin_host'], strtolower( (string) $seen[0]['curl_host'] ), $host . ' effective host is not the pinned host' );
+					asc_assert( $seen[0]['applied'], $host . ' pin not applied' );
+				}
+			}
+		} finally {
+			remove_action( 'http_api_curl', $observe, 11 );
+			remove_filter( 'ai_site_connector_url_guard_pre_resolve', $resolve );
+			remove_filter( 'ai_site_connector_allowed_ports', $ports );
+		}
+	}
+);

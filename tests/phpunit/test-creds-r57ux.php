@@ -2,7 +2,8 @@
 /**
  * R57UX-06: one rendered Generate form mints at most one Application
  * Password, and a repeat never replaces the notice with the first secret.
- * R58UX-01: the same for Rotate. R58UX-04: a skipped pre-flight check is
+ * R58UX-01: the same for Rotate. R59UX-01: no other Generate, Rotate or
+ * notice replaces an unread new password. R58UX-04: a skipped pre-flight check is
  * not audited as failed.
  *
  * @package AI_Site_Connector_Tests
@@ -40,6 +41,9 @@ class R57ux_Wpdb {
 class CredsR57uxTest extends TestCase {
 
 	const FLASH = 'ai_site_connector_flash_7';
+
+	/** Key of a notice that holds a new password (R59UX-01). */
+	const SECRET_FLASH = 'ai_site_connector_flash_secret_7';
 
 	/** @var array<string, mixed> */
 	private $transients = array();
@@ -130,9 +134,9 @@ class CredsR57uxTest extends TestCase {
 		$this->assertTrue( $this->claim() );
 		$this->assertStringContainsString( 'GET_LOCK(asc_generate_', $this->db->queries[0] );
 		$pack                             = array( 'msg' => 'generated', 'type' => 'success' );
-		$this->transients[ self::FLASH ] = $pack;
+		$this->transients[ self::SECRET_FLASH ] = $pack;
 		$this->assertFalse( $this->claim(), 'the same form minted twice' );
-		$this->assertSame( $pack, $this->transients[ self::FLASH ] );
+		$this->assertSame( $pack, $this->transients[ self::SECRET_FLASH ] );
 		$this->assertStringContainsString( 'RELEASE_LOCK', (string) end( $this->db->queries ) );
 	}
 
@@ -154,7 +158,7 @@ class CredsR57uxTest extends TestCase {
 	public function test_a_database_without_named_locks_still_generates_once(): void {
 		$this->db->answer = null;
 		$this->assertTrue( $this->claim() );
-		$this->transients[ self::FLASH ] = array( 'msg' => 'generated', 'type' => 'success' );
+		$this->transients[ self::SECRET_FLASH ] = array( 'msg' => 'generated', 'type' => 'success' );
 		$this->assertFalse( $this->claim() );
 	}
 
@@ -203,9 +207,9 @@ class CredsR57uxTest extends TestCase {
 		$this->assertStringContainsString( 'GET_LOCK(asc_generate_', $this->db->queries[0] );
 		$this->old_password_exists( false );
 		$pack                             = array( 'msg' => 'rotated', 'type' => 'success' );
-		$this->transients[ self::FLASH ] = $pack;
+		$this->transients[ self::SECRET_FLASH ] = $pack;
 		$this->assertFalse( $this->claim_rotation() );
-		$this->assertSame( $pack, $this->transients[ self::FLASH ], 'the notice with the new secret was replaced' );
+		$this->assertSame( $pack, $this->transients[ self::SECRET_FLASH ], 'the notice with the new secret was replaced' );
 		$this->assertStringContainsString( 'RELEASE_LOCK', (string) end( $this->db->queries ) );
 	}
 
@@ -251,7 +255,7 @@ class CredsR57uxTest extends TestCase {
 		$this->assertTrue( $this->claim_rotation() );
 		$this->old_password_exists( false );
 		$pack                             = array( 'msg' => 'rotated', 'type' => 'success' );
-		$this->transients[ self::FLASH ] = $pack;
+		$this->transients[ self::SECRET_FLASH ] = $pack;
 		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
 		WP_Mock::userFunction( 'check_admin_referer' )->andReturn( 1 );
 		WP_Mock::userFunction( 'get_userdata' )->andReturn( (object) array( 'ID' => 9, 'user_login' => 'ai-agent' ) );
@@ -266,7 +270,46 @@ class CredsR57uxTest extends TestCase {
 		} catch ( R57ux_Redirect $e ) {
 			unset( $e );
 		}
-		$this->assertSame( $pack, $this->transients[ self::FLASH ] );
+		$this->assertSame( $pack, $this->transients[ self::SECRET_FLASH ] );
+	}
+
+	/* ------------------------- R59UX-01: another password's unread secret */
+
+	private function flash_pack(): void {
+		WP_Mock::userFunction( 'wp_salt' )->andReturn( 'TEST_FAKE_SALT' );
+		\AI_Site_Connector_Admin_Page::flash_public( 'rotated', 'success', array( 'connection_pack' => array( 'application_password' => 'TEST_FAKE_KEY' ) ) );
+	}
+
+	private function assert_pack_unread(): void {
+		$pack = \AI_Site_Connector_Admin_Page::consume_secret_flash();
+		$this->assertSame( 'TEST_FAKE_KEY', $pack['extra']['connection_pack']['application_password'] );
+	}
+
+	public function test_rotating_another_password_keeps_the_unread_pack(): void {
+		$this->old_password_exists( true );
+		$this->flash_pack();
+		$this->assertFalse( $this->claim_rotation(), 'rotated while another new password was unread' );
+		$this->assertStringContainsString( 'did not rotate', $this->transients[ self::FLASH ]['msg'] );
+		$this->assertStringContainsString( 'RELEASE_LOCK', (string) end( $this->db->queries ) );
+		$this->assert_pack_unread();
+		$this->assertTrue( $this->claim_rotation(), 'the pack was read, so the rotation may run' );
+	}
+
+	public function test_another_generate_form_keeps_the_unread_pack(): void {
+		$this->flash_pack();
+		$this->assertFalse( $this->claim(), 'minted while another new password was unread' );
+		$this->assertStringContainsString( 'No new Application Password was created', $this->transients[ self::FLASH ]['msg'] );
+		$this->assert_pack_unread();
+		$this->assertTrue( $this->claim(), 'the pack was read, so the form may be sent again' );
+	}
+
+	public function test_ordinary_notices_leave_the_unread_pack_alone(): void {
+		$this->flash_pack();
+		\AI_Site_Connector_Admin_Page::flash_public( 'Application Password revoked.' );
+		$notice = \AI_Site_Connector_Admin_Page::consume_flash_public();
+		$this->assertSame( 'Application Password revoked.', $notice['msg'] );
+		$this->assertNull( \AI_Site_Connector_Admin_Page::consume_flash_public(), 'other screens never take the pack' );
+		$this->assert_pack_unread();
 	}
 
 	/* --------------------------------------------- R58UX-04: pre-flight */

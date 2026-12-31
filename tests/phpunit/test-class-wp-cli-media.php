@@ -76,6 +76,31 @@ class CliMediaTest extends TestCase {
 		$this->assertSame( array(), AI_Site_Connector_Test_Media_Service::$abandoned );
 	}
 
+	/**
+	 * R58API-06: 1MB used to be read as 1 byte, and abc as 0 (check off).
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @dataProvider bad_audit_numbers
+	 */
+	public function test_media_audit_refuses_numbers_that_are_not_digits( $flag, $value ): void {
+		try {
+			( new \AI_Site_Connector_CLI() )->media_audit( array(), array( $flag => $value ) );
+			$this->fail( 'The audit ran with a mistyped number.' );
+		} catch ( \RuntimeException $error ) {
+			$this->assertSame( '--' . $flag . ' must be a whole number.', $error->getMessage() );
+		}
+		$this->assertSame( array(), AI_Site_Connector_Test_Media_Service::$calls );
+	}
+
+	public static function bad_audit_numbers(): array {
+		return array(
+			'max_bytes 1MB'     => array( 'max_bytes', '1MB' ),
+			'max_dimension abc' => array( 'max_dimension', 'abc' ),
+			'after_id abc'      => array( 'after_id', 'abc' ),
+		);
+	}
+
 	public static function stalled_scan_starts(): array {
 		return array( 'new scan' => array( false ), 'resumed scan' => array( true ) );
 	}
@@ -107,9 +132,15 @@ class AI_Site_Connector_Test_CLI {
 /** Deterministic service responses for automatic CLI pagination. */
 class AI_Site_Connector_Test_Media_Service {
 	const DUP_DEFAULT_SCAN = 5000;
+	const DEFAULT_LIMIT    = 100;
 	public static $results = array();
 	public static $calls = array();
 	public static $abandoned = array();
+
+	public static function audit( $args ) {
+		self::$calls[] = $args;
+		throw new \RuntimeException( 'The audit service was called.' );
+	}
 
 	public static function duplicates( $args ) {
 		self::$calls[] = $args;

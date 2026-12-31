@@ -425,3 +425,43 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'mcp wp_list_posts and wp_list_users: a slug or role that sanitizes to nothing is a 400, never an unfiltered list (R58API-04)',
+	function () {
+		$post  = asc_it_post( array( 'post_title' => 'R58API04 post' ) );
+		$admin = asc_it_user( 'administrator' );
+		try {
+			asc_it_as_user(
+				$admin,
+				static function () use ( $post, $admin ) {
+					$cases = array(
+						array( 'wp_list_posts', 'slug', array( '/', '!!!', ' ' ) ),
+						array( 'wp_list_pages', 'slug', array( '/', '!!!', ' ' ) ),
+						array( 'wp_list_users', 'role', array( '!!!', '文', ' ', '0' ) ),
+					);
+					foreach ( $cases as $case ) {
+						list( $tool, $param, $values ) = $case;
+						foreach ( $values as $value ) {
+							$res = asc_it_mcp_call( $tool, array( $param => $value ) );
+							asc_assert( $res['is_error'], "{$tool} accepted {$param}={$value}" );
+							asc_assert_same( 400, $res['data']['status'], "{$tool} {$param}={$value} status" );
+							asc_assert_same( 'asc_invalid_arguments', $res['data']['code'], "{$tool} {$param}={$value} code" );
+						}
+					}
+
+					$found = asc_it_mcp_call( 'wp_list_posts', array( 'slug' => get_post_field( 'post_name', $post ), 'compact' => true ) );
+					asc_assert( ! $found['is_error'], 'valid slug failed: ' . wp_json_encode( $found['data'] ) );
+					asc_assert_same( array( $post ), array_map( 'intval', array_column( $found['data'], 'id' ) ), 'valid slug' );
+
+					$users = asc_it_mcp_call( 'wp_list_users', array( 'role' => 'administrator', 'per_page' => 100 ) );
+					asc_assert( ! $users['is_error'], 'valid role failed: ' . wp_json_encode( $users['data'] ) );
+					asc_assert( in_array( $admin, array_map( 'intval', array_column( $users['data'], 'id' ) ), true ), 'valid role' );
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+			asc_it_delete_user( $admin );
+		}
+	}
+);

@@ -264,11 +264,37 @@ class OpenApiTest extends TestCase {
 		foreach ( array( '409' => 'Conflict', '413' => 'PayloadTooLarge', '422' => 'UnprocessableEntity' ) as $code => $name ) {
 			$this->assertSame( '#/components/responses/' . $name, $upload[ $code ]['$ref'], (string) $code );
 		}
-		$this->assertSame( array( 200, 400, 401, 403, 404, 409, 413, 422, 429, 503 ), array_keys( $upload ), 'codes stay sorted' );
+		$this->assertSame( array( 200, 400, 401, 403, 404, 409, 413, 415, 422, 429, 501, 503 ), array_keys( $upload ), 'codes stay sorted' );
 		foreach ( array( '/site-info' => 'GET', '/content/blocks/{id}' => 'GET' ) as $path => $method ) {
 			$read = $this->operations( $path, $method )[ strtolower( $method ) ]['responses'];
 			$this->assertArrayNotHasKey( '409', $read, $path );
 			$this->assertArrayNotHasKey( '422', $read, $path );
+		}
+	}
+
+	/** R59API-04: the 410, 415, 501 and 502 answers are declared where routes return them. */
+	public function test_gone_file_type_and_download_errors_are_documented_r59api04(): void {
+		// Documents cached before these responses (revision 8) are rebuilt.
+		$this->assertGreaterThanOrEqual( 9, \AI_Site_Connector_OpenAPI::SPEC_REVISION );
+		$expected = array(
+			'POST /media/sideload'          => array( '415' => 'UnsupportedMediaType', '502' => 'BadGateway' ),
+			'POST /media/upload'            => array( '415' => 'UnsupportedMediaType', '501' => 'NotImplemented' ),
+			'GET /connection-pack/{token}'  => array( '410' => 'Gone' ),
+			'POST /connection-pack/{token}' => array( '410' => 'Gone' ),
+			'POST /content/search-replace'  => array( '410' => 'Gone' ),
+			'POST /content/batch-update'    => array( '410' => 'Gone' ),
+			'GET /media/duplicates'         => array( '410' => 'Gone' ),
+		);
+		foreach ( $expected as $key => $codes ) {
+			list( $method, $path ) = explode( ' ', $key, 2 );
+			$responses             = $this->operations( $path, $method )[ strtolower( $method ) ]['responses'];
+			foreach ( $codes as $code => $name ) {
+				$this->assertSame( '#/components/responses/' . $name, $responses[ $code ]['$ref'] ?? null, $key . ' ' . $code );
+			}
+		}
+		$read = $this->operations( '/site-info', 'GET' )['get']['responses'];
+		foreach ( array( '410', '415', '501', '502' ) as $code ) {
+			$this->assertArrayNotHasKey( $code, $read );
 		}
 	}
 

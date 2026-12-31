@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 8; // 8: R23API-01 array query params explode=false.
+	const SPEC_REVISION   = 9; // 9: R59API-04 410, 415, 501 and 502 responses.
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -330,9 +330,13 @@ class AI_Site_Connector_OpenAPI {
 		'403' => 'Forbidden',
 		'404' => 'NotFound',
 		'409' => 'Conflict',
+		'410' => 'Gone',
 		'413' => 'PayloadTooLarge',
+		'415' => 'UnsupportedMediaType',
 		'422' => 'UnprocessableEntity',
 		'429' => 'TooManyRequests',
+		'501' => 'NotImplemented',
+		'502' => 'BadGateway',
 		'503' => 'Unavailable',
 	);
 
@@ -340,21 +344,26 @@ class AI_Site_Connector_OpenAPI {
 	const COMMON_ERROR_CODES = array( '400', '401', '403', '404', '429', '503' );
 
 	/**
-	 * Extra error statuses only some writes return (R19API-02), keyed by
+	 * Extra error statuses only some operations return (R19API-02), keyed by
 	 * "METHOD /path": 409 for optimistic-concurrency / plan / state
 	 * conflicts and an idempotency_key still in flight, 413 for a body or
 	 * download over the size limit, 422 for an idempotency_key reused with
-	 * different arguments.
+	 * different arguments. R59API-04: 410 for a spent or expired link,
+	 * plan_token or scan, 415 for a refused file type, 501 for base64 uploads
+	 * without sodium, 502 for a failed remote download.
 	 */
 	const EXTRA_ERROR_CODES = array(
 		'POST /content/update'              => array( '409' ),
 		'POST /content/rollback'            => array( '409' ),
 		'POST /content/trash'               => array( '409' ),
-		'POST /content/search-replace'      => array( '409' ),
-		'POST /content/batch-update'        => array( '409' ),
+		'POST /content/search-replace'      => array( '409', '410' ),
+		'POST /content/batch-update'        => array( '409', '410' ),
 		'POST /content/block-edit'          => array( '409' ),
-		'POST /media/sideload'              => array( '409', '413', '422' ),
-		'POST /media/upload'                => array( '409', '413', '422' ),
+		'POST /media/sideload'              => array( '409', '413', '415', '422', '502' ),
+		'POST /media/upload'                => array( '409', '413', '415', '422', '501' ),
+		'GET /media/duplicates'             => array( '410' ),
+		'GET /connection-pack/{token}'      => array( '410' ),
+		'POST /connection-pack/{token}'     => array( '410' ),
 		// R20QA-02: asc_redirect_exists / asc_redirect_no_plugin, and
 		// password_expired or core's duplicate name on rotation.
 		'POST /redirects'                   => array( '409' ),
@@ -364,15 +373,19 @@ class AI_Site_Connector_OpenAPI {
 
 	private static function error_responses() {
 		$descriptions = array(
-			'BadRequest'          => 'Invalid or missing argument; branch on data.canonical_code (see x-error-code-aliases).',
-			'Unauthorized'        => 'Authentication required: HTTP Basic Auth with an Application Password.',
-			'Forbidden'           => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
-			'NotFound'            => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
-			'Conflict'            => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run; asc_redirect_exists: a redirect for that source exists; password_expired: an expired Application Password cannot be rotated), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
-			'PayloadTooLarge'     => 'The upload or download is larger than the site allows; data.max_bytes gives the limit.',
-			'UnprocessableEntity' => 'The idempotency_key was already used with different arguments (asc_idempotency_key_reused); use a new key for a new request.',
-			'TooManyRequests'     => 'Rate limited by the host, a security plugin or a proxy in front of WordPress; retry later.',
-			'Unavailable'         => 'The connector is disabled on this site by an administrator (ai_site_connector_disabled), or the site is in maintenance.',
+			'BadRequest'           => 'Invalid or missing argument; branch on data.canonical_code (see x-error-code-aliases).',
+			'Unauthorized'         => 'Authentication required: HTTP Basic Auth with an Application Password.',
+			'Forbidden'            => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
+			'NotFound'             => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
+			'Conflict'             => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run; asc_redirect_exists: a redirect for that source exists; password_expired: an expired Application Password cannot be rotated), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
+			'Gone'                 => 'Expired or already used: a connection-pack link (pack_token_invalid; the landing page and browsers get text/html instead of JSON), a dry-run plan_token (asc_plan_expired) or a duplicate scan (asc_scan_expired). Create a new one.',
+			'PayloadTooLarge'      => 'The upload or download is larger than the site allows; data.max_bytes gives the limit.',
+			'UnsupportedMediaType' => 'WordPress refused the file, e.g. a file type this site does not allow (rest_upload_rejected); message gives the reason.',
+			'UnprocessableEntity'  => 'The idempotency_key was already used with different arguments (asc_idempotency_key_reused); use a new key for a new request.',
+			'TooManyRequests'      => 'Rate limited by the host, a security plugin or a proxy in front of WordPress; retry later.',
+			'NotImplemented'       => 'This server cannot decode base64 uploads because sodium is unavailable (asc_base64_unavailable); upload from a URL instead.',
+			'BadGateway'           => 'The file could not be downloaded from the remote URL (rest_download_failed); check the URL and retry.',
+			'Unavailable'          => 'The connector is disabled on this site by an administrator (ai_site_connector_disabled), or the site is in maintenance.',
 		);
 		$out = array();
 		foreach ( $descriptions as $name => $text ) {

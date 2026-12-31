@@ -185,7 +185,7 @@ class AI_Site_Connector_CLI {
 	 * : Future date/time after which the password is refused.
 	 *
 	 * [--format=<format>]
-	 * : json|table|yaml. Default: table.
+	 * : table|json|yaml|csv. Default: table.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -193,6 +193,8 @@ class AI_Site_Connector_CLI {
 	 *   wp ai-connector generate-password --username=ai-agent --scopes=preset:mcp_all_tools --format=json
 	 */
 	public function generate_password( $args, $assoc ) {
+		// R58API-01: checked before minting; the password is printed only once.
+		$format   = self::format( $assoc, array( 'table', 'json', 'yaml', 'csv' ) );
 		$username = isset( $assoc['username'] ) ? $assoc['username'] : '';
 		$name     = isset( $assoc['name'] ) ? $assoc['name'] : AI_Site_Connector_Application_Passwords::suggested_name();
 		$user     = $username ? get_user_by( 'login', $username ) : null;
@@ -203,7 +205,8 @@ class AI_Site_Connector_CLI {
 		// Optional extras parsed up front so an invalid expiry refuses to
 		// create the credential.
 		$expires_at = null;
-		if ( ! empty( $assoc['expires'] ) ) {
+		if ( isset( $assoc['expires'] ) ) {
+			self::require_limit( 'expires', trim( (string) $assoc['expires'] ) );
 			$expires_at = strtotime( (string) $assoc['expires'] );
 			if ( false === $expires_at || $expires_at <= time() ) {
 				WP_CLI::error( '--expires must parse to a future date/time.' );
@@ -213,7 +216,7 @@ class AI_Site_Connector_CLI {
 		// the preset's stored scopes (SEC-24) and an unknown preset refuses
 		// to mint an unrestricted password.
 		$scopes = array();
-		if ( ! empty( $assoc['scopes'] ) ) {
+		if ( isset( $assoc['scopes'] ) ) {
 			$scopes = AI_Site_Connector_Admin_Page::parse_scopes_input( explode( ',', (string) $assoc['scopes'] ) );
 			if ( is_wp_error( $scopes ) && 'asc_unknown_scope_preset' === $scopes->get_error_code() ) {
 				WP_CLI::error( sprintf( '--scopes: unknown scope preset. Known presets: %s. No Application Password was created.', implode( ', ', AI_Site_Connector_Admin_Page::multi_scope_preset_ids() ) ) );
@@ -222,22 +225,25 @@ class AI_Site_Connector_CLI {
 				// R20SEC-01: a mistyped method or an empty route.
 				WP_CLI::error( '--scopes: ' . $scopes->get_error_message() );
 			}
+			self::require_limit( 'scopes', $scopes );
 		}
 		$ip_allowlist = array();
-		if ( ! empty( $assoc['ip-allowlist'] ) ) {
+		if ( isset( $assoc['ip-allowlist'] ) ) {
 			$checked = AI_Site_Connector_App_Password_Meta::validate_cidrs( explode( ',', (string) $assoc['ip-allowlist'] ) );
 			if ( ! empty( $checked['invalid'] ) ) {
 				WP_CLI::error( sprintf( '--ip-allowlist has invalid entries: %s. Use IPs or CIDR ranges such as 192.0.2.0/24.', implode( ', ', $checked['invalid'] ) ) );
 			}
 			$ip_allowlist = $checked['valid'];
+			self::require_limit( 'ip-allowlist', $ip_allowlist );
 		}
 		$blog_ids = array();
-		if ( ! empty( $assoc['sites'] ) ) {
+		if ( isset( $assoc['sites'] ) ) {
 			$checked = AI_Site_Connector_App_Password_Meta::validate_blog_ids( (string) $assoc['sites'] );
 			if ( ! empty( $checked['invalid'] ) ) {
 				WP_CLI::error( sprintf( '--sites has entries that are not sites on this network: %s. Use blog IDs such as 1,3. No Application Password was created.', implode( ', ', $checked['invalid'] ) ) );
 			}
 			$blog_ids = $checked['valid'];
+			self::require_limit( 'sites', $blog_ids );
 		}
 
 		$res = AI_Site_Connector_Application_Passwords::create_for_user( $user->ID, $name );
@@ -281,13 +287,26 @@ class AI_Site_Connector_CLI {
 			'app_password_name'    => $res['name'],
 			'test_endpoint'        => trailingslashit( rest_url() ) . 'wp/v2/users/me',
 		);
-		$format = isset( $assoc['format'] ) ? $assoc['format'] : 'table';
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
 			self::output_items( $format, array( $pack ), array_keys( $pack ) );
 		}
 		WP_CLI::warning( 'Save the application_password now — it will not be shown again.' );
+	}
+
+	/**
+	 * Refuse a limit flag that was given but holds no entry (R58API-02), such
+	 * as --scopes="$UNSET" or --sites=",": the password would otherwise be
+	 * minted without that limit.
+	 *
+	 * @param string       $flag  Flag name.
+	 * @param string|array $value Parsed value.
+	 */
+	private static function require_limit( $flag, $value ) {
+		if ( '' === $value || array() === $value ) {
+			WP_CLI::error( sprintf( '--%s is empty. Leave the flag out for no limit. No Application Password was created.', $flag ) );
+		}
 	}
 
 	/**
@@ -338,7 +357,7 @@ class AI_Site_Connector_CLI {
 	 * : Optional name for the new password. Defaults to "<old name> (rotated <date>)".
 	 *
 	 * [--format=<format>]
-	 * : json|table|yaml. Default: table.
+	 * : table|json|yaml|csv. Default: table.
 	 *
 	 * ## EXAMPLES
 	 *
@@ -346,6 +365,8 @@ class AI_Site_Connector_CLI {
 	 *   wp ai-connector rotate-password --username=ai-agent --uuid=abc-123 --format=json
 	 */
 	public function rotate_password( $args, $assoc ) {
+		// R58API-01: checked before the old password is revoked.
+		$format   = self::format( $assoc, array( 'table', 'json', 'yaml', 'csv' ) );
 		$username = isset( $assoc['username'] ) ? $assoc['username'] : '';
 		$uuid     = isset( $assoc['uuid'] ) ? $assoc['uuid'] : '';
 		$new_name = isset( $assoc['name'] ) ? $assoc['name'] : null;
@@ -365,7 +386,6 @@ class AI_Site_Connector_CLI {
 			'app_password_uuid'    => $res['uuid'],
 			'app_password_name'    => $res['name'],
 		);
-		$format = isset( $assoc['format'] ) ? $assoc['format'] : 'table';
 		if ( 'json' === $format ) {
 			WP_CLI::line( wp_json_encode( $pack, JSON_PRETTY_PRINT ) );
 		} else {
@@ -401,8 +421,9 @@ class AI_Site_Connector_CLI {
 		self::require_admin_context();
 		$format  = self::format( $assoc, array( 'table', 'json', 'yaml', 'csv' ) );
 		$dry_run = self::flag_true( $assoc, 'dry-run' );
-		$rows    = AI_Site_Connector_Admin_App_Passwords::refresh_stale_mcp_preset_passwords( $dry_run );
-		if ( empty( $rows ) ) {
+		$failed  = array();
+		$rows    = AI_Site_Connector_Admin_App_Passwords::refresh_stale_mcp_preset_passwords( $dry_run, false, $failed );
+		if ( empty( $rows ) && empty( $failed ) ) {
 			WP_CLI::success( 'No Application Password holds an older "MCP (all tools)" expansion. Nothing to update.' );
 			return;
 		}
@@ -421,6 +442,10 @@ class AI_Site_Connector_CLI {
 			WP_CLI::line( (string) wp_json_encode( $items, JSON_PRETTY_PRINT ) );
 		} else {
 			self::output_items( $format, $items, array( 'user', 'uuid', 'saved_before', 'scopes_added', 'scopes_removed' ) );
+		}
+		if ( $failed ) {
+			// R58QA-01: exit 1, so a script does not take the old scopes for updated ones.
+			WP_CLI::error( sprintf( 'Updated %1$d Application Password(s); %2$d not updated, so their old scopes still apply: %3$s. Another request was probably changing their limits; run the command again.', count( $items ), count( $failed ), implode( ', ', array_column( $failed, 'uuid' ) ) ) );
 		}
 		if ( $dry_run ) {
 			WP_CLI::success( sprintf( '%d Application Password(s) would be updated. Run again without --dry-run to update them.', count( $items ) ) );
@@ -747,9 +772,9 @@ class AI_Site_Connector_CLI {
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$result = AI_Site_Connector_Diagnostics::redirects(
 			array(
-				'limit'    => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 500,
-				'offset'   => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
-				'after_id' => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : null,
+				'limit'    => self::int_flag( $assoc, 'limit', 500 ),
+				'offset'   => self::int_flag( $assoc, 'offset', 0 ),
+				'after_id' => self::int_flag( $assoc, 'after_id', null ),
 			)
 		);
 		if ( is_wp_error( $result ) ) {
@@ -922,10 +947,11 @@ class AI_Site_Connector_CLI {
 				'search'     => isset( $assoc['search'] ) ? (string) $assoc['search'] : '',
 				'slug'       => isset( $assoc['slug'] ) ? (string) $assoc['slug'] : '',
 				'include'    => isset( $assoc['include'] ) ? (string) $assoc['include'] : '',
-				'parent'     => isset( $assoc['parent'] ) ? (int) $assoc['parent'] : -1,
+				// -1 means any parent, as on REST and MCP.
+				'parent'     => isset( $assoc['parent'] ) && '-1' === (string) $assoc['parent'] ? -1 : self::int_flag( $assoc, 'parent', -1 ),
 				'hide_empty' => self::flag_true( $assoc, 'hide_empty' ),
-				'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Taxonomies::DEFAULT_LIMIT,
-				'offset'     => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
+				'limit'      => self::int_flag( $assoc, 'limit', AI_Site_Connector_Taxonomies::DEFAULT_LIMIT ),
+				'offset'     => self::int_flag( $assoc, 'offset', 0 ),
 			)
 		);
 		if ( is_wp_error( $result ) ) {
@@ -1043,9 +1069,9 @@ class AI_Site_Connector_CLI {
 			'status'          => isset( $assoc['status'] ) ? (string) $assoc['status'] : 'any',
 			'modified_after'  => isset( $assoc['modified_after'] ) ? (string) $assoc['modified_after'] : '',
 			'modified_before' => isset( $assoc['modified_before'] ) ? (string) $assoc['modified_before'] : '',
-			'limit'           => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT,
-			'offset'          => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
-			'after_id'        => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
+			'limit'           => self::int_flag( $assoc, 'limit', AI_Site_Connector_Content_Inventory::DEFAULT_LIMIT ),
+			'offset'          => self::int_flag( $assoc, 'offset', 0 ),
+			'after_id'        => self::int_flag( $assoc, 'after_id', 0 ),
 			'include_terms'   => ! isset( $assoc['include_terms'] ) || self::flag_true( $assoc, 'include_terms' ),
 			'include_seo'     => ! isset( $assoc['include_seo'] ) || self::flag_true( $assoc, 'include_seo' ),
 		);
@@ -1163,9 +1189,9 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		self::require_media_read_tool( $assoc );
 		$query = array(
-			'limit'           => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Media_Audit::DEFAULT_LIMIT,
-			'offset'          => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
-			'after_id'        => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
+			'limit'           => self::int_flag( $assoc, 'limit', AI_Site_Connector_Media_Audit::DEFAULT_LIMIT ),
+			'offset'          => self::int_flag( $assoc, 'offset', 0 ),
+			'after_id'        => self::int_flag( $assoc, 'after_id', 0 ),
 			'mime'            => isset( $assoc['mime'] ) ? (string) $assoc['mime'] : 'image',
 			'only_issues'     => ! self::flag_true( $assoc, 'all-items' ),
 			'issue'           => isset( $assoc['issue'] ) ? (string) $assoc['issue'] : '',
@@ -1174,7 +1200,7 @@ class AI_Site_Connector_CLI {
 		// Unset thresholds keep the service defaults, as on REST.
 		foreach ( array( 'max_dimension', 'max_bytes' ) as $key ) {
 			if ( isset( $assoc[ $key ] ) ) {
-				$query[ $key ] = (int) $assoc[ $key ];
+				$query[ $key ] = self::int_flag( $assoc, $key, 0 );
 			}
 		}
 		$result = AI_Site_Connector_Media_Audit::audit( $query );
@@ -1256,10 +1282,10 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'json' ) );
 		self::require_media_read_tool( $assoc );
 		$scan_args = array(
-			'max_scan' => isset( $assoc['max_scan'] ) ? (int) $assoc['max_scan'] : AI_Site_Connector_Media_Audit::DUP_DEFAULT_SCAN,
+			'max_scan' => self::int_flag( $assoc, 'max_scan', AI_Site_Connector_Media_Audit::DUP_DEFAULT_SCAN ),
 		);
 		if ( isset( $assoc['max_file_bytes'] ) ) {
-			$scan_args['max_file_bytes'] = (int) $assoc['max_file_bytes'];
+			$scan_args['max_file_bytes'] = self::int_flag( $assoc, 'max_file_bytes', 0 );
 		}
 		$scan_id = isset( $assoc['scan_id'] ) ? (string) $assoc['scan_id'] : '';
 		$calls   = 0;
@@ -1350,13 +1376,13 @@ class AI_Site_Connector_CLI {
 		$query  = array(
 			'post_type'   => isset( $assoc['post_type'] ) ? (string) $assoc['post_type'] : '',
 			'status'      => isset( $assoc['status'] ) ? (string) $assoc['status'] : 'publish',
-			'limit'       => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT,
-			'offset'      => isset( $assoc['offset'] ) ? (int) $assoc['offset'] : 0,
-			'after_id'    => isset( $assoc['after_id'] ) ? (int) $assoc['after_id'] : 0,
+			'limit'       => self::int_flag( $assoc, 'limit', AI_Site_Connector_Link_Scanner::DEFAULT_LIMIT ),
+			'offset'      => self::int_flag( $assoc, 'offset', 0 ),
+			'after_id'    => self::int_flag( $assoc, 'after_id', 0 ),
 			'only_broken' => ! self::flag_true( $assoc, 'all-links' ),
 		);
 		if ( isset( $assoc['max_links'] ) ) {
-			$query['max_links'] = (int) $assoc['max_links'];
+			$query['max_links'] = self::int_flag( $assoc, 'max_links', 0 );
 		}
 		$all     = self::flag_true( $assoc, 'all' );
 		if ( $all ) {
@@ -1457,7 +1483,7 @@ class AI_Site_Connector_CLI {
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$bundle = AI_Site_Connector_Export_Bundle::build(
 			array(
-				'max_items' => isset( $assoc['max_items'] ) ? (int) $assoc['max_items'] : AI_Site_Connector_Export_Bundle::DEFAULT_MAX_ITEMS,
+				'max_items' => self::int_flag( $assoc, 'max_items', AI_Site_Connector_Export_Bundle::DEFAULT_MAX_ITEMS ),
 				'sections'  => isset( $assoc['sections'] ) ? (string) $assoc['sections'] : '',
 			)
 		);
@@ -1749,7 +1775,7 @@ class AI_Site_Connector_CLI {
 			array(
 				'source'      => isset( $args[0] ) ? (string) $args[0] : '',
 				'target'      => isset( $args[1] ) ? (string) $args[1] : '',
-				'status_code' => isset( $assoc['status-code'] ) ? (int) $assoc['status-code'] : 301,
+				'status_code' => self::int_flag( $assoc, 'status-code', 301 ),
 				'plugin'      => isset( $assoc['plugin'] ) ? (string) $assoc['plugin'] : '',
 				'dry_run'     => ! self::flag_true( $assoc, 'apply' ),
 			)
@@ -1999,8 +2025,8 @@ class AI_Site_Connector_CLI {
 				'post_types'     => isset( $assoc['post-types'] ) ? (string) $assoc['post-types'] : '',
 				'statuses'       => isset( $assoc['statuses'] ) ? (string) $assoc['statuses'] : '',
 				'case_sensitive' => ! self::flag_true( $assoc, 'case-insensitive' ),
-				'limit'          => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT,
-				'after_id'       => isset( $assoc['after-id'] ) ? (int) $assoc['after-id'] : 0,
+				'limit'          => self::int_flag( $assoc, 'limit', AI_Site_Connector_Content_Search_Replace::DEFAULT_LIMIT ),
+				'after_id'       => self::int_flag( $assoc, 'after-id', 0 ),
 				'plan_token'     => isset( $assoc['plan-token'] ) ? (string) $assoc['plan-token'] : '',
 				'dry_run'        => ! self::flag_true( $assoc, 'apply' ),
 				'text_diff'      => self::flag_true( $assoc, 'text-diff' ),
@@ -2191,7 +2217,7 @@ class AI_Site_Connector_CLI {
 				'operation' => isset( $assoc['operation'] ) ? (string) $assoc['operation'] : '',
 				'method'    => isset( $assoc['method'] ) ? (string) $assoc['method'] : 'GET',
 				'route'     => isset( $assoc['route'] ) ? (string) $assoc['route'] : '',
-				'post_id'   => isset( $assoc['post'] ) ? (int) $assoc['post'] : 0,
+				'post_id'   => self::int_flag( $assoc, 'post', 0 ),
 				'dry_run'   => self::flag_true( $assoc, 'dry-run' ),
 				// The shell operator is trusted with every user (R25SEC-02 is admin-only).
 				'authorize' => false,
@@ -2443,7 +2469,7 @@ class AI_Site_Connector_CLI {
 		}
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_EXPORT_MANIFEST, $assoc );
 		$query = array(
-			'limit'      => isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 50,
+			'limit'      => self::int_flag( $assoc, 'limit', 50 ),
 			'since'      => isset( $assoc['since'] ) ? (string) $assoc['since'] : '',
 			'post_types' => isset( $assoc['post_types'] ) ? explode( ',', (string) $assoc['post_types'] ) : array( 'post', 'page' ),
 		);

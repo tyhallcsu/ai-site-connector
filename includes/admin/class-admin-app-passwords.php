@@ -152,10 +152,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 	/** Seconds a repeat submission waits for the first one (its pre-flight takes up to 10). */
 	const GENERATE_LOCK_WAIT = 20;
 
+	/** Seconds a rotated password's claim is kept; its notice lives for one minute. */
+	const ROTATE_CLAIM_TTL = HOUR_IN_SECONDS;
+
 	/** @var string Name of the Generate lock this request holds, or ''. */
 	private static $generate_lock = '';
 
-	/** @var string Transient key of the form token this request claimed, or ''. */
+	/** @var string Transient key of the form token or rotation this request claimed, or ''. */
 	private static $generate_claim = '';
 
 	/** Id of the HTTPS blocker that explains a disabled Generate button (R24UX-04). */
@@ -188,10 +191,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 */
 	private static function refuse( WP_Error $error, array $input ) {
 		// R57UX-06: no usable password came out of this form, so it may be sent again.
-		if ( '' !== self::$generate_claim ) {
-			delete_transient( self::$generate_claim );
-			self::$generate_claim = '';
-		}
+		self::drop_claim();
 		// R19UX-02: the error code and text let the form mark the field
 		// that was rejected, not only flash the message at the top.
 		$input['error']         = sanitize_key( (string) $error->get_error_code() );
@@ -224,12 +224,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 		$token  = isset( $_POST[ self::FORM_TOKEN_FIELD ] ) ? sanitize_text_field( wp_unslash( $_POST[ self::FORM_TOKEN_FIELD ] ) ) : '';
 		$key    = '' === $token ? '' : self::FORM_TOKEN_PREFIX . get_current_user_id() . '_' . md5( $token );
 		$repeat = '' !== $key && get_transient( $key );
-		$notice = $repeat ? AI_Site_Connector_Admin_Page::consume_flash_public() : null;
-		if ( $notice ) {
-			// Still unread: put it back for the page this redirect opens.
-			AI_Site_Connector_Admin_Page::flash_public( $notice['msg'], $notice['type'], $notice['extra'] );
-			self::release_generate_lock();
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+		if ( $repeat ) {
+			self::return_to_unread_notice();
 		}
 		if ( ! $locked ) {
 			self::refuse( new WP_Error( 'generate_in_progress', __( 'Another Application Password is still being generated, so this request created nothing. Wait a few seconds, then reload this page to see the result.', 'ai-site-connector' ) ), $input );
@@ -245,8 +241,82 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
-	 * Take the current admin's Generate lock, waiting for a running
-	 * submission. The lock ends with the database connection, so a request
+	 * Let one password be rotated only once (R58UX-01), like
+	 * claim_generate_form(). rotate() deletes the old password before the
+	 * pre-flight check, so a second request used to answer "does not exist"
+	 * and hide the notice with the new secret. The UUID being rotated is
+	 * the one-time token: it is gone afterwards, so the row form and the
+	 * script-free confirmation page are both covered without a new field.
+	 * Returns only when this request may rotate.
+	 *
+	 * @param int    $user_id Owner of the password.
+	 * @param string $uuid    UUID to rotate.
+	 */
+	private static function claim_rotation( $user_id, $uuid ) {
+		$locked = self::take_generate_lock();
+		// This request read the user's passwords before the wait: read them again.
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( (int) $user_id, 'user_meta' );
+		}
+		$key    = self::FORM_TOKEN_PREFIX . get_current_user_id() . '_' . md5( 'rotate|' . (int) $user_id . '|' . $uuid );
+		$repeat = (bool) get_transient( $key );
+		if ( $repeat && '' !== self::$generate_lock && is_array( WP_Application_Passwords::get_user_application_password( (int) $user_id, $uuid ) ) ) {
+			// Nothing else is running and the old password is still there: the
+			// request that claimed it died before rotating.
+			$repeat = false;
+		}
+		if ( $repeat ) {
+			self::return_to_unread_notice();
+		}
+		if ( ! $locked ) {
+			self::refuse_rotation( __( 'Another Application Password is still being generated or rotated, so this request changed nothing. Wait a few seconds, then reload this page to see the result.', 'ai-site-connector' ) );
+		}
+		if ( $repeat ) {
+			self::refuse_rotation( __( 'This Application Password was already rotated, so it was not rotated again. The new one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there.', 'ai-site-connector' ) );
+		}
+		set_transient( $key, 1, self::ROTATE_CLAIM_TTL );
+		self::$generate_claim = $key;
+	}
+
+	/**
+	 * End a rotation that did not happen: flash why, free its claim and
+	 * lock, and go back to the Credentials tab.
+	 *
+	 * @param string $message Error text.
+	 */
+	private static function refuse_rotation( $message ) {
+		self::drop_claim();
+		AI_Site_Connector_Admin_Page::flash_public( $message, 'error' );
+		self::release_generate_lock();
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/**
+	 * On a repeat submission, go back to the notice the first one left when
+	 * it is still unread; otherwise return.
+	 */
+	private static function return_to_unread_notice() {
+		$notice = AI_Site_Connector_Admin_Page::consume_flash_public();
+		if ( ! $notice ) {
+			return;
+		}
+		// Put it back for the page this redirect opens.
+		AI_Site_Connector_Admin_Page::flash_public( $notice['msg'], $notice['type'], $notice['extra'] );
+		self::release_generate_lock();
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/** Free the form token or rotation this request claimed, if any. */
+	private static function drop_claim() {
+		if ( '' !== self::$generate_claim ) {
+			delete_transient( self::$generate_claim );
+			self::$generate_claim = '';
+		}
+	}
+
+	/**
+	 * Take the current admin's Generate lock (Rotate uses it too), waiting
+	 * for a running submission. The lock ends with the database connection, so a request
 	 * that dies cannot keep it.
 	 *
 	 * @return bool False only when another submission still holds it. True
@@ -691,11 +761,17 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * site admin must not rewrite a super admin's or another site's user's
 	 * passwords. WP-CLI runs without an interactive user and skips it.
 	 *
-	 * @param bool $dry_run   Report only, write nothing.
-	 * @param bool $authorize Only touch passwords the current user may manage.
+	 * A write is skipped when another process holds the user's limits lock
+	 * (R57SEC-02). The stored scopes are read back, and only a password that
+	 * now holds the current preset is audited and returned (R58QA-01).
+	 *
+	 * @param bool  $dry_run   Report only, write nothing.
+	 * @param bool  $authorize Only touch passwords the current user may manage.
+	 * @param array $failed    Set to the rows whose new scopes were not saved.
 	 * @return array<int, array{user_id:int, uuid:string, release:string, missing:int, removed:int}> Passwords refreshed (or that would be).
 	 */
-	public static function refresh_stale_mcp_preset_passwords( $dry_run = false, $authorize = false ) {
+	public static function refresh_stale_mcp_preset_passwords( $dry_run = false, $authorize = false, &$failed = array() ) {
+		$failed = array();
 		$stale = self::stale_mcp_preset_passwords();
 		if ( $authorize ) {
 			$allowed = array();
@@ -715,15 +791,21 @@ class AI_Site_Connector_Admin_App_Passwords {
 		if ( $dry_run || empty( $stale ) ) {
 			return $stale;
 		}
-		$current = self::preset_scopes( AI_Site_Connector_Admin_Page::MCP_PRESET_ID );
-		$changes = self::mcp_preset_changes();
-		$done    = array();
+		$current   = self::preset_scopes( AI_Site_Connector_Admin_Page::MCP_PRESET_ID );
+		$expansion = self::scope_keys( (array) $current );
+		$changes   = self::mcp_preset_changes();
+		$done      = array();
 		foreach ( $stale as $row ) {
 			$stored = AI_Site_Connector_App_Password_Meta::get_scopes( $row['user_id'], $row['uuid'] );
 			if ( null === self::stale_mcp_preset_release( $stored, $current, $changes ) ) {
 				continue;
 			}
 			AI_Site_Connector_App_Password_Meta::set_scopes( $row['user_id'], $row['uuid'], (array) $current );
+			// set_scopes() also returns false when nothing changed, so compare what is stored.
+			if ( self::scope_keys( AI_Site_Connector_App_Password_Meta::get_scopes( $row['user_id'], $row['uuid'] ) ) !== $expansion ) {
+				$failed[] = $row;
+				continue;
+			}
 			AI_Site_Connector_Audit_Log::record(
 				'app_password_preset_refreshed',
 				array(
@@ -763,15 +845,24 @@ class AI_Site_Connector_Admin_App_Passwords {
 			);
 		}
 
-		$done = self::refresh_stale_mcp_preset_passwords( false, true );
-		AI_Site_Connector_Admin_Page::flash_public(
-			sprintf(
-				/* translators: %d: number of Application Passwords updated. */
-				_n( 'Updated %d Application Password to the current "MCP (all tools)" scopes.', 'Updated %d Application Passwords to the current "MCP (all tools)" scopes.', count( $done ), 'ai-site-connector' ),
-				count( $done )
-			),
-			'success'
+		$failed = array();
+		$done   = self::refresh_stale_mcp_preset_passwords( false, true, $failed );
+		$msg    = sprintf(
+			/* translators: %d: number of Application Passwords updated. */
+			_n( 'Updated %d Application Password to the current "MCP (all tools)" scopes.', 'Updated %d Application Passwords to the current "MCP (all tools)" scopes.', count( $done ), 'ai-site-connector' ),
+			count( $done )
 		);
+		$type   = 'success';
+		if ( $failed ) {
+			$not_saved = sprintf(
+				/* translators: %d: number of Application Passwords not updated. */
+				_n( '%d Application Password was not updated because its new scopes could not be saved; its old scopes still apply. Another request may be changing its limits: wait a few seconds, then try again.', '%d Application Passwords were not updated because their new scopes could not be saved; their old scopes still apply. Another request may be changing their limits: wait a few seconds, then try again.', count( $failed ), 'ai-site-connector' ),
+				count( $failed )
+			);
+			$msg       = $done ? $msg . ' ' . $not_saved : $not_saved;
+			$type      = $done ? 'warning' : 'error';
+		}
+		AI_Site_Connector_Admin_Page::flash_public( $msg, $type );
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
 	}
 
@@ -1166,8 +1257,13 @@ class AI_Site_Connector_Admin_App_Passwords {
 		}
 
 		if ( is_array( $preflight ) ) {
+			// R58UX-04: a check the site turned off did not fail.
+			$actions = array(
+				'pass'    => 'pre_flight_passed',
+				'skipped' => 'pre_flight_skipped',
+			);
 			AI_Site_Connector_Audit_Log::record(
-				'pass' === $preflight['status'] ? 'pre_flight_passed' : 'pre_flight_failed',
+				isset( $actions[ $preflight['status'] ] ) ? $actions[ $preflight['status'] ] : 'pre_flight_failed',
 				array(
 					'target_user_id' => (int) $user_id,
 					'message'        => sprintf(
@@ -1307,14 +1403,15 @@ class AI_Site_Connector_Admin_App_Passwords {
 					),
 				)
 			);
+			// R58UX-01: a repeat goes back to the first request's notice here.
+			self::claim_rotation( $user_id, $uuid );
 			// R28UX-01: read before rotate() replaces the old password.
 			$site_lock = self::rotation_site_lock( $user_id, $uuid );
 
 			$res = AI_Site_Connector_Application_Passwords::rotate( $user_id, $uuid );
 		}
 		if ( is_wp_error( $res ) ) {
-			AI_Site_Connector_Admin_Page::flash_public( $res->get_error_message(), 'error' );
-			AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+			self::refuse_rotation( $res->get_error_message() );
 		}
 
 		// Same post-mint path as Generate: pack, pre-flight check and
@@ -1324,6 +1421,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 			'success',
 			self::connection_pack_extras( $user_id, $res )
 		);
+		self::$generate_claim = ''; // Rotated: the claim stays used.
+		self::release_generate_lock();
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
 	}
 
@@ -1880,12 +1979,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 								<?php endif; ?>
 							</td>
 							<td>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['rotate_confirm'] ); ?>">
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['rotate_confirm'] ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Rotating…', 'ai-site-connector' ); ?>">
 									<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_rotate_password' ); ?>
 									<input type="hidden" name="action" value="ai_site_connector_rotate_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"<?php echo $rotate_state['disabled'] ? ' disabled="disabled" aria-describedby="' . esc_attr( $rotate_state['describedby'] ) . '"' : ''; ?>><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"<?php echo $rotate_state['disabled'] ? ' disabled="disabled" aria-describedby="' . esc_attr( $rotate_state['describedby'] ) . '"' : ''; ?>><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button><span class="asc-copy-status" role="status" aria-live="polite"></span>
 								</form>
 								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['revoke_confirm'] ); ?>">
 									<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_revoke_password' ); ?>

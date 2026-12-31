@@ -1,6 +1,19 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## v0.71.0 released, round 59 in progress (2026-12-31 16:08 MST)
+
+Updates the "Round 58 done" block below, which was written before the release.
+
+- **Release:** v0.70.0 was cut after round 57 and v0.71.0 after round 58 (#664, 2461ca2; published 2026-12-31T21:03:42Z).
+- **Merged since round 57:** #650 round 57 status (13cf36b), #652 PHPStan limits for a busy machine (e715809), #661 unrelated notes removed (f554ef8), #662 dependency drift fix (8ad0115).
+- **Round 59 merged:** #665 (cf7361d), #666 (aaeca9c), #668 (9ad1354).
+- **Open:** #667, #669 and #670.
+- **Drift:** issue #649 closes itself on the next passing drift run.
+- **ZIP-BUDGET:** no longer proposed; the budget was raised to 768 KiB (#557).
+- **Pause (history):** the external drive that holds the worktrees hung on 2026-12-29 and the Mac was restarted on 2026-12-30. Round 58 landing finished on 2026-12-31.
+- **Cleanup:** 213 local branches with merged PRs deleted. Each tip was contained in its merged PR's head.
+
 ## Round 58 done, no release cut (2026-12-31 13:04 MST)
 
 - **Audit:** main 9715c12, 4 read-only lanes (asc58-audit-sec, asc58-audit-api, asc58-audit-ux, asc58-audit-qa). 14 findings: 0 P1, 6 P2, 8 P3. All fixed.

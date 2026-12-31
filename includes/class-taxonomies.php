@@ -165,8 +165,12 @@ class AI_Site_Connector_Taxonomies {
 		if ( $ids ) {
 			$query['include'] = $ids;
 		}
-		if ( (int) $args['parent'] >= 0 ) {
-			$query['parent'] = (int) $args['parent'];
+		$parent = (int) $args['parent'];
+		// Every term of a flat taxonomy is top level, and core ignores number
+		// and offset when parent is set on one, so parent=0 returned every
+		// term on every page (R59API-01).
+		if ( $parent > 0 || ( 0 === $parent && ! empty( $tax->hierarchical ) ) ) {
+			$query['parent'] = $parent;
 		}
 
 		$total = get_terms( array_merge( $query, array( 'fields' => 'count' ) ) );

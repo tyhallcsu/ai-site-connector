@@ -245,6 +245,35 @@ asc_it(
 );
 
 asc_it(
+	'terms: parent=0 on a flat taxonomy honours limit and offset (R59API-01)',
+	function () {
+		$ids = array();
+		try {
+			foreach ( array( 'one', 'two', 'three' ) as $suffix ) {
+				$term = wp_insert_term( 'ASC IT R59 ' . $suffix, 'post_tag' );
+				asc_assert( ! is_wp_error( $term ), 'could not create tag fixture' );
+				$ids[] = (int) $term['term_id'];
+			}
+			$args = array( 'taxonomy' => 'post_tag', 'search' => 'ASC IT R59', 'parent' => 0, 'limit' => 1 );
+			foreach ( $ids as $offset => $id ) {
+				$page = asc_it_rest( 'GET', '/terms', $args + array( 'offset' => $offset ) )->get_data();
+				asc_assert_same( array( $id ), wp_list_pluck( $page['items'], 'id' ), "page at offset {$offset}" );
+				asc_assert_same( 3, $page['total'], "total at offset {$offset}" );
+				asc_assert_same( $offset < 2 ? $offset + 1 : null, $page['next_offset'], "next_offset at offset {$offset}" );
+				$mcp = asc_it_mcp_call( 'wp_list_terms', $args + array( 'offset' => $offset ) );
+				asc_assert_same( $page, $mcp['data'], "wp_list_terms differs from REST at offset {$offset}" );
+			}
+			$past = asc_it_rest( 'GET', '/terms', $args + array( 'offset' => 100 ) )->get_data();
+			asc_assert_same( array(), $past['items'], 'offset past the end' );
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_term( $id, 'post_tag' );
+			}
+		}
+	}
+);
+
+asc_it(
 	'terms: a non-public taxonomy is listed only to users who may assign or manage its terms (API-24)',
 	function () {
 		register_taxonomy(

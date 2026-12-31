@@ -4,6 +4,7 @@
  * translates every visible string and shows times in the site timezone.
  * R48QA-01/R48UX-01: the subject date uses the site timezone too.
  * R48UX-02: the 'older events' notice pluralises on the omitted count.
+ * R59UX-03: pack download links are Credentials, restored posts are not REST.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -129,6 +130,29 @@ class AuditDigestComposeTest extends TestCase {
 
 		list( $quiet ) = $this->compose( array(), true );
 		$this->assertStringContainsString( '<p>T:No audit events in this window. All quiet.</p>', $quiet );
+	}
+
+	/**
+	 * R59UX-03: one event per digest, so the only heading is its group.
+	 *
+	 * @dataProvider action_groups
+	 */
+	public function test_action_is_listed_under_its_group( string $action, string $group ): void {
+		list( $html, $plain ) = $this->compose( array( $this->row( array( 'action' => $action, 'summary' => 'x' ) ) ) );
+		$this->assertStringContainsString( '>T:' . $group . ' (1)</h3>', $html );
+		$this->assertStringContainsString( '## T:' . $group . " (1)\n", $plain );
+	}
+
+	public static function action_groups(): array {
+		return array(
+			'one-time pack link'    => array( 'pack_download_token_minted', 'Credentials' ),
+			'connection pack'       => array( 'connection_pack_downloaded', 'Credentials' ),
+			'post restored'         => array( 'content_restored', 'Other' ),
+			'post trashed'          => array( 'content_trashed', 'Other' ),
+			'rest as a first word'  => array( 'rest_denied', 'REST' ),
+			'rest as a middle word' => array( 'wp_rest_denied', 'REST' ),
+			'scope denial'          => array( 'route_scope_denied', 'REST' ),
+		);
 	}
 
 	public function test_test_subject_prefix_is_translatable(): void {

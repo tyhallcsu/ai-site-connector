@@ -681,3 +681,101 @@ asc_it(
 		}
 	}
 );
+
+/**
+ * Store $old as a human admin, send $new through the connector's content
+ * tool as an AI client on that admin, and check that the tool applied it.
+ *
+ * @param string $old   Stored content.
+ * @param string $new   Content the AI client submits.
+ * @param string $label Case name.
+ * @return string Raw post_content after the tool ran.
+ */
+function asc_it_r58_tool_save( $old, $new, $label ) {
+	$admin = asc_it_user( 'administrator' );
+	if ( is_multisite() ) {
+		grant_super_admin( $admin );
+	}
+	$post = 0;
+	try {
+		$post = asc_it_r38_as(
+			$admin,
+			null,
+			static function () use ( $old ) {
+				return wp_insert_post( wp_slash( array( 'post_status' => 'publish', 'post_title' => 'ASC IT R58 tool', 'post_content' => $old ) ) );
+			}
+		);
+		asc_assert_same( $old, get_post_field( 'post_content', $post, 'raw' ), $label . ': fixture stored as written' );
+		return asc_it_r38_as(
+			$admin,
+			wp_generate_uuid4(),
+			static function () use ( $post, $old, $new, $label ) {
+				$res = asc_it_with_permissions(
+					array( 'write_content' => true ),
+					static function () use ( $post, $new ) {
+						return AI_Site_Connector_Content_Update::update( $post, array( 'content' => $new ), array( 'dry_run' => false ) );
+					}
+				);
+				asc_assert( is_array( $res ) && ! empty( $res['applied'] ), $label . ': tool applied its own plan: ' . ( is_wp_error( $res ) ? $res->get_error_message() : wp_json_encode( $res ) ) );
+				$saved = (string) get_post_field( 'post_content', $post, 'raw' );
+				asc_assert_same( $saved, AI_Site_Connector_Permissions::filter_content_for_ai( $old, $saved, wp_unslash( sanitize_post_field( 'post_content', wp_slash( $saved ), $post, 'db' ) ) ), $label . ': saving the result again changes nothing' );
+				return $saved;
+			}
+		);
+	} finally {
+		if ( $post ) {
+			wp_delete_post( $post, true );
+		}
+		if ( is_multisite() ) {
+			revoke_super_admin( $admin );
+		}
+		asc_it_delete_user( $admin );
+	}
+}
+
+asc_it(
+	'block css r1 D1: the content tool applies a copy of a block with custom CSS and an iframe, without the copied CSS (R58SEC-02)',
+	function () {
+		if ( ! asc_it_r58_has_block_css() ) {
+			return;
+		}
+		$iframe = '<iframe src="https://example.test/map"></iframe>';
+		$group  = static function ( $style, $inner ) {
+			return get_comment_delimited_block_content( 'core/group', $style ? array( 'style' => $style ) : array(), '<div class="wp-block-group">' . $inner . '</div>' );
+		};
+		$html   = '<!-- wp:html -->' . $iframe . '<!-- /wp:html -->';
+		$color  = array( 'color' => array( 'text' => '#111111' ) );
+		$css    = array( 'css' => 'color:red' );
+		$cases  = array(
+			'iframe in the block itself'    => array( $group( $css, $iframe ), $group( array(), $iframe ) ),
+			'iframe in an inner block'      => array( $group( $css, $html ), $group( array(), $html ) ),
+			'css on an inner block'         => array( $group( array(), $group( $css, $iframe ) ), $group( array(), $group( array(), $iframe ) ) ),
+			'css that kses escapes'         => array( $group( array( 'css' => '&:hover > a{color:red}' ), $iframe ), $group( array(), $iframe ) ),
+			'css under a state, and colors' => array( $group( array( '@mobile' => $css ) + $color, $iframe ), $group( $color, $iframe ) ),
+		);
+		foreach ( $cases as $label => $case ) {
+			list( $old, $copy ) = $case;
+			asc_assert_same( $old . $copy, asc_it_r58_tool_save( $old, $old . $old, $label ), $label . ': the copy keeps its iframe, not its css' );
+		}
+		// A copy whose css was replaced gets neither that css nor new markup.
+		$old   = $group( $css, $iframe );
+		$saved = asc_it_r58_tool_save( $old, $old . $group( array( 'css' => 'display:none' ), $iframe . '<script>x</script>' ), 'changed copy' );
+		asc_assert( false === strpos( $saved, 'display:none' ) && false === strpos( $saved, '<script>' ) && 1 === substr_count( $saved, '<iframe' ), 'changed copy is filtered: ' . $saved );
+	}
+);
+
+asc_it(
+	'unfiltered_html: the content tool applies an edit that one filter pass does not settle (R58SEC-02)',
+	function () {
+		if ( defined( 'DISALLOW_UNFILTERED_HTML' ) && DISALLOW_UNFILTERED_HTML ) {
+			return;
+		}
+		$iframe = '<!-- wp:html --><iframe src="https://example.test/map"></iframe><!-- /wp:html -->';
+		// kses empties the new block; the next pass writes it self-closing.
+		$saved = asc_it_r58_tool_save( $iframe, $iframe . '<!-- wp:html --><iframe src="https://example.test/new"></iframe><!-- /wp:html -->', 'emptied block' );
+		asc_assert( 0 === strpos( $saved, $iframe ) && false === strpos( $saved, '/new' ), 'stored iframe kept, new one stripped: ' . $saved );
+		// Content kses leaves alone, which the save still rebuilds.
+		$saved = asc_it_r58_tool_save( $iframe, '<!-- wp:html --><!-- /wp:html -->', 'empty block' );
+		asc_assert( false === strpos( $saved, '<iframe' ), 'iframe removed: ' . $saved );
+	}
+);

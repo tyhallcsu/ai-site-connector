@@ -972,20 +972,38 @@ class AI_Site_Connector_Permissions {
 	 * custom CSS rule on the result, whichever way it was built. Every path
 	 * that computes the stored value goes through here (R58SEC-02).
 	 *
+	 * The result comes back unchanged when it is saved again over the same
+	 * stored content: the content tools save the value they planned, and
+	 * revert the write when something else was stored. One pass is not
+	 * always enough for that: a script-only block that kses empties is
+	 * written in its self-closing form by the next pass.
+	 *
 	 * @param string $old      Stored post_content (raw).
 	 * @param string $new      Submitted post_content (unslashed).
 	 * @param string $filtered What core's save filters left of it (unslashed).
 	 * @return string Content to store.
 	 */
 	public static function filter_content_for_ai( $old, $new, $filtered ) {
-		$kept = self::keep_unchanged_blocks_for_ai( $old, $new );
-		if ( ! self::strips_block_css() ) {
-			return null === $kept ? $filtered : $kept;
+		$strips = self::strips_block_css();
+		$kept   = self::keep_unchanged_blocks_for_ai( $old, $new );
+		if ( null === $kept ) {
+			return $strips ? self::keep_unchanged_block_css( $old, $new, $filtered ) : $filtered;
 		}
-		return null === $kept
-			? self::keep_unchanged_block_css( $old, $new, $filtered )
-			: self::limit_block_css( $kept, self::stored_block_css( $old ) );
+		$stored = $strips ? self::stored_block_css( $old ) : array();
+		$out    = $strips ? self::limit_block_css( $kept, $stored ) : $kept;
+		for ( $pass = 1; $pass < self::MAX_FILTER_PASSES && $out !== $new && $out !== $old; ++$pass ) {
+			$new = $out;
+			$out = (string) self::keep_unchanged_blocks_for_ai( $old, $new );
+			$out = $strips ? self::limit_block_css( $out, $stored ) : $out;
+		}
+		return $out;
 	}
+
+	/**
+	 * Most passes filter_content_for_ai() makes over one submission. Two or
+	 * three settle it; the cap only bounds the work.
+	 */
+	const MAX_FILTER_PASSES = 10;
 
 	/**
 	 * Is block custom CSS (the style.css block attribute, WordPress 7.0+)
@@ -1836,10 +1854,27 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * Index every block (at any depth) by its serialized form.
+	 * What identifies a block when a submission is compared with the stored
+	 * content: its serialized form, without the custom CSS that
+	 * limit_block_css() may remove afterwards. Comparing the CSS too would
+	 * lose the match as soon as a copy's CSS is gone, so saving the filtered
+	 * content again would strip markup the first pass kept (R58SEC-02).
+	 *
+	 * @param string $serialized Serialized block.
+	 * @return string
+	 */
+	private static function block_match_key( $serialized ) {
+		if ( false === strpos( $serialized, '"css":' ) || ! self::strips_block_css() ) {
+			return $serialized;
+		}
+		return self::limit_block_css( $serialized, array( 'css' => array(), 'alias' => array(), 'exact' => array() ) );
+	}
+
+	/**
+	 * Index every block (at any depth) by its block_match_key().
 	 *
 	 * @param array<int,mixed>   $blocks Parsed blocks.
-	 * @param array<string,bool> $known  Serialized blocks, by reference.
+	 * @param array<string,bool> $known  Match keys, by reference.
 	 * @return void
 	 */
 	private static function collect_serialized_blocks( $blocks, &$known ) {
@@ -1847,7 +1882,7 @@ class AI_Site_Connector_Permissions {
 			if ( ! is_array( $block ) ) {
 				continue;
 			}
-			$known[ serialize_block( $block ) ] = true;
+			$known[ self::block_match_key( serialize_block( $block ) ) ] = true;
 			if ( ! empty( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ) {
 				self::collect_serialized_blocks( $block['innerBlocks'], $known );
 			}
@@ -1861,7 +1896,7 @@ class AI_Site_Connector_Permissions {
 	 * are kept too.
 	 *
 	 * @param mixed              $block Parsed block.
-	 * @param array<string,bool> $known Serialized stored blocks.
+	 * @param array<string,bool> $known Match keys of the stored blocks.
 	 * @return string
 	 */
 	private static function filter_block_for_ai( $block, $known ) {
@@ -1869,7 +1904,7 @@ class AI_Site_Connector_Permissions {
 			return '';
 		}
 		$serialized = serialize_block( $block );
-		if ( isset( $known[ $serialized ] ) ) {
+		if ( isset( $known[ self::block_match_key( $serialized ) ] ) ) {
 			return $serialized;
 		}
 		if ( empty( $block['innerBlocks'] ) || empty( $block['blockName'] ) || ! is_array( $block['innerContent'] ) ) {

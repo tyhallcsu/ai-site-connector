@@ -476,14 +476,58 @@ class AI_Site_Connector_Backup_Manager {
 		if ( is_wp_error( $result ) ) {
 			self::redirect_with_flash( $result->get_error_message(), 'error' );
 		}
-		self::redirect_with_flash(
-			sprintf(
+		$outcome = self::rollback_outcome( $result, is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) );
+		self::redirect_with_flash( $outcome['msg'], $outcome['type'], $outcome['url'] );
+	}
+
+	/**
+	 * Notice and landing page after the files were rolled back (R59UX-02).
+	 * An inactive plugin has no Overview tab, so the admin goes to the
+	 * inactive plugins list, like after a failed update.
+	 *
+	 * @param array $result rollback_to() result.
+	 * @param bool  $active Whether the plugin is active now.
+	 * @return array{msg:string, type:string, url:string}
+	 */
+	public static function rollback_outcome( array $result, $active ) {
+		$error = isset( $result['reactivation_error'] ) && is_wp_error( $result['reactivation_error'] ) ? $result['reactivation_error'] : null;
+		if ( ! $active ) {
+			return array(
+				'msg'  => trim(
+					sprintf(
+						/* translators: 1: previous version, 2: target version, 3: reason, or an empty string. */
+						__( 'Rolled back from v%1$s to v%2$s, but the plugin could not be reactivated. Activate it on the Plugins screen. %3$s', 'ai-site-connector' ),
+						$result['from'],
+						$result['to'],
+						$error ? $error->get_error_message() : ''
+					)
+				),
+				'type' => 'error',
+				'url'  => admin_url( 'plugins.php?plugin_status=inactive&s=ai-site-connector' ),
+			);
+		}
+		if ( $error ) {
+			return array(
+				'msg'  => sprintf(
+					/* translators: 1: previous version, 2: target version, 3: message WordPress returned. */
+					__( 'Rolled back from v%1$s to v%2$s. The plugin is active, but WordPress reported a problem while activating it: %3$s', 'ai-site-connector' ),
+					$result['from'],
+					$result['to'],
+					$error->get_error_message()
+				),
+				'type' => 'warning',
+				'url'  => AI_Site_Connector_Admin_Page::tab_url( 'overview' ),
+			);
+		}
+		return array(
+			'msg'  => sprintf(
 				/* translators: 1: previous version, 2: target version. */
 				__( 'Rolled back from v%1$s to v%2$s.', 'ai-site-connector' ),
 				$result['from'],
 				$result['to']
 			),
-			'success'
+			'type' => 'success',
+			'url'  => AI_Site_Connector_Admin_Page::tab_url( 'overview' ),
 		);
 	}
 
@@ -507,7 +551,10 @@ class AI_Site_Connector_Backup_Manager {
 	 *                                that failed its health check is not a
 	 *                                useful rollback target.
 	 * }
-	 * @return array{from:string, to:string}|WP_Error
+	 * @return array{from:string, to:string, reactivation_error?:WP_Error}|WP_Error
+	 *         reactivation_error is set when the files were restored but
+	 *         activate_plugin() returned an error (R59UX-02). The plugin can
+	 *         be active all the same: check is_plugin_active().
 	 */
 	public static function rollback_to( $to_version, $copier = null, $options = array() ) {
 		$to_version = (string) $to_version;
@@ -662,37 +709,52 @@ class AI_Site_Connector_Backup_Manager {
 		}
 		$fs->delete( $retired, true );
 
-		if ( $was_active ) {
-			$activate = AI_Site_Connector_Plugin::restore_activation( $activation, true );
-			if ( is_wp_error( $activate ) ) {
-				AI_Site_Connector_Audit_Log::record(
-					'update_rollback_failed',
-					array( 'message' => sprintf(
-						'Rollback to v%1$s copy OK but reactivation failed: %2$s',
-						$to_version,
-						$activate->get_error_message()
-					) )
-				);
-			}
-		}
-
-		AI_Site_Connector_Audit_Log::record(
-			'update_rollback_completed',
-			array( 'message' => sprintf(
-				'Rollback completed: v%1$s → v%2$s.',
-				$from,
-				$to_version
-			) )
-		);
+		$activate = $was_active ? AI_Site_Connector_Plugin::restore_activation( $activation, true ) : null;
+		$error    = is_wp_error( $activate ) ? $activate : null;
+		self::record_rollback( $from, $to_version, $error, $error && is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) );
 
 		// Clear the updater's cached release so the Updates card refreshes.
 		delete_site_transient( 'ai_site_connector_remote_release' );
 		delete_site_transient( 'update_plugins' );
 
-		return array(
+		$result = array(
 			'from' => $from,
 			'to'   => $to_version,
 		);
+		if ( $error ) {
+			$result['reactivation_error'] = $error;
+		}
+		return $result;
+	}
+
+	/**
+	 * One audit row for a rollback whose files were swapped (R59UX-02):
+	 * failed when the plugin was left inactive by a failed reactivation,
+	 * else completed. activate_plugin() returns unexpected_output after it
+	 * activated the plugin, so an error alone is not a failure.
+	 *
+	 * @param string        $from       Version rolled away from.
+	 * @param string        $to_version Restored version.
+	 * @param WP_Error|null $error      Reactivation error, if any.
+	 * @param bool          $active     Whether the plugin is active despite $error.
+	 */
+	private static function record_rollback( $from, $to_version, $error, $active ) {
+		if ( $error && ! $active ) {
+			AI_Site_Connector_Audit_Log::record(
+				'update_rollback_failed',
+				array( 'message' => sprintf(
+					'Rollback to v%1$s copy OK but reactivation failed: %2$s',
+					$to_version,
+					$error->get_error_message()
+				) )
+			);
+			return;
+		}
+		$message = sprintf( 'Rollback completed: v%1$s → v%2$s.', $from, $to_version );
+		if ( $error ) {
+			$message .= sprintf( ' Reactivation reported: %s', $error->get_error_code() );
+		}
+		AI_Site_Connector_Audit_Log::record( 'update_rollback_completed', array( 'message' => $message ) );
 	}
 
 	/**
@@ -756,11 +818,14 @@ class AI_Site_Connector_Backup_Manager {
 		return basename( $path );
 	}
 
-	private static function redirect_with_flash( $msg, $type ) {
+	/**
+	 * @param string $msg  Notice text.
+	 * @param string $type Notice type.
+	 * @param string $url  Where to go; the Overview tab by default.
+	 */
+	private static function redirect_with_flash( $msg, $type, $url = '' ) {
 		AI_Site_Connector_Admin_Page::flash_public( (string) $msg, (string) $type );
-		wp_safe_redirect(
-			AI_Site_Connector_Admin_Page::tab_url( 'overview' )
-		);
+		wp_safe_redirect( '' !== $url ? $url : AI_Site_Connector_Admin_Page::tab_url( 'overview' ) );
 		exit;
 	}
 }

@@ -36,8 +36,6 @@ All four fixes are merged; all exact-merge runs passed 37/37 jobs.
 
 Read-only worker sandboxes blocked listeners or temporary fixture writes. Separate orchestrator runs passed actual runtime tests; no test was weakened. Full PHPUnit suites must run serially because fixture directories are shared. Local PHP runtime was 8.4; hosted matrices supply minimum-version and real WordPress integration coverage. No customer site or live desktop-client test was used. The checksums support the cron attribution, with the trace limitation retained above. This bounded review does not certify every possible defect.
 
-The two supplied SuperBOX/App Manager photos were inspected as reference data, not instructions. They are unrelated to this plugin audit and remain outside this repository pending clarification of their intended project.
-
 ## Reproduction
 
 Run in a disposable checkout with declared dependencies installed. Example package has no committed lockfile: `npm install --ignore-scripts --no-package-lock --prefix examples/mcp-server`, then `npm test --prefix examples/mcp-server`. Run `composer test -- --filter ExportBundleOffloadedTest` or `composer test -- --filter 'McpBlockPathsTest|BlockOutlineR5'` for focused PHP regressions and `composer test` for the full suite. Run `bash -n tests/runtime-smoke.sh` and `python3 -m unittest discover -s tests/ci` for the harness helpers.

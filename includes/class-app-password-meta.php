@@ -485,9 +485,11 @@ class AI_Site_Connector_App_Password_Meta {
 	 * send reminder emails for passwords entering the 7-day warning window,
 	 * and prune old usage counters.
 	 *
-	 * Returns a summary array for ease of testing.
+	 * Runs as the CRON_HOOK action callback, so it returns nothing. The
+	 * revoked, reminded and pruned counts go to the audit log as an
+	 * app_password_sweep_run event.
 	 *
-	 * @return array{revoked:int, reminded:int, pruned:int}
+	 * @return void
 	 */
 	public static function run_sweep() {
 		$now           = time();
@@ -545,8 +547,6 @@ class AI_Site_Connector_App_Password_Meta {
 				'meta'    => array( 'revoked' => $revoked, 'reminded' => $reminded, 'pruned' => $pruned ),
 			)
 		);
-
-		return array( 'revoked' => $revoked, 'reminded' => $reminded, 'pruned' => $pruned );
 	}
 
 	/**

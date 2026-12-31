@@ -19,7 +19,6 @@ Evidence integration is tracked in PR601; independent CLI review corrected histo
 - GitHub pending-main concurrency can replace a pending run. Verify exact SHA; retry scheduling cancellation once the next run acquires jobs.
 - A cron job consumed publication-marker metadata during an immutable fingerprint test. Exact checksum reconstruction supports this; no row-level SQL trace captured. See incident report.
 - Worker sandbox setup errors were cleared by actual orchestrator runs; never weaken assertions to hide setup failures.
-- Two unrelated Android device photos await project clarification; no embedded commands were executed.
 </known_pitfalls>
 <task>
 No further audit fixes remain. Start future work by fetching origin and reconciling live issues, PRs and main; do not repeat completed merges.

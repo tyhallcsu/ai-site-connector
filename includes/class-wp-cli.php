@@ -839,10 +839,16 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$query = array();
-		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search', 'limit', 'offset' ) as $key ) {
+		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search' ) as $key ) {
 			if ( isset( $assoc[ $key ] ) ) {
 				$query[ $key ] = (string) $assoc[ $key ];
 			}
+		}
+		// R59API-03: tool_query() clamps, so a mistyped number is refused here.
+		$query['limit']  = self::int_flag( $assoc, 'limit', AI_Site_Connector_Audit_Log::TOOL_DEFAULT_LIMIT );
+		$query['offset'] = self::int_flag( $assoc, 'offset', 0 );
+		if ( $query['limit'] < 1 || $query['limit'] > AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ) {
+			self::fail( AI_Site_Connector_Params::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ) ), self::requested_format( $assoc ) );
 		}
 		$result = AI_Site_Connector_Audit_Log::tool_query( $query );
 		if ( is_wp_error( $result ) ) {
@@ -856,6 +862,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::log( sprintf( 'total=%d count=%d next_offset=%s', $result['total'], $result['count'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
 		self::output_items( $format, $result['rows'], array( 'id', 'created_at', 'action', 'tool', 'status', 'actor_login', 'target_type', 'target_id', 'message' ) );
+		self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], null, false ) );
 	}
 
 	/**
@@ -965,6 +972,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::log( sprintf( 'taxonomy=%s total=%d next_offset=%s', $result['taxonomy'], $result['total'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
 		self::output_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
+		self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], null, false ) );
 	}
 
 	/**
@@ -2683,7 +2691,7 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * R23API-03 / R24QA-01: when a --format=csv export is cut off, say so on
+	 * R23API-03 / R24QA-01 / R59API-02: when a --format=csv export is cut off, say so on
 	 * stderr (WP_CLI::warning) so stdout stays pure CSV and a redirected
 	 * export is not silently incomplete.
 	 *

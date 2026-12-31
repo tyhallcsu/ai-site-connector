@@ -118,4 +118,56 @@ class BackupManagerTest extends TestCase {
 			\WP_Mock::tearDown();
 		}
 	}
+
+	/** @return array<string, array{0: bool, 1: bool, 2: string, 3: string}> */
+	public static function rollback_outcomes(): array {
+		return array(
+			'reactivated'            => array( false, true, 'success', 'tab' ),
+			'active despite output'  => array( true, true, 'warning', 'tab' ),
+			'inactive after failure' => array( true, false, 'error', 'plugins.php?plugin_status=inactive&s=ai-site-connector' ),
+		);
+	}
+
+	/**
+	 * R59UX-02: an inactive plugin has no Overview tab to land on.
+	 *
+	 * @dataProvider rollback_outcomes
+	 */
+	public function test_rollback_outcome_lands_on_a_page_that_exists( bool $failed, bool $active, string $type, string $url ): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-admin-page.php';
+		\WP_Mock::setUp();
+		try {
+			\WP_Mock::userFunction( 'admin_url' )->andReturnArg( 0 );
+			\WP_Mock::userFunction( 'add_query_arg' )->andReturn( 'tab' );
+			$result = array( 'from' => '2.0.0', 'to' => '1.0.0' );
+			if ( $failed ) {
+				$result['reactivation_error'] = new \WP_Error( 'test_error', 'TEST_FAKE_REASON' );
+			}
+			$outcome = \AI_Site_Connector_Backup_Manager::rollback_outcome( $result, $active );
+			$this->assertSame( $type, $outcome['type'] );
+			$this->assertSame( $url, $outcome['url'] );
+			$this->assertStringContainsString( 'Rolled back from v2.0.0 to v1.0.0', $outcome['msg'] );
+			$this->assertSame( $failed, false !== strpos( $outcome['msg'], 'TEST_FAKE_REASON' ) );
+		} finally {
+			\WP_Mock::tearDown();
+		}
+	}
+
+	/**
+	 * R59UX-02: one rollback leaves one audit row, failed or completed.
+	 *
+	 * @dataProvider rollback_outcomes
+	 */
+	public function test_rollback_records_one_audit_row( bool $failed, bool $active ): void {
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		$record                                 = new \ReflectionMethod( \AI_Site_Connector_Backup_Manager::class, 'record_rollback' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$record->setAccessible( true );
+		}
+		$record->invoke( null, '2.0.0', '1.0.0', $failed ? new \WP_Error( 'test_error', 'TEST_FAKE_REASON' ) : null, $active );
+		$rows                                   = \AI_Site_Connector_Audit_Log::$recorded;
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		$this->assertSame( array( $active ? 'update_rollback_completed' : 'update_rollback_failed' ), array_column( $rows, 0 ) );
+		$this->assertSame( $failed && $active, false !== strpos( $rows[0][1]['message'], 'Reactivation reported: test_error' ) );
+	}
 }

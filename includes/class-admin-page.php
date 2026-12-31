@@ -85,19 +85,47 @@ class AI_Site_Connector_Admin_Page {
 	 * @param array  $extra Extra render data.
 	 * @param int    $ttl   Seconds the flash survives unread (R15UX-02).
 	 */
-	public static function flash_public( $msg, $type = 'success', $extra = array(), $ttl = 60 ) {
+	public static function flash_public( $msg, $type = 'success', $extra = array(), $ttl = self::FLASH_TTL ) {
 		self::flash( $msg, $type, $extra, $ttl );
 	}
 
 	/**
 	 * Public alias for {@see consume_flash()}: read and delete the current
-	 * user's flash. For screens outside this page that show its notices
-	 * (the Installed Plugins update check).
+	 * user's ordinary flash. For screens outside this page that show its
+	 * notices (the Installed Plugins update check). A notice that holds a
+	 * new password is left for this page, which can render it (R59UX-01).
 	 *
 	 * @return array|null {msg, type, extra} or null when there is none.
 	 */
 	public static function consume_flash_public() {
-		return self::consume_flash();
+		return self::consume_flash( self::flash_key() );
+	}
+
+	/**
+	 * Read and delete the current user's notice that holds a new password
+	 * (R59UX-01).
+	 *
+	 * @return array|null {msg, type, extra} or null when there is none.
+	 */
+	public static function consume_secret_flash() {
+		return self::consume_flash( self::flash_key( true ) );
+	}
+
+	/**
+	 * Whether the current user has an unread notice that holds a new
+	 * password (R59UX-01). If so, its lifetime starts again, so it is still
+	 * there for the page the caller redirects to.
+	 *
+	 * @return bool
+	 */
+	public static function keep_secret_flash() {
+		$key  = self::flash_key( true );
+		$data = get_transient( $key );
+		if ( ! is_array( $data ) ) {
+			return false;
+		}
+		set_transient( $key, $data, self::FLASH_TTL );
+		return true;
 	}
 
 	/**
@@ -247,6 +275,31 @@ class AI_Site_Connector_Admin_Page {
 	/** Flash extras that carry a credential or the link that releases one. */
 	const FLASH_SECRET_EXTRAS = array( 'connection_pack', 'download_url' );
 
+	/** Seconds an unread flash is kept, unless its caller asks for longer. */
+	const FLASH_TTL = 60;
+
+	/**
+	 * Transient key of the current user's flash. A notice that holds a new
+	 * password has its own key, so no other notice replaces it before it
+	 * was read (R59UX-01).
+	 *
+	 * @param bool $secret Key of the notice that holds a new password.
+	 * @return string
+	 */
+	private static function flash_key( $secret = false ) {
+		return self::FLASH_OPTION . ( $secret ? '_secret_' : '_' ) . get_current_user_id();
+	}
+
+	/**
+	 * Whether flash extras carry a new password or its download link.
+	 *
+	 * @param array $extra Flash extras.
+	 * @return bool
+	 */
+	private static function has_secret_extras( array $extra ) {
+		return (bool) array_intersect( self::FLASH_SECRET_EXTRAS, array_keys( array_filter( $extra ) ) );
+	}
+
 	/**
 	 * Store a notice for the next page load of the current user.
 	 *
@@ -263,11 +316,13 @@ class AI_Site_Connector_Admin_Page {
 	 * @param int    $ttl   Seconds the flash survives unread; a download
 	 *                      that does not reload the page needs longer.
 	 */
-	private static function flash( $msg, $type = 'success', $extra = array(), $ttl = 60 ) {
+	private static function flash( $msg, $type = 'success', $extra = array(), $ttl = self::FLASH_TTL ) {
 		$data = array(
 			'msg'  => (string) $msg,
 			'type' => (string) $type,
 		);
+		// Chosen before sealing: "the password could not be shown" must not be replaced either.
+		$key = self::flash_key( self::has_secret_extras( (array) $extra ) );
 		if ( $extra ) {
 			$sealed = AI_Site_Connector_Secret_Box::seal( $extra, self::flash_context() );
 			if ( '' !== $sealed ) {
@@ -283,7 +338,7 @@ class AI_Site_Connector_Admin_Page {
 				$data['extra'] = $extra;
 			}
 		}
-		set_transient( self::FLASH_OPTION . '_' . get_current_user_id(), $data, max( 1, (int) $ttl ) );
+		set_transient( $key, $data, max( 1, (int) $ttl ) );
 	}
 
 	/**
@@ -299,7 +354,7 @@ class AI_Site_Connector_Admin_Page {
 	public static function notice_classes( $type, array $extra = array() ) {
 		$type    = in_array( $type, array( 'success', 'warning', 'info' ), true ) ? $type : 'error';
 		$classes = 'notice notice-' . $type;
-		if ( ! array_intersect( self::FLASH_SECRET_EXTRAS, array_keys( array_filter( $extra ) ) ) ) {
+		if ( ! self::has_secret_extras( $extra ) ) {
 			$classes .= ' is-dismissible';
 		}
 		return $classes;
@@ -315,12 +370,12 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Read and delete the current user's flash, decrypting its extras.
+	 * Read and delete a flash of the current user, decrypting its extras.
 	 *
+	 * @param string $key flash_key() result.
 	 * @return array|null {msg, type, extra} or null.
 	 */
-	private static function consume_flash() {
-		$key  = self::FLASH_OPTION . '_' . get_current_user_id();
+	private static function consume_flash( $key ) {
 		$data = get_transient( $key );
 		if ( ! $data ) {
 			return null;
@@ -611,9 +666,10 @@ class AI_Site_Connector_Admin_Page {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only tab routing; no state change.
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'overview';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		$flash = self::consume_flash();
-		$nav   = self::nav_groups( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() );
-		$tab   = self::resolve_tab( $tab, $nav );
+		// R59UX-01: the new password first, then what was said since.
+		$flashes = array_filter( array( self::consume_secret_flash(), self::consume_flash_public() ) );
+		$nav     = self::nav_groups( class_exists( 'AI_Site_Connector_Onboarding' ) && ! AI_Site_Connector_Onboarding::is_completed() );
+		$tab     = self::resolve_tab( $tab, $nav );
 		?>
 		<div class="wrap ai-site-connector-wrap">
 			<div class="asc-page-header">
@@ -626,7 +682,7 @@ class AI_Site_Connector_Admin_Page {
 			<?php // Core's common.js moves admin notices to just after this marker, keeping them out of the header. ?>
 			<hr class="wp-header-end">
 
-			<?php echo wp_kses_post( self::kill_switch_notice_html( self::kill_switch_state() ) ); // R18UX-01: no output while enabled. ?><?php if ( $flash ) : ?>
+			<?php echo wp_kses_post( self::kill_switch_notice_html( self::kill_switch_state() ) ); // R18UX-01: no output while enabled. ?><?php foreach ( $flashes as $flash ) : ?>
 				<div class="<?php echo esc_attr( self::notice_classes( $flash['type'], $flash['extra'] ) ); ?>">
 					<p><?php echo esc_html( $flash['msg'] ); ?></p>
 					<?php if ( ! empty( $flash['extra']['preflight'] ) ) : ?>
@@ -648,7 +704,7 @@ class AI_Site_Connector_Admin_Page {
 						<?php self::render_cache_report( $flash['extra']['cache_report'] ); ?>
 					<?php endif; ?>
 				</div>
-			<?php endif; ?>
+			<?php endforeach; ?>
 
 			<nav class="nav-tab-wrapper asc-nav" aria-label="<?php esc_attr_e( 'AI Site Connector sections', 'ai-site-connector' ); ?>">
 				<?php foreach ( $nav as $group ) : ?>

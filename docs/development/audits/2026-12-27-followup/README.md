@@ -1,8 +1,4 @@
-> **Automatic startup verified:** the official Termux:Boot add-on now starts key-only SSH after reboot without opening Termux. A real reboot, new boot log, pinned SSH login and existing root were verified. See [boot configuration and rollback](device-access.md#automatic-startup--installed-and-reboot-verified).
-
-> **Device update:** authenticated local SSH, existing root and screenshot/button control are verified. See [current device handoff](device-access.md); older pending device instructions below are superseded. Backup coverage and low-space limits are recorded there.
-
-# Bounded functional audit and local-device handoff — 2026-12-27
+# Bounded functional audit — 2026-12-27
 
 Baseline: `a8c4fa8ef1efe6bb7e2c5dd662679dce9abea97b`, previously verified with 37 successful post-merge jobs. Prior audit fixes and evidence PR #601 remain complete. Two bounded read-only Codex CLI lanes inspected content operations and export/media read contracts. Three findings met the reproduction threshold; no additional speculative fixes are included.
 
@@ -31,14 +27,4 @@ Real WordPress integration cases were added for expired/still-future restore and
 
 Both merges and their exact post-merge CI are complete. Do not repeat the merges. The [final handoff](HANDOFF.md) and [job snapshot](ci-final-evidence.json) supersede pending states in the preserved reports and historical checkpoint. Those reports describe the evidence available when written.
 
-## Local Android device work
-
-The user separately authorized local access and backup for their own Android 12 SuperBOX S7MAX. Screenshot reports armeabi-v7a and root availability; an actual Termux root session remains unverified. FTP internal shared storage was inventoried and backed up before setup changes: **18 files / 488,789,016 bytes**, source byte/time checks and local SHA256 manifest. This is the FTP-accessible shared-storage backup, not app-private data or a system image. SD contents were excluded at the user's request.
-
-Official Termux v0.118.3 ARMv7 APK was checked against the release checksum, staged into internal download, and FTP readback-verified. The user subsequently requested the installer on an SD card inserted into the Mac: the same APK was copied onto that mounted card and readback checksum verified. No existing card files were overwritten. APK SHA256: `89416397b70f9ff67a0044e8abe6ef82487cd48fcf543e2d23e02688cc541cf0` (32,250,911 bytes). [Official release](https://github.com/termux/termux-app/releases/tag/v0.118.3).
-
-The user confirmed Termux installed and its black terminal opened. The SD card was safely ejected at the user's request and confirmation. No keyboard is available, and long D-pad typing is unsuitable. A screenshot showed `cd` instead of `cp` and a space in the filename; nothing ran. No ADB, root, GUI or SSH session has authenticated. Native-TV pairing through androidtvremote2 timed out before a code prompt, and the user could not find Developer options.
-
-After FTP was restarted, the reviewed helper `g` was staged in internal download and readback verified. Current instructions are File Manager: select `g` → Share → Termux → keep filename `g` → Open Directory → type only `sh g`. The receiver copies into private Termux storage without automatic execution. The helper preserves existing keys with newline-safe append, writes user/fingerprint information before SSH startup, and requires no broad storage grant. SSH port 8022 remains closed. Verify user information and host fingerprint, then key-authenticated SSH, then `su` and `id` before claiming root. See the [current device runbook](device-access.md).
-
-Reusable instructions and redacted findings are published here. Device contents, inventory filenames, SSH private keys, personal binding/configuration, raw CLI transcripts, caches and upstream APK binaries remain local. No release/tag/deployment, force push, settings change or branch/worktree deletion is part of this task.
+Reusable instructions and redacted findings are published here. Raw CLI transcripts and caches remain local. No release/tag/deployment, force push, settings change or branch/worktree deletion is part of this task.

@@ -144,6 +144,28 @@ class IntegrationsProductScopeTest extends TestCase {
 		$this->assertArrayNotHasKey( 'category', $query );
 	}
 
+	/**
+	 * R58API-05: "0" is a filter, not "no filter". WooCommerce ignores a
+	 * falsy SKU, so the value must be truthy and still trim to "0".
+	 */
+	public function test_products_pass_zero_search_and_sku_r58api05(): void {
+		$query = self::product_query_for( array(), array( 'search' => '0', 'sku' => '0' ) );
+		$this->assertSame( '0', $query['s'] );
+		$this->assertTrue( (bool) $query['sku'], 'WooCommerce would drop a falsy SKU' );
+		$this->assertSame( '0', trim( $query['sku'] ) );
+	}
+
+	public function test_products_without_search_or_sku_stay_unfiltered_r58api05(): void {
+		$query = self::product_query_for( array(), array( 'search' => '', 'sku' => null ) );
+		$this->assertArrayNotHasKey( 's', $query );
+		$this->assertArrayNotHasKey( 'sku', $query );
+	}
+
+	public function test_products_pass_other_skus_unchanged_r58api05(): void {
+		$query = self::product_query_for( array(), array( 'sku' => 'AB-10' ) );
+		$this->assertSame( 'AB-10', $query['sku'] );
+	}
+
 	public function test_products_scope_unreadable_rows_in_the_query_so_totals_match(): void {
 		WP_Mock::expectFilterAdded( 'posts_where', array( \AI_Site_Connector_Integrations::class, 'scope_product_where' ), 10, 2 );
 		$query = self::product_query_for( array( 'edit_products' ), array( 'status' => 'any' ) );

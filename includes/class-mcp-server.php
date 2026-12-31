@@ -3069,8 +3069,16 @@ class AI_Site_Connector_MCP_Server {
 				$query[ $key ] = self::rest_date( (string) $args[ $key ] );
 			}
 		}
-		if ( isset( $args['slug'] ) && '' !== (string) $args['slug'] ) {
-			$query['slug'] = sanitize_title( (string) $args['slug'] );
+		// R58API-04: core reads an empty slug as "no filter", so a slug that
+		// sanitizes away is refused.
+		$slugs = AI_Site_Connector_Params::slug_filter( 'slug', isset( $args['slug'] ) ? $args['slug'] : '' );
+		if ( is_wp_error( $slugs ) ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw self::invalid_arguments( array( $slugs->get_error_message() ) );
+		}
+		if ( $slugs ) {
+			$query['slug'] = $slugs;
 		}
 		if ( isset( $args['orderby'] ) ) {
 			$query['orderby'] = sanitize_key( $args['orderby'] );

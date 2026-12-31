@@ -1,14 +1,21 @@
-## SuperBOX automatic access verified (2026-12-27 UTC)
-
-Official matching Termux:Boot0.8.1 installed, initialized once and exempted from Doze with Termux. Private app-user boot script starts existing key-only SSH using bounded retries and a startup lock. Actual reboot increased boot_count13→14; SSH returned with the pinned host key and root still verified, without opening Termux. Foreground stayed the SuperBOX launcher. Existing 1Password key unchanged. See [boot handoff and rollback](docs/development/audits/2026-12-27-followup/device-access.md#automatic-startup--installed-and-reboot-verified). No firmware, system boot files or ADB changes.
-
-## Local device control verified (2026-12-27 UTC)
-
-Key-only SSH, existing uid0 root, screenshots and Android button input verified. Reusable Mac CLI installed. Dedicated SSH key and recovery notes saved and read back in the owner’s private 1Password vault. Shared-storage backup preserved; new live app-data archive is readable but marked incomplete due four Unix-socket warnings. Further local transfer refused after Mac free space fell to about1.1GiB. A second129.7MB live app-data archive completed on-device with explicit socket exclusions and successful decompression/archive checks; it still needs off-device transfer when space permits. See [device handoff](docs/development/audits/2026-12-27-followup/device-access.md) for exact coverage, private paths, restart steps and reviewed utilities. No TV typing needed while Termux remains open.
-
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 58 done, no release cut (2026-12-31 13:04 MST)
+
+- **Audit:** main 9715c12, 4 read-only lanes (asc58-audit-sec, asc58-audit-api, asc58-audit-ux, asc58-audit-qa). 14 findings: 0 P1, 6 P2, 8 P3. All fixed.
+- **Round 58 fixes (merged, main CI green):**
+  - #654 R58SEC-01 asc58-sec1 (d58b66b).
+  - #655 R58SEC-02 asc58-sec2 (56ee256).
+  - #656 R58API-03 asc58-api1 (2c4be8d).
+  - #657 R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04 asc58-api2 (b753a60).
+  - #658 R58API-04 asc58-api3 (818e905).
+  - #659 R58API-05, R58QA-02 asc58-api4 (ce99924).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Round 57 done, no release cut (2026-12-28 14:16 MST)
 
 - **Audit:** main 23b098a, 4 read-only lanes (asc57-audit-sec, asc57-audit-api, asc57-audit-ux, asc57-audit-qa). 13 findings: 0 P1, 8 P2, 5 P3. All fixed.
@@ -110,11 +117,7 @@ PR #606 merged as `eaaa7cc338ff6a215cfab24356bf2a276c146813`; PR #607 merged as 
 
 The combined full suite passed **2,202 tests / 16,049 assertions on local PHP 8.4**. The initial PHP 8.5 reflection deprecation was corrected with a version guard below PHP 8.1; final hosted CI passed. Historical reports retain their original pending states and local verification limits.
 
-The user confirmed Termux installed and its black terminal opened. No ADB, root, GUI or SSH session has authenticated, and SSH port 8022 remains closed. Current device instructions are: File Manager, select `g` → Share → Termux → keep filename `g` → Open Directory → type only `sh g`. The receiver copies to private Termux storage and does not execute the helper automatically. Next verify the app username and host fingerprint, authenticate with the separate local SSH key, then run `su` and `id` before claiming root.
-
-The initial FTP backup covers internal shared storage only: **18 files / 488,789,016 bytes**, excluding SD source contents. The verified official ARMv7 Termux APK was copied to the Mac-mounted SD card; the user requested and confirmed safe ejection. Private backups, keys, personally configured helper, raw screenshots and raw CLI logs remain local.
-
-See the [final audit handoff](docs/development/audits/2026-12-27-followup/HANDOFF.md), [job-level CI evidence](docs/development/audits/2026-12-27-followup/ci-final-evidence.json) and [current device runbook](docs/development/audits/2026-12-27-followup/device-access.md). This documentation-only reconciliation performed no device or network actions.
+See the [final audit handoff](docs/development/audits/2026-12-27-followup/HANDOFF.md) and [job-level CI evidence](docs/development/audits/2026-12-27-followup/ci-final-evidence.json).
 
 ## Historical Codex functional follow-up checkpoint (2026-12-27 UTC)
 
@@ -124,8 +127,7 @@ This saved checkpoint is superseded by the final handoff above. Pending states a
 - **Findings:** #603 duplicate query failures falsely report clean/complete; #604 expired scheduled restores unexpectedly publish; #605 failed restores lose recovery metadata. Two bounded Codex CLI audits reproduced these, implementations and independent correction reviews completed without blocking findings.
 - **PR606:** sanitized duplicate query failure/abandonment plus canonical error alias/docs. Full2196 tests/16013 assertions; focused media/errors22/828; both PHPStan configs pass. Initial full run found the missing alias, corrected before final pass. Merged PR606 as `eaaa7cc` after37/37 final-head checks; exact post-merge CI pending at this checkpoint.
 - **PR607:** shared schedule check before preview/apply; preserve missing trash recovery metadata without replacing newer keys, clean temporary filter in finally. Full2198/16024; focused6/36; combined restore/rollback11/56; both PHPStan configs pass. Real WordPress regressions added. Initial PHP8.5 CI found deprecated reflection calls in new tests; guarded below8.1 without weakening assertions. Fresh final-head and exact post-merge CI required.
-- **Evidence:** `docs/development/audits/2026-12-27-followup/` contains portable handoff, reports, test logs and redacted device-access runbook. PR606/607 checks/validation sections hold final integration outcomes; do not infer pending results passed from this checkpoint.
-- **Device:** user authorized their local SuperBOX FTP access and backup. Internal shared storage backed up18files/488789016bytes, excluding SD source contents. Official Termux0.118.3 ARMv7 APK checksum/readback verified, staged internally and copied to user's Mac-mounted card on explicit request. Android install/launch, key-only SSH and actual su/root/GUI verification still pending. Private backup and credentials remain local; only reusable/redacted status saved here.
+- **Evidence:** `docs/development/audits/2026-12-27-followup/` contains portable handoff, reports and test logs. PR606/607 checks/validation sections hold final integration outcomes; do not infer pending results passed from this checkpoint.
 - **Authority/resume:** normal guarded merges after all final-head checks, exact merge-SHA CI verification, announce merges and save final handoff. No release/tag/deploy, force push, settings changes, protection bypass or branch/worktree deletion. Reconcile live main/PR status first; do not repeat completed merges.
 
 ## Round 49 done, no release cut (2026-12-27 00:57 MST)

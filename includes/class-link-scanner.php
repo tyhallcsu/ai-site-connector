@@ -89,7 +89,10 @@ class AI_Site_Connector_Link_Scanner {
 		}
 
 		$allowed = AI_Site_Connector_Content_Inventory::allowed_post_types();
-		$types   = AI_Site_Connector_Params::list_arg( $args['post_type'] );
+		$types   = AI_Site_Connector_Params::key_filter( 'post_type', $args['post_type'] );
+		if ( is_wp_error( $types ) ) {
+			return $types;
+		}
 		if ( empty( $types ) ) {
 			$types = $allowed;
 		}
@@ -97,7 +100,10 @@ class AI_Site_Connector_Link_Scanner {
 		if ( ! empty( $bad ) ) {
 			return AI_Site_Connector_Params::invalid( 'post_type', sprintf( 'Unsupported post_type: %s.', implode( ',', $bad ) ) );
 		}
-		$statuses = AI_Site_Connector_Params::list_arg( $args['status'] );
+		$statuses = AI_Site_Connector_Params::key_filter( 'status', $args['status'] );
+		if ( is_wp_error( $statuses ) ) {
+			return $statuses;
+		}
 		if ( empty( $statuses ) ) {
 			$statuses = array( 'publish' );
 		}

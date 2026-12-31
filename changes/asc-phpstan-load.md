@@ -1,0 +1,1 @@
+- asc-phpstan-load: both PHPStan configs now use at most 4 worker processes and a 1800 s process timeout, so `composer phpstan` is less likely to end with an incomplete result on a busy machine; the checks are unchanged.

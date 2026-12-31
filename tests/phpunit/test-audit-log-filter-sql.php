@@ -147,6 +147,50 @@ class AuditLogFilterSqlTest extends TestCase {
 		$this->assertSame( array( 'get_var', 'PREPARED:' . $template ), $this->db->calls[1] );
 	}
 
+	/** R58API-03: 0 is a real filter value, not "no filter". */
+	public function test_zero_filter_values_keep_their_clause(): void {
+		$real  = self::REAL;
+		$cases = array(
+			array( 'actor_user_id', 0, 'actor_user_id = %d', array( 0 ) ),
+			array( 'actor_user_id', '0', 'actor_user_id = %d', array( 0 ) ),
+			array( 'tool', '0', 'tool = %s', array( '0' ) ),
+			array( 'action', '0', 'action = %s', array( '0' ) ),
+			array( 'status', '0', 'status = %s', array( '0' ) ),
+			array( 'search', '0', '(message LIKE %s OR summary LIKE %s OR tool LIKE %s OR action LIKE %s OR request_id = %s)', array( '%0%', '%0%', '%0%', '%0%', '0' ) ),
+		);
+		foreach ( $cases as list( $key, $value, $clause, $bound ) ) {
+			$this->db->calls = array();
+			$real::count( array( $key => $value ) );
+			$this->assertSame( array( 'prepare', 'SELECT COUNT(*) FROM wp_ai_site_connector_log WHERE 1=1 AND ' . $clause, $bound ), $this->db->calls[0], $key . ' count' );
+
+			$this->db->calls = array();
+			$real::recent( 25, array( $key => $value ) );
+			$this->assertSame( array( 'prepare', 'SELECT * FROM wp_ai_site_connector_log WHERE 1=1 AND ' . $clause . ' ORDER BY id DESC LIMIT %d OFFSET %d', array_merge( $bound, array( 25, 0 ) ) ), $this->db->calls[0], $key . ' recent' );
+		}
+	}
+
+	/** The admin page passes '' for every filter left blank. */
+	public function test_blank_and_null_filters_add_no_clause(): void {
+		$real = self::REAL;
+		foreach ( array( '', null ) as $blank ) {
+			$this->db->calls = array();
+			$real::count( array_fill_keys( array( 'action', 'tool', 'status', 'actor_user_id', 'search' ), $blank ) );
+			$this->assertSame( array( array( 'get_var', 'SELECT COUNT(*) FROM wp_ai_site_connector_log' ) ), $this->db->calls );
+		}
+	}
+
+	/** R58API-03: a slug filter that sanitises to nothing is refused before any query. */
+	public function test_tool_query_refuses_slug_filters_that_sanitise_to_empty(): void {
+		$real = self::REAL;
+		foreach ( array( 'tool', 'action', 'status' ) as $key ) {
+			$res = $real::tool_query( array( $key => '!!!' ) );
+			$this->assertInstanceOf( \WP_Error::class, $res, $key );
+			$this->assertSame( 'asc_invalid_param', $res->get_error_code(), $key );
+			$this->assertSame( array( 'status' => 400, 'param' => $key ), $res->get_error_data(), $key );
+		}
+		$this->assertSame( array(), $this->db->calls, 'refused before any query' );
+	}
+
 	public function test_count_without_filters_runs_one_fixed_query(): void {
 		$real = self::REAL;
 		$this->assertSame( 7, $real::count( array() ) );

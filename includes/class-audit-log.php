@@ -710,6 +710,19 @@ class AI_Site_Connector_Audit_Log {
 	}
 
 	/**
+	 * Is this filter set? Only null and '' mean "no filter". 0 is a real
+	 * value (actor 0 is signed-out, cron and CLI activity), so empty() would
+	 * drop the clause and return every row (R58API-03).
+	 *
+	 * @param array  $filters Filters.
+	 * @param string $key     Filter name.
+	 * @return bool
+	 */
+	private static function has_filter( array $filters, $key ) {
+		return isset( $filters[ $key ] ) && '' !== (string) $filters[ $key ];
+	}
+
+	/**
 	 * Build the WHERE clause + prepared-statement values shared by recent()
 	 * and count(). Supports filters: action, tool, status, actor_user_id,
 	 * app_password_uuid, request_id, before_id (keyset paging: id < N),
@@ -721,19 +734,19 @@ class AI_Site_Connector_Audit_Log {
 	private static function build_filter_where( array $filters ) {
 		$where   = array( '1=1' );
 		$prepare = array();
-		if ( ! empty( $filters['action'] ) ) {
+		if ( self::has_filter( $filters, 'action' ) ) {
 			$where[]   = 'action = %s';
 			$prepare[] = substr( sanitize_key( (string) $filters['action'] ), 0, 64 );
 		}
-		if ( ! empty( $filters['tool'] ) ) {
+		if ( self::has_filter( $filters, 'tool' ) ) {
 			$where[]   = 'tool = %s';
 			$prepare[] = substr( sanitize_key( (string) $filters['tool'] ), 0, 64 );
 		}
-		if ( ! empty( $filters['status'] ) ) {
+		if ( self::has_filter( $filters, 'status' ) ) {
 			$where[]   = 'status = %s';
 			$prepare[] = substr( sanitize_key( (string) $filters['status'] ), 0, 32 );
 		}
-		if ( ! empty( $filters['actor_user_id'] ) ) {
+		if ( self::has_filter( $filters, 'actor_user_id' ) ) {
 			$where[]   = 'actor_user_id = %d';
 			$prepare[] = (int) $filters['actor_user_id'];
 		}
@@ -757,7 +770,7 @@ class AI_Site_Connector_Audit_Log {
 			$where[]   = 'created_at <= %s';
 			$prepare[] = (string) $filters['until'];
 		}
-		if ( ! empty( $filters['search'] ) ) {
+		if ( self::has_filter( $filters, 'search' ) ) {
 			$like_raw  = trim( (string) $filters['search'] );
 			if ( '' !== $like_raw ) {
 				global $wpdb;
@@ -971,10 +984,12 @@ class AI_Site_Connector_Audit_Log {
 	 * /diagnostics/audit-log, MCP wp_audit_log, WP-CLI audit-log).
 	 * Read-only; newest first.
 	 *
-	 * Filters: tool, action, status (exact slugs), actor (user id, login or
-	 * email; an AI client may give only a user id or its own login or email,
-	 * R31SEC-01), since / until (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a
-	 * relative window such as 30m, 24h, 7d meaning "that long ago"),
+	 * Filters: tool, action, status (exact slugs; a value with no slug
+	 * characters is a 400), actor (user id, login or email; 0 means events
+	 * with no signed-in user, such as cron and WP-CLI; an AI client may give
+	 * only a user id or its own login or email, R31SEC-01), since / until
+	 * (UTC: Y-m-d, Y-m-d H:i:s, ISO 8601, or a relative window such as 30m,
+	 * 24h, 7d meaning "that long ago"),
 	 * search (substring of message, summary, tool or action), limit
 	 * (1-200, default 50), offset.
 	 *
@@ -990,7 +1005,12 @@ class AI_Site_Connector_Audit_Log {
 		$filters = array();
 		foreach ( array( 'tool', 'action', 'status' ) as $key ) {
 			if ( isset( $args[ $key ] ) && '' !== (string) $args[ $key ] ) {
-				$filters[ $key ] = sanitize_key( (string) $args[ $key ] );
+				$slug = (string) sanitize_key( (string) $args[ $key ] );
+				if ( '' === $slug ) {
+					// R58API-03: refused, never dropped; no clause means every row.
+					return AI_Site_Connector_Params::invalid( $key, sprintf( '%s must be a slug of lowercase letters, digits, dashes or underscores.', $key ) );
+				}
+				$filters[ $key ] = $slug;
 			}
 		}
 		if ( isset( $args['search'] ) && '' !== trim( (string) $args['search'] ) ) {

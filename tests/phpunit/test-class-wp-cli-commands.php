@@ -723,4 +723,46 @@ class CliCommandsTest extends TestCase {
 			}
 		};
 	}
+
+	/**
+	 * R58API-06: a mistyped number exits instead of being cast to 0 or 1.
+	 *
+	 * @dataProvider bad_integer_flags
+	 */
+	public function test_integer_flags_refuse_anything_but_digits( $method, array $args, $flag, $value ): void {
+		$this->assertSame( '--' . $flag . ' must be a whole number.', self::run_cli( $method, $args, array( $flag => $value ) ) );
+		$this->assertSame( array(), array_diff( array_column( Service_Calls::$calls, 0 ), array( 'Permissions::require_permission' ) ) );
+	}
+
+	public static function bad_integer_flags(): array {
+		return array(
+			'redirects after_id'      => array( 'redirects', array(), 'after_id', 'abc' ),
+			'redirects offset'        => array( 'redirects', array(), 'offset', '1e3' ),
+			'redirects limit'         => array( 'redirects', array(), 'limit', '-5' ),
+			'terms parent'            => array( 'terms', array( 'category' ), 'parent', 'abc' ),
+			'terms parent below -1'   => array( 'terms', array( 'category' ), 'parent', '-2' ),
+			'terms offset empty'      => array( 'terms', array( 'category' ), 'offset', '' ),
+			'search-replace after-id' => array( 'search_replace', array( 'aaa', 'bbb' ), 'after-id', '12abc' ),
+			'recent-changes limit'    => array( 'recent_changes', array(), 'limit', '5.5' ),
+			'redirect status-code'    => array( 'redirect_create', array( '/a', '/b' ), 'status-code', '301x' ),
+			'bare flag'               => array( 'redirects', array(), 'after_id', true ),
+		);
+	}
+
+	public function test_integer_flags_pass_digits_and_keep_their_defaults(): void {
+		Service_Calls::$returns['Taxonomies::list_terms'] = array_fill( 0, 3, new \WP_Error( 'stop', 'stop' ) );
+		self::run_cli( 'terms', array( 'category' ), array( 'parent' => '7', 'offset' => 20 ) );
+		self::run_cli( 'terms', array( 'category' ), array( 'parent' => '-1' ) );
+		self::run_cli( 'terms', array( 'category' ) );
+		$calls = array_column( Service_Calls::args_of( 'Taxonomies::list_terms' ), 0 );
+		$this->assertSame( array( 7, -1, -1 ), array_column( $calls, 'parent' ) );
+		$this->assertSame( array( 20, 0, 0 ), array_column( $calls, 'offset' ) );
+		$this->assertSame( array( 100, 100, 100 ), array_column( $calls, 'limit' ) );
+	}
+
+	/** Commands whose services have no double here go through the same helper. */
+	public function test_no_command_casts_a_flag_to_int_unchecked(): void {
+		$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-wp-cli.php' );
+		$this->assertStringNotContainsString( '(int) $assoc[', $src );
+	}
 }

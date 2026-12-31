@@ -89,6 +89,8 @@ class AdminAuditR33UxTest extends TestCase {
 				return true;
 			}
 		);
+		// R58UX-02: no digest event is scheduled in these tests.
+		WP_Mock::userFunction( 'wp_get_schedule' )->andReturn( false );
 	}
 
 	protected function tearDown(): void {

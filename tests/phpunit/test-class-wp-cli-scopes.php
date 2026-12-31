@@ -171,4 +171,56 @@ class CliScopesTest extends TestCase {
 		$calls = Service_Calls::args_of( 'Application_Passwords::ensure_extras_saved' );
 		$this->assertSame( array( '192.0.2.0/24' ), $calls[0][2]['ip_allowlist'] );
 	}
+
+	/** Run a command and return its exit message, or null. */
+	private static function run_command( string $method, array $assoc ) {
+		try {
+			( new \AI_Site_Connector_CLI() )->$method( array(), $assoc + array( 'username' => 'ai-agent' ) );
+		} catch ( Cli_Exit $exit ) {
+			return $exit->getMessage();
+		}
+		return null;
+	}
+
+	/** R58API-01: a mistyped --format must not cost the password. */
+	public function test_bad_format_refuses_before_minting_or_rotating(): void {
+		$this->assertStringStartsWith( 'Unsupported --format=jsn', (string) self::run_command( 'generate_password', array( 'format' => 'jsn' ) ) );
+		$this->assertStringStartsWith( 'Unsupported --format=count', (string) self::run_command( 'rotate_password', array( 'format' => 'count', 'uuid' => self::UUID ) ) );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
+	public function test_rotate_prints_the_new_password_in_every_supported_format(): void {
+		$minted = array( 'uuid' => self::UUID, 'password' => 'TEST_FAKE_PASSWORD', 'name' => 'TEST_FAKE_NAME' );
+		Service_Calls::$returns['Application_Passwords::rotate'] = array( $minted, $minted, $minted );
+		$this->assertNull( self::run_command( 'rotate_password', array( 'uuid' => 'old' ) ) );
+		$this->assertNull( self::run_command( 'rotate_password', array( 'uuid' => 'old', 'format' => 'yaml' ) ) );
+		$this->assertSame( array( 'table', 'yaml' ), array_column( Cli_Double::$items, 'format' ) );
+		$this->assertNull( self::run_command( 'rotate_password', array( 'uuid' => 'old', 'format' => 'json' ) ) );
+		$this->assertSame( 'TEST_FAKE_PASSWORD', Cli_Double::last_json()['application_password'] );
+	}
+
+	/**
+	 * R58API-02: a limit flag without an entry must not mint an unlimited password.
+	 *
+	 * @dataProvider provide_empty_limits
+	 */
+	public function test_empty_limit_flag_refuses_before_minting( string $flag, $value ): void {
+		$message = (string) self::run_command( 'generate_password', array( $flag => $value ) );
+		$this->assertStringStartsWith( '--' . $flag . ' is empty.', $message );
+		$this->assertStringContainsString( 'No Application Password was created.', $message );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
+	public static function provide_empty_limits(): array {
+		$cases = array();
+		foreach ( array( 'scopes', 'ip-allowlist', 'sites', 'expires' ) as $flag ) {
+			$cases[ $flag . ' empty' ]   = array( $flag, '' );
+			$cases[ $flag . ' blank' ]   = array( $flag, ' ' );
+			$cases[ $flag . ' negated' ] = array( $flag, false );
+			if ( 'expires' !== $flag ) {
+				$cases[ $flag . ' separators' ] = array( $flag, ' , ,' );
+			}
+		}
+		return $cases;
+	}
 }

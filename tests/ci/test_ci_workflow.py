@@ -156,6 +156,18 @@ class CiWorkflowTest(unittest.TestCase):
         self.assertIn("composer test", step_runs(self.jobs["phpunit"]))
         self.assertLessEqual({"8.4", "8.5"}, set(self.jobs["phpunit"]["strategy"]["matrix"]["php"]))
 
+    def test_phpunit_memory_limit_does_not_depend_on_php_ini(self):
+        # The suite peaks above PHP's default 128M, so a host without a
+        # custom php.ini died with a fatal error part way through.
+        root = ET.parse(ROOT / "tests/phpunit/phpunit.xml").getroot()
+        ini = {node.get("name"): node.get("value") for node in root.iter("ini")}
+        self.assertEqual("1G", ini.get("memory_limit"))
+        # phpunit.xml wins over php.ini, so it must not lower the coverage job's limit.
+        setup = [step["with"]["ini-values"] for step in self.jobs["coverage"]["steps"]
+                 if "ini-values" in step.get("with", {})]
+        self.assertEqual(1, len(setup))
+        self.assertIn("memory_limit=" + ini["memory_limit"], setup[0])
+
     def test_every_js_unit_test_runs_in_ci(self):
         # R15QA-04: a new tests/js/*.test.mjs must not be skipped silently.
         runs = step_runs(self.jobs["assets"])

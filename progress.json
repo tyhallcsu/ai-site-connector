@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: v0.70.0 released; round 58 paused after 1 of 6 fixes, resuming",
-  "updated": "2026-12-31 05:46 MST",
-  "state": "Round 58: audit found 13 findings; six fix lanes opened PRs. #654 (R58SEC-01) merged, main CI green (d58b66b). #655-#659 are open. Landing stopped on 2026-12-29 when the external work drive hung; the Mac was restarted on 2026-12-30 and the drive is being remounted. Also landed since round 57: #650 (round 57 status), v0.70.0, #652 (PHPStan limits for a busy machine). Round 57 done: audit of main 23b098a by 4 read-only lanes (asc57-audit-sec/api/ux/qa) found 13 findings (0 P1, 8 P2, 5 P3), all fixed. Merged, main CI green: #645 asc57-sec1 968645d (R57SEC-01, R57SEC-02); #646 asc57-api1 eae48de (R57API-02, R57API-03); #647 asc57-api2 a61dbfe (R57API-01, R57UX-03, R57QA-01); #648 asc57-api3 ec512b4 (R57API-04, R57UX-05); #643 asc57-ux1 4ace2b0 (R57UX-01, R57UX-02); #644 asc57-ux2 cecdfd6 (R57UX-04, R57UX-06). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: v0.70.0 released; round 58 fixes all merged; v0.71.0 not cut yet",
+  "updated": "2026-12-31 13:06 MST",
+  "state": "Round 58: all six fix PRs merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58API-06, R58QA-01, R58UX-01, R58UX-02, R58UX-03, R58UX-04); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02); #655 asc58-sec2 56ee256 (R58SEC-02). v0.71.0 is not cut yet. Issue #649 (dependency drift) has PR #662 open. Also landed since round 57: #650 (round 57 status), v0.70.0, #652 (PHPStan limits for a busy machine). Round 57 done: audit of main 23b098a by 4 read-only lanes (asc57-audit-sec/api/ux/qa) found 13 findings (0 P1, 8 P2, 5 P3), all fixed. Merged, main CI green: #645 asc57-sec1 968645d (R57SEC-01, R57SEC-02); #646 asc57-api1 eae48de (R57API-02, R57API-03); #647 asc57-api2 a61dbfe (R57API-01, R57UX-03, R57QA-01); #648 asc57-api3 ec512b4 (R57API-04, R57UX-05); #643 asc57-ux1 4ace2b0 (R57UX-01, R57UX-02); #644 asc57-ux2 cecdfd6 (R57UX-04, R57UX-06). v0.70.0 was cut after it. No lanes running. R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -10760,6 +10760,11 @@
       "when": "2026-12-31",
       "what": "v0.70.0 released after round 57 (ZIPs, sha256 and attestations verified); #652 PHPStan limits merged; #654 R58SEC-01 merged; 213 merged local branches deleted.",
       "evidence": "gh release view v0.70.0; e715809; d58b66b"
+    },
+    {
+      "when": "2026-12-31",
+      "what": "Round 58 fixes merged, main CI green: #654, #656, #657, #658, #659, #655. No release cut yet.",
+      "evidence": "gh pr list; gh api check-runs"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -10769,52 +10774,57 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 57,
+  "round": 58,
   "roadmap": [
     {
       "id": "R58-655",
       "area": "Program: next up",
       "lane": "asc58-sec2",
-      "title": "R58SEC-02 (#655): fix 5 reviewer findings so AI clients cannot save custom CSS",
-      "status": "blocked",
+      "title": "R58SEC-02 (#655): AI clients cannot save custom CSS",
+      "status": "merged",
       "star": true,
-      "pr": 655
+      "pr": 655,
+      "sha": "56ee256"
     },
     {
       "id": "R58-656",
       "area": "Program: next up",
       "lane": "asc58-api1",
       "title": "R58API-03 (#656): audit log actor and slug filters",
-      "status": "pr-open",
+      "status": "merged",
       "star": true,
-      "pr": 656
+      "pr": 656,
+      "sha": "2c4be8d"
     },
     {
       "id": "R58-657",
       "area": "Program: next up",
       "lane": "asc58-api2",
-      "title": "Round 58 WP-CLI and admin fixes (#657): resolve the merge conflict, then land",
-      "status": "blocked",
+      "title": "Round 58 WP-CLI and admin fixes (#657)",
+      "status": "merged",
       "star": true,
-      "pr": 657
+      "pr": 657,
+      "sha": "b753a60"
     },
     {
       "id": "R58-658",
       "area": "Program: next up",
       "lane": "asc58-api3",
       "title": "R58API-04 (#658): refuse MCP filters that sanitize to nothing",
-      "status": "pr-open",
+      "status": "merged",
       "star": true,
-      "pr": 658
+      "pr": 658,
+      "sha": "818e905"
     },
     {
       "id": "R58-659",
       "area": "Program: next up",
       "lane": "asc58-api4",
       "title": "R58API-05, R58QA-02 (#659): strict post type, status and ID filters",
-      "status": "pr-open",
+      "status": "merged",
       "star": true,
-      "pr": 659
+      "pr": 659,
+      "sha": "ce99924"
     },
     {
       "id": "R58-REL",
@@ -10829,9 +10839,10 @@
       "area": "Program: next up",
       "lane": "",
       "title": "Dependency drift (#649): latest dev dependencies fail PHPStan + PHPCS",
-      "status": "queued",
+      "status": "pr-open",
       "star": true,
-      "issue": 649
+      "issue": 649,
+      "pr": 662
     },
     {
       "id": "P59-104",

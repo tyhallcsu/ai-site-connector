@@ -9,18 +9,21 @@ Key-only SSH, existing uid0 root, screenshots and Android button input verified.
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
-## Round 58 paused, resuming (2026-12-31 05:46 MST)
+## Round 58 fixes merged, v0.71.0 not cut yet (2026-12-31 13:06 MST)
 
 - **Release:** v0.70.0 cut after round 57; checksums and attestations verified.
-- **Merged, main CI green:** #650 round 57 status (13cf36b), #652 PHPStan limits for a busy machine (e715809), #654 R58SEC-01 (d58b66b).
-- **Open:**
-  - #655 R58SEC-02: the reviewer proved 5 defects; the fix still has to be written.
-  - #656, #658, #659: waiting to land.
-  - #657: merge conflict to resolve first.
-- **Why it stopped:** the external drive that holds the worktrees hung on 2026-12-29. The Mac was restarted on 2026-12-30.
-- **Resume:** remount the drive, rebuild the five round 58 worktrees, then continue at the watch stage of round 58.
+- **Round 58 fixes (merged, main CI green):**
+  - #654 R58SEC-01 asc58-sec1 (d58b66b).
+  - #655 R58SEC-02 asc58-sec2 (56ee256).
+  - #656 R58API-03 asc58-api1 (2c4be8d).
+  - #657 R58API-01, R58API-02, R58API-06, R58QA-01, R58UX-01, R58UX-02, R58UX-03, R58UX-04 asc58-api2 (b753a60).
+  - #658 R58API-04 asc58-api3 (818e905).
+  - #659 R58API-05, R58QA-02 asc58-api4 (ce99924).
+- **Also merged:** #650 round 57 status (13cf36b), #652 PHPStan limits for a busy machine (e715809).
+- **Open:** PR #662 for issue #649 (latest dev dependencies fail PHPStan and PHPCS).
+- **Pause:** the external drive that holds the worktrees hung on 2026-12-29 and the Mac was restarted on 2026-12-30. Landing finished on 2026-12-31.
+- **Next:** land PR #662, release v0.71.0, then start round 59.
 - **Cleanup:** 213 local branches with merged PRs deleted. Each tip was contained in its merged PR's head.
-- **New work queued:** #649, latest dev dependencies fail PHPStan and PHPCS.
 
 ## Round 57 done, no release cut (2026-12-28 14:16 MST)
 

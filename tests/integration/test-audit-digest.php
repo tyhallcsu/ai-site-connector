@@ -258,6 +258,40 @@ asc_it(
 );
 
 asc_it(
+	'digest: a minted pack link is listed under Credentials and a restored post under Other (R59UX-03)',
+	function () {
+		$restore = asc_it_digest_empty_window();
+		try {
+			asc_it_with_digest(
+				array(
+					AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+					AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org',
+				),
+				function ( $sent ) {
+					AI_Site_Connector_Audit_Log::record( 'pack_download_token_minted', array( 'message' => 'Synthetic pack link.' ) );
+					AI_Site_Connector_Audit_Log::record( 'content_restored', array( 'message' => 'Synthetic restore.' ) );
+
+					AI_Site_Connector_Audit_Digest::run_digest();
+
+					asc_assert_same( 1, count( $sent ), 'one message' );
+					$body        = $sent[0][2];
+					$credentials = strpos( $body, 'Credentials (1)' );
+					$other       = strpos( $body, 'Other (1)' );
+					asc_assert( false !== $credentials && false !== $other, 'groups missing: ' . $body );
+					asc_assert( false === strpos( $body, 'REST (' ), 'restored post listed as a REST event' );
+					$minted   = strpos( $body, 'pack_download_token_minted' );
+					$restored = strpos( $body, 'content_restored' );
+					asc_assert( false !== $minted && $credentials < $minted && $minted < $other, 'pack link not under Credentials' );
+					asc_assert( false !== $restored && $other < $restored, 'restored post not under Other' );
+				}
+			);
+		} finally {
+			$restore();
+		}
+	}
+);
+
+asc_it(
 	'digest: saving settings sanitizes recipients and reschedules; the test send mails even an empty window (QAL-12)',
 	function () {
 		asc_it_with_digest(

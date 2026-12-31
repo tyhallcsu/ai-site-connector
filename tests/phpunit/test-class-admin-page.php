@@ -32,7 +32,7 @@ class AdminPageTest extends TestCase {
 			array(
 				'times'  => 1,
 				'return' => function ( $key, $value, $ttl ) use ( &$stored ) {
-					$this->assertSame( 'ai_site_connector_flash_7', $key );
+					$this->assertSame( 'ai_site_connector_flash_secret_7', $key );
 					$this->assertSame( 60, $ttl );
 					$stored = $value;
 					return true;
@@ -51,7 +51,7 @@ class AdminPageTest extends TestCase {
 
 		WP_Mock::userFunction( 'get_transient', array( 'return' => $stored ) );
 		WP_Mock::userFunction( 'delete_transient', array( 'times' => 1, 'return' => true ) );
-		$flash = \AI_Site_Connector_Admin_Page::consume_flash_public();
+		$flash = \AI_Site_Connector_Admin_Page::consume_secret_flash();
 		$this->assertSame( 'Generated.', $flash['msg'] );
 		$this->assertSame( $extra, $flash['extra'] );
 	}

@@ -270,7 +270,7 @@ asc_it(
 asc_it(
 	'admin ux: the connection-pack flash is stored encrypted and still renders once (UX-19, SEC-11)',
 	function () {
-		$key   = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+		$key   = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_secret_' . get_current_user_id();
 		$extra = array(
 			'connection_pack' => array(
 				'username'             => 'asc_it_flash_user',
@@ -533,9 +533,11 @@ asc_it(
 	function () {
 		$user  = asc_it_user( 'editor' );
 		$flash = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_' . get_current_user_id();
+		$pack  = AI_Site_Connector_Admin_Page::FLASH_OPTION . '_secret_' . get_current_user_id();
 		$token = AI_Site_Connector_Admin_App_Passwords::FORM_TOKEN_FIELD;
 		try {
 			delete_transient( $flash );
+			delete_transient( $pack );
 			$html = asc_it_render_admin_tab( 'credentials' );
 			asc_assert( 1 === preg_match( '#name="' . $token . '" value="([0-9a-f-]{36})"#', $html, $m ), 'form carries no one-time token' );
 			$post = array(
@@ -545,14 +547,21 @@ asc_it(
 			);
 
 			asc_it_r57ux06_generate( $post );
-			$first = get_transient( $flash );
+			$first = get_transient( $pack );
 			asc_assert( is_array( $first ) && 'success' === $first['type'], 'first submission did not generate' );
 			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'first submission' );
+
+			// R59UX-01: neither does a form in another tab, while the pack is unread.
+			asc_it_r57ux06_generate( array_merge( $post, array( $token => wp_generate_uuid4() ) ) );
+			$other = get_transient( $flash );
+			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'another form minted over an unread pack' );
+			asc_assert( is_array( $other ) && 'error' === $other['type'], 'the refused form is not explained' );
+			asc_assert_same( $first, get_transient( $pack ), 'another form replaced the unread pack' );
 
 			// The second click: no new password, and the unread pack survives.
 			asc_it_r57ux06_generate( $post );
 			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'repeat submission minted again' );
-			$kept   = AI_Site_Connector_Admin_Page::consume_flash_public();
+			$kept   = AI_Site_Connector_Admin_Page::consume_secret_flash();
 			$stored = WP_Application_Passwords::get_user_application_passwords( $user );
 			asc_assert( is_array( $kept ) && 'success' === $kept['type'] && ! empty( $kept['extra']['connection_pack']['application_password'] ), 'repeat submission lost the connection pack' );
 			asc_assert( wp_check_password( str_replace( ' ', '', $kept['extra']['connection_pack']['application_password'] ), $stored[0]['password'] ) || ( function_exists( 'wp_verify_fast_hash' ) && wp_verify_fast_hash( str_replace( ' ', '', $kept['extra']['connection_pack']['application_password'] ), $stored[0]['password'] ) ), 'the kept pack is not the first password' );
@@ -570,6 +579,7 @@ asc_it(
 			asc_assert_same( 2, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'new form did not generate' );
 		} finally {
 			delete_transient( $flash );
+			delete_transient( $pack );
 			AI_Site_Connector_Admin_Form_State::take( 'generate' );
 			asc_it_delete_user( $user );
 		}

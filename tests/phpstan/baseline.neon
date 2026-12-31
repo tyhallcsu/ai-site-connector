@@ -37,12 +37,6 @@ parameters:
 			path: ../../includes/class-api-explorer.php
 
 		-
-			message: '#^Action callback returns array\{revoked\: int, reminded\: int, pruned\: int\} but should not return anything\.$#'
-			identifier: return.void
-			count: 1
-			path: ../../includes/class-app-password-meta.php
-
-		-
 			message: '#^Call to function is_array\(\) with array\<int\|string, array\{uuid\: string, app_id\: string, name\: string, password\: string, created\: int, last_used\: int\|null, last_ip\: string\|null\}\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 2

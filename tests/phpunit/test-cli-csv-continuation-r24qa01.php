@@ -1,9 +1,10 @@
 <?php
 /**
- * R24QA-01 (finishes R23API-03): every paged CLI command with
+ * R24QA-01, R59API-02 (finish R23API-03): every paged CLI command with
  * --format=csv says on stderr when the export is cut off, with the
  * next_offset/next_after_id to continue from. stdout stays pure CSV.
- * Covers redirects, media-audit, content-inventory and broken-links.
+ * Covers redirects, media-audit, content-inventory, broken-links,
+ * audit-log and terms.
  * content-inventory pages come from the content_inventory_page() seam
  * (fixtures/cli-r24qa01-inventory-double.php); csv rows use the real
  * AI_Site_Connector_Content_Inventory::to_csv().
@@ -51,6 +52,7 @@ class CliCsvContinuationTest extends TestCase {
 			Media_Audit_Double_R24::class       => 'AI_Site_Connector_Media_Audit',
 			Link_Scanner_Double_R24::class      => 'AI_Site_Connector_Link_Scanner',
 			Permissions_Double::class           => 'AI_Site_Connector_Permissions',
+			Taxonomies_Double::class            => 'AI_Site_Connector_Taxonomies',
 		);
 		foreach ( $aliases as $double => $name ) {
 			class_alias( $double, $name );
@@ -70,8 +72,8 @@ class CliCsvContinuationTest extends TestCase {
 		WP_Mock::tearDown();
 	}
 
-	private static function run_cli( $method, array $assoc ) {
-		( new Cli_Inventory_Pages_R24() )->$method( array(), $assoc );
+	private static function run_cli( $method, array $assoc, array $args = array() ) {
+		( new Cli_Inventory_Pages_R24() )->$method( $args, $assoc );
 	}
 
 	private function assert_stdout_pure_csv(): void {
@@ -246,6 +248,63 @@ class CliCsvContinuationTest extends TestCase {
 		Service_Calls::$returns['Link_Scanner::scan'] = array( self::links_page( null, null ) );
 		self::run_cli( 'broken_links', array( 'format' => 'csv' ) );
 		$this->assertNotEmpty( Cli_Double::$lines );
+		$this->assertSame( array(), Cli_Double::$warnings );
+	}
+
+	// --- audit-log (R59API-02) -----------------------------------------------
+
+	private static function audit_page( $next_offset ) {
+		return array(
+			'total'       => 120,
+			'count'       => 1,
+			'next_offset' => $next_offset,
+			'rows'        => array(
+				array( 'id' => 9, 'created_at' => '2099-01-01 00:00:00', 'action' => 'content_update', 'tool' => 'content_update', 'status' => 'success', 'actor_login' => 'editor', 'target_type' => 'post', 'target_id' => 3, 'message' => 'Updated' ),
+			),
+		);
+	}
+
+	public function test_audit_log_csv_warns_how_to_continue(): void {
+		\AI_Site_Connector_Audit_Log::$tool_result = self::audit_page( 50 );
+		self::run_cli( 'audit_log', array( 'format' => 'csv' ) );
+		$this->assert_stdout_pure_csv();
+		$this->assertSame( array( 'Output cut off: more rows remain. next_offset=50 next_after_id=none (pass --offset=50 for the next page)' ), Cli_Double::$warnings );
+	}
+
+	public function test_audit_log_csv_last_page_and_table_warn_nothing(): void {
+		\AI_Site_Connector_Audit_Log::$tool_result = self::audit_page( null );
+		self::run_cli( 'audit_log', array( 'format' => 'csv' ) );
+		$this->assert_stdout_pure_csv();
+		\AI_Site_Connector_Audit_Log::$tool_result = self::audit_page( 50 );
+		self::run_cli( 'audit_log', array() );
+		$this->assertSame( array(), Cli_Double::$warnings );
+	}
+
+	// --- terms (R59API-02) ---------------------------------------------------
+
+	private static function terms_page( $next_offset ) {
+		return array(
+			'taxonomy'    => 'category',
+			'total'       => 250,
+			'next_offset' => $next_offset,
+			'items'       => array(
+				array( 'id' => 4, 'name' => 'News', 'slug' => 'news', 'parent' => 0, 'count' => 2 ),
+			),
+		);
+	}
+
+	public function test_terms_csv_warns_how_to_continue(): void {
+		Service_Calls::$returns['Taxonomies::list_terms'] = array( self::terms_page( 100 ) );
+		self::run_cli( 'terms', array( 'format' => 'csv' ), array( 'category' ) );
+		$this->assert_stdout_pure_csv();
+		$this->assertSame( array( 'Output cut off: more rows remain. next_offset=100 next_after_id=none (pass --offset=100 for the next page)' ), Cli_Double::$warnings );
+	}
+
+	public function test_terms_csv_last_page_and_table_warn_nothing(): void {
+		Service_Calls::$returns['Taxonomies::list_terms'] = array( self::terms_page( null ), self::terms_page( 100 ) );
+		self::run_cli( 'terms', array( 'format' => 'csv' ), array( 'category' ) );
+		$this->assert_stdout_pure_csv();
+		self::run_cli( 'terms', array(), array( 'category' ) );
 		$this->assertSame( array(), Cli_Double::$warnings );
 	}
 }

@@ -862,6 +862,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::log( sprintf( 'total=%d count=%d next_offset=%s', $result['total'], $result['count'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
 		self::output_items( $format, $result['rows'], array( 'id', 'created_at', 'action', 'tool', 'status', 'actor_login', 'target_type', 'target_id', 'message' ) );
+		self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], null, false ) );
 	}
 
 	/**
@@ -971,6 +972,7 @@ class AI_Site_Connector_CLI {
 			WP_CLI::log( sprintf( 'taxonomy=%s total=%d next_offset=%s', $result['taxonomy'], $result['total'], null === $result['next_offset'] ? '-' : $result['next_offset'] ) );
 		}
 		self::output_items( $format, $result['items'], array( 'id', 'name', 'slug', 'parent', 'count' ) );
+		self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], null, false ) );
 	}
 
 	/**
@@ -2689,7 +2691,7 @@ class AI_Site_Connector_CLI {
 	}
 
 	/**
-	 * R23API-03 / R24QA-01: when a --format=csv export is cut off, say so on
+	 * R23API-03 / R24QA-01 / R59API-02: when a --format=csv export is cut off, say so on
 	 * stderr (WP_CLI::warning) so stdout stays pure CSV and a redirected
 	 * export is not silently incomplete.
 	 *

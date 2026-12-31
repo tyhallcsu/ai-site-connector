@@ -9,6 +9,19 @@ Key-only SSH, existing uid0 root, screenshots and Android button input verified.
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 58 paused, resuming (2026-12-31 05:46 MST)
+
+- **Release:** v0.70.0 cut after round 57; checksums and attestations verified.
+- **Merged, main CI green:** #650 round 57 status (13cf36b), #652 PHPStan limits for a busy machine (e715809), #654 R58SEC-01 (d58b66b).
+- **Open:**
+  - #655 R58SEC-02: the reviewer proved 5 defects; the fix still has to be written.
+  - #656, #658, #659: waiting to land.
+  - #657: merge conflict to resolve first.
+- **Why it stopped:** the external drive that holds the worktrees hung on 2026-12-29. The Mac was restarted on 2026-12-30.
+- **Resume:** remount the drive, rebuild the five round 58 worktrees, then continue at the watch stage of round 58.
+- **Cleanup:** 213 local branches with merged PRs deleted. Each tip was contained in its merged PR's head.
+- **New work queued:** #649, latest dev dependencies fail PHPStan and PHPCS.
+
 ## Round 57 done, no release cut (2026-12-28 14:16 MST)
 
 - **Audit:** main 23b098a, 4 read-only lanes (asc57-audit-sec, asc57-audit-api, asc57-audit-ux, asc57-audit-qa). 13 findings: 0 P1, 8 P2, 5 P3. All fixed.

@@ -120,6 +120,55 @@ asc_it(
 );
 
 asc_it(
+	'audit log tool: actor=0 returns only rows without a signed-in user, over REST and MCP (R58API-03)',
+	function () {
+		global $wpdb;
+		list( $tool ) = asc_it_audit_tool_rows();
+		$wpdb->insert(
+			AI_Site_Connector_Audit_Log::table_name(),
+			array(
+				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+				'action'        => 'asc_it_system',
+				'tool'          => $tool,
+				'status'        => 'info',
+				'actor_user_id' => 0,
+				'message'       => 'Synthetic system row.',
+			)
+		);
+		$system = (int) $wpdb->insert_id;
+		try {
+			$res = asc_it_rest( 'GET', '/diagnostics/audit-log', array( 'tool' => $tool, 'actor' => '0' ) );
+			asc_assert_same( 200, $res->get_status(), 'status' );
+			$data = $res->get_data();
+			asc_assert_same( 1, $data['total'], 'REST total' );
+			asc_assert_same( array( $system ), array_column( $data['rows'], 'id' ), 'REST rows' );
+			asc_assert_same( 0, $data['filters']['actor_user_id'], 'filter echoed' );
+
+			$call = asc_it_mcp_call( 'wp_audit_log', array( 'tool' => $tool, 'actor' => '0' ) );
+			asc_assert_same( false, $call['is_error'], 'isError' );
+			asc_assert_same( array( $system ), array_column( $call['data']['rows'], 'id' ), 'MCP rows' );
+		} finally {
+			asc_it_audit_tool_cleanup( $tool );
+		}
+	}
+);
+
+asc_it(
+	'audit log tool: a tool or action that sanitises to nothing is a 400, not an unfiltered list (R58API-03)',
+	function () {
+		foreach ( array( 'tool', 'action' ) as $param ) {
+			$res = asc_it_rest( 'GET', '/diagnostics/audit-log', array( $param => '!!!' ) );
+			asc_assert_same( 400, $res->get_status(), $param . ' status' );
+			$data = $res->get_data();
+			asc_assert_same( 'asc_invalid_param', $data['code'], $param . ' code' );
+			asc_assert_same( $param, $data['data']['param'], $param . ' named in the error' );
+		}
+		$status = AI_Site_Connector_Audit_Log::tool_query( array( 'status' => '!!!' ) );
+		asc_assert( is_wp_error( $status ), 'status (no enum check on WP-CLI) is refused by the service' );
+	}
+);
+
+asc_it(
 	'audit log tool: MCP wp_audit_log is read-only and returns the same rows (FEAT-21)',
 	function () {
 		list( $tool, $ids ) = asc_it_audit_tool_rows();

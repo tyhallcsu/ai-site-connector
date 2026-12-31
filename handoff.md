@@ -9,6 +9,21 @@ Key-only SSH, existing uid0 root, screenshots and Android button input verified.
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 58 done, no release cut (2026-12-31 13:04 MST)
+
+- **Audit:** main 9715c12, 4 read-only lanes (asc58-audit-sec, asc58-audit-api, asc58-audit-ux, asc58-audit-qa). 14 findings: 0 P1, 6 P2, 8 P3. All fixed.
+- **Round 58 fixes (merged, main CI green):**
+  - #654 R58SEC-01 asc58-sec1 (d58b66b).
+  - #655 R58SEC-02 asc58-sec2 (56ee256).
+  - #656 R58API-03 asc58-api1 (2c4be8d).
+  - #657 R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04 asc58-api2 (b753a60).
+  - #658 R58API-04 asc58-api3 (818e905).
+  - #659 R58API-05, R58QA-02 asc58-api4 (ce99924).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo), DX-01 and ZIP-BUDGET.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Round 57 done, no release cut (2026-12-28 14:16 MST)
 
 - **Audit:** main 23b098a, 4 read-only lanes (asc57-audit-sec, asc57-audit-api, asc57-audit-ux, asc57-audit-qa). 13 findings: 0 P1, 8 P2, 5 P3. All fixed.

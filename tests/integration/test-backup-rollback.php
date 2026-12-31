@@ -220,6 +220,55 @@ asc_it(
 );
 
 asc_it(
+	'rollback: a restored version that cannot be reactivated is reported and logged once (R59UX-02)',
+	function () {
+		$base     = AI_Site_Connector_Backup_Manager::backup_base_dir();
+		$plugin   = asc_it_plugin_dir();
+		$rollaway = $base . '/' . AI_SITE_CONNECTOR_VERSION;
+		$had_away = file_exists( $rollaway );
+		$before   = AI_Site_Connector_Backup_Manager::file_hashes( $plugin );
+		$target   = $base . '/0.0.12';
+		$state    = AI_Site_Connector_Plugin::activation_state();
+		$rows     = static function () {
+			global $wpdb;
+			$table = AI_Site_Connector_Audit_Log::table_name();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			return $wpdb->get_col( "SELECT action FROM {$table} WHERE action IN ('update_rollback_completed','update_rollback_failed') ORDER BY id ASC" );
+		};
+		try {
+			asc_it_copy_plugin_as( $target, '0.0.12' );
+			// activate_plugin() refuses a plugin that needs a newer PHP.
+			$main = $target . '/ai-site-connector.php';
+			file_put_contents( $main, preg_replace( '/^(\s*\*\s*Requires PHP:\s*)\S+/m', '${1}99.0', (string) file_get_contents( $main ), 1 ) );
+			$logged = count( $rows() );
+			$result = AI_Site_Connector_Backup_Manager::rollback_to( '0.0.12' );
+			asc_assert( ! is_wp_error( $result ), 'the files were not restored' );
+			asc_assert( isset( $result['reactivation_error'] ) && is_wp_error( $result['reactivation_error'] ), 'reactivation error not returned' );
+			asc_assert( ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'fixture was reactivated' );
+			asc_assert_same( array( 'update_rollback_failed' ), array_slice( $rows(), $logged ), 'audit rows of the rollback' );
+			$outcome = AI_Site_Connector_Backup_Manager::rollback_outcome( $result, false );
+			asc_assert_same( 'error', $outcome['type'], 'notice type' );
+			asc_assert( false !== strpos( $outcome['url'], 'plugins.php?plugin_status=inactive' ), 'lands on ' . $outcome['url'] );
+		} finally {
+			// Put the original files and activation back.
+			if ( AI_Site_Connector_Backup_Manager::file_hashes( $plugin ) !== $before && true === AI_Site_Connector_Backup_Manager::validate_backup( $rollaway, AI_SITE_CONNECTOR_VERSION ) ) {
+				AI_Site_Connector_Backup_Manager::rollback_to( AI_SITE_CONNECTOR_VERSION );
+			}
+			wp_cache_delete( 'plugins', 'plugins' );
+			if ( ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
+				AI_Site_Connector_Plugin::restore_activation( $state, true );
+			}
+			asc_it_rmtree( $target );
+			if ( ! $had_away ) {
+				asc_it_rmtree( $rollaway );
+			}
+		}
+		asc_assert_same( $before, AI_Site_Connector_Backup_Manager::file_hashes( $plugin ), 'restored files differ from the original' );
+		asc_assert( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'plugin inactive after restore' );
+	}
+);
+
+asc_it(
 	'rollback: the automatic post-update rollback names the failed version and keeps no copy of it (OPS-03)',
 	function () {
 		$base     = AI_Site_Connector_Backup_Manager::backup_base_dir();

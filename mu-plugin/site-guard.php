@@ -667,7 +667,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_settings_request' ) ) {
 		}
 		/** This filter is documented in includes/class-permissions.php */
 		$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', array( 'title', 'description', 'timezone', 'date_format', 'time_format', 'start_of_week', 'language', 'use_smilies', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'default_ping_status', 'default_comment_status', 'site_logo', 'site_icon' ) );
-		$allowed = is_array( $allowed ) ? array_map( 'strval', $allowed ) : array();
+		$allowed = array_map( 'strval', (array) $allowed );
 		$blocked = array();
 		foreach ( array_keys( $params ) as $key ) {
 			$key     = (string) $key;
@@ -708,7 +708,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_xmlrpc_settings_refused' )
 		);
 		/** This filter is documented in includes/class-permissions.php */
 		$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', array( 'title', 'description', 'timezone', 'date_format', 'time_format', 'start_of_week', 'language', 'use_smilies', 'default_category', 'default_post_format', 'posts_per_page', 'show_on_front', 'page_on_front', 'page_for_posts', 'default_ping_status', 'default_comment_status', 'site_logo', 'site_icon' ) );
-		$allowed = is_array( $allowed ) ? array_map( 'strval', $allowed ) : array();
+		$allowed = array_map( 'strval', (array) $allowed );
 		$refused = array();
 		foreach ( array_keys( $options ) as $name ) {
 			$name = (string) $name;

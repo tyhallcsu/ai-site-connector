@@ -314,6 +314,10 @@ class AI_Site_Connector_Content_Search_Replace {
 		$exhausted = false;
 		for ( $round = 0; $round < self::MAX_ROUNDS && count( $found ) <= $opts['limit']; $round++ ) {
 			$ids = self::find( $opts, $after, $batch );
+			// One query for the whole round instead of one per get_post() (R59QA-03).
+			if ( $ids && function_exists( '_prime_post_caches' ) ) {
+				_prime_post_caches( $ids, false, false );
+			}
 			foreach ( $ids as $id ) {
 				$after = max( $after, (int) $id );
 				$post  = get_post( (int) $id );

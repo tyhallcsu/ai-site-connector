@@ -17,6 +17,9 @@ class ContentSearchReplaceReviewTest extends TestCase {
 
 	private $previous_wpdb;
 
+	/** @var array Post cache priming and get_post() calls, in order. */
+	private $events = array();
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		foreach ( array( 'content-inventory', 'content-update', 'content-search-replace' ) as $file ) {
@@ -43,7 +46,15 @@ class ContentSearchReplaceReviewTest extends TestCase {
 		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 3 ) );
 		WP_Mock::userFunction( 'wp_salt', array( 'return' => 'TEST_FAKE_SALT' ) );
 		WP_Mock::userFunction( 'wp_list_pluck', array( 'return' => static function ( $list, $field ) { return array_column( $list, $field ); } ) );
-		WP_Mock::userFunction( 'get_post', array( 'return' => static function ( $id ) {
+		$this->events = array();
+		$events       = &$this->events;
+		WP_Mock::userFunction( '_prime_post_caches' )->andReturnUsing(
+			static function ( $ids, $terms, $meta ) use ( &$events ) {
+				$events[] = array( 'prime', $ids, $terms, $meta );
+			}
+		);
+		WP_Mock::userFunction( 'get_post', array( 'return' => static function ( $id ) use ( &$events ) {
+			$events[] = array( 'get_post', $id );
 			return (object) array(
 				'ID'                => (int) $id,
 				'post_type'         => 'post',
@@ -120,6 +131,31 @@ class ContentSearchReplaceReviewTest extends TestCase {
 			$this->assertSame( array( 'title', 'excerpt', 'content' ), $res['fields'] );
 		}
 		$this->assertSame( array( 'title' ), $this->run_with( array( 'fields' => 'title,' ) )['fields'] );
+	}
+
+	/** R59QA-03: each round loads its candidates with one priming call, before get_post(). */
+	public function test_candidates_are_primed_once_per_round(): void {
+		$rounds = array( array( '7', '8' ), array( '9', '10' ), array( '11' ) );
+		$GLOBALS['wpdb']        = \Mockery::mock();
+		$GLOBALS['wpdb']->posts = 'wp_posts';
+		$GLOBALS['wpdb']->shouldReceive( 'esc_like' )->andReturnArg( 0 );
+		$GLOBALS['wpdb']->shouldReceive( 'prepare' )->andReturnArg( 0 );
+		$GLOBALS['wpdb']->shouldReceive( 'get_col' )->times( 3 )->andReturnValues( $rounds );
+		// The caller may edit none of these posts, so every round runs.
+		$this->assertSame( 0, $this->run_with( array( 'limit' => 1 ) )['matched'] );
+		$this->assertSame(
+			array(
+				array( 'prime', array( 7, 8 ), false, false ),
+				array( 'get_post', 7 ),
+				array( 'get_post', 8 ),
+				array( 'prime', array( 9, 10 ), false, false ),
+				array( 'get_post', 9 ),
+				array( 'get_post', 10 ),
+				array( 'prime', array( 11 ), false, false ),
+				array( 'get_post', 11 ),
+			),
+			$this->events
+		);
 	}
 
 	/** @return array|\WP_Error */

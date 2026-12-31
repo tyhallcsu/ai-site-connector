@@ -778,10 +778,7 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 			}
 			$type = isset( $types[ $field ] ) ? $types[ $field ] : self::field_type( $field );
 			if ( 'integer' === $type ) {
-				if ( ! is_int( $value ) && ! ( is_string( $value ) && ctype_digit( $value ) ) ) {
-					WP_CLI::error( sprintf( '--%s must be a whole number.', $flag ) );
-				}
-				$value = (int) $value;
+				$value = self::whole_number( $value, $flag );
 			} elseif ( 'boolean' === $type ) {
 				$value = self::flag_value_true( $value );
 			} else {
@@ -790,6 +787,33 @@ trait AI_Site_Connector_CLI_Tool_Commands {
 			$out[ $field ] = $value;
 		}
 		return $out;
+	}
+
+	/**
+	 * Whole number given for --$flag, or exit 1 (R58API-06): a cast would
+	 * read abc as 0 and 1MB as 1. A wp-cli.yml default can arrive as an int.
+	 *
+	 * @param mixed  $value Raw flag value.
+	 * @param string $flag  Flag name for the error.
+	 * @return int
+	 */
+	private static function whole_number( $value, $flag ) {
+		if ( ! ( is_int( $value ) && $value >= 0 ) && ! ( is_string( $value ) && ctype_digit( $value ) ) ) {
+			WP_CLI::error( sprintf( '--%s must be a whole number.', $flag ) );
+		}
+		return (int) $value;
+	}
+
+	/**
+	 * Integer flag, or its default when it was not given.
+	 *
+	 * @param array    $assoc         Associative CLI arguments.
+	 * @param string   $flag          Flag name.
+	 * @param int|null $default_value Value without the flag.
+	 * @return int|null
+	 */
+	private static function int_flag( $assoc, $flag, $default_value ) {
+		return isset( $assoc[ $flag ] ) ? self::whole_number( $assoc[ $flag ], $flag ) : $default_value;
 	}
 
 	/**

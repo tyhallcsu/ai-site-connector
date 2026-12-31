@@ -53,11 +53,17 @@ function asc_it_with_digest( array $options, $fn ) {
 	$prev_mailer  = isset( $GLOBALS['phpmailer'] ) ? $GLOBALS['phpmailer'] : null;
 	$GLOBALS['phpmailer'] = new class( $sent ) extends PHPMailer\PHPMailer\PHPMailer {
 		private $asc_sent;
+		/** @var bool Set from phpmailer_init to refuse the current message. */
+		public $asc_refuse = false;
 		public function __construct( $sent ) {
 			parent::__construct( true );
 			$this->asc_sent = $sent;
 		}
 		public function send() {
+			if ( $this->asc_refuse ) {
+				$this->asc_refuse = false;
+				throw new PHPMailer\PHPMailer\Exception( 'Refused for test.' );
+			}
 			$to = array();
 			foreach ( $this->getToAddresses() as $address ) {
 				$to[] = $address[0];
@@ -394,6 +400,54 @@ asc_it(
 				asc_assert( false === strpos( $sent[0][2], 'older events are not listed' ), 'notice shown without truncation' );
 				// One event over the 7-day test window: each count pluralised on its own (R56UX-01).
 				asc_assert( false !== strpos( $sent[0][2], '1 event in the last 7 days.' ), 'single-event 7-day count line wrong' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: saving with the same cadence keeps the next run; a new cadence reschedules (R58UX-02)',
+	function () {
+		asc_it_with_digest(
+			array( AI_Site_Connector_Audit_Digest::CADENCE_OPTION => 'weekly' ),
+			function () {
+				$hook = AI_Site_Connector_Audit_Digest::CRON_HOOK;
+				$next = time() + 5 * DAY_IN_SECONDS;
+				wp_schedule_event( $next, 'weekly', $hook );
+				$save = array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' );
+				asc_it_digest_admin_post( $save, array( 'digest_cadence' => 'weekly', 'digest_recipients' => 'ops@example.org' ) );
+				asc_assert_same( $next, wp_next_scheduled( $hook ), 'next run kept' );
+				asc_it_digest_admin_post( $save, array( 'digest_cadence' => 'daily', 'digest_recipients' => 'ops@example.org' ) );
+				asc_assert_same( 'daily', wp_get_schedule( $hook ), 'new cadence scheduled' );
+				asc_assert( wp_next_scheduled( $hook ) < $next, 'old weekly event replaced' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: a test send that fails for one recipient warns and names it (R58UX-03)',
+	function () {
+		asc_it_with_digest(
+			array( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org, sec@example.com' ),
+			function ( $sent ) {
+				$refuse = static function ( $phpmailer ) {
+					foreach ( $phpmailer->getToAddresses() as $address ) {
+						if ( 'sec@example.com' === $address[0] ) {
+							$phpmailer->asc_refuse = true;
+						}
+					}
+				};
+				$flash = asc_it_with_filter(
+					'phpmailer_init',
+					$refuse,
+					function () {
+						return asc_it_digest_admin_post( array( 'AI_Site_Connector_Audit_Digest', 'handle_send_test' ), array() );
+					}
+				);
+				asc_assert_same( 1, count( $sent ), 'one email accepted' );
+				asc_assert_same( 'warning', $flash['type'], 'partial send flash type' );
+				asc_assert( false !== strpos( $flash['msg'], 'failed for 1 of 2: sec@example.com.' ), 'failed address named: ' . $flash['msg'] );
 			}
 		);
 	}

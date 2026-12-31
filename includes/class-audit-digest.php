@@ -77,6 +77,19 @@ class AI_Site_Connector_Audit_Digest {
 		}
 	}
 
+	/**
+	 * Match the scheduled event to the saved cadence. An event that already
+	 * runs at that cadence keeps its next-run time, so saving only the
+	 * recipients does not send an extra digest (R58UX-02).
+	 */
+	public static function apply_cadence() {
+		// The cadence names are also the WP-Cron recurrence names.
+		if ( wp_get_schedule( self::CRON_HOOK ) !== self::cadence() ) {
+			self::unschedule_cron();
+		}
+		self::maybe_schedule_cron();
+	}
+
 	public static function unschedule_cron() {
 		$timestamp = wp_next_scheduled( self::CRON_HOOK );
 		if ( $timestamp ) {
@@ -220,9 +233,7 @@ class AI_Site_Connector_Audit_Digest {
 		}
 		$effective = self::recipients();
 
-		// Re-schedule based on new cadence.
-		self::unschedule_cron();
-		self::maybe_schedule_cron();
+		self::apply_cadence();
 
 		AI_Site_Connector_Audit_Log::record(
 			'digest_settings_saved',
@@ -264,36 +275,68 @@ class AI_Site_Connector_Audit_Digest {
 		check_admin_referer( 'ai_site_connector_send_test_digest', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
 		$result = self::send_digest( 7 * DAY_IN_SECONDS, true );
-		$msg    = $result['sent']
-			? sprintf(
-				/* translators: 1: number of recipients (e.g. "2 recipients"), 2: number of events (e.g. "5 events"). */
-				__( 'Test digest sent to %1$s covering %2$s.', 'ai-site-connector' ),
-				sprintf(
-					/* translators: %d: number of recipients. */
-					_n( '%d recipient', '%d recipients', (int) $result['recipients'], 'ai-site-connector' ),
-					(int) $result['recipients']
-				),
-				sprintf(
-					/* translators: %d: number of events. */
-					_n( '%d event', '%d events', (int) $result['events'], 'ai-site-connector' ),
-					(int) $result['events']
-				)
-			)
-			: ( 'no_recipients' === $result['skipped']
-				? __( 'No recipients configured.', 'ai-site-connector' )
-				: __( 'Test digest could not be sent. Check the server mail config.', 'ai-site-connector' ) );
-
-		AI_Site_Connector_Admin_Page::flash_public( $msg, $result['sent'] ? 'success' : 'error' );
+		$notice = self::test_send_notice( $result );
+		AI_Site_Connector_Admin_Page::flash_public( $notice['msg'], $notice['type'] );
 		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
 		exit;
 	}
 
 	/**
-	 * Gather + format + send. Returns a small status array.
+	 * Notice for a test send. When only some emails were sent it is a
+	 * warning that names the other recipients (R58UX-03).
+	 *
+	 * @param array $result Result of send_digest().
+	 * @return array{msg: string, type: string}
+	 */
+	public static function test_send_notice( array $result ) {
+		if ( ! $result['sent'] ) {
+			return array(
+				'msg'  => isset( $result['skipped'] ) && 'no_recipients' === $result['skipped']
+					? __( 'No recipients configured.', 'ai-site-connector' )
+					: __( 'Test digest could not be sent. Check the server mail config.', 'ai-site-connector' ),
+				'type' => 'error',
+			);
+		}
+		$msg = sprintf(
+			/* translators: 1: number of recipients (e.g. "2 recipients"), 2: number of events (e.g. "5 events"). */
+			__( 'Test digest sent to %1$s covering %2$s.', 'ai-site-connector' ),
+			sprintf(
+				/* translators: %d: number of recipients. */
+				_n( '%d recipient', '%d recipients', (int) $result['recipients'], 'ai-site-connector' ),
+				(int) $result['recipients']
+			),
+			sprintf(
+				/* translators: %d: number of events. */
+				_n( '%d event', '%d events', (int) $result['events'], 'ai-site-connector' ),
+				(int) $result['events']
+			)
+		);
+		if ( empty( $result['failed'] ) ) {
+			return array(
+				'msg'  => $msg,
+				'type' => 'success',
+			);
+		}
+		return array(
+			'msg'  => $msg . ' ' . sprintf(
+				/* translators: 1: number of recipients whose email failed, 2: number of all recipients, 3: comma-separated email addresses. */
+				__( 'Sending failed for %1$d of %2$d: %3$s. Check these addresses and the server mail config.', 'ai-site-connector' ),
+				count( $result['failed'] ),
+				(int) $result['total'],
+				implode( ', ', $result['failed'] )
+			),
+			'type' => 'warning',
+		);
+	}
+
+	/**
+	 * Gather + format + send. Returns a small status array: recipients is
+	 * how many emails were sent, total how many were tried and failed the
+	 * addresses wp_mail() refused.
 	 *
 	 * @param int  $window_seconds Look-back window in seconds.
 	 * @param bool $is_test        True when called from "Send test digest now".
-	 * @return array{sent:bool, recipients:int, events:int, skipped?:string}
+	 * @return array{sent:bool, recipients:int, events:int, total?:int, failed?:string[], skipped?:string}
 	 */
 	private static function send_digest( $window_seconds, $is_test ) {
 		$recipients = self::recipients();
@@ -341,10 +384,13 @@ class AI_Site_Connector_Audit_Digest {
 		);
 
 		$sent_count = 0;
+		$failed     = array();
 		foreach ( $recipients as $to ) {
 			$ok = wp_mail( $to, $subject, $html, $headers );
 			if ( $ok ) {
 				$sent_count++;
+			} else {
+				$failed[] = $to;
 			}
 		}
 
@@ -370,6 +416,8 @@ class AI_Site_Connector_Audit_Digest {
 			'sent'       => $sent_count > 0,
 			'recipients' => $sent_count,
 			'events'     => $total,
+			'total'      => count( $recipients ),
+			'failed'     => $failed,
 		);
 	}
 

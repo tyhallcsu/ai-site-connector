@@ -243,6 +243,10 @@ namespace AISiteConnector\Tests {
 			return Service_Calls::call( 'Application_Passwords::create_for_user', array( $user_id, $name ) );
 		}
 
+		public static function rotate( $user_id, $uuid, $new_name = null ) {
+			return Service_Calls::call( 'Application_Passwords::rotate', array( $user_id, $uuid, $new_name ) );
+		}
+
 		/** R25QA-01: true unless a test queues a WP_Error. */
 		public static function ensure_extras_saved( $user_id, $uuid, array $requested, $site_lock = null ) {
 			$res = Service_Calls::call( 'Application_Passwords::ensure_extras_saved', array( $user_id, $uuid, $requested, $site_lock ) );

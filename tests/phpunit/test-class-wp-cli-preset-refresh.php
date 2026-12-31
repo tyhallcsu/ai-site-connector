@@ -149,4 +149,30 @@ class CliPresetRefreshTest extends TestCase {
 		$this->assertMatchesRegularExpression( "/'refresh-mcp-preset'\\s*=>\\s*'refresh_mcp_preset'/", $src );
 		$this->assertTrue( method_exists( 'AI_Site_Connector_CLI', 'refresh_mcp_preset' ) );
 	}
+
+	/** R58QA-01: a write skipped by a busy limits lock is an error, not "Updated 1". */
+	public function test_busy_limits_lock_exits_with_the_passwords_not_updated(): void {
+		$before          = $GLOBALS['asc_ut_user_meta'];
+		$GLOBALS['wpdb'] = new class() {
+			public $usermeta = 'wp_usermeta';
+
+			public function prepare( $query, ...$args ) {
+				return $query;
+			}
+
+			public function get_col( $query ) {
+				return array( (string) CliPresetRefreshTest::USER_ID );
+			}
+
+			public function get_var( $query ) {
+				return '0'; // GET_LOCK timed out.
+			}
+		};
+		$message = (string) self::run_command( array( 'format' => 'json' ) );
+		$this->assertStringContainsString( 'Updated 0 Application Password(s); 1 not updated', $message );
+		$this->assertStringContainsString( self::LEGACY, $message );
+		$this->assertSame( array(), Cli_Double::last_json() );
+		$this->assertSame( array(), Cli_Double::$success );
+		$this->assertSame( $before, $GLOBALS['asc_ut_user_meta'] );
+	}
 }

@@ -839,10 +839,16 @@ class AI_Site_Connector_CLI {
 		$format = self::format( $assoc, array( 'table', 'csv', 'json' ) );
 		self::require_tool( AI_Site_Connector_Permissions::TOOL_VIEW_DIAGNOSTICS, $assoc );
 		$query = array();
-		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search', 'limit', 'offset' ) as $key ) {
+		foreach ( array( 'tool', 'action', 'status', 'actor', 'since', 'until', 'search' ) as $key ) {
 			if ( isset( $assoc[ $key ] ) ) {
 				$query[ $key ] = (string) $assoc[ $key ];
 			}
+		}
+		// R59API-03: tool_query() clamps, so a mistyped number is refused here.
+		$query['limit']  = self::int_flag( $assoc, 'limit', AI_Site_Connector_Audit_Log::TOOL_DEFAULT_LIMIT );
+		$query['offset'] = self::int_flag( $assoc, 'offset', 0 );
+		if ( $query['limit'] < 1 || $query['limit'] > AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ) {
+			self::fail( AI_Site_Connector_Params::invalid( 'limit', sprintf( 'limit must be between 1 and %d.', AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT ) ), self::requested_format( $assoc ) );
 		}
 		$result = AI_Site_Connector_Audit_Log::tool_query( $query );
 		if ( is_wp_error( $result ) ) {

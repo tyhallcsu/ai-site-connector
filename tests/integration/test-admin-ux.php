@@ -551,6 +551,13 @@ asc_it(
 			asc_assert( is_array( $first ) && 'success' === $first['type'], 'first submission did not generate' );
 			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'first submission' );
 
+			// R59UX-01: neither does a form in another tab, while the pack is unread.
+			asc_it_r57ux06_generate( array_merge( $post, array( $token => wp_generate_uuid4() ) ) );
+			$other = get_transient( $flash );
+			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'another form minted over an unread pack' );
+			asc_assert( is_array( $other ) && 'error' === $other['type'], 'the refused form is not explained' );
+			asc_assert_same( $first, get_transient( $pack ), 'another form replaced the unread pack' );
+
 			// The second click: no new password, and the unread pack survives.
 			asc_it_r57ux06_generate( $post );
 			asc_assert_same( 1, count( WP_Application_Passwords::get_user_application_passwords( $user ) ), 'repeat submission minted again' );

@@ -158,6 +158,26 @@ asc_it(
 );
 
 asc_it(
+	'links: a malformed post_type or status entry is a 400, never a wider scan (R58API-05, R58QA-02)',
+	function () {
+		foreach ( array(
+			array( 'post_type', '!!!' ),
+			array( 'post_type', 'page,!!!' ),
+			array( 'status', '!!!' ),
+			array( 'status', 'draft,!!!' ),
+			array( 'status', 'any!' ),
+		) as $case ) {
+			list( $param, $value ) = $case;
+			$rest = asc_it_rest( 'GET', '/content/broken-links', array( $param => $value ) );
+			asc_assert_same( 400, $rest->get_status(), "REST {$param}={$value}" );
+			$body = $rest->get_data();
+			asc_assert_same( $param, $body['data']['param'], "REST {$param}={$value} names the parameter" );
+		}
+		asc_assert_same( 200, asc_it_rest( 'GET', '/content/broken-links', array( 'post_type' => 'page,', 'status' => '', 'limit' => 1 ) )->get_status(), 'valid filters' );
+	}
+);
+
+asc_it(
 	'links: extract_links handles quoting styles, attributes and malformed markup',
 	function () {
 		$links = AI_Site_Connector_Link_Scanner::extract_links( '<a class="x" href=\'/single\'>One</a> <A HREF=/bare>Two</A> <a href="/a?x=1&amp;y=2" target="_blank">Three &amp; more</a> <a name="noref">none</a> <a href="/unclosed">' );

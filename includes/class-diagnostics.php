@@ -796,14 +796,14 @@ class AI_Site_Connector_Diagnostics {
 	/**
 	 * Page builder detection — site-level always, per-post optional.
 	 *
-	 * @param array $args { post_ids?: int[] } At most PAGE_BUILDER_MAX_POSTS IDs.
+	 * @param array $args { post_ids?: int[]|string } At most PAGE_BUILDER_MAX_POSTS IDs.
 	 * @return array|WP_Error
 	 */
 	public static function page_builder( $args = array() ) {
-		$post_ids = array();
-		if ( isset( $args['post_ids'] ) ) {
-			$raw      = is_array( $args['post_ids'] ) ? $args['post_ids'] : wp_parse_id_list( $args['post_ids'] );
-			$post_ids = array_values( array_unique( array_filter( array_map( 'absint', $raw ) ) ) );
+		// R58API-05: absint() would turn -5 into the unrelated post 5.
+		$post_ids = AI_Site_Connector_Params::id_filter( 'post_ids', isset( $args['post_ids'] ) ? $args['post_ids'] : array() );
+		if ( is_wp_error( $post_ids ) ) {
+			return $post_ids;
 		}
 		if ( count( $post_ids ) > self::PAGE_BUILDER_MAX_POSTS ) {
 			return new WP_Error(

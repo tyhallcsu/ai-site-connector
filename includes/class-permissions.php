@@ -202,6 +202,9 @@ class AI_Site_Connector_Permissions {
 		// POST /wp/v2/media/<id>) must not strip markup from the unchanged
 		// caption or description either (R40QA-01, R40SEC-01).
 		add_filter( 'wp_insert_attachment_data', array( __CLASS__, 'keep_unchanged_fields_for_ai' ), PHP_INT_MAX, 4 );
+		// Block widgets are options, not posts: core never strips block
+		// custom CSS from them (R58SEC-02).
+		add_filter( 'widget_update_callback', array( __CLASS__, 'limit_widget_css_for_ai' ), PHP_INT_MAX, 3 );
 		add_action( 'admin_post_ai_site_connector_save_permissions', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_ai_site_connector_reset_permissions', array( __CLASS__, 'handle_reset' ) );
 	}
@@ -805,21 +808,30 @@ class AI_Site_Connector_Permissions {
 	 * client whose user was set before it could be recognised as one (an
 	 * OAuth or JWT plugin that signs it in at init, before REST_REQUEST is
 	 * defined), where core's kses_init() on set_current_user found
-	 * unfiltered_html. Runs once per request and per batch sub-request;
-	 * does nothing when kses is already on or the client is not AI.
+	 * unfiltered_html. The same goes for the filters that strip block custom
+	 * CSS without edit_css (R58SEC-02). Runs once per request and per batch
+	 * sub-request; does nothing when both are already on or the client is
+	 * not AI.
 	 *
 	 * @param mixed $result Response to short-circuit with, or null.
 	 * @return mixed Unchanged.
 	 */
 	public static function refresh_kses_for_ai( $result ) {
-		if ( ! function_exists( 'kses_init' ) || false !== has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+		$kses_off = function_exists( 'kses_init' ) && false === has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+		// Core strips block custom CSS with filters of its own, set up apart
+		// from kses_init() (WordPress 7.0+, R58SEC-02).
+		$css_off = function_exists( 'wp_custom_css_kses_init' ) && false === has_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks' );
+		if ( ( ! $kses_off && ! $css_off ) || ! self::is_ai_request() ) {
 			return $result;
 		}
-		if ( self::is_ai_request() && ! current_user_can( 'unfiltered_html' ) ) {
+		if ( $kses_off && ! current_user_can( 'unfiltered_html' ) ) {
 			kses_init();
 			if ( function_exists( '_wp_footnotes_kses_init' ) ) {
 				_wp_footnotes_kses_init();
 			}
+		}
+		if ( $css_off && ! current_user_can( 'edit_css' ) ) {
+			wp_custom_css_kses_init();
 		}
 		return $result;
 	}
@@ -865,15 +877,15 @@ class AI_Site_Connector_Permissions {
 		$is_revision = ! $is_update && empty( $unsanitized_postarr['ID'] )
 			&& isset( $data['post_type'] ) && 'revision' === $data['post_type']
 			&& ! empty( $data['post_parent'] );
-		if ( ! $is_revision && ( ! $is_update || empty( $unsanitized_postarr['ID'] ) ) ) {
-			return $data;
-		}
 		if ( ! self::is_ai_request() ) {
 			return $data;
 		}
+		if ( ! $is_revision && ( ! $is_update || empty( $unsanitized_postarr['ID'] ) ) ) {
+			return self::limit_new_post_css( $data, $unsanitized_postarr );
+		}
 		$stored = get_post( $is_revision ? (int) $data['post_parent'] : (int) $unsanitized_postarr['ID'] );
 		if ( ! $stored instanceof WP_Post ) {
-			return $data;
+			return self::limit_new_post_css( $data, $unsanitized_postarr );
 		}
 		foreach ( self::AI_KSES_POST_FIELDS as $field ) {
 			if ( ! array_key_exists( $field, $data ) || ! isset( $unsanitized_postarr[ $field ] ) || ! is_string( $unsanitized_postarr[ $field ] ) ) {
@@ -887,15 +899,303 @@ class AI_Site_Connector_Permissions {
 				// Global styles are JSON that core sanitizes by key; the
 				// markup rules would rebuild it from the unsanitized
 				// submission (R58SEC-02).
-				$kept = 'wp_global_styles' === $stored->post_type
-					? self::keep_unchanged_css_for_ai( $old, $new, (string) wp_unslash( $data[ $field ] ) )
-					: self::keep_unchanged_blocks_for_ai( $old, $new );
-				if ( null !== $kept ) {
+				$filtered = (string) wp_unslash( $data[ $field ] );
+				$kept     = 'wp_global_styles' === $stored->post_type
+					? self::keep_unchanged_css_for_ai( $old, $new, $filtered )
+					: self::filter_content_for_ai( $old, $new, $filtered );
+				if ( null !== $kept && $kept !== $filtered ) {
 					$data[ $field ] = wp_slash( $kept );
 				}
+			} elseif ( 'post_content_filtered' === $field && self::strips_block_css() ) {
+				$data[ $field ] = wp_slash( self::limit_block_css( (string) wp_unslash( $data[ $field ] ), self::stored_block_css( $old ) ) );
 			}
 		}
 		return $data;
+	}
+
+	/**
+	 * Block custom CSS in a post an AI client creates (R58SEC-02): none is
+	 * stored yet, so none is kept, except what the theme's own file holds
+	 * for a template or template part the client customizes for the first
+	 * time.
+	 *
+	 * @param array $data                Slashed, sanitized post data.
+	 * @param array $unsanitized_postarr Slashed post array before sanitizing.
+	 * @return array The post data.
+	 */
+	private static function limit_new_post_css( array $data, array $unsanitized_postarr ) {
+		if ( ! self::strips_block_css() ) {
+			return $data;
+		}
+		foreach ( array( 'post_content', 'post_content_filtered' ) as $field ) {
+			if ( ! isset( $data[ $field ] ) || ! is_string( $data[ $field ] ) || '' === $data[ $field ] ) {
+				continue;
+			}
+			$filtered = (string) wp_unslash( $data[ $field ] );
+			$old      = '';
+			$type     = isset( $data['post_type'] ) ? $data['post_type'] : '';
+			if ( 'post_content' === $field && in_array( $type, array( 'wp_template', 'wp_template_part' ), true ) && ! empty( $data['post_name'] ) && function_exists( 'get_block_file_template' ) ) {
+				$template = get_block_file_template( get_stylesheet() . '//' . $data['post_name'], $type );
+				$old      = $template instanceof WP_Block_Template ? (string) $template->content : '';
+			}
+			$new = isset( $unsanitized_postarr[ $field ] ) && is_string( $unsanitized_postarr[ $field ] ) ? (string) wp_unslash( $unsanitized_postarr[ $field ] ) : $filtered;
+			$out = self::keep_unchanged_block_css( $old, $new, $filtered );
+			if ( $out !== $filtered ) {
+				$data[ $field ] = wp_slash( $out );
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * widget_update_callback filter (R58SEC-02): the block custom CSS rule
+	 * for the content of a block widget an AI client saves.
+	 *
+	 * @param mixed $instance     Settings about to be saved, or false.
+	 * @param mixed $new_instance Submitted settings.
+	 * @param mixed $old_instance Stored settings.
+	 * @return mixed The settings.
+	 */
+	public static function limit_widget_css_for_ai( $instance, $new_instance = array(), $old_instance = array() ) {
+		unset( $new_instance );
+		if ( ! is_array( $instance ) || ! isset( $instance['content'] ) || ! is_string( $instance['content'] ) || ! self::is_ai_request() || ! self::strips_block_css() ) {
+			return $instance;
+		}
+		$old                 = is_array( $old_instance ) && isset( $old_instance['content'] ) && is_string( $old_instance['content'] ) ? $old_instance['content'] : '';
+		$instance['content'] = self::limit_block_css( $instance['content'], self::stored_block_css( $old ) );
+		return $instance;
+	}
+
+	/**
+	 * What is stored when an AI client changes post_content: unchanged
+	 * markup as it was (keep_unchanged_blocks_for_ai()), then the block
+	 * custom CSS rule on the result, whichever way it was built. Every path
+	 * that computes the stored value goes through here (R58SEC-02).
+	 *
+	 * @param string $old      Stored post_content (raw).
+	 * @param string $new      Submitted post_content (unslashed).
+	 * @param string $filtered What core's save filters left of it (unslashed).
+	 * @return string Content to store.
+	 */
+	public static function filter_content_for_ai( $old, $new, $filtered ) {
+		$kept = self::keep_unchanged_blocks_for_ai( $old, $new );
+		if ( ! self::strips_block_css() ) {
+			return null === $kept ? $filtered : $kept;
+		}
+		return null === $kept
+			? self::keep_unchanged_block_css( $old, $new, $filtered )
+			: self::limit_block_css( $kept, self::stored_block_css( $old ) );
+	}
+
+	/**
+	 * Is block custom CSS (the style.css block attribute, WordPress 7.0+)
+	 * withheld from the current user?
+	 *
+	 * @return bool
+	 */
+	private static function strips_block_css() {
+		return function_exists( 'wp_strip_custom_css_from_blocks' ) && class_exists( 'WP_Block_Parser' ) && ! current_user_can( 'edit_css' );
+	}
+
+	/**
+	 * Core's filters already dropped all block custom CSS from $filtered:
+	 * when the submission still holds stored CSS, start again from the
+	 * submission and drop only the rest.
+	 *
+	 * @param string $old      Stored content.
+	 * @param string $new      Submitted content.
+	 * @param string $filtered What core's save filters left of it.
+	 * @return string
+	 */
+	private static function keep_unchanged_block_css( $old, $new, $filtered ) {
+		$stored = self::stored_block_css( $old );
+		if ( array() !== $stored['css'] ) {
+			$out = false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ? $new : self::kses_fragment( $new );
+			$out = self::limit_block_css( $out, $stored );
+			if ( array() !== self::blocks_with_css( $out ) ) {
+				return $out;
+			}
+		}
+		return self::limit_block_css( $filtered, array( 'css' => array(), 'alias' => array(), 'exact' => array() ) );
+	}
+
+	/**
+	 * The block custom CSS stored content holds.
+	 *
+	 * @param string $content Stored content.
+	 * @return array{css:array<string,array{left:int,css:array<string,array{0:array<int,int|string>,1:mixed}>}>,alias:array<string,string>,exact:array<string,bool>} Per block name and CSS: how many blocks hold it; the same after kses rewrote the CSS (it escapes & and >); and the delimiters with the markup that follows them.
+	 */
+	private static function stored_block_css( $content ) {
+		$stored = array( 'css' => array(), 'alias' => array(), 'exact' => array() );
+		foreach ( self::blocks_with_css( (string) $content ) as $block ) {
+			$key = $block['key'];
+			if ( ! isset( $stored['css'][ $key ] ) ) {
+				$stored['css'][ $key ]   = array( 'left' => 0, 'css' => $block['css'] );
+				$stored['alias'][ $key ] = $key;
+				foreach ( self::blocks_with_css( self::kses_fragment( $block['token'] ) ) as $after ) {
+					if ( ! isset( $stored['alias'][ $after['key'] ] ) ) {
+						$stored['alias'][ $after['key'] ] = $key;
+					}
+				}
+			}
+			++$stored['css'][ $key ]['left'];
+			$stored['exact'][ $block['exact'] ] = true;
+		}
+		return $stored;
+	}
+
+	/**
+	 * The one block custom CSS rule for AI clients (R58SEC-02): a block
+	 * keeps its CSS only when a stored block of the same type holds exactly
+	 * that CSS, for at most as many blocks as hold it. Blocks the client
+	 * left as they were come first, so a new block never takes the CSS of
+	 * one that is still there. All other CSS is removed. Runs on the final
+	 * content, after kses, so no rebuild step can put CSS back or join
+	 * pieces into a block delimiter unseen.
+	 *
+	 * @param string $content Content about to be stored (unslashed).
+	 * @param array  $stored  From stored_block_css().
+	 * @return string
+	 */
+	private static function limit_block_css( $content, array $stored ) {
+		$blocks = self::blocks_with_css( $content );
+		$keep   = array();
+		foreach ( array( true, false ) as $exact ) {
+			foreach ( $blocks as $i => $block ) {
+				if ( isset( $keep[ $i ] ) || ! isset( $stored['alias'][ $block['key'] ] ) || ( $exact && ! isset( $stored['exact'][ $block['exact'] ] ) ) ) {
+					continue;
+				}
+				$key = $stored['alias'][ $block['key'] ];
+				if ( $stored['css'][ $key ]['left'] > 0 ) {
+					--$stored['css'][ $key ]['left'];
+					$keep[ $i ] = $key;
+				}
+			}
+		}
+		$out = '';
+		$at  = 0;
+		foreach ( $blocks as $i => $block ) {
+			if ( isset( $keep[ $i ] ) && $keep[ $i ] === $block['key'] ) {
+				continue;
+			}
+			$attrs = $block['attrs'];
+			$style = $block['style'];
+			if ( isset( $keep[ $i ] ) ) {
+				// kses escaped the stored CSS: put it back as stored.
+				foreach ( $stored['css'][ $keep[ $i ] ]['css'] as $entry ) {
+					$style = self::set_nested( $style, $entry[0], $entry[1] );
+				}
+			}
+			if ( array() === $style ) {
+				unset( $attrs['style'] );
+			} else {
+				$attrs['style'] = $style;
+			}
+			// The attributes run from the first { to the last } of the
+			// delimiter, as in core's wp_strip_custom_css_from_blocks().
+			$from = strcspn( $block['token'], '{' );
+			$to   = (int) strrpos( $block['token'], '}' ) + 1;
+			$json = array() === $attrs ? '' : serialize_block_attributes( $attrs );
+			$out .= substr( $content, $at, $block['start'] - $at ) . substr( $block['token'], 0, $from ) . $json . ( '' === $json ? ltrim( substr( $block['token'], $to ) ) : substr( $block['token'], $to ) );
+			$at   = $block['start'] + strlen( $block['token'] );
+		}
+		return $out . substr( $content, $at );
+	}
+
+	/**
+	 * Every block delimiter in $content whose style attribute holds custom
+	 * CSS, in one pass over core's own block tokens.
+	 *
+	 * @param string $content Unslashed content.
+	 * @return array<int,array{key:string,css:array<string,array{0:array<int,int|string>,1:mixed}>,exact:string,token:string,start:int,attrs:array,style:array}>
+	 */
+	private static function blocks_with_css( $content ) {
+		$found = array();
+		if ( false === strpos( $content, '<!--' ) ) {
+			return $found;
+		}
+		$parser           = new WP_Block_Parser();
+		$parser->document = $content;
+		$parser->offset   = 0;
+		$length           = strlen( $content );
+		$last             = -1;
+		while ( $parser->offset < $length ) {
+			list( $type, $name, $attrs, $start, $size ) = $parser->next_token();
+			$end = 'no-more-tokens' === $type ? $length : (int) $start;
+			if ( $last >= 0 ) {
+				// The delimiter and the markup up to the next one.
+				$found[ $last ]['exact'] = substr( $content, $found[ $last ]['start'], $end - $found[ $last ]['start'] );
+				$last                    = -1;
+			}
+			if ( 'no-more-tokens' === $type ) {
+				break;
+			}
+			$parser->offset = (int) $start + (int) $size;
+			if ( 'block-closer' === $type || ! is_array( $attrs ) || ! isset( $attrs['style'] ) || ! is_array( $attrs['style'] ) ) {
+				continue;
+			}
+			$css   = array();
+			$style = self::split_style_css( $attrs['style'], $css );
+			if ( array() === $css ) {
+				continue;
+			}
+			ksort( $css );
+			$token   = substr( $content, (int) $start, (int) $size );
+			$last    = count( $found );
+			$found[] = array(
+				'key'   => $name . ' ' . wp_json_encode( $css ),
+				'css'   => $css,
+				'exact' => $token,
+				'token' => $token,
+				'start' => (int) $start,
+				'attrs' => $attrs,
+				'style' => $style,
+			);
+		}
+		return $found;
+	}
+
+	/**
+	 * Take the css values out of a style attribute, at any depth (core nests
+	 * them under states such as :hover and breakpoints).
+	 *
+	 * @param array $style Style attribute, or a node of it.
+	 * @param array $css   Path and value of each css found, by reference.
+	 * @param array $path  Keys that lead to $style.
+	 * @return array The style without css, and without nodes that held only css.
+	 */
+	private static function split_style_css( array $style, array &$css, array $path = array() ) {
+		foreach ( $style as $key => $value ) {
+			$here = array_merge( $path, array( $key ) );
+			if ( 'css' === $key ) {
+				$css[ (string) wp_json_encode( $here ) ] = array( $here, $value );
+				unset( $style[ $key ] );
+			} elseif ( is_array( $value ) && array() !== $value ) {
+				$style[ $key ] = self::split_style_css( $value, $css, $here );
+				if ( array() === $style[ $key ] ) {
+					unset( $style[ $key ] );
+				}
+			}
+		}
+		return $style;
+	}
+
+	/**
+	 * Set a value at a path of nested array keys.
+	 *
+	 * @param array             $node  Array.
+	 * @param array<int,int|string> $path  Keys.
+	 * @param mixed             $value Value.
+	 * @return array
+	 */
+	private static function set_nested( array $node, array $path, $value ) {
+		$key = array_shift( $path );
+		if ( array() === $path ) {
+			$node[ $key ] = $value;
+		} else {
+			$node[ $key ] = self::set_nested( isset( $node[ $key ] ) && is_array( $node[ $key ] ) ? $node[ $key ] : array(), $path, $value );
+		}
+		return $node;
 	}
 
 	/**
@@ -963,8 +1263,8 @@ class AI_Site_Connector_Permissions {
 	 * block whose serialized form is identical to a block already stored
 	 * in the post keeps its stored markup as it is; every other block, and
 	 * any markup around inner blocks of a changed block, still runs
-	 * through kses. Also used by AI_Site_Connector_Content_Update, which
-	 * computes the stored value before it calls wp_update_post().
+	 * through kses. Callers use filter_content_for_ai(), which also applies
+	 * the block custom CSS rule to the result (R58SEC-02).
 	 *
 	 * Classic (non-block) content (R38SEC-01 review D4) is handled by
 	 * keep_unchanged_markup_for_ai() instead.

@@ -476,10 +476,7 @@ class AI_Site_Connector_Content_Update {
 		// stored markup it did not change exactly as stored (blocks, or
 		// unfiltered fragments of classic content); kses runs on the rest.
 		if ( 'post_content' === $col ) {
-			$kept = AI_Site_Connector_Permissions::keep_unchanged_blocks_for_ai( (string) $post->post_content, (string) $value );
-			if ( null !== $kept ) {
-				$stored = $kept;
-			}
+			$stored = AI_Site_Connector_Permissions::filter_content_for_ai( (string) $post->post_content, (string) $value, $stored );
 		}
 		return $stored;
 	}

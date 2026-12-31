@@ -379,6 +379,31 @@ class SecurityR38SecTest extends TestCase {
 		$this->assertNull( \AI_Site_Connector_Permissions::refresh_kses_for_ai( null ) );
 	}
 
+	/**
+	 * R58SEC-02: core's block custom CSS filters (WordPress 7.0+) have an
+	 * init function of their own, which the refresh calls even when kses is
+	 * already on.
+	 */
+	public function test_rest_dispatch_turns_block_css_filters_on_for_late_recognised_ai_clients(): void {
+		WP_Mock::userFunction( 'has_filter', array( 'args' => array( 'content_save_pre', 'wp_filter_post_kses' ), 'return' => 10 ) );
+		WP_Mock::userFunction( 'has_filter', array( 'args' => array( 'content_save_pre', 'wp_strip_custom_css_from_blocks' ), 'return' => false ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => false ) );
+		$calls = 0;
+		WP_Mock::userFunction(
+			'wp_custom_css_kses_init',
+			array(
+				'return' => static function () use ( &$calls ) {
+					++$calls;
+				},
+			)
+		);
+		\AI_Site_Connector_Permissions::refresh_kses_for_ai( null );
+		$this->assertSame( 0, $calls, 'cookie session' );
+		$this->ai_app_password();
+		\AI_Site_Connector_Permissions::refresh_kses_for_ai( null );
+		$this->assertSame( 1, $calls, 'AI client' );
+	}
+
 	public function provide_kses_refresh_cases(): array {
 		return array(
 			'AI client, kses off'     => array( true, false, 2 ),

@@ -769,6 +769,46 @@ class SiteGuardLimitsTest extends TestCase {
 	}
 
 	/**
+	 * R58SEC-02: core's block custom CSS filters (WordPress 7.0+) are set
+	 * up apart from kses_init(), so the same late refresh turns them on,
+	 * also when kses is already on.
+	 */
+	public function test_rest_dispatch_turns_block_css_filters_on_for_ai_credentials(): void {
+		$css = 0;
+		WP_Mock::userFunction(
+			'wp_custom_css_kses_init',
+			array(
+				'return' => static function () use ( &$css ) {
+					++$css;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'kses_init', array( 'times' => 0 ) );
+		WP_Mock::userFunction(
+			'has_filter',
+			array(
+				'return' => static function ( $hook, $callback ) {
+					return 'wp_filter_post_kses' === $callback ? 10 : false;
+				},
+			)
+		);
+		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => self::USER ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => false ) );
+		try {
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'TEST_FAKE_APP' ) ) );
+			self::set_current_user( self::USER );
+			$this->assertNull( \ai_site_connector_site_guard_refresh_kses( null ) );
+			$this->assertSame( 0, $css, 'human password' );
+
+			$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+			$this->assertNull( \ai_site_connector_site_guard_refresh_kses( null ) );
+			$this->assertSame( 1, $css, 'AI credential' );
+		} finally {
+			self::set_current_user( 0 );
+		}
+	}
+
+	/**
 	 * R39SEC-01 review: with kses on, wp_update_post() re-saves every field
 	 * of the stored post, so an AI credential's title-only update would
 	 * strip a human admin's iframe from content it never sent. A field

@@ -1065,33 +1065,127 @@ if ( ! function_exists( 'ai_site_connector_site_guard_drop_unfiltered_caps' ) ) 
 
 if ( ! function_exists( 'ai_site_connector_site_guard_refresh_kses' ) ) {
 	/**
-	 * rest_pre_dispatch callback (R39SEC-01): turn kses on for an AI
-	 * credential whose user core set before the guard recorded it, where
-	 * kses_init() on set_current_user still found unfiltered_html. Does
-	 * nothing where the connector runs, when kses is already on or when the
-	 * client is not an AI credential.
+	 * rest_pre_dispatch callback (R39SEC-01): turn kses, and core's block
+	 * custom CSS filters (R58SEC-02), on for an AI credential whose user
+	 * core set before the guard recorded it, where kses_init() on
+	 * set_current_user still found unfiltered_html. Does nothing where the
+	 * connector runs, when both are already on or when the client is not an
+	 * AI credential.
 	 *
 	 * @param mixed $result Response to short-circuit with, or null.
 	 * @return mixed Unchanged.
 	 */
 	function ai_site_connector_site_guard_refresh_kses( $result ) {
-		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) || ! function_exists( 'kses_init' ) ) {
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) ) {
 			return $result;
 		}
-		if ( false !== has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+		$kses_off = function_exists( 'kses_init' ) && false === has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+		// Core strips block custom CSS with filters of its own, set up apart
+		// from kses_init() (WordPress 7.0+, R58SEC-02).
+		$css_off = function_exists( 'wp_custom_css_kses_init' ) && false === has_filter( 'content_save_pre', 'wp_strip_custom_css_from_blocks' );
+		if ( ( ! $kses_off && ! $css_off ) || ! ai_site_connector_site_guard_is_ai_user( (int) get_current_user_id() ) ) {
 			return $result;
 		}
-		$user_id = (int) get_current_user_id();
-		if ( ai_site_connector_site_guard_is_ai_user( $user_id ) && ! current_user_can( 'unfiltered_html' ) ) {
+		if ( $kses_off && ! current_user_can( 'unfiltered_html' ) ) {
 			kses_init();
 			if ( function_exists( '_wp_footnotes_kses_init' ) ) {
 				_wp_footnotes_kses_init();
 			}
 		}
+		if ( $css_off && ! current_user_can( 'edit_css' ) ) {
+			wp_custom_css_kses_init();
+		}
 		return $result;
 	}
 
 	add_filter( 'rest_pre_dispatch', 'ai_site_connector_site_guard_refresh_kses', 0, 1 );
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_strip_block_css' ) ) {
+	/**
+	 * Remove block custom CSS (the style.css block attribute, WordPress
+	 * 7.0+) from content an AI credential without edit_css saves
+	 * (R58SEC-02). Core strips it before kses, and only from posts; this
+	 * runs on the final value, and on block widgets too.
+	 *
+	 * @param string $content Unslashed content.
+	 * @return string
+	 */
+	function ai_site_connector_site_guard_strip_block_css( $content ) {
+		if ( ! function_exists( 'wp_strip_custom_css_from_blocks' ) || ! class_exists( 'WP_Block_Parser' ) || false === strpos( $content, '<!--' ) || current_user_can( 'edit_css' ) ) {
+			return $content;
+		}
+		$strip = static function ( array $style ) use ( &$strip ) {
+			unset( $style['css'] );
+			foreach ( $style as $key => $value ) {
+				if ( is_array( $value ) && array() !== $value ) {
+					$style[ $key ] = $strip( $value );
+					if ( array() === $style[ $key ] ) {
+						unset( $style[ $key ] );
+					}
+				}
+			}
+			return $style;
+		};
+
+		$parser           = new WP_Block_Parser();
+		$parser->document = $content;
+		$parser->offset   = 0;
+		$length           = strlen( $content );
+		$out              = '';
+		$at               = 0;
+		while ( $parser->offset < $length ) {
+			list( $type, , $attrs, $start, $size ) = $parser->next_token();
+			if ( 'no-more-tokens' === $type ) {
+				break;
+			}
+			$parser->offset = (int) $start + (int) $size;
+			if ( 'block-closer' === $type || ! is_array( $attrs ) || ! isset( $attrs['style'] ) || ! is_array( $attrs['style'] ) ) {
+				continue;
+			}
+			$style = $strip( $attrs['style'] );
+			if ( $style === $attrs['style'] ) {
+				continue;
+			}
+			if ( array() === $style ) {
+				unset( $attrs['style'] );
+			} else {
+				$attrs['style'] = $style;
+			}
+			$token = substr( $content, (int) $start, (int) $size );
+			$from  = strcspn( $token, '{' );
+			$tail  = substr( $token, (int) strrpos( $token, '}' ) + 1 );
+			$out  .= substr( $content, $at, (int) $start - $at ) . substr( $token, 0, $from ) . ( array() === $attrs ? ltrim( $tail ) : serialize_block_attributes( $attrs ) . $tail );
+			$at    = $parser->offset;
+		}
+		return $out . substr( $content, $at );
+	}
+
+	/**
+	 * widget_update_callback callback (R58SEC-02): an AI credential stores
+	 * no custom CSS in a block widget either; content it left unchanged
+	 * keeps its own.
+	 *
+	 * @param mixed $instance     Settings about to be saved, or false.
+	 * @param mixed $new_instance Submitted settings.
+	 * @param mixed $old_instance Stored settings.
+	 * @return mixed The settings.
+	 */
+	function ai_site_connector_site_guard_widget_css( $instance, $new_instance = array(), $old_instance = array() ) {
+		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) || ! is_array( $instance ) || ! isset( $instance['content'] ) || ! is_string( $instance['content'] ) ) {
+			return $instance;
+		}
+		if ( ! ai_site_connector_site_guard_is_ai_user( (int) get_current_user_id() ) ) {
+			return $instance;
+		}
+		if ( is_array( $new_instance ) && is_array( $old_instance ) && isset( $new_instance['content'], $old_instance['content'] ) && $new_instance['content'] === $old_instance['content'] ) {
+			return $instance;
+		}
+		$instance['content'] = ai_site_connector_site_guard_strip_block_css( $instance['content'] );
+		return $instance;
+	}
+
+	add_filter( 'widget_update_callback', 'ai_site_connector_site_guard_widget_css', PHP_INT_MAX, 3 );
 }
 
 if ( ! function_exists( 'ai_site_connector_site_guard_keep_unchanged_fields' ) ) {
@@ -1121,10 +1215,20 @@ if ( ! function_exists( 'ai_site_connector_site_guard_keep_unchanged_fields' ) )
 		// Core passes $update only since WordPress 6.0; on 5.6-5.9 an update
 		// is told by the post ID instead.
 		$is_update = func_num_args() >= 4 ? (bool) $update : ( is_array( $unsanitized_postarr ) && ! empty( $unsanitized_postarr['ID'] ) );
-		if ( ! $is_update || ! is_array( $data ) || ! is_array( $unsanitized_postarr ) || empty( $unsanitized_postarr['ID'] ) ) {
+		if ( ! is_array( $data ) || ! is_array( $unsanitized_postarr ) ) {
 			return $data;
 		}
 		if ( class_exists( 'AI_Site_Connector_App_Password_Meta', false ) || ! ai_site_connector_site_guard_is_ai_user( (int) get_current_user_id() ) ) {
+			return $data;
+		}
+		// No block custom CSS in what it saves (R58SEC-02), before the loop
+		// below puts a field it left unchanged back as stored.
+		foreach ( array( 'post_content', 'post_content_filtered' ) as $field ) {
+			if ( isset( $data[ $field ] ) && is_string( $data[ $field ] ) && false !== strpos( $data[ $field ], '<!--' ) ) {
+				$data[ $field ] = wp_slash( ai_site_connector_site_guard_strip_block_css( (string) wp_unslash( $data[ $field ] ) ) );
+			}
+		}
+		if ( ! $is_update || empty( $unsanitized_postarr['ID'] ) ) {
 			return $data;
 		}
 		$stored = get_post( (int) $unsanitized_postarr['ID'] );

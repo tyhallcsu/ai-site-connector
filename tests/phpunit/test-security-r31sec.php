@@ -199,6 +199,23 @@ class SecurityR31SecTest extends TestCase {
 		$this->assertSame( array(), $this->lookups, 'own login/email resolves without get_user_by' );
 	}
 
+	/** R58API-03: actor 0 (signed-out, cron, CLI) filters like any other id. */
+	public function test_actor_zero_filters_the_query_for_ai_and_other_callers(): void {
+		foreach ( array( false, true ) as $ai ) {
+			if ( $ai ) {
+				$this->ai_app_password();
+			}
+			$this->db->calls = array();
+			$res             = self::query( array( 'actor' => '0' ) );
+			$this->assertSame( 0, $res['filters']['actor_user_id'] );
+			$this->assertCount( 2, $this->db->calls, 'count and list' );
+			foreach ( $this->db->calls as $call ) {
+				$this->assertStringContainsString( 'actor_user_id = %d', $call[0] );
+				$this->assertSame( 0, $call[1][0][0] );
+			}
+		}
+	}
+
 	public function test_ai_client_gets_display_names_and_only_its_own_login(): void {
 		$this->ai_client();
 		$res  = self::query( array() );

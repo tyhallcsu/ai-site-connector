@@ -440,4 +440,68 @@ class MCPPresetRefreshTest extends TestCase {
 		$this->assertStringContainsString( 'lacks the current MCP tool routes. Updating', $html );
 		$this->assertStringNotContainsString( 'write access the preset no longer grants', $html );
 	}
+
+	/** Make every GET_LOCK time out, as when another process holds the limits lock. */
+	private static function busy_lock() {
+		$GLOBALS['wpdb'] = new class() {
+			public $usermeta = 'wp_usermeta';
+
+			public function prepare( $query, ...$args ) {
+				return $query;
+			}
+
+			public function get_col( $query ) {
+				return array( (string) MCPPresetRefreshTest::USER_ID );
+			}
+
+			public function get_var( $query ) {
+				return '0';
+			}
+		};
+	}
+
+	/** R58QA-01: a skipped write is neither audited nor counted as updated. */
+	public function test_busy_limits_lock_is_reported_and_not_audited(): void {
+		self::seed();
+		$before = $GLOBALS['asc_ut_user_meta'];
+		self::busy_lock();
+		$failed = array();
+		$this->assertSame( array(), \AI_Site_Connector_Admin_App_Passwords::refresh_stale_mcp_preset_passwords( false, false, $failed ) );
+		$this->assertSame( array( self::LEGACY ), array_column( $failed, 'uuid' ) );
+		$this->assertSame( $before, $GLOBALS['asc_ut_user_meta'] );
+		$this->assertSame( array(), \AI_Site_Connector_Audit_Log::$recorded );
+	}
+
+	public function test_admin_notice_is_an_error_when_nothing_was_saved(): void {
+		self::seed();
+		self::busy_lock();
+		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+		WP_Mock::userFunction( 'check_admin_referer' )->andReturn( 1 );
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+		WP_Mock::userFunction( 'wp_unslash' )->andReturnArg( 0 );
+		$_POST = array( \AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD => '1' );
+		$flash = array();
+		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
+			static function ( $key, $value ) use ( &$flash ) {
+				$flash = $value;
+				return true;
+			}
+		);
+		WP_Mock::userFunction( 'admin_url' )->andReturn( 'https://example.com/wp-admin/tools.php' );
+		WP_Mock::userFunction( 'add_query_arg' )->andReturn( 'https://example.com/wp-admin/tools.php?page=ai-site-connector&tab=credentials' );
+		WP_Mock::userFunction( 'wp_safe_redirect' )->andReturnUsing(
+			static function () {
+				throw new Preset_Redirect( 'redirect' );
+			}
+		);
+		try {
+			\AI_Site_Connector_Admin_Page::handle_refresh_mcp_preset();
+			$this->fail( 'handler did not redirect' );
+		} catch ( Preset_Redirect $e ) {
+			$this->assertSame( 'redirect', $e->getMessage() );
+		}
+		$this->assertSame( 'error', $flash['type'] );
+		$this->assertStringContainsString( '1 Application Password was not updated', $flash['msg'] );
+		$this->assertStringNotContainsString( 'Updated', $flash['msg'] );
+	}
 }

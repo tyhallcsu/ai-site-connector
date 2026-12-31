@@ -186,6 +186,30 @@ asc_it(
 );
 
 asc_it(
+	'inventory: a malformed post_type or status entry is a 400, never a wider list (R58API-05, R58QA-02)',
+	function () {
+		foreach ( array(
+			array( 'post_type', '!!!' ),
+			array( 'post_type', 'page,!!!' ),
+			array( 'post_type', ',' ),
+			array( 'status', '!!!' ),
+			array( 'status', 'draft,!!!' ),
+			array( 'status', 'any!' ),
+		) as $case ) {
+			list( $param, $value ) = $case;
+			$rest = asc_it_rest( 'GET', '/export/content-inventory', array( $param => $value ) );
+			asc_assert_same( 400, $rest->get_status(), "REST {$param}={$value}" );
+			$body = $rest->get_data();
+			asc_assert_same( $param, $body['data']['param'], "REST {$param}={$value} names the parameter" );
+			$mcp = asc_it_mcp_call( 'wp_content_inventory', array( $param => $value ) );
+			asc_assert( $mcp['is_error'] && 400 === $mcp['data']['status'], "MCP accepted {$param}={$value}" );
+		}
+		$ok = asc_it_rest( 'GET', '/export/content-inventory', array( 'post_type' => 'Page,', 'status' => '' ) );
+		asc_assert_same( 200, $ok->get_status(), 'trailing comma and empty status' );
+	}
+);
+
+asc_it(
 	'inventory: SEO fields come from the abstraction',
 	function () {
 		$post = asc_it_post();

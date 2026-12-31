@@ -459,7 +459,9 @@ class AI_Site_Connector_Content_Update {
 	 */
 	private static function stored_value( $col, $value, $post_id ) {
 		$stored = (string) wp_unslash( sanitize_post_field( $col, wp_slash( (string) $value ), $post_id, 'db' ) );
-		if ( $stored === (string) $value || ! in_array( $col, AI_Site_Connector_Permissions::AI_KSES_POST_FIELDS, true ) || ! AI_Site_Connector_Permissions::is_ai_request() ) {
+		// post_content goes on even when the save filters leave it alone: the
+		// save still rebuilds its blocks for an AI client (R58SEC-02).
+		if ( ( 'post_content' !== $col && $stored === (string) $value ) || ! in_array( $col, AI_Site_Connector_Permissions::AI_KSES_POST_FIELDS, true ) || ! AI_Site_Connector_Permissions::is_ai_request() ) {
 			return $stored;
 		}
 		$post = get_post( (int) $post_id );
@@ -476,10 +478,7 @@ class AI_Site_Connector_Content_Update {
 		// stored markup it did not change exactly as stored (blocks, or
 		// unfiltered fragments of classic content); kses runs on the rest.
 		if ( 'post_content' === $col ) {
-			$kept = AI_Site_Connector_Permissions::keep_unchanged_blocks_for_ai( (string) $post->post_content, (string) $value );
-			if ( null !== $kept ) {
-				$stored = $kept;
-			}
+			$stored = AI_Site_Connector_Permissions::filter_content_for_ai( (string) $post->post_content, (string) $value, $stored );
 		}
 		return $stored;
 	}

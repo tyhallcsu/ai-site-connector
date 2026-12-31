@@ -355,5 +355,29 @@ namespace AISiteConnector\Tests {
 			);
 			$this->assertSame( 2, \WP_User_Query::$last['offset'] ?? null );
 		}
+
+		/** R58API-04: WP_User_Query skips an empty() role and lists everyone. */
+		public function test_user_list_refuses_a_role_that_sanitizes_to_nothing(): void {
+			\WP_User_Query::$results = array();
+			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+			WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+			WP_Mock::userFunction( 'get_post_types' )->andReturn( array( 'post' => 'post' ) );
+			WP_Mock::userFunction( 'count_many_users_posts' )->andReturn( array() );
+			foreach ( array( '!!!', '文', ' ', '0' ) as $bad ) {
+				\WP_User_Query::$last = null;
+				try {
+					self::call( 'list_users', array( 'role' => $bad ) );
+					$this->fail( 'accepted role ' . $bad );
+				} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+					$this->assertSame( 400, $e->payload['status'], $bad );
+					$this->assertSame( 'asc_invalid_arguments', $e->payload['code'], $bad );
+					$this->assertNull( \WP_User_Query::$last, 'no query runs for ' . $bad );
+				}
+			}
+			self::call( 'list_users', array( 'role' => 'editor' ) );
+			$this->assertSame( 'editor', \WP_User_Query::$last['role'] ?? null );
+			self::call( 'list_users', array( 'role' => '' ) );
+			$this->assertArrayNotHasKey( 'role', \WP_User_Query::$last );
+		}
 	}
 }

@@ -185,6 +185,23 @@ asc_it(
 );
 
 asc_it(
+	'export: recent-changes refuses a malformed post_types entry instead of listing post and page (R58API-05, R58QA-02)',
+	function () {
+		foreach ( array( array( '!!!' ), array( 'page', '!!!' ) ) as $types ) {
+			$label = implode( ',', $types );
+			$rest  = asc_it_rest( 'GET', '/export/recent-changes', array( 'post_types' => $types ) );
+			asc_assert_same( 400, $rest->get_status(), "REST {$label}" );
+			$body = $rest->get_data();
+			asc_assert_same( 'rest_invalid_param', $body['code'], "REST {$label} code" );
+			asc_assert_same( 'post_types', $body['data']['param'], "REST {$label} names the parameter" );
+			$mcp = asc_it_mcp_call( 'wp_recent_changes', array( 'post_types' => $types ) );
+			asc_assert( $mcp['is_error'], "MCP accepted {$label}" );
+		}
+		asc_assert_same( 200, asc_it_rest( 'GET', '/export/recent-changes', array( 'post_types' => array(), 'limit' => 1 ) )->get_status(), 'empty list keeps the default' );
+	}
+);
+
+asc_it(
 	'export: page export refuses privacy requests and hidden types like an unknown id (R18SEC-01)',
 	function () {
 		$editor  = asc_it_user( 'editor' );

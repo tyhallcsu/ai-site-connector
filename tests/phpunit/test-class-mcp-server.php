@@ -451,13 +451,30 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( 2, $query['author'] );
 		$this->assertSame( '2026-01-31T00:00:00', $query['after'], 'a bare date becomes RFC 3339' );
 		$this->assertSame( '2026-02-01T12:00:00', $query['before'] );
-		$this->assertSame( 'hello-world', $query['slug'] );
+		$this->assertSame( array( 'hello-world' ), $query['slug'] );
 		$this->assertSame( 'modified', $query['orderby'] );
 		$this->assertSame( 'asc', $query['order'] );
 		$this->assertArrayNotHasKey( 'offset', $query );
 
 		$plain = \AI_Site_Connector_MCP_Server::list_query( array() );
 		$this->assertSame( array( 'per_page' => 10, 'status' => 'publish', 'page' => 1 ), $plain, 'no filters, no extra params' );
+	}
+
+	/** R58API-04: core would read the empty slug as "no filter". */
+	public function test_list_query_refuses_a_slug_that_sanitizes_to_nothing(): void {
+		WP_Mock::userFunction( 'sanitize_title' )->andReturnUsing( static function ( $v ) { return trim( strtolower( preg_replace( '/[^A-Za-z0-9_-]+/', '-', (string) $v ) ), '-' ); } );
+		foreach ( array( '/', '!!!', ' ', ',', 'hello,!!!' ) as $bad ) {
+			try {
+				\AI_Site_Connector_MCP_Server::list_query( array( 'slug' => $bad ) );
+				$this->fail( 'accepted slug ' . $bad );
+			} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+				$this->assertSame( 400, $e->payload['status'], $bad );
+				$this->assertSame( 'asc_invalid_arguments', $e->payload['code'], $bad );
+				$this->assertStringContainsString( 'slug', $e->payload['message'], $bad );
+			}
+		}
+		$this->assertArrayNotHasKey( 'slug', \AI_Site_Connector_MCP_Server::list_query( array( 'slug' => '' ) ) );
+		$this->assertSame( array( 'a', 'b' ), \AI_Site_Connector_MCP_Server::list_query( array( 'slug' => 'a,b' ) )['slug'] );
 	}
 
 	public function test_negative_or_zero_term_ids_are_refused_not_remapped(): void {

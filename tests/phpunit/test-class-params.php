@@ -20,27 +20,25 @@ class ParamsTest extends TestCase {
 		WP_Mock::tearDown();
 	}
 
-	/** @dataProvider key_lists */
-	public function test_key_lists_are_sanitized_deduplicated_and_reindexed( $value, $expected ): void {
-		$this->assertSame( $expected, \AI_Site_Connector_Params::list_arg( $value ) );
+	/** @dataProvider key_filters */
+	public function test_key_filter_refuses_any_entry_that_is_not_a_key_r58api05_r58qa02( $value, $expected ): void {
+		$this->assert_filter( $expected, 'status', \AI_Site_Connector_Params::key_filter( 'status', $value ) );
 	}
 
-	public static function key_lists(): array {
+	public static function key_filters(): array {
 		return array(
-			'comma separated' => array( ' Post, PAGE,,post,@', array( 'post', 'page' ) ),
-			'sparse array' => array( array( 4 => 'DRAFT', 8 => '', 10 => 'draft', 11 => 'Private' ), array( 'draft', 'private' ) ),
-			'empty input' => array( '', array() ),
-			'zero slug is not empty' => array( '0', array( '0' ) ),
-		);
-	}
-
-	public function test_list_sanitizer_is_applied_before_deduplication(): void {
-		$sanitize = static function ( $value ) {
-			return str_replace( ' ', '-', strtolower( trim( $value ) ) );
-		};
-		$this->assertSame(
-			array( 'test-term', '%e6%96%87' ),
-			\AI_Site_Connector_Params::list_arg( 'Test Term,test-term,%e6%96%87,', $sanitize )
+			'no filter'       => array( '', array() ),
+			'null'            => array( null, array() ),
+			'empty list'      => array( array(), array() ),
+			'comma separated' => array( ' Post, PAGE,,post,', array( 'post', 'page' ) ),
+			'sparse array'    => array( array( 4 => 'DRAFT', 8 => '', 10 => 'draft', 11 => 'Private' ), array( 'draft', 'private' ) ),
+			'zero'            => array( '0', array( '0' ) ),
+			'punctuation'     => array( '!!!', null ),
+			'one bad entry'   => array( 'page,!!!', null ),
+			'bad list entry'  => array( array( 'page', '!!!' ), null ),
+			'repaired to any' => array( 'any!', null ),
+			'only separators' => array( ' , ', null ),
+			'nested list'     => array( array( array( 'page' ) ), null ),
 		);
 	}
 

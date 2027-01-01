@@ -59,8 +59,15 @@ class AI_Site_Connector_Taxonomies {
 	 * @return array{post_type: string, count: int, items: list<array{name: string, label: string, hierarchical: bool, public: bool, object_types: list<string>, rest_base: string, term_count: int, can_assign: bool}>}|WP_Error
 	 */
 	public static function list_taxonomies( $args = array() ) {
-		$args      = wp_parse_args( $args, array( 'post_type' => '' ) );
-		$post_type = sanitize_key( (string) $args['post_type'] );
+		$args = wp_parse_args( $args, array( 'post_type' => '' ) );
+		$raw  = (string) $args['post_type'];
+		// One value only, so it is passed as a single list entry: a comma
+		// makes it an invalid key instead of a second post type (R60API-03).
+		$keys = '' === $raw ? array() : AI_Site_Connector_Params::key_filter( 'post_type', array( $raw ) );
+		if ( is_wp_error( $keys ) ) {
+			return AI_Site_Connector_Params::invalid( 'post_type', 'post_type must be one valid post type key (letters, digits, _ and -).' );
+		}
+		$post_type = $keys ? $keys[0] : '';
 		if ( '' !== $post_type && ! post_type_exists( $post_type ) ) {
 			return AI_Site_Connector_Params::invalid( 'post_type', sprintf( 'Unknown post_type: %s.', $post_type ) );
 		}

@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.71.0
+Stable tag: 0.72.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.72.0 =
+* Changed: a filter holding only commas or spaces gets an error in search and replace and the export bundle instead of selecting everything; WP-CLI audit-log refuses a --limit outside 1-200.
+* Fixed: generating or rotating a second password no longer hides the first one before it was shown; a rollback that leaves the plugin inactive says so; listing top-level terms of a flat taxonomy such as tags respects limit and offset.
+* Fixed: WP-CLI CSV exports of the audit log and terms warn when more rows remain. Full list in CHANGELOG.md.
+
 = 0.71.0 =
 * Security: AI clients can no longer store custom CSS (global styles, single blocks, block widgets); CSS an admin stored is kept. Media sideload and webhook URLs whose host or port could be read differently when connecting are refused: write international domains in their xn-- form.
 * Changed: invalid post type, status, ID, slug and role list filters get an error instead of a wider list; WP-CLI refuses empty limit flags and numbers that are not whole.
@@ -137,12 +142,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Fixed: an out-of-range page (where page times per_page would overflow) on the legacy GET /posts and /pages routes and the WooCommerce product list gets a 400 rest_invalid_param instead of earlier rows or a database error.
 * Fixed: clearing or mistyping the audit Retention window no longer shrinks retention to 1 day; the value is refused with an error and the window stays unchanged. Full list in CHANGELOG.md.
 
-= 0.67.0 =
-* Fixed: wp_get_blocks, wp_list_revisions and the block outline refuse post types with a nested REST route (such as wp_font_face) with asc_unsupported_post_type, like wp_get_post, and wp_resolve_url no longer returns a rest_route that 404s for them. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.72.0 =
+Filters holding only commas or spaces get a 400 in search and replace and the export bundle. WP-CLI audit-log refuses a --limit outside 1-200. Listing tags with parent=0 returns one page, not every term. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.71.0 =
 AI clients can no longer add custom CSS. A webhook saved with a Unicode domain stops until saved again in its xn-- form. Invalid list filters get a 400, and WP-CLI refuses empty limit flags and numeric flags that are not whole numbers. See CHANGELOG.md.
 = 0.70.0 =
@@ -151,5 +155,3 @@ An audit webhook saved with no events ticked now sends only test events: tick ev
 AI credentials with list_users can no longer search or sort users on a display name hidden because it is the login. MCP catalog tools treat a null argument as not provided instead of a 400. No routes, tools or settings change. See CHANGELOG.md.
 = 0.68.0 =
 An out-of-range page on the legacy GET /posts and /pages routes and the WooCommerce product list now gets a 400 rest_invalid_param. An empty or invalid audit retention window is refused instead of saved as 1 day. No routes, tools or settings change. See CHANGELOG.md.
-= 0.67.0 =
-wp_get_blocks, wp_list_revisions and the block outline now refuse post types with a nested REST route (such as wp_font_face) with a 400 asc_unsupported_post_type; wp_resolve_url leaves rest_route empty for them. No routes, tools or settings change. See CHANGELOG.md.

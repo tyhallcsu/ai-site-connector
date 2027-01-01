@@ -6,6 +6,96 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-31
+
+Minor: the round 59 release after v0.71.0 (#662, #665, #666, #667,
+#668, #669, #670). A new password that was not shown yet is no longer
+lost when a second one is generated or rotated, a rollback that leaves
+the plugin inactive says so, and filters holding only commas or spaces
+get a 400 in search and replace and the export bundle instead of
+selecting everything. WP-CLI CSV exports of the audit log and terms warn
+when rows remain. No routes, tools, commands, settings or filters are
+added or removed. Read **Upgrade notes** before updating.
+
+### Upgrade notes
+
+- **Blank-only filters:** in search and replace, a `fields`,
+  `post_types` or `statuses` value that holds only commas or spaces
+  returns a 400 (`asc_invalid_fields`, `asc_invalid_post_types` or
+  `asc_invalid_statuses`). The export bundle does the same for
+  `sections` (`asc_invalid_param`) and refuses `sections=0` as an
+  unknown section. An empty string or empty list still means all, and a
+  trailing comma is still skipped (#670).
+- **WP-CLI scripts:** `audit-log` refuses a `--limit` outside 1-200
+  instead of clamping it, so `--limit=1000` is now an error, and refuses
+  a `--limit` or `--offset` that is empty or not a whole number. REST
+  and MCP are unchanged (#665).
+- **Top-level terms of flat taxonomies:** listing tags or another flat
+  taxonomy with `parent=0` now returns one page of `limit` terms (100 by
+  default) instead of every term. Follow `next_offset` for the rest.
+  This applies to REST, MCP and WP-CLI (#669).
+- **Generate and Rotate:** while another new password has not been
+  shown yet, both are refused and open the page that shows it. Copy it,
+  then repeat the action (#666).
+- **Audit log:** a rollback whose reactivation fails writes one
+  `update_rollback_failed` event when the plugin is left inactive, no
+  longer followed by `update_rollback_completed` (#666).
+- **AI settings allowlist filter:** in the must-use site guard, a single
+  string returned by `ai_site_connector_ai_settings_allowlist` counts as
+  a one-item list, as in the main plugin. Before, the guard then allowed
+  nothing. The guard file is refreshed although its version stays 10
+  (#662).
+
+### Changed
+
+- R59API-04: the OpenAPI document declares the 410, 415, 501 and 502
+  responses of the media sideload and upload, connection pack, search
+  and replace, batch update and duplicate scan operations. Cached
+  documents are rebuilt (#669).
+- R59QA-03: search and replace loads each round of candidate posts with
+  one query instead of one query per post (#670).
+
+### Fixed
+
+- R59UX-01: generating or rotating a second Application Password no
+  longer hides the first one's new secret before it was shown. The
+  notice that holds a new password is stored on its own, so other
+  notices do not replace it either. On a database without named locks
+  (SQLite), two overlapping requests can still both create a password
+  (#666).
+- R59UX-02: a rollback that cannot reactivate the plugin opens the
+  inactive Plugins list instead of a page that no longer exists, and is
+  logged once, as failed. When the plugin is active but WordPress
+  reported a problem, the Overview tab shows a warning. An inactive
+  plugin cannot show its own notice on the Plugins list (#666).
+- R59UX-03: the audit digest email lists one-time pack download links
+  under Credentials and no longer lists restored posts under REST
+  (#667).
+- R59API-01: listing terms with `parent=0` on a flat taxonomy respects
+  `limit` and `offset` (#669).
+- R59API-02: WP-CLI `audit-log` and `terms` with `--format=csv` warn on
+  stderr when more rows remain, with the offset to continue from.
+  Standard output stays pure CSV (#665).
+- R59API-03: WP-CLI `audit-log` refuses an invalid `--limit` or
+  `--offset` instead of reading it as another number (#665).
+- R59QA-01: search and replace and the export bundle refuse a filter
+  that holds only commas or spaces instead of treating it as all (#670).
+
+### Internal
+
+- R59QA-02: `bin/ci-local.sh` runs the feature reference, translation
+  template, required and forbidden files, dev-site config, SVG, admin
+  JavaScript, CI timeout and reproducible ZIP checks, or reports them as
+  SKIP when a tool is missing. A test compares its commands with
+  `ci.yml`, and `--only NAME` no longer reports a known gate as unknown
+  at random (#668).
+- Dev tooling: phpstan-wordpress 2.0.6 and PHPCSUtils 1.2.4, with the
+  findings they report corrected. The daily password sweep callback no
+  longer returns its counts; they stay in the `app_password_sweep_run`
+  audit event (#662).
+- New unit and integration cases for the items above. The POT gains the
+  new strings (#666, #670).
+
 ## [0.71.0] - 2026-12-31
 
 Minor: the round 58 release after v0.70.0 (#652, #654, #655, #656,

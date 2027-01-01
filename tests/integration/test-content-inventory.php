@@ -174,6 +174,8 @@ asc_it(
 			array( 'limit' => 501 ),
 			array( 'offset' => -1 ),
 			array( 'modified_after' => 'not a date' ),
+			array( 'modified_after' => '2026' ), // R61API-02: strtotime() reads it as 20:26 today.
+			array( 'modified_before' => '2026' ),
 		) as $bad ) {
 			$res = AI_Site_Connector_Content_Inventory::query( $bad );
 			asc_assert( is_wp_error( $res ), 'accepted ' . wp_json_encode( $bad ) );
@@ -182,6 +184,10 @@ asc_it(
 		asc_assert_same( 400, asc_it_rest( 'GET', '/export/content-inventory', array( 'limit' => 501 ) )->get_status(), 'REST limit' );
 		asc_assert_same( 400, asc_it_rest( 'GET', '/export/content-inventory', array( 'post_type' => 'nope' ) )->get_status(), 'REST post_type' );
 		asc_assert_same( 400, asc_it_rest( 'GET', '/export/content-inventory', array( 'format' => 'xml' ) )->get_status(), 'REST format' );
+		foreach ( array( 'modified_after', 'modified_before' ) as $param ) {
+			asc_assert_same( 400, asc_it_rest( 'GET', '/export/content-inventory', array( $param => '2026' ) )->get_status(), "REST $param bare year" );
+			asc_assert( asc_it_mcp_call( 'wp_content_inventory', array( $param => '2026' ) )['is_error'], "MCP $param bare year" );
+		}
 	}
 );
 

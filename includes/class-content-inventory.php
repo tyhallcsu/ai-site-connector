@@ -197,6 +197,24 @@ class AI_Site_Connector_Content_Inventory {
 	}
 
 	/**
+	 * Parse a date/time input that must hold a full date (R61API-02).
+	 *
+	 * strtotime() alone reads a bare year such as 2026 as 20:26 today. The
+	 * format check is the audit log's, without its "24h" shorthand.
+	 *
+	 * @param string $value Y-m-d with an optional time and offset; UTC without one.
+	 * @return string|null 'Y-m-d H:i:s' in UTC, or null when invalid.
+	 */
+	public static function parse_full_date( $value ) {
+		$value = trim( (string) $value );
+		// checkdate(): strtotime() rolls 2026-02-31 over to March.
+		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})/', $value, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+			return null;
+		}
+		return AI_Site_Connector_Audit_Log::parse_time_filter( $value );
+	}
+
+	/**
 	 * Run the inventory query.
 	 *
 	 * @param array $args {
@@ -277,16 +295,16 @@ class AI_Site_Connector_Content_Inventory {
 			if ( '' === $raw ) {
 				continue;
 			}
-			$ts = strtotime( $raw );
-			if ( false === $ts ) {
-				return AI_Site_Connector_Params::invalid( $key, sprintf( '%s is not a valid date/time.', $key ) );
+			$gmt = self::parse_full_date( $raw );
+			if ( null === $gmt ) {
+				return AI_Site_Connector_Params::invalid( $key, sprintf( '%s must be a full date (YYYY-MM-DD) with an optional time, for example 2026-01-31T14:00:00Z.', $key ) );
 			}
 			// Filter on the local column: WordPress leaves post_modified_gmt
 			// as 0000-00-00 on never-published drafts, so the GMT column
 			// would misplace them.
 			$date_query[] = array(
 				'column'    => 'post_modified',
-				$op         => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $ts ) ),
+				$op         => get_date_from_gmt( $gmt ),
 				'inclusive' => false,
 			);
 		}

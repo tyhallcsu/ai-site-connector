@@ -2661,19 +2661,26 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * Routes that install, activate, deactivate or delete plugins: core's
-	 * /wp/v2/plugins (R35SEC-01) and WooCommerce's own (R62SEC-02).
+	 * Routes that install, activate, deactivate or delete plugins or themes:
+	 * core's /wp/v2/plugins (R35SEC-01) and WooCommerce's own (R62SEC-02).
 	 * /wc-admin/plugins/install and /wc-admin/onboarding/plugins/install-and-activate
 	 * take any wordpress.org slug; /wc-admin/plugins/activate,
 	 * /wc-admin/marketing/overview/activate-plugin and
 	 * /wc/v3/marketplace/subscriptions/activate(-plugin) activate what is
-	 * installed. Mirrored in mu-plugin/site-guard.php.
+	 * installed (a theme too), and .../auto-update turns its updates on or off.
+	 * A theme is code as well: /wc-admin/themes unpacks an uploaded zip and
+	 * /wc-admin/onboarding/themes installs or switches to any theme.
+	 * /wccom-site/v<n>/installer installs and activates WooCommerce.com
+	 * products for any signed-in user with install_plugins and install_themes,
+	 * and /wc-analytics/admin/notes/<id>/action/<id> can install Jetpack and
+	 * WooCommerce Shipping & Tax. The Blueprint importers are in
+	 * is_option_write_request(). Mirrored in mu-plugin/site-guard.php.
 	 */
-	const PLUGIN_MANAGEMENT_ROUTES = '#^/(?:wp/v2/plugins|wc-admin/(?:onboarding/)?plugins|wc-admin/marketing/overview/activate-plugin|wc/v\d+/marketplace/subscriptions/activate(?:-plugin)?)(?:/|$)#i';
+	const PLUGIN_MANAGEMENT_ROUTES = '#^/(?:wp/v2/plugins|wc-admin/(?:onboarding/)?(?:plugins|themes)|wc-admin/marketing/overview/activate-plugin|wc/v\d+/marketplace/subscriptions/(?:activate(?:-plugin)?|auto-update)|wccom-site/v\d+/installer|wc-analytics/admin/notes/[^/]+/action)(?:/|$)#i';
 
 	/**
 	 * Is this a write to any of core's /wp/v2/plugins routes (R35SEC-01) or
-	 * WooCommerce's plugin routes (R62SEC-02, PLUGIN_MANAGEMENT_ROUTES)?
+	 * WooCommerce's plugin and theme routes (R62SEC-02, PLUGIN_MANAGEMENT_ROUTES)?
 	 * POST /wp/v2/plugins installs a plugin from wordpress.org (and with
 	 * status=active activates it); PUT, POST, PATCH and DELETE on
 	 * /wp/v2/plugins/<plugin> activate, deactivate or delete one. Reads
@@ -2701,7 +2708,7 @@ class AI_Site_Connector_Permissions {
 	 * Refuse an AI client (is_ai_request(): an AI credential or an OAuth
 	 * Bearer AI client), or a restricted Application Password, that tries
 	 * to change plugins through core's /wp/v2/plugins routes or
-	 * WooCommerce's plugin routes (PLUGIN_MANAGEMENT_ROUTES, R62SEC-02).
+	 * WooCommerce's plugin and theme routes (PLUGIN_MANAGEMENT_ROUTES, R62SEC-02).
 	 *
 	 * R34SEC-01: deactivating, updating or deleting this plugin is always
 	 * refused. An AI client on an Administrator has activate_plugins, and
@@ -2749,7 +2756,7 @@ class AI_Site_Connector_Permissions {
 			 * Filters whether an AI client or restricted Application Password may install,
 			 * activate, deactivate or delete plugins other than AI Site Connector through core's
 			 * /wp/v2/plugins routes (R35SEC-01) or WooCommerce's plugin
-			 * routes (R62SEC-02). Default false: an
+			 * and theme routes (R62SEC-02). Default false: an
 			 * installed plugin can run code that switches the connector's
 			 * controls off. AI Site Connector itself stays protected either
 			 * way.
@@ -2763,7 +2770,7 @@ class AI_Site_Connector_Permissions {
 				return null;
 			}
 			$reason  = 'plugin_management';
-			$message = __( 'AI clients and restricted Application Passwords cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' );
+			$message = __( 'AI clients and restricted Application Passwords cannot install, activate, deactivate or delete plugins or themes. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' );
 		}
 		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			AI_Site_Connector_Audit_Log::record(
@@ -2857,7 +2864,9 @@ class AI_Site_Connector_Permissions {
 	 * (R62SEC-01)? /wc-admin/options passes each body key to
 	 * update_option(): any option before WooCommerce 11.1.1, a fixed list
 	 * of store options since. /wc-admin/blueprint/import-step sets options,
-	 * installs plugins and runs SQL. Matched like the settings route: any
+	 * installs plugins and themes and runs SQL; before WooCommerce 9.8 that
+	 * was /blueprint/import, then /wc-admin/blueprint/import, queue and
+	 * process. Matched like the settings route: any
 	 * case, as given and URL-decoded, trailing slash or line break.
 	 * Mirrored in mu-plugin/site-guard.php.
 	 *
@@ -2871,7 +2880,7 @@ class AI_Site_Connector_Permissions {
 		}
 		$route = '/' . ltrim( (string) $route, '/' );
 		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
-			if ( 1 === preg_match( '#^/wc-admin/(?:options|blueprint/import-step)(?:/|$)#i', $candidate ) ) {
+			if ( 1 === preg_match( '#^/(?:wc-admin/options|(?:wc-admin/)?blueprint/(?:import(?:-step)?|queue|process))(?:/|$)#i', $candidate ) ) {
 				return true;
 			}
 		}

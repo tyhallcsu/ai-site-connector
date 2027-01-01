@@ -571,7 +571,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_plugin_request' ) ) {
 	/**
 	 * Whether a REST request writes to core's /wp/v2/plugins routes
 	 * (install, activate, deactivate, delete) or WooCommerce's plugin
-	 * install and activate routes (R62SEC-02). The same rule as
+	 * and theme install and activate routes (R62SEC-02). The same rule as
 	 * AI_Site_Connector_Permissions::is_plugin_management_request()
 	 * (R38SEC-02): reads are not; any case; the route as given and
 	 * URL-decoded; a trailing line break counts as the end of the route.
@@ -586,7 +586,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_plugin_request' ) ) {
 		}
 		$route = '/' . ltrim( (string) $route, '/' );
 		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
-			if ( 1 === preg_match( '#^/(?:wp/v2/plugins|wc-admin/(?:onboarding/)?plugins|wc-admin/marketing/overview/activate-plugin|wc/v\d+/marketplace/subscriptions/activate(?:-plugin)?)(?:/|$)#i', $candidate ) ) {
+			if ( 1 === preg_match( '#^/(?:wp/v2/plugins|wc-admin/(?:onboarding/)?(?:plugins|themes)|wc-admin/marketing/overview/activate-plugin|wc/v\d+/marketplace/subscriptions/(?:activate(?:-plugin)?|auto-update)|wccom-site/v\d+/installer|wc-analytics/admin/notes/[^/]+/action)(?:/|$)#i', $candidate ) ) {
 				return true;
 			}
 		}
@@ -686,7 +686,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_settings_request' ) ) {
 if ( ! function_exists( 'ai_site_connector_site_guard_option_write_request' ) ) {
 	/**
 	 * Whether a REST request writes to a WooCommerce route that stores
-	 * options by name, /wc-admin/options or /wc-admin/blueprint/import-step.
+	 * options by name, /wc-admin/options or a Blueprint importer.
 	 * The same rule as AI_Site_Connector_Permissions::is_option_write_request()
 	 * (R62SEC-01).
 	 *
@@ -700,7 +700,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_option_write_request' ) ) 
 		}
 		$route = '/' . ltrim( (string) $route, '/' );
 		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
-			if ( 1 === preg_match( '#^/wc-admin/(?:options|blueprint/import-step)(?:/|$)#i', $candidate ) ) {
+			if ( 1 === preg_match( '#^/(?:wc-admin/options|(?:wc-admin/)?blueprint/(?:import(?:-step)?|queue|process))(?:/|$)#i', $candidate ) ) {
 				return true;
 			}
 		}
@@ -955,7 +955,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 	 * R49SEC-01; WooCommerce's customers routes too, R57SEC-01), or install, activate,
 	 * deactivate or delete plugins through /wp/v2/plugins (R38SEC-02), or
 	 * set url, email or an unlisted setting through /wp/v2/settings (R44SEC-01),
-	 * or write options or manage plugins through WooCommerce's /wc-admin
+	 * or write options or manage plugins or themes through WooCommerce's
 	 * routes (R62SEC-01, R62SEC-02).
 	 * Batch sub-requests run rest_pre_dispatch too, so they are covered.
 	 *
@@ -986,7 +986,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 			return ai_site_connector_site_guard_error_response(
 				new WP_Error(
 					'ai_site_connector_plugin_protected',
-					__( 'AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' ),
+					__( 'AI clients cannot install, activate, deactivate or delete plugins or themes. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
 					array( 'status' => 403, 'reason' => 'plugin_management' )
 				)
 			);

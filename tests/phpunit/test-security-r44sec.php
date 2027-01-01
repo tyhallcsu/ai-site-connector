@@ -196,6 +196,11 @@ class SecurityR44SecTest extends TestCase {
 			// Nothing named: still refused.
 			array( 'POST', '/wc-admin/options', array() ),
 			array( 'POST', '/wc-admin/blueprint/import-step', array( 'step_definition' => array( 'step' => 'setSiteOptions' ) ) ),
+			// The same importer before WooCommerce 9.8.
+			array( 'POST', '/blueprint/import', array() ),
+			array( 'POST', '/wc-admin/blueprint/import', array() ),
+			array( 'POST', '/wc-admin/blueprint/queue', array() ),
+			array( 'POST', '/wc-admin/blueprint/process', array( 'reference' => 'TEST_FAKE_REFERENCE' ) ),
 		);
 	}
 

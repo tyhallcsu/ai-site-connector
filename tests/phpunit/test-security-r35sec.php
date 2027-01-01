@@ -10,8 +10,8 @@
  * or site allowlist) are refused the same way, whatever their app_id, as
  * the site guard mu-plugin refuses them.
  *
- * R62SEC-02: WooCommerce's own plugin install and activate routes
- * (/wc-admin/plugins and others) are held to the same rule.
+ * R62SEC-02: WooCommerce's own plugin and theme install and activate
+ * routes (/wc-admin/plugins, /wc-admin/themes and others) are held to the same rule.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -99,6 +99,18 @@ class SecurityR35SecTest extends TestCase {
 			array( 'POST', '/wc-admin/marketing/overview/activate-plugin', array( 'plugin' => 'code-snippets' ) ),
 			array( 'POST', '/wc/v3/marketplace/subscriptions/activate', array( 'product_key' => 'TEST_FAKE_KEY' ) ),
 			array( 'POST', '/wc/v3/marketplace/subscriptions/activate-plugin', array( 'product_key' => 'TEST_FAKE_KEY' ) ),
+			array( 'POST', '/wc/v3/marketplace/subscriptions/auto-update', array( 'product_key' => 'TEST_FAKE_KEY', 'enabled' => '1' ) ),
+			// Themes are code too.
+			array( 'POST', '/wc-admin/themes', array() ),
+			array( 'put', '/WC-Admin/Theme%73/', array() ),
+			array( 'POST', '/wc-admin/onboarding/themes/install', array( 'theme' => 'some-theme' ) ),
+			array( 'PATCH', "/wc-admin/onboarding/themes/activate\n", array( 'theme' => 'some-theme' ) ),
+			// WooCommerce.com's product installer, in each version.
+			array( 'POST', '/wccom-site/v1/installer', array() ),
+			array( 'PUT', '/wccom-site/v3/installer', array( 'product-id' => '1' ) ),
+			array( 'POST', '/wccom-site/v3/installer/reset', array( 'product-id' => '1' ) ),
+			// An inbox note's button can install Jetpack.
+			array( 'POST', '/wc-analytics/admin/notes/12/action/34', array() ),
 		);
 	}
 
@@ -247,7 +259,7 @@ class SecurityR35SecTest extends TestCase {
 			$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', $method ), $method );
 			$this->assertNull( $p::require_no_connector_plugin_change( '/wc-admin/plugins/active', $method ), $method );
 		}
-		foreach ( array( '/wc-admin/pluginsx', '/wc-admin/onboarding/profile', '/wc-admin/marketing/overview', '/wc/v3/marketplace/subscriptions/disconnect', '/wc/v3/products', '/wp/v2/pluginsx', '/wp/v2/posts', '/wp/v2/themes', '/ai-site-connector/v1/plugins' ) as $route ) {
+		foreach ( array( '/wc-admin/pluginsx', '/wc-admin/themesx', '/wc-admin/onboarding/themesx', '/wc-analytics/admin/notes/12', '/wc-analytics/admin/notes/delete/12', '/wccom-site/v3/status', '/wc-admin/onboarding/profile', '/wc-admin/marketing/overview', '/wc/v3/marketplace/subscriptions/disconnect', '/wc/v3/products', '/wp/v2/pluginsx', '/wp/v2/posts', '/wp/v2/themes', '/ai-site-connector/v1/plugins' ) as $route ) {
 			$this->assertNull( $p::require_no_connector_plugin_change( $route, 'POST' ), $route );
 		}
 	}

@@ -2,7 +2,8 @@
 /**
  * R62SEC-01 and R62SEC-02, against real WordPress: an Administrator's AI
  * credential cannot write options through WooCommerce's /wc-admin/options
- * route or install plugins through /wc-admin/plugins/install. WooCommerce
+ * route, or install plugins or themes through /wc-admin/plugins/install
+ * and its other install routes. WooCommerce
  * is not installed here, so stand-in routes with its paths and its
  * update_option() loop (before WooCommerce 11.1.1) answer.
  *
@@ -38,20 +39,32 @@ asc_it(
 				),
 			)
 		);
-		$GLOBALS['wp_rest_server']->register_route(
-			'wc-admin',
-			'/wc-admin/plugins/install',
-			array(
-				array(
-					'methods'             => 'POST, PUT, PATCH',
-					'permission_callback' => $may,
-					'callback'            => static function () use ( &$installs ) {
-						++$installs;
-						return array( 'success' => true );
-					},
-				),
-			)
+		// Each route here installs or activates code in some WooCommerce version.
+		$install_routes = array(
+			'/wc-admin/plugins/install'                 => 'wc-admin',
+			'/wc-admin/themes'                          => 'wc-admin',
+			'/wc-admin/onboarding/themes/install'       => 'wc-admin',
+			'/wc-admin/onboarding/themes/activate'      => 'wc-admin',
+			'/wccom-site/v3/installer'                  => 'wccom-site/v3',
+			'/wc-analytics/admin/notes/12/action/34'    => 'wc-analytics',
+			'/wc/v3/marketplace/subscriptions/auto-update' => 'wc/v3',
 		);
+		foreach ( $install_routes as $install_route => $namespace ) {
+			$GLOBALS['wp_rest_server']->register_route(
+				$namespace,
+				$install_route,
+				array(
+					array(
+						'methods'             => 'POST, PUT, PATCH',
+						'permission_callback' => $may,
+						'callback'            => static function () use ( &$installs ) {
+							++$installs;
+							return array( 'success' => true );
+						},
+					),
+				)
+			);
+		}
 		$send = static function ( $route, array $body, $app_id ) use ( $admin ) {
 			AI_Site_Connector_App_Password_Resolver::reset_cache();
 			if ( null !== $app_id ) {
@@ -89,17 +102,21 @@ asc_it(
 			}
 			asc_assert_same( 'before', get_option( $option ), 'option unchanged' );
 
-			$res  = $send( '/wc-admin/plugins/install', array( 'plugins' => 'code-snippets' ), $ai );
-			$data = $res->get_data();
-			asc_assert_same( 403, $res->get_status(), 'install status' );
-			asc_assert_same( 'ai_site_connector_plugin_protected', isset( $data['code'] ) ? $data['code'] : null, 'install code' );
+			foreach ( array_keys( $install_routes ) as $route ) {
+				$res  = $send( $route, array( 'plugins' => 'code-snippets' ), $ai );
+				$data = $res->get_data();
+				asc_assert_same( 403, $res->get_status(), $route . ' status' );
+				asc_assert_same( 'ai_site_connector_plugin_protected', isset( $data['code'] ) ? $data['code'] : null, $route . ' code' );
+			}
 			asc_assert_same( 0, $installs, 'install callback never ran' );
 
 			// A cookie session (wp-admin) still reaches both routes.
 			asc_assert_same( 200, $send( '/wc-admin/options', array( $option => 'after' ), null )->get_status(), 'cookie session writes' );
 			asc_assert_same( 'after', get_option( $option ), 'option changed by the cookie session' );
-			asc_assert_same( 200, $send( '/wc-admin/plugins/install', array( 'plugins' => 'code-snippets' ), null )->get_status(), 'cookie session installs' );
-			asc_assert_same( 1, $installs, 'install callback ran' );
+			foreach ( array_keys( $install_routes ) as $route ) {
+				asc_assert_same( 200, $send( $route, array( 'plugins' => 'code-snippets' ), null )->get_status(), $route . ' cookie session' );
+			}
+			asc_assert_same( count( $install_routes ), $installs, 'install callbacks ran' );
 		} finally {
 			delete_option( $option );
 			asc_it_delete_user( $admin );

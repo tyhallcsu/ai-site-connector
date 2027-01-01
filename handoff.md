@@ -1,6 +1,22 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 59 done, no release cut (2026-12-31 17:40 MST)
+
+- **Audit:** main 2461ca2, 4 read-only lanes (asc59-audit-sec, asc59-audit-api, asc59-audit-ux, asc59-audit-qa). 10 findings: 0 P1, 2 P2, 8 P3. All fixed.
+- **Round 59 fixes (merged, main CI green):**
+  - #665 R59API-02, R59API-03 asc59-api2 (cf7361d).
+  - #666 R59UX-01, R59UX-02 asc59-ux1 (aaeca9c).
+  - #668 R59QA-02 asc59-qa1 (9ad1354).
+  - #667 R59UX-03 asc59-ux2 (82a9523).
+  - #670 R59QA-01, R59QA-03 asc59-qa2 (7178715).
+  - #669 R59API-01, R59API-04 asc59-api1 (2e4c767).
+- **Release:** none cut this round; Tyler tags releases only when he asks.
+- **Drift:** issue #649 is closed.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## v0.71.0 released, round 59 in progress (2026-12-31 16:08 MST)
 
 Updates the "Round 58 done" block below, which was written before the release.

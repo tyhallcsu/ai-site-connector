@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: v0.71.0 released; round 59 in progress",
-  "updated": "2026-12-31 16:08 MST",
-  "state": "v0.71.0 released 2026-12-31 (#664, 2461ca2). Round 59 in progress: #665 (cf7361d), #666 (aaeca9c) and #668 (9ad1354) merged; #667, #669 and #670 are open. #662 (8ad0115) fixed dependency drift; issue #649 stays open until the next passing drift run closes it. Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. The release ZIP budget was raised to 768 KiB. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 59 done (10 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-31 17:40 MST",
+  "state": "Round 59 done: audit of main 2461ca2 by 4 read-only lanes (asc59-audit-sec/api/ux/qa) found 10 findings (0 P1, 2 P2, 8 P3), all fixed. Merged, main CI green: #665 asc59-api2 cf7361d (R59API-02, R59API-03); #666 asc59-ux1 aaeca9c (R59UX-01, R59UX-02); #668 asc59-qa1 9ad1354 (R59QA-02); #667 asc59-ux2 82a9523 (R59UX-03); #670 asc59-qa2 7178715 (R59QA-01, R59QA-03); #669 asc59-api1 2e4c767 (R59API-01, R59API-04). No release cut this round; the latest release is v0.71.0 (#664, 2461ca2). No lanes running. #662 (8ad0115) fixed dependency drift and issue #649 is closed. Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. The release ZIP budget was raised to 768 KiB. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -2025,6 +2025,48 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #659 merged (ce99924)"
+    },
+    {
+      "id": "asc59-api2",
+      "what": "Round 59: R59API-02, R59API-03.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #665 merged (cf7361d)"
+    },
+    {
+      "id": "asc59-ux1",
+      "what": "Round 59: R59UX-01, R59UX-02.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #666 merged (aaeca9c)"
+    },
+    {
+      "id": "asc59-qa1",
+      "what": "Round 59: R59QA-02.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #668 merged (9ad1354)"
+    },
+    {
+      "id": "asc59-ux2",
+      "what": "Round 59: R59UX-03.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #667 merged (82a9523)"
+    },
+    {
+      "id": "asc59-qa2",
+      "what": "Round 59: R59QA-01, R59QA-03.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #670 merged (7178715)"
+    },
+    {
+      "id": "asc59-api1",
+      "what": "Round 59: R59API-01, R59API-04.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #669 merged (2e4c767)"
     }
   ],
   "questions": [
@@ -10947,6 +10989,252 @@
       "lane": "asc58-api4",
       "pr": 659,
       "sha": "ce99924"
+    },
+    {
+      "id": "R59API-01",
+      "title": "list_terms with parent=0 on a flat taxonomy ignores limit and offset, returns every term",
+      "category": "api",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-taxonomies.php:168-170 passes parent to get_terms() whenever it is >= 0, and :173-183 relies on number/offset for paging. The result is never sliced (:187-197). WP_Term_Query adds a SQL LIMIT only when `$number && ! $hierarchical && ! $child_of && '' === $parent`, and it forces hierarchical=false when the taxonomy is not hierarchical. Core PR 17042 (ticket 56264) describes the result: with parent set on a non-hierarchical query, number and offset are ignored and every matching term is returned. So taxonomy=post_tag&parent=0&limit=1 returns all tags, with count greater than limit, and offset=100 returns the same full list again. The 500-row MAX_LIMIT check at :139 does not bound the output. REST /terms, MCP wp_list_terms and CLI terms all use this service. The integration paging test (tests/integration/test-mcp-parity-tools.php:216-218) uses category without parent. Core behaviour was taken from search excerpts of the core reference and that PR, not reproduced on a live install.",
+      "why": "A client asking for one page of top-level tags gets the whole taxonomy in one response, which can be very large, and later offsets repeat the same rows.",
+      "fix": "For non-hierarchical taxonomies drop parent=0 from the query (every term is top level) so core applies the LIMIT, and add an integration test for post_tag with parent=0, limit and offset.",
+      "files": [
+        "includes/class-taxonomies.php",
+        "tests/phpunit/test-class-taxonomies.php",
+        "tests/integration/test-mcp-parity-tools.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 33,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-api1",
+      "pr": 669,
+      "sha": "2e4c767"
+    },
+    {
+      "id": "R59API-02",
+      "title": "R24QA-01 incomplete: audit-log and terms --format=csv are still cut off silently",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-wp-cli.php:855-858 (audit_log) and :964-967 (terms) print next_offset only when the format is table, then call output_items(). Neither calls warn_csv_cut_off() (:2693), although both services return next_offset. The other paged CSV commands do call it: redirects :791, content-inventory :1124, media-audit :1230, broken-links :1443, recent-changes :2495. The defaults are 50 audit rows and 100 terms. R23API-03 and R24QA-01 fixed the other five commands and their titles do not list these two.",
+      "why": "`audit-log --since=7d --format=csv > audit.csv` saves 50 rows with no sign that more exist, so an operator can take a partial audit export as complete.",
+      "fix": "Call self::warn_csv_cut_off( $format, self::next_page_hint( $result['next_offset'], null, false ) ) after output_items() in both commands, and add both to the CSV continuation test.",
+      "files": [
+        "includes/class-wp-cli.php",
+        "tests/phpunit/test-cli-csv-continuation-r24qa01.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 23,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-api2",
+      "pr": 665,
+      "sha": "cf7361d"
+    },
+    {
+      "id": "R59API-03",
+      "title": "R58API-06 incomplete: audit-log --limit and --offset are still cast, so --offset=abc restarts",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-wp-cli.php:841-847 copies --limit and --offset as raw strings into Audit_Log::tool_query() instead of using int_flag(), which the other paged commands in this file use. includes/class-audit-log.php:1002-1004 then casts and clamps them: --limit=abc becomes 0 and is clamped to 1 row, --limit=1000 silently becomes TOOL_MAX_LIMIT (documented as 200), and --offset=abc becomes 0, the first page. The R58API-06 evidence lists terms, content-inventory, media-audit, broken-links, redirects and search-replace flags, not audit-log.",
+      "why": "A mistyped number gives a plausible but wrong audit listing, or makes a paging script loop over the first page, instead of an error.",
+      "fix": "Read both flags with self::int_flag() in audit_log(), refuse a --limit outside the documented 1-200, and add audit-log cases to the whole-number flag tests.",
+      "files": [
+        "includes/class-wp-cli.php",
+        "tests/phpunit/test-class-wp-cli-commands.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-api2",
+      "pr": 665,
+      "sha": "cf7361d"
+    },
+    {
+      "id": "R59API-04",
+      "title": "R19API-02 incomplete: OpenAPI omits 410, 415, 501 and 502 that routes return",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-openapi.php:327-363: ERROR_RESPONSES, COMMON_ERROR_CODES and EXTRA_ERROR_CODES have no 410, 415, 501 or 502; the media routes list only 409, 413 and 422 as extras. The code returns 415 rest_upload_rejected when wp_handle_sideload() refuses a file (includes/class-media.php:292, both media routes), 502 rest_download_failed by default (class-media.php:97, /media/sideload), 501 asc_base64_unavailable without sodium (class-media.php:221, /media/upload), and 410 for a spent or expired link on /connection-pack/{token} (includes/rest/class-rest-connection.php:93 and :148). R19API-02 and R20QA-02 added only 409, 413 and 422.",
+      "why": "Clients generated from the document have no declared response for common failures such as a disallowed file type or a used connection-pack link.",
+      "fix": "Add the four responses, map them to the media and connection-pack operations in EXTRA_ERROR_CODES, and assert them in the OpenAPI test.",
+      "files": [
+        "includes/class-openapi.php",
+        "tests/integration/test-openapi.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-api1",
+      "pr": 669,
+      "sha": "2e4c767"
+    },
+    {
+      "id": "R59QA-01",
+      "title": "R58QA-02 incomplete: separator-only filters still widen search-replace and export bundle",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "Params::strict_filter() (includes/class-params.php:86-106) refuses a non-empty value that holds only blanks, because it must not read as 'no filter'. Two services keep their own parser without that rule. (1) includes/class-content-search-replace.php:269-292, private list_arg(): only a blank string is treated as unset up front, but ',' or ' , ' is split, its blank entries are filtered out, and `if ( ! $value ) return array_values( $allowed )` selects everything allowed. normalise() uses it for fields, post_types and statuses (:238-240). So post_types=',' searches every writable type, statuses=',' covers draft, pending, publish, private and future, and fields=',' covers title, excerpt and content. The REST args are plain strings with no pattern (includes/rest/class-rest-content.php:238-249), the MCP schema is the same (includes/class-rest-controller.php, search_replace_content), and WP-CLI passes the raw flags (includes/class-wp-cli.php:2024-2026). (2) includes/class-export-bundle.php:122-125 array_filter()s the split sections string and falls back to all of self::FILES when nothing is left, so sections=',' runs every section. tests/integration/test-content-search-replace.php:117-121 covers only unknown names, not blank-only values. R58API-05 and R58QA-02 name neither service.",
+      "why": "A malformed filter on a bulk write tool plans changes across all post types and statuses instead of returning 400; the mandatory dry run and plan_token limit the damage, but the plan is wider than the caller asked for.",
+      "fix": "Return the existing 400 errors (asc_invalid_fields, asc_invalid_post_types, asc_invalid_statuses, and asc_invalid_param for sections) when a non-empty value yields no entries, keep '' and an empty array as 'all', and test ',' for each argument.",
+      "files": [
+        "includes/class-content-search-replace.php",
+        "includes/class-export-bundle.php",
+        "tests/integration/test-content-search-replace.php",
+        "tests/integration/test-export-bundle.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 23,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-qa2",
+      "pr": 670,
+      "sha": "7178715"
+    },
+    {
+      "id": "R59QA-02",
+      "title": "bin/ci-local.sh passes without the JS tests, POT, feature-doc and other DB-free CI checks",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "M",
+      "value": 3,
+      "evidence": "bin/ci-local.sh:2-3 says it runs the ci.yml gates that need no database or Docker, and docs/RELEASE_CHECKLIST.md:22 says it 'runs every CI job that needs no database or Docker'. Its GATES list has no entry for these steps in the service-free jobs of .github/workflows/ci.yml: `node --check` and `node --test tests/js/*.test.mjs` (assets), xmllint and rsvg-convert on the SVGs (assets), `php bin/generate-features-doc.php --check` (coding-standards), `bin/make-pot.sh --check` (coding-standards), `bash tests/ci-timeouts.sh` (security-grep), `python3 tests/dev-site-config.py` plus the required-files and forbidden-files steps (structure), and the reproducible-ZIP comparison (package-smoke). They are not printed as SKIP either, so the run ends with 'Local CI: PASSED (SKIP rows did not run)'. The parity test does not catch this: tests/ci/test_ci_local.py:31-35 compares job names only, and :37-49 checks a hand-written command list that omits all of these. This is a gap left by QA-36.",
+      "why": "When GitHub Actions is unavailable and a change is judged on the local run, a broken admin.js, a stale translation template or a stale feature reference is reported as passed.",
+      "fix": "Add gates for the missing steps, with SKIP reasons when node, WP-CLI or the SVG tools are absent, and make test_ci_local.py derive the expected commands from the run steps of the service-free jobs in ci.yml with an explicit exemption list.",
+      "files": [
+        "bin/ci-local.sh",
+        "tests/ci/test_ci_local.py",
+        "docs/RELEASE_CHECKLIST.md"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 18,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-qa1",
+      "pr": 668,
+      "sha": "9ad1354"
+    },
+    {
+      "id": "R59QA-03",
+      "title": "Search-replace loads each candidate post with its own query (N+1)",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-content-search-replace.php:305-321 find_editable() gets a list of IDs from find() (SELECT ID ... LIMIT limit+1), then calls get_post( (int) $id ) for each one at :314 with no cache priming. Without a persistent object cache, that is one SELECT per candidate: up to 21 at the default limit and 51 at MAX_LIMIT, on both the dry run and the apply call. If a capability filter rejects candidates, the loop repeats for up to MAX_ROUNDS = 20 rounds (:50, :310), so the bound is about 1,020 single-row queries. Other ID-list loops already call _prime_post_caches(): includes/class-media-audit.php:871, includes/mcp/class-mcp-completions.php:186 and includes/mcp/class-mcp-read-tools.php:522. progress.json has no entry for this loop.",
+      "why": "Each page of a site-wide replace adds dozens of avoidable database round trips to a request that already runs an unindexed LIKE scan and a per-post update.",
+      "fix": "Call _prime_post_caches( $ids, false, false ) right after find() returns, guarded with function_exists() as in the MCP classes, and add a test that asserts one priming call per round.",
+      "files": [
+        "includes/class-content-search-replace.php",
+        "tests/phpunit/test-class-content-search-replace-review.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-qa2",
+      "pr": 670,
+      "sha": "7178715"
+    },
+    {
+      "id": "R59UX-01",
+      "title": "Rotating a second, different password overwrites the first one's unread secret",
+      "category": "ux",
+      "severity": "P2",
+      "effort": "M",
+      "value": 4,
+      "evidence": "Incomplete coverage of R57UX-06 and R58UX-01, which only handle a repeat of the same form token or the same UUID. includes/admin/class-admin-app-passwords.php:255-279 claim_rotation() waits for the per-admin lock, but only a repeat of the same UUID (key built from user and UUID) goes to return_to_unread_notice(). A different UUID continues to rotate() and then flash_public() (:1411-1423). claim_generate_form() (:220-241) likewise checks only its own form token, so Generate after Rotate, or a second Generate tab, has the same gap. includes/class-admin-page.php:266-287 flash() always does set_transient() on the single per-user key, replacing any unread notice, including one that holds connection_pack and download_url. data-asc-submit-once is per form (assets/admin.js:284-313), so other rows' Rotate buttons stay active while the first request runs its pre-flight of up to 10 s. Sequence: rotate row A, confirm, then rotate row B before A's page returns. The browser drops A's navigation, but the server finishes A and stores its pack. B then gets the lock, rotates and overwrites A's pack.",
+      "why": "Password A's old secret is already deleted and its new secret is never shown, so that AI client is locked out until the admin notices and rotates it again.",
+      "fix": "After taking the lock, if an unread flash holds a secret, send any Generate or Rotate request back to that notice without minting (with a line saying the second action was not done), or queue several packs; also stop ordinary flashes such as Revoke's from replacing an unread secret notice.",
+      "files": [
+        "includes/class-admin-page.php",
+        "includes/admin/class-admin-app-passwords.php",
+        "tests/phpunit/test-creds-r57ux.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 34,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-ux1",
+      "pr": 666,
+      "sha": "aaeca9c"
+    },
+    {
+      "id": "R59UX-02",
+      "title": "Rollback that cannot reactivate the plugin reports success and opens a missing page",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-backup-manager.php:664-690: when restore_activation() returns a WP_Error after the swap, rollback_to() records update_rollback_failed, then also records update_rollback_completed and returns the normal {from,to} array. handle_rollback() (:475-487) therefore stores a success flash 'Rolled back from vX to vY.' and redirect_with_flash() (end of the file) redirects to the plugin's Overview tab. If the plugin is still inactive, that page is not registered, so WordPress shows an access error and the flash is not rendered. handle_run_update() already handles the same case for updates: its comment says the redirect 'would 403', and it goes to plugins.php?plugin_status=inactive&s=ai-site-connector instead (includes/class-updater.php:1020-1027).",
+      "why": "The admin lands on a permission error with no hint that the files were restored but the plugin is inactive, and the audit log holds both a failed and a completed row for one rollback.",
+      "fix": "Return the reactivation error from rollback_to() with the result, skip the plain 'completed' row in that case, and when the plugin is not active redirect to the inactive Plugins list as the updater does (check is_plugin_active(), because activate_plugin() can return unexpected_output after activating).",
+      "files": [
+        "includes/class-backup-manager.php",
+        "tests/phpunit/test-class-backup-manager.php",
+        "tests/integration/test-backup-rollback.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-ux1",
+      "pr": 666,
+      "sha": "aaeca9c"
+    },
+    {
+      "id": "R59UX-03",
+      "title": "Digest files 'content_restored' under REST and pack download links under Other",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-audit-digest.php:539-562 group_events() sorts by substring. The REST test is strpos( $action, 'rest' ), which also matches 'content_restored', the row written when a post is restored from the trash (includes/class-content-trash.php:184), so it appears under the 'REST' heading while 'content_trashed' goes to 'Other'. The Credentials test looks for 'password', 'connection_pack' or 'pre_flight'. 'pack_download_token_minted' (includes/class-connection-pack-token.php:69-70) matches none of them and goes to 'Other', although the webhook's default critical-event list places it beside the connection_pack events (includes/class-audit-webhook.php:63-79).",
+      "why": "An admin scanning the digest's Credentials group misses that a one-time download link for a secret was created, and sees a post restore listed as a REST event.",
+      "fix": "Match 'pack_download' in the Credentials test and match 'rest' only as a whole underscore-separated word (or use an explicit action-to-group map), with a test for both actions.",
+      "files": [
+        "includes/class-audit-digest.php",
+        "tests/integration/test-audit-digest.php"
+      ],
+      "status": "merged",
+      "round": 59,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 59,
+      "lane": "asc59-ux2",
+      "pr": 667,
+      "sha": "82a9523"
     }
   ],
   "done": [
@@ -11179,6 +11467,11 @@
       "when": "2026-12-31",
       "what": "Round 58 fixes merged, main CI green: #654, #656, #657, #658, #659, #655. No release cut at that point.",
       "evidence": "gh pr list; gh api check-runs"
+    },
+    {
+      "when": "2026-12-31",
+      "what": "Round 59 fixes merged, main CI green: #665, #666, #668, #667, #670, #669. No release cut. Issue #649 closed.",
+      "evidence": "gh pr list; gh run list; gh issue view 649"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -11188,7 +11481,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 58,
+  "round": 59,
   "roadmap": [
     {
       "id": "A1",
@@ -17609,6 +17902,135 @@
       "sha": "b753a60"
     },
     {
+      "id": "R59-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 2461ca2: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 59
+    },
+    {
+      "id": "R59API-01",
+      "area": "API / MCP",
+      "lane": "asc59-api1",
+      "title": "list_terms with parent=0 on a flat taxonomy ignores limit and offset, returns every term",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 669,
+      "sha": "2e4c767"
+    },
+    {
+      "id": "R59API-02",
+      "area": "API / MCP",
+      "lane": "asc59-api2",
+      "title": "R24QA-01 incomplete: audit-log and terms --format=csv are still cut off silently",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 665,
+      "sha": "cf7361d"
+    },
+    {
+      "id": "R59API-03",
+      "area": "API / MCP",
+      "lane": "asc59-api2",
+      "title": "R58API-06 incomplete: audit-log --limit and --offset are still cast, so --offset=abc restarts",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 665,
+      "sha": "cf7361d"
+    },
+    {
+      "id": "R59API-04",
+      "area": "API / MCP",
+      "lane": "asc59-api1",
+      "title": "R19API-02 incomplete: OpenAPI omits 410, 415, 501 and 502 that routes return",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 669,
+      "sha": "2e4c767"
+    },
+    {
+      "id": "R59QA-01",
+      "area": "QA",
+      "lane": "asc59-qa2",
+      "title": "R58QA-02 incomplete: separator-only filters still widen search-replace and export bundle",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 670,
+      "sha": "7178715"
+    },
+    {
+      "id": "R59QA-02",
+      "area": "QA",
+      "lane": "asc59-qa1",
+      "title": "bin/ci-local.sh passes without the JS tests, POT, feature-doc and other DB-free CI checks",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 668,
+      "sha": "9ad1354"
+    },
+    {
+      "id": "R59QA-03",
+      "area": "QA",
+      "lane": "asc59-qa2",
+      "title": "Search-replace loads each candidate post with its own query (N+1)",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 670,
+      "sha": "7178715"
+    },
+    {
+      "id": "R59UX-01",
+      "area": "UX",
+      "lane": "asc59-ux1",
+      "title": "Rotating a second, different password overwrites the first one's unread secret",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 666,
+      "sha": "aaeca9c"
+    },
+    {
+      "id": "R59UX-02",
+      "area": "UX",
+      "lane": "asc59-ux1",
+      "title": "Rollback that cannot reactivate the plugin reports success and opens a missing page",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 666,
+      "sha": "aaeca9c"
+    },
+    {
+      "id": "R59UX-03",
+      "area": "UX",
+      "lane": "asc59-ux2",
+      "title": "Digest files 'content_restored' under REST and pack download links under Other",
+      "status": "merged",
+      "star": true,
+      "round": 59,
+      "star_round": 59,
+      "pr": 667,
+      "sha": "82a9523"
+    },
+    {
       "id": "R58-655",
       "area": "Program: next up",
       "lane": "asc58-sec2",
@@ -17672,7 +18094,7 @@
       "id": "I649",
       "area": "Program: next up",
       "lane": "",
-      "title": "Dependency drift (#649): fix merged in #662; the issue closes itself on the next passing drift run",
+      "title": "Dependency drift (#649): fixed by #662; issue closed 2026-12-31 after a passing drift run",
       "status": "merged",
       "star": true,
       "issue": 649,

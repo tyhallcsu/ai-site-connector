@@ -141,4 +141,62 @@ class RedirectsSourceGuardTest extends TestCase {
 			$this->assertSame( $source, $this->normalize( $source ), $source );
 		}
 	}
+
+	public static function encoded_protected_sources(): array {
+		return array(
+			'wp-login'          => array( '/wp%2Dlogin.php' ),
+			'wp-login lower'    => array( '/wp%2dlogin%2ephp' ),
+			'double encoded'    => array( '/wp%252Dlogin.php' ),
+			'triple encoded'    => array( '/wp%25252Dlogin.php' ),
+			'login'             => array( '/%6Cogin' ),
+			'upper case letter' => array( '/%4Cogin/' ),
+			'wp-admin'          => array( '/wp%2Dadmin/' ),
+			'rest'              => array( '/wp%2Djson/ai-site-connector/v1/mcp' ),
+			'path_info rest'    => array( '/index%2Ephp/wp-json/wp/v2/posts' ),
+			'index.php'         => array( '/index%2Ephp' ),
+			'encoded query'     => array( '/login%3Fx=1' ),
+			'encoded fragment'  => array( '/login%23x' ),
+			'encoded root'      => array( '/%3Fx=1' ),
+			'encoded rest_route' => array( '/some-page%3Frest_route=/wp/v2/posts' ),
+			'same-host url'     => array( 'https://example.com/wp%2Dlogin.php' ),
+		);
+	}
+
+	/**
+	 * R62SEC-03: protected paths are compared percent-decoded too.
+	 *
+	 * @dataProvider encoded_protected_sources
+	 */
+	public function test_percent_encoded_protected_paths_are_refused_r62sec03( $source ): void {
+		$this->urls( 'https://example.com', 'https://example.com' );
+		$res = $this->normalize( $source );
+		$this->assertInstanceOf( \WP_Error::class, $res, $source . ' was accepted' );
+		$this->assertSame( 'asc_redirect_protected_source', $res->get_error_code(), $source );
+	}
+
+	public function test_encoded_base_paths_are_guarded_in_both_forms_r62sec03(): void {
+		$this->urls( 'https://example.com/caf%C3%A9', 'https://example.com/caf%C3%A9' );
+		foreach ( array( '/caf%C3%A9/login', '/caf%c3%a9/wp%2Dlogin.php', "/caf\xC3\xA9/wp-admin/", '/c%61f%C3%A9/' ) as $source ) {
+			$res = $this->normalize( $source );
+			$this->assertInstanceOf( \WP_Error::class, $res, $source . ' was accepted' );
+			$this->assertSame( 'asc_redirect_protected_source', $res->get_error_code(), $source );
+		}
+	}
+
+	public function test_encoded_slashes_and_dot_segments_are_refused_r62sec03(): void {
+		$this->urls( 'https://example.com', 'https://example.com' );
+		$sources = array( '/%2Fwp-login.php', '/wp-json%2Fwp/v2/posts', '/a%252Fb', '/a%5Cb', '/a/../wp-login.php', '/./login', '/a/%2E%2E/wp-login.php', '/a/.%252e/login', '/a/..', '/a/%2E%2E%3Fx' );
+		foreach ( $sources as $source ) {
+			$res = $this->normalize( $source );
+			$this->assertInstanceOf( \WP_Error::class, $res, $source . ' was accepted' );
+			$this->assertSame( 'asc_redirect_invalid_source', $res->get_error_code(), $source );
+		}
+	}
+
+	public function test_harmless_encoded_paths_are_returned_unchanged_r62sec03(): void {
+		$this->urls( 'https://example.com', 'https://example.com' );
+		foreach ( array( '/old%20page', '/caf%C3%A9/?x=%2F', '/100%25-off', '/what%3F', '/login%2Dhelp', '/.well-known/old', '/a..b/c...', '/50%-off' ) as $source ) {
+			$this->assertSame( $source, $this->normalize( $source ), $source );
+		}
+	}
 }

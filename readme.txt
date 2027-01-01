@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.72.0
+Stable tag: 0.73.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.73.0 =
+* Security: a REST route sent with a trailing line break now counts against the stricter rate limits like the route itself.
+* Changed: a malformed taxonomy post_type filter gets an error instead of a wider list; wp_list_block_parts search matches synced patterns by title or slug, not content.
+* Fixed: Update now keeps a working update whose activation printed output; an automatic rollback that leaves the plugin inactive is reported as failed; the expiry reminder email explains how to keep access. Full list in CHANGELOG.md.
+
 = 0.72.0 =
 * Changed: a filter holding only commas or spaces gets an error in search and replace and the export bundle instead of selecting everything; WP-CLI audit-log refuses a --limit outside 1-200.
 * Fixed: generating or rotating a second password no longer hides the first one before it was shown; a rollback that leaves the plugin inactive says so; listing top-level terms of a flat taxonomy such as tags respects limit and offset.
@@ -138,13 +143,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Security: an AI credential with list_users can no longer work out hidden login names by searching or sorting users on a display name it sees blanked (core /wp/v2/users, wp_list_users, XML-RPC wp.getUsers).
 * Fixed: MCP catalog tools treat an optional argument sent as JSON null as not provided instead of failing with 400; media listings and the duplicate scan load attachment parents in one query per page. Full list in CHANGELOG.md.
 
-= 0.68.0 =
-* Fixed: an out-of-range page (where page times per_page would overflow) on the legacy GET /posts and /pages routes and the WooCommerce product list gets a 400 rest_invalid_param instead of earlier rows or a database error.
-* Fixed: clearing or mistyping the audit Retention window no longer shrinks retention to 1 day; the value is refused with an error and the window stays unchanged. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.73.0 =
+A taxonomy post_type filter that is not one valid key gets a 400. wp_list_block_parts search matches synced patterns by title or slug, not content. Rotating a password keeps its expiry: generate a new one to extend access. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.72.0 =
 Filters holding only commas or spaces get a 400 in search and replace and the export bundle. WP-CLI audit-log refuses a --limit outside 1-200. Listing tags with parent=0 returns one page, not every term. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.71.0 =
@@ -153,5 +156,3 @@ AI clients can no longer add custom CSS. A webhook saved with a Unicode domain s
 An audit webhook saved with no events ticked now sends only test events: tick events on the Audit tab. AI and restricted credentials can no longer create WooCommerce customers or change their logins. Invalid list filters get a 400. See CHANGELOG.md.
 = 0.69.0 =
 AI credentials with list_users can no longer search or sort users on a display name hidden because it is the login. MCP catalog tools treat a null argument as not provided instead of a 400. No routes, tools or settings change. See CHANGELOG.md.
-= 0.68.0 =
-An out-of-range page on the legacy GET /posts and /pages routes and the WooCommerce product list now gets a 400 rest_invalid_param. An empty or invalid audit retention window is refused instead of saved as 1 day. No routes, tools or settings change. See CHANGELOG.md.

@@ -51,7 +51,7 @@ asc_it(
 			$dups = AI_Site_Connector_Export_Bundle::encode( $res['files']['duplicate-media.json'] );
 			asc_assert( false !== strpos( $dups, '"by_hash": []' ), 'empty duplicate list stays a JSON array' );
 
-			foreach ( array( array( 'max_items' => 0 ), array( 'max_items' => 5001 ), array( 'sections' => array( 'nope.json' ) ) ) as $bad ) {
+			foreach ( array( array( 'max_items' => 0 ), array( 'max_items' => 5001 ), array( 'sections' => array( 'nope.json' ) ), array( 'sections' => ',' ), array( 'sections' => ' , ' ) ) as $bad ) {
 				asc_assert( is_wp_error( AI_Site_Connector_Export_Bundle::build( $bad ) ), 'accepted ' . wp_json_encode( $bad ) );
 			}
 			$subset = AI_Site_Connector_Export_Bundle::build( array( 'sections' => array( 'rest-routes.json', 'redirects.json' ) ) );
@@ -131,6 +131,7 @@ asc_it(
 			asc_assert_same( array( 'rest-routes.json', 'mcp-self-test.json' ), array_keys( $ok->get_data()['files'] ), 'sections param' );
 			asc_assert( isset( $ok->get_data()['manifest_index'] ), 'manifest index present' );
 			asc_assert_same( 400, asc_it_rest( 'GET', '/export/bundle', array( 'max_items' => 0 ) )->get_status(), 'bounds' );
+			asc_assert_same( 400, asc_it_rest( 'GET', '/export/bundle', array( 'sections' => ',' ) )->get_status(), 'blank-only sections (R59QA-01)' );
 			$ed = asc_it_as_user( $editor, function () {
 				return asc_it_rest( 'GET', '/export/bundle' );
 			} );

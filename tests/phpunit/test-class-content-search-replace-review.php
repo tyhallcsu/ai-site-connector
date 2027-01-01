@@ -17,6 +17,9 @@ class ContentSearchReplaceReviewTest extends TestCase {
 
 	private $previous_wpdb;
 
+	/** @var array Post cache priming and get_post() calls, in order. */
+	private $events = array();
+
 	protected function setUp(): void {
 		WP_Mock::setUp();
 		foreach ( array( 'content-inventory', 'content-update', 'content-search-replace' ) as $file ) {
@@ -43,7 +46,15 @@ class ContentSearchReplaceReviewTest extends TestCase {
 		WP_Mock::userFunction( 'get_current_user_id', array( 'return' => 3 ) );
 		WP_Mock::userFunction( 'wp_salt', array( 'return' => 'TEST_FAKE_SALT' ) );
 		WP_Mock::userFunction( 'wp_list_pluck', array( 'return' => static function ( $list, $field ) { return array_column( $list, $field ); } ) );
-		WP_Mock::userFunction( 'get_post', array( 'return' => static function ( $id ) {
+		$this->events = array();
+		$events       = &$this->events;
+		WP_Mock::userFunction( '_prime_post_caches' )->andReturnUsing(
+			static function ( $ids, $terms, $meta ) use ( &$events ) {
+				$events[] = array( 'prime', $ids, $terms, $meta );
+			}
+		);
+		WP_Mock::userFunction( 'get_post', array( 'return' => static function ( $id ) use ( &$events ) {
+			$events[] = array( 'get_post', $id );
 			return (object) array(
 				'ID'                => (int) $id,
 				'post_type'         => 'post',
@@ -79,6 +90,84 @@ class ContentSearchReplaceReviewTest extends TestCase {
 			array(),
 			$res['skipped'],
 			'Other users\' posts that contain the search string are disclosed (IDs listed under skipped): a contributor can probe the content of drafts/private posts they cannot read.'
+		);
+	}
+
+	/** @return array<string, array{0: string, 1: mixed}> */
+	public static function blank_filters(): array {
+		$cases = array();
+		foreach ( array( 'fields', 'post_types', 'statuses' ) as $arg ) {
+			$cases[ $arg . ' comma' ]         = array( $arg, ',' );
+			$cases[ $arg . ' spaced commas' ] = array( $arg, ' , , ' );
+			$cases[ $arg . ' space' ]         = array( $arg, ' ' );
+			$cases[ $arg . ' blank entry' ]   = array( $arg, array( '' ) );
+		}
+		return $cases;
+	}
+
+	/**
+	 * R59QA-01: a non-empty filter holding only blanks must not widen the plan.
+	 *
+	 * @dataProvider blank_filters
+	 * @param mixed $value
+	 */
+	public function test_blank_only_filter_is_refused( string $arg, $value ): void {
+		$res = $this->run_with( array( $arg => $value ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_invalid_' . $arg, $res->get_error_code() );
+		$this->assertSame( 400, $res->get_error_data()['status'] );
+	}
+
+	public function test_empty_filters_still_mean_all_and_trailing_commas_are_skipped(): void {
+		foreach ( array( '', array() ) as $all ) {
+			$res = $this->run_with(
+				array(
+					'fields'     => $all,
+					'post_types' => $all,
+					'statuses'   => $all,
+				)
+			);
+			$this->assertIsArray( $res );
+			$this->assertSame( array( 'title', 'excerpt', 'content' ), $res['fields'] );
+		}
+		$this->assertSame( array( 'title' ), $this->run_with( array( 'fields' => 'title,' ) )['fields'] );
+	}
+
+	/** R59QA-03: each round loads its candidates with one priming call, before get_post(). */
+	public function test_candidates_are_primed_once_per_round(): void {
+		$rounds = array( array( '7', '8' ), array( '9', '10' ), array( '11' ) );
+		$GLOBALS['wpdb']        = \Mockery::mock();
+		$GLOBALS['wpdb']->posts = 'wp_posts';
+		$GLOBALS['wpdb']->shouldReceive( 'esc_like' )->andReturnArg( 0 );
+		$GLOBALS['wpdb']->shouldReceive( 'prepare' )->andReturnArg( 0 );
+		$GLOBALS['wpdb']->shouldReceive( 'get_col' )->times( 3 )->andReturnValues( $rounds );
+		// The caller may edit none of these posts, so every round runs.
+		$this->assertSame( 0, $this->run_with( array( 'limit' => 1 ) )['matched'] );
+		$this->assertSame(
+			array(
+				array( 'prime', array( 7, 8 ), false, false ),
+				array( 'get_post', 7 ),
+				array( 'get_post', 8 ),
+				array( 'prime', array( 9, 10 ), false, false ),
+				array( 'get_post', 9 ),
+				array( 'get_post', 10 ),
+				array( 'prime', array( 11 ), false, false ),
+				array( 'get_post', 11 ),
+			),
+			$this->events
+		);
+	}
+
+	/** @return array|\WP_Error */
+	private function run_with( array $args ) {
+		return \AI_Site_Connector_Content_Search_Replace::run(
+			array_merge(
+				array(
+					'search'  => 'secret-codeword',
+					'replace' => 'x',
+				),
+				$args
+			)
 		);
 	}
 }

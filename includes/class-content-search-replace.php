@@ -262,13 +262,18 @@ class AI_Site_Connector_Content_Search_Replace {
 
 	/**
 	 * A list argument (array or comma-separated string) restricted to $allowed;
-	 * empty means all of $allowed. Returned in $allowed order.
+	 * '' and array() mean all of $allowed. As in Params::strict_filter(), a
+	 * non-empty value holding only blanks (',') is refused: it must not read
+	 * as "no filter" (R59QA-01). Returned in $allowed order.
 	 *
 	 * @return string[]|WP_Error
 	 */
 	private static function list_arg( $value, array $allowed ) {
+		if ( '' === $value || array() === $value ) {
+			return array_values( $allowed );
+		}
 		if ( is_string( $value ) ) {
-			$value = '' === trim( $value ) ? array() : array_map( 'trim', explode( ',', $value ) );
+			$value = array_map( 'trim', explode( ',', $value ) );
 		}
 		if ( ! is_array( $value ) ) {
 			return new WP_Error( 'invalid', 'must be a list.' );
@@ -282,7 +287,7 @@ class AI_Site_Connector_Content_Search_Replace {
 			)
 		);
 		if ( ! $value ) {
-			return array_values( $allowed );
+			return new WP_Error( 'invalid', sprintf( 'must name at least one value (allowed: %s).', implode( ', ', $allowed ) ) );
 		}
 		$bad = array_diff( $value, $allowed );
 		if ( $bad ) {
@@ -309,6 +314,10 @@ class AI_Site_Connector_Content_Search_Replace {
 		$exhausted = false;
 		for ( $round = 0; $round < self::MAX_ROUNDS && count( $found ) <= $opts['limit']; $round++ ) {
 			$ids = self::find( $opts, $after, $batch );
+			// One query for the whole round instead of one per get_post() (R59QA-03).
+			if ( $ids && function_exists( '_prime_post_caches' ) ) {
+				_prime_post_caches( $ids, false, false );
+			}
 			foreach ( $ids as $id ) {
 				$after = max( $after, (int) $id );
 				$post  = get_post( (int) $id );

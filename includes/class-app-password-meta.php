@@ -569,8 +569,8 @@ class AI_Site_Connector_App_Password_Meta {
 		$body  = sprintf(
 			/* translators: 1: site name, 2: days remaining, 3: expiry date and time in the site timezone, 4: site timezone name, e.g. America/Denver, 5: UUID. */
 			_n(
-				"Your Application Password on %1\$s will expire in %2\$d day, on %3\$s (%4\$s).\n\nUUID: %5\$s\n\nRotate or extend it from Tools → AI Site Connector → Credentials before then. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n",
-				"Your Application Password on %1\$s will expire in %2\$d days, on %3\$s (%4\$s).\n\nUUID: %5\$s\n\nRotate or extend it from Tools → AI Site Connector → Credentials before then. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n",
+				"Your Application Password on %1\$s will expire in %2\$d day, on %3\$s (%4\$s).\n\nUUID: %5\$s\n\nTo keep access, generate a new Application Password with a later expiry from Tools → AI Site Connector → Credentials before then, switch the AI client to it, then revoke this one. Rotating this password does not help: it keeps the same expiry. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n",
+				"Your Application Password on %1\$s will expire in %2\$d days, on %3\$s (%4\$s).\n\nUUID: %5\$s\n\nTo keep access, generate a new Application Password with a later expiry from Tools → AI Site Connector → Credentials before then, switch the AI client to it, then revoke this one. Rotating this password does not help: it keeps the same expiry. After expiry, REST requests using this password will be rejected and a daily cron will auto-revoke the credential.\n",
 				$days,
 				'ai-site-connector'
 			),

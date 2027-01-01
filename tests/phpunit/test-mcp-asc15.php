@@ -1,7 +1,7 @@
 <?php
 /**
  * MCP lane asc15: wp_update_post status future needs a future date
- * (R15API-01), destructiveHint on media tools that overwrite data
+ * (R15API-01) that core would accept (R61API-01), destructiveHint on media tools that overwrite data
  * (R15API-03) and -32600 for a non-string JSON-RPC method (R15API-04).
  * WordPress-backed behaviour is covered in tests/integration/test-mcp-asc15.php.
  *
@@ -23,6 +23,16 @@ class MCPAsc15Test extends TestCase {
 		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-' . $file . '.php';
 		}
+		// Same body as core's rest_parse_date() (without $force_utc).
+		WP_Mock::userFunction( 'rest_parse_date' )->andReturnUsing(
+			static function ( $date ) {
+				$regex = '#^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$#';
+				if ( ! preg_match( $regex, $date ) ) {
+					return false;
+				}
+				return strtotime( $date );
+			}
+		);
 	}
 
 	protected function tearDown(): void {
@@ -89,6 +99,67 @@ class MCPAsc15Test extends TestCase {
 		$body = \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => '2030-01-31T09:00:00' ), 5 );
 		$this->assertSame( '2030-01-31T16:00:00', $body['date_gmt'] );
 		$this->assertSame( array( 'date' => 'not a date' ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => 'not a date' ), 5 ), 'unparseable: core rejects date' );
+	}
+
+	// --- R61API-01: only dates core accepts count as dates -----------------
+
+	/**
+	 * Strings PHP reads as a date but core's REST API does not.
+	 *
+	 * @return array[]
+	 */
+	public static function loose_dates(): array {
+		return array(
+			'year, read by PHP as 20:30 today' => array( '2030' ),
+			'year and month'                   => array( '2030-01' ),
+			'relative word'                    => array( 'tomorrow' ),
+			'relative offset'                  => array( '+1 week' ),
+			'timestamp'                        => array( '@1900000000' ),
+		);
+	}
+
+	/**
+	 * @dataProvider loose_dates
+	 * @param string $date Date argument.
+	 */
+	public function test_loose_dates_are_not_dates( string $date ): void {
+		// A timezone where it is about noon now, so 20:30 today is ahead.
+		$offset = 12 - (int) gmdate( 'G' );
+		$tz     = new \DateTimeZone( sprintf( '%s%02d:00', $offset < 0 ? '-' : '+', abs( $offset ) ) );
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( $tz );
+
+		$message = 'status future needs a date at least 2 minutes in the future';
+		$this->assertStringContainsString( $message, $this->update_error( array( 'status' => 'future', 'date' => $date ) ) );
+		$this->assertSame(
+			array( 'date' => $date ),
+			\AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ),
+			'sent unchanged as date, so core rejects it'
+		);
+
+		try {
+			\AI_Site_Connector_MCP_Server::create_post_body( array( 'title' => 'T', 'status' => 'future', 'date' => $date ), 'post' );
+			$this->fail( 'wp_create_post accepted ' . $date );
+		} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+			$this->assertStringContainsString( $message, $e->payload['message'] );
+		}
+	}
+
+	public function test_full_date_times_with_an_offset_are_still_dates(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach (
+			array(
+				'2030-01-31'                => '2030-01-31T07:00:00',
+				'2030-01-31 09:00:00'       => '2030-01-31T16:00:00',
+				'2030-01-31T09:00:00Z'      => '2030-01-31T09:00:00',
+				'2030-01-31T09:00:00+02:00' => '2030-01-31T07:00:00',
+			) as $date => $gmt
+		) {
+			$this->assertSame(
+				array( 'status' => 'future', 'date_gmt' => $gmt ),
+				\AI_Site_Connector_MCP_Server::update_post_body( array( 'status' => 'future', 'date' => $date ), 5 ),
+				$date
+			);
+		}
 	}
 
 	public function test_update_post_future_without_date_needs_a_fixed_future_post_date(): void {

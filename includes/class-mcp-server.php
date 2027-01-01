@@ -3096,16 +3096,8 @@ class AI_Site_Connector_MCP_Server {
 	 * @return bool
 	 */
 	private static function is_future_date( $value ) {
-		if ( '' === $value ) {
-			return false;
-		}
-		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
-		try {
-			$when = new DateTimeImmutable( self::rest_date( $value ), $tz );
-		} catch ( Exception $e ) {
-			return false;
-		}
-		return $when->getTimestamp() > time() + self::FUTURE_MIN_LEAD;
+		$when = self::parse_date( $value );
+		return null !== $when && $when->getTimestamp() > time() + self::FUTURE_MIN_LEAD;
 	}
 
 	/**
@@ -3115,13 +3107,29 @@ class AI_Site_Connector_MCP_Server {
 	 * @return string
 	 */
 	private static function gmt_date( $value ) {
-		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
-		try {
-			$when = new DateTimeImmutable( self::rest_date( $value ), $tz );
-		} catch ( Exception $e ) {
-			return '';
+		$when = self::parse_date( $value );
+		return null === $when ? '' : $when->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s' );
+	}
+
+	/**
+	 * Parse a date argument, in the site timezone unless it has an offset.
+	 * Only YYYY-MM-DD and what core's rest_parse_date() accepts are dates
+	 * (R61API-01): PHP alone also reads "2030" as 20:30 today, "2030-01"
+	 * and "tomorrow".
+	 *
+	 * @param string $value Date argument.
+	 * @return DateTimeImmutable|null Null when unparseable.
+	 */
+	private static function parse_date( $value ) {
+		$value = self::rest_date( $value );
+		if ( false === rest_parse_date( $value ) ) {
+			return null;
 		}
-		return $when->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s' );
+		try {
+			return new DateTimeImmutable( $value, function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' ) );
+		} catch ( Exception $e ) {
+			return null;
+		}
 	}
 
 	/**

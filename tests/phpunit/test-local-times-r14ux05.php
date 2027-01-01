@@ -159,6 +159,12 @@ class LocalTimesR14UX05Test extends TestCase {
 		$this->assertCount( 1, $sent );
 		$this->assertStringContainsString( ' on ' . wp_date( 'F j, Y g:i a', $expires ) . ' (America/Denver).', $sent[0] );
 		$this->assertStringNotContainsString( 'UTC', $sent[0] );
+		// R60UX-01: rotating keeps the expiry and nothing extends it, so the
+		// advice is a new password with a later expiry.
+		$this->assertStringContainsString( 'generate a new Application Password with a later expiry', $sent[0] );
+		$this->assertStringContainsString( 'switch the AI client to it, then revoke this one.', $sent[0] );
+		$this->assertStringContainsString( 'Rotating this password does not help: it keeps the same expiry.', $sent[0] );
+		$this->assertStringNotContainsString( 'extend', $sent[0] );
 		return $sent[0];
 	}
 

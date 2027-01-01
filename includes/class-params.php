@@ -124,6 +124,29 @@ class AI_Site_Connector_Params {
 	}
 
 	/**
+	 * Cut text to at most $max_bytes bytes without splitting a UTF-8 character
+	 * (a byte substr() can leave a partial sequence that breaks JSON output).
+	 *
+	 * @param string $text      Text.
+	 * @param int    $max_bytes Maximum length in bytes.
+	 * @return string
+	 */
+	public static function cut_utf8( $text, $max_bytes ) {
+		if ( strlen( $text ) <= $max_bytes ) {
+			return $text;
+		}
+		if ( function_exists( 'mb_strcut' ) ) {
+			return mb_strcut( $text, 0, $max_bytes, 'UTF-8' );
+		}
+		// No mbstring: step back over UTF-8 continuation bytes so the cut lands on a character boundary.
+		$cut = $max_bytes;
+		while ( $cut > 0 && 0x80 === ( ord( $text[ $cut ] ) & 0xC0 ) ) {
+			--$cut;
+		}
+		return substr( $text, 0, $cut );
+	}
+
+	/**
 	 * Uploads directory info as WordPress returned it, typed loosely.
 	 *
 	 * The upload_dir filter lets any plugin rewrite or drop keys, so callers

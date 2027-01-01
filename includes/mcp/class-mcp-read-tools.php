@@ -66,6 +66,9 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 */
 	const PART_MAX_PAGE = 122;
 
+	/** Query var marking the wp_block query whose search is limited to title and slug (R60API-04). */
+	const PART_SEARCH_VAR = 'ai_site_connector_part_search';
+
 	/** Most wp_navigation posts wp_list_menus lists. */
 	const MAX_NAVIGATION = 100;
 
@@ -1147,7 +1150,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 */
 	private static function list_block_parts( array $args ) {
 		$types   = isset( $args['type'] ) && in_array( $args['type'], self::PART_TYPES, true ) ? array( (string) $args['type'] ) : self::PART_TYPES;
-		$search  = isset( $args['search'] ) ? strtolower( trim( (string) $args['search'] ) ) : '';
+		$search  = isset( $args['search'] ) ? trim( (string) $args['search'] ) : '';
 		$content = ! empty( $args['include_content'] ) && in_array( $args['include_content'], array( true, 'true', '1', 1 ), true );
 		$page    = isset( $args['page'] ) ? max( 1, (int) $args['page'] ) : 1;
 		$items   = array();
@@ -1276,7 +1279,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * start past it, the page is returned as found with truncated false and
 	 * capped true, and a page starting past the cap reads nothing.
 	 *
-	 * @param string $search  Lowercase search, or ''.
+	 * @param string $search  Search, or ''.
 	 * @param bool   $content Include markup.
 	 * @param int    $page    Page, from 1.
 	 * @return array{rows: array[], total: int, exact: bool, truncated: bool, capped: bool}
@@ -1294,7 +1297,8 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'suppress_filters' => false,
 		);
 		if ( '' !== $search ) {
-			$query['s'] = $search;
+			$query['s']                     = $search;
+			$query[ self::PART_SEARCH_VAR ] = $search;
 		}
 		$page = max( 1, (int) $page );
 		if ( $page > self::PART_MAX_PAGE ) {
@@ -1316,7 +1320,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 		$scanned  = 0;
 		$done     = false;
 		while ( $scanned < self::PART_SCAN_MAX ) {
-			$chunk = (array) get_posts( array_merge( $query, array( 'offset' => $scanned ) ) );
+			$chunk = self::synced_pattern_chunk( array_merge( $query, array( 'offset' => $scanned ) ) );
 			foreach ( $chunk as $post ) {
 				++$scanned;
 				if ( ! self::synced_pattern_readable( $post ) ) {
@@ -1354,6 +1358,54 @@ class AI_Site_Connector_MCP_Read_Tools {
 			'truncated' => $readable > $wanted || ! $done,
 			'capped'    => false,
 		);
+	}
+
+	/**
+	 * One chunk of wp_block posts, its search limited to title and slug.
+	 *
+	 * @param array $query get_posts() arguments.
+	 * @return array
+	 */
+	private static function synced_pattern_chunk( array $query ) {
+		if ( ! isset( $query[ self::PART_SEARCH_VAR ] ) ) {
+			return (array) get_posts( $query );
+		}
+		add_filter( 'posts_search', array( __CLASS__, 'synced_pattern_search' ), 10, 2 );
+		try {
+			return (array) get_posts( $query );
+		} finally {
+			remove_filter( 'posts_search', array( __CLASS__, 'synced_pattern_search' ), 10 );
+		}
+	}
+
+	/**
+	 * posts_search filter (R60API-04): the marked wp_block query matches
+	 * each search term in the title or slug. Core searches title, excerpt
+	 * and content, and its search_columns cannot name post_name. Other
+	 * queries are untouched.
+	 *
+	 * @param string $sql   Search SQL.
+	 * @param object $query WP_Query.
+	 * @return string
+	 */
+	public static function synced_pattern_search( $sql, $query = null ) {
+		if ( ! is_object( $query ) || ! method_exists( $query, 'get' ) ) {
+			return $sql;
+		}
+		$search = $query->get( self::PART_SEARCH_VAR );
+		if ( ! is_string( $search ) || '' === $search ) {
+			return $sql;
+		}
+		global $wpdb;
+		// Core's own split; it sets no terms for a search it ignores ("0",
+		// or more than 1600 bytes), which must not list every pattern.
+		$terms = array_diff( array_map( 'strval', (array) $query->get( 'search_terms' ) ), array( '' ) );
+		$where = '';
+		foreach ( $terms ? $terms : array( $search ) as $term ) {
+			$like   = '%' . $wpdb->esc_like( $term ) . '%';
+			$where .= $wpdb->prepare( " AND ( {$wpdb->posts}.post_title LIKE %s OR {$wpdb->posts}.post_name LIKE %s )", $like, $like ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name only.
+		}
+		return $where;
 	}
 
 	/**
@@ -1403,7 +1455,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * counted so a capped page reports its total and truncated.
 	 *
 	 * @param string $type    wp_template or wp_template_part.
-	 * @param string $search  Lowercase search, or ''.
+	 * @param string $search  Search, or ''.
 	 * @param bool   $content Include markup.
 	 * @param int    $page    Page, from 1.
 	 * @return array{rows: array[], total: int, exact: bool, truncated: bool}
@@ -1464,7 +1516,7 @@ class AI_Site_Connector_MCP_Read_Tools {
 	 * One page of registered block patterns; R5API-18: every match is
 	 * counted so a capped page reports its total and truncated.
 	 *
-	 * @param string $search  Lowercase search, or ''.
+	 * @param string $search  Search, or ''.
 	 * @param bool   $content Include markup.
 	 * @param int    $page    Page, from 1.
 	 * @return array{rows: array[], total: int, exact: bool, truncated: bool}
@@ -1503,17 +1555,29 @@ class AI_Site_Connector_MCP_Read_Tools {
 	/**
 	 * Case-insensitive substring match against any haystack.
 	 *
-	 * @param string   $needle    Lowercase needle.
+	 * @param string   $needle    Needle.
 	 * @param string[] $haystacks Values.
 	 * @return bool
 	 */
 	private static function matches( $needle, array $haystacks ) {
 		foreach ( $haystacks as $value ) {
-			if ( false !== strpos( strtolower( $value ), $needle ) ) {
+			if ( self::contains_text( $value, $needle ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Case-insensitive substring match. R60API-02: folds non-ASCII letters
+	 * too when mbstring is available.
+	 *
+	 * @param string $text   Text searched.
+	 * @param string $needle Non-empty needle.
+	 * @return bool
+	 */
+	public static function contains_text( $text, $needle ) {
+		return false !== ( function_exists( 'mb_stripos' ) ? mb_stripos( $text, $needle, 0, 'UTF-8' ) : stripos( $text, $needle ) );
 	}
 
 	// --- shared ----------------------------------------------------------

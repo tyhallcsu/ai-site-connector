@@ -63,6 +63,9 @@ class UpdaterTest extends TestCase {
 		'admin' => false,
 	);
 
+	/** @var array Notice stored by the last run_update(). */
+	private $flash = array();
+
 	/** @var array<int, string> Hooks passed to wp_schedule_single_event(). */
 	private $scheduled = array();
 
@@ -910,6 +913,69 @@ class UpdaterTest extends TestCase {
 		$path = 'plugins.php?plugin_status=inactive&s=ai-site-connector';
 		$this->assertSame( 'site:' . $path, self::call( 'inactive_plugins_url', array( 'active' => true, 'network' => false ) ) );
 		$this->assertSame( 'network:' . $path, self::call( 'inactive_plugins_url', array( 'active' => true, 'network' => true ) ) );
+	}
+
+	/* ------------------------------------------------- R61UX-01, R61UX-02 */
+
+	/** Run "Update now" up to its redirect. @return array{0: array, 1: array} Notice and audit rows. */
+	private function run_update(): array {
+		require_once AI_SITE_CONNECTOR_DIR . 'includes/class-admin-page.php';
+		require_once AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php';
+		$this->flash = array();
+		foreach ( array( 'current_user_can' => true, 'check_admin_referer' => 1, 'is_multisite' => false, 'get_current_user_id' => 1, 'admin_url' => 'admin', 'add_query_arg' => 'tab', 'human_time_diff' => '25 mins' ) as $name => $value ) {
+			WP_Mock::userFunction( $name, array( 'return' => $value ) );
+		}
+		WP_Mock::userFunction( 'set_transient', array( 'return' => function ( $key, $data ) { $this->flash = $data; return true; } ) );
+		WP_Mock::userFunction( 'wp_safe_redirect', array( 'return' => static function () { throw new \RuntimeException( 'redirect' ); } ) );
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		try {
+			\AI_Site_Connector_Updater::handle_run_update();
+			$this->fail( 'handler did not redirect' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'redirect', $e->getMessage() );
+		} finally {
+			\AI_Site_Connector_Backup_Manager::release_lock();
+			$rows                                   = \AI_Site_Connector_Audit_Log::$recorded;
+			\AI_Site_Connector_Audit_Log::$recorded = array();
+		}
+		return array( $this->flash, $rows );
+	}
+
+	public function test_update_now_reports_a_failed_lookup_instead_of_latest_version(): void {
+		// GitHub cannot be reached.
+		list( $flash, $rows ) = $this->run_update();
+		$this->assertSame( 'error', $flash['type'] );
+		$this->assertStringStartsWith( 'The update check failed. ', $flash['msg'] );
+		$this->assertSame( array( 'update_failed' ), array_column( $rows, 0 ) );
+		$this->assertStringContainsString( 'Code: http_error.', $rows[0][1]['message'] );
+
+		// Every release is held back by the rollout settings: nothing is broken.
+		$this->transient      = array( 'error' => 'no_valid_release', 'retry_at' => time() + 60 );
+		list( $flash, $rows ) = $this->run_update();
+		$this->assertSame( 'info', $flash['type'] );
+		$this->assertStringNotContainsString( 'latest version', $flash['msg'] );
+		$this->assertSame( array( 'update_failed' ), array_column( $rows, 0 ) );
+	}
+
+	public function test_update_now_says_latest_version_for_a_release_that_was_read(): void {
+		$this->transient = array( 'version' => AI_SITE_CONNECTOR_VERSION, 'policy' => self::call( 'policy_key' ) );
+		list( $flash, $rows ) = $this->run_update();
+		$this->assertSame( 'success', $flash['type'] );
+		$this->assertStringContainsString( 'already on the latest version', $flash['msg'] );
+		$this->assertSame( array(), $rows );
+	}
+
+	public function test_update_now_during_another_swap_only_says_so(): void {
+		require_once AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php';
+		\WP_Upgrader::$locks = array( \AI_Site_Connector_Backup_Manager::LOCK => 1 );
+		try {
+			list( $flash, $rows ) = $this->run_update();
+		} finally {
+			\WP_Upgrader::$locks = array();
+		}
+		$this->assertSame( array( 'msg' => \AI_Site_Connector_Backup_Manager::busy_message(), 'type' => 'info' ), $flash );
+		$this->assertSame( array(), $rows );
+		$this->assertSame( array(), $this->requests, 'GitHub was called' );
 	}
 
 	/* ----------------------------------------------- OPS-01 release signing */

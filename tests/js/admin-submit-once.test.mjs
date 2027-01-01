@@ -99,3 +99,14 @@ test('the Rotate form is marked to be sent once', () => {
 	const php = readFileSync(new URL('../../includes/admin/class-admin-app-passwords.php', import.meta.url), 'utf8');
 	assert.match(php, /data-asc-confirm="[^\n]*rotate_confirm[^\n]*data-asc-submit-once="[^\n]*Rotating…/);
 });
+
+// R61UX-02: both swap the plugin folder and can run for a long time.
+test('the Update now and Rollback forms are marked to be sent once and have a status', () => {
+	const php = readFileSync(new URL('../../includes/admin/class-admin-overview.php', import.meta.url), 'utf8');
+	const forms = php.split('<form ').slice(1).map((f) => f.split('</form>')[0]);
+	for (const [action, text] of [['ai_site_connector_run_update', 'Updating…'], ['ai_site_connector_rollback', 'Rolling back…']]) {
+		const form = forms.find((f) => f.includes(`value="${action}"`));
+		assert.ok(form.includes(`data-asc-submit-once="<?php esc_attr_e( '${text}'`), action);
+		assert.match(form, /role="status"/, action);
+	}
+});

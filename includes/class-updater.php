@@ -790,30 +790,43 @@ class AI_Site_Connector_Updater {
 					),
 				'success'
 			);
-		} elseif ( $err ) {
-			AI_Site_Connector_Audit_Log::record(
-				'update_check_failed',
-				array(
-					'message' => sprintf(
-						'Update check failed. Code: %s.',
-						$err['error']
-					),
-				)
-			);
-			$about = self::describe_error( $err );
-			$text  = trim( $about['message'] . ' ' . $about['retry'] );
-			self::flash(
-				$about['neutral']
-					? $text
-					/* translators: %s: why the check failed and when it is retried. */
-					: sprintf( __( 'The update check failed. %s', 'ai-site-connector' ), $text ),
-				$about['neutral'] ? 'info' : 'error'
-			);
 		} else {
-			self::flash( __( 'Update check completed but no release info was returned.', 'ai-site-connector' ), 'error' );
+			if ( $err ) {
+				AI_Site_Connector_Audit_Log::record(
+					'update_check_failed',
+					array(
+						'message' => sprintf(
+							'Update check failed. Code: %s.',
+							$err['error']
+						),
+					)
+				);
+			}
+			self::flash_failed_lookup( $err );
 		}
 
 		self::redirect_back();
+	}
+
+	/**
+	 * Notice for a release lookup that returned nothing.
+	 *
+	 * @param array|null $err cached_error() result.
+	 */
+	private static function flash_failed_lookup( $err ) {
+		if ( ! $err ) {
+			self::flash( __( 'Update check completed but no release info was returned.', 'ai-site-connector' ), 'error' );
+			return;
+		}
+		$about = self::describe_error( $err );
+		$text  = trim( $about['message'] . ' ' . $about['retry'] );
+		self::flash(
+			$about['neutral']
+				? $text
+				/* translators: %s: why the check failed and when it is retried. */
+				: sprintf( __( 'The update check failed. %s', 'ai-site-connector' ), $text ),
+			$about['neutral'] ? 'info' : 'error'
+		);
 	}
 
 	/**
@@ -845,8 +858,29 @@ class AI_Site_Connector_Updater {
 		}
 		check_admin_referer( 'ai_site_connector_run_update' );
 
+		// R61UX-02: a second click must not start another swap of the folder.
+		if ( class_exists( 'AI_Site_Connector_Backup_Manager' ) && ! AI_Site_Connector_Backup_Manager::acquire_lock() ) {
+			self::flash( AI_Site_Connector_Backup_Manager::busy_message(), 'info' );
+			self::redirect_back();
+		}
+
 		$remote = self::get_remote_release();
-		if ( ! $remote || ! version_compare( $remote['version'], AI_SITE_CONNECTOR_VERSION, '>' ) ) {
+		if ( ! $remote ) {
+			// R61UX-01: a failed lookup says nothing about the installed version.
+			$err = self::cached_error();
+			AI_Site_Connector_Audit_Log::record(
+				'update_failed',
+				array(
+					'message' => sprintf(
+						'Self-update not started: the release lookup failed. Code: %s.',
+						$err ? $err['error'] : 'unknown'
+					),
+				)
+			);
+			self::flash_failed_lookup( $err );
+			self::redirect_back();
+		}
+		if ( ! version_compare( $remote['version'], AI_SITE_CONNECTOR_VERSION, '>' ) ) {
 			self::flash( __( 'Nothing to update — you are already on the latest version.', 'ai-site-connector' ), 'success' );
 			self::redirect_back();
 		}
@@ -1277,10 +1311,11 @@ class AI_Site_Connector_Updater {
 	 * Plugins list that offers Activate for the inactive plugin. Only the
 	 * network admin can restore a network activation.
 	 *
-	 * @param array $activation activation_state() from before the update.
+	 * @param array $activation activation_state() from before the update, or
+	 *                          a rollback_to() result: both carry `network`.
 	 * @return string
 	 */
-	private static function inactive_plugins_url( array $activation ) {
+	public static function inactive_plugins_url( array $activation ) {
 		$path = 'plugins.php?plugin_status=inactive&s=ai-site-connector';
 		return empty( $activation['network'] ) ? admin_url( $path ) : network_admin_url( $path );
 	}

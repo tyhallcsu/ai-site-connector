@@ -17,6 +17,7 @@ class OpenApiTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-openapi.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-integrations.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/class-discovery.php';
 	}
 
 	protected function tearDown(): void {
@@ -209,6 +210,7 @@ class OpenApiTest extends TestCase {
 		);
 		$list   = array(
 			'type'     => 'array',
+			'items'    => array( 'type' => 'integer' ),
 			'minItems' => 1,
 			'maxItems' => 3,
 		);
@@ -296,6 +298,81 @@ class OpenApiTest extends TestCase {
 		foreach ( array( '410', '415', '501', '502' ) as $code ) {
 			$this->assertArrayNotHasKey( $code, $read );
 		}
+	}
+
+	/** Call a private static method of the generator. */
+	private static function call( string $method, array $args ) {
+		$reflection = new \ReflectionMethod( \AI_Site_Connector_OpenAPI::class, $method );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true );
+		}
+		return $reflection->invokeArgs( null, $args );
+	}
+
+	/** R60API-01: OpenAPI 3.0 requires items on every array schema, at any depth. */
+	public function test_bare_arrays_get_an_empty_items_schema_r60api01(): void {
+		// Documents cached before this (revision 9) are rebuilt.
+		$this->assertGreaterThanOrEqual( 10, \AI_Site_Connector_OpenAPI::SPEC_REVISION );
+		$schema = self::call(
+			'to_openapi_schema',
+			array(
+				array(
+					'type'       => 'object',
+					'properties' => array(
+						'bare'     => array( 'type' => 'array' ),
+						'nullable' => array( 'type' => array( 'array', 'null' ) ),
+						'empty'    => array( 'type' => 'array', 'items' => array() ),
+						'nested'   => array( 'type' => 'array', 'items' => array( 'type' => 'array' ) ),
+						'typed'    => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
+						'text'     => array( 'type' => 'string' ),
+					),
+				),
+			)
+		);
+		$this->assertSame(
+			'{"type":"object","properties":{"bare":{"type":"array","items":{}},"nullable":{"type":"array","nullable":true,"items":{}},"empty":{"type":"array","items":{}},"nested":{"type":"array","items":{"type":"array","items":{}}},"typed":{"type":"array","items":{"type":"string"}},"text":{"type":"string"}}}',
+			json_encode( $schema )
+		);
+
+		// Argument schemas go through the same conversion.
+		$op = $this->operations( '/x', 'POST', array( 'ids' => array( 'type' => 'array' ) ) )['post'];
+		$this->assertEquals( new \stdClass(), $op['requestBody']['content']['application/json']['schema']['properties']['ids']['items'] );
+	}
+
+	private function generate_without_routes(): array {
+		WP_Mock::userFunction( 'rest_url' )->andReturnUsing(
+			static function ( $path = '' ) {
+				return 'https://example.com/wp-json/' . ltrim( (string) $path, '/' );
+			}
+		);
+		WP_Mock::userFunction( 'trailingslashit' )->andReturnUsing(
+			static function ( $url ) {
+				return rtrim( (string) $url, '/' ) . '/';
+			}
+		);
+		return \AI_Site_Connector_OpenAPI::generate();
+	}
+
+	/** R60API-05: without an authorization server only Basic is listed. */
+	public function test_only_basic_auth_without_oauth_r60api05(): void {
+		$doc = $this->generate_without_routes();
+		$this->assertSame( array( 'basicAuth' ), array_keys( $doc['components']['securitySchemes'] ) );
+		$this->assertSame( array( array( 'basicAuth' => array() ) ), $doc['security'] );
+		$this->assertStringNotContainsString( 'Bearer', $doc['info']['description'] );
+		$this->assertStringNotContainsString( 'Bearer', $doc['components']['responses']['Unauthorized']['description'] );
+	}
+
+	/** R60API-05: a site whose discovery lists oauth2_bearer offers it as an alternative. */
+	public function test_bearer_is_an_alternative_when_oauth_is_configured_r60api05(): void {
+		$before = \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) );
+		WP_Mock::onFilter( 'ai_site_connector_oauth_authorization_servers' )->with( array() )->reply( array( 'https://auth.example.org' ) );
+		$doc = $this->generate_without_routes();
+		$this->assertSame( 'http', $doc['components']['securitySchemes']['bearerAuth']['type'] );
+		$this->assertSame( 'bearer', $doc['components']['securitySchemes']['bearerAuth']['scheme'] );
+		$this->assertSame( array( array( 'basicAuth' => array() ), array( 'bearerAuth' => array() ) ), $doc['security'], 'separate entries are alternatives' );
+		$this->assertStringContainsString( 'Bearer', $doc['info']['description'] );
+		$this->assertStringContainsString( 'Bearer', $doc['components']['responses']['Unauthorized']['description'] );
+		$this->assertNotSame( $before, \AI_Site_Connector_OpenAPI::fingerprint( self::routes( false ) ), 'a document cached before OAuth was configured must be rebuilt' );
 	}
 
 	public function test_every_extra_error_code_has_a_shared_response_r19api02(): void {

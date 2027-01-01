@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.74.0
+Stable tag: 0.75.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.75.0 =
+* Security: AI clients and restricted Application Passwords can no longer write options or install plugins and themes through WooCommerce's own REST routes; redirect sources are checked after percent-decoding.
+* Changed: impossible dates such as 2026-02-31 get an error in the MCP post tools and the audit log; wp_create_post refuses unknown term IDs and unusable featured images.
+* Fixed: the scheduled audit digest no longer skips events when WP-Cron runs late, and a failed digest is logged; term totals with hide_empty are right; searches keep special characters. Full list in CHANGELOG.md.
+
 = 0.74.0 =
 * Security: AI clients no longer see reviewer emails or avatar hashes in WooCommerce product reviews, and cannot filter or search reviews by email.
 * Changed: recent changes, content inventory and generate-password --expires need a full date (YYYY-MM-DD) and refuse a bare year or relative values such as +30 days; the MCP post tools refuse dates such as 2030 or tomorrow.
@@ -139,14 +144,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: invalid post type, status, ID, slug and role list filters get an error instead of a wider list; WP-CLI refuses empty limit flags and numbers that are not whole.
 * Fixed: submitting Rotate twice no longer hides the new password; the audit log filters by actor 0. Full list in CHANGELOG.md.
 
-= 0.70.0 =
-* Security: AI and restricted credentials can no longer change logins or user meta, or delete other users, through WooCommerce's customers routes, and usage counting can no longer undo a change to a password's limits.
-* Changed: an audit webhook saved with no events ticked forwards only test events instead of everything; tick events on the Audit tab.
-* Fixed: invalid include, slug or category list filters get a 400 instead of an unfiltered list; sending the Generate form twice creates one password. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.75.0 =
+AI clients and restricted passwords can no longer write options or install plugins or themes through WooCommerce routes. Impossible dates, unknown term IDs and redirect sources with encoded slashes get an error. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.74.0 =
 Dates need a full YYYY-MM-DD: a bare year or a relative value such as +30 days gets an error. AI clients no longer see or filter by reviewer emails in WooCommerce reviews. Enter in the Generate form searches users. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.73.0 =
@@ -155,5 +157,3 @@ A taxonomy post_type filter that is not one valid key gets a 400. wp_list_block_
 Filters holding only commas or spaces get a 400 in search and replace and the export bundle. WP-CLI audit-log refuses a --limit outside 1-200. Listing tags with parent=0 returns one page, not every term. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.71.0 =
 AI clients can no longer add custom CSS. A webhook saved with a Unicode domain stops until saved again in its xn-- form. Invalid list filters get a 400, and WP-CLI refuses empty limit flags and numeric flags that are not whole numbers. See CHANGELOG.md.
-= 0.70.0 =
-An audit webhook saved with no events ticked now sends only test events: tick events on the Audit tab. AI and restricted credentials can no longer create WooCommerce customers or change their logins. Invalid list filters get a 400. See CHANGELOG.md.

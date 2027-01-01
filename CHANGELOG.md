@@ -6,6 +6,101 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.75.0] - 2027-01-01
+
+Minor: the round 62 release after v0.74.0 (#689, #690, #691, #692,
+#693, #694). AI clients can no longer write options or install plugins
+and themes through WooCommerce's own REST routes. Redirect sources are
+checked against the protected paths after percent-decoding. Dates that
+are not in the calendar, such as `2026-02-31`, are refused instead of
+being moved into the next month, and `wp_create_post` refuses terms and
+images WordPress would silently drop. The scheduled audit digest no
+longer skips events when WP-Cron runs late. No routes, tools, commands,
+settings or filters are added or removed. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- **WooCommerce options:** AI clients and restricted Application
+  Passwords get a 403 `ai_site_connector_settings_protected` for every
+  write to `/wc-admin/options` and the Blueprint import routes, on every
+  WooCommerce version. `ai_site_connector_ai_settings_allowlist` does not
+  open them. Reads are unchanged (#691).
+- **WooCommerce plugins and themes:** the same callers get a 403
+  `ai_site_connector_plugin_protected` for writes to WooCommerce's plugin
+  and theme routes, the WooCommerce.com installer and marketplace
+  activation, and inbox note buttons. Where OAuth authorization servers
+  are configured, WooCommerce.com's own signed Bearer calls to the
+  installer are refused too. The existing
+  `ai_site_connector_allow_ai_plugin_management` filter allows all of
+  these (#691).
+- The must-use site guard goes from version 10 to 11 (#691).
+- **Creating posts over MCP:** `wp_create_post` returns
+  `asc_invalid_arguments`, and creates nothing, for a category or tag ID
+  that does not exist or a `featured_media` that cannot be used. This
+  check runs before the idempotency lookup, so a retry with the same
+  `idempotency_key` after the term or image was deleted gets the error
+  instead of the stored result (#689).
+- **Impossible dates:** the MCP post tools, `wp_update_content` and the
+  audit log's `since` and `until` return an error for a day that is not
+  in the calendar. Relative audit log windows such as `24h` still work
+  (#689, #690).
+- **Redirect sources:** a source with an encoded slash or backslash
+  (`%2F`, `%5C`) or a `.` or `..` segment is refused with
+  `asc_redirect_invalid_source`, even for a legitimate old URL. Other
+  encoded paths such as `/old%20page` still work (#694).
+- **Audit digest email:** after a late run the email covers more than one
+  day or week, and it shows the exact period. Its own `digest_sent` and
+  `digest_failed` rows do not trigger an email by themselves (#693).
+
+### Changed
+
+- R62API-01: `wp_create_post` refuses category and tag IDs that do not
+  exist and a `featured_media` that cannot be used, instead of creating
+  the post without them (#689).
+- R62QA-03: a scheduled audit digest that fails for some or all
+  recipients, or has no valid recipient, leaves a `digest_failed` row in
+  the audit log, with counts and no addresses (#693).
+
+### Fixed
+
+- R62QA-01: the scheduled audit digest continues from the end of the last
+  one sent, so events are no longer skipped when WP-Cron runs late or a
+  send fails for every recipient. It reaches back no further than the
+  audit log retention, or one digest period if that is longer (#693).
+- R62QA-02: the MCP post tools and `wp_update_content` refuse a date that
+  is not in the calendar, such as `2030-02-31`, instead of moving it to
+  3 March (#689).
+- R62QA-05: the audit log refuses impossible `since` and `until` dates
+  instead of moving them into the next month and leaving out rows (#690).
+- R62QA-04: the broken-link scan no longer slows down sharply on long
+  posts with many unclosed links (#690).
+- R62API-02: listing terms with `hide_empty` on a hierarchical taxonomy
+  reports the right total, so paging no longer stops before the last term
+  (#694).
+- R62UX-01: audit log paging and the live sign-in check keep search terms
+  that contain `&`, `#`, `+` or `%` (#692).
+- R62UX-02: searching for a user on the Credentials tab no longer says a
+  password is being generated (#692).
+
+### Security
+
+- R62SEC-01: AI clients and restricted Application Passwords can no
+  longer write options through WooCommerce's `/wc-admin/options` or
+  Blueprint import routes. Before WooCommerce 11.1.1 the first one
+  accepted any option name (#691).
+- R62SEC-02: the same callers can no longer install or activate plugins
+  or themes through WooCommerce's own REST routes (#691).
+- R62SEC-03: redirect sources are checked against the protected paths
+  after percent-decoding, so `/wp%2Dlogin.php` is refused like
+  `/wp-login.php`. Encoded slashes and dot segments are refused (#694).
+
+### Internal
+
+- New unit, integration, multisite and JavaScript cases for the items
+  above, and updated admin snapshots for #692. The POT gains the new
+  strings (#689, #690, #691, #692, #693, #694).
+
 ## [0.74.0] - 2027-01-01
 
 Minor: the round 61 release after v0.73.0 (#681, #682, #683, #684,

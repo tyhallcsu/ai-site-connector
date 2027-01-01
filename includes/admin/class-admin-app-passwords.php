@@ -53,6 +53,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 			'site_allowlist' => sanitize_text_field( $sites_raw ),
 			'scopes'         => self::checked_scope_values( $scopes_raw ),
 		);
+		// R61UX-03: "Search users" sends this form too; it never mints.
+		if ( isset( $_POST[ self::USER_SEARCH_BUTTON ] ) ) {
+			self::search_from_generate_form( $input );
+		}
 		foreach ( array( $scopes_parsed, $ip_parsed, $expires_parsed, $sites_parsed ) as $parsed ) {
 			if ( is_wp_error( $parsed ) ) {
 				self::refuse( $parsed, $input );
@@ -181,6 +185,52 @@ class AI_Site_Connector_Admin_App_Passwords {
 
 	/** GET parameter of the "Find another user" search (R17UX-01). */
 	const USER_SEARCH_PARAM = 'ai_user_search';
+
+	/** Name of the "Search users" button that sends the Generate form (R61UX-03). */
+	const USER_SEARCH_BUTTON = 'ai_find_user';
+
+	/** Hidden field holding the search term the Generate form was rendered with (R61UX-03). */
+	const USER_SEARCH_PREVIOUS = 'ai_user_search_previous';
+
+	/** Id of the Generate form, which the user search above it belongs to (R61UX-03). */
+	const GENERATE_FORM_ID = 'asc-generate-form';
+
+	/**
+	 * "Find another user" on the Credentials tab (R61UX-03): keep what the
+	 * Generate form holds, unvalidated, and go back to the tab with the
+	 * search term. Nothing is minted. The search used to be a form of its
+	 * own, so it dropped the expiry, IP allowlist, sites and scopes.
+	 *
+	 * @param array<string, mixed> $input Sanitized, non-secret form input.
+	 */
+	private static function search_from_generate_form( array $input ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- handle_generate_password() verified the nonce.
+		$search   = isset( $_POST[ self::USER_SEARCH_PARAM ] ) ? trim( sanitize_text_field( wp_unslash( $_POST[ self::USER_SEARCH_PARAM ] ) ) ) : '';
+		$previous = isset( $_POST[ self::USER_SEARCH_PREVIOUS ] ) ? trim( sanitize_text_field( wp_unslash( $_POST[ self::USER_SEARCH_PREVIOUS ] ) ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		if ( $search === $previous ) {
+			// Enter in any field presses the form's first button, this one.
+			AI_Site_Connector_Admin_Page::flash_public( __( 'No Application Password was created: this only searched for users, with the same search as before. Your entries are kept. To create the password, use the Generate Connection Pack button.', 'ai-site-connector' ), 'info' );
+		} else {
+			// R29UX-01: the only manageable match of a new search is
+			// preselected, over the user the form had selected.
+			$result = self::user_search_result( $search );
+			if ( $result['hit'] ) {
+				$input['user_id']  = $result['hit'];
+				$input['app_name'] = AI_Site_Connector_Application_Passwords::default_name_for( $result['hit'], $input['app_name'] );
+			}
+		}
+		AI_Site_Connector_Admin_Form_State::remember( self::FORM_KEY, $input );
+		$extra = array();
+		if ( $input['user_id'] > 0 ) {
+			$extra['ai_user'] = (int) $input['user_id'];
+		}
+		if ( '' !== $search ) {
+			// add_query_arg() does not encode values.
+			$extra[ self::USER_SEARCH_PARAM ] = rawurlencode( $search );
+		}
+		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials', $extra );
+	}
 
 	/**
 	 * Refuse a Generate submission: flash the error, keep the input for
@@ -1714,12 +1764,10 @@ class AI_Site_Connector_Admin_App_Passwords {
 		// "<user id>:<uuid>" picked in the Effective access preview.
 		$preview_user = isset( $_GET['asc_cred'] ) ? absint( sanitize_text_field( wp_unslash( $_GET['asc_cred'] ) ) ) : 0;
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		// Input of a refused submission, refilled below (R5UX-11).
+		// Input of a refused submission or a user search (R61UX-03), refilled below (R5UX-11).
 		$kept = self::take_generate_input();
 		// R29UX-01: what the search found; its only manageable match is
-		// preselected unless a refused submission names a user. The search
-		// form keeps the ai_user it came with, so that user stays listed.
-		$url_pick      = $preselect;
+		// preselected unless the kept input names a user.
 		$search_result = self::user_search_result( $user_search );
 		if ( $search_result['hit'] ) {
 			$preselect = $search_result['hit'];
@@ -1762,8 +1810,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$generate_off  = $https_blocked || ! $app_passwords_available;
 			$generate_why  = self::generate_blocked_describedby( $https_blocked, $app_passwords_available );
 			?>
-			<?php self::render_user_search( 'credentials', $user_search, $url_pick ? array( 'ai_user' => $url_pick ) : array(), $search_result ); ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Generating…', 'ai-site-connector' ); ?>">
+			<?php self::render_user_search( 'credentials', $user_search, array(), $search_result, self::GENERATE_FORM_ID ); ?>
+			<form method="post" id="<?php echo esc_attr( self::GENERATE_FORM_ID ); ?>" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Generating…', 'ai-site-connector' ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_generate_password' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_generate_password" />
 				<input type="hidden" name="<?php echo esc_attr( self::FORM_TOKEN_FIELD ); ?>" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>" />
@@ -2203,7 +2251,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 	}
 
 	/**
-	 * "Find another user" GET form for the user pickers (R17UX-01). The
+	 * "Find another user" search for the user pickers (R17UX-01). The
 	 * pickers list AI users and users holding connector passwords; this
 	 * adds up to PICKER_SEARCH_LIMIT other users of the site matching a
 	 * login, email or display name, without loading every user.
@@ -2217,25 +2265,36 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 * @param array      $hidden Extra GET args to keep (name => value).
 	 * @param array|null $result user_search_result() for $search, plus an
 	 *                           optional 'selected' flag; looked up when null.
+	 * @param string     $form_id R61UX-03: id of the form the search belongs to,
+	 *                           which then keeps its other fields; '' for a GET
+	 *                           form of its own. The controls stay outside that
+	 *                           form's element, so admin.js finds its own
+	 *                           submit button and status line in there.
 	 */
-	public static function render_user_search( $tab, $search, array $hidden = array(), $result = null ) {
+	public static function render_user_search( $tab, $search, array $hidden = array(), $result = null, $form_id = '' ) {
 		$field_id = 'asc-user-search-' . sanitize_key( $tab );
 		$status   = '';
 		if ( '' !== trim( (string) $search ) ) {
 			$status = self::user_search_status( is_array( $result ) ? $result : self::user_search_result( $search ) );
 		}
 		$describedby = $field_id . '-help' . ( '' !== $status ? ' ' . $field_id . '-status' : '' );
+		$form_attr   = '' !== $form_id ? ' form="' . esc_attr( $form_id ) . '"' : '';
 		?>
+<?php if ( '' !== $form_id ) : ?>
+		<div class="asc-user-search" role="search">
+			<input type="hidden" name="<?php echo esc_attr( self::USER_SEARCH_PREVIOUS ); ?>" value="<?php echo esc_attr( $search ); ?>"<?php echo $form_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?> />
+<?php else : ?>
 		<form method="get" action="<?php echo esc_url( AI_Site_Connector_Admin_Page::page_base_url() ); ?>" class="asc-user-search" role="search">
 			<input type="hidden" name="page" value="<?php echo esc_attr( AI_Site_Connector_Admin_Page::PAGE_SLUG ); ?>" />
 			<input type="hidden" name="tab" value="<?php echo esc_attr( $tab ); ?>" />
 			<?php foreach ( $hidden as $name => $value ) : ?>
 				<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( $value ); ?>" />
 			<?php endforeach; ?>
+<?php endif; ?>
 			<p>
 				<label for="<?php echo esc_attr( $field_id ); ?>"><?php esc_html_e( 'Find another user', 'ai-site-connector' ); ?></label>
-				<input type="search" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $search ); ?>" class="regular-text" aria-describedby="<?php echo esc_attr( $describedby ); ?>" />
-				<button type="submit" class="button"><?php esc_html_e( 'Search users', 'ai-site-connector' ); ?></button>
+				<input type="search" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $search ); ?>" class="regular-text" aria-describedby="<?php echo esc_attr( $describedby ); ?>"<?php echo $form_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?> />
+				<button type="submit" class="button"<?php if ( '' !== $form_id ) : ?> name="<?php echo esc_attr( self::USER_SEARCH_BUTTON ); ?>" value="1" formnovalidate<?php echo $form_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?><?php endif; ?>><?php esc_html_e( 'Search users', 'ai-site-connector' ); ?></button>
 			</p>
 <?php if ( '' !== $status ) : ?>
 			<p class="asc-user-search-status" id="<?php echo esc_attr( $field_id . '-status' ); ?>" role="status"><?php echo esc_html( $status ); ?></p>
@@ -2256,7 +2315,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 				);
 				?>
 			</p>
-		</form>
+		<?php echo '' !== $form_id ? '</div>' : '</form>'; ?>
+
 		<?php
 	}
 

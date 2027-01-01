@@ -226,6 +226,127 @@ class CredsR17uxTest extends TestCase {
 		$this->assertStringContainsString( 'add up to 50 other users', $html );
 	}
 
+	/* ---------------------------------------------------------------- R61UX-03 */
+
+	public function test_credentials_search_belongs_to_the_generate_form(): void {
+		$this->echo_mocks();
+		$this->mock_search( array(), array() );
+		ob_start();
+		\AI_Site_Connector_Admin_App_Passwords::render_user_search( 'credentials', 'shop', array(), null, 'asc-generate-form' );
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( '<form', $html );
+		$this->assertStringNotContainsString( '</form>', $html );
+		$this->assertStringContainsString( '<div class="asc-user-search" role="search">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="ai_user_search_previous" value="shop" form="asc-generate-form" />', $html );
+		$this->assertSame( 1, preg_match( '#<input type="search" [^>]*name="ai_user_search" value="shop"[^>]* form="asc-generate-form" />#', $html ) );
+		$this->assertStringContainsString( '<button type="submit" class="button" name="ai_find_user" value="1" formnovalidate form="asc-generate-form">', $html );
+		$this->assertStringContainsString( '<form method="post" id="<?php echo esc_attr( self::GENERATE_FORM_ID ); ?>"', self::source( 'includes/admin/class-admin-app-passwords.php' ) );
+	}
+
+	/**
+	 * Send the Generate form with the Search users button.
+	 *
+	 * @param array $post    Form fields besides the button.
+	 * @param array $matches User ids the search finds; the admin may manage all.
+	 * @return array{0: array, 1: array|null, 2: array|null} Redirect args, kept input, flash.
+	 */
+	private function search_from_form( array $post, array $matches ): array {
+		$stored = array();
+		WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+		WP_Mock::userFunction( 'check_admin_referer' )->once()->with( 'ai_site_connector_generate_password', \AI_Site_Connector_Admin_Page::NONCE_FIELD )->andReturn( 1 );
+		WP_Mock::userFunction( 'is_multisite' )->andReturn( false );
+		WP_Mock::userFunction( 'get_users' )->andReturn( $matches );
+		WP_Mock::userFunction( 'get_current_blog_id' )->andReturn( 1 );
+		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
+		WP_Mock::userFunction( 'wp_unslash', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'sanitize_textarea_field', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'absint', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( '__', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'admin_url', array( 'return' => 'https://example.test/wp-admin/tools.php' ) );
+		WP_Mock::userFunction( 'home_url', array( 'return' => 'https://example.test' ) );
+		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
+			static function ( $key, $value ) use ( &$stored ) {
+				$stored[ $key ] = $value;
+				return true;
+			}
+		);
+		WP_Mock::userFunction( 'get_transient' )->andReturnUsing(
+			static function ( $key ) use ( &$stored ) {
+				return $stored[ $key ] ?? false;
+			}
+		);
+		WP_Mock::userFunction( 'delete_transient' )->andReturn( true );
+		$args = array();
+		WP_Mock::userFunction( 'add_query_arg' )->andReturnUsing(
+			static function ( $query ) use ( &$args ) {
+				$args = $query;
+				return 'https://example.test/';
+			}
+		);
+		WP_Mock::userFunction( 'wp_safe_redirect' )->andReturnUsing(
+			static function () {
+				throw new \RuntimeException( 'r61ux03_redirect' );
+			}
+		);
+		$backup = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture.
+		$_POST  = $post + array( 'ai_find_user' => '1' );
+		try {
+			\AI_Site_Connector_Admin_App_Passwords::handle_generate_password();
+			$this->fail( 'handler did not redirect' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'r61ux03_redirect', $e->getMessage() );
+		} finally {
+			$_POST = $backup;
+		}
+		return array( $args, \AI_Site_Connector_Admin_App_Passwords::take_generate_input(), $stored['ai_site_connector_flash_7'] ?? null );
+	}
+
+	/** Limits typed before the search; the unfinished CIDR must not be refused. */
+	private const TYPED = array(
+		'ai_user_id'        => '12',
+		'ai_app_name'       => 'Agent laptop',
+		'ai_expires_at'     => '2099-01-02T03:04',
+		'ai_ip_allowlist'   => "192.0.2.0/24\n198.51.",
+		'ai_site_allowlist' => '3',
+		'ai_scopes'         => array( 'GET:/wp/v2/posts' ),
+	);
+
+	public function test_user_search_keeps_every_generate_field(): void {
+		list( $args, $kept, $flash ) = $this->search_from_form( self::TYPED + array( 'ai_user_search' => 'shop & co', 'ai_user_search_previous' => '' ), array( 41, 42 ) );
+		$this->assertSame(
+			array(
+				'user_id'        => 12,
+				'app_name'       => 'Agent laptop',
+				'expires_at'     => '2099-01-02T03:04',
+				'ip_allowlist'   => "192.0.2.0/24\n198.51.",
+				'site_allowlist' => '3',
+				'scopes'         => array( 'GET:/wp/v2/posts' ),
+				'error'          => '',
+				'error_message'  => '',
+			),
+			$kept
+		);
+		$this->assertSame( 'credentials', $args['tab'] );
+		$this->assertSame( 'shop%20%26%20co', $args['ai_user_search'] );
+		$this->assertSame( 12, $args['ai_user'] );
+		$this->assertNull( $flash );
+	}
+
+	public function test_only_match_of_a_new_search_replaces_the_selected_user(): void {
+		list( $args, $kept ) = $this->search_from_form( self::TYPED + array( 'ai_user_search' => 'shop', 'ai_user_search_previous' => 'other' ), array( 42 ) );
+		$this->assertSame( 42, $kept['user_id'] );
+		$this->assertSame( 42, $args['ai_user'] );
+		$this->assertSame( array( 'GET:/wp/v2/posts' ), $kept['scopes'] );
+	}
+
+	/** Enter in another field presses the search button: keep the chosen user and say nothing was created. */
+	public function test_unchanged_search_keeps_the_user_and_says_nothing_was_created(): void {
+		list( , $kept, $flash ) = $this->search_from_form( self::TYPED + array( 'ai_user_search' => 'shop', 'ai_user_search_previous' => 'shop' ), array( 42 ) );
+		$this->assertSame( 12, $kept['user_id'] );
+		$this->assertSame( 'info', $flash['type'] );
+		$this->assertStringContainsString( 'No Application Password was created', $flash['msg'] );
+	}
+
 	/* ---------------------------------------------------------------- R29UX-01 */
 
 	/**
@@ -317,7 +438,7 @@ class CredsR17uxTest extends TestCase {
 			strpos( $creds, "if ( \$kept && \$kept['user_id'] ) {\n\t\t\t\$preselect = \$kept['user_id'];" ),
 			strpos( $creds, "\$preselect = \$search_result['hit'];" )
 		);
-		$this->assertStringContainsString( "self::render_user_search( 'credentials', \$user_search, \$url_pick ? array( 'ai_user' => \$url_pick ) : array(), \$search_result );", $creds );
+		$this->assertStringContainsString( "self::render_user_search( 'credentials', \$user_search, array(), \$search_result, self::GENERATE_FORM_ID );", $creds );
 		$this->assertStringContainsString( '<?php selected( $preselect, (int) $u->ID ); ?>', $creds );
 	}
 

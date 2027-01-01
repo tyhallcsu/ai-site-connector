@@ -245,6 +245,22 @@ if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			return array( 'total' => 0, 'count' => 0, 'next_offset' => null, 'rows' => array() );
 		}
 		public static function table_name() { return 'wp_ai_site_connector_log'; }
+		/** The real parser (R61API-02), loaded from the plugin source under another class name. */
+		public static function parse_time_filter( $value ) {
+			$real = 'ASC_Test_Real_Audit_Log_Time_Filter';
+			if ( ! class_exists( $real, false ) ) {
+				$src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/includes/class-audit-log.php' );
+				$src = str_replace( 'class AI_Site_Connector_Audit_Log ', 'class ' . $real . ' ', $src, $count );
+				if ( 1 !== $count ) {
+					throw new RuntimeException( 'Audit log class declaration not found.' );
+				}
+				$file = tempnam( sys_get_temp_dir(), 'asc-audit-log-' );
+				file_put_contents( $file, $src );
+				require $file;
+				unlink( $file );
+			}
+			return call_user_func( array( $real, 'parse_time_filter' ), $value );
+		}
 		/** @var array Rows since() returns (digest tests). */
 		public static $since_rows = array();
 		public static function since( $cutoff, $limit = 1000 ) {

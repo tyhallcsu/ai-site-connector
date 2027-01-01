@@ -367,13 +367,14 @@ class AI_Site_Connector_Export {
 			),
 		);
 		if ( '' !== (string) $args['since'] ) {
-			$since_ts = strtotime( (string) $args['since'] );
-			if ( false === $since_ts ) {
+			$since_gmt = AI_Site_Connector_Content_Inventory::parse_full_date( $args['since'] );
+			if ( null === $since_gmt ) {
 				// R18API-01: never drop the filter silently and echo it
 				// back as if it applied; match the content inventory.
+				// R61API-02: a bare year is not a date either.
 				return new WP_Error(
 					'rest_invalid_param',
-					__( 'since is not a valid date/time.', 'ai-site-connector' ),
+					__( 'since must be a full date (YYYY-MM-DD) with an optional time, for example 2026-01-31T14:00:00Z.', 'ai-site-connector' ),
 					array( 'status' => 400, 'param' => 'since' )
 				);
 			}
@@ -382,7 +383,7 @@ class AI_Site_Connector_Export {
 			$query_args['date_query'] = array(
 				array(
 					'column' => 'post_modified',
-					'after'  => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $since_ts ) ),
+					'after'  => get_date_from_gmt( $since_gmt ),
 				),
 			);
 		}

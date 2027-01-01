@@ -182,7 +182,8 @@ class AI_Site_Connector_CLI {
 	 * Omit for every site the user can reach.
 	 *
 	 * [--expires=<when>]
-	 * : Future date/time after which the password is refused.
+	 * : Future date/time after which the password is refused: YYYY-MM-DD with
+	 * an optional time, UTC unless it has an offset (2027-01-31T17:00:00Z).
 	 *
 	 * [--format=<format>]
 	 * : table|json|yaml|csv. Default: table.
@@ -207,9 +208,11 @@ class AI_Site_Connector_CLI {
 		$expires_at = null;
 		if ( isset( $assoc['expires'] ) ) {
 			self::require_limit( 'expires', trim( (string) $assoc['expires'] ) );
-			$expires_at = strtotime( (string) $assoc['expires'] );
+			// R61API-02: strtotime() alone reads 2027 as 20:27 today.
+			$expires_gmt = AI_Site_Connector_Content_Inventory::parse_full_date( $assoc['expires'] );
+			$expires_at  = null === $expires_gmt ? false : strtotime( $expires_gmt . ' UTC' );
 			if ( false === $expires_at || $expires_at <= time() ) {
-				WP_CLI::error( '--expires must parse to a future date/time.' );
+				WP_CLI::error( '--expires must be a full future date (YYYY-MM-DD) with an optional time, for example 2027-01-31T17:00:00Z. No Application Password was created.' );
 			}
 		}
 		// Same parser as the Credentials form, so "preset:<id>" expands to

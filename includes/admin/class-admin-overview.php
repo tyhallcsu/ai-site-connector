@@ -346,13 +346,13 @@ class AI_Site_Connector_Admin_Overview {
 						<button type="submit" class="button button-secondary"><?php esc_html_e( 'Check for updates now', 'ai-site-connector' ); ?></button>
 					</form>
 					<?php if ( $available ) : ?>
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Updating…', 'ai-site-connector' ); ?>">
 							<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_run_update', '_wpnonce' ); ?>
 							<input type="hidden" name="action" value="ai_site_connector_run_update" />
 							<button type="submit" class="button button-primary"><?php
 								/* translators: %s: new version. */
 								echo esc_html( sprintf( __( 'Update now to %s', 'ai-site-connector' ), $remote['version'] ) );
-							?></button>
+							?></button><span class="asc-copy-status" role="status" aria-live="polite"></span>
 						</form>
 					<?php endif; ?>
 				</div>
@@ -371,7 +371,7 @@ class AI_Site_Connector_Admin_Overview {
 							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-rollback-row" data-asc-confirm="<?php
 								/* translators: %s: version. */
 								echo esc_attr( sprintf( __( 'Rollback to v%s now? The plugin will be deactivated and reactivated.', 'ai-site-connector' ), $bk['version'] ) );
-							?>">
+							?>" data-asc-submit-once="<?php esc_attr_e( 'Rolling back…', 'ai-site-connector' ); ?>">
 								<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_rollback', '_wpnonce' ); ?>
 								<input type="hidden" name="action" value="ai_site_connector_rollback" />
 								<input type="hidden" name="to_version" value="<?php echo esc_attr( $bk['version'] ); ?>" />
@@ -381,7 +381,7 @@ class AI_Site_Connector_Admin_Overview {
 										$bk['version'],
 										human_time_diff( $bk['modified'], time() )
 									) );
-								?></button>
+								?></button><span class="asc-copy-status" role="status" aria-live="polite"></span>
 							</form>
 						<?php endforeach; ?>
 					</details>

@@ -16,6 +16,9 @@
  * R30UX-01: the Role select and the Administrator confirmation field are
  * described by their help, DANGER notice and required-phrase paragraphs.
  *
+ * R60UX-03: the form is marked to be sent once, so a double click cannot
+ * replace the success step with "already exists".
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -47,6 +50,7 @@ class AdminWizardR19UxTest extends TestCase {
 			echo $s; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test double.
 		};
 		WP_Mock::userFunction( 'esc_html_e' )->andReturnUsing( $echo );
+		WP_Mock::userFunction( 'esc_attr_e' )->andReturnUsing( $echo );
 		WP_Mock::userFunction( 'esc_attr' )->andReturnUsing(
 			static function ( $s ) {
 				return htmlspecialchars( (string) $s, ENT_QUOTES );
@@ -238,6 +242,16 @@ class AdminWizardR19UxTest extends TestCase {
 		$this->assertSame( array( 'ai_admin_confirm_danger', 'ai_admin_confirm_phrase', 'ai_admin_confirm_help' ), $ids );
 		$this->assertSame( 1, preg_match( '#<p id="ai_admin_confirm_danger"><strong>DANGER:</strong>#', $html ) );
 		$this->assertSame( 1, preg_match( '#<p id="ai_admin_confirm_phrase">.*?' . preg_quote( \AI_Site_Connector_Admin_Page::ADMIN_CONFIRM_PHRASE, '#' ) . '</p>#s', $html ) );
+	}
+
+	/* ------------------------------------------------- R60UX-03 submit once */
+
+	public function test_create_user_form_is_sent_once(): void {
+		$html = $this->render( null );
+		$this->assertSame( 1, preg_match( '#<form [^>]*data-asc-submit-once="Creating…"[^>]*>(.*?)</form>#s', $html, $m ) );
+		$this->assertStringContainsString( 'value="ai_site_connector_create_user"', $m[1] );
+		// assets/admin.js disables this button and writes the progress text here.
+		$this->assertSame( 1, preg_match( '#<button type="submit"[^>]*>Create AI user</button><span [^>]*role="status"#', $m[1] ) );
 	}
 
 	/* --------------------------------------------------------------- handler */

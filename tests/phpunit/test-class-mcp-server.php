@@ -520,6 +520,12 @@ class MCPServerTest extends TestCase {
 		// become a different, real term id.
 		$this->mock_formatting();
 		WP_Mock::userFunction( 'is_object_in_taxonomy' )->andReturn( true );
+		// Every id "exists", so the mapping itself is what is checked.
+		WP_Mock::userFunction( 'get_term' )->andReturnUsing(
+			static function ( $id ) {
+				return (object) array( 'term_id' => $id );
+			}
+		);
 		$query = \AI_Site_Connector_MCP_Server::list_query( array( 'categories' => array( -5, '7' ), 'tags' => array( '-9' ) ) );
 		$this->assertSame( array( -5, 7 ), $query['categories'] );
 		$this->assertSame( array( -9 ), $query['tags'] );

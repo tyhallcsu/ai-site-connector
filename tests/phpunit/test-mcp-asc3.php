@@ -276,18 +276,91 @@ class MCPAsc3Test extends TestCase {
 		$this->assertNotEmpty( \AI_Site_Connector_MCP_Server::validate_arguments( $schema, array( 'title' => 't', 'content' => 'c', 'featured_media' => -1 ) ) );
 	}
 
+	/**
+	 * Terms 3, 4 (category) and 7 (post_tag); attachments 12 (readable
+	 * image), 13 (PDF), 14 (image the user cannot read) and 15 (image
+	 * without a file); only posts support thumbnails.
+	 */
+	private function mock_terms_and_media(): void {
+		require_once __DIR__ . '/fixtures/class-wp-post-stub.php';
+		foreach ( array( 'export', 'content-update' ) as $file ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/class-' . $file . '.php';
+		}
+		WP_Mock::userFunction( 'absint' )->andReturnUsing( static function ( $v ) { return abs( (int) $v ); } );
+		WP_Mock::userFunction( 'is_object_in_taxonomy' )->andReturnUsing(
+			static function ( $pt ) {
+				return 'post' === $pt;
+			}
+		);
+		WP_Mock::userFunction( 'get_term' )->andReturnUsing(
+			static function ( $id, $tax ) {
+				$terms = array( 'category' => array( 3, 4 ), 'post_tag' => array( 7 ) );
+				return in_array( $id, $terms[ $tax ], true ) ? (object) array( 'term_id' => $id ) : null;
+			}
+		);
+		WP_Mock::userFunction( 'post_type_supports' )->andReturnUsing(
+			static function ( $pt, $feature ) {
+				return 'post' === $pt && 'thumbnail' === $feature;
+			}
+		);
+		WP_Mock::userFunction( 'get_post' )->andReturnUsing(
+			static function ( $id ) {
+				if ( 20 === $id ) {
+					return new \WP_Post( array( 'ID' => 20, 'post_type' => 'post', 'post_parent' => 0 ) );
+				}
+				return in_array( $id, array( 12, 13, 14, 15 ), true ) ? new \WP_Post( array( 'ID' => $id, 'post_type' => 'attachment', 'post_parent' => 14 === $id ? 20 : 0 ) ) : null;
+			}
+		);
+		WP_Mock::userFunction( 'wp_attachment_is_image' )->andReturnUsing(
+			static function ( $id ) {
+				return 13 !== $id;
+			}
+		);
+		WP_Mock::userFunction( 'wp_get_attachment_image' )->andReturnUsing(
+			static function ( $id ) {
+				return 15 === $id ? '' : '<img src="https://example.com/a.png" />';
+			}
+		);
+		WP_Mock::userFunction( 'current_user_can' )->andReturnUsing(
+			static function ( $cap ) {
+				return 'read_post' !== $cap;
+			}
+		);
+	}
+
+	public function test_create_post_refuses_terms_and_media_core_would_drop(): void {
+		$this->mock_terms_and_media();
+		foreach ( array(
+			'unknown category'        => array( array( 'categories' => array( 3, 999999 ) ), 'post', 'categories: no category term with ID 999999' ),
+			'unknown tag'             => array( array( 'tags' => array( 888888 ) ), 'post', 'tags: no post_tag term with ID 888888' ),
+			'tag id as category'      => array( array( 'categories' => array( 7 ) ), 'post', 'categories: no category term with ID 7' ),
+			'unknown attachment'      => array( array( 'featured_media' => 999999 ), 'post', 'featured_media must be an existing image attachment' ),
+			'a post, not an image'    => array( array( 'featured_media' => 20 ), 'post', 'featured_media must be an existing image attachment' ),
+			'not an image'            => array( array( 'featured_media' => 13 ), 'post', 'featured_media must be an existing image attachment' ),
+			'unreadable image'        => array( array( 'featured_media' => 14 ), 'post', 'featured_media is not accessible to you' ),
+			'image without a file'    => array( array( 'featured_media' => 15 ), 'post', 'featured_media has no image file' ),
+			'type without thumbnails' => array( array( 'featured_media' => 12 ), 'page', 'does not support featured images' ),
+		) as $label => $case ) {
+			try {
+				\AI_Site_Connector_MCP_Server::create_post_body( array_merge( array( 'title' => 'T', 'content' => 'C', 'status' => 'publish' ), $case[0] ), $case[1] );
+				$this->fail( 'accepted: ' . $label );
+			} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+				$this->assertSame( 'asc_invalid_arguments', $e->payload['code'], $label );
+				$this->assertStringContainsString( $case[2], $e->payload['message'], $label );
+			}
+		}
+		// 0 means no image, on any post type.
+		$body = \AI_Site_Connector_MCP_Server::create_post_body( array( 'title' => 'T', 'content' => 'C', 'featured_media' => 0 ), 'page' );
+		$this->assertSame( 0, $body['featured_media'] );
+	}
+
 	public function test_create_post_body_maps_fields_and_rejects_bad_combinations(): void {
+		$this->mock_terms_and_media();
 		// Same body as core's rest_parse_date() (without $force_utc).
 		WP_Mock::userFunction( 'rest_parse_date' )->andReturnUsing(
 			static function ( $date ) {
 				$regex = '#^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$#';
 				return preg_match( $regex, $date ) ? strtotime( $date ) : false;
-			}
-		);
-		WP_Mock::userFunction( 'absint' )->andReturnUsing( static function ( $v ) { return abs( (int) $v ); } );
-		WP_Mock::userFunction( 'is_object_in_taxonomy' )->andReturnUsing(
-			static function ( $pt, $tax ) {
-				return 'post' === $pt;
 			}
 		);
 		$body = \AI_Site_Connector_MCP_Server::create_post_body(

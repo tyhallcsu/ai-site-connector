@@ -2269,7 +2269,8 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 *                           form of its own. The controls stay outside that
 	 *                           form's element, so admin.js finds its own
 	 *                           submit button and status line in there.
-	 *                           keeps a search from
+	 *                           data-asc-submit-plain keeps a search from
+	 *                           showing that form's progress (R62UX-02).
 	 */
 	public static function render_user_search( $tab, $search, array $hidden = array(), $result = null, $form_id = '' ) {
 		$field_id = 'asc-user-search-' . sanitize_key( $tab );
@@ -2294,7 +2295,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			<p>
 				<label for="<?php echo esc_attr( $field_id ); ?>"><?php esc_html_e( 'Find another user', 'ai-site-connector' ); ?></label>
 				<input type="search" id="<?php echo esc_attr( $field_id ); ?>" name="<?php echo esc_attr( self::USER_SEARCH_PARAM ); ?>" value="<?php echo esc_attr( $search ); ?>" class="regular-text" aria-describedby="<?php echo esc_attr( $describedby ); ?>"<?php echo $form_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?> />
-				<button type="submit" class="button"<?php if ( '' !== $form_id ) : ?> name="<?php echo esc_attr( self::USER_SEARCH_BUTTON ); ?>" value="1" formnovalidate<?php echo $form_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?><?php endif; ?>><?php esc_html_e( 'Search users', 'ai-site-connector' ); ?></button>
+				<button type="submit" class="button"<?php if ( '' !== $form_id ) : ?> name="<?php echo esc_attr( self::USER_SEARCH_BUTTON ); ?>" value="1" formnovalidate data-asc-submit-plain<?php echo $form_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?><?php endif; ?>><?php esc_html_e( 'Search users', 'ai-site-connector' ); ?></button>
 			</p>
 <?php if ( '' !== $status ) : ?>
 			<p class="asc-user-search-status" id="<?php echo esc_attr( $field_id . '-status' ); ?>" role="status"><?php echo esc_html( $status ); ?></p>

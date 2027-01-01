@@ -239,7 +239,7 @@ class CredsR17uxTest extends TestCase {
 		$this->assertStringContainsString( '<div class="asc-user-search" role="search">', $html );
 		$this->assertStringContainsString( '<input type="hidden" name="ai_user_search_previous" value="shop" form="asc-generate-form" />', $html );
 		$this->assertSame( 1, preg_match( '#<input type="search" [^>]*name="ai_user_search" value="shop"[^>]* form="asc-generate-form" />#', $html ) );
-		$this->assertStringContainsString( '<button type="submit" class="button" name="ai_find_user" value="1" formnovalidate form="asc-generate-form">', $html );
+		$this->assertStringContainsString( '<button type="submit" class="button" name="ai_find_user" value="1" formnovalidate data-asc-submit-plain form="asc-generate-form">', $html );
 		$this->assertStringContainsString( '<form method="post" id="<?php echo esc_attr( self::GENERATE_FORM_ID ); ?>"', self::source( 'includes/admin/class-admin-app-passwords.php' ) );
 	}
 

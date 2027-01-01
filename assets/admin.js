@@ -278,6 +278,8 @@
 	 * Forms that must be sent once (R57UX-06): data-asc-submit-once holds
 	 * the translated progress text. aria-disabled keeps focus on the button;
 	 * the server refuses a repeat too, so without scripts nothing is lost.
+	 * A button with data-asc-submit-plain (Search users) does not run the
+	 * form's main action, so it shows no progress (R62UX-02).
 	 */
 	var SUBMIT_ONCE_RESET_MS = 60000;
 
@@ -307,6 +309,7 @@
 			e.preventDefault();
 			return;
 		}
+		if (e.submitter && e.submitter.hasAttribute('data-asc-submit-plain')) return;
 		setSubmitting(form, true);
 		// The page is replaced on success; free the form if that never happens.
 		setTimeout(function () { setSubmitting(form, false); }, SUBMIT_ONCE_RESET_MS);

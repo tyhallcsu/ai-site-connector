@@ -439,25 +439,13 @@ class AI_Site_Connector_Integrations {
 	}
 
 	/**
-	 * Bound a string to MAX_STRING bytes without splitting a UTF-8 character
-	 * (a byte substr() can leave a partial sequence that breaks JSON output).
+	 * Bound a string to MAX_STRING bytes without splitting a UTF-8 character.
 	 *
 	 * @param string $text Text.
 	 * @return string
 	 */
 	private static function bounded( $text ) {
-		if ( strlen( $text ) <= self::MAX_STRING ) {
-			return $text;
-		}
-		if ( function_exists( 'mb_strcut' ) ) {
-			return mb_strcut( $text, 0, self::MAX_STRING, 'UTF-8' ) . '[truncated]';
-		}
-		// No mbstring: step back over UTF-8 continuation bytes so the cut lands on a character boundary.
-		$cut = self::MAX_STRING;
-		while ( $cut > 0 && 0x80 === ( ord( $text[ $cut ] ) & 0xC0 ) ) {
-			--$cut;
-		}
-		return substr( $text, 0, $cut ) . '[truncated]';
+		return strlen( $text ) > self::MAX_STRING ? AI_Site_Connector_Params::cut_utf8( $text, self::MAX_STRING ) . '[truncated]' : $text;
 	}
 
 	private static function error( $code, $message, $status ) {

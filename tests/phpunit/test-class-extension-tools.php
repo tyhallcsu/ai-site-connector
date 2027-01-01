@@ -114,6 +114,69 @@ class ExtensionToolsTest extends TestCase {
 		}
 	}
 
+	/**
+	 * R60API-06: the before/after echo is cut on a character boundary.
+	 */
+	public function test_edit_echo_is_cut_on_a_utf8_character_boundary(): void {
+		$limit = \AI_Site_Connector_Block_Edit::MAX_ECHO_BYTES;
+		// One ASCII byte, then 3-byte characters: the byte limit is mid-character.
+		$old  = 'a' . str_repeat( '€', 8000 );
+		$new  = 'b' . str_repeat( '€', 8000 );
+		$post = (object) array(
+			'ID'           => 42,
+			'post_content' => $old,
+		);
+		\Patchwork\redefine(
+			'AI_Site_Connector_Content_Update::read_gate',
+			static function () {
+				return true;
+			}
+		);
+		\Patchwork\redefine(
+			'AI_Site_Connector_Content_Update::update',
+			static function () {
+				return array( 'snapshot_id' => 'test-snapshot' );
+			}
+		);
+		WP_Mock::userFunction( 'wp_parse_args' )->andReturnUsing(
+			static function ( $args, $defaults ) {
+				return array_merge( $defaults, $args );
+			}
+		);
+		WP_Mock::userFunction( 'rest_sanitize_boolean', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'get_post', array( 'return' => $post ) );
+		WP_Mock::userFunction( 'current_user_can', array( 'return' => true ) );
+		WP_Mock::userFunction( 'has_blocks', array( 'return' => true ) );
+		WP_Mock::userFunction( 'parse_blocks' )->andReturnUsing(
+			static function ( $content ) {
+				return array( self::block( 'core/paragraph', $content ) );
+			}
+		);
+		WP_Mock::userFunction( 'serialize_block' )->andReturnUsing(
+			static function ( $block ) {
+				return $block['innerHTML'];
+			}
+		);
+		WP_Mock::userFunction( 'serialize_blocks' )->andReturnUsing(
+			static function ( $blocks ) {
+				return implode( '', array_column( $blocks, 'innerHTML' ) );
+			}
+		);
+
+		$res = \AI_Site_Connector_Block_Edit::edit(
+			array(
+				'post_id' => 42,
+				'path'    => '0',
+				'block'   => $new,
+			)
+		);
+		$this->assertIsArray( $res );
+		$kept = str_repeat( '€', intdiv( $limit - 1, 3 ) );
+		$this->assertSame( 'a' . $kept . "\n[truncated]", $res['block_edit']['before'] );
+		$this->assertSame( 'b' . $kept . "\n[truncated]", $res['block_edit']['after'] );
+		$this->assertNotFalse( json_encode( $res ), 'the response stays JSON-encodable, snapshot_id included' );
+	}
+
 	// --- FEAT-25: batch updates ---------------------------------------------
 
 	/** @var array[] Calls to Content_Update::update. */

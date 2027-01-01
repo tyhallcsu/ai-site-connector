@@ -1267,15 +1267,16 @@ class AI_Site_Connector_Admin_App_Passwords {
 				'pass'    => 'pre_flight_passed',
 				'skipped' => 'pre_flight_skipped',
 			);
+			// R60UX-02: audit rows are English; the translated hint is only
+			// for the on-screen notice.
 			AI_Site_Connector_Audit_Log::record(
 				isset( $actions[ $preflight['status'] ] ) ? $actions[ $preflight['status'] ] : 'pre_flight_failed',
 				array(
 					'target_user_id' => (int) $user_id,
 					'message'        => sprintf(
-						'Pre-flight %1$s (code %2$s): %3$s',
+						'Pre-flight %1$s (code %2$s).',
 						$preflight['status'],
-						(string) $preflight['code'],
-						$preflight['hint']
+						(string) $preflight['code']
 					),
 				)
 			);

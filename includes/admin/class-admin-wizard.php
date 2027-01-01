@@ -328,7 +328,7 @@ class AI_Site_Connector_Admin_Wizard {
 <?php else : ?>
 			<p><?php esc_html_e( 'Application Passwords inherit the user\'s permissions. Pick the lowest role that covers the work, and avoid Administrator unless absolutely required.', 'ai-site-connector' ); ?></p>
 <?php endif; ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Creating…', 'ai-site-connector' ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_create_user' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_create_user" />
 				<table class="form-table">
@@ -392,7 +392,7 @@ class AI_Site_Connector_Admin_Wizard {
 						</td></tr>
 <?php endif; ?>
 				</table>
-				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Create AI user', 'ai-site-connector' ); ?></button></p>
+				<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Create AI user', 'ai-site-connector' ); ?></button><span class="asc-copy-status" role="status" aria-live="polite"></span></p>
 			</form>
 		</div>
 		<?php

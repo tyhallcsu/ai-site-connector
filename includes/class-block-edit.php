@@ -485,7 +485,7 @@ class AI_Site_Connector_Block_Edit {
 
 	private static function clip( $markup ) {
 		$markup = (string) $markup;
-		return strlen( $markup ) > self::MAX_ECHO_BYTES ? substr( $markup, 0, self::MAX_ECHO_BYTES ) . "\n[truncated]" : $markup;
+		return strlen( $markup ) > self::MAX_ECHO_BYTES ? AI_Site_Connector_Params::cut_utf8( $markup, self::MAX_ECHO_BYTES ) . "\n[truncated]" : $markup;
 	}
 
 	/**

@@ -47,8 +47,8 @@ class AI_Site_Connector_Backup_Manager {
 	/** Seconds after which the lock of a killed request is ignored. */
 	const LOCK_TTL = 900;
 
-	/** @var bool Whether this request holds the lock. */
-	private static $lock_held = false;
+	/** @var int When this request took the lock, 0 when it does not hold it. */
+	private static $lock_since = 0;
 
 	public static function register_hooks() {
 		add_filter( 'upgrader_pre_install', array( __CLASS__, 'pre_install' ), 10, 2 );
@@ -466,6 +466,7 @@ class AI_Site_Connector_Backup_Manager {
 		if ( ! class_exists( 'WP_Upgrader' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		}
+		$now    = time();
 		$locked = self::on_main_site(
 			static function () {
 				return WP_Upgrader::create_lock( self::LOCK, self::LOCK_TTL );
@@ -474,17 +475,21 @@ class AI_Site_Connector_Backup_Manager {
 		if ( ! $locked ) {
 			return false;
 		}
-		self::$lock_held = true;
+		self::$lock_since = $now;
 		register_shutdown_function( array( __CLASS__, 'release_lock' ) );
 		return true;
 	}
 
-	/** Release the lock if this request holds it. */
+	/**
+	 * Release the lock if this request holds it. Past LOCK_TTL another
+	 * request may have taken it over, so it is left to expire.
+	 */
 	public static function release_lock() {
-		if ( ! self::$lock_held ) {
+		$since            = self::$lock_since;
+		self::$lock_since = 0;
+		if ( 0 === $since || time() - $since >= self::LOCK_TTL ) {
 			return;
 		}
-		self::$lock_held = false;
 		self::on_main_site(
 			static function () {
 				return WP_Upgrader::release_lock( self::LOCK );
@@ -502,8 +507,8 @@ class AI_Site_Connector_Backup_Manager {
 	}
 
 	/**
-	 * Run $callback on the main site: the lock is an option, and every site
-	 * of a network shares the plugin folder.
+	 * Run $callback on the main site of the main network: the lock is an
+	 * option, and every site of every network shares the plugin folder.
 	 *
 	 * @param callable $callback Callback.
 	 * @return mixed The callback's result.
@@ -512,7 +517,7 @@ class AI_Site_Connector_Backup_Manager {
 		if ( ! is_multisite() ) {
 			return $callback();
 		}
-		switch_to_blog( get_main_site_id() );
+		switch_to_blog( get_main_site_id( get_main_network_id() ) );
 		try {
 			return $callback();
 		} finally {

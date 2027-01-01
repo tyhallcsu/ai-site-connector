@@ -89,6 +89,7 @@ $asc_ms_check( AI_Site_Connector_Backup_Manager::file_hashes( $asc_ms_plugin ) =
 // 3. R61UX-02: a subsite's request finds the lock the main site's request took.
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 $asc_ms_lock = AI_Site_Connector_Backup_Manager::LOCK;
+$asc_ms_check( get_main_site_id( get_main_network_id() ) === get_current_blog_id(), 'running on the main site' );
 $asc_ms_check( WP_Upgrader::create_lock( $asc_ms_lock, 60 ), 'lock taken on the main site' );
 $asc_ms_subsites = get_sites( array( 'fields' => 'ids', 'site__not_in' => array( get_main_site_id() ), 'number' => 1 ) );
 switch_to_blog( (int) $asc_ms_subsites[0] );

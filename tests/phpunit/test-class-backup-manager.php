@@ -212,14 +212,15 @@ class BackupManagerTest extends TestCase {
 		}
 	}
 
-	/** R61UX-02: one lock for the whole network, released only by its holder. */
+	/** R61UX-02: one lock for every network, released only by its holder. */
 	public function test_lock_is_taken_once_on_the_main_site(): void {
 		$lock  = \AI_Site_Connector_Backup_Manager::LOCK;
 		$sites = array();
 		\WP_Mock::setUp();
 		try {
 			\WP_Mock::userFunction( 'is_multisite' )->andReturn( true );
-			\WP_Mock::userFunction( 'get_main_site_id' )->andReturn( 7 );
+			\WP_Mock::userFunction( 'get_main_network_id' )->andReturn( 3 );
+			\WP_Mock::userFunction( 'get_main_site_id', array( 'return' => static function ( $network = null ) { return 3 === $network ? 7 : 99; } ) );
 			\WP_Mock::userFunction( 'switch_to_blog', array( 'return' => static function ( $id ) use ( &$sites ) { $sites[] = $id; return true; } ) );
 			\WP_Mock::userFunction( 'restore_current_blog', array( 'return' => static function () use ( &$sites ) { $sites[] = 'back'; return true; } ) );
 
@@ -236,6 +237,16 @@ class BackupManagerTest extends TestCase {
 			\AI_Site_Connector_Backup_Manager::release_lock();
 			$this->assertSame( array(), \WP_Upgrader::$locks );
 			$this->assertSame( array( 7, 'back', 7, 'back', 7, 'back', 7, 'back' ), $sites );
+
+			// Held past its timeout, the lock may be another request's by now.
+			$this->assertTrue( \AI_Site_Connector_Backup_Manager::acquire_lock() );
+			$since = new \ReflectionProperty( \AI_Site_Connector_Backup_Manager::class, 'lock_since' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$since->setAccessible( true );
+			}
+			$since->setValue( null, time() - \AI_Site_Connector_Backup_Manager::LOCK_TTL );
+			\AI_Site_Connector_Backup_Manager::release_lock();
+			$this->assertArrayHasKey( $lock, \WP_Upgrader::$locks );
 		} finally {
 			\AI_Site_Connector_Backup_Manager::release_lock();
 			\WP_Upgrader::$locks = array();

@@ -165,10 +165,10 @@ class AI_Site_Connector_MCP_Completions {
 		if ( ! $types ) {
 			return self::result( array(), false );
 		}
-		$search = '';
+		$recheck = false;
 		if ( '' !== $value && ! ctype_digit( $value ) ) {
-			$search = $value;
-			$ids    = self::search_ids( $value, $types );
+			$recheck = ! self::query_matches_titles( $value );
+			$ids     = self::search_ids( $value, $types );
 		} elseif ( '' !== $value ) {
 			if ( '0' === $value[0] || strlen( $value ) > 18 ) {
 				return self::result( array(), false );
@@ -192,9 +192,7 @@ class AI_Site_Connector_MCP_Completions {
 			if ( ! $post || ! in_array( $post->post_type, $types, true ) ) {
 				continue;
 			}
-			// search_columns needs WordPress 6.2; older versions also
-			// match content, so the title is checked here as well.
-			if ( '' !== $search && false === stripos( (string) $post->post_title, $search ) ) {
+			if ( $recheck && ! AI_Site_Connector_MCP_Read_Tools::contains_text( (string) $post->post_title, $value ) ) {
 				continue;
 			}
 			if ( ! self::visible( $post, $edit_only ) ) {
@@ -333,6 +331,26 @@ class AI_Site_Connector_MCP_Completions {
 			$high    *= 10;
 		}
 		return $ranges;
+	}
+
+	/**
+	 * Whether the database search alone returns only posts whose title
+	 * matches. R60API-02: it folds case and accents by the site's collation,
+	 * which a PHP comparison cannot repeat, so its matches are kept as they
+	 * are. False, so titles are checked in PHP as well, on WordPress before
+	 * 6.2 (no search_columns: content matches too) and for a search WP_Query
+	 * turns into an exclusion (a term starting with "-"), ignores (more than
+	 * 1600 bytes) or strips of backslashes (a lone one matches every title).
+	 *
+	 * @param string $search Text.
+	 * @return bool
+	 */
+	private static function query_matches_titles( $search ) {
+		global $wp_version;
+		return version_compare( (string) $wp_version, '6.2', '>=' )
+			&& strlen( $search ) <= 1600
+			&& false === strpos( $search, '\\' )
+			&& ! preg_match( '/(?:^|[\s",+])-/', $search );
 	}
 
 	/**

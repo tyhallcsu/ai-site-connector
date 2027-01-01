@@ -184,6 +184,105 @@ namespace AISiteConnector\Tests {
 			$this->assertFalse( $two['truncated'] );
 		}
 
+		/**
+		 * A WP_Query stand-in holding query vars.
+		 *
+		 * @param array $vars Query vars.
+		 * @return object
+		 */
+		private static function query( array $vars ) {
+			return new class( $vars ) {
+				private $vars;
+				public function __construct( $vars ) {
+					$this->vars = $vars;
+				}
+				public function get( $name ) {
+					return isset( $this->vars[ $name ] ) ? $this->vars[ $name ] : '';
+				}
+			};
+		}
+
+		/** R60API-04: the wp_block search runs with the title/slug filter on, and only then. */
+		public function test_synced_pattern_search_runs_with_the_title_and_slug_filter(): void {
+			$callback = array( 'AI_Site_Connector_MCP_Read_Tools', 'synced_pattern_search' );
+			$seen     = array();
+			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 7 );
+			WP_Mock::userFunction( 'get_post_type_object' )->andReturn( (object) array( 'name' => 'wp_block', 'show_in_rest' => true, 'rest_base' => 'blocks', 'rest_namespace' => 'wp/v2' ) );
+			WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+			WP_Mock::userFunction( 'get_posts' )->andReturnUsing(
+				static function ( $query ) use ( &$seen ) {
+					$seen[] = $query;
+					return array();
+				}
+			);
+			WP_Mock::expectFilterAdded( 'posts_search', $callback, 10, 2 );
+			WP_Mock::userFunction( 'remove_filter', array( 'times' => 1, 'args' => array( 'posts_search', $callback, 10 ) ) )->andReturn( true );
+			self::call( 'list_block_parts', array( 'type' => 'wp_block', 'search' => ' Hero ' ) );
+			self::call( 'list_block_parts', array( 'type' => 'wp_block' ) );
+			$this->assertSame( 'Hero', $seen[0]['s'] );
+			$this->assertSame( 'Hero', $seen[0][ \AI_Site_Connector_MCP_Read_Tools::PART_SEARCH_VAR ] );
+			$this->assertFalse( $seen[0]['suppress_filters'] );
+			$this->assertArrayNotHasKey( 's', $seen[1] );
+			WP_Mock::assertHooksAdded();
+		}
+
+		/** R60API-04: every term must be in the title or slug; content is not searched. */
+		public function test_synced_pattern_search_sql_covers_title_and_slug_only(): void {
+			$prev            = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null;
+			$GLOBALS['wpdb'] = new class() {
+				public $posts = 'wp_posts';
+				public function esc_like( $text ) {
+					return addcslashes( $text, '_%\\' );
+				}
+				public function prepare( $sql, ...$args ) {
+					return vsprintf( str_replace( '%s', "'%s'", $sql ), $args );
+				}
+			};
+			$var             = \AI_Site_Connector_MCP_Read_Tools::PART_SEARCH_VAR;
+			$core            = " AND ((wp_posts.post_content LIKE '%x%'))";
+			try {
+				$sql = \AI_Site_Connector_MCP_Read_Tools::synced_pattern_search( $core, self::query( array( $var => 'hero 5%', 'search_terms' => array( 'hero', '5%' ) ) ) );
+				$this->assertSame(
+					" AND ( wp_posts.post_title LIKE '%hero%' OR wp_posts.post_name LIKE '%hero%' ) AND ( wp_posts.post_title LIKE '%5\\%%' OR wp_posts.post_name LIKE '%5\\%%' )",
+					$sql
+				);
+				// Core skips the search "0" and sets no terms: still filtered.
+				$this->assertSame(
+					" AND ( wp_posts.post_title LIKE '%0%' OR wp_posts.post_name LIKE '%0%' )",
+					\AI_Site_Connector_MCP_Read_Tools::synced_pattern_search( '', self::query( array( $var => '0' ) ) )
+				);
+				$this->assertSame( $core, \AI_Site_Connector_MCP_Read_Tools::synced_pattern_search( $core, self::query( array( 'search_terms' => array( 'x' ) ) ) ), 'other queries are untouched' );
+			} finally {
+				$GLOBALS['wpdb'] = $prev;
+			}
+		}
+
+		/** R60API-02: template titles match whatever the case of non-ASCII letters. */
+		public function test_template_search_folds_non_ascii_case(): void {
+			$parts = array();
+			foreach ( array( 'École', 'Москва', 'Footer' ) as $i => $title ) {
+				$parts[] = (object) array(
+					'id'             => 'theme//part-' . $i,
+					'slug'           => 'part-' . $i,
+					'title'          => $title,
+					'source'         => 'theme',
+					'theme'          => 'theme',
+					'wp_id'          => null,
+					'has_theme_file' => true,
+					'area'           => 'uncategorized',
+					'content'        => '',
+				);
+			}
+			WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
+			WP_Mock::userFunction( 'get_post_type_object' )->andReturn( (object) array( 'name' => 'wp_template_part', 'show_in_rest' => true, 'rest_base' => 'template-parts', 'rest_namespace' => 'wp/v2' ) );
+			WP_Mock::userFunction( 'current_user_can' )->andReturn( true );
+			WP_Mock::userFunction( 'get_block_templates' )->andReturn( $parts );
+			foreach ( array( 'école' => 'École', 'МОСКВА' => 'Москва', 'PART-2' => 'Footer' ) as $search => $title ) {
+				$out = self::call( 'list_block_parts', array( 'type' => 'wp_template_part', 'search' => $search ) );
+				$this->assertSame( array( $title ), array_column( $out['items'], 'title' ), $search );
+			}
+		}
+
 		public function test_block_parts_schema_accepts_page(): void {
 			$defs = array_column( \AI_Site_Connector_MCP_Read_Tools::definitions(), null, 'name' );
 			$this->assertArrayHasKey( 'page', $defs['wp_list_block_parts']['input_schema']['properties'] );

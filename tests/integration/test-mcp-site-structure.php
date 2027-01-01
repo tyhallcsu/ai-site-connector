@@ -241,6 +241,53 @@ asc_it(
 );
 
 asc_it(
+	'mcp site structure: wp_list_block_parts search matches synced patterns by title or slug, never by content (R60API-04, R60API-02)',
+	function () {
+		$ids = array();
+		try {
+			foreach (
+				array(
+					'slug'    => array( 'ASC IT plain name', 'asc-it-r60api04-hero', 'x' ),
+					'title'   => array( 'ASC IT r60api04 École', 'asc-it-other', 'x' ),
+					'content' => array( 'ASC IT unrelated', 'asc-it-unrelated', 'mentions r60api04 and asc-it-r60api04-hero' ),
+				) as $key => $row
+			) {
+				$ids[ $key ] = wp_insert_post(
+					array(
+						'post_type'    => 'wp_block',
+						'post_status'  => 'publish',
+						'post_title'   => $row[0],
+						'post_name'    => $row[1],
+						'post_content' => '<!-- wp:paragraph --><p>' . $row[2] . '</p><!-- /wp:paragraph -->',
+					)
+				);
+				asc_assert( is_int( $ids[ $key ] ) && $ids[ $key ] > 0, $key . ' fixture' );
+			}
+			$expected = array(
+				'asc-it-r60api04-hero' => array( $ids['slug'] ),
+				'r60api04'             => array( $ids['slug'], $ids['title'] ),
+				'r60api04 école'       => array( $ids['title'] ),
+				'mentions r60api04'    => array(),
+			);
+			foreach ( $expected as $search => $want ) {
+				$res = asc_it_mcp_call( 'wp_list_block_parts', array( 'type' => 'wp_block', 'search' => $search ) );
+				asc_assert( ! $res['is_error'], $search . ': ' . wp_json_encode( $res['data'] ) );
+				$got = array_map( 'intval', array_column( $res['data']['items'], 'id' ) );
+				sort( $got );
+				sort( $want );
+				asc_assert_same( $want, $got, 'search ' . $search );
+				asc_assert_same( count( $want ), $res['data']['totals'][0]['total'], 'total for ' . $search );
+			}
+			asc_assert( ! has_filter( 'posts_search', array( 'AI_Site_Connector_MCP_Read_Tools', 'synced_pattern_search' ) ), 'search filter left on' );
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+		}
+	}
+);
+
+asc_it(
 	'mcp site structure: wp_list_users post_count counts pages too; list tools report totals and truncation (R5API-18, R5API-20)',
 	function () {
 		$author = asc_it_user( 'editor' );

@@ -848,6 +848,70 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( '', $failed( $down, null, array( $down, $down ) ) );
 	}
 
+	/** @return array<string, array{0: bool, 1: bool, 2: string|null}> */
+	public static function reactivations(): array {
+		return array(
+			'activated'                  => array( false, true, null ),
+			'active despite output'      => array( true, true, null ),
+			'refused'                    => array( true, false, 'TEST_FAKE_REASON' ),
+			'inactive without any error' => array( false, false, 'WordPress did not activate the plugin.' ),
+		);
+	}
+
+	/**
+	 * R60QA-02: activate_plugin() returns unexpected_output after it activated
+	 * the plugin; only an inactive plugin is a failed re-activation.
+	 *
+	 * @dataProvider reactivations
+	 */
+	public function test_reactivation_fails_only_when_the_plugin_is_inactive( bool $reported, bool $active, ?string $error ): void {
+		WP_Mock::userFunction( 'is_plugin_active', array( 'return' => $active ) );
+		$reported_error                              = $reported ? new \WP_Error( 'unexpected_output', 'TEST_FAKE_REASON' ) : null;
+		\AI_Site_Connector_Plugin::$restore_result = $reported_error;
+		try {
+			$result = self::call( 'reactivate', array( 'active' => true, 'network' => false ) );
+		} finally {
+			\AI_Site_Connector_Plugin::$restore_result = null;
+		}
+		$this->assertSame( $error, $result['error'] );
+		$this->assertSame( $active ? $reported_error : null, $result['notice'] );
+	}
+
+	/**
+	 * R60QA-01: an automatic rollback that leaves the plugin inactive is a
+	 * failure in the audit log and in the notice.
+	 */
+	public function test_auto_rollback_is_a_success_only_when_the_plugin_is_active(): void {
+		$record = function ( $inactive ) {
+			\AI_Site_Connector_Audit_Log::$recorded = array();
+			$message                                = self::call( 'record_auto_rollback', '1.0.0', '2.0.0', 'http_500', $inactive );
+			$rows                                   = \AI_Site_Connector_Audit_Log::$recorded;
+			\AI_Site_Connector_Audit_Log::$recorded = array();
+			$this->assertCount( 1, $rows );
+			return array( $message, $rows[0][0], $rows[0][1]['message'] );
+		};
+
+		list( $message, $action ) = $record( null );
+		$this->assertSame( 'update_auto_rollback', $action );
+		$this->assertStringContainsString( 'v1.0.0 was restored automatically', $message );
+
+		list( $message, $action, $log ) = $record( 'TEST_FAKE_REASON' );
+		$this->assertSame( 'update_rollback_failed', $action );
+		$this->assertStringContainsString( 'TEST_FAKE_REASON', $log );
+		$this->assertStringContainsString( 'TEST_FAKE_REASON', $message );
+		$this->assertStringContainsString( 'http_500', $message );
+		$this->assertStringNotContainsString( 'restored automatically', $message );
+	}
+
+	/** A network activation can only be restored in the network admin. */
+	public function test_inactive_plugin_lands_where_it_can_be_activated(): void {
+		WP_Mock::userFunction( 'admin_url', array( 'return' => static function ( $path ) { return 'site:' . $path; } ) );
+		WP_Mock::userFunction( 'network_admin_url', array( 'return' => static function ( $path ) { return 'network:' . $path; } ) );
+		$path = 'plugins.php?plugin_status=inactive&s=ai-site-connector';
+		$this->assertSame( 'site:' . $path, self::call( 'inactive_plugins_url', array( 'active' => true, 'network' => false ) ) );
+		$this->assertSame( 'network:' . $path, self::call( 'inactive_plugins_url', array( 'active' => true, 'network' => true ) ) );
+	}
+
 	/* ----------------------------------------------- OPS-01 release signing */
 
 	private function signed_package( $contents ) {

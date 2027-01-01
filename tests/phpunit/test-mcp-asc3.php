@@ -277,6 +277,13 @@ class MCPAsc3Test extends TestCase {
 	}
 
 	public function test_create_post_body_maps_fields_and_rejects_bad_combinations(): void {
+		// Same body as core's rest_parse_date() (without $force_utc).
+		WP_Mock::userFunction( 'rest_parse_date' )->andReturnUsing(
+			static function ( $date ) {
+				$regex = '#^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$#';
+				return preg_match( $regex, $date ) ? strtotime( $date ) : false;
+			}
+		);
 		WP_Mock::userFunction( 'absint' )->andReturnUsing( static function ( $v ) { return abs( (int) $v ); } );
 		WP_Mock::userFunction( 'is_object_in_taxonomy' )->andReturnUsing(
 			static function ( $pt, $tax ) {

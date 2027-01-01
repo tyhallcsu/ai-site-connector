@@ -27,6 +27,13 @@ class Review231Test extends TestCase {
 	}
 
 	public function test_future_status_with_past_date_is_refused(): void {
+		// Same body as core's rest_parse_date() (without $force_utc).
+		WP_Mock::userFunction( 'rest_parse_date' )->andReturnUsing(
+			static function ( $date ) {
+				$regex = '#^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$#';
+				return preg_match( $regex, $date ) ? strtotime( $date ) : false;
+			}
+		);
 		WP_Mock::userFunction( 'absint' )->andReturnUsing( static function ( $v ) { return abs( (int) $v ); } );
 		WP_Mock::userFunction( 'is_object_in_taxonomy' )->andReturn( true );
 		try {

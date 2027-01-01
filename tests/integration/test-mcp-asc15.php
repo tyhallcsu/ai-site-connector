@@ -80,6 +80,72 @@ asc_it(
 );
 
 asc_it(
+	'mcp asc15: wp_update_post refuses a date only PHP can read (R61API-01)',
+	function () {
+		$post = (int) wp_insert_post(
+			array(
+				'post_title'   => 'ASC15 loose date',
+				'post_content' => 'Draft body',
+				'post_status'  => 'draft',
+			)
+		);
+		asc_assert( $post > 0, 'draft not created' );
+		try {
+			$before = get_post_field( 'post_date', $post );
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post, $before ) {
+					foreach ( array( '2030', '2030-01', 'tomorrow' ) as $date ) {
+						$res = asc_it_mcp_call( 'wp_update_post', array( 'id' => $post, 'status' => 'future', 'date' => $date ) );
+						asc_assert( $res['is_error'], 'future accepted ' . $date . ': ' . wp_json_encode( $res['data'] ) );
+						$res = asc_it_mcp_call( 'wp_update_post', array( 'id' => $post, 'date' => $date ) );
+						asc_assert( $res['is_error'], 'date accepted ' . $date . ': ' . wp_json_encode( $res['data'] ) );
+						clean_post_cache( $post );
+						asc_assert_same( 'draft', get_post_status( $post ), 'status changed by ' . $date );
+						asc_assert_same( $before, get_post_field( 'post_date', $post ), 'date changed by ' . $date );
+					}
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
+	'mcp asc15: the post tools accept complete dates outside core\'s format (R61API-01)',
+	function () {
+		$ids = array();
+		try {
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( &$ids ) {
+					foreach ( array( '2030-01-31T09:00Z', '2030-01-31T09:00:00+0000', '20300131T090000Z' ) as $date ) {
+						$res = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'ASC15 date', 'content' => 'Body', 'status' => 'future', 'date' => $date ) );
+						asc_assert( ! $res['is_error'], 'create refused ' . $date . ': ' . wp_json_encode( $res['data'] ) );
+						$id    = (int) $res['data']['id'];
+						$ids[] = $id;
+						asc_assert_same( '2030-01-31 09:00:00', get_post_field( 'post_date_gmt', $id ), 'create date ' . $date );
+
+						$draft = (int) wp_insert_post( array( 'post_title' => 'ASC15 date', 'post_content' => 'Body', 'post_status' => 'draft' ) );
+						$ids[] = $draft;
+						$res   = asc_it_mcp_call( 'wp_update_post', array( 'id' => $draft, 'status' => 'future', 'date' => $date ) );
+						asc_assert( ! $res['is_error'], 'update refused ' . $date . ': ' . wp_json_encode( $res['data'] ) );
+						clean_post_cache( $draft );
+						asc_assert_same( 'future', get_post_status( $draft ), 'update status ' . $date );
+						asc_assert_same( '2030-01-31 09:00:00', get_post_field( 'post_date_gmt', $draft ), 'update date ' . $date );
+					}
+				}
+			);
+		} finally {
+			foreach ( $ids as $id ) {
+				wp_delete_post( $id, true );
+			}
+		}
+	}
+);
+
+asc_it(
 	'mcp asc15: a non-string JSON-RPC method is -32600 (R15API-04)',
 	function () {
 		foreach ( array( '["x"]', '{"a":1}', '5' ) as $method ) {

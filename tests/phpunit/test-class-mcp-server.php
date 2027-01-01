@@ -460,6 +460,14 @@ class MCPServerTest extends TestCase {
 		$this->assertSame( array( 'per_page' => 10, 'status' => 'publish', 'page' => 1 ), $plain, 'no filters, no extra params' );
 	}
 
+	/** R61API-01: complete dates outside core's format are rewritten for it. */
+	public function test_list_query_sends_after_and_before_in_core_format(): void {
+		$query = \AI_Site_Connector_MCP_Server::list_query( array( 'after' => '2026-01-31T09:00', 'before' => '20260201T120000Z' ) );
+		$this->assertSame( '2026-01-31T09:00:00', $query['after'] );
+		$this->assertSame( '2026-02-01T12:00:00+00:00', $query['before'] );
+		$this->assertSame( '2026', \AI_Site_Connector_MCP_Server::list_query( array( 'after' => '2026' ) )['after'], 'core rejects it' );
+	}
+
 	/** R58API-04: core would read the empty slug as "no filter". */
 	public function test_list_query_refuses_a_slug_that_sanitizes_to_nothing(): void {
 		WP_Mock::userFunction( 'sanitize_title' )->andReturnUsing( static function ( $v ) { return trim( strtolower( preg_replace( '/[^A-Za-z0-9_-]+/', '-', (string) $v ) ), '-' ); } );

@@ -3096,16 +3096,8 @@ class AI_Site_Connector_MCP_Server {
 	 * @return bool
 	 */
 	private static function is_future_date( $value ) {
-		if ( '' === $value ) {
-			return false;
-		}
-		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
-		try {
-			$when = new DateTimeImmutable( self::rest_date( $value ), $tz );
-		} catch ( Exception $e ) {
-			return false;
-		}
-		return $when->getTimestamp() > time() + self::FUTURE_MIN_LEAD;
+		$when = self::parse_date( $value );
+		return null !== $when && $when->getTimestamp() > time() + self::FUTURE_MIN_LEAD;
 	}
 
 	/**
@@ -3115,29 +3107,76 @@ class AI_Site_Connector_MCP_Server {
 	 * @return string
 	 */
 	private static function gmt_date( $value ) {
-		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
-		try {
-			$when = new DateTimeImmutable( self::rest_date( $value ), $tz );
-		} catch ( Exception $e ) {
-			return '';
-		}
-		return $when->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s' );
+		$when = self::parse_date( $value );
+		return null === $when ? '' : $when->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s' );
 	}
 
 	/**
-	 * Core's after/before accept RFC 3339 only; agents often send a bare
-	 * date. Expand YYYY-MM-DD to midnight; anything else goes to core as is
-	 * (core rejects it with a 400 the agent sees).
+	 * Parse a date argument, in the site timezone unless it has an offset.
+	 * Only complete dates that rest_date() can put in the format core's
+	 * rest_parse_date() accepts are dates (R61API-01): PHP alone also reads "2030" as 20:30 today, "2030-01"
+	 * and "tomorrow".
+	 *
+	 * @param string $value Date argument.
+	 * @return DateTimeImmutable|null Null when unparseable.
+	 */
+	private static function parse_date( $value ) {
+		$value = self::rest_date( $value );
+		if ( false === rest_parse_date( $value ) ) {
+			return null;
+		}
+		try {
+			return new DateTimeImmutable( $value, function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' ) );
+		} catch ( Exception $e ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Core accepts only YYYY-MM-DDTHH:MM:SS with an optional offset; agents
+	 * also send a bare date, no seconds, +0200 or ISO 8601's other forms.
+	 * Rewrite a complete date (year, month and day, then an optional time
+	 * and timezone) to core's format, a bare date to midnight. Anything else
+	 * goes to core as is (core rejects it with a 400 the agent sees).
 	 *
 	 * @param string $value Date argument.
 	 * @return string
 	 */
 	private static function rest_date( $value ) {
 		$value = trim( $value );
-		if ( 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value ) ) {
-			return $value . 'T00:00:00';
+		if ( 1 === preg_match( '/^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$/', $value ) ) {
+			return $value;
 		}
-		return $value;
+		// Calendar (2030-01-31, 2030/1/31, 20300131), week (2030-W05-4) or ordinal (2030-031) date.
+		$date = '(?<date>\d{4}(?<ds>[-\/])\d{1,2}\k<ds>\d{1,2}|\d{8}|\d{4}-?W\d{2}-?[0-7]|\d{4}-\d{3})';
+		$time = '(?<h>\d{2}|\d(?=:))(?:(?<ts>:?)(?<m>\d{2})(?:\k<ts>(?<s>\d{2})(?:\.\d+)?)?)?';
+		if ( 1 !== preg_match( '/^' . $date . '(?:(?:[Tt]|\s+)' . $time . '(?:\s*(?<zone>[A-Za-z+-]\S*))?)?$/', $value, $m ) ) {
+			return $value;
+		}
+		$part = static function ( $key ) use ( $m ) {
+			return str_pad( isset( $m[ $key ] ) ? $m[ $key ] : '', 2, '0', STR_PAD_LEFT );
+		};
+		try {
+			// PHP 7.4 reads an ordinal date only with a dot (2030.031).
+			$day  = preg_replace( '/^(\d{4})-(\d{3})$/', '$1.$2', $m['date'] );
+			$day  = new DateTimeImmutable( $day, new DateTimeZone( 'UTC' ) );
+			$full = $day->format( 'Y-m-d' ) . 'T' . $part( 'h' ) . ':' . $part( 'm' ) . ':' . $part( 's' );
+			if ( empty( $m['zone'] ) ) {
+				return $full;
+			}
+			// Let the date parser read the timezone: on PHP 7.4 DateTimeZone
+			// makes EDT -05:00 and "+1day" +01:00. The parser also reads
+			// words (tomorrow, pm), so the suffix must be only a timezone.
+			$zone = date_parse( '2000-01-01T00:00:00 ' . $m['zone'] );
+			if ( empty( $zone['zone_type'] ) || isset( $zone['relative'] ) || $zone['error_count'] || $zone['warning_count'] ) {
+				return $value;
+			}
+			$when = new DateTimeImmutable( $full . ' ' . $m['zone'] );
+			// Core's format has no seconds in the offset (+02:00:30).
+			return 0 === $when->getOffset() % 60 ? $when->format( 'Y-m-d\TH:i:sP' ) : $value;
+		} catch ( Exception $e ) {
+			return $value;
+		}
 	}
 
 	/**

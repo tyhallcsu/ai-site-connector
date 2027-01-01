@@ -1,7 +1,7 @@
 <?php
 /**
  * MCP lane asc15: wp_update_post status future needs a future date
- * (R15API-01), destructiveHint on media tools that overwrite data
+ * (R15API-01) that core would accept (R61API-01), destructiveHint on media tools that overwrite data
  * (R15API-03) and -32600 for a non-string JSON-RPC method (R15API-04).
  * WordPress-backed behaviour is covered in tests/integration/test-mcp-asc15.php.
  *
@@ -23,6 +23,16 @@ class MCPAsc15Test extends TestCase {
 		foreach ( array( 'prompts', 'read-tools', 'list-changed' ) as $file ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/mcp/class-mcp-' . $file . '.php';
 		}
+		// Same body as core's rest_parse_date() (without $force_utc).
+		WP_Mock::userFunction( 'rest_parse_date' )->andReturnUsing(
+			static function ( $date ) {
+				$regex = '#^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$#';
+				if ( ! preg_match( $regex, $date ) ) {
+					return false;
+				}
+				return strtotime( $date );
+			}
+		);
 	}
 
 	protected function tearDown(): void {
@@ -89,6 +99,221 @@ class MCPAsc15Test extends TestCase {
 		$body = \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => '2030-01-31T09:00:00' ), 5 );
 		$this->assertSame( '2030-01-31T16:00:00', $body['date_gmt'] );
 		$this->assertSame( array( 'date' => 'not a date' ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => 'not a date' ), 5 ), 'unparseable: core rejects date' );
+	}
+
+	// --- R61API-01: only dates core accepts count as dates -----------------
+
+	/**
+	 * Strings PHP reads as a date but core's REST API does not.
+	 *
+	 * @return array[]
+	 */
+	public static function loose_dates(): array {
+		return array(
+			'year, read by PHP as 20:30 today' => array( '2030' ),
+			'year and month'                   => array( '2030-01' ),
+			'relative word'                    => array( 'tomorrow' ),
+			'relative offset'                  => array( '+1 week' ),
+			'timestamp'                        => array( '@1900000000' ),
+		);
+	}
+
+	/**
+	 * @dataProvider loose_dates
+	 * @param string $date Date argument.
+	 */
+	public function test_loose_dates_are_not_dates( string $date ): void {
+		// A timezone where it is about noon now, so 20:30 today is ahead.
+		$offset = 12 - (int) gmdate( 'G' );
+		$tz     = new \DateTimeZone( sprintf( '%s%02d:00', $offset < 0 ? '-' : '+', abs( $offset ) ) );
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( $tz );
+
+		$message = 'status future needs a date at least 2 minutes in the future';
+		$this->assertStringContainsString( $message, $this->update_error( array( 'status' => 'future', 'date' => $date ) ) );
+		$this->assertSame(
+			array( 'date' => $date ),
+			\AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ),
+			'sent unchanged as date, so core rejects it'
+		);
+
+		try {
+			\AI_Site_Connector_MCP_Server::create_post_body( array( 'title' => 'T', 'status' => 'future', 'date' => $date ), 'post' );
+			$this->fail( 'wp_create_post accepted ' . $date );
+		} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+			$this->assertStringContainsString( $message, $e->payload['message'] );
+		}
+	}
+
+	public function test_full_date_times_with_an_offset_are_still_dates(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach (
+			array(
+				'2030-01-31'                => '2030-01-31T07:00:00',
+				'2030-01-31 09:00:00'       => '2030-01-31T16:00:00',
+				'2030-01-31T09:00:00Z'      => '2030-01-31T09:00:00',
+				'2030-01-31T09:00:00+02:00' => '2030-01-31T07:00:00',
+			) as $date => $gmt
+		) {
+			$this->assertSame(
+				array( 'status' => 'future', 'date_gmt' => $gmt ),
+				\AI_Site_Connector_MCP_Server::update_post_body( array( 'status' => 'future', 'date' => $date ), 5 ),
+				$date
+			);
+		}
+	}
+
+	/**
+	 * A full ISO 8601 date-time without seconds is unambiguous, worked before
+	 * R61API-01 and is accepted by wp_update_content.
+	 */
+	public function test_update_post_still_accepts_a_date_time_without_seconds(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach ( array( '2030-01-31T09:00', '2030-01-31 09:00' ) as $date ) {
+			$this->assertSame(
+				array( 'date_gmt' => '2030-01-31T16:00:00' ),
+				\AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ),
+				$date
+			);
+			$this->assertSame(
+				array( 'status' => 'future', 'date_gmt' => '2030-01-31T16:00:00' ),
+				\AI_Site_Connector_MCP_Server::update_post_body( array( 'status' => 'future', 'date' => $date ), 5 ),
+				$date
+			);
+		}
+	}
+
+	/**
+	 * Complete date-times outside core's format that PHP always read, with
+	 * the value core must get (site timezone America/Denver, UTC-7).
+	 *
+	 * @return array[]
+	 */
+	public static function complete_dates(): array {
+		return array(
+			'no seconds'             => array( '2030-01-31T09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'no seconds, UTC'        => array( '2030-01-31T09:00Z', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'no seconds, offset'     => array( '2030-01-31T09:00+02:00', '2030-01-31T09:00:00+02:00', '2030-01-31T07:00:00' ),
+			'hour only'              => array( '2030-01-31T09', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'one-digit hour'         => array( '2030-01-31 9:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'offset without a colon' => array( '2030-01-31T09:00:00+0200', '2030-01-31T09:00:00+02:00', '2030-01-31T07:00:00' ),
+			'offset after a space'   => array( '2030-01-31 09:00:00 -0500', '2030-01-31T09:00:00-05:00', '2030-01-31T14:00:00' ),
+			'lowercase z'            => array( '2030-01-31t09:00:00z', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'UTC suffix'             => array( '2030-01-31 09:00:00 UTC', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'timezone name'          => array( '2030-01-31T09:00 America/New_York', '2030-01-31T09:00:00-05:00', '2030-01-31T14:00:00' ),
+			'basic format'           => array( '20300131T090000Z', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'basic date'             => array( '20300131', '2030-01-31T00:00:00', '2030-01-31T07:00:00' ),
+			'week date'              => array( '2030-W05-4T09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'ordinal date'           => array( '2030-031T09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'slashes, year first'    => array( '2030/1/31 09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+		);
+	}
+
+	/**
+	 * @dataProvider complete_dates
+	 * @param string $date Date argument.
+	 * @param string $core Value in core's format.
+	 * @param string $gmt  Same moment in GMT.
+	 */
+	public function test_complete_date_times_reach_core_in_its_format( string $date, string $core, string $gmt ): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		$server = \AI_Site_Connector_MCP_Server::class;
+
+		$this->assertSame( array( 'date_gmt' => $gmt ), $server::update_post_body( array( 'date' => $date ), 5 ) );
+		$this->assertSame( array( 'status' => 'future', 'date_gmt' => $gmt ), $server::update_post_body( array( 'status' => 'future', 'date' => $date ), 5 ) );
+		foreach ( array( 'draft', 'future' ) as $status ) {
+			$body = $server::create_post_body( array( 'title' => 'T', 'status' => $status, 'date' => $date ), 'post' );
+			$this->assertSame( $core, $body['date'], 'wp_create_post ' . $status );
+		}
+	}
+
+	/**
+	 * PHP 7.4 drops the DST hour when a date is built in an abbreviation
+	 * timezone (EDT became -05:00), which moved the post by one hour.
+	 */
+	public function test_daylight_saving_abbreviations_keep_their_offset(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach (
+			array(
+				'2030-07-31T09:00:00 EDT' => '2030-07-31T13:00:00',
+				'2030-07-31 09:00 PDT'    => '2030-07-31T16:00:00',
+				'2030-07-31T09:00 CEST'   => '2030-07-31T07:00:00',
+			) as $date => $gmt
+		) {
+			$this->assertSame( array( 'date_gmt' => $gmt ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
+	/** PHP 7.4's DateTimeZone reads "+1day" as +01:00. */
+	public function test_relative_offset_without_a_space_is_not_a_timezone(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach ( array( '2030-01-31T09:00 +1day', '2030-01-31T09:00 +1week' ) as $date ) {
+			$this->assertArrayNotHasKey( 'date_gmt', \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
+	/** Every tool that takes a date reads the suffix the same way. */
+	public function test_create_and_list_read_timezone_suffixes_like_update(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		$server = \AI_Site_Connector_MCP_Server::class;
+		foreach (
+			array(
+				'2030-07-31T09:00 EDT'              => '2030-07-31T09:00:00-04:00',
+				'2030-07-31T09:00 BST'              => '2030-07-31T09:00:00+01:00',
+				'2030-07-31T09:00 America/New_York' => '2030-07-31T09:00:00-04:00',
+				'2030-07-31T09:00 GMT+2'            => '2030-07-31T09:00:00+02:00',
+				'2030-07-31T09:00 +1day'            => '2030-07-31T09:00 +1day',
+			) as $date => $core
+		) {
+			$body = $server::create_post_body( array( 'title' => 'T', 'status' => 'draft', 'date' => $date ), 'post' );
+			$this->assertSame( $core, $body['date'], 'wp_create_post ' . $date );
+			$query = $server::list_query( array( 'after' => $date, 'before' => $date ) );
+			$this->assertSame( $core, $query['after'], 'after ' . $date );
+			$this->assertSame( $core, $query['before'], 'before ' . $date );
+		}
+	}
+
+	/**
+	 * Suffixes that are not exactly one timezone, offsets core's format
+	 * cannot hold, and a weekday 8 that PHP reads as the offset -08:00.
+	 */
+	public function test_suffixes_that_are_not_one_timezone_are_refused(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		$dates = array( '2030-W05-8', '2030-W05-8T09:00', '1880-01-31T09:00 America/New_York' );
+		foreach ( array( '-1day', '+1d', '+02:00Z', '+02EDT', '+', '-', '+12345', '+02:00:30', '+25:00', 'pm', 'noon', 'monday', 'Europe/Nowhere' ) as $zone ) {
+			$dates[] = '2030-01-31T09:00 ' . $zone;
+		}
+		foreach ( $dates as $date ) {
+			$this->assertSame( array( 'date' => $date ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
+	/** PHP 7.4 reads only 2030.031, not 2030-031. */
+	public function test_ordinal_dates_cover_the_whole_year(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach (
+			array(
+				'2030-001'           => '2030-01-01T07:00:00',
+				'2032-366T09:00Z'    => '2032-12-31T09:00:00',
+				'2030-212 09:00 EDT' => '2030-07-31T13:00:00',
+			) as $date => $gmt
+		) {
+			$this->assertSame( array( 'date_gmt' => $gmt ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+		foreach ( array( '2030-000', '2030-367' ) as $date ) {
+			$this->assertSame( array( 'date' => $date ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
+	/**
+	 * A complete date followed by something that is not a time or timezone,
+	 * or by an impossible time, is still refused.
+	 */
+	public function test_dates_with_loose_parts_are_not_dates(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach ( array( '2030-01-31 +1 week', '2030-01-31 tomorrow', '2030-01-31T09:00 tomorrow', '2030-01-31T09:00 +1 day', '2030-01-31T25:00', '01/02/2030', '203001' ) as $date ) {
+			$this->assertStringContainsString( 'status future needs a date', $this->update_error( array( 'status' => 'future', 'date' => $date ) ), $date );
+			$this->assertArrayNotHasKey( 'date_gmt', \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
 	}
 
 	public function test_update_post_future_without_date_needs_a_fixed_future_post_date(): void {

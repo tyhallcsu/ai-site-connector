@@ -182,6 +182,62 @@ class MCPAsc15Test extends TestCase {
 		}
 	}
 
+	/**
+	 * Complete date-times outside core's format that PHP always read, with
+	 * the value core must get (site timezone America/Denver, UTC-7).
+	 *
+	 * @return array[]
+	 */
+	public static function complete_dates(): array {
+		return array(
+			'no seconds'             => array( '2030-01-31T09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'no seconds, UTC'        => array( '2030-01-31T09:00Z', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'no seconds, offset'     => array( '2030-01-31T09:00+02:00', '2030-01-31T09:00:00+02:00', '2030-01-31T07:00:00' ),
+			'hour only'              => array( '2030-01-31T09', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'one-digit hour'         => array( '2030-01-31 9:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'offset without a colon' => array( '2030-01-31T09:00:00+0200', '2030-01-31T09:00:00+02:00', '2030-01-31T07:00:00' ),
+			'offset after a space'   => array( '2030-01-31 09:00:00 -0500', '2030-01-31T09:00:00-05:00', '2030-01-31T14:00:00' ),
+			'lowercase z'            => array( '2030-01-31t09:00:00z', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'UTC suffix'             => array( '2030-01-31 09:00:00 UTC', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'timezone name'          => array( '2030-01-31T09:00 America/New_York', '2030-01-31T09:00:00-05:00', '2030-01-31T14:00:00' ),
+			'basic format'           => array( '20300131T090000Z', '2030-01-31T09:00:00+00:00', '2030-01-31T09:00:00' ),
+			'basic date'             => array( '20300131', '2030-01-31T00:00:00', '2030-01-31T07:00:00' ),
+			'week date'              => array( '2030-W05-4T09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'ordinal date'           => array( '2030-031T09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+			'slashes, year first'    => array( '2030/1/31 09:00', '2030-01-31T09:00:00', '2030-01-31T16:00:00' ),
+		);
+	}
+
+	/**
+	 * @dataProvider complete_dates
+	 * @param string $date Date argument.
+	 * @param string $core Value in core's format.
+	 * @param string $gmt  Same moment in GMT.
+	 */
+	public function test_complete_date_times_reach_core_in_its_format( string $date, string $core, string $gmt ): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		$server = \AI_Site_Connector_MCP_Server::class;
+
+		$this->assertSame( array( 'date_gmt' => $gmt ), $server::update_post_body( array( 'date' => $date ), 5 ) );
+		$this->assertSame( array( 'status' => 'future', 'date_gmt' => $gmt ), $server::update_post_body( array( 'status' => 'future', 'date' => $date ), 5 ) );
+		foreach ( array( 'draft', 'future' ) as $status ) {
+			$body = $server::create_post_body( array( 'title' => 'T', 'status' => $status, 'date' => $date ), 'post' );
+			$this->assertSame( $core, $body['date'], 'wp_create_post ' . $status );
+		}
+	}
+
+	/**
+	 * A complete date followed by something that is not a time or timezone,
+	 * or by an impossible time, is still refused.
+	 */
+	public function test_dates_with_loose_parts_are_not_dates(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach ( array( '2030-01-31 +1 week', '2030-01-31 tomorrow', '2030-01-31T09:00 tomorrow', '2030-01-31T09:00 +1 day', '2030-01-31T25:00', '01/02/2030', '203001' ) as $date ) {
+			$this->assertStringContainsString( 'status future needs a date', $this->update_error( array( 'status' => 'future', 'date' => $date ) ), $date );
+			$this->assertArrayNotHasKey( 'date_gmt', \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
 	public function test_update_post_future_without_date_needs_a_fixed_future_post_date(): void {
 		$posts = array(
 			5 => (object) array( 'ID' => 5, 'post_date_gmt' => '0000-00-00 00:00:00' ),

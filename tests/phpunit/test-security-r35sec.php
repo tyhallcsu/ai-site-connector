@@ -114,6 +114,28 @@ class SecurityR35SecTest extends TestCase {
 		}
 	}
 
+	/** The REST gate's answer to a request, whichever rule refuses it. */
+	private function assert_gate_refuses( string $method, string $route, array $params ): void {
+		$request = new \WP_REST_Request( $method, $route );
+		$request->set_body_params( $params );
+		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
+		$this->assertInstanceOf( \WP_Error::class, $res, $method . ' ' . $route );
+		$this->assertSame( 403, $res->get_error_data()['status'], $method . ' ' . $route );
+	}
+
+	/** WooCommerce's POST /wc-admin/themes unpacks an uploaded zip of PHP. */
+	public function test_wc_theme_zip_upload_is_refused(): void {
+		$this->ai_client();
+		$this->assert_gate_refuses( 'POST', '/wc-admin/themes', array() );
+	}
+
+	/** WooCommerce's onboarding routes install and switch to any theme. */
+	public function test_wc_onboarding_theme_install_and_activate_are_refused(): void {
+		$this->ai_client();
+		$this->assert_gate_refuses( 'POST', '/wc-admin/onboarding/themes/install', array( 'theme' => 'some-theme' ) );
+		$this->assert_gate_refuses( 'POST', '/wc-admin/onboarding/themes/activate', array( 'theme' => 'some-theme' ) );
+	}
+
 	public function test_ai_app_password_cannot_install_plugins(): void {
 		$this->ai_app_password();
 		$res = \AI_Site_Connector_Permissions::require_no_connector_plugin_change( '/wp/v2/plugins', 'POST', array( 'slug' => 'code-snippets' ) );

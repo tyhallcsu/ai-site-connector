@@ -471,6 +471,19 @@ class SiteGuardLimitsTest extends TestCase {
 		$this->assertSame( $expected, $this->dispatch( $method, $route, $params ) );
 	}
 
+	/** WooCommerce's POST /wc-admin/themes unpacks an uploaded zip of PHP. */
+	public function test_wc_theme_zip_upload_is_refused(): void {
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertNotNull( $this->dispatch( 'POST', '/wc-admin/themes', array() ) );
+	}
+
+	/** WooCommerce's onboarding routes install and switch to any theme. */
+	public function test_wc_onboarding_theme_install_and_activate_are_refused(): void {
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertNotNull( $this->dispatch( 'POST', '/wc-admin/onboarding/themes/install', array( 'theme' => 'some-theme' ) ) );
+		$this->assertNotNull( $this->dispatch( 'POST', '/wc-admin/onboarding/themes/activate', array( 'theme' => 'some-theme' ) ) );
+	}
+
 	public function provide_plugin_cases(): array {
 		$denied  = 'ai_site_connector_plugin_protected';
 		$ai      = array( 'app_id' => 'ai-site-connector' );

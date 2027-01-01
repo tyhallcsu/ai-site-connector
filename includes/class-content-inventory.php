@@ -200,15 +200,15 @@ class AI_Site_Connector_Content_Inventory {
 	 * Parse a date/time input that must hold a full date (R61API-02).
 	 *
 	 * strtotime() alone reads a bare year such as 2026 as 20:26 today. The
-	 * format check is the audit log's, without its "24h" shorthand.
+	 * format and calendar checks are the audit log's, without its "24h"
+	 * shorthand.
 	 *
 	 * @param string $value Y-m-d with an optional time and offset; UTC without one.
 	 * @return string|null 'Y-m-d H:i:s' in UTC, or null when invalid.
 	 */
 	public static function parse_full_date( $value ) {
 		$value = trim( (string) $value );
-		// checkdate(): strtotime() rolls 2026-02-31 over to March.
-		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})/', $value, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+		if ( ! preg_match( '/^\d{4}-/', $value ) ) {
 			return null;
 		}
 		return AI_Site_Connector_Audit_Log::parse_time_filter( $value );

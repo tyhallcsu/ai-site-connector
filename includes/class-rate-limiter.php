@@ -298,7 +298,10 @@ class AI_Site_Connector_Rate_Limiter {
 		if ( null !== $result || ! ( $request instanceof WP_REST_Request ) ) {
 			return $result;
 		}
-		$route  = strtolower( untrailingslashit( (string) $request->get_route() ) );
+		// Core's route regex ends in $, which also matches before a trailing
+		// line break, so "/mcp\n" is served as "/mcp" and must count as it
+		// (R60SEC-01).
+		$route  = strtolower( rtrim( (string) $request->get_route(), "/\\\n" ) );
 		$prefix = '/' . strtolower( AI_SITE_CONNECTOR_REST_NAMESPACE );
 		$ours   = 0 === strpos( $route . '/', $prefix . '/' );
 		if ( $route === $prefix . '/health' ) {

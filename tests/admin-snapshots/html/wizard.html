@@ -35,7 +35,7 @@
 					<div class="asc-card">
 			<h2>Create a dedicated AI user</h2>
 			<p>Application Passwords inherit the user&#039;s permissions. We recommend &quot;AI Site Operator&quot; for least privilege. Avoid Administrator unless absolutely required.</p>
-			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" data-asc-submit-once="Creating…">
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=wizard" />				<input type="hidden" name="action" value="ai_site_connector_create_user" />
 				<table class="form-table">
 					<tr><th><label for="ai_username">Username</label></th>
@@ -69,7 +69,7 @@
 							<p class="description" id="ai_admin_confirm_help">Only needed when the role is Administrator; leave it empty for any other role.</p>
 						</td></tr>
 				</table>
-				<p><button type="submit" class="button button-primary">Create AI user</button></p>
+				<p><button type="submit" class="button button-primary">Create AI user</button><span class="asc-copy-status" role="status" aria-live="polite"></span></p>
 			</form>
 		</div>
 				</div>

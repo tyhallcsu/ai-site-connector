@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2027-01-01T01:29:19+00:00\n"
+"POT-Creation-Date: 2027-01-01T03:08:47+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -1841,6 +1841,9 @@ msgstr ""
 msgid "Application Passwords inherit the user's permissions. Pick the lowest role that covers the work, and avoid Administrator unless absolutely required."
 msgstr ""
 
+msgid "Creating…"
+msgstr ""
+
 msgid "Username"
 msgstr ""
 
@@ -3555,6 +3558,11 @@ msgstr ""
 msgid "Update did not complete: %s"
 msgstr ""
 
+#. translators: 1: from version, 2: to version, 3: message WordPress returned.
+#, php-format
+msgid "Updated AI Site Connector from %1$s to %2$s. The plugin is active, but WordPress reported a problem while activating it: %3$s"
+msgstr ""
+
 #. translators: 1: from version, 2: to version.
 #, php-format
 msgid "Updated AI Site Connector from %1$s to %2$s."
@@ -3575,12 +3583,20 @@ msgstr ""
 msgid "the site still runs v%1$s instead of v%2$s"
 msgstr ""
 
+msgid "WordPress did not activate the plugin."
+msgstr ""
+
 msgid "The backup manager is not installed."
 msgstr ""
 
 #. translators: 1: new version, 2: reason, 3: rollback error.
 #, php-format
 msgid "AI Site Connector v%1$s failed its health check (%2$s) and the automatic rollback did not complete: %3$s See docs/RECOVERY.md for manual recovery."
+msgstr ""
+
+#. translators: 1: new version, 2: reason, 3: restored version, 4: why the plugin is inactive.
+#, php-format
+msgid "AI Site Connector v%1$s failed its health check (%2$s). The files of v%3$s were restored, but the plugin could not be reactivated. Activate it on the Plugins screen. %4$s"
 msgstr ""
 
 #. translators: 1: new version, 2: reason, 3: restored version.

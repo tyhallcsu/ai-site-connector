@@ -964,34 +964,29 @@ class AI_Site_Connector_Updater {
 			// If the plugin wasn't active before the upgrade we leave it as-is.
 			$reactivation_failed = false;
 			$reactivation_error  = null;
+			$reactivation_notice = null;
 			if ( $was_active && ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
-				// activate_plugin( $plugin, $redirect, $network_wide, $silent )
-				// Silent=false so the plugin's activation hook runs (re-registers
-				// crons + roles + onboarding option).
-				$activate = AI_Site_Connector_Plugin::restore_activation( $activation, false );
-				if ( is_wp_error( $activate ) ) {
-					$reactivation_failed = true;
-					$reactivation_error  = $activate->get_error_message();
+				$reactivation        = self::reactivate( $activation );
+				$reactivation_error  = $reactivation['error'];
+				$reactivation_notice = $reactivation['notice'];
+				$reactivation_failed = null !== $reactivation_error;
+				if ( $reactivation_failed ) {
 					AI_Site_Connector_Audit_Log::record(
 						'update_reactivation_failed',
 						array(
 							'message' => sprintf(
 								'Re-activation after self-update to %1$s failed: %2$s',
 								$to_version,
-								$activate->get_error_message()
+								$reactivation_error
 							),
 						)
 					);
 				} else {
-					AI_Site_Connector_Audit_Log::record(
-						'update_reactivated',
-						array(
-							'message' => sprintf(
-								'Plugin re-activated after self-update to %s.',
-								$to_version
-							),
-						)
-					);
+					$message = sprintf( 'Plugin re-activated after self-update to %s.', $to_version );
+					if ( $reactivation_notice ) {
+						$message .= sprintf( ' Reactivation reported: %s', $reactivation_notice->get_error_code() );
+					}
+					AI_Site_Connector_Audit_Log::record( 'update_reactivated', array( 'message' => $message ) );
 				}
 			}
 
@@ -1005,15 +1000,28 @@ class AI_Site_Connector_Updater {
 				}
 			}
 
-			self::flash(
-				sprintf(
-					/* translators: 1: from version, 2: to version. */
-					__( 'Updated AI Site Connector from %1$s to %2$s.', 'ai-site-connector' ),
-					$from_version,
-					$to_version
-				),
-				$reactivation_failed ? 'error' : 'success'
-			);
+			if ( $reactivation_notice ) {
+				self::flash(
+					sprintf(
+						/* translators: 1: from version, 2: to version, 3: message WordPress returned. */
+						__( 'Updated AI Site Connector from %1$s to %2$s. The plugin is active, but WordPress reported a problem while activating it: %3$s', 'ai-site-connector' ),
+						$from_version,
+						$to_version,
+						$reactivation_notice->get_error_message()
+					),
+					'warning'
+				);
+			} else {
+				self::flash(
+					sprintf(
+						/* translators: 1: from version, 2: to version. */
+						__( 'Updated AI Site Connector from %1$s to %2$s.', 'ai-site-connector' ),
+						$from_version,
+						$to_version
+					),
+					$reactivation_failed ? 'error' : 'success'
+				);
+			}
 			// Clear our own cached release so the card refreshes.
 			delete_site_transient( self::TRANSIENT_KEY );
 
@@ -1022,7 +1030,7 @@ class AI_Site_Connector_Updater {
 			// Plugins screen instead so the operator sees the activation
 			// error inline and can recover.
 			if ( $reactivation_failed ) {
-				wp_safe_redirect( admin_url( 'plugins.php?plugin_status=inactive&s=ai-site-connector' ) );
+				wp_safe_redirect( self::inactive_plugins_url( $activation ) );
 				exit;
 			}
 		}
@@ -1178,6 +1186,32 @@ class AI_Site_Connector_Updater {
 	}
 
 	/**
+	 * Re-activate the plugin with its activation hook (crons, roles, options)
+	 * and report whether it is active now. activate_plugin() returns
+	 * unexpected_output after it activated the plugin, so an error alone is
+	 * not a failure (R60QA-02).
+	 *
+	 * @param array $activation activation_state() from before the update.
+	 * @return array{error:string|null, notice:WP_Error|null} error: why the
+	 *         plugin is inactive, null when it is active. notice: what
+	 *         WordPress reported although the plugin is active.
+	 */
+	private static function reactivate( array $activation ) {
+		$result = AI_Site_Connector_Plugin::restore_activation( $activation, false );
+		$result = is_wp_error( $result ) ? $result : null;
+		if ( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
+			return array(
+				'error'  => null,
+				'notice' => $result,
+			);
+		}
+		return array(
+			'error'  => $result ? $result->get_error_message() : __( 'WordPress did not activate the plugin.', 'ai-site-connector' ),
+			'notice' => null,
+		);
+	}
+
+	/**
 	 * Put $from_version back after a failed health check, then send the
 	 * operator to the Installed Plugins screen with the reason.
 	 *
@@ -1208,6 +1242,7 @@ class AI_Site_Connector_Updater {
 			)
 			: new WP_Error( 'rollback_unavailable', __( 'The backup manager is not installed.', 'ai-site-connector' ) );
 
+		$inactive = null;
 		if ( is_wp_error( $result ) ) {
 			$message = sprintf(
 				/* translators: 1: new version, 2: reason, 3: rollback error. */
@@ -1220,30 +1255,85 @@ class AI_Site_Connector_Updater {
 			// A failed re-activation leaves the plugin inactive; the restored
 			// version takes back the activation scope recorded before the update.
 			if ( ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
-				AI_Site_Connector_Plugin::restore_activation( $activation, false );
+				$reactivation = self::reactivate( $activation );
+				$inactive     = $reactivation['error'];
 			}
-			AI_Site_Connector_Audit_Log::record(
-				'update_auto_rollback',
-				array(
-					'message' => sprintf(
-						'Rolled back automatically from v%1$s to v%2$s after a failed health check.',
-						$to_version,
-						$from_version
-					),
-				)
-			);
-			$message = sprintf(
-				/* translators: 1: new version, 2: reason, 3: restored version. */
-				__( 'AI Site Connector v%1$s failed its health check (%2$s), so v%3$s was restored automatically.', 'ai-site-connector' ),
-				$to_version,
-				$reason,
-				$from_version
-			);
+			$message = self::record_auto_rollback( $from_version, $to_version, $reason, $inactive );
 		}
 		self::flash( $message, 'error' );
 		delete_site_transient( self::TRANSIENT_KEY );
-		wp_safe_redirect( add_query_arg( 'asc_update_check', '1', self_admin_url( 'plugins.php' ) ) );
+		// plugins_screen_notice() cannot run while the plugin is inactive, so
+		// land on the list that offers Activate (R60QA-01), like
+		// Backup_Manager::rollback_outcome().
+		wp_safe_redirect(
+			is_plugin_active( AI_SITE_CONNECTOR_BASENAME )
+				? add_query_arg( 'asc_update_check', '1', self_admin_url( 'plugins.php' ) )
+				: self::inactive_plugins_url( $activation )
+		);
 		exit;
+	}
+
+	/**
+	 * Plugins list that offers Activate for the inactive plugin. Only the
+	 * network admin can restore a network activation.
+	 *
+	 * @param array $activation activation_state() from before the update.
+	 * @return string
+	 */
+	private static function inactive_plugins_url( array $activation ) {
+		$path = 'plugins.php?plugin_status=inactive&s=ai-site-connector';
+		return empty( $activation['network'] ) ? admin_url( $path ) : network_admin_url( $path );
+	}
+
+	/**
+	 * Audit row and notice for an automatic rollback whose files were
+	 * restored. It only counts as restored when the plugin is active (R60QA-01).
+	 *
+	 * @param string      $from_version Restored version.
+	 * @param string      $to_version   Version that failed.
+	 * @param string      $reason       health_failure() text.
+	 * @param string|null $inactive     Why the plugin is inactive, null when it is active.
+	 * @return string Notice text.
+	 */
+	private static function record_auto_rollback( $from_version, $to_version, $reason, $inactive ) {
+		if ( null !== $inactive ) {
+			AI_Site_Connector_Audit_Log::record(
+				'update_rollback_failed',
+				array(
+					'message' => sprintf(
+						'Automatic rollback from v%1$s to v%2$s restored the files, but the plugin is inactive: %3$s',
+						$to_version,
+						$from_version,
+						$inactive
+					),
+				)
+			);
+			return sprintf(
+				/* translators: 1: new version, 2: reason, 3: restored version, 4: why the plugin is inactive. */
+				__( 'AI Site Connector v%1$s failed its health check (%2$s). The files of v%3$s were restored, but the plugin could not be reactivated. Activate it on the Plugins screen. %4$s', 'ai-site-connector' ),
+				$to_version,
+				$reason,
+				$from_version,
+				$inactive
+			);
+		}
+		AI_Site_Connector_Audit_Log::record(
+			'update_auto_rollback',
+			array(
+				'message' => sprintf(
+					'Rolled back automatically from v%1$s to v%2$s after a failed health check.',
+					$to_version,
+					$from_version
+				),
+			)
+		);
+		return sprintf(
+			/* translators: 1: new version, 2: reason, 3: restored version. */
+			__( 'AI Site Connector v%1$s failed its health check (%2$s), so v%3$s was restored automatically.', 'ai-site-connector' ),
+			$to_version,
+			$reason,
+			$from_version
+		);
 	}
 
 	/* ---------------------------------------------------------------------

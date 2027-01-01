@@ -171,7 +171,8 @@ mkdir -p "$UPGRADED_PLUGIN/tests"
 cp -R "$ROOT_DIR/tests/integration" "$UPGRADED_PLUGIN/tests/integration"
 # The suite needs the same site shape as runtime-smoke: Application Passwords
 # over plain HTTP (local environment), pretty permalinks and a live server for
-# the sign-in and link checks. Restore the site afterwards for the steps below.
+# the sign-in and link checks. The server keeps running for Update now, whose
+# health check sends loopback requests to it (R60QA-03).
 ZIP_SMOKE_PORT="${ZIP_SMOKE_PORT:-8766}"
 ZIP_SMOKE_URL="http://127.0.0.1:${ZIP_SMOKE_PORT}"
 wp_cli config set WP_ENVIRONMENT_TYPE local --type=constant --quiet
@@ -188,7 +189,11 @@ if ( '/' !== $asc_path && file_exists( __DIR__ . $asc_path ) ) {
 }
 require __DIR__ . '/index.php';
 PHP
-php -S "127.0.0.1:${ZIP_SMOKE_PORT}" "$WORK/wp/asc-router.php" -t "$WORK/wp" >"$WORK/server.log" 2>&1 &
+# No opcache: it could serve the old files for a moment after a swap made by
+# another process (WP-CLI), which the health check would report as a failure.
+# -t goes before the router: PHP ignores options after the script name, and
+# wp-admin/admin-ajax.php would be a 404.
+php -d opcache.enable=0 -S "127.0.0.1:${ZIP_SMOKE_PORT}" -t "$WORK/wp" "$WORK/wp/asc-router.php" >"$WORK/server.log" 2>&1 &
 SERVER_PID="$!"
 for _ in $(seq 1 30); do
 	curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null 2>&1 && break
@@ -197,45 +202,69 @@ done
 curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null \
 	|| { echo "local server did not answer health" >&2; cat "$WORK/server.log" >&2; exit 1; }
 wp_cli eval-file "$UPGRADED_PLUGIN/tests/integration/run.php" --user=admin
-kill "$SERVER_PID"
-wait "$SERVER_PID" 2>/dev/null || true
-SERVER_PID=""
 wp_cli ai-connector enable --yes --user=admin >/dev/null
-wp_cli option update home http://127.0.0.1 --quiet
-wp_cli option update siteurl http://127.0.0.1 --quiet
 wp_cli config delete WP_ENVIRONMENT_TYPE --quiet
 wp_cli config delete AI_SITE_CONNECTOR_ALLOW_HTTP --quiet
-rm -rf "$UPGRADED_PLUGIN/tests" "$WORK/wp/asc-router.php"
+rm -rf "$UPGRADED_PLUGIN/tests"
 assert_active_version "$NEW_VERSION"
 
 # In-plugin "Update now" (admin-post handle_run_update) on a single site:
 # the plugin must come back active after the swap (#44), and the
 # package must match its SHA-256 and the release's Requires PHP before any
-# file is touched. The target is the new ZIP re-stamped as 99.0.0.
+# file is touched. The targets are the new ZIP re-stamped as 99.0.x.
 log "In-plugin Update now: v$NEW_VERSION -> 99.0.0 via handle_run_update."
-BUMP_DIR="$WORK/bump"
-BUMP_ZIP="$WORK/ai-site-connector-v99.0.0.zip"
-mkdir -p "$BUMP_DIR"
-unzip -q "$NEW_ZIP" -d "$BUMP_DIR"
-sed -i.bak -E "s/^([[:space:]]*\*[[:space:]]*Version:[[:space:]]*).*/\199.0.0/; s/(define\( 'AI_SITE_CONNECTOR_VERSION', )'[^']+'/\1'99.0.0'/" "$BUMP_DIR/ai-site-connector/ai-site-connector.php"
-rm -f "$BUMP_DIR/ai-site-connector/ai-site-connector.php.bak"
-grep -q "'AI_SITE_CONNECTOR_VERSION', '99.0.0'" "$BUMP_DIR/ai-site-connector/ai-site-connector.php" || { echo "could not re-stamp the test ZIP" >&2; exit 1; }
-(cd "$BUMP_DIR" && zip -q -r -X "$BUMP_ZIP" ai-site-connector)
 
+# restamp <version> [php-line]: build $WORK/ai-site-connector-v<version>.zip
+# from the new ZIP; php-line is added after the version constant.
+restamp() {
+	local version="$1" line="${2:-}" dir="$WORK/bump-$1" main
+	main="$dir/ai-site-connector/ai-site-connector.php"
+	mkdir -p "$dir"
+	unzip -q "$NEW_ZIP" -d "$dir"
+	ASC_V="$version" ASC_LINE="$line" php -r '
+		$v    = getenv( "ASC_V" );
+		$code = file_get_contents( $argv[1] );
+		$code = preg_replace( "/^(\s*\*\s*Version:\s*)\S+/m", "\${1}" . $v, $code, 1, $header );
+		$code = preg_replace_callback(
+			"/^define\( .AI_SITE_CONNECTOR_VERSION., .*$/m",
+			static function () use ( $v ) {
+				return "define( \"AI_SITE_CONNECTOR_VERSION\", \"" . $v . "\" );\n" . getenv( "ASC_LINE" );
+			},
+			$code,
+			1,
+			$constant
+		);
+		if ( 1 !== $header || 1 !== $constant ) { exit( 1 ); }
+		file_put_contents( $argv[1], $code );
+	' "$main" || { echo "could not re-stamp the test ZIP as $version" >&2; exit 1; }
+	(cd "$dir" && zip -q -r -X "$WORK/ai-site-connector-v${version}.zip" ai-site-connector)
+}
+restamp 99.0.0
+BUMP_ZIP="$WORK/ai-site-connector-v99.0.0.zip"
+
+# Count only rows written from here on: the integration suite above logs
+# update and rollback rows of its own.
+AUDIT_FROM="$(wp_cli db query "SELECT COALESCE(MAX(id), 0) FROM wp_ai_site_connector_log" --skip-column-names)"
 audit_count() {
-	wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log WHERE action = '$1'" --skip-column-names
+	wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log WHERE id > $AUDIT_FROM AND action = '$1'" --skip-column-names
 }
 
-# seed_and_run <sha256> <requires_php>: seed the release cache with the
-# re-stamped ZIP, then call the admin-post handler as the admin with a
-# valid nonce, exactly as the "Update now" button does.
+# Health probes the local server answered with 200.
+probes_ok() {
+	grep -c '\[200\]: POST /wp-admin/admin-ajax.php' "$WORK/server.log" || true
+}
+
+# seed_and_run <sha256> <requires_php> [version]: seed the release cache with
+# the re-stamped ZIP (default 99.0.0), then call the admin-post handler as
+# the admin with a valid nonce, exactly as the "Update now" button does.
 seed_and_run() {
-	ASC_ZIP="$BUMP_ZIP" ASC_SHA="$1" ASC_REQ_PHP="$2" wp_cli eval '
+	local version="${3:-99.0.0}"
+	ASC_VERSION="$version" ASC_ZIP="$WORK/ai-site-connector-v${version}.zip" ASC_SHA="$1" ASC_REQ_PHP="$2" wp_cli eval '
 		set_site_transient(
 			"ai_site_connector_remote_release",
 			array(
-				"version"       => "99.0.0",
-				"tag"           => "v99.0.0",
+				"version"       => getenv( "ASC_VERSION" ),
+				"tag"           => "v" . getenv( "ASC_VERSION" ),
 				"zip_url"       => getenv( "ASC_ZIP" ),
 				"asset_name"    => basename( getenv( "ASC_ZIP" ) ),
 				"sha256"        => getenv( "ASC_SHA" ),
@@ -254,7 +283,8 @@ seed_and_run() {
 	' --user=admin
 }
 
-GOOD_SHA="$(php -r 'echo hash_file("sha256", $argv[1]);' "$BUMP_ZIP")"
+zip_sha() { php -r 'echo hash_file("sha256", $argv[1]);' "$1"; }
+GOOD_SHA="$(zip_sha "$BUMP_ZIP")"
 BAD_SHA="$(php -r 'echo hash("sha256", "not the package");')"
 
 seed_and_run "$BAD_SHA" ""
@@ -268,11 +298,48 @@ assert_active_version "$NEW_VERSION"
 [ "$(audit_count update_failed)" -gt "$failed_before" ] || { echo "incompatible Requires PHP was not refused/audited" >&2; exit 1; }
 [ "$(audit_count update_checksum_verified)" -eq "$checks_before" ] || { echo "incompatible release was downloaded" >&2; exit 1; }
 
+probes_before="$(probes_ok)"
 seed_and_run "$GOOD_SHA" ""
 assert_active_version "99.0.0"
 [ "$(audit_count update_checksum_verified)" -ge 1 ] || { echo "package checksum was not verified" >&2; exit 1; }
 [ "$(audit_count update_completed)" -ge 1 ] || { echo "update_completed not audited" >&2; exit 1; }
 [ "$(audit_count update_reactivated)" -ge 1 ] || { echo "plugin was not re-activated by handle_run_update (#44)" >&2; exit 1; }
+# R60QA-03: the probe answered before and after the update, so the health
+# check really ran, and it left the healthy version in place.
+[ "$(probes_ok)" -ge "$((probes_before + 2))" ] || { echo "the health check got no valid answer around the update" >&2; cat "$WORK/server.log" >&2; exit 1; }
+[ "$(audit_count update_health_failed)" -eq 0 ] || { echo "a healthy update failed its health check" >&2; exit 1; }
+
+# R60QA-02: text printed during activation makes activate_plugin() return
+# unexpected_output although the plugin is active. The update must stay.
+log "Update now: 99.0.0 -> 99.0.1 while activation prints output."
+restamp 99.0.1
+NOISE_FILE="$WORK/wp/wp-content/mu-plugins/asc-zip-smoke-noise.php"
+cat > "$NOISE_FILE" <<'PHP'
+<?php
+add_action( 'activate_ai-site-connector/ai-site-connector.php', static function () { echo 'zip-smoke activation output'; } );
+PHP
+seed_and_run "$(zip_sha "$WORK/ai-site-connector-v99.0.1.zip")" "" 99.0.1
+rm -f "$NOISE_FILE"
+assert_active_version "99.0.1"
+[ "$(wp_cli db query "SELECT COUNT(*) FROM wp_ai_site_connector_log WHERE id > $AUDIT_FROM AND action = 'update_reactivated' AND message LIKE '%unexpected_output%'" --skip-column-names)" -eq 1 ] \
+	|| { echo "activation output was not reported in the audit log" >&2; exit 1; }
+[ "$(audit_count update_reactivation_failed)" -eq 0 ] || { echo "an active plugin was audited as not re-activated" >&2; exit 1; }
+[ "$(audit_count update_health_failed)" -eq 0 ] || { echo "activation output rolled back a working update" >&2; exit 1; }
+
+# R60QA-03: a release that breaks every web request is rolled back.
+log "Update now: 99.0.1 -> broken 99.0.2, expecting an automatic rollback."
+restamp 99.0.2 'if ( "cli" !== PHP_SAPI ) { http_response_code( 500 ); exit; }'
+seed_and_run "$(zip_sha "$WORK/ai-site-connector-v99.0.2.zip")" "" 99.0.2
+assert_active_version "99.0.1"
+[ "$(audit_count update_completed)" -eq 3 ] || { echo "the broken release was never installed" >&2; exit 1; }
+[ "$(audit_count update_health_failed)" -eq 1 ] || { echo "update_health_failed not audited once" >&2; exit 1; }
+[ "$(audit_count update_auto_rollback)" -eq 1 ] || { echo "update_auto_rollback not audited once" >&2; exit 1; }
+curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null \
+	|| { echo "the site does not answer after the automatic rollback" >&2; exit 1; }
+
+kill "$SERVER_PID"
+wait "$SERVER_PID" 2>/dev/null || true
+SERVER_PID=""
 
 if [ -n "${WPORG_ZIP:-}" ]; then
 	log "Clean install of the WordPress.org variant (no self-updater, no backup manager)."
@@ -295,4 +362,4 @@ if [ -n "${WPORG_ZIP:-}" ]; then
 fi
 
 mysql "${mysql_args[@]}" -e "DROP DATABASE IF EXISTS \`${WP_DB_NAME}\`;" 2>/dev/null
-log "ZIP install + upgrade smoke passed (v$PREV_VERSION -> v$NEW_VERSION, Update now -> 99.0.0)."
+log "ZIP install + upgrade smoke passed (v$PREV_VERSION -> v$NEW_VERSION, Update now -> 99.0.1, broken 99.0.2 rolled back)."

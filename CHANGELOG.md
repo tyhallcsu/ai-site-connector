@@ -6,6 +6,90 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.74.0] - 2027-01-01
+
+Minor: the round 61 release after v0.73.0 (#681, #682, #683, #684,
+#685, #686). AI clients no longer see or search reviewer emails in
+WooCommerce product reviews. A bare year such as `2026` is refused as a
+date instead of being read as a time today. Update now and Rollback can
+no longer run at the same time, Update now reports a failed release
+lookup, and a rollback clears PHP's OPcache. Searching for a user on the
+Credentials tab keeps the Generate form. No routes, tools, commands,
+settings or filters are added or removed. Read **Upgrade notes** before
+updating.
+
+### Upgrade notes
+
+- **Dates in exports, inventory and WP-CLI:** `since` (recent changes),
+  `modified_after` and `modified_before` (content inventory) and
+  `generate-password --expires` accept only `YYYY-MM-DD`, optionally
+  followed by `HH:MM[:SS]` and `Z` or a numeric offset. Relative values
+  (`+30 days`, `yesterday`), named time zones, a bare year and
+  impossible dates such as `2026-02-31` return an error. Update scripts
+  that pass `--expires="+30 days"` (#683).
+- **Post dates over MCP:** `wp_update_post` refuses `2030`, `2030-01`,
+  `tomorrow`, `+1 week` and timestamps, with or without status `future`.
+  Complete dates still work, including a date-time without seconds
+  (#685).
+- **WooCommerce reviews:** AI clients get product reviews without the
+  reviewer's email and avatar URLs, and a `reviewer_email` filter gets a
+  403 `ai_site_connector_comment_pii_filter`. Cookie sessions, WP-CLI and
+  other Application Passwords are unchanged (#682).
+- **Credentials tab:** pressing Enter in a field of the Generate form,
+  such as the name, now runs the user search instead of generating a
+  password. Entries are kept. Use the Generate Connection Pack button to
+  create the password (#684).
+- **Audit log:** Update now writes an `update_failed` row when the
+  release lookup fails (#686).
+
+### Added
+
+- R61UX-04: cache purge results in REST, MCP and WP-CLI JSON and YAML
+  include `warning_details`, a stable `code` and `args` for each entry of
+  `warnings`, in the same order. The English `warnings` text is unchanged
+  (#681).
+
+### Changed
+
+- R61UX-02: Update now and Rollback are sent once, show progress, and
+  share a lock across all sites of an install, so only one of them runs
+  at a time. A repeat gets an "already running" notice (#686).
+- R61API-01: `wp_create_post` and the `after` and `before` filters of the
+  MCP post lists accept the same complete dates as `wp_update_post`, for
+  example without seconds or with an offset of `+0200` (#685).
+
+### Fixed
+
+- R61QA-01: a rollback clears PHP's OPcache for the plugin files, so the
+  replaced version stops running at once (#686).
+- R61QA-02: a rollback that leaves a network-active plugin inactive opens
+  the network admin Plugins list (#686).
+- R61UX-01: Update now reports a failed release lookup instead of saying
+  the site is already on the latest version (#686).
+- R61UX-03: "Find another user" on the Credentials tab keeps the name,
+  expiry, IP allowlist, sites and scopes already entered in the Generate
+  form (#684).
+- R61UX-04: the cache purge report in wp-admin shows translated warnings
+  with steps an admin can take, instead of English text and REST
+  parameters (#681).
+- R61API-01: `wp_update_post` no longer reads a date such as `2030` as
+  20:30 today, which could schedule a post for the same day (#685).
+- R61API-02: `since`, `modified_after`, `modified_before` and
+  `generate-password --expires` no longer read a bare year as a time
+  today. A refused `--expires` creates no password (#683).
+
+### Security
+
+- R61SEC-01: AI clients no longer see reviewer emails or avatar hashes in
+  WooCommerce product reviews (`/wc/v1` to `/wc/v3` and `/wc-analytics`),
+  and cannot filter or search reviews by email (#682).
+
+### Internal
+
+- New unit, integration, multisite and JavaScript cases for the items
+  above, and three updated admin snapshots. The POT gains the new strings
+  (#681, #682, #683, #684, #685, #686).
+
 ## [0.73.0] - 2026-12-31
 
 Minor: the round 60 release after v0.72.0 (#673, #674, #675, #676,

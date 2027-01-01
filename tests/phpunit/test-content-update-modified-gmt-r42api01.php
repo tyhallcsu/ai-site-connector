@@ -147,6 +147,7 @@ class ContentUpdateModifiedGmtR42api01Test extends TestCase {
 			'words'      => array( 'yesterday' ),
 			'date only'  => array( '2026-03-04' ),
 			'unix time'  => array( '1772600767' ),
+			'impossible day (R62QA-02)' => array( '2026-02-31T05:06:07Z' ),
 			'array'      => array( array( '2026-03-04 05:06:07' ) ),
 		);
 	}

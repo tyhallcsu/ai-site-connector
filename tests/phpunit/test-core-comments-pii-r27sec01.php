@@ -8,6 +8,7 @@
  * are stripped from XML-RPC wp.getComment / wp.getComments too
  * (R28QA-01, R28SEC-01), and so are the Gravatar author_avatar_urls
  * (a hash of the email) on core REST in every context (R29SEC-01).
+ * WooCommerce's product review routes follow the same rules (R61SEC-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -205,6 +206,77 @@ class CoreCommentsPiiR27Sec01Test extends TestCase {
 		$this->ai_client();
 		$this->assertSame( array( 'search' => ' ' ), $p::restrict_core_comment_search( array( 'search' => ' ' ) ) );
 		$this->assertSame( array( 'post' => array( 12 ) ), $p::restrict_core_comment_search( array( 'post' => array( 12 ) ) ) );
+	}
+
+	public function test_register_hooks_filters_woocommerce_review_responses_and_queries(): void {
+		WP_Mock::expectFilterAdded( 'woocommerce_rest_prepare_product_review', array( \AI_Site_Connector_Permissions::class, 'strip_wc_review_pii' ), PHP_INT_MAX, 1 );
+		WP_Mock::expectFilterAdded( 'woocommerce_rest_product_review_query', array( \AI_Site_Connector_Permissions::class, 'restrict_core_comment_search' ), PHP_INT_MAX, 2 );
+		\AI_Site_Connector_Permissions::register_hooks();
+		WP_Mock::assertHooksAdded();
+		$this->addToAssertionCount( 1 );
+	}
+
+	/** A review as WooCommerce's wc/v3 (and wc-analytics) controller prepares it. */
+	private function wc_v3_review(): array {
+		return array(
+			'id'                   => 9,
+			'product_id'           => 31,
+			'status'               => 'approved',
+			'reviewer'             => 'Visitor',
+			'reviewer_email'       => 'visitor@example.test',
+			'review'               => '<p>Nice product</p>',
+			'rating'               => 5,
+			'verified'             => true,
+			'reviewer_avatar_urls' => self::avatar_urls(),
+		);
+	}
+
+	/** A review as WooCommerce's wc/v1 and wc/v2 controllers prepare it. */
+	private function wc_v2_review(): array {
+		return array(
+			'id'       => 9,
+			'review'   => 'Nice product',
+			'rating'   => 5,
+			'name'     => 'Visitor',
+			'email'    => 'visitor@example.test',
+			'verified' => true,
+		);
+	}
+
+	public function test_ai_client_gets_no_reviewer_email_or_avatar_hash(): void {
+		$this->ai_client();
+		$v3 = $this->wc_v3_review();
+		unset( $v3['reviewer_email'], $v3['reviewer_avatar_urls'] );
+		$this->assertSame( $v3, \AI_Site_Connector_Permissions::strip_wc_review_pii( new \WP_REST_Response( $this->wc_v3_review() ) )->get_data() );
+		$v2 = $this->wc_v2_review();
+		unset( $v2['email'] );
+		$this->assertSame( $v2, \AI_Site_Connector_Permissions::strip_wc_review_pii( new \WP_REST_Response( $this->wc_v2_review() ) )->get_data() );
+		$error = new \WP_Error( 'x', 'y' );
+		$this->assertSame( $error, \AI_Site_Connector_Permissions::strip_wc_review_pii( $error ) );
+	}
+
+	public function test_cookie_session_still_sees_reviewer_email(): void {
+		foreach ( array( $this->wc_v3_review(), $this->wc_v2_review() ) as $review ) {
+			$this->assertSame( $review, \AI_Site_Connector_Permissions::strip_wc_review_pii( new \WP_REST_Response( $review ) )->get_data() );
+		}
+	}
+
+	public function test_reviewer_email_filter_is_refused_for_ai_clients(): void {
+		$p      = \AI_Site_Connector_Permissions::class;
+		$params = array( 'reviewer_email' => 'visitor@example.test' );
+		$this->assertNull( $p::require_no_comment_pii_query( '/wc/v3/products/reviews', 'GET', $params ), 'cookie session' );
+		$this->ai_client();
+		foreach ( array( '/wc/v3/products/reviews', '/WC/V3/Products/Reviews/', '/wc-analytics/products/reviews' ) as $route ) {
+			foreach ( array( 'GET', 'HEAD' ) as $method ) {
+				$res = $p::require_no_comment_pii_query( $route, $method, $params );
+				$this->assertInstanceOf( \WP_Error::class, $res, $method . ' ' . $route );
+				$this->assertSame( 'ai_site_connector_comment_pii_filter', $res->get_error_code() );
+				$this->assertSame( 403, $res->get_error_data()['status'] );
+			}
+		}
+		$this->assertNull( $p::require_no_comment_pii_query( '/wc/v3/products/reviews', 'GET', array( 'search' => 'nice' ) ) );
+		$this->assertNull( $p::require_no_comment_pii_query( '/wc/v3/products/reviews', 'POST', $params ), 'writing a review needs an email' );
+		$this->assertNull( $p::require_no_comment_pii_query( '/wc/v3/products', 'GET', $params ) );
 	}
 
 	/** A comment as core's wp_xmlrpc_server::_prepare_comment() builds it. */

@@ -432,7 +432,7 @@ class AI_Site_Connector_Audit_Digest {
 
 		// Skip empty digests on auto-runs (still send on tests for verification).
 		// The digest's own rows do not count, or each digest would cause the next one.
-		if ( ! $is_test && count( $events ) === $total && ! self::has_reportable_events( $events ) ) {
+		if ( ! $is_test && ! self::has_reportable_events( $events, $total, $start ) ) {
 			return array( 'sent' => false, 'recipients' => count( $recipients ), 'events' => 0, 'skipped' => 'empty_window' );
 		}
 
@@ -499,19 +499,35 @@ class AI_Site_Connector_Audit_Digest {
 	}
 
 	/**
-	 * Whether any row was written by something other than the digest itself.
+	 * Whether any row in the window was written by something other than the
+	 * digest itself.
 	 *
 	 * @param array $events Rows from AI_Site_Connector_Audit_Log::since().
+	 * @param int   $total  Events in the whole window; more than count( $events ) when the list was capped.
+	 * @param int   $start  Start of the window, Unix time.
 	 * @return bool
 	 */
-	private static function has_reportable_events( array $events ) {
+	private static function has_reportable_events( array $events, $total, $start ) {
 		foreach ( $events as $row ) {
 			$row = (array) $row;
 			if ( ! in_array( isset( $row['action'] ) ? $row['action'] : '', self::OWN_ACTIONS, true ) ) {
 				return true;
 			}
 		}
-		return false;
+		if ( count( $events ) >= $total ) {
+			return false;
+		}
+		// Capped list: the rows left out may be real events.
+		$own = 0;
+		foreach ( self::OWN_ACTIONS as $action ) {
+			$own += AI_Site_Connector_Audit_Log::count(
+				array(
+					'action' => $action,
+					'since'  => gmdate( 'Y-m-d H:i:s', $start ),
+				)
+			);
+		}
+		return $own < $total;
 	}
 
 	/**

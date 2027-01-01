@@ -644,3 +644,40 @@ asc_it(
 		);
 	}
 );
+
+asc_it(
+	'digest: a capped list of digest rows alone sends nothing, but a real event behind it does (R62QA-01)',
+	function () {
+		$restore = asc_it_digest_empty_window();
+		try {
+			asc_it_with_digest(
+				array(
+					AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+					AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org',
+				),
+				function ( $sent ) {
+					$run = static function () {
+						asc_it_with_filter(
+							'ai_site_connector_audit_digest_max_events',
+							static function () {
+								return 1;
+							},
+							array( 'AI_Site_Connector_Audit_Digest', 'run_digest' )
+						);
+					};
+					AI_Site_Connector_Audit_Log::record( 'digest_sent', array( 'message' => 'Synthetic digest row.' ) );
+					AI_Site_Connector_Audit_Log::record( 'digest_failed', array( 'message' => 'Synthetic digest row.' ) );
+					$run();
+					asc_assert_same( 0, count( $sent ), 'digest rows alone caused a digest' );
+
+					AI_Site_Connector_Audit_Log::record( 'asc_it_digest_event', array( 'message' => 'Synthetic event.' ) );
+					AI_Site_Connector_Audit_Log::record( 'digest_sent', array( 'message' => 'Synthetic digest row.' ) );
+					$run();
+					asc_assert_same( 1, count( $sent ), 'event behind the cap not reported' );
+				}
+			);
+		} finally {
+			$restore();
+		}
+	}
+);

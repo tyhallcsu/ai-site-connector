@@ -226,8 +226,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 			$extra['ai_user'] = (int) $input['user_id'];
 		}
 		if ( '' !== $search ) {
-			// add_query_arg() does not encode values.
-			$extra[ self::USER_SEARCH_PARAM ] = rawurlencode( $search );
+			$extra[ self::USER_SEARCH_PARAM ] = $search;
 		}
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials', $extra );
 	}
@@ -2270,6 +2269,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 	 *                           form of its own. The controls stay outside that
 	 *                           form's element, so admin.js finds its own
 	 *                           submit button and status line in there.
+	 *                           keeps a search from
 	 */
 	public static function render_user_search( $tab, $search, array $hidden = array(), $result = null, $form_id = '' ) {
 		$field_id = 'asc-user-search-' . sanitize_key( $tab );

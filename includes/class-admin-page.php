@@ -406,16 +406,17 @@ class AI_Site_Connector_Admin_Page {
 	}
 
 	/**
-	 * Admin URL for one tab of this page.
+	 * Admin URL for one tab of this page. add_query_arg() does not encode
+	 * values, so $extra is encoded here (R62UX-01): callers pass raw values.
 	 *
 	 * @param string $tab   Tab key.
-	 * @param array  $extra Extra query args.
+	 * @param array  $extra Extra query args, not URL-encoded.
 	 * @return string
 	 */
 	public static function tab_url( $tab, array $extra = array() ) {
 		return add_query_arg(
 			array_merge(
-				$extra,
+				rawurlencode_deep( $extra ),
 				array(
 					'page' => self::PAGE_SLUG,
 					'tab'  => sanitize_key( $tab ),

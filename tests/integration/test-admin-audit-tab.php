@@ -216,3 +216,35 @@ asc_it(
 		asc_assert( false === strpos( $html, 'asc-audit-range-error' ), 'a one-day range is flagged as reversed' );
 	}
 );
+
+asc_it(
+	'audit tab: Previous and Next keep a search with &, #, + and a space (R62UX-01)',
+	function () {
+		global $wpdb;
+		// The log stores & as &amp;, so only a trailing & matches the rows.
+		$term   = '#1 a+b &';
+		$action = 'asc_it_r62ux01';
+		$saved  = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Test fixture.
+		try {
+			for ( $i = 0; $i < 101; $i++ ) {
+				AI_Site_Connector_Audit_Log::record( $action, array( 'message' => $term ) );
+			}
+			$_GET['filter_action'] = $action;
+			$_GET['filter_search'] = $term;
+			$_GET['paged']         = '2';
+			$html                  = asc_it_render_admin_tab( 'audit' );
+			foreach ( array( '« Previous' => '1', 'Next »' => '3' ) as $label => $page ) {
+				asc_assert( 1 === preg_match( '#<a href="([^"]+)" class="button">' . $label . '</a>#u', $html, $m ), $label . ' link missing' );
+				$url = html_entity_decode( $m[1], ENT_QUOTES );
+				asc_assert_same( null, wp_parse_url( $url, PHP_URL_FRAGMENT ), $label . ': the term became a fragment' );
+				parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+				asc_assert_same( $term, $query['filter_search'], $label . ': search term' );
+				asc_assert_same( $page, $query['paged'], $label . ': page number' );
+				asc_assert_same( array( 'ai-site-connector', 'audit' ), array( $query['page'], $query['tab'] ), $label . ': leaves the Audit tab' );
+			}
+		} finally {
+			$_GET = $saved;
+			$wpdb->delete( AI_Site_Connector_Audit_Log::table_name(), array( 'action' => $action ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Fixture cleanup.
+		}
+	}
+);

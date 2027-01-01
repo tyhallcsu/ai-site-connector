@@ -328,14 +328,14 @@ class CredsR17uxTest extends TestCase {
 		);
 		$this->assertSame( 'credentials', $args['tab'] );
 		$this->assertSame( 'shop%20%26%20co', $args['ai_user_search'] );
-		$this->assertSame( 12, $args['ai_user'] );
+		$this->assertSame( '12', $args['ai_user'] );
 		$this->assertNull( $flash );
 	}
 
 	public function test_only_match_of_a_new_search_replaces_the_selected_user(): void {
 		list( $args, $kept ) = $this->search_from_form( self::TYPED + array( 'ai_user_search' => 'shop', 'ai_user_search_previous' => 'other' ), array( 42 ) );
 		$this->assertSame( 42, $kept['user_id'] );
-		$this->assertSame( 42, $args['ai_user'] );
+		$this->assertSame( '42', $args['ai_user'] );
 		$this->assertSame( array( 'GET:/wp/v2/posts' ), $kept['scopes'] );
 	}
 

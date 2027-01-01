@@ -110,3 +110,48 @@ asc_it(
 		// phpcs:enable WordPress.Security.NonceVerification
 	}
 );
+
+asc_it(
+	'creds: searches with &, #, + and a space survive both search redirects (R62UX-01)',
+	function () {
+		$term     = 'Q&A #1 admin+ai@example.com';
+		$location = '';
+		$redirect = static function ( $url ) use ( &$location ) {
+			$location = $url;
+			throw new RuntimeException( 'asc_r62ux01_redirect' );
+		};
+		$handlers = array(
+			'credentials' => array( 'ai_site_connector_generate_password', array( 'AI_Site_Connector_Admin_App_Passwords', 'handle_generate_password' ) ),
+			'connection'  => array( 'ai_site_connector_live_signin_check', array( 'AI_Site_Connector_Admin_Connection', 'handle_live_signin_check' ) ),
+		);
+		// phpcs:disable WordPress.Security.NonceVerification -- Test fixture; the handlers verify the supplied nonce.
+		$saved = array( $_GET, $_POST, $_REQUEST );
+		add_filter( 'wp_redirect', $redirect, PHP_INT_MIN );
+		try {
+			foreach ( $handlers as $tab => $handler ) {
+				$location = '';
+				$_POST    = array(
+					'ai_find_user'   => '1',
+					'ai_user_search' => $term,
+					AI_Site_Connector_Admin_Page::NONCE_FIELD => wp_create_nonce( $handler[0] ),
+				);
+				$_REQUEST = $_POST;
+				try {
+					call_user_func( $handler[1] );
+				} catch ( RuntimeException $e ) {
+					asc_assert_same( 'asc_r62ux01_redirect', $e->getMessage(), 'unexpected exception' );
+				}
+				asc_assert_same( null, wp_parse_url( $location, PHP_URL_FRAGMENT ), $tab . ': the term became a fragment' );
+				parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+				asc_assert_same( $term, isset( $query['ai_user_search'] ) ? $query['ai_user_search'] : null, $tab . ': search term in the redirect' );
+				asc_assert_same( $tab, isset( $query['tab'] ) ? $query['tab'] : null, $tab . ': tab in the redirect' );
+			}
+		} finally {
+			remove_filter( 'wp_redirect', $redirect, PHP_INT_MIN );
+			list( $_GET, $_POST, $_REQUEST ) = $saved;
+			AI_Site_Connector_Admin_Form_State::take( 'generate' );
+			AI_Site_Connector_Admin_Page::consume_flash_public();
+		}
+		// phpcs:enable WordPress.Security.NonceVerification
+	}
+);

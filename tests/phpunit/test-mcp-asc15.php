@@ -162,6 +162,26 @@ class MCPAsc15Test extends TestCase {
 		}
 	}
 
+	/**
+	 * A full ISO 8601 date-time without seconds is unambiguous, worked before
+	 * R61API-01 and is accepted by wp_update_content.
+	 */
+	public function test_update_post_still_accepts_a_date_time_without_seconds(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach ( array( '2030-01-31T09:00', '2030-01-31 09:00' ) as $date ) {
+			$this->assertSame(
+				array( 'date_gmt' => '2030-01-31T16:00:00' ),
+				\AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ),
+				$date
+			);
+			$this->assertSame(
+				array( 'status' => 'future', 'date_gmt' => '2030-01-31T16:00:00' ),
+				\AI_Site_Connector_MCP_Server::update_post_body( array( 'status' => 'future', 'date' => $date ), 5 ),
+				$date
+			);
+		}
+	}
+
 	public function test_update_post_future_without_date_needs_a_fixed_future_post_date(): void {
 		$posts = array(
 			5 => (object) array( 'ID' => 5, 'post_date_gmt' => '0000-00-00 00:00:00' ),

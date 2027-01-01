@@ -20,7 +20,7 @@ class AI_Site_Connector_OpenAPI {
 	const CACHE_TRANSIENT = 'ai_site_connector_openapi_cache';
 	const CACHE_TTL       = HOUR_IN_SECONDS;
 	/** Bump when the generator's output changes, so cached documents of the same plugin version are rebuilt. */
-	const SPEC_REVISION   = 9; // 9: R59API-04 410, 415, 501 and 502 responses.
+	const SPEC_REVISION   = 10; // 10: R60API-01 items on every array schema, R60API-05 bearerAuth.
 
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
@@ -150,7 +150,8 @@ class AI_Site_Connector_OpenAPI {
 	 * Fingerprint of everything that decides which routes the document lists:
 	 * the conditional integrations plus the route and method list of this
 	 * plugin's namespace, so a cached document is never served once a route
-	 * appears or disappears (R5API-24).
+	 * appears or disappears (R5API-24). The advertised auth methods count
+	 * too: they decide the security schemes (R60API-05).
 	 *
 	 * @param array|null $routes Route registry; defaults to the live REST server.
 	 * @return string
@@ -180,6 +181,7 @@ class AI_Site_Connector_OpenAPI {
 		$flags = array(
 			'acf=' . ( AI_Site_Connector_Integrations::acf_active() ? '1' : '0' ),
 			'woocommerce=' . ( AI_Site_Connector_Integrations::woocommerce_active() ? '1' : '0' ),
+			'auth=' . implode( ',', AI_Site_Connector_Discovery::auth_methods() ),
 		);
 		return md5( implode( "\n", array_merge( $flags, $signature ) ) );
 	}
@@ -249,6 +251,7 @@ class AI_Site_Connector_OpenAPI {
 	 */
 	public static function generate() {
 		$site_host = wp_parse_url( home_url(), PHP_URL_HOST );
+		$bearer    = self::accepts_bearer();
 		$paths     = array();
 
 		if ( function_exists( 'rest_get_server' ) ) {
@@ -286,7 +289,7 @@ class AI_Site_Connector_OpenAPI {
 			'info'    => array(
 				'title'       => 'AI Site Connector REST API',
 				'version'     => AI_SITE_CONNECTOR_VERSION,
-				'description' => 'REST endpoints exposed by the AI Site Connector WordPress plugin. All endpoints authenticate via HTTP Basic Auth using a WordPress Application Password.',
+				'description' => 'REST endpoints exposed by the AI Site Connector WordPress plugin. All endpoints authenticate via HTTP Basic Auth using a WordPress Application Password' . ( $bearer ? ', or via an OAuth 2.0 Bearer access token.' : '.' ),
 				'contact'     => array( 'url' => 'https://github.com/tyhallcsu/ai-site-connector' ),
 				'license'     => array( 'name' => 'MIT', 'url' => 'https://opensource.org/licenses/MIT' ),
 			),
@@ -309,18 +312,61 @@ class AI_Site_Connector_OpenAPI {
 						),
 					),
 				),
-				'responses'       => self::error_responses(),
-				'securitySchemes' => array(
-					'basicAuth' => array(
-						'type'        => 'http',
-						'scheme'      => 'basic',
-						'description' => 'WordPress Application Password (Basic Auth). Per-password scopes / IP allowlist / expiry may further restrict access.',
-					),
-				),
+				'responses'       => self::error_responses( $bearer ),
+				'securitySchemes' => self::security_schemes( $bearer ),
 			),
-			'security' => array( array( 'basicAuth' => array() ) ),
+			'security' => self::security_requirements( $bearer ),
 			'paths'    => $paths,
 		);
+	}
+
+	/**
+	 * Whether the discovery document advertises OAuth Bearer tokens, so both
+	 * documents name the same auth methods (R60API-05).
+	 *
+	 * @return bool
+	 */
+	private static function accepts_bearer() {
+		return in_array( 'oauth2_bearer', AI_Site_Connector_Discovery::auth_methods(), true );
+	}
+
+	/**
+	 * The `components.securitySchemes` object.
+	 *
+	 * @param bool $bearer Whether the site accepts OAuth Bearer tokens.
+	 * @return array
+	 */
+	private static function security_schemes( $bearer ) {
+		$schemes = array(
+			'basicAuth' => array(
+				'type'        => 'http',
+				'scheme'      => 'basic',
+				'description' => 'WordPress Application Password (Basic Auth). Per-password scopes / IP allowlist / expiry may further restrict access.',
+			),
+		);
+		if ( $bearer ) {
+			$schemes['bearerAuth'] = array(
+				'type'        => 'http',
+				'scheme'      => 'bearer',
+				'description' => 'OAuth 2.0 access token from an authorization server configured for this site.',
+			);
+		}
+		return $schemes;
+	}
+
+	/**
+	 * The global `security` list. Each entry is an alternative: a client
+	 * needs only one of them.
+	 *
+	 * @param bool $bearer Whether the site accepts OAuth Bearer tokens.
+	 * @return array
+	 */
+	private static function security_requirements( $bearer ) {
+		$security = array( array( 'basicAuth' => array() ) );
+		if ( $bearer ) {
+			$security[] = array( 'bearerAuth' => array() );
+		}
+		return $security;
 	}
 
 	/** Shared error responses, by status code. */
@@ -371,10 +417,16 @@ class AI_Site_Connector_OpenAPI {
 		'POST /credentials/rotate-password' => array( '409' ),
 	);
 
-	private static function error_responses() {
+	/**
+	 * The `components.responses` object.
+	 *
+	 * @param bool $bearer Whether the site accepts OAuth Bearer tokens.
+	 * @return array
+	 */
+	private static function error_responses( $bearer = false ) {
 		$descriptions = array(
 			'BadRequest'           => 'Invalid or missing argument; branch on data.canonical_code (see x-error-code-aliases).',
-			'Unauthorized'         => 'Authentication required: HTTP Basic Auth with an Application Password.',
+			'Unauthorized'         => 'Authentication required: HTTP Basic Auth with an Application Password' . ( $bearer ? ', or an OAuth 2.0 Bearer access token.' : '.' ),
 			'Forbidden'            => 'Refused by a capability, tool permission (data.reason), read-only mode, route scope, IP allowlist or expiry.',
 			'NotFound'             => 'Unknown route or object (e.g. a post ID that does not exist or that you cannot see).',
 			'Conflict'             => 'The object changed or is in a state that refuses the write (e.g. asc_conflict: modified since expected_modified_gmt; asc_plan_changed: changed since the dry run; asc_redirect_exists: a redirect for that source exists; password_expired: an expired Application Password cannot be rotated), or a request with this idempotency_key is still running. Re-read the object (or re-run the dry run) and retry.',
@@ -834,7 +886,9 @@ class AI_Site_Connector_OpenAPI {
 
 	/**
 	 * JSON Schema (as used by WordPress and the tools catalog) to the
-	 * OpenAPI 3.0 dialect: a type list with null becomes nullable.
+	 * OpenAPI 3.0 dialect: a type list with null becomes nullable, and an
+	 * array without items gets the empty schema {}, because OpenAPI 3.0
+	 * requires items on every array (R60API-01).
 	 *
 	 * @param array $schema Schema.
 	 * @return array
@@ -847,8 +901,11 @@ class AI_Site_Connector_OpenAPI {
 			}
 			$schema['type'] = $types ? $types[0] : 'string';
 		}
-		if ( isset( $schema['items'] ) && is_array( $schema['items'] ) ) {
+		if ( ! empty( $schema['items'] ) && is_array( $schema['items'] ) ) {
 			$schema['items'] = self::to_openapi_schema( $schema['items'] );
+		} elseif ( isset( $schema['type'] ) && 'array' === $schema['type'] && empty( $schema['items'] ) ) {
+			// An object, not array(): an empty PHP array encodes as [].
+			$schema['items'] = new stdClass();
 		}
 		if ( isset( $schema['properties'] ) && is_array( $schema['properties'] ) ) {
 			foreach ( $schema['properties'] as $key => $prop ) {

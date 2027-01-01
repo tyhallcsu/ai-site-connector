@@ -288,3 +288,29 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'openapi: every array schema in the document declares items (R60API-01)',
+	function () {
+		// Decode as objects so {} and [] stay distinguishable.
+		$doc     = json_decode( wp_json_encode( AI_Site_Connector_OpenAPI::generate() ) );
+		$arrays  = 0;
+		$missing = array();
+		$walk    = static function ( $node, $at ) use ( &$walk, &$arrays, &$missing ) {
+			if ( is_object( $node ) && isset( $node->type ) && 'array' === $node->type ) {
+				++$arrays;
+				if ( ! isset( $node->items ) || ! is_object( $node->items ) ) {
+					$missing[] = $at;
+				}
+			}
+			if ( is_object( $node ) || is_array( $node ) ) {
+				foreach ( $node as $key => $child ) {
+					$walk( $child, $at . '/' . $key );
+				}
+			}
+		};
+		$walk( $doc, '' );
+		asc_assert( $arrays > 0, 'no array schemas were checked' );
+		asc_assert_same( array(), $missing, 'array schemas without an items object' );
+	}
+);

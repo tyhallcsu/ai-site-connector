@@ -113,3 +113,37 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'openapi cache: configuring OAuth rebuilds the document with a Bearer alternative (R60API-05)',
+	function () {
+		$key      = AI_Site_Connector_OpenAPI::CACHE_TRANSIENT;
+		$security = static function () {
+			$spec = AI_Site_Connector_OpenAPI::serve_spec()->get_data();
+			asc_assert_same(
+				in_array( 'oauth2_bearer', AI_Site_Connector_Discovery::auth_methods(), true ),
+				isset( $spec['components']['securitySchemes']['bearerAuth'] ),
+				'OpenAPI and discovery disagree about Bearer'
+			);
+			return $spec['security'];
+		};
+		$with     = static function ( $servers ) use ( $security ) {
+			return asc_it_with_filter(
+				'ai_site_connector_oauth_authorization_servers',
+				static function () use ( $servers ) {
+					return $servers;
+				},
+				$security
+			);
+		};
+		$basic    = array( 'basicAuth' => array() );
+		delete_transient( $key );
+		try {
+			asc_assert_same( array( $basic ), $with( array() ), 'Basic only without OAuth' );
+			asc_assert_same( array( $basic, array( 'bearerAuth' => array() ) ), $with( array( 'https://auth.example.org' ) ), 'Bearer offered once OAuth is configured' );
+			asc_assert_same( array( $basic ), $with( array() ), 'Bearer dropped once OAuth is removed' );
+		} finally {
+			delete_transient( $key );
+		}
+	}
+);

@@ -251,6 +251,59 @@ class MCPAsc15Test extends TestCase {
 		}
 	}
 
+	/** Every tool that takes a date reads the suffix the same way. */
+	public function test_create_and_list_read_timezone_suffixes_like_update(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		$server = \AI_Site_Connector_MCP_Server::class;
+		foreach (
+			array(
+				'2030-07-31T09:00 EDT'              => '2030-07-31T09:00:00-04:00',
+				'2030-07-31T09:00 BST'              => '2030-07-31T09:00:00+01:00',
+				'2030-07-31T09:00 America/New_York' => '2030-07-31T09:00:00-04:00',
+				'2030-07-31T09:00 GMT+2'            => '2030-07-31T09:00:00+02:00',
+				'2030-07-31T09:00 +1day'            => '2030-07-31T09:00 +1day',
+			) as $date => $core
+		) {
+			$body = $server::create_post_body( array( 'title' => 'T', 'status' => 'draft', 'date' => $date ), 'post' );
+			$this->assertSame( $core, $body['date'], 'wp_create_post ' . $date );
+			$query = $server::list_query( array( 'after' => $date, 'before' => $date ) );
+			$this->assertSame( $core, $query['after'], 'after ' . $date );
+			$this->assertSame( $core, $query['before'], 'before ' . $date );
+		}
+	}
+
+	/**
+	 * Suffixes that are not exactly one timezone, offsets core's format
+	 * cannot hold, and a weekday 8 that PHP reads as the offset -08:00.
+	 */
+	public function test_suffixes_that_are_not_one_timezone_are_refused(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		$dates = array( '2030-W05-8', '2030-W05-8T09:00', '1880-01-31T09:00 America/New_York' );
+		foreach ( array( '-1day', '+1d', '+02:00Z', '+02EDT', '+', '-', '+12345', '+02:00:30', '+25:00', 'pm', 'noon', 'monday', 'Europe/Nowhere' ) as $zone ) {
+			$dates[] = '2030-01-31T09:00 ' . $zone;
+		}
+		foreach ( $dates as $date ) {
+			$this->assertSame( array( 'date' => $date ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
+	/** PHP 7.4 reads only 2030.031, not 2030-031. */
+	public function test_ordinal_dates_cover_the_whole_year(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach (
+			array(
+				'2030-001'           => '2030-01-01T07:00:00',
+				'2032-366T09:00Z'    => '2032-12-31T09:00:00',
+				'2030-212 09:00 EDT' => '2030-07-31T13:00:00',
+			) as $date => $gmt
+		) {
+			$this->assertSame( array( 'date_gmt' => $gmt ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+		foreach ( array( '2030-000', '2030-367' ) as $date ) {
+			$this->assertSame( array( 'date' => $date ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
 	/**
 	 * A complete date followed by something that is not a time or timezone,
 	 * or by an impossible time, is still refused.

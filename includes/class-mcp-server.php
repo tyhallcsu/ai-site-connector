@@ -3148,7 +3148,7 @@ class AI_Site_Connector_MCP_Server {
 			return $value;
 		}
 		// Calendar (2030-01-31, 2030/1/31, 20300131), week (2030-W05-4) or ordinal (2030-031) date.
-		$date = '(?<date>\d{4}(?<ds>[-\/])\d{1,2}\k<ds>\d{1,2}|\d{8}|\d{4}-?W\d{2}-?\d|\d{4}-\d{3})';
+		$date = '(?<date>\d{4}(?<ds>[-\/])\d{1,2}\k<ds>\d{1,2}|\d{8}|\d{4}-?W\d{2}-?[0-7]|\d{4}-\d{3})';
 		$time = '(?<h>\d{2}|\d(?=:))(?:(?<ts>:?)(?<m>\d{2})(?:\k<ts>(?<s>\d{2})(?:\.\d+)?)?)?';
 		if ( 1 !== preg_match( '/^' . $date . '(?:(?:[Tt]|\s+)' . $time . '(?:\s*(?<zone>[A-Za-z+-]\S*))?)?$/', $value, $m ) ) {
 			return $value;
@@ -3157,13 +3157,23 @@ class AI_Site_Connector_MCP_Server {
 			return str_pad( isset( $m[ $key ] ) ? $m[ $key ] : '', 2, '0', STR_PAD_LEFT );
 		};
 		try {
-			$day  = new DateTimeImmutable( $m['date'], new DateTimeZone( 'UTC' ) );
+			// PHP 7.4 reads an ordinal date only with a dot (2030.031).
+			$day  = preg_replace( '/^(\d{4})-(\d{3})$/', '$1.$2', $m['date'] );
+			$day  = new DateTimeImmutable( $day, new DateTimeZone( 'UTC' ) );
 			$full = $day->format( 'Y-m-d' ) . 'T' . $part( 'h' ) . ':' . $part( 'm' ) . ':' . $part( 's' );
 			if ( empty( $m['zone'] ) ) {
 				return $full;
 			}
-			$when = new DateTimeImmutable( $full, new DateTimeZone( $m['zone'] ) );
-			return $when->format( 'Y-m-d\TH:i:sP' );
+			// Let the date parser read the timezone: on PHP 7.4 DateTimeZone
+			// makes EDT -05:00 and "+1day" +01:00. The parser also reads
+			// words (tomorrow, pm), so the suffix must be only a timezone.
+			$zone = date_parse( '2000-01-01T00:00:00 ' . $m['zone'] );
+			if ( empty( $zone['zone_type'] ) || isset( $zone['relative'] ) || $zone['error_count'] || $zone['warning_count'] ) {
+				return $value;
+			}
+			$when = new DateTimeImmutable( $full . ' ' . $m['zone'] );
+			// Core's format has no seconds in the offset (+02:00:30).
+			return 0 === $when->getOffset() % 60 ? $when->format( 'Y-m-d\TH:i:sP' ) : $value;
 		} catch ( Exception $e ) {
 			return $value;
 		}

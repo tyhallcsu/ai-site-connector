@@ -289,7 +289,14 @@ class AdminConfirmR20ux05Test extends TestCase {
 			'to_version'                                   => '.hidden',
 			\AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD => '1',
 		);
-		$this->expectException( R20UX05_Redirect::class );
-		\AI_Site_Connector_Backup_Manager::handle_rollback();
+		WP_Mock::userFunction( 'is_multisite' )->andReturn( false );
+		try {
+			\AI_Site_Connector_Backup_Manager::handle_rollback();
+			$this->fail( 'handler did not redirect' );
+		} catch ( R20UX05_Redirect $redirect ) {
+			$this->assertSame( 'redirect', $redirect->getMessage() );
+		} finally {
+			\AI_Site_Connector_Backup_Manager::release_lock();
+		}
 	}
 }

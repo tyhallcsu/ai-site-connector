@@ -77,10 +77,24 @@ $asc_ms_copy( $asc_ms_plugin, $asc_ms_base . '/0.0.1', '0.0.1' );
 $asc_ms_down = AI_Site_Connector_Backup_Manager::rollback_to( '0.0.1' );
 $asc_ms_check( ! is_wp_error( $asc_ms_down ), 'rollback to the fixture: ' . ( is_wp_error( $asc_ms_down ) ? $asc_ms_down->get_error_message() : 'completed' ) );
 $asc_ms_check( is_plugin_active_for_network( AI_SITE_CONNECTOR_BASENAME ), 'still network-active after rollback' );
+$asc_ms_check( true === $asc_ms_down['network'], 'rollback result carries the network activation (R61QA-02)' );
+$asc_ms_outcome = AI_Site_Connector_Backup_Manager::rollback_outcome( $asc_ms_down, false );
+$asc_ms_check( 0 === strpos( $asc_ms_outcome['url'], network_admin_url( 'plugins.php' ) ), 'an inactive plugin is activated again in the network admin' );
 
 $asc_ms_up = AI_Site_Connector_Backup_Manager::rollback_to( AI_SITE_CONNECTOR_VERSION );
 $asc_ms_check( ! is_wp_error( $asc_ms_up ), 'restore the original: ' . ( is_wp_error( $asc_ms_up ) ? $asc_ms_up->get_error_message() : 'completed' ) );
 $asc_ms_check( is_plugin_active_for_network( AI_SITE_CONNECTOR_BASENAME ), 'still network-active after restoring' );
 $asc_ms_check( AI_Site_Connector_Backup_Manager::file_hashes( $asc_ms_plugin ) === $asc_ms_before, 'original files restored byte for byte' );
+
+// 3. R61UX-02: a subsite's request finds the lock the main site's request took.
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+$asc_ms_lock = AI_Site_Connector_Backup_Manager::LOCK;
+$asc_ms_check( WP_Upgrader::create_lock( $asc_ms_lock, 60 ), 'lock taken on the main site' );
+$asc_ms_subsites = get_sites( array( 'fields' => 'ids', 'site__not_in' => array( get_main_site_id() ), 'number' => 1 ) );
+switch_to_blog( (int) $asc_ms_subsites[0] );
+$asc_ms_taken = AI_Site_Connector_Backup_Manager::acquire_lock();
+restore_current_blog();
+WP_Upgrader::release_lock( $asc_ms_lock );
+$asc_ms_check( false === $asc_ms_taken, 'a subsite cannot start a second swap' );
 
 WP_CLI::success( 'Network activation preserved through update reactivation and rollback.' );

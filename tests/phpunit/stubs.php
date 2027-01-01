@@ -193,6 +193,24 @@ if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 		public static function restore_activation( $state, $silent ) { return self::$restore_result; }
 	}
 }
+if ( ! class_exists( 'WP_Upgrader' ) ) {
+	/** Only the option lock, kept in memory (R61UX-02). */
+	class WP_Upgrader {
+		/** @var array<string, int> Lock name => release timeout. */
+		public static $locks = array();
+		public static function create_lock( $lock_name, $release_timeout = null ) {
+			if ( isset( self::$locks[ $lock_name ] ) ) {
+				return false;
+			}
+			self::$locks[ $lock_name ] = (int) $release_timeout;
+			return true;
+		}
+		public static function release_lock( $lock_name ) {
+			unset( self::$locks[ $lock_name ] );
+			return true;
+		}
+	}
+}
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 	class AI_Site_Connector_Audit_Log {
 		const STATUS_SUCCESS = 'success';

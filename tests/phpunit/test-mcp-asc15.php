@@ -227,6 +227,31 @@ class MCPAsc15Test extends TestCase {
 	}
 
 	/**
+	 * PHP 7.4 drops the DST hour when a date is built in an abbreviation
+	 * timezone (EDT became -05:00), which moved the post by one hour.
+	 */
+	public function test_daylight_saving_abbreviations_keep_their_offset(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach (
+			array(
+				'2030-07-31T09:00:00 EDT' => '2030-07-31T13:00:00',
+				'2030-07-31 09:00 PDT'    => '2030-07-31T16:00:00',
+				'2030-07-31T09:00 CEST'   => '2030-07-31T07:00:00',
+			) as $date => $gmt
+		) {
+			$this->assertSame( array( 'date_gmt' => $gmt ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
+	/** PHP 7.4's DateTimeZone reads "+1day" as +01:00. */
+	public function test_relative_offset_without_a_space_is_not_a_timezone(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach ( array( '2030-01-31T09:00 +1day', '2030-01-31T09:00 +1week' ) as $date ) {
+			$this->assertArrayNotHasKey( 'date_gmt', \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+		}
+	}
+
+	/**
 	 * A complete date followed by something that is not a time or timezone,
 	 * or by an impossible time, is still refused.
 	 */

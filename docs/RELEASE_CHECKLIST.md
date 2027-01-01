@@ -19,15 +19,19 @@ On a branch from current `main`:
       (no `v` prefix — the workflow matches this exact form) and start a new
       empty `## [Unreleased]`.
 - [ ] `bin/check-version.sh --release --expect X.Y.Z` passes.
-- [ ] `bin/ci-local.sh` passes. It runs every CI job that needs no
-      database or Docker (composer validate/audit, lint, PHPCS, PHPStan,
-      PHPUnit, coverage floors, structure checks, MCP bridge test and audit,
-      security grep, package smoke) and prints a PASS/FAIL/SKIP table.
-      A SKIP row (no pcov, npm or PyYAML; `--offline`) did not run: run it
+- [ ] `bin/ci-local.sh` passes. It runs the checks of every CI job that
+      needs no database or running Docker daemon (composer validate/audit,
+      lint, PHPCS, PHPStan, PHPUnit, coverage floors, feature reference,
+      translation template, structure checks, SVG and admin JavaScript checks,
+      MCP bridge test and audit, security grep, CI timeouts, package smoke,
+      reproducible ZIP) on your one PHP version and prints a PASS/FAIL/SKIP
+      table. A SKIP row (no pcov, npm, node, PyYAML, WP-CLI 2.12.0, xmllint,
+      rsvg-convert or `docker compose`; `--offline`) did not run: run it
       elsewhere or note it in the PR. `--list` shows the gates, `--only NAME`
       reruns one, `--keep-going` runs all after a failure. Logs are in
-      `.tmp/ci-local/`. `tests/ci/test_ci_local.py` fails if a new CI job has
-      no local gate.
+      `.tmp/ci-local/`. `tests/ci/test_ci_local.py` fails if a CI job or
+      a command in one of its steps has no local gate; deliberate differences
+      are listed there with a reason.
 - [ ] Service-backed gates `bin/ci-local.sh` does not cover (see `handoff.md`
       for the disposable MySQL container):
   - `tests/runtime-smoke.sh` (includes the `tests/integration` suite)

@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-31T16:42:56+00:00\n"
+"POT-Creation-Date: 2026-12-31T23:36:26+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: ai-site-connector\n"
@@ -116,10 +116,16 @@ msgstr ""
 msgid "This form was already submitted, so no second Application Password was created. The first one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there."
 msgstr ""
 
+msgid "No new Application Password was created by your last request, because the previous one had not been shown yet. Copy the password shown on this page first, then generate again."
+msgstr ""
+
 msgid "Another Application Password is still being generated or rotated, so this request changed nothing. Wait a few seconds, then reload this page to see the result."
 msgstr ""
 
 msgid "This Application Password was already rotated, so it was not rotated again. The new one is listed under Existing Application Passwords; if you did not copy it, rotate or revoke it there."
+msgstr ""
+
+msgid "Your last request did not rotate its Application Password, because another new password had not been shown yet. The old password still works. Copy the password shown on this page first, then rotate again."
 msgstr ""
 
 msgid "Read posts"
@@ -2748,6 +2754,16 @@ msgstr ""
 msgid "Rollback to v%s"
 msgstr ""
 
+#. translators: 1: previous version, 2: target version, 3: reason, or an empty string.
+#, php-format
+msgid "Rolled back from v%1$s to v%2$s, but the plugin could not be reactivated. Activate it on the Plugins screen. %3$s"
+msgstr ""
+
+#. translators: 1: previous version, 2: target version, 3: message WordPress returned.
+#, php-format
+msgid "Rolled back from v%1$s to v%2$s. The plugin is active, but WordPress reported a problem while activating it: %3$s"
+msgstr ""
+
 #. translators: 1: previous version, 2: target version.
 #, php-format
 msgid "Rolled back from v%1$s to v%2$s."
@@ -2930,6 +2946,9 @@ msgstr ""
 #. translators: %d: maximum time budget in seconds.
 #, php-format
 msgid "time_budget must be between 0 and %d seconds."
+msgstr ""
+
+msgid "sections must name at least one manifest file."
 msgstr ""
 
 #. translators: %s: comma-separated unknown section file names.

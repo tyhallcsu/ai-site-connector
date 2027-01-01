@@ -547,11 +547,12 @@ class AI_Site_Connector_Audit_Digest {
 		foreach ( $events as $row ) {
 			$row    = (array) $row;
 			$action = isset( $row['action'] ) ? (string) $row['action'] : '';
-			if ( false !== strpos( $action, 'password' ) || false !== strpos( $action, 'connection_pack' ) || false !== strpos( $action, 'pre_flight' ) ) {
+			if ( false !== strpos( $action, 'password' ) || false !== strpos( $action, 'connection_pack' ) || false !== strpos( $action, 'pack_download' ) || false !== strpos( $action, 'pre_flight' ) ) {
 				$buckets['credentials'][] = $row;
 			} elseif ( 0 === strpos( $action, 'update_' ) ) {
 				$buckets['updates'][] = $row;
-			} elseif ( false !== strpos( $action, 'rest' ) || false !== strpos( $action, 'scope' ) ) {
+			} elseif ( in_array( 'rest', explode( '_', $action ), true ) || false !== strpos( $action, 'scope' ) ) {
+				// 'rest' must be a whole word: 'content_restored' is not a REST event (R59UX-03).
 				$buckets['rest'][] = $row;
 			} else {
 				$buckets['other'][] = $row;

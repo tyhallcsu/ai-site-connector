@@ -119,9 +119,21 @@ class AI_Site_Connector_Export_Bundle {
 				array( 'status' => 400, 'param' => 'time_budget' )
 			);
 		}
-		$sections = is_array( $args['sections'] ) ? array_values( array_map( 'strval', $args['sections'] ) ) : array_filter( array_map( 'trim', explode( ',', (string) $args['sections'] ) ) );
-		if ( empty( $sections ) ) {
+		$sections = $args['sections'];
+		if ( null === $sections || '' === $sections || array() === $sections ) {
 			$sections = self::FILES;
+		} elseif ( is_array( $sections ) ) {
+			$sections = array_values( array_map( 'strval', $sections ) );
+		} else {
+			$sections = array_diff( array_map( 'trim', explode( ',', (string) $sections ) ), array( '' ) );
+			// A list of blanks (',') must not read as "all sections" (R59QA-01).
+			if ( ! $sections ) {
+				return new WP_Error(
+					'asc_invalid_param',
+					__( 'sections must name at least one manifest file.', 'ai-site-connector' ),
+					array( 'status' => 400, 'param' => 'sections' )
+				);
+			}
 		}
 		$unknown = array_diff( $sections, self::FILES );
 		if ( ! empty( $unknown ) ) {

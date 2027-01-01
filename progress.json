@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 58 done (14 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-31 13:04 MST",
-  "state": "Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). No release cut this round. No lanes running. R15-03 (review-gate pipeline bug, external tool), DX-01 and ZIP-BUDGET stay proposed. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: v0.71.0 released; round 59 in progress",
+  "updated": "2026-12-31 16:08 MST",
+  "state": "v0.71.0 released 2026-12-31 (#664, 2461ca2). Round 59 in progress: #665 (cf7361d), #666 (aaeca9c) and #668 (9ad1354) merged; #667, #669 and #670 are open. #662 (8ad0115) fixed dependency drift; issue #649 stays open until the next passing drift run closes it. Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. The release ZIP budget was raised to 768 KiB. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -10269,7 +10269,7 @@
         "includes/rest/class-rest-connection.php",
         "tests/phpunit/test-security-r21sec.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 211,
       "star": true,
@@ -10289,7 +10289,7 @@
       "files": [
         "includes/class-audit-webhook.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 212,
       "star": true,
@@ -10310,7 +10310,7 @@
         "includes/class-audit-log.php",
         "includes/admin/class-admin-audit.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 213,
       "star": true,
@@ -10332,7 +10332,7 @@
         "includes/class-block-edit.php",
         "includes/class-content-search-replace.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 214,
       "star": true,
@@ -10352,7 +10352,7 @@
       "files": [
         "includes/class-content-search-replace.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 215,
       "star": true,
@@ -10373,7 +10373,7 @@
         "includes/class-export.php",
         "uninstall.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 216,
       "star": true,
@@ -10395,7 +10395,7 @@
         "tests/phpunit/test-class-discovery.php",
         "docs/DISCOVERY.md"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 217,
       "star": true,
@@ -10416,7 +10416,7 @@
         "includes/class-export.php",
         "tests/phpunit/test-class-export.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 218,
       "star": true,
@@ -10438,7 +10438,7 @@
         "includes/class-api-explorer.php",
         "tests/js/admin-try-it.test.mjs"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 219,
       "star": true,
@@ -10459,7 +10459,7 @@
         "assets/admin.js",
         "includes/class-admin-page.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 220,
       "star": true,
@@ -10481,7 +10481,7 @@
         "tests/admin-snapshots/html/connection.html",
         "tests/admin-snapshots/html/connection-disabled.html"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 221,
       "star": true,
@@ -10503,7 +10503,7 @@
         "tests/phpunit/test-security-r21sec.php",
         "tests/integration/test-oauth-bearer-guard.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 222,
       "star": true,
@@ -10524,7 +10524,7 @@
         "includes/class-audit-webhook.php",
         "tests/phpunit/test-security-r21sec.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 223,
       "star": true,
@@ -10547,7 +10547,7 @@
         "tests/phpunit/test-uninstall.php",
         "tests/phpunit/test-asc21-api.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 224,
       "star": true,
@@ -10569,7 +10569,7 @@
         "tests/integration/test-usage-counters.php",
         "tests/integration/test-admin-ux.php"
       ],
-      "status": "running",
+      "status": "merged",
       "round": 22,
       "rank": 225,
       "star": true,
@@ -11169,6 +11169,16 @@
       "when": "2026-12-26",
       "what": "Codex queue done, no release cut: fixed #559 (PR #567, 840db5d), #564 (PR #568, 5f08b12), #560 (PR #571, ff342f1), #562 (PR #572, cb6aabe), #561 (PR #570, a060194); merged serially, main CI green, all five issues closed with evidence.",
       "evidence": "gh pr view / gh api check-runs"
+    },
+    {
+      "when": "2026-12-31",
+      "what": "v0.70.0 released after round 57 (ZIPs, sha256 and attestations verified); #652 PHPStan limits merged; #654 R58SEC-01 merged; 213 merged local branches deleted.",
+      "evidence": "gh release view v0.70.0; e715809; d58b66b"
+    },
+    {
+      "when": "2026-12-31",
+      "what": "Round 58 fixes merged, main CI green: #654, #656, #657, #658, #659, #655. No release cut at that point.",
+      "evidence": "gh pr list; gh api check-runs"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -11990,24 +12000,24 @@
       "id": "Q3",
       "area": "Not starred",
       "lane": "-",
-      "title": "WP.org submission decision",
-      "status": "needs-tyler",
+      "title": "WP.org submission decision (decided 2026-12-16)",
+      "status": "done",
       "star": false
     },
     {
       "id": "Q9",
       "area": "Not starred",
       "lane": "-",
-      "title": "Release-signing key / WP.org slug",
-      "status": "needs-tyler",
+      "title": "Release-signing key / WP.org slug (decided 2026-12-16)",
+      "status": "done",
       "star": false
     },
     {
       "id": "Q4",
       "area": "Not starred",
       "lane": "-",
-      "title": "/refresh-client-context: which client repo, if any",
-      "status": "needs-tyler",
+      "title": "/refresh-client-context: which client repo, if any (decided 2026-12-16)",
+      "status": "done",
       "star": false
     },
     {
@@ -15379,8 +15389,8 @@
       "id": "ZIP-BUDGET",
       "area": "Release",
       "lane": "",
-      "title": "Release ZIP at 98.7% of the 640 KiB budget: trim shipped files (docs, examples, dev assets) or raise the budget with Tyler's OK",
-      "status": "proposed",
+      "title": "Release ZIP at 98.7% of the 640 KiB budget: trim shipped files (docs, examples, dev assets) or raise the budget with Tyler's OK (raised to 768 KiB)",
+      "status": "done",
       "star": false,
       "round": 24
     },
@@ -17597,6 +17607,101 @@
       "star_round": 58,
       "pr": 657,
       "sha": "b753a60"
+    },
+    {
+      "id": "R58-655",
+      "area": "Program: next up",
+      "lane": "asc58-sec2",
+      "title": "R58SEC-02 (#655): AI clients cannot save custom CSS",
+      "status": "merged",
+      "star": true,
+      "pr": 655,
+      "sha": "56ee256"
+    },
+    {
+      "id": "R58-656",
+      "area": "Program: next up",
+      "lane": "asc58-api1",
+      "title": "R58API-03 (#656): audit log actor and slug filters",
+      "status": "merged",
+      "star": true,
+      "pr": 656,
+      "sha": "2c4be8d"
+    },
+    {
+      "id": "R58-657",
+      "area": "Program: next up",
+      "lane": "asc58-api2",
+      "title": "Round 58 WP-CLI and admin fixes (#657)",
+      "status": "merged",
+      "star": true,
+      "pr": 657,
+      "sha": "b753a60"
+    },
+    {
+      "id": "R58-658",
+      "area": "Program: next up",
+      "lane": "asc58-api3",
+      "title": "R58API-04 (#658): refuse MCP filters that sanitize to nothing",
+      "status": "merged",
+      "star": true,
+      "pr": 658,
+      "sha": "818e905"
+    },
+    {
+      "id": "R58-659",
+      "area": "Program: next up",
+      "lane": "asc58-api4",
+      "title": "R58API-05, R58QA-02 (#659): strict post type, status and ID filters",
+      "status": "merged",
+      "star": true,
+      "pr": 659,
+      "sha": "ce99924"
+    },
+    {
+      "id": "R58-REL",
+      "area": "Program: next up",
+      "lane": "",
+      "title": "Release v0.71.0 after round 58",
+      "status": "merged",
+      "star": true,
+      "pr": 664,
+      "sha": "2461ca2"
+    },
+    {
+      "id": "I649",
+      "area": "Program: next up",
+      "lane": "",
+      "title": "Dependency drift (#649): fix merged in #662; the issue closes itself on the next passing drift run",
+      "status": "merged",
+      "star": true,
+      "issue": 649,
+      "pr": 662,
+      "sha": "8ad0115"
+    },
+    {
+      "id": "P59-104",
+      "area": "Program: next up",
+      "lane": "",
+      "title": "Rounds 59-104: audit, fix and release each round (v0.72.0 to v2.7.0)",
+      "status": "running",
+      "star": true
+    },
+    {
+      "id": "P-REC104",
+      "area": "Program: next up",
+      "lane": "",
+      "title": "Reconcile the repo after round 104",
+      "status": "queued",
+      "star": true
+    },
+    {
+      "id": "P105-124",
+      "area": "Program: next up",
+      "lane": "",
+      "title": "Rounds 105-124: audit and fix; v2.8.0 to v4.1.0 for rounds 105-118, no tags yet for 119-124",
+      "status": "queued",
+      "star": true
     }
   ],
   "version": "0.37.0"

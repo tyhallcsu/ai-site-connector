@@ -12,9 +12,13 @@
 	beStrictAboutTestsThatDoNotTestAnything="true"
 	cacheResultFile="../.cache/phpunit.result.cache">
 	<!-- R15QA-01: report every error level (incl. E_DEPRECATED) whatever the
-	     runner php.ini says, so the PHP 8.4/8.5 rows fail on new deprecations. -->
+	     runner php.ini says, so the PHP 8.4/8.5 rows fail on new deprecations.
+	     memory_limit: the whole suite needs over 128 MB (PHP's default) in one
+	     process. 1G is what the CI coverage job sets; a lower value here would
+	     override it. -->
 	<php>
 		<ini name="error_reporting" value="-1"/>
+		<ini name="memory_limit" value="1G"/>
 	</php>
 	<testsuites>
 		<testsuite name="ai-site-connector-unit">

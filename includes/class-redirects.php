@@ -320,7 +320,20 @@ class AI_Site_Connector_Redirects {
 		if ( '' === $path || '/' !== $path[0] ) {
 			return self::error( 'asc_redirect_invalid_source', 'source must start with /.', 400 );
 		}
-		$lower = strtolower( $path );
+		// Servers, and redirect plugins that decode before matching, treat
+		// /wp%2Dlogin.php as /wp-login.php, so the protected paths are checked
+		// on the decoded path as well as the raw one (R62SEC-03).
+		$decoded = self::decode_path( $path );
+		// An encoded (back)slash changes the path's structure once decoded.
+		if ( preg_match_all( '#[/\\\\]#', $path ) !== preg_match_all( '#[/\\\\]#', $decoded ) ) {
+			return self::error( 'asc_redirect_invalid_source', 'source must not contain encoded slashes (%2F or %5C).', 400 );
+		}
+		if ( preg_match( '#[/\\\\]\.{1,2}(?:[/\\\\?\#]|$)#D', $decoded ) ) {
+			return self::error( 'asc_redirect_invalid_source', 'source must not contain . or .. path segments, encoded or not.', 400 );
+		}
+		// An encoded ? or # ends the path once decoded.
+		$decoded_main = substr( $decoded, 0, strcspn( $decoded, '?#' ) );
+		$candidates   = array_unique( array( strtolower( $path ), strtolower( $decoded_main ) ) );
 		// WordPress may live in a subdirectory (subdirectory install or a
 		// subdirectory-multisite subsite): guard the root and the protected
 		// paths under the domain root, the home path and the site path.
@@ -339,49 +352,69 @@ class AI_Site_Connector_Redirects {
 		// rest_route in the query string reaches the REST API (and the MCP
 		// endpoint) on any path, and is what rest_url() returns on plain
 		// permalinks, so it is protected like the /wp-json prefix.
-		if ( isset( $parts['query'] ) && '' !== $parts['query'] ) {
+		$queries = array( isset( $parts['query'] ) ? (string) $parts['query'] : '' );
+		if ( '?' === substr( $decoded, strlen( $decoded_main ), 1 ) ) {
+			$queries[] = substr( $decoded, strlen( $decoded_main ) + 1 );
+		}
+		foreach ( $queries as $query_string ) {
 			$query = array();
-			parse_str( (string) $parts['query'], $query );
+			parse_str( $query_string, $query );
 			foreach ( array_keys( $query ) as $key ) {
 				if ( 'rest_route' === strtolower( (string) $key ) ) {
 					return self::error( 'asc_redirect_protected_source', 'REST API URLs (?rest_route=) cannot be redirected.', 400 );
 				}
 			}
 		}
-		foreach ( self::base_paths() as $base ) {
-			// index.php is the front controller: it serves the site root
-			// (and REST on plain permalinks), so it is guarded like the root.
-			if ( in_array( self::compare_key( $lower ), array( self::compare_key( $base . '/' ), self::compare_key( $base . '/index.php' ) ), true ) ) {
-				return self::error( 'asc_redirect_protected_source', 'The site root cannot be redirected.', 400 );
-			}
-			foreach ( self::PROTECTED_PATHS as $shortcut ) {
-				$full = $base . $shortcut;
-				if ( rtrim( $lower, '/' ) === $full ) {
-					return self::error( 'asc_redirect_protected_source', sprintf( '%s cannot be redirected: WordPress sends it to the login screen or dashboard.', $full ), 400 );
+		foreach ( $candidates as $lower ) {
+			foreach ( self::base_paths() as $base ) {
+				// index.php is the front controller: it serves the site root
+				// (and REST on plain permalinks), so it is guarded like the root.
+				if ( in_array( self::compare_key( $lower ), array( self::compare_key( $base . '/' ), self::compare_key( $base . '/index.php' ) ), true ) ) {
+					return self::error( 'asc_redirect_protected_source', 'The site root cannot be redirected.', 400 );
 				}
-			}
-			foreach ( $prefixes as $prefix ) {
-				$full = $base . $prefix;
-				if ( $lower === $full || 0 === strpos( $lower, $full . '/' ) || 0 === strpos( $lower, $full . '?' ) ) {
-					return self::error( 'asc_redirect_protected_source', sprintf( '%s cannot be redirected.', $full ), 400 );
+				foreach ( self::PROTECTED_PATHS as $shortcut ) {
+					$full = $base . $shortcut;
+					if ( rtrim( $lower, '/' ) === $full ) {
+						return self::error( 'asc_redirect_protected_source', sprintf( '%s cannot be redirected: WordPress sends it to the login screen or dashboard.', $full ), 400 );
+					}
+				}
+				foreach ( $prefixes as $prefix ) {
+					$full = $base . $prefix;
+					if ( $lower === $full || 0 === strpos( $lower, $full . '/' ) || 0 === strpos( $lower, $full . '?' ) ) {
+						return self::error( 'asc_redirect_protected_source', sprintf( '%s cannot be redirected.', $full ), 400 );
+					}
 				}
 			}
 		}
 		return $path . ( isset( $parts['query'] ) && '' !== $parts['query'] ? '?' . $parts['query'] : '' );
 	}
 
+	/** Percent-decode until stable, so double encoding (%252D) is undone too. */
+	private static function decode_path( $path ) {
+		$path = (string) $path;
+		do {
+			$before = $path;
+			$path   = rawurldecode( $before );
+		} while ( $path !== $before );
+		return $path;
+	}
+
 	/**
 	 * Lowercase path prefixes WordPress is served under, without trailing
-	 * slash: '' (domain root) plus the home and site URL paths.
+	 * slash: '' (domain root) plus the home and site URL paths, each as
+	 * written and percent-decoded.
 	 *
 	 * @return string[]
 	 */
 	private static function base_paths() {
 		$bases = array( '' );
 		foreach ( array( home_url( '/' ), site_url( '/' ) ) as $url ) {
-			$base = rtrim( strtolower( (string) wp_parse_url( $url, PHP_URL_PATH ) ), '/' );
-			if ( ! in_array( $base, $bases, true ) ) {
-				$bases[] = $base;
+			$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+			foreach ( array( $path, self::decode_path( $path ) ) as $form ) {
+				$base = rtrim( strtolower( $form ), '/' );
+				if ( ! in_array( $base, $bases, true ) ) {
+					$bases[] = $base;
+				}
 			}
 		}
 		return $bases;

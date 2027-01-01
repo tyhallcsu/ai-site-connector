@@ -180,7 +180,15 @@ class AI_Site_Connector_Taxonomies {
 			$query['parent'] = $parent;
 		}
 
-		$total = get_terms( array_merge( $query, array( 'fields' => 'count' ) ) );
+		// On a hierarchical taxonomy core's hide_empty keeps an empty parent
+		// that has a non-empty descendant, except for fields=count, which
+		// counts only terms with posts of their own. Count the ids there, so
+		// the total follows the same rule as the page (R62API-02).
+		$count_ids = $query['hide_empty'] && ! empty( $tax->hierarchical );
+		$total     = get_terms( array_merge( $query, array( 'fields' => $count_ids ? 'ids' : 'count' ) ) );
+		if ( $count_ids && is_array( $total ) ) {
+			$total = count( $total );
+		}
 		$terms = get_terms(
 			array_merge(
 				$query,

@@ -6,6 +6,90 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-31
+
+Minor: the round 60 release after v0.72.0 (#673, #674, #675, #676,
+#677, #678). Update now keeps a working update whose activation printed
+output, and an automatic rollback that leaves the plugin inactive is
+reported as failed. REST routes with a trailing line break no longer
+avoid the stricter rate limits, a malformed taxonomy `post_type` filter
+gets a 400, and searches over MCP find non-ASCII titles in any case. No
+routes, tools, commands, settings or filters are added or removed. Read
+**Upgrade notes** before updating.
+
+### Upgrade notes
+
+- **Taxonomy lists:** a `post_type` that is not one valid post type key
+  returns a 400 in REST and MCP and an error in WP-CLI. This includes
+  lists (`post,page`), a trailing comma and blanks. Case is still
+  ignored, and an omitted or empty value still lists every visible
+  taxonomy (#676).
+- **Synced pattern search:** `wp_list_block_parts` with `search` matches
+  synced patterns by title or slug, no longer by their content. A term
+  starting with `-` is matched literally instead of excluding results
+  (#678).
+- **MCP title completion:** on WordPress 6.2 and later, a completion of
+  several words matches them in any order, as WordPress search does
+  (#678).
+- **Audit log:** pre-flight rows hold only the status and code, in
+  English, without the hint or transport error text; rows already stored
+  are not changed (#674). An automatic rollback that leaves the plugin
+  inactive writes `update_rollback_failed` instead of
+  `update_auto_rollback` (#677).
+- **OpenAPI clients:** on sites with an OAuth authorization server
+  configured, the document lists Bearer as an alternative to Basic
+  authentication. Regenerate clients built from it if you need this
+  (#675).
+- **Expiring passwords:** rotating an Application Password keeps its
+  expiry. To keep access, generate a new one with a later expiry, switch
+  the AI client to it, then revoke the old one. The reminder email now
+  says so (#673).
+
+### Changed
+
+- R60API-05: the OpenAPI document offers Bearer authentication when an
+  OAuth authorization server is configured, matching the discovery
+  document. Turning OAuth on or off rebuilds the cached document (#675).
+
+### Fixed
+
+- R60QA-01: an automatic rollback that leaves the plugin inactive is
+  logged as failed, with the reason, and opens the inactive Plugins list
+  (the network admin one for a network-active plugin) (#677).
+- R60QA-02: Update now no longer rolls back a working update because
+  something printed output during activation. The plugin shows a warning
+  and the health check decides (#677).
+- R60UX-01: the expiry reminder email no longer advises rotating or
+  extending the password, which does not move the expiry (#673).
+- R60UX-02: pre-flight audit log messages are always in English. The
+  on-screen notice keeps its translated hint (#674).
+- R60UX-03: double-clicking Create AI user no longer shows "already
+  exists" in place of the success step. Without JavaScript a double
+  submit still can (#674).
+- R60API-01: the OpenAPI document declares `items` on every array
+  schema, as OpenAPI 3.0 requires. Cached documents are rebuilt (#675).
+- R60API-02: MCP title completion and the `wp_list_block_parts` search
+  find non-ASCII text whatever its case (#678).
+- R60API-03: a malformed taxonomy `post_type` filter gets a 400 instead
+  of listing every taxonomy or filtering by a different type (#676).
+- R60API-04: `wp_list_block_parts` search finds synced patterns by slug
+  and no longer matches their content (#678).
+- R60API-06: long block markup echoed by a block edit is no longer cut
+  in the middle of a non-ASCII character (#673).
+
+### Security
+
+- R60SEC-01: a REST route sent with a trailing line break now counts
+  against the expensive-route and batch limits like the route itself
+  (#676).
+
+### Internal
+
+- R60QA-03: the release ZIP smoke test covers the post-update health
+  check and the automatic rollback (#677).
+- New unit and integration cases for the items above. The POT gains the
+  new strings (#673, #674, #677).
+
 ## [0.72.0] - 2026-12-31
 
 Minor: the round 59 release after v0.71.0 (#662, #665, #666, #667,

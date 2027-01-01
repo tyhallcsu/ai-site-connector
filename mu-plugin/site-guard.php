@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     10
+ * Version:     11
  *
  * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -11,7 +11,8 @@
  * scopes (fail closed). Such a password, an AI credential or an OAuth
  * Bearer AI client (R42SEC-01) also may not manage Application Passwords,
  * logins, roles, plugins or the site address and admin email through
- * core REST (R17SEC-01, R38SEC-02, R44SEC-01), or user registration and
+ * core REST (R17SEC-01, R38SEC-02, R44SEC-01) or WooCommerce's option and
+ * plugin routes (R62SEC-01, R62SEC-02), or user registration and
  * unlisted settings through XML-RPC wp.setOptions (R45SEC-01), and
  * keeps no unfiltered_html, unfiltered_upload or edit_css (R39SEC-01,
  * R58SEC-02). It resolves
@@ -569,7 +570,8 @@ if ( ! function_exists( 'ai_site_connector_site_guard_management_request' ) ) {
 if ( ! function_exists( 'ai_site_connector_site_guard_plugin_request' ) ) {
 	/**
 	 * Whether a REST request writes to core's /wp/v2/plugins routes
-	 * (install, activate, deactivate, delete). The same rule as
+	 * (install, activate, deactivate, delete) or WooCommerce's plugin
+	 * and theme install and activate routes (R62SEC-02). The same rule as
 	 * AI_Site_Connector_Permissions::is_plugin_management_request()
 	 * (R38SEC-02): reads are not; any case; the route as given and
 	 * URL-decoded; a trailing line break counts as the end of the route.
@@ -584,7 +586,7 @@ if ( ! function_exists( 'ai_site_connector_site_guard_plugin_request' ) ) {
 		}
 		$route = '/' . ltrim( (string) $route, '/' );
 		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
-			if ( 1 === preg_match( '#^/wp/v2/plugins(?:/|$)#i', $candidate ) ) {
+			if ( 1 === preg_match( '#^/(?:wp/v2/plugins|wc-admin/(?:onboarding/)?(?:plugins|themes)|wc-admin/marketing/overview/activate-plugin|wc/v\d+/marketplace/subscriptions/(?:activate(?:-plugin)?|auto-update)|wccom-site/v\d+/installer|wc-analytics/admin/notes/[^/]+/action)(?:/|$)#i', $candidate ) ) {
 				return true;
 			}
 		}
@@ -678,6 +680,31 @@ if ( ! function_exists( 'ai_site_connector_site_guard_settings_request' ) ) {
 			}
 		}
 		return $blocked;
+	}
+}
+
+if ( ! function_exists( 'ai_site_connector_site_guard_option_write_request' ) ) {
+	/**
+	 * Whether a REST request writes to a WooCommerce route that stores
+	 * options by name, /wc-admin/options or a Blueprint importer.
+	 * The same rule as AI_Site_Connector_Permissions::is_option_write_request()
+	 * (R62SEC-01).
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_option_write_request( $route, $method ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/(?:wc-admin/options|(?:wc-admin/)?blueprint/(?:import(?:-step)?|queue|process))(?:/|$)#i', $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }
 
@@ -927,7 +954,9 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 	 * roles, or delete another user, through core's REST routes (R17SEC-01,
 	 * R49SEC-01; WooCommerce's customers routes too, R57SEC-01), or install, activate,
 	 * deactivate or delete plugins through /wp/v2/plugins (R38SEC-02), or
-	 * set url, email or an unlisted setting through /wp/v2/settings (R44SEC-01).
+	 * set url, email or an unlisted setting through /wp/v2/settings (R44SEC-01),
+	 * or write options or manage plugins or themes through WooCommerce's
+	 * routes (R62SEC-01, R62SEC-02).
 	 * Batch sub-requests run rest_pre_dispatch too, so they are covered.
 	 *
 	 * @param mixed                $result  Response to short-circuit with, or null.
@@ -957,13 +986,19 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 			return ai_site_connector_site_guard_error_response(
 				new WP_Error(
 					'ai_site_connector_plugin_protected',
-					__( 'AI clients cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' ),
+					__( 'AI clients cannot install, activate, deactivate or delete plugins or themes. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
 					array( 'status' => 403, 'reason' => 'plugin_management' )
 				)
 			);
 		}
-		$settings = empty( $auth['plugins_blocked'] ) ? array() : ai_site_connector_site_guard_settings_request( $route, $method, $params );
-		if ( array() !== $settings ) {
+		$settings     = empty( $auth['plugins_blocked'] ) ? array() : ai_site_connector_site_guard_settings_request( $route, $method, $params );
+		$option_write = ! empty( $auth['plugins_blocked'] ) && ai_site_connector_site_guard_option_write_request( $route, $method );
+		if ( $option_write ) {
+			foreach ( array_slice( array_keys( $params ), 0, 20 ) as $name ) {
+				$settings[] = substr( (string) $name, 0, 191 );
+			}
+		}
+		if ( $option_write || array() !== $settings ) {
 			return ai_site_connector_site_guard_error_response(
 				new WP_Error(
 					'ai_site_connector_settings_protected',

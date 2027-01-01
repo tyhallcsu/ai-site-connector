@@ -471,6 +471,19 @@ class SiteGuardLimitsTest extends TestCase {
 		$this->assertSame( $expected, $this->dispatch( $method, $route, $params ) );
 	}
 
+	/** WooCommerce's POST /wc-admin/themes unpacks an uploaded zip of PHP. */
+	public function test_wc_theme_zip_upload_is_refused(): void {
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertNotNull( $this->dispatch( 'POST', '/wc-admin/themes', array() ) );
+	}
+
+	/** WooCommerce's onboarding routes install and switch to any theme. */
+	public function test_wc_onboarding_theme_install_and_activate_are_refused(): void {
+		$this->assertSame( array(), $this->run_guard( null, true, array( 'app_id' => 'ai-site-connector' ) ) );
+		$this->assertNotNull( $this->dispatch( 'POST', '/wc-admin/onboarding/themes/install', array( 'theme' => 'some-theme' ) ) );
+		$this->assertNotNull( $this->dispatch( 'POST', '/wc-admin/onboarding/themes/activate', array( 'theme' => 'some-theme' ) ) );
+	}
+
 	public function provide_plugin_cases(): array {
 		$denied  = 'ai_site_connector_plugin_protected';
 		$ai      = array( 'app_id' => 'ai-site-connector' );
@@ -487,6 +500,17 @@ class SiteGuardLimitsTest extends TestCase {
 			'AI activates another plugin'     => array( null, $ai, array(), 'PUT', '/wp/v2/plugins/code-snippets/code-snippets', array( 'status' => 'active' ), $denied ),
 			'operator role deletes a plugin'  => array( null, $human, array( 'ai_site_operator' ), 'DELETE', '/wp/v2/plugins/hello', array(), $denied ),
 			'expiring human activates'        => array( $expiry, $human, array(), 'PATCH', '/wp/v2/plugins/akismet/akismet', array( 'status' => 'active' ), $denied ),
+			'AI installs via WooCommerce'     => array( null, $ai, array(), 'POST', '/wc-admin/plugins/install', array( 'plugins' => 'code-snippets' ), $denied ),
+			'AI activates via WooCommerce'    => array( null, $ai, array(), 'PUT', '/WC-Admin/plugin%73/activate', array( 'plugins' => 'code-snippets' ), $denied ),
+			'expiring human, WC onboarding'   => array( $expiry, $human, array(), 'POST', '/wc-admin/onboarding/plugins/install-and-activate', array( 'plugins' => array( 'code-snippets' ) ), $denied ),
+			'AI uploads a theme zip'          => array( null, $ai, array(), 'POST', '/wc-admin/themes', array(), $denied ),
+			'expiring human, WC theme'        => array( $expiry, $human, array(), 'POST', '/wc-admin/onboarding/themes/activate', array( 'theme' => 'some-theme' ), $denied ),
+			'AI WooCommerce.com installer'    => array( null, $ai, array(), 'POST', '/wccom-site/v3/installer', array( 'product-id' => 1 ), $denied ),
+			'AI clicks a WooCommerce note'    => array( null, $ai, array(), 'POST', '/wc-analytics/admin/notes/12/action/34', array(), $denied ),
+			'AI sets WC auto-update'          => array( null, $ai, array(), 'POST', '/wc/v3/marketplace/subscriptions/auto-update', array( 'enabled' => true ), $denied ),
+			'unrestricted human, WC theme'    => array( null, $human, array(), 'POST', '/wc-admin/themes', array(), null ),
+			'AI lists WooCommerce plugins'    => array( null, $ai, array(), 'GET', '/wc-admin/plugins/active', array(), null ),
+			'unrestricted human, WooCommerce' => array( null, $human, array(), 'POST', '/wc-admin/plugins/install', array( 'plugins' => 'code-snippets' ), null ),
 			'AI lists plugins'                => array( null, $ai, array(), 'GET', '/wp/v2/plugins', array(), null ),
 			'AI reads one plugin'             => array( null, $ai, array(), 'GET', '/wp/v2/plugins/hello', array(), null ),
 			'AI writes a post'                => array( null, $ai, array(), 'POST', '/wp/v2/posts', array( 'title' => 'x' ), null ),
@@ -564,6 +588,52 @@ class SiteGuardLimitsTest extends TestCase {
 			'head'             => array( 'HEAD', '/wp/v2/plugins/hello' ),
 			'prefix only'      => array( 'POST', '/wp/v2/pluginsx' ),
 			'themes'           => array( 'POST', '/wp/v2/themes' ),
+			'wc install'       => array( 'POST', '/wc-admin/plugins/install' ),
+			'wc onboarding'    => array( 'POST', '/WC-Admin/onboarding/plugins/install-and-activate' ),
+			'wc marketing'     => array( 'POST', '/wc-admin/marketing/overview/activate-plugin' ),
+			'wc marketplace'   => array( 'POST', '/wc/v3/marketplace/subscriptions/activate-plugin' ),
+			'wc subscription'  => array( 'POST', "/wc/v3/marketplace/subscriptions/activate\n" ),
+			'wc disconnect'    => array( 'POST', '/wc/v3/marketplace/subscriptions/disconnect' ),
+			'wc active list'   => array( 'GET', '/wc-admin/plugins/active' ),
+			'wc prefix only'   => array( 'POST', '/wc-admin/pluginsx' ),
+			'wc auto-update'   => array( 'POST', '/wc/v3/marketplace/subscriptions/auto-update' ),
+			'wc theme upload'  => array( 'POST', '/wc-admin/theme%73' ),
+			'wc theme install' => array( 'POST', '/wc-admin/onboarding/themes/install' ),
+			'wc theme prefix'  => array( 'POST', '/wc-admin/themesx' ),
+			'wccom installer'  => array( 'POST', '/wccom-site/v3/installer' ),
+			'wccom status'     => array( 'POST', '/wccom-site/v3/status' ),
+			'wc note action'   => array( 'POST', '/wc-analytics/admin/notes/12/action/34' ),
+			'wc note update'   => array( 'PUT', '/wc-analytics/admin/notes/12' ),
+		);
+	}
+
+	/**
+	 * R62SEC-01: the guard's option route rule answers like the connector's.
+	 *
+	 * @dataProvider provide_option_route_cases
+	 */
+	public function test_option_routes_match_the_connector( string $method, string $route, bool $expected ): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		$this->assertSame( $expected, \AI_Site_Connector_Permissions::is_option_write_request( $route, $method ) );
+		$this->assertSame( $expected, \ai_site_connector_site_guard_option_write_request( $route, $method ) );
+	}
+
+	public function provide_option_route_cases(): array {
+		return array(
+			'write'         => array( 'POST', '/wc-admin/options', true ),
+			'mixed case'    => array( 'put', 'WC-Admin/Options/', true ),
+			'line break'    => array( 'PATCH', "/wc-admin/options\n", true ),
+			'encoded'       => array( 'POST', '/wc-admin/option%73', true ),
+			'blueprint'     => array( 'POST', '/wc-admin/blueprint/import-step', true ),
+			'import 9.3'    => array( 'POST', '/blueprint/import', true ),
+			'import 9.7'    => array( 'POST', '/wc-admin/blueprint/import', true ),
+			'queue 9.7'     => array( 'POST', '/wc-admin/blueprint/queue', true ),
+			'process 9.7'   => array( 'POST', '/wc-admin/blueprint/process', true ),
+			'export'        => array( 'POST', '/wc-admin/blueprint/export', false ),
+			'export 9.3'    => array( 'POST', '/blueprint/export', false ),
+			'read'          => array( 'GET', '/wc-admin/options', false ),
+			'prefix only'   => array( 'POST', '/wc-admin/optionsx', false ),
+			'core settings' => array( 'POST', '/wp/v2/settings', false ),
 		);
 	}
 
@@ -633,6 +703,11 @@ class SiteGuardLimitsTest extends TestCase {
 			'AI sets an unlisted setting'    => array( null, $ai, array(), 'POST', '/wp/v2/settings', array( 'some_plugin_option' => '1' ), $denied ),
 			'operator role sets the address' => array( null, $human, array( 'ai_site_operator' ), 'POST', '/wp/v2/settings', $url, $denied ),
 			'expiring human sets the email'  => array( $expiry, $human, array(), 'POST', '/wp/v2/settings', array( 'email' => 'x@attacker.example' ), $denied ),
+			'AI sets an option via WC'       => array( null, $ai, array(), 'POST', '/wc-admin/options', array( 'siteurl' => 'https://attacker.example' ), $denied ),
+			'AI, WC options, empty body'     => array( null, $ai, array(), 'POST', '/WC-Admin/option%73/', array(), $denied ),
+			'expiring human, WC blueprint'   => array( $expiry, $human, array(), 'POST', '/wc-admin/blueprint/import-step', array( 'step_definition' => array() ), $denied ),
+			'AI reads WC options'            => array( null, $ai, array(), 'GET', '/wc-admin/options', array( 'options' => 'siteurl' ), null ),
+			'unrestricted human, WC options' => array( null, $human, array(), 'POST', '/wc-admin/options', array( 'siteurl' => 'https://example.test' ), null ),
 			'AI sets the title'              => array( null, $ai, array(), 'POST', '/wp/v2/settings', array( 'title' => 'Hi', 'posts_per_page' => 5, 'not_a_setting' => 'x' ), null ),
 			'AI reads settings'              => array( null, $ai, array(), 'GET', '/wp/v2/settings', $url, null ),
 			'AI writes a post'               => array( null, $ai, array(), 'POST', '/wp/v2/posts', $url, null ),

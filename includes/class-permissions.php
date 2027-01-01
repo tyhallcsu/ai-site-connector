@@ -2661,7 +2661,26 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * Is this a write to any of core's /wp/v2/plugins routes (R35SEC-01)?
+	 * Routes that install, activate, deactivate or delete plugins or themes:
+	 * core's /wp/v2/plugins (R35SEC-01) and WooCommerce's own (R62SEC-02).
+	 * /wc-admin/plugins/install and /wc-admin/onboarding/plugins/install-and-activate
+	 * take any wordpress.org slug; /wc-admin/plugins/activate,
+	 * /wc-admin/marketing/overview/activate-plugin and
+	 * /wc/v3/marketplace/subscriptions/activate(-plugin) activate what is
+	 * installed (a theme too), and .../auto-update turns its updates on or off.
+	 * A theme is code as well: /wc-admin/themes unpacks an uploaded zip and
+	 * /wc-admin/onboarding/themes installs or switches to any theme.
+	 * /wccom-site/v<n>/installer installs and activates WooCommerce.com
+	 * products for any signed-in user with install_plugins and install_themes,
+	 * and /wc-analytics/admin/notes/<id>/action/<id> can install Jetpack and
+	 * WooCommerce Shipping & Tax. The Blueprint importers are in
+	 * is_option_write_request(). Mirrored in mu-plugin/site-guard.php.
+	 */
+	const PLUGIN_MANAGEMENT_ROUTES = '#^/(?:wp/v2/plugins|wc-admin/(?:onboarding/)?(?:plugins|themes)|wc-admin/marketing/overview/activate-plugin|wc/v\d+/marketplace/subscriptions/(?:activate(?:-plugin)?|auto-update)|wccom-site/v\d+/installer|wc-analytics/admin/notes/[^/]+/action)(?:/|$)#i';
+
+	/**
+	 * Is this a write to any of core's /wp/v2/plugins routes (R35SEC-01) or
+	 * WooCommerce's plugin and theme routes (R62SEC-02, PLUGIN_MANAGEMENT_ROUTES)?
 	 * POST /wp/v2/plugins installs a plugin from wordpress.org (and with
 	 * status=active activates it); PUT, POST, PATCH and DELETE on
 	 * /wp/v2/plugins/<plugin> activate, deactivate or delete one. Reads
@@ -2678,7 +2697,7 @@ class AI_Site_Connector_Permissions {
 		}
 		$route = '/' . ltrim( (string) $route, '/' );
 		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
-			if ( 1 === preg_match( '#^/wp/v2/plugins(?:/|$)#i', $candidate ) ) {
+			if ( 1 === preg_match( self::PLUGIN_MANAGEMENT_ROUTES, $candidate ) ) {
 				return true;
 			}
 		}
@@ -2688,7 +2707,8 @@ class AI_Site_Connector_Permissions {
 	/**
 	 * Refuse an AI client (is_ai_request(): an AI credential or an OAuth
 	 * Bearer AI client), or a restricted Application Password, that tries
-	 * to change plugins through core's /wp/v2/plugins routes.
+	 * to change plugins through core's /wp/v2/plugins routes or
+	 * WooCommerce's plugin and theme routes (PLUGIN_MANAGEMENT_ROUTES, R62SEC-02).
 	 *
 	 * R34SEC-01: deactivating, updating or deleting this plugin is always
 	 * refused. An AI client on an Administrator has activate_plugins, and
@@ -2735,7 +2755,8 @@ class AI_Site_Connector_Permissions {
 			/**
 			 * Filters whether an AI client or restricted Application Password may install,
 			 * activate, deactivate or delete plugins other than AI Site Connector through core's
-			 * /wp/v2/plugins routes (R35SEC-01). Default false: an
+			 * /wp/v2/plugins routes (R35SEC-01) or WooCommerce's plugin
+			 * and theme routes (R62SEC-02). Default false: an
 			 * installed plugin can run code that switches the connector's
 			 * controls off. AI Site Connector itself stays protected either
 			 * way.
@@ -2749,7 +2770,7 @@ class AI_Site_Connector_Permissions {
 				return null;
 			}
 			$reason  = 'plugin_management';
-			$message = __( 'AI clients and restricted Application Passwords cannot install, activate, deactivate or delete plugins. Manage plugins from wp-admin or WP-CLI.', 'ai-site-connector' );
+			$message = __( 'AI clients and restricted Application Passwords cannot install, activate, deactivate or delete plugins or themes. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' );
 		}
 		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
 			AI_Site_Connector_Audit_Log::record(
@@ -2839,6 +2860,34 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Is this a write to a WooCommerce route that stores options by name
+	 * (R62SEC-01)? /wc-admin/options passes each body key to
+	 * update_option(): any option before WooCommerce 11.1.1, a fixed list
+	 * of store options since. /wc-admin/blueprint/import-step sets options,
+	 * installs plugins and themes and runs SQL; before WooCommerce 9.8 that
+	 * was /blueprint/import, then /wc-admin/blueprint/import, queue and
+	 * process. Matched like the settings route: any
+	 * case, as given and URL-decoded, trailing slash or line break.
+	 * Mirrored in mu-plugin/site-guard.php.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return bool
+	 */
+	public static function is_option_write_request( $route, $method ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/(?:wc-admin/options|(?:wc-admin/)?blueprint/(?:import(?:-step)?|queue|process))(?:/|$)#i', $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Refuse an AI client (is_ai_request()) or a restricted Application
 	 * Password (expiry, scopes, IP or site allowlist) that sets url, email
 	 * or any setting outside the allowlist through core's /wp/v2/settings
@@ -2849,37 +2898,51 @@ class AI_Site_Connector_Permissions {
 	 * Batch sub-requests run rest_pre_dispatch too. Change these from
 	 * wp-admin or WP-CLI.
 	 *
+	 * R62SEC-01: every write to WooCommerce's routes that store options by
+	 * name (is_option_write_request()) is refused too, whatever the
+	 * allowlist filter returns: its entries are REST setting names, and
+	 * those routes also reach siteurl, default_role and this plugin's own
+	 * options.
+	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
 	 * @param array  $params Request params (WP_REST_Request::get_params()).
 	 * @return WP_Error|null
 	 */
 	public static function require_no_site_settings_change( $route, $method, $params = array() ) {
-		$fields = self::site_settings_fields( $route, $method, $params );
-		if ( array() === $fields ) {
+		$option_write = self::is_option_write_request( $route, $method );
+		$fields       = $option_write ? array() : self::site_settings_fields( $route, $method, $params );
+		if ( ! $option_write && array() === $fields ) {
 			return null;
 		}
 		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
 		if ( ! self::is_ai_request() && ( '' === $uuid || ! self::app_password_has_extras( get_current_user_id(), $uuid ) ) ) {
 			return null;
 		}
-		/**
-		 * Filters the core /wp/v2/settings names (REST names, such as title
-		 * or posts_per_page) an AI client or restricted Application Password
-		 * may set (R44SEC-01). url and email stay refused whatever this
-		 * returns.
-		 *
-		 * @param string[] $allowed Allowed REST setting names.
-		 */
-		$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', self::AI_SETTINGS_ALLOWLIST );
-		$allowed = array_map( 'strval', (array) $allowed );
 		$blocked = array();
-		foreach ( $fields as $field ) {
-			if ( in_array( $field, self::AI_SETTINGS_DENIED, true ) || ! in_array( $field, $allowed, true ) ) {
-				$blocked[] = $field;
+		if ( $option_write ) {
+			// Names as sent, capped for the response and the audit row.
+			foreach ( array_slice( array_keys( (array) $params ), 0, 20 ) as $name ) {
+				$blocked[] = substr( (string) $name, 0, 191 );
+			}
+		} else {
+			/**
+			 * Filters the core /wp/v2/settings names (REST names, such as title
+			 * or posts_per_page) an AI client or restricted Application Password
+			 * may set (R44SEC-01). url and email stay refused whatever this
+			 * returns.
+			 *
+			 * @param string[] $allowed Allowed REST setting names.
+			 */
+			$allowed = apply_filters( 'ai_site_connector_ai_settings_allowlist', self::AI_SETTINGS_ALLOWLIST );
+			$allowed = array_map( 'strval', (array) $allowed );
+			foreach ( $fields as $field ) {
+				if ( in_array( $field, self::AI_SETTINGS_DENIED, true ) || ! in_array( $field, $allowed, true ) ) {
+					$blocked[] = $field;
+				}
 			}
 		}
-		if ( array() === $blocked ) {
+		if ( ! $option_write && array() === $blocked ) {
 			return null;
 		}
 		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {

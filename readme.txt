@@ -4,7 +4,7 @@ Tags: ai, mcp, rest-api, application-passwords, automation
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.73.0
+Stable tag: 0.74.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -119,6 +119,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 5. Connection Test: check the connection and see which tools are allowed.
 
 == Changelog ==
+= 0.74.0 =
+* Security: AI clients no longer see reviewer emails or avatar hashes in WooCommerce product reviews, and cannot filter or search reviews by email.
+* Changed: recent changes, content inventory and generate-password --expires need a full date (YYYY-MM-DD) and refuse a bare year or relative values such as +30 days; the MCP post tools refuse dates such as 2030 or tomorrow.
+* Fixed: Update now and Rollback cannot run at the same time, and a failed release lookup is reported; a rollback clears OPcache; searching for a user keeps the Generate form. Full list in CHANGELOG.md.
+
 = 0.73.0 =
 * Security: a REST route sent with a trailing line break now counts against the stricter rate limits like the route itself.
 * Changed: a malformed taxonomy post_type filter gets an error instead of a wider list; wp_list_block_parts search matches synced patterns by title or slug, not content.
@@ -139,13 +144,11 @@ The plugin also sends HTTP requests to your own site (the REST reachability chec
 * Changed: an audit webhook saved with no events ticked forwards only test events instead of everything; tick events on the Audit tab.
 * Fixed: invalid include, slug or category list filters get a 400 instead of an unfiltered list; sending the Generate form twice creates one password. Full list in CHANGELOG.md.
 
-= 0.69.0 =
-* Security: an AI credential with list_users can no longer work out hidden login names by searching or sorting users on a display name it sees blanked (core /wp/v2/users, wp_list_users, XML-RPC wp.getUsers).
-* Fixed: MCP catalog tools treat an optional argument sent as JSON null as not provided instead of failing with 400; media listings and the duplicate scan load attachment parents in one query per page. Full list in CHANGELOG.md.
-
 Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connector/blob/main/CHANGELOG.md).
 
 == Upgrade Notice ==
+= 0.74.0 =
+Dates need a full YYYY-MM-DD: a bare year or a relative value such as --expires="+30 days" gets an error. AI clients no longer see or filter by reviewer emails in WooCommerce reviews. Enter in the Generate form searches users. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.73.0 =
 A taxonomy post_type filter that is not one valid key gets a 400. wp_list_block_parts search matches synced patterns by title or slug, not content. Rotating a password keeps its expiry: generate a new one to extend access. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.72.0 =
@@ -154,5 +157,3 @@ Filters holding only commas or spaces get a 400 in search and replace and the ex
 AI clients can no longer add custom CSS. A webhook saved with a Unicode domain stops until saved again in its xn-- form. Invalid list filters get a 400, and WP-CLI refuses empty limit flags and numeric flags that are not whole numbers. See CHANGELOG.md.
 = 0.70.0 =
 An audit webhook saved with no events ticked now sends only test events: tick events on the Audit tab. AI and restricted credentials can no longer create WooCommerce customers or change their logins. Invalid list filters get a 400. See CHANGELOG.md.
-= 0.69.0 =
-AI credentials with list_users can no longer search or sort users on a display name hidden because it is the login. MCP catalog tools treat a null argument as not provided instead of a 400. No routes, tools or settings change. See CHANGELOG.md.

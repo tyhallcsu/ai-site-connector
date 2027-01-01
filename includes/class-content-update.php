@@ -620,7 +620,7 @@ class AI_Site_Connector_Content_Update {
 			if ( ! ( is_int( $v ) || ( is_string( $v ) && ctype_digit( $v ) ) ) ) {
 				return self::error( 'asc_invalid_featured_image', 'featured_image must be an attachment ID (0 removes it).', 400 );
 			}
-			$check = self::check_featured_image( $post, (int) $v );
+			$check = self::check_featured_image( $post->post_type, (int) $v );
 			if ( is_wp_error( $check ) ) {
 				return $check;
 			}
@@ -745,7 +745,8 @@ class AI_Site_Connector_Content_Update {
 
 	/**
 	 * Parse date_gmt: "Y-m-d H:i:s" / "Y-m-dTH:i[:s]" (UTC) or RFC 3339 with
-	 * an offset.
+	 * an offset. A day that is not in the calendar is refused (R62QA-02):
+	 * strtotime() in rest_parse_date() moves 2030-02-31 to 3 March.
 	 *
 	 * @param mixed $value Caller value.
 	 * @return string|WP_Error "Y-m-d H:i:s" in UTC.
@@ -755,6 +756,9 @@ class AI_Site_Connector_Content_Update {
 			return self::error( 'asc_invalid_date', 'date_gmt must be a UTC date like 2030-01-31 09:00:00 or RFC 3339.', 400 );
 		}
 		$value = trim( $value );
+		if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})/', $value, $day ) && ! checkdate( (int) $day[2], (int) $day[3], (int) $day[1] ) ) {
+			return self::error( 'asc_invalid_date', sprintf( 'date_gmt: %s is not a day in the calendar.', $day[0] ), 400 );
+		}
 		if ( preg_match( '/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/', $value, $m ) ) {
 			$value = str_replace( ' ', 'T', $value ) . ( empty( $m[1] ) ? ':00' : '' ) . 'Z';
 		}
@@ -908,22 +912,31 @@ class AI_Site_Connector_Content_Update {
 		return is_scalar( $value ) ? (string) $value : false;
 	}
 
-	private static function check_featured_image( WP_Post $post, $att_id ) {
+	/**
+	 * Whether the current user may set an attachment as the featured image
+	 * of a post type. wp_create_post uses it too (R62API-01).
+	 *
+	 * @param string $post_type Post type slug.
+	 * @param int    $att_id    Attachment ID (0 removes the image).
+	 * @param string $arg       Argument name for the messages.
+	 * @return true|WP_Error
+	 */
+	public static function check_featured_image( $post_type, $att_id, $arg = 'featured_image' ) {
 		if ( $att_id < 0 ) {
-			return self::error( 'asc_invalid_featured_image', 'featured_image must be an attachment ID (0 removes it).', 400 );
+			return self::error( 'asc_invalid_featured_image', $arg . ' must be an attachment ID (0 removes it).', 400 );
 		}
 		if ( 0 === $att_id ) {
 			return true;
 		}
-		if ( ! post_type_supports( $post->post_type, 'thumbnail' ) ) {
+		if ( ! post_type_supports( $post_type, 'thumbnail' ) ) {
 			return self::error( 'asc_invalid_featured_image', 'This post type does not support featured images.', 400 );
 		}
 		$att = get_post( $att_id );
 		if ( ! $att || 'attachment' !== $att->post_type || ! wp_attachment_is_image( $att_id ) ) {
-			return self::error( 'asc_invalid_featured_image', 'featured_image must be an existing image attachment.', 400 );
+			return self::error( 'asc_invalid_featured_image', $arg . ' must be an existing image attachment.', 400 );
 		}
 		if ( ! AI_Site_Connector_Export::can_read_attachment( $att ) ) {
-			return self::error( 'asc_invalid_featured_image', 'featured_image is not accessible to you.', 403 );
+			return self::error( 'asc_invalid_featured_image', $arg . ' is not accessible to you.', 403 );
 		}
 		return true;
 	}
@@ -1022,7 +1035,7 @@ class AI_Site_Connector_Content_Update {
 			if ( 'status' === $field ) {
 				$check = self::check_status( $post, (string) $value );
 			} elseif ( 'featured_image' === $field ) {
-				$check = self::check_featured_image( $post, (int) $value );
+				$check = self::check_featured_image( $post->post_type, (int) $value );
 			} elseif ( 'meta' === $field ) {
 				$check   = true;
 				$allowed = self::writable_meta_keys( $post );

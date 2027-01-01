@@ -47,7 +47,7 @@ class AdminAsc20AdminuiTest extends TestCase {
 
 		foreach ( array( 'connection', 'connection-disabled' ) as $snap ) {
 			$html  = self::snapshot( $snap );
-			$links = preg_match_all( '#<a href="[^"]*asc_op=rest:([a-z0-9_]+)[^"]*"([^>]*)>Check for an AI credential</a>#', $html, $m, PREG_SET_ORDER );
+			$links = preg_match_all( '#<a href="[^"]*asc_op=rest%3A([a-z0-9_]+)[^"]*"([^>]*)>Check for an AI credential</a>#', $html, $m, PREG_SET_ORDER );
 			$this->assertGreaterThan( 10, $links, $snap . ': no tool credential links' );
 			$names = array();
 			foreach ( $m as $link ) {

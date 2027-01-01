@@ -81,6 +81,7 @@ $ai_site_connector_wipe_site = static function () use ( $ai_site_connector_wipe_
 		'ai_site_connector_webhook_overflow',
 		'ai_site_connector_digest_cadence',
 		'ai_site_connector_digest_recipients',
+		'ai_site_connector_digest_window_end',
 		'ai_site_connector_onboarding_completed',
 		'ai_site_connector_last_request_at',
 		'ai_site_connector_operator_caps_hash',

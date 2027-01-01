@@ -242,9 +242,9 @@ class AI_Site_Connector_Link_Scanner {
 	 * Opening tags come from anchor_tags(), a forward-only tokenizer that
 	 * skips HTML comments and ends a tag at the first `>` outside a quoted
 	 * attribute value, so it stays linear on hostile markup. Link text runs
-	 * to the next `</a` or the next anchor, so an unclosed anchor cannot
-	 * swallow the following link. Needs no DOM/libxml and behaves the same
-	 * on every supported WordPress version.
+	 * to the next `</a`, the next anchor or 4000 bytes, so an unclosed anchor
+	 * cannot swallow the following link. Needs no DOM/libxml and behaves the
+	 * same on every supported WordPress version.
 	 *
 	 * @return array<int,array{href:string,text:string}>|null Null when PCRE fails.
 	 */
@@ -267,11 +267,14 @@ class AI_Site_Connector_Link_Scanner {
 			}
 
 			$text_start = $start + strlen( $tag_html );
-			$close      = stripos( $html, '</a', $text_start );
 			$next_open  = isset( $tags[ $i + 1 ] ) ? $tags[ $i + 1 ][1] : $len;
-			$text_end   = min( false === $close ? $len : $close, $next_open, $text_start + 4000 );
-			$text       = substr( $html, $text_start, max( 0, $text_end - $text_start ) );
-			$text       = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( html_entity_decode( $text, ENT_QUOTES, 'UTF-8' ) ) ) );
+			$max        = max( 0, min( $next_open - $text_start, 4000 ) );
+			// Search only the bytes the text may use (R62QA-04), plus two so
+			// a `</a` that starts inside the limit and ends past it is seen.
+			$text  = substr( $html, $text_start, $max + 2 );
+			$close = stripos( $text, '</a' );
+			$text  = substr( $text, 0, false === $close ? $max : $close );
+			$text  = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( html_entity_decode( $text, ENT_QUOTES, 'UTF-8' ) ) ) );
 
 			$out[] = array(
 				'href' => trim( html_entity_decode( $href, ENT_QUOTES, 'UTF-8' ) ),

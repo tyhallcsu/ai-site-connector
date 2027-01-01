@@ -399,6 +399,11 @@ if ( ! function_exists( 'wp_json_encode' ) ) {
 		return json_encode( $data, $options, $depth );
 	}
 }
+if ( ! function_exists( 'rawurlencode_deep' ) ) {
+	function rawurlencode_deep( $value ) {
+		return is_array( $value ) ? array_map( 'rawurlencode_deep', $value ) : rawurlencode( (string) $value );
+	}
+}
 if ( ! function_exists( 'untrailingslashit' ) ) {
 	function untrailingslashit( $s ) {
 		return rtrim( (string) $s, '/\\' );

@@ -425,6 +425,48 @@ class AdminPageTest extends TestCase {
 		);
 	}
 
+	/** @return array<string, array{0: string}> */
+	public function provide_search_terms(): array {
+		return array(
+			'ampersand' => array( 'Q&A' ),
+			'hash'      => array( 'issue #12' ),
+			'plus'      => array( 'admin+ai-agent@example.com' ),
+			'percent'   => array( '100%25 a=b' ),
+		);
+	}
+
+	/**
+	 * R62UX-01: a search term arrives unchanged, and the link stays on the
+	 * plugin page. add_query_arg() joins values as they are, like core.
+	 *
+	 * @dataProvider provide_search_terms
+	 */
+	public function test_tab_url_keeps_special_characters_in_values( string $term ): void {
+		WP_Mock::userFunction( 'admin_url' )->andReturnUsing( static function ( $path = '' ) {
+			return 'https://example.test/wp-admin/' . $path;
+		} );
+		WP_Mock::userFunction( 'add_query_arg' )->andReturnUsing( static function ( $args, $url ) {
+			$pairs = array();
+			foreach ( $args as $key => $value ) {
+				$pairs[] = $key . '=' . $value;
+			}
+			return $url . '?' . implode( '&', $pairs );
+		} );
+
+		$url = \AI_Site_Connector_Admin_Page::tab_url( 'audit', array( 'filter_search' => $term, 'paged' => 2 ) );
+		$this->assertNull( parse_url( $url, PHP_URL_FRAGMENT ) );
+		parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
+		$this->assertSame(
+			array(
+				'filter_search' => $term,
+				'paged'         => '2',
+				'page'          => 'ai-site-connector',
+				'tab'           => 'audit',
+			),
+			$query
+		);
+	}
+
 	/**
 	 * R5UX-21: no link for users who cannot open the page.
 	 */

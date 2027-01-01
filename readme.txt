@@ -148,7 +148,7 @@ Older releases: see [CHANGELOG.md](https://github.com/tyhallcsu/ai-site-connecto
 
 == Upgrade Notice ==
 = 0.74.0 =
-Dates need a full YYYY-MM-DD: a bare year or a relative value such as --expires="+30 days" gets an error. AI clients no longer see or filter by reviewer emails in WooCommerce reviews. Enter in the Generate form searches users. No routes, tools or settings are added or removed. See CHANGELOG.md.
+Dates need a full YYYY-MM-DD: a bare year or a relative value such as +30 days gets an error. AI clients no longer see or filter by reviewer emails in WooCommerce reviews. Enter in the Generate form searches users. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.73.0 =
 A taxonomy post_type filter that is not one valid key gets a 400. wp_list_block_parts search matches synced patterns by title or slug, not content. Rotating a password keeps its expiry: generate a new one to extend access. No routes, tools or settings are added or removed. See CHANGELOG.md.
 = 0.72.0 =

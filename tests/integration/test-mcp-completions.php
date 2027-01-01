@@ -57,6 +57,31 @@ asc_it(
 );
 
 asc_it(
+	'mcp completions: a title search finds non-ASCII titles in another case (R60API-02)',
+	function () {
+		$admin = asc_it_user( 'administrator' );
+		$id    = 0;
+		try {
+			$id = asc_it_post( array( 'post_title' => 'ÉCOLER60 МОСКВА', 'post_author' => $admin ) );
+			asc_it_as_user(
+				$admin,
+				function () use ( $id ) {
+					foreach ( array( 'écoler60', 'москва' ) as $search ) {
+						$res = asc_it_complete( array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' ), 'id', $search );
+						asc_assert( in_array( (string) $id, $res['result']['completion']['values'], true ), $search . ': ' . wp_json_encode( $res ) );
+					}
+				}
+			);
+		} finally {
+			if ( $id ) {
+				wp_delete_post( $id, true );
+			}
+			asc_it_delete_user( $admin );
+		}
+	}
+);
+
+asc_it(
 	'mcp completions: suggested post ids never leak drafts or private posts the caller cannot edit (R5API-29)',
 	function () {
 		$admin       = asc_it_user( 'administrator' );

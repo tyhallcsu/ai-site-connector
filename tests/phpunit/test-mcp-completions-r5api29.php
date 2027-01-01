@@ -18,6 +18,9 @@ class MCPCompletionsR5API29Test extends TestCase {
 	/** @var mixed Previous $wpdb. */
 	private $prev_wpdb;
 
+	/** @var string|null Previous $wp_version. */
+	private $prev_wp_version;
+
 	/** @var array<int, object> Fake posts by id. */
 	private $posts = array();
 
@@ -43,6 +46,8 @@ class MCPCompletionsR5API29Test extends TestCase {
 		}
 		\AI_Site_Connector_Audit_Log::$recorded = array();
 		$this->prev_wpdb = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null;
+		$this->prev_wp_version = isset( $GLOBALS['wp_version'] ) ? $GLOBALS['wp_version'] : null;
+		$GLOBALS['wp_version'] = '6.1';
 
 		WP_Mock::userFunction( 'get_option' )->andReturnUsing(
 			function ( $name, $fallback = false ) {
@@ -98,6 +103,11 @@ class MCPCompletionsR5API29Test extends TestCase {
 
 	protected function tearDown(): void {
 		$GLOBALS['wpdb'] = $this->prev_wpdb;
+		if ( null === $this->prev_wp_version ) {
+			unset( $GLOBALS['wp_version'] );
+		} else {
+			$GLOBALS['wp_version'] = $this->prev_wp_version;
+		}
 		WP_Mock::tearDown();
 	}
 
@@ -333,6 +343,35 @@ class MCPCompletionsR5API29Test extends TestCase {
 		$this->assertSame( array( '7', '9' ), $res['result']['completion']['values'] );
 		$this->assertSame( 'modified', $this->get_posts_args['orderby'] );
 		$this->assertArrayNotHasKey( 's', $this->get_posts_args );
+	}
+
+	/** R60API-02: the title check before WordPress 6.2 folds non-ASCII case. */
+	public function test_title_check_on_old_wordpress_folds_non_ascii_case(): void {
+		$this->post( 7, 'publish', 'post', '', 'École primaire' );
+		$this->post( 8, 'publish', 'post', '', 'Москва' );
+		$this->post( 9, 'publish', 'post', '', 'Contact' );
+		$this->editable = array( 7, 8, 9 );
+		$ref            = array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' );
+		$this->assertSame( array( '7' ), $this->complete( $ref, 'id', 'école' )['result']['completion']['values'] );
+		$this->assertSame( array( '8' ), $this->complete( $ref, 'id', 'москва' )['result']['completion']['values'] );
+	}
+
+	/**
+	 * R60API-02: from WordPress 6.2 the query searches titles only, so a
+	 * match PHP cannot repeat (accent-insensitive collation) is kept, except
+	 * for searches WP_Query turns into an exclusion, ignores or unslashes.
+	 */
+	public function test_database_title_matches_are_kept_from_wordpress_62(): void {
+		$GLOBALS['wp_version'] = '6.2';
+		$this->post( 7, 'publish', 'post', '', 'École primaire' );
+		$this->editable = array( 7 );
+		$ref            = array( 'type' => 'ref/resource', 'uri' => 'wp://post/{id}' );
+		$this->assertSame( array( '7' ), $this->complete( $ref, 'id', 'ecole' )['result']['completion']['values'] );
+		foreach ( array( '-contact', 'ecole -contact', '\\' ) as $excluding ) {
+			$this->assertSame( array(), $this->complete( $ref, 'id', $excluding )['result']['completion']['values'], $excluding );
+		}
+		$long = $this->complete( $ref, 'id', str_repeat( 'x', 1601 ) );
+		$this->assertTrue( isset( $long['error'] ) || array() === $long['result']['completion']['values'], 'an ignored search suggests nothing' );
 	}
 
 	/**
